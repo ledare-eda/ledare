@@ -3622,3 +3622,66 @@ fn nonrectangular_inverted_u_downward_access_and_shared_terminal_pass_drc_lvs_on
         );
     }
 }
+
+#[test]
+fn nonrectangular_access_rotated_pad_and_cut_clipping_pass_external_wiring_both_pdks() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let expected_h = match pdk {
+            "gf180mcuD" => 280,
+            "sky130A" => 320,
+            other => panic!("unexpected pdk {other}"),
+        };
+        let (child_iface, _, _) = load_published("nonrect_extended_l_child", pdk);
+        let child_y = site_region_of(&child_iface, "y");
+        let child_a = site_region_of(&child_iface, "a");
+        assert!(
+            !child_y.is_rectangle(),
+            "{pdk}: extended-backing child `y` must publish a nonrectangular L-shaped site"
+        );
+
+        let (_parent_iface, _, report) = load_published("nonrect_parent_access_rotated_clip", pdk);
+        assert!(
+            report.passed,
+            "{pdk}: parent with rotated access landing and clipped cut filling must pass external wiring"
+        );
+
+        let top = load_top_geometry("nonrect_parent_access_rotated_clip", pdk);
+        let x1_y = placed_region(&top, "X1", &child_y);
+        let x2_a = placed_region(&top, "X2", &child_a);
+        let x1_y_bounds = x1_y.bounds().expect("x1.y bounds");
+        let x2_a_bounds = x2_a.bounds().expect("x2.a bounds");
+
+        let mut cuts_on_x1_y = Vec::new();
+        let mut rotated_pad_found = false;
+        for shape in &top.shapes {
+            if shape.net != "mid" {
+                continue;
+            }
+            let r = proto_to_rect(shape.rect.as_option().expect("shape rect"));
+            if shape.layer == "via3" && !r.overlaps(&x2_a_bounds) {
+                assert!(
+                    x1_y.contains_rect(&r),
+                    "{pdk}: access landing via3 cut {r:?} escaped exported X1.y site onto unexported backing stub"
+                );
+                cuts_on_x1_y.push(r);
+            }
+            if shape.layer == "m3" && r.overlaps(&x1_y_bounds) {
+                assert!(
+                    x1_y.contains_rect(&r),
+                    "{pdk}: parent m3 shape {r:?} overhung exported X1.y site"
+                );
+                if r.x1 - r.x0 >= 380 && r.y1 - r.y0 == expected_h {
+                    rotated_pad_found = true;
+                }
+            }
+        }
+        assert!(
+            cuts_on_x1_y.len() >= 2,
+            "{pdk}: expected wide 400 nm collector to fill >= 2 clipped via3 cuts inside X1.y, got {cuts_on_x1_y:?}"
+        );
+        assert!(
+            rotated_pad_found,
+            "{pdk}: expected rotated 380 x {expected_h} nm m3 access pad inside X1.y's 320 nm arm"
+        );
+    }
+}

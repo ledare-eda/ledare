@@ -1676,3 +1676,161 @@ fn existing_child_cut_in_nonrectangular_site_kept_clear_and_never_counted_twice(
         );
     }
 }
+
+#[test]
+fn access_landing_pin_windows_and_site_regions_clip_inside_site_and_skip_when_escaped() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let mut c = input(&format!("pdk {pdk}\nvia acc_v m3 m4 sig"));
+        let cut = c
+            .tech
+            .pdk()
+            .layout
+            .cuts
+            .iter()
+            .find(|k| k.name == "via3")
+            .expect("via3 rule");
+        let size = cut.size_nm;
+        let enc = sides_and_ends(&c.tech, "m3", "via3").expect("enclosure");
+        let e_max = enc.0.max(enc.1);
+
+        let l_region = physical_interface::Region::from_rects([
+            Rect::new(0, 0, 440, 2200),
+            Rect::new(0, 0, 2200, 440),
+        ])
+        .expect("L-shape");
+        let l_bounds = l_region.bounds().expect("bounds");
+
+        // Wire `acc_v` as an access landing (`via.at == None`) targeting pin `p_l`.
+        c.graph.nodes.push(request_testing::graph::Node {
+            kind: Some(request_testing::graph::node::Kind::Pin(Box::new(
+                request_testing::graph::Pin {
+                    name: "p_l".into(),
+                    source: "XL.y".into(),
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        });
+        c.graph.accesses.push(request_testing::graph::NativeAccess {
+            name: "acc_l".into(),
+            pin: "p_l".into(),
+            landing: "acc_v".into(),
+            side: buffa::EnumValue::from(request_testing::graph::native_access::Side::DOWN),
+            ..Default::default()
+        });
+
+        let mut req = small_request(pdk);
+        let mut native = request_testing::request(&first(pdk))
+            .placed
+            .native_rows
+            .expect("one empty row");
+        native.rows[0].name = "child".into();
+        native.rows[0].offset = 0;
+        native.rows[0].envelope = l_bounds;
+        native.rows[0].contacts.push(lowered_rows::Contact {
+            name: "XL.y".into(),
+            shape: Shape::new("m3", l_bounds, "sig"),
+            region: l_bounds,
+            matched: false,
+            upright: false,
+            no_cuts: Vec::new(),
+            kind: lowered_rows::Kind::Terminal,
+            up: None,
+            checked_site: Some(lowered_rows::SiteInfo {
+                instance: "XL".into(),
+                port: "y".into(),
+                site_key: "sole".into(),
+                region: l_region.clone(),
+            }),
+            continuable: None,
+        });
+        req.placed.native_rows = Some(native);
+
+        let mut terminals = Ordered::new();
+        terminals.insert("p_l".into(), Shape::new("m3", l_bounds, "sig"));
+        let mut pin_sites = Ordered::new();
+        pin_sites.insert(
+            "p_l".into(),
+            lowered_rows::SiteInfo {
+                instance: "XL".into(),
+                port: "y".into(),
+                site_key: "sole".into(),
+                region: l_region.clone(),
+            },
+        );
+
+        let windows = pin_windows(&req, &c.graph, &terminals);
+        let regions = pin_site_regions(&c.graph, &pin_sites);
+        assert!(
+            windows.contains_key("acc_v"),
+            "{pdk}: pin_windows must resolve access landing via acc_v"
+        );
+        assert!(
+            regions.contains_key("acc_v"),
+            "{pdk}: pin_site_regions must resolve nonrectangular access landing via acc_v"
+        );
+        c.windows = windows;
+        c.pin_regions = regions;
+
+        // 1. Landing inside the L-shape with backing metal extending to x = 3600 nm
+        //    and a 400 nm m4 collector: cuts must fill inside x <= 2200 nm only.
+        let in_cut = Rect::new(1000, 220 - size / 2, 1000 + size, 220 + size / 2);
+        c.footprints = vec![
+            fixed("acc_v", "via3", "sig", in_cut),
+            fixed(
+                "acc_v",
+                "m3",
+                "sig",
+                in_cut.grown(e_max, e_max).expect("pad"),
+            ),
+            fixed("acc_v", "m4", "sig", Rect::new(0, 20, 3600, 420)),
+        ];
+        c.base = vec![
+            Shape::new("m3", Rect::new(0, 0, 440, 2200), "sig"),
+            Shape::new("m3", Rect::new(0, 0, 3600, 440), "sig"),
+        ];
+        let out_in = c.draw().expect("in-site access cuts");
+        let in_cuts = c.cuts(&out_in, "acc_v", "via3");
+        assert!(
+            in_cuts.len() >= 2,
+            "{pdk}: expected multiple cuts inside L-shape arm, got {in_cuts:?}"
+        );
+        for placed in &in_cuts {
+            assert!(
+                placed.x1 <= 2200 && l_region.contains_rect(placed),
+                "{pdk}: in-site access cut {placed:?} escaped L-shape boundary"
+            );
+        }
+
+        // 2. Landing escaped strictly below the L-shape onto separate same-net
+        //    native metal: the bypassed site window must not clip cuts outside it.
+        let esc_cut = Rect::new(1000, -500 - size / 2, 1000 + size, -500 + size / 2);
+        c.footprints = vec![
+            fixed("acc_v", "via3", "sig", esc_cut),
+            fixed(
+                "acc_v",
+                "m3",
+                "sig",
+                esc_cut.grown(e_max, e_max).expect("pad"),
+            ),
+            fixed("acc_v", "m4", "sig", Rect::new(0, -700, 3000, -300)),
+        ];
+        c.base = vec![
+            Shape::new("m3", Rect::new(0, 0, 440, 2200), "sig"),
+            Shape::new("m3", Rect::new(0, 0, 2200, 440), "sig"),
+            Shape::new("m3", Rect::new(0, -720, 3000, -280), "sig"),
+        ];
+        let out_esc = c.draw().expect("escaped access cuts");
+        let esc_cuts = c.cuts(&out_esc, "acc_v", "via3");
+        assert!(
+            esc_cuts.len() >= 2,
+            "{pdk}: escaped access landing on separate native metal should fill normally, got {esc_cuts:?}"
+        );
+        for placed in &esc_cuts {
+            assert!(
+                !l_region.overlaps_interior_rect(placed),
+                "{pdk}: escaped access cut {placed:?} should remain outside bypassed site"
+            );
+        }
+    }
+}

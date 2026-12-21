@@ -2387,3 +2387,270 @@ fn shared_terminal_orthogonal_two_cut_vias_and_access_on_l_shaped_site() {
         );
     }
 }
+
+#[test]
+fn nonrectangular_access_cut_filling_stays_within_exact_site_both_pdks() {
+    for pdk in PDKS {
+        // L-shaped m3 site ending at x = 2200 nm, with same-net backing m3
+        // metal extending past the exported site to x = 3600 nm and a wide
+        // 400 nm m4 collector. Cut filling on the access landing must clip
+        // every added cut and its enclosure to the exact L-shaped site so no
+        // cut escapes past x = 2200 nm.
+        let l_site =
+            ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 440)])
+                .expect("L-shape");
+        let mut m = empty_request(pdk);
+        add_checked_site_pin(
+            &mut m, "l_row", "p_l", "XL", "y", "l_site", "sig", "m3", &l_site,
+        );
+        // Extended unexported same-net backing metal past the site boundary.
+        add_drawn(&mut m, "m3", "sig", Rect::new(2200, 0, 3600, 440));
+        m.graph
+            .get_or_insert_default()
+            .nodes
+            .push(request_testing::via("acc_v", "m3", "m4", None, None));
+        m.graph
+            .get_or_insert_default()
+            .segments
+            .push(request_testing::segment(
+                "acc_esc",
+                "m3",
+                "p_l",
+                "acc_v",
+                Direction::DOWN,
+                0,
+                false,
+            ));
+        m.graph
+            .get_or_insert_default()
+            .accesses
+            .push(graph::NativeAccess {
+                name: "acc_l".into(),
+                pin: "p_l".into(),
+                landing: "acc_v".into(),
+                side: EnumValue::from(AccessSide::DOWN),
+                ..Default::default()
+            });
+        add_rect_pin(&mut m, "dst", "sig", "m4", Rect::new(3000, 0, 3600, 440));
+        m.graph
+            .get_or_insert_default()
+            .segments
+            .push(request_testing::segment(
+                "s_out",
+                "m4",
+                "acc_v",
+                "dst",
+                Direction::RIGHT,
+                400,
+                false,
+            ));
+
+        let drawn = lower_and_replay(&m)
+            .unwrap_or_else(|e| panic!("{pdk}: access() cut-filling clipping test failed: {e:?}"));
+        let cuts: Vec<Rect> = drawn
+            .shapes
+            .iter()
+            .filter(|(owner, s)| owner == "acc_v" && s.layer == "via3")
+            .map(|(_, s)| s.rect)
+            .collect();
+        assert!(
+            cuts.len() >= 2,
+            "{pdk}: expected multiple filled via3 cuts on wide 400 nm collector, got {cuts:?}"
+        );
+        for cut in &cuts {
+            assert!(
+                cut.x1 <= 2200 && l_site.contains_rect(cut),
+                "{pdk}: filled via3 cut {cut:?} escaped exact L-shaped site (x <= 2200)"
+            );
+        }
+        for (owner, s) in &drawn.shapes {
+            if owner == "acc_v" && s.layer == "m3" {
+                assert!(
+                    l_site.contains_rect(&s.rect),
+                    "{pdk}: acc_v m3 pad {s:?} overhung exact L-shaped site"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn nonrectangular_access_landing_retains_rotated_pad_orientation_both_pdks() {
+    for pdk in PDKS {
+        let expected_h = match pdk {
+            "gf180mcuD" => 280,
+            "sky130A" => 320,
+            other => panic!("unexpected pdk {other}"),
+        };
+        // Both L-shaped sites (440 nm horizontal arm and 320 nm horizontal arm)
+        // plus a shallow 320 nm rectangular checked site with a horizontal m4
+        // destination spanning y = 0..320 nm require the rotated m3 pad height
+        // (280 nm on gf180mcuD, 320 nm on sky130A) because the default 380 nm
+        // tall pad cannot fit inside y = 0..320 nm. Test both stated single-cut
+        // (fixed multi-orientation via) and free cut choice (choice
+        // multi-orientation via, which upgrades to rotated two_x).
+        let cases: Vec<(&str, ExactRegion, bool, bool)> = vec![
+            (
+                "L-shape 440 nm arm with y=0..320 destination (single cut)",
+                ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 440)])
+                    .expect("L-shape 440"),
+                false,
+                true,
+            ),
+            (
+                "L-shape 440 nm arm with y=0..320 destination (free cut choice)",
+                ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 440)])
+                    .expect("L-shape 440 free"),
+                false,
+                false,
+            ),
+            (
+                "L-shape 320 nm arm with y=0..320 destination (single cut)",
+                ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 320)])
+                    .expect("L-shape 320"),
+                false,
+                true,
+            ),
+            (
+                "shallow 320 nm rectangular checked site with y=0..320 destination (single cut)",
+                ExactRegion::from_rects([Rect::new(0, 0, 2200, 320)]).expect("shallow rect"),
+                false,
+                true,
+            ),
+            (
+                "L-shape rotated access landing with end-aligned within (single cut)",
+                ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 320)])
+                    .expect("L-shape within"),
+                true,
+                true,
+            ),
+        ];
+
+        for (label, site, add_end_within, force_single_cut) in cases {
+            let mut m = empty_request(pdk);
+            add_checked_site_pin(
+                &mut m, "l_row", "p_l", "XL", "y", "l_site", "sig", "m3", &site,
+            );
+            if site.is_rectangle()
+                && let Some(graph::Node {
+                    kind: Some(graph::node::Kind::Pin(pin)),
+                    ..
+                }) = m.graph.get_or_insert_default().nodes.last_mut()
+            {
+                // A real checked child pin's metal already covers min-area.
+                pin.native_area = EnumValue::from(graph::pin::NativeArea::AUTO);
+            }
+            if force_single_cut {
+                add_single_cuts(&mut m, "sig", "acc_v");
+            }
+            m.graph
+                .get_or_insert_default()
+                .nodes
+                .push(request_testing::via("acc_v", "m3", "m4", None, None));
+            m.graph
+                .get_or_insert_default()
+                .segments
+                .push(request_testing::segment(
+                    "acc_esc",
+                    "m3",
+                    "p_l",
+                    "acc_v",
+                    Direction::DOWN,
+                    0,
+                    false,
+                ));
+            m.graph
+                .get_or_insert_default()
+                .accesses
+                .push(graph::NativeAccess {
+                    name: "acc_l".into(),
+                    pin: "p_l".into(),
+                    landing: "acc_v".into(),
+                    side: EnumValue::from(AccessSide::DOWN),
+                    ..Default::default()
+                });
+            if add_end_within {
+                m.objects
+                    .get_or_insert_default()
+                    .objects
+                    .push(request_testing::object(
+                        "band",
+                        request_testing::rect(0, 0, 2200, 2200),
+                    ));
+                m.graph.get_or_insert_default().withins.push(graph::Within {
+                    name: "align_left".into(),
+                    item: "acc_v".into(),
+                    object: "band".into(),
+                    end: EnumValue::from(WithinEnd::LEFT),
+                    ..Default::default()
+                });
+            }
+            add_rect_pin(&mut m, "dst", "sig", "m4", Rect::new(2800, 0, 3400, 320));
+            m.graph
+                .get_or_insert_default()
+                .segments
+                .push(request_testing::segment(
+                    "s_out",
+                    "m4",
+                    "acc_v",
+                    "dst",
+                    Direction::RIGHT,
+                    0,
+                    false,
+                ));
+
+            let drawn = lower_and_replay(&m).unwrap_or_else(|e| {
+                panic!("{pdk}/{label}: rotated access landing must succeed: {e:?}")
+            });
+            let pads: Vec<Rect> = drawn
+                .shapes
+                .iter()
+                .filter(|(owner, s)| owner == "acc_v" && s.layer == "m3")
+                .map(|(_, s)| s.rect)
+                .collect();
+            assert_eq!(
+                pads.len(),
+                1,
+                "{pdk}/{label}: expected single acc_v m3 pad, got {pads:?}"
+            );
+            let pad = pads[0];
+            assert_eq!(
+                pad.y1 - pad.y0,
+                expected_h,
+                "{pdk}/{label}: expected rotated {expected_h} nm m3 pad height, got {pad:?}"
+            );
+            if force_single_cut {
+                assert_eq!(
+                    pad.x1 - pad.x0,
+                    380,
+                    "{pdk}/{label}: expected rotated single-cut 380 x {expected_h} m3 pad, got {pad:?}"
+                );
+            } else {
+                assert!(
+                    pad.x1 - pad.x0 >= 380,
+                    "{pdk}/{label}: expected rotated horizontal m3 pad width >= 380, got {pad:?}"
+                );
+            }
+            assert!(
+                site.contains_rect(&pad),
+                "{pdk}/{label}: rotated acc_v m3 pad {pad:?} exited exact site"
+            );
+            let cuts: Vec<Rect> = drawn
+                .shapes
+                .iter()
+                .filter(|(owner, s)| owner == "acc_v" && s.layer == "via3")
+                .map(|(_, s)| s.rect)
+                .collect();
+            assert!(
+                !cuts.is_empty(),
+                "{pdk}/{label}: expected via3 cuts at rotated access landing"
+            );
+            for cut in &cuts {
+                assert!(
+                    site.contains_rect(cut),
+                    "{pdk}/{label}: via3 cut {cut:?} exited exact site"
+                );
+            }
+        }
+    }
+}

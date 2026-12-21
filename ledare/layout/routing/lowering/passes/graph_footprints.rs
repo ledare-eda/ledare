@@ -301,6 +301,32 @@ impl Pads {
         out
     }
 
+    /// Like [`caps_of`], additionally including all feasible pad orientations
+    /// on `orient_layer` for multi-orientation vias owned by `node` itself
+    /// (such as `access()` landing vias) so access-lane obstacle clearance
+    /// conservatively covers every orientation the solver may select.
+    pub fn caps_of_for_lane(&self, node: &str, pick: &Pick) -> Vec<Shape> {
+        let mut out = self.caps_of(node, pick);
+        if let Some(layer) = self.orient_layer.get(node) {
+            if let Some((choice, _)) = self.chosen_of.get(node)
+                && let Some(k) = picked(pick, &choice.name)
+                && let Some(by_opt) = self.option_orientations.get(node)
+                && by_opt[k].len() > 1
+            {
+                for shapes in &by_opt[k][1..] {
+                    out.extend(shapes.iter().filter(|s| s.layer == *layer).cloned());
+                }
+            } else if let Some(orients) = self.fixed_orient_pads.get(node)
+                && orients.len() > 1
+            {
+                for shapes in &orients[1..] {
+                    out.extend(shapes.iter().filter(|s| s.layer == *layer).cloned());
+                }
+            }
+        }
+        out
+    }
+
     /// The pads at each node of the vias whose cuts the solve chooses as
     /// `chosen` draws them: each node's other pads, in their order, then
     /// each via's of its chosen option, those at the via whole and those of
@@ -1182,18 +1208,31 @@ fn via_pads(read: &Read, pad_sets: &mut Pads, n: &Via, padded: &Padded) -> Resul
         around,
     )?;
     let landed: Vec<String> = landed.into_iter().collect();
-    // The pin that it stands at, which holds its pads on its layer.
-    let pin = n.at.as_deref().and_then(|at| read.terminals.get(at));
-    let nonrect_cover: Option<Vec<Rect>> =
+    // The pin that it stands at (or the checked site pin that an `access()`
+    // landing via may land inside), which holds its pads on its layer.
+    let access_pin = read
+        .graph
+        .accesses
+        .iter()
+        .find(|a| a.landing == n.name)
+        .map(|a| a.pin.as_str());
+    let is_access_landing = n.at.is_none() && access_pin.is_some();
+    let pin_name =
         n.at.as_deref()
-            .and_then(|at| read.nonrectangular_site(at))
-            .map(|site| site.region.maximal_rectangles());
+            .or_else(|| access_pin.filter(|p| read.pin_sites.contains_key(*p)));
+    let pin = pin_name.and_then(|at| read.terminals.get(at));
+    let nonrect_cover: Option<Vec<Rect>> = pin_name
+        .and_then(|at| read.nonrectangular_site(at))
+        .map(|site| site.region.maximal_rectangles());
     let grid = i128::from(tech.grid());
     // Each way's feasible pad orientations, one cut or two along either axis:
     // on a rectangular pin, as their layers run else along the pin (`fits_pin`);
-    // on a nonrectangular checked site, retain both default and turned pad
-    // orientations whenever both fit at least one maximal rectangle and differ
-    // on the pin's layer, so placement and order constraints select between them.
+    // on a nonrectangular checked site (direct or `access()` landing), retain
+    // both default and turned pad orientations whenever both are distinct and
+    // feasible, so placement and order constraints select between them. For an
+    // `access()` landing on a checked site where only the turned pad fits inside
+    // the site, keep both default (for escaped clear landings) and turned (for
+    // in-site landings) when they differ on the pin's layer.
     let drawn_orientations = |regions: &Ordered<String, Region>| -> Result<Vec<Vec<Shape>>, Error> {
         let regions = regions_held(n, regions)?;
         pads_held(tech, n, &regions, around)?;
@@ -1218,27 +1257,37 @@ fn via_pads(read: &Read, pad_sets: &mut Pads, n: &Via, padded: &Padded) -> Resul
             pin.layer.clone(),
             !primitives::default_horizontal(tech, &pin.layer),
         )];
+        let pads_distinct = |along: &[Shape]| match (
+            pad_box_on_layer(&pads, &pin.layer),
+            pad_box_on_layer(along, &pin.layer),
+        ) {
+            (Some(a), Some(b)) => round_out_region(a, grid) != round_out_region(b, grid),
+            _ => false,
+        };
         match &nonrect_cover {
             None => {
                 if fits_pin(&pads, pin) {
                     return Ok(vec![pads]);
                 }
                 let along = draw(turned)?;
-                Ok(vec![if fits_pin(&along, pin) { along } else { pads }])
+                if fits_pin(&along, pin) {
+                    if is_access_landing && pads_distinct(&along) {
+                        Ok(vec![pads, along])
+                    } else {
+                        Ok(vec![along])
+                    }
+                } else {
+                    Ok(vec![pads])
+                }
             }
             Some(rects) => {
                 let along = draw(turned)?;
                 let def_fits = fits_pin_region(&pads, pin, rects, grid);
                 let rot_fits = fits_pin_region(&along, pin, rects, grid);
-                let distinct = match (
-                    pad_box_on_layer(&pads, &pin.layer),
-                    pad_box_on_layer(&along, &pin.layer),
-                ) {
-                    (Some(a), Some(b)) => round_out_region(a, grid) != round_out_region(b, grid),
-                    _ => false,
-                };
+                let distinct = pads_distinct(&along);
                 match (def_fits, rot_fits) {
                     (true, true) if distinct => Ok(vec![pads, along]),
+                    (false, true) if is_access_landing && distinct => Ok(vec![pads, along]),
                     (true, _) => Ok(vec![pads]),
                     (false, true) => Ok(vec![along]),
                     (false, false) => Ok(vec![pads]),
@@ -6356,14 +6405,97 @@ fn access_landing_options(
     options
 }
 
+/// Per-orientation end-aligned `within` differences collected for
+/// multi-orientation `access()` landing vias before [`withins`] runs, so
+/// [`withins`] skips them (avoiding mixed-variable panics) and
+/// [`access_landing_site_containment`] attaches each orientation's exact rows.
+#[derive(Default)]
+struct AccessOrientEndWithins {
+    fixed: Ordered<String, Vec<Vec<Wide>>>,
+    choice: Ordered<String, Vec<Vec<Vec<Wide>>>>,
+}
+
+fn collect_access_orient_end_withins<S: Solver + Clone>(
+    read: &Read,
+    held_rows: &RowsHeld,
+    pad_sets: &Pads,
+    dry: bool,
+    handled_withins: &mut BTreeSet<usize>,
+    constraints: &mut Constraints<S>,
+) -> Result<AccessOrientEndWithins, Error> {
+    let mut collected = AccessOrientEndWithins::default();
+    if dry || read.graph.accesses.is_empty() || read.pin_sites.is_empty() {
+        return Ok(collected);
+    }
+    for access in &read.graph.accesses {
+        if !read.pin_sites.contains_key(access.pin.as_str()) {
+            continue;
+        }
+        let v = access.landing.as_str();
+        if let Some(by_opt_orients) = pad_sets.option_orientations.get(v) {
+            let mut by_within: Ordered<usize, (String, Vec<Vec<Wide>>)> = Ordered::new();
+            let mut orient_end: Vec<Vec<Vec<Wide>>> = Vec::with_capacity(by_opt_orients.len());
+            for orients_k in by_opt_orients {
+                let mut per_k = Vec::with_capacity(orients_k.len());
+                for shapes in orients_k {
+                    let found =
+                        orient_end_withins(read, held_rows, v, shapes, dry, handled_withins)?;
+                    let mut flat = Vec::new();
+                    for (idx, wname, diffs) in found {
+                        flat.extend(diffs.iter().cloned());
+                        by_within
+                            .setdefault(idx, || (wname, Vec::new()))
+                            .1
+                            .push(diffs);
+                    }
+                    per_k.push(flat);
+                }
+                orient_end.push(per_k);
+            }
+            for (_, (wname, per_orient)) in by_within.iter() {
+                for d in via_rows::edge_bounds(per_orient) {
+                    constraints.add(&d.before, &d.after, d.distance, &d.reason, &d.names, wname)?;
+                }
+            }
+            collected.choice.insert(v.to_string(), orient_end);
+        } else if let Some(orients) = pad_sets.fixed_orient_pads.get(v) {
+            let mut by_within: Ordered<usize, (String, Vec<Vec<Wide>>)> = Ordered::new();
+            let mut orient_end: Vec<Vec<Wide>> = Vec::with_capacity(orients.len());
+            for shapes in orients {
+                let found = orient_end_withins(read, held_rows, v, shapes, dry, handled_withins)?;
+                let mut flat = Vec::new();
+                for (idx, wname, diffs) in found {
+                    flat.extend(diffs.iter().cloned());
+                    by_within
+                        .setdefault(idx, || (wname, Vec::new()))
+                        .1
+                        .push(diffs);
+                }
+                orient_end.push(flat);
+            }
+            for (_, (wname, per_orient)) in by_within.iter() {
+                for d in via_rows::edge_bounds(per_orient) {
+                    constraints.add(&d.before, &d.after, d.distance, &d.reason, &d.names, wname)?;
+                }
+            }
+            collected.fixed.insert(v.to_string(), orient_end);
+        }
+    }
+    Ok(collected)
+}
+
 /// Constrains every `access()` landing via on a checked child site so its
 /// pin-layer pad either lands wholly inside a maximal rectangle of that site
 /// or escapes strictly clear of the site on `access.side`, preventing partial
-/// via-pad overhang against checked child site boundaries.
+/// via-pad overhang against checked child site boundaries. For multi-orientation
+/// access landing vias, jointly binds the via's `$pad.*` orientation rows with
+/// its landing/escape position so every feasible pad orientation is considered
+/// and always pinned to one concrete orientation even when escaping clear.
 fn access_landing_site_containment<S: Solver + Clone>(
     read: &Read,
     held_rows: &RowsHeld,
     pad_sets: &Pads,
+    access_end_withins: &AccessOrientEndWithins,
     option_rows: &mut OptionRows,
     constraints: &mut Constraints<S>,
 ) -> Result<(), Error> {
@@ -6420,58 +6552,126 @@ fn access_landing_site_containment<S: Solver + Clone>(
                 }
             };
 
-        if let Some((choice, _)) = pad_sets.chosen_of.get(v) {
-            let Some(opt_pads) = pad_sets.option_pads.get(v) else {
-                continue;
-            };
-            if choice.options.len() == 1 {
-                let Some(vp) =
-                    pad_box_on_layer(&opt_pads[0], &terminal.layer).and_then(|r| r.rect())
+        let orient_combos = |constraints: &mut Constraints<S>,
+                             orients: &[Vec<Shape>],
+                             orient_rows: &[Vec<Wide>],
+                             end_rows: Option<&[Vec<Wide>]>,
+                             bind_orient: bool|
+         -> Result<Vec<Vec<Wide>>, Error> {
+            let mut all_combos: Vec<Vec<Wide>> = Vec::new();
+            for (o, shapes) in orients.iter().enumerate() {
+                let Some(vp) = pad_box_on_layer(shapes, &terminal.layer).and_then(|r| r.rect())
                 else {
                     continue;
                 };
-                if is_already_clear(constraints, vp)? {
-                    continue;
-                }
-                let combos = access_landing_options(
-                    access,
-                    side,
-                    site,
-                    &terminal.layer,
-                    vp,
-                    frame,
-                    frame_at,
-                    row,
-                    row_at,
-                    grid,
-                );
-                if let [only] = combos.as_slice() {
-                    for d in only {
-                        add(constraints, d)?;
-                    }
-                } else if !combos.is_empty() {
-                    let big = base_big.max(max_diff_span(&combos) + 2 * grid).max(grid);
-                    constraints.one_of(
-                        &format!("access_site.{}", encoded_key(&[&access.name, v])),
-                        Chooses::SiteRect,
-                        &combos,
-                        &reason,
-                        &names,
-                        big,
-                        None,
-                    )?;
-                }
-            } else {
-                for (k, shapes) in opt_pads.iter().enumerate() {
-                    if choice.left_out.contains(&way(&choice.options[k]))
-                        || option_rows
-                            .dropped
-                            .get(choice.name.as_str())
-                            .is_some_and(|d| d.contains_key(&k))
-                    {
+                let prefix_len = if bind_orient { orient_rows[o].len() } else { 0 }
+                    + end_rows.map_or(0, |e| e[o].len());
+                let land_combos = if is_already_clear(constraints, vp)? {
+                    if prefix_len == 0 {
                         continue;
                     }
-                    let Some(vp) = pad_box_on_layer(shapes, &terminal.layer).and_then(|r| r.rect())
+                    vec![Vec::new()]
+                } else {
+                    access_landing_options(
+                        access,
+                        side,
+                        site,
+                        &terminal.layer,
+                        vp,
+                        frame,
+                        frame_at,
+                        row,
+                        row_at,
+                        grid,
+                    )
+                };
+                for land in land_combos {
+                    let mut diffs = Vec::with_capacity(prefix_len + land.len());
+                    if bind_orient {
+                        diffs.extend(orient_rows[o].iter().cloned());
+                    }
+                    if let Some(end) = end_rows {
+                        diffs.extend(end[o].iter().cloned());
+                    }
+                    diffs.extend(land);
+                    all_combos.push(diffs);
+                }
+            }
+            Ok(all_combos)
+        };
+
+        if let Some((choice, _)) = pad_sets.chosen_of.get(v) {
+            if let Some(by_opt_orients) = pad_sets.option_orientations.get(v) {
+                let orient_rows = pad_sets
+                    .option_orient_rows
+                    .get(v)
+                    .expect("option orient rows");
+                let end_rows = access_end_withins.choice.get(v);
+                if choice.options.len() == 1 {
+                    let orients = &by_opt_orients[0];
+                    let combos = orient_combos(
+                        constraints,
+                        orients,
+                        &orient_rows[0],
+                        end_rows.map(|e| e[0].as_slice()),
+                        orients.len() > 1,
+                    )?;
+                    if let [only] = combos.as_slice() {
+                        for d in only {
+                            add(constraints, d)?;
+                        }
+                    } else if !combos.is_empty() {
+                        let big = base_big.max(max_diff_span(&combos) + 2 * grid).max(grid);
+                        constraints.one_of(
+                            &format!("access_site.{}", encoded_key(&[&access.name, v])),
+                            Chooses::SiteRect,
+                            &combos,
+                            &reason,
+                            &names,
+                            big,
+                            None,
+                        )?;
+                    }
+                } else {
+                    for (k, orients_k) in by_opt_orients.iter().enumerate() {
+                        if choice.left_out.contains(&way(&choice.options[k]))
+                            || option_rows
+                                .dropped
+                                .get(choice.name.as_str())
+                                .is_some_and(|d| d.contains_key(&k))
+                        {
+                            continue;
+                        }
+                        let combos = orient_combos(
+                            constraints,
+                            orients_k,
+                            &orient_rows[k],
+                            end_rows.map(|e| e[k].as_slice()),
+                            orients_k.len() > 1,
+                        )?;
+                        if let [only] = combos.as_slice() {
+                            option_rows
+                                .of(&vec![(choice.name.clone(), k)])
+                                .extend(only.iter().cloned());
+                        } else if !combos.is_empty() {
+                            option_rows.site_choices.push(GuardedSiteChoice {
+                                pick: vec![(choice.name.clone(), k)],
+                                guard: None,
+                                name: format!(
+                                    "access_site.{}.{k}",
+                                    encoded_key(&[&access.name, v])
+                                ),
+                                options: combos,
+                                reason: reason.clone(),
+                                names: names.clone(),
+                            });
+                        }
+                    }
+                }
+            } else if let Some(opt_pads) = pad_sets.option_pads.get(v) {
+                if choice.options.len() == 1 {
+                    let Some(vp) =
+                        pad_box_on_layer(&opt_pads[0], &terminal.layer).and_then(|r| r.rect())
                     else {
                         continue;
                     };
@@ -6491,20 +6691,93 @@ fn access_landing_site_containment<S: Solver + Clone>(
                         grid,
                     );
                     if let [only] = combos.as_slice() {
-                        option_rows
-                            .of(&vec![(choice.name.clone(), k)])
-                            .extend(only.iter().cloned());
+                        for d in only {
+                            add(constraints, d)?;
+                        }
                     } else if !combos.is_empty() {
-                        option_rows.site_choices.push(GuardedSiteChoice {
-                            pick: vec![(choice.name.clone(), k)],
-                            guard: None,
-                            name: format!("access_site.{}.{k}", encoded_key(&[&access.name, v])),
-                            options: combos,
-                            reason: reason.clone(),
-                            names: names.clone(),
-                        });
+                        let big = base_big.max(max_diff_span(&combos) + 2 * grid).max(grid);
+                        constraints.one_of(
+                            &format!("access_site.{}", encoded_key(&[&access.name, v])),
+                            Chooses::SiteRect,
+                            &combos,
+                            &reason,
+                            &names,
+                            big,
+                            None,
+                        )?;
+                    }
+                } else {
+                    for (k, shapes) in opt_pads.iter().enumerate() {
+                        if choice.left_out.contains(&way(&choice.options[k]))
+                            || option_rows
+                                .dropped
+                                .get(choice.name.as_str())
+                                .is_some_and(|d| d.contains_key(&k))
+                        {
+                            continue;
+                        }
+                        let Some(vp) =
+                            pad_box_on_layer(shapes, &terminal.layer).and_then(|r| r.rect())
+                        else {
+                            continue;
+                        };
+                        if is_already_clear(constraints, vp)? {
+                            continue;
+                        }
+                        let combos = access_landing_options(
+                            access,
+                            side,
+                            site,
+                            &terminal.layer,
+                            vp,
+                            frame,
+                            frame_at,
+                            row,
+                            row_at,
+                            grid,
+                        );
+                        if let [only] = combos.as_slice() {
+                            option_rows
+                                .of(&vec![(choice.name.clone(), k)])
+                                .extend(only.iter().cloned());
+                        } else if !combos.is_empty() {
+                            option_rows.site_choices.push(GuardedSiteChoice {
+                                pick: vec![(choice.name.clone(), k)],
+                                guard: None,
+                                name: format!(
+                                    "access_site.{}.{k}",
+                                    encoded_key(&[&access.name, v])
+                                ),
+                                options: combos,
+                                reason: reason.clone(),
+                                names: names.clone(),
+                            });
+                        }
                     }
                 }
+            }
+        } else if let Some(orients) = pad_sets.fixed_orient_pads.get(v) {
+            let orient_rows = pad_sets
+                .fixed_orient_rows
+                .get(v)
+                .expect("fixed orient rows");
+            let end_rows = access_end_withins.fixed.get(v).map(Vec::as_slice);
+            let combos = orient_combos(constraints, orients, orient_rows, end_rows, true)?;
+            if let [only] = combos.as_slice() {
+                for d in only {
+                    add(constraints, d)?;
+                }
+            } else if !combos.is_empty() {
+                let big = base_big.max(max_diff_span(&combos) + 2 * grid).max(grid);
+                constraints.one_of(
+                    &format!("access_site.{}", encoded_key(&[&access.name, v])),
+                    Chooses::SiteRect,
+                    &combos,
+                    &reason,
+                    &names,
+                    big,
+                    None,
+                )?;
             }
         } else if let Some(own_shapes) = pad_sets.own.get(v) {
             let Some(vp) = pad_box_on_layer(own_shapes, &terminal.layer).and_then(|r| r.rect())
@@ -6644,11 +6917,27 @@ fn accesses_bounded<'a>(
     }
     // The shapes and pins as placed, which the accesses' bounds read, for
     // the room too, after the single-cut pass moves them with its rows.
+    // For multi-orientation `access()` landing vias, include all feasible
+    // orientations on `orient_layer` so lane obstacle clearance covers every
+    // orientation the solver may select.
+    let mut lane_caps = pad_sets.caps.clone();
+    for access in &read.graph.accesses {
+        let v = access.landing.as_str();
+        if let Some(layer) = pad_sets.orient_layer.get(v)
+            && let Some(orients) = pad_sets.fixed_orient_pads.get(v)
+            && orients.len() > 1
+            && let Some(entry) = lane_caps.get_mut(v)
+        {
+            for shapes in &orients[1..] {
+                entry.extend(shapes.iter().filter(|s| s.layer == *layer).cloned());
+            }
+        }
+    }
     let lanes = Lanes {
         tech: read.tech,
         graph: &read.graph,
         nodes: &read.nodes,
-        caps: pad_sets.caps.clone(),
+        caps: lane_caps,
         access_choice: access_choice.clone(),
         placed_shapes: &read.base_shapes,
         placed_terminals: read.terminals.clone(),
@@ -6784,13 +7073,21 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
         &mut option_rows,
     )?;
     joins(read, &mut footprints)?;
-    let handled_withins = windows(
+    let mut handled_withins = windows(
         read,
         held_rows,
         &pad_sets,
         &padded.within,
         &mut option_rows,
         dry,
+        &mut constraints,
+    )?;
+    let access_end_withins = collect_access_orient_end_withins(
+        read,
+        held_rows,
+        &pad_sets,
+        dry,
+        &mut handled_withins,
         &mut constraints,
     )?;
     anchored_nodes(read, held_rows, &mut constraints)?;
@@ -6866,6 +7163,7 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
         read,
         held_rows,
         &pad_sets,
+        &access_end_withins,
         &mut option_rows,
         &mut constraints,
     )?;

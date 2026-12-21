@@ -773,7 +773,7 @@ pub(crate) fn bounds_by_option<S: Solver + Clone>(
     for (name, found) in access_choice.iter() {
         for (i, pick) in site_picks(found, name, true)?.into_iter().enumerate() {
             let pads = &assembled.pad_sets;
-            let caps = |node: &str| pads.caps_of(node, &pick);
+            let caps = |node: &str| pads.caps_of_for_lane(node, &pick);
             let bounded = graph_rows::access_lanes(
                 &assembled.lanes,
                 &mut assembled.constraints,

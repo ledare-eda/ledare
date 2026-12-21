@@ -92,6 +92,8 @@ target: "nonrect_parent_access_script"
 target: "nonrect_parent_inverted_u_access"
 target: "nonrect_wide_l_child"
 target: "nonrect_parent_shared_terminal_access"
+target: "nonrect_extended_l_child"
+target: "nonrect_parent_access_rotated_clip"
 target: "nonrect_mirror_stick"
 
 unchecked {
@@ -413,6 +415,15 @@ guideline_decline {
   pdk: "gf180mcuD"
   target: "nonrect_wide_l_child"
   why: "dedicated top and bottom supply tap rails keep the wide-arm nonrectangular cell abuttable left and right"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "nonrect_extended_l_child"
+  why: "dedicated top and bottom supply tap rails keep the extended-backing nonrectangular cell abuttable left and right"
   item { name: "MN" }
   item { name: "MP" }
 }

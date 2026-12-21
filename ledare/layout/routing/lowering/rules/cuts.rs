@@ -659,11 +659,22 @@ impl Given<'_> {
     }
 }
 
+/// Maps each `access()` landing via name to its target pin name.
+fn access_pins(graph: &Graph) -> HashMap<&str, &str> {
+    graph
+        .accesses
+        .iter()
+        .map(|a| (a.landing.as_str(), a.pin.as_str()))
+        .collect()
+}
+
 /// The window of each via at a pin whose metal holds it, by the via's
 /// name (`pin_windows`): of a passive row's or a cell's terminal, or a row
 /// of cells' rail pin (`Rows::within`), the pin's metal, its layer and its
 /// rectangle, where `terminals` puts it, as the rows that a lowering moves
 /// stand, within which [`contact_cuts`] fills the via's cuts on that layer.
+/// Includes `access()` landing vias so cuts filled while landing inside a
+/// checked site stay within that site's window.
 pub fn pin_windows(
     request: &Request,
     graph: &Graph,
@@ -683,11 +694,16 @@ pub fn pin_windows(
             sources.insert(pin.name.as_str(), pin.source.as_str());
         }
     }
+    let accesses = access_pins(graph);
     for node in &graph.nodes {
         let Some(Kind::Via(via)) = &node.kind else {
             continue;
         };
-        let Some(at) = via.at.as_deref() else {
+        let Some(at) = via
+            .at
+            .as_deref()
+            .or_else(|| accesses.get(via.name.as_str()).copied())
+        else {
             continue;
         };
         if sources.get(at).is_some_and(|s| within.contains(*s))
@@ -700,17 +716,23 @@ pub fn pin_windows(
 }
 
 /// Exact nonrectangular site regions by via name for vias standing at checked
-/// nonrectangular pins, in final translated coordinates (`pin_sites`).
+/// nonrectangular pins (including `access()` landing vias), in final
+/// translated coordinates (`pin_sites`).
 pub fn pin_site_regions(
     graph: &Graph,
     pin_sites: &Ordered<String, lowered_rows::SiteInfo>,
 ) -> Ordered<String, physical_interface::Region> {
     let mut found = Ordered::new();
+    let accesses = access_pins(graph);
     for node in &graph.nodes {
         let Some(Kind::Via(via)) = &node.kind else {
             continue;
         };
-        let Some(at) = via.at.as_deref() else {
+        let Some(at) = via
+            .at
+            .as_deref()
+            .or_else(|| accesses.get(via.name.as_str()).copied())
+        else {
             continue;
         };
         if let Some(site) = pin_sites.get(at)
@@ -772,7 +794,19 @@ fn contact<'t>(
     {
         return Ok(None);
     }
-    let window = windows.get(via.name.as_str());
+    // For an `access()` landing via, clip cut filling to its target pin's
+    // window/site region whenever the landing cut stands inside that site;
+    // landings that escaped strictly clear of the site stay unconstrained by
+    // the bypassed site boundary.
+    let window = windows.get(via.name.as_str()).filter(|win| {
+        if !landings.contains(via.name.as_str()) {
+            return true;
+        }
+        match pin_regions.get(via.name.as_str()) {
+            Some(reg) => reg.overlaps_interior_rect(&r),
+            None => win.rect.overlaps(&r),
+        }
+    });
     let region_on = |layer: &str| -> Option<&physical_interface::Region> {
         let win = window?;
         (win.layer == layer)
