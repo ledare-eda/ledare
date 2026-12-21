@@ -6,7 +6,13 @@
 // sidebar list builders, and structured Inspector view models for Physical
 // Interfaces and Placed Child Boundaries.
 
-import { loopsWorldBounds, normalizeLoops } from "./interface_geom.mjs";
+import {
+  classifyRectOrSeam,
+  layerIndicesForName,
+  loopsWorldBounds,
+  normalizeLoops,
+  rectsTouchOrOverlap,
+} from "./interface_geom.mjs";
 
 // Canonical string key for a `SelectionIdentity` (`occurrencePath`,
 // `resourceKind`, `publicKey`). Landmarks, ports, sites, requirements, and
@@ -913,6 +919,7 @@ export function resolveSelectionFocus(focus, data) {
     childSiteOverlays: [],
     highlightBoxes: [],
     highlightBoxItems: [],
+    highlightBoxItemsL: [],
     highlightLinesP: [],
     highlightLinesL: [],
     targetBoundsP: null,
@@ -942,6 +949,7 @@ export function resolveSelectionFocus(focus, data) {
     childSiteOverlays: [],
     highlightBoxes: [],
     highlightBoxItems: [],
+    highlightBoxItemsL: [],
     highlightLinesP: [],
     highlightLinesL: [],
     targetBoundsP: null,
@@ -962,10 +970,15 @@ export function resolveSelectionFocus(focus, data) {
     }
   };
   const addBoxP = (rect, layer = "") => {
-    if (!Array.isArray(rect) || rect.length < 4 || rect[2] <= rect[0]) return;
+    if (!classifyRectOrSeam(rect)) return;
     out.highlightBoxes.push(rect);
     out.highlightBoxItems.push({ rect, layer: layer || "" });
     out.targetBoundsP = expandBoundsBox(out.targetBoundsP, rect);
+  };
+  const addBoxL = (rect, layer = "") => {
+    if (!classifyRectOrSeam(rect)) return;
+    out.highlightBoxItemsL.push({ rect, layer: layer || "" });
+    out.targetBoundsL = expandBoundsBox(out.targetBoundsL, rect);
   };
   const addLineP = (ln) => {
     if (!Array.isArray(ln) || ln.length < 4) return;
@@ -1001,6 +1014,57 @@ export function resolveSelectionFocus(focus, data) {
       out.targetBoundsL = expandBoundsPoint(out.targetBoundsL, pt);
     }
   };
+  const resolveLogicalBackingBoxes = (port, site) => {
+    const netIdx = index.netIdxByName.get(port.name);
+    if (netIdx === undefined) return [];
+    const targetLayerIndices = new Set(layerIndicesForName(data, site.layer));
+    const siteRects =
+      (site.hitRects || []).length > 0
+        ? site.hitRects
+        : site.bounds
+          ? [site.bounds]
+          : [];
+    const outBoxes = [];
+    const seen = new Set();
+    const pushBox = (rect) => {
+      if (!classifyRectOrSeam(rect)) return;
+      const key = `${rect[0]},${rect[1]},${rect[2]},${rect[3]}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      outBoxes.push(rect);
+    };
+    const matchesSiteGeom = (pRect) => {
+      if (!Array.isArray(pRect) || pRect.length < 4) return false;
+      if (siteRects.length === 0) return true;
+      return siteRects.some((sr) => rectsTouchOrOverlap(sr, pRect));
+    };
+
+    for (const m of data.morph || []) {
+      if (m.net !== netIdx) continue;
+      if (targetLayerIndices.size > 0 && !targetLayerIndices.has(m.layer)) {
+        continue;
+      }
+      if (!matchesSiteGeom(m.p)) continue;
+      pushBox(m.l);
+    }
+
+    if (outBoxes.length === 0) {
+      for (const ent of data.entities || []) {
+        if (ent.net !== netIdx) continue;
+        if (
+          targetLayerIndices.size > 0 &&
+          ent.layer !== null &&
+          ent.layer !== undefined &&
+          !targetLayerIndices.has(ent.layer)
+        ) {
+          continue;
+        }
+        if (Array.isArray(ent.pBox) && !matchesSiteGeom(ent.pBox)) continue;
+        pushBox(ent.lBox);
+      }
+    }
+    return outBoxes;
+  };
   const addRootSite = (port, site) => {
     const id = selectionKeyId(site.selectionKey);
     if (id) out.selIds.add(id);
@@ -1012,6 +1076,62 @@ export function resolveSelectionFocus(focus, data) {
     const bounds = site.bounds || loopsWorldBounds(loops);
     if (bounds) out.targetBoundsP = expandBoundsBox(out.targetBoundsP, bounds);
     if (site.anchor) setAnchorP(site.anchor);
+
+    // Resolve forwarded/unioned child-site origins so Logical mode highlights
+    // and frames the specific originating child site(s) instead of collapsing
+    // distinct sites on the same port together.
+    let resolvedAnyOrigin = false;
+    for (const origin of site.origins || []) {
+      const originSel = origin.selectionKey || {
+        occurrencePath: origin.instance || "",
+        resourceKind: "site",
+        publicKey: origin.siteKey
+          ? `${origin.port}:${origin.siteKey}`
+          : origin.port || "",
+      };
+      const originId = selectionKeyId(originSel);
+      if (originId) out.selIds.add(originId);
+      const originEntry = originId ? index.byId.get(originId) : null;
+      if (originEntry && originEntry.site) {
+        resolvedAnyOrigin = true;
+        const cs = originEntry.site;
+        if (loops.length === 0) {
+          const cLoops = cs._pLoops || [];
+          for (const ring of cLoops) out.childSiteLoops.push(ring);
+          if (cLoops.length > 0) {
+            out.childSiteOverlays.push({
+              loops: cLoops,
+              layer: cs.layer || "",
+            });
+          }
+        }
+        if (Array.isArray(cs.lBox)) {
+          out.targetBoundsL = expandBoundsBox(out.targetBoundsL, cs.lBox);
+        }
+        if (cs.lAnchor) setAnchorL(cs.lAnchor);
+        for (const att of cs.attachments || []) {
+          if (Array.isArray(att.lPoint)) {
+            out.targetBoundsL = expandBoundsPoint(
+              out.targetBoundsL,
+              att.lPoint,
+            );
+          }
+        }
+      }
+    }
+
+    // For own-metal root sites without a resolved child origin (e.g. a parent
+    // bus wire), highlight the site's backing Logical routing geometry directly.
+    if (!resolvedAnyOrigin) {
+      for (const lRect of resolveLogicalBackingBoxes(port, site)) {
+        addBoxL(lRect, site.layer || "");
+      }
+    }
+
+    for (const att of site.attachments || []) {
+      addBoxP(att.rect, att.layer || site.layer || "");
+    }
+
     if (data.interface) {
       // Softly emphasize any landmark that explicitly shares a source handle
       // with this site via `DrawingBindings`.

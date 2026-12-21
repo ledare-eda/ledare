@@ -23,7 +23,12 @@ import {
 } from "./labels.mjs";
 import { loopsBounds, traceShapeLoops, useMergedShapes } from "./union.mjs";
 import { drawOverlays } from "./draw_overlays.mjs";
-import { traceInterfaceLoops } from "./interface_geom.mjs";
+import {
+  drawAttachmentRectOrSeam,
+  isMaskLayerVisible,
+  isMatingSeamRect,
+  traceInterfaceLoops,
+} from "./interface_geom.mjs";
 import { resolveSelectionFocus } from "./interface_model.mjs";
 
 export function stipplePatternFrom(view, stipples, cache, index, colour) {
@@ -268,12 +273,20 @@ export function drawMaskFocus(view, focus) {
   strokeMaskItems(view, hiItems, focusColor(focus), 1.5, null);
 
   // 4. For a `"selection"` focus, draw exact seam-free site union loops,
-  //    landmarks, and attachment boxes over the Mask shapes with a dark halo.
+  //    landmarks, and attachment boxes over the Mask shapes with a dark halo,
+  //    strictly respecting Mask layer visibility.
   if (focus.kind === "selection") {
     const res = resolveSelectionFocus(focus, data);
     const { context } = view;
     const r = view.ratio;
-    const loops = [...res.rootSiteLoops, ...res.childSiteLoops];
+    const loops = [];
+    for (const ov of [
+      ...(res.rootSiteOverlays || []),
+      ...(res.childSiteOverlays || []),
+    ]) {
+      if (!isMaskLayerVisible(data, ov.layer)) continue;
+      for (const ring of ov.loops || []) loops.push(ring);
+    }
     if (loops.length > 0) {
       context.save();
       traceInterfaceLoops(view, context, loops);
@@ -287,7 +300,7 @@ export function drawMaskFocus(view, focus) {
       context.stroke();
       context.restore();
     }
-    if (res.highlightLinesP.length > 0) {
+    if (res.highlightLinesP.length > 0 && isMaskLayerVisible(data, "")) {
       context.save();
       for (const ln of res.highlightLinesP) {
         const [x0, y0] = worldToDevice(view, ln[0], ln[1]);
@@ -309,18 +322,27 @@ export function drawMaskFocus(view, focus) {
       }
       context.restore();
     }
-    if (res.highlightBoxes.length > 0) {
-      drawSetMarkers(view, focus, res.highlightBoxes, []);
+    const visibleBoxes = (res.highlightBoxItems || [])
+      .filter((item) => isMaskLayerVisible(data, item.layer))
+      .map((item) => item.rect);
+    if (visibleBoxes.length > 0) {
+      drawSetMarkers(view, focus, visibleBoxes, []);
     }
     return;
   }
 
-  // 4b. For a `"port"` or `"port-group"` focus, outline every pin rectangle
-  //     (preserving split pins) over the highlighted net shapes.
+  // 4b. For a `"port"` or `"port-group"` focus, outline every visible pin
+  //     rectangle (preserving split pins) over the highlighted net shapes.
   if (focus.kind === "port" || focus.kind === "port-group") {
-    const pinBoxes = portFocusPinBoxes(focus, data);
-    if (pinBoxes.length > 0) {
-      drawSetMarkers(view, focus, pinBoxes, []);
+    if (!isMaskLayerVisible(data, "")) return;
+    const allPinBoxes = portFocusPinBoxes(focus, data);
+    if (allPinBoxes.length > 0) {
+      const visiblePinBoxes = portFocusPinBoxes(focus, data, (layer) =>
+        isMaskLayerVisible(data, layer),
+      );
+      if (visiblePinBoxes.length > 0) {
+        drawSetMarkers(view, focus, visiblePinBoxes, []);
+      }
       return;
     }
     if (anyMatched) return;
@@ -459,7 +481,12 @@ export function drawSetMarkers(view, focus, boxes, points) {
   const ptHalf = ptSide * 0.5;
 
   const rects = [];
+  const seams = [];
   for (const box of boxes) {
+    if (isMatingSeamRect(box)) {
+      seams.push(box);
+      continue;
+    }
     const bx0 = Math.min(box[0], box[2]);
     const by0 = Math.min(box[1], box[3]);
     const bx1 = Math.max(box[0], box[2]);
@@ -475,22 +502,32 @@ export function drawSetMarkers(view, focus, boxes, points) {
     rects.push([sx - ptHalf, sy - ptHalf, ptSide, ptSide]);
   }
 
-  context.save();
-  context.fillStyle = fillCol;
-  for (const [rx, ry, rw, rh] of rects) {
-    context.fillRect(rx, ry, rw, rh);
+  if (rects.length > 0) {
+    context.save();
+    context.fillStyle = fillCol;
+    for (const [rx, ry, rw, rh] of rects) {
+      context.fillRect(rx, ry, rw, rh);
+    }
+    context.strokeStyle = haloColor;
+    context.lineWidth = haloW;
+    for (const [rx, ry, rw, rh] of rects) {
+      context.strokeRect(rx, ry, rw, rh);
+    }
+    context.strokeStyle = boxColor;
+    context.lineWidth = strokeW;
+    for (const [rx, ry, rw, rh] of rects) {
+      context.strokeRect(rx, ry, rw, rh);
+    }
+    context.restore();
   }
-  context.strokeStyle = haloColor;
-  context.lineWidth = haloW;
-  for (const [rx, ry, rw, rh] of rects) {
-    context.strokeRect(rx, ry, rw, rh);
+
+  for (const seam of seams) {
+    drawAttachmentRectOrSeam(view, context, seam, {
+      strokeColor: boxColor,
+      haloColor,
+      selected: true,
+    });
   }
-  context.strokeStyle = boxColor;
-  context.lineWidth = strokeW;
-  for (const [rx, ry, rw, rh] of rects) {
-    context.strokeRect(rx, ry, rw, rh);
-  }
-  context.restore();
 }
 
 export function drawMask(view) {

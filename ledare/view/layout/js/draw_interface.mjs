@@ -13,7 +13,11 @@ import * as G from "../gds/gds_render.mjs";
 import { BG, MONO } from "./constants.mjs";
 import { worldToDevice } from "./camera.mjs";
 import {
+  drawAttachmentRectOrSeam,
   edgeTouchIntervals,
+  isAttachmentCutVisible,
+  isLayerVisible,
+  isValidRectOrSeam,
   resolveSiteLayerStyle,
   traceInterfaceLoops,
 } from "./interface_geom.mjs";
@@ -597,33 +601,55 @@ export function drawInterface(view) {
       }
     }
 
-    // Actual attachment markers (pads + cuts) distinct from unoccupied metal.
+    // Actual attachment markers (pads, direct mating seams, and cuts) distinct
+    // from unoccupied metal.
     for (const att of site.attachments || []) {
-      const pads =
-        (att.padRects || []).length > 0
-          ? att.padRects
-          : Array.isArray(att.rect) && att.rect[2] > att.rect[0]
-            ? [att.rect]
-            : [];
-      ctx.strokeStyle = "#f8fafc";
-      ctx.fillStyle = "rgba(248, 250, 252, 0.24)";
-      ctx.lineWidth = 1.4 * r;
-      for (const pr of pads) {
-        const [px0, py1] = worldToDevice(view, pr[0], pr[1]);
-        const [px1, py0] = worldToDevice(view, pr[2], pr[3]);
-        const pw = Math.max(4 * r, px1 - px0);
-        const ph = Math.max(4 * r, py1 - py0);
-        ctx.fillRect(px0, py0, pw, ph);
-        ctx.strokeRect(px0, py0, pw, ph);
-        attachmentObstacles.push({
-          x0: px0,
-          y0: py0,
-          x1: px0 + pw,
-          y1: py0 + ph,
-        });
+      const attLayerVis = isLayerVisible(data, att.layer || site.layer);
+      if (attLayerVis) {
+        const pads =
+          (att.padRects || []).length > 0
+            ? att.padRects
+            : isValidRectOrSeam(att.rect)
+              ? [att.rect]
+              : [];
+        for (const pr of pads) {
+          const drawnBox = drawAttachmentRectOrSeam(view, ctx, pr, {
+            strokeColor: selHi ? FOCUS_GOLD : "#f8fafc",
+            fillColor: "rgba(248, 250, 252, 0.24)",
+            selected: selHi,
+          });
+          if (!drawnBox) continue;
+          attachmentObstacles.push({
+            x0: drawnBox.x0,
+            y0: drawnBox.y0,
+            x1: drawnBox.x1,
+            y1: drawnBox.y1,
+          });
+          if (
+            site.selectionKey &&
+            (drawnBox.kind === "vertical_seam" ||
+              drawnBox.kind === "horizontal_seam")
+          ) {
+            view.hitTargets.push({
+              kind: "selection",
+              sel: site.selectionKey,
+              id: selectionKeyId(site.selectionKey),
+              hitType: "segment",
+              x0: drawnBox.ax,
+              y0: drawnBox.ay,
+              x1: drawnBox.bx,
+              y1: drawnBox.by,
+              tol: 6 * r,
+              priority: 8,
+            });
+          }
+        }
       }
       ctx.fillStyle = "#facc15";
-      for (const cr of att.cutRects || []) {
+      const cuts = att.cutRects || [];
+      for (let ci = 0; ci < cuts.length; ci++) {
+        const cr = cuts[ci];
+        if (!isAttachmentCutVisible(data, att, cr, ci)) continue;
         const [cx0, cy1] = worldToDevice(view, cr[0], cr[1]);
         const [cx1, cy0] = worldToDevice(view, cr[2], cr[3]);
         const cw = Math.max(2.5 * r, cx1 - cx0);
