@@ -13192,3 +13192,95 @@ test("A comparator's Logical and Proportional views draw one horizontal vdd.bus 
   }
   await check(ghosted, { logical: 2, prop: 1 }, "with a row contact's pad");
 });
+
+test("A host focus leaves Interface mode for Mask where Interface draws nothing of it, as from Logical", async () => {
+  // `busy` is a port with drawn sites. `int_bus` is an internal net: it has
+  // shapes in the mask and no site in Interface.
+  const sceneData = () => {
+    const data = sampleInterfaceSceneData();
+    const intBus = data.nets.findIndex((n) => n.name === "int_bus");
+    assert.ok(intBus >= 0);
+    data.maskPolys.push([
+      1,
+      [[2200, 200, 2300, 200, 2300, 1000, 2200, 1000]],
+      intBus,
+      null,
+      null,
+      null,
+    ]);
+    return data;
+  };
+  const mount = async (initialMode) => {
+    const data = sceneData();
+    data.initialMode = initialMode;
+    const { window, root } = await mountFixture(640, 480, data, {
+      shadow: true,
+    });
+    const api = root._layoutView;
+    assert.equal(api.view.mode, initialMode);
+    // The result's arrays are of the fixture window's realm: a plain copy
+    // compares with this one's.
+    const focus = (spec, options) =>
+      JSON.parse(JSON.stringify(api.focus(spec, options)));
+    return { window, focus, view: api.view };
+  };
+
+  // An internal net: from Interface the focus goes to Mask and shows it, with
+  // the result that the same call gives from Logical.
+  const fromInterface = await mount("interface");
+  const internal = fromInterface.focus({ nets: ["int_bus"] });
+  assert.equal(fromInterface.view.mode, "mask");
+  assert.deepEqual(internal.shown.nets, ["int_bus"]);
+  assert.deepEqual(internal.missing.nets, []);
+  assert.deepEqual([...fromInterface.view.pinned.netNames], ["int_bus"]);
+  const fromLogical = await mount("logical");
+  const logical = fromLogical.focus({ nets: ["int_bus"] });
+  assert.equal(fromLogical.view.mode, "mask");
+  assert.deepEqual(logical, internal);
+  fromLogical.window.close();
+  fromInterface.window.close();
+
+  // A port's net stays in Interface, which draws its sites.
+  const port = await mount("interface");
+  const shownPort = port.focus({ nets: ["busy"] });
+  assert.equal(port.view.mode, "interface");
+  assert.deepEqual(shownPort.shown.nets, ["busy"]);
+  assert.deepEqual(shownPort.missing.nets, []);
+  // On a layer where the port has a site it stays too, and on one where it
+  // has none it goes to Mask, which has the net's shapes on that layer.
+  const siteLayer = port.view.data.interface.ports.find(
+    (p) => p.name === "busy",
+  ).sites[0].layer;
+  const onSiteLayer = port.focus({ nets: ["busy"], layer: siteLayer });
+  assert.equal(port.view.mode, "interface");
+  assert.deepEqual(onSiteLayer.shown.nets, ["busy"]);
+  assert.equal(onSiteLayer.shown.layer, siteLayer);
+  port.window.close();
+
+  // One internal net beside a port's takes the whole focus to Mask, where
+  // both are shown.
+  const mixed = await mount("interface");
+  const both = mixed.focus({ nets: ["busy", "int_bus"] });
+  assert.equal(mixed.view.mode, "mask");
+  assert.deepEqual(both.shown.nets, ["busy", "int_bus"]);
+  assert.deepEqual(both.missing.nets, []);
+  mixed.window.close();
+
+  // A name that the layout has no net of is missing in every mode, and moves
+  // nothing.
+  const unknown = await mount("interface");
+  const none = unknown.focus({ nets: ["no_such_net"] });
+  assert.equal(unknown.view.mode, "interface");
+  assert.deepEqual(none.shown.nets, []);
+  assert.deepEqual(none.missing.nets, ["no_such_net"]);
+  unknown.window.close();
+
+  // A caller that names the mode keeps it: the internal net is missing in
+  // Interface, as Interface draws nothing of it.
+  const kept = await mount("interface");
+  const preserved = kept.focus({ nets: ["int_bus"] }, { preserveMode: true });
+  assert.equal(kept.view.mode, "interface");
+  assert.deepEqual(preserved.shown.nets, []);
+  assert.deepEqual(preserved.missing.nets, ["int_bus"]);
+  kept.window.close();
+});

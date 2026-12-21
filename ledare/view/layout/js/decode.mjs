@@ -278,6 +278,16 @@ export function decode(raw) {
       if (layers[i].name === name) usedLayers.add(i);
     }
   };
+  // An attachment is on its own layer and on those that the scene names for
+  // its cuts: a cut layer whose only geometry is an attachment's cut is in use.
+  const markAttachmentLayers = (att) => {
+    if (!att || typeof att !== "object") return;
+    markLayerName(att.layer);
+    markLayerName(att.cutLayer);
+    for (const name of Array.isArray(att.cutLayers) ? att.cutLayers : []) {
+      markLayerName(name);
+    }
+  };
   const markInterfaceLayers = (scene, isChildBoundary = false) => {
     if (!scene || typeof scene !== "object") return;
     if (!isChildBoundary && scene.declarationOnly && !scene.hasGeometry) return;
@@ -285,15 +295,15 @@ export function decode(raw) {
       for (const site of port.sites || []) {
         markLayerName(site.layer);
         if (site.designated) markLayerName(site.designated.layer);
-        for (const att of site.attachments || []) markLayerName(att.layer);
+        for (const att of site.attachments || []) markAttachmentLayers(att);
       }
       for (const row of port.policyRows || []) {
-        for (const att of row.attachments || []) markLayerName(att.layer);
+        for (const att of row.attachments || []) markAttachmentLayers(att);
       }
     }
     for (const lm of scene.landmarks || []) markLayerName(lm.layer);
     for (const chk of scene.internalChecks || []) {
-      for (const att of chk.attachments || []) markLayerName(att.layer);
+      for (const att of chk.attachments || []) markAttachmentLayers(att);
     }
     for (const cr of scene.continuedRoutes || []) markLayerName(cr.layer);
   };

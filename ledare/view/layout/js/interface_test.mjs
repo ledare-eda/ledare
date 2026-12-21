@@ -3685,3 +3685,119 @@ test("an attachment cut's named layer alone decides whether it shows", () => {
   assert.equal(isAttachmentCutVisible(lower, named, CUT, 0), true);
   assert.equal(isAttachmentCutVisible(lower, unnamed, CUT, 0), false);
 });
+
+test("a cut layer that only an attachment's cut is on is in use", () => {
+  const CUT = [100, 200, 270, 370];
+  const layer = (gds, name, index) => [
+    gds,
+    20,
+    name,
+    "#14b8a6",
+    "#5eead4",
+    1,
+    null,
+    1,
+    "",
+    0,
+    0,
+    null,
+    [index],
+    index,
+  ];
+  const layers = [layer(70, "m3", 0), layer(69, "via2", 1)];
+  const layerIndices = { m3: [0], via2: [1] };
+  const landing = (cutLayers) => ({
+    kind: "via",
+    layer: "m3",
+    parentNet: "vdd",
+    cutCount: 1,
+    cutRects: [CUT],
+    ...(cutLayers ? { cutLayers } : {}),
+  });
+  // `via2` has no shape of its own in the scene: an attachment's cut alone
+  // is on it. Each of the places that holds attachments names it in turn.
+  const childBoundary = (attachment) => [
+    {
+      instance: "X1",
+      ports: [
+        {
+          childPort: "vdd",
+          sites: [{ key: "", layer: "m3", attachments: [attachment] }],
+        },
+      ],
+    },
+  ];
+  const holders = {
+    "a placed child's site": (attachment) => ({
+      childBoundaries: childBoundary(attachment),
+    }),
+    "the block's own site": (attachment) => ({
+      interface: {
+        hasGeometry: true,
+        ports: [
+          {
+            name: "vdd",
+            sites: [{ key: "", layer: "m3", attachments: [attachment] }],
+          },
+        ],
+      },
+    }),
+    "a policy row": (attachment) => ({
+      interface: {
+        hasGeometry: true,
+        ports: [
+          {
+            name: "vdd",
+            sites: [{ key: "", layer: "m3" }],
+            policyRows: [{ attachments: [attachment] }],
+          },
+        ],
+      },
+    }),
+    "an internal check": (attachment) => ({
+      interface: {
+        hasGeometry: true,
+        ports: [],
+        internalChecks: [{ net: "vdd", attachments: [attachment] }],
+      },
+    }),
+  };
+  for (const [where, hold] of Object.entries(holders)) {
+    const scene = (attachment) =>
+      decode({
+        title: "t",
+        pdk: "demo",
+        layers,
+        layerIndices,
+        ...hold(attachment),
+      });
+    const named = scene(landing(["via2"]));
+    assert.equal(named.layers[1].name, "via2");
+    assert.equal(named.layers[1].empty, false, `${where}: via2 is in use`);
+    assert.equal(named.layers[1].visible, true, `${where}: via2 stays shown`);
+    assert.equal(named.layers[0].empty, false, `${where}: m3 is in use`);
+    // The cut shows by its named layer, which the palette now offers.
+    assert.equal(
+      isAttachmentCutVisible(named, landing(["via2"]), CUT, 0),
+      true,
+      where,
+    );
+
+    // An attachment that names no layer for its cut leaves `via2` empty.
+    const unnamed = scene(landing(null));
+    assert.equal(unnamed.layers[1].empty, true, `${where}: no cut names via2`);
+    assert.equal(unnamed.layers[1].visible, false, where);
+    assert.equal(unnamed.layers[0].empty, false, where);
+  }
+
+  // One layer named for all of an attachment's cuts (`cutLayer`) is in use too.
+  const single = decode({
+    title: "t",
+    pdk: "demo",
+    layers,
+    layerIndices,
+    childBoundaries: childBoundary({ ...landing(null), cutLayer: "via2" }),
+  });
+  assert.equal(single.layers[1].empty, false);
+  assert.equal(single.layers[1].visible, true);
+});

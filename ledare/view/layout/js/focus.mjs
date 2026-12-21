@@ -563,6 +563,36 @@ function expandLoops(acc, loops) {
   return out;
 }
 
+// Whether a host's focus on `spec` has something that Interface mode does not
+// draw and another mode may: a net of the layout that is no port with a drawn
+// site (an internal net), or a net or a layer alone on a layer where Interface
+// draws no site. A name that the layout has no net or layer of is missing in
+// every mode, and boxes and points are of the physical frame, which Interface
+// draws in too.
+function interfaceLacksSpec(data, iface, spec) {
+  const layerRequested =
+    typeof spec.layer === "string" && spec.layer.length > 0;
+  const layers = layerRequested ? resolveLayerIndices(data, spec.layer) : null;
+  if (layers !== null && layers.length === 0) return false;
+  const ports = iface.ports || [];
+  const draws = (port) =>
+    (port.sites || []).some(
+      (s) =>
+        (s._loops || []).length > 0 &&
+        (layers === null ||
+          layers.includes(resolveSiteLayerStyle(data, s.layer).index)),
+    );
+  const nets = spec.nets || [];
+  if (nets.length > 0) {
+    return nets.some(
+      (name) =>
+        (data.nets || []).some((n) => n.name === name) &&
+        !ports.some((p) => p.name === name && draws(p)),
+    );
+  }
+  return layers !== null && !ports.some(draws);
+}
+
 // Applies a host focus specification to `view` and returns `{ shown, missing }`.
 export function applyFocus(view, spec, options = {}) {
   const shown = emptyShown();
@@ -592,14 +622,22 @@ export function applyFocus(view, spec, options = {}) {
     (spec.devices && spec.devices.length > 0) ||
     (spec.cellBoxes !== undefined && spec.cellBoxes !== null),
   );
+  // Interface keeps a focus that it draws. One with a device, a cell's boxes,
+  // an internal net, or a net or a layer on which it draws no site goes to
+  // Mask, as it does from Logical ("... an item chosen in a mode that does not
+  // show it is shown in the nearest mode along the bar that does",
+  // docs/internal/decisions/layout_library.md).
   const stayInInterface =
     view.mode === "interface" &&
-    (preserveMode || (ifaceHasGeom && !specUsesNonInterfaceTarget));
+    (preserveMode ||
+      (ifaceHasGeom &&
+        !specUsesNonInterfaceTarget &&
+        !interfaceLacksSpec(view.data, iface, spec)));
 
   // Mask mode is where physical nm coordinates, finished cell shapes, and
   // child-block placements live; switch to Mask when available (or Proportional
-  // if no GDS mask exists), unless Interface mode or an explicit preserveMode
-  // request is active.
+  // if no GDS mask exists), unless Interface mode keeps the focus or an explicit
+  // preserveMode request is active.
   if (!stayInInterface && !preserveMode) {
     if (view.data.mask && view.mode !== "mask") {
       setMode(view, "mask", true);

@@ -5480,10 +5480,17 @@ statement goes to Proportional. From Logical an item given in nanometres alone
 (a landmark, a port's sites where the port has no net) goes to Proportional, by
 the morph. An item no mode shows (a diagnostic without geometry) stays where it
 is, with its details in the inspector (the user, 2026-12-21: a device chosen in
-Interface went all the way to Logical, past Mask beside it). *Rejected:* a fixed
-order that starts at Logical (the nearest mode keeps the camera wherever a
-physical mode shows the item); asking the question in Interface mode alone (a
-statement chosen in Mask, or a landmark chosen in Logical, lit nothing).
+Interface went all the way to Logical, past Mask beside it). A host's
+`focus(spec)` given in Interface goes by what Interface draws too: a device, a
+`cellBoxes` entry, an internal net, or a net or a layer alone on a layer where
+Interface draws no site takes the focus to Mask, as every focus goes from
+Logical; a port's net with a site, and boxes and points in nanometres, stay; a
+name that the layout has no net or layer of stays, missing in every mode; and a
+caller that names the mode itself (`preserveMode`, as a render to PNG with
+`--mode` passes) keeps it. *Rejected:* a fixed order that starts at Logical (the
+nearest mode keeps the camera wherever a physical mode shows the item); asking
+the question in Interface mode alone (a statement chosen in Mask, or a landmark
+chosen in Logical, lit nothing).
 
 The Iface tab has no row for the contract itself: the canvas's `CONTRACT` badge
 and the idle inspector state it where it is not a pass, and the row selected
