@@ -1847,6 +1847,29 @@ impl<'a> Expander<'a> {
             ..Default::default()
         });
     }
+
+    /// Exports a contiguous straight chain of segments as one combined
+    /// `Export.parts` pin when none of them continues a rail or checked
+    /// `continuable` strip, and as individual segment pins otherwise (since
+    /// lowering reserves `Export.parts` over continued segments for a rail pin
+    /// plus its own extensions).
+    fn export_straight_pieces(&mut self, net: &str, pieces: &[String]) {
+        let continuing = pieces.iter().any(|n| {
+            self.continued_segments.contains(n)
+                || self
+                    .graph
+                    .segments
+                    .iter()
+                    .any(|s| s.name == *n && s.continues)
+        });
+        if pieces.len() > 1 && !continuing {
+            self.export_parts(net, &pieces[0], pieces[1..].to_vec());
+        } else {
+            for p in pieces {
+                self.export(net, p, false);
+            }
+        }
+    }
 }
 
 #[cfg(test)]

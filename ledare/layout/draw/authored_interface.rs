@@ -1116,9 +1116,9 @@ impl<'a> EvalContext<'a> {
                     )
                 })?;
                 let mut rects = vec![rail_rect];
-                let expanded_extra = self.expand_segment_names(&rail.extra_segments, true);
+                let exact_extra = self.expand_segment_names(&rail.extra_segments, false);
                 let mut rect_by_segment = BTreeMap::new();
-                for seg_name in &rail.extra_segments {
+                for seg_name in &exact_extra {
                     let (seg_layer, seg_net, seg_rects) =
                         self.segment_shapes(seg_name, false, None)?;
                     if !seg_net.is_empty() && seg_net != port_name {
@@ -1134,18 +1134,10 @@ impl<'a> EvalContext<'a> {
                             shape.layer
                         ));
                     }
-                    rects.extend(seg_rects);
-                }
-                let fallback = Rect::bounding(rects.iter().copied());
-                for seg_name in &expanded_extra {
-                    let single_rect = self
-                        .segment_shapes(seg_name, false, None)
-                        .ok()
-                        .and_then(|(_, _, rs)| Rect::bounding(rs))
-                        .or(fallback);
-                    if let Some(r) = single_rect {
+                    if let Some(r) = Rect::bounding(seg_rects.iter().copied()) {
                         rect_by_segment.insert(seg_name.clone(), r);
                     }
+                    rects.extend(seg_rects);
                 }
                 Ok(LeafContribData {
                     label: label.to_string(),
@@ -1157,7 +1149,7 @@ impl<'a> EvalContext<'a> {
                     identity: LeafIdentity::Rail {
                         row: rail.row.clone(),
                         rail_rect,
-                        extra_segments: expanded_extra,
+                        extra_segments: exact_extra,
                         rect_by_segment,
                     },
                 })
@@ -1477,7 +1469,7 @@ impl<'a> EvalContext<'a> {
                         _ => {}
                     }
                 }
-                for seg_name in self.expand_segment_names(&along_rail.extra_segments, true) {
+                for seg_name in self.expand_segment_names(&along_rail.extra_segments, false) {
                     if let Some(r) = self.segment_contribution_rect(assembly, &seg_name) {
                         matched_rects.push(r);
                     }

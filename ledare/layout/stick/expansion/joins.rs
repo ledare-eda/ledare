@@ -196,19 +196,10 @@ impl<'a> Expander<'a> {
                         // parts the lowering holds to a pin of the rail,
                         // which a pin between two columns beyond the rail
                         // doesn't take: each is a pin of its own, as before.
-                        let continuing = names.iter().any(|n| {
-                            self.continued_segments.contains(n)
-                                || self
-                                    .graph
-                                    .segments
-                                    .iter()
-                                    .any(|s| s.name == *n && s.continues)
-                        });
                         if names.len() > 1
-                            && !continuing
                             && made.runs.iter().any(|r| (i..j).all(|k| r.contains(&k)))
                         {
-                            self.export_parts(net, &names[0], names[1..].to_vec());
+                            self.export_straight_pieces(net, &names);
                             return;
                         }
                         names

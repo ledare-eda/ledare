@@ -477,7 +477,7 @@ fn check_parts(
             }
             continue;
         }
-        let mut rail: Option<String> = None;
+        let mut common_rails: Option<Vec<String>> = None;
         let mut pinned = false;
         let mut seen: BTreeSet<&str> = BTreeSet::new();
         for &member in &members {
@@ -505,29 +505,29 @@ fn check_parts(
             {
                 return refused(format!("{member} is on {net}"));
             }
-            match &rail {
-                Some(first) if !candidates.contains(first) => {
-                    let of = candidates.first().map_or("", String::as_str);
-                    return refused(format!(
-                        "{member} is of {of}, but {} of {first}",
-                        members[0]
-                    ));
+            match &mut common_rails {
+                Some(common) => {
+                    let prev_first = common.first().cloned().unwrap_or_default();
+                    common.retain(|r| candidates.contains(r));
+                    if common.is_empty() {
+                        let of = candidates.first().map_or("", String::as_str);
+                        return refused(format!(
+                            "{member} is of {of}, but {} of {prev_first}",
+                            members[0]
+                        ));
+                    }
                 }
-                Some(_) => {}
-                None => rail = candidates.into_iter().next(),
+                None => common_rails = Some(candidates),
             }
         }
         if !pinned {
             return refused("no pin of its rail is among them".to_string());
         }
-        let rail = rail.expect("a member's rail");
+        let rail = common_rails
+            .and_then(|mut v| (!v.is_empty()).then(|| v.remove(0)))
+            .expect("a member's rail");
         let resolve =
             |name: &str| -> String { alias.get(name).cloned().unwrap_or_else(|| name.to_string()) };
-        let ends: BTreeSet<String> = members
-            .iter()
-            .filter_map(|m| segments.get(m))
-            .map(|s| resolve(&s.end))
-            .collect();
         let mut reached_points: BTreeSet<String> = BTreeSet::new();
         let mut reached_segments: BTreeSet<&str> = BTreeSet::new();
         let mut changed = true;
@@ -542,15 +542,10 @@ fn check_parts(
                 }
                 let start_pt = resolve(&segment.start);
                 let end_pt = resolve(&segment.end);
-                let connected = if segment.continues {
-                    pin_of(&start_pt).is_some_and(|source| source == rail)
-                        || ends.contains(&start_pt)
-                } else {
-                    pin_of(&start_pt).is_some_and(|source| source == rail)
-                        || pin_of(&end_pt).is_some_and(|source| source == rail)
-                        || reached_points.contains(&start_pt)
-                        || reached_points.contains(&end_pt)
-                };
+                let connected = pin_of(&start_pt).is_some_and(|source| source == rail)
+                    || pin_of(&end_pt).is_some_and(|source| source == rail)
+                    || reached_points.contains(&start_pt)
+                    || reached_points.contains(&end_pt);
                 if connected {
                     reached_segments.insert(member);
                     reached_points.insert(start_pt);

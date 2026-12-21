@@ -2926,3 +2926,181 @@ fn drawn_continuation_verification_traces_across_via_aliased_junction() {
         );
     }
 }
+
+#[test]
+fn continuable_along_rail_rejects_unrelated_collinear_segment_past_stopping_terminal() {
+    use expansion_rust_proto::ledare::stick::{AuthoredContinuable, AuthoredRail};
+    use lowering_rust_proto::ledare::lowering::DrawnPoint;
+    use placed_rust_proto::ledare::rows::contact::Kind as ContactKind;
+
+    let module = module_with_ports(&["vss"]);
+    // Cell spans x = 0..5000, y = 0..2000; `vss` tap rail spans x = 0..1000, y = 0..500.
+    // `vss_cont` continues `vss.rail` right to an ordinary m1 terminal `t_stop` at (2000, 250).
+    // Two ordinary 500 nm collinear segments `ord_mid` and `ord_right` extend from `t_stop`
+    // to the right cell boundary (4750, 250) and share one equal-width straight run in `drawn.runs`.
+    // Because `t_stop` ended the continuation, `AuthoredRail.extra_segments` contains ONLY
+    // `["vss_cont"]`. Exporting ONLY `ord_right` must NOT satisfy `along = vss_rail`.
+    let outline = Rect::new(0, 0, 5000, 2000);
+    let graph = Graph {
+        nodes: vec![
+            Node {
+                kind: Some(node::Kind::Pin(Box::new(GraphPin {
+                    name: "p_rail".into(),
+                    source: "vss.rail".into(),
+                    continues: true,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Node {
+                kind: Some(node::Kind::Pin(Box::new(GraphPin {
+                    name: "t_stop".into(),
+                    source: "r0.X1.vss".into(),
+                    continues: false,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Node {
+                kind: Some(node::Kind::Junction(Box::new(
+                    graph_rust_proto::ledare::routing::Junction {
+                        name: "j_mid".into(),
+                        layer: "m1".into(),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            },
+            Node {
+                kind: Some(node::Kind::Boundary(Box::new(Boundary {
+                    name: "b_r".into(),
+                    layer: "m1".into(),
+                    side: EnumValue::from(boundary::Side::RIGHT),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        segments: vec![
+            Segment {
+                name: "vss_cont".into(),
+                layer: "m1".into(),
+                start: "p_rail".into(),
+                end: "t_stop".into(),
+                direction: EnumValue::from(Direction::RIGHT),
+                ..Default::default()
+            },
+            Segment {
+                name: "ord_mid".into(),
+                layer: "m1".into(),
+                start: "t_stop".into(),
+                end: "j_mid".into(),
+                direction: EnumValue::from(Direction::RIGHT),
+                width: 500,
+                ..Default::default()
+            },
+            Segment {
+                name: "ord_right".into(),
+                layer: "m1".into(),
+                start: "j_mid".into(),
+                end: "b_r".into(),
+                direction: EnumValue::from(Direction::RIGHT),
+                width: 500,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let drawn = Drawn {
+        shapes: vec![drawn_shape("vss_cont", "m1", "vss", 750, 0, 5000, 500)],
+        runs: vec![Run {
+            name: "vss_cont".into(),
+            segments: vec!["vss_cont".into(), "ord_mid".into(), "ord_right".into()],
+            ..Default::default()
+        }],
+        points: vec![
+            DrawnPoint {
+                name: "p_rail".into(),
+                x: 1000,
+                y: 250,
+                ..Default::default()
+            },
+            DrawnPoint {
+                name: "t_stop".into(),
+                x: 2000,
+                y: 250,
+                ..Default::default()
+            },
+            DrawnPoint {
+                name: "j_mid".into(),
+                x: 3500,
+                y: 250,
+                ..Default::default()
+            },
+            DrawnPoint {
+                name: "b_r".into(),
+                x: 4750,
+                y: 250,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let rows = Rows {
+        rows: vec![Row {
+            name: "vss".into(),
+            rail: MessageField::some(Contact {
+                name: "vss.rail".into(),
+                kind: EnumValue::from(ContactKind::RAIL),
+                shape: MessageField::some(shape("m1", "vss", 0, 0, 1000, 500)),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let authored = AuthoredInterface {
+        explicit_interface: true,
+        ports: vec![AuthoredPort {
+            name: "vss".into(),
+            sites: vec![AuthoredSite {
+                leaves: vec![AuthoredAccessLeaf {
+                    label: "ord_right".into(),
+                    kind: Some(authored_access_leaf::Kind::Segments(Box::new(
+                        AuthoredSegments {
+                            segments: vec!["ord_right".into()],
+                            expand_whole_run: false,
+                            straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        continuables: vec![AuthoredContinuable {
+            port: "vss".into(),
+            to_edge: "right".into(),
+            along: MessageField::some(AuthoredAccessLeaf {
+                label: "vss".into(),
+                kind: Some(authored_access_leaf::Kind::Rail(Box::new(AuthoredRail {
+                    row: "vss".into(),
+                    extra_segments: vec!["vss_cont".into()],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let err = check_and_emit_inner(&authored, &module, &graph, &drawn, &rows, outline)
+        .expect_err("ordinary segment beyond a stopping terminal must not satisfy along = rail");
+    assert!(
+        err.contains("does not contribute"),
+        "expected non-contributing along = rail error, got: {err}"
+    );
+}

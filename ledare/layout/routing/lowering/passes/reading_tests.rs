@@ -813,3 +813,90 @@ fn export_parts_accepts_via_aliased_split_and_reversed_rail_continuations() {
         );
     }
 }
+
+#[test]
+fn export_parts_shared_bridge_is_independent_of_terminal_declaration_order() {
+    use placed_rust_proto::ledare::rows as placed;
+
+    for (left_first, mixed_legacy) in [(true, false), (false, false), (true, true)] {
+        let mut m = rich("sky130A");
+        // Place a second aligned vss tap rail (`upper.rail`) on the right of
+        // `tap.rail` at the exact same y-interval so one m1 bridge segment
+        // continues both rails.
+        let at = request_testing::rect(2000, 0, 4000, 340);
+        let rail = request_testing::shape("m1", "vss", at.clone());
+        let rows = m
+            .placed
+            .get_or_insert_default()
+            .native_rows
+            .get_or_insert_default();
+        let upper = rows
+            .rows
+            .iter_mut()
+            .find(|r| r.name == "upper")
+            .expect("upper row");
+        upper.rail = buffa::MessageField::some(placed::Contact {
+            name: "upper.rail".into(),
+            shape: buffa::MessageField::some(rail.clone()),
+            region: buffa::MessageField::some(at),
+            kind: buffa::EnumValue::from(placed::contact::Kind::RAIL),
+            ..Default::default()
+        });
+        m.pins
+            .push(request_testing::request_pin("upper.rail", rail));
+
+        let g = graph(&mut m);
+        // Remove the existing `r` pin and unused `e` boundary so we can insert
+        // `r` and `r2` in explicit declaration order (`left_first = true` vs `false`).
+        g.nodes.retain(|n| {
+            !matches!(
+                &n.kind,
+                Some(Kind::Pin(p)) if p.name == "r"
+            ) && !matches!(
+                &n.kind,
+                Some(Kind::Boundary(b)) if b.name == "e"
+            )
+        });
+        let mut left_pin = pin("r", "tap.rail", NativeArea::OFF);
+        if let Some(Kind::Pin(p)) = &mut left_pin.kind {
+            p.continues = !mixed_legacy;
+        }
+        let mut right_pin = pin("r2", "upper.rail", NativeArea::OFF);
+        if let Some(Kind::Pin(p)) = &mut right_pin.kind {
+            p.continues = true;
+        }
+        if left_first {
+            g.nodes.push(left_pin);
+            g.nodes.push(right_pin);
+        } else {
+            g.nodes.push(right_pin);
+            g.nodes.push(left_pin);
+        }
+        let c = g.segments.iter_mut().find(|s| s.name == "c").expect("c");
+        c.start = "r".into();
+        c.end = "r2".into();
+        c.direction = buffa::EnumValue::from(RIGHT);
+        c.continues = mixed_legacy;
+
+        // Exporting the shared bridge together with the right rail's pin must
+        // succeed regardless of terminal declaration order or member order.
+        for (first, part) in [("c", "r2"), ("r2", "c"), ("c", "r")] {
+            graph(&mut m).exports.clear();
+            export_parts(&mut m, "vss", first, &[part]);
+            let out = read_text(&m);
+            assert!(
+                !out.starts_with("refused"),
+                "left_first={left_first} mixed_legacy={mixed_legacy} ({first}, {part}): {out}"
+            );
+        }
+
+        // Naming both distinct rails in one export must still be refused.
+        graph(&mut m).exports.clear();
+        export_parts(&mut m, "vss", "c", &["r", "r2"]);
+        let both = read_text(&m);
+        assert!(
+            both.starts_with("refused LayoutError:"),
+            "left_first={left_first} mixed_legacy={mixed_legacy} two rails must fail: {both}"
+        );
+    }
+}
