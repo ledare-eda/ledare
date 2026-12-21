@@ -7,7 +7,9 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from framework_tests.private.reduction.replay.children import preflight
+from google.protobuf import text_format
+
+from framework_tests.private.reduction.replay.children import check, preflight
 from ledare.sim.index_pb2 import Compiled
 from ledare.sim.simulations_pb2 import StageSimulations
 from ledare.spec.dut.dut_pb2 import BlockUnderTest
@@ -21,7 +23,8 @@ def _side(changed: bool) -> tuple[BlockUnderTest, StageSimulations, Compiled]:
     dut.report.netlist = SpecReport.SCHEMATIC
     top = dut.dut.testbench.modules.add(name=name)
     for field in ("driver", "load"):
-        child = field + "_extracted"
+        # Parent hashes straddle the driver in the canonical module order.
+        child = "parent_aa" if field == "driver" else "load_extracted"
         top.netlist.instances.add(name="X" + field, module=child)
         entry = dut.report.child_forms.add(
             field=field,
@@ -67,16 +70,73 @@ def _side(changed: bool) -> tuple[BlockUnderTest, StageSimulations, Compiled]:
 
 
 class Children(unittest.TestCase):
+    def _files(
+        self, other: tuple[BlockUnderTest, StageSimulations, Compiled]
+    ) -> list[Path]:
+        root = Path(self.enterContext(TemporaryDirectory()))
+        files = []
+        for side in (_side(False), other):
+            dut, plan, _ = side
+            for fixture in (dut.dut, plan.fixtures[0]):
+                fixture.testbench.modules.sort(key=lambda m: m.name)
+            for item in side:
+                path = root / f"{len(files)}.binpb"
+                path.write_bytes(item.SerializeToString())
+                files.append(path)
+        return files
+
     def _check(
         self, other: tuple[BlockUnderTest, StageSimulations, Compiled]
     ) -> tuple[str, str]:
-        with TemporaryDirectory() as tmp:
-            files = []
-            for i, item in enumerate((*_side(False), *other)):
-                path = Path(tmp) / f"{i}.binpb"
-                path.write_bytes(item.SerializeToString())
-                files.append(path)
-            return preflight(files, {"load"})
+        return preflight(self._files(other), {"load"})
+
+    def test_partial_and_complete_fallback(self) -> None:
+        for changed in [True, False]:
+            dut, plan, index = _side(changed)
+            entry = dut.report.child_forms[0]
+            note = "RC sizing experiment 4 nodes/4 cards to 4 nodes/4 cards. Kept the full extraction."
+            entry.resting.append(note)
+            dut.report.resting.append(f"{entry.field}: {note}")
+            files = self._files((dut, plan, index))
+            if changed:
+                self.assertEqual(
+                    preflight(files, {"driver", "load"}), ("parent_a", "parent_b")
+                )
+            else:
+                with self.assertRaisesRegex(AssertionError, "no selected child"):
+                    preflight(files, {"driver"})
+
+    def test_two_forms_of_the_same_module(self) -> None:
+        dut, plan, index = _side(True)
+        dut.report.child_forms[0].module = dut.report.child_forms[1].module
+        with self.assertRaisesRegex(
+            AssertionError, "one child module requested in two forms"
+        ):
+            self._check((dut, plan, index))
+
+    def test_complete_report(self) -> None:
+        other = _side(True)
+        files = self._files(other)
+        for j in (3, 0):
+            report = BlockUnderTest.FromString(files[j].read_bytes()).report
+            report.measurements.add(
+                test="awake", value=1, passed=True
+            ).limit.at_most = 2
+            report.expectations.add()
+            path = files[j].with_suffix(".txtpb")
+            path.write_text(text_format.MessageToString(report))
+            files.insert(j, path)
+        check(files, ["awake"], {"load"})
+        trial = text_format.Parse(files[4].read_text(), SpecReport())
+        trial.measurements[0].value = 1.5
+        files[4].write_text(text_format.MessageToString(trial))
+        with self.assertRaises(AssertionError):
+            check(files, ["awake"], {"load"})
+        trial.measurements[0].value = 1
+        trial.module = "parent_a"
+        files[4].write_text(text_format.MessageToString(trial))
+        with self.assertRaises(AssertionError):
+            check(files, ["awake"], {"load"})
 
     def test_child_selection(self) -> None:
         self.assertEqual(self._check(_side(True)), ("parent_a", "parent_b"))
@@ -109,6 +169,11 @@ class Children(unittest.TestCase):
             cards[1].resistor.nets[1] = "other"
             cards[2].capacitor.nets[0] = "other"
         with self.assertRaisesRegex(AssertionError, "lost pin tap"):
+            self._check((dut, plan, index))
+        dut, plan, index = _side(True)
+        for fixture in [dut.dut, plan.fixtures[0]]:
+            fixture.testbench.modules[2].cards.cards[1].resistor.nets[0] = "gnd"
+        with self.assertRaisesRegex(AssertionError, "moved pin tap to another wire"):
             self._check((dut, plan, index))
 
 

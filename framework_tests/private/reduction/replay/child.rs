@@ -34,7 +34,8 @@ fn main() {
                 let mut block: BlockUnderTest =
                     build_decode::decode(&fs::read(input).unwrap()).unwrap();
                 assert!(block.report.lvs.is_set());
-                trial::reduce(&mut block, true);
+                // Splice keeps the parent's table and ignores child coupling tables.
+                trial::reduce(&mut block, false);
                 let path = dir.0.join(format!("{i}.binpb"));
                 fs::write(&path, block.encode_to_vec()).unwrap();
                 command.arg(format!(

@@ -82,6 +82,10 @@ def _fixture(
     for annotation in f.annotated:
         if annotation.module == parent:
             annotation.module = canonical
+    # The parent hash can sort before a sibling in one splice and after
+    # it in the other. Compare the same canonical order on both sides.
+    pkg.modules.sort(key=lambda m: m.name)
+    f.annotated.sort(key=lambda a: a.module)
 
 
 def preflight(files: list[Path], fields: set[str]) -> tuple[str, str]:

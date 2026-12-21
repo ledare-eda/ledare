@@ -1913,3 +1913,12 @@ LSB after the last excursion. A bit's margin could move by one 100 ps step, even
 though the least margin over the twelve bits in each word changed by less than
 0.001 ps. This is one sampled sine test. It does not measure transition
 locations or qualify the other stages of the converter spec.
+
+Repeat the two-child run from the spliced parent through ordinary planning,
+compilation and measurement. All 34 saved vectors agreed sample for sample with
+direct substitution in all eight sessions (1,372,642 time points in total). The
+eleven readings again gave the same decisions as Full, including the clipping
+failure. This second run used 19,602 CPU seconds and 29,886 summed wall seconds.
+Against the same Full run, CPU time fell by 11% and wall time rose by 3%. The
+repeat supports the electrical comparison, but the elapsed times do not
+establish a speedup for the whole converter.
