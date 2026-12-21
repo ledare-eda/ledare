@@ -1354,6 +1354,10 @@ fn failed_drawing_declaration_only_fallback_invents_no_geometry() {
     assert!(!report_only.has_geometry);
     assert!(report_only.outline.is_none());
     assert!(report_only.landmarks.is_empty());
+    assert!(
+        report_only.ports.is_empty(),
+        "report-only mode must not fabricate public ports without a PhysicalInterface"
+    );
     assert_eq!(report_only.diagnostics.len(), 1);
     assert_eq!(
         report_only.diagnostics[0].declaring_location,
@@ -4286,4 +4290,407 @@ fn shared_source_resolves_real_authored_interface_and_drawing_bindings() {
         .find(|l| l.name == "vdd_rail")
         .unwrap();
     assert!(vdd_rail.shared_sources.is_empty());
+}
+
+#[test]
+fn root_site_attachments_bind_by_site_origin_and_exclude_unrelated_children() {
+    // Models an abutted two-inverter buffer (`buf_adj_stick` pattern):
+    // - `vss` exports ONLY `X1.vss` (unnamed site), while the report records
+    //   parent attachments on BOTH `X1.vss` and `X2.vss`.
+    // - `vdd` exports `left` (`X1.vdd`) and `right` (`X2.vdd`) meeting at a
+    //   zero-width vertical mating seam `[0, 6120, 0, 6440]`, plus an optional
+    //   own-metal `bus` on `m4` with no child origin.
+    // - `clipped` exports only the left half of `X1.aux`, while `X1.aux` has an
+    //   attachment strictly outside the clipped region.
+    let iface = PhysicalInterface {
+        format_version: 1,
+        semantics_version: 1,
+        identity: MessageField::some(identity("@@//blocks/buf_adj:buf_adj", "buf_adj", false)),
+        outline: MessageField::some(rect(-2000, 0, 2000, 6600)),
+        ports: vec![
+            InterfacePort {
+                name: "vss".to_owned(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m1".to_owned(),
+                    region: MessageField::some(rect_region(-2000, 0, 0, 320)),
+                    origins: vec![SiteOrigin {
+                        instance: "X1".to_owned(),
+                        port: "vss".to_owned(),
+                        site_key: String::new(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            InterfacePort {
+                name: "vdd".to_owned(),
+                sites: vec![
+                    Site {
+                        key: "left".to_owned(),
+                        layer: "m1".to_owned(),
+                        region: MessageField::some(rect_region(-2000, 6120, 0, 6440)),
+                        origins: vec![SiteOrigin {
+                            instance: "X1".to_owned(),
+                            port: "vdd".to_owned(),
+                            site_key: String::new(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                    Site {
+                        key: "right".to_owned(),
+                        layer: "m1".to_owned(),
+                        region: MessageField::some(rect_region(0, 6120, 2000, 6440)),
+                        origins: vec![SiteOrigin {
+                            instance: "X2".to_owned(),
+                            port: "vdd".to_owned(),
+                            site_key: String::new(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                    Site {
+                        key: "bus".to_owned(),
+                        layer: "m4".to_owned(),
+                        optional_site: true,
+                        region: MessageField::some(rect_region(-2000, 5000, 2000, 5400)),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+            InterfacePort {
+                name: "clipped".to_owned(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m1".to_owned(),
+                    region: MessageField::some(rect_region(-2000, 1000, -1000, 1400)),
+                    origins: vec![SiteOrigin {
+                        instance: "X1".to_owned(),
+                        port: "aux".to_owned(),
+                        site_key: String::new(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let report = InterfaceReport {
+        format_version: 1,
+        semantics_version: 1,
+        identity: MessageField::some(identity("@@//blocks/buf_adj:buf_adj", "buf_adj", false)),
+        checked: true,
+        passed: true,
+        entries: vec![
+            InterfaceCheckEntry {
+                key: "external_wiring:net:vss".to_owned(),
+                kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT),
+                status: EnumValue::from(
+                    InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT,
+                ),
+                port: "vss".to_owned(),
+                attachment_events: vec![
+                    AttachmentEvent {
+                        instance: "X1".to_owned(),
+                        port: "vss".to_owned(),
+                        site_key: String::new(),
+                        layer: "m1".to_owned(),
+                        rect: MessageField::some(rect(-1400, 40, -1000, 280)),
+                        cut_count: 2,
+                        parent_net: "vss".to_owned(),
+                        ..Default::default()
+                    },
+                    AttachmentEvent {
+                        instance: "X2".to_owned(),
+                        port: "vss".to_owned(),
+                        site_key: String::new(),
+                        layer: "m1".to_owned(),
+                        rect: MessageField::some(rect(1000, 40, 1400, 280)),
+                        cut_count: 2,
+                        parent_net: "vss".to_owned(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+            InterfaceCheckEntry {
+                key: "external_wiring:net:vdd".to_owned(),
+                kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT),
+                status: EnumValue::from(
+                    InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT,
+                ),
+                port: "vdd".to_owned(),
+                attachment_events: vec![
+                    AttachmentEvent {
+                        instance: "X1".to_owned(),
+                        port: "vdd".to_owned(),
+                        site_key: String::new(),
+                        layer: "m1".to_owned(),
+                        rect: MessageField::some(rect(0, 6120, 0, 6440)),
+                        cut_count: 0,
+                        parent_net: "vdd".to_owned(),
+                        ..Default::default()
+                    },
+                    AttachmentEvent {
+                        instance: "X2".to_owned(),
+                        port: "vdd".to_owned(),
+                        site_key: String::new(),
+                        layer: "m1".to_owned(),
+                        rect: MessageField::some(rect(0, 6120, 0, 6440)),
+                        cut_count: 0,
+                        parent_net: "vdd".to_owned(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+            InterfaceCheckEntry {
+                key: "external_wiring:net:clipped".to_owned(),
+                kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT),
+                status: EnumValue::from(
+                    InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT,
+                ),
+                port: "clipped".to_owned(),
+                attachment_events: vec![AttachmentEvent {
+                    instance: "X1".to_owned(),
+                    port: "aux".to_owned(),
+                    site_key: String::new(),
+                    layer: "m1".to_owned(),
+                    rect: MessageField::some(rect(-600, 1080, -300, 1320)),
+                    cut_count: 1,
+                    parent_net: "clipped".to_owned(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let scene = build_interface_scene(&InterfaceBuildOptions {
+        interface: Some(&iface),
+        drawing_bindings: None,
+        authored_interface: None,
+        report: Some(&report),
+        occurrence_path: "",
+        is_private_subcell: false,
+        enclosing_wiring_check: None,
+        title_fallback: "buf_adj",
+        pdk_fallback: "sky130A",
+    });
+
+    // `vss` exports only `X1.vss`: must receive ONLY X1's attachment, never X2's.
+    let vss_site = &scene.ports.iter().find(|p| p.name == "vss").unwrap().sites[0];
+    assert_eq!(vss_site.attachments.len(), 1);
+    assert_eq!(vss_site.attachments[0].instance, "X1");
+    assert_eq!(
+        vss_site.attachments[0].rect,
+        [-1400.0, 40.0, -1000.0, 280.0]
+    );
+
+    // `vdd:left` and `vdd:right` bind their own child-origin mating seams; `vdd:bus`
+    // (own metal, no child origin) receives no child attachments.
+    let vdd_port = scene.ports.iter().find(|p| p.name == "vdd").unwrap();
+    let vdd_left = vdd_port.sites.iter().find(|s| s.key == "left").unwrap();
+    let vdd_right = vdd_port.sites.iter().find(|s| s.key == "right").unwrap();
+    let vdd_bus = vdd_port.sites.iter().find(|s| s.key == "bus").unwrap();
+    assert_eq!(vdd_left.attachments.len(), 1);
+    assert_eq!(vdd_left.attachments[0].instance, "X1");
+    assert_eq!(vdd_left.attachments[0].rect, [0.0, 6120.0, 0.0, 6440.0]);
+    assert_eq!(vdd_right.attachments.len(), 1);
+    assert_eq!(vdd_right.attachments[0].instance, "X2");
+    assert_eq!(vdd_right.attachments[0].rect, [0.0, 6120.0, 0.0, 6440.0]);
+    assert!(
+        vdd_bus.attachments.is_empty(),
+        "own-metal root site must not inherit child attachments"
+    );
+
+    // Clipped forwarded site excludes an attachment outside its exported geometry.
+    let clipped_site = &scene
+        .ports
+        .iter()
+        .find(|p| p.name == "clipped")
+        .unwrap()
+        .sites[0];
+    assert!(
+        clipped_site.attachments.is_empty(),
+        "attachment outside clipped exported region must be excluded"
+    );
+}
+
+#[test]
+fn report_only_mode_does_not_fabricate_public_ports_or_sites_from_internal_or_child_entries() {
+    // 1. Report containing an internal-net check (`mid`) alongside ordinary
+    //    root wiring entries and a guarantee (like `buf_stick` report-only).
+    let internal_report = InterfaceReport {
+        format_version: 1,
+        semantics_version: 1,
+        identity: MessageField::some(identity("@@//blocks/buf:buf", "buf", false)),
+        checked: true,
+        passed: false,
+        summary: "internal net check failed".to_owned(),
+        entries: vec![
+            InterfaceCheckEntry {
+                key: "external_wiring:net:vdd".to_owned(),
+                kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT),
+                status: EnumValue::from(
+                    InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT,
+                ),
+                port: "vdd".to_owned(),
+                ..Default::default()
+            },
+            InterfaceCheckEntry {
+                key: "external_wiring:internal:mid".to_owned(),
+                kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT),
+                status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+                port: "mid".to_owned(),
+                diagnostics: vec![InterfaceDiagnostic {
+                    rule: "internal_net_connectivity".to_owned(),
+                    message: "internal net `mid` has no single component".to_owned(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            InterfaceCheckEntry {
+                key: "guarantee:line_at:rails_mid".to_owned(),
+                kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_GUARANTEE),
+                status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_PASSED),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let internal_scene = build_interface_scene(&InterfaceBuildOptions {
+        interface: None,
+        drawing_bindings: None,
+        authored_interface: None,
+        report: Some(&internal_report),
+        occurrence_path: "",
+        is_private_subcell: false,
+        enclosing_wiring_check: None,
+        title_fallback: "buf",
+        pdk_fallback: "sky130A",
+    });
+    assert!(internal_scene.declaration_only);
+    assert!(!internal_scene.has_geometry);
+    assert!(
+        internal_scene.ports.is_empty(),
+        "report-only mode must not turn internal net `mid` into a public port: {:?}",
+        internal_scene.ports
+    );
+    assert!(internal_scene.port_groups.is_empty());
+    assert_eq!(internal_scene.internal_checks.len(), 1);
+    assert_eq!(internal_scene.internal_checks[0].net, "mid");
+    assert_eq!(internal_scene.internal_checks[0].status, "violated");
+    assert_eq!(internal_scene.guarantees.len(), 1);
+    assert_eq!(
+        internal_scene.guarantees[0].key,
+        "guarantee:line_at:rails_mid"
+    );
+    assert_eq!(internal_scene.diagnostics.len(), 1);
+    assert_eq!(
+        internal_scene.diagnostics[0].rule,
+        "internal_net_connectivity"
+    );
+
+    // 2. Unfed comparator report with child diagnostics (`child:...` and
+    //    coverage diagnostics referencing child sites `right` and `left`).
+    let child_report = InterfaceReport {
+        format_version: 1,
+        semantics_version: 1,
+        identity: MessageField::some(identity("@@//blocks/cmp:cmp", "cmp", false)),
+        checked: true,
+        passed: false,
+        summary: "child branches unfed".to_owned(),
+        entries: vec![
+            InterfaceCheckEntry {
+                key: "child:XL".to_owned(),
+                kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE),
+                status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+                occurrence_path: "XL".to_owned(),
+                port: "VDD".to_owned(),
+                site_key: "right".to_owned(),
+                diagnostics: vec![InterfaceDiagnostic {
+                    rule: "child_interface".to_owned(),
+                    message: "XL.VDD:right left unfed".to_owned(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            InterfaceCheckEntry {
+                key: "external_wiring:coverage:VDD:0".to_owned(),
+                kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT),
+                status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+                occurrence_path: "XR".to_owned(),
+                port: "VDD".to_owned(),
+                site_key: "left".to_owned(),
+                diagnostics: vec![InterfaceDiagnostic {
+                    rule: "connect_coverage".to_owned(),
+                    message: "XR.VDD:left left unfed".to_owned(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let child_scene = build_interface_scene(&InterfaceBuildOptions {
+        interface: None,
+        drawing_bindings: None,
+        authored_interface: None,
+        report: Some(&child_report),
+        occurrence_path: "",
+        is_private_subcell: false,
+        enclosing_wiring_check: None,
+        title_fallback: "cmp",
+        pdk_fallback: "sky130A",
+    });
+    assert!(child_scene.declaration_only);
+    assert!(!child_scene.has_geometry);
+    assert!(
+        child_scene.ports.is_empty(),
+        "report-only mode must not invent root VDD sites `right`/`left` from child diagnostics: {:?}",
+        child_scene.ports
+    );
+    assert_eq!(child_scene.diagnostics.len(), 2);
+    assert_eq!(child_scene.diagnostics[0].occurrence_path, "XL");
+    assert_eq!(child_scene.diagnostics[0].port, "VDD");
+    assert_eq!(child_scene.diagnostics[0].site_key, "right");
+    assert_eq!(child_scene.diagnostics[1].occurrence_path, "XR");
+    assert_eq!(child_scene.diagnostics[1].port, "VDD");
+    assert_eq!(child_scene.diagnostics[1].site_key, "left");
+
+    // End-to-end report-only render produces valid JSON with empty `ports` and
+    // intact diagnostics.
+    let report_bytes = child_report.encode_to_vec();
+    let rendered = layout_view::render_all(
+        &layout_view::RawInputs {
+            title: "cmp",
+            pdk_name: "sky130A",
+            interface_report: Some(&report_bytes),
+            ..Default::default()
+        },
+        Path::new("cmp_report.binpb"),
+        true,
+        &layout_view::html::Options::default(),
+    )
+    .expect("report-only render succeeds");
+    let data_json = layout_view::json::json(&rendered.scene, None, None);
+    let parsed: serde_json::Value = serde_json::from_str(&data_json).expect("valid JSON");
+    assert_eq!(parsed["interface"]["declarationOnly"], true);
+    assert_eq!(parsed["interface"]["ports"].as_array().unwrap().len(), 0);
+    assert_eq!(
+        parsed["interface"]["diagnostics"].as_array().unwrap().len(),
+        2
+    );
 }
