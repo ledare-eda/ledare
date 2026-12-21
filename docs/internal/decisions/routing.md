@@ -5661,57 +5661,77 @@ its first solve that stops (it said nothing that bore on the contradiction, and
 the budget bounds the time either way).
 
 **A lowering that can't hold on native rows says what room between them it
-needs.** Where its conflict relates coordinates across the rows, the error ends
-with the least gaps at which the constraints hold, each row's order and x kept
-(`ConstraintError.room`), as `place_rows` takes them, so that stating them
-places the rows there: what the author tried by hand (proposals/
-routing_pictures.md, gap 19). The lowering states what moves with a row from the
-row's offset, `$row.<name>`, which the solve pins where the row is placed, so
-that it solves what it did; the room is the same relations with the offsets
-free, the bottom row's kept. One solve finds every room (least_gaps.rs's
-`lowest_room`): rows where no frames stand are one frame of no name, aligned at
-its bottom row, its span its top row's offset, as the solve takes it
-(`row_places::rows_in_solve`). Where frames of rows stand side by side, what
-moves with a row moves across with its frame, from the frame's offset,
-`$frame.<name>`, pinned alike; the room frees each frame's rows but its aligned
-row (`NativeRows.aligned`: its top or bottom row, or the row that `align`
-names), which stays where it is, so that the alignment holds, and each frame but
-the first across, each gap between frames at least as placed, as placement made
-it the least that the rules allow, or that the layout stated; a conflict across
-x then gives a room too. Where the layout lets some gaps widen and the failed
-lowering did not already allow widening (`!request.widen`), the room holds those
-that it pins, between frames as between rows, and falls back to freeing every
-gap if holding pinned gaps doesn't fit; when `request.widen` is true, the failed
-pass already tried widening every free gap, so `least_gaps::reported` (and
-`site_room_of`) frees pinned gaps directly rather than widening only unrelated
-free gaps. Its least gaps are the frames' span the least, then their width, then
-each row as near its aligned row as it can be, then each frame as far left; it
-reports the gaps between frames beside each frame's rows', as `place_frames` and
-the frames take them, saying of each pinned one that needs room that it is
-pinned. The one solve ties the aligned rows to the first frame's bottom row, as
-placing the frames again does ("Frames side by side are placed in the one solve,
-..."); the room, a diagnostic, keeps them where they stand, the choice of
-proposals/done/composition.md's steps 5 and 6: the gaps are the same wherever
-the rows stand across them, and across x the room and placement both keep the
-first frame at x = 0, so the room differs only where something stands fixed at y
-= 0, such as a side edge's stated pin, where it can give a room that misleads,
-never other geometry, as the solve, not the room, places the frames. No layout
-of frames states such a pin (the Miller OTA's states none). The rules between
-rows enter as the gaps as placed, at least, as native placement made them the
-least that the rules allow and wider keeps every rule that keeps rows apart; and
-as the latch-up distance of each transistor row from the tap rows that hold it,
-as every step of its limit holds it, measured at the rows placed with every gap
-at its least (decisions/rows.md, "As a lowering spreads the rows, ..."): the one
-that holds it alone, or the two either side together, the one rule that keeps
-rows together; a step that the space to an n-well raises the limit to is the
-solve's choice, not the room's, so the layout may need more. Of the gaps that
-hold, the rows' span is the least, then each row from the bottom up. An access's
-bound by native metal in its lane holds unless the relations prove the landing
-clear with the rows free, as a proof that holds where the rows are placed may
-not hold further apart. The room is the least for the relations that this
-lowering states before its open choices, with unstated vias at one cut's room
-and explicitly stated two-cut vias (`TwoCuts`) at their stated 1-option cut room
-(`passes::stated_two_cut_choices`, built statically via
+needs.** Where its conflict relates coordinates across the rows—or, on requests
+carrying `Placed.bound_lines`, directly names a row offset (`$row.*`), a framed
+layout's frame offset (`$frame.*`), or an empty-terms all-pinned sum row
+(`least_gaps::reported_for`)—the error ends with the least gaps at which the
+constraints hold, each row's order and x kept (`ConstraintError.room`), as
+`place_rows` takes them, so that stating them places the rows there: what the
+author tried by hand (proposals/routing_pictures.md, gap 19). The lowering
+states what moves with a row from the row's offset, `$row.<name>`, which the
+solve pins where the row is placed, so that it solves what it did; the room is
+the same relations with the offsets free, the bottom row's kept. One solve finds
+every room (least_gaps.rs's `lowest_room`): rows where no frames stand are one
+frame of no name, aligned at its bottom row, its span its top row's offset, as
+the solve takes it (`row_places::rows_in_solve`). Where frames of rows stand
+side by side, what moves with a row moves across with its frame, from the
+frame's offset, `$frame.<name>`, pinned alike; the room keeps the first frame's
+bottom row fixed where it stands and frees every other row in every frame
+(`kept_rows`, matching `row_places::frames_free` and `place_again`), links the
+aligned rows across frames via `placed::align_links` equalities (`least_room`),
+and frees each frame but the first across, each gap between frames at least as
+placed, as placement made it the least that the rules allow, or that the layout
+stated; a conflict across x then gives a room too. Where the layout lets some
+gaps widen and the failed lowering did not already allow widening
+(`!request.widen`), the room holds those that it pins, between frames as between
+rows, and falls back to freeing every gap if holding pinned gaps doesn't fit;
+when `request.widen` is true, the failed pass already tried widening every free
+gap, so `least_gaps::reported` (and `site_room_of`) frees pinned gaps directly
+rather than widening only unrelated free gaps. Its least gaps are the frames'
+span (`$ceiling` minus `$floor`, or `$ceiling` alone for `Align::Bottom`) the
+least, then their width, then translation-invariant distance variables
+`$dist.<row>` measuring each row's separation outward from its frame's aligned
+row (below it top-down, then above it bottom-up, preserving existing `Top`,
+`Bottom`, `Named`, and `Links` room tie-break order even when the aligned row
+moves; single stacks keep pure differences on `$row.*` so `least_point` runs
+without CP-SAT), then each frame as far left; it reports the gaps between frames
+beside each frame's rows', as `place_frames` and the frames take them, saying of
+each pinned one that needs room that it is pinned. Keeping the first frame's
+bottom row fixed across every stage (`single_cut`, `decide`, `drawing`,
+`room_of`, `needed_room`, `site_room_of`, `place_frames`, and `place_again`)
+gives one shared coordinate frame and identical bound-line equations across
+every stage (for absolute y targets on tracks, boundary anchors, rails, or
+aligned frame rows), and removes the mismatch where `site_locals::room_freed`
+previously unpinned both frame 0's bottom row and the aligned row under
+`Align::Top`/`Align::Named`. Beyond the shared coordinate frame and equations,
+stage-specific policies still intentionally differ: plain room discovery
+(`room_of` and non-site `needed_room`) omits open-order completion and relaxes
+unstated vias to one cut (while `decide` prioritizes two-cut vias over box
+height, and site-bearing rooms in `site_room_of` / `site_decide::built` enable
+open-order completion and retain every admitted cut choice), `needed_room` holds
+pinned gaps while `room_of` and `site_room_of` fall back to freeing them, and
+room discovery breaks equal-span ties by `$dist.<row>` outward from each frame's
+`aligned` row rather than `frames_span`'s bottom-up order. *Rejected for the
+room's coordinate frame:* keeping each frame's `aligned` row fixed and
+translating every absolute y equation into that temporary frame (would force
+`Constraints`, which treats variable names opaquely, to classify y variables
+across `Add`, `Summed`, `Reflected`, `OneOf`, and `Enforced`, and still break
+`site_decide::built`, which adds rows directly without `Constraints::freed`).
+The rules between rows enter as the gaps as placed, at least, as native
+placement made them the least that the rules allow and wider keeps every rule
+that keeps rows apart; and as the latch-up distance of each transistor row from
+the tap rows that hold it, as every step of its limit holds it, measured at the
+rows placed with every gap at its least (decisions/rows.md, "As a lowering
+spreads the rows, ..."): the one that holds it alone, or the two either side
+together, the one rule that keeps rows together; a step that the space to an
+n-well raises the limit to is the solve's choice, not the room's, so the layout
+may need more. Of the gaps that hold, the rows' span is the least, then each row
+from the bottom up. An access's bound by native metal in its lane holds unless
+the relations prove the landing clear with the rows free, as a proof that holds
+where the rows are placed may not hold further apart. The room is the least for
+the relations that this lowering states before its open choices, with unstated
+vias at one cut's room and explicitly stated two-cut vias (`TwoCuts`) at their
+stated 1-option cut room (`passes::stated_two_cut_choices`, built statically via
 `site_decide::fallback_targets` with zero extra MILP branching), and with the
 forced completed `orders` that the failed lowering carried (`room.orders`) for
 both single-frame and framed graphs—since `open_orders` proved them with every
@@ -5866,6 +5886,140 @@ conflict (it would hide the failed request's own answer, and raise from its
 text); the crossings' discovery uncompleted, going on past what only it meets
 (no failure says whether the first request meets it too, and the pass solved at
 points that no lowering of the request draws).
+
+**Unsatisfied linear sums over temporarily pinned terms record their constant
+row for solve/check instead of aborting `Constraints::summed` or `reflected`
+eagerly, so `freed` can replay them.** Previously, when every variable in a
+`Constraints::summed` call was currently in `self.pinned` and the substituted
+total was nonzero, `summed` returned `Err(Error::held(Held::NotWhere, reason))`
+immediately during assembly—aborting `assembled` before `freed` could unpin
+movable rows and frames—while `reflected` omitted `self.pinned` substitution on
+its `a` and `b` operands altogether. Now both `summed` and `reflected`
+substitute `self.pinned` on all operands, keep the original unpinned terms in
+`self.added`, and when all terms cancel with a nonzero grid-divisible residual
+push the resulting empty-terms `Row` into `self.sums` (still checking exact grid
+divisibility up front and raising `Held::OffGrid` when off-grid). Pinned solves
+immediately certify a 1-row `Conflict` naming the constraint via `metric.rs`'s
+existing `!holds_without_terms` check without invoking narrowing, `check()`
+reports a `Fault`, and `freed()` replays the original symbolic sum cleanly
+across unpinned rows and frames; `Held::NotWhere` (`NOT_WHERE`) remains in the
+schema for wire compatibility. In parallel, `passes::build` (used by
+`needed_room`) builds with `free_gaps: true` to match `room_of` and
+`site_room_built`, avoiding premature pinned-row cycles during assembly before
+`lowest_room` runs. *Rejected:* unpinning every row and frame offset in every
+pass from the start (would complicate `passes::drawing`, which checks a decided
+point on fixed re-placed rows without solving); keeping eager `Held::NotWhere`
+in `summed` (aborts `assembled` on any all-pinned row sum such as paired passive
+rows or two-rail midpoints before `room_of` can free the gaps).
+
+**Bound-line positioning lowers exact `i128` quarter-nm equations additively on
+`Placed.bound_lines` (`graph_rows::bound_lines`) and verifies finished geometry
+independently without reopening child solves (see
+[physical_interface.md](../../proposals/physical_interface.md) and
+[physical_interface_checks.md](../../proposals/physical_interface_checks.md)).**
+Every physical line source along axis `X` (vertical line) or `Y` (horizontal
+line) evaluates to an exact affine expression in quarter nm,
+`4 * L = c_0 + sum(k_i * v_i)` over solver coordinates `v_i` in nm (keeping
+`$row.*`, `$frame.*`, track coordinates, and `$centre.*` symbolic). Request
+decoding (`values/messages.rs`) canonicalizes each `BoundLine` source identity
+per `(axis, canonical_source)`—sorting unordered bisector operands
+(`Midpoint { first, second }`), canonicalizing mirror source sets, and resolving
+row-only `PlacedLine` frames—and rejects duplicate bindings even under different
+labels while permitting distinct sources that coincide at the same coordinate.
+Every `BoundLine` target MUST lie on the manufacturing grid
+(`at_nm % grid == 0`, per `physical_interface_checks.md`), validated explicitly
+up front (`Held::OffGrid`) independently of equation solvability; off-grid
+midpoints can still be published and aligned to another line via exact
+`(a - b) / 4` frame translations when the shift is legal. Single lines and
+mirror sources equate `4 * L == 4 * at_nm`; bisectors equate
+`4 * L_1 + 4 * L_2 == 8 * at_nm`. Before substituting `pinned`, `emit_equation`
+combines like terms in `i128`, computes `d = gcd(|k_i|)`, and also checks the
+exact Bézout/quarter-nm integrality condition `rhs % (d * grid) == 0` (or
+`rhs % (4 * grid) == 0` for constant lines when `rhs != 0`), diagnosing
+quarter-/half-/eighth-nm residue mismatches with `Held::OffGrid` without
+rounding. Single-variable reduced equations emit two opposite differences
+(`$zero <-> var == value_nm`) so `between()`, `open_orders`, `access_bounds`,
+`keep_off`, and `frames_apart` read the exact bound directly; multi-variable
+equations and constant-line conflicts emit through `Constraints::summed`.
+Orthogonal child placements transform `(axis, quarter_nm)` through
+`Transform::wide_point` across all 8 orientations (swapping `X` and `Y` on
+90°/270° turns and negating on reflections/180° turns), and `PlacedLine`
+resolves its anchor identically across `placed_line_from_child`,
+`placed_line_expr`, and `measure_placed_line` (`local_quarter_nm` relative to
+`$row.<row>` for `Y`, or `$frame.<frame>` / `$frame.<row.frame>` for `X`, never
+double-counting a framed row's horizontal offset) so it stays invariant across
+`first` -> `place_again` -> `drawing` without rewriting and never reopens a
+child's solve. `bound_lines::constrain` runs in `graph_footprints::assembled`
+immediately after `orders` (so `correspondences` has validated correspondences
+and created `$centre.<name>.<axis>`). For construction-site graphs, `site_base`
+defers `MirrorSource::Correspondence` bindings whose correspondences are pending
+site materialization, and `site_decide::made` (covering both `decided` and
+`site_room_built` for `site_room_of` / `needed_room`) emits those deferred
+correspondence equations once intra-orbit and cross-orbit site correspondences
+are assembled, requiring at least one active site supplier. In production,
+`passes::drew_checked` (for `first`, `sites_first`, and `drawing`) runs the
+independent post-draw verifier (`bound_lines::verify`) against the finished
+`Drawn`, final placed `Rows`, final `pins`, and materialized `Graph` whenever
+`!request.placed.bound_lines.is_empty()`, turning any verification failure into
+a lowering `Fault` (matching `proofs::check_single_cuts`). The verifier
+reconstructs exact line coordinates directly from finished `Drawn` shapes (run
+metal only, ignoring via pads and fills, checking backing-piece agreement and
+continuous longitudinal coverage over each segment's `[lo_along, hi_along]`
+interval from `Drawn.points`), `Drawn.points`, final `Rows`, and final `pins`,
+distinguishing `VerifyError::MissingSupport` from `VerifyError::WrongCoordinate`
+(preserving exact eighth-nm values in `measured_eighth_nm` and
+`format_eighth_nm` so odd midpoint sums such as `100.125 nm` are never truncated
+or perturbed). All source forms are verified on both `gf180mcuD` and `sky130A`
+in `//ledare/layout/routing/lowering/program:bound_lines_test` (including
+brute-force grid enumeration comparison, negative shifts, all 8 orientations,
+row-only later-frame quarter turns, site-only mirror correspondences, matched
+and mismatched ADC preamp analogues with whole-frame alignment and independent
+`early`, and the four-stage comparator analogue):
+
+| Source form | Axis | Symbolic equation (`i128` quarter nm) | Movable when |
+| -- | -- | -- | -- |
+| Single straight routed conductor (`Segment`) / `Node` | `X`, `Y` | `2*(lo + hi) == 4*at_nm` (or `4*v == 4*at_nm`) | Track / node free |
+| Bisector of two parallel routed/native/placed conductors (`Midpoint`) | `X`, `Y` | `4*L_1 + 4*L_2 == 8*at_nm` | Either or both terms free |
+| Native tap rail (`RailRow`) | `Y` | `2*(y0 + y1) - 4*offset + 4*$row == 4*at_nm` | Row movable (not frame 0 bottom) |
+| Placed child/native line (`PlacedLine`, `landmark_of`) | `X`, `Y` | `local_q + 4*$row` (`Y`) or `local_q + 4*$frame` (`X`) | Upper row, aligned middle rail, or frame `>= 1` |
+| Mirror: frame `mirror_x` origin (`FrameOrigin`) | `X` | `4*$frame == 4*at_nm` (or `0` unframed) | Frame `>= 1` |
+| Mirror: self-image rail / passive row / placed subcell axis | `Y` (`X` for placed) | Row/frame offset + local quarter-nm offset | Row/frame movable |
+| Mirror: paired passive rows (`PassiveRows`, `upper != lower`) | `Y` | `2*(u.y0 + l.y1 - u_at - l_at) + 2*$row.u + 2*$row.l == 4*at_nm` | Either or both rows movable |
+| Mirror: `about` correspondence (`Correspondence`, `MIRROR_X`/`MIRROR_Y`) | `X`, `Y` | `(lo1+hi1+lo2+hi2) + sum(2*(v - at)) == 4*at_nm` | Either or both `about` pin rows/frames movable (even if all pairs are `across`) |
+| Mirror: free correspondence centre (`Correspondence`, `MIRROR_X`/`MIRROR_Y`) | `X`, `Y` | `4*$centre.<name>.<axis> == 4*at_nm` | Always (when active non-`across` pair exists) |
+
+Multi-source mirrors require every listed source to equal `at_nm` and reject
+missing or unavailable sources (unknown segment/node/row/frame/correspondence,
+wrong-axis segment, row without rail, passive row without netted shapes,
+non-mirror or wrong-axis correspondence including `HALF_TURN`, or a free-centre
+correspondence with no active non-`across` pair) with `Layout` errors. Three
+solver nuances to keep in mind for callers of bound-line positioning: (1) when a
+bound line constrains a wire landing through an unstated 2-cut via choice on a
+wide rail, `decide` may widen a gap further than plain `room_of`/`needed_room`
+because `decide` prefers 2-cut vias over box height while plain rooms relax
+unstated vias to 1 cut (with stated `single_cuts`, all stages agree to the nm);
+(2) `needed_room` holds pinned `Nm` gaps fixed (`hold_pinned = true`), plain
+`room_of`/`needed_room` omit open-order completion (while site-bearing rooms in
+`site_room_of`/`site_decide::built` enable open-order completion and keep all
+admitted cut choices), and `room_of`/`site_room_of` fall back to freeing pinned
+gaps when holding them is infeasible; (3) geometry-only big-M bounds
+(`placing::big`, `keep_off`, `open_orders`, `via_rows`, `row_places`, and
+`site_decide::reach_of`) must scale with the original unfiltered
+`Placed.bound_lines` displacement (`request::bound_lines_big_nm` /
+`bound_lines_reach_units`) whenever `bound_lines` is nonempty (including when
+deferred site-only mirror bindings are the sole `bound_lines`) so inactive
+conditional rows do not artificially clip feasible targets. Duplicate bound-line
+validation (`messages.rs`) preserves source identity (`PlacedLine.source_id`, or
+`row` when anonymous) separately from the horizontal affine anchor so distinct
+coincident landmarks remain valid while duplicate bindings to the same source
+collide regardless of anchor spelling. *Rejected:* rounding half-/quarter-nm
+landmarks to the nearest integer nm or grid step (breaks exact bisector parity
+and hides off-grid placement bugs); skipping `at_nm % grid == 0` when the
+reduced linear equation happens to be solvable (violates the proposal's rule
+that requested targets lie on the manufacturing grid, allowing targets like 103
+nm or 1203 nm); allowing `HALF_TURN` to supply a mirror axis (contradicts
+`physical_interface_checks.md` and `strips.rs`); reopening a child's solve
+during parent placement (violates modular child freeze and explodes solve size).
 
 **A clearance proof is sought only where a pass draws and its chosen coordinates
 keep the shapes apart, and holds by the differences' longest path, else by the

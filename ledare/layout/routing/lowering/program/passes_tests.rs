@@ -2784,6 +2784,7 @@ fn a_drawings_single_cuts_are_held_to_the_single_cut_pass() {
     let held = drew_checked(
         &req,
         &req.graph,
+        &req.pins,
         &drawn,
         &nodes,
         &counted,
@@ -2796,6 +2797,7 @@ fn a_drawings_single_cuts_are_held_to_the_single_cut_pass() {
         drew_checked(
             &req,
             &req.graph,
+            &req.pins,
             &drawn,
             &nodes,
             &Ordered::new(),
@@ -2811,6 +2813,48 @@ fn a_drawings_single_cuts_are_held_to_the_single_cut_pass() {
                 .into(),
         })))
     );
+
+    // `drew_checked` also runs independent post-draw bound-line verification and turns any
+    // mismatch or missing support into a lowering `Fault`.
+    let mut bad_bound = req.clone();
+    bad_bound.placed.bound_lines.push(request::BoundLine {
+        label: "pin_check".into(),
+        axis: request::LineAxis::Y,
+        at_nm: 100,
+        source: request::LineSource::Single(request::LineTerm::Placed(request::PlacedLine {
+            row: String::new(),
+            frame: String::new(),
+            local_quarter_nm: 420, // 105 nm != 100 nm
+            source_id: String::new(),
+        })),
+    });
+    let fault = drew_checked(
+        &bad_bound,
+        &bad_bound.graph,
+        &bad_bound.pins,
+        &drawn,
+        &nodes,
+        &counted,
+        &BTreeSet::new(),
+        &tech,
+    )
+    .expect_err("drew_checked must reject mismatched bound line with Fault");
+    match fault {
+        Stopped::Failed(ref failure) => match failure.as_ref() {
+            Failure::Refused {
+                kind: RefusedKind::Fault,
+                text,
+            } => {
+                assert!(
+                    text.contains("bound-line verification failed")
+                        && text.contains("pin_check")
+                        && text.contains("105 nm"),
+                    "unexpected fault text: {text}"
+                );
+            }
+            other => panic!("expected Fault, got {other:?}"),
+        },
+    }
 }
 
 #[test]

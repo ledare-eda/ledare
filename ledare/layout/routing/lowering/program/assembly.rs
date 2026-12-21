@@ -465,9 +465,12 @@ fn discovery<S: Solver + Clone>(
     // The rows' span, the least after the fewest single cuts, then each row
     // from the bottom up (`rows_in_solve`), after the relations that the
     // room reads (`Built`).
-    let mut shapes: Vec<Shape> = read.base_shapes.clone();
-    shapes.extend(read.terminals.iter().map(|(_, s)| s.clone()));
-    let big = placing::big(&shapes);
+    let big = solve_big(
+        read,
+        &read.request.placed.bound_lines,
+        placed,
+        read.graph.correspondences.len(),
+    );
     let in_solve =
         row_places::rows_in_solve(&mut assembled.constraints, placed, &held_rows.row_names)?;
     Ok(Discovered::Found(Box::new(Discovery {
@@ -475,6 +478,41 @@ fn discovery<S: Solver + Clone>(
         big,
         in_solve,
     })))
+}
+
+/// Conservative coordinate-difference big-M in nm for `read`: preserves
+/// `placing::big` verbatim when `bound_lines` is empty, and expands through
+/// `request::bound_lines_big_nm` when `bound_lines` is nonempty so inactive
+/// order, side, cut-option, latch-up, and frame-spacing rows never reject
+/// feasible bound-line displacements.
+pub(crate) fn solve_big(
+    read: &Read<'_>,
+    bound_lines: &[request::BoundLine],
+    placed: Option<&lowered_rows::Rows>,
+    correspondences: usize,
+) -> i128 {
+    let mut shapes: Vec<Shape> = read.base_shapes.clone();
+    shapes.extend(read.terminals.iter().map(|(_, s)| s.clone()));
+    let base_big = placing::big(&shapes);
+    if bound_lines.is_empty() {
+        return base_big;
+    }
+    let farthest = shapes
+        .iter()
+        .map(|s| s.rect)
+        .chain(read.objects.iter().map(|(_, o)| o.rect))
+        .flat_map(|r| [r.x0, r.y0, r.x1, r.y1])
+        .map(|edge| i128::from(edge).abs())
+        .max()
+        .unwrap_or(0);
+    request::bound_lines_big_nm(
+        base_big,
+        farthest,
+        bound_lines,
+        placed,
+        correspondences,
+        read.tech.grid(),
+    )
 }
 
 /// The clusters that the arrays' rule holds, `clustered`, else the decide

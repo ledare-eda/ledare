@@ -3699,3 +3699,399 @@ fn rename_reversed_renames_an_open_site_rooms_request_and_passes_its_sites_confl
     assert_eq!(room.conflict.as_option().unwrap(), &conflict);
     assert_eq!(out.stdout, failure.encode_to_vec());
 }
+
+#[test]
+fn rename_reversed_renames_bound_lines_and_avoids_dangling_bound_line_references() {
+    use lowering_rust_proto::ledare::lowering::{
+        BoundLine, LineAxis, LineMidpoint, LineTerm, MirrorAxis, MirrorSource, PassiveRowPair,
+        PlacedLine, bound_line, line_term, mirror_source,
+    };
+
+    let dir = temp_dir("rename_bound_lines");
+
+    // 1. Downstream rewriting check (all bound-line variants + dangling `n000001` avoid).
+    let seen_path = dir.join("seen.binpb");
+    let reply_path = dir.join("reply.binpb");
+    let mut graph = Graph {
+        nodes: vec![
+            Node {
+                kind: Some(node::Kind::Pin(Box::new(GraphPin {
+                    name: "p_u".into(),
+                    source: "p_u".into(),
+                    native_area: pin::NativeArea::OFF.into(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Node {
+                kind: Some(node::Kind::Pin(Box::new(GraphPin {
+                    name: "p_l".into(),
+                    source: "p_l".into(),
+                    native_area: pin::NativeArea::OFF.into(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Node {
+                kind: Some(node::Kind::Boundary(Box::new(Boundary {
+                    name: "b_u".into(),
+                    layer: "m1".into(),
+                    side: boundary::Side::RIGHT.into(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Node {
+                kind: Some(node::Kind::Boundary(Box::new(Boundary {
+                    name: "b_l".into(),
+                    layer: "m1".into(),
+                    side: boundary::Side::RIGHT.into(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        segments: vec![
+            Segment {
+                name: "seg_u".into(),
+                layer: "m1".into(),
+                start: "p_u".into(),
+                end: "b_u".into(),
+                direction: segment::Direction::RIGHT.into(),
+                ..Default::default()
+            },
+            Segment {
+                name: "seg_l".into(),
+                layer: "m1".into(),
+                start: "p_l".into(),
+                end: "b_l".into(),
+                direction: segment::Direction::RIGHT.into(),
+                ..Default::default()
+            },
+        ],
+        correspondences: vec![Correspondence {
+            name: "sym_y".into(),
+            transform: correspondence::Transform::MIRROR_Y.into(),
+            about: MessageField::some(Pair {
+                first: "p_u".into(),
+                second: "p_l".into(),
+                ..Default::default()
+            }),
+            pairs: vec![Pair {
+                first: "b_u".into(),
+                second: "b_l".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let bound_lines = vec![
+        BoundLine {
+            label: "single_seg_label".into(),
+            axis: LineAxis::Y.into(),
+            at_nm: 2000,
+            source: Some(bound_line::Source::Single(Box::new(LineTerm {
+                kind: Some(line_term::Kind::Segment("seg_u".into())),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+        BoundLine {
+            label: "mid_seg_node_label".into(),
+            axis: LineAxis::Y.into(),
+            at_nm: 1200,
+            source: Some(bound_line::Source::Midpoint(Box::new(LineMidpoint {
+                first: MessageField::some(LineTerm {
+                    kind: Some(line_term::Kind::Segment("seg_u".into())),
+                    ..Default::default()
+                }),
+                second: MessageField::some(LineTerm {
+                    kind: Some(line_term::Kind::Node("b_l".into())),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+        BoundLine {
+            label: "mirror_corr_label".into(),
+            axis: LineAxis::Y.into(),
+            at_nm: 1200,
+            source: Some(bound_line::Source::Mirror(Box::new(MirrorAxis {
+                name: "mirror_name_kept".into(),
+                sources: vec![
+                    MirrorSource {
+                        kind: Some(mirror_source::Kind::Correspondence("sym_y".into())),
+                        ..Default::default()
+                    },
+                    MirrorSource {
+                        kind: Some(mirror_source::Kind::RailRow("row_mid".into())),
+                        ..Default::default()
+                    },
+                    MirrorSource {
+                        kind: Some(mirror_source::Kind::PassiveRows(Box::new(PassiveRowPair {
+                            upper: "row_u".into(),
+                            lower: "row_l".into(),
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    },
+                    MirrorSource {
+                        kind: Some(mirror_source::Kind::Placed(Box::new(PlacedLine {
+                            row: "row_u".into(),
+                            frame: "f_main".into(),
+                            local_quarter_nm: 400,
+                            source_id: "X1.sym".into(),
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+        // Dangling reference spelling `n000001` must be avoided by `collect_avoid`
+        // and left untouched so an invalid request stays invalid.
+        BoundLine {
+            label: "dangling_seg".into(),
+            axis: LineAxis::Y.into(),
+            at_nm: 400,
+            source: Some(bound_line::Source::Single(Box::new(LineTerm {
+                kind: Some(line_term::Kind::Segment("n000001".into())),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+    ];
+
+    let probe_req = LoweringRequest {
+        request: Some(lowering_request::Request::First(Box::new(Request {
+            graph: MessageField::some(graph.clone()),
+            placed: MessageField::some(Placed {
+                bound_lines: bound_lines.clone(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let reply = LoweringResult {
+        result: Some(result::Result::Failure(Box::default())),
+        limits: MessageField::some(default_limits()),
+        ..Default::default()
+    };
+    std::fs::write(&reply_path, reply.encode_to_vec()).unwrap();
+    let fake_lower = write_reply_lower(&dir, "bound_lines.sh", &seen_path, &reply_path);
+    let out = run_proxy(
+        &[
+            format!("--real-lower={}", fake_lower.display()),
+            format!("--record-dir={}", dir.join("rec_fake").display()),
+            "--rename=reversed".to_string(),
+            "--".to_string(),
+            "-".to_string(),
+            "-".to_string(),
+        ],
+        &probe_req.encode_to_vec(),
+    );
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let seen = LoweringRequest::decode_from_slice(&std::fs::read(&seen_path).unwrap()).unwrap();
+    let Some(lowering_request::Request::First(seen_first)) = seen.request else {
+        panic!("expected First request");
+    };
+    let seen_graph = seen_first.graph.as_option().unwrap();
+    let seg_u_renamed = seen_graph.segments[0].name.clone();
+    let b_l_renamed = match seen_graph.nodes[3].kind.as_ref() {
+        Some(node::Kind::Boundary(b)) => b.name.clone(),
+        other => panic!("expected boundary node, got {other:?}"),
+    };
+    let corr_renamed = seen_graph.correspondences[0].name.clone();
+    assert_ne!(seg_u_renamed, "seg_u");
+    assert_ne!(seg_u_renamed, "n000001");
+    assert_ne!(b_l_renamed, "b_l");
+    assert_ne!(corr_renamed, "sym_y");
+
+    let seen_lines = &seen_first.placed.as_option().unwrap().bound_lines;
+    assert_eq!(seen_lines.len(), 4);
+    assert_eq!(seen_lines[0].label, "single_seg_label");
+    assert_eq!(
+        seen_lines[0].source.as_ref(),
+        Some(&bound_line::Source::Single(Box::new(LineTerm {
+            kind: Some(line_term::Kind::Segment(seg_u_renamed.clone())),
+            ..Default::default()
+        })))
+    );
+    assert_eq!(seen_lines[1].label, "mid_seg_node_label");
+    match seen_lines[1].source.as_ref() {
+        Some(bound_line::Source::Midpoint(mid)) => {
+            assert_eq!(
+                mid.first.as_option().and_then(|t| t.kind.as_ref()),
+                Some(&line_term::Kind::Segment(seg_u_renamed))
+            );
+            assert_eq!(
+                mid.second.as_option().and_then(|t| t.kind.as_ref()),
+                Some(&line_term::Kind::Node(b_l_renamed))
+            );
+        }
+        other => panic!("expected Midpoint, got {other:?}"),
+    }
+    assert_eq!(seen_lines[2].label, "mirror_corr_label");
+    match seen_lines[2].source.as_ref() {
+        Some(bound_line::Source::Mirror(m)) => {
+            assert_eq!(m.name, "mirror_name_kept");
+            assert_eq!(
+                m.sources[0].kind.as_ref(),
+                Some(&mirror_source::Kind::Correspondence(corr_renamed))
+            );
+            assert_eq!(
+                m.sources[1].kind.as_ref(),
+                Some(&mirror_source::Kind::RailRow("row_mid".into()))
+            );
+            assert_eq!(
+                m.sources[2].kind.as_ref(),
+                Some(&mirror_source::Kind::PassiveRows(Box::new(
+                    PassiveRowPair {
+                        upper: "row_u".into(),
+                        lower: "row_l".into(),
+                        ..Default::default()
+                    }
+                )))
+            );
+            assert_eq!(
+                m.sources[3].kind.as_ref(),
+                Some(&mirror_source::Kind::Placed(Box::new(PlacedLine {
+                    row: "row_u".into(),
+                    frame: "f_main".into(),
+                    local_quarter_nm: 400,
+                    source_id: "X1.sym".into(),
+                    ..Default::default()
+                })))
+            );
+        }
+        other => panic!("expected Mirror, got {other:?}"),
+    }
+    // Dangling `n000001` was preserved and not collided with by any generated alias.
+    assert_eq!(
+        seen_lines[3].source.as_ref(),
+        Some(&bound_line::Source::Single(Box::new(LineTerm {
+            kind: Some(line_term::Kind::Segment("n000001".into())),
+            ..Default::default()
+        })))
+    );
+
+    // 2. End-to-end parity against the real `lower` binary: direct and
+    //    `--rename=reversed` proxied runs must both draw identically.
+    let shape_u = shape_on("m1", "su", rect(200, 1800, 700, 2200));
+    let shape_l = shape_on("m1", "sl", rect(200, 200, 700, 600));
+    graph.correspondences[0].free = Vec::new();
+    let real_req = LoweringRequest {
+        request: Some(lowering_request::Request::First(Box::new(Request {
+            completion: Completion::RULE.into(),
+            rules: MessageField::some(gf180_pdk()),
+            graph: MessageField::some(graph),
+            circuit: MessageField::some(Circuit {
+                name: "top".into(),
+                module: MessageField::some(Module {
+                    name: "top".into(),
+                    ports: ["su", "sl"]
+                        .into_iter()
+                        .map(|name| Port {
+                            name: name.into(),
+                            direction: port::Direction::INOUT.into(),
+                            ..Default::default()
+                        })
+                        .collect(),
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        nets: vec!["su".into(), "sl".into()],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            pins: vec![
+                RowPin {
+                    name: "p_u".into(),
+                    shape: MessageField::some(shape_u.clone()),
+                    ..Default::default()
+                },
+                RowPin {
+                    name: "p_l".into(),
+                    shape: MessageField::some(shape_l.clone()),
+                    ..Default::default()
+                },
+            ],
+            placed: MessageField::some(Placed {
+                shapes: vec![shape_u, shape_l],
+                extent: MessageField::some(rect(0, 0, 1800, 2400)),
+                bound_lines: vec![
+                    BoundLine {
+                        label: "seg_u_at_2000".into(),
+                        axis: LineAxis::Y.into(),
+                        at_nm: 2000,
+                        source: Some(bound_line::Source::Single(Box::new(LineTerm {
+                            kind: Some(line_term::Kind::Segment("seg_u".into())),
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    },
+                    BoundLine {
+                        label: "mid_at_1200".into(),
+                        axis: LineAxis::Y.into(),
+                        at_nm: 1200,
+                        source: Some(bound_line::Source::Midpoint(Box::new(LineMidpoint {
+                            first: MessageField::some(LineTerm {
+                                kind: Some(line_term::Kind::Segment("seg_u".into())),
+                                ..Default::default()
+                            }),
+                            second: MessageField::some(LineTerm {
+                                kind: Some(line_term::Kind::Node("b_l".into())),
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    },
+                    BoundLine {
+                        label: "mirror_at_1200".into(),
+                        axis: LineAxis::Y.into(),
+                        at_nm: 1200,
+                        source: Some(bound_line::Source::Mirror(Box::new(MirrorAxis {
+                            name: "my".into(),
+                            sources: vec![MirrorSource {
+                                kind: Some(mirror_source::Kind::Correspondence("sym_y".into())),
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let req_bytes = real_req.encode_to_vec();
+    let direct = run_real_lower(&req_bytes);
+    let proxied = run_proxied_real_lower(&dir.join("rec_real"), &req_bytes);
+    let Some(result::Result::Drawn(d_direct)) = direct.result else {
+        panic!("expected direct Drawn, got {:?}", direct.result);
+    };
+    let Some(result::Result::Drawn(d_proxied)) = proxied.result else {
+        panic!("expected proxied Drawn, got {:?}", proxied.result);
+    };
+    assert_eq!(
+        shape_multiset(&d_direct.shapes),
+        shape_multiset(&d_proxied.shapes),
+        "proxied --rename=reversed bound-line drawing must match direct lower"
+    );
+}
