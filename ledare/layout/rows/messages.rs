@@ -265,6 +265,17 @@ fn align_anchor_of(
                 Box::new(second),
             ))
         }
+        Some(message::align_anchor::Kind::CONTACT_SET) => {
+            let Some(pin_set) = anchor.contact_set.as_option() else {
+                return Err(Failure::Error(Error::Rows(
+                    "place_frames align_links: CONTACT_SET anchor is missing `contact_set`"
+                        .to_string(),
+                )));
+            };
+            Ok(native::DeclaredAlignAnchor::ContactSet(pins_of(Some(
+                pin_set,
+            ))))
+        }
         _ => Err(Failure::Error(Error::Rows(
             "place_frames align_links: an alignment link's anchor kind is unset".to_string(),
         ))),
@@ -384,7 +395,7 @@ fn site_list_message(sites: &[String]) -> Box<message::SiteList> {
 }
 
 /// A set of pins as its message holds it.
-fn pins_message(p: &Pins) -> message::PinSet {
+pub fn pins_message(p: &Pins) -> message::PinSet {
     let filter = p.filter.as_ref().map(|f| match f {
         PinFilter::Only(pins) => message::pin_set::Filter::Only(pin_list_message(pins)),
         PinFilter::Without(pins) => message::pin_set::Filter::Without(pin_list_message(pins)),

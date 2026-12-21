@@ -5965,15 +5965,24 @@ impl<'a> Checker<'a> {
                                     break;
                                 }
                                 // Subcell rows have no schematic devices for `shared_pin`, so
-                                // compare whole-vs-half directly.
-                                if matches!(
-                                    &self.v.thing(set.of.band).def,
-                                    Def::Cells(c) if c.subcell.is_some()
-                                ) && !matches!(
-                                    (earlier.of.half, set.of.half),
-                                    (Some(Half::Left), Some(Half::Right))
-                                        | (Some(Half::Right), Some(Half::Left))
-                                ) {
+                                // compare whole-vs-half directly when neither side uses
+                                // site-level filtering (`only_sites`/`without_sites`). Distinct
+                                // site-filtered `meet` calls on the same private row and net are
+                                // checked for overlap on resolved placed sites during placement.
+                                let has_site_filter =
+                                    earlier.pins.as_ref().is_some_and(PinFilter::uses_sites)
+                                        || set.pins.as_ref().is_some_and(PinFilter::uses_sites);
+                                if !has_site_filter
+                                    && matches!(
+                                        &self.v.thing(set.of.band).def,
+                                        Def::Cells(c) if c.subcell.is_some()
+                                    )
+                                    && !matches!(
+                                        (earlier.of.half, set.of.half),
+                                        (Some(Half::Left), Some(Half::Right))
+                                            | (Some(Half::Right), Some(Half::Left))
+                                    )
+                                {
                                     self.fail(
                                         set.range,
                                         format!(

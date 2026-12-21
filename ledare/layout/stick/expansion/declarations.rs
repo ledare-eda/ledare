@@ -110,7 +110,8 @@ use rows::declarations::{
 };
 use rows::declarations::{Half as PinsHalf, LineUp, Meet, Pins};
 use rows::messages::{
-    gap_message, image_message, line_up_message, meet_message, row_message, value_message,
+    gap_message, image_message, line_up_message, meet_message, pins_message, row_message,
+    value_message,
 };
 use rows::native::{Native, StatedGap};
 use rows::text::Value;
@@ -1608,42 +1609,24 @@ impl Expansion<'_> {
                             ))
                         }
                         MidlineSource::ContactSet(set) => {
-                            if let Def::Cells(c) = &variant.thing(set.of.band).def
-                                && let Some(sub) = &c.subcell
-                                && set.of.half.is_none()
+                            if let Def::Cells(_) = &variant.thing(set.of.band).def
                                 && let Some(f) = frame_of_band(set.of.band)
                             {
-                                let site = match set.pins.as_ref() {
-                                    None => Some(String::new()),
-                                    Some(filter)
-                                        if filter.kind
-                                            == stick_frontend::variant::PinFilterKind::OnlySites
-                                            && filter.sites.len() == 1 =>
-                                    {
-                                        Some(filter.sites[0].value.clone())
-                                    }
-                                    _ => None,
-                                };
-                                if let Some(site) = site {
-                                    return Some((
-                                        f,
-                                        message::AlignAnchor {
-                                            kind: message::align_anchor::Kind::SITE.into(),
-                                            row: this.label(set.of.band),
-                                            instance: sub.clone(),
-                                            port: set.net.clone(),
-                                            site,
-                                            ..Default::default()
-                                        },
-                                    ));
-                                }
+                                let pin_set = pins_message(&this.pins(set));
+                                return Some((
+                                    f,
+                                    message::AlignAnchor {
+                                        kind: message::align_anchor::Kind::CONTACT_SET.into(),
+                                        row: this.label(set.of.band),
+                                        contact_set: MessageField::some(pin_set),
+                                        ..Default::default()
+                                    },
+                                ));
                             }
                             this.fail(
                                 set.range,
-                                "`align_lines` does not accept `contact_set(...)` in \
-                                     `midline`: use `landmark_of(...)`, `site(...)`, or a \
-                                     single-site private subcell `contact_set(row, net, \
-                                     only_sites = [\"<key>\"])`",
+                                "`align_lines` requires a row of cells for `contact_set(...)` in \
+                                 `midline`",
                             );
                             None
                         }
@@ -1664,15 +1647,9 @@ impl Expansion<'_> {
                 if aa == ab {
                     return Some((fa, aa));
                 }
-                fn anchor_key(a: &message::AlignAnchor) -> (i32, &str, &str, &str, &str, &str) {
-                    (
-                        a.kind.to_i32(),
-                        a.row.as_str(),
-                        a.instance.as_str(),
-                        a.port.as_str(),
-                        a.site.as_str(),
-                        a.landmark.as_str(),
-                    )
+                fn anchor_key(a: &message::AlignAnchor) -> Vec<u8> {
+                    use buffa::Message;
+                    a.encode_to_vec()
                 }
                 let (first_anchor, second_anchor) = if anchor_key(&aa) <= anchor_key(&ab) {
                     (aa, ab)

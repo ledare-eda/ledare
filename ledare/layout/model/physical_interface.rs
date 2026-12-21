@@ -2505,6 +2505,29 @@ pub fn site_straight_orientation(site: &Site) -> Axis {
     Axis::AXIS_UNSPECIFIED
 }
 
+/// Returns the effective straight-conductor orientation for deriving a placed
+/// site's midline: prefers `designated_orientation` whenever a designated
+/// conductor strip is present (matching [`placed_site_strip_rect`]), and falls
+/// back to `straight_orientation`.
+///
+/// Keeping `straight_orientation` and `designated_orientation` stored
+/// independently on placed contacts while sharing this helper for midline
+/// derivation ensures forwarding never promotes `designated.orientation` into
+/// `Site.straight_orientation`.
+pub fn placed_site_effective_orientation(
+    straight_orientation: Axis,
+    has_designated_rect: bool,
+    designated_orientation: Axis,
+) -> Axis {
+    if has_designated_rect && designated_orientation != Axis::AXIS_UNSPECIFIED {
+        return designated_orientation;
+    }
+    if straight_orientation != Axis::AXIS_UNSPECIFIED {
+        return straight_orientation;
+    }
+    designated_orientation
+}
+
 /// Returns the transverse bounds `(low, high)` in integer nm of a rectangular
 /// straight site along its known orientation, or `None` if the site is
 /// nonrectangular or has no known straight orientation.

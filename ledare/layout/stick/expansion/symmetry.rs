@@ -2041,6 +2041,44 @@ impl Expander<'_> {
                         }
                     }
                 }
+                PortBody::Forward {
+                    instance,
+                    child_port,
+                    ..
+                } => {
+                    let Def::Cells(cells) = &self.variant.thing(band).def else {
+                        continue;
+                    };
+                    let direct = cells.pattern.left.iter().any(|d| d == instance)
+                        || cells
+                            .pattern
+                            .right
+                            .as_ref()
+                            .is_some_and(|r| r.iter().any(|d| d == instance));
+                    if direct {
+                        let matches = match contact {
+                            Some(c) => c.device == *instance && c.terminal == *child_port,
+                            None => true,
+                        };
+                        if matches {
+                            return Some(port.range);
+                        }
+                    } else if let Some(sub) = &cells.subcell
+                        && self
+                            .variant
+                            .callees
+                            .iter()
+                            .any(|p| p.name == *sub && p.instances.iter().any(|x| x == instance))
+                    {
+                        let matches = match contact {
+                            Some(c) => c.device == *sub && c.terminal == net,
+                            None => true,
+                        };
+                        if matches {
+                            return Some(port.range);
+                        }
+                    }
+                }
             }
         }
         None
@@ -2142,6 +2180,43 @@ impl Expander<'_> {
                 PortBody::Sites { sites, .. } => {
                     for site in sites {
                         ctx.walk(&site.access, &mut seen, &mut out);
+                    }
+                }
+                PortBody::Forward {
+                    instance,
+                    child_port,
+                    ..
+                } => {
+                    let Def::Cells(cells) = &self.variant.thing(band).def else {
+                        continue;
+                    };
+                    let target =
+                        if cells.pattern.left.iter().any(|d| d == instance)
+                            || cells
+                                .pattern
+                                .right
+                                .as_ref()
+                                .is_some_and(|r| r.iter().any(|d| d == instance))
+                        {
+                            Some((instance.as_str(), child_port.as_str()))
+                        } else if let Some(sub) = &cells.subcell
+                            && self.variant.callees.iter().any(|p| {
+                                p.name == *sub && p.instances.iter().any(|x| x == instance)
+                            })
+                        {
+                            Some((sub.as_str(), net))
+                        } else {
+                            None
+                        };
+                    if let Some((dev, term)) = target
+                        && ctx.in_half(dev)
+                    {
+                        for c in &row.contacts {
+                            if c.device == dev && c.terminal == term && seen.insert(c.name.as_str())
+                            {
+                                out.push(c);
+                            }
+                        }
                     }
                 }
             }

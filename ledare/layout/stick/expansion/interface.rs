@@ -13,8 +13,7 @@ use expansion_rust_proto::ledare::stick::{
     AuthoredInterface, AuthoredLandmark, AuthoredLine, AuthoredLineAt, AuthoredLineMidpoint,
     AuthoredLineSource, AuthoredPort, AuthoredRail, AuthoredSegments, AuthoredSite,
     AuthoredSiteKeys, AuthoredWholeForward, PassedPin, authored_access_leaf, authored_connect,
-    authored_line,
-    authored_line_source,
+    authored_line, authored_line_source,
 };
 use graph_rust_proto::ledare::routing::{node, segment};
 use lowering_rust_proto::ledare::lowering::{
@@ -3199,10 +3198,17 @@ impl<'a> Expander<'a> {
         label: String,
         range: Span,
     ) -> Option<(AuthoredLineSource, Axis, Option<LineTerm>)> {
-        let axis = contact
-            .site_orientation
-            .as_known()
-            .unwrap_or(Axis::AXIS_UNSPECIFIED);
+        let axis = physical_interface::placed_site_effective_orientation(
+            contact
+                .site_orientation
+                .as_known()
+                .unwrap_or(Axis::AXIS_UNSPECIFIED),
+            contact.site_designated_rect.is_set(),
+            contact
+                .site_designated_orientation
+                .as_known()
+                .unwrap_or(Axis::AXIS_UNSPECIFIED),
+        );
         let Some(coord_qnm_i128) = physical_interface::placed_site_midline_quarter_nm(
             axis,
             contact.site_designated_rect.as_option(),

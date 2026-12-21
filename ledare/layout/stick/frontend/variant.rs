@@ -764,9 +764,16 @@ impl Variant {
             // and `landmark_of(...)`) before projecting rail members, and
             // combine partial `align_lines` with inter-frame rail straps.
             #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+            struct ContactSetFilterKey {
+                kind: u8,
+                pins: Vec<(String, String, Option<String>)>,
+                sites: Vec<String>,
+            }
+            #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
             enum AlignSourceKey {
                 Rail(Id),
                 Site(String, String, String),
+                ContactSet(Id, Option<Half>, String, Option<ContactSetFilterKey>),
             }
             #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
             enum AlignAnchorKey {
@@ -774,6 +781,7 @@ impl Variant {
                 AxisRow(Id),
                 LandmarkOfInstance(String, String),
                 Site(String, String, String),
+                ContactSet(Id, Option<Half>, String, Option<ContactSetFilterKey>),
                 Midpoint(AlignSourceKey, AlignSourceKey),
             }
             let instance_frame = |inst: &str| -> Option<usize> {
@@ -807,13 +815,50 @@ impl Variant {
                                 .unwrap_or_default(),
                         ),
                     )),
-                    MidlineSource::ContactSet(_) => None,
+                    MidlineSource::ContactSet(set) => {
+                        let thing = self.thing(set.of.band);
+                        if !matches!(thing.def, Def::Cells(_)) {
+                            return None;
+                        }
+                        let filter_key = set.pins.as_ref().map(|f| ContactSetFilterKey {
+                            kind: match f.kind {
+                                PinFilterKind::Only => 0,
+                                PinFilterKind::Without => 1,
+                                PinFilterKind::OnlySites => 2,
+                                PinFilterKind::WithoutSites => 3,
+                            },
+                            pins: f
+                                .sorted_triples()
+                                .into_iter()
+                                .map(|(d, t, s)| {
+                                    (d.to_string(), t.to_string(), s.map(str::to_string))
+                                })
+                                .collect(),
+                            sites: f
+                                .sorted_sites()
+                                .into_iter()
+                                .map(|s| s.value.clone())
+                                .collect(),
+                        });
+                        Some((
+                            thing.frame?,
+                            AlignSourceKey::ContactSet(
+                                set.of.band,
+                                set.of.half,
+                                set.net.clone(),
+                                filter_key,
+                            ),
+                        ))
+                    }
                 }
             };
             let single_anchor = |key: AlignSourceKey| -> AlignAnchorKey {
                 match key {
                     AlignSourceKey::Rail(id) => AlignAnchorKey::Rail(id),
                     AlignSourceKey::Site(d, t, s) => AlignAnchorKey::Site(d, t, s),
+                    AlignSourceKey::ContactSet(b, h, n, f) => {
+                        AlignAnchorKey::ContactSet(b, h, n, f)
+                    }
                 }
             };
             let resolve_anchor = |start: &LineExpr| -> Option<(usize, AlignAnchorKey)> {

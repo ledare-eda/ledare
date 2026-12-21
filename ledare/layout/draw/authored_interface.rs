@@ -372,23 +372,17 @@ impl<'a> EvalContext<'a> {
                     .get(cs.contact.as_str())
                     .copied()
                     .ok_or_else(|| format!("{label}: placed contact `{}` not found", cs.contact))?;
-                let axis = if contact.site_designated_rect.is_set() {
-                    contact
-                        .site_designated_orientation
-                        .as_known()
-                        .filter(|&a| a != Axis::AXIS_UNSPECIFIED)
-                        .unwrap_or_else(|| {
-                            contact
-                                .site_orientation
-                                .as_known()
-                                .unwrap_or(Axis::AXIS_UNSPECIFIED)
-                        })
-                } else {
+                let axis = physical_interface::placed_site_effective_orientation(
                     contact
                         .site_orientation
                         .as_known()
-                        .unwrap_or(Axis::AXIS_UNSPECIFIED)
-                };
+                        .unwrap_or(Axis::AXIS_UNSPECIFIED),
+                    contact.site_designated_rect.is_set(),
+                    contact
+                        .site_designated_orientation
+                        .as_known()
+                        .unwrap_or(Axis::AXIS_UNSPECIFIED),
+                );
                 let Some(q) = physical_interface::placed_site_midline_quarter_nm(
                     axis,
                     contact.site_designated_rect.as_option(),

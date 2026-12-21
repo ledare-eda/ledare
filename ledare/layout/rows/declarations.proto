@@ -79,11 +79,16 @@ message AlignAnchor {
     // Bisector of two parallel horizontal line anchors fixed to one row of
     // this frame (`midline(first, second)`).
     MIDLINE_PAIR = 6;
+    // A placed cell row's filtered contact set (`midline(contact_set(...))`)
+    // resolved through the shared pin/site filter (default/optional exclusion,
+    // `only`/`without`, `only_sites`/`without_sites`) to a single directed
+    // horizontal checked site.
+    CONTACT_SET = 7;
   }
 
   Kind kind = 1;
   // The row's name where `kind == ROW`, or optional owning row for
-  // `LANDMARK` / `SITE`.
+  // `LANDMARK` / `SITE` / `CONTACT_SET`.
   string row = 2;
   // Placed schematic instance name where `kind == LANDMARK` or `kind == SITE`.
   string instance = 3;
@@ -97,6 +102,8 @@ message AlignAnchor {
   // `kind == MIDLINE_PAIR`.
   AlignAnchor first = 7;
   AlignAnchor second = 8;
+  // Structured pin/site set selection where `kind == CONTACT_SET`.
+  PinSet contact_set = 9;
 }
 
 // One vertical alignment link between two frames (`Declarations.align_links`):

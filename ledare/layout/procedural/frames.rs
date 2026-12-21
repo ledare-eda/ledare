@@ -859,12 +859,21 @@ fn align_anchor_for(
                              a child landmark and pass `landmark_of({:?}, \"<landmark>\")`",
                             site.instance
                         ))),
-                        ScriptMidlineSource::PinSet { set } => Err(call.fail(format!(
-                            "`align` cannot use `contact_set({:?}, {:?}, ...)` before \
-                             `place_rows`: publish a named landmark on the child block or private \
-                             subcell and pass `landmark_of(..., \"<landmark>\")`",
-                            set.row, set.net
-                        ))),
+                        ScriptMidlineSource::PinSet { set } => {
+                            if !frame_has_row(recorder, frame, &set.row) {
+                                return Err(call.fail(format!(
+                                    "`align` names row `{}` for frame `{}`, but `{}` is not in \
+                                     frame `{}`",
+                                    set.row, frame.name, set.row, frame.name
+                                )));
+                            }
+                            Ok(AlignAnchor {
+                                kind: EnumValue::from(align_anchor::Kind::CONTACT_SET),
+                                row: set.row.clone(),
+                                contact_set: MessageField::some(rows::messages::pins_message(set)),
+                                ..Default::default()
+                            })
+                        }
                     }
                 };
                 let a1 = rail_anchor(first)?;

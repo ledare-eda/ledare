@@ -727,18 +727,18 @@ fn sets_overlap(call: &Call, a: &Pins, b: &Pins) -> SetOverlap {
     if a.half != b.half && a.half != Half::Whole && b.half != Half::Whole {
         return SetOverlap::None;
     }
-    let Ok((cells, _, subcells)) = cells_row(call, "row", &a.row, "") else {
-        return SetOverlap::Subcell;
-    };
-    if !subcells.is_empty() {
-        return SetOverlap::Subcell;
-    }
     let uses_sites = |f: &PinFilter| match f {
         PinFilter::Only(list) | PinFilter::Without(list) => list.iter().any(|p| p.site.is_some()),
         PinFilter::OnlySites(_) | PinFilter::WithoutSites(_) => true,
     };
     if a.filter.as_ref().is_some_and(uses_sites) || b.filter.as_ref().is_some_and(uses_sites) {
         return SetOverlap::None;
+    }
+    let Ok((cells, _, subcells)) = cells_row(call, "row", &a.row, "") else {
+        return SetOverlap::Subcell;
+    };
+    if !subcells.is_empty() {
+        return SetOverlap::Subcell;
     }
     let a_names = of_half(&cells, a.half);
     let b_names = of_half(&cells, b.half);

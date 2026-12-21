@@ -577,6 +577,39 @@ fn collect_cell_site_keys(
                         visit_access(v, facts, by, &site.access, &mut universe);
                     }
                 }
+                PortBody::Forward {
+                    instance,
+                    child_port,
+                    ..
+                } => {
+                    for (index, thing) in v.things.iter().enumerate() {
+                        let Def::Cells(cells) = &thing.def else {
+                            continue;
+                        };
+                        let id = Id(index as u32);
+                        let direct = cells.pattern.left.iter().any(|d| d == instance)
+                            || cells
+                                .pattern
+                                .right
+                                .as_ref()
+                                .is_some_and(|r| r.iter().any(|d| d == instance));
+                        if direct {
+                            universe
+                                .entry((id, instance.clone(), child_port.clone()))
+                                .or_default()
+                                .insert(String::new());
+                        } else if let Some(sub) = &cells.subcell
+                            && v.callees.iter().any(|p| {
+                                p.name == *sub && p.instances.iter().any(|x| x == instance)
+                            })
+                        {
+                            universe
+                                .entry((id, sub.clone(), by.to_string()))
+                                .or_default()
+                                .insert(String::new());
+                        }
+                    }
+                }
             }
         }
     }
@@ -907,6 +940,50 @@ fn grounded(ix: &Index, facts: &Facts, by: &str) -> BTreeSet<Id> {
                 PortBody::Sites { sites, .. } => {
                     for site in sites {
                         collect_child_roots(ix, facts, by, &site.access, &site_keys, &mut roots);
+                    }
+                }
+                PortBody::Forward {
+                    instance,
+                    child_port,
+                    ..
+                } => {
+                    for (index, thing) in v.things.iter().enumerate() {
+                        let Def::Cells(cells) = &thing.def else {
+                            continue;
+                        };
+                        let id = Id(index as u32);
+                        let target = if cells.pattern.left.iter().any(|d| d == instance)
+                            || cells
+                                .pattern
+                                .right
+                                .as_ref()
+                                .is_some_and(|r| r.iter().any(|d| d == instance))
+                        {
+                            Some((instance.clone(), child_port.clone()))
+                        } else if let Some(sub) = &cells.subcell
+                            && v.callees.iter().any(|p| {
+                                p.name == *sub && p.instances.iter().any(|x| x == instance)
+                            })
+                        {
+                            Some((sub.clone(), by.to_string()))
+                        } else {
+                            None
+                        };
+                        if let Some((dev, term)) = target {
+                            let key = (id, dev.clone(), term.clone());
+                            if let Some(keys) = site_keys.get(&key) {
+                                for k in keys {
+                                    roots.insert(Node::CellPinSite(
+                                        id,
+                                        dev.clone(),
+                                        term.clone(),
+                                        k.clone(),
+                                    ));
+                                }
+                            } else {
+                                roots.insert(Node::CellPinSite(id, dev, term, String::new()));
+                            }
+                        }
                     }
                 }
             }

@@ -374,17 +374,16 @@ fn site_value_from_contact(row: &Row, c: &Contact) -> PlacedSiteValue {
     } else {
         true
     };
-    let mut site_orientation = c
-        .site_orientation
-        .as_known()
-        .unwrap_or(ProtoAxis::AXIS_UNSPECIFIED);
-    if site_orientation == ProtoAxis::AXIS_UNSPECIFIED {
-        site_orientation = c
-            .site_designated_orientation
-            .as_known()
-            .unwrap_or(ProtoAxis::AXIS_UNSPECIFIED);
-    }
     let site_designated_rect = c.site_designated_rect.as_option().cloned();
+    let site_orientation = physical_interface::placed_site_effective_orientation(
+        c.site_orientation
+            .as_known()
+            .unwrap_or(ProtoAxis::AXIS_UNSPECIFIED),
+        site_designated_rect.is_some(),
+        c.site_designated_orientation
+            .as_known()
+            .unwrap_or(ProtoAxis::AXIS_UNSPECIFIED),
+    );
     PlacedSiteValue {
         contact: c.name.clone(),
         row: row.name.clone(),
@@ -618,7 +617,15 @@ fn placed_rows_methods(builder: &mut MethodsBuilder) {
                      instance of this block (strings are reserved for direct schematic instances)"
                 )));
             }
-            // Search `placed_instances` first (preserving authored port and site order).
+            // Search `placed_instances` first (preserving authored port and site order),
+            // distinguishing private subcells from direct schematic instances per entry
+            // so a mixed row holding both subcells and direct instances does not hide
+            // its direct schematic children.
+            let is_subcell_entry = |row_name: &str, entry_name: &str| {
+                this.subcell_rows
+                    .iter()
+                    .any(|(rn, sn, _)| rn == row_name && sn == entry_name)
+            };
             let mut matches: Vec<(
                 &Row,
                 Option<&placed_rust_proto::ledare::rows::PlacedInstance>,
@@ -630,7 +637,11 @@ fn placed_rows_methods(builder: &mut MethodsBuilder) {
                     .find(|p| !p.is_subcell && p.instance == inst_name)
                 {
                     matches.push((row, Some(pi)));
-                } else if !this.subcell_rows.iter().any(|(rn, _, _)| rn == &row.name)
+                } else if !is_subcell_entry(&row.name, inst_name)
+                    && !row
+                        .placed_instances
+                        .iter()
+                        .any(|p| p.is_subcell && p.instance == inst_name)
                     && row.contacts.iter().any(|c| c.device == inst_name)
                 {
                     matches.push((row, None));
@@ -1705,21 +1716,24 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
                     row.name
                 )));
             };
-            if decl.subcells.len() == 1 {
-                ScriptLandmarkTarget::Subcell(decl.subcells[0].name.clone())
-            } else if decl.subcells.is_empty()
-                && let Native::Instances(cells) = &decl.row
-            {
+            if let Native::Instances(cells) = &decl.row {
                 let names = cells.names();
-                if names.len() == 1 {
-                    ScriptLandmarkTarget::Instance(names[0].clone())
-                } else {
-                    return Err(call.fail(format!(
-                        "`landmark_of` row `{}` holds {} instances: pass the specific instance \
-                         name string instead",
-                        row.name,
-                        names.len()
-                    )));
+                match names.as_slice() {
+                    [only] => {
+                        if decl.subcells.iter().any(|s| s.name == *only) {
+                            ScriptLandmarkTarget::Subcell(only.clone())
+                        } else {
+                            ScriptLandmarkTarget::Instance(only.clone())
+                        }
+                    }
+                    _ => {
+                        return Err(call.fail(format!(
+                            "`landmark_of` row `{}` holds {} cells: pass the specific instance \
+                             name string or subcell handle instead",
+                            row.name,
+                            names.len()
+                        )));
+                    }
                 }
             } else {
                 return Err(call.fail(format!(

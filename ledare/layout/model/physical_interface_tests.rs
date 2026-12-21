@@ -2925,3 +2925,229 @@ fn check_private_port_optional_sites_validates_keys_duplicates_and_nonempty_defa
         all_opt[0]
     );
 }
+
+#[test]
+fn forwarded_l_shaped_site_across_private_cut_merges_cleanly_in_all_eight_orientations() {
+    use crate::drawing_bindings::{
+        bind_authored_sites_to_drawing_bindings, merge_drawing_bindings, transform_site_point,
+    };
+    use physical_interface_rust_proto::ledare::{
+        DrawingBindings, FlattenedSubcell, ForwardedCopy, InterfacePort, PhysicalInterface, Site,
+        SiteBacking, SitePoint,
+    };
+
+    // Exact L-shaped `d` site on `checked_leaf` (`(400, 565)-(550, 1770)` and
+    // `(550, 565)-(680, 915)` on m3): under 90°/270° and mirror+quarter-turn
+    // placements its canonical vertical X-slabs change so a single parent slab
+    // overlaps both of the private cut's slabs.
+    let slab_a = rect(400, 565, 550, 1770);
+    let slab_b = rect(550, 565, 680, 915);
+    let l_region = Region::from_rects([slab_a, slab_b]).unwrap();
+    let child_rep = SitePoint {
+        layer: "m3".into(),
+        x_nm: 475,
+        y_nm: 1167,
+        ..Default::default()
+    };
+    assert!(l_region.contains_point(child_rep.x_nm, child_rep.y_nm));
+
+    let cut_bindings = DrawingBindings {
+        format_version: FORMAT_VERSION,
+        forwarded_copies: vec![
+            ForwardedCopy {
+                scope: "X1".into(),
+                instance: "X1".into(),
+                child_port: "d".into(),
+                child_site_key: String::new(),
+                parent_port: "d".into(),
+                parent_site_key: String::new(),
+                layer: "m3".into(),
+                rect: proto_rect_of(slab_a.x0, slab_a.y0, slab_a.x1, slab_a.y1),
+                region: MessageField::some(Region::from_rects([slab_a]).unwrap().to_proto()),
+                pin_index: 0,
+                ..Default::default()
+            },
+            ForwardedCopy {
+                scope: "X1".into(),
+                instance: "X1".into(),
+                child_port: "d".into(),
+                child_site_key: String::new(),
+                parent_port: "d".into(),
+                parent_site_key: String::new(),
+                layer: "m3".into(),
+                rect: proto_rect_of(slab_b.x0, slab_b.y0, slab_b.x1, slab_b.y1),
+                region: MessageField::some(Region::from_rects([slab_b]).unwrap().to_proto()),
+                pin_index: 1,
+                ..Default::default()
+            },
+        ],
+        site_backings: vec![SiteBacking {
+            port: "d".into(),
+            site_key: String::new(),
+            pin_indices: vec![0, 1],
+            pin_shape_ordinals: vec![0, 1],
+            representative_points: vec![child_rep.clone()],
+            region: MessageField::some(l_region.to_proto()),
+            layer: "m3".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    for tf in all_eight_orientations(2000, 1000) {
+        let parent_region = l_region.transform(&tf).unwrap();
+        let parent_slabs = parent_region.rects();
+        assert_eq!(
+            parent_slabs.len(),
+            2,
+            "tf={tf:?}: L-shape decomposes into 2 vertical slabs"
+        );
+
+        let mut shapes = Vec::new();
+        let mut pins = Vec::new();
+        let mut local_fwds = Vec::new();
+        for (idx, r) in parent_slabs.iter().enumerate() {
+            shapes.push(Shape {
+                layer: "m3".into(),
+                net: "d".into(),
+                rect: proto_rect_of(r.x0, r.y0, r.x1, r.y1),
+                scope: "X1".into(),
+                ..Default::default()
+            });
+            pins.push(Pin {
+                layer: "m3".into(),
+                net: "d".into(),
+                rect: proto_rect_of(r.x0, r.y0, r.x1, r.y1),
+                scope: "X1".into(),
+                ..Default::default()
+            });
+            local_fwds.push(ForwardedCopy {
+                scope: "X1".into(),
+                instance: "cut".into(),
+                child_port: "d".into(),
+                child_site_key: String::new(),
+                parent_port: "d".into(),
+                parent_site_key: String::new(),
+                layer: "m3".into(),
+                rect: proto_rect_of(r.x0, r.y0, r.x1, r.y1),
+                region: MessageField::some(Region::from_rects([*r]).unwrap().to_proto()),
+                pin_index: idx as u32,
+                child_pin_index: None,
+                ..Default::default()
+            });
+        }
+
+        let top_geom = Geometry {
+            shapes,
+            pins,
+            ..Default::default()
+        };
+        let lib = Library {
+            cells: vec![Cell {
+                name: "top".into(),
+                body: Some(cell::Body::Geometry(Box::new(top_geom.clone()))),
+                ..Default::default()
+            }],
+            top: "top".into(),
+            pdk: "gf180mcuD".into(),
+            ..Default::default()
+        };
+        let tree = Tree::read(lib.encode_to_vec()).expect("valid tree");
+
+        let local_bindings = DrawingBindings {
+            format_version: FORMAT_VERSION,
+            identity: MessageField::some(InterfaceIdentity {
+                top_cell: "top".into(),
+                pdk: "gf180mcuD".into(),
+                ..Default::default()
+            }),
+            forwarded_copies: local_fwds,
+            flattened_subcells: vec![FlattenedSubcell {
+                instance: "cut".into(),
+                subcell_name: "cut".into(),
+                x: tf.x,
+                y: tf.y,
+                rotation: tf.rotation,
+                mirror: tf.mirror,
+                shape_offset: 0,
+                shape_count: 0,
+                block_instances: vec!["X1".into()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+
+        let merged = merge_drawing_bindings(&local_bindings, &top_geom, &|depth, name| {
+            assert_eq!(depth, 0);
+            assert_eq!(name, "cut");
+            Ok(cut_bindings.clone())
+        })
+        .unwrap_or_else(|e| panic!("tf={tf:?}: merge_drawing_bindings failed: {e}"));
+
+        validate_drawing_bindings(&merged, &tree)
+            .unwrap_or_else(|e| panic!("tf={tf:?}: merged bindings failed validation: {e}"));
+        assert_eq!(
+            merged.forwarded_copies.len(),
+            parent_slabs.len(),
+            "tf={tf:?}: must emit exactly one canonical ForwardedCopy per parent pin slab: {:?}",
+            merged.forwarded_copies
+        );
+        let mut union_region = Region::empty();
+        for (idx, fc) in merged.forwarded_copies.iter().enumerate() {
+            assert_eq!(fc.pin_index, idx as u32, "tf={tf:?}");
+            assert_eq!(fc.instance, "X1", "tf={tf:?}");
+            assert_eq!(fc.child_port, "d", "tf={tf:?}");
+            assert_eq!(fc.child_site_key, "", "tf={tf:?}");
+            let fc_reg = Region::from_proto_strict(fc.region.as_option().unwrap()).unwrap();
+            assert_eq!(fc_reg.single_rect(), Some(parent_slabs[idx]), "tf={tf:?}");
+            union_region = union_region.union(&fc_reg);
+        }
+        assert_eq!(union_region, parent_region, "tf={tf:?}");
+
+        let parent_iface = PhysicalInterface {
+            format_version: FORMAT_VERSION,
+            semantics_version: SEMANTICS_VERSION,
+            outline: proto_rect_of(-5000, -5000, 5000, 5000),
+            ports: vec![InterfacePort {
+                name: "d".into(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m3".into(),
+                    region: MessageField::some(parent_region.to_proto()),
+                    origins: vec![SiteOrigin {
+                        instance: "X1".into(),
+                        port: "d".into(),
+                        site_key: String::new(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let bound = bind_authored_sites_to_drawing_bindings(&merged, &parent_iface, &tree);
+        validate_drawing_bindings(&bound, &tree)
+            .unwrap_or_else(|e| panic!("tf={tf:?}: bound bindings failed validation: {e}"));
+        assert_eq!(
+            bound.forwarded_copies.len(),
+            parent_slabs.len(),
+            "tf={tf:?}"
+        );
+        assert_eq!(bound.site_backings.len(), 1, "tf={tf:?}");
+        let sb_reg =
+            Region::from_proto_strict(bound.site_backings[0].region.as_option().unwrap()).unwrap();
+        assert_eq!(sb_reg, parent_region, "tf={tf:?}");
+        let expected_rep = transform_site_point(&tf, &child_rep).unwrap();
+        assert!(
+            merged
+                .site_backings
+                .iter()
+                .flat_map(|sb| &sb.representative_points)
+                .any(|pt| pt.x_nm == expected_rep.x_nm && pt.y_nm == expected_rep.y_nm),
+            "tf={tf:?}: expected transformed representative point {expected_rep:?} in {:?}",
+            merged.site_backings
+        );
+    }
+}

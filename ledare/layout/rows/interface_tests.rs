@@ -1207,7 +1207,13 @@ fn designated_conductor_strip_transforms_across_all_orientations_and_preserves_m
             )
             .unwrap();
             assert_eq!(
-                vss_pin.site_orientation, expected_axis,
+                vss_pin.site_orientation,
+                Axis::AXIS_UNSPECIFIED,
+                "straight_orientation must not be promoted from designated_conductor.orientation: \
+                 mirrored={mirrored} turn={turn}"
+            );
+            assert_eq!(
+                vss_pin.site_designated_orientation, expected_axis,
                 "mirrored={mirrored} turn={turn}"
             );
             assert_eq!(
@@ -1215,22 +1221,28 @@ fn designated_conductor_strip_transforms_across_all_orientations_and_preserves_m
                 Some(expected_strip),
                 "mirrored={mirrored} turn={turn}"
             );
-            let strip = physical_interface::placed_site_strip_rect(
+            let effective_axis = physical_interface::placed_site_effective_orientation(
                 vss_pin.site_orientation,
+                vss_pin.site_designated_rect.is_some(),
+                vss_pin.site_designated_orientation,
+            );
+            assert_eq!(
+                effective_axis, expected_axis,
+                "mirrored={mirrored} turn={turn}"
+            );
+            let strip = physical_interface::placed_site_strip_rect(
+                effective_axis,
                 vss_pin.site_designated_rect,
                 vss_pin.site_region.as_ref(),
             )
             .expect("designated strip resolves");
             assert_eq!(strip, expected_strip);
-            let actual_q =
-                physical_interface::rect_midline_quarter_nm(strip, vss_pin.site_orientation)
-                    .expect("strip midline");
+            let actual_q = physical_interface::rect_midline_quarter_nm(strip, effective_axis)
+                .expect("strip midline");
             assert_eq!(actual_q, expected_q, "mirrored={mirrored} turn={turn}");
-            let bbox_q = physical_interface::rect_midline_quarter_nm(
-                vss_pin.shape.rect,
-                vss_pin.site_orientation,
-            )
-            .expect("bbox midline");
+            let bbox_q =
+                physical_interface::rect_midline_quarter_nm(vss_pin.shape.rect, effective_axis)
+                    .expect("bbox midline");
             assert_ne!(
                 actual_q, bbox_q,
                 "designated strip midline must differ from L-shape bbox centre"
@@ -2502,5 +2514,691 @@ fn private_subcell_interface_projects_is_subcell_whole_forward_origins_and_landm
     assert!(
         vdd_main.site_origins.is_empty(),
         "private native site must not fabricate subcell SiteOrigin"
+    );
+}
+
+#[test]
+fn rectangular_site_with_designated_conductor_keeps_unspecified_straight_orientation_across_turns()
+{
+    let t = tech("gf180mcuD");
+    let outline = Rect::new(0, 0, 2000, 2000);
+    let site_rect = Rect::new(400, 565, 680, 1770);
+    let lib = make_child_cell("leaf", "gf180mcuD", outline, &[("d", "m3", site_rect)]);
+    let iface = make_checked_interface(
+        "leaf",
+        "gf180mcuD",
+        outline,
+        vec![InterfacePort {
+            name: "d".into(),
+            single_unnamed_site: true,
+            sites: vec![Site {
+                key: String::new(),
+                layer: "m3".into(),
+                region: MessageField::some(Region::from_rects([site_rect]).unwrap().to_proto()),
+                straight_orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
+                designated: MessageField::some(DesignatedConductor {
+                    orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                    x0: site_rect.x0,
+                    y0: site_rect.y0,
+                    x1: site_rect.x1,
+                    y1: site_rect.y1,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        vec![],
+    );
+
+    let mut modules = BTreeMap::new();
+    modules.insert(
+        "leaf".into(),
+        Module {
+            name: "leaf".into(),
+            ports: vec![Port {
+                name: "d".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let mut instances_map = BTreeMap::new();
+    instances_map.insert(
+        "X1".into(),
+        Instance {
+            name: "X1".into(),
+            module: "leaf".into(),
+            connections: vec![Connection {
+                port: "d".into(),
+                net: "d".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let mut cells_map = BTreeMap::new();
+    cells_map.insert("leaf".into(), lib);
+    let mut iface_map = BTreeMap::new();
+    iface_map.insert("X1".into(), iface);
+
+    for (mirrored, turn, expected_des_axis) in [
+        (false, 0, Axis::AXIS_VERTICAL),
+        (false, 90, Axis::AXIS_HORIZONTAL),
+        (true, 90, Axis::AXIS_HORIZONTAL),
+        (false, 270, Axis::AXIS_HORIZONTAL),
+    ] {
+        let row = Instances {
+            left: vec!["X1".into()],
+            right: None,
+            name: "r1".into(),
+            mirrored: if mirrored {
+                ["X1".into()].into_iter().collect()
+            } else {
+                Default::default()
+            },
+            turned: if turn != 0 {
+                [("X1".into(), turn)].into_iter().collect()
+            } else {
+                Default::default()
+            },
+            source: None,
+        };
+        let children = Children {
+            instances: &instances_map,
+            cells: &cells_map,
+            differing: &BTreeSet::new(),
+            modules: &modules,
+            subcells: &BTreeMap::new(),
+            child_interfaces: Some(&iface_map),
+        };
+        let drawn = instances::drawn(&t, LeastRows::default(), &children, &row)
+            .unwrap_or_else(|e| panic!("mirrored={mirrored} turn={turn}: {e}"));
+        let d_pin = drawn.cells[0]
+            .pins
+            .iter()
+            .find(|p| p.port == "d")
+            .expect("d pin");
+        assert_eq!(
+            d_pin.site_orientation,
+            Axis::AXIS_UNSPECIFIED,
+            "mirrored={mirrored} turn={turn}: straight_orientation must remain AXIS_UNSPECIFIED"
+        );
+        assert_eq!(
+            d_pin.site_designated_orientation, expected_des_axis,
+            "mirrored={mirrored} turn={turn}: designated orientation must transform independently"
+        );
+        assert_eq!(
+            physical_interface::placed_site_effective_orientation(
+                d_pin.site_orientation,
+                d_pin.site_designated_rect.is_some(),
+                d_pin.site_designated_orientation,
+            ),
+            expected_des_axis,
+            "mirrored={mirrored} turn={turn}"
+        );
+    }
+}
+
+#[test]
+fn align_lines_private_contact_set_respects_optional_sites_and_without_sites() {
+    use crate::declarations::{Half, Pins};
+
+    let t = tech("gf180mcuD");
+    let outline = Rect::new(0, 0, 4000, 3000);
+    let vdd_bus = Rect::new(400, 1200, 3600, 1600);
+    let vdd_left = Rect::new(200, 200, 600, 800);
+    let vdd_right = Rect::new(3400, 200, 3800, 800);
+    let vss_main = Rect::new(400, 2200, 3600, 2600);
+    let vss_aux = Rect::new(400, 200, 1200, 600);
+    let vss_probe = Rect::new(2800, 200, 3600, 600);
+    let lib = make_child_cell(
+        "mid_sub",
+        "gf180mcuD",
+        outline,
+        &[
+            ("vdd", "m3", vdd_bus),
+            ("vdd", "m3", vdd_left),
+            ("vdd", "m3", vdd_right),
+            ("vss", "m3", vss_main),
+            ("vss", "m3", vss_aux),
+            ("vss", "m3", vss_probe),
+        ],
+    );
+    let sub_iface = PhysicalInterface {
+        format_version: physical_interface::FORMAT_VERSION,
+        semantics_version: physical_interface::SEMANTICS_VERSION,
+        outline: MessageField::some(rect_msg(0, 0, 4000, 3000)),
+        ports: vec![
+            InterfacePort {
+                name: "vdd".into(),
+                single_unnamed_site: false,
+                sites: vec![
+                    Site {
+                        key: "bus".into(),
+                        layer: "m3".into(),
+                        region: MessageField::some(
+                            Region::from_rects([vdd_bus]).unwrap().to_proto(),
+                        ),
+                        straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                        optional_site: false,
+                        ..Default::default()
+                    },
+                    Site {
+                        key: "left".into(),
+                        layer: "m3".into(),
+                        region: MessageField::some(
+                            Region::from_rects([vdd_left]).unwrap().to_proto(),
+                        ),
+                        straight_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                        optional_site: true,
+                        ..Default::default()
+                    },
+                    Site {
+                        key: "right".into(),
+                        layer: "m3".into(),
+                        region: MessageField::some(
+                            Region::from_rects([vdd_right]).unwrap().to_proto(),
+                        ),
+                        straight_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                        optional_site: true,
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+            InterfacePort {
+                name: "vss".into(),
+                single_unnamed_site: false,
+                sites: vec![
+                    Site {
+                        key: "main".into(),
+                        layer: "m3".into(),
+                        region: MessageField::some(
+                            Region::from_rects([vss_main]).unwrap().to_proto(),
+                        ),
+                        straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                        optional_site: false,
+                        ..Default::default()
+                    },
+                    Site {
+                        key: "aux".into(),
+                        layer: "m3".into(),
+                        region: MessageField::some(
+                            Region::from_rects([vss_aux]).unwrap().to_proto(),
+                        ),
+                        straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                        optional_site: false,
+                        ..Default::default()
+                    },
+                    Site {
+                        key: "probe".into(),
+                        layer: "m3".into(),
+                        region: MessageField::some(
+                            Region::from_rects([vss_probe]).unwrap().to_proto(),
+                        ),
+                        straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                        optional_site: true,
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let mut cells_map = BTreeMap::new();
+    cells_map.insert("mid_sub".into(), lib);
+    let mut subcells_map = BTreeMap::new();
+    subcells_map.insert(
+        "mid_sub".into(),
+        instances::Subcell {
+            ports: ["vdd".into(), "vss".into()].into_iter().collect(),
+            axis: false,
+            paired: false,
+            member: false,
+            interface: Some(sub_iface),
+        },
+    );
+    let mos_devices = crate::fixtures::nmos(t.pdk(), &[("M1", "vss", "g1", "d1", 1)]);
+    let grounds: Grounds = ["vss".to_string()].into_iter().collect();
+    let empty_res = BTreeMap::new();
+    let empty_cap = BTreeMap::new();
+    let empty_dio = BTreeMap::new();
+    let empty_diff = BTreeSet::new();
+    let mut sub_mods = BTreeMap::new();
+    sub_mods.insert(
+        "mid_sub".into(),
+        Module {
+            name: "mid_sub".into(),
+            ports: vec![
+                Port {
+                    name: "vdd".into(),
+                    ..Default::default()
+                },
+                Port {
+                    name: "vss".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    );
+    let mut sub_insts = BTreeMap::new();
+    sub_insts.insert(
+        "mid_sub".into(),
+        Instance {
+            name: "mid_sub".into(),
+            module: "mid_sub".into(),
+            connections: vec![
+                Connection {
+                    port: "vdd".into(),
+                    net: "vdd".into(),
+                    ..Default::default()
+                },
+                Connection {
+                    port: "vss".into(),
+                    net: "vss".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    );
+    let empty_matched = BTreeSet::new();
+    let empty_untaken = BTreeMap::new();
+    let empty_uncontacted = crate::uncontacted::Circuit::default();
+    let empty_units = BTreeMap::new();
+    let given = Given {
+        tech: &t,
+        least: LeastRows::default(),
+        devices: &mos_devices,
+        grounds: &grounds,
+        resistors: &empty_res,
+        capacitors: &empty_cap,
+        diodes: &empty_dio,
+        children: Children {
+            instances: &sub_insts,
+            cells: &cells_map,
+            differing: &empty_diff,
+            modules: &sub_mods,
+            subcells: &subcells_map,
+            child_interfaces: None,
+        },
+        matched: &empty_matched,
+        current: &[],
+        single: &[],
+        single_at: &[],
+        untaken: &empty_untaken,
+        uncontacted: &empty_uncontacted,
+        script: false,
+        rows: (0, 0),
+        fill_groups: &[],
+        units: &empty_units,
+    };
+
+    let run_align = |pins: Pins| {
+        let mut r_tap = Taps::on("vss");
+        r_tap.name = "r_tap".into();
+        let f0 = Frame {
+            name: "f0".into(),
+            rows: vec![
+                Native::Cell(crate::fixtures::transistors(
+                    "M1",
+                    "nmos",
+                    crate::fixtures::sd("down"),
+                )),
+                Native::Cell(CellRow::Taps(r_tap)),
+            ],
+            gaps: vec![StatedGap::Nm(200)],
+            images: vec![],
+        };
+        let f1 = Frame {
+            name: "f1".into(),
+            rows: vec![Native::Instances(Instances {
+                left: vec!["mid_sub".into()],
+                right: None,
+                name: "r_mid".into(),
+                mirrored: Default::default(),
+                turned: Default::default(),
+                source: None,
+            })],
+            gaps: vec![],
+            images: vec![],
+        };
+        let link = DeclaredAlignLink {
+            frame: 1,
+            reference: 0,
+            anchor: DeclaredAlignAnchor::ContactSet(pins),
+            ref_anchor: DeclaredAlignAnchor::Row("r_tap".into()),
+        };
+        place_frames_linked(
+            &given,
+            &[Some(f0), Some(f1)],
+            &[StatedGap::AtLeast(0)],
+            &Value::None,
+            &[link],
+            &[],
+            None,
+            None,
+            &[],
+            &[],
+        )
+    };
+
+    // 1. Unfiltered default `contact_set(r_mid, "vdd")` skips optional `left`/`right`
+    //    and aligns `bus`'s horizontal midline to `r_tap`.
+    let placed_default = run_align(Pins {
+        row: "r_mid".into(),
+        half: Half::Whole,
+        net: "vdd".into(),
+        filter: None,
+    })
+    .expect("unfiltered default contact_set with optional siblings must align to required `bus`");
+    let tap_row = placed_default
+        .rows
+        .iter()
+        .find(|r| r.name == "r_tap")
+        .expect("r_tap");
+    let tap_rail = tap_row.rail.as_ref().expect("rail").shape.rect;
+    let tap_mid_2 = i128::from(tap_rail.y0) + i128::from(tap_rail.y1);
+    let mid_row = placed_default
+        .rows
+        .iter()
+        .find(|r| r.name == "r_mid")
+        .expect("r_mid");
+    let bus_pin = mid_row
+        .contacts
+        .iter()
+        .find(|c| c.terminal == "vdd" && c.site_key == "bus")
+        .expect("bus contact");
+    let bus_mid_2 = i128::from(bus_pin.shape.rect.y0) + i128::from(bus_pin.shape.rect.y1);
+    assert_eq!(bus_mid_2, tap_mid_2, "bus midline must match r_tap midline");
+
+    // 2. `without_sites = ["aux"]` on `vss` (required `main`, `aux` + optional `probe`)
+    //    subtracts `aux` leaving single site `main` and aligns accurately.
+    let placed_without = run_align(Pins {
+        row: "r_mid".into(),
+        half: Half::Whole,
+        net: "vss".into(),
+        filter: Some(PinFilter::WithoutSites(vec!["aux".into()])),
+    })
+    .expect("without_sites leaving one required site must succeed");
+    let tap_row_w = placed_without
+        .rows
+        .iter()
+        .find(|r| r.name == "r_tap")
+        .expect("r_tap");
+    let tap_rail_w = tap_row_w.rail.as_ref().expect("rail").shape.rect;
+    let tap_mid_w_2 = i128::from(tap_rail_w.y0) + i128::from(tap_rail_w.y1);
+    let mid_row_w = placed_without
+        .rows
+        .iter()
+        .find(|r| r.name == "r_mid")
+        .expect("r_mid");
+    let main_pin = mid_row_w
+        .contacts
+        .iter()
+        .find(|c| c.terminal == "vss" && c.site_key == "main")
+        .expect("main contact");
+    let main_mid_2 = i128::from(main_pin.shape.rect.y0) + i128::from(main_pin.shape.rect.y1);
+    assert_eq!(
+        main_mid_2, tap_mid_w_2,
+        "remaining `main` site midline must match r_tap midline"
+    );
+
+    // 3. Unfiltered `contact_set(r_mid, "vss")` still fails cleanly when 2 required sites remain.
+    let err_multi = run_align(Pins {
+        row: "r_mid".into(),
+        half: Half::Whole,
+        net: "vss".into(),
+        filter: None,
+    })
+    .expect_err("two required sites without filter must fail");
+    let msg_multi = format!("{err_multi:?}");
+    assert!(
+        msg_multi.contains("matched 2 sites")
+            && msg_multi.contains("main")
+            && msg_multi.contains("aux"),
+        "{msg_multi}"
+    );
+
+    // 4. `without_sites = ["probe"]` (optional site) is rejected by shared site-filter checks.
+    let err_opt = run_align(Pins {
+        row: "r_mid".into(),
+        half: Half::Whole,
+        net: "vss".into(),
+        filter: Some(PinFilter::WithoutSites(vec!["probe".into()])),
+    })
+    .expect_err("without_sites naming optional site must fail");
+    let msg_opt = format!("{err_opt:?}");
+    assert!(
+        msg_opt.contains("probe") && msg_opt.contains("optional"),
+        "{msg_opt}"
+    );
+}
+
+#[test]
+fn private_subcell_disjoint_site_meets_succeed_and_overlapping_site_meets_fail() {
+    use crate::declarations::{Half, Meet, Pins};
+
+    let t = tech("gf180mcuD");
+    let outline = Rect::new(0, 0, 3000, 1200);
+    let pos_r = Rect::new(200, 0, 500, 1200);
+    let mid_r = Rect::new(1350, 0, 1650, 1200);
+    let neg_r = Rect::new(2500, 0, 2800, 1200);
+    let lib = make_child_cell(
+        "priv_unit",
+        "gf180mcuD",
+        outline,
+        &[
+            ("vdd", "m3", pos_r),
+            ("vdd", "m3", mid_r),
+            ("vdd", "m3", neg_r),
+        ],
+    );
+    let make_iface = |two_only: bool| {
+        let mut sites = vec![
+            Site {
+                key: "pos".into(),
+                layer: "m3".into(),
+                region: MessageField::some(Region::from_rects([pos_r]).unwrap().to_proto()),
+                ..Default::default()
+            },
+            Site {
+                key: "neg".into(),
+                layer: "m3".into(),
+                region: MessageField::some(Region::from_rects([neg_r]).unwrap().to_proto()),
+                ..Default::default()
+            },
+        ];
+        if !two_only {
+            sites.insert(
+                1,
+                Site {
+                    key: "mid".into(),
+                    layer: "m3".into(),
+                    region: MessageField::some(Region::from_rects([mid_r]).unwrap().to_proto()),
+                    ..Default::default()
+                },
+            );
+        }
+        PhysicalInterface {
+            format_version: physical_interface::FORMAT_VERSION,
+            semantics_version: physical_interface::SEMANTICS_VERSION,
+            outline: MessageField::some(rect_msg(0, 0, 3000, 1200)),
+            ports: vec![InterfacePort {
+                name: "vdd".into(),
+                single_unnamed_site: false,
+                sites,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    };
+
+    let run_meets = |two_only: bool, meets: Vec<Meet>| {
+        let mut cells_map = BTreeMap::new();
+        cells_map.insert("priv_unit".into(), lib.clone());
+        let mut subcells_map = BTreeMap::new();
+        let mut sub_mods = BTreeMap::new();
+        let mut sub_insts = BTreeMap::new();
+        for name in ["sub_a", "sub_b"] {
+            let mut l = lib.clone();
+            l.top = name.into();
+            l.cells[0].name = name.into();
+            cells_map.insert(name.into(), l);
+            subcells_map.insert(
+                name.into(),
+                instances::Subcell {
+                    ports: ["vdd".into()].into_iter().collect(),
+                    axis: false,
+                    paired: false,
+                    member: false,
+                    interface: Some(make_iface(two_only)),
+                },
+            );
+            sub_mods.insert(
+                name.into(),
+                Module {
+                    name: name.into(),
+                    ports: vec![Port {
+                        name: "vdd".into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            );
+            sub_insts.insert(
+                name.into(),
+                Instance {
+                    name: name.into(),
+                    module: name.into(),
+                    connections: vec![Connection {
+                        port: "vdd".into(),
+                        net: "vdd".into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            );
+        }
+        let empty_diff = BTreeSet::new();
+        let children = Children {
+            instances: &sub_insts,
+            cells: &cells_map,
+            differing: &empty_diff,
+            modules: &sub_mods,
+            subcells: &subcells_map,
+            child_interfaces: None,
+        };
+        let decl_a = Instances {
+            left: vec!["sub_a".into()],
+            right: None,
+            name: "r_a".into(),
+            mirrored: Default::default(),
+            turned: Default::default(),
+            source: None,
+        };
+        let decl_b = Instances {
+            left: vec!["sub_b".into()],
+            right: None,
+            name: "r_b".into(),
+            mirrored: Default::default(),
+            turned: Default::default(),
+            source: None,
+        };
+        let mut named = vec![
+            instances::Named {
+                name: "r_a".into(),
+                declared: &decl_a,
+                drawn: instances::drawn(&t, LeastRows::default(), &children, &decl_a).unwrap(),
+            },
+            instances::Named {
+                name: "r_b".into(),
+                declared: &decl_b,
+                drawn: instances::drawn(&t, LeastRows::default(), &children, &decl_b).unwrap(),
+            },
+        ];
+        instances::met(&t, LeastRows::default(), &mut named, &meets, &[])
+    };
+
+    let make_meet = |fa: Option<PinFilter>, fb: Option<PinFilter>, line: &str| Meet {
+        a: Pins {
+            row: "r_a".into(),
+            half: Half::Whole,
+            net: "vdd".into(),
+            filter: fa,
+        },
+        b: Pins {
+            row: "r_b".into(),
+            half: Half::Whole,
+            net: "vdd".into(),
+            filter: fb,
+        },
+        source: Some(line.into()),
+    };
+
+    // 1. Disjoint `only_sites = ["pos"]` and `only_sites = ["neg"]` succeed.
+    let pairs = run_meets(
+        true,
+        vec![
+            make_meet(
+                Some(PinFilter::OnlySites(vec!["pos".into()])),
+                Some(PinFilter::OnlySites(vec!["pos".into()])),
+                "test:1",
+            ),
+            make_meet(
+                Some(PinFilter::OnlySites(vec!["neg".into()])),
+                Some(PinFilter::OnlySites(vec!["neg".into()])),
+                "test:2",
+            ),
+        ],
+    )
+    .expect("disjoint private-site meets must succeed");
+    assert_eq!(pairs.len(), 2);
+    assert_eq!(pairs[0].len(), 1);
+    assert_eq!(pairs[1].len(), 1);
+
+    // 2. Disjoint `only_sites = ["pos"]` and `without_sites = ["pos"]` succeed.
+    run_meets(
+        true,
+        vec![
+            make_meet(
+                Some(PinFilter::OnlySites(vec!["pos".into()])),
+                Some(PinFilter::OnlySites(vec!["pos".into()])),
+                "test:3",
+            ),
+            make_meet(
+                Some(PinFilter::WithoutSites(vec!["pos".into()])),
+                Some(PinFilter::WithoutSites(vec!["pos".into()])),
+                "test:4",
+            ),
+        ],
+    )
+    .expect("disjoint only_sites and without_sites private meets must succeed");
+
+    // 3. Overlapping `only_sites = ["pos", "mid"]` and `only_sites = ["mid", "neg"]` fail on `mid`.
+    let err = run_meets(
+        false,
+        vec![
+            make_meet(
+                Some(PinFilter::OnlySites(vec!["pos".into(), "mid".into()])),
+                Some(PinFilter::OnlySites(vec!["pos".into(), "mid".into()])),
+                "test:5",
+            ),
+            make_meet(
+                Some(PinFilter::OnlySites(vec!["mid".into(), "neg".into()])),
+                Some(PinFilter::OnlySites(vec!["mid".into(), "neg".into()])),
+                "test:6",
+            ),
+        ],
+    )
+    .expect_err("overlapping private-site meets must fail");
+    let msg = format!("{err:?}");
+    assert!(
+        msg.contains("already participates in") && msg.contains("mid"),
+        "{msg}"
     );
 }

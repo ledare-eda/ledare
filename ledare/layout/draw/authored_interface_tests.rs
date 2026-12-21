@@ -1309,3 +1309,198 @@ fn private_subcell_interface_matches_part_ports_rejects_requires_and_preserves_d
         "{err}"
     );
 }
+
+#[test]
+fn whole_forward_preserves_unspecified_straight_orientation_with_designated_conductor_across_turns()
+{
+    use expansion_rust_proto::ledare::stick::{
+        AuthoredLandmark, AuthoredLine, AuthoredLineSource, AuthoredWholeForward, authored_line,
+        authored_line_source,
+    };
+    use physical_interface_rust_proto::ledare::{
+        DesignatedConductor, SiteOrigin, WholeForwardRequirement,
+    };
+    use placed_rust_proto::ledare::rows::{PlacedInstance, PlacedPort};
+
+    // Child rectangular site with `straight_orientation = AXIS_UNSPECIFIED` and
+    // a designated conductor covering the entire rectangle: forwarding through
+    // a private cut both unrotated (AXIS_VERTICAL) and quarter-turned
+    // (AXIS_HORIZONTAL) must keep `Site.straight_orientation == AXIS_UNSPECIFIED`
+    // while transforming `Site.designated.orientation` independently and still
+    // resolving `midline(...)` from the designated strip.
+    let cases = [
+        (
+            "unrotated",
+            Rect::new(400, 565, 680, 1770),
+            Axis::AXIS_VERTICAL,
+            2 * (400 + 680),
+        ),
+        (
+            "quarter_turned",
+            Rect::new(230, 400, 1435, 680),
+            Axis::AXIS_HORIZONTAL,
+            2 * (400 + 680),
+        ),
+    ];
+
+    for (label, site_rect, expected_des_axis, expected_mid_qnm) in cases {
+        let module = module_with_ports(&["d"]);
+        let outline = Rect::new(0, 0, 2000, 2000);
+        let rows = Rows {
+            rows: vec![Row {
+                name: "cut_row".into(),
+                placed_instances: vec![PlacedInstance {
+                    instance: "cut".into(),
+                    checked: true,
+                    is_subcell: true,
+                    ports: vec![PlacedPort {
+                        name: "d".into(),
+                        parent_net: "d".into(),
+                        single_unnamed_site: true,
+                        contacts: vec!["cut_row.cut.d".into()],
+                        whole_forward: MessageField::some(WholeForwardRequirement {
+                            instance: "X1".into(),
+                            child_port: "d".into(),
+                            site_keys: vec![String::new()],
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                contacts: vec![Contact {
+                    name: "cut_row.cut.d".into(),
+                    device: "cut".into(),
+                    terminal: "d".into(),
+                    site_key: String::new(),
+                    checked_site: true,
+                    site_region: MessageField::some(
+                        Region::from_rects([site_rect]).unwrap().to_proto(),
+                    ),
+                    site_orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
+                    site_designated_rect: MessageField::some(ProtoRect {
+                        x0: site_rect.x0,
+                        y0: site_rect.y0,
+                        x1: site_rect.x1,
+                        y1: site_rect.y1,
+                        ..Default::default()
+                    }),
+                    site_designated_orientation: EnumValue::from(expected_des_axis),
+                    site_origins: vec![SiteOrigin {
+                        instance: "X1".into(),
+                        port: "d".into(),
+                        site_key: String::new(),
+                        ..Default::default()
+                    }],
+                    shape: MessageField::some(shape(
+                        "m3",
+                        "d",
+                        site_rect.x0,
+                        site_rect.y0,
+                        site_rect.x1,
+                        site_rect.y1,
+                    )),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let authored = AuthoredInterface {
+            explicit_interface: true,
+            ports: vec![AuthoredPort {
+                name: "d".into(),
+                named_sites: false,
+                whole_forward: MessageField::some(AuthoredWholeForward {
+                    instance: "X1".into(),
+                    child_port: "d".into(),
+                    ..Default::default()
+                }),
+                sites: vec![AuthoredSite {
+                    key: String::new(),
+                    leaves: vec![AuthoredAccessLeaf {
+                        label: "forward(\"X1.d\")".into(),
+                        kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
+                            AuthoredChildSite {
+                                contact: "cut_row.cut.d".into(),
+                                row: "cut_row".into(),
+                                instance: "cut".into(),
+                                child_port: "d".into(),
+                                child_site_key: String::new(),
+                                ..Default::default()
+                            },
+                        ))),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            landmarks: vec![AuthoredLandmark {
+                name: "d_mid".into(),
+                line: MessageField::some(AuthoredLine {
+                    label: "midline(contact_set(cut_row, \"d\"))".into(),
+                    axis: EnumValue::from(expected_des_axis),
+                    kind: Some(authored_line::Kind::Single(Box::new(AuthoredLineSource {
+                        label: "contact_set(cut_row, \"d\")".into(),
+                        kind: Some(authored_line_source::Kind::ChildSite(Box::new(
+                            AuthoredChildSite {
+                                contact: "cut_row.cut.d".into(),
+                                row: "cut_row".into(),
+                                instance: "cut".into(),
+                                child_port: "d".into(),
+                                child_site_key: String::new(),
+                                ..Default::default()
+                            },
+                        ))),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+
+        let emitted = check_and_emit_inner(
+            &authored,
+            &module,
+            &Graph::default(),
+            &Drawn::default(),
+            &rows,
+            outline,
+        )
+        .unwrap_or_else(|e| panic!("{label}: emission failed: {e}"))
+        .expect("emitted PhysicalInterface");
+        let site = &emitted.ports[0].sites[0];
+        assert_eq!(
+            site.straight_orientation.as_known(),
+            Some(Axis::AXIS_UNSPECIFIED),
+            "{label}: straight_orientation must remain AXIS_UNSPECIFIED and not be promoted from \
+             designated.orientation"
+        );
+        assert_eq!(
+            site.designated.as_option(),
+            Some(&DesignatedConductor {
+                orientation: EnumValue::from(expected_des_axis),
+                x0: site_rect.x0,
+                y0: site_rect.y0,
+                x1: site_rect.x1,
+                y1: site_rect.y1,
+                mating_ends: vec![],
+                ..Default::default()
+            }),
+            "{label}: designated conductor must be preserved with transformed orientation"
+        );
+        assert_eq!(emitted.landmarks.len(), 1, "{label}");
+        assert_eq!(
+            emitted.landmarks[0].axis.as_known(),
+            Some(expected_des_axis),
+            "{label}"
+        );
+        assert_eq!(
+            emitted.landmarks[0].coordinate_quarter_nm, expected_mid_qnm,
+            "{label}"
+        );
+    }
+}

@@ -86,9 +86,7 @@ use circuit_rust_proto::ledare::{Instance, Module, intent, module, port};
 use devices::{Rect, Shape};
 use geometry::Transform;
 use ledare_literals::quoted;
-use physical_interface::{
-    Region, site_straight_orientation, transform_axis, transform_line_quarter_nm,
-};
+use physical_interface::{Region, transform_axis, transform_line_quarter_nm};
 use physical_interface_rust_proto::ledare::{
     Axis, PhysicalInterface, SiteOrigin, WholeForwardRequirement, guarantee, requirement,
 };
@@ -1416,7 +1414,10 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
                         quoted(&site.key)
                     )
                 })?;
-                let orientation = site_straight_orientation(site);
+                let orientation = site
+                    .straight_orientation
+                    .as_known()
+                    .unwrap_or(Axis::AXIS_UNSPECIFIED);
                 let (designated_rect, designated_orientation) =
                     if let Some(des) = site.designated.as_option() {
                         if des.x0 >= des.x1 || des.y0 >= des.y1 {
