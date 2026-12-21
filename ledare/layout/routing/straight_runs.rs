@@ -25,11 +25,12 @@
 //! found. Each run comes in the graph's order of its first segment, so that
 //! what follows the runs' order doesn't follow names.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use buffa::EnumValue;
+use graph_rust_proto::ledare::routing::node;
 use graph_rust_proto::ledare::routing::segment::Direction;
-use graph_rust_proto::ledare::routing::{Segment, Via, Width};
+use graph_rust_proto::ledare::routing::{Node, Segment, Via, Width};
 
 /// Why the graph's segments make no runs.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -232,6 +233,203 @@ pub fn track<'a>(
     Ok(Track {
         run: Some(run.clone()),
         ends: (first, last),
+    })
+}
+
+/// Returns the name of `node`, or `None` if its `kind` is unset.
+pub fn node_name(node: &Node) -> Option<&str> {
+    match &node.kind {
+        Some(node::Kind::Pin(pin)) => Some(pin.name.as_str()),
+        Some(node::Kind::Junction(junction)) => Some(junction.name.as_str()),
+        Some(node::Kind::Via(via)) => Some(via.name.as_str()),
+        Some(node::Kind::Boundary(boundary)) => Some(boundary.name.as_str()),
+        None => None,
+    }
+}
+
+/// Builds the canonical endpoint alias map for `nodes`, matching lowering's
+/// `Via.at` co-location rule: every `Pin`, `Junction`, and `Boundary` maps to
+/// itself, and every `Via` with a non-empty `at` maps transitively (guarded
+/// against cycles) to its anchor point's canonical name.
+pub fn node_aliases(nodes: &[Node]) -> BTreeMap<String, String> {
+    let mut direct: BTreeMap<&str, &str> = BTreeMap::new();
+    for node in nodes {
+        let Some(name) = node_name(node) else {
+            continue;
+        };
+        let target = match &node.kind {
+            Some(node::Kind::Via(via)) => via
+                .at
+                .as_deref()
+                .filter(|at| !at.is_empty())
+                .unwrap_or(name),
+            _ => name,
+        };
+        direct.insert(name, target);
+    }
+    let mut resolved = BTreeMap::new();
+    for (&name, &initial) in &direct {
+        let mut cur = initial;
+        let mut seen: BTreeSet<&str> = BTreeSet::from([name]);
+        while let Some(&next) = direct.get(cur) {
+            if next == cur || !seen.insert(cur) {
+                break;
+            }
+            cur = next;
+        }
+        resolved.insert(name.to_string(), cur.to_string());
+    }
+    resolved
+}
+
+/// Resolves `name` to its canonical alias in `aliases`, returning `name`
+/// unchanged if it is absent.
+pub fn alias_of<'a>(aliases: &'a BTreeMap<String, String>, name: &'a str) -> &'a str {
+    aliases.get(name).map_or(name, String::as_str)
+}
+
+/// Opposite cardinal direction of `dir`.
+pub fn opposite_direction(dir: Direction) -> Direction {
+    match dir {
+        Direction::LEFT => Direction::RIGHT,
+        Direction::RIGHT => Direction::LEFT,
+        Direction::UP => Direction::DOWN,
+        Direction::DOWN => Direction::UP,
+        Direction::DIRECTION_UNSPECIFIED => Direction::DIRECTION_UNSPECIFIED,
+    }
+}
+
+/// Outward direction of `segment` leaving canonical point `root` (comparing
+/// endpoints through `alias`), together with the opposite endpoint's raw node
+/// name. Returns `None` if neither or both endpoints alias to `root`, or if
+/// `segment.direction` is unspecified.
+pub fn depart_from<'s, 'm>(
+    segment: &'s Segment,
+    root: &str,
+    alias: impl Fn(&'m str) -> &'m str,
+) -> Option<(Direction, &'s str)>
+where
+    's: 'm,
+{
+    let start_root = alias(segment.start.as_str());
+    let end_root = alias(segment.end.as_str());
+    let dir = segment
+        .direction
+        .as_known()
+        .filter(|&d| d != Direction::DIRECTION_UNSPECIFIED)?;
+    match (start_root == root, end_root == root) {
+        (true, false) => Some((dir, segment.end.as_str())),
+        (false, true) => Some((opposite_direction(dir), segment.start.as_str())),
+        _ => None,
+    }
+}
+
+/// Result of tracing a collinear same-layer continuation path from a
+/// requesting terminal along one outward direction.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CollinearTrace {
+    /// Ordered segment names along the traced straight path, starting with the
+    /// first segment leaving the requesting terminal.
+    pub segments: Vec<String>,
+    /// Canonical pin node name where the trace stopped, if it ended at a pin
+    /// node (either another `Pin.continues` terminal or an ordinary pin on the
+    /// continuation layer).
+    pub stopped_at_pin: Option<String>,
+}
+
+/// Failure while tracing a collinear continuation path.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TraceError {
+    /// Two or more collinear same-layer segments leave canonical point `at` in
+    /// the trace direction.
+    Competing { at: String, segments: Vec<String> },
+    /// Tracing cycled back onto `segment`.
+    Cycle { segment: String },
+}
+
+/// Traces the collinear same-layer continuation path starting from
+/// `first_segment` leaving canonical endpoint `start_root` in `out_dir` on
+/// `layer`, normalizing every intermediate via/junction/pin endpoint via
+/// `alias`.
+///
+/// Tracing stops at boundaries, reaching junctions, any `Pin` with
+/// `continues == true`, and any ordinary `Pin` on `layer` (including a via
+/// placed `at` such a pin), while passing through free vias, non-reaching
+/// junctions, vias placed `at` junctions, and vias placed `at` ordinary pins
+/// on other layers.
+#[allow(clippy::too_many_arguments)]
+pub fn trace_collinear_continuation<'g, 'n, 'm>(
+    segments: &'g [Segment],
+    first_segment: &'g Segment,
+    out_dir: Direction,
+    start_root: &str,
+    layer: &str,
+    node_by_name: impl Fn(&str) -> Option<&'n Node>,
+    alias: impl Fn(&'m str) -> &'m str,
+    pin_on_layer: impl Fn(&str) -> bool,
+) -> Result<CollinearTrace, TraceError>
+where
+    'g: 'm,
+{
+    let mut path_segments: Vec<String> = vec![first_segment.name.clone()];
+    let mut visited: HashSet<&str> = HashSet::from([first_segment.name.as_str()]);
+    let mut cur_seg = first_segment;
+    let mut cur_node: &'g str = if alias(first_segment.start.as_str()) == start_root {
+        first_segment.end.as_str()
+    } else {
+        first_segment.start.as_str()
+    };
+    let mut stopped_at_pin: Option<String> = None;
+
+    loop {
+        let root = alias(cur_node);
+        match node_by_name(cur_node).and_then(|n| n.kind.as_ref()) {
+            Some(node::Kind::Boundary(_)) => break,
+            Some(node::Kind::Junction(j)) if j.reaching => break,
+            _ => {}
+        }
+        if let Some(node::Kind::Pin(dest_pin)) = node_by_name(root).and_then(|n| n.kind.as_ref())
+            && (dest_pin.continues || pin_on_layer(root))
+        {
+            stopped_at_pin = Some(dest_pin.name.clone());
+            break;
+        }
+        let mut nexts: Vec<(&'g Segment, &'g str)> = Vec::new();
+        for cand in segments {
+            if cand.name == cur_seg.name || cand.layer != layer {
+                continue;
+            }
+            if let Some((dir, next_end)) = depart_from(cand, root, &alias)
+                && dir == out_dir
+            {
+                nexts.push((cand, next_end));
+            }
+        }
+        if nexts.is_empty() {
+            break;
+        }
+        if nexts.len() > 1 {
+            let mut names_list: Vec<String> = nexts.iter().map(|(s, _)| s.name.clone()).collect();
+            names_list.sort_unstable();
+            return Err(TraceError::Competing {
+                at: root.to_string(),
+                segments: names_list,
+            });
+        }
+        let (next_seg, next_end) = nexts[0];
+        if !visited.insert(next_seg.name.as_str()) {
+            return Err(TraceError::Cycle {
+                segment: next_seg.name.clone(),
+            });
+        }
+        path_segments.push(next_seg.name.clone());
+        cur_node = next_end;
+        cur_seg = next_seg;
+    }
+
+    Ok(CollinearTrace {
+        segments: path_segments,
+        stopped_at_pin,
     })
 }
 

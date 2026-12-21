@@ -28,6 +28,10 @@ target: "inv_cont_script"
 target: "cont_parent_stick"
 target: "cont_parent_script"
 target: "turned_cont_stick"
+target: "inv_cont_reversed_script"
+target: "inv_cont_rail_ext_stick"
+target: "inv_cont_rail_ext_script"
+target: "cont_ordinary_run_script"
 
 unchecked {
   check: "electromigration"
@@ -149,6 +153,33 @@ guideline_decline {
   check: "butted_taps"
   pdk: "gf180mcuD"
   target: "inv_cont_script"
+  why: "dedicated top and bottom supply tap rails keep the cell abuttable and continuable left and right"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "inv_cont_reversed_script"
+  why: "dedicated top and bottom supply tap rails keep the cell abuttable and continuable left and right"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "inv_cont_rail_ext_stick"
+  why: "dedicated top and bottom supply tap rails keep the cell abuttable and continuable left and right"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "inv_cont_rail_ext_script"
   why: "dedicated top and bottom supply tap rails keep the cell abuttable and continuable left and right"
   item { name: "MN" }
   item { name: "MP" }

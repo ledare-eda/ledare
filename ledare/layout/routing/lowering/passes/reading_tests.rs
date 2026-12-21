@@ -765,3 +765,51 @@ fn terminal_pins_collects_unmatched_terminals_only() {
     assert!(found.rails.contains("p_rail"));
     assert!(!found.rails.contains("p_col"));
 }
+
+#[test]
+fn export_parts_accepts_via_aliased_split_and_reversed_rail_continuations() {
+    use request_testing::graph::segment::Direction::LEFT;
+
+    for reversed_tail in [false, true] {
+        let mut m = rich("sky130A");
+        let g = graph(&mut m);
+        // Convert rail pin `r` to explicit `Pin.continues = true`, split `c` at
+        // junction `m`, place `lift = via("m1", "m2", at = m)`, and start `c2`
+        // at `lift` (either forward or reversed).
+        for n in &mut g.nodes {
+            if let Some(Kind::Pin(p)) = &mut n.kind
+                && p.name == "r"
+            {
+                p.continues = true;
+            }
+        }
+        g.nodes.push(junction("m", "m1", false));
+        g.nodes.push(via("lift", "m1", "m2", Some("m"), None));
+        let c = g.segments.iter_mut().find(|s| s.name == "c").expect("c");
+        c.end = "m".into();
+        c.continues = false;
+        if reversed_tail {
+            g.segments
+                .push(segment("c2", "m1", "e", "lift", LEFT, 0, false));
+        } else {
+            g.segments
+                .push(segment("c2", "m1", "lift", "e", RIGHT, 0, false));
+        }
+        export_parts(&mut m, "vss", "r", &["c", "c2"]);
+        let out = read_text(&m);
+        assert!(
+            !out.starts_with("refused"),
+            "reversed_tail={reversed_tail}: {out}"
+        );
+
+        // Omitting the middle segment `c` must still be refused as a gap even
+        // when `c2` starts at via alias `lift`.
+        graph(&mut m).exports.clear();
+        export_parts(&mut m, "vss", "c2", &["r"]);
+        let gap = read_text(&m);
+        assert!(
+            gap.starts_with("refused LayoutError:"),
+            "reversed_tail={reversed_tail} missing middle segment must fail: {gap}"
+        );
+    }
+}

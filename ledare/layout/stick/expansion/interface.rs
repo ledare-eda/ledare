@@ -13,8 +13,7 @@ use expansion_rust_proto::ledare::stick::{
     AuthoredContinuable, AuthoredInterface, AuthoredLandmark, AuthoredLine, AuthoredLineAt,
     AuthoredLineMidpoint, AuthoredLineSource, AuthoredPort, AuthoredRail, AuthoredSegments,
     AuthoredSite, AuthoredSiteKeys, AuthoredWholeForward, PassedPin, authored_access_leaf,
-    authored_connect,
-    authored_line, authored_line_source,
+    authored_connect, authored_line, authored_line_source,
 };
 use graph_rust_proto::ledare::routing::{node, segment};
 use lowering_rust_proto::ledare::lowering::{
@@ -128,52 +127,85 @@ impl<'a> Expander<'a> {
                 add_run(pieces.iter().map(|(p, _)| p.clone()).collect());
             }
         }
-        let mut alias: BTreeMap<String, String> = BTreeMap::new();
-        let mut pin_rects: BTreeMap<String, (i64, i64)> = BTreeMap::new();
-        let mut node_nets: BTreeMap<String, String> = BTreeMap::new();
-        let mut contact_spans: BTreeMap<&str, (i64, i64, &str)> = BTreeMap::new();
-        for row in &rows.rows {
-            if let Some(rc) = row.rail.as_option()
-                && let Some(s) = rc.shape.as_option()
-                && let Some(r) = s.rect.as_option()
-            {
-                contact_spans.insert(rc.name.as_str(), (r.x1 - r.x0, r.y1 - r.y0, s.net.as_str()));
+        let alias = straight_runs::node_aliases(&self.graph.nodes);
+        let mut nodes_by_name: BTreeMap<&str, &graph_rust_proto::ledare::routing::Node> =
+            BTreeMap::new();
+        for n in &self.graph.nodes {
+            if let Some(name) = straight_runs::node_name(n) {
+                nodes_by_name.insert(name, n);
             }
-            for c in &row.contacts {
-                if let Some(s) = c.shape.as_option()
-                    && let Some(r) = s.rect.as_option()
-                {
-                    contact_spans
-                        .insert(c.name.as_str(), (r.x1 - r.x0, r.y1 - r.y0, s.net.as_str()));
+        }
+        let mut explicit_offers: BTreeMap<&str, (&str, i64, bool)> = BTreeMap::new();
+        let mut legacy_rails: BTreeMap<&str, (&str, i64, bool)> = BTreeMap::new();
+        let mut source_layer: BTreeMap<&str, &str> = BTreeMap::new();
+        let mut source_net: BTreeMap<&str, &str> = BTreeMap::new();
+        for p in &rows.pins {
+            if let Some(shape) = p.shape.as_option() {
+                source_layer.insert(p.name.as_str(), shape.layer.as_str());
+                if !shape.net.is_empty() {
+                    source_net.insert(p.name.as_str(), shape.net.as_str());
                 }
             }
         }
-        for n in &self.graph.nodes {
-            let (name, point) = match &n.kind {
-                Some(graph_rust_proto::ledare::routing::node::Kind::Via(v)) => (
-                    v.name.clone(),
-                    v.at.clone()
-                        .filter(|at| !at.is_empty())
-                        .unwrap_or_else(|| v.name.clone()),
-                ),
-                Some(graph_rust_proto::ledare::routing::node::Kind::Pin(p)) => {
-                    if let Some(&(dx, dy, net)) = contact_spans.get(p.source.as_str()) {
-                        pin_rects.insert(p.name.clone(), (dx, dy));
-                        if !net.is_empty() {
-                            node_nets.insert(p.name.clone(), net.to_string());
+        for row in &rows.rows {
+            for c in row.contacts.iter().chain(row.rail.as_option()) {
+                let Some(shape) = c.shape.as_option() else {
+                    continue;
+                };
+                source_layer.insert(c.name.as_str(), shape.layer.as_str());
+                if !shape.net.is_empty() {
+                    source_net.insert(c.name.as_str(), shape.net.as_str());
+                }
+                if c.checked_site {
+                    if c.site_mating_ends.iter().any(|e| e.continuable)
+                        && let Some(rect) = c.site_designated_rect.as_option()
+                    {
+                        let upright = match c.site_designated_orientation.as_known() {
+                            Some(Axis::AXIS_VERTICAL) => true,
+                            Some(Axis::AXIS_HORIZONTAL) => false,
+                            _ => continue,
+                        };
+                        let across = if upright {
+                            rect.x1 - rect.x0
+                        } else {
+                            rect.y1 - rect.y0
+                        };
+                        if across > 0 {
+                            explicit_offers
+                                .insert(c.name.as_str(), (shape.layer.as_str(), across, upright));
                         }
                     }
-                    (p.name.clone(), p.name.clone())
+                } else {
+                    let is_row_rail = row.rail.as_option().is_some_and(|r| r.name == c.name);
+                    if is_row_rail || c.kind.as_known() == Some(ContactKind::RAIL) {
+                        let upright = !is_row_rail && c.upright;
+                        if let Some(rect) = shape.rect.as_option() {
+                            let across = if upright {
+                                rect.x1 - rect.x0
+                            } else {
+                                rect.y1 - rect.y0
+                            };
+                            if across > 0 {
+                                let info = (shape.layer.as_str(), across, upright);
+                                explicit_offers.insert(c.name.as_str(), info);
+                                legacy_rails.insert(c.name.as_str(), info);
+                            }
+                        }
+                    }
                 }
-                Some(graph_rust_proto::ledare::routing::node::Kind::Junction(j)) => {
-                    (j.name.clone(), j.name.clone())
+            }
+        }
+        let mut pin_layers: BTreeMap<&str, &str> = BTreeMap::new();
+        let mut node_nets: BTreeMap<String, String> = BTreeMap::new();
+        for n in &self.graph.nodes {
+            if let Some(node::Kind::Pin(p)) = &n.kind {
+                if let Some(&layer) = source_layer.get(p.source.as_str()) {
+                    pin_layers.insert(p.name.as_str(), layer);
                 }
-                Some(graph_rust_proto::ledare::routing::node::Kind::Boundary(b)) => {
-                    (b.name.clone(), b.name.clone())
+                if let Some(&net) = source_net.get(p.source.as_str()) {
+                    node_nets.insert(p.name.clone(), net.to_string());
                 }
-                None => continue,
-            };
-            alias.insert(name, point);
+            }
         }
         // Propagate nets across aliased nodes and graph segments so
         // `min_width` statements size segments identically to lowering.
@@ -207,29 +239,103 @@ impl<'a> Expander<'a> {
                 }
             }
         }
-        let mut continued_width: BTreeMap<&str, i64> = BTreeMap::new();
-        let mut end_widths: BTreeMap<&str, i64> = BTreeMap::new();
+        let mut continued_width: BTreeMap<String, i64> = BTreeMap::new();
+        for n in &self.graph.nodes {
+            let Some(node::Kind::Pin(pin)) = &n.kind else {
+                continue;
+            };
+            if !pin.continues {
+                continue;
+            }
+            let Some(&(offer_layer, across, upright)) = explicit_offers.get(pin.source.as_str())
+            else {
+                continue;
+            };
+            let pin_root = straight_runs::alias_of(&alias, &pin.name);
+            let incident: Vec<(
+                &graph_rust_proto::ledare::routing::Segment,
+                segment::Direction,
+            )> = self
+                .graph
+                .segments
+                .iter()
+                .filter(|s| s.layer == offer_layer)
+                .filter_map(|s| {
+                    straight_runs::depart_from(s, pin_root, |name| {
+                        straight_runs::alias_of(&alias, name)
+                    })
+                    .map(|(dir, _)| (s, dir))
+                })
+                .collect();
+            let [(first_seg, out_dir)] = incident.as_slice() else {
+                continue;
+            };
+            let seg_upright = matches!(out_dir, segment::Direction::UP | segment::Direction::DOWN);
+            if seg_upright != upright {
+                continue;
+            }
+            if let Ok(trace) = straight_runs::trace_collinear_continuation(
+                &self.graph.segments,
+                first_seg,
+                *out_dir,
+                pin_root,
+                offer_layer,
+                |name| nodes_by_name.get(name).copied(),
+                |name| straight_runs::alias_of(&alias, name),
+                |name| pin_layers.get(name).copied() == Some(offer_layer),
+            ) {
+                for seg_name in trace.segments {
+                    continued_width.entry(seg_name).or_insert(across);
+                }
+            }
+        }
+        let mut legacy_ends: BTreeMap<&str, (segment::Direction, &str, i64)> = BTreeMap::new();
+        let mut legacy_done: BTreeSet<&str> = BTreeSet::new();
+        for s in self.graph.segments.iter().filter(|s| s.continues) {
+            let Some(node::Kind::Pin(pin)) = nodes_by_name
+                .get(s.start.as_str())
+                .and_then(|n| n.kind.as_ref())
+            else {
+                continue;
+            };
+            let Some(&(rail_layer, across, upright)) = legacy_rails.get(pin.source.as_str()) else {
+                continue;
+            };
+            let Some(dir) = s.direction.as_known() else {
+                continue;
+            };
+            let seg_upright = matches!(dir, segment::Direction::UP | segment::Direction::DOWN);
+            if s.layer != rail_layer || seg_upright != upright {
+                continue;
+            }
+            continued_width.entry(s.name.clone()).or_insert(across);
+            legacy_done.insert(s.name.as_str());
+            legacy_ends.insert(
+                straight_runs::alias_of(&alias, &s.end),
+                (dir, rail_layer, across),
+            );
+        }
         let mut changed = true;
         while changed {
             changed = false;
-            for seg in &self.graph.segments {
-                if !seg.continues || continued_width.contains_key(seg.name.as_str()) {
+            for s in self.graph.segments.iter().filter(|s| s.continues) {
+                if legacy_done.contains(s.name.as_str()) {
                     continue;
                 }
-                let horiz = matches!(
-                    seg.direction.as_known(),
-                    Some(segment::Direction::LEFT | segment::Direction::RIGHT)
-                );
-                let across = if let Some(&(dx, dy)) = pin_rects.get(seg.start.as_str()) {
-                    Some(if horiz { dy } else { dx })
-                } else {
-                    end_widths.get(seg.start.as_str()).copied()
+                let start_root = straight_runs::alias_of(&alias, &s.start);
+                let Some(&(dir, layer, across)) = legacy_ends.get(start_root) else {
+                    continue;
                 };
-                if let Some(w) = across.filter(|&w| w > 0) {
-                    continued_width.insert(seg.name.as_str(), w);
-                    end_widths.insert(seg.end.as_str(), w);
-                    changed = true;
+                if s.layer != layer || s.direction.as_known() != Some(dir) {
+                    continue;
                 }
+                continued_width.entry(s.name.clone()).or_insert(across);
+                legacy_done.insert(s.name.as_str());
+                legacy_ends.insert(
+                    straight_runs::alias_of(&alias, &s.end),
+                    (dir, layer, across),
+                );
+                changed = true;
             }
         }
         let sized_segments: Vec<graph_rust_proto::ledare::routing::Segment> = self
@@ -238,7 +344,7 @@ impl<'a> Expander<'a> {
             .iter()
             .map(|seg| {
                 let base_width = if seg.width == 0 {
-                    continued_width.get(seg.name.as_str()).copied().unwrap_or(0)
+                    continued_width.get(&seg.name).copied().unwrap_or(0)
                 } else {
                     seg.width
                 };
@@ -260,8 +366,15 @@ impl<'a> Expander<'a> {
         if let Ok(runs) =
             straight_runs::chained(&sized_segments, |name| alias.get(name).map(String::as_str))
         {
+            let mut add_if_new = |names: Vec<String>| {
+                if names.iter().all(|n| !members.contains_key(n)) {
+                    for name in &names {
+                        members.insert(name.clone(), names.clone());
+                    }
+                }
+            };
             for run in runs {
-                add_run(run.iter().map(|s| s.name.clone()).collect());
+                add_if_new(run.iter().map(|s| s.name.clone()).collect());
             }
         }
         members
