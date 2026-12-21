@@ -404,7 +404,9 @@ js_library(
 
 js_test(
     name = "layout_view_test",
-    size = "small",
+    # Runs ~48 s under jsdom across the full interactive layout viewer suite,
+    # too close to the 60 s small-test timeout under parallel load.
+    size = "medium",
     data = [
         ":layout_view_bundle",
         ":layout_view_test_source",
