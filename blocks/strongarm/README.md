@@ -1726,13 +1726,14 @@ stands on them, its bottom edge on their top edges
 side of its cell, which the array's own layout places, so that the arrays, the
 left one mirrored, meet the inputs by abutment where the inputs are. So the
 parameter files state where the inputs' pins stand along the bottom edge
-(`pins`), as near the axis as the tail's column between them allows: ±0.59 µm on
-gf180mcuD (a pitch of `m3` at G13's relaxed space; at ±0.56 µm, a pitch at the
-least, the three wires between the pins stand at the least space) and ±0.65 µm
-on sky130A (the tail's column's via pads take more than sky130A's 0.6 µm pitch:
-at ±0.6 µm the lowering is infeasible). The arrays then stand 0.74 and 0.97 µm
-apart, where inputs falling from the pair's gates, at ±3.06 and ±2.32 µm, as the
-picture drew them before, would hold them 5.68 and 4.31 µm apart.
+(`input_offset`), as near the axis as the tail's column between them allows:
+±0.59 µm on gf180mcuD (a pitch of `m3` at G13's relaxed space; at ±0.56 µm, a
+pitch at the least, the three wires between the pins stand at the least space)
+and ±0.65 µm on sky130A (the tail's column's via pads take more than sky130A's
+0.6 µm pitch: at ±0.6 µm the lowering is infeasible). The arrays then stand 0.74
+and 0.97 µm apart, where inputs falling from the pair's gates, at ±3.06 and
+±2.32 µm, as the picture drew them before, would hold them 5.68 and 4.31 µm
+apart.
 
 The picture's inputs leave their gates' vias on `m2`, on a line below the
 clock's track, for columns of their own (E and F) beside the tail's, which fall

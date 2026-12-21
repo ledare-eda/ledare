@@ -490,6 +490,7 @@ _COMMON_HEALTHY_CHECKS = [
 [
     ledare_block(
         name = block_name,
+        checked_interface = True,
         layout = "cell.stk",
         parameters_files = {"gf180mcuD": "parameters.txtpb"},
         parameters_message = "ledare.NoParameters",
@@ -508,6 +509,7 @@ _COMMON_HEALTHY_CHECKS = [
 [
     ledare_block(
         name = name + "_cell",
+        checked_interface = True,
         layout = "cell.stk",
         parameters_files = {"gf180mcuD": "parameters.txtpb"},
         parameters_message = "ledare.NoParameters",
