@@ -116,8 +116,8 @@ use rows::messages::{
 use rows::native::{Native, StatedGap};
 use rows::text::Value;
 use stick_frontend::variant::{
-    ContactSet, Def, Edge, Half, Id, Landing, LandmarkTarget, LineExpr, MidlineSource, Side,
-    StatementKind, StrapJoin, SymmetryKind, Variant,
+    ContactSet, Def, Edge, Half, Id, Landing, LandmarkTarget, LineExpr, MidlineSource, PartEnd,
+    Side, StatementKind, StrapJoin, SymmetryKind, Variant,
 };
 use stick_frontend::{Diagnostic, Span};
 
@@ -1613,12 +1613,29 @@ impl Expansion<'_> {
                                 && let Some(f) = frame_of_band(set.of.band)
                             {
                                 let pin_set = pins_message(&this.pins(set));
+                                let contact_parts: Vec<message::ContactPart> = set
+                                    .parts
+                                    .iter()
+                                    .map(|p| message::ContactPart {
+                                        end: match p.end {
+                                            PartEnd::Inner => {
+                                                message::contact_part::End::INNER.into()
+                                            }
+                                            PartEnd::Outer => {
+                                                message::contact_part::End::OUTER.into()
+                                            }
+                                        },
+                                        count: p.n,
+                                        ..Default::default()
+                                    })
+                                    .collect();
                                 return Some((
                                     f,
                                     message::AlignAnchor {
                                         kind: message::align_anchor::Kind::CONTACT_SET.into(),
                                         row: this.label(set.of.band),
                                         contact_set: MessageField::some(pin_set),
+                                        contact_parts,
                                         ..Default::default()
                                     },
                                 ));

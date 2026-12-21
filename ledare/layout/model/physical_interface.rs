@@ -1834,6 +1834,25 @@ pub fn validate_drawing_bindings(
     bindings: &DrawingBindings,
     tree: &Tree,
 ) -> Result<(), InterfaceError> {
+    validate_drawing_bindings_inner(bindings, tree, false)
+}
+
+/// Validates an unmerged private subcell's [`DrawingBindings`] against its
+/// drawn `tree`, permitting unmerged `flattened_subcells`, unresolved subcell
+/// `child_pin_index` placeholders, and schematic child placements whose
+/// `PlacedInstanceBinding`s reside in those not-yet-merged subcells.
+pub(crate) fn validate_unmerged_drawing_bindings(
+    bindings: &DrawingBindings,
+    tree: &Tree,
+) -> Result<(), InterfaceError> {
+    validate_drawing_bindings_inner(bindings, tree, true)
+}
+
+fn validate_drawing_bindings_inner(
+    bindings: &DrawingBindings,
+    tree: &Tree,
+    allow_unmerged_subcells: bool,
+) -> Result<(), InterfaceError> {
     if bindings.format_version != FORMAT_VERSION {
         return Err(InterfaceError::UnsupportedFormatVersion {
             found: bindings.format_version,
@@ -1862,7 +1881,7 @@ pub fn validate_drawing_bindings(
             "drawn cell library has no top cell".to_string(),
         ));
     }
-    if !bindings.flattened_subcells.is_empty() {
+    if !allow_unmerged_subcells && !bindings.flattened_subcells.is_empty() {
         return Err(InterfaceError::Malformed(format!(
             "DrawingBindings contains {} unmerged flattened_subcells entry(ies); merge subcell \
              bindings before validation or emission",
@@ -2111,7 +2130,7 @@ pub fn validate_drawing_bindings(
                 "{ctx}: parent_port must be non-empty"
             )));
         }
-        if fwd.child_pin_index.is_some() {
+        if !allow_unmerged_subcells && fwd.child_pin_index.is_some() {
             return Err(InterfaceError::Malformed(format!(
                 "{ctx}: unresolved subcell child_pin_index; merge subcell bindings first"
             )));
@@ -2403,12 +2422,14 @@ pub fn validate_drawing_bindings(
             )));
         }
     }
-    for placed_name in placed_scan.instances.keys() {
-        if !seen_instances.contains(placed_name.as_str()) {
-            return Err(InterfaceError::Malformed(format!(
-                "DrawingBindings is missing PlacedInstanceBinding for placed instance \
-                 {placed_name:?}"
-            )));
+    if !allow_unmerged_subcells {
+        for placed_name in placed_scan.instances.keys() {
+            if !seen_instances.contains(placed_name.as_str()) {
+                return Err(InterfaceError::Malformed(format!(
+                    "DrawingBindings is missing PlacedInstanceBinding for placed instance \
+                     {placed_name:?}"
+                )));
+            }
         }
     }
 

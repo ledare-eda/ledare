@@ -224,6 +224,46 @@ pub struct Frame {
     pub images: Vec<RowImage>,
 }
 
+/// Which end of a half-row's contacts a [`PinPart`] selects from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PinPartEnd {
+    Inner,
+    Outer,
+}
+
+/// One `inner(...)` or `outer(...)` slice applied to a half-row contact set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PinPart {
+    pub end: PinPartEnd,
+    pub count: i64,
+}
+
+impl PinPart {
+    fn take<T: Copy>(&self, members: &[T]) -> Option<Vec<T>> {
+        if self.count == 0 {
+            return None;
+        }
+        let count = usize::try_from(self.count.unsigned_abs()).ok()?;
+        let len = members.len();
+        let kept = if self.count > 0 {
+            (count <= len).then_some(count)?
+        } else {
+            (count < len).then(|| len - count)?
+        };
+        Some(match self.end {
+            PinPartEnd::Inner => members[..kept].to_vec(),
+            PinPartEnd::Outer => members[len - kept..].to_vec(),
+        })
+    }
+
+    fn word(&self) -> &'static str {
+        match self.end {
+            PinPartEnd::Inner => "inner",
+            PinPartEnd::Outer => "outer",
+        }
+    }
+}
+
 /// One end of a vertical alignment link between frames
 /// (`declarations.proto`'s `AlignAnchor`): a frame's top row's top, its
 /// bottom row's bottom, the horizontal axis (or rail middle) of one named row,
@@ -244,7 +284,10 @@ pub enum DeclaredAlignAnchor {
         port: String,
         site: String,
     },
-    ContactSet(Pins),
+    ContactSet {
+        pins: Pins,
+        parts: Vec<PinPart>,
+    },
     MidlinePair(Box<DeclaredAlignAnchor>, Box<DeclaredAlignAnchor>),
 }
 
@@ -7356,7 +7399,7 @@ fn validate_align_anchor(
             }
             Ok(())
         }
-        DeclaredAlignAnchor::ContactSet(pins) => {
+        DeclaredAlignAnchor::ContactSet { pins, parts } => {
             fn find_cells<'a>(frame: &'a Frame, row_name: &str) -> Option<&'a Instances> {
                 frame.rows.iter().find_map(|r| match r {
                     Native::Instances(cells) if cells.name.str() == Some(row_name) => Some(cells),
@@ -7387,6 +7430,23 @@ fn validate_align_anchor(
                     quoted(&pins.row),
                     quoted(&f.name),
                 ));
+            }
+            if !parts.is_empty() {
+                if pins.half == Half::Whole {
+                    return refused(format!(
+                        "place_frames align_links: `inner`/`outer` on row {} requires a half \
+                         (`left(...)` or `right(...)`)",
+                        quoted(&pins.row),
+                    ));
+                }
+                for part in parts {
+                    if part.count == 0 {
+                        return refused(format!(
+                            "place_frames align_links: `{}` count must be non-zero",
+                            part.word()
+                        ));
+                    }
+                }
             }
             Ok(())
         }
@@ -7864,7 +7924,7 @@ fn resolve_anchor(
                 context,
             )
         }
-        DeclaredAlignAnchor::ContactSet(pins) => {
+        DeclaredAlignAnchor::ContactSet { pins, parts } => {
             let Some(row) = native.rows.iter().find(|r| r.name == pins.row) else {
                 return refused(format!(
                     "{context}: frame {} has no placed row {}",
@@ -7939,7 +7999,7 @@ fn resolve_anchor(
                 half_devices: &half_devices,
                 contacts: &row.contacts,
             };
-            let selected_indices = resolve_pin_site_filter(
+            let mut selected_indices = resolve_pin_site_filter(
                 &candidates,
                 &pins.net,
                 pins.filter.as_ref(),
@@ -7947,7 +8007,48 @@ fn resolve_anchor(
                 false,
             )
             .map_err(|msg| Error::Rows(format!("{context}: {msg}")))?;
-            let set_repr = pins_repr(pins);
+            let set_repr = parts.iter().fold(pins_repr(pins), |acc, part| {
+                if part.count == 1 {
+                    format!("{}({acc})", part.word())
+                } else {
+                    format!("{}({acc}, {})", part.word(), part.count)
+                }
+            });
+            if !parts.is_empty() {
+                // Order left to right by contact midpoint (matching Stick's
+                // `contacts::select_checked` and `contacts::part`) before
+                // counting from the frame axis.
+                selected_indices.sort_by_key(|&idx| {
+                    let r = row.contacts[idx].shape.rect;
+                    i128::from(r.x0) + i128::from(r.x1)
+                });
+                let mut taken: Vec<usize> = match pins.half {
+                    Half::Left => selected_indices.iter().rev().copied().collect(),
+                    Half::Right => selected_indices,
+                    Half::Whole => {
+                        return refused(format!(
+                            "{context}: `{set_repr}` requires a half (`left(...)` or `right(...)`)"
+                        ));
+                    }
+                };
+                for part in parts {
+                    let available = taken.len();
+                    let Some(next) = part.take(&taken) else {
+                        return refused(format!(
+                            "{context}: `{set_repr}` in frame {} asked for {}({}) on {available} \
+                             available contact(s)",
+                            quoted(&frame.name),
+                            part.word(),
+                            part.count,
+                        ));
+                    };
+                    taken = next;
+                }
+                if pins.half == Half::Left {
+                    taken.reverse();
+                }
+                selected_indices = taken;
+            }
             let selected = match selected_indices.as_slice() {
                 [only] => &row.contacts[*only],
                 [] => {

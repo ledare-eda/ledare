@@ -773,7 +773,13 @@ impl Variant {
             enum AlignSourceKey {
                 Rail(Id),
                 Site(String, String, String),
-                ContactSet(Id, Option<Half>, String, Option<ContactSetFilterKey>),
+                ContactSet(
+                    Id,
+                    Option<Half>,
+                    String,
+                    Option<ContactSetFilterKey>,
+                    Vec<(u8, i64)>,
+                ),
             }
             #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
             enum AlignAnchorKey {
@@ -781,7 +787,13 @@ impl Variant {
                 AxisRow(Id),
                 LandmarkOfInstance(String, String),
                 Site(String, String, String),
-                ContactSet(Id, Option<Half>, String, Option<ContactSetFilterKey>),
+                ContactSet(
+                    Id,
+                    Option<Half>,
+                    String,
+                    Option<ContactSetFilterKey>,
+                    Vec<(u8, i64)>,
+                ),
                 Midpoint(AlignSourceKey, AlignSourceKey),
             }
             let instance_frame = |inst: &str| -> Option<usize> {
@@ -840,6 +852,19 @@ impl Variant {
                                 .map(|s| s.value.clone())
                                 .collect(),
                         });
+                        let parts_key: Vec<(u8, i64)> = set
+                            .parts
+                            .iter()
+                            .map(|p| {
+                                (
+                                    match p.end {
+                                        PartEnd::Inner => 0,
+                                        PartEnd::Outer => 1,
+                                    },
+                                    p.n,
+                                )
+                            })
+                            .collect();
                         Some((
                             thing.frame?,
                             AlignSourceKey::ContactSet(
@@ -847,6 +872,7 @@ impl Variant {
                                 set.of.half,
                                 set.net.clone(),
                                 filter_key,
+                                parts_key,
                             ),
                         ))
                     }
@@ -856,8 +882,8 @@ impl Variant {
                 match key {
                     AlignSourceKey::Rail(id) => AlignAnchorKey::Rail(id),
                     AlignSourceKey::Site(d, t, s) => AlignAnchorKey::Site(d, t, s),
-                    AlignSourceKey::ContactSet(b, h, n, f) => {
-                        AlignAnchorKey::ContactSet(b, h, n, f)
+                    AlignSourceKey::ContactSet(b, h, n, f, p) => {
+                        AlignAnchorKey::ContactSet(b, h, n, f, p)
                     }
                 }
             };

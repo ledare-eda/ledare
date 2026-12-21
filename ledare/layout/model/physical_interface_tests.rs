@@ -3157,14 +3157,17 @@ fn nested_checked_private_subcell_preserves_authored_site_keys_on_merge() {
     use crate::drawing_bindings::{
         bind_authored_sites_to_drawing_bindings, merge_drawing_bindings,
     };
-    use cell_rust_proto::ledare::{Cell, Geometry, Library, Pin, Shape, cell};
+    use cell_rust_proto::ledare::{Cell, Geometry, Library, Pin, Placement, Shape, cell};
     use cell_tree::Tree;
     use physical_interface_rust_proto::ledare::{
         DrawingBindings, FlattenedSubcell, ForwardedCopy, InterfaceIdentity, InterfacePort,
-        PhysicalInterface, Site, SitePoint,
+        PhysicalInterface, PlacedInstanceBinding, Site, SitePoint,
     };
 
     let pin_rect = Rect::new(0, 0, 200, 400);
+    // `inner` places a real schematic child `XB1`; when `mid` flattens `inner`
+    // during `draw`, `mid`'s cells contain `Placement { name: "XB1" }`, while
+    // `XB1`'s `PlacedInstanceBinding` still lives in `inner_db` until merge.
     let inner_db = DrawingBindings {
         format_version: FORMAT_VERSION,
         identity: MessageField::some(InterfaceIdentity {
@@ -3172,9 +3175,24 @@ fn nested_checked_private_subcell_preserves_authored_site_keys_on_merge() {
             pdk: "gf180mcuD".into(),
             ..Default::default()
         }),
+        instances: vec![PlacedInstanceBinding {
+            instance: "XB1".into(),
+            scope: "XB1".into(),
+            child_top_cell: "buf_leaf".into(),
+            ..Default::default()
+        }],
         ..Default::default()
     };
 
+    let buf_leaf_geom = Geometry {
+        shapes: vec![Shape {
+            layer: "m3".into(),
+            net: "a".into(),
+            rect: proto_rect_of(0, 0, 200, 400),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
     let mid_geom = Geometry {
         shapes: vec![Shape {
             layer: "m3".into(),
@@ -3188,16 +3206,28 @@ fn nested_checked_private_subcell_preserves_authored_site_keys_on_merge() {
             rect: proto_rect_of(0, 0, 200, 400),
             ..Default::default()
         }],
+        placements: vec![Placement {
+            name: "XB1".into(),
+            cell: "buf_leaf".into(),
+            ..Default::default()
+        }],
         ..Default::default()
     };
     let mid_lib = Library {
         top: "mid".into(),
         pdk: "gf180mcuD".into(),
-        cells: vec![Cell {
-            name: "mid".into(),
-            body: Some(cell::Body::Geometry(Box::new(mid_geom))),
-            ..Default::default()
-        }],
+        cells: vec![
+            Cell {
+                name: "mid".into(),
+                body: Some(cell::Body::Geometry(Box::new(mid_geom))),
+                ..Default::default()
+            },
+            Cell {
+                name: "buf_leaf".into(),
+                body: Some(cell::Body::Geometry(Box::new(buf_leaf_geom))),
+                ..Default::default()
+            },
+        ],
         ..Default::default()
     };
     let mid_lib_bytes = mid_lib.encode_to_vec();

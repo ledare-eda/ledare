@@ -13986,3 +13986,118 @@ layout(
         "{joined}"
     );
 }
+
+#[test]
+fn stick_align_lines_contact_set_lowers_inner_and_outer_parts() {
+    use placement_rust_proto::ledare::rows::{align_anchor, contact_part};
+
+    let pool = Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+    let circuit = runfile("FIXTURE_CIRCUIT");
+    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+        .unwrap()
+        .without_port_pin_check();
+    let pdk = Pdk::new("gf180mcuD");
+    let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
+    let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+
+    let parse_and_declare = |doc: &str| {
+        let document = read(doc, &schema).unwrap();
+        let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
+        let sw = switches(&document, &parameters, pdk.clone());
+        let variant = resolve(&document, &sw, &values, &facts).unwrap();
+        let decls = crate::declarations(&variant, "test.stk", doc).unwrap();
+        (variant, decls)
+    };
+
+    let doc = r#"
+layout(
+    frames = [
+        frame(
+            columns = [left_end(r_l), right_end(r_l)],
+            rows = [
+                r_l := cells("XS | XV", mirrored = ["XV"]),
+            ],
+        ),
+        frame(
+            columns = [left_end(m1, r_tap), right_end(m1, r_tap)],
+            rows = [
+                m1 := row("M0", sd = "down"),
+                r_tap := rail("vss", contacts(m1, "vss")),
+            ],
+        ),
+    ],
+    statements = [
+        align_lines(midline(inner(contact_set(left(r_l), "vss"), 99)), midline(r_tap)),
+    ],
+)
+"#;
+    let (_variant, decls) = parse_and_declare(doc);
+    assert_eq!(decls.align_links.len(), 1);
+    let ref_anchor = decls.align_links[0]
+        .ref_anchor
+        .as_option()
+        .expect("ref_anchor");
+    assert_eq!(
+        ref_anchor.kind.as_known(),
+        Some(align_anchor::Kind::CONTACT_SET)
+    );
+    assert_eq!(ref_anchor.contact_parts.len(), 1);
+    assert_eq!(
+        ref_anchor.contact_parts[0].end.as_known(),
+        Some(contact_part::End::INNER)
+    );
+    assert_eq!(ref_anchor.contact_parts[0].count, 99);
+
+    // Distinct `inner` vs `outer` anchors on the same row/half/net must NOT merge
+    // unrelated rails in `aligned_rail_groups()`.
+    let distinct_doc = r#"
+layout(
+    frames = [
+        frame(
+            columns = [left_end(r_l), right_end(r_l)],
+            rows = [
+                r_l := cells("XS | XV", mirrored = ["XV"]),
+            ],
+        ),
+        frame(
+            columns = [left_end(m1, r_tap1), right_end(m1, r_tap1)],
+            rows = [
+                m1 := row("M0", sd = "down"),
+                r_tap1 := rail("vss", contacts(m1, "vss")),
+            ],
+        ),
+        frame(
+            columns = [left_end(m2, r_tap2), right_end(m2, r_tap2)],
+            rows = [
+                m2 := row("M0", sd = "down"),
+                r_tap2 := rail("vss", contacts(m2, "vss")),
+            ],
+        ),
+    ],
+    statements = [
+        align_lines(midline(inner(contact_set(left(r_l), "vss"))), midline(r_tap1)),
+        align_lines(midline(outer(contact_set(left(r_l), "vss"))), midline(r_tap2)),
+    ],
+)
+"#;
+    let distinct_document = read(distinct_doc, &schema).unwrap();
+    let distinct_values = evaluate(&distinct_document, &parameters, pdk.clone()).unwrap();
+    let distinct_sw = switches(&distinct_document, &parameters, pdk);
+    let distinct_variant =
+        resolve(&distinct_document, &distinct_sw, &distinct_values, &facts).unwrap();
+    assert!(
+        distinct_variant.aligned_rail_groups().is_empty(),
+        "inner(...) and outer(...) on the same contact_set must stay distinct in \
+         aligned_rail_groups"
+    );
+    let distinct_errs = crate::declarations(&distinct_variant, "test.stk", distinct_doc)
+        .expect_err("aligning one frame on both inner(...) and outer(...) must be refused");
+    assert!(
+        distinct_errs
+            .iter()
+            .any(|d| d.message.contains("aligns frame `r_l` on a different line")),
+        "{distinct_errs:?}"
+    );
+}

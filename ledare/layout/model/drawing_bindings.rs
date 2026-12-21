@@ -25,7 +25,7 @@ use physical_interface_rust_proto::ledare::{
 };
 
 use crate::region::Region;
-use crate::validate_drawing_bindings;
+use crate::{validate_drawing_bindings, validate_unmerged_drawing_bindings};
 
 /// Full origin identity key for preserved forwarded geometric representative
 /// points: `(pin_index, instance, child_port, child_site_key)`.
@@ -1819,12 +1819,7 @@ pub fn bind_authored_sites_to_drawing_bindings(
     let valid = if bound.flattened_subcells.is_empty() {
         validate_drawing_bindings(&bound, tree).is_ok()
     } else {
-        let mut check = bound.clone();
-        check.flattened_subcells.clear();
-        for fwd in &mut check.forwarded_copies {
-            fwd.child_pin_index = None;
-        }
-        validate_drawing_bindings(&check, tree).is_ok()
+        validate_unmerged_drawing_bindings(&bound, tree).is_ok()
     };
     if valid { bound } else { raw_db.clone() }
 }

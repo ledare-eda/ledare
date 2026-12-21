@@ -57,6 +57,20 @@ message Declarations {
   repeated LineUp line_ups = 8;
 }
 
+// One `inner(...)` or `outer(...)` slice applied to a half-row `PinSet`
+// (nearest or farthest from the frame's axis, with positive counts selecting
+// `count` contacts and negative counts dropping `|count|` contacts from the
+// opposite end).
+message ContactPart {
+  enum End {
+    INNER = 0;
+    OUTER = 1;
+  }
+
+  End end = 1;
+  int64 count = 2;
+}
+
 // A single-row vertical alignment anchor of a frame (`AlignLink`).
 message AlignAnchor {
   enum Kind {
@@ -81,8 +95,8 @@ message AlignAnchor {
     MIDLINE_PAIR = 6;
     // A placed cell row's filtered contact set (`midline(contact_set(...))`)
     // resolved through the shared pin/site filter (default/optional exclusion,
-    // `only`/`without`, `only_sites`/`without_sites`) to a single directed
-    // horizontal checked site.
+    // `only`/`without`, `only_sites`/`without_sites`) and any `inner`/`outer`
+    // part slices to a single directed horizontal checked site.
     CONTACT_SET = 7;
   }
 
@@ -104,6 +118,9 @@ message AlignAnchor {
   AlignAnchor second = 8;
   // Structured pin/site set selection where `kind == CONTACT_SET`.
   PinSet contact_set = 9;
+  // Ordered `inner(...)` / `outer(...)` part slices applied after filtering
+  // `contact_set` where `kind == CONTACT_SET`.
+  repeated ContactPart contact_parts = 10;
 }
 
 // One vertical alignment link between two frames (`Declarations.align_links`):

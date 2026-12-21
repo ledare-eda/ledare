@@ -2870,7 +2870,10 @@ fn align_lines_private_contact_set_respects_optional_sites_and_without_sites() {
         let link = DeclaredAlignLink {
             frame: 1,
             reference: 0,
-            anchor: DeclaredAlignAnchor::ContactSet(pins),
+            anchor: DeclaredAlignAnchor::ContactSet {
+                pins,
+                parts: Vec::new(),
+            },
             ref_anchor: DeclaredAlignAnchor::Row("r_tap".into()),
         };
         place_frames_linked(
@@ -2976,6 +2979,212 @@ fn align_lines_private_contact_set_respects_optional_sites_and_without_sites() {
     assert!(
         msg_opt.contains("probe") && msg_opt.contains("optional"),
         "{msg_opt}"
+    );
+
+    // 5. `inner(...)` and `outer(...)` part slices on a mirrored cell row select
+    //    the axis-nearest or axis-farthest horizontal site, support negative counts,
+    //    and reject out-of-range counts cleanly.
+    let mut mir_sub_insts = BTreeMap::new();
+    let mut mir_ifaces = BTreeMap::new();
+    let empty_mir_subcells = BTreeMap::new();
+    for inst_name in ["XL", "XR"] {
+        let mut inst = sub_insts["mid_sub"].clone();
+        inst.name = inst_name.into();
+        inst.module = "mid_sub".into();
+        mir_sub_insts.insert(inst_name.into(), inst);
+        let mut iface = subcells_map["mid_sub"].interface.clone().unwrap();
+        iface.identity =
+            MessageField::some(physical_interface_rust_proto::ledare::InterfaceIdentity {
+                pdk: "gf180mcuD".into(),
+                top_cell: "mid_sub".into(),
+                unchecked: false,
+                ..Default::default()
+            });
+        mir_ifaces.insert(inst_name.into(), iface);
+    }
+    let mir_given = Given {
+        children: Children {
+            instances: &mir_sub_insts,
+            cells: &cells_map,
+            differing: &empty_diff,
+            modules: &sub_mods,
+            subcells: &empty_mir_subcells,
+            child_interfaces: Some(&mir_ifaces),
+        },
+        ..given
+    };
+    let run_mir_align = |parts: Vec<crate::native::PinPart>| {
+        let mut r_tap = Taps::on("vss");
+        r_tap.name = "r_tap".into();
+        let f0 = Frame {
+            name: "f0".into(),
+            rows: vec![
+                Native::Cell(crate::fixtures::transistors(
+                    "M1",
+                    "nmos",
+                    crate::fixtures::sd("down"),
+                )),
+                Native::Cell(CellRow::Taps(r_tap)),
+            ],
+            gaps: vec![StatedGap::Nm(200)],
+            images: vec![],
+        };
+        let f1 = Frame {
+            name: "f1".into(),
+            rows: vec![Native::Instances(Instances {
+                left: vec!["XL".into()],
+                right: Some(vec!["XR".into()]),
+                name: "r_mid".into(),
+                mirrored: ["XR".into()].into_iter().collect(),
+                turned: Default::default(),
+                source: None,
+            })],
+            gaps: vec![],
+            images: vec![],
+        };
+        let link = DeclaredAlignLink {
+            frame: 1,
+            reference: 0,
+            anchor: DeclaredAlignAnchor::ContactSet {
+                pins: Pins {
+                    row: "r_mid".into(),
+                    half: Half::Left,
+                    net: "vss".into(),
+                    filter: None,
+                },
+                parts,
+            },
+            ref_anchor: DeclaredAlignAnchor::Row("r_tap".into()),
+        };
+        place_frames_linked(
+            &mir_given,
+            &[Some(f0), Some(f1)],
+            &[StatedGap::AtLeast(0)],
+            &Value::None,
+            &[link],
+            &[],
+            None,
+            None,
+            &[],
+            &[],
+        )
+    };
+
+    // On `left(r_mid)`, `main` (x = 400..3600, mid 2000) lies closer to the
+    // frame axis than `aux` (x = 400..1200, mid 800).
+    let inner_placed = run_mir_align(vec![crate::native::PinPart {
+        end: crate::native::PinPartEnd::Inner,
+        count: 1,
+    }])
+    .expect("inner(contact_set(left(r_mid), \"vss\")) must select single inner site");
+    let tap_y2 = {
+        let r = inner_placed
+            .rows
+            .iter()
+            .find(|r| r.name == "r_tap")
+            .unwrap()
+            .rail
+            .as_ref()
+            .unwrap()
+            .shape
+            .rect;
+        i128::from(r.y0) + i128::from(r.y1)
+    };
+    let main_inner_y2 = {
+        let c = inner_placed
+            .rows
+            .iter()
+            .find(|r| r.name == "r_mid")
+            .unwrap()
+            .contacts
+            .iter()
+            .find(|c| c.device == "XL" && c.terminal == "vss" && c.site_key == "main")
+            .unwrap();
+        i128::from(c.shape.rect.y0) + i128::from(c.shape.rect.y1)
+    };
+    assert_eq!(
+        main_inner_y2, tap_y2,
+        "inner(left) must align to axis-nearest site (`main`)"
+    );
+
+    let outer_placed = run_mir_align(vec![crate::native::PinPart {
+        end: crate::native::PinPartEnd::Outer,
+        count: 1,
+    }])
+    .expect("outer(contact_set(left(r_mid), \"vss\")) must select single outer site");
+    let tap_outer_y2 = {
+        let r = outer_placed
+            .rows
+            .iter()
+            .find(|r| r.name == "r_tap")
+            .unwrap()
+            .rail
+            .as_ref()
+            .unwrap()
+            .shape
+            .rect;
+        i128::from(r.y0) + i128::from(r.y1)
+    };
+    let aux_outer_y2 = {
+        let c = outer_placed
+            .rows
+            .iter()
+            .find(|r| r.name == "r_mid")
+            .unwrap()
+            .contacts
+            .iter()
+            .find(|c| c.device == "XL" && c.terminal == "vss" && c.site_key == "aux")
+            .unwrap();
+        i128::from(c.shape.rect.y0) + i128::from(c.shape.rect.y1)
+    };
+    assert_eq!(
+        aux_outer_y2, tap_outer_y2,
+        "outer(left) must align to axis-farthest site (`aux`)"
+    );
+
+    // Negative count `inner(..., -1)` drops the outer site (`aux`), leaving `main`.
+    let neg_placed = run_mir_align(vec![crate::native::PinPart {
+        end: crate::native::PinPartEnd::Inner,
+        count: -1,
+    }])
+    .expect("inner(contact_set(left(r_mid), \"vss\"), -1) must drop outer site");
+    let neg_tap_y2 = {
+        let r = neg_placed
+            .rows
+            .iter()
+            .find(|r| r.name == "r_tap")
+            .unwrap()
+            .rail
+            .as_ref()
+            .unwrap()
+            .shape
+            .rect;
+        i128::from(r.y0) + i128::from(r.y1)
+    };
+    let neg_main_y2 = {
+        let c = neg_placed
+            .rows
+            .iter()
+            .find(|r| r.name == "r_mid")
+            .unwrap()
+            .contacts
+            .iter()
+            .find(|c| c.device == "XL" && c.terminal == "vss" && c.site_key == "main")
+            .unwrap();
+        i128::from(c.shape.rect.y0) + i128::from(c.shape.rect.y1)
+    };
+    assert_eq!(neg_main_y2, neg_tap_y2);
+
+    // Out-of-range count `inner(..., 99)` must be rejected cleanly.
+    let err_count = run_mir_align(vec![crate::native::PinPart {
+        end: crate::native::PinPartEnd::Inner,
+        count: 99,
+    }])
+    .expect_err("inner(..., 99) with only 2 sites must fail");
+    let msg_count = format!("{err_count:?}");
+    assert!(
+        msg_count.contains("inner(99)") && msg_count.contains("2 available contact(s)"),
+        "{msg_count}"
     );
 }
 
