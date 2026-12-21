@@ -7,6 +7,16 @@ access_cuts = "two_x" if gf180 else None
 pair1_cuts = None if gf180 else "one"
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp", between_joins(E, in_gates, feed1)),
+            port("inn", between_joins(U, in_gates, feed1)),
+            port("out", between_joins(O, out_low, out1)),
+            port("ibias", bias_link),
+            port("vdd", vdd),
+            port("vss", vss),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -15,17 +25,17 @@ layout(
                 left_end(pair1, pair2),
                 K := column("tail"),
                 S := column("vss"),
-                E := column("inp", pin = [in_gates, feed1]),
+                E := column("inp"),
                 G := column("inn"),
                 left_end(bias),
                 X := column("x"),
                 inn_step := column("inn", layer = "m2"),
                 T := column("tail", over = contact_set(pair2, "tail")),
                 inp_step := column("inp", layer = "m2"),
-                O := column("out", pin = [out_low, out1]),
+                O := column("out"),
                 right_end(bias),
                 P := column("inp"),
-                U := column("inn", pin = [in_gates, feed1]),
+                U := column("inn"),
                 R := column("vss"),
                 Q := column("tail"),
                 right_end(pair1, pair2),
@@ -33,14 +43,7 @@ layout(
                 right_end(vdd, load1, vdd_load, load2, vdd2, vss2, vss_pair, vss),
             ],
             rows = [
-                vdd := rail(
-                    "vdd",
-                    contacts(load1, "vdd"),
-                    V,
-                    W,
-                    contact_rows = outer_rows,
-                    pin = True,
-                ),
+                vdd := rail("vdd", contacts(load1, "vdd"), V, W, contact_rows = outer_rows),
                 out_top := track(wire("out", [contacts(load1, "out"), out_top_end := via(O)])),
                 x_top := track(wire("x", [contacts(load1, "x"), x_top_end := via(X)])),
                 load1 := row("M3 M4 | M3 M4", sd = "up"),
@@ -108,7 +111,7 @@ layout(
                     below = [t_tail_bias := track(wire("tail", [contacts(bias, "tail"), T]))],
                     sd = "down",
                 ),
-                vss := rail("vss", contacts(bias, "vss"), S, R, pin = True, when = gf180),
+                vss := rail("vss", contacts(bias, "vss"), S, R, when = gf180),
                 vss := rail(
                     "vss",
                     contacts(bias, "vss"),
@@ -116,14 +119,13 @@ layout(
                     R,
                     contact_rows = outer_rows,
                     ring = vss2,
-                    pin = True,
                     when = not gf180,
                 ),
             ],
             straps = [
                 strap("x", contacts(load1, "x"), gate(load1, "x")),
                 strap("x", contacts(load2, "x"), gate(load2, "x")),
-                strap("ibias", contacts(bias, "ibias"), gate(bias, "ibias"), pin = True),
+                bias_link := strap("ibias", contacts(bias, "ibias"), gate(bias, "ibias")),
             ],
             symmetry = [
                 mirror_x(

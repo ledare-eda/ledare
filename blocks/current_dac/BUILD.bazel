@@ -383,6 +383,7 @@ ledare_verification(
 ledare_block(
     name = "current_dac",
     srcs = [],
+    checked_interface = True,
     exceptions = "current_dac_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "current_dac.stk",

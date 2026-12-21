@@ -121,7 +121,6 @@ _OUT_COLUMN = (
     '                    "out",\n'
     "                    unordered = [top, source, well_tail, well, substrate, mid, ground],\n"
     '                    to = ["top", "bottom"],\n'
-    "                    pin = True,\n"
     "                ),\n"
 )
 _RAILS_END = (

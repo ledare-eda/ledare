@@ -110,6 +110,7 @@ ledare_verification(
 
 ledare_block(
     name = "ota",
+    checked_interface = True,
     exceptions = ":ota_shared_exceptions",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "ota.stk",
@@ -171,6 +172,7 @@ ledare_verification(
 # cross-coupled quads), with the base's schematic and bench.
 ledare_block(
     name = "ota_low_offset",
+    checked_interface = True,
     exceptions = "ota_low_offset_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "ota_low_offset.stk",

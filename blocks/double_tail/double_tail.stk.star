@@ -76,8 +76,6 @@ def _supplies():
             pins[name].append(pin)
             strap = segment("%s.supply%d" % (name, i), contact, pin, layer = "m1", direction = side)
             straps[name].append(strap)
-            if name == "input" and i == 0:
-                export(net, strap)
     return straps, pins
 
 def _mirrored(left, right):
@@ -163,7 +161,6 @@ def _supply(rows, straps, rails, about):
         parts.extend([landing, end, segment(name + ".feed", landing, end, layer = "m2", direction = "right")])
         ends.append(end)
     trunk = segment("vdd", ends[0], ends[1], layer = "m3", direction = "up")
-    export("vdd", trunk)
     image(
         "paired_supply",
         parts + [trunk],
@@ -254,7 +251,11 @@ def _one_gate(name, row, net):
     return found[0]
 
 def layout():
-    """The rows, placed, and their routes: one side's drawn and the other's its image."""
+    """The rows, placed, and their routes: one side's drawn and the other's its image.
+
+    Returns:
+      The authored physical interface for the procedural double-tail comparator.
+    """
     rows = place_rows([
         rail("vdd_top", "vdd"),
         row("latch_p", "MD11 M11 M9 | M10 M11 MD11" if dummies else "M11 M9 | M10 M11", sd = "up"),
@@ -280,7 +281,6 @@ def layout():
         clk = segment("clk", clk_hub, clk_high, layer = "m1", direction = "up")
     else:
         clk = segment("clk", clk_low, clk_high, layer = "m1", direction = "up")
-    export("clk", clk)
 
     inputs = matched_nets("inp")
     [inp_gate] = gate("input", inputs.a)
@@ -295,8 +295,6 @@ def layout():
         attach = {inp_gate: inn_gate},
         about = (inp_gate, inn_gate),
     )
-    export(inputs.a, input_wire)
-    export(inputs.b, input_right.counterpart(input_wire))
 
     # Each integrating node branches to the precharge, input pair and latch
     # switch.
@@ -382,8 +380,6 @@ def layout():
         drains["outer_taps"][1],
         name = "central_turns",
     )
-    export(outputs.a, drains["ports"][0])
-    export(outputs.b, drains["ports"][1])
 
     # The two complementary clock gates join above the PMOS row, leaving the
     # feedback's channel to the differential signals.
@@ -410,7 +406,6 @@ def layout():
             left_of(drains["turns"][1], end, name = "turn_clock_lane%d" % i)
         clock_ends.append(end)
     clkb = segment("clkb", clock_ends[0], clock_ends[1], layer = "m3", direction = "right")
-    export("clkb", clkb)
     above(clkb, bound("latch_p"), name = "clkb_above_pmos")
     clocks = _dummy_clocks(clk_hub, clock_landings) if dummies else None
 
@@ -471,3 +466,16 @@ def layout():
             for trunk in (outer, inner):
                 ends = (trunk, riser) if i == 0 else (riser, trunk)
                 left_of(ends[0], ends[1], name = "clk_riser_lane%d_%s" % (i, trunk.name))
+
+    return interface(
+        ports = [
+            port(inputs.a, input_wire),
+            port(inputs.b, input_right.counterpart(input_wire)),
+            port("clk", clk),
+            port("clkb", clkb),
+            port(outputs.a, drains["ports"][0]),
+            port(outputs.b, drains["ports"][1]),
+            port("vdd", supply),
+            port("vss", straps["input"][0]),
+        ],
+    )

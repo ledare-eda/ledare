@@ -7,11 +7,24 @@ plain = not dummies
 vss_width = {"gf180mcuD": 700, "sky130A": 450}[pdk()]
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp", inp),
+            port("inn", inn),
+            port("clk", clk_wire, when = dummies),
+            port("clk", clk_strap, when = plain),
+            port("clkb", clkb),
+            port("outp", between_joins(o, low, t_latch_n)),
+            port("outn", between_joins(q, low, t_latch_n)),
+            port("vdd", w),
+            port("vss", vss),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 v := column("vdd"),
-                o := column("outp", pin = [low, t_latch_n]),
+                o := column("outp"),
                 f := column("fn"),
                 left_end(vdd_top, latch_p, vss, precharge, vdd_bottom),
                 t := column("outp", layer = "m4"),
@@ -30,12 +43,12 @@ layout(
                 u := column("outn", layer = "m4"),
                 right_end(vdd_top, latch_p, vss, precharge, vdd_bottom),
                 g := column("fp"),
-                q := column("outn", pin = [low, t_latch_n]),
-                w := column("vdd", pin = True),
+                q := column("outn"),
+                w := column("vdd"),
             ],
             rows = [
                 vdd_top := rail("vdd", contacts(latch_p, "vdd")),
-                t_clkb := track(wire("clkb", k, l, layer = "m3", pin = True)),
+                t_clkb := track(clkb := wire("clkb", k, l, layer = "m3")),
                 latch_p := row(
                     "MD11 M11 M9 | M10 M11 MD11" if dummies else "M11 M9 | M10 M11",
                     above = [
@@ -85,7 +98,6 @@ layout(
                     contacts(latch_n, "vss"),
                     contacts(input, "vss"),
                     width = vss_width,
-                    pin = True,
                     why = """
                         wider than the PDK's tap rail, so that the straps from the latch's and the
                         input pair's vss contacts that stand at one place across land on it apart:
@@ -104,8 +116,8 @@ layout(
                     sd = "up",
                 ),
                 t_inputs := track(
-                    wire("inp", end(), gate(input, "inp"), pin = True),
-                    wire("inn", gate(input, "inn"), end(), pin = True),
+                    inp := wire("inp", end(), gate(input, "inp")),
+                    inn := wire("inn", gate(input, "inn"), end()),
                 ),
                 t_dummy_gates := track(
                     wire("clkb", [gate(left(precharge), "clkb"), e]),
@@ -113,14 +125,13 @@ layout(
                     when = dummies,
                 ),
                 t_clk := track(
-                    wire(
+                    clk_wire := wire(
                         "clk",
                         c,
                         gate(input, "clk"),
                         gate(precharge, "clk"),
                         d,
                         layer = "m4",
-                        pin = True,
                     ),
                     when = dummies,
                 ),
@@ -141,7 +152,7 @@ layout(
                 strap("vdd", vdd_top, w, layer = "m2"),
                 strap("vdd", v, vdd_bottom, layer = "m2"),
                 strap("vdd", vdd_bottom, w, layer = "m2"),
-                strap("clk", gate(input, "clk"), gate(precharge, "clk"), pin = True, when = plain),
+                clk_strap := strap("clk", gate(input, "clk"), gate(precharge, "clk"), when = plain),
             ],
             symmetry = [
                 mirror_x(
