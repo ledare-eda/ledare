@@ -1232,6 +1232,7 @@ pub(crate) fn local<S: Solver + Clone>(
             spaced: &read.spaced,
             clustered: &clustered,
             terminals: &read.terminals,
+            pin_sites: Some(&read.pin_sites),
             continued: &read.continued,
             order_spaces: &asm.order_spaces,
             runs: &read.runs,

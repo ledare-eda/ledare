@@ -3247,3 +3247,296 @@ fn rectangular_checked_site_access_is_invariant_to_native_metal_subdivision_both
         }
     }
 }
+
+#[test]
+fn nonrectangular_site_cavity_island_is_not_connected_by_bounding_box_both_pdks() {
+    for pdk in PDKS {
+        let l_site =
+            ExactRegion::from_rects([Rect::new(0, 0, 440, 3440), Rect::new(0, 3000, 3200, 3440)])
+                .expect("inverted L-shape m3");
+        let mut m = empty_request(pdk);
+        add_checked_site_pin(
+            &mut m, "row_l", "p", "XL", "y", "sole", "sig", "m3", &l_site,
+        );
+        // Isolated same-net island inside the L-shape's empty cavity.
+        add_drawn(&mut m, "m3", "sig", Rect::new(1900, 1200, 2400, 2000));
+        add_rect_pin(&mut m, "dst", "sig", "m3", Rect::new(1400, -600, 1800, 0));
+        m.graph
+            .get_or_insert_default()
+            .segments
+            .push(request_testing::segment(
+                "esc",
+                "m3",
+                "p",
+                "dst",
+                Direction::DOWN,
+                400,
+                false,
+            ));
+        m.objects
+            .get_or_insert_default()
+            .objects
+            .push(request_testing::object(
+                "xcol",
+                request_testing::rect(1400, -600, 1800, 3440),
+            ));
+        m.graph.get_or_insert_default().withins.push(graph::Within {
+            name: "hold_p_x".into(),
+            item: "esc".into(),
+            object: "xcol".into(),
+            end: EnumValue::from(WithinEnd::NEITHER),
+            ..Default::default()
+        });
+
+        let err = lower_and_replay(&m).expect_err(&format!(
+            "{pdk}: isolated same-net island in L-shape cavity must be rejected as unseparated, \
+             not bridged by $native_fill"
+        ));
+        let Stopped::Failed(failure) = err;
+        let text = format!("{failure:?}");
+        assert!(
+            text.contains("Unseparated") || text.contains("conflict") || text.contains("apart"),
+            "{pdk}: expected separation refusal against isolated cavity island, got {text}"
+        );
+    }
+}
+
+#[test]
+fn split_same_net_backing_below_l_site_preserves_access_feasibility_both_pdks() {
+    for pdk in PDKS {
+        let l_site =
+            ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 440)])
+                .expect("L-shape m3");
+        for split in [false, true] {
+            let mut m = empty_request(pdk);
+            add_checked_site_pin(
+                &mut m, "row_l", "p", "XL", "y", "sole", "sig", "m3", &l_site,
+            );
+            if let Some(graph::Node {
+                kind: Some(graph::node::Kind::Pin(pin)),
+                ..
+            }) = m.graph.get_or_insert_default().nodes.last_mut()
+            {
+                pin.native_area = EnumValue::from(graph::pin::NativeArea::AUTO);
+            }
+            if split {
+                add_drawn(&mut m, "m3", "sig", Rect::new(0, -1200, 1100, 0));
+                add_drawn(&mut m, "m3", "sig", Rect::new(1100, -1200, 2200, 0));
+            } else {
+                add_drawn(&mut m, "m3", "sig", Rect::new(0, -1200, 2200, 440));
+            }
+            add_rect_pin(
+                &mut m,
+                "dst",
+                "sig",
+                "m4",
+                Rect::new(2800, -1960, 3400, -1560),
+            );
+            add_single_cuts(&mut m, "sig", "v");
+            m.graph
+                .get_or_insert_default()
+                .nodes
+                .push(request_testing::via("v", "m3", "m4", None, None));
+            m.graph
+                .get_or_insert_default()
+                .segments
+                .push(request_testing::segment(
+                    "acc_esc",
+                    "m3",
+                    "p",
+                    "v",
+                    Direction::DOWN,
+                    0,
+                    false,
+                ));
+            m.graph
+                .get_or_insert_default()
+                .segments
+                .push(request_testing::segment(
+                    "s_out",
+                    "m4",
+                    "v",
+                    "dst",
+                    Direction::RIGHT,
+                    0,
+                    false,
+                ));
+            m.graph
+                .get_or_insert_default()
+                .accesses
+                .push(graph::NativeAccess {
+                    name: "acc_l".into(),
+                    pin: "p".into(),
+                    landing: "v".into(),
+                    side: EnumValue::from(AccessSide::DOWN),
+                    ..Default::default()
+                });
+
+            lower_and_replay(&m).unwrap_or_else(|e| {
+                panic!(
+                    "{pdk} (split={split}): downward access across extended backing metal must \
+                     succeed regardless of subdivision: {e:?}"
+                )
+            });
+        }
+    }
+}
+
+#[test]
+fn same_layer_direct_and_escaped_access_keeps_symmetry_and_cut_filling_both_pdks() {
+    for pdk in PDKS {
+        let p_rect = Rect::new(0, 1800, 2200, 2240);
+        let q_rect = Rect::new(0, 0, 2200, 440);
+        let p_site = ExactRegion::from_rects([p_rect]).expect("p rect");
+        let q_site = ExactRegion::from_rects([q_rect]).expect("q rect");
+
+        // 1. Self-mirror of `v` directly at `q` while also landing downward
+        //    `access` from `p` on the same layer must pair `q` with `q` and
+        //    `p` with `p`, never comparing `p` against `q`.
+        {
+            let mut m = empty_request(pdk);
+            add_checked_site_pin(
+                &mut m, "row_pq", "p", "XP", "y", "sole", "sig", "m3", &p_site,
+            );
+            add_checked_site_pin(
+                &mut m, "row_pq", "q", "XQ", "y", "sole", "sig", "m3", &q_site,
+            );
+            add_single_cuts(&mut m, "sig", "v");
+            m.graph
+                .get_or_insert_default()
+                .nodes
+                .push(request_testing::via("v", "m3", "m4", Some("q"), None));
+            m.graph
+                .get_or_insert_default()
+                .segments
+                .push(request_testing::segment(
+                    "acc_esc",
+                    "m3",
+                    "p",
+                    "v",
+                    Direction::DOWN,
+                    0,
+                    false,
+                ));
+            m.graph
+                .get_or_insert_default()
+                .accesses
+                .push(graph::NativeAccess {
+                    name: "acc_p".into(),
+                    pin: "p".into(),
+                    landing: "v".into(),
+                    side: EnumValue::from(AccessSide::DOWN),
+                    ..Default::default()
+                });
+            m.graph
+                .get_or_insert_default()
+                .correspondences
+                .push(graph::Correspondence {
+                    name: "self_mirror_same_layer".into(),
+                    transform: EnumValue::from(Transform::MIRROR_X),
+                    about: MessageField::some(graph::Pair {
+                        first: "q".into(),
+                        second: "q".into(),
+                        ..Default::default()
+                    }),
+                    pairs: vec![graph::Pair {
+                        first: "v".into(),
+                        second: "v".into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                });
+
+            lower_and_replay(&m).unwrap_or_else(|e| {
+                panic!(
+                    "{pdk}: same-layer direct+access self-mirror of two symmetric sites must \
+                     succeed: {e:?}"
+                )
+            });
+        }
+
+        // 2. Without symmetry, escaping past checked `p` to direct landing `q`
+        //    under a 400 nm m4 collector must fill redundant cuts inside `q`.
+        {
+            let mut m = empty_request(pdk);
+            add_checked_site_pin(
+                &mut m, "row_pq", "p", "XP", "y", "sole", "sig", "m3", &p_site,
+            );
+            add_checked_site_pin(
+                &mut m, "row_pq", "q", "XQ", "y", "sole", "sig", "m3", &q_site,
+            );
+            add_rect_pin(&mut m, "dst", "sig", "m4", Rect::new(2800, 0, 3400, 440));
+            add_single_cuts(&mut m, "sig", "v");
+            m.graph
+                .get_or_insert_default()
+                .nodes
+                .push(request_testing::via("v", "m3", "m4", Some("q"), None));
+            m.graph
+                .get_or_insert_default()
+                .segments
+                .push(request_testing::segment(
+                    "acc_esc",
+                    "m3",
+                    "p",
+                    "v",
+                    Direction::DOWN,
+                    0,
+                    false,
+                ));
+            m.graph
+                .get_or_insert_default()
+                .segments
+                .push(request_testing::segment(
+                    "s_out",
+                    "m4",
+                    "v",
+                    "dst",
+                    Direction::RIGHT,
+                    400,
+                    false,
+                ));
+            m.graph
+                .get_or_insert_default()
+                .accesses
+                .push(graph::NativeAccess {
+                    name: "acc_p".into(),
+                    pin: "p".into(),
+                    landing: "v".into(),
+                    side: EnumValue::from(AccessSide::DOWN),
+                    ..Default::default()
+                });
+            m.objects
+                .get_or_insert_default()
+                .objects
+                .push(request_testing::object(
+                    "xband",
+                    request_testing::rect(800, 0, 1400, 440),
+                ));
+            m.graph.get_or_insert_default().withins.push(graph::Within {
+                name: "hold_x".into(),
+                item: "v".into(),
+                object: "xband".into(),
+                end: EnumValue::from(WithinEnd::NEITHER),
+                ..Default::default()
+            });
+
+            let drawn = lower_and_replay(&m).unwrap_or_else(|e| {
+                panic!("{pdk}: escaped same-layer access at q must lower: {e:?}")
+            });
+            let cuts: Vec<Rect> = drawn
+                .shapes
+                .iter()
+                .filter(|(owner, s)| owner == "v" && s.layer == "via3")
+                .map(|(_, s)| s.rect)
+                .collect();
+            let expected_min = if pdk == "sky130A" { 3 } else { 2 };
+            assert!(
+                cuts.len() >= expected_min,
+                "{pdk}: expected at least {expected_min} cuts inside q, got {cuts:?}"
+            );
+            for cut in &cuts {
+                assert!(q_rect.contains(cut), "{pdk}: cut {cut:?} escaped q");
+            }
+        }
+    }
+}

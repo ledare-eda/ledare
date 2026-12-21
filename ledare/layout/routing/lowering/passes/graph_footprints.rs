@@ -7214,17 +7214,19 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
     let (access_choice, lanes) = accesses_bounded(read, held_rows, &pad_sets);
     // Before the solve and any fill, so that what the proof takes as one
     // conductor is what the fills and the candidates do.
-    let joints = proofs::native_joints(
+    let joints = proofs::native_joints_with_sites(
         tech,
         &read.graph,
         &read.terminals,
+        &read.pin_sites,
         &footprints,
         &read.base_shapes,
         &read.site_accesses,
     )?;
-    let object_joints = proofs::object_joints(
+    let object_joints = proofs::object_joints_with_sites(
         &read.graph,
         &read.terminals,
+        Some(&read.pin_sites),
         &read.base_shapes,
         &read.objects,
     );

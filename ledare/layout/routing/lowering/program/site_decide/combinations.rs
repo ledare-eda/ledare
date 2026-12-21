@@ -188,7 +188,13 @@ impl<'a> SuperGraph<'a> {
                 g.add_edge(window.layer.clone(), p, l, None);
             }
         }
-        let pin_pieces = proofs::pin_pieces(&read.terminals, &read.base_shapes, &[]).0;
+        let pin_pieces = proofs::pin_pieces_with_sites(
+            &read.terminals,
+            Some(&read.pin_sites),
+            &read.base_shapes,
+            &[],
+        )
+        .0;
         let mut piece_first: HashMap<(String, usize), String> = HashMap::new();
         for n in &read.graph.nodes {
             if let Some(Kind::Pin(pin)) = &n.kind

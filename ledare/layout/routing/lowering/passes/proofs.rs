@@ -2284,6 +2284,30 @@ pub fn native_joints(
         tech,
         graph,
         terminals,
+        None,
+        footprints,
+        base_shapes,
+        Some(narrowed),
+    )
+}
+
+/// Like [`native_joints`], using exact checked-site regions from `pin_sites`
+/// rather than terminal bounding boxes so isolated same-net islands inside a
+/// nonrectangular site's empty cavity are never treated as touching the site.
+pub fn native_joints_with_sites(
+    tech: &Tech,
+    graph: &Graph,
+    terminals: &Ordered<String, Shape>,
+    pin_sites: &Ordered<String, lowered_rows::SiteInfo>,
+    footprints: &[Footprint],
+    base_shapes: &[Shape],
+    narrowed: &BTreeSet<String>,
+) -> Result<Vec<BTreeSet<String>>, Error> {
+    native_joints_impl(
+        tech,
+        graph,
+        terminals,
+        Some(pin_sites),
         footprints,
         base_shapes,
         Some(narrowed),
@@ -2304,13 +2328,35 @@ pub fn native_piece_joints(
     footprints: &[Footprint],
     base_shapes: &[Shape],
 ) -> Result<Vec<BTreeSet<String>>, Error> {
-    native_joints_impl(tech, graph, terminals, footprints, base_shapes, None)
+    native_joints_impl(tech, graph, terminals, None, footprints, base_shapes, None)
+}
+
+/// Like [`native_piece_joints`], using exact checked-site regions from
+/// `pin_sites` instead of terminal bounding boxes.
+pub fn native_piece_joints_with_sites(
+    tech: &Tech,
+    graph: &Graph,
+    terminals: &Ordered<String, Shape>,
+    pin_sites: &Ordered<String, lowered_rows::SiteInfo>,
+    footprints: &[Footprint],
+    base_shapes: &[Shape],
+) -> Result<Vec<BTreeSet<String>>, Error> {
+    native_joints_impl(
+        tech,
+        graph,
+        terminals,
+        Some(pin_sites),
+        footprints,
+        base_shapes,
+        None,
+    )
 }
 
 fn native_joints_impl(
     tech: &Tech,
     graph: &Graph,
     terminals: &Ordered<String, Shape>,
+    pin_sites: Option<&Ordered<String, lowered_rows::SiteInfo>>,
     footprints: &[Footprint],
     base_shapes: &[Shape],
     narrowed: Option<&BTreeSet<String>>,
@@ -2383,7 +2429,15 @@ fn native_joints_impl(
             .into_iter()
             .flatten()
         {
-            if base_shapes[i].rect.overlaps(&t.rect) {
+            let touches_pin = match pin_sites.and_then(|sites| sites.get(pin.as_str())) {
+                Some(site) if !site.region.is_rectangle() => site
+                    .region
+                    .rects()
+                    .iter()
+                    .any(|r| base_shapes[i].rect.overlaps(r)),
+                _ => base_shapes[i].rect.overlaps(&t.rect),
+            };
+            if touches_pin {
                 joints.entry(root[i]).or_default().insert(alias_of(pin));
                 pin_pieces.entry(alias_of(pin)).or_default().insert(root[i]);
             }
@@ -2497,14 +2551,37 @@ pub fn pin_pieces(
     base_shapes: &[Shape],
     extra: &[Shape],
 ) -> (Ordered<String, usize>, Vec<usize>) {
+    pin_pieces_with_sites(terminals, None, base_shapes, extra)
+}
+
+/// Like [`pin_pieces`], using each nonrectangular checked site's exact
+/// rectangles from `pin_sites` rather than its bounding box so isolated
+/// same-net islands inside a cavity are never merged with the site.
+pub fn pin_pieces_with_sites(
+    terminals: &Ordered<String, Shape>,
+    pin_sites: Option<&Ordered<String, lowered_rows::SiteInfo>>,
+    base_shapes: &[Shape],
+    extra: &[Shape],
+) -> (Ordered<String, usize>, Vec<usize>) {
     let mut shapes: Vec<Shape> = base_shapes.to_vec();
     shapes.extend(extra.iter().cloned());
-    let first = shapes.len();
-    shapes.extend(terminals.iter().map(|(_, t)| t.clone()));
+    let mut pin_start: Vec<(String, usize)> = Vec::with_capacity(terminals.len());
+    for (pin, t) in terminals.iter() {
+        let start = shapes.len();
+        match pin_sites.and_then(|sites| sites.get(pin.as_str())) {
+            Some(site) if !site.region.is_rectangle() => {
+                for r in site.region.rects() {
+                    shapes.push(Shape::new(&t.layer, r, &t.net));
+                }
+            }
+            _ => shapes.push(t.clone()),
+        }
+        pin_start.push((pin.clone(), start));
+    }
     let piece = pieces(&shapes);
     let mut of_pin = Ordered::new();
-    for (k, (pin, _)) in terminals.iter().enumerate() {
-        of_pin.insert(pin.clone(), piece[first + k]);
+    for (pin, start) in pin_start {
+        of_pin.insert(pin, piece[start]);
     }
     let of_extra = (0..extra.len())
         .map(|k| piece[base_shapes.len() + k])
@@ -3140,6 +3217,18 @@ pub fn object_joints(
     base_shapes: &[Shape],
     objects: &Ordered<String, Object>,
 ) -> Ordered<String, BTreeSet<String>> {
+    object_joints_with_sites(graph, terminals, None, base_shapes, objects)
+}
+
+/// Like [`object_joints`], using exact checked-site regions from `pin_sites`
+/// rather than terminal bounding boxes.
+pub fn object_joints_with_sites(
+    graph: &Graph,
+    terminals: &Ordered<String, Shape>,
+    pin_sites: Option<&Ordered<String, lowered_rows::SiteInfo>>,
+    base_shapes: &[Shape],
+    objects: &Ordered<String, Object>,
+) -> Ordered<String, BTreeSet<String>> {
     let netted: Vec<(&String, Shape)> = objects
         .iter()
         .filter(|(_, o)| {
@@ -3163,7 +3252,7 @@ pub fn object_joints(
         .collect();
     let alias_of = |n: &str| -> String { (*alias.get(n).unwrap_or(&n)).to_string() };
     let shapes: Vec<Shape> = netted.iter().map(|(_, s)| s.clone()).collect();
-    let (of_pin, of_object) = pin_pieces(terminals, base_shapes, &shapes);
+    let (of_pin, of_object) = pin_pieces_with_sites(terminals, pin_sites, base_shapes, &shapes);
     for (k, (object, _)) in netted.iter().enumerate() {
         let mut joints = BTreeSet::new();
         let mut pins: BTreeSet<&str> = BTreeSet::new();

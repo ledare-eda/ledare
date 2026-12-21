@@ -1173,6 +1173,74 @@ fn lane_metal<S: Solver + Clone>(
         .drawn_by_layer
         .get(terminal.layer.as_str())
         .map_or(&[][..], Vec::as_slice);
+    let row_of =
+        |shape: &Shape| -> &str { lanes.shape_rows.get(shape).map_or("$zero", String::as_str) };
+    // On checked sites, merge same-net metal per rigid `(frame, row)` group
+    // into canonical maximal rectangles so access-lane joinability and
+    // site-metal ownership are invariant to how child metal is subdivided into
+    // rectangles.
+    let is_checked_site = lanes.pin_sites.contains_key(access.pin.as_str());
+    let mut same_net_groups: HashMap<(&str, &str), Vec<Rect>> = HashMap::new();
+    if is_checked_site {
+        for shape in drawn {
+            if shape.net == terminal.net {
+                same_net_groups
+                    .entry((frame_of(shape), row_of(shape)))
+                    .or_default()
+                    .push(shape.rect);
+            }
+        }
+    }
+    let same_net_merged: HashMap<(&str, &str), Vec<Rect>> = same_net_groups
+        .into_iter()
+        .filter_map(|(k, rects)| {
+            physical_interface::Region::from_rects(rects)
+                .ok()
+                .map(|reg| (k, reg.maximal_rectangles()))
+        })
+        .collect();
+    let same_net_is_site_or_joinable =
+        |shape: &Shape, vertical_obstacle: bool, xs: (i128, i128)| -> Result<bool, Error> {
+            if !is_checked_site {
+                return Ok(!unjoinable(
+                    tech,
+                    &terminal.layer,
+                    &shape.rect,
+                    &terminal.rect,
+                    site_region,
+                    vertical_obstacle,
+                    xs,
+                    landing,
+                )?);
+            }
+            let key = (frame_of(shape), row_of(shape));
+            let Some(mrs) = same_net_merged.get(&key) else {
+                return Ok(false);
+            };
+            let mut ok_rects: Vec<Rect> = Vec::new();
+            for mr in mrs {
+                if !mr.overlaps(&shape.rect) {
+                    continue;
+                }
+                let ok = site_region.is_some_and(|reg| reg.overlaps_interior_rect(mr))
+                    || !unjoinable(
+                        tech,
+                        &terminal.layer,
+                        mr,
+                        &terminal.rect,
+                        site_region,
+                        vertical_obstacle,
+                        xs,
+                        landing,
+                    )?;
+                if ok {
+                    ok_rects.push(*mr);
+                }
+            }
+            Ok(!ok_rects.is_empty()
+                && physical_interface::Region::from_rects(ok_rects)
+                    .is_ok_and(|u| u.contains_rect(&shape.rect)))
+        };
     let outside = |r: &Rect, lane: (i128, i128)| {
         i128::from(r.x1) + space <= lane.0 || lane.1 + space <= i128::from(r.x0)
     };
@@ -1181,9 +1249,26 @@ fn lane_metal<S: Solver + Clone>(
         let r = shape.rect;
         let vside = vertical_side(&r);
         let is_same_net = shape.net == terminal.net;
-        // Metal of its net that belongs to the site itself is never an obstacle.
-        if is_same_net && site_region.is_some_and(|reg| reg.overlaps_interior_rect(&r)) {
-            continue;
+        // Metal of its net that belongs to the site itself (directly or as
+        // part of a continuous same-frame merged piece overlapping the site)
+        // is never an obstacle.
+        if is_same_net && let Some(reg) = site_region {
+            if reg.overlaps_interior_rect(&r) {
+                continue;
+            }
+            if let Some(mrs) = same_net_merged.get(&(frame_of(shape), row_of(shape))) {
+                let site_mrs: Vec<Rect> = mrs
+                    .iter()
+                    .copied()
+                    .filter(|mr| mr.overlaps(&r) && reg.overlaps_interior_rect(mr))
+                    .collect();
+                if !site_mrs.is_empty()
+                    && physical_interface::Region::from_rects(site_mrs)
+                        .is_ok_and(|u| u.contains_rect(&r))
+                {
+                    continue;
+                }
+            }
         }
         let overlaps_lane = !outside(&r, swept((low_x, high_x)));
         // On a multi-box nonrectangular site, an obstacle strictly outside this
@@ -1199,16 +1284,7 @@ fn lane_metal<S: Solver + Clone>(
             });
         if is_same_net {
             if overlaps_lane {
-                if !unjoinable(
-                    tech,
-                    &terminal.layer,
-                    &r,
-                    &terminal.rect,
-                    site_region,
-                    vside.is_some(),
-                    (low_x, high_x),
-                    landing,
-                )? {
+                if same_net_is_site_or_joinable(shape, vside.is_some(), (low_x, high_x))? {
                     continue;
                 }
             } else if overlaps_site_elsewhere {
@@ -1217,32 +1293,11 @@ fn lane_metal<S: Solver + Clone>(
                     i128::from(r.y1) <= b.ly + i128::from(ctx.esc_pad.y0)
                         || i128::from(r.y0) >= b.hy + i128::from(ctx.esc_pad.y1)
                 });
-                if !unjoinable(
-                    tech,
-                    &terminal.layer,
-                    &r,
-                    &terminal.rect,
-                    site_region,
-                    any_vside,
-                    ctx.fit_xs,
-                    landing,
-                )? {
+                if same_net_is_site_or_joinable(shape, any_vside, ctx.fit_xs)? {
                     continue;
                 }
-            } else {
-                // Metal of its net outside the lane (or unjoinable check skipped).
-                if !unjoinable(
-                    tech,
-                    &terminal.layer,
-                    &r,
-                    &terminal.rect,
-                    site_region,
-                    vside.is_some(),
-                    (low_x, high_x),
-                    landing,
-                )? {
-                    continue;
-                }
+            } else if same_net_is_site_or_joinable(shape, vside.is_some(), (low_x, high_x))? {
+                continue;
             }
         }
         // Metal outside the landing's lane needn't be proven clear: the
@@ -1416,16 +1471,7 @@ fn lane_metal<S: Solver + Clone>(
         let r = shape.rect;
         if shape.net == terminal.net
             && (site_region.is_some_and(|reg| reg.overlaps_interior_rect(&r))
-                || !unjoinable(
-                    tech,
-                    &terminal.layer,
-                    &r,
-                    &terminal.rect,
-                    site_region,
-                    true,
-                    xs,
-                    landing,
-                )?)
+                || same_net_is_site_or_joinable(shape, true, xs)?)
         {
             continue;
         }
@@ -2034,18 +2080,18 @@ pub fn correspondences<S: Solver + Clone>(
                     c.name
                 )));
             }
-            let site_pins = |name: &str| -> Vec<String> {
+            let site_pins = |name: &str| -> Vec<(String, bool)> {
                 let pt = point(name);
-                let mut found: Vec<String> = Vec::new();
+                let mut found: Vec<(String, bool)> = Vec::new();
                 if terminals.contains_key(&pt) {
-                    found.push(pt.clone());
+                    found.push((pt.clone(), false));
                 }
                 for acc in &graph.accesses {
                     if point(&acc.landing) == pt
                         && terminals.contains_key(acc.pin.as_str())
-                        && !found.iter().any(|p| p == &acc.pin)
+                        && !found.iter().any(|(p, is_acc)| p == &acc.pin && *is_acc)
                     {
-                        found.push(acc.pin.clone());
+                        found.push((acc.pin.clone(), true));
                     }
                 }
                 found
@@ -2053,17 +2099,19 @@ pub fn correspondences<S: Solver + Clone>(
             let (pins_a, pins_b) = (site_pins(a), site_pins(b));
             let mut site_pairs: Vec<(String, String)> = Vec::new();
             if pins_a.len() == 1 && pins_b.len() == 1 {
-                site_pairs.push((pins_a[0].clone(), pins_b[0].clone()));
+                site_pairs.push((pins_a[0].0.clone(), pins_b[0].0.clone()));
             } else {
-                for pa in &pins_a {
+                for (pa, acc_a) in &pins_a {
                     let ta = terminals.get(pa.as_str()).expect("site pin terminal");
                     let matched: Vec<&String> = pins_b
                         .iter()
-                        .filter(|pb| {
-                            terminals
-                                .get(pb.as_str())
-                                .is_some_and(|tb| tb.layer == ta.layer)
+                        .filter(|(pb, acc_b)| {
+                            *acc_b == *acc_a
+                                && terminals
+                                    .get(pb.as_str())
+                                    .is_some_and(|tb| tb.layer == ta.layer)
                         })
+                        .map(|(pb, _)| pb)
                         .collect();
                     if matched.is_empty() && pin_sites.contains_key(pa.as_str()) {
                         return Err(Error::Layout(format!(
@@ -2076,15 +2124,16 @@ pub fn correspondences<S: Solver + Clone>(
                         site_pairs.push((pa.clone(), pb.clone()));
                     }
                 }
-                for pb in &pins_b {
+                for (pb, acc_b) in &pins_b {
                     if !pin_sites.contains_key(pb.as_str()) {
                         continue;
                     }
                     let tb = terminals.get(pb.as_str()).expect("site pin terminal");
-                    if !pins_a.iter().any(|pa| {
-                        terminals
-                            .get(pa.as_str())
-                            .is_some_and(|ta| ta.layer == tb.layer)
+                    if !pins_a.iter().any(|(pa, acc_a)| {
+                        *acc_a == *acc_b
+                            && terminals
+                                .get(pa.as_str())
+                                .is_some_and(|ta| ta.layer == tb.layer)
                     }) {
                         return Err(Error::Layout(format!(
                             "{}: {a} and {b} have exact site regions that are not {transform} \

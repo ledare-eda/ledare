@@ -191,7 +191,13 @@ pub fn filled(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<One,
         footprints,
         given.continued,
     );
-    let pieces = proofs::pin_pieces(given.terminals, given.base_shapes, &[]).0;
+    let pieces = proofs::pin_pieces_with_sites(
+        given.terminals,
+        Some(given.pin_sites),
+        given.base_shapes,
+        &[],
+    )
+    .0;
     let rail_sides = proofs::rail_sides(
         given.request,
         given.graph,
@@ -332,10 +338,11 @@ fn native_joins(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<()
     // Physical bar piece joints (pins on the bar + one-hop routed footprints
     // standing on those pins), excluding net-wide landing stamps from unrelated
     // disconnected bars of the same net.
-    let piece_joints = proofs::native_piece_joints(
+    let piece_joints = proofs::native_piece_joints_with_sites(
         tech,
         given.graph,
         given.terminals,
+        given.pin_sites,
         footprints,
         given.base_shapes,
     )

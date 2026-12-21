@@ -416,9 +416,11 @@ impl ContactInput {
         self.pin_landings.insert(
             key,
             PinLanding {
-                window: Some(window),
-                region: None,
-                from_access: false,
+                direct: Some(SiteClamp {
+                    window: Some(window),
+                    region: None,
+                }),
+                access: None,
             },
         );
     }
@@ -428,9 +430,11 @@ impl ContactInput {
         self.pin_landings.insert(
             key,
             PinLanding {
-                window: Some(window),
-                region: Some(region),
-                from_access: false,
+                direct: Some(SiteClamp {
+                    window: Some(window),
+                    region: Some(region),
+                }),
+                access: None,
             },
         );
     }
@@ -1786,7 +1790,8 @@ fn access_landing_pin_windows_and_site_regions_clip_inside_site_and_skip_when_es
                      via (acc_v, m3)"
                 )
             });
-            assert!(landing.window.is_some() && landing.region.is_some() && landing.from_access);
+            let acc = landing.access.as_ref().expect("access clamp");
+            assert!(landing.direct.is_none() && acc.window.is_some() && acc.region.is_some());
             c.pin_landings = landings;
 
             // 1. Landing inside the L-shape with backing metal extending to x = 3600 nm
@@ -2009,6 +2014,146 @@ fn two_layer_landing_keeps_both_direct_and_access_site_constraints_per_layer() {
             assert!(
                 placed.x1 <= 2200 && l_region.contains_rect(placed) && q_rect.contains(placed),
                 "{pdk}: cut {placed:?} escaped lower m3 site or upper m4 site"
+            );
+        }
+    }
+}
+
+#[test]
+fn escaped_same_layer_access_preserves_direct_landing_cut_filling() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let mut c = input(&format!("pdk {pdk}\nvia v m3 m4 sig"));
+        if let Some(request_testing::graph::Node {
+            kind: Some(request_testing::graph::node::Kind::Via(v)),
+            ..
+        }) = c.graph.nodes.first_mut()
+        {
+            v.at = Some("q".into());
+        }
+        let cut = c
+            .tech
+            .pdk()
+            .layout
+            .cuts
+            .iter()
+            .find(|k| k.name == "via3")
+            .expect("via3 rule");
+        let size = cut.size_nm;
+        let enc = sides_and_ends(&c.tech, "m3", "via3").expect("enclosure");
+        let e_max = enc.0.max(enc.1);
+
+        let p_rect = Rect::new(0, 1800, 2200, 2240);
+        let q_rect = Rect::new(0, 0, 2200, 440);
+        let p_region = physical_interface::Region::from_rects([p_rect]).expect("p rect");
+        let q_region = physical_interface::Region::from_rects([q_rect]).expect("q rect");
+
+        for (name, source) in [("p", "XP.y"), ("q", "XQ.y")] {
+            c.graph.nodes.push(request_testing::graph::Node {
+                kind: Some(request_testing::graph::node::Kind::Pin(Box::new(
+                    request_testing::graph::Pin {
+                        name: name.into(),
+                        source: source.into(),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            });
+        }
+        c.graph.accesses.push(request_testing::graph::NativeAccess {
+            name: "acc_p".into(),
+            pin: "p".into(),
+            landing: "v".into(),
+            side: buffa::EnumValue::from(request_testing::graph::native_access::Side::DOWN),
+            ..Default::default()
+        });
+
+        let mut req = small_request(pdk);
+        let mut native = request_testing::request(&first(pdk))
+            .placed
+            .native_rows
+            .expect("one empty row");
+        native.rows[0].name = "child".into();
+        native.rows[0].offset = 0;
+        native.rows[0].envelope = Rect::new(0, 0, 2200, 2240);
+        for (src, inst, rect, reg) in [
+            ("XP.y", "XP", p_rect, &p_region),
+            ("XQ.y", "XQ", q_rect, &q_region),
+        ] {
+            native.rows[0].contacts.push(lowered_rows::Contact {
+                name: src.into(),
+                shape: Shape::new("m3", rect, "sig"),
+                region: rect,
+                matched: false,
+                upright: false,
+                no_cuts: Vec::new(),
+                kind: lowered_rows::Kind::Terminal,
+                up: None,
+                checked_site: Some(lowered_rows::SiteInfo {
+                    instance: inst.into(),
+                    port: "y".into(),
+                    site_key: "sole".into(),
+                    region: reg.clone(),
+                }),
+                continuable: None,
+            });
+        }
+        req.placed.native_rows = Some(native);
+
+        let mut terminals = Ordered::new();
+        terminals.insert("p".into(), Shape::new("m3", p_rect, "sig"));
+        terminals.insert("q".into(), Shape::new("m3", q_rect, "sig"));
+        let mut pin_sites = Ordered::new();
+        pin_sites.insert(
+            "p".into(),
+            lowered_rows::SiteInfo {
+                instance: "XP".into(),
+                port: "y".into(),
+                site_key: "sole".into(),
+                region: p_region,
+            },
+        );
+        pin_sites.insert(
+            "q".into(),
+            lowered_rows::SiteInfo {
+                instance: "XQ".into(),
+                port: "y".into(),
+                site_key: "sole".into(),
+                region: q_region,
+            },
+        );
+
+        let landings = pin_landings(&req, &c.graph, &terminals, &pin_sites);
+        let entry = landings
+            .get(&("v".to_string(), "m3".to_string()))
+            .expect("v m3 entry");
+        assert!(entry.direct.is_some() && entry.access.is_some());
+        c.pin_landings = landings;
+
+        let one_cut = Rect::new(1000, 220 - size / 2, 1000 + size, 220 + size / 2);
+        c.footprints = vec![
+            fixed("v", "via3", "sig", one_cut),
+            fixed(
+                "v",
+                "m3",
+                "sig",
+                one_cut.grown(e_max, e_max).expect("m3 pad"),
+            ),
+            fixed("v", "m4", "sig", Rect::new(0, 20, 2200, 420)),
+        ];
+        c.base = vec![
+            Shape::new("m3", p_rect, "sig"),
+            Shape::new("m3", q_rect, "sig"),
+        ];
+        let out = c.draw().expect("escaped same-layer access cuts");
+        let cuts = c.cuts(&out, "v", "via3");
+        assert!(
+            cuts.len() >= 2,
+            "{pdk}: direct landing at q must retain redundant cuts despite escaped access from p, got {cuts:?}"
+        );
+        for placed in &cuts {
+            assert!(
+                q_rect.contains(placed),
+                "{pdk}: cut {placed:?} escaped direct site q"
             );
         }
     }

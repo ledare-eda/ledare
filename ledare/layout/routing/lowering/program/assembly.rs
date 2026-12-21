@@ -594,6 +594,7 @@ fn orders_opened<S: Solver + Clone>(
             spaced: &read.spaced,
             clustered: &clustered,
             terminals: &read.terminals,
+            pin_sites: Some(&read.pin_sites),
             continued: &read.continued,
             order_spaces: &assembled.order_spaces,
             runs: &read.runs,
@@ -1854,7 +1855,13 @@ fn near_pairs<S: Solver + Clone>(
         &sources,
         &read.continued,
     );
-    let pieces = proofs::pin_pieces(&read.terminals, &read.base_shapes, &[]).0;
+    let pieces = proofs::pin_pieces_with_sites(
+        &read.terminals,
+        Some(&read.pin_sites),
+        &read.base_shapes,
+        &[],
+    )
+    .0;
     let rail_sides = proofs::rail_sides(
         read.request,
         &read.graph,

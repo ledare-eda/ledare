@@ -363,15 +363,23 @@ struct Contact<'t> {
     site_regions: Vec<(String, physical_interface::Region)>,
 }
 
-/// Per-`(via, layer)` pin-window and exact checked-site constraints for cut
-/// filling. A via that simultaneously stands at a direct terminal on one
-/// conductor layer and serves as an `access()` landing on another carries an
-/// independent entry for each layer.
+/// A single pin's window and optional exact checked-site region on a conductor
+/// layer.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PinLanding {
+pub struct SiteClamp {
     pub window: Option<Shape>,
     pub region: Option<physical_interface::Region>,
-    pub from_access: bool,
+}
+
+/// Per-`(via, layer)` pin-window and exact checked-site constraints for cut
+/// filling. Direct terminal landings (`via.at`) and `access()` landings are
+/// kept separate so a bypassed same-layer `access()` source never narrows a
+/// direct landing's usable site when the landing cut stands outside the
+/// bypassed source.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PinLanding {
+    pub direct: Option<SiteClamp>,
+    pub access: Option<SiteClamp>,
 }
 
 /// The cuts that `contact_cuts` fills, by contact, in the contacts' order,
@@ -702,6 +710,29 @@ pub fn pin_landings(
         }
     }
     let accesses = access_pins(graph);
+    let merge_clamp = |slot: &mut Option<SiteClamp>, incoming: SiteClamp| {
+        if let Some(existing) = slot {
+            if let (Some(a), Some(b)) = (&existing.window, &incoming.window)
+                && let Ok(inter) = Rect::checked(
+                    a.rect.x0.max(b.rect.x0),
+                    a.rect.y0.max(b.rect.y0),
+                    a.rect.x1.min(b.rect.x1),
+                    a.rect.y1.min(b.rect.y1),
+                )
+            {
+                existing.window = Some(Shape::new(&a.layer, inter, &a.net));
+            } else if existing.window.is_none() {
+                existing.window = incoming.window;
+            }
+            existing.region = match (&existing.region, incoming.region) {
+                (Some(a), Some(b)) => Some(a.intersect(&b)),
+                (Some(a), None) => Some(a.clone()),
+                (None, b) => b,
+            };
+        } else {
+            *slot = Some(incoming);
+        }
+    };
     let mut insert = |via_name: &str, pin_name: &str, from_access: bool| {
         let Some(terminal) = terminals.get(pin_name) else {
             return;
@@ -714,35 +745,13 @@ pub fn pin_landings(
         if window.is_none() && region.is_none() {
             return;
         }
+        let clamp = SiteClamp { window, region };
         let key = (via_name.to_string(), terminal.layer.clone());
-        if let Some(existing) = found.get_mut(&key) {
-            if let (Some(a), Some(b)) = (&existing.window, &window)
-                && let Ok(inter) = Rect::checked(
-                    a.rect.x0.max(b.rect.x0),
-                    a.rect.y0.max(b.rect.y0),
-                    a.rect.x1.min(b.rect.x1),
-                    a.rect.y1.min(b.rect.y1),
-                )
-            {
-                existing.window = Some(Shape::new(&a.layer, inter, &a.net));
-            } else if existing.window.is_none() {
-                existing.window = window;
-            }
-            existing.region = match (&existing.region, region) {
-                (Some(a), Some(b)) => Some(a.intersect(&b)),
-                (Some(a), None) => Some(a.clone()),
-                (None, b) => b,
-            };
-            existing.from_access &= from_access;
+        let entry = found.setdefault(key, PinLanding::default);
+        if from_access {
+            merge_clamp(&mut entry.access, clamp);
         } else {
-            found.insert(
-                key,
-                PinLanding {
-                    window,
-                    region,
-                    from_access,
-                },
-            );
+            merge_clamp(&mut entry.direct, clamp);
         }
     };
     for node in &graph.nodes {
@@ -814,24 +823,29 @@ fn contact<'t>(
     {
         return Ok(None);
     }
-    // Resolve per-layer pin window and exact checked-site region independently
-    // for each conductor layer of the cut. A direct terminal landing always
-    // constrains its layer; an `access()` landing constrains its layer whenever
-    // the landing cut stands inside that site (escaped landings stay
-    // unconstrained by the bypassed site boundary).
-    let active_on = |layer: &str| -> Option<&PinLanding> {
-        let landing = pin_landings.get(&(via.name.clone(), layer.to_string()))?;
-        if !landing.from_access {
-            return Some(landing);
-        }
-        let inside = match &landing.region {
-            Some(reg) => reg.overlaps_interior_rect(&r),
-            None => landing.window.as_ref().is_some_and(|w| w.rect.overlaps(&r)),
+    // Resolve active per-layer pin windows and exact checked-site regions
+    // independently for each conductor layer of the cut. A direct terminal
+    // landing always constrains its layer; an `access()` landing constrains
+    // its layer only when the landing cut stands inside that source site, so
+    // an escaped same-layer access never clips a direct landing's usable site.
+    let active_clamps = |layer: &str| -> Vec<&SiteClamp> {
+        let mut out = Vec::new();
+        let Some(landing) = pin_landings.get(&(via.name.clone(), layer.to_string())) else {
+            return out;
         };
-        inside.then_some(landing)
-    };
-    let region_on = |layer: &str| -> Option<&physical_interface::Region> {
-        active_on(layer).and_then(|l| l.region.as_ref())
+        if let Some(direct) = &landing.direct {
+            out.push(direct);
+        }
+        if let Some(acc) = &landing.access {
+            let inside = match &acc.region {
+                Some(reg) => reg.overlaps_interior_rect(&r),
+                None => acc.window.as_ref().is_some_and(|w| w.rect.overlaps(&r)),
+            };
+            if inside {
+                out.push(acc);
+            }
+        }
+        out
     };
     let landed = |layer: &str| -> Result<Vec<Rect>, Error> {
         let mut routes = Vec::new();
@@ -840,14 +854,18 @@ fn contact<'t>(
                 routes.push(given.at(k)?);
             }
         }
-        let site_reg = region_on(layer);
+        let clamps = active_clamps(layer);
         let native = given
             .base_on(layer)
             .iter()
             .filter(|s| {
                 s.net == *net
                     && (s.rect.overlaps(&r)
-                        || site_reg.is_some_and(|reg| reg.overlaps_interior_rect(&s.rect)))
+                        || clamps.iter().any(|c| {
+                            c.region
+                                .as_ref()
+                                .is_some_and(|reg| reg.overlaps_interior_rect(&s.rect))
+                        }))
             })
             .map(|s| s.rect);
         let found: BTreeSet<Rect> = routes
@@ -875,18 +893,17 @@ fn contact<'t>(
     let mut above = sides_and_ends(tech, &cut.above, &cut.name)?;
     let (mut lows, mut highs) = (landed(&via.bottom)?, landed(&cut.above)?);
     // At each pin that holds the via on a conductor layer, clip metal on that
-    // layer to the pin's exact site region (or window) so every cut and its
+    // layer to every active site region (or window) so every cut and its
     // enclosure stands within every active site independently.
     let mut site_regions: Vec<(String, physical_interface::Region)> = Vec::new();
     for (layer, shapes) in [(&via.bottom, &mut lows), (&cut.above, &mut highs)] {
-        let Some(landing) = active_on(layer) else {
-            continue;
-        };
-        if let Some(reg) = &landing.region {
-            *shapes = within_region(shapes, reg);
-            site_regions.push((layer.clone(), reg.clone()));
-        } else if let Some(window) = &landing.window {
-            *shapes = within(shapes, &window.rect);
+        for clamp in active_clamps(layer) {
+            if let Some(reg) = &clamp.region {
+                *shapes = within_region(shapes, reg);
+                site_regions.push((layer.clone(), reg.clone()));
+            } else if let Some(window) = &clamp.window {
+                *shapes = within(shapes, &window.rect);
+            }
         }
     }
     if least.0 != 0 {

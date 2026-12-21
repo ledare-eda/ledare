@@ -1706,6 +1706,7 @@ pub struct Opening<'a> {
     pub spaced: &'a Asked,
     pub clustered: &'a Clusters,
     pub terminals: &'a Ordered<String, Shape>,
+    pub pin_sites: Option<&'a Ordered<String, lowered_rows::SiteInfo>>,
     pub continued: &'a proofs::Continued,
     pub order_spaces: &'a OrderSpaces<'a>,
     pub runs: &'a [Vec<Segment>],
@@ -1798,7 +1799,8 @@ fn candidates_found<S: Solver + Clone>(
             ..(given.moving)(holders.holder(shape), shape)
         })
         .collect();
-    let pieces = proofs::pin_pieces(given.terminals, given.base_shapes, &[]).0;
+    let pieces =
+        proofs::pin_pieces_with_sites(given.terminals, given.pin_sites, given.base_shapes, &[]).0;
     let rail_sides = proofs::rail_sides(
         request,
         graph,
