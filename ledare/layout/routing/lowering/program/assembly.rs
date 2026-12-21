@@ -26,13 +26,13 @@
 //! the budget that its solve or its proof meets names what the pass left
 //! open (`open_choices`, `Error::Limited`).
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use geometry::Rect;
 use graph_rows::OwnedLanes;
 
 use constraints::{Choice, Chooses, Constraints};
-use exact::Ordered;
+use exact::{Ordered, floor_div_wide};
 use failures::{ItemKind, OpenChoices, OpenPair, order_kinds};
 use graph_footprints::{Assembled, assembled};
 use graph_order::{Holders, Key, Places, UNHELD};
@@ -56,7 +56,7 @@ use sides::NearPair;
 use statements::{Shielded, Sided, Stated};
 use tech::Tech;
 use trace_rust_proto::ledare::routing as trace;
-use via_rows::{Pick, choose_cuts, site_picks};
+use via_rows::{GuardedSiteChoice, Pick, choose_cuts, site_picks};
 use work::Pass;
 
 /// Why a lowering gave nothing: a refusal of the request (a LayoutError) in
@@ -625,46 +625,162 @@ fn orders_opened<S: Solver + Clone>(
     })
 }
 
+/// One option of a disjunctive nonrectangular access-lane choice as read before
+/// solving: the differences that hold when this lane is selected and the
+/// corresponding obstacle bounds (`LandingBound`) carried for the draw pass.
+#[derive(Clone, Debug)]
+pub(crate) struct ReadLaneOption {
+    pub(crate) edges: Vec<Wide>,
+    pub(crate) landings: Vec<LandingBound>,
+}
+
+/// Disjunctive nonrectangular access-lane choice recorded in [`ReadBounds`] so
+/// `decided_bounds` and `Solved.access_bounds` emit only the chosen lane's bounds.
+#[derive(Clone, Debug)]
+pub(crate) struct ReadLaneChoice {
+    pub(crate) access: String,
+    pub(crate) options: Vec<ReadLaneOption>,
+}
+
 /// The accesses' bounds as a pass read them (`bounds_by_option`): of each
-/// access whose cuts the solve doesn't choose (`fixed`), and of each whose
-/// cuts it chooses, by each combination of the options of the choices at
-/// its landing (`by_pick`), each with the variables that its obstacle moves
-/// with (`graph_rows::landing_bounds`), which a decide pass's decision
-/// carries at the options that it took (`decided_bounds`).
+/// access whose cuts the solve doesn't choose (`fixed`, `fixed_choices`), and
+/// of each whose cuts it chooses, by each combination of the options of the
+/// choices at its landing (`by_pick`, `by_pick_choices`), each with the
+/// variables that its obstacle moves with (`graph_rows::landing_bounds`), which
+/// a decide pass's decision carries at the options that it took
+/// (`decided_bounds`).
 #[derive(Default)]
-struct ReadBounds {
-    fixed: Vec<LandingBound>,
-    by_pick: Vec<(Pick, Vec<LandingBound>)>,
+pub(crate) struct ReadBounds {
+    pub(crate) fixed: Vec<LandingBound>,
+    pub(crate) by_pick: Vec<(Pick, Vec<LandingBound>)>,
+    pub(crate) fixed_choices: Vec<ReadLaneChoice>,
+    pub(crate) by_pick_choices: Vec<(Pick, ReadLaneChoice)>,
+}
+
+fn read_lane_choice(
+    lanes: &graph_rows::Lanes,
+    choice: &graph_rows::AccessLaneChoice,
+) -> ReadLaneChoice {
+    ReadLaneChoice {
+        access: choice.access.clone(),
+        options: choice
+            .options
+            .iter()
+            .map(|opt| ReadLaneOption {
+                edges: opt.edges.clone(),
+                landings: graph_rows::landing_bounds(lanes, &opt.bounds),
+            })
+            .collect(),
+    }
+}
+
+/// Whether `d` holds at `point` under `pinned` and `grid`, matching
+/// `Constraints::unpinned` and `Constraints::settle`.
+fn wide_holds_at(
+    d: &Wide,
+    point: &HashMap<&str, i128>,
+    pinned: &BTreeMap<String, i64>,
+    grid: i64,
+) -> bool {
+    let (mut a, mut b, mut distance) = (d.before.as_str(), d.after.as_str(), d.distance);
+    if let Some(&at) = pinned.get(a) {
+        a = "$zero";
+        distance += i128::from(at);
+    }
+    if let Some(&at) = pinned.get(b) {
+        b = "$zero";
+        distance -= i128::from(at);
+    }
+    let g = i128::from(grid);
+    let units = -floor_div_wide(-distance, g);
+    let value = |var: &str| {
+        if var == "$zero" {
+            Some(0_i128)
+        } else {
+            point.get(var).copied()
+        }
+    };
+    match (value(a), value(b)) {
+        (Some(va), Some(vb)) => vb - va >= units * g,
+        _ => false,
+    }
+}
+
+/// The `LandingBound`s of `choice`'s lane option that holds at `point`.
+fn chosen_lane_landings(
+    choice: &ReadLaneChoice,
+    point: &HashMap<&str, i128>,
+    pinned: &BTreeMap<String, i64>,
+    grid: i64,
+) -> Vec<LandingBound> {
+    let selected = choice
+        .options
+        .iter()
+        .find(|opt| {
+            opt.edges
+                .iter()
+                .all(|d| wide_holds_at(d, point, pinned, grid))
+        })
+        .or_else(|| choice.options.first());
+    selected.map_or_else(Vec::new, |opt| opt.landings.clone())
 }
 
 /// The accesses' bounds, stated, and of each access whose cuts the solve
 /// chooses, by option, as rows of the option, an option that native metal
 /// in its lane obstructs ruled out; the bounds that the drawing carries, of
 /// each access's first option; and the bounds as read (`ReadBounds`).
-fn bounds_by_option<S: Solver + Clone>(
+pub(crate) fn bounds_by_option<S: Solver + Clone>(
     assembled: &mut Assembled<'_, '_, S>,
+    big: i128,
 ) -> Result<(Vec<AccessBound>, ReadBounds), Error> {
-    let (edges, mut access_bounds) =
-        graph_rows::access_bounds(&assembled.lanes, &mut assembled.constraints, None, None)?;
-    for e in &edges {
+    let fixed_found =
+        graph_rows::access_lanes(&assembled.lanes, &mut assembled.constraints, None, None)?;
+    for e in &fixed_found.edges {
         add(&mut assembled.constraints, e)?;
     }
+    let mut access_bounds = fixed_found.bounds;
     let mut read = ReadBounds {
         fixed: graph_rows::landing_bounds(&assembled.lanes, &access_bounds),
         by_pick: Vec::new(),
+        fixed_choices: Vec::new(),
+        by_pick_choices: Vec::new(),
     };
+    for choice in &fixed_found.choices {
+        let options: Vec<Vec<Wide>> = choice.options.iter().map(|o| o.edges.clone()).collect();
+        let reason = format!(
+            "{}: escape lane on a maximal rectangle of its nonrectangular site",
+            choice.access
+        );
+        let names = vec![
+            choice.access.clone(),
+            choice.pin.clone(),
+            choice.landing.clone(),
+        ];
+        let name = format!("access_lane.{}:{}", choice.access.len(), choice.access);
+        assembled.constraints.one_of(
+            &name,
+            Chooses::SiteRect,
+            &options,
+            &reason,
+            &names,
+            big.max(choice.big),
+            None,
+        )?;
+        read.fixed_choices
+            .push(read_lane_choice(&assembled.lanes, choice));
+    }
     let access_choice = assembled.access_choice.clone();
     for (name, found) in access_choice.iter() {
         for (i, pick) in site_picks(found, name, true)?.into_iter().enumerate() {
             let pads = &assembled.pad_sets;
             let caps = |node: &str| pads.caps_of(node, &pick);
-            let bounded = graph_rows::access_bounds(
+            let bounded = graph_rows::access_lanes(
                 &assembled.lanes,
                 &mut assembled.constraints,
                 Some(&caps),
                 Some(name),
             );
-            let (edges_k, bounds_k) = match bounded {
+            let found_k = match bounded {
                 Ok(found) => found,
                 // Native metal in the option's lane rules it out.
                 Err(graph_rows::Error::Geometry(obstructed)) => {
@@ -673,13 +789,41 @@ fn bounds_by_option<S: Solver + Clone>(
                 }
                 Err(error) => return Err(error.into()),
             };
-            assembled.option_rows.of(&pick).extend(edges_k);
+            assembled.option_rows.of(&pick).extend(found_k.edges);
             read.by_pick.push((
-                pick,
-                graph_rows::landing_bounds(&assembled.lanes, &bounds_k),
+                pick.clone(),
+                graph_rows::landing_bounds(&assembled.lanes, &found_k.bounds),
             ));
             if i == 0 {
-                access_bounds.extend(bounds_k);
+                access_bounds.extend(found_k.bounds);
+            }
+            let pick_key: String = pick
+                .iter()
+                .map(|(c, k)| format!("{}:{c}={k}", c.len()))
+                .collect::<Vec<_>>()
+                .join(".");
+            for choice in &found_k.choices {
+                assembled.option_rows.site_choices.push(GuardedSiteChoice {
+                    pick: pick.clone(),
+                    guard: None,
+                    name: format!(
+                        "access_lane.{}:{}.{pick_key}",
+                        choice.access.len(),
+                        choice.access
+                    ),
+                    options: choice.options.iter().map(|o| o.edges.clone()).collect(),
+                    reason: format!(
+                        "{}: escape lane on a maximal rectangle of its nonrectangular site",
+                        choice.access
+                    ),
+                    names: vec![
+                        choice.access.clone(),
+                        choice.pin.clone(),
+                        choice.landing.clone(),
+                    ],
+                });
+                read.by_pick_choices
+                    .push((pick.clone(), read_lane_choice(&assembled.lanes, choice)));
             }
         }
     }
@@ -703,19 +847,19 @@ fn held_bounds<S: Solver + Clone>(
     Ok(bounds)
 }
 
-/// The bounds that a decide pass read before its solve, at the options
-/// that it `chosen` (`decided_bounds`), which its decision carries for the
-/// draw pass to hold: each access's landing's bounds as it read them
-/// (`read`), of an access whose cuts the solve chooses those of the
-/// combination of options that it took; and each via's rooms of its end
-/// pads (`pads`), at the option that it took where the solve chooses the
-/// via's cuts, in the vias' order.
-fn decided_bounds(
+/// Resolves the active `LandingBound`s from `read` at `chosen` and `point`
+/// (including whichever lane option each disjunctive nonrectangular access took).
+pub(crate) fn decided_landings(
     read: &ReadBounds,
     chosen: &Ordered<String, usize>,
-    pads: &graph_footprints::Pads,
-) -> DecidedBounds {
+    point: &HashMap<&str, i128>,
+    pinned: &BTreeMap<String, i64>,
+    grid: i64,
+) -> Vec<LandingBound> {
     let mut landings = read.fixed.clone();
+    for choice in &read.fixed_choices {
+        landings.extend(chosen_lane_landings(choice, point, pinned, grid));
+    }
     for (pick, found) in &read.by_pick {
         if pick
             .iter()
@@ -724,6 +868,34 @@ fn decided_bounds(
             landings.extend(found.iter().cloned());
         }
     }
+    for (pick, choice) in &read.by_pick_choices {
+        if pick
+            .iter()
+            .all(|(name, k)| chosen.get(name.as_str()) == Some(k))
+        {
+            landings.extend(chosen_lane_landings(choice, point, pinned, grid));
+        }
+    }
+    landings
+}
+
+/// The bounds that a decide pass read before its solve, at the options
+/// that it `chosen` (`decided_bounds`), which its decision carries for the
+/// draw pass to hold: each access's landing's bounds as it read them
+/// (`read`), of an access whose cuts the solve chooses those of the
+/// combination of options that it took, and of a disjunctive nonrectangular
+/// access those of the lane option that holds at `point`; and each via's rooms
+/// of its end pads (`pads`), at the option that it took where the solve chooses
+/// the via's cuts, in the vias' order.
+pub(crate) fn decided_bounds(
+    read: &ReadBounds,
+    chosen: &Ordered<String, usize>,
+    pads: &graph_footprints::Pads,
+    point: &HashMap<&str, i128>,
+    pinned: &BTreeMap<String, i64>,
+    grid: i64,
+) -> DecidedBounds {
+    let landings = decided_landings(read, chosen, point, pinned, grid);
     let mut rooms = Vec::new();
     for (via, _) in pads.end_rooms.iter() {
         let shapes = match pads.room_options.get(via.as_str()) {
@@ -1458,7 +1630,7 @@ fn solved<S: Solver + Clone>(
     let (access_bounds, read_bounds) = match how.bounds {
         Some(held) => (held_bounds(assembled, &held.landings)?, None),
         None => {
-            let (bounds, read) = bounds_by_option(assembled)?;
+            let (bounds, read) = bounds_by_option(assembled, discovery.big)?;
             (bounds, Some(read))
         }
     };
@@ -1521,12 +1693,19 @@ fn solved<S: Solver + Clone>(
     {
         Chosen::Options(chosen) => chosen,
         Chosen::Decided(mut decided, point) => {
+            let point: HashMap<&str, i128> = point.iter().map(|(n, v)| (n.as_str(), *v)).collect();
             if let Some(read) = &read_bounds {
-                decided.bounds = decided_bounds(read, &decided.chosen, &assembled.pad_sets);
+                decided.bounds = decided_bounds(
+                    read,
+                    &decided.chosen,
+                    &assembled.pad_sets,
+                    &point,
+                    &assembled.constraints.pinned,
+                    assembled.constraints.grid,
+                );
             }
             // The sides that the solve took, which the draw pass holds, so
             // that each is chosen once.
-            let point: HashMap<&str, i128> = point.iter().map(|(n, v)| (n.as_str(), *v)).collect();
             decided.sides = sides_decided(
                 read,
                 assembled,
@@ -1585,6 +1764,21 @@ fn solved<S: Solver + Clone>(
     // The objective's levels of the coordinates, at its point, which a
     // drawing reports.
     let point: HashMap<&str, i128> = solution.iter().map(|(n, v)| (n.as_str(), *v)).collect();
+    let access_bounds = match &read_bounds {
+        Some(read) if !read.fixed_choices.is_empty() || !read.by_pick_choices.is_empty() => {
+            decided_landings(
+                read,
+                &chosen,
+                &point,
+                &assembled.constraints.pinned,
+                assembled.constraints.grid,
+            )
+            .into_iter()
+            .map(|l| l.bound)
+            .collect()
+        }
+        _ => access_bounds,
+    };
     let wire_length = at_point(&assembled.constraints.objective, &point);
     let bounded_edges = at_point(&assembled.constraints.extent, &point);
     // The cell's box at the point, the decided point that the drawing

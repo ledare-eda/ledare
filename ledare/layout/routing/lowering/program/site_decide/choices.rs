@@ -15,7 +15,8 @@ use results::CutChoice;
 use shapes::Shape;
 use statements::single_vias;
 use via_rows::{
-    CoupledGroup, Guards, OptionRows, Pick, choose_cuts_guarded, merge_coupled_component,
+    CoupledGroup, GuardedSiteChoice, Guards, OptionRows, Pick, choose_cuts_guarded,
+    merge_coupled_component,
 };
 
 use super::combinations::ComboOutcome;
@@ -159,7 +160,7 @@ fn collect_base_near_pairs<S: Solver + Clone>(
             false,
         )?;
     }
-    let (_, read_bounds) = crate::bounds_by_option(&mut state.found)?;
+    let (_, read_bounds) = crate::bounds_by_option(&mut state.found, big)?;
     near.retain(|pair| {
         base_via_choice
             .get(pair.via.as_str())
@@ -306,6 +307,106 @@ struct MergedCutInputs {
     local_near_indices: HashMap<(usize, usize), usize>,
 }
 
+/// Rewrites one `GuardedSiteChoice` against dropped/conditionally-dropped base
+/// and private cut choices, preserving `Way::One` nonrectangular site choices
+/// whenever their cut choice collapses to single-cut.
+fn append_reconciled_site_choice<S: Solver + Clone>(
+    sc: &GuardedSiteChoice,
+    local_guard: Option<&str>,
+    state: &mut State<'_, '_, S>,
+    combos: &ComboOutcome,
+    reconciled: &Reconciled,
+    out: &mut Vec<GuardedSiteChoice>,
+) -> Result<(), Error> {
+    let mut kept_pick: Pick = Vec::with_capacity(sc.pick.len());
+    let mut guard_lits: Vec<String> = sc.guard.iter().cloned().collect();
+    for (name, k) in &sc.pick {
+        if combos.always_dropped_choices.contains(name) {
+            if reconciled.base_one_index.get(name.as_str()) != Some(k) {
+                return Ok(());
+            }
+        } else if combos.always_dropped_priv_choices.contains(name) {
+            if reconciled.priv_one_index.get(name.as_str()) != Some(k) {
+                return Ok(());
+            }
+            if let Some(lg) = local_guard {
+                guard_lits.push(lg.to_string());
+            }
+        } else {
+            kept_pick.push((name.clone(), *k));
+        }
+    }
+    let combined_guard = if guard_lits.is_empty() {
+        None
+    } else {
+        Some(state.guards.and_lits(
+            &mut state.found.constraints,
+            &mut state.ordering.boths,
+            &guard_lits,
+            "site choice guard",
+            &sc.names,
+        )?)
+    };
+    let mut primary = sc.clone();
+    primary.pick = kept_pick.clone();
+    primary.guard = combined_guard.clone();
+    out.push(primary);
+
+    // If a surviving single-choice `Way::One` pick can be conditionally dropped
+    // (either via `base_keep_guard == 0` or `priv_drop_combo_lits == 1`), its
+    // cut-choice option binary becomes 0 in the dropped branch; add a companion
+    // site choice guarded by the drop condition so containment still holds.
+    if let [(choice_name, k)] = kept_pick.as_slice() {
+        if reconciled.base_one_index.get(choice_name.as_str()) == Some(k)
+            && let Some(g_keep) = combos.base_keep_guard.get(choice_name.as_str())
+        {
+            let not_keep = state.guards.not_lit(
+                &mut state.found.constraints,
+                g_keep,
+                "dropped base cut-choice site guard",
+                &sc.names,
+            )?;
+            let mut lits = guard_lits.clone();
+            lits.push(not_keep);
+            let drop_guard = state.guards.and_lits(
+                &mut state.found.constraints,
+                &mut state.ordering.boths,
+                &lits,
+                "dropped base cut-choice site guard",
+                &sc.names,
+            )?;
+            let mut companion = sc.clone();
+            companion.pick.clear();
+            companion.guard = Some(drop_guard);
+            companion.name = format!("{}.drop", sc.name);
+            out.push(companion);
+        } else if reconciled.priv_one_index.get(choice_name.as_str()) == Some(k)
+            && let Some(drop_lits) = combos.priv_drop_combo_lits.get(choice_name.as_str())
+        {
+            for (idx, drop_lit) in drop_lits.iter().enumerate() {
+                let mut lits = guard_lits.clone();
+                if let Some(lg) = local_guard {
+                    lits.push(lg.to_string());
+                }
+                lits.push(drop_lit.clone());
+                let drop_guard = state.guards.and_lits(
+                    &mut state.found.constraints,
+                    &mut state.ordering.boths,
+                    &lits,
+                    "dropped private cut-choice site guard",
+                    &sc.names,
+                )?;
+                let mut companion = sc.clone();
+                companion.pick.clear();
+                companion.guard = Some(drop_guard);
+                companion.name = format!("{}.drop.{idx}", sc.name);
+                out.push(companion);
+            }
+        }
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn merge_live_local_choices<S: Solver + Clone>(
     ctx: &Context<'_, S>,
@@ -345,9 +446,17 @@ fn merge_live_local_choices<S: Solver + Clone>(
             .iter()
             .any(|(name, _)| combos.always_dropped_choices.contains(name))
     });
-    option_rows
-        .site_choices
-        .retain(|sc| !combos.always_dropped_choices.contains(&sc.choice));
+    let base_site_choices = std::mem::take(&mut option_rows.site_choices);
+    for sc in base_site_choices {
+        append_reconciled_site_choice(
+            &sc,
+            None,
+            state,
+            combos,
+            reconciled,
+            &mut option_rows.site_choices,
+        )?;
+    }
     for (g, pick, diffs) in &reconciled.guarded_joint {
         if let [(bc_name, k)] = pick.as_slice()
             && combos.always_dropped_choices.contains(bc_name)
@@ -448,13 +557,16 @@ fn merge_live_local_choices<S: Solver + Clone>(
                 })
                 .cloned(),
         );
-        option_rows.site_choices.extend(
-            l.option_rows
-                .site_choices
-                .iter()
-                .filter(|sc| !combos.always_dropped_priv_choices.contains(&sc.choice))
-                .cloned(),
-        );
+        for sc in &l.option_rows.site_choices {
+            append_reconciled_site_choice(
+                sc,
+                Some(l.guard.as_str()),
+                state,
+                combos,
+                reconciled,
+                &mut option_rows.site_choices,
+            )?;
+        }
         guarded_barred.extend(
             l.guarded_barred
                 .iter()
