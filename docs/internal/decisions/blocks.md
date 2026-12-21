@@ -4887,7 +4887,7 @@ the first unit's free terminal, and `vss`'s to the last unit's end, on SKY130 by
 from a via at its end. `out`'s is an `m3` column from a via on the joint between
 the legs to the nearer edge. `m3` is the layer of the supplies' straps, which an
 abutting neighbour's continue, and of the pins that other blocks draw to their
-edges. The schematic declares no edge for them. The straps widen the cell by
+edges. The block declares no single edge for them. The straps widen the cell by
 0.61 µm on GF180MCU, where they are 0.46 µm wide, and 0.66 µm on SKY130, and the
 vias between the chain and the `vin` and `vss` pins move the ratio after layout,
 at 2 + 1 by +0.012 % on both PDKs (+0.046 % on SKY130 with 5 µm units; the

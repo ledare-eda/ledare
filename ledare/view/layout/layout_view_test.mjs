@@ -1792,7 +1792,7 @@ test("empty layers are hidden, disabled, and tagged 'empty' in Logical/Prop and 
   assert.equal(maskRows[1].querySelector("input").disabled, true);
 });
 
-test("Mask mode highlights full net polygons (including shared-track wires) and net-only statements like single_cuts and cut_rooms", async () => {
+test("Mask mode highlights full net polygons (including shared-track wires), net-only statements like single_cuts, and entity-scoped badge statements like cut_rooms", async () => {
   const scene = sampleSceneData();
   // Shared multi-net track (`ent.net = null`, matching StrongARM's `t_outp_outn`):
   // `t_x` carries net 0 on the left half and symmetry mate net 1 (`out`) on the right.
@@ -1806,12 +1806,36 @@ test("Mask mode highlights full net polygons (including shared-track wires) and 
     rules: [],
     devices: [],
   });
+  scene.entities.push({
+    name: "v0",
+    kind: "via",
+    title: "Via `v0` (x)",
+    source: "",
+    net: 0,
+    device: null,
+    layer: 2,
+    anchored: false,
+    freedom: "free",
+    lBox: [-59, 86, -51, 94],
+    pBox: [-800, 2450, -500, 2750],
+    detail: "Via v0.",
+    heldBy: [],
+    leftOpen: [],
+    propNote: "Cut choice: 2×X (free, `c0`).",
+    mates: [],
+    nbrs: [],
+    unord: [],
+    statements: [],
+    overlays: [],
+  });
   scene.pPolys = [
     [0, [[-2500, 300, 2500, 300, 2500, 1500, -2500, 1500]], null, 0, 0],
     // Net 0 (`x`) lowered M2 track spanning x = -1500..200, y = 2400..2800:
     [2, [[-1500, 2400, 200, 2400, 200, 2800, -1500, 2800]], 0, null, 1],
     // Net 1 (`out`, symmetry mate) lowered M2 track spanning x = 800..2200, y = 2400..2800:
     [2, [[800, 2400, 2200, 2400, 2200, 2800, 800, 2800]], 1, null, 1],
+    // Via `v0` (entity 3) lowered M2 pad spanning x = -800..-500, y = 2450..2750:
+    [2, [[-800, 2450, -500, 2450, -500, 2750, -800, 2750]], 0, null, 3],
   ];
   scene.pMerged = [
     [0, [[-2500, 300, 2500, 300, 2500, 1500, -2500, 1500]], null, 0, null],
@@ -1840,9 +1864,9 @@ test("Mask mode highlights full net polygons (including shared-track wires) and 
       source: "",
       why: "",
       detail: "Lowering decided 1 via cut room(s): c0: 2×X (free).",
-      nets: [0],
+      nets: [],
       devices: [],
-      entities: [],
+      entities: [3],
       overlays: [
         {
           k: "badge",
@@ -1901,13 +1925,13 @@ test("Mask mode highlights full net polygons (including shared-track wires) and 
     "Mask single_cuts statement highlights its target nets' lowered polygons",
   );
 
-  // 3. `cut_rooms` statement highlights net 0 AND places its cut-choice badge in Mask mode.
-  //    Sample the wire edge at x=150 (away from the `2×X` badge at x=-650).
+  // 3. `cut_rooms` statement highlights its via entity AND places its cut-choice badge in Mask mode.
+  //    Sample the via pad edge at (-800, 2600).
   api.pin({ kind: "statement", index: 2 });
   assert.equal(
-    hasColorNear(150, 2800, isGold),
+    hasColorNear(-800, 2600, isGold),
     true,
-    "Mask cut_rooms statement highlights its target net's lowered polygons",
+    "Mask cut_rooms statement highlights its via entity's lowered polygon",
   );
   assert.equal(api.view.lastOverlayTags.length, 1);
   assert.equal(api.view.lastOverlayTags[0].text, "2×X");

@@ -104,12 +104,12 @@ hold. The standalone draw report tool takes them as
 (`LoweringRequest`) is one of the four that the entries take:
 
 - `first`, a first request (`Request`, `passes::first`): the PDK's descriptor,
-  the schematic's module and its ports' edges, the statements, the placed
-  geometry and the native rows, the graph, the pins and the objects, and the
-  drawing's parts (`Parts`), a diagram's frames and items or a script's items by
-  the names that are of each, which the drawing program gives
-  (draw/drawing_parts.rs) and a conflict's narrowing drops whole before rows,
-  each kept part named in the conflict (`Conflict.parts`);
+  the schematic's module, the statements, the placed geometry and the native
+  rows, the graph, the pins and the objects, and the drawing's parts (`Parts`),
+  a diagram's frames and items or a script's items by the names that are of
+  each, which the drawing program gives (draw/drawing_parts.rs) and a conflict's
+  narrowing drops whole before rows, each kept part named in the conflict
+  (`Conflict.parts`);
 - `drawing`, a drawing request (`Drawing`, `passes::drawing`): a first request
   that decided, its decision, and the rows placed again where the decision puts
   them;
