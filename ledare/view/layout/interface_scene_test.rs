@@ -6299,3 +6299,64 @@ fn entry_at_a_child_port_is_that_port_s_whatever_net_carries_its_name() {
     assert_eq!(status("outp"), "violated");
     assert_eq!(status("outn"), "satisfied_locally");
 }
+
+#[test]
+fn child_local_occurrence_entry_does_not_taint_same_named_parent_port() {
+    let parent_iface = PhysicalInterface {
+        format_version: 1,
+        semantics_version: 1,
+        identity: MessageField::some(identity("@@//blocks/top:top", "top", false)),
+        outline: MessageField::some(rect(0, 0, 1000, 1000)),
+        ports: vec![InterfacePort {
+            name: "outp".to_owned(),
+            single_unnamed_site: true,
+            sites: vec![Site {
+                key: String::new(),
+                layer: "m3".to_owned(),
+                region: MessageField::some(rect_region(100, 0, 300, 1000)),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let report = InterfaceReport {
+        checked: true,
+        passed: false,
+        entries: vec![InterfaceCheckEntry {
+            key: "external_wiring:via_landing:outn:m2:w_out".to_owned(),
+            kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE),
+            status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+            occurrence_path: "XC".to_owned(),
+            port: "outp".to_owned(),
+            diagnostics: vec![InterfaceDiagnostic {
+                rule: "via_landing".to_owned(),
+                message: "a via lands partly on XC.outp".to_owned(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let item = build_interface_scene(&InterfaceBuildOptions {
+        interface: Some(&parent_iface),
+        drawing_bindings: None,
+        authored_interface: None,
+        report: Some(&report),
+        occurrence_path: "",
+        is_private_subcell: false,
+        enclosing_wiring_check: None,
+        title_fallback: "top",
+        pdk_fallback: "demo",
+    });
+    assert_eq!(item.ports.len(), 1);
+    assert_eq!(item.ports[0].name, "outp");
+    assert_ne!(
+        item.ports[0].status, "violated",
+        "child-local XC.outp via_landing must not mark parent port outp violated"
+    );
+    assert!(
+        item.ports[0].unfed_internal_branches.is_empty(),
+        "child-local XC.outp via_landing must not populate parent port outp unfed branches"
+    );
+}

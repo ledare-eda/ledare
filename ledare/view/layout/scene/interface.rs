@@ -833,12 +833,19 @@ pub fn build_interface_scene(opts: &InterfaceBuildOptions<'_>) -> InterfaceScene
             .unwrap_or_default();
 
         // Collect all report entries referencing this port (excluding internal-net
-        // checks, which belong solely in `internal_checks`).
+        // checks, which belong solely in `internal_checks`, and child-local
+        // occurrence entries like `open_pin` or `via_landing` whose `port` names
+        // the child's own port rather than an enclosing parent port).
         let port_entries: Vec<&InterfaceCheckEntry> = report_entries
             .iter()
             .filter(|e| {
+                let is_child_local = e.occurrence_path != occ
+                    && (e.key.starts_with("external_wiring:open_pin:")
+                        || e.key.starts_with("external_wiring:via_landing:"));
                 e.port == p.name
                     && !e.key.starts_with("external_wiring:internal:")
+                    && !e.key.starts_with("external_wiring:internal_choice:")
+                    && !is_child_local
                     && (occ.is_empty() || e.occurrence_path.is_empty() || e.occurrence_path == occ)
             })
             .collect();
