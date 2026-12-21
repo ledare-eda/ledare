@@ -709,7 +709,27 @@ impl<'a> LocationLookup<'a> {
             .or_else(|| self.interface_loc())
     }
 
-    fn connect_decl(&self, port: &str) -> Option<SourceLocation> {
+    fn connect_decl_for(
+        &self,
+        port: &str,
+        ic: &InternalChoice,
+        public_choices: &[PublicChoice],
+    ) -> Option<SourceLocation> {
+        for pc in public_choices {
+            if !pc.components.is_disjoint(&ic.components)
+                && let Some(handle) = pc.source_handle.as_deref()
+                && let Some(loc) = self.root("connect", handle)
+            {
+                return Some(loc);
+            }
+        }
+        for pc in public_choices {
+            if let Some(handle) = pc.source_handle.as_deref()
+                && let Some(loc) = self.root("connect", handle)
+            {
+                return Some(loc);
+            }
+        }
         self.root("connect", port)
             .or_else(|| self.root("forward", port))
             .or_else(|| self.root("port", port))
@@ -795,6 +815,9 @@ struct PublicChoice {
     /// `(site_key, comp_id, representative_node_id)` for each site in the choice.
     sites: Vec<(String, CompId, usize)>,
     declaration: String,
+    /// Canonical `SourceHandle.handle` for an explicit `connect(...)`
+    /// declaration, keeping multiple `connect` calls on one port distinct.
+    source_handle: Option<String>,
 }
 
 /// Per-net external wiring graph after attachment resolution and component
@@ -1372,7 +1395,7 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                 .unwrap_or(&[]);
             let raw_public = reduce_parent_port_choices(pub_port, pub_reqs, &children_by_inst);
             let mut public_choices: Vec<PublicChoice> = Vec::with_capacity(raw_public.len());
-            for (keys, decl) in raw_public {
+            for (keys, decl, source_handle) in raw_public {
                 let mut components = BTreeSet::new();
                 let mut sites = Vec::with_capacity(keys.len());
                 for sk in keys {
@@ -1385,6 +1408,7 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                     components,
                     sites,
                     declaration: decl,
+                    source_handle,
                 });
             }
 
@@ -1413,6 +1437,8 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
             let mut net_covered = true;
             let mut covering_decls: Vec<String> = Vec::new();
             let mut witness_paths: Vec<ComponentPath> = Vec::new();
+            let mut per_choice_entries: Vec<InterfaceCheckEntry> =
+                Vec::with_capacity(internal_choices.len());
 
             for (ic_idx, ic) in internal_choices.iter().enumerate() {
                 if let Some(p_idx) = index.find_covering(&ic.components) {
@@ -1423,21 +1449,40 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                     // Reconstruct deterministic shortest paths from each
                     // covered public site to a matching internal member in the
                     // same component.
+                    let mut choice_paths: Vec<ComponentPath> = Vec::new();
                     for &(_, p_comp, p_node) in &pc.sites {
                         if let Some(&(i_node, _, _)) =
                             ic.members.iter().find(|&&(_, m_comp, _)| m_comp == p_comp)
                             && let Some(path) = net_graph.shortest_path(p_node, i_node)
                         {
-                            witness_paths.push(path);
+                            choice_paths.push(path);
                         }
                     }
+                    witness_paths.extend(choice_paths.iter().cloned());
+                    per_choice_entries.push(InterfaceCheckEntry {
+                        key: format!("external_wiring:coverage:{net}:{ic_idx}"),
+                        kind: EnumValue::from(
+                            InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT,
+                        ),
+                        status: EnumValue::from(
+                            InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT,
+                        ),
+                        occurrence_path: ic.occurrence_path.clone(),
+                        port: pub_port.name.clone(),
+                        site_key: ic.site_key.clone(),
+                        attachment_events: net_graph.attachments.clone(),
+                        component_paths: choice_paths,
+                        covering_requirements: vec![pc.declaration.clone()],
+                        ..Default::default()
+                    });
                 } else {
                     net_covered = false;
                     passed = false;
                     let ce = build_counterexample(pub_port, ic, &public_choices);
-                    let declaring_loc = locations.connect_decl(&pub_port.name);
+                    let declaring_loc =
+                        locations.connect_decl_for(&pub_port.name, ic, &public_choices);
                     let using_loc = locations.choice_use(ic).or_else(|| declaring_loc.clone());
-                    entries.push(InterfaceCheckEntry {
+                    per_choice_entries.push(InterfaceCheckEntry {
                         key: format!("external_wiring:coverage:{net}:{ic_idx}"),
                         kind: EnumValue::from(
                             InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT,
@@ -1477,6 +1522,8 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                     covering_requirements: covering_decls,
                     ..Default::default()
                 });
+            } else {
+                entries.extend(per_choice_entries);
             }
         } else {
             // Internal net (not exported as a port of the parent).
@@ -2049,7 +2096,196 @@ fn build_net_graph(
     let mut attachments: Vec<AttachmentEvent> = Vec::new();
     let mut landing_violations: Vec<InterfaceCheckEntry> = Vec::new();
 
-    // 7. Attachment check (a): Layer-wise parent via landings on child sites.
+    // Connected same-layer surfaces formed by genuine wire-to-site joins or
+    // verified composite private sites (strictly excluding via pads, forwarded
+    // copies, finishing shapes, and unbridged same-instance site pairs).
+    struct CompositeLandingSurface {
+        region: Region,
+        site_indices: HashSet<usize>,
+    }
+    let mut composite_surfaces_by_layer: HashMap<String, Vec<CompositeLandingSurface>> =
+        HashMap::new();
+
+    // 7. Attachment check (a): Same-layer parent wire/terminal attachments
+    //    (continuous shared cross-section >= min_width_nm; strictly excludes
+    //    via pads, forwarded copies, and finishing additions) and direct mating
+    //    seams between sites of DIFFERENT child instances.
+    for (layer, site_indices) in &sites_by_layer {
+        let min_w = rules.min_width_nm(layer);
+        let wire_pieces: &[WireTerminalPiece] = wire_terminal_pieces_by_layer
+            .get(layer)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        let w_count = wire_pieces.len();
+        let s_count = site_indices.len();
+        let mut wire_site_adj: Vec<Vec<usize>> = vec![Vec::new(); w_count + s_count];
+        let mut full_join_adj: Vec<Vec<usize>> = vec![Vec::new(); w_count + s_count];
+
+        for (local_s, &s_idx) in site_indices.iter().enumerate() {
+            let site = &placed_sites[s_idx];
+            for (w_idx, piece) in wire_pieces.iter().enumerate() {
+                if let Some(witness) = same_layer_join_witness(&piece.region, &site.region, min_w) {
+                    let mut attached = false;
+                    for &(wire_nid, wire_rect) in &piece.nodes {
+                        if rect_contacts_join_witness(wire_rect, witness) {
+                            add_edge(&mut adj, site.node_id, wire_nid);
+                            attached = true;
+                        }
+                    }
+                    if !attached && let Some(&(rep_wire_node, _)) = piece.nodes.first() {
+                        add_edge(&mut adj, site.node_id, rep_wire_node);
+                    }
+                    attachments.push(AttachmentEvent {
+                        instance: site.instance.clone(),
+                        port: site.port.clone(),
+                        site_key: site.site_key.clone(),
+                        layer: layer.clone(),
+                        rect: MessageField::some(witness.to_proto_rect()),
+                        cut_count: 0,
+                        parent_net: net.to_string(),
+                        ..Default::default()
+                    });
+                    add_edge(&mut wire_site_adj, w_idx, w_count + local_s);
+                    add_edge(&mut full_join_adj, w_idx, w_count + local_s);
+                }
+            }
+        }
+
+        // Direct mating seams between sites of DIFFERENT child instances on
+        // the same net and layer.
+        for a in 0..s_count {
+            let site_a = &placed_sites[site_indices[a]];
+            for b in (a + 1)..s_count {
+                let site_b = &placed_sites[site_indices[b]];
+                if site_a.instance == site_b.instance {
+                    continue;
+                }
+                if let Some(witness) =
+                    same_layer_join_witness(&site_a.region, &site_b.region, min_w)
+                {
+                    add_edge(&mut adj, site_a.node_id, site_b.node_id);
+                    add_edge(&mut full_join_adj, w_count + a, w_count + b);
+                    let w_rect = witness.to_proto_rect();
+                    attachments.push(AttachmentEvent {
+                        instance: site_a.instance.clone(),
+                        port: site_a.port.clone(),
+                        site_key: site_a.site_key.clone(),
+                        layer: layer.clone(),
+                        rect: MessageField::some(w_rect.clone()),
+                        cut_count: 0,
+                        parent_net: net.to_string(),
+                        ..Default::default()
+                    });
+                    attachments.push(AttachmentEvent {
+                        instance: site_b.instance.clone(),
+                        port: site_b.port.clone(),
+                        site_key: site_b.site_key.clone(),
+                        layer: layer.clone(),
+                        rect: MessageField::some(w_rect),
+                        cut_count: 0,
+                        parent_net: net.to_string(),
+                        ..Default::default()
+                    });
+                }
+            }
+        }
+
+        let mut surfaces: Vec<CompositeLandingSurface> = Vec::new();
+        // (i) Composite wire+site surfaces formed by genuine wire-to-site joins
+        //     (requires at least one wire piece and at least one child site).
+        let ws_comp = compute_components(&wire_site_adj);
+        let mut ws_groups: BTreeMap<CompId, (bool, HashSet<usize>, Vec<Rect>)> = BTreeMap::new();
+        for (w_idx, piece) in wire_pieces.iter().enumerate() {
+            let entry = ws_groups.entry(ws_comp[w_idx]).or_default();
+            entry.0 = true;
+            entry.2.extend(piece.region.rects().iter().copied());
+        }
+        for (local_s, &s_idx) in site_indices.iter().enumerate() {
+            let entry = ws_groups.entry(ws_comp[w_count + local_s]).or_default();
+            entry.1.insert(s_idx);
+            entry
+                .2
+                .extend(placed_sites[s_idx].region.rects().iter().copied());
+        }
+        for (_, (has_wire, comp_sites, rects)) in ws_groups {
+            if has_wire
+                && !comp_sites.is_empty()
+                && let Ok(region) = Region::from_rects(rects)
+                && !region.is_empty()
+            {
+                surfaces.push(CompositeLandingSurface {
+                    region,
+                    site_indices: comp_sites,
+                });
+            }
+        }
+
+        // (ii) Flattened private subcell sites whose declared exact region is
+        //      wholly backed by a single genuine same-layer join component on
+        //      this net (allowing wire-to-site joins and distinct-instance
+        //      mating seams, while still rejecting unbridged same-instance
+        //      straddles, gaps, notches, finishing strips, and via pads).
+        let private_on_layer: Vec<&physical_interface_rust_proto::ledare::PrivateSite> =
+            drawing_bindings
+                .private_sites
+                .iter()
+                .filter(|ps| ps.layer == *layer)
+                .collect();
+        if !private_on_layer.is_empty() {
+            let fj_comp = compute_components(&full_join_adj);
+            let mut fj_groups: BTreeMap<CompId, (HashSet<usize>, Vec<Rect>)> = BTreeMap::new();
+            for (w_idx, piece) in wire_pieces.iter().enumerate() {
+                fj_groups
+                    .entry(fj_comp[w_idx])
+                    .or_default()
+                    .1
+                    .extend(piece.region.rects().iter().copied());
+            }
+            for (local_s, &s_idx) in site_indices.iter().enumerate() {
+                let entry = fj_groups.entry(fj_comp[w_count + local_s]).or_default();
+                entry.0.insert(s_idx);
+                entry
+                    .1
+                    .extend(placed_sites[s_idx].region.rects().iter().copied());
+            }
+            let verified_components: Vec<(Region, HashSet<usize>)> = fj_groups
+                .into_values()
+                .filter_map(|(comp_sites, rects)| {
+                    if comp_sites.is_empty() {
+                        return None;
+                    }
+                    let reg = Region::from_rects(rects).ok()?;
+                    (!reg.is_empty()).then_some((reg, comp_sites))
+                })
+                .collect();
+            for ps in private_on_layer {
+                let Some(proto_reg) = ps.region.as_option() else {
+                    continue;
+                };
+                let Ok(ps_reg) = Region::from_proto_normalized(proto_reg) else {
+                    continue;
+                };
+                if ps_reg.is_empty() {
+                    continue;
+                }
+                if let Some((_, comp_sites)) = verified_components
+                    .iter()
+                    .find(|(comp_reg, _)| comp_reg.contains_region(&ps_reg))
+                {
+                    surfaces.push(CompositeLandingSurface {
+                        region: ps_reg,
+                        site_indices: comp_sites.clone(),
+                    });
+                }
+            }
+        }
+
+        if !surfaces.is_empty() {
+            composite_surfaces_by_layer.insert(layer.clone(), surfaces);
+        }
+    }
+
+    // 8. Attachment check (b): Layer-wise parent via landings on child sites.
     for ((scope, via_name), vg) in &via_groups {
         // Gather every conductor layer participating in this via stack (any
         // endpoint layer of its cuts, plus any layer carrying its via pads).
@@ -2142,13 +2378,16 @@ fn build_net_graph(
                 // Check whether this via attempted to land on any child site on
                 // `(net, layer)` without qualifying. Report failed requested
                 // landings even when another route feeds the site, unless the
-                // via is already fully supported on `layer` by parent own
-                // wire/terminal metal or is an intermediate pass-through layer
-                // of a multi-layer stack enclosed by its own pad.
-                let overlapped_sites: Vec<&PlacedSiteInfo> = site_indices
+                // via qualifies on a genuinely joined composite surface (e.g. a
+                // child site plus its independent parent/private extension or a
+                // verified composite private site), is already fully supported
+                // on `layer` by parent own wire/terminal metal, or is an
+                // intermediate pass-through layer of a multi-layer stack.
+                let overlapped_site_indices: Vec<usize> = site_indices
                     .iter()
-                    .map(|&s_idx| &placed_sites[s_idx])
-                    .filter(|site| {
+                    .copied()
+                    .filter(|&s_idx| {
+                        let site = &placed_sites[s_idx];
                         pads_on_layer
                             .iter()
                             .any(|&(_, pad)| site.region.overlaps_interior_rect(&pad))
@@ -2158,9 +2397,63 @@ fn build_net_graph(
                     })
                     .collect();
 
-                if overlapped_sites.is_empty() {
+                if overlapped_site_indices.is_empty() {
                     continue;
                 }
+
+                let supported_by_composite_surface = !cuts_on_layer.is_empty()
+                    && composite_surfaces_by_layer
+                        .get(&layer)
+                        .is_some_and(|surfaces| {
+                            surfaces.iter().any(|surface| {
+                                overlapped_site_indices
+                                    .iter()
+                                    .all(|s_idx| surface.site_indices.contains(s_idx))
+                                    && pads_on_layer
+                                        .iter()
+                                        .all(|&(_, pad)| surface.region.contains_rect(&pad))
+                                    && cuts_on_layer.iter().all(|&(_, cut_layer, cut_rect)| {
+                                        let (sides, ends) = rules.cut_enclosure(&layer, cut_layer);
+                                        rect_enclosed_in_region(
+                                            &surface.region,
+                                            &cut_rect,
+                                            sides,
+                                            ends,
+                                        )
+                                    })
+                            })
+                        });
+
+                if supported_by_composite_surface {
+                    let landing_bbox = bounding_box_of(
+                        cuts_on_layer
+                            .iter()
+                            .map(|&(_, _, r)| r)
+                            .chain(pads_on_layer.iter().map(|&(_, r)| r)),
+                    );
+                    for &s_idx in &overlapped_site_indices {
+                        let site = &placed_sites[s_idx];
+                        for &(cut_nid, _, _) in &cuts_on_layer {
+                            add_edge(&mut adj, site.node_id, cut_nid);
+                        }
+                        attachments.push(AttachmentEvent {
+                            instance: site.instance.clone(),
+                            port: site.port.clone(),
+                            site_key: site.site_key.clone(),
+                            layer: layer.clone(),
+                            rect: landing_bbox.map(to_pi_rect).into(),
+                            cut_count: cuts_on_layer.len() as u32,
+                            parent_net: net.to_string(),
+                            ..Default::default()
+                        });
+                    }
+                    continue;
+                }
+
+                let overlapped_sites: Vec<&PlacedSiteInfo> = overlapped_site_indices
+                    .iter()
+                    .map(|&s_idx| &placed_sites[s_idx])
+                    .collect();
 
                 let supported_by_parent_wire = wire_terminal_union_by_layer
                     .get(&layer)
@@ -2245,82 +2538,6 @@ fn build_net_graph(
                             using_location: opt_loc(using_loc),
                             ..Default::default()
                         }],
-                        ..Default::default()
-                    });
-                }
-            }
-        }
-    }
-
-    // 8. Attachment check (b): Same-layer parent wire/terminal attachments
-    //    (continuous shared cross-section >= min_width_nm; strictly excludes
-    //    via pads, forwarded copies, and finishing additions).
-    for (layer, site_indices) in &sites_by_layer {
-        let min_w = rules.min_width_nm(layer);
-        if let Some(wire_pieces) = wire_terminal_pieces_by_layer.get(layer) {
-            for &s_idx in site_indices {
-                let site = &placed_sites[s_idx];
-                for piece in wire_pieces {
-                    if let Some(witness) =
-                        same_layer_join_witness(&piece.region, &site.region, min_w)
-                    {
-                        let mut attached = false;
-                        for &(wire_nid, wire_rect) in &piece.nodes {
-                            if rect_contacts_join_witness(wire_rect, witness) {
-                                add_edge(&mut adj, site.node_id, wire_nid);
-                                attached = true;
-                            }
-                        }
-                        if !attached && let Some(&(rep_wire_node, _)) = piece.nodes.first() {
-                            add_edge(&mut adj, site.node_id, rep_wire_node);
-                        }
-                        attachments.push(AttachmentEvent {
-                            instance: site.instance.clone(),
-                            port: site.port.clone(),
-                            site_key: site.site_key.clone(),
-                            layer: layer.clone(),
-                            rect: MessageField::some(witness.to_proto_rect()),
-                            cut_count: 0,
-                            parent_net: net.to_string(),
-                            ..Default::default()
-                        });
-                    }
-                }
-            }
-        }
-
-        // 9. Attachment check (c): Direct mating seams between sites of
-        //    DIFFERENT child instances on the same net and layer.
-        for a in 0..site_indices.len() {
-            let site_a = &placed_sites[site_indices[a]];
-            for &s_idx_b in &site_indices[(a + 1)..] {
-                let site_b = &placed_sites[s_idx_b];
-                if site_a.instance == site_b.instance {
-                    continue;
-                }
-                if let Some(witness) =
-                    same_layer_join_witness(&site_a.region, &site_b.region, min_w)
-                {
-                    add_edge(&mut adj, site_a.node_id, site_b.node_id);
-                    let w_rect = witness.to_proto_rect();
-                    attachments.push(AttachmentEvent {
-                        instance: site_a.instance.clone(),
-                        port: site_a.port.clone(),
-                        site_key: site_a.site_key.clone(),
-                        layer: layer.clone(),
-                        rect: MessageField::some(w_rect.clone()),
-                        cut_count: 0,
-                        parent_net: net.to_string(),
-                        ..Default::default()
-                    });
-                    attachments.push(AttachmentEvent {
-                        instance: site_b.instance.clone(),
-                        port: site_b.port.clone(),
-                        site_key: site_b.site_key.clone(),
-                        layer: layer.clone(),
-                        rect: MessageField::some(w_rect),
-                        cut_count: 0,
-                        parent_net: net.to_string(),
                         ..Default::default()
                     });
                 }
@@ -2863,15 +3080,15 @@ fn reduce_child_port_choices(
     out
 }
 
-/// Reduces a published parent port's requirements into `(site_keys, decl)`
-/// public choices. A `WholeForward` inherits the exact requirements of the
-/// forwarded direct child port.
+/// Reduces a published parent port's requirements into `(site_keys, decl,
+/// source_handle)` public choices. A `WholeForward` inherits the exact
+/// requirements of the forwarded direct child port.
 fn reduce_parent_port_choices(
     port: &InterfacePort,
     reqs: &[&Requirement],
     children_by_inst: &BTreeMap<&str, PlacedChildInput<'_>>,
-) -> Vec<(Vec<String>, String)> {
-    let mut out: Vec<(Vec<String>, String)> = Vec::new();
+) -> Vec<(Vec<String>, String, Option<String>)> {
+    let mut out: Vec<(Vec<String>, String, Option<String>)> = Vec::new();
     let mut has_explicit = false;
     let active_keys: Vec<String> = port
         .sites
@@ -2887,13 +3104,23 @@ fn reduce_parent_port_choices(
                 match c.form.as_known() {
                     Some(ConnectForm::CONNECT_FORM_ALL_OF) => {
                         let decl = format!("connect({:?}, all_of = {:?})", port.name, c.site_keys);
+                        let handle = physical_interface::connect_source_handle(
+                            &port.name,
+                            ConnectForm::CONNECT_FORM_ALL_OF,
+                            &c.site_keys,
+                        );
                         for k in &c.site_keys {
-                            out.push((vec![k.clone()], decl.clone()));
+                            out.push((vec![k.clone()], decl.clone(), Some(handle.clone())));
                         }
                     }
                     Some(ConnectForm::CONNECT_FORM_ANY_OF) => {
                         let decl = format!("connect({:?}, any_of = {:?})", port.name, c.site_keys);
-                        out.push((c.site_keys.clone(), decl));
+                        let handle = physical_interface::connect_source_handle(
+                            &port.name,
+                            ConnectForm::CONNECT_FORM_ANY_OF,
+                            &c.site_keys,
+                        );
+                        out.push((c.site_keys.clone(), decl, Some(handle)));
                     }
                     _ => {}
                 }
@@ -2915,18 +3142,18 @@ fn reduce_parent_port_choices(
                         .filter(|r| r.port == cport.name)
                         .collect();
                     for (keys, child_desc) in reduce_child_port_choices(cport, &creqs) {
-                        out.push((keys, format!("{fwd_decl} ({child_desc})")));
+                        out.push((keys, format!("{fwd_decl} ({child_desc})"), None));
                     }
                 } else if !fwd.resolved_connects.is_empty() {
                     for c in &fwd.resolved_connects {
                         match c.form.as_known() {
                             Some(ConnectForm::CONNECT_FORM_ALL_OF) => {
                                 for k in &c.site_keys {
-                                    out.push((vec![k.clone()], fwd_decl.clone()));
+                                    out.push((vec![k.clone()], fwd_decl.clone(), None));
                                 }
                             }
                             Some(ConnectForm::CONNECT_FORM_ANY_OF) => {
-                                out.push((c.site_keys.clone(), fwd_decl.clone()));
+                                out.push((c.site_keys.clone(), fwd_decl.clone(), None));
                             }
                             _ => {}
                         }
@@ -2936,7 +3163,7 @@ fn reduce_parent_port_choices(
                         active_keys.iter().map(String::as_str).collect();
                     for k in &fwd.site_keys {
                         if active_set.contains(k.as_str()) {
-                            out.push((vec![k.clone()], fwd_decl.clone()));
+                            out.push((vec![k.clone()], fwd_decl.clone(), None));
                         }
                     }
                 }
@@ -2947,7 +3174,7 @@ fn reduce_parent_port_choices(
 
     if !has_explicit {
         for k in &active_keys {
-            out.push((vec![k.clone()], format!("port({:?})", port.name)));
+            out.push((vec![k.clone()], format!("port({:?})", port.name), None));
         }
     }
     out

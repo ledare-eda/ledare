@@ -1622,7 +1622,127 @@ fn external_wiring_end_to_end_passing_and_failing_dual_pdk_stick_and_script() {
                     "{block}/{pdk}: invalid using_location {use_loc:?}"
                 );
             }
+            // Partially failing `vdd` net must preserve successful per-choice
+            // coverage witnesses (`XL.vdd:left` and `XR.vdd:right`) alongside
+            // the two failing choices.
+            let covered_vdd: Vec<_> = rep
+                .entries
+                .iter()
+                .filter(|e| {
+                    e.port == "vdd"
+                        && e.key.starts_with("external_wiring:coverage:vdd:")
+                        && e.status.as_known()
+                            == Some(
+                                InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT,
+                            )
+                })
+                .collect();
+            assert_eq!(
+                covered_vdd.len(),
+                2,
+                "{block}/{pdk}: expected 2 covered vdd choice entries alongside failures, got {:?}",
+                rep.entries
+            );
+            for (inst, sk) in [("XL", "left"), ("XR", "right")] {
+                let entry = covered_vdd
+                    .iter()
+                    .find(|e| e.occurrence_path == inst && e.site_key == sk)
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "{block}/{pdk}: missing covered choice entry for {inst}.vdd:{sk} in \
+                             {covered_vdd:?}"
+                        )
+                    });
+                assert!(
+                    !entry.component_paths.is_empty(),
+                    "{block}/{pdk}: covered {inst}.vdd:{sk} missing component_paths"
+                );
+                assert!(
+                    !entry.covering_requirements.is_empty(),
+                    "{block}/{pdk}: covered {inst}.vdd:{sk} missing covering_requirements"
+                );
+            }
         }
+
+        //    (a2) Repeated `connect` declarations on one port (`all_of` satisfied,
+        //         `any_of` insufficient): diagnostics must point to the second
+        //         `connect` line rather than the first, and preserve satisfied witnesses.
+        for (block, expected_any_of_line) in [
+            ("cmp_multi_connect_stick_checked", 22u32),
+            ("cmp_multi_connect_script_checked", 63u32),
+        ] {
+            let rep: InterfaceReport = read_proto(&format!(
+                "{}_{}_FAILED_REPORT",
+                block.to_uppercase(),
+                pdk.to_uppercase()
+            ));
+            assert!(rep.checked, "{block}/{pdk}");
+            assert!(!rep.passed, "{block}/{pdk}: insufficient any_of must fail");
+            let cov_diags: Vec<_> = rep
+                .entries
+                .iter()
+                .filter(|e| {
+                    e.status.as_known()
+                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                })
+                .flat_map(|e| e.diagnostics.iter())
+                .filter(|d| d.rule == "connect_coverage")
+                .collect();
+            assert_eq!(
+                cov_diags.len(),
+                2,
+                "{block}/{pdk}: expected 2 connect_coverage diagnostics, got {cov_diags:?}"
+            );
+            for diag in &cov_diags {
+                let decl = diag.declaring_location.as_option().unwrap_or_else(|| {
+                    panic!("{block}/{pdk}: missing declaring_location on {diag:?}")
+                });
+                assert_eq!(
+                    decl.line, expected_any_of_line,
+                    "{block}/{pdk}: expected second connect declaration at line \
+                     {expected_any_of_line}, got {decl:?}"
+                );
+            }
+            let covered_vdd: Vec<_> = rep
+                .entries
+                .iter()
+                .filter(|e| {
+                    e.port == "vdd"
+                        && e.key.starts_with("external_wiring:coverage:vdd:")
+                        && e.status.as_known()
+                            == Some(
+                                InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT,
+                            )
+                })
+                .collect();
+            assert_eq!(
+                covered_vdd.len(),
+                2,
+                "{block}/{pdk}: expected 2 covered vdd witnesses alongside failures, got \
+                 {covered_vdd:?}"
+            );
+            assert!(
+                covered_vdd.iter().all(|e| {
+                    !e.component_paths.is_empty()
+                        && e.covering_requirements
+                            .iter()
+                            .any(|r| r.contains("all_of") && r.contains("Lleft"))
+                }),
+                "{block}/{pdk}: expected Lleft all_of witnesses in {covered_vdd:?}"
+            );
+        }
+
+        //    (a3) Composite private-subcell rail site via landing (`cont_parent_probe_stick`)
+        //         publishes cleanly on both PDKs.
+        let probe_rep: InterfaceReport = read_proto(&format!(
+            "CONT_PARENT_PROBE_STICK_{}_REPORT",
+            pdk.to_uppercase()
+        ));
+        assert!(
+            probe_rep.checked && probe_rep.passed,
+            "cont_parent_probe_stick/{pdk}: composite private-site via landing must pass: {:?}",
+            probe_rep.entries
+        );
 
         //    (b) `no_connect()` on child port with derived `can_leave_open = false`
         //        (direct child in Stick & script, and across an explicit private subcell cut).

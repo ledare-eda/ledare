@@ -13,14 +13,14 @@ use std::path::Path;
 
 use buffa::{EnumValue, MessageField};
 use cell_rust_proto::ledare::{Geometry, Rect as ProtoRect, Shape};
-use expansion_rust_proto::ledare::stick::{ColumnIndex, Expanded, Origin};
+use expansion_rust_proto::ledare::stick::{ColumnIndex, Expanded, Origin, authored_connect};
 use geometry::Rect;
 use graph_rust_proto::ledare::routing::node;
-use physical_interface::{FORMAT_VERSION, Region};
+use physical_interface::{FORMAT_VERSION, Region, connect_source_handle};
 use physical_interface_rust_proto::ledare::{
-    Axis, ContributionKind, DrawingBindings, FinishingKind, FinishingProvenance, FlattenedSubcell,
-    ForwardedCopy, InterfaceIdentity, LayerOwnership, PlacedInstanceBinding, RunContribution,
-    SiteBacking, SitePoint, SourceHandle, SourceLocation, TerminalPiece,
+    Axis, ConnectForm, ContributionKind, DrawingBindings, FinishingKind, FinishingProvenance,
+    FlattenedSubcell, ForwardedCopy, InterfaceIdentity, LayerOwnership, PlacedInstanceBinding,
+    RunContribution, SiteBacking, SitePoint, SourceHandle, SourceLocation, TerminalPiece,
 };
 use placement_rust_proto::ledare::rows::{Declarations, declared_row};
 
@@ -417,8 +417,41 @@ impl DrawingProvenance {
                     push_authored(site_handle, "site", start, end);
                 }
             }
+            let active_site_keys_by_port: HashMap<&str, Vec<String>> = authored
+                .ports
+                .iter()
+                .map(|ap| {
+                    let keys = ap
+                        .sites
+                        .iter()
+                        .filter(|s| !s.optional_site)
+                        .map(|s| s.key.clone())
+                        .collect();
+                    (ap.name.as_str(), keys)
+                })
+                .collect();
             for ac in &authored.connects {
-                push_authored(ac.port.clone(), "connect", ac.start, ac.end);
+                let handle = match &ac.kind {
+                    Some(authored_connect::Kind::AllOf(keys)) => connect_source_handle(
+                        &ac.port,
+                        ConnectForm::CONNECT_FORM_ALL_OF,
+                        &keys.keys,
+                    ),
+                    Some(authored_connect::Kind::AnyOf(keys)) => connect_source_handle(
+                        &ac.port,
+                        ConnectForm::CONNECT_FORM_ANY_OF,
+                        &keys.keys,
+                    ),
+                    Some(authored_connect::Kind::AllSites(true)) => {
+                        let keys = active_site_keys_by_port
+                            .get(ac.port.as_str())
+                            .map(Vec::as_slice)
+                            .unwrap_or(&[]);
+                        connect_source_handle(&ac.port, ConnectForm::CONNECT_FORM_ALL_OF, keys)
+                    }
+                    _ => ac.port.clone(),
+                };
+                push_authored(handle, "connect", ac.start, ac.end);
             }
             for lm in &authored.landmarks {
                 push_authored(lm.name.clone(), "landmark", lm.start, lm.end);
