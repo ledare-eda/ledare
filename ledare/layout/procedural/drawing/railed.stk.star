@@ -8,9 +8,14 @@ and the rail and its pieces the source's pin, one rectangle from edge to
 edge (`parts`)."""
 
 def layout():
-    """The transistor's row and tap, its drain's, gate's and source's routes, and its rail continued."""
+    """The transistor's row and tap, its drain's, gate's and source's routes, and its rail continued.
+
+    Returns:
+      The checked physical interface.
+    """
+    ground = rail("ground", "s")
     place_rows([
-        rail("ground", "s"),
+        ground,
         row("m1", "M1", sd = "up"),
     ])
 
@@ -35,25 +40,27 @@ def layout():
     )
     rail_pin = terminal("s_rail", source = "ground.rail")
     segment("s_strap", s, rail_pin, layer = "m1", direction = "up")
-    left_end = terminal("s_left_end", source = "ground.rail")
-    right_end = terminal("s_right_end", source = "ground.rail")
-    left = segment(
+    left_end = terminal("s_left_end", source = "ground.rail", continues = True)
+    right_end = terminal("s_right_end", source = "ground.rail", continues = True)
+    segment(
         "s_left",
         left_end,
         boundary("s_left_edge", layer = "m1", side = "left"),
         layer = "m1",
         direction = "left",
-        continues = True,
     )
-    right = segment(
+    segment(
         "s_right",
         right_end,
         boundary("s_right_edge", layer = "m1", side = "right"),
         layer = "m1",
         direction = "right",
-        continues = True,
     )
-    export("d", d_column)
-    export("g", g_column)
-    export("s", left, parts = [left_end, right])
     above(bound("ground"), drain.landing, bound("m1"), name = "drain_lane")
+    return interface(
+        ports = [
+            port("d", d_column),
+            port("g", g_column),
+            port("s", ground),
+        ],
+    )

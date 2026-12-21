@@ -2,14 +2,25 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp", edge_part(inp_pin, "top")),
+            port("outn1", edge_part(outn1_pin, "bottom")),
+            port("outp1", edge_part(outp1_pin, "bottom")),
+            port("inn", edge_part(inn_pin, "top")),
+            port("outn2", edge_part(outn2_pin, "bottom")),
+            port("outp2", edge_part(outp2_pin, "bottom")),
+            port("vss", ground2),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(pair1, ground),
-                inp_pin := column("inp", to = "top", pin = "top"),
-                outn1_pin := column("outn1", to = "bottom", pin = "bottom"),
-                outp1_pin := column("outp1", to = "bottom", pin = "bottom"),
-                inn_pin := column("inn", to = "top", pin = "top"),
+                inp_pin := column("inp", to = "top"),
+                outn1_pin := column("outn1", to = "bottom"),
+                outp1_pin := column("outp1", to = "bottom"),
+                inn_pin := column("inn", to = "top"),
                 right_end(pair1, ground),
             ],
             rows = [
@@ -37,8 +48,8 @@ layout(
             columns = [
                 left_end(pair2, ground2),
                 inp_right := column("inp"),
-                outn2_pin := column("outn2", to = "bottom", pin = "bottom"),
-                outp2_pin := column("outp2", to = "bottom", pin = "bottom"),
+                outn2_pin := column("outn2", to = "bottom"),
+                outp2_pin := column("outp2", to = "bottom"),
                 inn_right := column("inn"),
                 right_end(pair2, ground2),
             ],
@@ -52,7 +63,7 @@ layout(
                     wire("outn2", [contacts(pair2, "outn2"), outn2_pin]),
                     wire("outp2", [contacts(pair2, "outp2"), outp2_pin]),
                 ),
-                ground2 := rail("vss", contacts(pair2, "vss"), pin = True),
+                ground2 := rail("vss", contacts(pair2, "vss")),
             ],
             symmetry = [
                 mirror_x(

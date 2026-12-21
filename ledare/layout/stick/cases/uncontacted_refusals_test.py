@@ -290,9 +290,11 @@ class UncontactedRefusalsTest(unittest.TestCase):
                 nand,
                 "nand_wide.stk",
                 (
-                    '        abut("left", "right"),\n',
-                    '        abut("left", "right"),\n'
-                    '        min_width(["a", "b"], 3000, layers = ["m2"]),\n',
+                    "        ),\n    ],\n)\n",
+                    "        ),\n    ],\n"
+                    "    statements = [\n"
+                    '        min_width(["a", "b"], 3000, layers = ["m2"]),\n'
+                    "    ],\n)\n",
                 ),
             )
             wide_drawn = wide.drawn(PDK)
@@ -305,10 +307,12 @@ class UncontactedRefusalsTest(unittest.TestCase):
                 nand,
                 "nand_pinned.stk",
                 (
-                    '        abut("left", "right"),\n',
-                    '        abut("left", "right"),\n'
+                    "        ),\n    ],\n)\n",
+                    "        ),\n    ],\n"
+                    "    statements = [\n"
                     '        min_width(["a", "b"], 3000, layers = ["m2"]),\n'
-                    "        exact_gap(pmos, nmos, 0),\n",
+                    "        exact_gap(pmos, nmos, 0),\n"
+                    "    ],\n)\n",
                 ),
             )
             with self.assertRaises(diagram_drawer.DrawingRefused) as refused:
@@ -335,10 +339,12 @@ class UncontactedRefusalsTest(unittest.TestCase):
                 nand,
                 "nand_raised.stk",
                 (
-                    '        abut("left", "right"),\n',
-                    '        abut("left", "right"),\n'
+                    "        ),\n    ],\n)\n",
+                    "        ),\n    ],\n"
+                    "    statements = [\n"
                     '        min_width(["a", "b"], 3000, layers = ["m2"]),\n'
-                    f"        exact_gap(pmos, nmos, {at_least}),\n",
+                    f"        exact_gap(pmos, nmos, {at_least}),\n"
+                    "    ],\n)\n",
                 ),
             )
             raised.drawn(PDK)
@@ -386,9 +392,14 @@ class UncontactedRefusalsTest(unittest.TestCase):
         # fixture), where naming the first such thing named the column.
         exports = (
             (
-                '                    y_col := column("y", min_width = pin_width, to = "top", pin = "top"),\n',
-                '                    y_col := column("y", min_width = pin_width, to = "top", pin = "top"),\n'
-                '                    x_col := column("x", min_width = pin_width, to = "top", pin = "top"),\n',
+                '                port("y", edge_part(y_col, "top")),\n',
+                '                port("y", edge_part(y_col, "top")),\n'
+                '                port("x", edge_part(x_col, "top")),\n',
+            ),
+            (
+                '                    y_col := column("y", min_width = pin_width, to = "top"),\n',
+                '                    y_col := column("y", min_width = pin_width, to = "top"),\n'
+                '                    x_col := column("x", min_width = pin_width, to = "top"),\n',
             ),
             (
                 '                    t_y := track(wire("y", contacts(nmos, "y"), y_col)),\n',
@@ -471,9 +482,14 @@ class UncontactedRefusalsTest(unittest.TestCase):
                 "                ),\n",
             ),
             (
-                '                    y_col := column("y", min_width = pin_width, to = "top", pin = "top"),\n',
-                '                    y_col := column("y", min_width = pin_width, to = "top", pin = "top"),\n'
-                '                    x_col := column("x", min_width = pin_width, to = ["bottom", "top"], pin = "top"),\n',
+                '                port("y", edge_part(y_col, "top")),\n',
+                '                port("y", edge_part(y_col, "top")),\n'
+                '                port("x", edge_part(x_col, "top")),\n',
+            ),
+            (
+                '                    y_col := column("y", min_width = pin_width, to = "top"),\n',
+                '                    y_col := column("y", min_width = pin_width, to = "top"),\n'
+                '                    x_col := column("x", min_width = pin_width, to = ["bottom", "top"]),\n',
             ),
         )
         mark = ('"MNA MNB"', '"MNA . MNB"')

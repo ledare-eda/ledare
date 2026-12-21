@@ -18,15 +18,23 @@ def stack():
         the block's vias from m4 land on, 330 nm on sky130A, as cut.stk's in ledare/tests.
     """
     return layout(
+        interface = interface(
+            ports = [
+                port("vss", edge_part(vss_col, "bottom")),
+                port("a", edge_part(a_col, "top")),
+                port("b", edge_part(b_col, "top")),
+                port("y", edge_part(y_col, "top")),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
-                    vss_col := column("vss", min_width = pin_width, to = "bottom", pin = "bottom"),
+                    vss_col := column("vss", min_width = pin_width, to = "bottom"),
                     left_end(nmos, taps),
-                    a_col := column("a", min_width = pin_width, to = "top", pin = "top"),
-                    b_col := column("b", min_width = pin_width, to = "top", pin = "top"),
+                    a_col := column("a", min_width = pin_width, to = "top"),
+                    b_col := column("b", min_width = pin_width, to = "top"),
                     right_end(nmos, taps),
-                    y_col := column("y", min_width = pin_width, to = "top", pin = "top"),
+                    y_col := column("y", min_width = pin_width, to = "top"),
                 ],
                 rows = [
                     nmos := row(
@@ -48,6 +56,14 @@ def stack():
 
 
 layout(
+    interface = interface(
+        ports = [
+            port("a", contact_set(pair, "a")),
+            port("b", contact_set(pair, "b")),
+            port("vss", contact_set(pair, "vss")),
+            port("y", contact_set(pair, "y")),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -58,8 +74,5 @@ layout(
                 pair := cells(stack()),
             ],
         ),
-    ],
-    statements = [
-        pass_through(pair),
     ],
 )

@@ -11,6 +11,13 @@
 def held():
     """`single` placed alone, its pins passed through."""
     return layout(
+        interface = interface(
+            ports = [
+                port("d", contact_set(x, "d")),
+                port("g", contact_set(x, "g")),
+                port("s", contact_set(x, "s")),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -22,23 +29,27 @@ def held():
                 ],
             ),
         ],
-        statements = [
-            pass_through(x),
-        ],
     )
 
 
 def single():
     """M1 below its tap rail, as transistor.stk draws it, which pins d, g and s."""
     return layout(
+        interface = interface(
+            ports = [
+                port("d", edge_part(d_col, "top")),
+                port("g", edge_part(g_col, "bottom")),
+                port("s", s_col),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
                     left_end(ground, m1),
-                    d_col := column("d", to = "top", pin = "top"),
-                    g_col := column("g", to = "bottom", pin = "bottom"),
+                    d_col := column("d", to = "top"),
+                    g_col := column("g", to = "bottom"),
                     right_end(ground, m1),
-                    s_col := column("s", to = ["top", "bottom"], pin = True),
+                    s_col := column("s", to = ["top", "bottom"]),
                 ],
                 rows = [
                     ground := rail("s", contacts(m1, "s"), s_col),
@@ -55,6 +66,13 @@ def single():
 
 
 layout(
+    interface = interface(
+        ports = [
+            port("d", contact_set(y, "d")),
+            port("g", contact_set(y, "g")),
+            port("s", contact_set(y, "s")),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -65,8 +83,5 @@ layout(
                 y := cells(held(), turned = {"held": 90}),
             ],
         ),
-    ],
-    statements = [
-        pass_through(y),
     ],
 )

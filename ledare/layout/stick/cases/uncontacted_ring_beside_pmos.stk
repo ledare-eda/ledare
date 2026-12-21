@@ -10,16 +10,26 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("vdd", vdd_pin),
+            port("a", a_pin),
+            port("b", b_pin),
+            port("y", y_pin),
+            port("g", g_pin),
+            port("d", d_pin),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                vdd_pin := column("vdd", to = "top", pin = True),
+                vdd_pin := column("vdd", to = "top"),
                 left_end(pmos, taps),
-                a_pin := column("a", to = "top", pin = True),
-                b_pin := column("b", to = "top", pin = True),
+                a_pin := column("a", to = "top"),
+                b_pin := column("b", to = "top"),
                 right_end(pmos, taps),
                 x_col := column("x", layer = "m3"),
-                y_pin := column("y", to = "top", pin = True),
+                y_pin := column("y", to = "top"),
             ],
             rows = [
                 pmos := row(
@@ -40,9 +50,9 @@ layout(
         frame(
             columns = [
                 left_end(otop, ringtop, other, bottom, obot),
-                g_pin := column("g", to = "top", pin = True),
+                g_pin := column("g", to = "top"),
                 right_end(other),
-                d_pin := column("d", to = "top", pin = True),
+                d_pin := column("d", to = "top"),
                 right_end(otop, ringtop, bottom, obot),
             ],
             rows = [

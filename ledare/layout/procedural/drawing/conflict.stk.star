@@ -18,7 +18,11 @@ def _both_ways(one, other):
     left_of(other, one, layers = ["m3"], name = "back")
 
 def layout():
-    """The transistor's rows and routes, its columns ordered both ways round."""
+    """The transistor's rows and routes, its columns ordered both ways round.
+
+    Returns:
+      The checked physical interface.
+    """
     place_rows([
         rail("ground", "s"),
         row("m1", "M1", sd = "up"),
@@ -33,8 +37,12 @@ def layout():
     g_column = _column("g_column", reach.landing, "bottom", "down")
     rail_pin = terminal("s_rail", source = "ground.rail")
     segment("s_strap", s, rail_pin, layer = "m1", direction = "up")
-    export("d", d_column)
-    export("g", g_column)
-    export("s", rail_pin)
     above(bound("ground"), drain.landing, bound("m1"), name = "drain_lane")
     _both_ways(d_column, g_column)
+    return interface(
+        ports = [
+            port("d", d_column),
+            port("g", g_column),
+            port("s", rail_pin),
+        ],
+    )

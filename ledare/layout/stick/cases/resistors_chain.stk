@@ -2,19 +2,20 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(ports = [port("vin", vin_pin), port("out", out_pin), port("vss", body)]),
     frames = [
         frame(
             columns = [
                 left_end(chain, body),
-                vin_pin := column("vin", over = contact_set(chain, "vin"), to = "top", pin = True),
-                out_pin := column("out", over = contact_set(chain, "out"), to = "top", pin = True),
+                vin_pin := column("vin", over = contact_set(chain, "vin"), to = "top"),
+                out_pin := column("out", over = contact_set(chain, "out"), to = "top"),
                 right_end(chain, body),
                 vss_col := column("vss", layer = "m2"),
             ],
             rows = [
                 chain := resistors(
                     "R0 R1 R2 R3",
-                    body := rail("vss", vss_col, pin = True),
+                    body := rail("vss", vss_col),
                     tap = "down",
                     turned = ["R1", "R3"],
                 ),

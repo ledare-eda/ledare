@@ -12,11 +12,16 @@ column: the block's m1 and the subcell's pad are one piece, which the
 block's `finish` measures."""
 
 def half():
-    """M1 and M2 across a break, their gates, sources and drains."""
+    """M1 and M2 across a break, their gates, sources and drains.
+
+    Returns:
+      The checked physical interface.
+    """
     place_rows([
         rail("ground", "s"),
         row("m", "M1 / M2", sd = "up"),
     ])
+    ports = []
     for net in ("g", "h"):
         [g] = gate("m", net)
         reach = access(net + "_reach", g, layer = "m3", side = "down")
@@ -27,11 +32,11 @@ def half():
             layer = "m3",
             direction = "down",
         )
-        export(net, column)
+        ports.append(port(net, column))
     for k, s in enumerate(contacts("m", "s")):
         pin = terminal("s_rail%d" % k, source = "ground.rail")
         segment("s_strap%d" % k, s, pin, layer = "m1", direction = "up")
-    export("s", terminal("s_pin", source = "ground.rail"))
+    ports.append(port("s", terminal("s_pin", source = "ground.rail")))
     [first, _] = contacts("m", "d")
     reach = access("d_reach", first, layer = "m3", side = "up")
     column = segment(
@@ -41,20 +46,23 @@ def half():
         layer = "m3",
         direction = "up",
     )
-    export("d", column)
     [_, second] = contacts("m", "d")
-    export("d", second)
+    ports.append(port("d", sites = {"col": column, "pad": second}))
+    return interface(ports = ports)
 
 def layout():
-    """The subcell alone in its row; d's pins joined from M2's on m1."""
+    """The subcell alone in its row; d's pins joined from M2's on m1.
+
+    Returns:
+      The checked physical interface.
+    """
     place_rows([cells("core", half)])
-    for net in ("g", "h", "s"):
-        for pin in contacts("core", net):
-            export(net, pin)
+    ports = [port(net, contacts("core", net)[0]) for net in ("g", "h", "s")]
     [first, second] = contacts("core", "d")
     takeoff = via("d_takeoff", bottom = "m1", top = "m3")
     turn = junction("d_turn", layer = "m3")
     segment("d_start", second, takeoff, layer = "m1", direction = "right")
     segment("d_up", takeoff, turn, layer = "m3", direction = "up")
     segment("d_join", turn, first, layer = "m3", direction = "left")
-    export("d", first)
+    ports.append(port("d", first))
+    return interface(ports = ports)

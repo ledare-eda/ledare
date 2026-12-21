@@ -17,18 +17,28 @@ def unit(i, a, b):
     """
     name = "R%d" % i
     place_rows([resistors("r", name, tap = "down")])
-    export(a, terminal("a", source = "r.%s.a" % name))
-    export(b, terminal("b", source = "r.%s.b" % name))
-    export("vss", terminal("body", source = "r.rail"))
+    ta = terminal("a", source = "r.%s.a" % name)
+    tb = terminal("b", source = "r.%s.b" % name)
+    body = terminal("body", source = "r.rail")
+    if b == "vss":
+        ports = [port(a, ta), port("vss", sites = {"b": tb, "body": body})]
+    else:
+        ports = [port(a, ta), port(b, tb), port("vss", body)]
+    return interface(ports = ports)
 
 def half():
     """M1 alone, its pins its nets."""
     place_rows([row("half", "M1", sd = "up")])
+    ports = []
     for net in ["outn", "tail"]:
-        for pin in contacts("half", net):
-            export(net, pin)
-    for pin in gate("half", "inp"):
-        export("inp", pin)
+        pins = contacts("half", net)
+        if len(pins) == 1:
+            ports.append(port(net, pins[0]))
+        else:
+            ports.append(port(net, sites = {"p%d" % k: pin for k, pin in enumerate(pins)}))
+    inp_pins = gate("half", "inp")
+    ports.append(port("inp", sites = {"p%d" % k: pin for k, pin in enumerate(inp_pins)}) if len(inp_pins) > 1 else port("inp", inp_pins[0]))
+    return interface(ports = ports)
 
 def layout():
     """The block's rows, the half's subcell beside a unit."""

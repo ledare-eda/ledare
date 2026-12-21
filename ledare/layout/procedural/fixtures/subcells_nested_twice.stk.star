@@ -15,11 +15,15 @@ def second():
 def tail():
     """M0 over its tap, its gate, its drain and its rail its pins."""
     place_rows([row("tail", "M0", sd = "up"), rail("ground", "vss")])
-    for pin in gate("tail", "bias"):
-        export("bias", pin)
-    for pin in contacts("tail", "tail"):
-        export("tail", pin)
-    export("vss", terminal("ground_pin", source = "ground.rail"))
+    bias_pins = gate("tail", "bias")
+    tail_pins = contacts("tail", "tail")
+    return interface(
+        ports = [
+            port("bias", sites = {"p%d" % k: pin for k, pin in enumerate(bias_pins)}) if len(bias_pins) > 1 else port("bias", bias_pins[0]),
+            port("tail", sites = {"p%d" % k: pin for k, pin in enumerate(tail_pins)}) if len(tail_pins) > 1 else port("tail", tail_pins[0]),
+            port("vss", terminal("ground_pin", source = "ground.rail")),
+        ],
+    )
 
 def layout():
     """The block's rows, the tail's row of cells among them."""

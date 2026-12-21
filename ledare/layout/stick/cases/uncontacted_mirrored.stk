@@ -2,16 +2,27 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("casc", edge_part(casc_pin, "top")),
+            port("outl", edge_part(outl_pin, "bottom")),
+            port("inp", edge_part(inp_pin, "top")),
+            port("tail", edge_part(tail_pin, "bottom")),
+            port("inn", edge_part(inn_pin, "top")),
+            port("outr", edge_part(outr_pin, "bottom")),
+            port("vss", taps),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                casc_pin := column("casc", to = "top", pin = "top"),
+                casc_pin := column("casc", to = "top"),
                 left_end(nmos, taps),
-                outl_pin := column("outl", to = "bottom", pin = "bottom"),
-                inp_pin := column("inp", to = "top", pin = "top"),
-                tail_pin := column("tail", to = "bottom", pin = "bottom"),
-                inn_pin := column("inn", to = "top", pin = "top"),
-                outr_pin := column("outr", to = "bottom", pin = "bottom"),
+                outl_pin := column("outl", to = "bottom"),
+                inp_pin := column("inp", to = "top"),
+                tail_pin := column("tail", to = "bottom"),
+                inn_pin := column("inn", to = "top"),
+                outr_pin := column("outr", to = "bottom"),
                 right_end(nmos, taps),
             ],
             rows = [
@@ -26,7 +37,7 @@ layout(
                     wire("outr", [contacts(nmos, "outr"), outr_pin]),
                 ),
                 t_tail := track(wire("tail", [contacts(nmos, "tail"), tail_pin])),
-                taps := rail("vss", pin = True),
+                taps := rail("vss"),
             ],
         ),
     ],

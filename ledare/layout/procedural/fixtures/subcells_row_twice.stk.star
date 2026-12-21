@@ -15,9 +15,14 @@ def unit(i, a, b):
     """
     name = "R%d" % i
     place_rows([resistors("r", name, tap = "down")])
-    export(a, terminal("a", source = "r.%s.a" % name))
-    export(b, terminal("b", source = "r.%s.b" % name))
-    export("vss", terminal("body", source = "r.rail"))
+    ta = terminal("a", source = "r.%s.a" % name)
+    tb = terminal("b", source = "r.%s.b" % name)
+    body = terminal("body", source = "r.rail")
+    if b == "vss":
+        ports = [port(a, ta), port("vss", sites = {"b": tb, "body": body})]
+    else:
+        ports = [port(a, ta), port(b, tb), port("vss", body)]
+    return interface(ports = ports)
 
 def layout():
     """The units' row, R0's call twice."""

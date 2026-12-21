@@ -16,16 +16,26 @@ def unit(i, a, b):
     """
     name = "R%d" % i
     place_rows([resistors("r", name, tap = "down")])
-    export(a, terminal("a", source = "r.%s.a" % name))
-    export(b, terminal("b", source = "r.%s.b" % name))
-    export("vss", terminal("body", source = "r.rail"))
+    ta = terminal("a", source = "r.%s.a" % name)
+    tb = terminal("b", source = "r.%s.b" % name)
+    body = terminal("body", source = "r.rail")
+    if b == "vss":
+        ports = [port(a, ta), port("vss", sites = {"b": tb, "body": body})]
+    else:
+        ports = [port(a, ta), port(b, tb), port("vss", body)]
+    return interface(ports = ports)
 
 def core():
     """The pair, M1 | M2, about its axis, its pins its nets."""
     place_rows([row("pair", "M1 | M2", sd = "up")])
+    ports = []
     for net in ["inp", "inn", "outp", "outn", "tail"]:
-        for pin in contacts("pair", net) if net in ("outp", "outn", "tail") else gate("pair", net):
-            export(net, pin)
+        pins = contacts("pair", net) if net in ("outp", "outn", "tail") else gate("pair", net)
+        if len(pins) == 1:
+            ports.append(port(net, pins[0]))
+        else:
+            ports.append(port(net, sites = {"p%d" % k: pin for k, pin in enumerate(pins)}))
+    return interface(ports = ports)
 
 def layout():
     """The block's rows, the pair's subcell beside a unit."""

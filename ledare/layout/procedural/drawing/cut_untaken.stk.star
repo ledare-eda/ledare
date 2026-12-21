@@ -8,11 +8,16 @@ nothing of the subcell's draws metal on. The block's own layout places it
 alone in a row of cells and passes each of its pins through as its own."""
 
 def half():
-    """M1 and M2 across a break, their gates, sources and drains."""
+    """M1 and M2 across a break, their gates, sources and drains.
+
+    Returns:
+      The checked physical interface.
+    """
     place_rows([
         rail("ground", "s"),
         row("m", "M1 / M2", sd = "up"),
     ])
+    ports = []
     for net in ("g", "h"):
         [g] = gate("m", net)
         reach = access(net + "_reach", g, layer = "m3", side = "down")
@@ -23,11 +28,11 @@ def half():
             layer = "m3",
             direction = "down",
         )
-        export(net, column)
+        ports.append(port(net, column))
     for k, s in enumerate(contacts("m", "s")):
         pin = terminal("s_rail%d" % k, source = "ground.rail")
         segment("s_strap%d" % k, s, pin, layer = "m1", direction = "up")
-    export("s", terminal("s_pin", source = "ground.rail"))
+    ports.append(port("s", terminal("s_pin", source = "ground.rail")))
     [d] = contacts("m", "d")
     reach = access("d_reach", d, layer = "m3", side = "up")
     column = segment(
@@ -37,13 +42,18 @@ def half():
         layer = "m3",
         direction = "up",
     )
-    export("d", column)
+    ports.append(port("d", column))
     [e] = contacts("m", "e")
-    export("e", e)
+    ports.append(port("e", e))
+    return interface(ports = ports)
 
 def layout():
-    """The subcell alone in its row, each of its pins passed through."""
+    """The subcell alone in its row, each of its pins passed through.
+
+    Returns:
+      The checked physical interface.
+    """
     place_rows([cells("core", half)])
-    for net in ("d", "e", "g", "h", "s"):
-        for pin in contacts("core", net):
-            export(net, pin)
+    return interface(
+        ports = [port(net, contacts("core", net)[0]) for net in ("d", "e", "g", "h", "s")],
+    )

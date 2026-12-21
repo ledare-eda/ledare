@@ -21,8 +21,8 @@ def _output(net):
     reach = access(net + "_reach", drain, layer = "m2", side = "up")
     lift = via(net + "_lift", bottom = "m2", top = "m3", on = (reach.landing, reach.landing))
     top = boundary(net + "_top", layer = "m3", side = "top")
-    export(net, segment(net + "_column", lift, top, layer = "m3", direction = "up"))
-    return drain, reach.landing, lift, top
+    col = segment(net + "_column", lift, top, layer = "m3", direction = "up")
+    return drain, reach.landing, lift, top, port(net, col)
 
 def layout():
     """The rows, the outputs' columns and the ground's via, and their correspondence."""
@@ -33,8 +33,8 @@ def layout():
         row("tail", "M0", sd = "up"),
         rail("ground", "vss"),
     ])
-    outn, outn_reach, outn_lift, outn_top = _output("outn")
-    outp, outp_reach, outp_lift, outp_top = _output("outp")
+    outn, outn_reach, outn_lift, outn_top, outn_port = _output("outn")
+    outp, outp_reach, outp_lift, outp_top, outp_port = _output("outp")
     ground = via(
         "ground_via",
         bottom = "m1",
@@ -52,3 +52,4 @@ def layout():
         kind = "mirror_x",
         about = (outn, outp),
     )
+    return interface(ports = [outn_port, outp_port])

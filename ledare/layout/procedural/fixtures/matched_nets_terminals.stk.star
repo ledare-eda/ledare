@@ -23,8 +23,7 @@ def matched(name, net, mate, terminals, side, bounds):
     )
     for i, landing in enumerate([first.landing, second.counterpart(first.landing)]):
         above(bounds[0], landing, bounds[1], name = "%s.channel%d" % (name, i))
-    export(net, first.escape)
-    export(mate, second.counterpart(first.escape))
+    return [port(net, first.escape), port(mate, second.counterpart(first.escape))]
 
 def layout():
     place_rows([
@@ -36,10 +35,12 @@ def layout():
     ])
 
     outputs = matched_nets("outp")
-    matched("inputs", "inp", "inn", gate, "down", [bound("pair"), bound("tail")])
-    matched("outputs", outputs.a, outputs.b, contacts, "up", [bound("loads"), bound("pair")])
+    ports = []
+    ports.extend(matched("inputs", "inp", "inn", gate, "down", [bound("pair"), bound("tail")]))
+    ports.extend(matched("outputs", outputs.a, outputs.b, contacts, "up", [bound("loads"), bound("pair")]))
     for i, source in enumerate(contacts("tail", "vss")):
         rail_end = terminal("ground.rail%d" % i, source = "ground.rail")
         strap = segment("ground.strap%d" % i, source, rail_end, layer = "m1", direction = "down")
         if i == 0:
-            export("vss", strap)
+            ports.append(port("vss", strap))
+    return interface(ports = ports)

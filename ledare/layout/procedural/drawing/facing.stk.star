@@ -13,7 +13,11 @@ are collected on m2 beyond its row, and the tap's rail is the ground's
 pin."""
 
 def layout():
-    """The rows, the facing straps on one via, the wire, the column and its image."""
+    """The rows, the facing straps on one via, the wire, the column and its image.
+
+    Returns:
+      The checked physical interface.
+    """
     place_rows([
         row("upper", "MA | MB", sd = "up"),
         row("lower", "MC | MD", sd = "down"),
@@ -34,8 +38,7 @@ def layout():
         layer = "m3",
         direction = "up",
     )
-    export("bias", column)
-    export("vss", terminal("ground_pin", source = "ground.rail"))
+    ground_pin = terminal("ground_pin", source = "ground.rail")
     collect("upper_sources", contacts("upper", "up_s"), layer = "m2", side = "up")
     collect("lower_sources", contacts("lower", "low_s"), layer = "m2", side = "down")
     correspondence(
@@ -43,4 +46,10 @@ def layout():
         [(shared.landing, shared.landing), (lift, lift)],
         kind = "mirror_x",
         about = (upper, upper),
+    )
+    return interface(
+        ports = [
+            port("bias", column),
+            port("vss", ground_pin),
+        ],
     )

@@ -40,11 +40,11 @@
 //! fixtures' DAC's, which both are given as Stick's rows step is: its
 //! declarations, their meets, line-ups and fill groups among them, and its
 //! rows placed with the children's cells, as above; and the rest of what
-//! the `Expanded`s hold of rows of cells, byte for byte, the pins passed
-//! through, the fill's exclusions and each meet's net and sets, but for
+//! the `Expanded`s hold of rows of cells, byte for byte, the authored
+//! physical interface, the fill's exclusions and each meet's net and sets, but for
 //! its name and its range, each format's text of it, and the graph whole,
 //! which the host writes of the script as Stick's expansion writes of the
-//! diagram. Each passes pins through; each meets, but
+//! diagram. Each declares an authored interface; each meets, but
 //! procedural_comparisons/cells_line_up.stk.star, whose line-ups join
 //! nothing, so that neither format writes a meet for the drawing to check.
 //!
@@ -134,7 +134,7 @@ use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::Library;
 use circuit_rust_proto::ledare::Package;
-use expansion_rust_proto::ledare::stick::{Expanded, Meeting, UnpairedPin};
+use expansion_rust_proto::ledare::stick::{AuthoredInterface, Expanded, Meeting, UnpairedPin};
 use graph_rust_proto::ledare::routing::{
     Distance, Graph, SameMetal, Spacing, SpatialOrder, Width, Within,
 };
@@ -971,6 +971,30 @@ fn meetings_of(meets: &[Meeting]) -> Vec<Vec<u8>> {
         .collect()
 }
 
+fn authored_interface_of(iface: Option<&AuthoredInterface>) -> Option<AuthoredInterface> {
+    let mut out = iface?.clone();
+    out.start = 0;
+    out.end = 0;
+    for port in &mut out.ports {
+        port.start = 0;
+        port.end = 0;
+        for site in &mut port.sites {
+            site.start = 0;
+            site.end = 0;
+            for leaf in &mut site.leaves {
+                leaf.label.clear();
+                leaf.start = 0;
+                leaf.end = 0;
+            }
+        }
+    }
+    for connect in &mut out.connects {
+        connect.start = 0;
+        connect.end = 0;
+    }
+    Some(out)
+}
+
 /// A process that cases are compared on: the PDK's name and descriptor,
 /// the circuit, the images of its nets, the parameters and the children's
 /// cells.
@@ -1001,7 +1025,7 @@ struct Process {
 enum Of {
     /// Native rows alone.
     Rows,
-    /// Rows of cells: the pins passed through, the meets, the fill's
+    /// Rows of cells: the authored interface, the meets, the fill's
     /// exclusions and the graph whole.
     Cells,
     /// One of Stick's expansion's own fixtures: the graph item by item, the
@@ -2020,9 +2044,9 @@ fn compare(case: &str, process: &Process, read: &dyn Fn(&str) -> Vec<u8>, of: Of
     }
     if of == Of::Cells {
         assert_eq!(
-            messages_of(&outputs.expanded.passed),
-            messages_of(&expanded.passed),
-            "{label}: the pins passed through differ from the diagram's"
+            authored_interface_of(outputs.expanded.authored_interface.as_option()),
+            authored_interface_of(expanded.authored_interface.as_option()),
+            "{label}: the authored interface differs from the diagram's"
         );
         assert_eq!(
             messages_of(&outputs.expanded.fill_exclusions),
@@ -2039,8 +2063,12 @@ fn compare(case: &str, process: &Process, read: &dyn Fn(&str) -> Vec<u8>, of: Of
             "{label}: the graph differs from the diagram's"
         );
         assert!(
-            !outputs.expanded.passed.is_empty(),
-            "{label}: the case passes pins through"
+            outputs
+                .expanded
+                .authored_interface
+                .as_option()
+                .is_some_and(|iface| !iface.ports.is_empty()),
+            "{label}: the case declares an authored interface"
         );
         if script_name == "cells_line_up.stk.star" {
             // A line-up joins nothing: neither format writes it as a meet,

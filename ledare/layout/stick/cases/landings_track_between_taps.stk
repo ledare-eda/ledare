@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(ports = [port("vss", taps), port("x", s_x), port("ibias", s_ibias)]),
     frames = [
         frame(
             columns = [
@@ -26,11 +27,11 @@ layout(
                     sd = "down",
                 ),
                 t_tail := track(wire("tail", [contacts(tail, "tail"), l_col, r_col])),
-                taps := rail("vss", contacts(tail, "vss"), v_col, w_col, pin = True),
+                taps := rail("vss", contacts(tail, "vss"), v_col, w_col),
             ],
             straps = [
-                strap("x", contacts(upper, "x"), gate(upper, "x"), pin = True),
-                strap("ibias", contacts(tail, "ibias"), gate(tail, "ibias"), pin = True),
+                s_x := strap("x", contacts(upper, "x"), gate(upper, "x")),
+                s_ibias := strap("ibias", contacts(tail, "ibias"), gate(tail, "ibias")),
             ],
             symmetry = [
                 mirror_x(columns = {l_col: r_col, v_col: w_col}),

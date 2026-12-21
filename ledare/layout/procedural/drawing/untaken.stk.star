@@ -9,7 +9,11 @@ edge, and M1's source strapped up to the tap's rail, which is its pin. The
 one, as nothing but the two joins d (uncontacted.stk.star draws it so)."""
 
 def layout():
-    """The transistors' row and tap, and their gate's and source's routes."""
+    """The transistors' row and tap, and their gate's and source's routes.
+
+    Returns:
+      The checked physical interface.
+    """
     place_rows([
         rail("ground", "s"),
         row("m1", "M1 . M2", sd = "up"),
@@ -27,5 +31,9 @@ def layout():
     )
     rail_pin = terminal("s_rail", source = "ground.rail")
     segment("s_strap", s, rail_pin, layer = "m1", direction = "up")
-    export("g", g_column)
-    export("s", rail_pin)
+    return interface(
+        ports = [
+            port("g", g_column),
+            port("s", rail_pin),
+        ],
+    )

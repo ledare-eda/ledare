@@ -16,6 +16,7 @@ def layout():
         row("tail", "M0", sd = "up"),
         rail("ground", "vss"),
     ])
+    ports = []
     for net in ["outn", "outp"]:
         [upper] = contacts("loads", net)
         [drain] = contacts("pair", net)
@@ -29,4 +30,5 @@ def layout():
         )
         lift = via(net + "_lift", bottom = "m2", top = "m3", on = (down.landing, down.landing))
         top = boundary(net + "_top", layer = "m3", side = "top")
-        export(net, segment(net + "_column", lift, top, layer = "m3", direction = "up"))
+        ports.append(port(net, segment(net + "_column", lift, top, layer = "m3", direction = "up")))
+    return interface(ports = ports)

@@ -5,6 +5,15 @@ metal = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 pinned = p().pinned
 
 layout(
+    interface = interface(
+        ports = [
+            port("bias", bias_pin),
+            port("vdd", w_vdd),
+            port("inp", w_inp),
+            port("out", out_pin),
+            port("vss", body),
+        ],
+    ),
     frames = [
         first := frame(
             columns = [
@@ -12,16 +21,16 @@ layout(
                 right_end(power, load, input, ground),
                 vdd_left := column("vdd"),
                 x_col := column("x"),
-                bias_pin := column("bias", pin = True),
+                bias_pin := column("bias"),
                 vdd_right := column("vdd"),
             ],
             rows = [
-                t_vdd := track(wire("vdd", vdd_left, q_top := via(vdd_right), pin = True)),
+                t_vdd := track(w_vdd := wire("vdd", vdd_left, q_top := via(vdd_right))),
                 power := rail("vdd", contacts(load, "vdd"), vdd_left),
                 t_x_load := track(wire("x", contacts(load, "x"), x_load := via(x_col))),
                 load := row("MP1", sd = "up"),
                 t_bias_load := track(wire("bias", gate(load, "bias"), b_load := via(bias_pin))),
-                t_inp := track(wire("inp", gate(input, "inp"), to = "left", pin = True)),
+                t_inp := track(w_inp := wire("inp", gate(input, "inp"), to = "left")),
                 input := row("MN1", sd = "down"),
                 t_x_input := track(wire("x", contacts(input, "x"), x_in := via(x_col))),
                 ground := rail("vss", contacts(input, "vss")),
@@ -31,7 +40,7 @@ layout(
             columns = [
                 left_end(power2, source, driver, ground2),
                 right_end(power2, source, driver, ground2),
-                out_pin := column("out", pin = True),
+                out_pin := column("out"),
                 vss_col := column("vss"),
             ],
             rows = [
@@ -51,11 +60,7 @@ layout(
                 right_end(rz, body, cc),
             ],
             rows = [
-                rz := resistors(
-                    "RZ",
-                    body := rail("vss", v_body := via(vss_col), pin = True),
-                    tap = "down",
-                ),
+                rz := resistors("RZ", body := rail("vss", v_body := via(vss_col)), tap = "down"),
                 cc := capacitors("CC", contacts = "left"),
             ],
             straps = [

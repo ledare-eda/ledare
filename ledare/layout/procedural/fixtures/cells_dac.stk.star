@@ -43,10 +43,16 @@ def layout():
         attach = {xp_vss: xn_vss},
         about = (xp_vss, xn_vss),
     )
-    export("vss", fall)
-    export("vss", side.counterpart(fall))
-
     # The comparator's supply rail and XP's top plate, passed through.
     [vdd] = contacts("comparator", "vdd")
-    export("vdd", vdd)
-    export("topp", terminal("topp_pin", source = "arrays.XP.top"))
+    topp = terminal("topp_pin", source = "arrays.XP.top")
+    return interface(
+        ports = [
+            port("vss", sites = {"left": fall, "right": side.counterpart(fall)}),
+            port("vdd", vdd),
+            port("topp", topp),
+        ],
+        requires_from_parent = [
+            connect("vss", all_sites = True),
+        ],
+    )

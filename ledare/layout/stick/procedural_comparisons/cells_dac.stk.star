@@ -5,22 +5,16 @@
 
 Its comparator above its arrays, abutting, each array's top plate's pin
 meeting the comparator's input of its net; the arrays' fill exclusions
-merged; and every pin of the rows' cells passed through as the block's,
-each port's row by row, left to right, as the diagram's `pass_through`
-passes them.
+merged; and every pin of the rows' cells declared in the block's authored
+interface, matching cells_dac.stk.
 """
 
-# Each port that the cells join, sorted, with the rows of cells that hold
-# its pins, in their order.
-_PORTS = [
-    ("topn", ["comparator", "arrays"]),
-    ("topp", ["comparator", "arrays"]),
-    ("vdd", ["comparator"]),
-    ("vss", ["comparator", "arrays"]),
-]
-
 def layout():
-    """The rows of cells, their meets, their fill's exclusion and their pins."""
+    """The rows of cells, their meets, their fill's exclusion and their interface.
+
+    Returns:
+      The checked physical interface.
+    """
     comparator = cells("comparator", "XC")
     arrays = cells("arrays", "XP | XN", mirrored = ["XP"])
     meet(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp"))
@@ -30,7 +24,23 @@ def layout():
         [comparator, arrays],
         gaps = [exact_gap("comparator", "arrays", 0)],
     )
-    for port, rows in _PORTS:
-        for row in rows:
-            for pin in contacts(row, port):
-                export(port, pin)
+    [comp_topn] = contacts("comparator", "topn")
+    [arr_topn] = contacts("arrays", "topn")
+    [comp_topp] = contacts("comparator", "topp")
+    [arr_topp] = contacts("arrays", "topp")
+    [comp_vdd] = contacts("comparator", "vdd")
+    [comp_vss] = contacts("comparator", "vss")
+    [left_vss, right_vss] = contacts("arrays", "vss")
+    return interface(
+        ports = [
+            port("topn", sites = {"array": arr_topn, "comparator": comp_topn}),
+            port("topp", sites = {"array": arr_topp, "comparator": comp_topp}),
+            port("vdd", comp_vdd),
+            port("vss", sites = {"comparator": comp_vss, "left": left_vss, "right": right_vss}),
+        ],
+        requires_from_parent = [
+            connect("topn", any_of = ["comparator", "array"]),
+            connect("topp", any_of = ["comparator", "array"]),
+            connect("vss", all_sites = True),
+        ],
+    )

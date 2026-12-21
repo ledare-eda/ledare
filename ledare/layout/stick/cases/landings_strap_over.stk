@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(ports = [port("vss", ground), port("x", s_x), port("y", s_y)]),
     frames = [
         left := frame(
             columns = [
@@ -14,10 +15,10 @@ layout(
                     below = [t_x := track(wire("x", contacts(upper, "x")))],
                     sd = "down",
                 ),
-                ground := rail("vss", contacts(upper, "vss"), pin = True),
+                ground := rail("vss", contacts(upper, "vss")),
             ],
             straps = [
-                strap("x", contacts(upper, "x"), gate(upper, "x"), pin = True),
+                s_x := strap("x", contacts(upper, "x"), gate(upper, "x")),
             ],
         ),
         right := frame(
@@ -35,7 +36,7 @@ layout(
                 ground2 := rail("vss", contacts(lower, "vss"), v),
             ],
             straps = [
-                strap("y", contacts(lower, "y"), gate(lower, "y"), pin = True),
+                s_y := strap("y", contacts(lower, "y"), gate(lower, "y")),
             ],
         ),
     ],

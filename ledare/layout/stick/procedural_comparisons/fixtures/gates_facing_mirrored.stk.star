@@ -17,7 +17,11 @@ which the expansion writes it.
 _UPPER = "t_bias.bias~upper.bias.gate.0"
 
 def layout():
-    """The rows, the facing straps on one via, the column and the correspondence."""
+    """The rows, the facing straps on one via, the column and the correspondence.
+
+    Returns:
+      The checked physical interface.
+    """
     place_rows([
         row("upper", "MA | MB", sd = "up"),
         row("lower", "MC | MD", sd = "down"),
@@ -31,7 +35,6 @@ def layout():
     column = segment("bias_col~t_bias-top", station, top, layer = "m3", direction = "up")
     access(_UPPER, upper, side = "down", landing = shared)
     access("t_bias.bias~lower.bias.gate.0", lower, side = "up", landing = shared)
-    export("bias", column)
     above(
         bound("upper"),
         shared,
@@ -59,3 +62,4 @@ def layout():
         name = "left_end(upper), bias_col, right_end(upper)~bias_col~t_bias-top",
         label = "left_end(upper), bias_col, right_end(upper)",
     )
+    return interface(ports = [port("bias", column)])

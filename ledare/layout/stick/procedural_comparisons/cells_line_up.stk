@@ -2,6 +2,38 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port(
+                "topn",
+                sites = {
+                    "array": contact_set(right(arrays), "topn"),
+                    "comparator": contact_set(comparator, "topn"),
+                },
+            ),
+            port(
+                "topp",
+                sites = {
+                    "array": contact_set(left(arrays), "topp"),
+                    "comparator": contact_set(comparator, "topp"),
+                },
+            ),
+            port("vdd", contact_set(comparator, "vdd")),
+            port(
+                "vss",
+                sites = {
+                    "comparator": contact_set(comparator, "vss"),
+                    "left": contact_set(left(arrays), "vss"),
+                    "right": contact_set(right(arrays), "vss"),
+                },
+            ),
+        ],
+        requires_from_parent = [
+            connect("topn", all_sites = True),
+            connect("topp", all_sites = True),
+            connect("vss", all_sites = True),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -17,6 +49,5 @@ layout(
     statements = [
         line_up(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
         line_up(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
-        pass_through(arrays, comparator),
     ],
 )
