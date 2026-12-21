@@ -2,16 +2,38 @@
 # SPDX-License-Identifier: Apache-2.0
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp", edge_part(inp_right, "bottom")),
+            port("inn", edge_part(inn_left, "bottom")),
+            port("outp", edge_part(outp_right, "top")),
+            port("outn", edge_part(outn_left, "top")),
+            port("ibias", edge_part(ibias, "bottom")),
+            port("vdd", sites = {"left": vdd_left, "right": vdd_right}),
+            port("vss", sites = {"left": vss_left, "right": vss_right}),
+        ],
+        guarantees = [
+            reaches("inp", to = "bottom"),
+            reaches("inn", to = "bottom"),
+            reaches("outp", to = "top"),
+            reaches("outn", to = "top"),
+            reaches("ibias", to = "bottom"),
+        ],
+        requires_from_parent = [
+            connect("vdd", all_of = ["left", "right"]),
+            connect("vss", all_of = ["left", "right"]),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                vdd_left := column("vdd", to = ["top", "bottom"], pin = True),
+                vdd_left := column("vdd", to = ["top", "bottom"]),
                 outp_left := column("outp"),
                 inp_left := column("inp"),
-                outn_left := column("outn", to = "top", pin = "top"),
-                inn_left := column("inn", to = "bottom", pin = "bottom"),
+                outn_left := column("outn", to = "top"),
+                inn_left := column("inn", to = "bottom"),
                 left_end(upper, quad1, mid, quad2, lower, bias, tail1, tails, tail2, base),
-                vss_left := column("vss", to = ["top", "bottom"], pin = True),
+                vss_left := column("vss", to = ["top", "bottom"]),
                 left_end(replica),
                 tail_left := column(
                     "tail",
@@ -21,12 +43,7 @@ layout(
                 left_end(loads, body, reference),
                 outp_step := column("outp", layer = "m2"),
                 inp_step := column("inp", layer = "m2"),
-                ibias := column(
-                    "ibias",
-                    over = contact_set(replica, "ibias"),
-                    to = "bottom",
-                    pin = "bottom",
-                ),
+                ibias := column("ibias", over = contact_set(replica, "ibias"), to = "bottom"),
                 outn_step := column("outn", layer = "m2"),
                 inn_step := column("inn", layer = "m2"),
                 right_end(loads, body, reference),
@@ -36,13 +53,13 @@ layout(
                     unordered = [replica, reference],
                 ),
                 right_end(replica),
-                vss_right := column("vss", to = ["top", "bottom"], pin = True),
+                vss_right := column("vss", to = ["top", "bottom"]),
                 right_end(upper, quad1, mid, quad2, lower, bias, tail1, tails, tail2, base),
-                inp_right := column("inp", to = "bottom", pin = "bottom"),
-                outp_right := column("outp", to = "top", pin = "top"),
+                inp_right := column("inp", to = "bottom"),
+                outp_right := column("outp", to = "top"),
                 inn_right := column("inn"),
                 outn_right := column("outn"),
-                vdd_right := column("vdd", to = ["top", "bottom"], pin = True),
+                vdd_right := column("vdd", to = ["top", "bottom"]),
             ],
             rows = [
                 loads := resistors("R1 | R2", body := rail("vss"), tap = "down"),

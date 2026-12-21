@@ -2,6 +2,17 @@
 # SPDX-License-Identifier: Apache-2.0
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp", in_p),
+            port("inn", in_n),
+            port("outp", out_p),
+            port("outn", out_n),
+            port("ibias", bias),
+            forward("X.vdd"),
+            forward("X.vss"),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -14,12 +25,12 @@ layout(
                 right_end(preamp),
             ],
             rows = [
-                t_outn := track(wire("outn", outn_up, layer = "m4", to = "left", pin = True)),
-                t_outp := track(wire("outp", outp_up, layer = "m4", to = "right", pin = True)),
+                t_outn := track(out_n := wire("outn", outn_up, layer = "m4", to = "left")),
+                t_outp := track(out_p := wire("outp", outp_up, layer = "m4", to = "right")),
                 preamp := cells("X"),
-                t_inn := track(wire("inn", inn_down, layer = "m4", to = "left", pin = True)),
-                t_inp := track(wire("inp", inp_down, layer = "m4", to = "right", pin = True)),
-                t_ibias := track(wire("ibias", ibias_down, layer = "m4", to = "left", pin = True)),
+                t_inn := track(in_n := wire("inn", inn_down, layer = "m4", to = "left")),
+                t_inp := track(in_p := wire("inp", inp_down, layer = "m4", to = "right")),
+                t_ibias := track(bias := wire("ibias", ibias_down, layer = "m4", to = "left")),
             ],
             straps = [
                 strap("outn", [contacts(preamp, "outn"), outn_up], layer = "m3"),
@@ -29,8 +40,5 @@ layout(
                 strap("ibias", [contacts(preamp, "ibias"), ibias_down], layer = "m3"),
             ],
         ),
-    ],
-    statements = [
-        pass_through(preamp),
     ],
 )

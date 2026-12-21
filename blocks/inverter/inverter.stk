@@ -7,6 +7,19 @@ well_tap = p().well_tap_between_rows
 pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 
 layout(
+    interface = interface(
+        ports = [
+            port("a", a_pin),
+            port("y", y_pin),
+            port("vdd", vdd_pin),
+            port("vss", vss_pin),
+        ],
+        guarantees = [
+            abut("left", "right"),
+            reaches("a", to = "top"),
+            reaches("y", to = "top"),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -14,7 +27,6 @@ layout(
                     "a",
                     min_width = pin_width,
                     to = ["top", "bottom"],
-                    pin = True,
                     why = """
                         a parent's vias land on the pin columns, the buffer's from m4 by via3, and
                         the lowering holds a via's pad within the pin: a pin column is the greater
@@ -27,7 +39,6 @@ layout(
                     "vdd",
                     min_width = pin_width,
                     to = ["top", "bottom"],
-                    pin = True,
                     when = sky130,
                 ),
                 left_end(vdd, pmos, well, nmos, vss),
@@ -35,12 +46,11 @@ layout(
                     "vdd",
                     min_width = pin_width,
                     to = ["top", "bottom"],
-                    pin = True,
                     when = gf180,
                 ),
-                y_pin := column("y", min_width = pin_width, to = "top", pin = True),
+                y_pin := column("y", min_width = pin_width, to = "top"),
                 right_end(vdd, pmos, well, nmos, vss),
-                vss_pin := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
+                vss_pin := column("vss", min_width = pin_width, to = ["top", "bottom"]),
             ],
             rows = [
                 vdd := rail("vdd", contacts(pmos, "vdd"), vdd_pin, to = ["left", "right"]),
@@ -68,7 +78,6 @@ layout(
         ),
     ],
     statements = [
-        abut("left", "right"),
         single_cuts(["vdd"], when = gf180),
         single_cuts(["a", "vdd"], when = sky130 and well_tap),
     ],

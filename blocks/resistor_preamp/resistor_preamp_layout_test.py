@@ -50,7 +50,14 @@ from blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParameters
 from ledare import block as block_lib
 from ledare import units
 from ledare.circuit import circuit_pb2, extraction_pb2
-from ledare.layout import cell_pb2, extracted, extraction_check, gds, pin_points_check
+from ledare.layout import (
+    cell_pb2,
+    extracted,
+    extraction_check,
+    gds,
+    physical_interface_pb2,
+    pin_points_check,
+)
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.drawers import diagram_drawer, script_drawer
@@ -86,6 +93,8 @@ class _Files:
     the test's process."""
 
     cells: Path
+    physical_interface: Path
+    interface_identity: Path
     diagram: diagram.Diagram
     parent: diagram.Diagram
     supply_parent: diagram.Diagram
@@ -115,6 +124,29 @@ def _draw(p: ResistorPreampParameters) -> diagram_drawer.DrawnLayout:
 def _built_cell() -> Cell:
     """The cell that the layout action drew."""
     return from_library(cell_pb2.Library.FromString(_Files.cells.read_bytes()))
+
+
+def _built_children() -> ChildCells:
+    """The built preamplifier cell bound with its checked physical interface."""
+    built = cell_pb2.Library.FromString(_Files.cells.read_bytes())
+    iface = physical_interface_pb2.PhysicalInterface.FromString(
+        _Files.physical_interface.read_bytes()
+    )
+    expected = physical_interface_pb2.ExpectedInterfaceIdentity.FromString(
+        _Files.interface_identity.read_bytes()
+    )
+    return ChildCells(
+        [
+            ChildCell.of_library(
+                built,
+                "the preamplifier's build",
+                field="preamp",
+                target_label=expected.target_label,
+                physical_interface=iface,
+                expected_identity=expected,
+            )
+        ]
+    )
 
 
 @functools.cache
@@ -365,13 +397,10 @@ class ResistorPreampLayoutTest(unittest.TestCase):
         # leaves no layer open: it reaches each pin that is its net's only
         # one from outside the cell, an m3 column standing on the pin, out
         # of the edge that the pin reaches, to an m4 track beyond it, the
-        # parent's port. vdd's and vss's two pins each, of which a diagram
-        # can't pick one, are passed through (`pass_through`).
+        # parent's port. vdd's and vss's two sites each are forwarded through
+        # the wrapper interface (`forward("X.vdd")`, `forward("X.vss")`).
         pdk = pdk_testing.load(_PDK)
-        built = cell_pb2.Library.FromString(_Files.cells.read_bytes())
-        children = ChildCells(
-            [ChildCell.of_library(built, "the preamplifier's build", field="preamp")]
-        )
+        children = _built_children()
         drawn = diagram_drawer.DiagramLayout(
             parent, _Files.parent, _Files.programs
         ).draw(params(), pdk, children)
@@ -394,10 +423,7 @@ class ResistorPreampLayoutTest(unittest.TestCase):
         # each pair inside it, so `finish` would pass with one of them taken:
         # each pin's run and via are asserted.
         pdk = pdk_testing.load(_PDK)
-        built = cell_pb2.Library.FromString(_Files.cells.read_bytes())
-        children = ChildCells(
-            [ChildCell.of_library(built, "the preamplifier's build", field="preamp")]
-        )
+        children = _built_children()
         drawn = script_drawer.ScriptLayout(
             parent,
             _Files.supply_parent,
@@ -441,10 +467,7 @@ class ResistorPreampLayoutTest(unittest.TestCase):
 def _diagram_parent() -> Cell:
     """The diagram parent (resistor_preamp_parent.stk) drawn around the
     cell that the build drew."""
-    built = cell_pb2.Library.FromString(_Files.cells.read_bytes())
-    children = ChildCells(
-        [ChildCell.of_library(built, "the preamplifier's build", field="preamp")]
-    )
+    children = _built_children()
     return (
         diagram_drawer.DiagramLayout(parent, _Files.parent, _Files.programs)
         .draw(params(), pdk_testing.load(_PDK), children)
@@ -456,10 +479,7 @@ def _supply_parent() -> Cell:
     """The procedural parent (resistor_preamp_supply_parent.stk.star) that
     joins both pins of each supply, drawn around the cell that the build
     drew."""
-    built = cell_pb2.Library.FromString(_Files.cells.read_bytes())
-    children = ChildCells(
-        [ChildCell.of_library(built, "the preamplifier's build", field="preamp")]
-    )
+    children = _built_children()
     return (
         script_drawer.ScriptLayout(
             parent, _Files.supply_parent, _Files.host, draw_program=_Files.programs.draw
@@ -751,6 +771,8 @@ class PinPointsTest(unittest.TestCase):
 def main(argv: list[str]) -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--cells", required=True)
+    p.add_argument("--physical-interface", required=True)
+    p.add_argument("--interface-identity", required=True)
     p.add_argument("--diagram", required=True)
     p.add_argument("--parent", required=True)
     p.add_argument("--supply-parent", required=True)
@@ -763,6 +785,8 @@ def main(argv: list[str]) -> None:
     p.add_argument("--magic", required=True)
     args, rest = p.parse_known_args(argv[1:])
     _Files.cells = _runfile(args.cells)
+    _Files.physical_interface = _runfile(args.physical_interface)
+    _Files.interface_identity = _runfile(args.interface_identity)
     _Files.diagram = diagram.Diagram(
         _runfile(args.diagram), _runfile(args.descriptors), (_PDK,), _BLOCK
     )
