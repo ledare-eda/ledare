@@ -7474,6 +7474,9 @@ test("Proportional and Logical views render placed child boundaries, cavity-excl
   data.pPolys = [];
   data.lMerged = [];
   data.pMerged = [];
+  data.vias = [];
+  data.colHeaders = [];
+  data.trackHeaders = [];
 
   const { window, root } = await mountFixture(1000, 600, data, {
     shadow: true,
@@ -7542,6 +7545,1418 @@ test("Proportional and Logical views render placed child boundaries, cavity-excl
   assert.match(detailInsp, /Physical-scale detail/);
   assert.match(detailInsp, /cavity_geometry/);
   assert.match(detailInsp, /Proportional mode/);
+
+  window.close();
+});
+
+test("Unchecked ExternalGds and legacy interface projections render UNCHECKED instead of FAIL or violated", async () => {
+  for (const cfg of [
+    {
+      name: "ExternalGds unchecked projection",
+      checked: false,
+      passed: false,
+      unchecked: true,
+      externalGdsCell: "ext_pad_cell",
+      declarationOnly: false,
+      hasGeometry: true,
+    },
+    {
+      name: "Legacy unchecked projection with unchecked omitted",
+      checked: false,
+      passed: false,
+      unchecked: false,
+      externalGdsCell: null,
+      declarationOnly: false,
+      hasGeometry: true,
+    },
+    {
+      name: "Declaration-only unchecked projection",
+      checked: false,
+      passed: false,
+      unchecked: true,
+      externalGdsCell: "ext_decl_cell",
+      declarationOnly: true,
+      hasGeometry: false,
+    },
+  ]) {
+    const data = sampleInterfaceSceneData();
+    data.initialMode = "interface";
+    data.interface.checked = cfg.checked;
+    data.interface.passed = cfg.passed;
+    data.interface.unchecked = cfg.unchecked;
+    data.interface.externalGdsCell = cfg.externalGdsCell;
+    data.interface.declarationOnly = cfg.declarationOnly;
+    data.interface.hasGeometry = cfg.hasGeometry;
+    if (cfg.declarationOnly) {
+      data.interface.outline = null;
+      data.interface.reportSummary = "Awaiting external GDS verification.";
+    }
+
+    const { window, root } = await mountFixture(1000, 600, data, {
+      shadow: true,
+    });
+    const sr = root.shadowRoot;
+    const api = root._layoutView;
+
+    // Spy on canvas fillText calls during an Interface redraw.
+    const drawnTexts = [];
+    const ctx = api.view.context;
+    const origFillText = ctx.fillText.bind(ctx);
+    ctx.fillText = (text, ...rest) => {
+      drawnTexts.push(String(text));
+      return origFillText(text, ...rest);
+    };
+    api.setMode("logical", true);
+    api.setMode("interface", true);
+    await tick(window);
+    ctx.fillText = origFillText;
+
+    // Idle Interface inspector must show unchecked and never violated/FAIL.
+    const idleInsp = sr.querySelector(".inspector").textContent;
+    assert.match(idleInsp, /status: unchecked/, cfg.name);
+    assert.doesNotMatch(idleInsp, /status: violated|\bFAIL\b/, cfg.name);
+
+    // Canvas corner badge or declaration-only card must show UNCHECKED, never FAIL.
+    assert.ok(
+      drawnTexts.some((t) => /UNCHECKED/.test(t)),
+      `${cfg.name}: expected UNCHECKED on canvas, saw ${JSON.stringify(drawnTexts)}`,
+    );
+    assert.equal(
+      drawnTexts.some((t) => /CONTRACT:\s*FAIL|STATUS:\s*FAILED/.test(t)),
+      false,
+      `${cfg.name}: must never render FAIL/FAILED on canvas`,
+    );
+
+    if (cfg.declarationOnly) {
+      const banner = sr.querySelector(".decl-banner");
+      assert.match(banner.textContent, /\[UNCHECKED\]/, cfg.name);
+      assert.doesNotMatch(banner.textContent, /\[FAILED\]/, cfg.name);
+    }
+
+    // Interface tab contract summary row shows UNCHECKED (never FAIL) and
+    // selecting it reports status: unchecked in inspector.
+    sr.querySelector('.tabs button[data-tab="interface"]').click();
+    await tick(window);
+    const summaryBtn = sr.querySelector(
+      'ul.panel button.row-btn[data-sel-kind="contract"]',
+    );
+    assert.ok(summaryBtn, `${cfg.name}: summary button exists`);
+    assert.match(summaryBtn.textContent, /UNCHECKED/, cfg.name);
+    assert.doesNotMatch(summaryBtn.textContent, /\bFAIL\b/, cfg.name);
+    summaryBtn.click();
+    await tick(window);
+    const selectedInsp = sr.querySelector(".inspector").textContent;
+    assert.match(selectedInsp, /status: unchecked/, cfg.name);
+    assert.doesNotMatch(selectedInsp, /status: violated/, cfg.name);
+
+    window.close();
+  }
+});
+
+test("Interface sidebar exposes placed child portGroups with collapsed warnings and individual child policyRows for mouse and keyboard selection", async () => {
+  const data = sampleSceneData();
+  data.layerIndices = { diff: [0], m1: [1], m2: [2] };
+  data.nets = [
+    {
+      name: "o0_net",
+      role: "SIG",
+      dir: "OUT",
+      edge: "bottom",
+      color: "#38bdf8",
+      mate: "",
+      rules: [],
+      devices: ["XBANK"],
+    },
+    {
+      name: "o1_net",
+      role: "SIG",
+      dir: "OUT",
+      edge: "bottom",
+      color: "#f59e0b",
+      mate: "",
+      rules: [],
+      devices: ["XBANK"],
+    },
+  ];
+  data.devices = [
+    {
+      name: "XBANK",
+      kind: "CELL",
+      summary: "bank (mirrored)",
+      row: "r_bank",
+      nets: ["o0_net", "o1_net"],
+      mate: "",
+      matched: false,
+      lBox: [-80, 10, 40, 80],
+      pBox: [-2000, 200, 1000, 2200],
+      detail: "Reflected bank child XBANK.",
+    },
+  ];
+  data.childBoundaries = [
+    {
+      instance: "XBANK",
+      row: "r_bank",
+      targetLabel: "//blocks/bank:bank",
+      topCell: "bank",
+      x: 1000,
+      y: 200,
+      rotation: 0,
+      mirror: true,
+      localOriginP: [1000, 200],
+      lOutline: [-80, 10, 40, 80],
+      pOutline: [-2000, 200, 1000, 2200],
+      selectionKey: {
+        occurrencePath: "XBANK",
+        resourceKind: "instance",
+        publicKey: "XBANK",
+      },
+      abuttingEdges: [],
+      landmarks: [],
+      portGroups: [
+        {
+          name: "outputs",
+          portIndices: [0, 1],
+          portNames: ["o0", "o1"],
+          selectionKey: {
+            occurrencePath: "XBANK",
+            resourceKind: "port_group",
+            publicKey: "outputs",
+          },
+          hasWarning: true,
+          missingFeeds: [
+            {
+              instance: "XBANK",
+              port: "o1",
+              siteKey: "right",
+              detail: "right branch unfed on XBANK.o1",
+              selectionKey: {
+                occurrencePath: "XBANK",
+                resourceKind: "requirement",
+                publicKey: "o1:any_of:right",
+              },
+            },
+          ],
+        },
+      ],
+      ports: [
+        {
+          childPort: "o0",
+          parentNet: "o0_net",
+          parentNetIndex: 0,
+          group: "outputs",
+          canLeaveOpen: false,
+          singleUnnamedSite: true,
+          selectionKey: {
+            occurrencePath: "XBANK",
+            resourceKind: "port",
+            publicKey: "o0",
+          },
+          obligationStatus: "satisfied_locally",
+          sites: [
+            {
+              key: "",
+              displayName: "o0",
+              layer: "m1",
+              optionalSite: false,
+              accessRole: "required_access",
+              straightOrientation: "vertical",
+              selectionKey: {
+                occurrencePath: "XBANK",
+                resourceKind: "site",
+                publicKey: "o0",
+              },
+              pLoops: [
+                [
+                  [-1800, 400],
+                  [-1600, 400],
+                  [-1600, 1000],
+                  [-1800, 1000],
+                ],
+              ],
+              pHitRects: [[-1800, 400, -1600, 1000]],
+              pBounds: [-1800, 400, -1600, 1000],
+              pAnchor: [-1700, 700],
+              lBox: [-70, 25, -50, 55],
+              lAnchor: [-60, 40],
+              designated: null,
+              incidentalEdgeSides: [],
+              origins: [],
+              attachments: [],
+              unoccupiedMetalPresent: true,
+              labelText: "o0 (o0_net)",
+              labelPlacement: "inline",
+              labelL: [-60, 40],
+              leaderL: null,
+              status: "satisfied_locally",
+              inspector: {
+                rule: "site",
+                source: "",
+                owner: "XBANK",
+                units: "nm",
+                status: "satisfied_locally",
+                detail: "Child site `XBANK.o0`.",
+              },
+            },
+          ],
+          policyRows: [],
+          inspector: {
+            rule: "child_port",
+            source: "",
+            owner: "XBANK",
+            units: "",
+            status: "satisfied_locally",
+            detail: "Child port `XBANK.o0`.",
+          },
+        },
+        {
+          childPort: "o1",
+          parentNet: "o1_net",
+          parentNetIndex: 1,
+          group: "outputs",
+          canLeaveOpen: false,
+          singleUnnamedSite: false,
+          selectionKey: {
+            occurrencePath: "XBANK",
+            resourceKind: "port",
+            publicKey: "o1",
+          },
+          obligationStatus: "violated",
+          sites: [
+            {
+              key: "left",
+              displayName: "o1.left",
+              layer: "m1",
+              optionalSite: false,
+              accessRole: "required_access",
+              straightOrientation: "vertical",
+              selectionKey: {
+                occurrencePath: "XBANK",
+                resourceKind: "site",
+                publicKey: "o1:left",
+              },
+              pLoops: [
+                [
+                  [-1200, 400],
+                  [-1000, 400],
+                  [-1000, 1000],
+                  [-1200, 1000],
+                ],
+              ],
+              pHitRects: [[-1200, 400, -1000, 1000]],
+              pBounds: [-1200, 400, -1000, 1000],
+              pAnchor: [-1100, 700],
+              lBox: [-40, 25, -20, 55],
+              lAnchor: [-30, 40],
+              designated: null,
+              incidentalEdgeSides: [],
+              origins: [],
+              attachments: [],
+              unoccupiedMetalPresent: true,
+              labelText: "o1.left (o1_net)",
+              labelPlacement: "inline",
+              labelL: [-30, 40],
+              leaderL: null,
+              status: "satisfied_locally",
+              inspector: {
+                rule: "site",
+                source: "",
+                owner: "XBANK",
+                units: "nm",
+                status: "satisfied_locally",
+                detail: "Child site `XBANK.o1.left`.",
+              },
+            },
+            {
+              key: "right",
+              displayName: "o1.right",
+              layer: "m1",
+              optionalSite: false,
+              accessRole: "required_access",
+              straightOrientation: "vertical",
+              selectionKey: {
+                occurrencePath: "XBANK",
+                resourceKind: "site",
+                publicKey: "o1:right",
+              },
+              pLoops: [
+                [
+                  [-600, 400],
+                  [-400, 400],
+                  [-400, 1000],
+                  [-600, 1000],
+                ],
+              ],
+              pHitRects: [[-600, 400, -400, 1000]],
+              pBounds: [-600, 400, -400, 1000],
+              pAnchor: [-500, 700],
+              lBox: [-10, 25, 10, 55],
+              lAnchor: [0, 40],
+              designated: null,
+              incidentalEdgeSides: [],
+              origins: [],
+              attachments: [],
+              unoccupiedMetalPresent: true,
+              labelText: "o1.right (o1_net)",
+              labelPlacement: "inline",
+              labelL: [0, 40],
+              leaderL: null,
+              status: "violated",
+              inspector: {
+                rule: "site",
+                source: "",
+                owner: "XBANK",
+                units: "nm",
+                status: "violated",
+                detail: "Child site `XBANK.o1.right` missing feed.",
+              },
+            },
+          ],
+          policyRows: [
+            {
+              selectionKey: {
+                occurrencePath: "XBANK",
+                resourceKind: "requirement",
+                publicKey: "o1:any_of:left",
+              },
+              form: "any_of",
+              label: "one of left",
+              requirementKindNote: "authored physical requirement",
+              siteKeys: ["left"],
+              originKind: "own",
+              originInstance: "",
+              originPort: "",
+              status: "satisfied_locally",
+              openToParent: false,
+              coveringRequirements: [],
+              componentPaths: [],
+              attachments: [],
+              counterexample: null,
+              inspector: {
+                rule: "connect",
+                source: "bank.stk:20",
+                owner: "XBANK",
+                units: "",
+                status: "satisfied_locally",
+                detail: "Left arm feed satisfied locally.",
+              },
+            },
+            {
+              selectionKey: {
+                occurrencePath: "XBANK",
+                resourceKind: "requirement",
+                publicKey: "o1:any_of:right",
+              },
+              form: "any_of",
+              label: "one of right",
+              requirementKindNote: "authored physical requirement",
+              siteKeys: ["right"],
+              originKind: "own",
+              originInstance: "",
+              originPort: "",
+              status: "violated",
+              openToParent: true,
+              coveringRequirements: [],
+              componentPaths: [],
+              attachments: [],
+              counterexample: {
+                description: "Feeding only o1.left leaves right_arm unfed.",
+                connectedSites: ["o1.left"],
+                unfedBranches: ["right_arm"],
+              },
+              inspector: {
+                rule: "connect",
+                source: "bank.stk:21",
+                owner: "XBANK",
+                units: "",
+                status: "violated",
+                detail: "Right arm feed missing.",
+              },
+            },
+          ],
+          inspector: {
+            rule: "child_port",
+            source: "",
+            owner: "XBANK",
+            units: "",
+            status: "violated",
+            detail: "Child port `XBANK.o1` violated.",
+          },
+        },
+      ],
+      continuedRoutes: [],
+      detailIndicators: [],
+      hasWarning: true,
+      inspector: {
+        rule: "child_boundary",
+        source: "",
+        owner: "XBANK",
+        units: "nm",
+        status: "violated",
+        detail: "Reflected bank child XBANK.",
+      },
+    },
+  ];
+  data.morph = [];
+  data.lPolys = [];
+  data.pPolys = [];
+  data.lMerged = [];
+  data.pMerged = [];
+  data.vias = [];
+  data.colHeaders = [];
+  data.trackHeaders = [];
+
+  const { window, root } = await mountFixture(1000, 600, data, {
+    shadow: true,
+  });
+  const sr = root.shadowRoot;
+  const api = root._layoutView;
+  api.setMode("prop", true);
+  await tick(window);
+
+  sr.querySelector('.tabs button[data-tab="interface"]').click();
+  await tick(window);
+
+  // Child portGroup `outputs` appears in the Interface sidebar tree with warning badge.
+  const groupBtn = sr.querySelector(
+    'ul.panel button.row-btn[data-sel-occ="XBANK"][data-sel-kind="port_group"][data-sel-key="outputs"]',
+  );
+  assert.ok(groupBtn, "placed child portGroup row listed in Interface tab");
+  assert.match(groupBtn.textContent, /outputs/);
+  assert.match(groupBtn.textContent, /FAIL/);
+  assert.match(groupBtn.textContent, /1 missing/);
+
+  // Both independent child policyRows appear under `o1`.
+  const polOkBtn = sr.querySelector(
+    'ul.panel button.row-btn[data-sel-occ="XBANK"][data-sel-kind="requirement"][data-sel-key="o1:any_of:left"]',
+  );
+  const polFailBtn = sr.querySelector(
+    'ul.panel button.row-btn[data-sel-occ="XBANK"][data-sel-kind="requirement"][data-sel-key="o1:any_of:right"]',
+  );
+  assert.ok(
+    polOkBtn && polFailBtn,
+    "individual child policyRows listed in Interface tab",
+  );
+  assert.match(polOkBtn.textContent, /LOCAL/);
+  assert.match(polFailBtn.textContent, /FAIL/);
+  assert.match(polFailBtn.textContent, /unfed: right_arm/);
+
+  // Collapse child portGroup via keyboard ArrowLeft: members collapse while
+  // collapsed warning indicator stays visible on the group row; ArrowRight re-expands.
+  const panel = sr.querySelector("ul.panel");
+  groupBtn.focus();
+  panel.dispatchEvent(
+    new window.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
+  );
+  await tick(window);
+  assert.equal(
+    sr.querySelector(
+      'ul.panel button.row-btn[data-sel-occ="XBANK"][data-sel-kind="requirement"]',
+    ),
+    null,
+    "collapsing child portGroup hides member policy rows",
+  );
+  const collapsedGroupBtn = sr.querySelector(
+    'ul.panel button.row-btn[data-sel-occ="XBANK"][data-sel-kind="port_group"][data-sel-key="outputs"]',
+  );
+  assert.match(collapsedGroupBtn.textContent, /FAIL/);
+  assert.match(collapsedGroupBtn.textContent, /1 missing/);
+
+  // Select collapsed group and verify inspector shows members + missing feeds.
+  collapsedGroupBtn.click();
+  await tick(window);
+  assert.deepEqual(plainObj(api.getSelection()), {
+    occurrencePath: "XBANK",
+    resourceKind: "port_group",
+    publicKey: "outputs",
+  });
+  const groupInsp = sr.querySelector(".inspector").textContent;
+  assert.match(groupInsp, /Child group XBANK\.outputs/);
+  assert.match(groupInsp, /o0, o1/);
+  assert.match(groupInsp, /right branch unfed/);
+
+  // Expand via ArrowRight, then keyboard-navigate down to the violated policyRow.
+  collapsedGroupBtn.focus();
+  panel.dispatchEvent(
+    new window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+  );
+  await tick(window);
+
+  // Walk with ArrowDown until activeElement reaches the violated policy row.
+  let reachedFailPolicy = false;
+  for (let i = 0; i < 12; i++) {
+    panel.dispatchEvent(
+      new window.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+    );
+    const active = sr.activeElement;
+    if (
+      active &&
+      active.dataset?.selKind === "requirement" &&
+      active.dataset?.selKey === "o1:any_of:right"
+    ) {
+      reachedFailPolicy = true;
+      break;
+    }
+  }
+  assert.equal(
+    reachedFailPolicy,
+    true,
+    "keyboard ArrowDown navigates directly onto child policyRow",
+  );
+
+  // Activating the focused child policyRow selects it, renders inspector
+  // details, and strokes its site geometry in gold.
+  let goldStrokes = 0;
+  const ctx = api.view.context;
+  const origStroke = ctx.stroke.bind(ctx);
+  ctx.stroke = (...args) => {
+    if (ctx.strokeStyle === "#facc15") goldStrokes += 1;
+    return origStroke(...args);
+  };
+  sr.activeElement.click();
+  await tick(window);
+  ctx.stroke = origStroke;
+
+  assert.deepEqual(plainObj(api.getSelection()), {
+    occurrencePath: "XBANK",
+    resourceKind: "requirement",
+    publicKey: "o1:any_of:right",
+  });
+  assert.ok(goldStrokes > 0, "selecting child policyRow highlights geometry");
+  const polInsp = sr.querySelector(".inspector").textContent;
+  assert.match(polInsp, /Child obligation XBANK\.o1: one of right/);
+  assert.match(polInsp, /status: violated/);
+  assert.match(polInsp, /right_arm/);
+
+  window.close();
+});
+
+test("Diagnostic selection highlights empty-port check keys identically to guarantees and pans off-screen anchors into view", async () => {
+  const data = sampleInterfaceSceneData();
+  data.initialMode = "interface";
+  // Include the `guarantee:line_at:signal` diagnostic (empty `port`) in top-level
+  // `diagnostics`, matching the backend report projection.
+  data.interface.diagnostics.push({
+    key: "guarantee:line_at:signal",
+    rule: "line_at",
+    status: "violated",
+    message: "landmark signal drifted by 40 nm",
+    declaringLocation: "ota.stk:15",
+    usingLocation: "",
+    occurrencePath: "",
+    port: "",
+    siteKey: "",
+  });
+
+  const { window, root } = await mountFixture(1000, 600, data, {
+    shadow: true,
+  });
+  const sr = root.shadowRoot;
+  const api = root._layoutView;
+  const view = api.view;
+
+  // Record highlight stroke operations (color + path commands) for a draw.
+  const captureHighlightStrokes = () => {
+    const strokes = [];
+    const ctx = view.context;
+    let curPath = [];
+    const origBegin = ctx.beginPath.bind(ctx);
+    const origMove = ctx.moveTo.bind(ctx);
+    const origLine = ctx.lineTo.bind(ctx);
+    const origStroke = ctx.stroke.bind(ctx);
+    ctx.beginPath = () => {
+      curPath = [];
+      return origBegin();
+    };
+    ctx.moveTo = (x, y) => {
+      curPath.push(["M", Math.round(x), Math.round(y)]);
+      return origMove(x, y);
+    };
+    ctx.lineTo = (x, y) => {
+      curPath.push(["L", Math.round(x), Math.round(y)]);
+      return origLine(x, y);
+    };
+    ctx.stroke = (...args) => {
+      if (ctx.strokeStyle === "#facc15" || ctx.strokeStyle === "#38bdf8") {
+        strokes.push({
+          color: ctx.strokeStyle,
+          path: curPath.slice(),
+        });
+      }
+      return origStroke(...args);
+    };
+    return {
+      strokes,
+      restore: () => {
+        ctx.beginPath = origBegin;
+        ctx.moveTo = origMove;
+        ctx.lineTo = origLine;
+        ctx.stroke = origStroke;
+      },
+    };
+  };
+
+  // Compare strokes when selecting the guarantee vs selecting the empty-port diagnostic.
+  const guarCap = captureHighlightStrokes();
+  assert.equal(
+    api.select({
+      occurrencePath: "",
+      resourceKind: "guarantee",
+      publicKey: "guarantee:line_at:signal",
+    }),
+    true,
+  );
+  guarCap.restore();
+
+  const diagCap = captureHighlightStrokes();
+  assert.equal(
+    api.select({
+      occurrencePath: "",
+      resourceKind: "diagnostic",
+      publicKey: "guarantee:line_at:signal:1",
+    }),
+    true,
+  );
+  diagCap.restore();
+
+  assert.ok(
+    guarCap.strokes.length > 0,
+    "selecting guarantee emits highlight strokes",
+  );
+  assert.deepEqual(
+    diagCap.strokes,
+    guarCap.strokes,
+    "selecting empty-port diagnostic emits the exact same highlight strokes as its guarantee",
+  );
+
+  // Off-screen missing-feed diagnostic (`b1.c` at anchor [600, 1650]):
+  // zoom in 5x on the bottom-right corner so [600, 1650] is strictly off-screen.
+  api.select(null);
+  const [brx, bry] = worldToCanvasPx(view, 3600, 200);
+  api.zoom(5, brx, bry);
+  api.translate(-400, -300);
+  const [beforeX, beforeY] = worldToCanvasPx(view, 600, 1650);
+  assert.equal(
+    beforeX >= 0 && beforeX <= 1000 && beforeY >= 0 && beforeY <= 600,
+    false,
+    `expected b1.c anchor to start off-screen, got (${beforeX}, ${beforeY})`,
+  );
+
+  // Click the missing-feed diagnostic row in the Interface tab.
+  sr.querySelector('.tabs button[data-tab="interface"]').click();
+  await tick(window);
+  const missingFeedBtn = sr.querySelector(
+    'ul.panel button.row-btn[data-sel-kind="diagnostic"][data-sel-key="external_wiring:coverage:b1:1:0"]',
+  );
+  assert.ok(missingFeedBtn, "missing-feed diagnostic button exists");
+  missingFeedBtn.click();
+  await tick(window);
+
+  const [afterX, afterY] = worldToCanvasPx(view, 600, 1650);
+  assert.ok(
+    afterX >= 20 && afterX <= 980 && afterY >= 20 && afterY <= 580,
+    `activating off-screen diagnostic must pan anchor into viewport, got (${afterX}, ${afterY})`,
+  );
+
+  window.close();
+});
+
+test("render_png preserves Interface mode with --mode=interface --focus on multi-mode and Interface-only scenes and rejects unsupported targets", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ledare-iface-focus-"));
+  const renderPngPath = path.join(import.meta.dirname, "render_png.mjs");
+
+  const writePage = (name, scene) => {
+    const filePath = path.join(tmpDir, `${name}.html`);
+    const html = `<!doctype html><html><body>${viewerMarkup(name, scene, {
+      shadow: true,
+    }).replace(
+      /<\/div>\s*$/,
+      `<script>${scriptSource}</script></div>`,
+    )}</body></html>`;
+    fs.writeFileSync(filePath, html, "utf8");
+    return filePath;
+  };
+
+  const multiHtml = writePage("multi", sampleInterfaceSceneData());
+  const ifaceOnlyScene = sampleInterfaceSceneData();
+  ifaceOnlyScene.hasLogical = false;
+  ifaceOnlyScene.hasProp = false;
+  ifaceOnlyScene.mask = null;
+  ifaceOnlyScene.initialMode = "interface";
+  const ifaceOnlyHtml = writePage("iface_only", ifaceOnlyScene);
+
+  const runPng = (htmlPath, outName, extraArgs) => {
+    const outPath = path.join(tmpDir, outName);
+    const res = spawnSync(
+      process.execPath,
+      [
+        renderPngPath,
+        `--html=${htmlPath}`,
+        `--output=${outPath}`,
+        "--width=640",
+        "--height=480",
+        ...extraArgs,
+      ],
+      { encoding: "utf8" },
+    );
+    return { res, outPath };
+  };
+
+  const plainIface = runPng(multiHtml, "plain_iface.png", ["--mode=interface"]);
+  assert.equal(plainIface.res.status, 0, plainIface.res.stderr);
+
+  const focusedIface = runPng(multiHtml, "focused_iface.png", [
+    "--mode=interface",
+    '--focus={"points":[[1500,500]]}',
+  ]);
+  assert.equal(focusedIface.res.status, 0, focusedIface.res.stderr);
+
+  const revealedIface = runPng(multiHtml, "revealed_iface.png", [
+    "--mode=interface",
+    '--focus={"points":[[1500,500]],"reveal":true}',
+  ]);
+  assert.equal(revealedIface.res.status, 0, revealedIface.res.stderr);
+
+  const focusedMask = runPng(multiHtml, "focused_mask.png", [
+    "--mode=mask",
+    '--focus={"points":[[1500,500]]}',
+  ]);
+  assert.equal(focusedMask.res.status, 0, focusedMask.res.stderr);
+
+  const plainBytes = fs.readFileSync(plainIface.outPath);
+  const focusedIfaceBytes = fs.readFileSync(focusedIface.outPath);
+  const revealedIfaceBytes = fs.readFileSync(revealedIface.outPath);
+  const focusedMaskBytes = fs.readFileSync(focusedMask.outPath);
+
+  assert.equal(
+    focusedIfaceBytes.equals(focusedMaskBytes),
+    false,
+    "--mode=interface --focus must stay in Interface mode rather than falling back to Mask",
+  );
+  assert.equal(
+    focusedIfaceBytes.equals(plainBytes),
+    false,
+    "--mode=interface --focus must draw focus markers on the Interface canvas",
+  );
+  assert.equal(
+    revealedIfaceBytes.equals(focusedIfaceBytes),
+    false,
+    "--mode=interface --focus with reveal must frame the focus point in Interface mode",
+  );
+
+  // Verify the focused Interface PNG actually starts with a valid PNG header.
+  assert.deepEqual(
+    Array.from(focusedIfaceBytes.subarray(0, 8)),
+    [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+    "focused Interface output is a valid PNG",
+  );
+
+  // Interface-only scene also draws focus markers and frames the point cleanly.
+  const onlyPlain = runPng(ifaceOnlyHtml, "only_plain.png", [
+    "--mode=interface",
+  ]);
+  assert.equal(onlyPlain.res.status, 0, onlyPlain.res.stderr);
+  const onlyFocused = runPng(ifaceOnlyHtml, "only_focused.png", [
+    "--mode=interface",
+    '--focus={"points":[[1500,500]]}',
+  ]);
+  assert.equal(onlyFocused.res.status, 0, onlyFocused.res.stderr);
+  const onlyRevealed = runPng(ifaceOnlyHtml, "only_revealed.png", [
+    "--mode=interface",
+    '--focus={"points":[[1500,500]],"reveal":true}',
+  ]);
+  assert.equal(onlyRevealed.res.status, 0, onlyRevealed.res.stderr);
+  assert.equal(
+    fs
+      .readFileSync(onlyPlain.outPath)
+      .equals(fs.readFileSync(onlyFocused.outPath)),
+    false,
+    "Interface-only focused PNG must visibly render focus markers",
+  );
+  assert.equal(
+    fs
+      .readFileSync(onlyFocused.outPath)
+      .equals(fs.readFileSync(onlyRevealed.outPath)),
+    false,
+    "Interface-only focused PNG with reveal must reframe on the focus point",
+  );
+
+  // Unsupported --mode=interface --focus with devices is explicitly rejected.
+  const unsupported = runPng(multiHtml, "bad_iface_dev.png", [
+    "--mode=interface",
+    '--focus={"devices":["M1"]}',
+  ]);
+  assert.notEqual(
+    unsupported.res.status,
+    0,
+    "--mode=interface --focus with devices must be explicitly rejected",
+  );
+  assert.match(unsupported.res.stderr, /devices and cellBoxes/);
+
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+test("Interface mode host focus preserves mode, draws gold point marker, and frames focus point on reveal", async () => {
+  const data = sampleInterfaceSceneData();
+  data.initialMode = "interface";
+  const { window, root } = await mountFixture(640, 480, data, { shadow: true });
+  const api = root._layoutView;
+  const view = api.view;
+
+  assert.equal(view.mode, "interface");
+  const res = api.focus({ points: [[1500, 500]], reveal: true });
+  assert.equal(view.mode, "interface", "focus stays in Interface mode");
+  assert.equal(res.shown.points, 1);
+  assert.equal(view.fitted, false, "reveal zooms to frame focus point");
+  const [px, py] = worldToCanvasPx(view, 1500, 500);
+  assert.ok(
+    px > 80 && px < 560 && py > 60 && py < 420,
+    `focus point framed inside viewport, got (${px}, ${py})`,
+  );
+  // Point marker draws a 12x12 px gold-stroked square around `(px, py)`.
+  let goldBorderPixels = 0;
+  for (let dy = -8; dy <= 8; dy++) {
+    for (let dx = -8; dx <= 8; dx++) {
+      const p = readCanvasPixel(view, px + dx, py + dy);
+      if (p[0] > 200 && p[1] > 160 && p[2] < 80) goldBorderPixels += 1;
+    }
+  }
+  assert.ok(
+    goldBorderPixels > 0,
+    "expected bright gold marker border pixels around focus point",
+  );
+  window.close();
+});
+
+test("Hiding a layer hides placed child metal, overlays, and hit targets and keeps inline child labels clear of attachment markers", async () => {
+  const data = sampleSceneData();
+  data.layerIndices = { diff: [0], m1: [1], m2: [2] };
+  data.nets = [
+    {
+      name: "topp",
+      role: "SIG",
+      dir: "OUT",
+      edge: "bottom",
+      color: "#38bdf8",
+      mate: "",
+      rules: [],
+      devices: ["XP"],
+    },
+  ];
+  data.devices = [
+    {
+      name: "XP",
+      kind: "CELL",
+      summary: "cdac (mirrored)",
+      row: "r_cells",
+      nets: ["topp"],
+      mate: "",
+      matched: false,
+      lBox: [-80, 10, 40, 80],
+      pBox: [-2000, 200, 1000, 2200],
+      detail: "Placed child XP.",
+    },
+  ];
+  const childULoop = [
+    [-1800, 400],
+    [-1600, 400],
+    [-1600, 1000],
+    [-1000, 1000],
+    [-1000, 400],
+    [-800, 400],
+    [-800, 1200],
+    [-1800, 1200],
+  ];
+  data.childBoundaries = [
+    {
+      instance: "XP",
+      row: "r_cells",
+      targetLabel: "//blocks/cdac:cdac",
+      topCell: "cdac",
+      x: 1000,
+      y: 200,
+      rotation: 0,
+      mirror: true,
+      localOriginP: [1000, 200],
+      lOutline: [-80, 10, 40, 80],
+      pOutline: [-2000, 200, 1000, 2200],
+      selectionKey: {
+        occurrencePath: "XP",
+        resourceKind: "instance",
+        publicKey: "XP",
+      },
+      abuttingEdges: [],
+      landmarks: [],
+      portGroups: [],
+      ports: [
+        {
+          childPort: "top",
+          parentNet: "topp",
+          parentNetIndex: 0,
+          group: "",
+          canLeaveOpen: false,
+          singleUnnamedSite: false,
+          selectionKey: {
+            occurrencePath: "XP",
+            resourceKind: "port",
+            publicKey: "top",
+          },
+          obligationStatus: "satisfied_locally",
+          sites: [
+            {
+              key: "u",
+              displayName: "top.u",
+              layer: "m1",
+              optionalSite: false,
+              accessRole: "required_access",
+              straightOrientation: "unspecified",
+              selectionKey: {
+                occurrencePath: "XP",
+                resourceKind: "site",
+                publicKey: "top:u",
+              },
+              pLoops: [childULoop],
+              pHitRects: [
+                [-1800, 400, -1600, 1200],
+                [-1600, 1000, -1000, 1200],
+                [-1000, 400, -800, 1200],
+              ],
+              pBounds: [-1800, 400, -800, 1200],
+              pAnchor: [-1700, 560],
+              lBox: [-60, 25, -20, 55],
+              lAnchor: [-40, 40],
+              designated: null,
+              incidentalEdgeSides: [],
+              origins: [],
+              attachments: [
+                {
+                  kind: "via",
+                  layer: "m1",
+                  parentNet: "topp",
+                  pRect: [-1780, 480, -1620, 640],
+                  lPoint: [-40, 40],
+                  cutCount: 2,
+                  padRects: [[-1780, 480, -1620, 640]],
+                  cutRects: [
+                    [-1750, 520, -1710, 560],
+                    [-1690, 520, -1650, 560],
+                  ],
+                },
+              ],
+              unoccupiedMetalPresent: true,
+              labelText: "top.u (topp)",
+              labelPlacement: "inline",
+              labelL: [-40, 40],
+              leaderL: null,
+              status: "satisfied_locally",
+              inspector: {
+                rule: "site",
+                source: "",
+                owner: "XP",
+                units: "nm",
+                status: "satisfied_locally",
+                detail: "Child site `XP.top.u`.",
+              },
+            },
+            {
+              key: "alt",
+              displayName: "top.alt",
+              layer: "m2",
+              optionalSite: true,
+              accessRole: "extra_access",
+              straightOrientation: "horizontal",
+              selectionKey: {
+                occurrencePath: "XP",
+                resourceKind: "site",
+                publicKey: "top:alt",
+              },
+              pLoops: [
+                [
+                  [200, 1400],
+                  [800, 1400],
+                  [800, 1700],
+                  [200, 1700],
+                ],
+              ],
+              pHitRects: [[200, 1400, 800, 1700]],
+              pBounds: [200, 1400, 800, 1700],
+              pAnchor: [500, 1550],
+              lBox: [-10, 25, 20, 55],
+              lAnchor: [5, 40],
+              designated: null,
+              incidentalEdgeSides: [],
+              origins: [],
+              attachments: [],
+              unoccupiedMetalPresent: true,
+              labelText: "top.alt (topp)",
+              labelPlacement: "inline",
+              labelL: [5, 40],
+              leaderL: null,
+              status: "satisfied_locally",
+              inspector: {
+                rule: "optional_site",
+                source: "",
+                owner: "XP",
+                units: "nm",
+                status: "satisfied_locally",
+                detail: "Child site `XP.top.alt`.",
+              },
+            },
+          ],
+          policyRows: [],
+          inspector: {
+            rule: "child_port",
+            source: "",
+            owner: "XP",
+            units: "",
+            status: "satisfied_locally",
+            detail: "Child port `XP.top`.",
+          },
+        },
+      ],
+      continuedRoutes: [],
+      detailIndicators: [
+        {
+          kind: "cavity_geometry",
+          label: "Site `XP.top.u` cavity geometry.",
+          pBox: [-1800, 400, -800, 1200],
+          lAnchor: [-40, 40],
+          selectionKeys: [
+            {
+              occurrencePath: "XP",
+              resourceKind: "site",
+              publicKey: "top:u",
+            },
+          ],
+        },
+      ],
+      hasWarning: false,
+      inspector: {
+        rule: "child_boundary",
+        source: "",
+        owner: "XP",
+        units: "nm",
+        status: "satisfied_locally",
+        detail: "Placed child `XP`.",
+      },
+    },
+  ];
+  data.morph = [];
+  data.lPolys = [];
+  data.pPolys = [];
+  data.lMerged = [];
+  data.pMerged = [];
+  data.vias = [];
+  data.colHeaders = [];
+  data.trackHeaders = [];
+
+  const { window, root } = await mountFixture(1000, 600, data, {
+    shadow: true,
+  });
+  const sr = root.shadowRoot;
+  const api = root._layoutView;
+  const view = api.view;
+
+  const boxesOverlap = (a, b) =>
+    a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+
+  // 1. Verify inline label `top.u (topp)` never overlaps the attachment marker
+  //    at its Logical or Proportional anchor (both idle and selected).
+  const checkLabelAttachmentClearance = (modeLabel) => {
+    const lbl = view.childLabelBoxes.find((b) => b.text === "top.u (topp)");
+    const atts = view.childAttachmentBoxes.filter(
+      (b) => b.instance === "XP" && b.siteKey === "u",
+    );
+    assert.ok(lbl, `${modeLabel}: top.u (topp) label box recorded`);
+    assert.ok(atts.length > 0, `${modeLabel}: XP.top.u attachment recorded`);
+    for (const att of atts) {
+      assert.equal(
+        boxesOverlap(lbl, att),
+        false,
+        `${modeLabel}: label ${JSON.stringify(lbl)} must not overlap attachment ${JSON.stringify(att)}`,
+      );
+    }
+  };
+
+  assert.equal(view.mode, "logical");
+  checkLabelAttachmentClearance("Logical idle");
+  api.select({
+    occurrencePath: "XP",
+    resourceKind: "site",
+    publicKey: "top:u",
+  });
+  checkLabelAttachmentClearance("Logical selected");
+
+  api.setMode("prop", true);
+  checkLabelAttachmentClearance("Proportional selected");
+  api.select(null);
+  checkLabelAttachmentClearance("Proportional idle");
+
+  // 2. Uncheck M1 in the Layers tab and verify `XP.top.u` geometry, selection
+  //    overlays, and hit testing are suppressed in both Logical and Proportional
+  //    modes while M2 (`XP.top.alt`) stays visible and selectable.
+  const emptyChildPxProp = readCanvasPixel(
+    view,
+    ...worldToCanvasPx(view, -1300, 700),
+  );
+  assert.ok(
+    countNonBgPixels(
+      view,
+      ...worldToCanvasPx(view, -1700, 700),
+      emptyChildPxProp,
+    ) > 0,
+    "XP.top.u M1 arm renders pixels while M1 is visible",
+  );
+
+  const m1Checkbox = sr.querySelector('input[data-layer-index="1"]');
+  assert.ok(m1Checkbox, "M1 layer checkbox mounted");
+  m1Checkbox.checked = false;
+  m1Checkbox.dispatchEvent(new window.Event("change", { bubbles: true }));
+  await tick(window);
+
+  assert.equal(
+    api.hitTest(...worldToCanvasPx(view, -1700, 700)),
+    null,
+    "Proportional hitTest must ignore hidden M1 child site XP.top.u",
+  );
+  assert.equal(
+    countNonBgPixels(
+      view,
+      ...worldToCanvasPx(view, -1700, 700),
+      emptyChildPxProp,
+    ),
+    0,
+    "Proportional canvas must not draw hidden M1 child site XP.top.u",
+  );
+  assert.deepEqual(
+    plainObj(api.hitTest(...worldToCanvasPx(view, 500, 1550))?.sel),
+    { occurrencePath: "XP", resourceKind: "site", publicKey: "top:alt" },
+    "Proportional visible M2 child site XP.top.alt stays selectable",
+  );
+
+  // Even when `XP.top.u` is programmatically selected while M1 is hidden, no
+  // gold selection outline may be stroked over hidden M1 geometry.
+  let hiddenGoldStrokes = 0;
+  const ctx = view.context;
+  const origStroke = ctx.stroke.bind(ctx);
+  ctx.stroke = (...args) => {
+    if (ctx.strokeStyle === "#facc15") hiddenGoldStrokes += 1;
+    return origStroke(...args);
+  };
+  api.select({
+    occurrencePath: "XP",
+    resourceKind: "site",
+    publicKey: "top:u",
+  });
+  ctx.stroke = origStroke;
+  assert.equal(
+    hiddenGoldStrokes,
+    0,
+    "selection overlay must not stroke hidden M1 child site geometry",
+  );
+  api.select(null);
+
+  // Switch to Logical with M1 still hidden: hitTest at Logical anchor returns null.
+  api.setMode("logical", true);
+  await tick(window);
+  assert.equal(
+    api.hitTest(...worldToCanvasPx(view, -40, 40)),
+    null,
+    "Logical hitTest must ignore hidden M1 child site XP.top.u",
+  );
+  assert.equal(
+    view.childLabelBoxes.some((b) => b.text === "top.u (topp)"),
+    false,
+    "Logical hidden M1 child site suppresses its label",
+  );
+  assert.deepEqual(
+    plainObj(api.hitTest(...worldToCanvasPx(view, 5, 40))?.sel),
+    { occurrencePath: "XP", resourceKind: "site", publicKey: "top:alt" },
+    "Logical visible M2 child site XP.top.alt stays selectable",
+  );
+
+  window.close();
+});
+
+test("Empty report-only interface preserves ordinary circuit Ports list and keyboard navigation", async () => {
+  const data = sampleSceneData();
+  data.ports = [
+    {
+      name: "inp",
+      role: "SIG",
+      dir: "IN",
+      edge: "left",
+      group: "diff_in",
+      net: 0,
+      pins: [{ layer: "m1", rect: [-1500, 1500, -1200, 2600] }],
+    },
+    {
+      name: "inn",
+      role: "SIG",
+      dir: "IN",
+      edge: "right",
+      group: "diff_in",
+      net: 0,
+      pins: [{ layer: "m1", rect: [1200, 1500, 1500, 2600] }],
+    },
+    {
+      name: "vdd",
+      role: "PWR",
+      dir: "",
+      edge: "top",
+      group: "",
+      net: 0,
+      pins: [{ layer: "m2", rect: [-1500, 2500, 1500, 2800] }],
+    },
+  ];
+  data.portGroups = [{ name: "diff_in", ports: [0, 1] }];
+  // Attach a report-only interface with zero declared ports.
+  data.hasInterface = true;
+  data.interface = {
+    targetLabel: "//blocks/amp:amp",
+    pdk: "demo",
+    topCell: "amp",
+    checked: true,
+    passed: false,
+    unchecked: false,
+    declarationOnly: true,
+    hasGeometry: false,
+    isPrivateSubcell: false,
+    occurrencePath: "",
+    outline: null,
+    abuttingEdges: [],
+    landmarks: [],
+    portGroups: [],
+    ports: [],
+    guarantees: [],
+    reportSummary: "Report-only diagnostics without port list.",
+    diagnostics: [
+      {
+        key: "draw:summary",
+        rule: "draw",
+        status: "violated",
+        message: "report-only failure",
+        declaringLocation: "",
+        usingLocation: "",
+        occurrencePath: "",
+        port: "",
+        siteKey: "",
+      },
+    ],
+    internalChecks: [],
+  };
+
+  const { window, root } = await mountFixture(1000, 600, data, {
+    shadow: true,
+  });
+  const sr = root.shadowRoot;
+  const api = root._layoutView;
+
+  sr.querySelector('.tabs button[data-tab="ports"]').click();
+  await tick(window);
+
+  const portButtons = Array.from(
+    sr.querySelectorAll("ul.panel button.row-btn"),
+  );
+  assert.deepEqual(
+    portButtons.map(
+      (b) => `${b.dataset.kind}:${b.querySelector(".main-lbl").textContent}`,
+    ),
+    ["port-group:diff_in", "port:inp", "port:inn", "port:vdd"],
+    "ordinary circuit port group and port rows stay intact in Ports tab",
+  );
+
+  // Keyboard ArrowDown navigates across ordinary port rows cleanly.
+  const panel = sr.querySelector("ul.panel");
+  portButtons[0].focus();
+  panel.dispatchEvent(
+    new window.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+  );
+  assert.equal(sr.activeElement, portButtons[1]);
+  panel.dispatchEvent(
+    new window.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+  );
+  assert.equal(sr.activeElement, portButtons[2]);
+
+  // Clicking an ordinary port row pins it and populates the ordinary Port inspector.
+  portButtons[3].click();
+  await tick(window);
+  assert.deepEqual(plainObj(api.view.pinned), { kind: "port", index: 2 });
+  assert.match(sr.querySelector(".inspector").textContent, /Port vdd/);
+
+  window.close();
+});
+
+test("Incidental edge marks on inverted-U site emit two separate bottom intervals without bridging the empty cavity", async () => {
+  const data = sampleInterfaceSceneData();
+  data.initialMode = "interface";
+  // Align bottom outline at y = 200 so the inverted-U site `busy.u_arm`
+  // ([1000..1200] and [1800..2000], cavity [1200..1800]) touches the bottom
+  // outline with two separate arms.
+  data.interface.outline = [0, 200, 4000, 2000];
+  data.interface.abuttingEdges = [];
+  data.interface.landmarks = [];
+  const busyPort = data.interface.ports.find((p) => p.name === "busy");
+  const uSite = busyPort.sites.find((s) => s.key === "u_arm");
+  uSite.incidentalEdgeSides = ["bottom"];
+  // Keep only `busy.u_arm` to isolate bottom incidental edge strokes cleanly.
+  busyPort.sites = [uSite];
+  data.interface.ports = [busyPort];
+
+  const { window, root } = await mountFixture(1000, 600, data, {
+    shadow: true,
+  });
+  const api = root._layoutView;
+  const view = api.view;
+
+  // Capture all incidental edge strokes (`#94a3b8` dashed segments) in world X.
+  const incidentalSegments = [];
+  const ctx = view.context;
+  let curSeg = null;
+  const origBegin = ctx.beginPath.bind(ctx);
+  const origMove = ctx.moveTo.bind(ctx);
+  const origLine = ctx.lineTo.bind(ctx);
+  const origStroke = ctx.stroke.bind(ctx);
+  ctx.beginPath = () => {
+    curSeg = null;
+    return origBegin();
+  };
+  ctx.moveTo = (x, y) => {
+    curSeg = [x, y];
+    return origMove(x, y);
+  };
+  ctx.lineTo = (x, y) => {
+    if (curSeg) curSeg.push(x, y);
+    return origLine(x, y);
+  };
+  ctx.stroke = (...args) => {
+    if (
+      ctx.strokeStyle === "#94a3b8" &&
+      ctx.getLineDash().length > 0 &&
+      curSeg &&
+      curSeg.length === 4
+    ) {
+      const wx0 = Math.round((curSeg[0] - view.x) / view.scale);
+      const wy0 = Math.round((view.y - curSeg[1]) / view.scale);
+      const wx1 = Math.round((curSeg[2] - view.x) / view.scale);
+      const wy1 = Math.round((view.y - curSeg[3]) / view.scale);
+      incidentalSegments.push([wx0, wy0, wx1, wy1]);
+    }
+    return origStroke(...args);
+  };
+  api.setMode("logical", true);
+  api.setMode("interface", true);
+  ctx.beginPath = origBegin;
+  ctx.moveTo = origMove;
+  ctx.lineTo = origLine;
+  ctx.stroke = origStroke;
+
+  assert.equal(
+    incidentalSegments.length,
+    2,
+    `expected 2 separate bottom incidental marks, got ${JSON.stringify(incidentalSegments)}`,
+  );
+  assert.deepEqual(incidentalSegments[0], [1000, 200, 1200, 200]);
+  assert.deepEqual(incidentalSegments[1], [1800, 200, 2000, 200]);
 
   window.close();
 });

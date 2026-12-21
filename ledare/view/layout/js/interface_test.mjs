@@ -10,6 +10,7 @@ import test from "node:test";
 
 import {
   distanceToSegment,
+  edgeTouchIntervals,
   loopsWorldBounds,
   normalizeLoops,
   pointInLoops,
@@ -17,8 +18,10 @@ import {
 } from "./interface_geom.mjs";
 import {
   buildInterfaceIndex,
+  interfaceVerdictBadge,
   makeSelectionFocus,
   policyFormMeta,
+  resolveInterfaceVerdict,
   resolveSelectionFocus,
   sameSelectionKey,
   selectionKeyId,
@@ -422,4 +425,97 @@ test("SelectionIdentity keeps same-named landmarks, ports, sites, and repeated p
   assert.equal(statusMeta("open_obligation").badge, "OPEN");
   assert.equal(statusMeta("unchecked").badge, "UNCK");
   assert.equal(policyFormMeta("whole_forward").badge, "whole_fwd");
+});
+
+test("resolveInterfaceVerdict separates unchecked evidence from checked failure and pass", () => {
+  assert.equal(
+    resolveInterfaceVerdict({ checked: false, passed: false, unchecked: true }),
+    "unchecked",
+  );
+  assert.equal(
+    resolveInterfaceVerdict({
+      checked: false,
+      passed: false,
+      unchecked: false,
+    }),
+    "unchecked",
+  );
+  assert.equal(
+    resolveInterfaceVerdict({ checked: true, passed: false, unchecked: true }),
+    "unchecked",
+  );
+  assert.equal(
+    resolveInterfaceVerdict({ checked: true, passed: false, unchecked: false }),
+    "violated",
+  );
+  assert.equal(
+    resolveInterfaceVerdict({ checked: true, passed: true, unchecked: false }),
+    "passed",
+  );
+  assert.equal(
+    resolveInterfaceVerdict({ checked: true, passed: null, unchecked: false }),
+    null,
+  );
+  assert.equal(interfaceVerdictBadge("unchecked"), "UNCHECKED");
+  assert.equal(interfaceVerdictBadge("violated"), "FAIL");
+  assert.equal(interfaceVerdictBadge("passed"), "PASS");
+});
+
+test("edgeTouchIntervals derives exact merged metal spans on outline edges without bridging cavities", () => {
+  // Inverted-U touching bottom outline y = 200 on [1000, 1200] and [1800, 2000],
+  // with an empty cavity across 1200..1800.
+  const outline = [0, 200, 4000, 2000];
+  const uLoops = normalizeLoops([
+    [
+      [1000, 200],
+      [1200, 200],
+      [1200, 800],
+      [1800, 800],
+      [1800, 200],
+      [2000, 200],
+      [2000, 1000],
+      [1000, 1000],
+    ],
+  ]);
+  const uHitRects = [
+    [1000, 200, 1200, 1000],
+    [1200, 800, 1800, 1000],
+    [1800, 200, 2000, 1000],
+  ];
+
+  assert.deepEqual(edgeTouchIntervals(outline, uLoops, uHitRects, "bottom"), [
+    [1000, 1200],
+    [1800, 2000],
+  ]);
+  assert.deepEqual(
+    edgeTouchIntervals(outline, uLoops, [], "bottom"),
+    [
+      [1000, 1200],
+      [1800, 2000],
+    ],
+    "loops-only fallback excludes the empty cavity too",
+  );
+  assert.deepEqual(edgeTouchIntervals(outline, uLoops, uHitRects, "top"), []);
+
+  // Adjacent canonical slabs touching the same edge merge into one interval.
+  const adjacentSlabs = [
+    [1000, 200, 1100, 1000],
+    [1100, 200, 1200, 1000],
+    [1800, 200, 2000, 1000],
+  ];
+  assert.deepEqual(edgeTouchIntervals(outline, [], adjacentSlabs, "bottom"), [
+    [1000, 1200],
+    [1800, 2000],
+  ]);
+
+  // Vertical outline edge with a side notch produces two Y intervals.
+  const rightNotchSlabs = [
+    [3800, 300, 4000, 600],
+    [3500, 600, 3800, 1100],
+    [3800, 1100, 4000, 1500],
+  ];
+  assert.deepEqual(edgeTouchIntervals(outline, [], rightNotchSlabs, "right"), [
+    [300, 600],
+    [1100, 1500],
+  ]);
 });

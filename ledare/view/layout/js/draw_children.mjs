@@ -16,6 +16,7 @@
 import { MONO, lerp } from "./constants.mjs";
 import { worldToDevice } from "./camera.mjs";
 import {
+  isLayerVisible,
   resolveSiteLayerStyle,
   traceInterfaceLoops,
 } from "./interface_geom.mjs";
@@ -87,10 +88,12 @@ export function drawChildBoundariesBackdrop(view, focus) {
     const instHi = isSel(cb.selectionKey);
     const childHasActive =
       instHi ||
+      (cb.portGroups || []).some((pg) => isSel(pg.selectionKey)) ||
       (cb.ports || []).some(
         (cp) =>
           isSel(cp.selectionKey) ||
-          (cp.sites || []).some((cs) => isSel(cs.selectionKey)),
+          (cp.sites || []).some((cs) => isSel(cs.selectionKey)) ||
+          (cp.policyRows || []).some((pr) => isSel(pr.selectionKey)),
       ) ||
       (cb.landmarks || []).some((lm) => isSel(lm.selectionKey)) ||
       (cb.continuedRoutes || []).some((cr) => isSel(cr.selectionKey)) ||
@@ -251,11 +254,30 @@ export function drawChildBoundariesBackdrop(view, focus) {
   ctx.restore();
 }
 
+function detailIndicatorVisible(data, ind) {
+  const keys = ind.selectionKeys || [];
+  if (keys.length === 0) return true;
+  const index = data.ifaceIndex;
+  if (!index) return true;
+  let referencedSites = 0;
+  let visibleSites = 0;
+  for (const sk of keys) {
+    const entry = index.byId.get(selectionKeyId(sk));
+    if (entry && entry.site) {
+      referencedSites += 1;
+      if (isLayerVisible(data, entry.site.layer)) visibleSites += 1;
+    }
+  }
+  return referencedSites === 0 || visibleSites > 0;
+}
+
 // Foreground pass: draws exact transformed child site polygons (Proportional)
 // or solved logical boxes (Logical), actual parent attachments (pads & cuts)
 // vs unoccupied metal, mating/continuable end marks, continued-route highlights,
 // deconflicted site labels, and physical-scale detail indicators.
 export function drawChildBoundariesForeground(view, focus) {
+  view.childLabelBoxes = [];
+  view.childAttachmentBoxes = [];
   const children = view.data.childBoundaries || [];
   if (children.length === 0) return;
 
@@ -272,6 +294,7 @@ export function drawChildBoundariesForeground(view, focus) {
     Boolean(resolved && sel && resolved.selIds.has(selectionKeyId(sel)));
 
   const inlineLabels = [];
+  const labelObstacles = [];
 
   ctx.save();
   for (const cb of children) {
@@ -290,6 +313,7 @@ export function drawChildBoundariesForeground(view, focus) {
     // 1. Continued-route highlights (width-constrained parent segments from a
     //    child's continuable end up to its stopping terminal).
     for (const cr of cb.continuedRoutes || []) {
+      if (!isLayerVisible(view.data, cr.layer)) continue;
       const crHi = isSel(cr.selectionKey);
       ctx.save();
       ctx.globalAlpha = hasFocus && !crHi ? 0.32 : 1;
@@ -352,8 +376,9 @@ export function drawChildBoundariesForeground(view, focus) {
     for (const cp of cb.ports || []) {
       const portHi = isSel(cp.selectionKey);
       for (const site of cp.sites || []) {
-        const siteHi = portHi || isSel(site.selectionKey);
         const style = resolveSiteLayerStyle(view.data, site.layer);
+        if (!style.visible) continue;
+        const siteHi = portHi || isSel(site.selectionKey);
         const isViol = site.status === "violated";
 
         ctx.save();
@@ -448,17 +473,47 @@ export function drawChildBoundariesForeground(view, focus) {
               const h = Math.max(4 * r, py1 - py0);
               ctx.fillRect(px0, py0, w, h);
               ctx.strokeRect(px0, py0, w, h);
+              const attBox = {
+                instance: cb.instance,
+                port: cp.childPort,
+                siteKey: site.key,
+                x0: px0,
+                y0: py0,
+                x1: px0 + w,
+                y1: py0 + h,
+              };
+              view.childAttachmentBoxes.push(attBox);
+              labelObstacles.push({
+                x0: px0 - 1.5 * r,
+                y0: py0 - 1.5 * r,
+                x1: px0 + w + 1.5 * r,
+                y1: py0 + h + 1.5 * r,
+              });
             }
             ctx.fillStyle = "#facc15";
             for (const cr of att.cutRects || []) {
               const [cx0, cy1] = worldToDevice(view, cr[0], cr[1]);
               const [cx1, cy0] = worldToDevice(view, cr[2], cr[3]);
-              ctx.fillRect(
-                cx0,
-                cy0,
-                Math.max(2.5 * r, cx1 - cx0),
-                Math.max(2.5 * r, cy1 - cy0),
-              );
+              const cw = Math.max(2.5 * r, cx1 - cx0);
+              const ch = Math.max(2.5 * r, cy1 - cy0);
+              ctx.fillRect(cx0, cy0, cw, ch);
+              labelObstacles.push({
+                x0: cx0 - 1.5 * r,
+                y0: cy0 - 1.5 * r,
+                x1: cx0 + cw + 1.5 * r,
+                y1: cy0 + ch + 1.5 * r,
+              });
+              if (pads.length === 0) {
+                view.childAttachmentBoxes.push({
+                  instance: cb.instance,
+                  port: cp.childPort,
+                  siteKey: site.key,
+                  x0: cx0,
+                  y0: cy0,
+                  x1: cx0 + cw,
+                  y1: cy0 + ch,
+                });
+              }
             }
           } else if (Array.isArray(att.lPoint)) {
             const [ax, ay] = worldToDevice(view, att.lPoint[0], att.lPoint[1]);
@@ -474,6 +529,21 @@ export function drawChildBoundariesForeground(view, focus) {
               ctx.arc(ax, ay, 1.4 * r, 0, Math.PI * 2);
               ctx.fill();
             }
+            view.childAttachmentBoxes.push({
+              instance: cb.instance,
+              port: cp.childPort,
+              siteKey: site.key,
+              x0: ax - hs,
+              y0: ay - hs,
+              x1: ax + hs,
+              y1: ay + hs,
+            });
+            labelObstacles.push({
+              x0: ax - hs - 1.5 * r,
+              y0: ay - hs - 1.5 * r,
+              x1: ax + hs + 1.5 * r,
+              y1: ay + hs + 1.5 * r,
+            });
           }
         }
 
@@ -491,6 +561,12 @@ export function drawChildBoundariesForeground(view, focus) {
             ctx.moveTo(vx + d, vy - d);
             ctx.lineTo(vx - d, vy + d);
             ctx.stroke();
+            labelObstacles.push({
+              x0: vx - d - 1.5 * r,
+              y0: vy - d - 1.5 * r,
+              x1: vx + d + 1.5 * r,
+              y1: vy + d + 1.5 * r,
+            });
           }
         }
 
@@ -574,7 +650,7 @@ export function drawChildBoundariesForeground(view, focus) {
             ctx.lineTo(lx, ly);
             ctx.stroke();
             ctx.setLineDash([]);
-            drawBadge(
+            const box = drawBadge(
               ctx,
               lx,
               ly,
@@ -583,9 +659,22 @@ export function drawChildBoundariesForeground(view, focus) {
               siteHi ? FOCUS_GOLD : "#e2e8f0",
               r,
             );
+            view.childLabelBoxes.push({
+              instance: cb.instance,
+              port: cp.childPort,
+              siteKey: site.key,
+              text: site.labelText,
+              ...box,
+              ax,
+              ay,
+            });
+            labelObstacles.push(box);
           } else if (site.labelPlacement !== "inspector" || siteHi) {
             ctx.font = `600 ${8 * r}px ${MONO}`;
             inlineLabels.push({
+              instance: cb.instance,
+              port: cp.childPort,
+              siteKey: site.key,
               ax,
               ay,
               w: ctx.measureText(site.labelText).width + 7 * r,
@@ -604,6 +693,7 @@ export function drawChildBoundariesForeground(view, focus) {
     // 3. Physical-scale detail indicators (nonrectangular cavity or unpreserved
     //    Logical relation).
     for (const ind of cb.detailIndicators || []) {
+      if (!detailIndicatorVisible(view.data, ind)) continue;
       const indHi = isSel(ind.selectionKey);
       ctx.save();
       ctx.globalAlpha = hasFocus && !indHi ? 0.45 : 1;
@@ -636,12 +726,13 @@ export function drawChildBoundariesForeground(view, focus) {
         const box = drawBadge(
           ctx,
           dx,
-          dy - 10 * r,
+          dy - 13 * r,
           "detail",
           indHi ? FOCUS_GOLD : DETAIL_STROKE,
           indHi ? FOCUS_GOLD : "#fde68a",
           r,
         );
+        labelObstacles.push(box);
         if (ind.selectionKey) {
           view.hitTargets.push({
             kind: "selection",
@@ -659,17 +750,36 @@ export function drawChildBoundariesForeground(view, focus) {
     }
   }
 
-  // Place inline child site labels with 2D collision repulsion.
+  // Place inline child site labels with 2D collision repulsion while keeping
+  // reserved attachment markers, missing-feed marks, and detail badges clear.
   const placed = repelLabels(
     inlineLabels,
     view.canvas.width,
     view.canvas.height,
     r,
+    labelObstacles,
   );
   for (const lbl of placed) {
     if (hasFocus && !lbl.siteHi && placed.length > 10) continue;
     ctx.globalAlpha = hasFocus && !lbl.siteHi ? 0.45 : 1;
-    drawBadge(
+    const dist = Math.hypot(lbl.x - lbl.ax, lbl.y - lbl.ay);
+    if (dist > 4 * r) {
+      // Draw a subtle leader from the shifted label stopping short of any
+      // attachment marker centered at the anchor.
+      const stopBack = Math.min(dist * 0.45, 5.5 * r);
+      const ux = (lbl.ax - lbl.x) / dist;
+      const uy = (lbl.ay - lbl.y) / dist;
+      ctx.save();
+      ctx.strokeStyle = lbl.siteHi ? FOCUS_GOLD : "rgba(148, 163, 184, 0.65)";
+      ctx.lineWidth = 0.85 * r;
+      ctx.setLineDash([2 * r, 2 * r]);
+      ctx.beginPath();
+      ctx.moveTo(lbl.x, lbl.y);
+      ctx.lineTo(lbl.ax - ux * stopBack, lbl.ay - uy * stopBack);
+      ctx.stroke();
+      ctx.restore();
+    }
+    const box = drawBadge(
       ctx,
       lbl.x,
       lbl.y,
@@ -678,6 +788,15 @@ export function drawChildBoundariesForeground(view, focus) {
       lbl.siteHi ? FOCUS_GOLD : lbl.isViol ? VIOLATED_STROKE : "#e2e8f0",
       r,
     );
+    view.childLabelBoxes.push({
+      instance: lbl.instance,
+      port: lbl.port,
+      siteKey: lbl.siteKey,
+      text: lbl.text,
+      ...box,
+      ax: lbl.ax,
+      ay: lbl.ay,
+    });
   }
   ctx.restore();
 }

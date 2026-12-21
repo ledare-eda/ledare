@@ -6,7 +6,7 @@
 // sidebar list builders, and structured Inspector view models for Physical
 // Interfaces and Placed Child Boundaries.
 
-import { normalizeLoops } from "./interface_geom.mjs";
+import { loopsWorldBounds, normalizeLoops } from "./interface_geom.mjs";
 
 // Canonical string key for a `SelectionIdentity` (`occurrencePath`,
 // `resourceKind`, `publicKey`). Landmarks, ports, sites, requirements, and
@@ -103,6 +103,33 @@ export function statusMeta(status) {
       color: "#94a3b8",
     }
   );
+}
+
+// Resolves the top-level contract verdict for an `InterfaceScene`, cleanly
+// separating missing verification evidence (`unchecked`, e.g. ExternalGds or
+// legacy projection where `checked === false` and `passed === false`) from an
+// actual checked failure (`violated`) or checked pass (`passed`).
+export function resolveInterfaceVerdict(iface) {
+  if (!iface || typeof iface !== "object") return null;
+  if (iface.unchecked === true || iface.checked === false) {
+    return "unchecked";
+  }
+  if (iface.checked === true) {
+    if (iface.passed === false) return "violated";
+    if (iface.passed === true) return "passed";
+    return null;
+  }
+  if (iface.passed === true) return "passed";
+  if (iface.passed === false) return "violated";
+  return null;
+}
+
+// Color-independent contract-level verdict badge text (`UNCHECKED` / `FAIL` /
+// `PASS`), shared across sidebar contract summary rows and canvas badges.
+export function interfaceVerdictBadge(verdict) {
+  if (!verdict) return "";
+  if (verdict === "unchecked") return "UNCHECKED";
+  return statusMeta(verdict).badge;
 }
 
 const POLICY_FORM_TABLE = {
@@ -698,6 +725,177 @@ export function focusToSelectionIdentity(focus, data) {
   return null;
 }
 
+// Expands an optional `[x0, y0, x1, y1]` world bounding box to include `box`.
+function expandBoundsBox(acc, box) {
+  if (!Array.isArray(box) || box.length < 4) return acc;
+  const x0 = Math.min(box[0], box[2]);
+  const y0 = Math.min(box[1], box[3]);
+  const x1 = Math.max(box[0], box[2]);
+  const y1 = Math.max(box[1], box[3]);
+  if (
+    !Number.isFinite(x0) ||
+    !Number.isFinite(y0) ||
+    !Number.isFinite(x1) ||
+    !Number.isFinite(y1)
+  ) {
+    return acc;
+  }
+  if (!acc) return [x0, y0, x1, y1];
+  return [
+    Math.min(acc[0], x0),
+    Math.min(acc[1], y0),
+    Math.max(acc[2], x1),
+    Math.max(acc[3], y1),
+  ];
+}
+
+function expandBoundsPoint(acc, pt) {
+  if (
+    !Array.isArray(pt) ||
+    pt.length < 2 ||
+    !Number.isFinite(pt[0]) ||
+    !Number.isFinite(pt[1])
+  ) {
+    return acc;
+  }
+  return expandBoundsBox(acc, [pt[0], pt[1], pt[0], pt[1]]);
+}
+
+// Resolves a report diagnostic through its check key (`guarantee:line_at:...`,
+// `guarantee:mating_offer:...`, `guarantee:abutment:...`, `external_wiring:...`,
+// policy requirement keys, child site keys) and/or explicit port/site fields
+// into matching entries in `data.ifaceIndex`.
+function resolveDiagnosticTargets(diag, data) {
+  const index = data?.ifaceIndex;
+  if (!diag || !index) return [];
+  const iface = data.interface;
+  const occ = diag.occurrencePath || iface?.occurrencePath || "";
+  const occCandidates = occ ? [occ, ""] : [""];
+  const key = String(diag.key || "");
+  const targets = [];
+  const addTarget = (e) => {
+    if (e && !targets.includes(e)) targets.push(e);
+  };
+  const lookup = (o, resourceKind, publicKey) => {
+    if (!publicKey) return null;
+    return (
+      index.byId.get(
+        selectionKeyId({ occurrencePath: o, resourceKind, publicKey }),
+      ) || null
+    );
+  };
+
+  // 1. Direct check-key resolution across known resource kinds.
+  if (key) {
+    const directKinds = [
+      "guarantee",
+      "internal_check",
+      "requirement",
+      "landmark",
+      "site",
+      "port",
+      "port_group",
+      "continued_route",
+    ];
+    for (const o of occCandidates) {
+      for (const rk of directKinds) {
+        addTarget(lookup(o, rk, key));
+      }
+    }
+
+    // Structured check-key prefixes emitted by the physical interface checker.
+    if (key.startsWith("guarantee:line_at:")) {
+      const lmName = key.slice("guarantee:line_at:".length);
+      for (const o of occCandidates) {
+        addTarget(lookup(o, "landmark", lmName));
+      }
+    } else if (key.startsWith("guarantee:mating_offer:")) {
+      const rest = key.slice("guarantee:mating_offer:".length);
+      const parts = rest.split(":");
+      if (parts.length >= 2) {
+        const pname = parts[0];
+        const siteKey = parts.length >= 3 ? parts[1] : "";
+        const sitePub = siteKey ? `${pname}:${siteKey}` : pname;
+        for (const o of occCandidates) {
+          addTarget(lookup(o, "site", sitePub));
+        }
+      }
+    } else if (key.startsWith("external_wiring:open_pin:")) {
+      const rest = key.slice("external_wiring:open_pin:".length);
+      const sep = rest.indexOf(":");
+      if (sep > 0) {
+        const inst = rest.slice(0, sep);
+        const childPort = rest.slice(sep + 1);
+        addTarget(lookup(inst, "port", childPort));
+      }
+    } else if (key.startsWith("external_wiring:can_leave_open:")) {
+      const pname = key.slice("external_wiring:can_leave_open:".length);
+      for (const o of occCandidates) {
+        addTarget(lookup(o, "port", pname));
+      }
+    } else if (key.startsWith("external_wiring:coverage:")) {
+      const rest = key.slice("external_wiring:coverage:".length);
+      const parts = rest.split(":");
+      if (parts.length >= 1 && parts[0]) {
+        const pname = parts[0];
+        const rowIdx = parts.length >= 2 ? Number(parts[1]) : NaN;
+        if (!diag.siteKey && Number.isInteger(rowIdx) && iface) {
+          const pi = index.rootPortByName.get(pname);
+          const row =
+            pi !== undefined ? iface.ports?.[pi]?.policyRows?.[rowIdx] : null;
+          if (row?.selectionKey) {
+            addTarget(index.byId.get(selectionKeyId(row.selectionKey)));
+          }
+        }
+        if (!diag.port) {
+          for (const o of occCandidates) {
+            addTarget(lookup(o, "port", pname));
+          }
+        }
+      }
+    }
+
+    // Match any root guarantee whose key or attached diagnostic matches `key`.
+    if (iface) {
+      for (const g of iface.guarantees || []) {
+        if (
+          g.key === key ||
+          (g.diagnostics || []).some((gd) => gd && gd.key === key)
+        ) {
+          if (g.selectionKey) {
+            addTarget(index.byId.get(selectionKeyId(g.selectionKey)));
+          }
+        }
+      }
+    }
+  }
+
+  // 2. Explicit port / site target fields (preferring the diagnostic's exact
+  //    occurrencePath before falling back to root).
+  if (diag.port) {
+    for (const o of occCandidates) {
+      const sitePub = diag.siteKey ? `${diag.port}:${diag.siteKey}` : "";
+      const siteEntry = sitePub ? lookup(o, "site", sitePub) : null;
+      if (siteEntry) {
+        addTarget(siteEntry);
+        break;
+      }
+      const portEntry = lookup(o, "port", diag.port);
+      if (portEntry) {
+        addTarget(portEntry);
+        break;
+      }
+    }
+  }
+
+  // 3. Fallback to placed child instance when only occurrencePath is present.
+  if (targets.length === 0 && diag.occurrencePath) {
+    addTarget(lookup(diag.occurrencePath, "instance", diag.occurrencePath));
+  }
+
+  return targets;
+}
+
 // Resolves any focus (selection, port, port-group, net, device) into a uniform
 // cross-view highlight description consumed by Interface, Logical, Proportional,
 // and Mask renderers.
@@ -711,9 +909,16 @@ export function resolveSelectionFocus(focus, data) {
     deviceIndices: [],
     rootSiteLoops: [],
     childSiteLoops: [],
+    rootSiteOverlays: [],
+    childSiteOverlays: [],
     highlightBoxes: [],
+    highlightBoxItems: [],
     highlightLinesP: [],
     highlightLinesL: [],
+    targetBoundsP: null,
+    targetBoundsL: null,
+    targetAnchorP: null,
+    targetAnchorL: null,
     activePortIndex: null,
   };
   if (!focus || !data) return empty;
@@ -733,9 +938,16 @@ export function resolveSelectionFocus(focus, data) {
     deviceIndices: [],
     rootSiteLoops: [],
     childSiteLoops: [],
+    rootSiteOverlays: [],
+    childSiteOverlays: [],
     highlightBoxes: [],
+    highlightBoxItems: [],
     highlightLinesP: [],
     highlightLinesL: [],
+    targetBoundsP: null,
+    targetBoundsL: null,
+    targetAnchorP: null,
+    targetAnchorL: null,
     activePortIndex: null,
   };
 
@@ -749,10 +961,57 @@ export function resolveSelectionFocus(focus, data) {
       out.deviceIndices.push(di);
     }
   };
+  const addBoxP = (rect, layer = "") => {
+    if (!Array.isArray(rect) || rect.length < 4 || rect[2] <= rect[0]) return;
+    out.highlightBoxes.push(rect);
+    out.highlightBoxItems.push({ rect, layer: layer || "" });
+    out.targetBoundsP = expandBoundsBox(out.targetBoundsP, rect);
+  };
+  const addLineP = (ln) => {
+    if (!Array.isArray(ln) || ln.length < 4) return;
+    out.highlightLinesP.push(ln);
+    out.targetBoundsP = expandBoundsBox(out.targetBoundsP, ln);
+  };
+  const addLineL = (ln) => {
+    if (!Array.isArray(ln) || ln.length < 4) return;
+    out.highlightLinesL.push(ln);
+    out.targetBoundsL = expandBoundsBox(out.targetBoundsL, ln);
+  };
+  const setAnchorP = (pt) => {
+    if (
+      !out.targetAnchorP &&
+      Array.isArray(pt) &&
+      pt.length >= 2 &&
+      Number.isFinite(pt[0]) &&
+      Number.isFinite(pt[1])
+    ) {
+      out.targetAnchorP = [pt[0], pt[1]];
+      out.targetBoundsP = expandBoundsPoint(out.targetBoundsP, pt);
+    }
+  };
+  const setAnchorL = (pt) => {
+    if (
+      !out.targetAnchorL &&
+      Array.isArray(pt) &&
+      pt.length >= 2 &&
+      Number.isFinite(pt[0]) &&
+      Number.isFinite(pt[1])
+    ) {
+      out.targetAnchorL = [pt[0], pt[1]];
+      out.targetBoundsL = expandBoundsPoint(out.targetBoundsL, pt);
+    }
+  };
   const addRootSite = (port, site) => {
     const id = selectionKeyId(site.selectionKey);
     if (id) out.selIds.add(id);
-    for (const ring of site._loops || []) out.rootSiteLoops.push(ring);
+    const loops = site._loops || [];
+    for (const ring of loops) out.rootSiteLoops.push(ring);
+    if (loops.length > 0) {
+      out.rootSiteOverlays.push({ loops, layer: site.layer || "" });
+    }
+    const bounds = site.bounds || loopsWorldBounds(loops);
+    if (bounds) out.targetBoundsP = expandBoundsBox(out.targetBoundsP, bounds);
+    if (site.anchor) setAnchorP(site.anchor);
     if (data.interface) {
       // Softly emphasize any landmark that explicitly shares a source handle
       // with this site via `DrawingBindings`.
@@ -770,7 +1029,20 @@ export function resolveSelectionFocus(focus, data) {
   const addChildSite = (site) => {
     const id = selectionKeyId(site.selectionKey);
     if (id) out.selIds.add(id);
-    for (const ring of site._pLoops || []) out.childSiteLoops.push(ring);
+    const loops = site._pLoops || [];
+    for (const ring of loops) out.childSiteLoops.push(ring);
+    if (loops.length > 0) {
+      out.childSiteOverlays.push({ loops, layer: site.layer || "" });
+    }
+    const pBounds = site.pBounds || loopsWorldBounds(loops);
+    if (pBounds) {
+      out.targetBoundsP = expandBoundsBox(out.targetBoundsP, pBounds);
+    }
+    if (site.pAnchor) setAnchorP(site.pAnchor);
+    if (Array.isArray(site.lBox)) {
+      out.targetBoundsL = expandBoundsBox(out.targetBoundsL, site.lBox);
+    }
+    if (site.lAnchor) setAnchorL(site.lAnchor);
   };
 
   // Even when a net focus doesn't match a root port, highlight child ports
@@ -797,293 +1069,299 @@ export function resolveSelectionFocus(focus, data) {
   }
 
   if (!entry) return empty;
-  out.selIds.add(entry.id);
-
   const iface = data.interface;
+  const visited = new Set();
 
-  switch (entry.itemType) {
-    case "contract_summary": {
-      const ci = entry.iface;
-      const tags = [];
-      if (ci.passed === false) tags.push("status: violated");
-      else if (ci.unchecked) tags.push("status: unchecked");
-      else if (ci.passed === true) tags.push("status: passed");
-      if (ci.declarationOnly || !ci.hasGeometry) tags.push("declaration-only");
-      if (ci.isPrivateSubcell) tags.push("private subcell cut");
-      if (ci.externalGdsCell) tags.push(`external GDS: ${ci.externalGdsCell}`);
-      if (ci.pdk) tags.push(`pdk: ${ci.pdk}`);
-      const leftItems = [
-        `Target: \`${ci.targetLabel || ci.topCell || "unnamed"}\``,
-        `Ports: ${(ci.ports || []).length}, Landmarks: ${(ci.landmarks || []).length}, Guarantees: ${(ci.guarantees || []).length}`,
-      ];
-      if (ci.isPrivateSubcell && ci.enclosingWiringCheck) {
-        leftItems.push(
-          `Enclosing wiring check: \`${ci.enclosingWiringCheck}\``,
-        );
-      }
-      const rightItems = [];
-      if (ci.reportSummary) rightItems.push(ci.reportSummary);
-      if ((ci.diagnostics || []).length > 0) {
-        rightItems.push(
-          `${ci.diagnostics.length} diagnostic(s): ${ci.diagnostics[0].message}`,
-        );
-      }
-      if (rightItems.length === 0) {
-        rightItems.push(
-          ci.checked ? "Interface check complete." : "Interface not checked.",
-        );
-      }
-      return {
-        ...empty,
-        title: ci.isPrivateSubcell
-          ? `Private subcell cut ${ci.occurrencePath || ci.topCell}`
-          : `Interface ${ci.topCell || ci.targetLabel}`,
-        tags,
-        desc:
-          ci.declarationOnly || !ci.hasGeometry
-            ? "Drawing failed or produced no geometry; declarations and diagnostics are retained without inventing a picture."
-            : ci.reportSummary || "",
-        cols: {
-          leftTitle: "Contract metadata",
-          rightTitle: "Report status",
-          heldBy: leftItems,
-          leftOpen: rightItems,
-        },
-      };
-    }
+  const resolveEntryInto = (cur) => {
+    if (!cur || !cur.id || visited.has(cur.id)) return;
+    visited.add(cur.id);
+    out.selIds.add(cur.id);
 
-    case "port_group": {
-      const g = entry.group;
-      for (const pi of g.portIndices || []) {
-        const port = iface?.ports?.[pi];
-        if (!port) continue;
-        out.selIds.add(selectionKeyId(port.selectionKey));
-        const ni = index.netIdxByName.get(port.name);
-        if (ni !== undefined) addNet(ni);
-        for (const site of port.sites || []) addRootSite(port, site);
+    switch (cur.itemType) {
+      case "contract_summary": {
+        break;
       }
-      break;
-    }
-    case "port": {
-      out.activePortIndex = entry.portIndex;
-      addNet(entry.netIndex);
-      for (const site of entry.port.sites || []) addRootSite(entry.port, site);
-      break;
-    }
-    case "site": {
-      out.activePortIndex = entry.portIndex;
-      addNet(entry.netIndex);
-      addRootSite(entry.port, entry.site);
-      break;
-    }
-    case "mating_end": {
-      out.activePortIndex = entry.portIndex;
-      addNet(entry.netIndex);
-      addRootSite(entry.port, entry.site);
-      break;
-    }
-    case "policy": {
-      out.activePortIndex = entry.portIndex;
-      addNet(entry.netIndex);
-      const keys = new Set(entry.row.siteKeys || []);
-      for (const site of entry.port.sites || []) {
-        if (keys.size === 0 || keys.has(site.key)) {
-          addRootSite(entry.port, site);
+
+      case "port_group": {
+        const g = cur.group;
+        for (const pi of g.portIndices || []) {
+          const port = iface?.ports?.[pi];
+          if (!port) continue;
+          out.selIds.add(selectionKeyId(port.selectionKey));
+          const ni = index.netIdxByName.get(port.name);
+          if (ni !== undefined) addNet(ni);
+          for (const site of port.sites || []) addRootSite(port, site);
         }
+        break;
       }
-      for (const att of entry.row.attachments || []) {
-        if (Array.isArray(att.rect) && att.rect[2] > att.rect[0]) {
-          out.highlightBoxes.push(att.rect);
+      case "port": {
+        if (out.activePortIndex === null) out.activePortIndex = cur.portIndex;
+        addNet(cur.netIndex);
+        for (const site of cur.port.sites || []) addRootSite(cur.port, site);
+        break;
+      }
+      case "site": {
+        if (out.activePortIndex === null) out.activePortIndex = cur.portIndex;
+        addNet(cur.netIndex);
+        addRootSite(cur.port, cur.site);
+        break;
+      }
+      case "mating_end": {
+        if (out.activePortIndex === null) out.activePortIndex = cur.portIndex;
+        addNet(cur.netIndex);
+        addRootSite(cur.port, cur.site);
+        if (Array.isArray(cur.end?.endSegment)) {
+          const seg = cur.end.endSegment;
+          out.targetBoundsP = expandBoundsBox(out.targetBoundsP, seg);
+          setAnchorP([(seg[0] + seg[2]) * 0.5, (seg[1] + seg[3]) * 0.5]);
         }
+        break;
       }
-      break;
-    }
-    case "landmark":
-    case "line_at": {
-      const lm = entry.landmark;
-      out.selIds.add(selectionKeyId(lm.selectionKey));
-      if (lm.publishedPosition?.selectionKey) {
-        out.selIds.add(selectionKeyId(lm.publishedPosition.selectionKey));
-      }
-      if (lm.line) out.highlightLinesP.push(lm.line);
-      // Highlight shared-source sites strictly from `DrawingBindings`.
-      for (const ss of lm.sharedSources || []) {
-        out.secondaryIds.add(selectionKeyId(ss.selectionKey));
-        const se = index.byId.get(selectionKeyId(ss.selectionKey));
-        if (se && se.site) {
-          for (const ring of se.site._loops || []) out.rootSiteLoops.push(ring);
-        }
-      }
-      break;
-    }
-    case "abut": {
-      if (entry.abut.line) out.highlightLinesP.push(entry.abut.line);
-      break;
-    }
-    case "guarantee": {
-      // Try to link guarantee back to matching abutment edge or landmark/mating.
-      const g = entry.guarantee;
-      if (g.kind === "abutment" && iface) {
-        for (const a of iface.abuttingEdges || []) {
-          out.selIds.add(selectionKeyId(a.selectionKey));
-          if (a.line) out.highlightLinesP.push(a.line);
-        }
-      }
-      break;
-    }
-    case "internal_check": {
-      addNet(entry.netIndex);
-      for (const att of entry.check.attachments || []) {
-        if (Array.isArray(att.rect) && att.rect[2] > att.rect[0]) {
-          out.highlightBoxes.push(att.rect);
-        }
-      }
-      // Also highlight placed child ports connected to this internal net.
-      for (const cb of data.childBoundaries || []) {
-        for (const cp of cb.ports || []) {
-          if (cp.parentNet && cp.parentNet === entry.check.net) {
-            out.selIds.add(selectionKeyId(cp.selectionKey));
-            for (const s of cp.sites || []) addChildSite(s);
+      case "policy": {
+        if (out.activePortIndex === null) out.activePortIndex = cur.portIndex;
+        addNet(cur.netIndex);
+        const keys = new Set(cur.row.siteKeys || []);
+        for (const site of cur.port.sites || []) {
+          if (keys.size === 0 || keys.has(site.key)) {
+            addRootSite(cur.port, site);
           }
         }
+        for (const att of cur.row.attachments || []) {
+          addBoxP(att.rect, att.layer || "");
+        }
+        break;
       }
-      break;
-    }
-    case "diagnostic": {
-      const diag = entry.diag;
-      if (diag.port) {
-        const occ = diag.occurrencePath || iface?.occurrencePath || "";
-        const targetSel = diag.siteKey
-          ? {
-              occurrencePath: occ,
-              resourceKind: "site",
-              publicKey: `${diag.port}:${diag.siteKey}`,
-            }
-          : {
-              occurrencePath: occ,
-              resourceKind: "port",
-              publicKey: diag.port,
-            };
-        const targetEntry = index.byId.get(selectionKeyId(targetSel));
-        if (targetEntry) {
-          out.selIds.add(targetEntry.id);
-          if (targetEntry.site && targetEntry.port) {
-            if (targetEntry.scope === "root") {
-              addRootSite(targetEntry.port, targetEntry.site);
-            } else {
-              addChildSite(targetEntry.site);
-            }
-            addNet(targetEntry.netIndex);
-          } else if (targetEntry.port) {
-            addNet(targetEntry.netIndex);
-            for (const s of targetEntry.port.sites || []) {
-              if (targetEntry.scope === "root")
-                addRootSite(targetEntry.port, s);
-              else addChildSite(s);
+      case "landmark":
+      case "line_at": {
+        const lm = cur.landmark;
+        out.selIds.add(selectionKeyId(lm.selectionKey));
+        if (lm.publishedPosition?.selectionKey) {
+          out.selIds.add(selectionKeyId(lm.publishedPosition.selectionKey));
+        }
+        if (lm.line) addLineP(lm.line);
+        if (lm.publishedPosition?.tickPoint) {
+          setAnchorP(lm.publishedPosition.tickPoint);
+        } else if (Array.isArray(lm.line) && lm.line.length >= 4) {
+          setAnchorP([
+            (lm.line[0] + lm.line[2]) * 0.5,
+            (lm.line[1] + lm.line[3]) * 0.5,
+          ]);
+        }
+        // Highlight shared-source sites strictly from `DrawingBindings`.
+        for (const ss of lm.sharedSources || []) {
+          out.secondaryIds.add(selectionKeyId(ss.selectionKey));
+          const se = index.byId.get(selectionKeyId(ss.selectionKey));
+          if (se && se.site) {
+            const loops = se.site._loops || [];
+            for (const ring of loops) out.rootSiteLoops.push(ring);
+            if (loops.length > 0) {
+              out.rootSiteOverlays.push({
+                loops,
+                layer: se.site.layer || "",
+              });
             }
           }
         }
+        break;
       }
-      break;
-    }
-    case "child_instance": {
-      addDev(entry.deviceIndex);
-      if (entry.cb.pOutline) out.highlightBoxes.push(entry.cb.pOutline);
-      for (const cp of entry.cb.ports || []) {
-        out.selIds.add(selectionKeyId(cp.selectionKey));
-        for (const s of cp.sites || []) addChildSite(s);
-      }
-      break;
-    }
-    case "child_port_group": {
-      addDev(entry.deviceIndex);
-      for (const pi of entry.group.portIndices || []) {
-        const cp = entry.cb.ports?.[pi];
-        if (!cp) continue;
-        out.selIds.add(selectionKeyId(cp.selectionKey));
-        if (cp.parentNetIndex !== null && cp.parentNetIndex !== undefined) {
-          addNet(cp.parentNetIndex);
-        } else if (cp.parentNet && index.netIdxByName.has(cp.parentNet)) {
-          addNet(index.netIdxByName.get(cp.parentNet));
+      case "abut": {
+        if (cur.abut.line) {
+          addLineP(cur.abut.line);
+          setAnchorP([
+            (cur.abut.line[0] + cur.abut.line[2]) * 0.5,
+            (cur.abut.line[1] + cur.abut.line[3]) * 0.5,
+          ]);
         }
-        for (const s of cp.sites || []) addChildSite(s);
+        break;
       }
-      break;
-    }
-    case "child_port": {
-      addNet(entry.netIndex);
-      for (const s of entry.port.sites || []) addChildSite(s);
-      break;
-    }
-    case "child_site":
-    case "child_mating_end": {
-      addNet(entry.netIndex);
-      addChildSite(entry.site);
-      for (const att of entry.site.attachments || []) {
-        if (Array.isArray(att.pRect) && att.pRect[2] > att.pRect[0]) {
-          out.highlightBoxes.push(att.pRect);
+      case "guarantee": {
+        const g = cur.guarantee;
+        if (g.kind === "abutment" && iface) {
+          const allAbut = iface.abuttingEdges || [];
+          const named = allAbut.filter((a) =>
+            String(g.label || "").includes(a.edge),
+          );
+          const matched = named.length > 0 ? named : allAbut;
+          for (const a of matched) {
+            out.selIds.add(selectionKeyId(a.selectionKey));
+            if (a.line) {
+              addLineP(a.line);
+              setAnchorP([
+                (a.line[0] + a.line[2]) * 0.5,
+                (a.line[1] + a.line[3]) * 0.5,
+              ]);
+            }
+          }
+        } else if (g.key) {
+          for (const target of resolveDiagnosticTargets(
+            {
+              key: g.key,
+              occurrencePath: cur.sel?.occurrencePath || "",
+              port: "",
+              siteKey: "",
+            },
+            data,
+          )) {
+            resolveEntryInto(target);
+          }
         }
+        break;
       }
-      break;
-    }
-    case "child_policy": {
-      addNet(entry.netIndex);
-      const keys = new Set(entry.row.siteKeys || []);
-      for (const s of entry.port.sites || []) {
-        if (keys.size === 0 || keys.has(s.key)) addChildSite(s);
-      }
-      break;
-    }
-    case "child_landmark":
-    case "child_line_at": {
-      const lm = entry.landmark;
-      out.selIds.add(selectionKeyId(lm.selectionKey));
-      if (lm.publishedPosition?.selectionKey) {
-        out.selIds.add(selectionKeyId(lm.publishedPosition.selectionKey));
-      }
-      if (lm.pLine) out.highlightLinesP.push(lm.pLine);
-      if (lm.lLine) out.highlightLinesL.push(lm.lLine);
-      break;
-    }
-    case "child_abut": {
-      if (entry.abut.pLine) out.highlightLinesP.push(entry.abut.pLine);
-      if (entry.abut.lLine) out.highlightLinesL.push(entry.abut.lLine);
-      break;
-    }
-    case "continued_route": {
-      addNet(entry.netIndex);
-      const route = entry.route;
-      for (const p of route.pieces || []) {
-        if (Array.isArray(p.pRect) && p.pRect[2] > p.pRect[0]) {
-          out.highlightBoxes.push(p.pRect);
+      case "internal_check": {
+        addNet(cur.netIndex);
+        for (const att of cur.check.attachments || []) {
+          addBoxP(att.rect, att.layer || "");
         }
+        // Also highlight placed child ports connected to this internal net.
+        for (const cb of data.childBoundaries || []) {
+          for (const cp of cb.ports || []) {
+            if (cp.parentNet && cp.parentNet === cur.check.net) {
+              out.selIds.add(selectionKeyId(cp.selectionKey));
+              for (const s of cp.sites || []) addChildSite(s);
+            }
+          }
+        }
+        break;
       }
-      // Also highlight the originating child site.
-      const siteSel = {
-        occurrencePath: entry.cb.instance,
-        resourceKind: "site",
-        publicKey: route.siteKey
-          ? `${route.childPort}:${route.siteKey}`
-          : route.childPort,
-      };
-      const se = index.byId.get(selectionKeyId(siteSel));
-      if (se && se.site) addChildSite(se.site);
-      break;
+      case "diagnostic": {
+        for (const target of resolveDiagnosticTargets(cur.diag, data)) {
+          resolveEntryInto(target);
+        }
+        break;
+      }
+      case "child_instance": {
+        addDev(cur.deviceIndex);
+        if (cur.cb.pOutline) addBoxP(cur.cb.pOutline, "");
+        if (Array.isArray(cur.cb.lOutline)) {
+          out.targetBoundsL = expandBoundsBox(
+            out.targetBoundsL,
+            cur.cb.lOutline,
+          );
+        }
+        for (const cp of cur.cb.ports || []) {
+          out.selIds.add(selectionKeyId(cp.selectionKey));
+          for (const s of cp.sites || []) addChildSite(s);
+        }
+        break;
+      }
+      case "child_port_group": {
+        addDev(cur.deviceIndex);
+        for (const pi of cur.group.portIndices || []) {
+          const cp = cur.cb.ports?.[pi];
+          if (!cp) continue;
+          out.selIds.add(selectionKeyId(cp.selectionKey));
+          if (cp.parentNetIndex !== null && cp.parentNetIndex !== undefined) {
+            addNet(cp.parentNetIndex);
+          } else if (cp.parentNet && index.netIdxByName.has(cp.parentNet)) {
+            addNet(index.netIdxByName.get(cp.parentNet));
+          }
+          for (const s of cp.sites || []) addChildSite(s);
+        }
+        break;
+      }
+      case "child_port": {
+        addNet(cur.netIndex);
+        for (const s of cur.port.sites || []) addChildSite(s);
+        break;
+      }
+      case "child_site":
+      case "child_mating_end": {
+        addNet(cur.netIndex);
+        addChildSite(cur.site);
+        for (const att of cur.site.attachments || []) {
+          addBoxP(att.pRect, att.layer || cur.site.layer || "");
+          if (Array.isArray(att.lPoint)) {
+            out.targetBoundsL = expandBoundsPoint(
+              out.targetBoundsL,
+              att.lPoint,
+            );
+          }
+        }
+        break;
+      }
+      case "child_policy": {
+        addNet(cur.netIndex);
+        const keys = new Set(cur.row.siteKeys || []);
+        for (const s of cur.port.sites || []) {
+          if (keys.size === 0 || keys.has(s.key)) addChildSite(s);
+        }
+        for (const att of cur.row.attachments || []) {
+          addBoxP(att.pRect || att.rect, att.layer || "");
+        }
+        break;
+      }
+      case "child_landmark":
+      case "child_line_at": {
+        const lm = cur.landmark;
+        out.selIds.add(selectionKeyId(lm.selectionKey));
+        if (lm.publishedPosition?.selectionKey) {
+          out.selIds.add(selectionKeyId(lm.publishedPosition.selectionKey));
+        }
+        if (lm.pLine) addLineP(lm.pLine);
+        if (lm.lLine) addLineL(lm.lLine);
+        if (lm.publishedPosition?.pTick) setAnchorP(lm.publishedPosition.pTick);
+        if (lm.publishedPosition?.lTick) setAnchorL(lm.publishedPosition.lTick);
+        break;
+      }
+      case "child_abut": {
+        if (cur.abut.pLine) addLineP(cur.abut.pLine);
+        if (cur.abut.lLine) addLineL(cur.abut.lLine);
+        break;
+      }
+      case "continued_route": {
+        addNet(cur.netIndex);
+        const route = cur.route;
+        for (const p of route.pieces || []) {
+          addBoxP(p.pRect, route.layer || "");
+          if (Array.isArray(p.lRect)) {
+            out.targetBoundsL = expandBoundsBox(out.targetBoundsL, p.lRect);
+          }
+        }
+        // Also highlight the originating child site.
+        const siteSel = {
+          occurrencePath: cur.cb.instance,
+          resourceKind: "site",
+          publicKey: route.siteKey
+            ? `${route.childPort}:${route.siteKey}`
+            : route.childPort,
+        };
+        const se = index.byId.get(selectionKeyId(siteSel));
+        if (se && se.site) addChildSite(se.site);
+        break;
+      }
+      case "detail": {
+        if (Array.isArray(cur.detail.pBox)) {
+          addBoxP(cur.detail.pBox, "");
+        }
+        if (Array.isArray(cur.detail.lAnchor)) {
+          setAnchorL(cur.detail.lAnchor);
+        }
+        for (const sk of cur.detail.selectionKeys || []) {
+          const skId = selectionKeyId(sk);
+          out.selIds.add(skId);
+          const target = index.byId.get(skId);
+          if (target && target.site) addChildSite(target.site);
+        }
+        break;
+      }
+      default:
+        break;
     }
-    case "detail": {
-      if (Array.isArray(entry.detail.pBox)) {
-        out.highlightBoxes.push(entry.detail.pBox);
-      }
-      for (const sk of entry.detail.selectionKeys || []) {
-        const skId = selectionKeyId(sk);
-        out.selIds.add(skId);
-        const target = index.byId.get(skId);
-        if (target && target.site) addChildSite(target.site);
-      }
-      break;
-    }
-    default:
-      break;
+  };
+
+  resolveEntryInto(entry);
+
+  if (!out.targetAnchorP && out.targetBoundsP) {
+    out.targetAnchorP = [
+      (out.targetBoundsP[0] + out.targetBoundsP[2]) * 0.5,
+      (out.targetBoundsP[1] + out.targetBoundsP[3]) * 0.5,
+    ];
+  }
+  if (!out.targetAnchorL && out.targetBoundsL) {
+    out.targetAnchorL = [
+      (out.targetBoundsL[0] + out.targetBoundsL[2]) * 0.5,
+      (out.targetBoundsL[1] + out.targetBoundsL[3]) * 0.5,
+    ];
   }
 
   return out;
@@ -1340,15 +1618,8 @@ export function buildInterfaceTabItems(view, collapsedGroups) {
       publicKey: iface.topCell || iface.targetLabel || "summary",
     };
     const summaryId = selectionKeyId(summarySel);
-    const verdictKey =
-      iface.passed === false
-        ? "violated"
-        : iface.unchecked
-          ? "unchecked"
-          : iface.passed === true
-            ? "passed"
-            : "unchecked";
-    const vst = statusMeta(verdictKey);
+    const verdict = resolveInterfaceVerdict(iface);
+    const vst = statusMeta(verdict || "unchecked");
     const summaryMain = iface.isPrivateSubcell
       ? `Private cut${iface.occurrencePath ? ` · ${iface.occurrencePath}` : ""}`
       : iface.declarationOnly || !iface.hasGeometry
@@ -1365,17 +1636,17 @@ export function buildInterfaceTabItems(view, collapsedGroups) {
       index: summaryId,
       sel: summarySel,
       id: summaryId,
-      missing: iface.passed === false,
+      missing: verdict === "violated",
       badge: iface.isPrivateSubcell
         ? "CUT"
         : iface.declarationOnly
           ? "DECL"
           : "IFACE",
-      statusBadge: vst.badge,
+      statusBadge: interfaceVerdictBadge(verdict || "unchecked"),
       statusClass: vst.cls,
       mainText: summaryMain,
       subText: summarySub,
-      accent: iface.passed === false ? "acc-warn" : "acc-bnd",
+      accent: verdict === "violated" ? "acc-warn" : "acc-bnd",
       title: `${summaryMain} [${vst.label}]${iface.reportSummary ? ` — ${iface.reportSummary}` : ""}`,
     });
 
@@ -1569,8 +1840,12 @@ export function buildInterfaceTabItems(view, collapsedGroups) {
       });
       if (collapsed) continue;
 
-      for (const cp of cb.ports || []) {
-        const cpSel = cp.selectionKey;
+      const emitChildPortTree = (cp, portDepth) => {
+        const cpSel = cp.selectionKey || {
+          occurrencePath: cb.instance,
+          resourceKind: "port",
+          publicKey: cp.childPort,
+        };
         const cpId = selectionKeyId(cpSel);
         const cpst = statusMeta(cp.obligationStatus);
         const label =
@@ -1584,7 +1859,7 @@ export function buildInterfaceTabItems(view, collapsedGroups) {
           sel: cpSel,
           id: cpId,
           nested: true,
-          depth: 1,
+          depth: portDepth,
           missing: cp.obligationStatus === "violated",
           badge: "PORT",
           statusBadge: cpst.badge,
@@ -1596,7 +1871,11 @@ export function buildInterfaceTabItems(view, collapsedGroups) {
         });
 
         for (const cs of cp.sites || []) {
-          const csSel = cs.selectionKey;
+          const csSel = cs.selectionKey || {
+            occurrencePath: cb.instance,
+            resourceKind: "site",
+            publicKey: cs.key ? `${cp.childPort}:${cs.key}` : cp.childPort,
+          };
           const csId = selectionKeyId(csSel);
           const csst = statusMeta(cs.status);
           const attCount = (cs.attachments || []).length;
@@ -1614,7 +1893,7 @@ export function buildInterfaceTabItems(view, collapsedGroups) {
             sel: csSel,
             id: csId,
             nested: true,
-            depth: 2,
+            depth: portDepth + 1,
             missing: cs.status === "violated",
             badge: cs.layer || "site",
             statusBadge: cs.optionalSite
@@ -1633,6 +1912,123 @@ export function buildInterfaceTabItems(view, collapsedGroups) {
             title: `${cb.instance}.${cs.displayName || cs.key} (${csst.label})`,
           });
         }
+
+        // Emit repeated child feed policy rows independently under their port.
+        (cp.policyRows || []).forEach((row, rowIndex) => {
+          const rSel = row.selectionKey || {
+            occurrencePath: cb.instance,
+            resourceKind: "requirement",
+            publicKey: `${cp.childPort}:${row.form}:${rowIndex}`,
+          };
+          const rId = selectionKeyId(rSel);
+          const rst = statusMeta(row.status);
+          const fm = policyFormMeta(row.form);
+          const rSub =
+            row.counterexample &&
+            (row.counterexample.unfedBranches || []).length > 0
+              ? `unfed: ${row.counterexample.unfedBranches.join(", ")}`
+              : row.openToParent && row.status === "open_obligation"
+                ? "open to parent"
+                : "";
+          pushInteractive({
+            key: `sel:${rId}`,
+            kind: "selection",
+            index: rId,
+            sel: rSel,
+            id: rId,
+            nested: true,
+            depth: portDepth + 1,
+            missing: row.status === "violated",
+            badge: fm.badge,
+            statusBadge: rst.badge,
+            statusClass: rst.cls,
+            mainText: row.label,
+            subText: rSub,
+            accent: row.status === "violated" ? "acc-warn" : "acc-policy",
+            title: `${cb.instance}.${cp.childPort} ${fm.label}: ${row.label} [${rst.label}]`,
+          });
+        });
+      };
+
+      // Emit placed child port groups (preserving schematic declaration order
+      // across reflection/rotation) with collapsed warning summaries, plus
+      // ungrouped child ports inline.
+      const childPorts = cb.ports || [];
+      const childGroups = cb.portGroups || [];
+      const childGroupByName = new Map();
+      const childGroupByPortIndex = new Map();
+      for (const g of childGroups) {
+        childGroupByName.set(g.name, g);
+        for (const pi of g.portIndices || []) {
+          childGroupByPortIndex.set(pi, g);
+        }
+      }
+      const emittedChildGroups = new Set();
+      const emitChildGroup = (g) => {
+        emittedChildGroups.add(g.name);
+        const pgKey = `child:${cb.instance}:pg:${g.name}`;
+        const pgCollapsed = Boolean(
+          collapsedGroups &&
+          Object.hasOwn(collapsedGroups, pgKey) &&
+          collapsedGroups[pgKey],
+        );
+        const gSel = g.selectionKey || {
+          occurrencePath: cb.instance,
+          resourceKind: "port_group",
+          publicKey: g.name,
+        };
+        const gId = selectionKeyId(gSel);
+        const missingCount = (g.missingFeeds || []).length;
+        const warnText =
+          missingCount > 0
+            ? `! ${missingCount} missing`
+            : g.hasWarning
+              ? "! warning"
+              : "";
+        const memberCount = (g.portIndices || []).length;
+        pushInteractive({
+          key: `sel:${gId}`,
+          kind: "selection",
+          index: gId,
+          sel: gSel,
+          id: gId,
+          isGroup: true,
+          groupKey: pgKey,
+          collapsed: pgCollapsed,
+          nested: true,
+          depth: 1,
+          missing: Boolean(g.hasWarning),
+          badge: String(memberCount),
+          statusBadge: g.hasWarning ? "FAIL" : "",
+          statusClass: g.hasWarning ? "st-fail" : "",
+          mainText: g.name,
+          subText: warnText,
+          accent: g.hasWarning ? "acc-warn" : "acc-port-group",
+          title: `${cb.instance}.${g.name} (${memberCount} ports)${warnText ? ` — ${warnText}` : ""}`,
+        });
+        if (!pgCollapsed) {
+          for (const mi of g.portIndices || []) {
+            const mp = childPorts[mi];
+            if (mp) emitChildPortTree(mp, 2);
+          }
+        }
+      };
+
+      for (let pi = 0; pi < childPorts.length; pi++) {
+        const cp = childPorts[pi];
+        const g =
+          childGroupByPortIndex.get(pi) ||
+          (cp.group && childGroupByName.has(cp.group)
+            ? childGroupByName.get(cp.group)
+            : null);
+        if (g) {
+          if (!emittedChildGroups.has(g.name)) emitChildGroup(g);
+        } else {
+          emitChildPortTree(cp, 1);
+        }
+      }
+      for (const g of childGroups) {
+        if (!emittedChildGroups.has(g.name)) emitChildGroup(g);
       }
 
       for (const lm of cb.landmarks || []) {
@@ -1757,10 +2153,9 @@ export function buildSelectionInspectorModel(view, focus, empty) {
   switch (entry.itemType) {
     case "contract_summary": {
       const ci = entry.iface;
+      const verdict = resolveInterfaceVerdict(ci);
       const tags = [];
-      if (ci.passed === false) tags.push("status: violated");
-      else if (ci.unchecked) tags.push("status: unchecked");
-      else if (ci.passed === true) tags.push("status: passed");
+      if (verdict) tags.push(`status: ${statusMeta(verdict).label}`);
       if (ci.declarationOnly || !ci.hasGeometry) tags.push("declaration-only");
       if (ci.isPrivateSubcell) tags.push("private subcell cut");
       if (ci.externalGdsCell) tags.push(`external GDS: ${ci.externalGdsCell}`);
@@ -1783,7 +2178,9 @@ export function buildSelectionInspectorModel(view, focus, empty) {
       }
       if (rightItems.length === 0) {
         rightItems.push(
-          ci.checked ? "Interface check complete." : "Interface not checked.",
+          verdict === "unchecked"
+            ? "Interface not checked."
+            : "Interface check complete.",
         );
       }
       return {
@@ -2278,16 +2675,57 @@ export function buildSelectionInspectorModel(view, focus, empty) {
     case "child_port_group": {
       const g = entry.group;
       const cb = entry.cb;
+      const members = (g.portIndices || [])
+        .map((pi) => cb.ports?.[pi])
+        .filter(Boolean);
+      const netChips = [];
+      const seenNets = new Set();
+      for (const mp of members) {
+        const ni =
+          mp.parentNetIndex !== null && mp.parentNetIndex !== undefined
+            ? mp.parentNetIndex
+            : mp.parentNet && index.netIdxByName.has(mp.parentNet)
+              ? index.netIdxByName.get(mp.parentNet)
+              : null;
+        if (ni !== null && data.nets[ni] && !seenNets.has(ni)) {
+          seenNets.add(ni);
+          netChips.push({ name: data.nets[ni].name, index: ni });
+        }
+      }
+      const memberNames =
+        (g.portNames || []).length > 0
+          ? g.portNames
+          : members.map((m) => m.childPort);
       const tags = [
         "child port group",
         `owner: ${cb.instance}`,
+        `${memberNames.length} ${memberNames.length === 1 ? "port" : "ports"}`,
         g.hasWarning ? "status: violated" : "status: ok",
       ];
+      const leftItems = [
+        `Members (declaration order): ${memberNames.join(", ")}.`,
+      ];
+      const rightItems = [];
+      for (const mf of g.missingFeeds || []) {
+        const target = [mf.instance || cb.instance, mf.port, mf.siteKey]
+          .filter(Boolean)
+          .join(".");
+        rightItems.push(`Missing feed \`${target}\`: ${mf.detail}`);
+      }
+      if (rightItems.length === 0) {
+        rightItems.push("No missing feeds reported in this group.");
+      }
       return {
         ...empty,
         title: `Child group ${cb.instance}.${g.name}`,
         tags,
-        desc: `Members (declaration order): ${(g.portNames || []).join(", ")}.`,
+        netChips,
+        cols: {
+          leftTitle: "Group members",
+          rightTitle: "Feed status",
+          heldBy: leftItems,
+          leftOpen: rightItems,
+        },
       };
     }
 
@@ -2382,12 +2820,66 @@ export function buildSelectionInspectorModel(view, focus, empty) {
       const row = entry.row;
       const tags = inspectorFieldTags(row.inspector);
       tags.push(row.requirementKindNote || "authored physical requirement");
+      tags.push(`form: ${policyFormMeta(row.form).label}`);
+      if (row.openToParent) tags.push("open to parent");
+      if (cp.canLeaveOpen) tags.push("can_leave_open");
+
+      const leftItems = [
+        `Sites (authored order): ${(row.siteKeys || []).map((k) => `\`${k || cp.childPort}\``).join(", ") || "none"}`,
+      ];
+      if (row.originKind === "child" && row.originInstance) {
+        leftItems.push(
+          `Forwarded from child \`${row.originInstance}.${row.originPort}\``,
+        );
+      }
+      if ((row.coveringRequirements || []).length > 0) {
+        leftItems.push(
+          `Covered by: ${row.coveringRequirements.map((c) => `\`${c}\``).join(", ")}`,
+        );
+      }
+      if ((row.componentPaths || []).length > 0) {
+        leftItems.push(
+          `Component paths: ${row.componentPaths.map((p) => p.join(" → ")).join("; ")}`,
+        );
+      }
+
+      const rightItems = [];
+      for (const att of row.attachments || []) {
+        rightItems.push(`Attachment: ${formatAttachmentLine(att)}`);
+      }
+      if (row.counterexample) {
+        const ce = row.counterexample;
+        rightItems.push(`Counterexample: ${ce.description}`);
+        if ((ce.connectedSites || []).length > 0) {
+          rightItems.push(
+            `Permitted hookup sites: ${ce.connectedSites.map((s) => `\`${s}\``).join(", ")}`,
+          );
+        }
+        if ((ce.unfedBranches || []).length > 0) {
+          rightItems.push(
+            `Unfed branches: ${ce.unfedBranches.map((b) => `\`${b}\``).join(", ")}`,
+          );
+        }
+      }
+      if (rightItems.length === 0) {
+        rightItems.push(
+          "An attachment check verifies structural hookups; it does not state which hookups a bench exercised.",
+        );
+      }
+
       return {
         ...empty,
         title: `Child obligation ${cb.instance}.${cp.childPort}: ${row.label}`,
         tags,
         netChips: netChipFor(entry.netIndex),
+        loc: row.inspector?.source || "",
         desc: row.inspector?.detail || "",
+        cols: {
+          leftTitle: "Requirement & coverage",
+          rightTitle: "Verification & counterexample",
+          heldBy: leftItems,
+          leftOpen: rightItems,
+        },
         why: row.counterexample ? row.counterexample.description : "",
       };
     }

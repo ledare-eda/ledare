@@ -34,6 +34,7 @@ import {
   maxScaleFor,
   modeTFromVisual,
   panBounds,
+  panOrReveal,
   physicalExtent,
   refreshReadout,
   reveal,
@@ -50,6 +51,7 @@ import {
   buildInterfacePortListItems,
   buildInterfaceTabItems,
   buildSelectionInspectorModel,
+  resolveInterfaceVerdict,
   resolveSelectionFocus,
   sameFocus,
   statusMeta,
@@ -133,11 +135,41 @@ function deviceNetChips(view, deviceIndex) {
   return netChips;
 }
 
+// Uses the Physical Interface port tree in the Ports tab only when
+// `data.interface` actually declares at least one port; an empty report-only
+// interface preserves the ordinary circuit Ports list.
+function useInterfacePortsList(view) {
+  return Boolean(
+    view.data.interface && (view.data.interface.ports || []).length > 0,
+  );
+}
+
+// Pans or frames the camera to bring a pinned selection's target geometry into
+// the viewport when it currently lies off-screen (e.g. activating an off-screen
+// diagnostic, site, or guarantee).
+export function revealSelectionIfOffscreen(view, focusObj) {
+  if (view.destroyed || !focusObj || focusObj.kind !== "selection") {
+    return false;
+  }
+  if (view.mode === "interface") {
+    const iface = view.data.interface;
+    if (!iface || iface.declarationOnly || !iface.hasGeometry) return false;
+  }
+  const res = resolveSelectionFocus(focusObj, view.data);
+  if (!res.active) return false;
+  const isLogical =
+    view.mode === "logical" || (view.mode === "prop" && view.modeT < 0.5);
+  const box = isLogical ? res.targetBoundsL : res.targetBoundsP;
+  const anchor = isLogical ? res.targetAnchorL : res.targetAnchorP;
+  if (!box && !anchor) return false;
+  return panOrReveal(view, box, anchor);
+}
+
 function listCount(view, tab, collapsedGroups = null) {
   if (tab === "devices") return view.data.devices.length;
   if (tab === "nets") return view.data.nets.length;
   if (tab === "ports") {
-    const items = view.data.interface
+    const items = useInterfacePortsList(view)
       ? buildInterfacePortListItems(view, collapsedGroups || {})
       : buildPortListItems(view, collapsedGroups || {});
     return items.filter((it) => !it.sectionHeading).length;
@@ -182,12 +214,9 @@ export function buildInspectorModel(view) {
       if (iface.externalGdsCell) {
         tags.push(`external GDS: ${iface.externalGdsCell}`);
       }
-      if (iface.passed === false) {
-        tags.push(`status: ${statusMeta("violated").label}`);
-      } else if (iface.unchecked) {
-        tags.push(`status: ${statusMeta("unchecked").label}`);
-      } else if (iface.passed === true) {
-        tags.push(`status: ${statusMeta("passed").label}`);
+      const verdict = resolveInterfaceVerdict(iface);
+      if (verdict) {
+        tags.push(`status: ${statusMeta(verdict).label}`);
       }
       tags.push(
         `${(iface.ports || []).length} port${(iface.ports || []).length === 1 ? "" : "s"}`,
@@ -820,7 +849,7 @@ export function buildListItems(view, tab, collapsedGroups = null) {
     });
   }
   if (tab === "ports") {
-    return view.data.interface
+    return useInterfacePortsList(view)
       ? buildInterfacePortListItems(view, collapsedGroups || {})
       : buildPortListItems(view, collapsedGroups || {});
   }
@@ -1800,6 +1829,7 @@ export function chromeComponent(view) {
         view.pinned = null;
       } else {
         view.pinned = focusObj;
+        revealSelectionIfOffscreen(view, focusObj);
       }
       syncInspectorLock(view);
       this.version += 1;

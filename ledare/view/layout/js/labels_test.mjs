@@ -48,6 +48,35 @@ test("repelLabels resolves overlapping label boxes cleanly inside canvas", () =>
   }
 });
 
+test("repelLabels keeps inline labels clear of reserved attachment marker obstacles", () => {
+  const obstacle = { x0: 95, y0: 95, x1: 105, y1: 105 };
+  for (const priority of [5, 10]) {
+    const placed = repelLabels(
+      [{ ax: 100, ay: 100, w: 60, h: 14, priority }],
+      400,
+      300,
+      1,
+      [obstacle],
+    );
+    assert.equal(placed.length, 1);
+    const lbl = placed[0];
+    const x0 = lbl.x - lbl.w * 0.5;
+    const x1 = lbl.x + lbl.w * 0.5;
+    const y0 = lbl.y - lbl.h * 0.5;
+    const y1 = lbl.y + lbl.h * 0.5;
+    const overlaps =
+      x0 < obstacle.x1 &&
+      x1 > obstacle.x0 &&
+      y0 < obstacle.y1 &&
+      y1 > obstacle.y0;
+    assert.equal(
+      overlaps,
+      false,
+      `label at priority ${priority} must not overlap attachment obstacle`,
+    );
+  }
+});
+
 test("activeFocus prefers hover over focusedLayer over pinned and entityRelation classifies peers", () => {
   assert.deepEqual(
     activeFocus({

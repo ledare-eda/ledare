@@ -659,7 +659,21 @@
   padding-left: 28px;
 }
 
-:host(.compact) .sidebar > .panel > li.port-nested-2 > .row-btn {
+.sidebar > .panel > li.port-nested-3 > .row-btn {
+  padding-left: 36px;
+}
+
+.sidebar > .panel > li.port-group-row.port-nested {
+  padding-left: 10px;
+}
+
+.sidebar > .panel > li.port-group-row.port-nested > .row-btn {
+  padding-left: 6px;
+}
+
+:host(.compact) .sidebar > .panel > li.port-nested-2 > .row-btn,
+:host(.compact) .sidebar > .panel > li.port-nested-3 > .row-btn,
+:host(.compact) .sidebar > .panel > li.port-group-row.port-nested {
   padding-left: 6px;
 }
 

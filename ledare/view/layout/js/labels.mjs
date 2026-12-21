@@ -31,14 +31,42 @@ export function spreadPositions(xs, minGap, lo, hi) {
   return res;
 }
 
-export function repelLabels(items, canvasW, canvasH, ratio) {
+export function repelLabels(items, canvasW, canvasH, ratio, obstacles = []) {
   const pad = 3 * ratio;
+  const obsPad = 2 * ratio;
+  const normalizedObstacles = (obstacles || [])
+    .map((ob) => {
+      if (!ob || typeof ob !== "object") return null;
+      if (ob.x0 !== undefined && ob.x1 !== undefined) {
+        const x0 = Math.min(ob.x0, ob.x1);
+        const y0 = Math.min(ob.y0, ob.y1);
+        const x1 = Math.max(ob.x0, ob.x1);
+        const y1 = Math.max(ob.y0, ob.y1);
+        return {
+          x: (x0 + x1) * 0.5,
+          y: (y0 + y1) * 0.5,
+          w: x1 - x0,
+          h: y1 - y0,
+        };
+      }
+      if (
+        Number.isFinite(ob.x) &&
+        Number.isFinite(ob.y) &&
+        Number.isFinite(ob.w) &&
+        Number.isFinite(ob.h)
+      ) {
+        return ob;
+      }
+      return null;
+    })
+    .filter(Boolean);
+
   const ordered = items
     .map((item, idx) => ({ ...item, _idx: idx }))
     .sort((a, b) => b.priority - a.priority || a._idx - b._idx);
 
   const placed = [];
-  const collides = (x, y, w, h) => {
+  const collidesPlaced = (x, y, w, h) => {
     for (const p of placed) {
       if (
         Math.abs(x - p.x) < (w + p.w) * 0.5 + pad &&
@@ -49,6 +77,19 @@ export function repelLabels(items, canvasW, canvasH, ratio) {
     }
     return false;
   };
+  const collidesObstacles = (x, y, w, h) => {
+    for (const ob of normalizedObstacles) {
+      if (
+        Math.abs(x - ob.x) < (w + ob.w) * 0.5 + obsPad &&
+        Math.abs(y - ob.y) < (h + ob.h) * 0.5 + obsPad
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+  const collides = (x, y, w, h) =>
+    collidesPlaced(x, y, w, h) || collidesObstacles(x, y, w, h);
 
   for (const item of ordered) {
     const hw = item.w * 0.5 + pad;
@@ -57,32 +98,55 @@ export function repelLabels(items, canvasW, canvasH, ratio) {
     const clampY = (v) => Math.max(hh, Math.min(canvasH - hh, v));
     const stepY = item.h + pad;
     const stepX = item.w * 0.6 + pad;
-    const offsets = [
-      [0, 0],
-      [0, -stepY],
-      [0, stepY],
-      [-stepX, 0],
-      [stepX, 0],
-      [0, -2 * stepY],
-      [0, 2 * stepY],
-      [-stepX, -stepY],
-      [stepX, -stepY],
-      [-stepX, stepY],
-      [stepX, stepY],
+    const candidates = [
+      [item.ax, item.ay],
+      [item.ax, item.ay - stepY],
+      [item.ax, item.ay + stepY],
+      [item.ax - stepX, item.ay],
+      [item.ax + stepX, item.ay],
+      [item.ax, item.ay - 2 * stepY],
+      [item.ax, item.ay + 2 * stepY],
+      [item.ax - stepX, item.ay - stepY],
+      [item.ax + stepX, item.ay - stepY],
+      [item.ax - stepX, item.ay + stepY],
+      [item.ax + stepX, item.ay + stepY],
     ];
-    if (item.priority >= 8) {
-      offsets.push(
-        [0, -3 * stepY],
-        [0, 3 * stepY],
-        [-2 * stepX, 0],
-        [2 * stepX, 0],
+    if (item.priority >= 8 || normalizedObstacles.length > 0) {
+      candidates.push(
+        [item.ax, item.ay - 3 * stepY],
+        [item.ax, item.ay + 3 * stepY],
+        [item.ax - 2 * stepX, item.ay],
+        [item.ax + 2 * stepX, item.ay],
       );
+    }
+    // Add obstacle-clearing positions around any obstacle overlapping the
+    // anchor so large attachment pads never trap an inline label.
+    for (const ob of normalizedObstacles) {
+      if (
+        Math.abs(item.ax - ob.x) < (item.w + ob.w) * 0.5 + obsPad + stepX &&
+        Math.abs(item.ay - ob.y) < (item.h + ob.h) * 0.5 + obsPad + stepY
+      ) {
+        const clearAbove = ob.y - (ob.h + item.h) * 0.5 - pad;
+        const clearBelow = ob.y + (ob.h + item.h) * 0.5 + pad;
+        const clearLeft = ob.x - (ob.w + item.w) * 0.5 - pad;
+        const clearRight = ob.x + (ob.w + item.w) * 0.5 + pad;
+        candidates.push(
+          [item.ax, clearAbove],
+          [item.ax, clearBelow],
+          [clearLeft, item.ay],
+          [clearRight, item.ay],
+          [ob.x, clearAbove],
+          [ob.x, clearBelow],
+          [clearLeft, ob.y],
+          [clearRight, ob.y],
+        );
+      }
     }
 
     let found = null;
-    for (const [ox, oy] of offsets) {
-      const cx = clampX(item.ax + ox);
-      const cy = clampY(item.ay + oy);
+    for (const [rawX, rawY] of candidates) {
+      const cx = clampX(rawX);
+      const cy = clampY(rawY);
       if (!collides(cx, cy, item.w, item.h)) {
         found = { ...item, x: cx, y: cy };
         break;
@@ -91,7 +155,19 @@ export function repelLabels(items, canvasW, canvasH, ratio) {
     if (found) {
       placed.push(found);
     } else if (item.priority >= 9) {
-      placed.push({ ...item, x: clampX(item.ax), y: clampY(item.ay) });
+      // Never obscure reserved attachment obstacles even on high-priority fallback.
+      let fallback = null;
+      for (const [rawX, rawY] of candidates) {
+        const cx = clampX(rawX);
+        const cy = clampY(rawY);
+        if (!collidesObstacles(cx, cy, item.w, item.h)) {
+          fallback = { ...item, x: cx, y: cy };
+          break;
+        }
+      }
+      placed.push(
+        fallback || { ...item, x: clampX(item.ax), y: clampY(item.ay) },
+      );
     }
   }
   return placed;

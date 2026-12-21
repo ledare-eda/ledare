@@ -182,6 +182,139 @@ export function distanceToSegment(px, py, x0, y0, x1, y1) {
   return Math.hypot(px - (x0 + t * dx), py - (y0 + t * dy));
 }
 
+// Merges overlapping or abutting 1D intervals `[lo, hi]` within tolerance `eps`.
+function mergeIntervals(intervals, eps) {
+  if (intervals.length === 0) return [];
+  const sorted = intervals
+    .filter((iv) => iv[1] - iv[0] > eps)
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (sorted.length === 0) return [];
+  const merged = [[sorted[0][0], sorted[0][1]]];
+  for (let i = 1; i < sorted.length; i++) {
+    const cur = sorted[i];
+    const last = merged[merged.length - 1];
+    if (cur[0] <= last[1] + eps) {
+      if (cur[1] > last[1]) last[1] = cur[1];
+    } else {
+      merged.push([cur[0], cur[1]]);
+    }
+  }
+  return merged;
+}
+
+// Computes exact merged 1D metal intervals `[lo, hi]` touching an outline side
+// (`"left" | "right" | "bottom" | "top"`) from a site's exact canonical slab
+// rectangles (`hitRects`) or orthogonal union polygon loops (`loops`). Never
+// falls back to the site bounding box so nonrectangular cavities and notches
+// are never bridged across empty gaps.
+export function edgeTouchIntervals(outline, loops, hitRects, side, eps = 1e-3) {
+  if (!Array.isArray(outline) || outline.length < 4) return [];
+  const ox0 = Math.min(outline[0], outline[2]);
+  const oy0 = Math.min(outline[1], outline[3]);
+  const ox1 = Math.max(outline[0], outline[2]);
+  const oy1 = Math.max(outline[1], outline[3]);
+
+  const horiz = side === "bottom" || side === "top";
+  if (!horiz && side !== "left" && side !== "right") return [];
+  const edgeVal =
+    side === "bottom"
+      ? oy0
+      : side === "top"
+        ? oy1
+        : side === "left"
+          ? ox0
+          : ox1;
+  const clipLo = horiz ? ox0 : oy0;
+  const clipHi = horiz ? ox1 : oy1;
+
+  const raw = [];
+  const pushClipped = (a, b) => {
+    const lo = Math.max(clipLo, Math.min(a, b));
+    const hi = Math.min(clipHi, Math.max(a, b));
+    if (hi - lo > eps) raw.push([lo, hi]);
+  };
+
+  if (Array.isArray(hitRects) && hitRects.length > 0) {
+    for (const r of hitRects) {
+      if (!Array.isArray(r) || r.length < 4) continue;
+      const rx0 = Math.min(r[0], r[2]);
+      const ry0 = Math.min(r[1], r[3]);
+      const rx1 = Math.max(r[0], r[2]);
+      const ry1 = Math.max(r[1], r[3]);
+      if (horiz) {
+        if (ry0 <= edgeVal + eps && ry1 >= edgeVal - eps) {
+          pushClipped(rx0, rx1);
+        }
+      } else if (rx0 <= edgeVal + eps && rx1 >= edgeVal - eps) {
+        pushClipped(ry0, ry1);
+      }
+    }
+    return mergeIntervals(raw, eps);
+  }
+
+  if (Array.isArray(loops) && loops.length > 0) {
+    // 1. Collect polygon edges lying directly on the outline edge.
+    for (const ring of loops) {
+      if (!ring || ring.length < 6) continue;
+      const n = ring.length >> 1;
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        const x0 = ring[i * 2];
+        const y0 = ring[i * 2 + 1];
+        const x1 = ring[j * 2];
+        const y1 = ring[j * 2 + 1];
+        if (horiz) {
+          if (Math.abs(y0 - edgeVal) <= eps && Math.abs(y1 - edgeVal) <= eps) {
+            pushClipped(x0, x1);
+          }
+        } else if (
+          Math.abs(x0 - edgeVal) <= eps &&
+          Math.abs(x1 - edgeVal) <= eps
+        ) {
+          pushClipped(y0, y1);
+        }
+      }
+    }
+    if (raw.length > 0) return mergeIntervals(raw, eps);
+
+    // 2. Fallback for polygons strictly crossing the outline edge: scanline
+    //    even-odd intersection along `edgeVal`.
+    const crossings = [];
+    for (const ring of loops) {
+      if (!ring || ring.length < 6) continue;
+      const n = ring.length >> 1;
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        const x0 = ring[i * 2];
+        const y0 = ring[i * 2 + 1];
+        const x1 = ring[j * 2];
+        const y1 = ring[j * 2 + 1];
+        if (horiz) {
+          if (y0 > edgeVal !== y1 > edgeVal) {
+            crossings.push(x0 + ((edgeVal - y0) * (x1 - x0)) / (y1 - y0));
+          }
+        } else if (x0 > edgeVal !== x1 > edgeVal) {
+          crossings.push(y0 + ((edgeVal - x0) * (y1 - y0)) / (x1 - x0));
+        }
+      }
+    }
+    crossings.sort((a, b) => a - b);
+    for (let i = 0; i + 1 < crossings.length; i += 2) {
+      pushClipped(crossings[i], crossings[i + 1]);
+    }
+    return mergeIntervals(raw, eps);
+  }
+
+  return [];
+}
+
+// Whether a Ledare layer name is currently visible in `data.layers`.
+// Empty/unspecified layers default to visible.
+export function isLayerVisible(data, layerName) {
+  if (!layerName) return true;
+  return resolveSiteLayerStyle(data, layerName).visible;
+}
+
 // Resolves a Ledare layer name to its palette layer object and fallback colors.
 export function resolveSiteLayerStyle(data, layerName) {
   const layers = data?.layers || [];

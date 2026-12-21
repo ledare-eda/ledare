@@ -742,6 +742,111 @@ export function reveal(view, box) {
   );
 }
 
+// Brings an off-screen world target (`box` and/or `anchor`) into the current
+// viewport. Does nothing when the target anchor is already comfortably inside
+// the viewport; pans at the current zoom when the target fits at the current
+// scale, and falls back to `reveal` when zooming out is needed.
+export function panOrReveal(view, box, anchor = null) {
+  if (view.destroyed) return false;
+  const hasBox = Array.isArray(box) && box.length >= 4;
+  const hasAnchor =
+    Array.isArray(anchor) &&
+    anchor.length >= 2 &&
+    Number.isFinite(anchor[0]) &&
+    Number.isFinite(anchor[1]);
+  if (!hasBox && !hasAnchor) return false;
+
+  const bx0 = hasBox ? Math.min(box[0], box[2]) : anchor[0];
+  const by0 = hasBox ? Math.min(box[1], box[3]) : anchor[1];
+  const bx1 = hasBox ? Math.max(box[0], box[2]) : anchor[0];
+  const by1 = hasBox ? Math.max(box[1], box[3]) : anchor[1];
+  if (
+    !Number.isFinite(bx0) ||
+    !Number.isFinite(by0) ||
+    !Number.isFinite(bx1) ||
+    !Number.isFinite(by1)
+  ) {
+    return false;
+  }
+  const ptX = hasAnchor ? anchor[0] : (bx0 + bx1) * 0.5;
+  const ptY = hasAnchor ? anchor[1] : (by0 + by1) * 0.5;
+
+  const pad = Math.min(
+    20 * view.ratio,
+    view.canvas.width * 0.2,
+    view.canvas.height * 0.2,
+  );
+  const [apx, apy] = worldToDevice(view, ptX, ptY);
+  if (
+    apx >= pad &&
+    apx <= view.canvas.width - pad &&
+    apy >= pad &&
+    apy <= view.canvas.height - pad
+  ) {
+    return false;
+  }
+
+  const m = marginBox(view);
+  const availW = Math.max(24, view.canvas.width - m.left - m.right);
+  const availH = Math.max(24, view.canvas.height - m.top - m.bottom);
+  const fitsCurrentScale =
+    !view.fitted &&
+    (bx1 - bx0) * view.scale <= availW * 0.85 &&
+    (by1 - by0) * view.scale <= availH * 0.85;
+
+  if (!fitsCurrentScale) {
+    return reveal(view, [bx0, by0, bx1, by1]);
+  }
+
+  view.carryBounds = null;
+  view.pendingReveal = null;
+  const [ax, ay] = viewportAnchor(view);
+  const desiredX = ax - ptX * view.scale;
+  const desiredY = ay + ptY * view.scale;
+  const native = panBounds(view);
+  let nx = Math.min(native.maxX, Math.max(native.minX, desiredX));
+  let ny = Math.min(native.maxY, Math.max(native.minY, desiredY));
+
+  const ptLeftPx = ptX * view.scale + nx;
+  if (ptLeftPx < pad) {
+    nx = Math.min(desiredX, nx + (pad - ptLeftPx));
+  } else if (ptLeftPx > view.canvas.width - pad) {
+    nx = Math.max(desiredX, nx - (ptLeftPx - (view.canvas.width - pad)));
+  }
+  const ptTopPx = ny - ptY * view.scale;
+  if (ptTopPx < pad) {
+    ny = Math.min(desiredY, ny + (pad - ptTopPx));
+  } else if (ptTopPx > view.canvas.height - pad) {
+    ny = Math.max(desiredY, ny - (ptTopPx - (view.canvas.height - pad)));
+  }
+
+  if (
+    nx < native.minX - 0.5 ||
+    nx > native.maxX + 0.5 ||
+    ny < native.minY - 0.5 ||
+    ny > native.maxY + 0.5
+  ) {
+    view.carryBounds = {
+      minX: Math.min(native.minX, nx),
+      maxX: Math.max(native.maxX, nx),
+      minY: Math.min(native.minY, ny),
+      maxY: Math.max(native.maxY, ny),
+    };
+  }
+  const dx = nx - view.x;
+  const dy = ny - view.y;
+  if (Math.abs(dx) <= 1e-6 && Math.abs(dy) <= 1e-6) return false;
+  view.x = nx;
+  view.y = ny;
+  view.stippleX += dx;
+  view.stippleY += dy;
+  syncAnimCam(view);
+  syncScroller(view);
+  syncControls(view);
+  refreshReadout(view);
+  return true;
+}
+
 export function translate(view, dx, dy) {
   view.pendingReveal = null;
   const [nx, ny] = clamp(view, view.x + dx, view.y + dy);
