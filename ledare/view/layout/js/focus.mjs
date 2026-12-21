@@ -89,6 +89,7 @@ import { currentExtent, reveal } from "./camera.mjs";
 import { resize, setMode, syncChrome } from "./chrome.mjs";
 import { nonDegenerateBox } from "./decode.mjs";
 import { draw } from "./draw_scene.mjs";
+import { resolveSiteLayerStyle } from "./interface_geom.mjs";
 import { shapeRelation } from "./labels.mjs";
 
 const MAX_GDS_FALLBACK_PLACEMENTS = 1024;
@@ -496,7 +497,7 @@ function activeSourcePolys(view) {
 
 function extentMargin(view, ext) {
   const span = Math.max(ext[2] - ext[0], ext[3] - ext[1], 1);
-  if (view.mode === "mask" || view.modeT >= 0.5) {
+  if (view.mode === "mask" || view.mode === "interface" || view.modeT >= 0.5) {
     const oneUm = 1 / (view.data.unit || 1e-3);
     return Math.min(oneUm, Math.max(0.2 * oneUm, span * 0.05));
   }
@@ -562,8 +563,38 @@ function expandLoops(acc, loops) {
   return out;
 }
 
+// Whether a host's focus on `spec` has something that Interface mode does not
+// draw and another mode may: a net of the layout that is no port with a drawn
+// site (an internal net), or a net or a layer alone on a layer where Interface
+// draws no site. A name that the layout has no net or layer of is missing in
+// every mode, and boxes and points are of the physical frame, which Interface
+// draws in too.
+function interfaceLacksSpec(data, iface, spec) {
+  const layerRequested =
+    typeof spec.layer === "string" && spec.layer.length > 0;
+  const layers = layerRequested ? resolveLayerIndices(data, spec.layer) : null;
+  if (layers !== null && layers.length === 0) return false;
+  const ports = iface.ports || [];
+  const draws = (port) =>
+    (port.sites || []).some(
+      (s) =>
+        (s._loops || []).length > 0 &&
+        (layers === null ||
+          layers.includes(resolveSiteLayerStyle(data, s.layer).index)),
+    );
+  const nets = spec.nets || [];
+  if (nets.length > 0) {
+    return nets.some(
+      (name) =>
+        (data.nets || []).some((n) => n.name === name) &&
+        !ports.some((p) => p.name === name && draws(p)),
+    );
+  }
+  return layers !== null && !ports.some(draws);
+}
+
 // Applies a host focus specification to `view` and returns `{ shown, missing }`.
-export function applyFocus(view, spec) {
+export function applyFocus(view, spec, options = {}) {
   const shown = emptyShown();
   const missing = emptyMissing();
   if (view.destroyed) return { shown, missing };
@@ -582,16 +613,41 @@ export function applyFocus(view, spec) {
 
   view.pendingReveal = null;
 
+  const preserveMode = Boolean(options && options.preserveMode);
+  const iface = view.data.interface;
+  const ifaceHasGeom = Boolean(
+    iface && iface.hasGeometry && !iface.declarationOnly,
+  );
+  const specUsesNonInterfaceTarget = Boolean(
+    (spec.devices && spec.devices.length > 0) ||
+    (spec.cellBoxes !== undefined && spec.cellBoxes !== null),
+  );
+  // Interface keeps a focus that it draws. One with a device, a cell's boxes,
+  // an internal net, or a net or a layer on which it draws no site goes to
+  // Mask, as it does from Logical ("... an item chosen in a mode that does not
+  // show it is shown in the nearest mode along the bar that does",
+  // docs/internal/decisions/layout_library.md).
+  const stayInInterface =
+    view.mode === "interface" &&
+    (preserveMode ||
+      (ifaceHasGeom &&
+        !specUsesNonInterfaceTarget &&
+        !interfaceLacksSpec(view.data, iface, spec)));
+
   // Mask mode is where physical nm coordinates, finished cell shapes, and
   // child-block placements live; switch to Mask when available (or Proportional
-  // if no GDS mask exists).
-  if (view.data.mask && view.mode !== "mask") {
-    setMode(view, "mask", true);
-  } else if (!view.data.mask && view.data.hasProp && view.mode === "logical") {
-    setMode(view, "prop", true);
+  // if no GDS mask exists), unless Interface mode keeps the focus or an explicit
+  // preserveMode request is active.
+  if (!stayInInterface && !preserveMode) {
+    if (view.data.mask && view.mode !== "mask") {
+      setMode(view, "mask", true);
+    } else if (!view.data.mask && view.data.hasProp && view.mode !== "prop") {
+      setMode(view, "prop", true);
+    }
   }
 
   const data = view.data;
+  const isInterfaceMode = view.mode === "interface";
   const { sourcePolys, usePhysicalMask } = activeSourcePolys(view);
   const extent = currentExtent(view);
   const margin = extentMargin(view, extent);
@@ -637,83 +693,131 @@ export function applyFocus(view, spec) {
     return false;
   };
   const requestedDevices = spec.devices || [];
-  for (const rawName of requestedDevices) {
-    if (rawName.length === 0) {
+  if (isInterfaceMode) {
+    for (const rawName of requestedDevices) {
       pushUnique(missing.devices, rawName);
-      continue;
     }
-    const exactIdx = data.devices.findIndex((d) => d.name === rawName);
-    if (exactIdx >= 0) {
-      if (deviceHasGeometry(exactIdx)) {
-        pushUnique(focus.devices, exactIdx);
-        pushUnique(focus.deviceNames, rawName);
-        pushUnique(shown.devices, rawName);
-      } else {
-        pushUnique(missing.devices, rawName);
-      }
-      continue;
-    }
-    const topName = holderOf(rawName, "device");
-    if (topName !== null) {
-      const topIdx = data.devices.findIndex(
-        (d) =>
-          d.name === topName &&
-          (d.kind === "CELL" || topInstanceNames.has(topName)),
-      );
-      if (topIdx >= 0 && deviceHasGeometry(topIdx)) {
-        pushUnique(focus.devices, topIdx);
-        pushUnique(focus.deviceNames, topName);
-        pushUnique(shown.devices, topName);
+  } else {
+    for (const rawName of requestedDevices) {
+      if (rawName.length === 0) {
         pushUnique(missing.devices, rawName);
         continue;
       }
+      const exactIdx = data.devices.findIndex((d) => d.name === rawName);
+      if (exactIdx >= 0) {
+        if (deviceHasGeometry(exactIdx)) {
+          pushUnique(focus.devices, exactIdx);
+          pushUnique(focus.deviceNames, rawName);
+          pushUnique(shown.devices, rawName);
+        } else {
+          pushUnique(missing.devices, rawName);
+        }
+        continue;
+      }
+      const topName = holderOf(rawName, "device");
+      if (topName !== null) {
+        const topIdx = data.devices.findIndex(
+          (d) =>
+            d.name === topName &&
+            (d.kind === "CELL" || topInstanceNames.has(topName)),
+        );
+        if (topIdx >= 0 && deviceHasGeometry(topIdx)) {
+          pushUnique(focus.devices, topIdx);
+          pushUnique(focus.deviceNames, topName);
+          pushUnique(shown.devices, topName);
+          pushUnique(missing.devices, rawName);
+          continue;
+        }
+      }
+      pushUnique(missing.devices, rawName);
     }
-    pushUnique(missing.devices, rawName);
   }
 
   // 3. Top-level nets (filtered by `layer` when `spec.layer` is specified).
   const requestedNets = spec.nets || [];
   let netMatchedLayer = false;
-  for (const rawName of requestedNets) {
-    if (rawName.length === 0) {
-      pushUnique(missing.nets, rawName);
-      continue;
-    }
-    const ni = data.nets.findIndex((n) => n.name === rawName);
-    if (ni < 0) {
-      pushUnique(missing.nets, rawName);
-      continue;
-    }
-    if (layerRequested) {
-      if (resolvedLayers.length === 0) {
+  if (isInterfaceMode) {
+    const ifacePorts = iface?.ports || [];
+    for (const rawName of requestedNets) {
+      if (rawName.length === 0) {
         pushUnique(missing.nets, rawName);
         continue;
       }
-      const hasOnLayer = sourcePolys.some(
-        (p) => p.net === ni && resolvedLayers.includes(p.layer),
+      const port = ifacePorts.find((p) => p.name === rawName);
+      if (!port) {
+        pushUnique(missing.nets, rawName);
+        continue;
+      }
+      const geomSites = (port.sites || []).filter(
+        (s) => (s._loops || []).length > 0,
       );
-      if (hasOnLayer) {
-        pushUnique(focus.nets, ni);
+      const ni = data.nets.findIndex((n) => n.name === rawName);
+      if (layerRequested) {
+        if (resolvedLayers.length === 0) {
+          pushUnique(missing.nets, rawName);
+          continue;
+        }
+        const hasOnLayer = geomSites.some((s) =>
+          resolvedLayers.includes(resolveSiteLayerStyle(data, s.layer).index),
+        );
+        if (hasOnLayer) {
+          if (ni >= 0) pushUnique(focus.nets, ni);
+          pushUnique(focus.netNames, rawName);
+          pushUnique(shown.nets, rawName);
+          netMatchedLayer = true;
+        } else {
+          pushUnique(missing.nets, rawName);
+        }
+      } else if (geomSites.length > 0) {
+        if (ni >= 0) pushUnique(focus.nets, ni);
         pushUnique(focus.netNames, rawName);
         pushUnique(shown.nets, rawName);
-        netMatchedLayer = true;
       } else {
         pushUnique(missing.nets, rawName);
       }
-    } else {
-      const hasGeom =
-        sourcePolys.some((p) => p.net === ni) ||
-        data.entities.some(
-          (e) =>
-            e.net === ni &&
-            nonDegenerateBox(view.mode === "logical" ? e.lBox : e.pBox),
-        );
-      if (hasGeom) {
-        pushUnique(focus.nets, ni);
-        pushUnique(focus.netNames, rawName);
-        pushUnique(shown.nets, rawName);
-      } else {
+    }
+  } else {
+    for (const rawName of requestedNets) {
+      if (rawName.length === 0) {
         pushUnique(missing.nets, rawName);
+        continue;
+      }
+      const ni = data.nets.findIndex((n) => n.name === rawName);
+      if (ni < 0) {
+        pushUnique(missing.nets, rawName);
+        continue;
+      }
+      if (layerRequested) {
+        if (resolvedLayers.length === 0) {
+          pushUnique(missing.nets, rawName);
+          continue;
+        }
+        const hasOnLayer = sourcePolys.some(
+          (p) => p.net === ni && resolvedLayers.includes(p.layer),
+        );
+        if (hasOnLayer) {
+          pushUnique(focus.nets, ni);
+          pushUnique(focus.netNames, rawName);
+          pushUnique(shown.nets, rawName);
+          netMatchedLayer = true;
+        } else {
+          pushUnique(missing.nets, rawName);
+        }
+      } else {
+        const hasGeom =
+          sourcePolys.some((p) => p.net === ni) ||
+          data.entities.some(
+            (e) =>
+              e.net === ni &&
+              nonDegenerateBox(view.mode === "logical" ? e.lBox : e.pBox),
+          );
+        if (hasGeom) {
+          pushUnique(focus.nets, ni);
+          pushUnique(focus.netNames, rawName);
+          pushUnique(shown.nets, rawName);
+        } else {
+          pushUnique(missing.nets, rawName);
+        }
       }
     }
   }
@@ -735,9 +839,17 @@ export function applyFocus(view, spec) {
         focus.layerName = null;
       }
     } else if (requestedDevices.length === 0) {
-      const hasAnyOnLayer = sourcePolys.some((p) =>
-        resolvedLayers.includes(p.layer),
-      );
+      const hasAnyOnLayer = isInterfaceMode
+        ? (iface?.ports || []).some((p) =>
+            (p.sites || []).some(
+              (s) =>
+                (s._loops || []).length > 0 &&
+                resolvedLayers.includes(
+                  resolveSiteLayerStyle(data, s.layer).index,
+                ),
+            ),
+          )
+        : sourcePolys.some((p) => resolvedLayers.includes(p.layer));
       if (hasAnyOnLayer) {
         shown.layer = spec.layer;
       } else {
@@ -774,6 +886,10 @@ export function applyFocus(view, spec) {
       ? [spec.cellBoxes]
       : [];
   for (const entry of cellBoxEntries) {
+    if (isInterfaceMode) {
+      pushUnique(missing.cells, entry.cell);
+      continue;
+    }
     const { placements, truncated } = findCellPlacements(data, entry.cell);
     if (truncated) shown.truncated = true;
     if (placements.length === 0) {
@@ -822,11 +938,13 @@ export function applyFocus(view, spec) {
 
   const hasLayerOnlyHighlight =
     focus.nets.length === 0 &&
+    focus.netNames.length === 0 &&
     focus.devices.length === 0 &&
     shown.layer !== null &&
     resolvedLayers.length > 0;
   const hasTargets =
     focus.nets.length > 0 ||
+    focus.netNames.length > 0 ||
     focus.devices.length > 0 ||
     hasLayerOnlyHighlight ||
     focus.boxes.length > 0 ||
@@ -858,31 +976,50 @@ export function applyFocus(view, spec) {
     }
     revealBox = markerBox;
     if (!revealBox) {
-      let polyMatched = false;
-      for (const item of sourcePolys) {
-        if (shapeRelation(item, focus, data) === "hi") {
-          revealBox = expandLoops(revealBox, item.loops);
-          polyMatched = true;
-        }
-      }
-      if (!polyMatched) {
-        if (!usePhysicalMask) {
-          for (const di of focus.devices) {
-            const dev = data.devices[di];
-            const b = view.mode === "logical" ? dev?.lBox : dev?.pBox;
-            if (nonDegenerateBox(b)) revealBox = expandBox(revealBox, b);
+      if (isInterfaceMode && iface) {
+        const netNameSet = new Set(focus.netNames || []);
+        for (const p of iface.ports || []) {
+          for (const s of p.sites || []) {
+            if ((s._loops || []).length === 0) continue;
+            const style = resolveSiteLayerStyle(data, s.layer);
+            const matched =
+              netNameSet.size > 0
+                ? netNameSet.has(p.name) &&
+                  (!Array.isArray(focus.layers) ||
+                    focus.layers.includes(style.index))
+                : hasLayerOnlyHighlight && focus.layers.includes(style.index);
+            if (matched) {
+              revealBox = expandLoops(revealBox, s._loops);
+            }
           }
         }
-        if (focus.nets.length > 0) {
-          const netSet = new Set(focus.nets);
-          for (const ent of data.entities) {
-            const b = view.mode === "logical" ? ent.lBox : ent.pBox;
-            if (
-              ent.net !== null &&
-              netSet.has(ent.net) &&
-              nonDegenerateBox(b)
-            ) {
-              revealBox = expandBox(revealBox, b);
+      } else {
+        let polyMatched = false;
+        for (const item of sourcePolys) {
+          if (shapeRelation(item, focus, data) === "hi") {
+            revealBox = expandLoops(revealBox, item.loops);
+            polyMatched = true;
+          }
+        }
+        if (!polyMatched) {
+          if (!usePhysicalMask) {
+            for (const di of focus.devices) {
+              const dev = data.devices[di];
+              const b = view.mode === "logical" ? dev?.lBox : dev?.pBox;
+              if (nonDegenerateBox(b)) revealBox = expandBox(revealBox, b);
+            }
+          }
+          if (focus.nets.length > 0) {
+            const netSet = new Set(focus.nets);
+            for (const ent of data.entities) {
+              const b = view.mode === "logical" ? ent.lBox : ent.pBox;
+              if (
+                ent.net !== null &&
+                netSet.has(ent.net) &&
+                nonDegenerateBox(b)
+              ) {
+                revealBox = expandBox(revealBox, b);
+              }
             }
           }
         }

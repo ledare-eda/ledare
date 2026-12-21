@@ -6,7 +6,7 @@
 //
 // Usage:
 //   node render_png.mjs --html=<page.html> --output=<out.png>
-//       [--mode=logical|prop|mask] [--width=960] [--height=640]
+//       [--mode=interface|logical|prop|mask] [--width=960] [--height=640]
 //       [--focus=<json>]
 
 import fs from "node:fs";
@@ -41,7 +41,7 @@ function parseArgs(argv) {
   }
   if (!opts.html || !opts.output) {
     throw new Error(
-      "usage: render_png --html=<page.html> --output=<out.png> [--mode=logical|prop|mask] [--width=960] [--height=640] [--focus=<json>]",
+      "usage: render_png --html=<page.html> --output=<out.png> [--mode=interface|logical|prop|mask] [--width=960] [--height=640] [--focus=<json>]",
     );
   }
   return opts;
@@ -149,7 +149,13 @@ function main() {
       : opts.mode === "proportional"
         ? "prop"
         : opts.mode;
-  if (requested === "logical") {
+  if (requested === "interface") {
+    if (!viewData.hasInterface) {
+      throw new Error(
+        "--mode=interface: interface mode is not available in this view",
+      );
+    }
+  } else if (requested === "logical") {
     if (!viewData.hasLogical) {
       throw new Error(
         "--mode=logical: logical mode is not available in this view",
@@ -166,7 +172,9 @@ function main() {
       throw new Error("--mode=mask: mask mode is not available in this view");
     }
   } else {
-    throw new Error(`--mode=${opts.mode}: expected logical, prop, or mask`);
+    throw new Error(
+      `--mode=${opts.mode}: expected interface, logical, prop, or mask`,
+    );
   }
   root._layoutView.setMode(requested, true);
   if (root._layoutView.view.mode !== requested) {
@@ -181,7 +189,42 @@ function main() {
     } catch (err) {
       throw new Error(`--focus: invalid JSON: ${err.message}`, { cause: err });
     }
-    root._layoutView.focus(spec);
+    const explicitMode = opts.mode !== null;
+    if (explicitMode && requested === "interface") {
+      const iface = viewData.interface;
+      if (!iface || iface.declarationOnly || !iface.hasGeometry) {
+        throw new Error(
+          "--mode=interface --focus: interface view has no drawn geometry",
+        );
+      }
+      if (
+        (Array.isArray(spec?.devices) && spec.devices.length > 0) ||
+        (spec?.cellBoxes !== undefined && spec?.cellBoxes !== null)
+      ) {
+        throw new Error(
+          "--mode=interface --focus: devices and cellBoxes are not available in interface mode; use --mode=mask or --mode=prop",
+        );
+      }
+    } else if (explicitMode && requested === "logical") {
+      if (
+        (Array.isArray(spec?.boxes) && spec.boxes.length > 0) ||
+        (Array.isArray(spec?.points) && spec.points.length > 0) ||
+        (spec?.cellBoxes !== undefined && spec?.cellBoxes !== null)
+      ) {
+        throw new Error(
+          "--mode=logical --focus: physical coordinates (boxes, points, cellBoxes) require --mode=interface, --mode=prop, or --mode=mask",
+        );
+      }
+    }
+    root._layoutView.focus(
+      spec,
+      explicitMode ? { preserveMode: true } : undefined,
+    );
+    if (explicitMode && root._layoutView.view.mode !== requested) {
+      throw new Error(
+        `--mode=${opts.mode} --focus: focus changed active mode to '${root._layoutView.view.mode}'`,
+      );
+    }
   }
 
   const outDir = path.dirname(opts.output);

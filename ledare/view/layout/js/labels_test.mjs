@@ -13,6 +13,7 @@ import {
   focusColor,
   focusTone,
   netInFocus,
+  placeLineLabels,
   portFocusNets,
   portFocusPinBoxes,
   repelLabels,
@@ -45,6 +46,35 @@ test("repelLabels resolves overlapping label boxes cleanly inside canvas", () =>
         Math.abs(a.y - b.y) >= (a.h + b.h) * 0.5;
       assert.ok(separated, `overlap between ${i} and ${j}`);
     }
+  }
+});
+
+test("repelLabels keeps inline labels clear of reserved attachment marker obstacles", () => {
+  const obstacle = { x0: 95, y0: 95, x1: 105, y1: 105 };
+  for (const priority of [5, 10]) {
+    const placed = repelLabels(
+      [{ ax: 100, ay: 100, w: 60, h: 14, priority }],
+      400,
+      300,
+      1,
+      [obstacle],
+    );
+    assert.equal(placed.length, 1);
+    const lbl = placed[0];
+    const x0 = lbl.x - lbl.w * 0.5;
+    const x1 = lbl.x + lbl.w * 0.5;
+    const y0 = lbl.y - lbl.h * 0.5;
+    const y1 = lbl.y + lbl.h * 0.5;
+    const overlaps =
+      x0 < obstacle.x1 &&
+      x1 > obstacle.x0 &&
+      y0 < obstacle.y1 &&
+      y1 > obstacle.y0;
+    assert.equal(
+      overlaps,
+      false,
+      `label at priority ${priority} must not overlap attachment obstacle`,
+    );
   }
 });
 
@@ -290,4 +320,104 @@ test("port and port-group focus collect member nets and split pin boxes without 
   assert.equal(shapeRelation({ net: 1, device: null }, group, data), "hi");
   assert.equal(entityRelation(1, group, data), "hi");
   assert.equal(entityRelation(2, group, data), null);
+});
+
+test("placeLineLabels sets apart the labels of lines that end at one place, across their lines, inside the canvas", () => {
+  const overlap = (a, b) =>
+    Math.abs(a.x - b.x) < (a.w + b.w) * 0.5 &&
+    Math.abs(a.y - b.y) < (a.h + b.h) * 0.5;
+  const place = (items, w = 400, h = 300, r = 1) =>
+    placeLineLabels(items, w, h, r).map((p, i) => ({ ...items[i], ...p }));
+  const noOverlap = (placed) => {
+    for (let i = 0; i < placed.length; i++) {
+      for (let j = i + 1; j < placed.length; j++) {
+        assert.equal(overlap(placed[i], placed[j]), false, `${i} on ${j}`);
+      }
+    }
+  };
+
+  // Two names for one horizontal line: the first keeps its place, the second
+  // stands under it, moved up or down alone.
+  const two = place([
+    { x: 300, y: 150, w: 70, h: 14, axis: "y" },
+    { x: 302, y: 150, w: 76, h: 14, axis: "y" },
+  ]);
+  assert.deepEqual(
+    two.map((p) => [p.x, p.y, p.moved]),
+    [
+      [300, 150, false],
+      [302, 168, true],
+    ],
+  );
+  noOverlap(two);
+
+  // A third goes to the other side, as near.
+  const three = place([
+    { x: 300, y: 150, w: 70, h: 14, axis: "y" },
+    { x: 300, y: 150, w: 70, h: 14, axis: "y" },
+    { x: 300, y: 150, w: 70, h: 14, axis: "y" },
+  ]);
+  assert.deepEqual(
+    three.map((p) => p.y),
+    [150, 168, 132],
+  );
+  noOverlap(three);
+
+  // Two names for one vertical line are set apart left and right, by their
+  // own widths.
+  const upright = place([
+    { x: 200, y: 20, w: 60, h: 14, axis: "x" },
+    { x: 200, y: 20, w: 40, h: 14, axis: "x" },
+  ]);
+  assert.deepEqual(
+    upright.map((p) => [p.x, p.y, p.moved]),
+    [
+      [200, 20, false],
+      [254, 20, true],
+    ],
+  );
+  noOverlap(upright);
+
+  // Labels with room keep their places.
+  const apart = place([
+    { x: 300, y: 100, w: 70, h: 14, axis: "y" },
+    { x: 300, y: 200, w: 70, h: 14, axis: "y" },
+    { x: 100, y: 20, w: 40, h: 14, axis: "x" },
+  ]);
+  assert.equal(
+    apart.some((p) => p.moved),
+    false,
+  );
+
+  // A label past the canvas's edge is brought inside it, and one that
+  // collides at the edge goes to the side that has room.
+  const edge = place([
+    { x: 390, y: 294, w: 70, h: 14, axis: "y" },
+    { x: 390, y: 294, w: 70, h: 14, axis: "y" },
+  ]);
+  for (const p of edge) {
+    assert.ok(p.x - p.w * 0.5 >= 2 && p.x + p.w * 0.5 <= 398, `x ${p.x}`);
+    assert.ok(p.y - p.h * 0.5 >= 2 && p.y + p.h * 0.5 <= 298, `y ${p.y}`);
+    assert.equal(p.moved, true);
+  }
+  assert.deepEqual(
+    edge.map((p) => p.y),
+    [291, 273],
+  );
+  noOverlap(edge);
+
+  // The gap and the edge scale with the device pixel ratio.
+  const dense = place(
+    [
+      { x: 600, y: 300, w: 140, h: 28, axis: "y" },
+      { x: 600, y: 300, w: 140, h: 28, axis: "y" },
+    ],
+    800,
+    600,
+    2,
+  );
+  assert.deepEqual(
+    dense.map((p) => p.y),
+    [300, 336],
+  );
 });

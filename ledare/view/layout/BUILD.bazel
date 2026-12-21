@@ -23,12 +23,17 @@ view_js_bundle(
         "js/chrome.mjs",
         "js/constants.mjs",
         "js/decode.mjs",
+        "js/draw_children.mjs",
+        "js/draw_interface.mjs",
         "js/draw_mask.mjs",
         "js/draw_overlays.mjs",
         "js/draw_rails.mjs",
         "js/draw_scene.mjs",
         "js/focus.mjs",
+        "js/interface_geom.mjs",
+        "js/interface_model.mjs",
         "js/labels.mjs",
+        "js/legend.mjs",
         "js/main.mjs",
         "js/union.mjs",
     ],
@@ -344,6 +349,28 @@ js_test(
 )
 
 js_library(
+    name = "interface_test_source",
+    testonly = True,
+    srcs = ["js/interface_test.mjs"],
+    deps = [":layout_view_bundle_sources"],
+)
+
+js_test(
+    name = "interface_test",
+    size = "small",
+    data = [
+        ":interface_test_source",
+        ":layout_view_bundle_sources",
+    ],
+    entry_point = "js/interface_test.mjs",
+    node_options = [
+        "--test",
+        "--test-concurrency=1",
+        "--test-isolation=none",
+    ],
+)
+
+js_library(
     name = "render_png_source",
     srcs = ["render_png.mjs"],
     deps = [
@@ -377,7 +404,9 @@ js_library(
 
 js_test(
     name = "layout_view_test",
-    size = "small",
+    # Runs ~48 s under jsdom across the full interactive layout viewer suite,
+    # too close to the 60 s small-test timeout under parallel load.
+    size = "medium",
     data = [
         ":layout_view_bundle",
         ":layout_view_test_source",

@@ -2,14 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Entry point for Ledare's unified interactive layout viewer
-// (Logical / Proportional / Mask), bundled by esbuild into one inline
-// zero-global browser IIFE.
+// (Logical / Proportional / Mask / Interface), bundled by esbuild into one
+// inline zero-global browser IIFE.
 //
-// Canvas 2D rendering, zoom/pan/fit, readout, and Logical/Proportional/Mask
-// mode switching run in plain script so headless PNG rendering and hosts
-// without Alpine work untouched. The 4-tab sidebar, 2-column inspector,
-// compact swatch tooltip, and `ledare:select` cross-probing live in an Alpine
-// component mounted from `<template class="chrome">` once Alpine is present.
+// Canvas 2D rendering, zoom/pan/fit, readout, and mode switching run in plain
+// script so headless PNG rendering and hosts without Alpine work untouched.
+// The sidebar's tabs and lists, 2-column inspector, compact swatch tooltip,
+// and `ledare:select` cross-probing live in an Alpine component mounted from
+// `<template class="chrome">` once Alpine is present.
 
 import { mountAlpineTemplate } from "../../common/js/alpine.mjs";
 import { addListener, clearListeners } from "../../common/js/listeners.mjs";
@@ -37,8 +37,14 @@ import {
   zoom,
 } from "./camera.mjs";
 import { repelLabels } from "./labels.mjs";
+import { syncLegend } from "./legend.mjs";
 import { applyFocus } from "./focus.mjs";
 import { draw, hitTest, requestDraw } from "./draw_scene.mjs";
+import {
+  focusToSelectionIdentity,
+  makeSelectionFocus,
+  sameFocus,
+} from "./interface_model.mjs";
 import {
   announceSelection,
   applyHostOptions,
@@ -49,6 +55,7 @@ import {
   notifyHostFocusCleared,
   resize,
   restoreFocusFromInspector,
+  revealSelectionIfOffscreen,
   setMode,
   syncChrome,
   syncInspectorLock,
@@ -69,9 +76,12 @@ function mount(root) {
   const canvas = sr.querySelector("canvas");
   const scroller = sr.querySelector(".scroller");
   const spacer = sr.querySelector(".spacer");
+  const bar = sr.querySelector(".bar");
   const legend = sr.querySelector(".legend");
   const titleBadge = sr.querySelector(".title-badge");
   const readout = sr.querySelector(".readout");
+  const declBanner = sr.querySelector(".decl-banner");
+  const btnInterface = sr.querySelector(".mode-interface");
   const btnLogical = sr.querySelector(".mode-logical");
   const btnProp = sr.querySelector(".mode-prop");
   const btnMask = sr.querySelector(".mode-mask");
@@ -85,7 +95,13 @@ function mount(root) {
       : data.title;
     if (!titleBadge.textContent) titleBadge.style.display = "none";
   }
-  const maskOnly = !data.hasLogical && !data.hasProp && Boolean(data.mask);
+  const maskOnly =
+    !data.hasLogical &&
+    !data.hasProp &&
+    !data.hasInterface &&
+    Boolean(data.mask);
+  const interfaceOnly =
+    data.hasInterface && !data.hasLogical && !data.hasProp && !data.mask;
   if (maskOnly) {
     root.classList.add("mask-only");
     if (
@@ -95,6 +111,20 @@ function mount(root) {
       data.statements.length === 0
     ) {
       root.classList.add("no-tabs", "no-inspector");
+    }
+  }
+  if (interfaceOnly) {
+    root.classList.add("interface-only");
+  }
+  if (data.initialMode === "interface") {
+    root.classList.add("mode-interface");
+  }
+  if (btnInterface) {
+    btnInterface.classList.toggle("hidden", !data.hasInterface);
+    btnInterface.disabled = !data.hasInterface;
+    btnInterface.classList.toggle("active", data.initialMode === "interface");
+    if (!data.hasInterface) {
+      btnInterface.title = "No physical interface supplied";
     }
   }
   if (btnLogical) {
@@ -124,6 +154,13 @@ function mount(root) {
   // than `tabindex="-1"` on the shadow host (which excludes the shadow tree
   // from sequential Tab navigation in Chromium).
   if (shell && !shell.hasAttribute("tabindex")) shell.tabIndex = -1;
+  const defaultTab = interfaceOnly
+    ? data.interface?.declarationOnly ||
+      !data.interface?.hasGeometry ||
+      (data.interface?.ports || []).length === 0
+      ? "interface"
+      : "ports"
+    : "layers";
   const view = {
     root,
     sr,
@@ -144,8 +181,13 @@ function mount(root) {
     context: canvas.getContext("2d"),
     scroller,
     spacer,
+    bar,
     legend,
+    legendStamp: null,
+    titleBadge,
     readout,
+    declBanner,
+    btnInterface,
     btnLogical,
     btnProp,
     btnMask,
@@ -177,6 +219,10 @@ function mount(root) {
     fitted: true,
     carryBounds: null,
     pendingReveal: null,
+    pendingSelectionReveal: null,
+    morphOverlay: null,
+    childLabelMorph: null,
+    panelOpen: false,
     dragging: false,
     dragStart: null,
     dragMoved: false,
@@ -185,7 +231,7 @@ function mount(root) {
     syncedLeft: 0,
     syncedTop: 0,
     lastPointer: null,
-    activeTab: "layers",
+    activeTab: defaultTab,
     hover: null,
     focusedLayer: null,
     hoverHit: false,
@@ -194,6 +240,8 @@ function mount(root) {
     hitTargets: [],
     railTagBoxes: [],
     lastOverlayTags: [],
+    childLabelBoxes: [],
+    childAttachmentBoxes: [],
   };
 
   const cleanups = [];
@@ -211,10 +259,37 @@ function mount(root) {
       if (wasSet && focus?.kind !== "set") notifyHostFocusCleared(view);
       draw(view);
     },
-    focus: (spec) => applyFocus(view, spec),
+    select: (identity) => {
+      if (view.destroyed) return false;
+      const wasSet = view.pinned?.kind === "set";
+      if (!identity) {
+        view.hover = null;
+        view.pinned = null;
+        syncChrome(view);
+        if (wasSet) notifyHostFocusCleared(view);
+        draw(view);
+        return true;
+      }
+      const focusObj = makeSelectionFocus(identity);
+      const matched = Boolean(
+        focusObj && view.data.ifaceIndex?.byId.has(focusObj.id),
+      );
+      view.hover = null;
+      view.pinned = matched ? focusObj : null;
+      if (matched) revealSelectionIfOffscreen(view, focusObj);
+      syncChrome(view);
+      if (wasSet) notifyHostFocusCleared(view);
+      draw(view);
+      return matched;
+    },
+    getSelection: () => {
+      const sel = focusToSelectionIdentity(view.pinned, view.data);
+      return sel ? { ...sel } : null;
+    },
+    focus: (spec, options) => applyFocus(view, spec, options),
     configure: (options) => applyHostOptions(view, options),
     panBounds: () => panBounds(view),
-    hitTest: (px, py) => hitTest(view, px, py),
+    hitTest: (px, py, options) => hitTest(view, px, py, null, options),
     zoom: (factor, px, py) => {
       if (view.destroyed) return false;
       const ok = zoom(view, factor, px, py);
@@ -233,6 +308,11 @@ function mount(root) {
     },
   };
 
+  if (btnInterface) {
+    addListener(cleanups, btnInterface, "click", () =>
+      setMode(view, "interface", false),
+    );
+  }
   if (btnLogical) {
     addListener(cleanups, btnLogical, "click", () =>
       setMode(view, "logical", false),
@@ -349,14 +429,11 @@ function mount(root) {
     const box = view.canvas.getBoundingClientRect();
     const px = (clientX - box.left) * view.ratio;
     const py = (clientY - box.top) * view.ratio;
-    const hit = hitTest(view, px, py);
+    // What a click pins is what the pointer shows hovered, and where it
+    // shows nothing, the click-only target under it.
+    const hit = hitTest(view, px, py, view.hover);
     const wasSet = view.pinned?.kind === "set";
-    if (
-      hit &&
-      view.pinned &&
-      view.pinned.kind === hit.kind &&
-      view.pinned.index === hit.index
-    ) {
+    if (hit && sameFocus(view.pinned, hit)) {
       view.pinned = null;
     } else {
       view.pinned = hit;
@@ -505,15 +582,13 @@ function mount(root) {
       return;
     }
     const [px, py] = devicePoint(view, event);
-    const hit = hitTest(view, px, py);
-    view.hoverHit = hit !== null;
+    const hit = hitTest(view, px, py, view.hover, { hover: true });
+    // The cursor says what a click would pin, a click-only target too.
+    view.hoverHit = hit !== null || hitTest(view, px, py, view.hover) !== null;
     syncControls(view);
     const same =
       (hit === null && view.hover === null) ||
-      (hit !== null &&
-        view.hover !== null &&
-        hit.kind === view.hover.kind &&
-        hit.index === view.hover.index);
+      (hit !== null && view.hover !== null && sameFocus(hit, view.hover));
     if (!same) {
       view.hover = hit;
       syncChrome(view);
@@ -525,7 +600,10 @@ function mount(root) {
     view.hoverHit = false;
     refreshReadout(view);
     syncControls(view);
-    if (view.hover && view.hover.kind === "entity") {
+    if (
+      view.hover &&
+      (view.hover.kind === "entity" || view.hover.kind === "selection")
+    ) {
       view.hover = null;
       syncChrome(view);
       requestDraw(view);
@@ -578,6 +656,11 @@ function mount(root) {
         announceSelection(view);
       }
       requestDraw(view);
+    } else if (
+      (event.key === "i" || event.key === "I" || event.key === "4") &&
+      data.hasInterface
+    ) {
+      setMode(view, "interface", false);
     } else if (event.key === "1" && data.hasLogical) {
       setMode(view, "logical", false);
     } else if (event.key === "2" && data.hasProp) {
@@ -595,8 +678,11 @@ function mount(root) {
       destroy();
       return;
     }
-    resize(view);
-    requestDraw(view);
+    // A canvas laid out anew is blank until it is drawn: drawn here, before
+    // the frame is shown, it never shows blank while the stage changes size
+    // (as it does through the drawer's opening and shutting).
+    if (resize(view)) draw(view);
+    else requestDraw(view);
   };
   if (typeof win.ResizeObserver === "function") {
     ro = new win.ResizeObserver(onViewportChange);
@@ -682,6 +768,8 @@ function mount(root) {
   }
   view.destroy = destroy;
 
+  // The legend's row is settled before the stage is measured for the fit.
+  syncLegend(view);
   resize(view);
   applyFit(view);
   draw(view);

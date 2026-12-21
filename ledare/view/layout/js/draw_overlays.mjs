@@ -5,7 +5,7 @@
 // symmetry mates, statement bands) and collision-free tag placement.
 
 import { MONO, SVG_NS, lerp } from "./constants.mjs";
-import { worldToDevice } from "./camera.mjs";
+import { showsMaskScene, worldToDevice } from "./camera.mjs";
 import { maskBoxForDevice } from "./decode.mjs";
 import { FOCUS_GOLD, FOCUS_WHITE, focusColor, focusTone } from "./labels.mjs";
 
@@ -18,21 +18,25 @@ export function overlayTagColors(tone) {
       ? "#fde68a"
       : tone === "sym"
         ? "#93c5fd"
-        : tone === "stmt"
+        : tone === "stmt" || tone === "detail"
           ? "#fbbf24"
           : tone === "bnd"
             ? "#6ee7b7"
-            : "#e2e8f0";
+            : tone === "continued"
+              ? "#2dd4bf"
+              : "#e2e8f0";
   const fill =
     tone === "nbr"
       ? "#fef08a"
       : tone === "sym"
         ? "#bfdbfe"
-        : tone === "stmt"
+        : tone === "stmt" || tone === "detail"
           ? "#fde68a"
           : tone === "bnd"
             ? "#a7f3d0"
-            : "#f8fafc";
+            : tone === "continued"
+              ? "#5eead4"
+              : "#f8fafc";
   return { stroke, fill };
 }
 
@@ -339,7 +343,7 @@ export function drawOverlays(view, focus) {
     const st = view.data.statements[focus.index];
     const rawOverlays = st?.overlays || [];
     if (
-      view.mode === "mask" &&
+      showsMaskScene(view) &&
       st &&
       (st.devices || []).length > 0 &&
       (!st.entities || st.entities.length === 0) &&
@@ -360,7 +364,7 @@ export function drawOverlays(view, focus) {
     overlays = view.data.entities[focus.index]?.overlays || [];
   } else if (focus.kind === "device") {
     const dev = view.data.devices[focus.index];
-    if (view.mode === "mask") {
+    if (showsMaskScene(view)) {
       const box = maskBoxForDevice(view, focus.index, true);
       if (dev && box) {
         overlays = [
@@ -424,7 +428,7 @@ export function drawOverlays(view, focus) {
     for (const di of focus.devices) {
       const dev = view.data.devices[di];
       if (!dev) continue;
-      if (view.mode === "mask") {
+      if (showsMaskScene(view)) {
         const box = maskBoxForDevice(view, di, true);
         if (box) {
           overlays.push({

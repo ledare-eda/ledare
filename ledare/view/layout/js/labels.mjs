@@ -4,6 +4,7 @@
 // Focus relation predicates, 1D/2D label collision repulsion, and rail badge helpers.
 
 import { BADGE_STYLE, MONO } from "./constants.mjs";
+import { resolveSelectionFocus } from "./interface_model.mjs";
 
 export function spreadPositions(xs, minGap, lo, hi) {
   const n = xs.length;
@@ -30,14 +31,42 @@ export function spreadPositions(xs, minGap, lo, hi) {
   return res;
 }
 
-export function repelLabels(items, canvasW, canvasH, ratio) {
+export function repelLabels(items, canvasW, canvasH, ratio, obstacles = []) {
   const pad = 3 * ratio;
+  const obsPad = 2 * ratio;
+  const normalizedObstacles = (obstacles || [])
+    .map((ob) => {
+      if (!ob || typeof ob !== "object") return null;
+      if (ob.x0 !== undefined && ob.x1 !== undefined) {
+        const x0 = Math.min(ob.x0, ob.x1);
+        const y0 = Math.min(ob.y0, ob.y1);
+        const x1 = Math.max(ob.x0, ob.x1);
+        const y1 = Math.max(ob.y0, ob.y1);
+        return {
+          x: (x0 + x1) * 0.5,
+          y: (y0 + y1) * 0.5,
+          w: x1 - x0,
+          h: y1 - y0,
+        };
+      }
+      if (
+        Number.isFinite(ob.x) &&
+        Number.isFinite(ob.y) &&
+        Number.isFinite(ob.w) &&
+        Number.isFinite(ob.h)
+      ) {
+        return ob;
+      }
+      return null;
+    })
+    .filter(Boolean);
+
   const ordered = items
     .map((item, idx) => ({ ...item, _idx: idx }))
     .sort((a, b) => b.priority - a.priority || a._idx - b._idx);
 
   const placed = [];
-  const collides = (x, y, w, h) => {
+  const collidesPlaced = (x, y, w, h) => {
     for (const p of placed) {
       if (
         Math.abs(x - p.x) < (w + p.w) * 0.5 + pad &&
@@ -48,6 +77,19 @@ export function repelLabels(items, canvasW, canvasH, ratio) {
     }
     return false;
   };
+  const collidesObstacles = (x, y, w, h) => {
+    for (const ob of normalizedObstacles) {
+      if (
+        Math.abs(x - ob.x) < (w + ob.w) * 0.5 + obsPad &&
+        Math.abs(y - ob.y) < (h + ob.h) * 0.5 + obsPad
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+  const collides = (x, y, w, h) =>
+    collidesPlaced(x, y, w, h) || collidesObstacles(x, y, w, h);
 
   for (const item of ordered) {
     const hw = item.w * 0.5 + pad;
@@ -56,32 +98,55 @@ export function repelLabels(items, canvasW, canvasH, ratio) {
     const clampY = (v) => Math.max(hh, Math.min(canvasH - hh, v));
     const stepY = item.h + pad;
     const stepX = item.w * 0.6 + pad;
-    const offsets = [
-      [0, 0],
-      [0, -stepY],
-      [0, stepY],
-      [-stepX, 0],
-      [stepX, 0],
-      [0, -2 * stepY],
-      [0, 2 * stepY],
-      [-stepX, -stepY],
-      [stepX, -stepY],
-      [-stepX, stepY],
-      [stepX, stepY],
+    const candidates = [
+      [item.ax, item.ay],
+      [item.ax, item.ay - stepY],
+      [item.ax, item.ay + stepY],
+      [item.ax - stepX, item.ay],
+      [item.ax + stepX, item.ay],
+      [item.ax, item.ay - 2 * stepY],
+      [item.ax, item.ay + 2 * stepY],
+      [item.ax - stepX, item.ay - stepY],
+      [item.ax + stepX, item.ay - stepY],
+      [item.ax - stepX, item.ay + stepY],
+      [item.ax + stepX, item.ay + stepY],
     ];
-    if (item.priority >= 8) {
-      offsets.push(
-        [0, -3 * stepY],
-        [0, 3 * stepY],
-        [-2 * stepX, 0],
-        [2 * stepX, 0],
+    if (item.priority >= 8 || normalizedObstacles.length > 0) {
+      candidates.push(
+        [item.ax, item.ay - 3 * stepY],
+        [item.ax, item.ay + 3 * stepY],
+        [item.ax - 2 * stepX, item.ay],
+        [item.ax + 2 * stepX, item.ay],
       );
+    }
+    // Add obstacle-clearing positions around any obstacle overlapping the
+    // anchor so large attachment pads never trap an inline label.
+    for (const ob of normalizedObstacles) {
+      if (
+        Math.abs(item.ax - ob.x) < (item.w + ob.w) * 0.5 + obsPad + stepX &&
+        Math.abs(item.ay - ob.y) < (item.h + ob.h) * 0.5 + obsPad + stepY
+      ) {
+        const clearAbove = ob.y - (ob.h + item.h) * 0.5 - pad;
+        const clearBelow = ob.y + (ob.h + item.h) * 0.5 + pad;
+        const clearLeft = ob.x - (ob.w + item.w) * 0.5 - pad;
+        const clearRight = ob.x + (ob.w + item.w) * 0.5 + pad;
+        candidates.push(
+          [item.ax, clearAbove],
+          [item.ax, clearBelow],
+          [clearLeft, item.ay],
+          [clearRight, item.ay],
+          [ob.x, clearAbove],
+          [ob.x, clearBelow],
+          [clearLeft, ob.y],
+          [clearRight, ob.y],
+        );
+      }
     }
 
     let found = null;
-    for (const [ox, oy] of offsets) {
-      const cx = clampX(item.ax + ox);
-      const cy = clampY(item.ay + oy);
+    for (const [rawX, rawY] of candidates) {
+      const cx = clampX(rawX);
+      const cy = clampY(rawY);
       if (!collides(cx, cy, item.w, item.h)) {
         found = { ...item, x: cx, y: cy };
         break;
@@ -90,10 +155,81 @@ export function repelLabels(items, canvasW, canvasH, ratio) {
     if (found) {
       placed.push(found);
     } else if (item.priority >= 9) {
-      placed.push({ ...item, x: clampX(item.ax), y: clampY(item.ay) });
+      // Never obscure reserved attachment obstacles even on high-priority fallback.
+      let fallback = null;
+      for (const [rawX, rawY] of candidates) {
+        const cx = clampX(rawX);
+        const cy = clampY(rawY);
+        if (!collidesObstacles(cx, cy, item.w, item.h)) {
+          fallback = { ...item, x: cx, y: cy };
+          break;
+        }
+      }
+      placed.push(
+        fallback || { ...item, x: clampX(item.ax), y: clampY(item.ay) },
+      );
     }
   }
   return placed;
+}
+
+// Places the labels of lines so that none lies on another. A label is a box
+// about (`x`, `y`) that may be moved along one axis alone (`axis`: `"y"` for
+// the label at the end of a horizontal line, `"x"` for a vertical line's), so
+// that it stays beside the line it names. The labels are placed in their
+// order, which the focus does not change: each keeps its place where that is
+// free, and otherwise takes the nearest place along its axis that clears the
+// labels before it, the later side of two equally near. Every label lies
+// inside the canvas. Returns each label's centre, and whether it was moved.
+export function placeLineLabels(items, canvasW, canvasH, ratio) {
+  const edge = 2 * ratio;
+  const gap = 4 * ratio;
+  const placed = [];
+  const hits = (x, y, w, h, p) =>
+    Math.abs(x - p.x) < (w + p.w) * 0.5 + gap - 1e-6 &&
+    Math.abs(y - p.y) < (h + p.h) * 0.5 + gap - 1e-6;
+  for (const item of items) {
+    const { w, h } = item;
+    const along = item.axis === "x";
+    const clampX = (v) =>
+      Math.max(edge + w * 0.5, Math.min(canvasW - edge - w * 0.5, v));
+    const clampY = (v) =>
+      Math.max(edge + h * 0.5, Math.min(canvasH - edge - h * 0.5, v));
+    const x0 = clampX(item.x);
+    const y0 = clampY(item.y);
+    const free = (x, y) => !placed.some((p) => hits(x, y, w, h, p));
+    let x = x0;
+    let y = y0;
+    if (!free(x0, y0)) {
+      // The places just beyond each label that stands in this one's way.
+      const base = along ? x0 : y0;
+      const places = [];
+      for (const p of placed) {
+        const reach = along ? (w + p.w) * 0.5 + gap : (h + p.h) * 0.5 + gap;
+        const at = along ? p.x : p.y;
+        for (const raw of [at + reach, at - reach]) {
+          const v = along ? clampX(raw) : clampY(raw);
+          places.push({ v, d: Math.abs(v - base), later: v > base });
+        }
+      }
+      places.sort((a, b) => a.d - b.d || Number(b.later) - Number(a.later));
+      for (const { v } of places) {
+        const cx = along ? v : x0;
+        const cy = along ? y0 : v;
+        if (free(cx, cy)) {
+          x = cx;
+          y = cy;
+          break;
+        }
+      }
+    }
+    placed.push({ x, y, w, h });
+  }
+  return placed.map((p, i) => ({
+    x: p.x,
+    y: p.y,
+    moved: Math.abs(p.x - items[i].x) > 0.5 || Math.abs(p.y - items[i].y) > 0.5,
+  }));
 }
 
 // The colour that marks what is focused, the same in every mode: gold for a
@@ -143,14 +279,20 @@ export function portFocusNets(focus, data) {
 }
 
 // Physical pin rectangles (in nm) for a `"port"` or `"port-group"` focus,
-// preserving split pins as separate rectangles.
-export function portFocusPinBoxes(focus, data) {
+// preserving split pins as separate rectangles and optionally filtering by
+// pin layer visibility.
+export function portFocusPinBoxes(focus, data, layerVisibleFn = null) {
   if (!focus) return [];
   const boxes = [];
   const addPort = (port) => {
     if (!port || !Array.isArray(port.pins)) return;
     for (const pin of port.pins) {
-      if (pin && Array.isArray(pin.rect) && pin.rect.length === 4) {
+      if (
+        pin &&
+        Array.isArray(pin.rect) &&
+        pin.rect.length === 4 &&
+        (!layerVisibleFn || layerVisibleFn(pin.layer || ""))
+      ) {
         boxes.push(pin.rect);
       }
     }
@@ -183,6 +325,9 @@ export function netInFocus(net, focus, data) {
   }
   if (focus.kind === "set") {
     return (focus.nets || []).includes(net);
+  }
+  if (focus.kind === "selection") {
+    return resolveSelectionFocus(focus, data).netIndices.includes(net);
   }
   return false;
 }
@@ -256,6 +401,27 @@ export function entityRelation(entityIdx, focus, data) {
         (ent.layer !== null &&
           ent.layer !== undefined &&
           focus.layers.includes(ent.layer)))
+    ) {
+      return "hi";
+    }
+    return null;
+  }
+  if (focus.kind === "selection") {
+    const res = resolveSelectionFocus(focus, data);
+    if (!res.active) return null;
+    const ent = data.entities[entityIdx];
+    if (!ent) return null;
+    if (
+      ent.device !== null &&
+      ent.device !== undefined &&
+      res.deviceIndices.includes(ent.device)
+    ) {
+      return "hi";
+    }
+    if (
+      ent.net !== null &&
+      ent.net !== undefined &&
+      res.netIndices.includes(ent.net)
     ) {
       return "hi";
     }
@@ -367,6 +533,25 @@ export function shapeRelation(item, focus, data) {
           if (net && net.mate && net.mate === other.name) return "mate";
         }
       }
+    }
+    return null;
+  }
+  if (focus.kind === "selection") {
+    const res = resolveSelectionFocus(focus, data);
+    if (!res.active) return null;
+    if (
+      item.device !== null &&
+      item.device !== undefined &&
+      res.deviceIndices.includes(item.device)
+    ) {
+      return "hi";
+    }
+    if (
+      item.net !== null &&
+      item.net !== undefined &&
+      res.netIndices.includes(item.net)
+    ) {
+      return "hi";
     }
     return null;
   }

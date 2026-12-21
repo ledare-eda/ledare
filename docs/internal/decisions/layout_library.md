@@ -4734,16 +4734,27 @@ its script finds that root from where it stands and defines no global; and it
 sets nothing on the host's `html` or `body`. Its bar ends with the title, as the
 schematic view's does: the pointer's coordinates stand before it while the
 pointer is over the drawing, in room of one width whatever they hold (longer
-ones reach out of it, taking none), so that the bar wraps the same either way
-and the drawing never moves; the mode's name isn't repeated there, as the mode's
-buttons say it (the user, 2026-11-26). A view of the mask alone, which holds its
-layout's size there while idle, keeps its bar as it was. Canvas 2D drawing,
-zoom/pan/fit, coordinate readout, and mode switching run in plain script so
-headless PNG rendering (`render_png.mjs`) and hosts without Alpine (or inside an
-`x-ignore` ancestor — walking across outer Shadow Roots too — honored
-consistently regardless of Alpine load order) still work; the sidebar tabs
-(**Layers**, **Devices**, **Nets**, **Ports** when circuit data is present, and
-**Statements**), 2-column inspector, compact swatch tooltip, and bidirectional
+ones reach out of it, taking none), so that the bar is laid out the same either
+way and the drawing never moves; the mode's name isn't repeated there, as the
+mode's buttons say it (the user, 2026-11-26). The bar keeps to one row: a title
+that would not fit beside the mode and zoom controls, and would wrap onto a row
+of its own, is hidden, and the coordinates' room with it where that would wrap
+too. The script measures the bar's parts as they are with both shown and hides
+by a class on the host (`.title-overflow`, `.meta-overflow`), at every resize;
+the inspector names the layout and its PDK all the same, and the stage has the
+row (the user, 2026-12-21: at a phone's width the title took a row of its own).
+*Rejected:* cutting the title short with an ellipsis (a part of a name, beside
+controls that then crowd it); the coordinates' room kept on a row of its own
+when the title is gone (an empty row while the pointer is elsewhere, which is
+always on a phone). A view of the mask alone, which holds its layout's size
+there while idle, keeps its bar as it was. Canvas 2D drawing, zoom/pan/fit,
+coordinate readout, and mode switching run in plain script so headless PNG
+rendering (`render_png.mjs`) and hosts without Alpine (or inside an `x-ignore`
+ancestor — walking across outer Shadow Roots too — honored consistently
+regardless of Alpine load order) still work; the sidebar tabs (**Layers**,
+**Devices**, **Nets**, **Ports** when circuit data is present, **Iface** where
+the block has a physical interface or placed children with rows to list, and
+**Stmts**), 2-column inspector, compact swatch tooltip, and bidirectional
 `ledare:select` cross-probing (scoped by `data-probe-group`, which Bazel rules
 set to `<block>@<pdk>` — e.g. `//blocks/ota:ota@sky130A` — so same-named targets
 in different packages never collide, matching `schematic_view`) are an Alpine
@@ -5285,6 +5296,346 @@ reach). *Rejected:* the host a tab stop itself (a stop with nothing to do,
 before the view's first control); every row of a list a tab stop (hundreds of
 devices or nets); the keys' focus kept on the host (Tab then skips the whole
 view, as it did).
+
+**A switch of the layout view's mode is a dissolve within the physical frame, a
+morph to and from Logical, or at once, and which it is follows from the two
+modes' frames alone.** One table in `camera.mjs` says of each mode which frame
+its scene stands in and how the scene is drawn. Logical stands in the Logical
+frame. Proportional, Mask and Interface stand in the physical nanometre frame:
+where a view has Proportional or Mask, Interface takes their extent (which holds
+the interface's own geometry too) and their margins. The routing scene, which
+Logical and Proportional draw, can be drawn anywhere between the two frames.
+Mask's scene and Interface's are drawn at rest alone. The mode bar reads
+Logical, Proportional, Mask, Interface: the order of their keys (`1` to `4`),
+with the three modes that share a camera side by side (the user, 2026-12-21).
+
+Among Proportional, Mask and Interface a switch keeps the scale and the position
+exactly, fitted or zoomed. The three zoom to one limit, a hundred device pixels
+to a database unit within the scroll range (`maxPhysicalScale`), so the mode
+that a switch arrives in holds any zoom of the one it left. Logical zooms to 64
+times its fit, and a morph's limit passes from the one to the other with its
+`modeT`. The mode it arrives in is at rest at once, and the picture of what the
+view left dissolves out over it in 160 ms, the same for each of the six pairs.
+Should the camera move before the dissolve ends, the picture, taken at the old
+camera, is left out.
+
+Between Logical and any of the three the view runs one morph of 450 ms: the
+routing scene is drawn between its two ends, with the same easing and camera
+whichever mode stands at the physical end. A scene that is drawn at rest alone
+dissolves over it as a picture, out of the morph's first three tenths on the way
+to Logical and into its last three tenths on the way back, during which the
+eased scene moves a tenth of its way at most. The picture that arrives is the
+scene drawn at the camera the morph ends at, so the morph's last frame is the
+mode at rest.
+
+A switch that interrupts another takes what the canvas shows, where that is more
+than the routing scene alone, as the picture that leaves: nothing flashes when
+the modes are clicked through quickly. A switch is at once, with no frame
+between, where its caller asks for that (a render to PNG, a host's focus), where
+the reader prefers reduced motion, where the view has no Proportional and so no
+routing scene in both frames to morph through, and to or from an Interface that
+frames itself alone, in a view with neither Proportional nor Mask (the user,
+2026-12-21: Mask and Logical switched at once while Interface and Logical
+morphed, and layers faded between some modes and snapped between others).
+*Rejected:* a frame of Interface's own in a view that has the others (the view
+jumped at every switch); morphing the interface's geometry or the mask's (they
+are given in nanometres alone, with no Logical place to go to); a switch at once
+among the physical modes (layers appeared and vanished with nothing to say that
+the camera had stayed); a rule written for each pair of modes (Mask's was
+written apart from Interface's, and the two differed); a limit of 64 times the
+fit for Proportional and Interface beside Mask's own (a switch out of Mask
+clamped a deeper zoom).
+
+**Between Logical and Proportional a placed child's geometry is drawn where it
+stands between its two ends, never in one end's coordinates under the other's
+camera.** A child's outline, landmarks, mating ends and continued routes are
+given at both ends and interpolated. Its site's polygon, pads and cuts are given
+in nanometres alone: they are carried by the map that takes the site's physical
+bounds onto its box as it stands between the Logical box and those bounds. What
+one end alone draws (Logical's square at an attachment, its `detail` badge;
+Proportional's pads and its box around a detail) fades into the other's. A
+site's label, which the focus that lights the site shows, is anchored where its
+anchor stands, at an offset between the ones it is placed at, clear of its
+neighbours, at the morph's two ends; the two placements are laid out once for a
+morph, under the morph's focus, through a context that measures and draws
+nothing. A selection's outlines and a host focus's markers, given in one frame
+alone and tied to no site, are drawn at that frame's end only. A site's target
+under the pointer is its polygon as it is drawn at that step, so a cavity or a
+notch of the site is no part of the target between the ends either. *Rejected:*
+choosing an end's coordinates by which end the morph is nearer (halfway there
+the physical polygons were drawn at twice their size, and the labels gathered at
+the Logical anchors' place under a nearly physical camera, then jumped); placing
+the labels anew in every frame (they hop a row as neighbours pass); the site's
+box as its target between the ends (a click in the cavity of a U selected the
+site).
+
+**The pointer's target in the layout view is chosen in an order that does not
+depend on what the scene drew last, and the hovered target holds a little beyond
+its edge.** Of the targets under the pointer the one hit is one that the pointer
+hovers before one that a click alone reaches ("In Logical and Proportional the
+pointer hovers nothing of what a placed child draws across the diagram ...",
+below), then has the higher priority (a marker over the site it sits on, a site
+over a line through it), then is the nearer, then is a marker on its own site's
+metal under the pointer (a mating seam is the attachment of both sites that meet
+at it, and has a target for each), then is the smaller site, then the site on
+the later layer, then the one already hovered, then has the earlier key. The
+hovered target is hit three CSS pixels beyond its edge. A click pins what the
+pointer shows hovered (the user, 2026-12-21: the hover over a seam, and over
+sites that cross on two layers, changed at every pixel), and a click-only target
+where it shows nothing. *Rejected:* the first target in the scene's list among
+equals (the focused site is drawn last, so the hover changed the order that
+chose it); holding the hovered target against any other of its priority (a small
+site inside a large one could not be reached).
+
+**In Logical and Proportional the pointer hovers nothing of what a placed child
+draws across the diagram, which a click pins, and a child's sites are named by
+the focus alone.** A hover dims the whole scene about what it lights. A child's
+sites, their mating ends and seams, its landmarks' lines, its abutting edges and
+its continued routes cover most of the child, so a pointer on its way across one
+changed the hover at every site and line, and the canvas dimmed and cleared with
+it (the user, 2026-12-21). The same holds for the block's own rows, columns and
+tracks, which are hovered at their headers and not across the diagram. Those
+targets of a child are marked `clickOnly` (js/draw_children.mjs): `hitTest`
+passes them over for the pointer's hover and hits them for a click
+(js/draw_scene.mjs). A click pins what the pointer hovers at its place, and
+where the pointer hovers nothing, the click-only target under it; over one the
+cursor is the hand that a hover target shows. The child's name in its corner,
+its `line_at` ticks and its `detail` badges are small marks that the pointer
+reaches on purpose, and are hovered as the block's vias, free ends and edge pins
+are. The name is hit where it is drawn, and a child too small to draw it keeps
+its corner for a click.
+
+At rest no site of a child is labelled: the child shows its name in its corner,
+and a violated site that nothing feeds keeps its mark. A comparator's two
+buffers held seven boxed labels each, over the sites and the wires that land on
+them. A site is labelled where the focus lights it: the sites of a child, a
+child's port or a site that is hovered in a list or pinned; every child site on
+a net, or on the net of a port of the block's, whether the port forwards the
+site or reaches it by the block's wires (a comparator's `vdd` is the block's own
+column, and forwards no site); and the site that a hovered via lands on, which
+holds an attachment of the via's net at the via's place. A site, or a child's
+port, names its own sites alone, though its net is lit with it. The labels are
+placed clear of one another and of the attachments, as before. A site under a
+hovered via keeps its own colours and its label the plain one, as the via's
+focus is white and the site is not the focus ("The layout view marks what is
+focused in one colour ...", above). A switch between Logical and Proportional
+lays the labels out under its focus, so none appears on the way without one.
+Interface mode labels every site at rest: its scene is the block's own boundary,
+drawn to be read ("In Interface mode the pointer hovers labels alone ...",
+below). *Rejected:* a hover on a child's site that lights the site without
+dimming the scene (a focus reads alike wherever it comes from, and the lists dim
+the scene for the same site); a delay before the hover (the sweep is slower than
+any delay that still feels direct); the labels dimmed at rest (they covered the
+metal that they name); the labels of every site of a child whose one site is
+focused (the others crowd the one asked for).
+
+**In Interface mode the pointer hovers labels alone, and a label stands where it
+stands at rest whatever is focused.** The hover targets are the labels: a site's
+name, a landmark's badge, an abutting edge's `abut`, and a `line_at` tick with
+its callout. A site's metal, its mating ends and seams, a landmark's line and an
+abutting edge's line are `clickOnly`, as a placed child's are in Logical and
+Proportional: the pointer passes over them, a click pins what they belong to,
+and the cursor over them is the hand. A label's target is the box its pill is
+drawn in, and is hit before the metal under it.
+
+The sites' labels are placed from what the scene holds: each label's text and
+anchor, whether its site is violated (those are placed first), and the
+attachment markers, taken in the stack's order and at the size they have when
+focused. The focus is no input, so a hover changes a label's colours and its
+opacity and nothing of its box. Under a focus every other label stays, at 45 %
+opacity, and the focused ones are drawn after them; an abutting edge's label
+stays at 40 %. A focused site whose label found no free place is named at its
+anchor, over the others. The user, 2026-12-21: the hover changed at every wire
+on the pointer's way, and hovering `vss.left` of a `miller_ota` moved its label
+onto `vdd.left`'s place and `vdd.left`'s off it. *Rejected:* placing a focused
+site's label first (the cause of the swap: the order of placement decides which
+of two labels keeps its anchor); hiding the unfocused labels of a block with
+more than twelve sites (they left and came back with every hover, and a hidden
+label cannot be hovered).
+
+**A focus dims the layout view's scene only where the scene lights something for
+it, and an item chosen in a mode that does not show it is shown in the nearest
+mode along the bar that does.** Interface draws the block's own interface: its
+sites, mating ends, landmarks and abutting edges. A device, a statement, a net
+without a port, or a placed child's port or site has nothing there, and hovering
+it leaves the scene as it is; so does a selection with nothing to light in
+Logical, Proportional or Mask.
+
+One rule says what each mode shows. Interface shows what its scene lights.
+Logical and Proportional show a device, a net, a port, a routing item, a
+statement with a target, and a selection with geometry in their frame. Mask
+shows a net, a port, a device with shapes in the mask, and a selection of the
+block's own with geometry there. A statement, a routing item, and a placed
+child's boundary, ports and sites belong to the routing scene: Mask lights the
+nets and devices of one that is hovered or carried into it by a switch of mode,
+and of a placed child no more than its parent's net.
+
+Choosing an item from the sidebar, by its row or by a net's chip in the
+inspector, in a mode that does not show it switches to the nearest mode along
+the bar that does; of two equally near, to the one in the frame the view stands
+in, where the camera stays, then to the one on the left. From Interface a device
+or an internal net goes one step to Mask, and a statement or a placed child's
+port two steps to Proportional, both at the camera the view had. From Mask a
+statement goes to Proportional. From Logical an item given in nanometres alone
+(a landmark, a port's sites where the port has no net) goes to Proportional, by
+the morph. An item no mode shows (a diagnostic without geometry) stays where it
+is, with its details in the inspector (the user, 2026-12-21: a device chosen in
+Interface went all the way to Logical, past Mask beside it). A host's
+`focus(spec)` given in Interface goes by what Interface draws too: a device, a
+`cellBoxes` entry, an internal net, or a net or a layer alone on a layer where
+Interface draws no site takes the focus to Mask, as every focus goes from
+Logical; a port's net with a site, and boxes and points in nanometres, stay; a
+name that the layout has no net or layer of stays, missing in every mode; and a
+caller that names the mode itself (`preserveMode`, as a render to PNG with
+`--mode` passes) keeps it. *Rejected:* a fixed order that starts at Logical (the
+nearest mode keeps the camera wherever a physical mode shows the item); asking
+the question in Interface mode alone (a statement chosen in Mask, or a landmark
+chosen in Logical, lit nothing).
+
+The Iface tab has no row for the contract itself: the canvas's `CONTRACT` badge
+and the idle inspector state it where it is not a pass, and the row selected
+nothing (the user, 2026-12-21).
+
+**The layout view marks what fails and what is not checked, and says nothing of
+a pass.** The view is for looking at a layout, and the sign-off view is where
+its checks are listed with what passed. The canvas's `CONTRACT` badge and the
+idle inspector's `status` tag are shown for a failure and for a missing check.
+In the Iface tab a landmark's, an abutting edge's and a guarantee's row has no
+badge where it passes, and an internal net check has a row where it is violated,
+open to the parent, or holds a counterexample; where none has, the section has
+no heading. A declaration-only interface's card and banner state the verdict
+whatever it is, as they are all that such a view shows.
+
+A port's rows leave out what the port's own row says. A feed policy row has its
+status badge where the status is not its port's, and where it fails. The
+`implicit_sole` row of a one-site port is left out unless it fails, names unfed
+branches, or has a status of its own. A port states its count of sites where it
+is folded. A port with one required site that has no name of its own, no policy
+row listed, no unfed branches, and no `MUST BRIDGE` is one row without a
+chevron: the port's, with the site's layer as its badge and beside its name what
+the site's row would say. That row is marked as pinned for a pin of the site
+too, and a click on it then unpins. A site that fails under a port that does not
+keeps its own row. The rows left out stay selections: a host can select them,
+and the inspector shows them. This holds for a block's own ports and for a
+placed child's (the user, 2026-12-21: a `miller_ota`'s `ibias` said `FWD` on its
+port and again on `one of core, second`, and `sole site` under every one-site
+port). *Rejected:* dropping a failing row's badge under a failing port (of two
+policies the badge says which fails).
+
+**The layout view's lists are a tree beside the stage, a strip of top-level rows
+above it where the view is narrow, and a drawer under the tabs at a phone's
+width.** In the Ports and Iface tabs a port is the parent of its sites and feed
+policies, a port group of its ports, a placed child of its ports, landmarks and
+routes; a port with one plain site is a leaf ("The layout view marks what fails
+...", above). Beside the stage each row is indented by its depth, a guide line
+runs down each ancestor's column through its chevron, a parent carries the
+chevron before its row and a leaf keeps the chevron's column. Below 860 px the
+list is a strip beside the tabs, and holds the top-level rows alone, without
+chevrons: a row's sites, policies and attachments are in the inspector once it
+is selected. Below 560 px six tabs leave a strip no room: the tabs take the
+sidebar's width, and their contents are a row under them, shut at first so that
+the stage has the room, opened by a tab and shut by the open tab. The Interface
+tab is named `Iface`, as Statements is `Stmts`; the mode's button keeps
+`Interface` (the user, 2026-12-21). *Rejected:* nested rows splayed along the
+strip, each parent with a chevron pointing down at rows that stand beside it;
+the drawer open at first (a third of a phone's bar and stage to a list that may
+not be wanted).
+
+**The layout view's legend shows the entries that the view's scenes hold.** Each
+entry names what it explains; the script shows it where the scene has it (a
+column header's freedom, a via and its cut dots, the limits, order and symmetry
+that a focused item's overlays draw, the block's attachments onto its placed
+children's sites on shown layers; an interface's abutting edges, landmarks, and
+of its sites on shown layers their mating ends, optional access, incidental edge
+metal and violations, and a private subcell cut's attachments) and hides the
+rest. The routing scene's entries and the Interface scene's lie in one cell, the
+mode's own seen, so the row is as tall as the taller of the two in every mode
+and a switch of mode leaves the stage its size. A view whose scenes hold none
+has no legend row (the user, 2026-12-21). A swatch is centred on its label: a
+line's swatch is the line alone, a border on a box without height. An
+attachment's swatch is the canvas's white box on a chip of the canvas's black,
+with a grey rim, so that it reads on the legend's ground in a light theme and in
+a dark one. Its sizes are even: a chip of 16 by 12 px with a 1 px rim, 2 px of
+black around the white box and 1 px of white around its fill, so that each is
+centred on whole pixels and the white is as wide on all four sides (the user,
+2026-12-21: at 11 px high the white's lower edge was drawn twice as thick as its
+upper). *Rejected:* a row sized to the mode's own entries (the stage, and with
+it the fitted scale, would change at a switch among the modes that share a
+camera); a line as the top border of a taller box (the box was centred and the
+line stood above the label's mid-height); a bare white outline for the
+attachment (nothing to see on a light ground).
+
+**An attachment's cuts are the ones that land on its site's layer, and each is
+shown with its own layer.** The scene takes a parent's cut for a placed child
+site's attachment where the cut joins the site's layer: by the cuts of the PDK's
+descriptor, or by Ledare's layer names in a view built without one. Where the
+checker reports the attachment, its count of the cuts stands, and a same-layer
+join that it reports has none. Each cut rectangle carries its layer's name
+(`cutLayers`), and the view draws the cut while that layer is shown. A cut that
+names no layer, in a scene written without them, goes by the cut shapes at its
+place. *Rejected:* every cut of the net that overlaps the site (a stacked via's
+`via1` cut under an `m3` site was an attachment on it, and its `via2` cut at the
+same place made the report's one cut two); finding a named cut's layer from the
+cut shapes at its place (a stacked via has cuts of several layers there, and the
+cut stayed while any of them was shown).
+
+**Interface mode draws what a block offers its parent, and none of the block's
+own wiring onto its children.** The attachments recorded on a block's own sites
+are the block's: a via or a wire of its own that lands on the site of a child
+which the block's site forwards, or the seam at which two children's sites meet.
+Logical and Proportional draw them on the placed children, where the wire that
+lands there and the child's outline are drawn too, and the legend names them
+there. The block's site lists them in its inspector, each with the child site it
+lands on. Interface draws attachments for a private subcell's cut alone: the cut
+is a placed boundary, and its attachments are its parent's onto it (the user,
+2026-12-21: a white box on a block's `vss` site, with neither the wire nor the
+child that explain it, read as an unexplained blockage). *Rejected:* drawing
+them where the site is selected (the selection's picture would hold a mark that
+attaches nothing drawn).
+
+**The names of landmarks whose lines end at one place are set apart across their
+lines.** A landmark's badge stands at its line's end. Where it would lie on a
+badge placed before it (two names for one line, as a comparator's `left_mid` and
+`right_mid`), it keeps its place along the line and moves across it, a
+horizontal line's badge up or down and a vertical line's left or right, to the
+nearest place that clears the badges before it, the later side of two equally
+near; a leader joins it to its line's end. The badges are placed in the
+landmarks' own order, which a focus does not change, so a badge stays where it
+is under the pointer. Every badge lies inside the canvas and is hit where it is
+drawn. The lines are drawn before the badges, so that no line crosses another
+landmark's name (the user, 2026-12-21). *Rejected:* the sites' label repulsion
+(it moves a label along either axis, off the line that it names); spreading the
+badges about the line's end (a pair's first badge would stand elsewhere than a
+lone landmark's).
+
+**A port's row marks the port that its parent must bridge, and says nothing of
+one that may be left open.** `can_leave_open` holds for nearly every port, whose
+branches are joined inside the block. A checked block's port for which it is
+false has the badge `MUST BRIDGE`, and the badge's tip says that the parent must
+join the port's branches and cannot leave the port open. An unchecked interface
+states nothing of its ports' branches, and a private subcell's cut is not marked
+either: its scene gives `can_leave_open` false for every port. The inspector
+states `can_leave_open`, or `must bridge`, for the selected port. *Rejected:*
+`OPEN-OK` on every port that may be left open (the user, 2026-12-21: noise on
+every row, and cryptic).
+
+**The layout view draws metal from the stack's bottom to its top, whichever of a
+block and its children the metal is, and whatever the order of the ports.** A
+layer's place is its index in the view's layers, which are in the stack's order;
+a layer that the palette does not hold stands above them, in the order of the
+usual names (`diff`, `tap`, `poly`, `li`, `m1` to `m6`, `capm`). Interface draws
+its sites in that order. Logical and Proportional draw a placed child's site
+metal among the block's own shapes, layer by layer: the children's sites on a
+layer, then the block's shapes on it, then the next layer's. The marks on the
+sites (attachments, mating ends, labels, detail badges), the vias and the rails
+are drawn over all the metal. Under a focus, the sites that it leaves are drawn
+in full among the shapes under the veil, which dims them alike, and the sites
+that it lights among the lit shapes over it, each in the stack's order. The
+pointer's target does not depend on the order drawn (the user, 2026-12-21: an
+`m1` rail lay over the `m3` sites of ports declared before its own and under the
+one declared after, and a child's `m1` site over the block's `m4` wires).
+*Rejected:* sites in their ports' order; all of a child's sites after all of the
+block's shapes.
 
 **Multiple block view fragments are composed into one tabbed page by
 `//ledare/view/tabs:tab_view`, whose tab buttons and semantic `role="tabpanel"`

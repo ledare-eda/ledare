@@ -1,9 +1,12 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Viewer chrome: Alpine component for the 2-column inspector, 4-tab sidebar
-// (Layers / Devices / Nets / Statements), compact swatch tooltip, and
-// `ledare:select` cross-probing, plus resize and mode switching.
+// Viewer chrome: Alpine component for the 2-column inspector, the sidebar's
+// tabs (Layers / Devices / Nets / Ports / Iface / Stmts) and their lists (a
+// tree beside the stage, a strip of top-level items above it where the view
+// is narrow, a drawer under the tabs where it is narrower still), compact
+// swatch tooltip, and `ledare:select` cross-probing, plus resize and mode
+// switching.
 
 import * as G from "../gds/gds_render.mjs";
 import { addListener, clearListeners } from "../../common/js/listeners.mjs";
@@ -16,6 +19,8 @@ import {
   ANIM_MS,
   BG,
   COMPACT_WIDTH,
+  DISSOLVE_MS,
+  MOBILE_WIDTH,
   easeInOutCubic,
   lerp,
 } from "./constants.mjs";
@@ -26,25 +31,55 @@ import {
   deviceHasMaskGeometry,
 } from "./decode.mjs";
 import {
+  MODE_ORDER,
   applyCamera,
   applyFit,
+  cameraAt,
   captureCamera,
   clamp,
   fitMetrics,
+  isSnapshotMode,
   maxScaleFor,
+  modeAvailable,
+  modeFrame,
+  modeRestT,
   modeTFromVisual,
   panBounds,
+  panOrReveal,
   physicalExtent,
   refreshReadout,
   reveal,
+  showsSnapshotScene,
   syncAnimCam,
   syncControls,
   syncScroller,
   visualFromModeT,
+  withCamera,
 } from "./camera.mjs";
-import { activeFocus } from "./labels.mjs";
+import { activeFocus, statementHasTarget } from "./labels.mjs";
 import { OVERLAY_ICON_SPEC, overlayIconSvg } from "./draw_overlays.mjs";
-import { draw, requestDraw } from "./draw_scene.mjs";
+import {
+  draw,
+  morphOverlayAlpha,
+  morphOverlayVisible,
+  overlayCameraKey,
+  requestDraw,
+} from "./draw_scene.mjs";
+import {
+  interfaceShowsFocus,
+  syncDeclarationBanner,
+} from "./draw_interface.mjs";
+import {
+  buildInterfacePortListItems,
+  buildInterfaceTabItems,
+  buildSelectionInspectorModel,
+  markTreeRows,
+  resolveInterfaceVerdict,
+  resolveSelectionFocus,
+  sameFocus,
+  selectionShowsIn,
+  statusMeta,
+} from "./interface_model.mjs";
 
 export function appendFormatted(doc, parent, text) {
   const parts = String(text).split("`");
@@ -108,6 +143,7 @@ export function isSidebarHover(hover) {
       hover.kind === "net" ||
       hover.kind === "port" ||
       hover.kind === "port-group" ||
+      hover.kind === "selection" ||
       hover.kind === "statement"),
   );
 }
@@ -123,24 +159,162 @@ function deviceNetChips(view, deviceIndex) {
   return netChips;
 }
 
+// Uses the Physical Interface port tree in the Ports tab only when
+// `data.interface` actually declares at least one port; an empty report-only
+// interface preserves the ordinary circuit Ports list.
+function useInterfacePortsList(view) {
+  return Boolean(
+    view.data.interface && (view.data.interface.ports || []).length > 0,
+  );
+}
+
+// Pans or frames the camera to bring a pinned selection's target geometry into
+// the viewport when it currently lies off-screen (e.g. activating an off-screen
+// diagnostic, site, or guarantee).
+export function revealSelectionIfOffscreen(view, focusObj) {
+  if (view.destroyed || !focusObj || focusObj.kind !== "selection") {
+    return false;
+  }
+  if (view.mode === "interface") {
+    const iface = view.data.interface;
+    if (!iface || iface.declarationOnly || !iface.hasGeometry) return false;
+  }
+  const res = resolveSelectionFocus(focusObj, view.data);
+  if (!res.active) return false;
+  const isLogical =
+    view.mode === "logical" || (view.mode === "prop" && view.modeT < 0.5);
+  const box = isLogical ? res.targetBoundsL : res.targetBoundsP;
+  const anchor = isLogical ? res.targetAnchorL : res.targetAnchorP;
+  if (!box && !anchor) return false;
+  return panOrReveal(view, box, anchor);
+}
+
 function listCount(view, tab, collapsedGroups = null) {
   if (tab === "devices") return view.data.devices.length;
   if (tab === "nets") return view.data.nets.length;
-  if (tab === "ports") {
-    return buildPortListItems(view, collapsedGroups || {}).length;
+  if (tab === "ports" || tab === "interface") {
+    return visibleListItems(view, tab, collapsedGroups).filter(
+      (it) => !it.sectionHeading,
+    ).length;
   }
   if (tab === "statements") return view.data.statements.length;
   return 0;
 }
 
+// Whether the sidebar is the horizontal strip of a narrow view.
+function isStrip(view) {
+  return Boolean(view.root && view.root.classList.contains("compact"));
+}
+
+// The rows a tab's list shows. Beside the stage it is the whole tree, each
+// parent's rows under it. In the strip of a narrow view it is the top-level
+// rows alone, with nothing to unfold: a row's sites, policies and
+// attachments are in the inspector once the row is selected.
+export function visibleListItems(view, tab, collapsedGroups = null) {
+  const items = buildListItems(view, tab, collapsedGroups);
+  if (!isStrip(view)) return items;
+  const top = [];
+  let listPos = 0;
+  for (const it of items) {
+    if (it.sectionHeading) {
+      top.push(it);
+    } else if (!it.nested && !(it.depth > 0)) {
+      top.push({ ...it, isGroup: false, tree: false, listPos });
+      listPos += 1;
+    }
+  }
+  // A heading with no row left under it has nothing to head.
+  return top.filter(
+    (it, i) =>
+      !it.sectionHeading || (i + 1 < top.length && !top[i + 1].sectionHeading),
+  );
+}
+
+// Whether the Iface tab lists anything: checks, landmarks, abutting edges,
+// guarantees, diagnostics or placed children.
+export function interfaceTabHasRows(view) {
+  return buildInterfaceTabItems(view, {}).some((it) => !it.sectionHeading);
+}
+
+// Whether `mode`'s scene is where `focus` is shown. Interface shows what its
+// own scene lights. The routing scene of Logical and Proportional shows a
+// device, a net, a port, a routing item and a statement with a target. Mask
+// shows a net, a port and a device that has shapes in the mask; a statement
+// or a routing item is the routing scene's, though Mask lights the nets and
+// devices of one that is carried into it. A selection is shown where the
+// frame holds geometry for it; a placed child's boundary, ports and sites
+// are drawn by the routing scene alone, and Mask would light no more of one
+// than its parent's net.
+export function modeShowsFocus(view, mode, focus) {
+  if (!focus || !modeAvailable(view, mode)) return false;
+  if (mode === "interface") return interfaceShowsFocus(view, focus);
+  const d = view.data;
+  const routing = !isSnapshotMode(mode);
+  switch (focus.kind) {
+    case "selection": {
+      const res = resolveSelectionFocus(focus, d);
+      if (!routing && res.entry && res.entry.scope === "child") return false;
+      return selectionShowsIn(
+        d,
+        res,
+        mode === "mask" ? "mask" : mode === "prop" ? "physical" : "logical",
+      );
+    }
+    case "device":
+      return routing || deviceHasMaskGeometry(view, focus.index);
+    case "net":
+    case "port":
+    case "port-group":
+    case "layer":
+      return true;
+    case "entity":
+      return routing;
+    case "statement":
+      return routing && statementHasTarget(d.statements[focus.index]);
+    default:
+      return false;
+  }
+}
+
+// The mode to show `focus` in where the view's own mode does not show it: the
+// nearest along the mode bar that does. Of two equally near, the one in the
+// frame the view stands in, where the camera stays, then the one to the left.
+// None where no other mode shows it (a diagnostic without geometry).
+export function modeShowingFocus(view, focus) {
+  if (!focus) return null;
+  const from = MODE_ORDER.indexOf(view.mode);
+  const frame = modeFrame(view, view.mode);
+  const steps = (c) => Math.abs(c.index - from);
+  const leavesFrame = (c) => (modeFrame(view, c.mode) === frame ? 0 : 1);
+  const shown = MODE_ORDER.map((mode, index) => ({ mode, index }))
+    .filter((c) => c.index !== from && modeShowsFocus(view, c.mode, focus))
+    .sort(
+      (a, b) =>
+        steps(a) - steps(b) ||
+        leavesFrame(a) - leavesFrame(b) ||
+        a.index - b.index,
+    );
+  return shown.length > 0 ? shown[0].mode : null;
+}
+
+// Shows a focus that was just pinned: in the nearest mode that shows it where
+// the view's own does not, otherwise by bringing it into view.
+function showPinnedFocus(view, focusObj) {
+  const shownIn = modeShowsFocus(view, view.mode, focusObj)
+    ? null
+    : modeShowingFocus(view, focusObj);
+  if (shownIn) {
+    view.pendingSelectionReveal = focusObj;
+    setMode(view, shownIn, false);
+  } else {
+    revealSelectionIfOffscreen(view, focusObj);
+  }
+}
+
 // Builds the plain view-model rendered by the declarative `.inspector` markup.
 export function buildInspectorModel(view) {
   const focus = activeFocus(view);
-  const pinned =
-    view.pinned !== null &&
-    focus !== null &&
-    (view.pinned === focus ||
-      (view.pinned.kind === focus.kind && view.pinned.index === focus.index));
+  const pinned = sameFocus(view.pinned, focus);
   const empty = {
     title: "",
     tags: [],
@@ -156,6 +330,60 @@ export function buildInspectorModel(view) {
   if (!focus) {
     const d = view.data;
     const title = `${d.title}${d.pdk ? ` (${d.pdk})` : ""}`;
+    if (view.mode === "interface" && d.interface) {
+      const iface = d.interface;
+      const tags = [];
+      if (iface.declarationOnly || !iface.hasGeometry) {
+        tags.push("declaration-only");
+      }
+      if (iface.isPrivateSubcell) {
+        tags.push("private subcell cut");
+      }
+      if (iface.externalGdsCell) {
+        tags.push(`external GDS: ${iface.externalGdsCell}`);
+      }
+      // The verdict where it is not a pass, as the canvas's badge.
+      const verdict = resolveInterfaceVerdict(iface);
+      if (verdict && verdict !== "passed") {
+        tags.push(`status: ${statusMeta(verdict).label}`);
+      }
+      tags.push(
+        `${(iface.ports || []).length} port${(iface.ports || []).length === 1 ? "" : "s"}`,
+      );
+      if ((iface.landmarks || []).length > 0) {
+        tags.push(
+          `${iface.landmarks.length} landmark${iface.landmarks.length === 1 ? "" : "s"}`,
+        );
+      }
+      if ((iface.guarantees || []).length > 0) {
+        tags.push(
+          `${iface.guarantees.length} guarantee${iface.guarantees.length === 1 ? "" : "s"}`,
+        );
+      }
+      if ((iface.diagnostics || []).length > 0) {
+        tags.push(
+          `${iface.diagnostics.length} diagnostic${iface.diagnostics.length === 1 ? "" : "s"}`,
+        );
+      }
+      const descParts = [];
+      if (iface.reportSummary) descParts.push(iface.reportSummary);
+      if (iface.isPrivateSubcell && iface.enclosingWiringCheck) {
+        descParts.push(
+          `Enclosing wiring check: \`${iface.enclosingWiringCheck}\`.`,
+        );
+      }
+      if (descParts.length === 0) {
+        descParts.push(
+          "Hover any label or click any site, landmark, abutting edge, or sidebar port, feed policy row, or check to inspect its contract and verification status.",
+        );
+      }
+      return {
+        ...empty,
+        title: title || iface.targetLabel || iface.topCell || "Interface",
+        tags,
+        desc: descParts.join(" "),
+      };
+    }
     if (!d.hasLogical && !d.hasProp) {
       const [x0, y0, x1, y1] = physicalExtent(view);
       const u = d.unit;
@@ -187,7 +415,7 @@ export function buildInspectorModel(view) {
         `${d.devices.length} devices`,
         `${d.nets.length} nets`,
       ],
-      desc: "Hover or click any column header (● anchored / ◐ slot / ○ free), track or row margin badge, via, or sidebar device, net, or statement to inspect what holds it vs. what stays open for lowering.",
+      desc: "Hover or click any column header, track or row margin badge, via, or sidebar device, net, or statement to inspect what holds it vs. what stays open for lowering.",
     };
   }
 
@@ -539,6 +767,10 @@ export function buildInspectorModel(view) {
     };
   }
 
+  if (focus.kind === "selection") {
+    return buildSelectionInspectorModel(view, focus, empty);
+  }
+
   return empty;
 }
 
@@ -635,8 +867,10 @@ function buildPortListItems(view, collapsedGroups) {
         index: gi,
         listPos: items.length,
         isGroup: true,
+        groupKey: group.name,
         collapsed,
         nested: false,
+        depth: 0,
         missing: missingCount > 0,
         badge: String(members.length),
         mainText: group.name,
@@ -663,6 +897,7 @@ function buildPortListItems(view, collapsedGroups) {
             isGroup: false,
             collapsed: false,
             nested: true,
+            depth: 1,
             missing,
             badge: mp.role,
             mainText: mp.name,
@@ -688,6 +923,7 @@ function buildPortListItems(view, collapsedGroups) {
         isGroup: false,
         collapsed: false,
         nested: false,
+        depth: 0,
         missing,
         badge: port.role,
         mainText: port.name,
@@ -699,7 +935,7 @@ function buildPortListItems(view, collapsedGroups) {
       });
     }
   }
-  return items;
+  return markTreeRows(items);
 }
 
 // Builds keyed sidebar items for Devices, Nets, Ports, or Statements tabs.
@@ -746,7 +982,12 @@ export function buildListItems(view, tab, collapsedGroups = null) {
     });
   }
   if (tab === "ports") {
-    return buildPortListItems(view, collapsedGroups || {});
+    return useInterfacePortsList(view)
+      ? buildInterfacePortListItems(view, collapsedGroups || {})
+      : buildPortListItems(view, collapsedGroups || {});
+  }
+  if (tab === "interface") {
+    return buildInterfaceTabItems(view, collapsedGroups || {});
   }
   if (tab === "statements") {
     return view.data.statements.map((st, index) => ({
@@ -796,11 +1037,7 @@ const ALLOWED_HOST_OPTION_KEYS = new Set(["hideTitle", "slimInspector"]);
 function isHoverPreview(view) {
   const focus = activeFocus(view);
   if (!focus) return false;
-  const showingPinned =
-    view.pinned !== null &&
-    (view.pinned === focus ||
-      (view.pinned.kind === focus.kind && view.pinned.index === focus.index));
-  return !showingPinned;
+  return !sameFocus(view.pinned, focus);
 }
 
 function unlockInspector(view) {
@@ -912,6 +1149,7 @@ export function applyHostOptions(view, options) {
     view.root.classList.toggle("hide-title", next.hideTitle);
     view.root.classList.toggle("slim-inspector", next.slimInspector);
   }
+  syncBarFit(view);
   syncInspectorLock(view);
   syncChrome(view);
   resize(view);
@@ -927,6 +1165,8 @@ export function syncChrome(view) {
   c.modeT = view.modeT;
   c.activeTab = view.activeTab;
   c.compact = Boolean(view.root && view.root.classList.contains("compact"));
+  c.mobile = Boolean(view.root && view.root.classList.contains("mobile"));
+  c.panelOpen = Boolean(view.panelOpen);
   c.version += 1;
 }
 
@@ -1018,6 +1258,18 @@ export function announceSelection(view) {
       kind = "net";
       name = data.nets[port.net].name;
     }
+  } else if (pinned && pinned.kind === "selection") {
+    const res = resolveSelectionFocus(pinned, data);
+    if (res.netIndices.length === 1 && data.nets[res.netIndices[0]]) {
+      kind = "net";
+      name = data.nets[res.netIndices[0]].name;
+    } else if (
+      res.deviceIndices.length === 1 &&
+      data.devices[res.deviceIndices[0]]
+    ) {
+      kind = "part";
+      name = data.devices[res.deviceIndices[0]].name;
+    }
   }
   announceProbe(win, root, {
     kind,
@@ -1088,11 +1340,16 @@ export function followSelection(view, detail) {
   }
 }
 
-function tabForKind(kind) {
+function tabForKind(kind, activeTab = null) {
   if (kind === "device") return "devices";
   if (kind === "net") return "nets";
   if (kind === "port" || kind === "port-group") return "ports";
   if (kind === "statement") return "statements";
+  if (kind === "selection") {
+    return activeTab === "ports" || activeTab === "interface"
+      ? activeTab
+      : "interface";
+  }
   return null;
 }
 
@@ -1169,33 +1426,85 @@ export function restoreFocusFromInspector(
 // with this fragment.
 export function chromeComponent(view) {
   const { data, root, window: win } = view;
-  const maskOnly = !data.hasLogical && !data.hasProp && Boolean(data.mask);
+  const maskOnly =
+    !data.hasLogical &&
+    !data.hasProp &&
+    !data.hasInterface &&
+    Boolean(data.mask);
+  const interfaceOnly =
+    data.hasInterface && !data.hasLogical && !data.hasProp && !data.mask;
+  const hasInterfaceTab =
+    Boolean(
+      data.hasInterface ||
+      (data.childBoundaries && data.childBoundaries.length > 0),
+    ) && interfaceTabHasRows(view);
+  const hasPortsTab = Boolean(
+    (data.ports && data.ports.length > 0) ||
+    (data.interface && (data.interface.ports || []).length > 0),
+  );
+  const hideLayersTab =
+    interfaceOnly &&
+    (Boolean(data.interface?.declarationOnly) ||
+      !data.interface?.hasGeometry ||
+      data.layers.every((l) => l.empty));
   const tabs = [
-    { id: "layers", label: "Layers", hidden: false },
+    { id: "layers", label: "Layers", hidden: hideLayersTab },
     {
       id: "devices",
       label: "Devices",
-      hidden: maskOnly && data.devices.length === 0,
+      hidden: (maskOnly || interfaceOnly) && data.devices.length === 0,
     },
     {
       id: "nets",
       label: "Nets",
-      hidden: maskOnly && data.nets.length === 0,
+      hidden: (maskOnly || interfaceOnly) && data.nets.length === 0,
     },
     {
       id: "ports",
       label: "Ports",
-      hidden: (data.ports || []).length === 0,
+      hidden: !hasPortsTab,
+    },
+    {
+      // `Iface`, as `Stmts`: six tabs share the strip of a narrow view. The
+      // mode's own button says `Interface` in full.
+      id: "interface",
+      label: "Iface",
+      hidden: !hasInterfaceTab,
     },
     {
       id: "statements",
       label: "Stmts",
-      hidden: maskOnly && data.statements.length === 0,
+      hidden: (maskOnly || interfaceOnly) && data.statements.length === 0,
     },
   ];
+  // The view opens on a tab it shows.
+  if (tabs.some((t) => t.id === view.activeTab && t.hidden)) {
+    const shown = tabs.find((t) => !t.hidden);
+    if (shown) view.activeTab = shown.id;
+  }
   const cleanups = [];
   let cachedListRoving = { tab: null, saved: null, len: -1, index: -1 };
   let cachedLayerRoving = { layers: null, saved: null, index: -1 };
+
+  const itemFocusObj = (item) => {
+    if (!item || item.sectionHeading) return null;
+    if (item.kind === "selection") {
+      return { kind: "selection", sel: item.sel, id: item.id };
+    }
+    return { kind: item.kind, index: item.index };
+  };
+
+  // Whether `focus` is the row's own, or that of what the row stands for
+  // too: a port's row that is its one site's row as well holds the site's.
+  const itemHoldsFocus = (item, focus) =>
+    sameFocus(focus, itemFocusObj(item)) ||
+    Boolean(
+      item &&
+      focus &&
+      focus.kind === "selection" &&
+      item.kind === "selection" &&
+      (item.altIds || []).includes(focus.id),
+    );
 
   return {
     version: 0,
@@ -1204,8 +1513,18 @@ export function chromeComponent(view) {
     activeTab: view.activeTab,
     collapsedPortGroups: {},
     focusedLayerByMode: { mask: null, nonmask: null },
-    focusedItemByTab: { devices: 0, nets: 0, ports: 0, statements: 0 },
+    focusedItemByTab: {
+      devices: 0,
+      nets: 0,
+      ports: 0,
+      interface: 0,
+      statements: 0,
+    },
     compact: Boolean(root && root.classList.contains("compact")),
+    // Narrower still: the tabs' contents are a drawer under the tabs, shut
+    // until a tab opens it, so that the stage keeps the room.
+    mobile: Boolean(root && root.classList.contains("mobile")),
+    panelOpen: Boolean(view.panelOpen),
     tip: {
       visible: false,
       name: "",
@@ -1244,7 +1563,42 @@ export function chromeComponent(view) {
     },
 
     get listItems() {
-      return buildListItems(view, this.activeTab, this.collapsedPortGroups);
+      void this.compact;
+      return visibleListItems(view, this.activeTab, this.collapsedPortGroups);
+    },
+
+    // Whether the tabs' contents are shown: always, but in the drawer of a
+    // narrow view while it is shut.
+    get panelShown() {
+      return !this.mobile || this.panelOpen;
+    },
+
+    tabActive(id) {
+      return this.activeTab === id && this.panelShown;
+    },
+
+    // A tab shows its contents; in the drawer of a narrow view, the tab that
+    // is already open shuts it.
+    onTabClick(id) {
+      if (view.destroyed || !id) return;
+      if (!this.mobile) {
+        this.setTab(id);
+        return;
+      }
+      const shut = this.panelOpen && this.activeTab === id;
+      view.panelOpen = !shut;
+      this.panelOpen = !shut;
+      if (shut) {
+        hideSwatchTip(view);
+        if (isSidebarHover(view.hover)) {
+          view.hover = null;
+          requestDraw(view);
+        }
+        syncInspectorLock(view);
+        this.version += 1;
+      } else {
+        this.setTab(id);
+      }
     },
 
     togglePortGroup(name) {
@@ -1272,11 +1626,16 @@ export function chromeComponent(view) {
       );
     },
 
+    isPinnedItem(item) {
+      void this.version;
+      return itemHoldsFocus(item, view.pinned);
+    },
+
     rowBtnClass(item) {
       const cls = [];
       if (item.accent) cls.push(item.accent);
       if (item.stmtBtn) cls.push("stmt-btn");
-      if (this.isPinned(item.kind, item.index)) cls.push("pinned");
+      if (this.isPinnedItem(item)) cls.push("pinned");
       return cls.join(" ");
     },
 
@@ -1304,7 +1663,7 @@ export function chromeComponent(view) {
     },
 
     tabSelected(id) {
-      return String(this.activeTab === id);
+      return String(this.tabActive(id));
     },
 
     tabTabIndex(id) {
@@ -1365,19 +1724,21 @@ export function chromeComponent(view) {
     },
 
     itemTabIndex(item) {
-      if (!item) return -1;
+      if (!item || item.sectionHeading) return -1;
       const pos = item.listPos !== undefined ? item.listPos : item.index;
       return pos === this.activeListFocusIndex(this.activeTab) ? 0 : -1;
     },
 
     itemPressed(item) {
-      return String(Boolean(item && this.isPinned(item.kind, item.index)));
+      return String(
+        Boolean(item && !item.sectionHeading && this.isPinnedItem(item)),
+      );
     },
 
-    onItemFocus(kind, index, listPos) {
-      if (view.destroyed) return;
-      const tab = tabForKind(kind);
-      const pos = listPos !== undefined ? listPos : index;
+    onItemFocus(item) {
+      if (view.destroyed || !item || item.sectionHeading) return;
+      const tab = tabForKind(item.kind, this.activeTab);
+      const pos = item.listPos !== undefined ? item.listPos : item.index;
       if (tab && this.focusedItemByTab[tab] !== pos) {
         this.focusedItemByTab[tab] = pos;
       }
@@ -1457,27 +1818,23 @@ export function chromeComponent(view) {
           controls.findIndex((c) => c.tabIndex === 0),
         );
       }
-      // On the Ports tab, Left collapses an expanded group row and Right
-      // expands a collapsed group row, keeping the list as one roving stop.
-      if (
-        this.activeTab === "ports" &&
-        active &&
-        active.dataset.kind === "port-group" &&
-        (key === "ArrowLeft" || key === "ArrowRight")
-      ) {
-        const gi = Number(active.dataset.index);
-        const group = (view.data.portGroups || [])[gi];
-        if (group) {
-          const isCollapsed =
-            Object.hasOwn(this.collapsedPortGroups, group.name) &&
-            Boolean(this.collapsedPortGroups[group.name]);
+      // On collapsible group rows (Ports or Interface child boundaries), Left
+      // collapses an expanded group and Right expands a collapsed group while
+      // keeping the list as one roving Tab stop.
+      if (active && (key === "ArrowLeft" || key === "ArrowRight")) {
+        const li =
+          typeof active.closest === "function" ? active.closest("li") : null;
+        const toggle = li ? li.querySelector("button.pg-toggle") : null;
+        const gKey = toggle ? toggle.dataset.toggleGroup : null;
+        if (gKey) {
+          const isCollapsed = toggle.getAttribute("aria-expanded") === "false";
           if (
             (key === "ArrowLeft" && !isCollapsed) ||
             (key === "ArrowRight" && isCollapsed)
           ) {
             event.preventDefault();
             event.stopPropagation();
-            this.togglePortGroup(group.name);
+            this.togglePortGroup(gKey);
             return;
           }
         }
@@ -1503,7 +1860,7 @@ export function chromeComponent(view) {
             idx;
         }
       } else {
-        const tab = tabForKind(target.dataset.kind);
+        const tab = tabForKind(target.dataset.kind, this.activeTab);
         if (tab) this.focusedItemByTab[tab] = nextIdx;
       }
       focusWithoutScroll(target);
@@ -1634,21 +1991,20 @@ export function chromeComponent(view) {
       }
     },
 
-    onItemEnter(kind, index) {
+    onItemEnter(item) {
       if (view.destroyed) return;
-      view.hover = { kind, index };
+      const focusObj = itemFocusObj(item);
+      if (!focusObj) return;
+      view.hover = focusObj;
       syncInspectorLock(view);
       this.version += 1;
       requestDraw(view);
     },
 
-    onItemLeave(kind, index) {
+    onItemLeave(item) {
       if (view.destroyed) return;
-      if (
-        view.hover &&
-        view.hover.kind === kind &&
-        view.hover.index === index
-      ) {
+      const focusObj = itemFocusObj(item);
+      if (focusObj && sameFocus(view.hover, focusObj)) {
         view.hover = null;
         syncInspectorLock(view);
         this.version += 1;
@@ -1656,20 +2012,19 @@ export function chromeComponent(view) {
       }
     },
 
-    onItemClick(kind, index, listPos) {
+    onItemClick(item) {
       if (view.destroyed) return;
-      const tab = tabForKind(kind);
-      const pos = listPos !== undefined ? listPos : index;
+      const focusObj = itemFocusObj(item);
+      if (!focusObj) return;
+      const tab = tabForKind(item.kind, this.activeTab);
+      const pos = item.listPos !== undefined ? item.listPos : item.index;
       if (tab) this.focusedItemByTab[tab] = pos;
       const wasSet = view.pinned?.kind === "set";
-      if (
-        view.pinned &&
-        view.pinned.kind === kind &&
-        view.pinned.index === index
-      ) {
+      if (itemHoldsFocus(item, view.pinned)) {
         view.pinned = null;
       } else {
-        view.pinned = { kind, index };
+        view.pinned = focusObj;
+        showPinnedFocus(view, focusObj);
       }
       syncInspectorLock(view);
       this.version += 1;
@@ -1688,6 +2043,7 @@ export function chromeComponent(view) {
       this.activeTab = "nets";
       this.focusedItemByTab.nets = netIndex;
       hideSwatchTip(view);
+      showPinnedFocus(view, view.pinned);
       syncInspectorLock(view);
       this.version += 1;
       restoreFocusFromInspector(
@@ -1719,11 +2075,62 @@ export function chromeComponent(view) {
   };
 }
 
+// Keeps the toolbar to one row. The title, at the bar's end, names the layout
+// and its PDK, which the inspector names too: where it would not fit beside
+// the mode and zoom controls and would wrap onto a row of its own, it is
+// hidden (`.title-overflow`). Where the pointer's coordinates before it would
+// not fit either, they are hidden with it (`.meta-overflow`), and the stage
+// has the row.
+export function syncBarFit(view) {
+  const { bar, root } = view;
+  if (!bar || !root) return;
+  // Measured with both shown: what they take is asked of them as they are.
+  root.classList.remove("title-overflow", "meta-overflow");
+  const room = bar.clientWidth;
+  if (!(room > 0)) return;
+  const meta = bar.querySelector(":scope > .meta");
+  if (!meta) return;
+  const gapOf = (el, fallback) => {
+    const gap = parseFloat(view.window.getComputedStyle(el).columnGap);
+    return Number.isFinite(gap) ? gap : fallback;
+  };
+  const natural = (el) =>
+    el ? Math.max(el.offsetWidth || 0, el.scrollWidth || 0) : 0;
+  let controls = 0;
+  for (const child of bar.children) {
+    if (child === meta) continue;
+    const w = child.offsetWidth || 0;
+    if (w > 0) controls += w + gapOf(bar, 8);
+  }
+  const coords = natural(view.readout);
+  const title = natural(view.titleBadge);
+  const withTitle =
+    controls +
+    coords +
+    (title > 0 ? title + (coords > 0 ? gapOf(meta, 10) : 0) : 0);
+  if (withTitle <= room + 0.5) return;
+  if (title > 0 && coords > 0 && controls + coords <= room + 0.5) {
+    root.classList.add("title-overflow");
+  } else {
+    root.classList.add("meta-overflow");
+  }
+}
+
+// Fits the canvas to its element. Returns whether the canvas's bitmap was
+// laid out anew, which clears it: the caller then draws at once.
 export function resize(view) {
+  syncBarFit(view);
   if (view.root) {
     const rootW = view.root.clientWidth;
     const isCompact = rootW > 0 && rootW < COMPACT_WIDTH;
     view.root.classList.toggle("compact", isCompact);
+    // A view without tabs has no tab to open a drawer with: its strip stays.
+    view.root.classList.toggle(
+      "mobile",
+      rootW > 0 &&
+        rootW < MOBILE_WIDTH &&
+        !view.root.classList.contains("no-tabs"),
+    );
     syncChrome(view);
     if (!isCompact) {
       hideSwatchTip(view);
@@ -1746,7 +2153,7 @@ export function resize(view) {
       view.pendingReveal = null;
       reveal(view, box);
     }
-    return;
+    return false;
   }
   const centre = [
     (canvas.width / 2 - view.x) / view.scale,
@@ -1783,32 +2190,181 @@ export function resize(view) {
       refreshReadout(view);
     }
   }
+  return true;
+}
+
+// Copies the canvas into a transition picture's own canvas.
+function copyCanvasToOverlay(view, picture) {
+  const { canvas } = view;
+  if (!picture.canvas) {
+    picture.canvas = canvas.ownerDocument.createElement("canvas");
+  }
+  const target = picture.canvas;
+  if (target.width !== canvas.width) target.width = canvas.width;
+  if (target.height !== canvas.height) target.height = canvas.height;
+  target
+    .getContext("2d")
+    .putImageData(
+      view.context.getImageData(0, 0, canvas.width, canvas.height),
+      0,
+      0,
+    );
+}
+
+// Draws the snapshot scene that a morph arrives in as it will stand when the
+// morph ends, and keeps it as the picture that dissolves in over the morph's
+// last frames: the last of them then equals the scene drawn at rest. The
+// canvas is drawn over again by the frame that follows.
+function renderArrivalOverlay(view) {
+  const overlay = view.morphOverlay;
+  const picture = overlay && overlay.pictures.find((p) => p.kind === "in");
+  if (!picture) return;
+  if (morphOverlayAlpha("in", overlay.progress) <= 0) return;
+  const { canvas } = view;
+  const cam = view.animCam;
+  const fitted = !cam || cam.fitted;
+  const camKey = fitted ? "fit" : `${cam.zoomRatio} ${cam.u} ${cam.v}`;
+  if (
+    picture.cam === camKey &&
+    picture.canvas &&
+    picture.canvas.width === canvas.width &&
+    picture.canvas.height === canvas.height
+  ) {
+    return;
+  }
+  picture.cam = camKey;
+  const end = cameraAt(view, cam, 1);
+  const saved = {
+    animating: view.animating,
+    stippleX: view.stippleX,
+    stippleY: view.stippleY,
+    hitTargets: view.hitTargets,
+  };
+  // The scene at rest, with none of the transition's pictures over it.
+  view.animating = false;
+  view.morphOverlay = null;
+  if (fitted) {
+    view.stippleX = end.x;
+    view.stippleY = end.y;
+  }
+  try {
+    withCamera(view, { modeT: 1, ...end }, () => draw(view));
+    copyCanvasToOverlay(view, picture);
+  } finally {
+    view.animating = saved.animating;
+    view.morphOverlay = overlay;
+    view.stippleX = saved.stippleX;
+    view.stippleY = saved.stippleY;
+    view.hitTargets = saved.hitTargets;
+  }
+}
+
+// Whether the reader asks for less motion. A host that cannot say does not.
+function motionReduced(view) {
+  const win = view.window;
+  return (
+    typeof win.matchMedia === "function" &&
+    Boolean(win.matchMedia("(prefers-reduced-motion: reduce)")?.matches)
+  );
+}
+
+// Stops the transition that runs, if one does: its frames and its pictures.
+function stopTransition(view) {
+  view.animGen += 1;
+  if (
+    view.animRafId !== null &&
+    typeof view.window.cancelAnimationFrame === "function"
+  ) {
+    view.window.cancelAnimationFrame(view.animRafId);
+  }
+  view.animRafId = null;
+  view.animStart = null;
+  view.animating = false;
+  view.animCam = null;
+  view.morphOverlay = null;
+}
+
+// How a switch from the view's mode to `mode` is shown:
+//
+// - `"dissolve"`: both modes stand in the physical frame and the view is at
+//   rest in it. The camera stays, and the picture of what the view left
+//   dissolves out over the scene it arrives in.
+// - `"morph"`: one of the modes is Logical. The routing scene, which the
+//   view holds in both frames, is drawn between its two ends. A snapshot
+//   scene's picture dissolves out of the first frames or into the last.
+// - `"cut"`: at once. Where the caller or the reader asks for no motion,
+//   where the host runs no frames, where one of the modes is an Interface
+//   in a frame of its own, and where the view has no routing scene in both
+//   frames to morph through.
+export function modeTransition(view, mode, instant) {
+  const prevMode = view.mode;
+  const prevFrame = modeFrame(view, prevMode);
+  const nextFrame = modeFrame(view, mode);
+  const sameFrame =
+    prevFrame === "physical" &&
+    nextFrame === "physical" &&
+    Math.abs(view.modeT - 1) < 1e-4;
+  const still =
+    Boolean(instant) ||
+    prevMode === mode ||
+    !view.window.requestAnimationFrame ||
+    motionReduced(view);
+  if (sameFrame) return { sameFrame, kind: still ? "cut" : "dissolve" };
+  const ownFrame = prevFrame === "own" || nextFrame === "own";
+  const canMorph = Boolean(view.data.hasLogical && view.data.hasProp);
+  const atEnd = Math.abs(view.modeT - modeRestT(mode)) < 1e-4;
+  return {
+    sameFrame,
+    ownFrame,
+    kind: still || ownFrame || !canMorph || atEnd ? "cut" : "morph",
+  };
 }
 
 export function setMode(view, mode, instant) {
-  if (view.destroyed) return;
-  if (mode === "logical" && !view.data.hasLogical) return;
-  if (mode === "prop" && !view.data.hasProp) return;
-  if (mode === "mask" && !view.data.mask) return;
+  if (view.destroyed || !modeAvailable(view, mode)) return;
   const prevMode = view.mode;
-  const nextTargetT = mode === "logical" ? 0 : 1;
+  const nextTargetT = modeRestT(mode);
   if (
     prevMode === mode &&
     (view.animating
       ? view.targetT === nextTargetT && !instant
       : Math.abs(view.modeT - nextTargetT) < 1e-4)
   ) {
+    // The mode it is in already. A dissolve into it that still runs ends
+    // here where the caller asks for the mode at once.
+    if (instant && view.morphOverlay) {
+      stopTransition(view);
+      draw(view);
+    }
     return;
   }
   const cam = captureCamera(view);
-  const wasPhysical =
-    prevMode === "mask" ||
-    (prevMode === "prop" && Math.abs(view.modeT - 1) < 1e-4);
-  view.animGen += 1;
+  const transition = modeTransition(view, mode, instant);
+  // What the canvas shows now, where that is more than the routing scene
+  // alone: a snapshot scene, or a transition's pictures over the scene, as
+  // when a switch interrupts another. It dissolves out of the transition.
+  let departure = null;
+  if (
+    transition.kind === "dissolve" ||
+    (transition.kind === "morph" &&
+      (showsSnapshotScene(view) || morphOverlayVisible(view)))
+  ) {
+    departure = {
+      kind: transition.kind === "dissolve" ? "cross" : "out",
+      canvas: null,
+      cam: null,
+    };
+    copyCanvasToOverlay(view, departure);
+  }
+  stopTransition(view);
   const gen = view.animGen;
-  view.animating = false;
-  view.animCam = null;
   view.mode = mode;
+  if (view.root) {
+    view.root.classList.toggle("mode-interface", mode === "interface");
+  }
+  if (view.btnInterface) {
+    view.btnInterface.classList.toggle("active", mode === "interface");
+  }
   if (view.btnLogical) {
     view.btnLogical.classList.toggle("active", mode === "logical");
   }
@@ -1818,7 +2374,8 @@ export function setMode(view, mode, instant) {
   if (view.btnMask) {
     view.btnMask.classList.toggle("active", mode === "mask");
   }
-  if ((prevMode === "mask") !== (mode === "mask")) {
+  // A snapshot scene has targets of its own, and Mask layers of its own.
+  if (prevMode !== mode && (isSnapshotMode(prevMode) || isSnapshotMode(mode))) {
     hideSwatchTip(view);
     view.hover = null;
     view.focusedLayer = null;
@@ -1920,83 +2477,118 @@ export function setMode(view, mode, instant) {
     }
   };
 
-  if (mode === "mask") {
+  // Runs a transition's frames over `durationMs`: `frame(u)` at each time
+  // `u` in `[0, 1)`, then `end()`. A later switch of mode stops it.
+  const run = (durationMs, frame, end) => {
+    const step = (now) => {
+      if (gen !== view.animGen) return;
+      view.animRafId = null;
+      if (view.destroyed || !view.root.isConnected) {
+        if (view.destroy) view.destroy();
+        return;
+      }
+      if (view.animStart === null) view.animStart = now;
+      const u = Math.min(1, (now - view.animStart) / durationMs);
+      if (u < 1) {
+        frame(u);
+        view.animRafId = view.window.requestAnimationFrame(step);
+      } else {
+        view.animStart = null;
+        end();
+      }
+    };
+    view.animRafId = view.window.requestAnimationFrame(step);
+  };
+
+  syncDeclarationBanner(view);
+
+  if (transition.kind !== "morph") {
+    // The mode at rest, at once: its own end of the morph, with the camera
+    // of the frame it stands in.
     view.animStart = null;
-    view.modeT = 1;
-    view.targetT = 1;
-    if (wasPhysical && !cam.fitted) {
-      preservePhysicalCamera();
+    view.modeT = nextTargetT;
+    view.targetT = nextTargetT;
+    if (transition.sameFrame) {
+      // Among Mask, Interface and Proportional: the same frame, so the same
+      // scale and position, as they stand.
+      if (cam.fitted) applyFit(view);
+      else preservePhysicalCamera();
+    } else if (transition.ownFrame) {
+      // An Interface that frames itself alone has no frame to carry a
+      // camera into or out of.
+      applyFit(view);
     } else {
       applyCamera(view, cam);
     }
+    if (departure) {
+      departure.cam = overlayCameraKey(view);
+      view.morphOverlay = { progress: 0, pictures: [departure] };
+    }
     syncAndPreserveFocus();
     draw(view);
+    finishPendingReveal(view);
+    if (departure) {
+      const overlay = view.morphOverlay;
+      run(
+        DISSOLVE_MS,
+        (u) => {
+          overlay.progress = u;
+          draw(view);
+        },
+        () => {
+          view.morphOverlay = null;
+          draw(view);
+        },
+      );
+    }
     return;
   }
 
   view.targetT = nextTargetT;
-  if (prevMode === "mask" && mode === "prop") {
-    view.modeT = 1;
-    view.animStart = null;
-    if (!cam.fitted) {
-      preservePhysicalCamera();
-    } else {
-      applyFit(view);
-    }
-    syncAndPreserveFocus();
-    draw(view);
-    return;
-  }
-
-  if (
-    instant ||
-    prevMode === "mask" ||
-    prevMode === mode ||
-    !view.window.requestAnimationFrame
-  ) {
-    view.modeT = view.targetT;
-    view.animStart = null;
-    applyCamera(view, cam);
-    syncAndPreserveFocus();
-    draw(view);
-    return;
-  }
-  if (Math.abs(view.modeT - view.targetT) < 1e-4) {
-    view.animStart = null;
-    applyCamera(view, cam);
-    syncAndPreserveFocus();
-    draw(view);
-    return;
-  }
   syncAndPreserveFocus();
   view.animFrom = visualFromModeT(view, view.modeT);
   view.animStart = null;
   view.animating = true;
   view.animCam = cam;
-  const step = (now) => {
-    view.animRafId = null;
-    if (view.destroyed || !view.root.isConnected) {
-      if (view.destroy) view.destroy();
-      return;
-    }
-    if (gen !== view.animGen || view.mode === "mask") return;
-    if (view.animStart === null) view.animStart = now;
-    const u = Math.min(1, (now - view.animStart) / ANIM_MS);
-    const w = lerp(view.animFrom, view.targetT, easeInOutCubic(u));
-    view.modeT = u >= 1 ? view.targetT : modeTFromVisual(view, w);
-    applyCamera(view, view.animCam);
-    draw(view);
-    if (u < 1) {
-      view.animRafId = view.window.requestAnimationFrame(step);
-    } else {
-      view.animStart = null;
+  const pictures = departure ? [departure] : [];
+  if (isSnapshotMode(mode))
+    pictures.push({ kind: "in", canvas: null, cam: null });
+  const overlay = pictures.length > 0 ? { progress: 0, pictures } : null;
+  view.morphOverlay = overlay;
+  run(
+    ANIM_MS,
+    (u) => {
+      const w = lerp(view.animFrom, view.targetT, easeInOutCubic(u));
+      view.modeT = modeTFromVisual(view, w);
+      if (overlay) overlay.progress = u;
+      applyCamera(view, view.animCam);
+      renderArrivalOverlay(view);
+      draw(view);
+    },
+    () => {
+      // The last frame is the mode at rest, drawn as any later frame is.
+      const frameCam = view.animCam;
+      view.modeT = view.targetT;
       view.animating = false;
       view.animCam = null;
+      view.morphOverlay = null;
+      applyCamera(view, frameCam);
       syncChrome(view);
       refreshReadout(view);
-    }
-  };
-  view.animRafId = view.window.requestAnimationFrame(step);
+      draw(view);
+      finishPendingReveal(view);
+    },
+  );
+}
+
+// Brings the selection that a mode switch was made for into view once the
+// view has arrived in the mode, where its place is known.
+function finishPendingReveal(view) {
+  const target = view.pendingSelectionReveal;
+  if (!target) return;
+  view.pendingSelectionReveal = null;
+  if (view.destroyed || !sameFocus(view.pinned, target)) return;
+  if (revealSelectionIfOffscreen(view, target)) draw(view);
 }
 
 export function devicePoint(view, event) {

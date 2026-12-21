@@ -4,6 +4,11 @@
 // Scene and Mask JSON decoding plus active-mode palette/group accessors.
 
 import * as G from "../gds/gds_render.mjs";
+import {
+  buildInterfaceIndex,
+  normalizeChildBoundaries,
+  normalizeInterfaceScene,
+} from "./interface_model.mjs";
 
 export function activeLayers(view) {
   return view.mode === "mask" && view.data.mask
@@ -254,6 +259,8 @@ export function decode(raw) {
       mirror: Boolean(mirror),
     }),
   );
+  const iface = normalizeInterfaceScene(raw.interface);
+  const childBoundaries = normalizeChildBoundaries(raw.childBoundaries);
   const usedLayers = new Set();
   for (const item of lPolys) usedLayers.add(item.layer);
   for (const item of pPolys) usedLayers.add(item.layer);
@@ -271,31 +278,42 @@ export function decode(raw) {
       if (layers[i].name === name) usedLayers.add(i);
     }
   };
-  const markInterfaceLayers = (iface) => {
-    if (!iface || typeof iface !== "object") return;
-    for (const port of iface.ports || []) {
+  // An attachment is on its own layer and on those that the scene names for
+  // its cuts: a cut layer whose only geometry is an attachment's cut is in use.
+  const markAttachmentLayers = (att) => {
+    if (!att || typeof att !== "object") return;
+    markLayerName(att.layer);
+    markLayerName(att.cutLayer);
+    for (const name of Array.isArray(att.cutLayers) ? att.cutLayers : []) {
+      markLayerName(name);
+    }
+  };
+  const markInterfaceLayers = (scene, isChildBoundary = false) => {
+    if (!scene || typeof scene !== "object") return;
+    if (!isChildBoundary && scene.declarationOnly && !scene.hasGeometry) return;
+    for (const port of scene.ports || []) {
       for (const site of port.sites || []) {
         markLayerName(site.layer);
         if (site.designated) markLayerName(site.designated.layer);
-        for (const att of site.attachments || []) markLayerName(att.layer);
+        for (const att of site.attachments || []) markAttachmentLayers(att);
       }
       for (const row of port.policyRows || []) {
-        for (const att of row.attachments || []) markLayerName(att.layer);
+        for (const att of row.attachments || []) markAttachmentLayers(att);
       }
     }
-    for (const lm of iface.landmarks || []) markLayerName(lm.layer);
-    for (const chk of iface.internalChecks || []) {
-      for (const att of chk.attachments || []) markLayerName(att.layer);
+    for (const lm of scene.landmarks || []) markLayerName(lm.layer);
+    for (const chk of scene.internalChecks || []) {
+      for (const att of chk.attachments || []) markAttachmentLayers(att);
     }
-    for (const cr of iface.continuedRoutes || []) markLayerName(cr.layer);
+    for (const cr of scene.continuedRoutes || []) markLayerName(cr.layer);
   };
-  markInterfaceLayers(raw.interface);
-  for (const cb of raw.childBoundaries || []) markInterfaceLayers(cb);
+  markInterfaceLayers(iface, false);
+  for (const cb of childBoundaries) markInterfaceLayers(cb, true);
   layers.forEach((layer, idx) => {
     layer.empty = !usedLayers.has(idx);
     if (layer.empty) layer.visible = false;
   });
-  const hasInterface = Boolean(raw.hasInterface);
+  const hasInterface = Boolean(raw.hasInterface || iface);
   const hasLogical = raw.hasLogical !== false;
   const hasProp = Boolean(raw.hasProp);
   const hasMaskGeometry =
@@ -311,8 +329,18 @@ export function decode(raw) {
       : "");
   const initialMode =
     raw.initialMode ||
-    (hasLogical ? "logical" : hasProp ? "prop" : mask ? "mask" : "logical");
-  return {
+    (hasLogical
+      ? "logical"
+      : hasProp
+        ? "prop"
+        : hasInterface && !mask
+          ? "interface"
+          : mask
+            ? "mask"
+            : hasInterface
+              ? "interface"
+              : "logical");
+  const decoded = {
     title: raw.title || "",
     pdk: raw.pdk || "",
     topCell,
@@ -330,8 +358,8 @@ export function decode(raw) {
     layerIndices,
     stipples: raw.stipples || [],
     groups: raw.groups || [],
-    interface: raw.interface || null,
-    childBoundaries: raw.childBoundaries || [],
+    interface: iface,
+    childBoundaries,
     frames: raw.frames || [],
     rowGroups: raw.rowGroups || [],
     axes: raw.axes || [],
@@ -357,7 +385,10 @@ export function decode(raw) {
     entities,
     labels,
     mask,
+    ifaceIndex: null,
   };
+  decoded.ifaceIndex = buildInterfaceIndex(decoded);
+  return decoded;
 }
 
 // Reserve dynamic CSS-pixel margins for top column headers, left tracks,
