@@ -22,7 +22,14 @@ layout(
                 cell := cells(
                     "X1",
                     below = [
-                        t_vss := track(wire("vss", contacts(cell, "vss"), vss_down, layer = "m1")),
+                        t_vss := track(
+                            wire(
+                                "vss",
+                                contacts(cell, "vss", continues = True),
+                                vss_down,
+                                layer = "m1",
+                            ),
+                        ),
                     ],
                 ),
             ],

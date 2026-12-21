@@ -935,6 +935,7 @@ py_test(
         ":references",
         "//ledare:units",
         "//ledare:units_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/model:physical_interface_extension",
         "//ledare/layout/stick:diagram",

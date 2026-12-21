@@ -237,10 +237,12 @@ class StandInHelpersTest(unittest.TestCase):
                 check=True,
             )
 
-            # Stdout carries unmapped draw-consumed fields and clears the
-            # diagnostic trace (`points`).
+            # Stdout carries unmapped draw-consumed fields (including `points`
+            # consumed by authored physical interface assembly) and clears the
+            # diagnostic trace (`decided_points`).
             out = lowering_pb2.Result.FromString(ran.stdout)
-            self.assertEqual(list(out.drawn.points), [])
+            self.assertEqual([p.name for p in out.drawn.points], ["alpha", "zeta"])
+            self.assertEqual(list(out.drawn.decided_points), [])
             self.assertEqual(list(out.drawn.vias_found), ["alpha", "zeta"])
 
             # Recording holds the forwarded renamed request and raw renamed result.
