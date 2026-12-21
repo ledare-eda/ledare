@@ -4734,16 +4734,27 @@ its script finds that root from where it stands and defines no global; and it
 sets nothing on the host's `html` or `body`. Its bar ends with the title, as the
 schematic view's does: the pointer's coordinates stand before it while the
 pointer is over the drawing, in room of one width whatever they hold (longer
-ones reach out of it, taking none), so that the bar wraps the same either way
-and the drawing never moves; the mode's name isn't repeated there, as the mode's
-buttons say it (the user, 2026-11-26). A view of the mask alone, which holds its
-layout's size there while idle, keeps its bar as it was. Canvas 2D drawing,
-zoom/pan/fit, coordinate readout, and mode switching run in plain script so
-headless PNG rendering (`render_png.mjs`) and hosts without Alpine (or inside an
-`x-ignore` ancestor — walking across outer Shadow Roots too — honored
-consistently regardless of Alpine load order) still work; the sidebar tabs
-(**Layers**, **Devices**, **Nets**, **Ports** when circuit data is present, and
-**Statements**), 2-column inspector, compact swatch tooltip, and bidirectional
+ones reach out of it, taking none), so that the bar is laid out the same either
+way and the drawing never moves; the mode's name isn't repeated there, as the
+mode's buttons say it (the user, 2026-11-26). The bar keeps to one row: a title
+that would not fit beside the mode and zoom controls, and would wrap onto a row
+of its own, is hidden, and the coordinates' room with it where that would wrap
+too. The script measures the bar's parts as they are with both shown and hides
+by a class on the host (`.title-overflow`, `.meta-overflow`), at every resize;
+the inspector names the layout and its PDK all the same, and the stage has the
+row (the user, 2026-12-21: at a phone's width the title took a row of its own).
+*Rejected:* cutting the title short with an ellipsis (a part of a name, beside
+controls that then crowd it); the coordinates' room kept on a row of its own
+when the title is gone (an empty row while the pointer is elsewhere, which is
+always on a phone). A view of the mask alone, which holds its layout's size
+there while idle, keeps its bar as it was. Canvas 2D drawing, zoom/pan/fit,
+coordinate readout, and mode switching run in plain script so headless PNG
+rendering (`render_png.mjs`) and hosts without Alpine (or inside an `x-ignore`
+ancestor — walking across outer Shadow Roots too — honored consistently
+regardless of Alpine load order) still work; the sidebar tabs (**Layers**,
+**Devices**, **Nets**, **Ports** when circuit data is present, **Iface** where
+the block has a physical interface or placed children with rows to list, and
+**Stmts**), 2-column inspector, compact swatch tooltip, and bidirectional
 `ledare:select` cross-probing (scoped by `data-probe-group`, which Bazel rules
 set to `<block>@<pdk>` — e.g. `//blocks/ota:ota@sky130A` — so same-named targets
 in different packages never collide, matching `schematic_view`) are an Alpine
@@ -5285,6 +5296,101 @@ reach). *Rejected:* the host a tab stop itself (a stop with nothing to do,
 before the view's first control); every row of a list a tab stop (hundreds of
 devices or nets); the keys' focus kept on the host (Tab then skips the whole
 view, as it did).
+
+**Interface mode stands in the physical frame that Proportional and Mask share,
+and morphs to and from Logical through the routing scene.** Where a view has
+Proportional or Mask, Interface takes their extent (which holds the interface's
+own geometry too) and their margins, so that a switch among the three keeps the
+scale and the position exactly, fitted or zoomed, as Proportional and Mask kept
+them between themselves. An Interface-only view frames its interface alone.
+Between Interface and Logical the view runs the Logical and Proportional morph:
+the routing scene is drawn between its two ends, and the Interface picture
+dissolves over it, out of the morph's first three tenths on the way to Logical
+and into its last three tenths on the way back, during which the eased scene
+moves a tenth of its way at most. The picture that arrives is the scene drawn at
+the camera the morph ends at, so the morph's last frame is the mode at rest.
+Without Proportional there is nothing to morph and the switch is at once (the
+user, 2026-12-21). *Rejected:* a frame of Interface's own in a view that has the
+others (the view jumped at every switch); morphing the interface's geometry
+itself (it is given in nanometres alone, with no Logical place to go to).
+
+**Between Logical and Proportional a placed child's geometry is drawn where it
+stands between its two ends, never in one end's coordinates under the other's
+camera.** A child's outline, landmarks, mating ends and continued routes are
+given at both ends and interpolated. Its site's polygon, pads and cuts are given
+in nanometres alone: they are carried by the map that takes the site's physical
+bounds onto its box as it stands between the Logical box and those bounds. What
+one end alone draws (Logical's square at an attachment, its `detail` badge;
+Proportional's pads and its box around a detail) fades into the other's. A
+site's label is anchored where its anchor stands, at an offset between the ones
+it is placed at, clear of its neighbours, at the morph's two ends; the two
+placements are laid out once for a morph, through a context that measures and
+draws nothing. A selection's outlines and a host focus's markers, given in one
+frame alone and tied to no site, are drawn at that frame's end only. *Rejected:*
+choosing an end's coordinates by which end the morph is nearer (halfway there
+the physical polygons were drawn at twice their size, and the labels gathered at
+the Logical anchors' place under a nearly physical camera, then jumped); placing
+the labels anew in every frame (they hop a row as neighbours pass).
+
+**The pointer's target in the layout view is chosen in an order that does not
+depend on what the scene drew last, and the hovered target holds a little beyond
+its edge.** Of the targets under the pointer the one hit has the higher priority
+(a marker over the site it sits on, a site over a line through it), then is the
+nearer, then is a marker on its own site's metal under the pointer (a mating
+seam is the attachment of both sites that meet at it, and has a target for
+each), then is the smaller site, then the site on the later layer, then the one
+already hovered, then has the earlier key. The hovered target is hit three CSS
+pixels beyond its edge. A click pins what the pointer shows hovered (the user,
+2026-12-21: the hover over a seam, and over sites that cross on two layers,
+changed at every pixel). *Rejected:* the first target in the scene's list among
+equals (the focused site is drawn last, so the hover changed the order that
+chose it); holding the hovered target against any other of its priority (a small
+site inside a large one could not be reached).
+
+**A focus dims the layout view's scene only where the scene lights something for
+it, and an item chosen in Interface mode that Interface does not draw is shown
+in the mode that draws it.** Interface draws the block's own interface: its
+sites, mating ends, landmarks and abutting edges. A device, a statement, a net
+without a port, or a placed child's port or site has nothing there, and hovering
+it leaves the scene as it is; so does a selection with nothing to light in
+Logical, Proportional or Mask. Choosing such an item from the sidebar in
+Interface mode switches the mode: to Logical for a statement, a device, a net or
+a routing item, by the morph; to Proportional for a placed child's internals,
+which lie in Interface's own frame, so the camera stays; then to whichever other
+mode has it. An item no mode draws (a diagnostic without geometry) stays where
+it is, with its details in the inspector. The Iface tab has no row for the
+contract itself: the canvas's `CONTRACT` badge and the idle inspector state it,
+and the row selected nothing (the user, 2026-12-21).
+
+**The layout view's lists are a tree beside the stage, a strip of top-level rows
+above it where the view is narrow, and a drawer under the tabs at a phone's
+width.** In the Ports and Iface tabs a port is the parent of its sites and feed
+policies, a port group of its ports, a placed child of its ports, landmarks and
+routes. Beside the stage each row is indented by its depth, a guide line runs
+down each ancestor's column through its chevron, a parent carries the chevron
+before its row and a leaf keeps the chevron's column. Below 860 px the list is a
+strip beside the tabs, and holds the top-level rows alone, without chevrons: a
+row's sites, policies and attachments are in the inspector once it is selected.
+Below 560 px six tabs leave a strip no room: the tabs take the sidebar's width,
+and their contents are a row under them, shut at first so that the stage has the
+room, opened by a tab and shut by the open tab. The Interface tab is named
+`Iface`, as Statements is `Stmts`; the mode's button keeps `Interface` (the
+user, 2026-12-21). *Rejected:* nested rows splayed along the strip, each parent
+with a chevron pointing down at rows that stand beside it; the drawer open at
+first (a third of a phone's bar and stage to a list that may not be wanted).
+
+**The layout view's legend shows the entries that the view's scenes hold.** Each
+entry names what it explains; the script shows it where the scene has it (a
+column header's freedom, a via and its cut dots, the limits, order and symmetry
+that a focused item's overlays draw; an interface's abutting edges, landmarks,
+and of its sites on shown layers their mating ends, optional access, incidental
+edge metal and violations) and hides the rest. The routing scene's entries and
+the Interface scene's lie in one cell, the mode's own seen, so the row is as
+tall as the taller of the two in every mode and a switch of mode leaves the
+stage its size. A view whose scenes hold none has no legend row (the user,
+2026-12-21). *Rejected:* a row sized to the mode's own entries (the stage, and
+with it the fitted scale, would change at a switch among the modes that share a
+camera).
 
 **Multiple block view fragments are composed into one tabbed page by
 `//ledare/view/tabs:tab_view`, whose tab buttons and semantic `role="tabpanel"`

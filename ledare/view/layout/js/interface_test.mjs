@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Fast pure-JS unit tests for Physical Interface nonrectangular polygon hit
-// testing (U-shapes, L-notches, hollow frames) and shared SelectionIdentity
-// cross-view resolution (no jsdom needed).
+// testing (U-shapes, L-notches, hollow frames), shared SelectionIdentity
+// cross-view resolution, the order of hit targets under the pointer, and the
+// sidebar's tree rows (no jsdom needed).
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -24,6 +25,8 @@ import {
 } from "./interface_geom.mjs";
 import {
   buildInterfaceIndex,
+  buildInterfacePortListItems,
+  buildInterfaceTabItems,
   interfaceVerdictBadge,
   makeSelectionFocus,
   policyFormMeta,
@@ -31,9 +34,11 @@ import {
   resolveSelectionFocus,
   sameSelectionKey,
   selectionKeyId,
+  selectionShowsIn,
   statusMeta,
 } from "./interface_model.mjs";
 import { decode } from "./decode.mjs";
+import { hitTest, morphOverlayAlpha } from "./draw_scene.mjs";
 
 test("normalizeLoops handles both serde [x,y] pair rings and flat rings", () => {
   const pairRing = [
@@ -1376,4 +1381,313 @@ test("shared layer-visibility helpers respect cut layers and Mask layer toggles"
   assert.equal(isMaskLayerVisible(data, "m3"), false);
   assert.equal(isMaskLayerVisible(data, "via3"), false);
   assert.equal(isMaskLayerVisible(data, ""), false);
+});
+
+test("hitTest orders the targets under the pointer the same whichever the scene drew last, and holds the hovered one a little beyond its edge", () => {
+  const sel = (publicKey) => ({
+    occurrencePath: "",
+    resourceKind: "site",
+    publicKey,
+  });
+  const loopsOf = ([x0, y0, x1, y1]) =>
+    normalizeLoops([
+      [
+        [x0, y0],
+        [x1, y0],
+        [x1, y1],
+        [x0, y1],
+      ],
+    ]);
+  const site = (key, rect, rank) => ({
+    kind: "selection",
+    sel: sel(key),
+    id: selectionKeyId(sel(key)),
+    hitType: "site-loops",
+    loops: loopsOf(rect),
+    hitRects: [rect],
+    priority: 7,
+    area: (rect[2] - rect[0]) * (rect[3] - rect[1]),
+    rank,
+  });
+  // A seam's marker, one target for each of the two sites that mate at it.
+  const seam = (key, ownerRect) => ({
+    kind: "selection",
+    sel: sel(key),
+    id: selectionKeyId(sel(key)),
+    hitType: "segment",
+    x0: 100,
+    y0: 40,
+    x1: 100,
+    y1: 60,
+    tol: 6,
+    priority: 8,
+    ownerLoops: loopsOf(ownerRect),
+    ownerRects: [ownerRect],
+  });
+  // World y runs up from device y = 100 at one pixel a unit: `left` and
+  // `right` meet at x = 100; `strip`, on a later layer, crosses `left` with
+  // the same area; `dot` lies inside `left`.
+  const leftRect = [0, 40, 100, 60];
+  const rightRect = [100, 40, 200, 60];
+  const targets = [
+    site("left", leftRect, 1),
+    seam("left", leftRect),
+    site("right", rightRect, 1),
+    seam("right", rightRect),
+    site("strip", [30, 0, 50, 100], 2),
+    site("dot", [60, 45, 70, 55], 1),
+  ];
+  const focusOf = (key) => ({
+    kind: "selection",
+    sel: sel(key),
+    id: selectionKeyId(sel(key)),
+  });
+  for (const hitTargets of [targets, [...targets].reverse()]) {
+    const view = { scale: 1, x: 0, y: 100, ratio: 1, hitTargets };
+    const at = (px, py, held = null) => {
+      const hit = hitTest(view, px, py, held);
+      return hit ? hit.sel.publicKey : null;
+    };
+    // On the seam's marker: the site whose own metal is under the pointer.
+    assert.equal(at(97, 50), "left");
+    assert.equal(at(103, 50), "right");
+    assert.equal(at(92, 50), "left", "past the marker, the site itself");
+    // Where sites overlap: the smaller, then the one on the later layer.
+    assert.equal(at(65, 50), "dot");
+    assert.equal(at(40, 50), "strip");
+    assert.equal(at(40, 20), "strip");
+    assert.equal(at(150, 80), null);
+
+    // The hovered target is hit three pixels beyond its edge, no further.
+    assert.equal(at(93, 50), "left");
+    assert.equal(at(93, 50, focusOf("right")), "right", "the marker is held");
+    assert.equal(at(90, 50, focusOf("right")), "left");
+    assert.equal(at(72, 50, focusOf("dot")), "dot", "the site is held");
+    assert.equal(at(74, 50, focusOf("dot")), "left");
+    // Holding one target never hides a better one under the pointer.
+    assert.equal(at(65, 50, focusOf("left")), "dot");
+    assert.equal(at(103, 50, focusOf("left")), "right");
+  }
+
+  // A routing item's box outranks a site under it, and of two boxes at one
+  // priority the nearer centre is hit, as before.
+  const boxes = [
+    { kind: "entity", index: 3, x0: 10, y0: 40, x1: 30, y1: 60, priority: 10 },
+    { kind: "entity", index: 4, x0: 20, y0: 40, x1: 40, y1: 60, priority: 10 },
+  ];
+  for (const hitTargets of [
+    [...boxes, ...targets],
+    [...targets, ...boxes.reverse()],
+  ]) {
+    const view = { scale: 1, x: 0, y: 100, ratio: 1, hitTargets };
+    assert.deepEqual(hitTest(view, 22, 50), { kind: "entity", index: 3 });
+    assert.deepEqual(hitTest(view, 28, 50), { kind: "entity", index: 4 });
+  }
+});
+
+test("the Interface picture dissolves out of a morph's first frames and into its last", () => {
+  const out = (progress) => morphOverlayAlpha({ kind: "out", progress });
+  const into = (progress) => morphOverlayAlpha({ kind: "in", progress });
+  assert.equal(out(0), 1);
+  assert.equal(into(1), 1);
+  assert.equal(out(1), 0);
+  assert.equal(into(0), 0);
+  // Gone by a third of the way, and not begun before the last third: the
+  // morph eases in and out, so the scene under it has hardly moved.
+  assert.equal(out(0.3), 0);
+  assert.equal(into(0.7), 0);
+  for (let i = 1; i <= 30; i++) {
+    assert.ok(out(i / 100) <= out((i - 1) / 100));
+    assert.ok(into(0.7 + i / 100) >= into(0.7 + (i - 1) / 100));
+  }
+  assert.equal(morphOverlayAlpha(null), 0);
+});
+
+test("sidebar lists are trees of ports and placed children, without a row for the contract", () => {
+  const sel = (occurrencePath, resourceKind, publicKey) => ({
+    occurrencePath,
+    resourceKind,
+    publicKey,
+  });
+  const rect = [0, 0, 100, 400];
+  const data = decode({
+    title: "block",
+    pdk: "demo",
+    hasInterface: true,
+    hasLogical: true,
+    hasProp: true,
+    layers: [
+      [68, 20, "m1", "#3b82f6", "#7cb2ff", 1, null, 1, "", 0, 0, null, [0], 0],
+    ],
+    layerIndices: { m1: [0] },
+    nets: [{ name: "x", role: "INT", devices: [], rules: [] }],
+    interface: {
+      topCell: "block",
+      checked: true,
+      passed: true,
+      hasGeometry: true,
+      outline: [0, 0, 1000, 400],
+      landmarks: [
+        {
+          name: "mid",
+          axis: "horizontal",
+          coordinateNm: 200,
+          line: [0, 200, 1000, 200],
+          selectionKey: sel("", "landmark", "mid"),
+        },
+      ],
+      ports: [
+        {
+          name: "vdd",
+          selectionKey: sel("", "port", "vdd"),
+          status: "passed",
+          sites: ["left", "right"].map((key) => ({
+            key,
+            displayName: `vdd.${key}`,
+            layer: "m1",
+            selectionKey: sel("", "site", `vdd:${key}`),
+            loops: [
+              [
+                [0, 0],
+                [100, 0],
+                [100, 400],
+                [0, 400],
+              ],
+            ],
+            hitRects: [rect],
+            bounds: rect,
+            anchor: [50, 200],
+            status: "passed",
+          })),
+          policyRows: [
+            {
+              selectionKey: sel("", "requirement", "vdd:all_sites:0"),
+              form: "all_sites",
+              label: "all sites",
+              siteKeys: ["left", "right"],
+              status: "passed",
+            },
+          ],
+        },
+        {
+          name: "bare",
+          selectionKey: sel("", "port", "bare"),
+          status: "passed",
+          sites: [],
+          policyRows: [],
+        },
+      ],
+    },
+    childBoundaries: [
+      {
+        instance: "X1",
+        topCell: "inv",
+        lOutline: [0, 0, 10, 10],
+        pOutline: [0, 0, 500, 400],
+        selectionKey: sel("X1", "instance", "X1"),
+        ports: [
+          {
+            childPort: "a",
+            parentNet: "x",
+            parentNetIndex: 0,
+            selectionKey: sel("X1", "port", "a"),
+            obligationStatus: "satisfied_locally",
+            sites: [
+              {
+                key: "",
+                displayName: "a",
+                layer: "m1",
+                selectionKey: sel("X1", "site", "a"),
+                pLoops: [
+                  [
+                    [0, 0],
+                    [100, 0],
+                    [100, 400],
+                    [0, 400],
+                  ],
+                ],
+                lBox: [1, 1, 2, 9],
+                status: "satisfied_locally",
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  const view = { data };
+  const shape = (items) =>
+    items
+      .filter((it) => !it.sectionHeading)
+      .map((it) => `${it.depth} ${it.isGroup ? "+" : "-"} ${it.mainText}`);
+
+  // Ports: a port with sites or policies is their parent; one without is a
+  // leaf at its depth.
+  const ports = buildInterfacePortListItems(view, {});
+  assert.deepEqual(shape(ports), [
+    "0 + vdd",
+    "1 - site left",
+    "1 - site right",
+    "1 - all sites",
+    "0 - bare",
+  ]);
+  assert.ok(
+    ports.every((it) => it.tree),
+    "every row keeps the chevron column",
+  );
+  assert.equal(ports[0].groupKey, "port:vdd");
+  assert.deepEqual(
+    ports.map((it) => it.listPos),
+    [0, 1, 2, 3, 4],
+  );
+  const folded = buildInterfacePortListItems(view, { "port:vdd": true });
+  assert.deepEqual(shape(folded), ["0 + vdd", "0 - bare"]);
+  assert.equal(folded[0].collapsed, true);
+
+  // Iface: landmarks at the top level, then Cell -> Port -> Site.
+  const iface = buildInterfaceTabItems(view, {});
+  assert.deepEqual(shape(iface), ["0 - mid", "0 + X1", "1 + a → x", "2 - a"]);
+  assert.equal(
+    iface.some((it) => it.sel && it.sel.resourceKind === "contract"),
+    false,
+    "no row for the contract",
+  );
+  assert.equal(
+    iface.some((it) => it.badge === "IFACE"),
+    false,
+  );
+  assert.deepEqual(
+    shape(buildInterfaceTabItems(view, { "child:X1:port:a": true })),
+    ["0 - mid", "0 + X1", "1 + a → x"],
+  );
+  assert.deepEqual(shape(buildInterfaceTabItems(view, { "child:X1": true })), [
+    "0 - mid",
+    "0 + X1",
+  ]);
+  // The contract is still an identity a host may select: it lights nothing
+  // in any mode, so no mode dims its scene for it.
+  const contract = resolveSelectionFocus(
+    makeSelectionFocus(sel("", "contract", "block")),
+    data,
+  );
+  assert.equal(contract.active, true);
+  for (const frame of ["logical", "morph", "physical", "mask"]) {
+    assert.equal(selectionShowsIn(data, contract, frame), false, frame);
+  }
+  // A placed child's site is drawn by the routing scene at both of its ends
+  // and between them; a root landmark by the physical end alone.
+  const childSite = resolveSelectionFocus(
+    makeSelectionFocus(sel("X1", "site", "a")),
+    data,
+  );
+  for (const frame of ["logical", "morph", "physical"]) {
+    assert.equal(selectionShowsIn(data, childSite, frame), true, frame);
+  }
+  const landmark = resolveSelectionFocus(
+    makeSelectionFocus(sel("", "landmark", "mid")),
+    data,
+  );
+  assert.equal(selectionShowsIn(data, landmark, "physical"), true);
+  assert.equal(selectionShowsIn(data, landmark, "logical"), false);
+  assert.equal(selectionShowsIn(data, landmark, "morph"), false);
 });

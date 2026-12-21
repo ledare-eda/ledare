@@ -5,6 +5,10 @@
 
 export { COMPACT_WIDTH } from "../../common/js/viewport.mjs";
 
+// Below this width the tabs fill the sidebar's strip, and their contents
+// take a row of their own under them, opened by its tab.
+export const MOBILE_WIDTH = 560;
+
 export const BG = "#000000";
 export const MAX_SCROLL = 1_000_000;
 export const MAX_ZOOM_MULT = 64;

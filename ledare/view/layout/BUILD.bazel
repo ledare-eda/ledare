@@ -33,6 +33,7 @@ view_js_bundle(
         "js/interface_geom.mjs",
         "js/interface_model.mjs",
         "js/labels.mjs",
+        "js/legend.mjs",
         "js/main.mjs",
         "js/union.mjs",
     ],

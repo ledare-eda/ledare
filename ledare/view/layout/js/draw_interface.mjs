@@ -18,6 +18,7 @@ import {
   isAttachmentCutVisible,
   isLayerVisible,
   isValidRectOrSeam,
+  loopsWorldBounds,
   resolveSiteLayerStyle,
   traceInterfaceLoops,
 } from "./interface_geom.mjs";
@@ -82,6 +83,21 @@ function fillSiteLoops(view, ctx, loops, layerStyle, alpha = 0.42) {
   ctx.fill("evenodd");
   ctx.restore();
   return true;
+}
+
+// A site's extent in square nanometres, by which overlapping sites are told
+// apart under the pointer: its slabs' areas, or its bounds' where it has none.
+function siteArea(site, loops) {
+  const rects = site.hitRects || [];
+  if (rects.length > 0) {
+    let sum = 0;
+    for (const b of rects) {
+      sum += Math.abs((b[2] - b[0]) * (b[3] - b[1]));
+    }
+    return sum;
+  }
+  const b = site.bounds || loopsWorldBounds(loops);
+  return b ? Math.abs((b[2] - b[0]) * (b[3] - b[1])) : Infinity;
 }
 
 function drawPill(
@@ -357,32 +373,15 @@ export function syncDeclarationBanner(view) {
   el.textContent = `[${statusLabel}] Declaration-only interface — no drawn geometry (${countSummary})${iface.reportSummary ? `: ${iface.reportSummary}` : ""}`;
 }
 
-export function drawInterface(view) {
-  const { canvas, context: ctx, data, ratio: r } = view;
-  view.hitTargets = [];
-  view.railTagBoxes = [];
-  view.lastOverlayTags = [];
-  view.childLabelBoxes = [];
-  view.childAttachmentBoxes = [];
-
+// What a focus highlights of the Interface scene: the sites it draws, each
+// with whether the focus lights it, and whether the focus lights anything at
+// all. A focus with nothing to show there (a statement, a device, a placed
+// child's internals) leaves the scene undimmed. With `respectVisibility`
+// false, a site on a hidden layer counts as shown: the scene holds it, and
+// showing its layer shows it.
+function interfaceFocusState(view, focus, respectVisibility) {
+  const data = view.data;
   const iface = data.interface;
-  syncDeclarationBanner(view);
-
-  if (!iface) {
-    ctx.fillStyle = BG;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    return;
-  }
-
-  if (iface.declarationOnly || !iface.hasGeometry) {
-    drawDeclarationOnlyCanvas(view, iface);
-    return;
-  }
-
-  ctx.fillStyle = BG;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  const focus = activeFocus(view);
   const focusLayerIdx =
     focus && focus.kind === "layer" && data.layers[focus.index]?.visible
       ? focus.index
@@ -412,13 +411,111 @@ export function drawInterface(view) {
     focus && focus.kind !== "layer" && !isSetFocus
       ? resolveSelectionFocus(focus, data)
       : null;
-  const hasFocus = Boolean(
-    focusLayerIdx !== null || (resolved && resolved.active) || isSetFocus,
-  );
   const isSelected = (sel) =>
     Boolean(resolved && sel && resolved.selIds.has(selectionKeyId(sel)));
   const isSecondary = (sel) =>
     Boolean(resolved && sel && resolved.secondaryIds.has(selectionKeyId(sel)));
+
+  const siteRecords = [];
+  let lit = false;
+  const hasGeometry = Boolean(
+    iface && !iface.declarationOnly && iface.hasGeometry,
+  );
+  if (hasGeometry) {
+    for (const port of iface.ports || []) {
+      for (const site of port.sites || []) {
+        const style = resolveSiteLayerStyle(data, site.layer);
+        if (respectVisibility && !style.visible) continue;
+        const selHi =
+          isSelected(site.selectionKey) || setMatchesSite(port, style);
+        const secHi = isSecondary(site.selectionKey);
+        const layerHi = focusLayerIdx !== null && style.index === focusLayerIdx;
+        const active = selHi || secHi || layerHi;
+        const drawn = (site._loops || []).length > 0;
+        if (drawn && active) lit = true;
+        if (
+          drawn &&
+          (site.designated?.matingEnds || []).some((end) =>
+            isSelected(end.selectionKey),
+          )
+        ) {
+          lit = true;
+        }
+        siteRecords.push({ port, site, style, selHi, secHi, active });
+      }
+    }
+    for (const abut of iface.abuttingEdges || []) {
+      if (abut.line && isSelected(abut.selectionKey)) lit = true;
+    }
+    for (const lm of iface.landmarks || []) {
+      if (!lm.line) continue;
+      const tick = lm.publishedPosition || null;
+      if (
+        isSelected(lm.selectionKey) ||
+        isSecondary(lm.selectionKey) ||
+        Boolean(tick && isSelected(tick.selectionKey))
+      ) {
+        lit = true;
+      }
+    }
+    if (
+      isSetFocus &&
+      ((focus.boxes || []).length > 0 || (focus.points || []).length > 0)
+    ) {
+      lit = true;
+    }
+  }
+  return {
+    isSetFocus,
+    resolved,
+    isSelected,
+    isSecondary,
+    siteRecords,
+    hasFocus: lit,
+  };
+}
+
+// Whether Interface mode has anything to show for `focus`: a site, a mating
+// end, a landmark, an abutting edge, or a host focus's own markers.
+export function interfaceShowsFocus(view, focus) {
+  if (!focus) return false;
+  return interfaceFocusState(view, focus, false).hasFocus;
+}
+
+export function drawInterface(view) {
+  const { canvas, context: ctx, data, ratio: r } = view;
+  view.hitTargets = [];
+  view.railTagBoxes = [];
+  view.lastOverlayTags = [];
+  view.childLabelBoxes = [];
+  view.childAttachmentBoxes = [];
+
+  const iface = data.interface;
+  syncDeclarationBanner(view);
+
+  if (!iface) {
+    ctx.fillStyle = BG;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    return;
+  }
+
+  if (iface.declarationOnly || !iface.hasGeometry) {
+    drawDeclarationOnlyCanvas(view, iface);
+    return;
+  }
+
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const focus = activeFocus(view);
+  const {
+    isSetFocus,
+    resolved,
+    isSelected,
+    isSecondary,
+    siteRecords,
+    hasFocus,
+  } = interfaceFocusState(view, focus, true);
 
   // 1. Cell outline.
   const outline = iface.outline;
@@ -516,20 +613,7 @@ export function drawInterface(view) {
   }
 
   // 3. Exact-region nonrectangular sites (background & highlighted passes).
-  const siteRecords = [];
   const attachmentObstacles = [];
-  for (const port of iface.ports || []) {
-    for (const site of port.sites || []) {
-      const style = resolveSiteLayerStyle(data, site.layer);
-      if (!style.visible) continue;
-      const selHi =
-        isSelected(site.selectionKey) || setMatchesSite(port, style);
-      const secHi = isSecondary(site.selectionKey);
-      const layerHi = focusLayerIdx !== null && style.index === focusLayerIdx;
-      const active = selHi || secHi || layerHi;
-      siteRecords.push({ port, site, style, selHi, secHi, active });
-    }
-  }
 
   const drawSiteRecord = (rec, lifted) => {
     const { site, style, selHi, secHi } = rec;
@@ -630,6 +714,9 @@ export function drawInterface(view) {
             (drawnBox.kind === "vertical_seam" ||
               drawnBox.kind === "horizontal_seam")
           ) {
+            // A seam is the attachment of both sites that mate at it: each
+            // has a target on it, and the one whose own metal the pointer is
+            // over is the one hit.
             view.hitTargets.push({
               kind: "selection",
               sel: site.selectionKey,
@@ -641,6 +728,8 @@ export function drawInterface(view) {
               y1: drawnBox.by,
               tol: 6 * r,
               priority: 8,
+              ownerLoops: loops,
+              ownerRects: site.hitRects || [],
             });
           }
         }
@@ -667,6 +756,8 @@ export function drawInterface(view) {
     ctx.restore();
 
     // Cavity-excluding exact site hit target (never inflates into notches/holes).
+    // Where sites overlap, the smallest is hit, then the one on the later
+    // layer: neither depends on which of them is drawn last.
     if (site.selectionKey) {
       view.hitTargets.push({
         kind: "selection",
@@ -676,6 +767,8 @@ export function drawInterface(view) {
         loops,
         hitRects: site.hitRects || [],
         priority: 7,
+        area: siteArea(site, loops),
+        rank: style.index,
       });
     }
   };

@@ -6,6 +6,7 @@
 // screen-space label collision repulsion, zoom/pinch/scroll/readout, responsive
 // compact mode, and 4-tab hover/pin interactions.
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
@@ -381,6 +382,11 @@ function attachCanvas(el, w, h, clientW = w, clientH = h) {
       ctx.createPattern = (img, repetition) =>
         rawCreatePattern(img && img._backing ? img._backing : img, repetition);
       ctx._wrappedCreatePattern = true;
+      // A morph between Interface and Logical dissolves one canvas over
+      // another: the backing canvas stands for the element there too.
+      const rawDrawImage = ctx.drawImage.bind(ctx);
+      ctx.drawImage = (img, ...rest) =>
+        rawDrawImage(img && img._backing ? img._backing : img, ...rest);
     }
     return ctx;
   };
@@ -6544,21 +6550,33 @@ test("Interface view mode sits before Logical/Proportional/Mask, switches by cli
     privSr.querySelector(".inspector").textContent,
     /\/\/blocks\/preamp:external_wiring/,
   );
-  // Interface tab displays the private cut summary entry.
+  // The Iface tab lists what can be inspected on the canvas or in the
+  // inspector, and no row for the contract itself: the canvas badge and the
+  // idle inspector above state it.
   privSr.querySelector('.tabs button[data-tab="interface"]').click();
   await tick(priv.window);
-  const cutRow = privSr.querySelector(
-    'ul.panel button.row-btn[data-sel-kind="contract"]',
+  assert.equal(
+    privSr.querySelector('ul.panel button.row-btn[data-sel-kind="contract"]'),
+    null,
+    "the Iface tab holds no row for the contract",
   );
-  assert.ok(cutRow, "private subcell summary row mounted in Interface tab");
-  assert.match(cutRow.textContent, /Private cut/);
+  assert.ok(
+    privSr.querySelectorAll("ul.panel button.row-btn").length > 0,
+    "the Iface tab lists the interface's landmarks and checks",
+  );
   priv.window.close();
 });
 
 test("Interface view renders seam-free nonrectangular U and hollow-frame sites without filling cavities and excludes cavities from hit testing", async () => {
   const data = sampleInterfaceSceneData();
   data.initialMode = "interface";
-  const { window, root } = await mountFixture(1000, 600, data, {
+  // As in a real block, the physical extent that Interface shares with
+  // Proportional and Mask frames the cell that the interface outlines. The
+  // stage is wide enough that a site's label, anchored in its metal, stays
+  // clear of the cavities sampled below.
+  data.pExtent = [-300, -300, 4300, 2300];
+  data.cellP = [0, 0, 4000, 2000];
+  const { window, root } = await mountFixture(1300, 760, data, {
     shadow: true,
   });
   const api = root._layoutView;
@@ -7633,17 +7651,24 @@ test("Unchecked ExternalGds and legacy interface projections render UNCHECKED in
       assert.doesNotMatch(banner.textContent, /\[FAILED\]/, cfg.name);
     }
 
-    // Interface tab contract summary row shows UNCHECKED (never FAIL) and
-    // selecting it reports status: unchecked in inspector.
+    // The Iface tab has no row for the contract; a host that selects the
+    // contract by its identity reads status: unchecked in the inspector.
     sr.querySelector('.tabs button[data-tab="interface"]').click();
     await tick(window);
-    const summaryBtn = sr.querySelector(
-      'ul.panel button.row-btn[data-sel-kind="contract"]',
+    assert.equal(
+      sr.querySelector('ul.panel button.row-btn[data-sel-kind="contract"]'),
+      null,
+      `${cfg.name}: no contract row`,
     );
-    assert.ok(summaryBtn, `${cfg.name}: summary button exists`);
-    assert.match(summaryBtn.textContent, /UNCHECKED/, cfg.name);
-    assert.doesNotMatch(summaryBtn.textContent, /\bFAIL\b/, cfg.name);
-    summaryBtn.click();
+    assert.equal(
+      api.select({
+        occurrencePath: "",
+        resourceKind: "contract",
+        publicKey: data.interface.topCell,
+      }),
+      true,
+      `${cfg.name}: the contract is selectable by identity`,
+    );
     await tick(window);
     const selectedInsp = sr.querySelector(".inspector").textContent;
     assert.match(selectedInsp, /status: unchecked/, cfg.name);
@@ -10215,5 +10240,1165 @@ test("Hiding cut layers hides child attachment cuts, and hiding Mask layers hide
     "hiding every Mask layer must suppress all selection site, attachment, and landmark overlays",
   );
 
+  window.close();
+});
+
+// A block with a physical interface and two placed children, for the mode
+// switches, the hover and the sidebar: `vdd.left` and `vdd.right` on m1 mate
+// at a seam on the cell's centre line, `a` on m2 crosses `vdd.left`, and each
+// child offers one labelled site with an attachment.
+function interfaceBlockSceneData() {
+  const data = sampleSceneData();
+  data.hasInterface = true;
+  data.layerIndices = { diff: [0], m1: [1], m2: [2] };
+  const sel = (occurrencePath, resourceKind, publicKey) => ({
+    occurrencePath,
+    resourceKind,
+    publicKey,
+  });
+  const inspector = (rule, status = "passed") => ({
+    rule,
+    source: "",
+    owner: "ota",
+    units: "nm",
+    status,
+    detail: "",
+  });
+  const ring = ([x0, y0, x1, y1]) => [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+  ];
+  const seam = [0, 2400, 0, 2800];
+  const rootSite = (port, key, layer, rect, attachments = []) => ({
+    key,
+    displayName: key ? `${port}.${key}` : port,
+    layer,
+    optionalSite: false,
+    accessRole: "required_access",
+    straightOrientation: "horizontal",
+    selectionKey: sel("", "site", key ? `${port}:${key}` : port),
+    loops: [ring(rect)],
+    hitRects: [rect],
+    bounds: rect,
+    anchor: [(rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2],
+    designated: null,
+    incidentalEdgeSides: [],
+    origins: [],
+    attachments,
+    status: "passed",
+    inspector: inspector("site"),
+  });
+  const seamAttachment = (instance) => ({
+    instance,
+    port: "vdd",
+    siteKey: "",
+    layer: "m1",
+    rect: seam,
+    cutCount: 0,
+    parentNet: "vdd",
+    padRects: [],
+    cutRects: [],
+  });
+  const rootPort = (name, sites) => ({
+    name,
+    group: "",
+    canLeaveOpen: false,
+    canLeaveOpenDetail: "",
+    singleUnnamedSite: sites.length === 1,
+    selectionKey: sel("", "port", name),
+    sites,
+    sideCoverage: [],
+    policyRows: [
+      {
+        selectionKey: sel("", "requirement", `${name}:all_sites:0`),
+        form: "all_sites",
+        label: "all sites",
+        siteKeys: sites.map((s) => s.key),
+        status: "passed",
+        openToParent: false,
+        attachments: [],
+        counterexample: null,
+        inspector: inspector("connect"),
+      },
+    ],
+    unfedInternalBranches: [],
+    status: "passed",
+    inspector: inspector("port"),
+  });
+  data.interface = {
+    targetLabel: "//blocks/ota:ota",
+    pdk: "demo",
+    topCell: "ota",
+    checked: true,
+    passed: true,
+    unchecked: false,
+    declarationOnly: false,
+    hasGeometry: true,
+    isPrivateSubcell: false,
+    occurrencePath: "",
+    outline: [-3000, 0, 3000, 3000],
+    abuttingEdges: [],
+    landmarks: [
+      {
+        name: "mid",
+        axis: "horizontal",
+        coordinateQuarterNm: 6000,
+        coordinateNm: 1500,
+        line: [-3000, 1500, 3000, 1500],
+        selectionKey: sel("", "landmark", "mid"),
+        publishedPosition: null,
+        sharedSources: [],
+        inspector: inspector("landmark"),
+      },
+    ],
+    portGroups: [],
+    ports: [
+      rootPort("vdd", [
+        rootSite(
+          "vdd",
+          "left",
+          "m1",
+          [-3000, 2400, 0, 2800],
+          [seamAttachment("X1")],
+        ),
+        rootSite(
+          "vdd",
+          "right",
+          "m1",
+          [0, 2400, 3000, 2800],
+          [seamAttachment("X2")],
+        ),
+      ]),
+      rootPort("a", [rootSite("a", "", "m2", [-2000, 0, -1700, 3000])]),
+    ],
+    guarantees: [],
+    reportSummary: "checked physical interface passed",
+    diagnostics: [],
+    internalChecks: [],
+  };
+  const child = (instance, lOutline, pOutline, port, lBox, pBounds) => ({
+    instance,
+    row: "stages",
+    targetLabel: "//blocks/inv:inv",
+    topCell: "inv",
+    x: pOutline[0],
+    y: pOutline[1],
+    rotation: 0,
+    mirror: false,
+    lOutline,
+    pOutline,
+    selectionKey: sel(instance, "instance", instance),
+    abuttingEdges: [],
+    landmarks: [],
+    portGroups: [],
+    ports: [
+      {
+        childPort: port,
+        parentNet: "x",
+        parentNetIndex: 0,
+        group: "",
+        canLeaveOpen: false,
+        singleUnnamedSite: true,
+        selectionKey: sel(instance, "port", port),
+        obligationStatus: "satisfied_locally",
+        sites: [
+          {
+            key: "",
+            displayName: port,
+            layer: "m1",
+            optionalSite: false,
+            accessRole: "required_access",
+            straightOrientation: "vertical",
+            selectionKey: sel(instance, "site", port),
+            pLoops: [ring(pBounds)],
+            pHitRects: [pBounds],
+            pBounds,
+            pAnchor: [(pBounds[0] + pBounds[2]) / 2, 1500],
+            lBox,
+            lAnchor: [(lBox[0] + lBox[2]) / 2, 50],
+            designated: null,
+            incidentalEdgeSides: [],
+            origins: [],
+            attachments: [
+              {
+                kind: "via",
+                layer: "m1",
+                parentNet: "x",
+                pRect: [pBounds[0], 1900, pBounds[2], 2100],
+                lPoint: [(lBox[0] + lBox[2]) / 2, 70],
+                cutCount: 1,
+                padRects: [[pBounds[0], 1900, pBounds[2], 2100]],
+                cutRects: [],
+              },
+            ],
+            unoccupiedMetalPresent: true,
+            labelText: `${port} (x)`,
+            labelPlacement: "inline",
+            leaderL: null,
+            status: "satisfied_locally",
+            inspector: inspector("site", "satisfied_locally"),
+          },
+        ],
+        policyRows: [],
+        inspector: inspector("child_port", "satisfied_locally"),
+      },
+    ],
+    continuedRoutes: [],
+    detailIndicators: [],
+    hasWarning: false,
+    inspector: inspector("child_boundary", "satisfied_locally"),
+  });
+  data.childBoundaries = [
+    child(
+      "X1",
+      [-95, 5, -5, 95],
+      [-2900, 100, -100, 2900],
+      "y",
+      [-40, 10, -34, 90],
+      [-900, 200, -700, 2800],
+    ),
+    child(
+      "X2",
+      [5, 5, 95, 95],
+      [100, 100, 2900, 2900],
+      "a",
+      [34, 10, 40, 90],
+      [700, 200, 900, 2800],
+    ),
+  ];
+  // The children are devices of the block too, as its Devices tab lists them.
+  for (const name of ["X1", "X2"]) {
+    data.devices.push({
+      name,
+      kind: "CELL",
+      summary: "inv",
+      row: "stages",
+      nets: ["x"],
+      mate: "",
+      matched: false,
+      lBox: [-95, 5, 95, 95],
+      pBox: [-2900, 100, 2900, 2900],
+      detail: `Placed child ${name}.`,
+    });
+  }
+  return data;
+}
+
+function cameraOf(view) {
+  return { scale: view.scale, x: view.x, y: view.y, fitted: view.fitted };
+}
+
+function canvasBytes(view) {
+  return Buffer.from(
+    view.context.getImageData(0, 0, view.canvas.width, view.canvas.height).data,
+  );
+}
+
+// Animation frames run by hand at given times, for stepping through a morph.
+function manualFrames(window) {
+  const queue = [];
+  window.requestAnimationFrame = (cb) => {
+    queue.push(cb);
+    return queue.length;
+  };
+  return {
+    queue,
+    step(ms) {
+      const cb = queue.shift();
+      if (cb) cb(ms);
+      return Boolean(cb);
+    },
+    finish() {
+      for (let ms = 1000; queue.length > 0 && ms < 100000; ms += 1000) {
+        queue.shift()(ms);
+      }
+    },
+  };
+}
+
+test("Interface, Proportional and Mask share one camera: a switch among them keeps the scale and the position, fitted or zoomed", async () => {
+  const { window, root } = await mountFixture(
+    1000,
+    600,
+    interfaceBlockSceneData(),
+  );
+  const api = root._layoutView;
+  const view = api.view;
+
+  api.setMode("prop", true);
+  const fit = cameraOf(view);
+  const order = [
+    "interface",
+    "mask",
+    "interface",
+    "prop",
+    "mask",
+    "prop",
+    "interface",
+  ];
+  for (const mode of order) {
+    // Without a flag for it: among these three no morph is run.
+    api.setMode(mode, false);
+    assert.equal(view.mode, mode);
+    assert.equal(view.animating, false, `no morph into ${mode}`);
+    assert.deepEqual(cameraOf(view), fit, `fitted camera kept into ${mode}`);
+  }
+
+  // Zoomed and panned in Interface: every mode shows the same place.
+  api.zoom(3, 420, 180);
+  api.translate(-37, 21);
+  const zoomed = cameraOf(view);
+  assert.equal(zoomed.fitted, false);
+  assert.ok(zoomed.scale > fit.scale * 2.9);
+  for (const mode of ["prop", "interface", "mask", "interface", "prop"]) {
+    api.setMode(mode, false);
+    assert.deepEqual(cameraOf(view), zoomed, `zoomed camera kept into ${mode}`);
+  }
+  window.close();
+});
+
+test("Logical <-> Proportional morphs placed children in place: no site outgrows its ends and each label travels from where it starts to where it ends", async () => {
+  const { window, root } = await mountFixture(
+    1000,
+    600,
+    interfaceBlockSceneData(),
+  );
+  const api = root._layoutView;
+  const view = api.view;
+  const siteId = (inst, port) => `${inst}\0site\0${port}`;
+  const siteBox = (id) => {
+    const boxes = view.hitTargets.filter(
+      (ht) => ht.kind === "selection" && ht.id === id,
+    );
+    assert.equal(boxes.length, 1, "one hit target per child site");
+    const ht = boxes[0];
+    if (ht.hitType !== "site-loops") return [ht.x0, ht.y0, ht.x1, ht.y1];
+    // The exact polygon of the physical end, in device pixels.
+    const [x0, y0, x1, y1] = ht.hitRects[0];
+    return [
+      x0 * view.scale + view.x,
+      view.y - y1 * view.scale,
+      x1 * view.scale + view.x,
+      view.y - y0 * view.scale,
+    ];
+  };
+  const labels = () =>
+    new Map(
+      view.childLabelBoxes.map((b) => [
+        `${b.instance}.${b.port}`,
+        [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2],
+      ]),
+    );
+  const sample = () => ({
+    scale: view.scale,
+    modeT: view.modeT,
+    sites: [siteBox(siteId("X1", "y")), siteBox(siteId("X2", "a"))],
+    labels: labels(),
+  });
+
+  const atLogical = sample();
+  api.setMode("prop", true);
+  const atProp = sample();
+  assert.equal(atLogical.labels.size, 2);
+  assert.equal(atProp.labels.size, 2);
+
+  const frames = manualFrames(window);
+  const between = (v, a, b, slack, what) =>
+    assert.ok(
+      v >= Math.min(a, b) - slack && v <= Math.max(a, b) + slack,
+      `${what}: ${v} outside [${Math.min(a, b)}, ${Math.max(a, b)}]`,
+    );
+  const times = [45, 90, 135, 180, 225, 270, 315, 360, 405, 440];
+  for (const [target, from, to] of [
+    ["logical", atProp, atLogical],
+    ["prop", atLogical, atProp],
+  ]) {
+    api.setMode(target, false);
+    assert.equal(view.animating, true);
+    frames.step(0);
+    let prevLabels = from.labels;
+    let sawMid = false;
+    for (const ms of times) {
+      frames.step(ms);
+      const now = sample();
+      if (now.modeT > 0.2 && now.modeT < 0.9) sawMid = true;
+      between(now.scale, from.scale, to.scale, 1e-9, `scale at ${ms} ms`);
+      // No site grows beyond the larger of its two ends, on either axis, nor
+      // leaves the span between them.
+      now.sites.forEach((box, i) => {
+        for (let k = 0; k < 4; k++) {
+          between(
+            box[k],
+            from.sites[i][k],
+            to.sites[i][k],
+            3,
+            `site ${i} edge ${k} at ${ms} ms toward ${target}`,
+          );
+        }
+      });
+      // Each label lies between its start and its end, and moves toward its
+      // end from frame to frame: it never gathers toward a point and returns.
+      assert.equal(now.labels.size, 2, `both labels drawn at ${ms} ms`);
+      for (const [key, [x, y]] of now.labels) {
+        const [fx, fy] = from.labels.get(key);
+        const [tx, ty] = to.labels.get(key);
+        between(x, fx, tx, 1, `label ${key} x at ${ms} ms toward ${target}`);
+        between(y, fy, ty, 1, `label ${key} y at ${ms} ms toward ${target}`);
+        const [px, py] = prevLabels.get(key);
+        assert.ok(
+          Math.abs(tx - x) <= Math.abs(tx - px) + 0.5 &&
+            Math.abs(ty - y) <= Math.abs(ty - py) + 0.5,
+          `label ${key} nears its end at ${ms} ms toward ${target}`,
+        );
+      }
+      prevLabels = now.labels;
+    }
+    assert.ok(sawMid, "a frame deep between the two ends was sampled");
+    frames.finish();
+    assert.equal(view.animating, false);
+    const end = sample();
+    for (const [key, [x, y]] of end.labels) {
+      const [tx, ty] = to.labels.get(key);
+      assert.ok(
+        Math.abs(x - tx) < 0.01 && Math.abs(y - ty) < 0.01,
+        `label ${key} ends where the mode at rest places it`,
+      );
+      const [px, py] = prevLabels.get(key);
+      assert.ok(
+        Math.hypot(x - px, y - py) < 6,
+        `label ${key} does not jump on the last frame toward ${target}`,
+      );
+    }
+  }
+  window.close();
+});
+
+test("Interface <-> Logical morphs through the routing scene, the Interface picture dissolving out of the first frames and into the last", async () => {
+  const { window, root } = await mountFixture(
+    1000,
+    600,
+    interfaceBlockSceneData(),
+  );
+  const api = root._layoutView;
+  const view = api.view;
+
+  api.setMode("logical", true);
+  const logicalCam = cameraOf(view);
+  const logicalPicture = canvasBytes(view);
+  api.setMode("interface", true);
+  const interfaceCam = cameraOf(view);
+  const interfacePicture = canvasBytes(view);
+  assert.notDeepEqual(interfacePicture, logicalPicture);
+
+  const frames = manualFrames(window);
+
+  // Interface -> Logical: the first frame is the Interface picture still.
+  api.setMode("logical", false);
+  assert.equal(view.mode, "logical");
+  assert.equal(view.animating, true, "the switch is a morph");
+  frames.step(0);
+  frames.step(0);
+  assert.deepEqual(
+    canvasBytes(view),
+    interfacePicture,
+    "the morph's first frame shows what Interface showed",
+  );
+  const scales = [];
+  for (const ms of [60, 150, 225, 300, 390]) {
+    frames.step(ms);
+    assert.ok(view.modeT > 0 && view.modeT < 1, `between the ends at ${ms}`);
+    scales.push(view.scale);
+  }
+  for (let i = 1; i < scales.length; i++) {
+    assert.ok(
+      scales[i] >= scales[i - 1],
+      "the camera moves one way from Interface's scale to Logical's",
+    );
+  }
+  assert.ok(
+    scales[0] >= interfaceCam.scale && scales.at(-1) <= logicalCam.scale,
+  );
+  frames.finish();
+  assert.equal(view.animating, false);
+  assert.equal(view.modeT, 0);
+  assert.deepEqual(cameraOf(view), logicalCam);
+  assert.deepEqual(canvasBytes(view), logicalPicture);
+
+  // Logical -> Interface: the last frames arrive at the Interface picture.
+  api.setMode("interface", false);
+  assert.equal(view.mode, "interface");
+  assert.equal(view.animating, true);
+  frames.step(0);
+  frames.step(100);
+  assert.ok(view.modeT > 0 && view.modeT < 1);
+  assert.ok(
+    view.hitTargets.some((ht) => ht.kind === "entity"),
+    "between the ends the routing scene is drawn",
+  );
+  frames.step(449);
+  const lastMorphFrame = canvasBytes(view);
+  frames.finish();
+  assert.equal(view.animating, false);
+  assert.equal(view.modeT, 1);
+  assert.deepEqual(cameraOf(view), interfaceCam);
+  const arrived = canvasBytes(view);
+  assert.deepEqual(arrived, interfacePicture);
+  let worst = 0;
+  for (let i = 0; i < arrived.length; i++) {
+    worst = Math.max(worst, Math.abs(arrived[i] - lastMorphFrame[i]));
+  }
+  assert.ok(
+    worst <= 2,
+    `the frame before the last differs from Interface at rest by ${worst} levels`,
+  );
+  assert.ok(
+    view.hitTargets.every((ht) => ht.kind === "selection"),
+    "at rest Interface's own targets are hit",
+  );
+  window.close();
+});
+
+test("Interface hover holds steady across 1 px steps over a mating seam and over overlapping sites on two layers", async () => {
+  const data = interfaceBlockSceneData();
+  data.initialMode = "interface";
+  const { window, root } = await mountFixture(1000, 600, data);
+  const api = root._layoutView;
+  const view = api.view;
+  const scroller = root.querySelector(".scroller");
+  const moveTo = (px, py) => {
+    scroller.dispatchEvent(
+      new window.MouseEvent("mousemove", {
+        clientX: px,
+        clientY: py,
+        bubbles: true,
+      }),
+    );
+    return view.hover ? view.hover.sel.publicKey : null;
+  };
+  // The hover at a point, the pointer resting there: it is asked for again
+  // and again, as a pointer that trembles on one pixel asks.
+  const rest = (px, py) => {
+    const first = moveTo(px, py);
+    for (let i = 0; i < 4; i++) {
+      assert.equal(moveTo(px, py), first, `hover holds at (${px}, ${py})`);
+    }
+    return first;
+  };
+  const changes = (seq) => seq.filter((v, i) => i > 0 && v !== seq[i - 1]);
+
+  // Across the seam between vdd.left and vdd.right, at its mid-height.
+  const [seamX, seamY] = worldToCanvasPx(view, 0, 2600);
+  const across = [];
+  for (let dx = -14; dx <= 14; dx++) across.push(rest(seamX + dx, seamY));
+  assert.equal(across[0], "vdd:left");
+  assert.equal(across.at(-1), "vdd:right");
+  assert.deepEqual(
+    changes(across),
+    ["vdd:right"],
+    `one change, at the seam: ${across.join(" ")}`,
+  );
+  // And back: the same sites, changing once.
+  const back = [];
+  for (let dx = 14; dx >= -14; dx--) back.push(rest(seamX + dx, seamY));
+  assert.deepEqual(changes(back), ["vdd:left"]);
+  // Along the seam, up and down its marker: one site throughout.
+  moveTo(seamX - 3, seamY);
+  const along = [];
+  for (let dy = -6; dy <= 6; dy++) along.push(rest(seamX - 3, seamY + dy));
+  assert.deepEqual(changes(along), []);
+  assert.equal(along[0], "vdd:left");
+
+  // Across `a` on m2 where it crosses vdd.left on m1: the smaller site is
+  // hovered wherever both lie under the pointer, whichever was drawn last.
+  const [aLeft] = worldToCanvasPx(view, -2000, 2600);
+  const [aRight] = worldToCanvasPx(view, -1700, 2600);
+  const overlap = [];
+  for (let px = aLeft - 12; px <= aRight + 12; px++) {
+    overlap.push(rest(px, seamY));
+  }
+  assert.deepEqual(
+    changes(overlap),
+    ["a", "vdd:left"],
+    `into a and out of it, once each: ${overlap.join(" ")}`,
+  );
+  const inside = overlap.slice(16, overlap.length - 16);
+  assert.ok(inside.length > 0 && inside.every((v) => v === "a"));
+
+  // The hit at a point is the same whichever site the scene lit last.
+  const [ox, oy] = worldToCanvasPx(view, -1850, 2600);
+  for (const key of ["vdd:left", "vdd:right", "a"]) {
+    api.select({ occurrencePath: "", resourceKind: "site", publicKey: key });
+    assert.equal(api.hitTest(ox, oy).sel.publicKey, "a");
+    assert.equal(api.hitTest(seamX - 3, seamY).sel.publicKey, "vdd:left");
+    assert.equal(api.hitTest(seamX + 3, seamY).sel.publicKey, "vdd:right");
+  }
+  window.close();
+});
+
+test("Interface leaves its scene undimmed for an item it does not draw, shows the item in the mode that draws it, and lists no row for the contract", async () => {
+  const data = interfaceBlockSceneData();
+  data.initialMode = "interface";
+  const { window, root } = await mountFixture(1000, 600, data);
+  const api = root._layoutView;
+  const view = api.view;
+  const tab = async (id) => {
+    root.querySelector(`.tabs button[data-tab="${id}"]`).click();
+    await tick(window);
+  };
+  const row = (text) => {
+    const found = Array.from(
+      root.querySelectorAll("ul.panel button.row-btn"),
+    ).find((b) => b.querySelector(".main-lbl").textContent === text);
+    assert.ok(found, `row ${text}`);
+    return found;
+  };
+  const hover = (btn, on) =>
+    btn.dispatchEvent(new window.MouseEvent(on ? "mouseenter" : "mouseleave"));
+  const idle = canvasBytes(view);
+
+  // The tab says `Iface`; the mode's button says `Interface`.
+  const ifaceTab = root.querySelector('.tabs button[data-tab="interface"]');
+  assert.equal(ifaceTab.textContent, "Iface");
+  assert.equal(root.querySelector(".mode-interface").textContent, "Interface");
+
+  // The Iface tab: landmarks, checks and placed children, no contract row.
+  await tab("interface");
+  assert.equal(
+    root.querySelector('ul.panel button.row-btn[data-sel-kind="contract"]'),
+    null,
+  );
+  assert.equal(
+    Array.from(root.querySelectorAll("ul.panel .pill")).some(
+      (p) => p.textContent === "IFACE",
+    ),
+    false,
+    "no IFACE row",
+  );
+  assert.ok(row("mid"), "the landmark is listed");
+
+  // Hovering what Interface does not draw leaves the canvas as it is: a
+  // placed child, a child's port, a device, a statement.
+  for (const text of ["X1", "y → x"]) {
+    hover(row(text), true);
+    assert.deepEqual(canvasBytes(view), idle, `${text} hovered: undimmed`);
+    hover(row(text), false);
+  }
+  await tab("devices");
+  for (const text of ["M1", "X1"]) {
+    hover(row(text), true);
+    assert.deepEqual(canvasBytes(view), idle, `device ${text}: undimmed`);
+    hover(row(text), false);
+  }
+  await tab("statements");
+  hover(row("mirror_x"), true);
+  assert.deepEqual(canvasBytes(view), idle, "statement hovered: undimmed");
+  hover(row("mirror_x"), false);
+
+  // Hovering what it draws lights it and dims the rest.
+  await tab("ports");
+  hover(row("vdd"), true);
+  assert.notDeepEqual(canvasBytes(view), idle, "a port's sites are lit");
+  hover(row("vdd"), false);
+  assert.deepEqual(canvasBytes(view), idle);
+
+  // Clicking what Interface draws stays in Interface.
+  row("vdd").click();
+  await tick(window);
+  assert.equal(view.mode, "interface");
+  assert.equal(view.pinned.sel.publicKey, "vdd");
+  await tab("interface");
+  row("mid").click();
+  await tick(window);
+  assert.equal(view.mode, "interface");
+
+  // Clicking a device or a statement morphs to Logical, where it is drawn.
+  const frames = manualFrames(window);
+  for (const [tabId, text, kind] of [
+    ["devices", "M1", "device"],
+    ["statements", "mirror_x", "statement"],
+  ]) {
+    api.setMode("interface", true);
+    api.pin(null);
+    await tab(tabId);
+    row(text).click();
+    assert.equal(view.mode, "logical", `${text} is shown in Logical`);
+    assert.equal(view.animating, true, "by the morph, not by a jump");
+    assert.equal(view.pinned.kind, kind);
+    frames.finish();
+    assert.equal(view.animating, false);
+    assert.equal(view.modeT, 0);
+    await tick(window);
+    assert.equal(
+      root.querySelector(".mode-logical").classList.contains("active"),
+      true,
+    );
+  }
+
+  // Clicking a placed child's internals goes to Proportional, which draws
+  // them in Interface's own frame: the camera stays.
+  api.setMode("interface", true);
+  api.pin(null);
+  const before = cameraOf(view);
+  await tab("interface");
+  row("y → x").click();
+  assert.equal(view.mode, "prop");
+  assert.equal(view.animating, false);
+  assert.deepEqual(cameraOf(view), before);
+  assert.equal(view.pinned.sel.occurrencePath, "X1");
+
+  // Unpinning by a second click leaves the mode alone.
+  await tick(window);
+  row("y → x").click();
+  assert.equal(view.pinned, null);
+  assert.equal(view.mode, "prop");
+  window.close();
+});
+
+test("Beside the stage the Ports and Iface lists are trees: rows indent by depth under parents that carry the chevron", async () => {
+  const data = interfaceBlockSceneData();
+  data.initialMode = "interface";
+  const { window, root } = await mountFixture(1200, 700, data);
+  assert.equal(root.classList.contains("compact"), false);
+  const rows = () =>
+    Array.from(root.querySelectorAll("ul.panel > li"))
+      .filter((li) => li.querySelector(".row-btn"))
+      .map((li) => ({
+        li,
+        text: li.querySelector(".main-lbl").textContent,
+        depth: Number(li.style.getPropertyValue("--depth")),
+        toggle: li.querySelector("button.pg-toggle"),
+        leaf: li.querySelector(".tree-leaf"),
+      }));
+  const shape = () => rows().map((r) => `${r.depth} ${r.text}`);
+
+  // Ports: Port -> Sites / Feed policies.
+  root.querySelector('.tabs button[data-tab="ports"]').click();
+  await tick(window);
+  assert.deepEqual(shape(), [
+    "0 vdd",
+    "1 site left",
+    "1 site right",
+    "1 all sites",
+    "0 a",
+    "1 site a",
+    "1 all sites",
+  ]);
+  for (const r of rows()) {
+    assert.ok(r.li.classList.contains("tree-row"), `${r.text} is a tree row`);
+    // A parent carries the chevron before its button; a leaf keeps the
+    // chevron's column instead.
+    assert.equal(Boolean(r.toggle), r.depth === 0, `${r.text} chevron`);
+    assert.equal(Boolean(r.leaf), r.depth > 0, `${r.text} leaf column`);
+    const shown = Array.from(r.li.children).filter(
+      (el) => el.tagName !== "TEMPLATE",
+    );
+    assert.deepEqual(
+      shown.map((el) => el.className.split(" ")[0]),
+      [r.toggle ? "pg-toggle" : "tree-leaf", "row-btn"],
+      `${r.text}: the chevron's column, then the row`,
+    );
+    if (r.toggle) {
+      assert.equal(r.toggle.getAttribute("aria-expanded"), "true");
+    }
+  }
+  // Folding a port takes its rows away; unfolding brings them back.
+  const vddToggle = root.querySelector(
+    'button.pg-toggle[data-toggle-group="port:vdd"]',
+  );
+  vddToggle.click();
+  await tick(window);
+  assert.deepEqual(shape(), ["0 vdd", "0 a", "1 site a", "1 all sites"]);
+  assert.equal(
+    root
+      .querySelector('button.pg-toggle[data-toggle-group="port:vdd"]')
+      .getAttribute("aria-expanded"),
+    "false",
+  );
+  root.querySelector('button.pg-toggle[data-toggle-group="port:vdd"]').click();
+  await tick(window);
+  assert.equal(shape().length, 7);
+
+  // Iface: Cell -> Port -> Site, beside top-level landmarks.
+  root.querySelector('.tabs button[data-tab="interface"]').click();
+  await tick(window);
+  assert.deepEqual(shape(), [
+    "0 mid",
+    "0 X1",
+    "1 y → x",
+    "2 y",
+    "0 X2",
+    "1 a → x",
+    "2 a",
+  ]);
+  const byText = new Map(rows().map((r) => [r.text, r]));
+  assert.ok(byText.get("X1").toggle, "a cell is a parent");
+  assert.ok(byText.get("y → x").toggle, "a port with sites is a parent");
+  assert.ok(byText.get("y").leaf, "a site is a leaf");
+  assert.ok(byText.get("mid").leaf, "a top-level landmark keeps the column");
+  // Folding the cell folds everything under it.
+  byText.get("X1").toggle.click();
+  await tick(window);
+  assert.deepEqual(shape(), ["0 mid", "0 X1", "0 X2", "1 a → x", "2 a"]);
+  window.close();
+});
+
+test("The strip of a narrow view lists top-level rows alone, without chevrons, and a row's details are in the inspector", async () => {
+  const data = interfaceBlockSceneData();
+  data.initialMode = "interface";
+  const { window, root } = await mountFixture(728, 656, data);
+  assert.equal(root.classList.contains("compact"), true);
+  assert.equal(root.classList.contains("mobile"), false);
+  const labels = () =>
+    Array.from(root.querySelectorAll("ul.panel button.row-btn .main-lbl")).map(
+      (el) => el.textContent,
+    );
+  const noTree = (what) => {
+    assert.equal(root.querySelectorAll("ul.panel .pg-toggle").length, 0, what);
+    assert.equal(root.querySelectorAll("ul.panel .tree-leaf").length, 0, what);
+    assert.equal(root.querySelectorAll("ul.panel li.tree-row").length, 0, what);
+    assert.equal(
+      root.querySelectorAll("ul.panel li.port-nested").length,
+      0,
+      what,
+    );
+  };
+
+  assert.equal(
+    root.querySelector('.tabs button[data-tab="interface"]').textContent,
+    "Iface",
+  );
+  // The sidebar is its tabs and its strip in one row: a tab is always chosen.
+  assert.equal(root.querySelector(".sidebar").classList.contains("open"), true);
+  assert.equal(root.querySelectorAll(".tabs button.active").length, 1);
+
+  root.querySelector('.tabs button[data-tab="ports"]').click();
+  await tick(window);
+  assert.deepEqual(labels(), ["vdd", "a"], "top-level ports alone");
+  noTree("Ports strip");
+
+  root.querySelector('.tabs button[data-tab="interface"]').click();
+  await tick(window);
+  assert.deepEqual(labels(), ["mid", "X1", "X2"], "landmark and cells alone");
+  noTree("Iface strip");
+
+  // A top-level row still selects, and the inspector holds its details.
+  root.querySelector('.tabs button[data-tab="ports"]').click();
+  await tick(window);
+  const vdd = root.querySelector("ul.panel button.row-btn");
+  vdd.click();
+  await tick(window);
+  assert.equal(vdd.getAttribute("aria-pressed"), "true");
+  assert.equal(root._layoutView.view.pinned.sel.publicKey, "vdd");
+  const inspector = root.querySelector(".inspector").textContent;
+  assert.match(inspector, /vdd/);
+  assert.match(inspector, /left/, "the port's sites are in the inspector");
+  assert.match(inspector, /right/);
+
+  // Keyboard: the strip is one roving stop over its top-level rows.
+  const buttons = Array.from(root.querySelectorAll("ul.panel button.row-btn"));
+  assert.deepEqual(
+    buttons.map((b) => b.tabIndex),
+    [0, -1],
+  );
+  window.close();
+});
+
+test("At phone width the tabs fill the sidebar and their contents are a drawer under them: shut at first, opened by a tab, shut by the open tab", async () => {
+  const data = interfaceBlockSceneData();
+  data.initialMode = "interface";
+  const { window, root } = await mountFixture(390, 700, data);
+  const view = root._layoutView.view;
+  assert.equal(root.classList.contains("compact"), true);
+  assert.equal(root.classList.contains("mobile"), true);
+  const sidebar = root.querySelector(".sidebar");
+  const tabBtn = (id) => root.querySelector(`.tabs button[data-tab="${id}"]`);
+  const active = () =>
+    Array.from(root.querySelectorAll(".tabs button.active")).map(
+      (b) => b.dataset.tab,
+    );
+  const selected = () =>
+    Array.from(root.querySelectorAll('.tabs button[aria-selected="true"]')).map(
+      (b) => b.dataset.tab,
+    );
+
+  // Shut at first: no tab is chosen, and the stage has the room.
+  assert.equal(sidebar.classList.contains("open"), false);
+  assert.deepEqual(active(), []);
+  assert.deepEqual(selected(), []);
+  assert.equal(
+    root.querySelectorAll('.tabs button[tabindex="0"]').length,
+    1,
+    "the tabs stay one stop for the keyboard",
+  );
+
+  // A tab opens the drawer on its contents: top-level rows, no chevrons.
+  tabBtn("ports").click();
+  await tick(window);
+  assert.equal(sidebar.classList.contains("open"), true);
+  assert.deepEqual(active(), ["ports"]);
+  assert.deepEqual(selected(), ["ports"]);
+  assert.deepEqual(
+    Array.from(root.querySelectorAll("ul.panel .main-lbl")).map(
+      (el) => el.textContent,
+    ),
+    ["vdd", "a"],
+  );
+  assert.equal(root.querySelectorAll("ul.panel .pg-toggle").length, 0);
+
+  // Another tab changes the contents and keeps the drawer open.
+  tabBtn("interface").click();
+  await tick(window);
+  assert.equal(sidebar.classList.contains("open"), true);
+  assert.deepEqual(active(), ["interface"]);
+
+  // The open tab shuts the drawer; the same tab opens it again.
+  tabBtn("interface").click();
+  await tick(window);
+  assert.equal(sidebar.classList.contains("open"), false);
+  assert.deepEqual(active(), []);
+  assert.equal(view.activeTab, "interface", "the tab is kept for next time");
+  tabBtn("interface").click();
+  await tick(window);
+  assert.equal(sidebar.classList.contains("open"), true);
+  assert.deepEqual(active(), ["interface"]);
+
+  // The drawer is a matter of the phone's width alone: shut there, the strip
+  // of a wider view shows its tab's contents all the same.
+  tabBtn("interface").click();
+  await tick(window);
+  assert.equal(sidebar.classList.contains("open"), false);
+  Object.defineProperty(root, "clientWidth", {
+    value: 728,
+    configurable: true,
+  });
+  window.dispatchEvent(new window.Event("resize"));
+  await tick(window);
+  assert.equal(root.classList.contains("mobile"), false);
+  assert.equal(sidebar.classList.contains("open"), true);
+  assert.deepEqual(active(), ["interface"]);
+  window.close();
+});
+
+test("The legend shows the entries that the view's scenes hold and no others, and a view with none has no legend row", async () => {
+  const shown = (root, part) =>
+    Array.from(root.querySelectorAll(`.legend .legend-${part} [data-legend]`))
+      .filter((el) => !el.hidden)
+      .map((el) => el.dataset.legend);
+  const all = (root, part) =>
+    Array.from(
+      root.querySelectorAll(`.legend .legend-${part} [data-legend]`),
+    ).map((el) => el.dataset.legend);
+
+  // A block whose interface draws a landmark and plain sites, and whose
+  // routing scene draws a free column, a free via, a hard limit and a
+  // symmetry axis.
+  const data = interfaceBlockSceneData();
+  const { window, root } = await mountFixture(1000, 600, data);
+  const api = root._layoutView;
+  assert.deepEqual(all(root, "routing"), [
+    "anchored",
+    "slot",
+    "free",
+    "via",
+    "free-via",
+    "hard",
+    "nbr",
+    "unord",
+    "sym",
+    "cuts",
+  ]);
+  assert.deepEqual(all(root, "interface"), [
+    "abut",
+    "landmark",
+    "offer",
+    "cont",
+    "opt",
+    "incidental",
+    "viol",
+  ]);
+  assert.deepEqual(shown(root, "routing"), [
+    "free",
+    "free-via",
+    "hard",
+    "sym",
+    "cuts",
+  ]);
+  assert.deepEqual(shown(root, "interface"), ["landmark"]);
+  assert.equal(root.classList.contains("no-legend"), false);
+  // The entries are the same in every mode: the mode chooses which legend
+  // is seen, and the row keeps its room.
+  for (const mode of ["interface", "prop", "mask", "logical"]) {
+    api.setMode(mode, true);
+    assert.deepEqual(shown(root, "interface"), ["landmark"], mode);
+    assert.equal(shown(root, "routing").length, 5, mode);
+  }
+  window.close();
+
+  // Each feature the interface draws brings its entry.
+  const rich = interfaceBlockSceneData();
+  rich.initialMode = "interface";
+  const iface = rich.interface;
+  iface.abuttingEdges = [
+    {
+      edge: "left",
+      line: [-3000, 0, -3000, 3000],
+      status: "passed",
+      selectionKey: {
+        occurrencePath: "",
+        resourceKind: "guarantee",
+        publicKey: "abut:left",
+      },
+    },
+  ];
+  const [vddLeft, vddRight] = iface.ports[0].sites;
+  const aSite = iface.ports[1].sites[0];
+  vddLeft.optionalSite = true;
+  vddRight.status = "violated";
+  aSite.incidentalEdgeSides = ["top", "bottom"];
+  const end = (continuable, key) => ({
+    endSegment: [-3000, 2400, -3000, 2800],
+    outwardDirection: [-1, 0],
+    continuable,
+    usedByParent: false,
+    status: "passed",
+    selectionKey: {
+      occurrencePath: "",
+      resourceKind: "guarantee",
+      publicKey: key,
+    },
+  });
+  vddLeft.designated = {
+    layer: "m1",
+    rect: [-3000, 2400, 0, 2800],
+    matingEnds: [end(false, "reaches:vdd:left")],
+  };
+  aSite.designated = {
+    layer: "m2",
+    rect: [-2000, 0, -1700, 3000],
+    matingEnds: [end(true, "continuable:a")],
+  };
+  const full = await mountFixture(1000, 600, rich);
+  assert.deepEqual(shown(full.root, "interface"), [
+    "abut",
+    "landmark",
+    "offer",
+    "cont",
+    "opt",
+    "incidental",
+    "viol",
+  ]);
+  // A site on a hidden layer is not drawn, and neither are its entries: with
+  // m1 hidden the optional site, its `reaches` end and the violated site go.
+  const m1 = full.root._layoutView.view.data.layers[1];
+  assert.equal(m1.name, "m1");
+  m1.visible = false;
+  full.root._layoutView.pin(null);
+  assert.deepEqual(shown(full.root, "interface"), [
+    "abut",
+    "landmark",
+    "cont",
+    "incidental",
+  ]);
+  m1.visible = true;
+  full.root._layoutView.pin(null);
+  assert.equal(shown(full.root, "interface").length, 7);
+  full.window.close();
+
+  // An Interface-only view of plain sites draws none of them: every entry is
+  // hidden and the legend's row is gone.
+  const bare = interfaceBlockSceneData();
+  bare.hasLogical = false;
+  bare.hasProp = false;
+  bare.mask = null;
+  bare.initialMode = "interface";
+  bare.interface.landmarks = [];
+  const plain = await mountFixture(1000, 600, bare);
+  assert.equal(plain.root._layoutView.view.mode, "interface");
+  assert.deepEqual(shown(plain.root, "interface"), []);
+  assert.deepEqual(shown(plain.root, "routing"), []);
+  assert.equal(plain.root.classList.contains("no-legend"), true);
+  plain.window.close();
+
+  // A declaration-only interface draws a card and no feature.
+  const decl = interfaceBlockSceneData();
+  decl.hasLogical = false;
+  decl.hasProp = false;
+  decl.mask = null;
+  decl.initialMode = "interface";
+  decl.interface.declarationOnly = true;
+  decl.interface.hasGeometry = false;
+  const card = await mountFixture(1000, 600, decl);
+  assert.deepEqual(shown(card.root, "interface"), []);
+  assert.equal(card.root.classList.contains("no-legend"), true);
+  card.window.close();
+});
+
+test("The toolbar keeps to one row: a title that would wrap is hidden, and the coordinates' room with it where that would wrap too", async () => {
+  const { window, root } = await mountFixture(
+    1000,
+    600,
+    interfaceBlockSceneData(),
+  );
+  const bar = root.querySelector(".bar");
+  const badge = root.querySelector(".title-badge");
+  assert.equal(badge.textContent, "ota · demo");
+  // jsdom lays nothing out: the widths that a browser would measure are
+  // given here. The mode buttons and the zoom buttons take 262 and 86 px,
+  // the coordinates' room 150 px and the title 170 px, with 8 px between
+  // the bar's parts and 10 px before the title.
+  const widths = new Map([
+    [root.querySelector(".bar > .seg.mode"), 262],
+    [root.querySelector(".bar > .seg.mode").nextElementSibling, 86],
+    [root.querySelector(".bar .readout"), 150],
+    [badge, 170],
+  ]);
+  for (const [el, w] of widths) {
+    assert.ok(el, "a part of the bar");
+    Object.defineProperty(el, "offsetWidth", { value: w, configurable: true });
+  }
+  assert.equal(
+    root.querySelector(".bar > .seg.mode").nextElementSibling
+      .nextElementSibling,
+    root.querySelector(".bar > .meta"),
+    "the bar holds the mode buttons, the zoom buttons and the meta",
+  );
+  const layOut = async (barWidth) => {
+    Object.defineProperty(bar, "clientWidth", {
+      value: barWidth,
+      configurable: true,
+    });
+    window.dispatchEvent(new window.Event("resize"));
+    await tick(window);
+    return {
+      title: root.classList.contains("title-overflow"),
+      meta: root.classList.contains("meta-overflow"),
+    };
+  };
+  // All of it needs 262 + 8 + 86 + 8 + 150 + 10 + 170 = 694 px.
+  assert.deepEqual(await layOut(900), { title: false, meta: false });
+  assert.deepEqual(await layOut(694), { title: false, meta: false });
+  // A pixel short, the title would wrap: it goes, the coordinates stay.
+  assert.deepEqual(await layOut(693), { title: true, meta: false });
+  assert.deepEqual(await layOut(514), { title: true, meta: false });
+  // Without the title 514 px are needed: narrower, the coordinates' room
+  // would wrap too, and the whole of the meta goes.
+  assert.deepEqual(await layOut(513), { title: false, meta: true });
+  assert.deepEqual(await layOut(390), { title: false, meta: true });
+  // Wider again, both are back.
+  assert.deepEqual(await layOut(800), { title: false, meta: false });
+
+  // A host that hides the title itself leaves the coordinates to fit alone.
+  const api = root._layoutView;
+  await layOut(600);
+  assert.equal(root.classList.contains("title-overflow"), true);
+  Object.defineProperty(badge, "offsetWidth", { value: 0, configurable: true });
+  api.configure({ hideTitle: true });
+  assert.equal(root.classList.contains("title-overflow"), false);
+  assert.equal(root.classList.contains("meta-overflow"), false);
+
+  // Unmeasured (a view in a hidden tab), nothing is hidden.
+  assert.deepEqual(await layOut(0), { title: false, meta: false });
   window.close();
 });

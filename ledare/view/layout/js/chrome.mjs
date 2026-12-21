@@ -1,9 +1,12 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Viewer chrome: Alpine component for the 2-column inspector, 4-tab sidebar
-// (Layers / Devices / Nets / Statements), compact swatch tooltip, and
-// `ledare:select` cross-probing, plus resize and mode switching.
+// Viewer chrome: Alpine component for the 2-column inspector, the sidebar's
+// tabs (Layers / Devices / Nets / Ports / Iface / Stmts) and their lists (a
+// tree beside the stage, a strip of top-level items above it where the view
+// is narrow, a drawer under the tabs where it is narrower still), compact
+// swatch tooltip, and `ledare:select` cross-probing, plus resize and mode
+// switching.
 
 import * as G from "../gds/gds_render.mjs";
 import { addListener, clearListeners } from "../../common/js/listeners.mjs";
@@ -16,6 +19,7 @@ import {
   ANIM_MS,
   BG,
   COMPACT_WIDTH,
+  MOBILE_WIDTH,
   easeInOutCubic,
   lerp,
 } from "./constants.mjs";
@@ -28,9 +32,11 @@ import {
 import {
   applyCamera,
   applyFit,
+  cameraAt,
   captureCamera,
   clamp,
   fitMetrics,
+  interfaceSharesPhysicalFrame,
   maxScaleFor,
   modeTFromVisual,
   panBounds,
@@ -38,22 +44,29 @@ import {
   physicalExtent,
   refreshReadout,
   reveal,
+  showsInterfaceScene,
   syncAnimCam,
   syncControls,
   syncScroller,
   visualFromModeT,
+  withCamera,
 } from "./camera.mjs";
-import { activeFocus } from "./labels.mjs";
+import { activeFocus, statementHasTarget } from "./labels.mjs";
 import { OVERLAY_ICON_SPEC, overlayIconSvg } from "./draw_overlays.mjs";
-import { draw, requestDraw } from "./draw_scene.mjs";
-import { syncDeclarationBanner } from "./draw_interface.mjs";
+import { draw, morphOverlayAlpha, requestDraw } from "./draw_scene.mjs";
+import {
+  interfaceShowsFocus,
+  syncDeclarationBanner,
+} from "./draw_interface.mjs";
 import {
   buildInterfacePortListItems,
   buildInterfaceTabItems,
   buildSelectionInspectorModel,
+  markTreeRows,
   resolveInterfaceVerdict,
   resolveSelectionFocus,
   sameFocus,
+  selectionShowsIn,
   statusMeta,
 } from "./interface_model.mjs";
 
@@ -168,19 +181,89 @@ export function revealSelectionIfOffscreen(view, focusObj) {
 function listCount(view, tab, collapsedGroups = null) {
   if (tab === "devices") return view.data.devices.length;
   if (tab === "nets") return view.data.nets.length;
-  if (tab === "ports") {
-    const items = useInterfacePortsList(view)
-      ? buildInterfacePortListItems(view, collapsedGroups || {})
-      : buildPortListItems(view, collapsedGroups || {});
-    return items.filter((it) => !it.sectionHeading).length;
-  }
-  if (tab === "interface") {
-    return buildInterfaceTabItems(view, collapsedGroups || {}).filter(
+  if (tab === "ports" || tab === "interface") {
+    return visibleListItems(view, tab, collapsedGroups).filter(
       (it) => !it.sectionHeading,
     ).length;
   }
   if (tab === "statements") return view.data.statements.length;
   return 0;
+}
+
+// Whether the sidebar is the horizontal strip of a narrow view.
+function isStrip(view) {
+  return Boolean(view.root && view.root.classList.contains("compact"));
+}
+
+// The rows a tab's list shows. Beside the stage it is the whole tree, each
+// parent's rows under it. In the strip of a narrow view it is the top-level
+// rows alone, with nothing to unfold: a row's sites, policies and
+// attachments are in the inspector once the row is selected.
+export function visibleListItems(view, tab, collapsedGroups = null) {
+  const items = buildListItems(view, tab, collapsedGroups);
+  if (!isStrip(view)) return items;
+  const top = [];
+  let listPos = 0;
+  for (const it of items) {
+    if (it.sectionHeading) {
+      top.push(it);
+    } else if (!it.nested && !(it.depth > 0)) {
+      top.push({ ...it, isGroup: false, tree: false, listPos });
+      listPos += 1;
+    }
+  }
+  // A heading with no row left under it has nothing to head.
+  return top.filter(
+    (it, i) =>
+      !it.sectionHeading || (i + 1 < top.length && !top[i + 1].sectionHeading),
+  );
+}
+
+// Whether the Iface tab lists anything: checks, landmarks, abutting edges,
+// guarantees, diagnostics or placed children.
+export function interfaceTabHasRows(view) {
+  return buildInterfaceTabItems(view, {}).some((it) => !it.sectionHeading);
+}
+
+// The mode that shows `focus` when Interface mode has nothing to show for
+// it: Logical for a statement, a device, a net or a routing item;
+// Proportional for a placed child's internals, which lie in Interface's own
+// frame; then whichever of the view's other modes has it. None where no mode
+// does (a diagnostic without geometry), which then stays where it is.
+export function modeShowingFocus(view, focus) {
+  if (!focus) return null;
+  const d = view.data;
+  const has = (mode) =>
+    mode === "logical"
+      ? d.hasLogical
+      : mode === "prop"
+        ? d.hasProp
+        : Boolean(d.mask);
+  if (focus.kind === "selection") {
+    const res = resolveSelectionFocus(focus, d);
+    const frameOf = { logical: "logical", prop: "physical", mask: "mask" };
+    const order =
+      res.entry && res.entry.scope === "child"
+        ? ["prop", "logical", "mask"]
+        : ["logical", "prop", "mask"];
+    return (
+      order.find(
+        (mode) => has(mode) && selectionShowsIn(d, res, frameOf[mode]),
+      ) || null
+    );
+  }
+  if (focus.kind === "statement") {
+    if (!statementHasTarget(d.statements[focus.index])) return null;
+  } else if (
+    focus.kind !== "device" &&
+    focus.kind !== "net" &&
+    focus.kind !== "port" &&
+    focus.kind !== "port-group" &&
+    focus.kind !== "entity"
+  ) {
+    return null;
+  }
+  return ["logical", "prop", "mask"].find(has) || null;
 }
 
 // Builds the plain view-model rendered by the declarative `.inspector` markup.
@@ -738,8 +821,10 @@ function buildPortListItems(view, collapsedGroups) {
         index: gi,
         listPos: items.length,
         isGroup: true,
+        groupKey: group.name,
         collapsed,
         nested: false,
+        depth: 0,
         missing: missingCount > 0,
         badge: String(members.length),
         mainText: group.name,
@@ -766,6 +851,7 @@ function buildPortListItems(view, collapsedGroups) {
             isGroup: false,
             collapsed: false,
             nested: true,
+            depth: 1,
             missing,
             badge: mp.role,
             mainText: mp.name,
@@ -791,6 +877,7 @@ function buildPortListItems(view, collapsedGroups) {
         isGroup: false,
         collapsed: false,
         nested: false,
+        depth: 0,
         missing,
         badge: port.role,
         mainText: port.name,
@@ -802,7 +889,7 @@ function buildPortListItems(view, collapsedGroups) {
       });
     }
   }
-  return items;
+  return markTreeRows(items);
 }
 
 // Builds keyed sidebar items for Devices, Nets, Ports, or Statements tabs.
@@ -1016,6 +1103,7 @@ export function applyHostOptions(view, options) {
     view.root.classList.toggle("hide-title", next.hideTitle);
     view.root.classList.toggle("slim-inspector", next.slimInspector);
   }
+  syncBarFit(view);
   syncInspectorLock(view);
   syncChrome(view);
   resize(view);
@@ -1031,6 +1119,8 @@ export function syncChrome(view) {
   c.modeT = view.modeT;
   c.activeTab = view.activeTab;
   c.compact = Boolean(view.root && view.root.classList.contains("compact"));
+  c.mobile = Boolean(view.root && view.root.classList.contains("mobile"));
+  c.panelOpen = Boolean(view.panelOpen);
   c.version += 1;
 }
 
@@ -1297,10 +1387,11 @@ export function chromeComponent(view) {
     Boolean(data.mask);
   const interfaceOnly =
     data.hasInterface && !data.hasLogical && !data.hasProp && !data.mask;
-  const hasInterfaceTab = Boolean(
-    data.hasInterface ||
-    (data.childBoundaries && data.childBoundaries.length > 0),
-  );
+  const hasInterfaceTab =
+    Boolean(
+      data.hasInterface ||
+      (data.childBoundaries && data.childBoundaries.length > 0),
+    ) && interfaceTabHasRows(view);
   const hasPortsTab = Boolean(
     (data.ports && data.ports.length > 0) ||
     (data.interface && (data.interface.ports || []).length > 0),
@@ -1328,8 +1419,10 @@ export function chromeComponent(view) {
       hidden: !hasPortsTab,
     },
     {
+      // `Iface`, as `Stmts`: six tabs share the strip of a narrow view. The
+      // mode's own button says `Interface` in full.
       id: "interface",
-      label: "Interface",
+      label: "Iface",
       hidden: !hasInterfaceTab,
     },
     {
@@ -1338,6 +1431,11 @@ export function chromeComponent(view) {
       hidden: (maskOnly || interfaceOnly) && data.statements.length === 0,
     },
   ];
+  // The view opens on a tab it shows.
+  if (tabs.some((t) => t.id === view.activeTab && t.hidden)) {
+    const shown = tabs.find((t) => !t.hidden);
+    if (shown) view.activeTab = shown.id;
+  }
   const cleanups = [];
   let cachedListRoving = { tab: null, saved: null, len: -1, index: -1 };
   let cachedLayerRoving = { layers: null, saved: null, index: -1 };
@@ -1365,6 +1463,10 @@ export function chromeComponent(view) {
       statements: 0,
     },
     compact: Boolean(root && root.classList.contains("compact")),
+    // Narrower still: the tabs' contents are a drawer under the tabs, shut
+    // until a tab opens it, so that the stage keeps the room.
+    mobile: Boolean(root && root.classList.contains("mobile")),
+    panelOpen: Boolean(view.panelOpen),
     tip: {
       visible: false,
       name: "",
@@ -1403,7 +1505,42 @@ export function chromeComponent(view) {
     },
 
     get listItems() {
-      return buildListItems(view, this.activeTab, this.collapsedPortGroups);
+      void this.compact;
+      return visibleListItems(view, this.activeTab, this.collapsedPortGroups);
+    },
+
+    // Whether the tabs' contents are shown: always, but in the drawer of a
+    // narrow view while it is shut.
+    get panelShown() {
+      return !this.mobile || this.panelOpen;
+    },
+
+    tabActive(id) {
+      return this.activeTab === id && this.panelShown;
+    },
+
+    // A tab shows its contents; in the drawer of a narrow view, the tab that
+    // is already open shuts it.
+    onTabClick(id) {
+      if (view.destroyed || !id) return;
+      if (!this.mobile) {
+        this.setTab(id);
+        return;
+      }
+      const shut = this.panelOpen && this.activeTab === id;
+      view.panelOpen = !shut;
+      this.panelOpen = !shut;
+      if (shut) {
+        hideSwatchTip(view);
+        if (isSidebarHover(view.hover)) {
+          view.hover = null;
+          requestDraw(view);
+        }
+        syncInspectorLock(view);
+        this.version += 1;
+      } else {
+        this.setTab(id);
+      }
     },
 
     togglePortGroup(name) {
@@ -1468,7 +1605,7 @@ export function chromeComponent(view) {
     },
 
     tabSelected(id) {
-      return String(this.activeTab === id);
+      return String(this.tabActive(id));
     },
 
     tabTabIndex(id) {
@@ -1829,7 +1966,18 @@ export function chromeComponent(view) {
         view.pinned = null;
       } else {
         view.pinned = focusObj;
-        revealSelectionIfOffscreen(view, focusObj);
+        // Interface mode draws the block's own interface alone. An item it
+        // has nothing to show for is shown in the mode that draws it.
+        const shownIn =
+          view.mode === "interface" && !interfaceShowsFocus(view, focusObj)
+            ? modeShowingFocus(view, focusObj)
+            : null;
+        if (shownIn && shownIn !== view.mode) {
+          view.pendingSelectionReveal = focusObj;
+          setMode(view, shownIn, false);
+        } else {
+          revealSelectionIfOffscreen(view, focusObj);
+        }
       }
       syncInspectorLock(view);
       this.version += 1;
@@ -1879,11 +2027,62 @@ export function chromeComponent(view) {
   };
 }
 
+// Keeps the toolbar to one row. The title, at the bar's end, names the layout
+// and its PDK, which the inspector names too: where it would not fit beside
+// the mode and zoom controls and would wrap onto a row of its own, it is
+// hidden (`.title-overflow`). Where the pointer's coordinates before it would
+// not fit either, they are hidden with it (`.meta-overflow`), and the stage
+// has the row.
+export function syncBarFit(view) {
+  const { bar, root } = view;
+  if (!bar || !root) return;
+  // Measured with both shown: what they take is asked of them as they are.
+  root.classList.remove("title-overflow", "meta-overflow");
+  const room = bar.clientWidth;
+  if (!(room > 0)) return;
+  const meta = bar.querySelector(":scope > .meta");
+  if (!meta) return;
+  const gapOf = (el, fallback) => {
+    const gap = parseFloat(view.window.getComputedStyle(el).columnGap);
+    return Number.isFinite(gap) ? gap : fallback;
+  };
+  const natural = (el) =>
+    el ? Math.max(el.offsetWidth || 0, el.scrollWidth || 0) : 0;
+  let controls = 0;
+  for (const child of bar.children) {
+    if (child === meta) continue;
+    const w = child.offsetWidth || 0;
+    if (w > 0) controls += w + gapOf(bar, 8);
+  }
+  const coords = natural(view.readout);
+  const title = natural(view.titleBadge);
+  const withTitle =
+    controls +
+    coords +
+    (title > 0 ? title + (coords > 0 ? gapOf(meta, 10) : 0) : 0);
+  if (withTitle <= room + 0.5) return;
+  if (title > 0 && coords > 0 && controls + coords <= room + 0.5) {
+    root.classList.add("title-overflow");
+  } else {
+    root.classList.add("meta-overflow");
+  }
+}
+
+// Fits the canvas to its element. Returns whether the canvas's bitmap was
+// laid out anew, which clears it: the caller then draws at once.
 export function resize(view) {
+  syncBarFit(view);
   if (view.root) {
     const rootW = view.root.clientWidth;
     const isCompact = rootW > 0 && rootW < COMPACT_WIDTH;
     view.root.classList.toggle("compact", isCompact);
+    // A view without tabs has no tab to open a drawer with: its strip stays.
+    view.root.classList.toggle(
+      "mobile",
+      rootW > 0 &&
+        rootW < MOBILE_WIDTH &&
+        !view.root.classList.contains("no-tabs"),
+    );
     syncChrome(view);
     if (!isCompact) {
       hideSwatchTip(view);
@@ -1906,7 +2105,7 @@ export function resize(view) {
       view.pendingReveal = null;
       reveal(view, box);
     }
-    return;
+    return false;
   }
   const centre = [
     (canvas.width / 2 - view.x) / view.scale,
@@ -1943,6 +2142,69 @@ export function resize(view) {
       refreshReadout(view);
     }
   }
+  return true;
+}
+
+// Copies the canvas into the morph overlay's own canvas.
+function copyCanvasToOverlay(view, overlay) {
+  const { canvas } = view;
+  if (!overlay.canvas) {
+    overlay.canvas = canvas.ownerDocument.createElement("canvas");
+  }
+  const target = overlay.canvas;
+  if (target.width !== canvas.width) target.width = canvas.width;
+  if (target.height !== canvas.height) target.height = canvas.height;
+  target
+    .getContext("2d")
+    .putImageData(
+      view.context.getImageData(0, 0, canvas.width, canvas.height),
+      0,
+      0,
+    );
+}
+
+// Draws the Interface scene as it will stand when a morph into Interface
+// ends, and keeps it as the overlay that dissolves in over the morph's last
+// frames: the last of them then equals the scene drawn at rest. The canvas is
+// drawn over again by the frame that follows.
+function renderInterfaceArrival(view) {
+  const overlay = view.morphOverlay;
+  if (!overlay || overlay.kind !== "in") return;
+  if (morphOverlayAlpha(overlay) <= 0) return;
+  const { canvas } = view;
+  const cam = view.animCam;
+  const fitted = !cam || cam.fitted;
+  const camKey = fitted ? "fit" : `${cam.zoomRatio} ${cam.u} ${cam.v}`;
+  if (
+    overlay.cam === camKey &&
+    overlay.canvas &&
+    overlay.canvas.width === canvas.width &&
+    overlay.canvas.height === canvas.height
+  ) {
+    return;
+  }
+  overlay.cam = camKey;
+  const end = cameraAt(view, cam, 1);
+  const saved = {
+    animating: view.animating,
+    stippleX: view.stippleX,
+    stippleY: view.stippleY,
+    hitTargets: view.hitTargets,
+  };
+  view.animating = false;
+  if (fitted) {
+    view.stippleX = end.x;
+    view.stippleY = end.y;
+  }
+  try {
+    withCamera(view, { modeT: 1, ...end }, () => draw(view));
+    copyCanvasToOverlay(view, overlay);
+  } finally {
+    view.animating = saved.animating;
+    view.stippleX = saved.stippleX;
+    view.stippleY = saved.stippleY;
+    view.hitTargets = saved.hitTargets;
+  }
 }
 
 export function setMode(view, mode, instant) {
@@ -1955,21 +2217,38 @@ export function setMode(view, mode, instant) {
   const nextTargetT = mode === "logical" ? 0 : 1;
   if (
     prevMode === mode &&
-    (mode === "interface" ||
-      (view.animating
-        ? view.targetT === nextTargetT && !instant
-        : Math.abs(view.modeT - nextTargetT) < 1e-4))
+    (view.animating
+      ? view.targetT === nextTargetT && !instant
+      : Math.abs(view.modeT - nextTargetT) < 1e-4)
   ) {
     return;
   }
   const cam = captureCamera(view);
+  // Mask, Interface and Proportional at rest share the physical nanometre
+  // frame: a switch among them keeps the scale and the position.
   const wasPhysical =
-    prevMode === "mask" ||
-    (prevMode === "prop" && Math.abs(view.modeT - 1) < 1e-4);
+    prevMode !== "logical" &&
+    Math.abs(view.modeT - 1) < 1e-4 &&
+    (prevMode !== "interface" || interfaceSharesPhysicalFrame(view));
+  const wasInterfaceScene = showsInterfaceScene(view);
+  // Logical and Interface morph into one another through the routing scene,
+  // which a view holds in both frames where it has Proportional.
+  const canMorph =
+    !instant &&
+    Boolean(view.window.requestAnimationFrame) &&
+    view.data.hasLogical &&
+    view.data.hasProp;
+  // The Interface picture as it stands, to dissolve out of a morph to Logical.
+  let departure = null;
+  if (mode === "logical" && wasInterfaceScene && canMorph) {
+    departure = { kind: "out", canvas: null, cam: null, progress: 0 };
+    copyCanvasToOverlay(view, departure);
+  }
   view.animGen += 1;
   const gen = view.animGen;
   view.animating = false;
   view.animCam = null;
+  view.morphOverlay = null;
   view.mode = mode;
   if (view.root) {
     view.root.classList.toggle("mode-interface", mode === "interface");
@@ -2091,79 +2370,64 @@ export function setMode(view, mode, instant) {
     }
   };
 
-  if (mode === "interface") {
+  // Arrives at the mode's own end of the morph at once, with the camera that
+  // `place` gives.
+  const settle = (place) => {
     view.animStart = null;
-    view.modeT = 1;
-    view.targetT = 1;
-    applyFit(view);
-    syncDeclarationBanner(view);
+    view.modeT = nextTargetT;
+    view.targetT = nextTargetT;
+    place();
     syncAndPreserveFocus();
     draw(view);
-    return;
-  }
+    finishPendingReveal(view);
+  };
 
   syncDeclarationBanner(view);
 
-  if (mode === "mask") {
-    view.animStart = null;
-    view.modeT = 1;
-    view.targetT = 1;
-    if (wasPhysical && !cam.fitted) {
-      preservePhysicalCamera();
-    } else if (prevMode === "interface") {
-      applyFit(view);
-    } else {
-      applyCamera(view, cam);
-    }
-    syncAndPreserveFocus();
-    draw(view);
+  // Among Mask, Interface and Proportional: the same frame, so the same
+  // scale and position, as they stand.
+  if (mode !== "logical" && wasPhysical) {
+    settle(() => {
+      if (cam.fitted) applyFit(view);
+      else preservePhysicalCamera();
+    });
+    return;
+  }
+
+  // An Interface that frames itself alone has no frame to carry a camera
+  // into or out of.
+  const ownFrame =
+    (mode === "interface" || prevMode === "interface") &&
+    !interfaceSharesPhysicalFrame(view);
+
+  if (
+    instant ||
+    ownFrame ||
+    mode === "mask" ||
+    prevMode === "mask" ||
+    prevMode === mode ||
+    !view.window.requestAnimationFrame ||
+    ((mode === "interface" || wasInterfaceScene) && !canMorph) ||
+    Math.abs(view.modeT - nextTargetT) < 1e-4
+  ) {
+    settle(() => {
+      if (ownFrame) applyFit(view);
+      else applyCamera(view, cam);
+    });
     return;
   }
 
   view.targetT = nextTargetT;
-  if (prevMode === "mask" && mode === "prop") {
-    view.modeT = 1;
-    view.animStart = null;
-    if (!cam.fitted) {
-      preservePhysicalCamera();
-    } else {
-      applyFit(view);
-    }
-    syncAndPreserveFocus();
-    draw(view);
-    return;
-  }
-
-  if (
-    instant ||
-    prevMode === "mask" ||
-    prevMode === "interface" ||
-    prevMode === mode ||
-    !view.window.requestAnimationFrame
-  ) {
-    view.modeT = view.targetT;
-    view.animStart = null;
-    if (prevMode === "interface") {
-      applyFit(view);
-    } else {
-      applyCamera(view, cam);
-    }
-    syncAndPreserveFocus();
-    draw(view);
-    return;
-  }
-  if (Math.abs(view.modeT - view.targetT) < 1e-4) {
-    view.animStart = null;
-    applyCamera(view, cam);
-    syncAndPreserveFocus();
-    draw(view);
-    return;
-  }
   syncAndPreserveFocus();
   view.animFrom = visualFromModeT(view, view.modeT);
   view.animStart = null;
   view.animating = true;
   view.animCam = cam;
+  if (mode === "interface") {
+    view.morphOverlay = { kind: "in", canvas: null, cam: null, progress: 0 };
+  } else if (departure) {
+    view.morphOverlay = departure;
+  }
   const step = (now) => {
     view.animRafId = null;
     if (view.destroyed || !view.root.isConnected) {
@@ -2174,20 +2438,39 @@ export function setMode(view, mode, instant) {
     if (view.animStart === null) view.animStart = now;
     const u = Math.min(1, (now - view.animStart) / ANIM_MS);
     const w = lerp(view.animFrom, view.targetT, easeInOutCubic(u));
-    view.modeT = u >= 1 ? view.targetT : modeTFromVisual(view, w);
-    applyCamera(view, view.animCam);
-    draw(view);
+    const frameCam = view.animCam;
     if (u < 1) {
+      view.modeT = modeTFromVisual(view, w);
+      if (view.morphOverlay) view.morphOverlay.progress = u;
+      applyCamera(view, frameCam);
+      renderInterfaceArrival(view);
+      draw(view);
       view.animRafId = view.window.requestAnimationFrame(step);
     } else {
+      // The last frame is the mode at rest, drawn as any later frame is.
+      view.modeT = view.targetT;
       view.animStart = null;
       view.animating = false;
       view.animCam = null;
+      view.morphOverlay = null;
+      applyCamera(view, frameCam);
       syncChrome(view);
       refreshReadout(view);
+      draw(view);
+      finishPendingReveal(view);
     }
   };
   view.animRafId = view.window.requestAnimationFrame(step);
+}
+
+// Brings the selection that a mode switch was made for into view once the
+// view has arrived in the mode, where its place is known.
+function finishPendingReveal(view) {
+  const target = view.pendingSelectionReveal;
+  if (!target) return;
+  view.pendingSelectionReveal = null;
+  if (view.destroyed || !sameFocus(view.pinned, target)) return;
+  if (revealSelectionIfOffscreen(view, target)) draw(view);
 }
 
 export function devicePoint(view, event) {

@@ -194,8 +194,9 @@ export function normalizeInterfaceScene(raw) {
   };
 }
 
-// Normalizes `raw.childBoundaries`, precomputing flat `_pLoops` for every site
-// and stable `selectionKey` on detail indicators.
+// Normalizes `raw.childBoundaries`, precomputing flat `_pLoops` and their
+// bounds `_pBounds` for every site and stable `selectionKey` on detail
+// indicators.
 export function normalizeChildBoundaries(rawList) {
   if (!Array.isArray(rawList) || rawList.length === 0) return [];
   return rawList.map((cb) => {
@@ -207,14 +208,18 @@ export function normalizeChildBoundaries(rawList) {
       portGroups: cb.portGroups || [],
       ports: (cb.ports || []).map((port) => ({
         ...port,
-        sites: (port.sites || []).map((site) => ({
-          ...site,
-          _pLoops: normalizeLoops(site.pLoops),
-          pHitRects: site.pHitRects || [],
-          incidentalEdgeSides: site.incidentalEdgeSides || [],
-          origins: site.origins || [],
-          attachments: site.attachments || [],
-        })),
+        sites: (port.sites || []).map((site) => {
+          const pLoops = normalizeLoops(site.pLoops);
+          return {
+            ...site,
+            _pLoops: pLoops,
+            _pBounds: site.pBounds || loopsWorldBounds(pLoops),
+            pHitRects: site.pHitRects || [],
+            incidentalEdgeSides: site.incidentalEdgeSides || [],
+            origins: site.origins || [],
+            attachments: site.attachments || [],
+          };
+        }),
         policyRows: port.policyRows || [],
       })),
       continuedRoutes: cb.continuedRoutes || [],
@@ -1502,6 +1507,7 @@ function makeRow(fields) {
     collapsed: false,
     nested: false,
     depth: 0,
+    tree: false,
     missing: false,
     badge: "",
     statusBadge: "",
@@ -1514,6 +1520,27 @@ function makeRow(fields) {
     title: "",
     ...fields,
   };
+}
+
+// Marks a built list as a tree where any of its rows has rows under it: every
+// row then keeps a column for the chevron that its parents carry, so that
+// names at one depth stand in one column.
+export function markTreeRows(items) {
+  const tree = items.some((it) => it.isGroup);
+  for (const it of items) {
+    it.tree = tree && !it.sectionHeading;
+  }
+  return items;
+}
+
+// Whether a row with rows under it is folded: `collapsedGroups` holds the
+// keys of the folded ones.
+function isFolded(collapsedGroups, key) {
+  return Boolean(
+    collapsedGroups &&
+    Object.hasOwn(collapsedGroups, key) &&
+    collapsedGroups[key],
+  );
 }
 
 // Builds the upgraded Ports sidebar list when `data.interface` is present:
@@ -1553,12 +1580,19 @@ export function buildInterfacePortListItems(view, collapsedGroups) {
       subParts.push(`${port.unfedInternalBranches.length} unfed`);
     }
     const subText = subParts.join(" · ");
+    // A port is the parent of its sites and feed policies.
+    const portKey = `port:${port.name}`;
+    const hasRows = siteCount + (port.policyRows || []).length > 0;
+    const folded = hasRows && isFolded(collapsedGroups, portKey);
     pushInteractive({
       key: `sel:${pId}`,
       kind: "selection",
       index: pId,
       sel: pSel,
       id: pId,
+      isGroup: hasRows,
+      groupKey: hasRows ? portKey : "",
+      collapsed: folded,
       nested: depth > 0,
       depth,
       missing: port.status === "violated",
@@ -1571,6 +1605,7 @@ export function buildInterfacePortListItems(view, collapsedGroups) {
       accent: port.status === "violated" ? "acc-warn" : "",
       title: `${port.name} (${st.label})${subText ? ` — ${subText}` : ""}`,
     });
+    if (folded) return;
 
     // Sites under this port (show all sites when multi-site, optional, or with
     // offers/origins/attachments; always show at least one site row so users
@@ -1704,12 +1739,13 @@ export function buildInterfacePortListItems(view, collapsedGroups) {
       emitPortTree(port, 0);
     }
   }
-  return items;
+  return markTreeRows(items);
 }
 
-// Builds the **Interface** sidebar tab listing contract summary, landmarks,
-// abutting edges, guarantees, internal checks, diagnostics, and placed child
-// boundaries.
+// Builds the **Iface** sidebar tab listing landmarks, abutting edges,
+// guarantees, internal checks, diagnostics, and placed child boundaries. The
+// contract itself has no row: the canvas's `CONTRACT` badge and the idle
+// inspector state it, and a row for it would select nothing a mode draws.
 export function buildInterfaceTabItems(view, collapsedGroups) {
   const iface = view.data.interface;
   const children = view.data.childBoundaries || [];
@@ -1731,45 +1767,6 @@ export function buildInterfaceTabItems(view, collapsedGroups) {
   };
 
   if (iface) {
-    // 0. Contract summary / private-cut / declaration-only entry.
-    const summarySel = {
-      occurrencePath: iface.occurrencePath || "",
-      resourceKind: "contract",
-      publicKey: iface.topCell || iface.targetLabel || "summary",
-    };
-    const summaryId = selectionKeyId(summarySel);
-    const verdict = resolveInterfaceVerdict(iface);
-    const vst = statusMeta(verdict || "unchecked");
-    const summaryMain = iface.isPrivateSubcell
-      ? `Private cut${iface.occurrencePath ? ` · ${iface.occurrencePath}` : ""}`
-      : iface.declarationOnly || !iface.hasGeometry
-        ? "Declaration-only (no geometry)"
-        : iface.externalGdsCell
-          ? `External GDS · ${iface.externalGdsCell}`
-          : iface.topCell || iface.targetLabel || "Interface contract";
-    const summarySub = iface.enclosingWiringCheck
-      ? iface.enclosingWiringCheck
-      : `${(iface.ports || []).length}p · ${(iface.guarantees || []).length}g · ${(iface.diagnostics || []).length}d`;
-    pushInteractive({
-      key: `sel:${summaryId}`,
-      kind: "selection",
-      index: summaryId,
-      sel: summarySel,
-      id: summaryId,
-      missing: verdict === "violated",
-      badge: iface.isPrivateSubcell
-        ? "CUT"
-        : iface.declarationOnly
-          ? "DECL"
-          : "IFACE",
-      statusBadge: interfaceVerdictBadge(verdict || "unchecked"),
-      statusClass: vst.cls,
-      mainText: summaryMain,
-      subText: summarySub,
-      accent: verdict === "violated" ? "acc-warn" : "acc-bnd",
-      title: `${summaryMain} [${vst.label}]${iface.reportSummary ? ` — ${iface.reportSummary}` : ""}`,
-    });
-
     // 1. Landmarks & `line_at` ticks.
     if ((iface.landmarks || []).length > 0) {
       pushHeading("landmarks", "Landmarks");
@@ -1972,12 +1969,20 @@ export function buildInterfaceTabItems(view, collapsedGroups) {
           cp.parentNet && cp.parentNet !== cp.childPort
             ? `${cp.childPort} → ${cp.parentNet}`
             : cp.childPort;
+        // A child port is the parent of its sites and feed policies.
+        const cpKey = `child:${cb.instance}:port:${cp.childPort}`;
+        const hasRows =
+          (cp.sites || []).length + (cp.policyRows || []).length > 0;
+        const folded = hasRows && isFolded(collapsedGroups, cpKey);
         pushInteractive({
           key: `sel:${cpId}`,
           kind: "selection",
           index: cpId,
           sel: cpSel,
           id: cpId,
+          isGroup: hasRows,
+          groupKey: hasRows ? cpKey : "",
+          collapsed: folded,
           nested: true,
           depth: portDepth,
           missing: cp.obligationStatus === "violated",
@@ -1989,6 +1994,7 @@ export function buildInterfaceTabItems(view, collapsedGroups) {
           accent: cp.obligationStatus === "violated" ? "acc-warn" : "",
           title: `${cb.instance}.${cp.childPort} (${cpst.label})`,
         });
+        if (folded) return;
 
         for (const cs of cp.sites || []) {
           const csSel = cs.selectionKey || {
@@ -2217,7 +2223,36 @@ export function buildInterfaceTabItems(view, collapsedGroups) {
     }
   }
 
-  return items;
+  return markTreeRows(items);
+}
+
+// Whether a resolved selection lights anything that a mode other than
+// Interface draws: `"logical"` and `"physical"` are the routing scene's two
+// ends, `"morph"` the frames between them, `"mask"` the mask. A selection
+// with nothing to show leaves the scene undimmed.
+export function selectionShowsIn(data, res, frame) {
+  if (!res || !res.active) return false;
+  if (res.netIndices.length > 0 || res.deviceIndices.length > 0) return true;
+  if (frame !== "mask") {
+    // Placed children's boundaries, sites and marks, drawn by the routing
+    // scene at both of its ends and between them.
+    const byId = data.ifaceIndex?.byId;
+    if (byId) {
+      for (const id of res.selIds) {
+        if (byId.get(id)?.scope === "child") return true;
+      }
+    }
+  }
+  if (frame === "morph") return false;
+  if (frame === "logical") {
+    return res.highlightBoxItemsL.length > 0 || res.highlightLinesL.length > 0;
+  }
+  return (
+    res.rootSiteOverlays.length > 0 ||
+    res.childSiteOverlays.length > 0 ||
+    res.highlightBoxItems.length > 0 ||
+    res.highlightLinesP.length > 0
+  );
 }
 
 // Formats attachment event summary text (cuts, layer, parent net).
