@@ -5297,25 +5297,48 @@ before the view's first control); every row of a list a tab stop (hundreds of
 devices or nets); the keys' focus kept on the host (Tab then skips the whole
 view, as it did).
 
-**Interface mode stands in the physical frame that Proportional and Mask share,
-and morphs to and from Logical through the routing scene.** Where a view has
-Proportional or Mask, Interface takes their extent (which holds the interface's
-own geometry too) and their margins, so that a switch among the three keeps the
-scale and the position exactly, fitted or zoomed, as Proportional and Mask kept
-them between themselves. An Interface-only view frames its interface alone. The
-mode bar reads Logical, Proportional, Mask, Interface: the order of their keys
-(`1` to `4`), with the three modes that share a camera side by side (the user,
-2026-12-21). Between Interface and Logical the view runs the Logical and
-Proportional morph: the routing scene is drawn between its two ends, and the
-Interface picture dissolves over it, out of the morph's first three tenths on
-the way to Logical and into its last three tenths on the way back, during which
-the eased scene moves a tenth of its way at most. The picture that arrives is
-the scene drawn at the camera the morph ends at, so the morph's last frame is
-the mode at rest. Without Proportional there is nothing to morph and the switch
-is at once (the user, 2026-12-21). *Rejected:* a frame of Interface's own in a
-view that has the others (the view jumped at every switch); morphing the
-interface's geometry itself (it is given in nanometres alone, with no Logical
-place to go to).
+**A switch of the layout view's mode is a dissolve within the physical frame, a
+morph to and from Logical, or at once, and which it is follows from the two
+modes' frames alone.** One table in `camera.mjs` says of each mode which frame
+its scene stands in and how the scene is drawn. Logical stands in the Logical
+frame. Proportional, Mask and Interface stand in the physical nanometre frame:
+where a view has Proportional or Mask, Interface takes their extent (which holds
+the interface's own geometry too) and their margins. The routing scene, which
+Logical and Proportional draw, can be drawn anywhere between the two frames.
+Mask's scene and Interface's are drawn at rest alone. The mode bar reads
+Logical, Proportional, Mask, Interface: the order of their keys (`1` to `4`),
+with the three modes that share a camera side by side (the user, 2026-12-21).
+
+Among Proportional, Mask and Interface a switch keeps the scale and the position
+exactly, fitted or zoomed. The mode it arrives in is at rest at once, and the
+picture of what the view left dissolves out over it in 160 ms, the same for each
+of the six pairs. Should the camera move before the dissolve ends, the picture,
+taken at the old camera, is left out.
+
+Between Logical and any of the three the view runs one morph of 450 ms: the
+routing scene is drawn between its two ends, with the same easing and camera
+whichever mode stands at the physical end. A scene that is drawn at rest alone
+dissolves over it as a picture, out of the morph's first three tenths on the way
+to Logical and into its last three tenths on the way back, during which the
+eased scene moves a tenth of its way at most. The picture that arrives is the
+scene drawn at the camera the morph ends at, so the morph's last frame is the
+mode at rest.
+
+A switch that interrupts another takes what the canvas shows, where that is more
+than the routing scene alone, as the picture that leaves: nothing flashes when
+the modes are clicked through quickly. A switch is at once, with no frame
+between, where its caller asks for that (a render to PNG, a host's focus), where
+the reader prefers reduced motion, where the view has no Proportional and so no
+routing scene in both frames to morph through, and to or from an Interface that
+frames itself alone, in a view with neither Proportional nor Mask (the user,
+2026-12-21: Mask and Logical switched at once while Interface and Logical
+morphed, and layers faded between some modes and snapped between others).
+*Rejected:* a frame of Interface's own in a view that has the others (the view
+jumped at every switch); morphing the interface's geometry or the mask's (they
+are given in nanometres alone, with no Logical place to go to); a switch at once
+among the physical modes (layers appeared and vanished with nothing to say that
+the camera had stayed); a rule written for each pair of modes (Mask's was
+written apart from Interface's, and the two differed).
 
 **Between Logical and Proportional a placed child's geometry is drawn where it
 stands between its two ends, never in one end's coordinates under the other's
@@ -5351,19 +5374,40 @@ chose it); holding the hovered target against any other of its priority (a small
 site inside a large one could not be reached).
 
 **A focus dims the layout view's scene only where the scene lights something for
-it, and an item chosen in Interface mode that Interface does not draw is shown
-in the mode that draws it.** Interface draws the block's own interface: its
+it, and an item chosen in a mode that does not show it is shown in the nearest
+mode along the bar that does.** Interface draws the block's own interface: its
 sites, mating ends, landmarks and abutting edges. A device, a statement, a net
 without a port, or a placed child's port or site has nothing there, and hovering
 it leaves the scene as it is; so does a selection with nothing to light in
-Logical, Proportional or Mask. Choosing such an item from the sidebar in
-Interface mode switches the mode: to Logical for a statement, a device, a net or
-a routing item, by the morph; to Proportional for a placed child's internals,
-which lie in Interface's own frame, so the camera stays; then to whichever other
-mode has it. An item no mode draws (a diagnostic without geometry) stays where
-it is, with its details in the inspector. The Iface tab has no row for the
-contract itself: the canvas's `CONTRACT` badge and the idle inspector state it,
-and the row selected nothing (the user, 2026-12-21).
+Logical, Proportional or Mask.
+
+One rule says what each mode shows. Interface shows what its scene lights.
+Logical and Proportional show a device, a net, a port, a routing item, a
+statement with a target, and a selection with geometry in their frame. Mask
+shows a net, a port, a device with shapes in the mask, and a selection of the
+block's own with geometry there. A statement, a routing item, and a placed
+child's boundary, ports and sites belong to the routing scene: Mask lights the
+nets and devices of one that is hovered or carried into it by a switch of mode,
+and of a placed child no more than its parent's net.
+
+Choosing an item from the sidebar, by its row or by a net's chip in the
+inspector, in a mode that does not show it switches to the nearest mode along
+the bar that does; of two equally near, to the one in the frame the view stands
+in, where the camera stays, then to the one on the left. From Interface a device
+or an internal net goes one step to Mask, and a statement or a placed child's
+port two steps to Proportional, both at the camera the view had. From Mask a
+statement goes to Proportional. From Logical an item given in nanometres alone
+(a landmark, a port's sites where the port has no net) goes to Proportional, by
+the morph. An item no mode shows (a diagnostic without geometry) stays where it
+is, with its details in the inspector (the user, 2026-12-21: a device chosen in
+Interface went all the way to Logical, past Mask beside it). *Rejected:* a fixed
+order that starts at Logical (the nearest mode keeps the camera wherever a
+physical mode shows the item); asking the question in Interface mode alone (a
+statement chosen in Mask, or a landmark chosen in Logical, lit nothing).
+
+The Iface tab has no row for the contract itself: the canvas's `CONTRACT` badge
+and the idle inspector state it, and the row selected nothing (the user,
+2026-12-21).
 
 **The layout view's lists are a tree beside the stage, a strip of top-level rows
 above it where the view is narrow, and a drawer under the tabs at a phone's
@@ -5396,8 +5440,12 @@ has no legend row (the user, 2026-12-21). A swatch is centred on its label: a
 line's swatch is the line alone, a border on a box without height. An
 attachment's swatch is the canvas's white box on a chip of the canvas's black,
 with a grey rim, so that it reads on the legend's ground in a light theme and in
-a dark one. *Rejected:* a row sized to the mode's own entries (the stage, and
-with it the fitted scale, would change at a switch among the modes that share a
+a dark one. Its sizes are even: a chip of 16 by 12 px with a 1 px rim, 2 px of
+black around the white box and 1 px of white around its fill, so that each is
+centred on whole pixels and the white is as wide on all four sides (the user,
+2026-12-21: at 11 px high the white's lower edge was drawn twice as thick as its
+upper). *Rejected:* a row sized to the mode's own entries (the stage, and with
+it the fitted scale, would change at a switch among the modes that share a
 camera); a line as the top border of a taller box (the box was centred and the
 line stood above the label's mid-height); a bare white outline for the
 attachment (nothing to see on a light ground).

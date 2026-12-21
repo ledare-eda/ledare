@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Viewport camera, fit metrics, Logical <-> Proportional <-> Mask <-> Interface
-// morphing, scroller synchronization, and zoom/pinch/pan transforms.
+// The modes' frames and scenes, viewport camera, fit metrics, the morph between
+// the Logical frame and the physical one, scroller synchronization, and
+// zoom/pinch/pan transforms.
 
 import {
   COL_COS,
@@ -13,6 +14,30 @@ import {
 } from "./constants.mjs";
 import { spreadPositions } from "./labels.mjs";
 
+// The view's modes, in the order of their buttons and of their keys.
+export const MODE_ORDER = ["logical", "prop", "mask", "interface"];
+
+// What a switch of mode needs to know of each mode: the frame its scene
+// stands in, and how the scene is drawn. A `"routing"` scene is drawn at any
+// `modeT` between the Logical frame (0) and the physical one (1). A
+// `"snapshot"` scene is drawn at rest alone, at `modeT = 1`.
+const MODE_SPEC = {
+  logical: { frame: "logical", renderer: "routing" },
+  prop: { frame: "physical", renderer: "routing" },
+  mask: { frame: "physical", renderer: "snapshot" },
+  interface: { frame: "physical", renderer: "snapshot" },
+};
+
+// Whether the view has the data that `mode` draws.
+export function modeAvailable(view, mode) {
+  const d = view.data;
+  if (mode === "logical") return Boolean(d.hasLogical);
+  if (mode === "prop") return Boolean(d.hasProp);
+  if (mode === "mask") return Boolean(d.mask);
+  if (mode === "interface") return Boolean(d.hasInterface);
+  return false;
+}
+
 // Whether Interface mode shares the physical nanometre frame, extent and
 // margins of Proportional and Mask: it does wherever the view has either of
 // them, so that switching among the three keeps the scale and the position.
@@ -22,10 +47,36 @@ export function interfaceSharesPhysicalFrame(view) {
   return Boolean(d.hasProp || d.mask);
 }
 
-// Whether the view is drawing its Interface scene: Interface mode at rest. A
-// morph between Logical and Interface draws the routing scene between them.
+// The frame that `mode`'s scene stands in: `"logical"`, `"physical"`, or
+// `"own"` for an Interface that frames itself alone, which no other mode's
+// camera carries into.
+export function modeFrame(view, mode) {
+  if (mode === "interface" && !interfaceSharesPhysicalFrame(view)) return "own";
+  return MODE_SPEC[mode].frame;
+}
+
+// The `modeT` at which `mode` rests.
+export function modeRestT(mode) {
+  return MODE_SPEC[mode].frame === "logical" ? 0 : 1;
+}
+
+export function isSnapshotMode(mode) {
+  return MODE_SPEC[mode].renderer === "snapshot";
+}
+
+// Whether the view is drawing its mode's own snapshot scene: Mask or
+// Interface at rest. A morph to or from Logical draws the routing scene
+// between its ends, whichever mode it leaves or arrives in.
+export function showsSnapshotScene(view) {
+  return isSnapshotMode(view.mode) && !view.animating;
+}
+
 export function showsInterfaceScene(view) {
-  return view.mode === "interface" && !view.animating;
+  return view.mode === "interface" && showsSnapshotScene(view);
+}
+
+export function showsMaskScene(view) {
+  return view.mode === "mask" && showsSnapshotScene(view);
 }
 
 // The routing scene stands at the morph's Logical end, or at its physical
@@ -86,11 +137,7 @@ export function marginBox(view) {
 // and `drawRails` agree cleanly with no feedback or jumps.
 export function columnLayout(view) {
   const d = view.data;
-  if (
-    view.mode === "mask" ||
-    showsInterfaceScene(view) ||
-    d.colHeaders.length === 0
-  ) {
+  if (showsSnapshotScene(view) || d.colHeaders.length === 0) {
     return null;
   }
   const t = view.modeT;
@@ -235,7 +282,6 @@ export function currentExtent(view) {
     return interfaceExtent(view);
   }
   const P = physicalExtent(view);
-  if (view.mode === "mask") return P;
   const L = view.data.lExtent;
   const t = view.modeT;
   if (t <= 0) return L;

@@ -19,6 +19,7 @@ import {
   ANIM_MS,
   BG,
   COMPACT_WIDTH,
+  DISSOLVE_MS,
   MOBILE_WIDTH,
   easeInOutCubic,
   lerp,
@@ -30,21 +31,25 @@ import {
   deviceHasMaskGeometry,
 } from "./decode.mjs";
 import {
+  MODE_ORDER,
   applyCamera,
   applyFit,
   cameraAt,
   captureCamera,
   clamp,
   fitMetrics,
-  interfaceSharesPhysicalFrame,
+  isSnapshotMode,
   maxScaleFor,
+  modeAvailable,
+  modeFrame,
+  modeRestT,
   modeTFromVisual,
   panBounds,
   panOrReveal,
   physicalExtent,
   refreshReadout,
   reveal,
-  showsInterfaceScene,
+  showsSnapshotScene,
   syncAnimCam,
   syncControls,
   syncScroller,
@@ -53,7 +58,13 @@ import {
 } from "./camera.mjs";
 import { activeFocus, statementHasTarget } from "./labels.mjs";
 import { OVERLAY_ICON_SPEC, overlayIconSvg } from "./draw_overlays.mjs";
-import { draw, morphOverlayAlpha, requestDraw } from "./draw_scene.mjs";
+import {
+  draw,
+  morphOverlayAlpha,
+  morphOverlayVisible,
+  overlayCameraKey,
+  requestDraw,
+} from "./draw_scene.mjs";
 import {
   interfaceShowsFocus,
   syncDeclarationBanner,
@@ -225,45 +236,79 @@ export function interfaceTabHasRows(view) {
   return buildInterfaceTabItems(view, {}).some((it) => !it.sectionHeading);
 }
 
-// The mode that shows `focus` when Interface mode has nothing to show for
-// it: Logical for a statement, a device, a net or a routing item;
-// Proportional for a placed child's internals, which lie in Interface's own
-// frame; then whichever of the view's other modes has it. None where no mode
-// does (a diagnostic without geometry), which then stays where it is.
+// Whether `mode`'s scene is where `focus` is shown. Interface shows what its
+// own scene lights. The routing scene of Logical and Proportional shows a
+// device, a net, a port, a routing item and a statement with a target. Mask
+// shows a net, a port and a device that has shapes in the mask; a statement
+// or a routing item is the routing scene's, though Mask lights the nets and
+// devices of one that is carried into it. A selection is shown where the
+// frame holds geometry for it; a placed child's boundary, ports and sites
+// are drawn by the routing scene alone, and Mask would light no more of one
+// than its parent's net.
+export function modeShowsFocus(view, mode, focus) {
+  if (!focus || !modeAvailable(view, mode)) return false;
+  if (mode === "interface") return interfaceShowsFocus(view, focus);
+  const d = view.data;
+  const routing = !isSnapshotMode(mode);
+  switch (focus.kind) {
+    case "selection": {
+      const res = resolveSelectionFocus(focus, d);
+      if (!routing && res.entry && res.entry.scope === "child") return false;
+      return selectionShowsIn(
+        d,
+        res,
+        mode === "mask" ? "mask" : mode === "prop" ? "physical" : "logical",
+      );
+    }
+    case "device":
+      return routing || deviceHasMaskGeometry(view, focus.index);
+    case "net":
+    case "port":
+    case "port-group":
+    case "layer":
+      return true;
+    case "entity":
+      return routing;
+    case "statement":
+      return routing && statementHasTarget(d.statements[focus.index]);
+    default:
+      return false;
+  }
+}
+
+// The mode to show `focus` in where the view's own mode does not show it: the
+// nearest along the mode bar that does. Of two equally near, the one in the
+// frame the view stands in, where the camera stays, then the one to the left.
+// None where no other mode shows it (a diagnostic without geometry).
 export function modeShowingFocus(view, focus) {
   if (!focus) return null;
-  const d = view.data;
-  const has = (mode) =>
-    mode === "logical"
-      ? d.hasLogical
-      : mode === "prop"
-        ? d.hasProp
-        : Boolean(d.mask);
-  if (focus.kind === "selection") {
-    const res = resolveSelectionFocus(focus, d);
-    const frameOf = { logical: "logical", prop: "physical", mask: "mask" };
-    const order =
-      res.entry && res.entry.scope === "child"
-        ? ["prop", "logical", "mask"]
-        : ["logical", "prop", "mask"];
-    return (
-      order.find(
-        (mode) => has(mode) && selectionShowsIn(d, res, frameOf[mode]),
-      ) || null
+  const from = MODE_ORDER.indexOf(view.mode);
+  const frame = modeFrame(view, view.mode);
+  const steps = (c) => Math.abs(c.index - from);
+  const leavesFrame = (c) => (modeFrame(view, c.mode) === frame ? 0 : 1);
+  const shown = MODE_ORDER.map((mode, index) => ({ mode, index }))
+    .filter((c) => c.index !== from && modeShowsFocus(view, c.mode, focus))
+    .sort(
+      (a, b) =>
+        steps(a) - steps(b) ||
+        leavesFrame(a) - leavesFrame(b) ||
+        a.index - b.index,
     );
+  return shown.length > 0 ? shown[0].mode : null;
+}
+
+// Shows a focus that was just pinned: in the nearest mode that shows it where
+// the view's own does not, otherwise by bringing it into view.
+function showPinnedFocus(view, focusObj) {
+  const shownIn = modeShowsFocus(view, view.mode, focusObj)
+    ? null
+    : modeShowingFocus(view, focusObj);
+  if (shownIn) {
+    view.pendingSelectionReveal = focusObj;
+    setMode(view, shownIn, false);
+  } else {
+    revealSelectionIfOffscreen(view, focusObj);
   }
-  if (focus.kind === "statement") {
-    if (!statementHasTarget(d.statements[focus.index])) return null;
-  } else if (
-    focus.kind !== "device" &&
-    focus.kind !== "net" &&
-    focus.kind !== "port" &&
-    focus.kind !== "port-group" &&
-    focus.kind !== "entity"
-  ) {
-    return null;
-  }
-  return ["logical", "prop", "mask"].find(has) || null;
 }
 
 // Builds the plain view-model rendered by the declarative `.inspector` markup.
@@ -1966,18 +2011,7 @@ export function chromeComponent(view) {
         view.pinned = null;
       } else {
         view.pinned = focusObj;
-        // Interface mode draws the block's own interface alone. An item it
-        // has nothing to show for is shown in the mode that draws it.
-        const shownIn =
-          view.mode === "interface" && !interfaceShowsFocus(view, focusObj)
-            ? modeShowingFocus(view, focusObj)
-            : null;
-        if (shownIn && shownIn !== view.mode) {
-          view.pendingSelectionReveal = focusObj;
-          setMode(view, shownIn, false);
-        } else {
-          revealSelectionIfOffscreen(view, focusObj);
-        }
+        showPinnedFocus(view, focusObj);
       }
       syncInspectorLock(view);
       this.version += 1;
@@ -1996,6 +2030,7 @@ export function chromeComponent(view) {
       this.activeTab = "nets";
       this.focusedItemByTab.nets = netIndex;
       hideSwatchTip(view);
+      showPinnedFocus(view, view.pinned);
       syncInspectorLock(view);
       this.version += 1;
       restoreFocusFromInspector(
@@ -2145,13 +2180,13 @@ export function resize(view) {
   return true;
 }
 
-// Copies the canvas into the morph overlay's own canvas.
-function copyCanvasToOverlay(view, overlay) {
+// Copies the canvas into a transition picture's own canvas.
+function copyCanvasToOverlay(view, picture) {
   const { canvas } = view;
-  if (!overlay.canvas) {
-    overlay.canvas = canvas.ownerDocument.createElement("canvas");
+  if (!picture.canvas) {
+    picture.canvas = canvas.ownerDocument.createElement("canvas");
   }
-  const target = overlay.canvas;
+  const target = picture.canvas;
   if (target.width !== canvas.width) target.width = canvas.width;
   if (target.height !== canvas.height) target.height = canvas.height;
   target
@@ -2163,27 +2198,28 @@ function copyCanvasToOverlay(view, overlay) {
     );
 }
 
-// Draws the Interface scene as it will stand when a morph into Interface
-// ends, and keeps it as the overlay that dissolves in over the morph's last
-// frames: the last of them then equals the scene drawn at rest. The canvas is
-// drawn over again by the frame that follows.
-function renderInterfaceArrival(view) {
+// Draws the snapshot scene that a morph arrives in as it will stand when the
+// morph ends, and keeps it as the picture that dissolves in over the morph's
+// last frames: the last of them then equals the scene drawn at rest. The
+// canvas is drawn over again by the frame that follows.
+function renderArrivalOverlay(view) {
   const overlay = view.morphOverlay;
-  if (!overlay || overlay.kind !== "in") return;
-  if (morphOverlayAlpha(overlay) <= 0) return;
+  const picture = overlay && overlay.pictures.find((p) => p.kind === "in");
+  if (!picture) return;
+  if (morphOverlayAlpha("in", overlay.progress) <= 0) return;
   const { canvas } = view;
   const cam = view.animCam;
   const fitted = !cam || cam.fitted;
   const camKey = fitted ? "fit" : `${cam.zoomRatio} ${cam.u} ${cam.v}`;
   if (
-    overlay.cam === camKey &&
-    overlay.canvas &&
-    overlay.canvas.width === canvas.width &&
-    overlay.canvas.height === canvas.height
+    picture.cam === camKey &&
+    picture.canvas &&
+    picture.canvas.width === canvas.width &&
+    picture.canvas.height === canvas.height
   ) {
     return;
   }
-  overlay.cam = camKey;
+  picture.cam = camKey;
   const end = cameraAt(view, cam, 1);
   const saved = {
     animating: view.animating,
@@ -2191,64 +2227,124 @@ function renderInterfaceArrival(view) {
     stippleY: view.stippleY,
     hitTargets: view.hitTargets,
   };
+  // The scene at rest, with none of the transition's pictures over it.
   view.animating = false;
+  view.morphOverlay = null;
   if (fitted) {
     view.stippleX = end.x;
     view.stippleY = end.y;
   }
   try {
     withCamera(view, { modeT: 1, ...end }, () => draw(view));
-    copyCanvasToOverlay(view, overlay);
+    copyCanvasToOverlay(view, picture);
   } finally {
     view.animating = saved.animating;
+    view.morphOverlay = overlay;
     view.stippleX = saved.stippleX;
     view.stippleY = saved.stippleY;
     view.hitTargets = saved.hitTargets;
   }
 }
 
-export function setMode(view, mode, instant) {
-  if (view.destroyed) return;
-  if (mode === "interface" && !view.data.hasInterface) return;
-  if (mode === "logical" && !view.data.hasLogical) return;
-  if (mode === "prop" && !view.data.hasProp) return;
-  if (mode === "mask" && !view.data.mask) return;
+// Whether the reader asks for less motion. A host that cannot say does not.
+function motionReduced(view) {
+  const win = view.window;
+  return (
+    typeof win.matchMedia === "function" &&
+    Boolean(win.matchMedia("(prefers-reduced-motion: reduce)")?.matches)
+  );
+}
+
+// Stops the transition that runs, if one does: its frames and its pictures.
+function stopTransition(view) {
+  view.animGen += 1;
+  if (
+    view.animRafId !== null &&
+    typeof view.window.cancelAnimationFrame === "function"
+  ) {
+    view.window.cancelAnimationFrame(view.animRafId);
+  }
+  view.animRafId = null;
+  view.animStart = null;
+  view.animating = false;
+  view.animCam = null;
+  view.morphOverlay = null;
+}
+
+// How a switch from the view's mode to `mode` is shown:
+//
+// - `"dissolve"`: both modes stand in the physical frame and the view is at
+//   rest in it. The camera stays, and the picture of what the view left
+//   dissolves out over the scene it arrives in.
+// - `"morph"`: one of the modes is Logical. The routing scene, which the
+//   view holds in both frames, is drawn between its two ends. A snapshot
+//   scene's picture dissolves out of the first frames or into the last.
+// - `"cut"`: at once. Where the caller or the reader asks for no motion,
+//   where the host runs no frames, where one of the modes is an Interface
+//   in a frame of its own, and where the view has no routing scene in both
+//   frames to morph through.
+export function modeTransition(view, mode, instant) {
   const prevMode = view.mode;
-  const nextTargetT = mode === "logical" ? 0 : 1;
+  const prevFrame = modeFrame(view, prevMode);
+  const nextFrame = modeFrame(view, mode);
+  const sameFrame =
+    prevFrame === "physical" &&
+    nextFrame === "physical" &&
+    Math.abs(view.modeT - 1) < 1e-4;
+  const still =
+    Boolean(instant) ||
+    prevMode === mode ||
+    !view.window.requestAnimationFrame ||
+    motionReduced(view);
+  if (sameFrame) return { sameFrame, kind: still ? "cut" : "dissolve" };
+  const ownFrame = prevFrame === "own" || nextFrame === "own";
+  const canMorph = Boolean(view.data.hasLogical && view.data.hasProp);
+  const atEnd = Math.abs(view.modeT - modeRestT(mode)) < 1e-4;
+  return {
+    sameFrame,
+    ownFrame,
+    kind: still || ownFrame || !canMorph || atEnd ? "cut" : "morph",
+  };
+}
+
+export function setMode(view, mode, instant) {
+  if (view.destroyed || !modeAvailable(view, mode)) return;
+  const prevMode = view.mode;
+  const nextTargetT = modeRestT(mode);
   if (
     prevMode === mode &&
     (view.animating
       ? view.targetT === nextTargetT && !instant
       : Math.abs(view.modeT - nextTargetT) < 1e-4)
   ) {
+    // The mode it is in already. A dissolve into it that still runs ends
+    // here where the caller asks for the mode at once.
+    if (instant && view.morphOverlay) {
+      stopTransition(view);
+      draw(view);
+    }
     return;
   }
   const cam = captureCamera(view);
-  // Mask, Interface and Proportional at rest share the physical nanometre
-  // frame: a switch among them keeps the scale and the position.
-  const wasPhysical =
-    prevMode !== "logical" &&
-    Math.abs(view.modeT - 1) < 1e-4 &&
-    (prevMode !== "interface" || interfaceSharesPhysicalFrame(view));
-  const wasInterfaceScene = showsInterfaceScene(view);
-  // Logical and Interface morph into one another through the routing scene,
-  // which a view holds in both frames where it has Proportional.
-  const canMorph =
-    !instant &&
-    Boolean(view.window.requestAnimationFrame) &&
-    view.data.hasLogical &&
-    view.data.hasProp;
-  // The Interface picture as it stands, to dissolve out of a morph to Logical.
+  const transition = modeTransition(view, mode, instant);
+  // What the canvas shows now, where that is more than the routing scene
+  // alone: a snapshot scene, or a transition's pictures over the scene, as
+  // when a switch interrupts another. It dissolves out of the transition.
   let departure = null;
-  if (mode === "logical" && wasInterfaceScene && canMorph) {
-    departure = { kind: "out", canvas: null, cam: null, progress: 0 };
+  if (
+    transition.kind === "dissolve" ||
+    (transition.kind === "morph" &&
+      (showsSnapshotScene(view) || morphOverlayVisible(view)))
+  ) {
+    departure = {
+      kind: transition.kind === "dissolve" ? "cross" : "out",
+      canvas: null,
+      cam: null,
+    };
     copyCanvasToOverlay(view, departure);
   }
-  view.animGen += 1;
+  stopTransition(view);
   const gen = view.animGen;
-  view.animating = false;
-  view.animCam = null;
-  view.morphOverlay = null;
   view.mode = mode;
   if (view.root) {
     view.root.classList.toggle("mode-interface", mode === "interface");
@@ -2265,10 +2361,8 @@ export function setMode(view, mode, instant) {
   if (view.btnMask) {
     view.btnMask.classList.toggle("active", mode === "mask");
   }
-  if (
-    (prevMode === "mask") !== (mode === "mask") ||
-    (prevMode === "interface") !== (mode === "interface")
-  ) {
+  // A snapshot scene has targets of its own, and Mask layers of its own.
+  if (prevMode !== mode && (isSnapshotMode(prevMode) || isSnapshotMode(mode))) {
     hideSwatchTip(view);
     view.hover = null;
     view.focusedLayer = null;
@@ -2370,50 +2464,70 @@ export function setMode(view, mode, instant) {
     }
   };
 
-  // Arrives at the mode's own end of the morph at once, with the camera that
-  // `place` gives.
-  const settle = (place) => {
-    view.animStart = null;
-    view.modeT = nextTargetT;
-    view.targetT = nextTargetT;
-    place();
-    syncAndPreserveFocus();
-    draw(view);
-    finishPendingReveal(view);
+  // Runs a transition's frames over `durationMs`: `frame(u)` at each time
+  // `u` in `[0, 1)`, then `end()`. A later switch of mode stops it.
+  const run = (durationMs, frame, end) => {
+    const step = (now) => {
+      if (gen !== view.animGen) return;
+      view.animRafId = null;
+      if (view.destroyed || !view.root.isConnected) {
+        if (view.destroy) view.destroy();
+        return;
+      }
+      if (view.animStart === null) view.animStart = now;
+      const u = Math.min(1, (now - view.animStart) / durationMs);
+      if (u < 1) {
+        frame(u);
+        view.animRafId = view.window.requestAnimationFrame(step);
+      } else {
+        view.animStart = null;
+        end();
+      }
+    };
+    view.animRafId = view.window.requestAnimationFrame(step);
   };
 
   syncDeclarationBanner(view);
 
-  // Among Mask, Interface and Proportional: the same frame, so the same
-  // scale and position, as they stand.
-  if (mode !== "logical" && wasPhysical) {
-    settle(() => {
+  if (transition.kind !== "morph") {
+    // The mode at rest, at once: its own end of the morph, with the camera
+    // of the frame it stands in.
+    view.animStart = null;
+    view.modeT = nextTargetT;
+    view.targetT = nextTargetT;
+    if (transition.sameFrame) {
+      // Among Mask, Interface and Proportional: the same frame, so the same
+      // scale and position, as they stand.
       if (cam.fitted) applyFit(view);
       else preservePhysicalCamera();
-    });
-    return;
-  }
-
-  // An Interface that frames itself alone has no frame to carry a camera
-  // into or out of.
-  const ownFrame =
-    (mode === "interface" || prevMode === "interface") &&
-    !interfaceSharesPhysicalFrame(view);
-
-  if (
-    instant ||
-    ownFrame ||
-    mode === "mask" ||
-    prevMode === "mask" ||
-    prevMode === mode ||
-    !view.window.requestAnimationFrame ||
-    ((mode === "interface" || wasInterfaceScene) && !canMorph) ||
-    Math.abs(view.modeT - nextTargetT) < 1e-4
-  ) {
-    settle(() => {
-      if (ownFrame) applyFit(view);
-      else applyCamera(view, cam);
-    });
+    } else if (transition.ownFrame) {
+      // An Interface that frames itself alone has no frame to carry a
+      // camera into or out of.
+      applyFit(view);
+    } else {
+      applyCamera(view, cam);
+    }
+    if (departure) {
+      departure.cam = overlayCameraKey(view);
+      view.morphOverlay = { progress: 0, pictures: [departure] };
+    }
+    syncAndPreserveFocus();
+    draw(view);
+    finishPendingReveal(view);
+    if (departure) {
+      const overlay = view.morphOverlay;
+      run(
+        DISSOLVE_MS,
+        (u) => {
+          overlay.progress = u;
+          draw(view);
+        },
+        () => {
+          view.morphOverlay = null;
+          draw(view);
+        },
+      );
+    }
     return;
   }
 
@@ -2423,33 +2537,25 @@ export function setMode(view, mode, instant) {
   view.animStart = null;
   view.animating = true;
   view.animCam = cam;
-  if (mode === "interface") {
-    view.morphOverlay = { kind: "in", canvas: null, cam: null, progress: 0 };
-  } else if (departure) {
-    view.morphOverlay = departure;
-  }
-  const step = (now) => {
-    view.animRafId = null;
-    if (view.destroyed || !view.root.isConnected) {
-      if (view.destroy) view.destroy();
-      return;
-    }
-    if (gen !== view.animGen || view.mode === "mask") return;
-    if (view.animStart === null) view.animStart = now;
-    const u = Math.min(1, (now - view.animStart) / ANIM_MS);
-    const w = lerp(view.animFrom, view.targetT, easeInOutCubic(u));
-    const frameCam = view.animCam;
-    if (u < 1) {
+  const pictures = departure ? [departure] : [];
+  if (isSnapshotMode(mode))
+    pictures.push({ kind: "in", canvas: null, cam: null });
+  const overlay = pictures.length > 0 ? { progress: 0, pictures } : null;
+  view.morphOverlay = overlay;
+  run(
+    ANIM_MS,
+    (u) => {
+      const w = lerp(view.animFrom, view.targetT, easeInOutCubic(u));
       view.modeT = modeTFromVisual(view, w);
-      if (view.morphOverlay) view.morphOverlay.progress = u;
-      applyCamera(view, frameCam);
-      renderInterfaceArrival(view);
+      if (overlay) overlay.progress = u;
+      applyCamera(view, view.animCam);
+      renderArrivalOverlay(view);
       draw(view);
-      view.animRafId = view.window.requestAnimationFrame(step);
-    } else {
+    },
+    () => {
       // The last frame is the mode at rest, drawn as any later frame is.
+      const frameCam = view.animCam;
       view.modeT = view.targetT;
-      view.animStart = null;
       view.animating = false;
       view.animCam = null;
       view.morphOverlay = null;
@@ -2458,9 +2564,8 @@ export function setMode(view, mode, instant) {
       refreshReadout(view);
       draw(view);
       finishPendingReveal(view);
-    }
-  };
-  view.animRafId = view.window.requestAnimationFrame(step);
+    },
+  );
 }
 
 // Brings the selection that a mode switch was made for into view once the

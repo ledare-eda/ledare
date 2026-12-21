@@ -13,6 +13,8 @@ export const BG = "#000000";
 export const MAX_SCROLL = 1_000_000;
 export const MAX_ZOOM_MULT = 64;
 export const ANIM_MS = 450;
+// How long a switch between two modes of one frame dissolves for.
+export const DISSOLVE_MS = 160;
 export const SVG_NS = "http://www.w3.org/2000/svg";
 export const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
 
