@@ -128,6 +128,9 @@ pub struct PdkLayers {
     /// MIM capacitor top-plate layer name (e.g. `"capm"`) to all bottom-plate
     /// metal layer names declared for it in the PDK descriptor.
     pub cap_bottom_by_plate: BTreeMap<String, BTreeSet<String>>,
+    /// Cut layer name (e.g. `"via1"`) to the conductor layer names that the
+    /// PDK descriptor says it joins: each of its `below` and its `above`.
+    pub cut_conductors: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl PdkLayers {
@@ -155,6 +158,21 @@ impl PdkLayers {
                 }
             }
         }
+        let cut_conductors = pdk
+            .layout
+            .cuts
+            .iter()
+            .map(|cut| {
+                let joined = cut
+                    .below
+                    .iter()
+                    .chain([&cut.above])
+                    .filter(|layer| !layer.is_empty())
+                    .cloned()
+                    .collect();
+                (cut.name.clone(), joined)
+            })
+            .collect();
         Ok(Self {
             pins: pdk
                 .layout
@@ -193,6 +211,7 @@ impl PdkLayers {
                 .collect(),
             cap_bottom_by_cell,
             cap_bottom_by_plate,
+            cut_conductors,
         })
     }
 }

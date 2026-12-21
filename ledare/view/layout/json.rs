@@ -14,9 +14,10 @@ use serde_json::value::RawValue;
 use view_common::json::{finite, finite_pair, finite_rect};
 
 use crate::scene::{
-    AxisItem, ColHeaderItem, DeviceItem, EntityItem, FrameBox, GapLabelItem, InstanceItem,
-    LabelItem, MorphRect, NetItem, OverlayKind, PortGroupItem, PortItem, PortPinRect, RangeAxes,
-    RowGroupItem, RowHeaderItem, Scene, StatementItem, TrackHeaderItem, UnionPoly, ViaGlyphItem,
+    AxisItem, ChildBoundaryScene, ColHeaderItem, DeviceItem, EntityItem, FrameBox, GapLabelItem,
+    InstanceItem, InterfaceScene, LabelItem, MorphRect, NetItem, OverlayKind, PortGroupItem,
+    PortItem, PortPinRect, RangeAxes, RowGroupItem, RowHeaderItem, Scene, StatementItem,
+    TrackHeaderItem, UnionPoly, ViaGlyphItem,
 };
 
 /// Serializes `scene` (with optional embedded `gds_view` Mask JSON and
@@ -41,14 +42,28 @@ pub fn json(
         .iter()
         .map(|(name, indices)| (name.as_str(), indices.as_slice()))
         .collect();
+    let interface = scene.interface.as_ref().map(sanitize_interface_scene);
+    let child_boundaries: Vec<ChildBoundaryScene> = scene
+        .child_boundaries
+        .iter()
+        .map(sanitize_child_boundary)
+        .collect();
+    let initial_mode = if scene.has_logical {
+        "logical"
+    } else if scene.has_interface && mask_raw.is_none() {
+        "interface"
+    } else {
+        "mask"
+    };
     let payload = ScenePayload {
         title: &scene.title,
         pdk: &scene.pdk,
         top_cell: &scene.top_cell,
+        has_interface: scene.has_interface,
         has_logical: scene.has_logical,
         has_prop: scene.has_proportional,
         has_mask_geometry: scene.has_finished_mask,
-        initial_mode: if scene.has_logical { "logical" } else { "mask" },
+        initial_mode,
         unit: finite(scene.unit_um_per_nm),
         l_extent: finite_rect(scene.l_extent),
         p_extent: finite_rect(scene.p_extent),
@@ -58,6 +73,8 @@ pub fn json(
         layer_indices,
         stipples: stipple_rows(&scene.palette.look.stipples),
         groups: &scene.palette.look.groups,
+        interface,
+        child_boundaries,
         frames: scene.frames.iter().map(FrameOut::from).collect(),
         row_groups: scene.row_groups.iter().map(RowGroupOut::from).collect(),
         axes: scene.axes.iter().map(AxisOut::from).collect(),
@@ -97,6 +114,7 @@ struct ScenePayload<'a> {
     pdk: &'a str,
     #[serde(skip_serializing_if = "str::is_empty")]
     top_cell: &'a str,
+    has_interface: bool,
     has_logical: bool,
     has_prop: bool,
     has_mask_geometry: bool,
@@ -111,6 +129,10 @@ struct ScenePayload<'a> {
     layer_indices: BTreeMap<&'a str, &'a [usize]>,
     stipples: Vec<&'a [String]>,
     groups: &'a [String],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    interface: Option<InterfaceScene>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    child_boundaries: Vec<ChildBoundaryScene>,
     frames: Vec<FrameOut<'a>>,
     row_groups: Vec<RowGroupOut<'a>>,
     axes: Vec<AxisOut>,
@@ -761,4 +783,153 @@ impl Serialize for LabelOut<'_> {
         )
             .serialize(serializer)
     }
+}
+
+fn sanitize_loops(loops: &mut [Vec<(f64, f64)>]) {
+    for ring in loops {
+        for pt in ring {
+            pt.0 = finite(pt.0);
+            pt.1 = finite(pt.1);
+        }
+    }
+}
+
+fn sanitize_interface_scene(src: &InterfaceScene) -> InterfaceScene {
+    let mut out = src.clone();
+    out.outline = out.outline.map(finite_rect);
+    for abut in &mut out.abutting_edges {
+        abut.line = abut.line.map(finite_rect);
+    }
+    for lm in &mut out.landmarks {
+        lm.coordinate_nm = finite(lm.coordinate_nm);
+        lm.line = lm.line.map(finite_rect);
+        if let Some(tick) = &mut lm.published_position {
+            tick.actual_nm = finite(tick.actual_nm);
+            tick.local_origin_nm = finite_pair(tick.local_origin_nm);
+            tick.tick_point = tick.tick_point.map(finite_pair);
+        }
+    }
+    for port in &mut out.ports {
+        for site in &mut port.sites {
+            sanitize_loops(&mut site.loops);
+            for r in &mut site.hit_rects {
+                *r = finite_rect(*r);
+            }
+            site.bounds = site.bounds.map(finite_rect);
+            site.anchor = site.anchor.map(finite_pair);
+            if let Some(des) = &mut site.designated {
+                des.rect = finite_rect(des.rect);
+                for end in &mut des.mating_ends {
+                    end.end_segment = finite_rect(end.end_segment);
+                }
+            }
+            for att in &mut site.attachments {
+                att.rect = finite_rect(att.rect);
+                for r in &mut att.pad_rects {
+                    *r = finite_rect(*r);
+                }
+                for r in &mut att.cut_rects {
+                    *r = finite_rect(*r);
+                }
+            }
+        }
+        for row in &mut port.policy_rows {
+            for att in &mut row.attachments {
+                att.rect = finite_rect(att.rect);
+                for r in &mut att.pad_rects {
+                    *r = finite_rect(*r);
+                }
+                for r in &mut att.cut_rects {
+                    *r = finite_rect(*r);
+                }
+            }
+        }
+    }
+    for ic in &mut out.internal_checks {
+        for att in &mut ic.attachments {
+            att.rect = finite_rect(att.rect);
+            for r in &mut att.pad_rects {
+                *r = finite_rect(*r);
+            }
+            for r in &mut att.cut_rects {
+                *r = finite_rect(*r);
+            }
+        }
+    }
+    out
+}
+
+fn sanitize_child_boundary(src: &ChildBoundaryScene) -> ChildBoundaryScene {
+    let mut out = src.clone();
+    out.local_origin_p = finite_pair(out.local_origin_p);
+    out.l_outline = finite_rect(out.l_outline);
+    out.p_outline = finite_rect(out.p_outline);
+    for abut in &mut out.abutting_edges {
+        abut.l_line = finite_rect(abut.l_line);
+        abut.p_line = finite_rect(abut.p_line);
+    }
+    for lm in &mut out.landmarks {
+        lm.coordinate_nm = finite(lm.coordinate_nm);
+        lm.l_line = finite_rect(lm.l_line);
+        lm.p_line = finite_rect(lm.p_line);
+        if let Some(tick) = &mut lm.published_position {
+            tick.actual_nm = finite(tick.actual_nm);
+            tick.local_origin_p = finite_pair(tick.local_origin_p);
+            tick.l_tick = finite_pair(tick.l_tick);
+            tick.p_tick = finite_pair(tick.p_tick);
+        }
+    }
+    for port in &mut out.ports {
+        for site in &mut port.sites {
+            sanitize_loops(&mut site.p_loops);
+            for r in &mut site.p_hit_rects {
+                *r = finite_rect(*r);
+            }
+            site.p_bounds = site.p_bounds.map(finite_rect);
+            site.p_anchor = site.p_anchor.map(finite_pair);
+            site.l_box = finite_rect(site.l_box);
+            site.l_anchor = finite_pair(site.l_anchor);
+            site.label_l = finite_pair(site.label_l);
+            site.leader_l = site.leader_l.map(finite_pair);
+            if let Some(des) = &mut site.designated {
+                des.p_rect = finite_rect(des.p_rect);
+                for end in &mut des.mating_ends {
+                    end.l_end_segment = finite_rect(end.l_end_segment);
+                    end.p_end_segment = finite_rect(end.p_end_segment);
+                }
+            }
+            for att in &mut site.attachments {
+                att.p_rect = finite_rect(att.p_rect);
+                att.l_point = finite_pair(att.l_point);
+                for r in &mut att.pad_rects {
+                    *r = finite_rect(*r);
+                }
+                for r in &mut att.cut_rects {
+                    *r = finite_rect(*r);
+                }
+            }
+        }
+        for row in &mut port.policy_rows {
+            for att in &mut row.attachments {
+                att.rect = finite_rect(att.rect);
+                for r in &mut att.pad_rects {
+                    *r = finite_rect(*r);
+                }
+                for r in &mut att.cut_rects {
+                    *r = finite_rect(*r);
+                }
+            }
+        }
+    }
+    for cr in &mut out.continued_routes {
+        for piece in &mut cr.pieces {
+            piece.l_rect = finite_rect(piece.l_rect);
+            piece.p_rect = finite_rect(piece.p_rect);
+        }
+    }
+    for ind in &mut out.detail_indicators {
+        ind.p_box = finite_rect(ind.p_box);
+        ind.l_anchor = finite_pair(ind.l_anchor);
+    }
+    out
 }

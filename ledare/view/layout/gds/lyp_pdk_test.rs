@@ -126,6 +126,15 @@ fn the_descriptors_pin_layers_and_fill_marks() {
     assert_eq!(sky130.pin_by_name.get("m1"), Some(&(68, 16)));
     assert_eq!(gf180.named.get("m1"), Some(&(34, 0)));
     assert_eq!(gf180.pin_by_name.get("m1"), Some(&(34, 10)));
+    // Each cut's conductors: sky130A's contact lands on `li`, GF180MCU's on
+    // `m1`, and no via joins a conductor two levels away.
+    let joined = |pdk: &PdkLayers, cut: &str| -> Vec<String> {
+        pdk.cut_conductors[cut].iter().cloned().collect()
+    };
+    assert_eq!(joined(&sky130, "contact"), ["diff", "li", "poly", "tap"]);
+    assert_eq!(joined(&gf180, "contact"), ["diff", "m1", "poly", "tap"]);
+    assert_eq!(joined(&sky130, "via2"), ["m2", "m3"]);
+    assert_eq!(joined(&gf180, "via1"), ["m1", "m2"]);
     let sky_lyp = layer_properties("SKY130A_LYP");
     let look = gds_view::data::look(&[(68, 20), (66, 20)], Some(&sky_lyp)).unwrap();
     assert!(!look.layers.is_empty());

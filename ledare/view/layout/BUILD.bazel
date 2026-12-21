@@ -63,8 +63,11 @@ rust_library(
         "logical/order.rs",
         "logical/order_tests.rs",
         "logical/solve_x.rs",
+        "logical/solve_x_tests.rs",
         "logical/solve_y.rs",
         "logical/tracks.rs",
+        "scene/child_boundary.rs",
+        "scene/interface.rs",
         "scene/mask/mod.rs",
         "scene/mask/passives.rs",
         "scene/mod.rs",
@@ -94,9 +97,11 @@ rust_library(
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:references_rust",
         "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:physical_interface_rust_proto",
         "//ledare/layout:statements_rust_proto",
         "//ledare/layout/gds",
         "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing:straight_runs_rust",
         "//ledare/layout/routing/lowering:lowering_rust_proto",
         "//ledare/layout/rows:placed_rust_proto",
         "//ledare/layout/rows:placement_rust_proto",
@@ -167,6 +172,30 @@ rust_library(
 )
 
 rust_test(
+    name = "interface_scene_test",
+    size = "small",
+    srcs = ["interface_scene_test.rs"],
+    args = ["--test-threads=1"],
+    compile_data = [
+        "//ledare/view/layout/gds:testdata/square.gds",
+    ],
+    edition = RUST_EDITION,
+    deps = [
+        ":layout_view_library",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:physical_interface_rust_proto",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "@crates//:buffa",
+        "@view_crates//:serde_json",
+    ],
+)
+
+rust_test(
     name = "full_pipeline_test",
     size = "small",
     srcs = ["full_pipeline_test.rs"],
@@ -179,6 +208,7 @@ rust_test(
         ":layout_view_library",
         ":layout_view_testing",
         "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:physical_interface_rust_proto",
         "//ledare/layout:statements_rust_proto",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering:lowering_rust_proto",

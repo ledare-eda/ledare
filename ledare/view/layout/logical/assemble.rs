@@ -76,6 +76,7 @@ pub(super) fn populate(
         band_y,
         row_group_y,
         frame_y_bounds,
+        ..
     } = y;
     let cell_box = x.cell_box;
     let x_of = |key: &str| x.x_of(key);

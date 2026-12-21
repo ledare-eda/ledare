@@ -148,6 +148,83 @@ class LayoutViewBlocksTest(unittest.TestCase):
         t_vdd = next(e for e in entities if e["name"] == "t_vdd")
         self.assertEqual(t_vdd["source"], "layout:58")
 
+    def test_dac_comparator_rails_continue_from_both_ends(self) -> None:
+        # The comparator's `vdd` and `vss` rail sites continue at both ends.
+        # Each end's route leaves its own pin of the run and runs on as the
+        # lowering continues it, to the frame's boundary: `vdd` in one piece,
+        # and `vss` in two, past the via of the column that joins its run on
+        # the way (`vss_left@t_vss`, `vss_right@t_vss`).
+        full = _load_scene_json(self._paths["dc_view"])
+        boundaries = full["childBoundaries"]
+        assert isinstance(boundaries, list)
+        comparator = next(cb for cb in boundaries if cb["instance"] == "XC")
+        routes = {
+            (route["childPort"], route["side"]): route
+            for route in comparator["continuedRoutes"]
+        }
+        self.assertEqual(len(routes), len(comparator["continuedRoutes"]))
+        self.assertEqual(
+            {
+                end: (
+                    [piece["segmentName"] for piece in route["pieces"]],
+                    route["stoppingTerminal"],
+                )
+                for end, route in routes.items()
+            },
+            {
+                ("vdd", "left"): (
+                    ["supply_run/comparator.XC.vdd.left_end-left"],
+                    "boundary `supply_run.left`",
+                ),
+                ("vdd", "right"): (
+                    ["supply_run/comparator.XC.vdd.right_end-right"],
+                    "boundary `supply_run.right`",
+                ),
+                ("vss", "left"): (
+                    [
+                        "ground_run/comparator.XC.vss.left_end-vss_left",
+                        "ground_run/vss_left-left",
+                    ],
+                    "boundary `ground_run.left`",
+                ),
+                ("vss", "right"): (
+                    [
+                        "ground_run/comparator.XC.vss.right_end-vss_right",
+                        "ground_run/vss_right-right",
+                    ],
+                    "boundary `ground_run.right`",
+                ),
+            },
+        )
+        for (port, side), route in routes.items():
+            for piece in route["pieces"]:
+                for key in ("lRect", "pRect"):
+                    x0, y0, x1, y1 = piece[key]
+                    self.assertTrue(
+                        x1 > x0 and y1 > y0,
+                        f"XC.{port} {side}: {key} of {piece['segmentName']} is empty: {piece[key]}",
+                    )
+        for port in ("vdd", "vss"):
+            for key in ("lRect", "pRect"):
+                left = [piece[key] for piece in routes[(port, "left")]["pieces"]]
+                right = [piece[key] for piece in routes[(port, "right")]["pieces"]]
+                # A rail's left route stands left of its right route, and
+                # each route's pieces follow one another outward from the
+                # comparator, in both frames.
+                self.assertLess(
+                    max(rect[2] for rect in left),
+                    min(rect[0] for rect in right),
+                    f"XC.{port}: {key}",
+                )
+                for inner, outer in zip(left, left[1:]):
+                    self.assertLessEqual(outer[2], inner[2], f"XC.{port} left: {key}")
+                    self.assertLess(outer[0], inner[0], f"XC.{port} left: {key}")
+                for inner, outer in zip(right, right[1:]):
+                    self.assertGreaterEqual(
+                        outer[0], inner[0], f"XC.{port} right: {key}"
+                    )
+                    self.assertGreater(outer[2], inner[2], f"XC.{port} right: {key}")
+
     def test_views_emit_package_qualified_probe_groups(self) -> None:
         expected = {
             "vd_view": "//blocks/voltage_divider:voltage_divider@sky130A",

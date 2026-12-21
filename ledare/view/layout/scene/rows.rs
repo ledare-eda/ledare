@@ -10,6 +10,8 @@ use placed_rust_proto::ledare::rows::contact;
 use placement_rust_proto::ledare::rows::declared_row;
 
 use super::SceneInput;
+use super::child_boundary::{ResolvedChildPlacement, map_rect_between_outlines};
+use super::interface::{rect_i64_to_f64, rects_bounds_i64, transform_region_rects};
 use super::mask::passives::{passive_contact_rects, rects_enclose_f64};
 use super::mask::{rects_overlap_f64, rects_touch_f64};
 use super::netlist::NetlistData;
@@ -317,6 +319,9 @@ pub(super) fn build(ctx: &SceneInput<'_>, netlist: &mut NetlistData) -> SceneGeo
             .map(Vec::as_slice)
             .unwrap_or(&[]);
         let mut emitted_row_metal: Vec<[f64; 4]> = Vec::new();
+        // The row's children drawn from their interfaces, whose sites are
+        // their contacts' metal.
+        let mut interface_children: Vec<&ResolvedChildPlacement<'_>> = Vec::new();
         match lrow.kind {
             RowKind::Transistors => {
                 emit_transistor_row(
@@ -1279,34 +1284,115 @@ pub(super) fn build(ctx: &SceneInput<'_>, netlist: &mut NetlistData) -> SceneGeo
                         ]
                     };
                     let di = device_index.get(&inst_name).copied();
-                    let g = next_group;
-                    next_group += 1;
-                    morph_rects.push(MorphRect {
-                        layer: cell_l_layer,
-                        l: l_cbox,
-                        p: p_cbox,
-                        net: None,
-                        device: di,
-                        entity: Some(ent_idx),
-                        group: g,
-                        gds_key: None,
-                    });
-                    if let Some(di) = di {
-                        union_box(&mut dev_l_bounds, di, l_cbox);
-                        union_box(&mut dev_p_bounds, di, p_cbox);
+                    if let Some(rc_iface) = ctx.resolved_children_by_inst.get(inst_name.as_str()) {
+                        interface_children.push(rc_iface);
+                        // Child interface boundary replaces the opaque `cell`
+                        // box: emit each transformed site's exact metal slabs
+                        // morphed from its solved Logical box to its placed
+                        // Proportional coordinates.
+                        let l_child = logical.children.get(&inst_name);
+                        let l_out = l_child.map(|c| c.l_outline).unwrap_or(l_cbox);
+                        let p_out = rect_i64_to_f64(rc_iface.prop_outline_nm);
+                        for cport in &rc_iface.interface.ports {
+                            let pnet = rc_iface
+                                .parent_net_by_port
+                                .get(&cport.name)
+                                .and_then(|n| net_index.get(n).copied());
+                            for site in &cport.sites {
+                                let Some(reg) = site.region.as_option() else {
+                                    continue;
+                                };
+                                let t_rects = transform_region_rects(reg, rc_iface.prop_xf);
+                                if t_rects.is_empty() {
+                                    continue;
+                                }
+                                let fid = rc_iface
+                                    .feature_ids_by_site
+                                    .get(&(cport.name.clone(), site.key.clone()))
+                                    .and_then(|v| v.first())
+                                    .cloned()
+                                    .unwrap_or_else(|| format!("site:{}:{}", cport.name, site.key));
+                                let l_site = l_child
+                                    .and_then(|c| c.feature_l_box.get(&fid).copied())
+                                    .unwrap_or(l_out);
+                                let li = layer_idx(&site.layer);
+                                let grp = pnet.map_or_else(
+                                    || {
+                                        let g = next_group;
+                                        next_group += 1;
+                                        g
+                                    },
+                                    |n| 10_000 + n,
+                                );
+                                let p_site_bounds = rects_bounds_i64(&t_rects).map(rect_i64_to_f64);
+                                let multi_slab = t_rects.len() > 1;
+                                for sr in t_rects {
+                                    let pr = rect_i64_to_f64(sr);
+                                    let lr = match p_site_bounds {
+                                        Some(pb) if multi_slab => {
+                                            map_rect_between_outlines(pr, pb, l_site)
+                                        }
+                                        _ => l_site,
+                                    };
+                                    morph_rects.push(MorphRect {
+                                        layer: li,
+                                        l: lr,
+                                        p: pr,
+                                        net: pnet,
+                                        device: di,
+                                        entity: Some(ent_idx),
+                                        group: grp,
+                                        gds_key: gds_key(&site.layer),
+                                    });
+                                }
+                            }
+                        }
+                        if let Some(di) = di {
+                            union_box(&mut dev_l_bounds, di, l_out);
+                            union_box(&mut dev_p_bounds, di, p_out);
+                        }
+                        labels.push(LabelItem {
+                            text: inst_name,
+                            kind: "device".to_owned(),
+                            l: [(l_out[0] + l_out[2]) * 0.5, (l_out[1] + l_out[3]) * 0.5],
+                            p: [(p_out[0] + p_out[2]) * 0.5, (p_out[1] + p_out[3]) * 0.5],
+                            color: "#e0e7ff".to_owned(),
+                            layer: Some(cell_l_layer),
+                            net: None,
+                            device: di,
+                            entity: Some(ent_idx),
+                            priority: 9,
+                        });
+                    } else {
+                        let g = next_group;
+                        next_group += 1;
+                        morph_rects.push(MorphRect {
+                            layer: cell_l_layer,
+                            l: l_cbox,
+                            p: p_cbox,
+                            net: None,
+                            device: di,
+                            entity: Some(ent_idx),
+                            group: g,
+                            gds_key: None,
+                        });
+                        if let Some(di) = di {
+                            union_box(&mut dev_l_bounds, di, l_cbox);
+                            union_box(&mut dev_p_bounds, di, p_cbox);
+                        }
+                        labels.push(LabelItem {
+                            text: inst_name,
+                            kind: "device".to_owned(),
+                            l: [(l_cbox[0] + l_cbox[2]) * 0.5, (l_cbox[1] + l_cbox[3]) * 0.5],
+                            p: [(p_cbox[0] + p_cbox[2]) * 0.5, (p_cbox[1] + p_cbox[3]) * 0.5],
+                            color: "#e0e7ff".to_owned(),
+                            layer: Some(cell_l_layer),
+                            net: None,
+                            device: di,
+                            entity: Some(ent_idx),
+                            priority: 9,
+                        });
                     }
-                    labels.push(LabelItem {
-                        text: inst_name,
-                        kind: "device".to_owned(),
-                        l: [(l_cbox[0] + l_cbox[2]) * 0.5, (l_cbox[1] + l_cbox[3]) * 0.5],
-                        p: [(p_cbox[0] + p_cbox[2]) * 0.5, (p_cbox[1] + p_cbox[3]) * 0.5],
-                        color: "#e0e7ff".to_owned(),
-                        layer: Some(cell_l_layer),
-                        net: None,
-                        device: di,
-                        entity: Some(ent_idx),
-                        priority: 9,
-                    });
                 }
             }
             RowKind::Unknown => {
@@ -1331,6 +1417,11 @@ pub(super) fn build(ctx: &SceneInput<'_>, netlist: &mut NetlistData) -> SceneGeo
         // (wider than the routing landing window `c.shape`), morph each contact
         // to its enclosing real `m1` bar and emit any remaining row `m1` straps
         // (e.g. horizontal gate jumpers) into `prop_only_rects`.
+        // A contact of a child drawn from its interface is one of that child's
+        // sites, which the child's boundary drew at the site's solved Logical
+        // box: it gets neither a pad nor a label here, whose Logical place is
+        // the row's mapping of the contact and not the site's. It still takes
+        // the row `m1` bar that encloses it, which is the same site's metal.
         let is_passive_row = matches!(
             lrow.kind,
             RowKind::Resistors | RowKind::Capacitors | RowKind::CapacitorUnits | RowKind::Diodes
@@ -1395,6 +1486,9 @@ pub(super) fn build(ctx: &SceneInput<'_>, netlist: &mut NetlistData) -> SceneGeo
                 } else {
                     c_rect
                 };
+                if interface_children.iter().any(|child| child.owns_contact(c)) {
+                    continue;
+                }
                 let contact_dev = if is_passive_row {
                     c.name
                         .strip_prefix(&row_prefix)

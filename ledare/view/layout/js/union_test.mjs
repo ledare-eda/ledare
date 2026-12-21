@@ -96,3 +96,25 @@ test("unionRects separates corner-touching checkerboard squares", () => {
     assert.equal(signedArea(ring), 100);
   }
 });
+
+test("unionRects separates pinch-corner outer boundary and interior hole", () => {
+  const loops = unionRects(
+    [
+      [0, 0, 10, 30],
+      [10, 0, 20, 10],
+      [10, 20, 20, 30],
+      [20, 0, 30, 20],
+    ],
+    1,
+  );
+  assert.equal(loops.length, 2);
+  const areas = loops.map(signedArea).sort((a, b) => a - b);
+  assert.deepEqual(areas, [-100, 800]);
+  for (const ring of loops) {
+    const verts = new Set();
+    for (let i = 0; i < ring.length; i += 2) {
+      verts.add(`${ring[i]},${ring[i + 1]}`);
+    }
+    assert.equal(verts.size, ring.length / 2, "loop must not revisit a vertex");
+  }
+});

@@ -47,21 +47,21 @@ export function diffSpans(a, b) {
 
 export function pickTurn(currX, currY, inDx, inDy, candidates) {
   if (candidates.length === 1) return 0;
-  const leftX = -inDy;
-  const leftY = inDx;
   const rightX = inDy;
   const rightY = -inDx;
+  const leftX = -inDy;
+  const leftY = inDx;
   let bestIdx = 0;
   let bestScore = 4;
   for (let i = 0; i < candidates.length; i++) {
     const dx = Math.sign(candidates[i][0] - currX);
     const dy = Math.sign(candidates[i][1] - currY);
     const score =
-      dx === leftX && dy === leftY
+      dx === rightX && dy === rightY
         ? 0
         : dx === inDx && dy === inDy
           ? 1
-          : dx === rightX && dy === rightY
+          : dx === leftX && dy === leftY
             ? 2
             : 3;
     if (score < bestScore) {
@@ -207,26 +207,39 @@ export function unionRects(rects, invScale) {
     while (startList && startList.length > 0) {
       let curr = startList.shift();
       let prevPt = startPt;
-      const ring = [startPt];
-      while (curr[0] !== startPt[0] || curr[1] !== startPt[1]) {
-        ring.push(curr);
+      const stack = [startPt];
+      const inStack = new Map([[startKey, 0]]);
+      while (true) {
+        const currKey = `${curr[0]},${curr[1]}`;
+        const idx = inStack.get(currKey);
+        if (idx !== undefined) {
+          const clean = simplifyLoop(stack.slice(idx));
+          for (let i = idx + 1; i < stack.length; i++) {
+            inStack.delete(`${stack[i][0]},${stack[i][1]}`);
+          }
+          stack.length = idx + 1;
+          if (clean.length >= 4) {
+            const flat = new Array(clean.length * 2);
+            for (let i = 0; i < clean.length; i++) {
+              flat[i * 2] = clean[i][0] * invScale;
+              flat[i * 2 + 1] = clean[i][1] * invScale;
+            }
+            loops.push(flat);
+          }
+          if (idx === 0) break;
+          prevPt = stack[idx - 1];
+        } else {
+          inStack.set(currKey, stack.length);
+          stack.push(curr);
+        }
         const inDx = Math.sign(curr[0] - prevPt[0]);
         const inDy = Math.sign(curr[1] - prevPt[1]);
-        const candidates = adj.get(`${curr[0]},${curr[1]}`);
+        const candidates = adj.get(currKey);
         if (!candidates || candidates.length === 0) break;
         const pick = pickTurn(curr[0], curr[1], inDx, inDy, candidates);
         const next = candidates.splice(pick, 1)[0];
         prevPt = curr;
         curr = next;
-      }
-      const clean = simplifyLoop(ring);
-      if (clean.length >= 4) {
-        const flat = new Array(clean.length * 2);
-        for (let i = 0; i < clean.length; i++) {
-          flat[i * 2] = clean[i][0] * invScale;
-          flat[i * 2 + 1] = clean[i][1] * invScale;
-        }
-        loops.push(flat);
       }
     }
   }

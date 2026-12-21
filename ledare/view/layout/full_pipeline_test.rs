@@ -396,6 +396,12 @@ fn no_end_pads_respects_at_and_layers_and_excludes_kept_end_rooms() {
         source_text: None,
         pdk_layers: None,
         layer_properties: None,
+        physical_interface: None,
+        drawing_bindings: None,
+        interface_report: None,
+        child_interfaces: None,
+        private_subcell: None,
+        enclosing_wiring_check: None,
     })
     .expect("scene builds");
 
@@ -507,6 +513,12 @@ fn wildcard_lyp_populates_mask_key_layers_and_svg_rejects_unavailable_modes() {
         source_text: None,
         pdk_layers: None,
         layer_properties: None,
+        physical_interface: None,
+        drawing_bindings: None,
+        interface_report: None,
+        child_interfaces: None,
+        private_subcell: None,
+        enclosing_wiring_check: None,
     })
     .expect("logical-only scene builds");
     assert!(layout_view::svg::render(&logical_only, false, 640, 480).is_ok());

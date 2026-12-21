@@ -366,6 +366,78 @@ pub struct NodeAnalysis {
     pub left_open: Vec<String>,
 }
 
+/// One placed child boundary feature (site support or landmark) participating
+/// in the parent's logical X and Y solvers.
+#[derive(Debug, Clone)]
+pub struct ChildFeatureInput {
+    /// Stable feature identifier unique within the child instance.
+    pub id: String,
+    pub port: String,
+    pub site_key: String,
+    pub landmark: String,
+    /// Transformed bounding box in parent initial-row nm coordinates.
+    pub rect_nm: [i64; 4],
+    /// Exact quarter-nm coordinate when this feature is a landmark.
+    pub landmark_qnm: Option<i64>,
+    pub is_vertical_landmark: bool,
+    pub is_horizontal_landmark: bool,
+    /// Matching parent `Row.contacts` names attaching to this feature.
+    pub attached_contacts: Vec<String>,
+    pub on_left: bool,
+    pub on_right: bool,
+    pub on_bottom: bool,
+    pub on_top: bool,
+    pub spans_x: bool,
+    pub spans_y: bool,
+}
+
+/// Parent-promised axis coincidence between two lines (`"vertical"` for X
+/// equality, `"horizontal"` for Y equality). Treated as a hard equality in
+/// Logical placement, whereas incidental equal coordinates may separate.
+#[derive(Debug, Clone)]
+pub struct PromisedAxisCoincidence {
+    pub axis: &'static str,
+    /// `"child.<inst>:lm:<name>"`, `"child.<inst>:site:<port>:<key>"`, or
+    /// `"parent:axis"`.
+    pub first: String,
+    pub second: String,
+    pub reason: String,
+}
+
+/// Placed child interface boundary supplied to [`place_with_children`].
+#[derive(Debug, Clone)]
+pub struct ChildPlacementInput {
+    pub instance: String,
+    pub row: String,
+    pub outline_nm: [i64; 4],
+    pub features: Vec<ChildFeatureInput>,
+    pub promised_axes: Vec<PromisedAxisCoincidence>,
+}
+
+/// Geometric relation that the Logical projection could not preserve without
+/// distortion or a false join, triggering a physical-scale detail indicator.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UnpreservedRelation {
+    pub kind: String,
+    pub label: String,
+    pub p_box: [f64; 4],
+    pub l_anchor: [f64; 2],
+    pub feature_ids: Vec<String>,
+}
+
+/// Solved logical coordinates of one placed child interface boundary.
+#[derive(Debug, Clone, Default)]
+pub struct LogicalChildLayout {
+    pub instance: String,
+    pub row: String,
+    pub l_outline: [f64; 4],
+    pub feature_l_box: BTreeMap<String, [f64; 4]>,
+    pub v_landmark_lx: BTreeMap<String, f64>,
+    pub h_landmark_ly: BTreeMap<String, f64>,
+    pub promised_coincident_landmarks: BTreeSet<String>,
+    pub unpreserved_relations: Vec<UnpreservedRelation>,
+}
+
 /// Complete logical placement & constraint output used by [`crate::scene`].
 #[derive(Debug, Clone, Default)]
 pub struct LogicalLayout {
@@ -384,6 +456,8 @@ pub struct LogicalLayout {
     pub nodes: BTreeMap<String, (f64, f64)>,
     /// Per-node freedom/bound analysis for vias, junctions, and edge pins.
     pub node_analysis: BTreeMap<String, NodeAnalysis>,
+    /// Solved placed child interface boundaries keyed by instance name.
+    pub children: BTreeMap<String, LogicalChildLayout>,
     /// Logical cell outline box `[x0, y0, x1, y1]`.
     pub cell_box: [f64; 4],
     /// Overall logical extent `[x0, y0, x1, y1]`.
@@ -456,6 +530,10 @@ pub(super) const GROUP_TOP_PAD: f64 = 14.0;
 pub(super) const COL_PITCH: f64 = 24.0;
 pub(super) const CONTACT_PITCH: f64 = 24.0;
 pub(super) const CELL_CONTACT_PITCH: f64 = 28.0;
+pub(super) const CHILD_FEATURE_GAP: f64 = 16.0;
+pub(super) const CHILD_FEATURE_GAP_Y: f64 = 14.0;
+pub(super) const CHILD_EDGE_PAD: f64 = 10.0;
+pub(super) const CHILD_SIBLING_GAP: f64 = 14.0;
 pub(super) const CAP_UNIT_PITCH: f64 = 32.0;
 pub(super) const FRAME_SEP: f64 = 46.0;
 
@@ -569,6 +647,7 @@ pub(super) struct PlaceInput<'a> {
     /// Whether the lowering can move each row up or down.
     pub(super) row_place: BTreeMap<String, RowPlace>,
     pub(super) has_index: bool,
+    pub(super) children: &'a [ChildPlacementInput],
 }
 
 impl<'a> PlaceInput<'a> {
@@ -577,6 +656,7 @@ impl<'a> PlaceInput<'a> {
         graph: &'a graph_rust_proto::ledare::routing::Graph,
         rows: &'a Rows,
         declarations: Option<&Declarations>,
+        children: &'a [ChildPlacementInput],
     ) -> Self {
         let row_kinds = classify_rows(rows, declarations);
         let row_by_name: BTreeMap<&str, &Row> =
@@ -754,6 +834,7 @@ impl<'a> PlaceInput<'a> {
             gap_below,
             row_place,
             has_index,
+            children,
         }
     }
 }
@@ -1074,8 +1155,21 @@ pub fn place(
     rows: &Rows,
     declarations: Option<&Declarations>,
 ) -> LogicalLayout {
+    place_with_children(expanded, rows, declarations, &[])
+}
+
+/// Computes the complete logical placement and constraint/freedom analysis of
+/// `expanded` on `rows`, with placed child interface boundaries (`children`)
+/// participating directly in the parent's logical X and Y coordinates.
+#[must_use]
+pub fn place_with_children(
+    expanded: &Expanded,
+    rows: &Rows,
+    declarations: Option<&Declarations>,
+    children: &[ChildPlacementInput],
+) -> LogicalLayout {
     let graph = expanded.graph.as_option().cloned().unwrap_or_default();
-    let input = PlaceInput::new(expanded, &graph, rows, declarations);
+    let input = PlaceInput::new(expanded, &graph, rows, declarations, children);
     let eq = constraints::build_equivalences(&input);
     let mut xcon = constraints::collect_x_constraints(&input, &eq);
     let cols = columns::discover(&input, &eq, &xcon);

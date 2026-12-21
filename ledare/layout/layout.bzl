@@ -91,6 +91,7 @@ LedareLayoutViewInfo = provider(
     fields = {
         "block": "The block's label, as LedareLayoutInfo's `block`.",
         "cells": "The File of the layout's cells (`cells.binpb`).",
+        "child_interfaces": "Dict mapping each direct checked child's field name to its published PhysicalInterface File.",
         "circuit": "The File of the schematic's circuit (`circuit.binpb`).",
         "declarations": "The File of the rows' Declarations, or None.",
         "drawn": "The File of the lowering's Drawn message, or None.",
@@ -1561,6 +1562,11 @@ def _block_layout_impl(ctx):
         LedareLayoutViewInfo(
             block = info.block,
             cells = ctx.outputs.cells,
+            child_interfaces = {
+                field: iface
+                for field, _, _, iface, _ in children
+                if iface != None
+            },
             circuit = ctx.outputs.circuit,
             declarations = view.declarations if view else None,
             drawn = view.drawn if view else None,
@@ -2152,6 +2158,22 @@ def _layout_view_impl(ctx):
             view.rows_statements,
             view.source,
         ]
+
+        # Pass the unvalidated candidate interface, report, and private drawing
+        # bindings (never the validated published `physical_interface`) so the
+        # viewer remains independent of interface publication validation.
+        if view.interface_candidate != None:
+            args.append("--physical-interface=" + view.interface_candidate.path)
+            inputs.append(view.interface_candidate)
+        if layout.drawing_bindings != None:
+            args.append("--drawing-bindings=" + layout.drawing_bindings.path)
+            inputs.append(layout.drawing_bindings)
+        if view.interface_report != None:
+            args.append("--interface-report=" + view.interface_report.path)
+            inputs.append(view.interface_report)
+        for child_name, child_iface in sorted(view.child_interfaces.items()):
+            args.append("--child-interface=%s|%s" % (child_name, child_iface.path))
+            inputs.append(child_iface)
         mnemonic = "LedareLayoutView"
         progress = "Rendering the interactive layout view of %{label}"
     ctx.actions.run(

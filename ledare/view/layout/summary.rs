@@ -26,6 +26,9 @@ pub fn render(scene: &Scene, has_mask: bool) -> String {
         }
     );
     let mut modes = Vec::new();
+    if scene.has_interface {
+        modes.push("Interface");
+    }
     if scene.has_logical {
         modes.push("Logical");
     }
@@ -36,7 +39,10 @@ pub fn render(scene: &Scene, has_mask: bool) -> String {
         modes.push("Mask");
     }
     let _ = writeln!(out, "Modes: {}", modes.join(", "));
-    if scene.has_proportional || !scene.has_logical {
+    if scene.has_proportional
+        || (!scene.has_logical
+            && (has_mask || scene.interface.as_ref().is_some_and(|i| i.has_geometry)))
+    {
         let pw = (scene.p_extent[2] - scene.p_extent[0]) * scene.unit_um_per_nm;
         let ph = (scene.p_extent[3] - scene.p_extent[1]) * scene.unit_um_per_nm;
         let _ = writeln!(out, "Silicon extent (padded): {pw:.2} × {ph:.2} µm");
@@ -191,6 +197,107 @@ pub fn render(scene: &Scene, has_mask: bool) -> String {
         out.push_str("\nNo-Cut Contact Restrictions:\n");
         for note in &s.no_cut_notes {
             let _ = writeln!(out, "  - {note}");
+        }
+    }
+
+    if let Some(iface) = &scene.interface {
+        out.push_str("\nPhysical Interface:\n");
+        if iface.is_private_subcell {
+            let _ = writeln!(
+                out,
+                "  - Private subcell cut `{}` (enclosing check: {})",
+                iface.occurrence_path,
+                iface.enclosing_wiring_check.as_deref().unwrap_or("none")
+            );
+        }
+        if iface.declaration_only {
+            out.push_str("  - Declaration-only fallback (no drawn geometry)\n");
+        } else if let Some(o) = iface.outline {
+            let _ = writeln!(
+                out,
+                "  - Outline: [{:.0}, {:.0}, {:.0}, {:.0}] nm",
+                o[0], o[1], o[2], o[3]
+            );
+        }
+        let passed_str = match iface.passed {
+            Some(true) => "true",
+            Some(false) => "false",
+            None => "unchecked",
+        };
+        let _ = writeln!(
+            out,
+            "  - Contract: checked={}, passed={passed_str}, {} port group(s), {} port(s), {} landmark(s), {} guarantee(s)",
+            iface.checked,
+            iface.port_groups.len(),
+            iface.ports.len(),
+            iface.landmarks.len(),
+            iface.guarantees.len()
+        );
+        if !iface.abutting_edges.is_empty() {
+            let edges: Vec<&str> = iface
+                .abutting_edges
+                .iter()
+                .map(|a| a.edge.as_str())
+                .collect();
+            let _ = writeln!(out, "  - Abutting edges: {}", edges.join(", "));
+        }
+        for lm in &iface.landmarks {
+            let tick = lm
+                .published_position
+                .as_ref()
+                .map(|t| format!(" [line_at={} nm, {}]", t.requested_nm, t.status))
+                .unwrap_or_default();
+            let _ = writeln!(
+                out,
+                "  - Landmark {} ({}): {} nm{tick}",
+                lm.name, lm.axis, lm.coordinate_nm
+            );
+        }
+        for port in &iface.ports {
+            let sides: Vec<&str> = port
+                .side_coverage
+                .iter()
+                .filter(|sc| sc.covers_all)
+                .map(|sc| sc.side.as_str())
+                .collect();
+            let _ = writeln!(
+                out,
+                "  - Port {} ({} site(s), status={}, full-cover sides=[{}])",
+                port.name,
+                port.sites.len(),
+                port.status,
+                sides.join(", ")
+            );
+            for row in &port.policy_rows {
+                let _ = writeln!(out, "      * {}: {} ({})", row.form, row.label, row.status);
+            }
+        }
+        for diag in &iface.diagnostics {
+            let _ = writeln!(
+                out,
+                "  - Diagnostic [{} / {}]: {}",
+                diag.rule, diag.status, diag.message
+            );
+        }
+    }
+
+    if !scene.child_boundaries.is_empty() {
+        out.push_str("\nChild Interface Boundaries:\n");
+        for cb in &scene.child_boundaries {
+            let _ = writeln!(
+                out,
+                "  - {} (row={}, pos=({}, {}) nm, rot={}°, mirror={}, {} port(s), {} landmark(s), {} continued route(s), {} detail indicator(s))",
+                cb.instance,
+                cb.row,
+                cb.x,
+                cb.y,
+                cb.rotation,
+                cb.mirror,
+                cb.ports.len(),
+                cb.landmarks.len(),
+                cb.continued_routes.len(),
+                cb.detail_indicators.len(),
+            );
         }
     }
 

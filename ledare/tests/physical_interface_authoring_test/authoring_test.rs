@@ -3690,3 +3690,273 @@ fn nonrectangular_access_rotated_pad_and_cut_clipping_pass_external_wiring_both_
         }
     }
 }
+
+fn read_view_scene_json(env_var: &str) -> serde_json::Value {
+    let html = String::from_utf8(read_bytes(env_var)).expect("UTF-8 HTML");
+    let marker = r#"type="application/json">"#;
+    let start = html
+        .find(marker)
+        .unwrap_or_else(|| panic!("{env_var}: missing embedded scene JSON script"))
+        + marker.len();
+    let end = html[start..]
+        .find("</script>")
+        .unwrap_or_else(|| panic!("{env_var}: unterminated scene JSON script"))
+        + start;
+    serde_json::from_str(&html[start..end])
+        .unwrap_or_else(|e| panic!("{env_var}: invalid scene JSON: {e}"))
+}
+
+#[test]
+fn sky130a_views_populate_child_boundaries_logical_attachments_alignment_and_shared_sources() {
+    // 1. Leaf inverter view: real DrawingBindings + AuthoredInterface resolve
+    //    `y_col` -> port `y` via `y_pin` in `sharedSources`.
+    let inv = read_view_scene_json("INV_STICK_SKY130A_VIEW");
+    let inv_landmarks = inv["interface"]["landmarks"]
+        .as_array()
+        .expect("inv landmarks array");
+    let y_col = inv_landmarks
+        .iter()
+        .find(|l| l["name"] == "y_col")
+        .expect("y_col landmark");
+    let y_shared = y_col["sharedSources"]
+        .as_array()
+        .expect("y_col sharedSources");
+    assert_eq!(y_shared.len(), 1, "y_col must resolve its shared source");
+    assert_eq!(y_shared[0]["port"], "y");
+    assert_eq!(y_shared[0]["siteKey"], "");
+    assert_eq!(y_shared[0]["handle"], "y_pin");
+
+    // 2. Buffer view built directly by Bazel: populated `childBoundaries` for
+    //    `X1` and `X2`, logical site spans/outlines/attachments agree with
+    //    parent vias, cuts are deduplicated, and forwarded copies are not
+    //    classified as parent wire attachments.
+    let buf = read_view_scene_json("BUF_STICK_SKY130A_VIEW");
+    let buf_children = buf["childBoundaries"]
+        .as_array()
+        .expect("buf childBoundaries array");
+    assert_eq!(buf_children.len(), 2, "buf view must populate X1 and X2");
+    let x1 = buf_children
+        .iter()
+        .find(|c| c["instance"] == "X1")
+        .expect("X1 child boundary");
+    let x2 = buf_children
+        .iter()
+        .find(|c| c["instance"] == "X2")
+        .expect("X2 child boundary");
+
+    let x1_outline = x1["lOutline"].as_array().expect("X1 lOutline");
+    let ox0 = x1_outline[0].as_f64().unwrap();
+    let oy0 = x1_outline[1].as_f64().unwrap();
+    let ox1 = x1_outline[2].as_f64().unwrap();
+    let oy1 = x1_outline[3].as_f64().unwrap();
+
+    fn find_site<'a>(cb: &'a serde_json::Value, port: &str, key: &str) -> &'a serde_json::Value {
+        cb["ports"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["childPort"] == port)
+            .unwrap_or_else(|| panic!("missing port {port}"))["sites"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["key"] == key)
+            .unwrap_or_else(|| panic!("missing site {port}:{key}"))
+    }
+
+    // Every site of X1 stays inside X1's logical outline (specifically X1.y).
+    for port in x1["ports"].as_array().unwrap() {
+        for site in port["sites"].as_array().unwrap() {
+            let b = site["lBox"].as_array().unwrap();
+            assert!(
+                b[0].as_f64().unwrap() >= ox0 - 1e-6
+                    && b[1].as_f64().unwrap() >= oy0 - 1e-6
+                    && b[2].as_f64().unwrap() <= ox1 + 1e-6
+                    && b[3].as_f64().unwrap() <= oy1 + 1e-6,
+                "X1.{} lBox {:?} must remain inside X1 lOutline {:?}",
+                site["displayName"],
+                b,
+                x1_outline
+            );
+        }
+    }
+
+    // X1.vdd logical site span, parent `vdd` via, and attachment marker agree,
+    // and its via cut count is deduplicated to 2.
+    let x1_vdd = find_site(x1, "vdd", "");
+    let x1_vdd_atts = x1_vdd["attachments"].as_array().unwrap();
+    assert_eq!(x1_vdd_atts.len(), 1);
+    assert_eq!(x1_vdd_atts[0]["kind"], "via");
+    assert_eq!(x1_vdd_atts[0]["cutCount"], 2);
+    assert_eq!(x1_vdd_atts[0]["cutRects"].as_array().unwrap().len(), 2);
+    let att_x = x1_vdd_atts[0]["lPoint"][0].as_f64().unwrap();
+    let att_y = x1_vdd_atts[0]["lPoint"][1].as_f64().unwrap();
+    let x1_vdd_box = x1_vdd["lBox"].as_array().unwrap();
+    assert!(
+        att_x >= x1_vdd_box[0].as_f64().unwrap() - 1e-6
+            && att_x <= x1_vdd_box[2].as_f64().unwrap() + 1e-6
+            && att_y >= x1_vdd_box[1].as_f64().unwrap() - 1e-6
+            && att_y <= x1_vdd_box[3].as_f64().unwrap() + 1e-6,
+        "X1.vdd attachment marker ({att_x}, {att_y}) must lie inside X1.vdd lBox {x1_vdd_box:?}"
+    );
+    let buf_nets = buf["nets"].as_array().unwrap();
+    let buf_vias = buf["vias"].as_array().unwrap();
+    let has_matching_vdd_via = buf_vias.iter().any(|v| {
+        let is_vdd = v["net"]
+            .as_u64()
+            .and_then(|i| buf_nets.get(i as usize))
+            .is_some_and(|n| n["name"] == "vdd");
+        let vx = v["lx"].as_f64().unwrap();
+        let vy = v["ly"].as_f64().unwrap();
+        is_vdd && (vx - att_x).abs() < 1e-6 && (vy - att_y).abs() < 1e-6
+    });
+    assert!(
+        has_matching_vdd_via,
+        "X1.vdd attachment marker ({att_x}, {att_y}) must coincide with parent vdd via"
+    );
+
+    // Forwarded child pins without parent routing report zero attachments.
+    assert!(
+        find_site(x1, "a", "")["attachments"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
+        "forwarded X1.a must not invent a parent wire attachment"
+    );
+    assert!(
+        find_site(x2, "y", "")["attachments"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
+        "forwarded X2.y must not invent a parent wire attachment"
+    );
+
+    // 3. Aligned comparator view: both `XL` and `XR` `rails_mid` landmarks
+    //    report `promisedCoincident = true` with matching logical Y.
+    let cmp = read_view_scene_json("CMP_STICK_SKY130A_VIEW");
+    let cmp_children = cmp["childBoundaries"].as_array().unwrap();
+    assert_eq!(cmp_children.len(), 2);
+    let mut rails_mid_ys = Vec::new();
+    for inst in ["XL", "XR"] {
+        let cb = cmp_children
+            .iter()
+            .find(|c| c["instance"] == inst)
+            .unwrap_or_else(|| panic!("missing child {inst}"));
+        let lm = cb["landmarks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["name"] == "rails_mid")
+            .unwrap_or_else(|| panic!("missing {inst}.rails_mid"));
+        assert_eq!(
+            lm["promisedCoincident"], true,
+            "{inst}.rails_mid must report promisedCoincident = true"
+        );
+        rails_mid_ys.push(lm["lLine"][1].as_f64().unwrap());
+    }
+    assert!(
+        (rails_mid_ys[0] - rails_mid_ys[1]).abs() < 1e-6,
+        "aligned rails_mid landmarks must share logical Y: {rails_mid_ys:?}"
+    );
+
+    // Each site of `XL` and `XR` is drawn once, as its child's metal at the
+    // site's solved Logical box: its row contact adds no second rectangle at
+    // the row's own mapping of it. A scene rectangle is `[layer, Logical box,
+    // physical box, net, device, entity, group]`.
+    let numbers = |v: &[serde_json::Value]| -> Vec<f64> {
+        v.iter().map(|n| n.as_f64().expect("a number")).collect()
+    };
+    let cmp_rects: Vec<&Vec<serde_json::Value>> = cmp["morph"]
+        .as_array()
+        .expect("cmp morph array")
+        .iter()
+        .map(|m| m.as_array().expect("a scene rectangle"))
+        .collect();
+    let mut sites_checked = 0;
+    for cb in cmp_children {
+        let inst = cb["instance"].as_str().unwrap();
+        for port in cb["ports"].as_array().unwrap() {
+            for site in port["sites"].as_array().unwrap() {
+                // A site of several slabs is several rectangles.
+                if site["pHitRects"].as_array().is_none_or(|r| r.len() != 1) {
+                    continue;
+                }
+                let name = site["displayName"].as_str().unwrap();
+                let bounds = numbers(site["pBounds"].as_array().unwrap());
+                let drawn: Vec<&Vec<serde_json::Value>> = cmp_rects
+                    .iter()
+                    .copied()
+                    .filter(|m| numbers(&m[5..9]) == bounds)
+                    .collect();
+                assert_eq!(
+                    drawn.len(),
+                    1,
+                    "{inst}.{name} must be drawn once: {drawn:?}"
+                );
+                assert!(
+                    drawn[0][10].is_number(),
+                    "{inst}.{name} must be its child's: {:?}",
+                    drawn[0]
+                );
+                assert_eq!(
+                    numbers(&drawn[0][1..5]),
+                    numbers(site["lBox"].as_array().unwrap()),
+                    "{inst}.{name} must be drawn at its solved Logical box"
+                );
+                sites_checked += 1;
+            }
+        }
+    }
+    assert!(
+        sites_checked >= 8,
+        "the comparator's children hold sites: {sites_checked}"
+    );
+
+    // 4. Unfed checked comparator view: ONLY `XL.vdd:right` and `XR.vdd:left`
+    //    are marked violated, and parent `vdd` policy row carries the merged
+    //    counterexample cleanly.
+    let unfed = read_view_scene_json("CMP_STICK_UNFED_CHECKED_SKY130A_VIEW");
+    let mut violated_child_sites: Vec<String> = Vec::new();
+    for cb in unfed["childBoundaries"].as_array().unwrap() {
+        let inst = cb["instance"].as_str().unwrap();
+        for port in cb["ports"].as_array().unwrap() {
+            let pname = port["childPort"].as_str().unwrap();
+            for site in port["sites"].as_array().unwrap() {
+                if site["status"] == "violated" {
+                    let sk = site["key"].as_str().unwrap();
+                    violated_child_sites.push(if sk.is_empty() {
+                        format!("{inst}.{pname}")
+                    } else {
+                        format!("{inst}.{pname}:{sk}")
+                    });
+                }
+            }
+        }
+    }
+    violated_child_sites.sort();
+    assert_eq!(
+        violated_child_sites,
+        vec!["XL.vdd:right".to_owned(), "XR.vdd:left".to_owned()],
+        "only the exact checker-violated child sites may be marked violated"
+    );
+
+    let parent_vdd = unfed["interface"]["ports"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] == "vdd")
+        .expect("parent vdd port");
+    let vdd_rows = parent_vdd["policyRows"].as_array().unwrap();
+    assert_eq!(vdd_rows.len(), 1);
+    assert_eq!(vdd_rows[0]["status"], "violated");
+    let unfed_branches: Vec<&str> = vdd_rows[0]["counterexample"]["unfedBranches"]
+        .as_array()
+        .expect("parent vdd counterexample unfedBranches")
+        .iter()
+        .filter_map(serde_json::Value::as_str)
+        .collect();
+    assert!(
+        unfed_branches.contains(&"XL.vdd:right") && unfed_branches.contains(&"XR.vdd:left"),
+        "parent vdd policy row must carry both unfed branches: {unfed_branches:?}"
+    );
+}

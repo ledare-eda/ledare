@@ -74,6 +74,30 @@ fn run() -> Result<(), String> {
     let cells = args.cells.as_deref().map(read_bytes).transpose()?;
     let gds = args.gds.as_deref().map(read_bytes).transpose()?;
     let pdk_descriptor = args.pdk_descriptor.as_deref().map(read_bytes).transpose()?;
+    let physical_interface = args
+        .physical_interface
+        .as_deref()
+        .map(read_bytes)
+        .transpose()?;
+    let drawing_bindings = args
+        .drawing_bindings
+        .as_deref()
+        .map(read_bytes)
+        .transpose()?;
+    let interface_report = args
+        .interface_report
+        .as_deref()
+        .map(read_bytes)
+        .transpose()?;
+    let mut child_interface_bufs: Vec<(String, Vec<u8>)> =
+        Vec::with_capacity(args.child_interfaces.len());
+    for (name, path) in &args.child_interfaces {
+        child_interface_bufs.push((name.clone(), read_bytes(path)?));
+    }
+    let child_interface_slices: Vec<(&str, &[u8])> = child_interface_bufs
+        .iter()
+        .map(|(n, b)| (n.as_str(), b.as_slice()))
+        .collect();
     let source = args.source.as_deref().map(read_source).transpose()?;
     let (source_name, source_text) = match source {
         Some((name, text)) => (name, Some(text)),
@@ -97,6 +121,8 @@ fn run() -> Result<(), String> {
         .expanded
         .as_deref()
         .or(args.gds.as_deref())
+        .or(args.physical_interface.as_deref())
+        .or(args.interface_report.as_deref())
         .unwrap_or_else(|| Path::new("layout"));
     let title = args.title.clone().unwrap_or_else(|| {
         path_hint
@@ -125,6 +151,12 @@ fn run() -> Result<(), String> {
             source_text: source_text.as_deref(),
             pdk_descriptor: pdk_descriptor.as_deref(),
             layer_properties: layer_properties.as_deref(),
+            physical_interface: physical_interface.as_deref(),
+            drawing_bindings: drawing_bindings.as_deref(),
+            interface_report: interface_report.as_deref(),
+            child_interfaces: &child_interface_slices,
+            private_subcell: args.private_subcell.as_deref(),
+            enclosing_wiring_check: args.enclosing_wiring_check.as_deref(),
         },
         path_hint,
         args.fragment,
