@@ -10,6 +10,13 @@
 def network():
     """C1 and R1: outp joined between them, outp, mid and vss their pins."""
     return layout(
+        interface = interface(
+            ports = [
+                port("outp", s_outp),
+                port("mid", s_mid),
+                port("vss", s_vss),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -21,15 +28,14 @@ def network():
                     chain := resistors("R1", body := rail("vss"), tap = "down"),
                 ],
                 straps = [
-                    strap(
+                    s_outp := strap(
                         "outp",
                         contacts(cc, "outp"),
                         contacts(chain, "outp"),
                         layer = "m5",
-                        pin = True,
                     ),
-                    strap("mid", contacts(chain, "mid"), pin = True),
-                    strap("vss", contacts(cc, "vss"), pin = True),
+                    s_mid := strap("mid", contacts(chain, "mid")),
+                    s_vss := strap("vss", contacts(cc, "vss")),
                 ],
             ),
         ],
@@ -37,11 +43,17 @@ def network():
 
 
 layout(
+    interface = interface(
+        ports = [
+            port("outp", contact_set(net_row, "outp")),
+            port("vss", contact_set(net_row, "vss")),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(net_row),
-                mid_col := column("mid", to = "bottom", pin = "bottom"),
+                mid_col := column("mid", to = "bottom"),
                 right_end(net_row),
             ],
             rows = [

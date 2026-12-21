@@ -11,6 +11,13 @@
 def network():
     """C1 and R1: outp joined between them, outp, mid and vss their pins."""
     return layout(
+        interface = interface(
+            ports = [
+                port("outp", s_outp),
+                port("mid", s_mid),
+                port("vss", s_vss),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -22,15 +29,14 @@ def network():
                     chain := resistors("R1", body := rail("vss"), tap = "down"),
                 ],
                 straps = [
-                    strap(
+                    s_outp := strap(
                         "outp",
                         contacts(cc, "outp"),
                         contacts(chain, "outp"),
                         layer = "m5",
-                        pin = True,
                     ),
-                    strap("mid", contacts(chain, "mid"), pin = True),
-                    strap("vss", contacts(cc, "vss"), pin = True),
+                    s_mid := strap("mid", contacts(chain, "mid")),
+                    s_vss := strap("vss", contacts(cc, "vss")),
                 ],
             ),
         ],
@@ -38,8 +44,15 @@ def network():
 
 
 def wrap():
-    """`network` alone, whose pins it passes through."""
+    """`network` alone, exposing its crossing nets through its interface."""
     return layout(
+        interface = interface(
+            ports = [
+                port("outp", contact_set(nets, "outp")),
+                port("mid", contact_set(nets, "mid")),
+                port("vss", contact_set(nets, "vss")),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -51,18 +64,21 @@ def wrap():
                 ],
             ),
         ],
-        statements = [
-            pass_through(nets),
-        ],
     )
 
 
 layout(
+    interface = interface(
+        ports = [
+            port("outp", contact_set(wrapped, "outp")),
+            port("vss", contact_set(wrapped, "vss")),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(wrapped),
-                mid_col := column("mid", to = "bottom", pin = "bottom"),
+                mid_col := column("mid", to = "bottom"),
                 right_end(wrapped),
             ],
             rows = [

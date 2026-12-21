@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(ports = [port("vss", edge_part(c_vss, "bottom"))]),
     frames = [
         frame(
             columns = [
-                c_vss := column("vss", layer = "m4", to = "bottom", pin = "bottom"),
+                c_vss := column("vss", layer = "m4", to = "bottom"),
                 left_end(x1),
                 right_end(x1),
             ],

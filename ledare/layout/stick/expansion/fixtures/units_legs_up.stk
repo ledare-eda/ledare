@@ -7,13 +7,19 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("outp", edge_part(p_col, "bottom")),
+            port("outn", edge_part(n_col, "bottom")),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                p_col := column("outp", to = "bottom", pin = "bottom"),
+                p_col := column("outp", to = "bottom"),
                 left_end(tie, units),
                 right_end(tie, units),
-                n_col := column("outn", to = "bottom", pin = "bottom"),
+                n_col := column("outn", to = "bottom"),
                 vss_col := column("vss"),
             ],
             rows = [

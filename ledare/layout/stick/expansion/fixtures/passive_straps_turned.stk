@@ -9,14 +9,21 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("outp", edge_part(outp_col, "top")),
+            port("mid", edge_part(mid_col, "bottom")),
+            port("vss", edge_part(vss_col, "bottom")),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                outp_col := column("outp", to = "top", pin = "top"),
+                outp_col := column("outp", to = "top"),
                 left_end(cc, chain, body),
                 right_end(cc, chain, body),
-                mid_col := column("mid", to = "bottom", pin = "bottom"),
-                vss_col := column("vss", to = "bottom", pin = "bottom"),
+                mid_col := column("mid", to = "bottom"),
+                vss_col := column("vss", to = "bottom"),
             ],
             rows = [
                 cc := capacitors("C1", contacts = "right", turned = {"C1": 90}),

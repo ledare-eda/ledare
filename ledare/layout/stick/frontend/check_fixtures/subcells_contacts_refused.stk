@@ -10,12 +10,19 @@
 def load():
     """The load: its tracks `t_gate` and `t_drains` are its own."""
     return layout(
+        interface = interface(
+            ports = [
+                port("outn", edge_part(outn_col, "top")),
+                port("outp", edge_part(outp_col, "top")),
+                port("vdd", top),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
                     left_end(top, row_m),
-                    outn_col := column("outn", to = "top", pin = "top"),
-                    outp_col := column("outp", to = "top", pin = "top"),
+                    outn_col := column("outn", to = "top"),
+                    outp_col := column("outp", to = "top"),
                     right_end(top, row_m),
                 ],
                 rows = [
@@ -34,16 +41,25 @@ def load():
 
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp", edge_part(inp_col, "bottom")),
+            port("outn", edge_part(outn_col, "top")),
+            port("bias", edge_part(bias_col, "bottom")),
+            port("outp", edge_part(outp_col, "top")),
+            port("inn", edge_part(inn_col, "bottom")),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(loads, pair, tail, bottom),
-                inp_col := column("inp", to = "bottom", pin = "bottom"),
-                outn_col := column("outn", to = "top", pin = "top"),
+                inp_col := column("inp", to = "bottom"),
+                outn_col := column("outn", to = "top"),
                 tail_col := column("tail"),
-                bias_col := column("bias", to = "bottom", pin = "bottom"),
-                outp_col := column("outp", to = "top", pin = "top"),
-                inn_col := column("inn", to = "bottom", pin = "bottom"),
+                bias_col := column("bias", to = "bottom"),
+                outp_col := column("outp", to = "top"),
+                inn_col := column("inn", to = "bottom"),
                 right_end(loads, pair, tail, bottom),
             ],
             rows = [

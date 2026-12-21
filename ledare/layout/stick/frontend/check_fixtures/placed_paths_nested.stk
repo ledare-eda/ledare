@@ -11,6 +11,7 @@
 def shell():
     """`core`, and its own waiver of XD's group."""
     return layout(
+        interface = interface(ports = [forward("XD.p"), forward("XD.n"), forward("XD.vss")]),
         frames = [
             frame(
                 columns = [
@@ -23,15 +24,15 @@ def shell():
             ),
         ],
         statements = [
-            pass_through(i),
             allow_unrelated_conductors(["XD/M1", "XD/M2"], why = "shell's own routing crosses"),
         ],
     )
 
 
 def core():
-    """XD, whose pins pass through."""
+    """XD, forwarding its ports."""
     return layout(
+        interface = interface(ports = [forward("XD.p"), forward("XD.n"), forward("XD.vss")]),
         frames = [
             frame(
                 columns = [
@@ -43,13 +44,22 @@ def core():
                 ],
             ),
         ],
-        statements = [
-            pass_through(d),
-        ],
     )
 
 
 layout(
+    interface = interface(
+        ports = [
+            forward("XC.p"),
+            forward("XC.n"),
+            forward("XD.p"),
+            forward("XD.n"),
+            port("vss", sites = {"c": contact_set(c, "vss"), "o": contact_set(o, "vss")}),
+        ],
+        requires_from_parent = [
+            connect("vss", all_sites = True),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -63,7 +73,6 @@ layout(
         ),
     ],
     statements = [
-        pass_through(c, o),
         same_metal(["XD/M1", "XD/M2"], coverage = "equal"),
     ],
 )

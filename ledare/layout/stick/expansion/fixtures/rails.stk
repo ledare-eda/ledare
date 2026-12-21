@@ -2,18 +2,31 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port(
+                "vss",
+                sites = {"col": edge_part(far, "bottom"), "rail": edge_part(ground, "left")},
+            ),
+            port("vdd", sites = {"col": vdd_col, "rail": run_at_end(top, "right")}),
+        ],
+        requires_from_parent = [
+            connect("vss", any_of = ["col", "rail"]),
+            connect("vdd", any_of = ["col", "rail"]),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                far := column("vss", to = "bottom", pin = "bottom"),
+                far := column("vss", to = "bottom"),
                 left_end(top, load, pair, tail, ground),
-                vdd_col := column("vdd", to = "top", pin = True),
+                vdd_col := column("vdd", to = "top"),
                 vss_in := column("vss", layer = "m2"),
                 right_end(top, load, pair, tail, ground),
                 near := column("vss"),
             ],
             rows = [
-                top := rail("vdd", contacts(load, "vdd"), vdd_col, to = "right", pin = True),
+                top := rail("vdd", contacts(load, "vdd"), vdd_col, to = "right"),
                 load := row("M3 M4", sd = "up"),
                 pair := row("M1 M2", sd = "up"),
                 tail := row("M0", sd = "down"),
@@ -24,7 +37,6 @@ layout(
                     vss_in,
                     near,
                     to = ["left", "right"],
-                    pin = "left",
                 ),
             ],
         ),

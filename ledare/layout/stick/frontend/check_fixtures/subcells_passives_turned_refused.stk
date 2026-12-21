@@ -10,6 +10,7 @@
 def chain():
     """R1 and R2, a mirrored pair: outp and vss their pins."""
     return layout(
+        interface = interface(ports = [port("outp", s_outp), port("vss", s_vss)]),
         frames = [
             frame(
                 columns = [
@@ -25,9 +26,9 @@ def chain():
                     ),
                 ],
                 straps = [
-                    strap("outp", contacts(loads, "outp"), pin = True),
+                    s_outp := strap("outp", contacts(loads, "outp")),
                     strap("mid", contacts(loads, "mid")),
-                    strap("vss", contacts(loads, "vss"), pin = True),
+                    s_vss := strap("vss", contacts(loads, "vss")),
                 ],
             ),
         ],

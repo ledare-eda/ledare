@@ -3022,3 +3022,43 @@ layout(
     resolve_text(&moved_stmt, &facts)
         .unwrap_or_else(|e| panic!("moving line_at(landmark) to statements must resolve: {e:?}"));
 }
+
+#[test]
+fn without_port_pin_check_allows_partial_block_interface_but_still_checks_subcell_cuts() {
+    let text = r#"layout(
+    interface = interface(
+        ports = [
+            port("a", col_a),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                col_a := column("a", to = ["top", "bottom"]),
+            ],
+            rows = [],
+        ),
+    ],
+)
+"#;
+
+    let full_facts = simple_facts(&["a", "b"], &[]);
+    let err = resolve_text(text, &full_facts)
+        .expect_err("full block facts must require every schematic port")
+        .join("\n");
+    assert!(err.contains("schematic port \"b\" has no active"), "{err}");
+
+    let partial_facts = full_facts.clone().without_port_pin_check();
+    resolve_text(text, &partial_facts)
+        .unwrap_or_else(|e| panic!("partial block facts must permit partial interface: {e:?}"));
+
+    let mut cut_facts = partial_facts;
+    cut_facts.cut = true;
+    let err = resolve_text(text, &cut_facts)
+        .expect_err("private subcell cut must still require every crossing net")
+        .join("\n");
+    assert!(
+        err.contains("crossing net \"b\" of this private subcell"),
+        "{err}"
+    );
+}

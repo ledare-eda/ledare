@@ -119,22 +119,22 @@ cells_meet_gap_refused.stk:21:9: this `meet`'s rows, `comparator` and `arrays`, 
 
 == cells_passes.stk
 passes on: gf180mcuD, sky130A
-listed: cells_passes.stk:9:17: `a_col`'s end at the bottom edge has no image under the symmetry statement at line 59 that compares it (in gf180mcuD, sky130A)
-                a_col := column("a", to = "bottom", pin = "bottom"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: cells_passes.stk:12:17: `y_col`'s end at the bottom edge has no image under the symmetry statement at line 59 that compares it (in gf180mcuD, sky130A)
-                y_col := column("y", to = "bottom", pin = "bottom"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: cells_passes.stk:32:39: "a" at `a_col` on `t_a` has no image under the symmetry statement at line 59 that compares it (in gf180mcuD, sky130A)
+listed: cells_passes.stk:16:17: `a_col`'s end at the bottom edge has no image under the symmetry statement at line 65 that compares it (in gf180mcuD, sky130A)
+                a_col := column("a", to = "bottom"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: cells_passes.stk:19:17: `y_col`'s end at the bottom edge has no image under the symmetry statement at line 65 that compares it (in gf180mcuD, sky130A)
+                y_col := column("y", to = "bottom"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: cells_passes.stk:38:39: "a" at `a_col` on `t_a` has no image under the symmetry statement at line 65 that compares it (in gf180mcuD, sky130A)
                             wire("a", a_col, contacts(stages, "a"), layer = "m4"),
                                       ^^^^^
-listed: cells_passes.stk:32:46: "a" at `stages`'s contacts of "a" on `t_a` has no image under the symmetry statement at line 59 that compares it (in gf180mcuD, sky130A)
+listed: cells_passes.stk:38:46: "a" at `stages`'s contacts of "a" on `t_a` has no image under the symmetry statement at line 65 that compares it (in gf180mcuD, sky130A)
                             wire("a", a_col, contacts(stages, "a"), layer = "m4"),
                                              ^^^^^^^^^^^^^^^^^^^^^
-listed: cells_passes.stk:33:39: "y" at `stages`'s contacts of "y" on `t_a` has no image under the symmetry statement at line 59 that compares it (in gf180mcuD, sky130A)
+listed: cells_passes.stk:39:39: "y" at `stages`'s contacts of "y" on `t_a` has no image under the symmetry statement at line 65 that compares it (in gf180mcuD, sky130A)
                             wire("y", contacts(stages, "y"), y_col, layer = "m4"),
                                       ^^^^^^^^^^^^^^^^^^^^^
-listed: cells_passes.stk:33:62: "y" at `y_col` on `t_a` has no image under the symmetry statement at line 59 that compares it (in gf180mcuD, sky130A)
+listed: cells_passes.stk:39:62: "y" at `y_col` on `t_a` has no image under the symmetry statement at line 65 that compares it (in gf180mcuD, sky130A)
                             wire("y", contacts(stages, "y"), y_col, layer = "m4"),
                                                              ^^^^^
 
@@ -251,49 +251,49 @@ cells_widths.stk:35:9: "topp"'s partner under mirror_x, "topn", isn't sized alik
 
 == clear_column_lane_unordered.stk
 passes on: 
-clear_column_lane_unordered.stk:12:17: `b` on "bias" isn't proven outside the ends of `pair`, which a `clear` keeps clear of other nets, and which the lowering doesn't hold: `l` is unordered against `pair`, so the written order relates them only through what `columns` binds; run the column across the row, so that `columns` orders it against the row's ends, or write its side of the row and don't free it there (in gf180mcuD, sky130A)
+clear_column_lane_unordered.stk:20:17: `b` on "bias" isn't proven outside the ends of `pair`, which a `clear` keeps clear of other nets, and which the lowering doesn't hold: `l` is unordered against `pair`, so the written order relates them only through what `columns` binds; run the column across the row, so that `columns` orders it against the row's ends, or write its side of the row and don't free it there (in gf180mcuD, sky130A)
                 b := column("bias", to = "bottom"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-clear_column_lane_unordered.stk:17:41: this wire on "bias" isn't proven clear of the rows' ends over the bands that a `clear` keeps clear of other nets, which the lowering doesn't hold: `l` is unordered against `pair`, so the written order relates its joins to the rows' ends only through what `columns` binds; stand a column that it joins on its side of the rows, written outside their ends and run across them, so that `columns` orders it against their ends, or don't free the column there (in gf180mcuD, sky130A)
+clear_column_lane_unordered.stk:25:41: this wire on "bias" isn't proven clear of the rows' ends over the bands that a `clear` keeps clear of other nets, which the lowering doesn't hold: `l` is unordered against `pair`, so the written order relates its joins to the rows' ends only through what `columns` binds; stand a column that it joins on its side of the rows, written outside their ends and run across them, so that `columns` orders it against their ends, or don't free the column there (in gf180mcuD, sky130A)
                     below = [t := track(wire("bias", b, to = ["right"]))],
                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == clear_column_unordered.stk
 passes on: 
-clear_column_unordered.stk:11:17: `b` on "bias" isn't proven outside the ends of `pair`, which a `clear` keeps clear of other nets, and which the lowering doesn't hold: `l` is unordered against `pair`, so the written order relates them only through what `columns` binds; run the column across the row, so that `columns` orders it against the row's ends, or write its side of the row and don't free it there (in gf180mcuD, sky130A)
+clear_column_unordered.stk:12:17: `b` on "bias" isn't proven outside the ends of `pair`, which a `clear` keeps clear of other nets, and which the lowering doesn't hold: `l` is unordered against `pair`, so the written order relates them only through what `columns` binds; run the column across the row, so that `columns` orders it against the row's ends, or write its side of the row and don't free it there (in gf180mcuD, sky130A)
                 b := column("bias", to = "bottom"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-clear_column_unordered.stk:16:41: this wire on "bias" isn't proven clear of the rows' ends over the bands that a `clear` keeps clear of other nets, which the lowering doesn't hold: `l` is unordered against `pair`, so the written order relates its joins to the rows' ends only through what `columns` binds; stand a column that it joins on its side of the rows, written outside their ends and run across them, so that `columns` orders it against their ends, or don't free the column there (in gf180mcuD, sky130A)
+clear_column_unordered.stk:17:41: this wire on "bias" isn't proven clear of the rows' ends over the bands that a `clear` keeps clear of other nets, which the lowering doesn't hold: `l` is unordered against `pair`, so the written order relates its joins to the rows' ends only through what `columns` binds; stand a column that it joins on its side of the rows, written outside their ends and run across them, so that `columns` orders it against their ends, or don't free the column there (in gf180mcuD, sky130A)
                     below = [t := track(wire("bias", b, to = ["right"]))],
                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == clear_free_end_channel_half_turn.stk
 passes on: 
-clear_free_end_channel_half_turn.stk:16:30: this wire on "vdd" has its joins proven clear of `upper`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold, but not its free end, which stands where its image puts it: under `half_turn(nets = {"vdd": "tail"}, within = [t_a, t_b])` it stands at the mirror place of `t_col`, which proves nothing of its side of `upper`, as its lines don't take `upper`, which it so pairs with no row (in gf180mcuD, sky130A)
+clear_free_end_channel_half_turn.stk:17:30: this wire on "vdd" has its joins proven clear of `upper`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold, but not its free end, which stands where its image puts it: under `half_turn(nets = {"vdd": "tail"}, within = [t_a, t_b])` it stands at the mirror place of `t_col`, which proves nothing of its side of `upper`, as its lines don't take `upper`, which it so pairs with no row (in gf180mcuD, sky130A)
                 t_a := track(wire("vdd", a, end())),
                              ^^^^^^^^^^^^^^^^^^^^^
 
 == clear_free_end_half_turn.stk
 passes on: 
-clear_free_end_half_turn.stk:17:58: this wire on "bias" has its joins proven clear of `wide`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold, but not its free end, which stands where its image puts it: under `half_turn(nets = {"bias": "tail"})` it stands at the mirror place of `c`, which proves nothing of its side of `wide`, as it pairs `wide` with `narrow`, whose width may differ (in gf180mcuD, sky130A)
+clear_free_end_half_turn.stk:18:58: this wire on "bias" has its joins proven clear of `wide`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold, but not its free end, which stands where its image puts it: under `half_turn(nets = {"bias": "tail"})` it stands at the mirror place of `c`, which proves nothing of its side of `wide`, as it pairs `wide` with `narrow`, whose width may differ (in gf180mcuD, sky130A)
                 wide := row("M1 M2", below = [t := track(wire("bias", a, end()))], sd = "up"),
                                                          ^^^^^^^^^^^^^^^^^^^^^^
 
 == clear_free_end_mirror_y.stk
 passes on: 
-clear_free_end_mirror_y.stk:16:58: this wire on "bias" has its joins proven clear of `wide`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold, but not its free end, which stands where its image puts it: under `mirror_y(nets = {"bias": "tail"})` it stands at the mirror place of `c`, which the bound relations would have to stand outside `wide`'s ends, on the side of the wire's joins (in gf180mcuD, sky130A)
+clear_free_end_mirror_y.stk:17:58: this wire on "bias" has its joins proven clear of `wide`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold, but not its free end, which stands where its image puts it: under `mirror_y(nets = {"bias": "tail"})` it stands at the mirror place of `c`, which the bound relations would have to stand outside `wide`'s ends, on the side of the wire's joins (in gf180mcuD, sky130A)
                 wide := row("M1 M2", below = [t := track(wire("bias", a, end()))], sd = "up"),
                                                          ^^^^^^^^^^^^^^^^^^^^^^
 
 == clear_free_end_off_axis.stk
 passes on: 
-clear_free_end_off_axis.stk:18:41: this wire on "bias" has its joins proven clear of `pair`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold, but not its free end, which stands where its image puts it: under `half_turn(nets = {"bias": "tail"}, about = [contact_set(left(pair), "tail"), contact_set(right(pair), "tail")])` it stands at the mirror place of `c2`, which proves nothing of its side of `pair`, as it turns about two sets, which may stand off the frame's axis (in gf180mcuD, sky130A)
+clear_free_end_off_axis.stk:19:41: this wire on "bias" has its joins proven clear of `pair`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold, but not its free end, which stands where its image puts it: under `half_turn(nets = {"bias": "tail"}, about = [contact_set(left(pair), "tail"), contact_set(right(pair), "tail")])` it stands at the mirror place of `c2`, which proves nothing of its side of `pair`, as it turns about two sets, which may stand off the frame's axis (in gf180mcuD, sky130A)
                     below = [t := track(wire("bias", a, end()))],
                                         ^^^^^^^^^^^^^^^^^^^^^^
 
 == clear_free_end_plain_across.stk
 passes on: 
-clear_free_end_plain_across.stk:17:41: this wire on "bias" runs across `pair`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold: its joins stand left of them and its free end right, where its image puts it: under `mirror_x(nets = {"bias": "tail"})` it stands at the mirror place of `t_col`, which the bound relations stand left of `pair`'s ends, so that the free end stands right of them (in gf180mcuD, sky130A)
+clear_free_end_plain_across.stk:18:41: this wire on "bias" runs across `pair`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold: its joins stand left of them and its free end right, where its image puts it: under `mirror_x(nets = {"bias": "tail"})` it stands at the mirror place of `t_col`, which the bound relations stand left of `pair`'s ends, so that the free end stands right of them (in gf180mcuD, sky130A)
                     below = [t := track(wire("bias", a, end()), wire("tail", t_col, end()))],
                                         ^^^^^^^^^^^^^^^^^^^^^^
 
@@ -338,40 +338,40 @@ listed: clear_free_end_plain_mirror_y.stk:15:17: `narrow`'s gate straps of "bias
 
 == clear_free_end_plain_outside.stk
 passes on: gf180mcuD, sky130A
-listed: clear_free_end_plain_outside.stk:8:17: `a`'s end at the bottom edge has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_plain_outside.stk:9:17: `a`'s end at the bottom edge has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
                 a := column("bias", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: clear_free_end_plain_outside.stk:8:17: `a`'s end at the top edge has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_plain_outside.stk:9:17: `a`'s end at the top edge has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
                 a := column("bias", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: clear_free_end_plain_outside.stk:10:17: `l`'s end at the bottom edge has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
-                l := column("vss", to = ["top", "bottom"], pin = True),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: clear_free_end_plain_outside.stk:10:17: `l`'s end at the top edge has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
-                l := column("vss", to = ["top", "bottom"], pin = True),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: clear_free_end_plain_outside.stk:12:17: `t_col`'s end at the bottom edge has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_plain_outside.stk:11:17: `l`'s end at the bottom edge has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
+                l := column("vss", to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: clear_free_end_plain_outside.stk:11:17: `l`'s end at the top edge has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
+                l := column("vss", to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: clear_free_end_plain_outside.stk:13:17: `t_col`'s end at the bottom edge has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
                 t_col := column("tail", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: clear_free_end_plain_outside.stk:12:17: `t_col`'s end at the top edge has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_plain_outside.stk:13:17: `t_col`'s end at the top edge has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
                 t_col := column("tail", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: clear_free_end_plain_outside.stk:15:17: `pair`'s contacts of "outn" in its left half has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_plain_outside.stk:16:17: `pair`'s contacts of "outn" in its left half has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
-listed: clear_free_end_plain_outside.stk:15:17: `pair`'s contacts of "outp" in its right half has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_plain_outside.stk:16:17: `pair`'s contacts of "outp" in its right half has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
-listed: clear_free_end_plain_outside.stk:15:17: `pair`'s contacts of "tail" in its left half has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_plain_outside.stk:16:17: `pair`'s contacts of "tail" in its left half has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
-listed: clear_free_end_plain_outside.stk:15:17: `pair`'s contacts of "tail" in its right half has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_plain_outside.stk:16:17: `pair`'s contacts of "tail" in its right half has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
-listed: clear_free_end_plain_outside.stk:15:17: `pair`'s gate straps of "inn" in its right half has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_plain_outside.stk:16:17: `pair`'s gate straps of "inn" in its right half has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
-listed: clear_free_end_plain_outside.stk:15:17: `pair`'s gate straps of "inp" in its left half has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_plain_outside.stk:16:17: `pair`'s gate straps of "inp" in its left half has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
 
@@ -386,139 +386,139 @@ clear_free_end_plain_shared_ends.stk:18:29: this wire on "inn" isn't proven outs
 
 == clear_free_end_plain_to_free_end.stk
 passes on: 
-clear_free_end_plain_to_free_end.stk:17:41: this wire on "bias" has its joins proven clear of `pair`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold, but not its free end, which stands where its image puts it: under `mirror_x(nets = {"bias": "tail"})` its image is the free end at the left of the wire on "tail" on `t`, which places it nowhere (in gf180mcuD, sky130A)
+clear_free_end_plain_to_free_end.stk:18:41: this wire on "bias" has its joins proven clear of `pair`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold, but not its free end, which stands where its image puts it: under `mirror_x(nets = {"bias": "tail"})` its image is the free end at the left of the wire on "tail" on `t`, which places it nowhere (in gf180mcuD, sky130A)
                     below = [t := track(wire("bias", a, end()), wire("tail", end(), b))],
                                         ^^^^^^^^^^^^^^^^^^^^^^
 
 == clear_free_end_plain_unbound.stk
 passes on: 
-clear_free_end_plain_unbound.stk:17:41: this wire on "bias" has its joins proven clear of `pair`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold, but not its free end, which stands where its image puts it: under `mirror_x(nets = {"bias": "tail"})` it stands at the mirror place of `t_col`, which the bound relations would have to stand outside `pair`'s ends, on the side opposite the wire's joins (in gf180mcuD, sky130A)
+clear_free_end_plain_unbound.stk:18:41: this wire on "bias" has its joins proven clear of `pair`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold, but not its free end, which stands where its image puts it: under `mirror_x(nets = {"bias": "tail"})` it stands at the mirror place of `t_col`, which the bound relations would have to stand outside `pair`'s ends, on the side opposite the wire's joins (in gf180mcuD, sky130A)
                     below = [t := track(wire("bias", a, end()), wire("tail", t_col, end()))],
                                         ^^^^^^^^^^^^^^^^^^^^^^
 
 == clear_free_end_plain_within.stk
 passes on: 
-clear_free_end_plain_within.stk:17:41: this wire on "bias" has its joins proven clear of `pair`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold, but not its free end, which stands where its image puts it: under `mirror_x(nets = {"bias": "tail"})` it stands at the mirror place of `t_col`, which the bound relations would have to stand outside `pair`'s ends, on the side opposite the wire's joins (in gf180mcuD, sky130A)
+clear_free_end_plain_within.stk:18:41: this wire on "bias" has its joins proven clear of `pair`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold, but not its free end, which stands where its image puts it: under `mirror_x(nets = {"bias": "tail"})` it stands at the mirror place of `t_col`, which the bound relations would have to stand outside `pair`'s ends, on the side opposite the wire's joins (in gf180mcuD, sky130A)
                     below = [t := track(wire("bias", a, end()), wire("tail", t_col, end()))],
                                         ^^^^^^^^^^^^^^^^^^^^^^
 
 == clear_free_end_proven.stk
 passes on: gf180mcuD, sky130A
-listed: clear_free_end_proven.stk:8:17: `a`'s end at the bottom edge has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_proven.stk:9:17: `a`'s end at the bottom edge has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
                 a := column("bias", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: clear_free_end_proven.stk:8:17: `a`'s end at the top edge has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_proven.stk:9:17: `a`'s end at the top edge has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
                 a := column("bias", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: clear_free_end_proven.stk:10:17: `l`'s end at the bottom edge has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
-                l := column("vss", unordered = [pair], to = ["top", "bottom"], pin = True),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: clear_free_end_proven.stk:10:17: `l`'s end at the top edge has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
-                l := column("vss", unordered = [pair], to = ["top", "bottom"], pin = True),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: clear_free_end_proven.stk:12:17: `t_col`'s end at the bottom edge has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_proven.stk:11:17: `l`'s end at the bottom edge has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
+                l := column("vss", unordered = [pair], to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: clear_free_end_proven.stk:11:17: `l`'s end at the top edge has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
+                l := column("vss", unordered = [pair], to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: clear_free_end_proven.stk:13:17: `t_col`'s end at the bottom edge has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
                 t_col := column("tail", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: clear_free_end_proven.stk:12:17: `t_col`'s end at the top edge has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_proven.stk:13:17: `t_col`'s end at the top edge has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
                 t_col := column("tail", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: clear_free_end_proven.stk:15:17: `pair`'s contacts of "outn" in its left half has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_proven.stk:16:17: `pair`'s contacts of "outn" in its left half has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
-listed: clear_free_end_proven.stk:15:17: `pair`'s contacts of "outp" in its right half has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_proven.stk:16:17: `pair`'s contacts of "outp" in its right half has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
-listed: clear_free_end_proven.stk:15:17: `pair`'s contacts of "tail" in its left half has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_proven.stk:16:17: `pair`'s contacts of "tail" in its left half has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
-listed: clear_free_end_proven.stk:15:17: `pair`'s contacts of "tail" in its right half has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_proven.stk:16:17: `pair`'s contacts of "tail" in its right half has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
-listed: clear_free_end_proven.stk:15:17: `pair`'s gate straps of "inn" in its right half has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_proven.stk:16:17: `pair`'s gate straps of "inn" in its right half has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
-listed: clear_free_end_proven.stk:15:17: `pair`'s gate straps of "inp" in its left half has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+listed: clear_free_end_proven.stk:16:17: `pair`'s gate straps of "inp" in its left half has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
 
 == clear_free_end_scoped.stk
 passes on: 
-clear_free_end_scoped.stk:18:41: this wire on "bias" has its joins proven clear of `pair`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold, but not its free end, which stands where its image puts it: under `mirror_x(nets = {"bias": "tail"}, within = [t, t])` it stands at the mirror place of `t_col`, which the bound relations would have to stand outside `pair`'s ends, on the side opposite the wire's joins (in gf180mcuD, sky130A)
+clear_free_end_scoped.stk:26:41: this wire on "bias" has its joins proven clear of `pair`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold, but not its free end, which stands where its image puts it: under `mirror_x(nets = {"bias": "tail"}, within = [t, t])` it stands at the mirror place of `t_col`, which the bound relations would have to stand outside `pair`'s ends, on the side opposite the wire's joins (in gf180mcuD, sky130A)
                     below = [t := track(wire("bias", a, end()), wire("tail", t_col, end()))],
                                         ^^^^^^^^^^^^^^^^^^^^^^
 
 == clear_free_end_to_free_end.stk
 passes on: 
-clear_free_end_to_free_end.stk:17:41: this wire on "bias" has its joins proven clear of `pair`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold, but not its free end, which stands where its image puts it: under `mirror_x(nets = {"bias": "tail"})` its image is the free end at the left of the wire on "tail" on `t`, which places it nowhere (in gf180mcuD, sky130A)
+clear_free_end_to_free_end.stk:18:41: this wire on "bias" has its joins proven clear of `pair`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold, but not its free end, which stands where its image puts it: under `mirror_x(nets = {"bias": "tail"})` its image is the free end at the left of the wire on "tail" on `t`, which places it nowhere (in gf180mcuD, sky130A)
                     below = [t := track(wire("bias", a, end()), wire("tail", end(), b))],
                                         ^^^^^^^^^^^^^^^^^^^^^^
 
 == clear_free_end_two_images.stk
 passes on: gf180mcuD, sky130A
-listed: clear_free_end_two_images.stk:8:17: `a`'s end at the bottom edge has no image under the symmetry statements at lines 24, 25 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:9:17: `a`'s end at the bottom edge has no image under the symmetry statements at lines 25, 26 that compare it (in gf180mcuD, sky130A)
                 a := column("bias", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: clear_free_end_two_images.stk:8:17: `a`'s end at the top edge has no image under the symmetry statements at lines 24, 25 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:9:17: `a`'s end at the top edge has no image under the symmetry statements at lines 25, 26 that compare it (in gf180mcuD, sky130A)
                 a := column("bias", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: clear_free_end_two_images.stk:10:17: `l`'s end at the bottom edge has no image under the symmetry statements at lines 24, 25 that compare it (in gf180mcuD, sky130A)
-                l := column("vss", unordered = [pair], to = ["top", "bottom"], pin = True),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: clear_free_end_two_images.stk:10:17: `l`'s end at the top edge has no image under the symmetry statements at lines 24, 25 that compare it (in gf180mcuD, sky130A)
-                l := column("vss", unordered = [pair], to = ["top", "bottom"], pin = True),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: clear_free_end_two_images.stk:12:17: `t_col`'s end at the bottom edge has no image under the symmetry statements at lines 24, 25 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:11:17: `l`'s end at the bottom edge has no image under the symmetry statements at lines 25, 26 that compare it (in gf180mcuD, sky130A)
+                l := column("vss", unordered = [pair], to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: clear_free_end_two_images.stk:11:17: `l`'s end at the top edge has no image under the symmetry statements at lines 25, 26 that compare it (in gf180mcuD, sky130A)
+                l := column("vss", unordered = [pair], to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: clear_free_end_two_images.stk:13:17: `t_col`'s end at the bottom edge has no image under the symmetry statements at lines 25, 26 that compare it (in gf180mcuD, sky130A)
                 t_col := column("tail", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: clear_free_end_two_images.stk:12:17: `t_col`'s end at the top edge has no image under the symmetry statements at lines 24, 25 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:13:17: `t_col`'s end at the top edge has no image under the symmetry statements at lines 25, 26 that compare it (in gf180mcuD, sky130A)
                 t_col := column("tail", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: clear_free_end_two_images.stk:13:17: `c2`'s end at the bottom edge has no image under the symmetry statements at lines 24, 25 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:14:17: `c2`'s end at the bottom edge has no image under the symmetry statements at lines 25, 26 that compare it (in gf180mcuD, sky130A)
                 c2 := column("tail", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: clear_free_end_two_images.stk:13:17: `c2`'s end at the top edge has no image under the symmetry statements at lines 24, 25 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:14:17: `c2`'s end at the top edge has no image under the symmetry statements at lines 25, 26 that compare it (in gf180mcuD, sky130A)
                 c2 := column("tail", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: clear_free_end_two_images.stk:16:17: `pair`'s contacts of "outn" in its left half has no image under the symmetry statements at lines 24, 25 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:17:17: `pair`'s contacts of "outn" in its left half has no image under the symmetry statements at lines 25, 26 that compare it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
-listed: clear_free_end_two_images.stk:16:17: `pair`'s contacts of "outp" in its right half has no image under the symmetry statements at lines 24, 25 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:17:17: `pair`'s contacts of "outp" in its right half has no image under the symmetry statements at lines 25, 26 that compare it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
-listed: clear_free_end_two_images.stk:16:17: `pair`'s contacts of "tail" in its left half has no image under the symmetry statements at lines 24, 25 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:17:17: `pair`'s contacts of "tail" in its left half has no image under the symmetry statements at lines 25, 26 that compare it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
-listed: clear_free_end_two_images.stk:16:17: `pair`'s contacts of "tail" in its right half has no image under the symmetry statements at lines 24, 25 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:17:17: `pair`'s contacts of "tail" in its right half has no image under the symmetry statements at lines 25, 26 that compare it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
-listed: clear_free_end_two_images.stk:16:17: `pair`'s gate straps of "inn" in its right half has no image under the symmetry statements at lines 24, 25 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:17:17: `pair`'s gate straps of "inn" in its right half has no image under the symmetry statements at lines 25, 26 that compare it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
-listed: clear_free_end_two_images.stk:16:17: `pair`'s gate straps of "inp" in its left half has no image under the symmetry statements at lines 24, 25 that compare it (in gf180mcuD, sky130A)
+listed: clear_free_end_two_images.stk:17:17: `pair`'s gate straps of "inp" in its left half has no image under the symmetry statements at lines 25, 26 that compare it (in gf180mcuD, sky130A)
                 pair := row(
                 ^^^^^^^^^^^^
 
 == clear_free_end_unordered.stk
 passes on: 
-clear_free_end_unordered.stk:17:41: this wire on "bias" has its joins proven clear of `pair`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold, but not its free end, which stands where its image puts it: under `mirror_x(nets = {"bias": "tail"})` it stands at the mirror place of `t_col`, which the bound relations would have to stand outside `pair`'s ends, on the side opposite the wire's joins (in gf180mcuD, sky130A)
+clear_free_end_unordered.stk:18:41: this wire on "bias" has its joins proven clear of `pair`'s ends, which a `clear` keeps clear of other nets and the lowering doesn't hold, but not its free end, which stands where its image puts it: under `mirror_x(nets = {"bias": "tail"})` it stands at the mirror place of `t_col`, which the bound relations would have to stand outside `pair`'s ends, on the side opposite the wire's joins (in gf180mcuD, sky130A)
                     below = [t := track(wire("bias", a, end()), wire("tail", t_col, end()))],
                                         ^^^^^^^^^^^^^^^^^^^^^^
 
 == clear_inside.stk
 passes on: 
-clear_inside.stk:18:41: this wire on "bias" runs within the rows' ends over the bands that a `clear` keeps clear of other nets (in gf180mcuD, sky130A)
+clear_inside.stk:26:41: this wire on "bias" runs within the rows' ends over the bands that a `clear` keeps clear of other nets (in gf180mcuD, sky130A)
                     below = [t := track(wire("bias", gate(tail, "bias")))],
                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == clear_inside_unordered.stk
 passes on: 
-clear_inside_unordered.stk:18:41: this wire on "bias" isn't proven clear of the rows' ends over the bands that a `clear` keeps clear of other nets, which the lowering doesn't hold: `l` is unordered against `tail`, so the written order relates its joins to the rows' ends only through what `columns` binds; stand a column that it joins on its side of the rows, written outside their ends and run across them, so that `columns` orders it against their ends, or don't free the column there (in gf180mcuD, sky130A)
+clear_inside_unordered.stk:26:41: this wire on "bias" isn't proven clear of the rows' ends over the bands that a `clear` keeps clear of other nets, which the lowering doesn't hold: `l` is unordered against `tail`, so the written order relates its joins to the rows' ends only through what `columns` binds; stand a column that it joins on its side of the rows, written outside their ends and run across them, so that `columns` orders it against their ends, or don't free the column there (in gf180mcuD, sky130A)
                     below = [t := track(wire("bias", gate(tail, "bias")))],
                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == clear_partial_unordered.stk
 passes on: 
-clear_partial_unordered.stk:18:41: this wire on "bias" isn't proven clear of the rows' ends over the bands that a `clear` keeps clear of other nets, which the lowering doesn't hold: `l` is unordered against `tail`, so the written order relates its joins to the rows' ends only through what `columns` binds; stand a column that it joins on its side of the rows, written outside their ends and run across them, so that `columns` orders it against their ends, or don't free the column there (in gf180mcuD, sky130A)
+clear_partial_unordered.stk:26:41: this wire on "bias" isn't proven clear of the rows' ends over the bands that a `clear` keeps clear of other nets, which the lowering doesn't hold: `l` is unordered against `tail`, so the written order relates its joins to the rows' ends only through what `columns` binds; stand a column that it joins on its side of the rows, written outside their ends and run across them, so that `columns` orders it against their ends, or don't free the column there (in gf180mcuD, sky130A)
                     below = [t := track(wire("bias", gate(tail, "bias")))],
                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -530,7 +530,7 @@ clear_shared_ends.stk:14:41: this wire on "bias" isn't proven outside the ends o
 
 == clear_shared_unordered.stk
 passes on: 
-clear_shared_unordered.stk:17:41: this wire on "bias" isn't proven clear of the rows' ends over the bands that a `clear` keeps clear of other nets, which the lowering doesn't hold: `l` is unordered against `tail`, so the written order relates its joins to the rows' ends only through what `columns` binds; stand a column that it joins on its side of the rows, written outside their ends and run across them, so that `columns` orders it against their ends, or don't free the column there (in gf180mcuD, sky130A)
+clear_shared_unordered.stk:25:41: this wire on "bias" isn't proven clear of the rows' ends over the bands that a `clear` keeps clear of other nets, which the lowering doesn't hold: `l` is unordered against `tail`, so the written order relates its joins to the rows' ends only through what `columns` binds; stand a column that it joins on its side of the rows, written outside their ends and run across them, so that `columns` orders it against their ends, or don't free the column there (in gf180mcuD, sky130A)
                     below = [t := track(wire("bias", gate(tail, "bias")))],
                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -632,16 +632,16 @@ clears.stk:50:9: a `clear`'s last band stands above its first (in gf180mcuD, sky
 
 == column_widths.stk
 passes on: 
-column_widths.stk:9:17: `zero` is 0 nm wide: a column's width is more than 0 nm (in gf180mcuD, sky130A)
-                zero := column("tail", min_width = 0, to = ["top", "bottom"], pin = True),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-column_widths.stk:10:17: `narrow` is 290 nm wide, under m3's least width, 300 nm (in gf180mcuD, sky130A)
-                narrow := column("tail", min_width = 290, to = ["top", "bottom"], pin = True),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-column_widths.stk:11:17: `off_grid` is 305 nm wide: a column's width is a multiple of 10 nm, twice the PDK's 5 nm grid, as a column centred on its points is drawn (in gf180mcuD, sky130A)
-                off_grid := column("tail", min_width = 305, to = ["top", "bottom"], pin = True),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-column_widths.stk:26:17: `low_narrow` is 190 nm wide, under m2's least width, 200 nm (in sky130A)
+column_widths.stk:28:17: `zero` is 0 nm wide: a column's width is more than 0 nm (in gf180mcuD, sky130A)
+                zero := column("bias", min_width = 0, to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+column_widths.stk:29:17: `narrow` is 290 nm wide, under m3's least width, 300 nm (in gf180mcuD, sky130A)
+                narrow := column("bias", min_width = 290, to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+column_widths.stk:30:17: `off_grid` is 305 nm wide: a column's width is a multiple of 10 nm, twice the PDK's 5 nm grid, as a column centred on its points is drawn (in gf180mcuD, sky130A)
+                off_grid := column("bias", min_width = 305, to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+column_widths.stk:38:17: `low_narrow` is 190 nm wide, under m2's least width, 200 nm (in sky130A)
                 low_narrow := column(
                 ^^^^^^^^^^^^^^^^^^^^^
 
@@ -764,7 +764,7 @@ passes on: gf180mcuD, sky130A
 
 == diodes_body_contacts.stk
 passes on: 
-diodes_body_contacts.stk:16:30: `guard` has no contact of "vss" (in gf180mcuD, sky130A)
+diodes_body_contacts.stk:17:30: `guard` has no contact of "vss" (in gf180mcuD, sky130A)
                 strap("vss", contacts(guard, "vss"), vss_col),
                              ^^^^^^^^^^^^^^^^^^^^^^
 
@@ -797,19 +797,19 @@ diodes_refused.stk:43:46: `opts_body` is a row of a diode's body, its own tap, w
 
 == diodes_shared_net.stk
 passes on: gf180mcuD, sky130A
-listed: diodes_shared_net.stk:14:17: `well`'s contacts of "g" has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
-                well := diodes("D2", well_body := rail("w", pin = True)),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: diodes_shared_net.stk:15:17: `shared`'s contacts of "vss" has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+listed: diodes_shared_net.stk:15:17: `well`'s contacts of "g" has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
+                well := diodes("D2", well_body := rail("w")),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: diodes_shared_net.stk:16:17: `shared`'s contacts of "vss" has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
                 shared := diodes("D4", shared_body := rail("vss", vss_col)),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: diodes_shared_net.stk:15:67: "vss" at `vss_col` on `shared_body` has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+listed: diodes_shared_net.stk:16:67: "vss" at `vss_col` on `shared_body` has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
                 shared := diodes("D4", shared_body := rail("vss", vss_col)),
                                                                   ^^^^^^^
-listed: diodes_shared_net.stk:18:50: "g" at `g_col` on `well` has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+listed: diodes_shared_net.stk:19:50: "g" at `g_col` on `well` has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
                 strap("g", [contacts(well, "g"), g_col]),
                                                  ^^^^^
-listed: diodes_shared_net.stk:19:55: "vss" at `vss_col` on `shared` has no image under the symmetry statement at line 22 that compares it (in gf180mcuD, sky130A)
+listed: diodes_shared_net.stk:20:55: "vss" at `vss_col` on `shared` has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
                 strap("vss", contacts(shared, "vss"), vss_col),
                                                       ^^^^^^^
 
@@ -959,13 +959,13 @@ floating_column.stk:15:48: no wire or strap lists `above` in brackets with the c
 
 == foreign_column_orders.stk
 passes on: 
-foreign_column_orders.stk:24:17: `inside` on "bias" stands within the rows' ends over the bands that a `clear` keeps clear of other nets (in gf180mcuD, sky130A)
+foreign_column_orders.stk:25:17: `inside` on "bias" stands within the rows' ends over the bands that a `clear` keeps clear of other nets (in gf180mcuD, sky130A)
                 inside := column("bias"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^
-foreign_column_orders.stk:50:9: `nbr` stands right of `drop` by the order of `columns`, as their metal on m3 overlaps in height: this statement is against the written order (in gf180mcuD, sky130A)
+foreign_column_orders.stk:51:9: `nbr` stands right of `drop` by the order of `columns`, as their metal on m3 overlaps in height: this statement is against the written order (in gf180mcuD, sky130A)
         left_of(nbr, drop),
         ^^^^^^^^^^^^^^^^^^
-foreign_column_orders.stk:51:9: `own_m4` stands right of `pin_m4` by the order of `columns`, as their metal on m4 overlaps in height: this statement is against the written order (in gf180mcuD, sky130A)
+foreign_column_orders.stk:52:9: `own_m4` stands right of `pin_m4` by the order of `columns`, as their metal on m4 overlaps in height: this statement is against the written order (in gf180mcuD, sky130A)
         left_of(own_m4, pin_m4),
         ^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -1229,46 +1229,46 @@ listed: listed_kinds.stk:17:17: `pair`'s contacts of "outp" in its right half ha
 
 == mirror_y_columns.stk
 passes on: gf180mcuD, sky130A
-listed: mirror_y_columns.stk:22:31: "tail" at the right edge on `t_u1` has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+listed: mirror_y_columns.stk:41:31: "tail" at the right edge on `t_u1` has no image under the symmetry statement at line 65 that compares it (in gf180mcuD, sky130A)
                 t_u1 := track(wire("tail", p_u, to = "right")),
                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: mirror_y_columns.stk:22:44: "tail" at `p_u` on `t_u1` has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+listed: mirror_y_columns.stk:41:44: "tail" at `p_u` on `t_u1` has no image under the symmetry statement at line 65 that compares it (in gf180mcuD, sky130A)
                 t_u1 := track(wire("tail", p_u, to = "right")),
                                            ^^^
-listed: mirror_y_columns.stk:28:17: `upper`'s contacts of "tail" has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+listed: mirror_y_columns.stk:47:17: `upper`'s contacts of "tail" has no image under the symmetry statement at line 65 that compares it (in gf180mcuD, sky130A)
                 upper := row("M1", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: mirror_y_columns.stk:30:37: "tail" at the left edge on `t_u2_extra` has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+listed: mirror_y_columns.stk:49:37: "tail" at the left edge on `t_u2_extra` has no image under the symmetry statement at line 65 that compares it (in gf180mcuD, sky130A)
                 t_u2_extra := track(wire("tail", contacts(upper, "tail"), to = "left")),
                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: mirror_y_columns.stk:30:50: "tail" at `upper`'s contacts of "tail" on `t_u2_extra` has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+listed: mirror_y_columns.stk:49:50: "tail" at `upper`'s contacts of "tail" on `t_u2_extra` has no image under the symmetry statement at line 65 that compares it (in gf180mcuD, sky130A)
                 t_u2_extra := track(wire("tail", contacts(upper, "tail"), to = "left")),
                                                  ^^^^^^^^^^^^^^^^^^^^^^^
-listed: mirror_y_columns.stk:34:45: "tail" at `lower`'s contacts of "tail" on `t_l2b` has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+listed: mirror_y_columns.stk:53:45: "tail" at `lower`'s contacts of "tail" on `t_l2b` has no image under the symmetry statement at line 65 that compares it (in gf180mcuD, sky130A)
                 t_l2b := track(wire("tail", contacts(lower, "tail"), p_l)),
                                             ^^^^^^^^^^^^^^^^^^^^^^^
-listed: mirror_y_columns.stk:34:70: "tail" at `p_l` on `t_l2b` has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+listed: mirror_y_columns.stk:53:70: "tail" at `p_l` on `t_l2b` has no image under the symmetry statement at line 65 that compares it (in gf180mcuD, sky130A)
                 t_l2b := track(wire("tail", contacts(lower, "tail"), p_l)),
                                                                      ^^^
-listed: mirror_y_columns.stk:36:17: `lower`'s contacts of "tail" has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+listed: mirror_y_columns.stk:55:17: `lower`'s contacts of "tail" has no image under the symmetry statement at line 65 that compares it (in gf180mcuD, sky130A)
                 lower := row("M2", sd = "down"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: mirror_y_columns.stk:42:37: "tail" at the left edge on `t_l1_extra` has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+listed: mirror_y_columns.stk:61:37: "tail" at the left edge on `t_l1_extra` has no image under the symmetry statement at line 65 that compares it (in gf180mcuD, sky130A)
                 t_l1_extra := track(wire("tail", contacts(lower, "tail"), to = "left")),
                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: mirror_y_columns.stk:42:50: "tail" at `lower`'s contacts of "tail" on `t_l1_extra` has no image under the symmetry statement at line 46 that compares it (in gf180mcuD, sky130A)
+listed: mirror_y_columns.stk:61:50: "tail" at `lower`'s contacts of "tail" on `t_l1_extra` has no image under the symmetry statement at line 65 that compares it (in gf180mcuD, sky130A)
                 t_l1_extra := track(wire("tail", contacts(lower, "tail"), to = "left")),
                                                  ^^^^^^^^^^^^^^^^^^^^^^^
-listed: mirror_y_columns.stk:62:44: "outn" at `load_n`'s contacts of "outn" on `t_w1` has no image under the symmetry statement at line 70 that compares it (in gf180mcuD, sky130A)
+listed: mirror_y_columns.stk:81:44: "outn" at `load_n`'s contacts of "outn" on `t_w1` has no image under the symmetry statement at line 89 that compares it (in gf180mcuD, sky130A)
                 t_w1 := track(wire("outn", contacts(load_n, "outn"), a_c)),
                                            ^^^^^^^^^^^^^^^^^^^^^^^^
-listed: mirror_y_columns.stk:64:33: "vdd" at `load_n`'s contacts of "vdd" on `t_mid` has no image under the symmetry statement at line 70 that compares it (in gf180mcuD, sky130A)
+listed: mirror_y_columns.stk:83:33: "vdd" at `load_n`'s contacts of "vdd" on `t_mid` has no image under the symmetry statement at line 89 that compares it (in gf180mcuD, sky130A)
                     wire("vdd", contacts(load_n, "vdd"), contacts(load_p, "vdd"), vdd_c),
                                 ^^^^^^^^^^^^^^^^^^^^^^^
-listed: mirror_y_columns.stk:64:58: "vdd" at `load_p`'s contacts of "vdd" on `t_mid` has no image under the symmetry statement at line 70 that compares it (in gf180mcuD, sky130A)
+listed: mirror_y_columns.stk:83:58: "vdd" at `load_p`'s contacts of "vdd" on `t_mid` has no image under the symmetry statement at line 89 that compares it (in gf180mcuD, sky130A)
                     wire("vdd", contacts(load_n, "vdd"), contacts(load_p, "vdd"), vdd_c),
                                                          ^^^^^^^^^^^^^^^^^^^^^^^
-listed: mirror_y_columns.stk:66:44: "outp" at `load_p`'s contacts of "outp" on `t_w2` has no image under the symmetry statement at line 70 that compares it (in gf180mcuD, sky130A)
+listed: mirror_y_columns.stk:85:44: "outp" at `load_p`'s contacts of "outp" on `t_w2` has no image under the symmetry statement at line 89 that compares it (in gf180mcuD, sky130A)
                 t_w2 := track(wire("outp", contacts(load_p, "outp"), b_c)),
                                            ^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -1316,40 +1316,40 @@ mirror_y_columns_pairs_none_hint.stk:22:17: this mirror_y pairs none of the 4 po
 
 == mirror_y_columns_refused.stk
 passes on: 
-mirror_y_columns_refused.stk:20:17: `w_a` is 600 nm wide, where its image under mirror_y, `w_b`, is 300 nm wide: a column and its image are as wide as each other (in gf180mcuD, sky130A)
+mirror_y_columns_refused.stk:21:17: `w_a` is 600 nm wide, where its image under mirror_y, `w_b`, is 300 nm wide: a column and its image are as wide as each other (in gf180mcuD, sky130A)
                 w_a := column("outn", min_width = 600, to = "top"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-mirror_y_columns_refused.stk:34:25: `no_end_pads` releases this join's vias on m2, where its image under mirror_y, "outp" at `w_b` on `t_dn`, whose vias no `no_end_pads` names: G13 pads a via and its image alike, so a `no_end_pads` that names one names the other, on the same layers (in gf180mcuD, sky130A)
+mirror_y_columns_refused.stk:35:25: `no_end_pads` releases this join's vias on m2, where its image under mirror_y, "outp" at `w_b` on `t_dn`, whose vias no `no_end_pads` names: G13 pads a via and its image alike, so a `no_end_pads` that names one names the other, on the same layers (in gf180mcuD, sky130A)
                         w_a_via := via(w_a, cuts = "two_y"),
                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-mirror_y_columns_refused.stk:34:25: this join states cuts = "two_y", where its image under mirror_y, "outp" at `w_b` on `t_dn`, states no `cuts`: a via and its image say the same (in gf180mcuD, sky130A)
+mirror_y_columns_refused.stk:35:25: this join states cuts = "two_y", where its image under mirror_y, "outp" at `w_b` on `t_dn`, states no `cuts`: a via and its image say the same (in gf180mcuD, sky130A)
                         w_a_via := via(w_a, cuts = "two_y"),
                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-mirror_y_columns_refused.stk:38:85: the free end of a wire on "outn" on `t_end_u` has no image under a symmetry statement, where a free end, which has no place of its own, needs one (in gf180mcuD, sky130A)
+mirror_y_columns_refused.stk:39:85: the free end of a wire on "outn" on `t_end_u` has no image under a symmetry statement, where a free end, which has no place of its own, needs one (in gf180mcuD, sky130A)
                 t_end_u := track(wire("tail", sh_a, to = "left"), wire("outn", w_a, end())),
                                                                                     ^^^^^
-mirror_y_columns_refused.stk:46:17: `ch_a` and `ch_b` are paired by this `mirror_y`, which holds them at one x, but the bound order forces `ch_a` left of `ch_b` (in gf180mcuD, sky130A)
+mirror_y_columns_refused.stk:47:17: `ch_a` and `ch_b` are paired by this `mirror_y`, which holds them at one x, but the bound order forces `ch_a` left of `ch_b` (in gf180mcuD, sky130A)
                 mirror_y(
                 ^^^^^^^^^
-mirror_y_columns_refused.stk:46:17: `lo_a` and `lo_b` are paired by this `mirror_y`, which holds them at one x, but a `left_of` statement orders `lo_a` left of `lo_b` (in gf180mcuD, sky130A)
+mirror_y_columns_refused.stk:47:17: `lo_a` and `lo_b` are paired by this `mirror_y`, which holds them at one x, but a `left_of` statement orders `lo_a` left of `lo_b` (in gf180mcuD, sky130A)
                 mirror_y(
                 ^^^^^^^^^
-mirror_y_columns_refused.stk:46:17: `other_c` is a column of another frame than this statement's, which speaks of its own (in gf180mcuD, sky130A)
+mirror_y_columns_refused.stk:47:17: `other_c` is a column of another frame than this statement's, which speaks of its own (in gf180mcuD, sky130A)
                 mirror_y(
                 ^^^^^^^^^
-mirror_y_columns_refused.stk:46:17: `ov_a` and `ov_b` are paired by this `mirror_y`, which holds them at one x, but their metal on m3 overlaps in height, so `columns` orders `ov_a` left of `ov_b` (in gf180mcuD, sky130A)
+mirror_y_columns_refused.stk:47:17: `ov_a` and `ov_b` are paired by this `mirror_y`, which holds them at one x, but their metal on m3 overlaps in height, so `columns` orders `ov_a` left of `ov_b` (in gf180mcuD, sky130A)
                 mirror_y(
                 ^^^^^^^^^
-mirror_y_columns_refused.stk:46:17: `sh_a` and `sh_b` are paired by this `mirror_y`, which holds them at one x, but the bound order forces `sh_a` left of `sh_b` (in gf180mcuD, sky130A)
+mirror_y_columns_refused.stk:47:17: `sh_a` and `sh_b` are paired by this `mirror_y`, which holds them at one x, but the bound order forces `sh_a` left of `sh_b` (in gf180mcuD, sky130A)
                 mirror_y(
                 ^^^^^^^^^
-mirror_y_columns_refused.stk:86:17: `ab_a` and `ab_b` are paired by this `mirror_y`, which holds them at one x, but their metal on m3, m2 overlaps in height, so `columns` orders `ab_a` left of `ab_b` (in gf180mcuD, sky130A)
+mirror_y_columns_refused.stk:87:17: `ab_a` and `ab_b` are paired by this `mirror_y`, which holds them at one x, but their metal on m3, m2 overlaps in height, so `columns` orders `ab_a` left of `ab_b` (in gf180mcuD, sky130A)
                 mirror_y(nets = {"outn": "outp"}, columns = {ab_a: ab_b}, about = t_mid),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-mirror_y_columns_refused.stk:88:17: `tr_a` and `tr_c` are held at one x by `mirror_y` statements (`tr_a`, `tr_mid`, `tr_c`), but a `left_of` statement orders `tr_a` left of `tr_c` (in gf180mcuD, sky130A)
+mirror_y_columns_refused.stk:89:17: `tr_a` and `tr_c` are held at one x by `mirror_y` statements (`tr_a`, `tr_mid`, `tr_c`), but a `left_of` statement orders `tr_a` left of `tr_c` (in gf180mcuD, sky130A)
                 mirror_y(columns = {tr_mid: tr_c}, within = [t_tr_b, t_tr_c]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-mirror_y_columns_refused.stk:95:9: "outn"'s image under the schematic's pairs, "outp", needs the same `no_end_pads` on the same layers (in gf180mcuD, sky130A)
+mirror_y_columns_refused.stk:96:9: "outn"'s image under the schematic's pairs, "outp", needs the same `no_end_pads` on the same layers (in gf180mcuD, sky130A)
         no_end_pads(layers = ["m2"], at = [w_a_via], why = "upper join alone"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -1609,34 +1609,34 @@ passes on: gf180mcuD, sky130A
 
 == passes.stk
 passes on: gf180mcuD, sky130A
-listed: passes.stk:19:52: "outn" at `load`'s gate straps of "outn" on `t_load_gate` has no image under the symmetry statement at line 38 that compares it (in gf180mcuD, sky130A)
+listed: passes.stk:30:52: "outn" at `load`'s gate straps of "outn" on `t_load_gate` has no image under the symmetry statement at line 49 that compares it (in gf180mcuD, sky130A)
                 t_load_gate := track(wire("outn", [gate(load, "outn"), outn_col])),
                                                    ^^^^^^^^^^^^^^^^^^
-listed: passes.stk:19:72: "outn" at `outn_col` on `t_load_gate` has no image under the symmetry statement at line 38 that compares it (in gf180mcuD, sky130A)
+listed: passes.stk:30:72: "outn" at `outn_col` on `t_load_gate` has no image under the symmetry statement at line 49 that compares it (in gf180mcuD, sky130A)
                 t_load_gate := track(wire("outn", [gate(load, "outn"), outn_col])),
                                                                        ^^^^^^^^
-listed: passes.stk:20:17: `load`'s gate straps of "outn" in its left half has no image under the symmetry statement at line 38 that compares it (in gf180mcuD, sky130A)
+listed: passes.stk:31:17: `load`'s gate straps of "outn" in its left half has no image under the symmetry statement at line 49 that compares it (in gf180mcuD, sky130A)
                 load := row("M3 | M4", sd = "down"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: passes.stk:20:17: `load`'s gate straps of "outn" in its right half has no image under the symmetry statement at line 38 that compares it (in gf180mcuD, sky130A)
+listed: passes.stk:31:17: `load`'s gate straps of "outn" in its right half has no image under the symmetry statement at line 49 that compares it (in gf180mcuD, sky130A)
                 load := row("M3 | M4", sd = "down"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: passes.stk:23:83: "outp" at `outp_col` on `t_out` has no image under the symmetry statement at line 38 that compares it (in gf180mcuD, sky130A)
+listed: passes.stk:34:83: "outp" at `outp_col` on `t_out` has no image under the symmetry statement at line 49 that compares it (in gf180mcuD, sky130A)
                     wire("outp", [contacts(load, "outp"), contacts(pair, "outp"), outp_col]),
                                                                                   ^^^^^^^^
 
 == pin_ends.stk
 passes on: gf180mcuD, sky130A
-listed: pin_ends.stk:9:17: `a`'s end at the top edge has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
-                a := column("outn", to = "top", pin = True),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: pin_ends.stk:19:17: `pair`'s gate straps of "inn" in its right half has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
+listed: pin_ends.stk:10:17: `a`'s end at the top edge has no image under the symmetry statement at line 25 that compares it (in gf180mcuD, sky130A)
+                a := column("outn", to = "top"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: pin_ends.stk:20:17: `pair`'s gate straps of "inn" in its right half has no image under the symmetry statement at line 25 that compares it (in gf180mcuD, sky130A)
                 pair := row("M1 | M2", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: pin_ends.stk:19:17: `pair`'s gate straps of "inp" in its left half has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
+listed: pin_ends.stk:20:17: `pair`'s gate straps of "inp" in its left half has no image under the symmetry statement at line 25 that compares it (in gf180mcuD, sky130A)
                 pair := row("M1 | M2", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: pin_ends.stk:20:42: "outn" at `a` on `t2` has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
+listed: pin_ends.stk:21:42: "outn" at `a` on `t2` has no image under the symmetry statement at line 25 that compares it (in gf180mcuD, sky130A)
                 t2 := track(wire("outn", a), wire("outp", b)),
                                          ^
 
@@ -1684,16 +1684,16 @@ passes on: gf180mcuD, sky130A
 
 == placed_paths_refused.stk
 passes on: 
-placed_paths_refused.stk:42:9: the devices XC/M3, XC/M4 aren't exactly the members of one matched group of a block that the schematic places that asks for the same metal (EqualMetalCoverage); those that do: XC/M1+M2, XC/M5+M6+R1, XD/M1+M2, XD/M5+M6+R1 (in gf180mcuD, sky130A)
+placed_paths_refused.stk:51:9: the devices XC/M3, XC/M4 aren't exactly the members of one matched group of a block that the schematic places that asks for the same metal (EqualMetalCoverage); those that do: XC/M1+M2, XC/M5+M6+R1, XD/M1+M2, XD/M5+M6+R1 (in gf180mcuD, sky130A)
         same_metal(["XC/M3", "XC/M4"], coverage = "none"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-placed_paths_refused.stk:43:9: "XC/R1" is no MOSFET of its block, where `same_metal` names MOSFETs (in gf180mcuD, sky130A)
+placed_paths_refused.stk:52:9: "XC/R1" is no MOSFET of its block, where `same_metal` names MOSFETs (in gf180mcuD, sky130A)
         same_metal(["XC/M5", "XC/M6", "XC/R1"], coverage = "none"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-placed_paths_refused.stk:44:9: "XD" is the block's own beside a placed block's devices named by their paths: a statement names one matched group, of the block's own devices or of a block that it places, by all its members' paths (in gf180mcuD, sky130A)
+placed_paths_refused.stk:53:9: "XD" is the block's own beside a placed block's devices named by their paths: a statement names one matched group, of the block's own devices or of a block that it places, by all its members' paths (in gf180mcuD, sky130A)
         allow_unrelated_conductors(["XC/M1", "XD"], why = "mixed"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-placed_paths_refused.stk:45:9: the devices XC/M1, XD/M2 aren't exactly the members of one matched group of a block that the schematic places that asks for no unrelated conductors (NoUnrelatedConductors); those that do: XC/M1+M2, XC/M3+M4, XD/M1+M2, XD/M3+M4 (in gf180mcuD, sky130A)
+placed_paths_refused.stk:54:9: the devices XC/M1, XD/M2 aren't exactly the members of one matched group of a block that the schematic places that asks for no unrelated conductors (NoUnrelatedConductors); those that do: XC/M1+M2, XC/M3+M4, XD/M1+M2, XD/M3+M4 (in gf180mcuD, sky130A)
         allow_unrelated_conductors(["XC/M1", "XD/M2"], why = "two blocks"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -1708,10 +1708,10 @@ placed_paths_root_unplaced.stk:21:9: `same_metal` in the block's own layout name
 
 == placed_paths_unknown.stk
 passes on: 
-placed_paths_unknown.stk:21:9: "XQ/M1" names a device of no block of the schematic's: a path names a placed block's device from one of the schematic's instances, as "XC/M1" (in gf180mcuD, sky130A)
+placed_paths_unknown.stk:32:9: "XQ/M1" names a device of no block of the schematic's: a path names a placed block's device from one of the schematic's instances, as "XC/M1" (in gf180mcuD, sky130A)
         allow_unrelated_conductors(["XQ/M1", "XQ/M2"], why = "no such block"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-placed_paths_unknown.stk:21:9: "XQ/M2" names a device of no block of the schematic's: a path names a placed block's device from one of the schematic's instances, as "XC/M1" (in gf180mcuD, sky130A)
+placed_paths_unknown.stk:32:9: "XQ/M2" names a device of no block of the schematic's: a path names a placed block's device from one of the schematic's instances, as "XC/M1" (in gf180mcuD, sky130A)
         allow_unrelated_conductors(["XQ/M1", "XQ/M2"], why = "no such block"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -1867,31 +1867,31 @@ schematic.stk:23:9: fixture has no net 'nowhere' (in gf180mcuD, sky130A)
 
 == shields.stk
 passes on: 
-shields.stk:13:17: `loose` joins nothing: no wire, rail or strap lists it, and it has no pin, so it is floating metal that no terminal or export puts on its net: list it in a wire, rail or strap of "vss" that joins it, make it its net's pin, as a cell passes a net through (`pin = True`), or drop it (in gf180mcuD, sky130A)
+shields.stk:14:17: `loose` joins nothing: no wire, rail or strap lists it, and it has no pin, so it is floating metal that no terminal or export puts on its net: list it in a wire, rail or strap of "vss" that joins it, make it its net's pin, as a cell passes a net through (`pin = True`), or drop it (in gf180mcuD, sky130A)
                 loose := column("vss", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-shields.stk:36:59: `inp_col` lands on the run among the sets in its brackets, from the run's layer, m2, up to its own, m2, which isn't above it: a column on its run's own layer stands on a pin of a row of cells alone, on its metal (in gf180mcuD, sky130A)
+shields.stk:37:59: `inp_col` lands on the run among the sets in its brackets, from the run's layer, m2, up to its own, m2, which isn't above it: a column on its run's own layer stands on a pin of a row of cells alone, on its metal (in gf180mcuD, sky130A)
                     wire("inp", [gate(left(pair), "inp"), inp_col]),
                                                           ^^^^^^^
-shields.stk:44:9: "vss" doesn't shield `outp_col`: `loose` at its right at `t1` joins no rail of "vss" and isn't its pin (in gf180mcuD, sky130A)
+shields.stk:45:9: "vss" doesn't shield `outp_col`: `loose` at its right at `t1` joins no rail of "vss" and isn't its pin (in gf180mcuD, sky130A)
         shield("outp", by = "vss"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^
-shields.stk:45:9: "vss" doesn't shield `tail_col`: the nearest metal at its left on m3 at `t1` is the via of `bias4`, on "bias" (in gf180mcuD, sky130A)
+shields.stk:46:9: "vss" doesn't shield `tail_col`: the nearest metal at its left on m3 at `t1` is the via of `bias4`, on "bias" (in gf180mcuD, sky130A)
         shield("tail", by = "vss"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^
-shields.stk:46:9: "outn" is shielded by "vss" already: one net shields a net (in gf180mcuD, sky130A)
+shields.stk:47:9: "outn" is shielded by "vss" already: one net shields a net (in gf180mcuD, sky130A)
         shield("outn", by = "vdd"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^
-shields.stk:47:9: "tail" is no supply or ground port, which a shield is (in gf180mcuD, sky130A)
+shields.stk:48:9: "tail" is no supply or ground port, which a shield is (in gf180mcuD, sky130A)
         shield("bias", by = "tail"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-shields.stk:48:9: a net can't shield itself (in gf180mcuD, sky130A)
+shields.stk:49:9: a net can't shield itself (in gf180mcuD, sky130A)
         shield("vdd", by = "vdd"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^
-shields.stk:49:9: "inp" has no column on m3 or above for a shield to stand beside (in gf180mcuD, sky130A)
+shields.stk:50:9: "inp" has no column on m3 or above for a shield to stand beside (in gf180mcuD, sky130A)
         shield("inp", by = "vss"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^
-shields.stk:50:9: "vss" doesn't shield `inn_col`: `over4` on "bias", on m4, a neighbouring metal, is written between it and its shield (in gf180mcuD, sky130A)
+shields.stk:51:9: "vss" doesn't shield `inn_col`: `over4` on "bias", on m4, a neighbouring metal, is written between it and its shield (in gf180mcuD, sky130A)
         shield("inn", by = "vss"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -1981,12 +1981,12 @@ strap_pins_refused.stk:20:17: this strap's pin of "outp" reaches no edge, as a s
 
 == strap_pins_unpaired.stk
 passes on: gf180mcuD, sky130A
-listed: strap_pins_unpaired.stk:19:30: "vss" at `a` on `ground` has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
-                strap("vss", a, b, ground, layer = "m2", pin = [a, b]),
-                             ^
-listed: strap_pins_unpaired.stk:19:33: "vss" at `b` on `ground` has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
-                strap("vss", a, b, ground, layer = "m2", pin = [a, b]),
-                                ^
+listed: strap_pins_unpaired.stk:20:40: "vss" at `a` on `ground` has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
+                s_left := strap("vss", a, b, ground, layer = "m2"),
+                                       ^
+listed: strap_pins_unpaired.stk:20:43: "vss" at `b` on `ground` has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
+                s_left := strap("vss", a, b, ground, layer = "m2"),
+                                          ^
 
 == strap_width.stk
 passes on: gf180mcuD, sky130A
@@ -2023,25 +2023,25 @@ passes on: gf180mcuD, sky130A
 
 == subcells_axis_refused.stk
 passes on: 
-subcells_axis_refused.stk:65:17: `loads` turns its subcell `load` by 90, which lays the subcell's own axis across, where no height can stand on it: turn it 180, or not at all, or establish the frame's axis height otherwise (in gf180mcuD, sky130A)
+subcells_axis_refused.stk:83:17: `loads` turns its subcell `load` by 90, which lays the subcell's own axis across, where no height can stand on it: turn it 180, or not at all, or establish the frame's axis height otherwise (in gf180mcuD, sky130A)
                 mirror_y(axis = loads),
                 ^^^^^^^^^^^^^^^^^^^^^^
-subcells_axis_refused.stk:78:17: this `mirror_y` relies on `tails`'s subcell's own axis height, but its lines pair `tails` with `tie`: the subcell's axis stands on the frame's where the statement makes its row its own image, the middle band of an odd number of its lines (in gf180mcuD, sky130A)
+subcells_axis_refused.stk:96:17: this `mirror_y` relies on `tails`'s subcell's own axis height, but its lines pair `tails` with `tie`: the subcell's axis stands on the frame's where the statement makes its row its own image, the middle band of an odd number of its lines (in gf180mcuD, sky130A)
                 mirror_y(axis = tails),
                 ^^^^^^^^^^^^^^^^^^^^^^
-subcells_axis_refused.stk:78:17: this mirror_y pairs none of the 1 point that it compares, so it would hold nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a mirror_y turns up into down: metal that leaves a point downward leaves its image upward); state it over points that are each other's images, or drop it (in gf180mcuD, sky130A)
+subcells_axis_refused.stk:96:17: this mirror_y pairs none of the 3 points that it compares, so it would hold nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a mirror_y turns up into down: metal that leaves a point downward leaves its image upward); state it over points that are each other's images, or drop it (in gf180mcuD, sky130A)
                 mirror_y(axis = tails),
                 ^^^^^^^^^^^^^^^^^^^^^^
-subcells_axis_refused.stk:79:17: `loads` is a row of another frame than this statement's, which speaks of its own (in gf180mcuD, sky130A)
+subcells_axis_refused.stk:97:17: `loads` is a row of another frame than this statement's, which speaks of its own (in gf180mcuD, sky130A)
                 mirror_y(axis = loads),
                 ^^^^^^^^^^^^^^^^^^^^^^
-subcells_axis_refused.stk:79:17: this mirror_y pairs none of the 1 point that it compares, so it would hold nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a mirror_y turns up into down: metal that leaves a point downward leaves its image upward); state it over points that are each other's images, or drop it (in gf180mcuD, sky130A)
+subcells_axis_refused.stk:97:17: this mirror_y pairs none of the 3 points that it compares, so it would hold nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a mirror_y turns up into down: metal that leaves a point downward leaves its image upward); state it over points that are each other's images, or drop it (in gf180mcuD, sky130A)
                 mirror_y(axis = loads),
                 ^^^^^^^^^^^^^^^^^^^^^^
-subcells_axis_refused.stk:80:17: this `mirror_y` has `within`, which asks nothing of its frame's fill, and `axis`, `tails`, which gives the height that its frame's fill is mirrored about: drop one (in gf180mcuD, sky130A)
+subcells_axis_refused.stk:98:17: this `mirror_y` has `within`, which asks nothing of its frame's fill, and `axis`, `tails`, which gives the height that its frame's fill is mirrored about: drop one (in gf180mcuD, sky130A)
                 mirror_y(within = [tails, tie], axis = tails),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-subcells_axis_refused.stk:80:17: this mirror_y pairs none of the 1 point that it compares, so it would hold nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a mirror_y turns up into down: metal that leaves a point downward leaves its image upward); state it over points that are each other's images, or drop it (in gf180mcuD, sky130A)
+subcells_axis_refused.stk:98:17: this mirror_y pairs none of the 3 points that it compares, so it would hold nothing: none has an image, a point of the partner net at its mirror place, on the same layers, with metal leaving it in the mirrored directions (a mirror_y turns up into down: metal that leaves a point downward leaves its image upward); state it over points that are each other's images, or drop it (in gf180mcuD, sky130A)
                 mirror_y(within = [tails, tie], axis = tails),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -2050,25 +2050,25 @@ passes on: gf180mcuD, sky130A
 
 == subcells_contacts_refused.stk
 passes on: 
-subcells_contacts_refused.stk:51:52: `loads` has no contact of "bias" (in gf180mcuD, sky130A)
+subcells_contacts_refused.stk:67:52: `loads` has no contact of "bias" (in gf180mcuD, sky130A)
                 t_load_bias := track(wire("bias", [contacts(loads, "bias"), bias_col])),
                                                    ^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_cut_along_axis.stk
 passes on: 
-subcells_cut_along_axis.stk:49:21: the pair "M1" and "M2" is split between the subcell `left_half` and the subcell `right_half`: a pair stands in one diagram, about its axis, as no statement holds a point of one solve against one of another (in gf180mcuD, sky130A)
+subcells_cut_along_axis.stk:65:21: the pair "M1" and "M2" is split between the subcell `left_half` and the subcell `right_half`: a pair stands in one diagram, about its axis, as no statement holds a point of one solve against one of another (in gf180mcuD, sky130A)
                     row_m := row("M2", sd = "up"),
                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_drawn_never.stk
 passes on: 
-subcells_drawn_never.stk:32:1: "M2" is drawn by no diagram: a diagram with subcells draws each device and places each instance of its block's circuit exactly once, in the block's own layout or in a subcell that it calls (in gf180mcuD, sky130A)
+subcells_drawn_never.stk:39:1: "M2" is drawn by no diagram: a diagram with subcells draws each device and places each instance of its block's circuit exactly once, in the block's own layout or in a subcell that it calls (in gf180mcuD, sky130A)
 layout(
 ^^^^^^^
 
 == subcells_drawn_twice.stk
 passes on: 
-subcells_drawn_twice.stk:20:21: "M0" is drawn by the block's own layout too: the block's layout and its subcells draw each device and place each instance once between them, and the subcell `tail_source` draws it here (in gf180mcuD, sky130A)
+subcells_drawn_twice.stk:27:21: "M0" is drawn by the block's own layout too: the block's layout and its subcells draw each device and place each instance once between them, and the subcell `tail_source` draws it here (in gf180mcuD, sky130A)
                     row_t := row("M0", sd = "up"),
                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -2092,16 +2092,16 @@ def pair():
 
 == subcells_paired_turned.stk
 passes on: 
-subcells_paired_turned.stk:51:17: the subcell `pair` is turned 90, but draws a pair of the schematic's about its axis: a quarter turn would lay its vertical axis across the row's or its horizontal axis upright, where the block's pairs and its fill are mirrored about those axes, so turn it 180, or not at all (in gf180mcuD, sky130A)
+subcells_paired_turned.stk:61:17: the subcell `pair` is turned 90, but draws a pair of the schematic's about its axis: a quarter turn would lay its vertical axis across the row's or its horizontal axis upright, where the block's pairs and its fill are mirrored about those axes, so turn it 180, or not at all (in gf180mcuD, sky130A)
                 pairs := cells(pair(), turned = {"pair": 90}),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_paired_turned_paths.stk
 passes on: 
-subcells_paired_turned_paths.stk:42:13: `allow_unrelated_conductors` in the subcell `pair` names a group of "XC", which it doesn't place: a statement covers its own drawing, and names a group of a block that its rows of cells place, or those of a subcell that it calls (in gf180mcuD, sky130A)
+subcells_paired_turned_paths.stk:52:13: `allow_unrelated_conductors` in the subcell `pair` names a group of "XC", which it doesn't place: a statement covers its own drawing, and names a group of a block that its rows of cells place, or those of a subcell that it calls (in gf180mcuD, sky130A)
             allow_unrelated_conductors(["XC/M1", "XC/M2"], why = "placed by the caller"),
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-subcells_paired_turned_paths.stk:55:17: the subcell `pair` is turned 90, but draws a pair of the schematic's about its axis: a quarter turn would lay its vertical axis across the row's or its horizontal axis upright, where the block's pairs and its fill are mirrored about those axes, so turn it 180, or not at all (in gf180mcuD, sky130A)
+subcells_paired_turned_paths.stk:65:17: the subcell `pair` is turned 90, but draws a pair of the schematic's about its axis: a quarter turn would lay its vertical axis across the row's or its horizontal axis upright, where the block's pairs and its fill are mirrored about those axes, so turn it 180, or not at all (in gf180mcuD, sky130A)
                 pairs := cells(pair(), turned = {"pair": 90}),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -2116,10 +2116,10 @@ passes on: gf180mcuD, sky130A
 
 == subcells_passives_turned_refused.stk
 passes on: 
-subcells_passives_turned_refused.stk:24:34: `resistors`' `turned` turns R1 a quarter, but not R2, its mirror image; turn both of a pair alike (in gf180mcuD, sky130A)
+subcells_passives_turned_refused.stk:25:34: `resistors`' `turned` turns R1 a quarter, but not R2, its mirror image; turn both of a pair alike (in gf180mcuD, sky130A)
                         turned = {"R1": 90, "R2": 45},
                                  ^^^^^^^^^^^^^^^^^^^^
-subcells_passives_turned_refused.stk:24:51: `resistors`' `turned` turns R2 45 degrees; a turn is counterclockwise, 90, 180 or 270 (in gf180mcuD, sky130A)
+subcells_passives_turned_refused.stk:25:51: `resistors`' `turned` turns R2 45 degrees; a turn is counterclockwise, 90, 180 or 270 (in gf180mcuD, sky130A)
                         turned = {"R1": 90, "R2": 45},
                                                   ^^
 
@@ -2158,10 +2158,10 @@ passes on: gf180mcuD, sky130A
 
 == subcells_same_metal_refused.stk
 passes on: 
-subcells_same_metal_refused.stk:34:13: `same_metal` in the subcell `amp` names "M1", which the subcell `pair` draws: a subcell states the same metal of the members of a group that its own rows draw, and a group that other diagrams draw too is the block's own layout's to state whole, as its cell holds every diagram's gates (in gf180mcuD, sky130A)
+subcells_same_metal_refused.stk:43:13: `same_metal` in the subcell `amp` names "M1", which the subcell `pair` draws: a subcell states the same metal of the members of a group that its own rows draw, and a group that other diagrams draw too is the block's own layout's to state whole, as its cell holds every diagram's gates (in gf180mcuD, sky130A)
             same_metal(["M1", "M2"], coverage = "none"),
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-subcells_same_metal_refused.stk:34:13: `same_metal` in the subcell `amp` names "M2", which the subcell `pair` draws: a subcell states the same metal of the members of a group that its own rows draw, and a group that other diagrams draw too is the block's own layout's to state whole, as its cell holds every diagram's gates (in gf180mcuD, sky130A)
+subcells_same_metal_refused.stk:43:13: `same_metal` in the subcell `amp` names "M2", which the subcell `pair` draws: a subcell states the same metal of the members of a group that its own rows draw, and a group that other diagrams draw too is the block's own layout's to state whole, as its cell holds every diagram's gates (in gf180mcuD, sky130A)
             same_metal(["M1", "M2"], coverage = "none"),
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -2173,10 +2173,10 @@ subcells_shadowed.stk:15:5: `w` is the subcell `tail_source`'s own, and a top-le
 
 == subcells_split_pair.stk
 passes on: 
-subcells_split_pair.stk:25:21: the pair "M1" and "M2" is split between the block's own layout and the subcell `half`: a pair stands in one diagram, about its axis, as no statement holds a point of one solve against one of another (in gf180mcuD, sky130A)
+subcells_split_pair.stk:33:21: the pair "M1" and "M2" is split between the block's own layout and the subcell `half`: a pair stands in one diagram, about its axis, as no statement holds a point of one solve against one of another (in gf180mcuD, sky130A)
                     row_m := row("M1", sd = "up"),
                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-subcells_split_pair.stk:33:13: `allow_unrelated_conductors` in the subcell `half` waives a matched group whose "M2" the block's own layout draws: a group that several diagrams draw is waived by the block's own layout alone, as matching measures it on the block's cell, and a subcell's waiver covers its own drawing (in gf180mcuD, sky130A)
+subcells_split_pair.stk:41:13: `allow_unrelated_conductors` in the subcell `half` waives a matched group whose "M2" the block's own layout draws: a group that several diagrams draw is waived by the block's own layout alone, as matching measures it on the block's cell, and a subcell's waiver covers its own drawing (in gf180mcuD, sky130A)
             allow_unrelated_conductors(["M1", "M2"], why = "a group that the block draws too"),
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -2185,16 +2185,16 @@ passes on: gf180mcuD, sky130A
 
 == subcells_split_same_metal_equal.stk
 passes on: 
-subcells_split_same_metal_equal.stk:31:13: the device M1 is part of the matched group M1+M2+M3, which a subcell states at coverage "none" alone: the members' shares compared across separate solves can't be held by either solve, so the block's own layout states the group's equal coverage whole (in gf180mcuD, sky130A)
+subcells_split_same_metal_equal.stk:38:13: the device M1 is part of the matched group M1+M2+M3, which a subcell states at coverage "none" alone: the members' shares compared across separate solves can't be held by either solve, so the block's own layout states the group's equal coverage whole (in gf180mcuD, sky130A)
             same_metal(["M1"], coverage = "equal"),
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_split_same_metal_unstated.stk
 passes on: 
-subcells_split_same_metal_unstated.stk:30:13: `same_metal` in the subcell `unit_a` names part of the matched group M1+M2+M3, which the block's own layout doesn't state at coverage "none": a subcell's statement holds its own routing off the members that it draws, and the block's own layout states the group whole at "none", which holds the block's routing and checks the whole group's coverage (in gf180mcuD, sky130A)
+subcells_split_same_metal_unstated.stk:37:13: `same_metal` in the subcell `unit_a` names part of the matched group M1+M2+M3, which the block's own layout doesn't state at coverage "none": a subcell's statement holds its own routing off the members that it draws, and the block's own layout states the group whole at "none", which holds the block's routing and checks the whole group's coverage (in gf180mcuD, sky130A)
             same_metal(["M1"], coverage = "none"),
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-subcells_split_same_metal_unstated.stk:55:13: `same_metal` in the subcell `unit_b` names part of the matched group M1+M2+M3, which the block's own layout doesn't state at coverage "none": a subcell's statement holds its own routing off the members that it draws, and the block's own layout states the group whole at "none", which holds the block's routing and checks the whole group's coverage (in gf180mcuD, sky130A)
+subcells_split_same_metal_unstated.stk:69:13: `same_metal` in the subcell `unit_b` names part of the matched group M1+M2+M3, which the block's own layout doesn't state at coverage "none": a subcell's statement holds its own routing off the members that it draws, and the block's own layout states the group whole at "none", which holds the block's routing and checks the whole group's coverage (in gf180mcuD, sky130A)
             same_metal(["M2"], coverage = "none"),
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -2203,16 +2203,16 @@ passes on: gf180mcuD, sky130A
 
 == subcells_turned_mirror_x.stk
 passes on: gf180mcuD, sky130A
-listed: subcells_turned_mirror_x.stk:48:42: "bias" at `sources`'s contacts of "bias" on `t_b` has no image under the symmetry statement at line 57 that compares it (in gf180mcuD, sky130A)
+listed: subcells_turned_mirror_x.stk:61:42: "bias" at `sources`'s contacts of "bias" on `t_b` has no image under the symmetry statement at line 70 that compares it (in gf180mcuD, sky130A)
                             wire("bias", contacts(sources, "bias"), bias_col, layer = "m4"),
                                          ^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: subcells_turned_mirror_x.stk:48:69: "bias" at `bias_col` on `t_b` has no image under the symmetry statement at line 57 that compares it (in gf180mcuD, sky130A)
+listed: subcells_turned_mirror_x.stk:61:69: "bias" at `bias_col` on `t_b` has no image under the symmetry statement at line 70 that compares it (in gf180mcuD, sky130A)
                             wire("bias", contacts(sources, "bias"), bias_col, layer = "m4"),
                                                                     ^^^^^^^^
-listed: subcells_turned_mirror_x.stk:50:50: "vss" at `sources`'s contacts of "vss" on `t_v` has no image under the symmetry statement at line 57 that compares it (in gf180mcuD, sky130A)
+listed: subcells_turned_mirror_x.stk:63:50: "vss" at `sources`'s contacts of "vss" on `t_v` has no image under the symmetry statement at line 70 that compares it (in gf180mcuD, sky130A)
                         t_v := track(wire("vss", contacts(sources, "vss"), vss_col, layer = "m4")),
                                                  ^^^^^^^^^^^^^^^^^^^^^^^^
-listed: subcells_turned_mirror_x.stk:50:76: "vss" at `vss_col` on `t_v` has no image under the symmetry statement at line 57 that compares it (in gf180mcuD, sky130A)
+listed: subcells_turned_mirror_x.stk:63:76: "vss" at `vss_col` on `t_v` has no image under the symmetry statement at line 70 that compares it (in gf180mcuD, sky130A)
                         t_v := track(wire("vss", contacts(sources, "vss"), vss_col, layer = "m4")),
                                                                            ^^^^^^^
 
@@ -2272,25 +2272,25 @@ turned_wrong_row.stk:14:87: `resistors`' `turned` turns R2, which it doesn't nam
 
 == units_feet_refused.stk
 passes on: 
-units_feet_refused.stk:19:17: `over_col` joins nothing: no wire, rail or strap lists it, and such a column is drawn only from one edge to the other, with both in `to`, as its net's pin, so nothing of it is drawn (in gf180mcuD, sky130A)
+units_feet_refused.stk:27:17: `over_col` joins nothing: no wire, rail or strap lists it, and such a column is drawn only from one edge to the other, with both in `to`, as its net's pin, so nothing of it is drawn (in gf180mcuD, sky130A)
                 over_col := column("outb", over = contact_set(right(cc), "outb"), to = "top"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-units_feet_refused.stk:19:51: a column's `over` takes `cc`'s feet of "outb", which a wire of a track in the channel on the row's legs' side alone takes: a foot leaves by a stub on the plates' metal to a via beyond the row's bound, which the channel's track holds, where a strap stands at its terminals' height, within the bound, and a via on a foot within the plate's space of its own plate (in gf180mcuD, sky130A)
+units_feet_refused.stk:27:51: a column's `over` takes `cc`'s feet of "outb", which a wire of a track in the channel on the row's legs' side alone takes: a foot leaves by a stub on the plates' metal to a via beyond the row's bound, which the channel's track holds, where a strap stands at its terminals' height, within the bound, and a via on a foot within the plate's space of its own plate (in gf180mcuD, sky130A)
                 over_col := column("outb", over = contact_set(right(cc), "outb"), to = "top"),
                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-units_feet_refused.stk:19:51: no wire or strap lists `over_col` in brackets with the contacts that its `over` names, so nothing places it on them (in gf180mcuD, sky130A)
+units_feet_refused.stk:27:51: no wire or strap lists `over_col` in brackets with the contacts that its `over` names, so nothing places it on them (in gf180mcuD, sky130A)
                 over_col := column("outb", over = contact_set(right(cc), "outb"), to = "top"),
                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-units_feet_refused.stk:26:44: `wrong_side` takes `cc`'s feet of "outa", but stands on the row's other side: a row of capacitor units' feet are taken by a wire of a track in `rows` in the channel on the row's legs' side, its legs leaving down, so below it with only tracks between, where each foot's stub reaches a via beyond the row's bound (in gf180mcuD, sky130A)
+units_feet_refused.stk:34:44: `wrong_side` takes `cc`'s feet of "outa", but stands on the row's other side: a row of capacitor units' feet are taken by a wire of a track in `rows` in the channel on the row's legs' side, its legs leaving down, so below it with only tracks between, where each foot's stub reaches a via beyond the row's bound (in gf180mcuD, sky130A)
                     wire("outa", outa_col, contacts(cc, "outa"), layer = above_plate),
                                            ^^^^^^^^^^^^^^^^^^^^
-units_feet_refused.stk:31:32: `feet` names `cc`, a passive row of its own frame: straps join a passive row's terminals, and a wire lists them only from a neighbouring frame (in gf180mcuD, sky130A)
+units_feet_refused.stk:39:32: `feet` names `cc`, a passive row of its own frame: straps join a passive row's terminals, and a wire lists them only from a neighbouring frame (in gf180mcuD, sky130A)
                     wire("xb", contacts(right(cc), "xb"), xb_col, layer = above_plate),
                                ^^^^^^^^^^^^^^^^^^^^^^^^^
-units_feet_refused.stk:33:40: a rail takes `cc`'s feet of "outa", which a wire of a track in the channel on the row's legs' side alone takes: a foot leaves by a stub on the plates' metal to a via beyond the row's bound, which the channel's track holds, where a strap stands at its terminals' height, within the bound, and a via on a foot within the plate's space of its own plate (in gf180mcuD, sky130A)
+units_feet_refused.stk:41:40: a rail takes `cc`'s feet of "outa", which a wire of a track in the channel on the row's legs' side alone takes: a foot leaves by a stub on the plates' metal to a via beyond the row's bound, which the channel's track holds, where a strap stands at its terminals' height, within the bound, and a via on a foot within the plate's space of its own plate (in gf180mcuD, sky130A)
                 ground := rail("outa", contacts(left(cc), "outa")),
                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^
-units_feet_refused.stk:36:31: a strap takes `cc`'s feet of "outb", which a wire of a track in the channel on the row's legs' side alone takes: a foot leaves by a stub on the plates' metal to a via beyond the row's bound, which the channel's track holds, where a strap stands at its terminals' height, within the bound, and a via on a foot within the plate's space of its own plate (in gf180mcuD, sky130A)
+units_feet_refused.stk:44:31: a strap takes `cc`'s feet of "outb", which a wire of a track in the channel on the row's legs' side alone takes: a foot leaves by a stub on the plates' metal to a via beyond the row's bound, which the channel's track holds, where a strap stands at its terminals' height, within the bound, and a via on a foot within the plate's space of its own plate (in gf180mcuD, sky130A)
                 strap("outb", contacts(right(cc), "outb"), outb_col, layer = above_plate),
                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -2347,33 +2347,33 @@ unordered_frames_refused.stk:9:49: `far` is a band of another frame than this co
 
 == unordered_images_refused.stk
 passes on: 
-unordered_images_refused.stk:9:17: `left_col` is unordered against `tail`, but under mirror_x `right_col` isn't unordered against `tail`: a column and its image are unordered against each other's bands' images, as the correspondence carries one's order to the other (in gf180mcuD, sky130A)
-                left_col := column("vss", unordered = [tail], to = ["top", "bottom"], pin = True),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unordered_images_refused.stk:24:17: `a` is unordered against `upper`, but under half_turn `b` isn't unordered against `bottom`, the band's image: a column and its image are unordered against each other's bands' images, as the correspondence carries one's order to the other (in gf180mcuD, sky130A)
-                a := column("vss", unordered = [upper], to = ["top", "bottom"], pin = True),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+unordered_images_refused.stk:17:17: `left_col` is unordered against `tail`, but under mirror_x `right_col` isn't unordered against `tail`: a column and its image are unordered against each other's bands' images, as the correspondence carries one's order to the other (in gf180mcuD, sky130A)
+                left_col := column("vss", unordered = [tail], to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+unordered_images_refused.stk:32:17: `a` is unordered against `upper`, but under half_turn `b` isn't unordered against `bottom`, the band's image: a column and its image are unordered against each other's bands' images, as the correspondence carries one's order to the other (in gf180mcuD, sky130A)
+                a := column("vss", unordered = [upper], to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == unordered_rails.stk
 passes on: 
-unordered_rails.stk:31:17: `lower` is written after `upper`, but its left end doesn't stand right of `upper`'s right end, against the order of the strap's joins (in gf180mcuD, sky130A)
+unordered_rails.stk:39:17: `lower` is written after `upper`, but its left end doesn't stand right of `upper`'s right end, against the order of the strap's joins (in gf180mcuD, sky130A)
                 strap("vss", upper, lower, layer = "m2"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == unordered_refused.stk
 passes on: 
-unordered_refused.stk:9:17: `short` is unordered against `tail`, whose height it doesn't reach, which says nothing: `columns` orders a column only against the bands that it passes or stands among (in gf180mcuD, sky130A)
+unordered_refused.stk:10:17: `short` is unordered against `tail`, whose height it doesn't reach, which says nothing: `columns` orders a column only against the bands that it passes or stands among (in gf180mcuD, sky130A)
                 short := column("inp", unordered = [tail]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unordered_refused.stk:10:17: `landed` is unordered against `top`, a rail that it joins: its side of the rail's end is how the two join, by a landing within its ends or by its metal taken on beyond one, which `columns` says (in gf180mcuD, sky130A)
+unordered_refused.stk:11:17: `landed` is unordered against `top`, a rail that it joins: its side of the rail's end is how the two join, by a landing within its ends or by its metal taken on beyond one, which `columns` says (in gf180mcuD, sky130A)
                 landed := column("vss", unordered = [top], to = "bottom"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unordered_refused.stk:12:17: `strapped` is unordered against `top`, a rail that it joins: its side of the rail's end is how the two join, by a landing within its ends or by its metal taken on beyond one, which `columns` says (in gf180mcuD, sky130A)
+unordered_refused.stk:13:17: `strapped` is unordered against `top`, a rail that it joins: its side of the rail's end is how the two join, by a landing within its ends or by its metal taken on beyond one, which `columns` says (in gf180mcuD, sky130A)
                 strapped := column("vss", unordered = [top], to = "bottom"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-unordered_refused.stk:13:17: `bias_col` on "bias" is unordered against `pair`, which a `clear` keeps clear of other nets, so nothing keeps it off the row: write its side of the row (in gf180mcuD, sky130A)
-                bias_col := column("bias", unordered = [pair], to = ["top", "bottom"], pin = True),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+unordered_refused.stk:14:17: `bias_col` on "bias" is unordered against `pair`, which a `clear` keeps clear of other nets, so nothing keeps it off the row: write its side of the row (in gf180mcuD, sky130A)
+                bias_col := column("bias", unordered = [pair], to = ["top", "bottom"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == widths.stk
 passes on: 

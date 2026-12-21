@@ -9,13 +9,23 @@
 
 
 def amp():
-    """The pair over M0, which passes the pair's pins through."""
+    """The pair over M0, exposing its crossing nets in its interface."""
     return layout(
+        interface = interface(
+            ports = [
+                port("inp", contact_set(pairs, "inp")),
+                port("inn", contact_set(pairs, "inn")),
+                port("outp", contact_set(pairs, "outp")),
+                port("outn", contact_set(pairs, "outn")),
+                port("bias", edge_part(bias_col, "bottom")),
+                port("vss", sites = {"pair": contact_set(pairs, "vss"), "tail": bottom}),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
                     left_end(pairs, row_t, bottom),
-                    bias_col := column("bias", to = "bottom", pin = "bottom"),
+                    bias_col := column("bias", to = "bottom"),
                     right_end(pairs, row_t, bottom),
                 ],
                 rows = [
@@ -25,28 +35,35 @@ def amp():
                     ),
                     row_t := row("M0", sd = "up"),
                     t_bias := track(wire("bias", [gate(row_t, "bias"), bias_col])),
-                    bottom := rail("vss", contacts(row_t, "vss"), pin = True),
+                    bottom := rail("vss", contacts(row_t, "vss")),
                 ],
             ),
-        ],
-        statements = [
-            pass_through(pairs),
         ],
     )
 
 
 def pair():
-    """M1 | M2, which pins what crosses its cut, tail among it."""
+    """M1 | M2, which exposes what crosses its cut, tail among it."""
     return layout(
+        interface = interface(
+            ports = [
+                port("inp", edge_part(inp_col, "bottom")),
+                port("outn", edge_part(outn_col, "top")),
+                port("tail", edge_part(tail_col, "bottom")),
+                port("outp", edge_part(outp_col, "top")),
+                port("inn", edge_part(inn_col, "bottom")),
+                port("vss", bottom),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
                     left_end(row_m, bottom),
-                    inp_col := column("inp", to = "bottom", pin = "bottom"),
-                    outn_col := column("outn", to = "top", pin = "top"),
-                    tail_col := column("tail", to = "bottom", pin = "bottom"),
-                    outp_col := column("outp", to = "top", pin = "top"),
-                    inn_col := column("inn", to = "bottom", pin = "bottom"),
+                    inp_col := column("inp", to = "bottom"),
+                    outn_col := column("outn", to = "top"),
+                    tail_col := column("tail", to = "bottom"),
+                    outp_col := column("outp", to = "top"),
+                    inn_col := column("inn", to = "bottom"),
                     right_end(row_m, bottom),
                 ],
                 rows = [
@@ -56,7 +73,7 @@ def pair():
                     t_inp := track(wire("inp", inp_col, gate(left(row_m), "inp"))),
                     t_inn := track(wire("inn", gate(right(row_m), "inn"), inn_col)),
                     t_tail := track(wire("tail", [contacts(row_m, "tail"), tail_col])),
-                    bottom := rail("vss", pin = True),
+                    bottom := rail("vss"),
                 ],
             ),
         ],
@@ -67,6 +84,25 @@ def pair():
 
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp", contact_set(amps, "inp")),
+            port("inn", contact_set(amps, "inn")),
+            port("outp", contact_set(amps, "outp")),
+            port("outn", contact_set(amps, "outn")),
+            port("bias", contact_set(amps, "bias")),
+            port(
+                "vss",
+                sites = {
+                    "pair": contact_set(amps, "vss", only_sites = ["pair"]),
+                    "tail": contact_set(amps, "vss", only_sites = ["tail"]),
+                },
+            ),
+        ],
+        requires_from_parent = [
+            connect("vss", all_sites = True),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -79,7 +115,6 @@ layout(
         ),
     ],
     statements = [
-        pass_through(amps),
         same_metal(["M1", "M2"], coverage = "none"),
     ],
 )

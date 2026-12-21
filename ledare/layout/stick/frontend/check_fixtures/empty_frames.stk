@@ -4,11 +4,19 @@
 doubled = p().doubled
 
 layout(
+    interface = interface(
+        ports = [
+            port("vss", sites = {"a": a, "b": b}),
+        ],
+        requires_from_parent = [
+            connect("vss", all_sites = True),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                a := column("vss", to = ["top", "bottom"], pin = True),
-                b := column("vss", to = ["top", "bottom"], pin = True),
+                a := column("vss", to = ["top", "bottom"]),
+                b := column("vss", to = ["top", "bottom"]),
             ],
             rows = [
             ],

@@ -10,13 +10,19 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("outp", edge_part(p_col, "top")),
+            port("outn", edge_part(n_col, "top")),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                p_col := column("outp", to = "top", pin = "top"),
+                p_col := column("outp", to = "top"),
                 left_end(units, tie),
                 right_end(units, tie),
-                n_col := column("outn", to = "top", pin = "top"),
+                n_col := column("outn", to = "top"),
                 vss_col := column("vss"),
             ],
             rows = [

@@ -5,8 +5,9 @@
 
 
 def core():
-    """XD, whose pins pass through."""
+    """XD, forwarding its ports."""
     return layout(
+        interface = interface(ports = [forward("XD.p"), forward("XD.n"), forward("XD.vss")]),
         frames = [
             frame(
                 columns = [
@@ -18,13 +19,22 @@ def core():
                 ],
             ),
         ],
-        statements = [
-            pass_through(d),
-        ],
     )
 
 
 layout(
+    interface = interface(
+        ports = [
+            forward("XC.p"),
+            forward("XC.n"),
+            forward("XD.p"),
+            forward("XD.n"),
+            port("vss", sites = {"c": contact_set(c, "vss"), "k": contact_set(k, "vss")}),
+        ],
+        requires_from_parent = [
+            connect("vss", all_sites = True),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -38,7 +48,6 @@ layout(
         ),
     ],
     statements = [
-        pass_through(c, k),
         same_metal(["XC/M3", "XC/M4"], coverage = "none"),
         same_metal(["XC/M5", "XC/M6", "XC/R1"], coverage = "none"),
         allow_unrelated_conductors(["XC/M1", "XD"], why = "mixed"),

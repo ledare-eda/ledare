@@ -10,16 +10,27 @@
 def core():
     """The pair over M0, which pins what crosses its cut."""
     return layout(
+        interface = interface(
+            ports = [
+                port("inp", edge_part(inp_col, "bottom")),
+                port("outn", edge_part(outn_col, "top")),
+                port("tail", edge_part(tail_col, "bottom")),
+                port("bias", edge_part(bias_col, "bottom")),
+                port("outp", edge_part(outp_col, "top")),
+                port("inn", edge_part(inn_col, "bottom")),
+                port("vss", bottom),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
                     left_end(row_m, row_t, bottom),
-                    inp_col := column("inp", to = "bottom", pin = "bottom"),
-                    outn_col := column("outn", to = "top", pin = "top"),
-                    tail_col := column("tail", to = "bottom", pin = "bottom"),
-                    bias_col := column("bias", to = "bottom", pin = "bottom"),
-                    outp_col := column("outp", to = "top", pin = "top"),
-                    inn_col := column("inn", to = "bottom", pin = "bottom"),
+                    inp_col := column("inp", to = "bottom"),
+                    outn_col := column("outn", to = "top"),
+                    tail_col := column("tail", to = "bottom"),
+                    bias_col := column("bias", to = "bottom"),
+                    outp_col := column("outp", to = "top"),
+                    inn_col := column("inn", to = "bottom"),
                     right_end(row_m, row_t, bottom),
                 ],
                 rows = [
@@ -33,7 +44,7 @@ def core():
                     ),
                     row_t := row("M0", sd = "up"),
                     t_bias := track(wire("bias", [gate(row_t, "bias"), bias_col])),
-                    bottom := rail("vss", contacts(row_t, "vss"), pin = True),
+                    bottom := rail("vss", contacts(row_t, "vss")),
                 ],
             ),
         ],

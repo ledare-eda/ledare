@@ -12,16 +12,23 @@
 def load():
     """The load, which pins outn, outp and vdd, the nets that cross its cut."""
     return layout(
+        interface = interface(
+            ports = [
+                port("outn", edge_part(outn_col, "top")),
+                port("outp", edge_part(outp_col, "top")),
+                port("vdd", top),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
                     left_end(top, row_m),
-                    outn_col := column("outn", to = "top", pin = "top"),
-                    outp_col := column("outp", to = "top", pin = "top"),
+                    outn_col := column("outn", to = "top"),
+                    outp_col := column("outp", to = "top"),
                     right_end(top, row_m),
                 ],
                 rows = [
-                    top := rail("vdd", contacts(row_m, "vdd"), pin = True),
+                    top := rail("vdd", contacts(row_m, "vdd")),
                     row_m := row("M3 | M4", sd = "down"),
                     t := track(
                         wire("outn", [contacts(row_m, "outn"), outn_col]),
@@ -34,17 +41,28 @@ def load():
 
 
 def tail():
-    """The tail, which pins vss, the net that crosses its cut."""
+    """The tail, which pins tail, bias and vss, the nets that cross its cut."""
     return layout(
+        interface = interface(
+            ports = [
+                port("tail", edge_part(tail_col, "top")),
+                port("bias", edge_part(bias_col, "bottom")),
+                port("vss", ground),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
                     left_end(row_t, ground),
+                    tail_col := column("tail", to = "top"),
+                    bias_col := column("bias", to = "bottom"),
                     right_end(row_t, ground),
                 ],
                 rows = [
+                    t_tail := track(wire("tail", [contacts(row_t, "tail"), tail_col])),
                     row_t := row("M0", sd = "down"),
-                    ground := rail("vss", contacts(row_t, "vss"), pin = True),
+                    t_bias := track(wire("bias", [gate(row_t, "bias"), bias_col])),
+                    ground := rail("vss", contacts(row_t, "vss")),
                 ],
             ),
         ],

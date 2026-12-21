@@ -2,11 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(ports = [port("mid", edge_part(mid_col, "bottom"))]),
     frames = [
         frame(
             columns = [
                 left_end(chain, body),
-                mid_col := column("mid", to = "bottom", pin = "bottom"),
+                mid_col := column("mid", to = "bottom"),
                 right_end(chain, body),
             ],
             rows = [
