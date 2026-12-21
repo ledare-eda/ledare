@@ -522,8 +522,7 @@ class PassivesCheckTest(unittest.TestCase):
         parent = self._script_layout(wired, "check_plate_wire.stk.star")
         for at, refused in ((21_200, True), (21_700, False)):
             with self.subTest(at=at):
-                parameters = PlatedParameters()
-                parameters.pins.add(port="vss", at=units.nm(at))
+                parameters = PlatedParameters(pin_y=units.nm(at))
                 children = child_cells.drawn(
                     wired(parameters, self.pdk), self.pdk, [child]
                 )
@@ -577,8 +576,7 @@ class PassivesCheckTest(unittest.TestCase):
         parent = self._script_layout(across, "check_plate_straddle.stk.star")
         for at, refused in ((10_000, True), (-3_000, False)):
             with self.subTest(at=at):
-                parameters = PlatedParameters()
-                parameters.pins.add(port="n", at=units.nm(at))
+                parameters = PlatedParameters(pin_y=units.nm(at))
                 children = child_cells.drawn(
                     across(parameters, self.pdk), self.pdk, [child]
                 )
@@ -738,8 +736,7 @@ class PassivesCheckTest(unittest.TestCase):
             # block's middle, 11.42 um, so it crosses the block's interior,
             # beyond the ring, where the block's fill is
             # (`_assert_bridge_crosses`).
-            parameters = PlatedParameters()
-            parameters.pins.add(port="vss", at=units.nm(11_420))
+            parameters = PlatedParameters(pin_y=units.nm(11_420))
             res = schematic_script(
                 "plate_res",
                 'ports([inout("a0"), inout("b0"), ground("vss")])\n'

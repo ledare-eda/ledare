@@ -14,19 +14,26 @@
 latched = p().latch_up != None
 
 layout(
+    interface = interface(
+        ports = [
+            port("g", edge_part(g_run, "top")),
+            port("d", w_d),
+            port("b", ground),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 b_col := column("b", layer = "m1"),
                 left_end(top, nmos, ground),
                 right_end(top, nmos, ground),
-                g_run := column("g", layer = "m1", to = "top", pin = "top"),
+                g_run := column("g", layer = "m1", to = "top"),
             ],
             rows = [
                 top := rail("b", b_col),
                 nmos := row("M1", sd = "down"),
-                t_d := track(wire("d", contacts(nmos, "d"), to = "right", pin = True)),
-                ground := rail("b", contacts(nmos, "b"), b_col, pin = True),
+                t_d := track(w_d := wire("d", contacts(nmos, "d"), to = "right")),
+                ground := rail("b", contacts(nmos, "b"), b_col),
             ],
             straps = [
                 strap("g", gate(nmos, "g"), g_run),

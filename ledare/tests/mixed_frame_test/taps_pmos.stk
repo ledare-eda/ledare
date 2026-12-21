@@ -8,6 +8,16 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("vdd", vdd),
+            port("y1", w_y1),
+            port("a1", w_a1),
+            port("vss", vss),
+            port("y2", w_y2),
+            port("a2", w_a2),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -15,24 +25,24 @@ layout(
                 right_end(vdd, pmos1, vss, nmos2),
             ],
             rows = [
-                vdd := rail("vdd", contacts(pmos1, "vdd"), pin = True),
+                vdd := rail("vdd", contacts(pmos1, "vdd")),
                 pmos1 := row(
                     "MP1",
                     below = [
-                        t_y1 := track(wire("y1", contacts(pmos1, "y1"), to = "right", pin = True)),
+                        t_y1 := track(w_y1 := wire("y1", contacts(pmos1, "y1"), to = "right")),
                     ],
                     sd = "up",
                 ),
-                t_a1 := track(wire("a1", gate(pmos1, "a1"), to = "left", pin = True)),
-                vss := rail("vss", contacts(nmos2, "vss"), pin = True),
+                t_a1 := track(w_a1 := wire("a1", gate(pmos1, "a1"), to = "left")),
+                vss := rail("vss", contacts(nmos2, "vss")),
                 nmos2 := row(
                     "MN2",
                     below = [
-                        t_y2 := track(wire("y2", contacts(nmos2, "y2"), to = "right", pin = True)),
+                        t_y2 := track(w_y2 := wire("y2", contacts(nmos2, "y2"), to = "right")),
                     ],
                     sd = "up",
                 ),
-                t_a2 := track(wire("a2", gate(nmos2, "a2"), to = "left", pin = True)),
+                t_a2 := track(w_a2 := wire("a2", gate(nmos2, "a2"), to = "left")),
             ],
         ),
     ],

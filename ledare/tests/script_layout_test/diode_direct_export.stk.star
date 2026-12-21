@@ -6,5 +6,9 @@
 def layout():
     """Place D1 and export g on its cathode and vss on its tap rail."""
     place_rows([diodes("guard", "D1")])
-    export("g", contacts("guard", "g")[0])
-    export("vss", terminal("guard_rail", source = "guard.rail"))
+    return interface(
+        ports = [
+            port("g", contacts("guard", "g")[0]),
+            port("vss", terminal("guard_rail", source = "guard.rail")),
+        ],
+    )

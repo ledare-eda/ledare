@@ -17,14 +17,22 @@ def thick_n():
         face its neighbour.
     """
     return layout(
+        interface = interface(
+            ports = [
+                port("a1", a_pin),
+                port("s1", s_pin),
+                port("vss", vss_pin),
+                port("y1", y_pin),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
-                    a_pin := column("a1", to = "top", pin = True),
-                    s_pin := column("s1", to = "bottom", pin = True),
-                    vss_pin := column("vss", to = ["top", "bottom"], pin = True),
+                    a_pin := column("a1", to = "top"),
+                    s_pin := column("s1", to = "bottom"),
+                    vss_pin := column("vss", to = ["top", "bottom"]),
                     left_end(nmos, vss),
-                    y_pin := column("y1", to = "top", pin = True),
+                    y_pin := column("y1", to = "top"),
                     right_end(nmos, vss),
                 ],
                 rows = [
@@ -50,14 +58,15 @@ def core_p():
         pins' columns right of its row, so that its n-well and its diffusion face its neighbour.
     """
     return layout(
+        interface = interface(ports = [port("a2", a_pin), port("y2", y_pin), port("vdd", vdd_pin)]),
         frames = [
             frame(
                 columns = [
                     left_end(vdd, pmos),
                     right_end(vdd, pmos),
-                    a_pin := column("a2", to = "bottom", pin = True),
-                    y_pin := column("y2", to = "bottom", pin = True),
-                    vdd_pin := column("vdd", to = ["top", "bottom"], pin = True),
+                    a_pin := column("a2", to = "bottom"),
+                    y_pin := column("y2", to = "bottom"),
+                    vdd_pin := column("vdd", to = ["top", "bottom"]),
                 ],
                 rows = [
                     vdd := rail("vdd", contacts(pmos, "vdd"), vdd_pin),
@@ -74,6 +83,17 @@ def core_p():
 
 
 layout(
+    interface = interface(
+        ports = [
+            port("a1", contact_set(cell1, "a1")),
+            port("s1", contact_set(cell1, "s1")),
+            port("vss", contact_set(cell1, "vss")),
+            port("y1", contact_set(cell1, "y1")),
+            port("a2", contact_set(cell2, "a2")),
+            port("y2", contact_set(cell2, "y2")),
+            port("vdd", contact_set(cell2, "vdd")),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -95,7 +115,4 @@ layout(
         ),
     ],
     align = "bottom",
-    statements = [
-        pass_through(cell1, cell2),
-    ],
 )

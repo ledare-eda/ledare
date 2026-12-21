@@ -13,6 +13,19 @@ pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 def stage_one():
     """Tall quad: M1 | M2 over tie over M3 | M4 with 10 um outer gaps."""
     return layout(
+        interface = interface(
+            ports = [
+                port("inp1", w_inp1),
+                port("inn1", w_inn1),
+                port("outn1", w_outn1),
+                port("outp1", w_outp1),
+                port("inp2", w_inp2),
+                port("inn2", w_inn2),
+                port("outn2", w_outn2),
+                port("outp2", w_outp2),
+                port("vss", sites = {"left": vl, "right": vr}),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -20,7 +33,6 @@ def stage_one():
                         "vss",
                         min_width = pin_width,
                         to = ["top", "bottom"],
-                        pin = True,
                         why = """
                             the placer's m4 lands on the pin by via3, whose m3 pad on sky130A is 320
                             nm across, wider than m3's least; on gf180mcuD m3's least holds it
@@ -28,28 +40,28 @@ def stage_one():
                     ),
                     left_end(top, upper, tie, lower, bottom),
                     right_end(top, upper, tie, lower, bottom),
-                    vr := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
+                    vr := column("vss", min_width = pin_width, to = ["top", "bottom"]),
                 ],
                 rows = [
                     top := rail("vss", contacts(upper, "vss"), vl, vr),
                     t_drains1 := track(
-                        wire("outn1", contacts(upper, "outn1"), to = "left", pin = True),
-                        wire("outp1", contacts(upper, "outp1"), to = "right", pin = True),
+                        w_outn1 := wire("outn1", contacts(upper, "outn1"), to = "left"),
+                        w_outp1 := wire("outp1", contacts(upper, "outp1"), to = "right"),
                     ),
                     upper := row("M1 | M2", sd = "up"),
                     t_gates1 := track(
-                        wire("inp1", gate(upper, "inp1"), to = "left", pin = True),
-                        wire("inn1", gate(upper, "inn1"), to = "right", pin = True),
+                        w_inp1 := wire("inp1", gate(upper, "inp1"), to = "left"),
+                        w_inn1 := wire("inn1", gate(upper, "inn1"), to = "right"),
                     ),
                     tie := rail("vss", vl, vr),
                     t_gates2 := track(
-                        wire("inp2", gate(lower, "inp2"), to = "left", pin = True),
-                        wire("inn2", gate(lower, "inn2"), to = "right", pin = True),
+                        w_inp2 := wire("inp2", gate(lower, "inp2"), to = "left"),
+                        w_inn2 := wire("inn2", gate(lower, "inn2"), to = "right"),
                     ),
                     lower := row("M3 | M4", sd = "down"),
                     t_drains2 := track(
-                        wire("outn2", contacts(lower, "outn2"), to = "left", pin = True),
-                        wire("outp2", contacts(lower, "outp2"), to = "right", pin = True),
+                        w_outn2 := wire("outn2", contacts(lower, "outn2"), to = "left"),
+                        w_outp2 := wire("outp2", contacts(lower, "outp2"), to = "right"),
                     ),
                     bottom := rail("vss", contacts(lower, "vss"), vl, vr),
                 ],
@@ -74,6 +86,19 @@ def stage_one():
 def stage_two():
     """Shorter quad: M5 | M6 over tie over M7 | M8 with 2 um outer gaps."""
     return layout(
+        interface = interface(
+            ports = [
+                port("inp3", w_inp3),
+                port("inn3", w_inn3),
+                port("outn3", w_outn3),
+                port("outp3", w_outp3),
+                port("inp4", w_inp4),
+                port("inn4", w_inn4),
+                port("outn4", w_outn4),
+                port("outp4", w_outp4),
+                port("vss", sites = {"left": vl, "right": vr}),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -81,7 +106,6 @@ def stage_two():
                         "vss",
                         min_width = pin_width,
                         to = ["top", "bottom"],
-                        pin = True,
                         why = """
                             the placer's m4 lands on the pin by via3, whose m3 pad on sky130A is 320
                             nm across, wider than m3's least; on gf180mcuD m3's least holds it
@@ -89,28 +113,28 @@ def stage_two():
                     ),
                     left_end(top, upper, tie, lower, bottom),
                     right_end(top, upper, tie, lower, bottom),
-                    vr := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
+                    vr := column("vss", min_width = pin_width, to = ["top", "bottom"]),
                 ],
                 rows = [
                     top := rail("vss", contacts(upper, "vss"), vl, vr),
                     t_drains1 := track(
-                        wire("outn3", contacts(upper, "outn3"), to = "left", pin = True),
-                        wire("outp3", contacts(upper, "outp3"), to = "right", pin = True),
+                        w_outn3 := wire("outn3", contacts(upper, "outn3"), to = "left"),
+                        w_outp3 := wire("outp3", contacts(upper, "outp3"), to = "right"),
                     ),
                     upper := row("M5 | M6", sd = "up"),
                     t_gates1 := track(
-                        wire("inp3", gate(upper, "inp3"), to = "left", pin = True),
-                        wire("inn3", gate(upper, "inn3"), to = "right", pin = True),
+                        w_inp3 := wire("inp3", gate(upper, "inp3"), to = "left"),
+                        w_inn3 := wire("inn3", gate(upper, "inn3"), to = "right"),
                     ),
                     tie := rail("vss", vl, vr),
                     t_gates2 := track(
-                        wire("inp4", gate(lower, "inp4"), to = "left", pin = True),
-                        wire("inn4", gate(lower, "inn4"), to = "right", pin = True),
+                        w_inp4 := wire("inp4", gate(lower, "inp4"), to = "left"),
+                        w_inn4 := wire("inn4", gate(lower, "inn4"), to = "right"),
                     ),
                     lower := row("M7 | M8", sd = "down"),
                     t_drains2 := track(
-                        wire("outn4", contacts(lower, "outn4"), to = "left", pin = True),
-                        wire("outp4", contacts(lower, "outp4"), to = "right", pin = True),
+                        w_outn4 := wire("outn4", contacts(lower, "outn4"), to = "left"),
+                        w_outp4 := wire("outp4", contacts(lower, "outp4"), to = "right"),
                     ),
                     bottom := rail("vss", contacts(lower, "vss"), vl, vr),
                 ],
@@ -133,6 +157,28 @@ def stage_two():
 
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp1", contact_set(stage_a, "inp1")),
+            port("inn1", contact_set(stage_a, "inn1")),
+            port("outn1", contact_set(stage_a, "outn1")),
+            port("outp1", contact_set(stage_a, "outp1")),
+            port("inp2", contact_set(stage_a, "inp2")),
+            port("inn2", contact_set(stage_a, "inn2")),
+            port("outn2", contact_set(stage_a, "outn2")),
+            port("outp2", contact_set(stage_a, "outp2")),
+            port("inp3", contact_set(stage_b, "inp3")),
+            port("inn3", contact_set(stage_b, "inn3")),
+            port("outn3", contact_set(stage_b, "outn3")),
+            port("outp3", contact_set(stage_b, "outp3")),
+            port("inp4", contact_set(stage_b, "inp4")),
+            port("inn4", contact_set(stage_b, "inn4")),
+            port("outn4", contact_set(stage_b, "outn4")),
+            port("outp4", contact_set(stage_b, "outp4")),
+            port("bias", edge_part(bias_col, "top")),
+            port("vss", ground_c),
+        ],
+    ),
     frames = [
         left := frame(
             columns = [
@@ -156,7 +202,7 @@ layout(
                 ),
             ],
             symmetry = [
-                mirror_y(axis = stage_a),
+                sym_l := mirror_y(axis = stage_a),
             ],
         ),
         right := frame(
@@ -181,19 +227,19 @@ layout(
                 ),
             ],
             symmetry = [
-                mirror_y(axis = stage_b),
+                sym_r := mirror_y(axis = stage_b),
             ],
         ),
         bias := frame(
             columns = [
                 left_end(bias_row, ground_c),
-                bias_col := column("bias", to = "top", pin = "top"),
+                bias_col := column("bias", to = "top"),
                 right_end(bias_row, ground_c),
             ],
             rows = [
                 t_bias := track(wire("bias", [gate(bias_row, "bias"), bias_col])),
                 bias_row := row("M9", sd = "down"),
-                ground_c := rail("vss", contacts(bias_row, "vss"), pin = True),
+                ground_c := rail("vss", contacts(bias_row, "vss")),
             ],
             straps = [
                 strap("bias", contacts(bias_row, "bias"), gate(bias_row, "bias")),
@@ -204,11 +250,10 @@ layout(
         strap("vss", va_gnd := via(vss_a), vb_gnd := via(vss_b), ground_c, layer = "m4"),
     ],
     statements = [
-        align_axes(left, right, ground_c),
+        align_lines(axis(sym_l), axis(sym_r), midline(ground_c)),
         above(va_top, va_gnd),
         above(vb_top, vb_gnd),
         least_gap(left, right, 6000),
         least_gap(right, bias, 6000),
-        pass_through(stage_a, stage_b),
     ],
 )

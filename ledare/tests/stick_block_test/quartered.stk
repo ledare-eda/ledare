@@ -2,16 +2,27 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("d", sites = {"left": d_left, "right": d_right}),
+            port("g", sites = {"left": g_left, "right": g_right}),
+            port("s", s_col),
+        ],
+        requires_from_parent = [
+            connect("d", any_of = ["left", "right"]),
+            connect("g", any_of = ["left", "right"]),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                d_left := column("d", pin = True),
-                g_left := column("g", pin = True),
+                d_left := column("d"),
+                g_left := column("g"),
                 left_end(r90, r270, m90, m270),
                 right_end(r90, r270, m90, m270),
-                s_col := column("s", pin = True),
-                d_right := column("d", pin = True),
-                g_right := column("g", pin = True),
+                s_col := column("s"),
+                d_right := column("d"),
+                g_right := column("g"),
             ],
             rows = [
                 t_d := track(wire("d", d_left, d_right, layer = "m4")),

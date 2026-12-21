@@ -10,7 +10,11 @@ top = "m5" if pdk() == "gf180mcuD" else "m4"
 col = "m3"
 
 def caps():
-    """C1 and C2 paired under `half_turn` inside a `top_to_bottom()` subcell."""
+    """C1 and C2 paired under `half_turn` inside a `top_to_bottom()` subcell.
+
+    Returns:
+      The authored physical interface.
+    """
     top_to_bottom()
     place_rows(
         [
@@ -39,16 +43,24 @@ def caps():
         layer = top,
         direction = "left",
     )
-    export("com", com_mid, run = True)
-    export("outn", contacts("c1", "outn")[0])
-    export("outp", contacts("c2", "outp")[0])
     left_of(bound("c1"), com_down)
     left_of(lower.counterpart(com_down), bound("c2"))
     above(bound("c1"), com_mid)
     above(com_mid, bound("c2"))
+    return interface(
+        ports = [
+            port("com", run(com_mid)),
+            port("outn", contacts("c1", "outn")[0]),
+            port("outp", contacts("c2", "outp")[0]),
+        ],
+    )
 
 def layout():
-    """Places the half_turn capacitor subcell frame beside an unmirrored neighbour frame."""
+    """Places the half_turn capacitor subcell frame beside an unmirrored neighbour frame.
+
+    Returns:
+      The authored physical interface.
+    """
     left = frame(
         "left",
         [cells("stage", caps)],
@@ -63,11 +75,6 @@ def layout():
         ],
     )
     place_rows([left, side], gaps = [least_gap("left", "side", 6000)], align = "bottom")
-    export("com", contacts("stage", "com")[0])
-    export("outn", contacts("stage", "outn")[0])
-    export("outp", contacts("stage", "outp")[0])
-    export("cb_a", contacts("cb", "cb_a")[0])
-    export("cb_b", contacts("cb", "cb_b")[0])
     vss_rail = segment(
         "vss.rail",
         terminal("tie.right", source = "tie.rail"),
@@ -76,4 +83,13 @@ def layout():
         direction = "right",
         continues = True,
     )
-    export("vss", vss_rail)
+    return interface(
+        ports = [
+            port("com", contacts("stage", "com")[0]),
+            port("outn", contacts("stage", "outn")[0]),
+            port("outp", contacts("stage", "outp")[0]),
+            port("cb_a", contacts("cb", "cb_a")[0]),
+            port("cb_b", contacts("cb", "cb_b")[0]),
+            port("vss", vss_rail),
+        ],
+    )

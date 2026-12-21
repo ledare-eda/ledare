@@ -18,6 +18,13 @@ def ringed():
         the cut.
     """
     return layout(
+        interface = interface(
+            ports = [
+                port("d", edge_part(d_col, "bottom")),
+                port("s", s_col),
+                port("g", edge_part(g_col, "top")),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -25,7 +32,6 @@ def ringed():
                         "d",
                         min_width = pin_width,
                         to = "bottom",
-                        pin = "bottom",
                         why = """
                             the block's vias land on the pins from m4 by via3, and the lowering
                             holds a via's pad within the pin: on sky130A 330 nm, via2's pad from m2;
@@ -34,8 +40,8 @@ def ringed():
                     ),
                     left_end(ring_top, m, ring_bottom),
                     right_end(ring_top, m, ring_bottom),
-                    s_col := column("s", min_width = pin_width, pin = True),
-                    g_col := column("g", min_width = pin_width, to = "top", pin = "top"),
+                    s_col := column("s", min_width = pin_width),
+                    g_col := column("g", min_width = pin_width, to = "top"),
                 ],
                 rows = [
                     ring_top := rail("s", s_col),
@@ -58,6 +64,14 @@ def ringed():
 def first():
     """M2, of one finger, its source on n, above a tap rail of s: d1, g, n and s cross the cut."""
     return layout(
+        interface = interface(
+            ports = [
+                port("d1", edge_part(d_col, "bottom")),
+                port("s", s_col),
+                port("g", edge_part(g_col, "top")),
+                port("n", edge_part(n_col, "bottom")),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -65,14 +79,13 @@ def first():
                         "d1",
                         min_width = pin_width,
                         to = "bottom",
-                        pin = "bottom",
                         why = "as `ringed`'s d column",
                     ),
                     left_end(m, tap),
                     right_end(m, tap),
-                    s_col := column("s", min_width = pin_width, to = ["top", "bottom"], pin = True),
-                    g_col := column("g", min_width = pin_width, to = "top", pin = "top"),
-                    n_col := column("n", min_width = pin_width, to = "bottom", pin = "bottom"),
+                    s_col := column("s", min_width = pin_width, to = ["top", "bottom"]),
+                    g_col := column("g", min_width = pin_width, to = "top"),
+                    n_col := column("n", min_width = pin_width, to = "bottom"),
                 ],
                 rows = [
                     m := row(
@@ -99,6 +112,14 @@ def first():
 def second():
     """M3, M2's like, of the matched group whose other half `first` holds."""
     return layout(
+        interface = interface(
+            ports = [
+                port("d2", edge_part(d_col, "bottom")),
+                port("s", s_col),
+                port("g", edge_part(g_col, "top")),
+                port("n", edge_part(n_col, "bottom")),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -106,14 +127,13 @@ def second():
                         "d2",
                         min_width = pin_width,
                         to = "bottom",
-                        pin = "bottom",
                         why = "as `ringed`'s d column",
                     ),
                     left_end(m, tap),
                     right_end(m, tap),
-                    s_col := column("s", min_width = pin_width, to = ["top", "bottom"], pin = True),
-                    g_col := column("g", min_width = pin_width, to = "top", pin = "top"),
-                    n_col := column("n", min_width = pin_width, to = "bottom", pin = "bottom"),
+                    s_col := column("s", min_width = pin_width, to = ["top", "bottom"]),
+                    g_col := column("g", min_width = pin_width, to = "top"),
+                    n_col := column("n", min_width = pin_width, to = "bottom"),
                 ],
                 rows = [
                     m := row(
@@ -138,18 +158,31 @@ def second():
 
 
 layout(
+    interface = interface(
+        ports = [
+            port("g", sites = {"left": g_left, "right": g_right}),
+            port("d1", edge_part(d1_col, "top")),
+            port("n", n_col),
+            port("s", s_col),
+            port("d2", edge_part(d2_col, "bottom")),
+            port("d", edge_part(d_col, "top")),
+        ],
+        requires_from_parent = [
+            connect("g", any_of = ["left", "right"]),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                g_left := column("g", pin = True),
-                d1_col := column("d1", to = "top", pin = "top"),
-                n_col := column("n", pin = True),
+                g_left := column("g"),
+                d1_col := column("d1", to = "top"),
+                n_col := column("n"),
                 left_end(a, b, c),
                 right_end(a, b, c),
-                s_col := column("s", pin = True),
-                d2_col := column("d2", to = "bottom", pin = "bottom"),
-                d_col := column("d", to = "top", pin = "top"),
-                g_right := column("g", pin = True),
+                s_col := column("s"),
+                d2_col := column("d2", to = "bottom"),
+                d_col := column("d", to = "top"),
+                g_right := column("g"),
             ],
             rows = [
                 t_g := track(wire("g", g_left, g_right, layer = "m4")),

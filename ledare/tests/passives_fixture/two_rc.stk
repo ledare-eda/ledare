@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(ports = [port("a", w_a), port("y", w_y), port("vss", w_vss)]),
     frames = [
         frame(
             columns = [
@@ -14,24 +15,17 @@ layout(
                     above = [
                         t_n := track(wire("n", contacts(stages, "n"), layer = "m4")),
                         t_a := track(
-                            wire("a", contacts(stages, "a"), layer = "m4", to = "left", pin = True),
+                            w_a := wire("a", contacts(stages, "a"), layer = "m4", to = "left"),
                         ),
                         t_y := track(
-                            wire(
-                                "y",
-                                contacts(stages, "y"),
-                                layer = "m4",
-                                to = "right",
-                                pin = True,
-                            ),
+                            w_y := wire("y", contacts(stages, "y"), layer = "m4", to = "right"),
                         ),
                         t_vss := track(
-                            wire(
+                            w_vss := wire(
                                 "vss",
                                 contacts(stages, "vss"),
                                 layer = "m4",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                             why = """
                                 the lowest track, pressed against the capacitors below it, and of

@@ -2,15 +2,26 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("a", a_pin),
+            port("vdd", vdd_pin),
+            port("y", edge_part(y_pin, "top")),
+            port("vss", vss_pin),
+        ],
+        guarantees = [
+            abut("left", "right"),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                a_pin := column("a", min_width = 330, to = ["top", "bottom"], pin = True),
-                vdd_pin := column("vdd", min_width = 330, to = ["top", "bottom"], pin = True),
+                a_pin := column("a", min_width = 330, to = ["top", "bottom"]),
+                vdd_pin := column("vdd", min_width = 330, to = ["top", "bottom"]),
                 left_end(vdd, pmos, nmos, vss),
-                y_pin := column("y", min_width = 330, to = "top", pin = "top"),
+                y_pin := column("y", min_width = 330, to = "top"),
                 right_end(vdd, pmos, nmos, vss),
-                vss_pin := column("vss", min_width = 330, to = ["top", "bottom"], pin = True),
+                vss_pin := column("vss", min_width = 330, to = ["top", "bottom"]),
             ],
             rows = [
                 vdd := rail("vdd", contacts(pmos, "vdd"), vdd_pin, to = ["left", "right"]),
@@ -28,8 +39,5 @@ layout(
                 vss := rail("vss", contacts(nmos, "vss"), vss_pin, to = ["left", "right"]),
             ],
         ),
-    ],
-    statements = [
-        abut("left", "right"),
     ],
 )

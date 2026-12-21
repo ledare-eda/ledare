@@ -20,9 +20,7 @@ def _column(net):
     """`net`'s column on m4 from the cell's bottom edge to its top, its pin its whole run."""
     bottom = boundary(net + "_bottom", layer = "m4", side = "bottom")
     top = boundary(net + "_top", layer = "m4", side = "top")
-    column = segment(net + "_column", bottom, top, layer = "m4", direction = "up")
-    export(net, column, run = True)
-    return column
+    return segment(net + "_column", bottom, top, layer = "m4", direction = "up")
 
 def _held_column(net):
     """`net`'s column on m4 across X1's row, held within it by its points.
@@ -34,12 +32,15 @@ def _held_column(net):
     top = boundary(net + "_top", layer = "m4", side = "top")
     bottom = boundary(net + "_bottom", layer = "m4", side = "bottom")
     column = segment(net + "_column", bottom, top, layer = "m4", direction = "up")
-    export(net, column, run = True)
     within(column, bound("xp"), points = True)
     return column
 
 def layout():
-    """X1's row of cells, the columns over it or beside it, the pins and the statement."""
+    """X1's row of cells, the columns over it or beside it, the pins and the statement.
+
+    Returns:
+      The authored physical interface.
+    """
     statement = p().statement
     crossed = statement in ["equal", "unequal"]
     place_rows([cells("xp", "X1")])
@@ -59,22 +60,31 @@ def layout():
             direction = "up",
             min_width = {"gf180mcuD": 500, "sky130A": 400}[pdk()],
         )
-        export("g", g_column)
         a_column = _column("a")
         n_column = _column("n")
         left_of(g_column, a_column, n_column, layers = ["m4"])
         left_of(bound("xp"), a_column)
         left_of(bound("xp"), n_column)
+        ports = [
+            port("g", g_column),
+            port("a", run(a_column)),
+            port("n", run(n_column)),
+            forward("X1.d1"),
+            forward("X1.d2"),
+            forward("X1.s"),
+        ]
     else:
-        left_of(_held_column("a"), _held_column("n"), layers = ["m4"], own = True)
-
-    # X1's pins passed through as the block's, but g's, which the crossing
-    # column pins.
-    for net in ["d1", "d2", "g", "s"]:
-        if net == "g" and crossed:
-            continue
-        for pin in contacts("xp", net):
-            export(net, pin)
+        a_column = _held_column("a")
+        n_column = _held_column("n")
+        left_of(a_column, n_column, layers = ["m4"], own = True)
+        ports = [
+            port("a", run(a_column)),
+            port("n", run(n_column)),
+            forward("X1.d1"),
+            forward("X1.d2"),
+            forward("X1.g"),
+            forward("X1.s"),
+        ]
 
     if statement == "waived":
         allow_unrelated_conductors(
@@ -85,3 +95,4 @@ def layout():
         same_metal(["X1/M1", "X1/M2"], coverage = "none")
     elif statement == "equal":
         same_metal(["X1/M1", "X1/M2"], coverage = "equal")
+    return interface(ports = ports)

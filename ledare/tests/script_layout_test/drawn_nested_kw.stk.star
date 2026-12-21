@@ -48,6 +48,9 @@ def pair(**opts):
 
     Args:
       **opts: Keyword arguments forwarded from `subcell(pair, side = "left")`.
+
+    Returns:
+      The authored physical interface.
     """
     if opts.get("side") != "left":
         fail("unexpected opts %r" % (opts,))
@@ -94,12 +97,6 @@ def pair(**opts):
         min_width = PIN_WIDTH,
     )
 
-    export("inp", gate_column)
-    export("inn", side_img.counterpart(gate_column))
-    export("outn", drain_column)
-    export("outp", side_img.counterpart(drain_column))
-    export("vss", ground)
-
     above(bound("pair"), foot, bound("ground"), name = "outn_lane")
     above(bound("pair"), side_img.counterpart(foot), bound("ground"), name = "outp_lane")
     left_of(side_img.counterpart(gate_column), ground, layers = ["m3"], name = "gate_ground")
@@ -108,20 +105,28 @@ def pair(**opts):
 
     least_spaces(nets = ["outn"], layers = ["m3"], why = "the fixture's drains keep the least space")
     least_spaces(nets = ["outp"], layers = ["m3"], why = "the fixture's drains keep the least space")
+    return interface(
+        ports = [
+            port("inp", gate_column),
+            port("inn", side_img.counterpart(gate_column)),
+            port("outn", drain_column),
+            port("outp", side_img.counterpart(drain_column)),
+            port("vss", ground),
+        ],
+    )
 
 def outer():
     """Places the keyword-argument subcell `pair(side=left)` mirrored."""
     inner = subcell(pair, side = "left")
     place_rows([cells("core", inner, mirrored = [inner.name])])
-    for net in _NETS:
-        for pin in contacts("core", net):
-            export(net, pin)
+    return interface(
+        ports = [port(net, contacts("core", net)[0]) for net in _NETS],
+    )
 
 def layout():
     """Places `outer`, passes pins through, and states equal gate metal."""
     place_rows([cells("whole", outer)])
-    for net in _NETS:
-        for pin in contacts("whole", net):
-            export(net, pin)
-
     same_metal(["M1", "M2"], coverage = "equal")
+    return interface(
+        ports = [port(net, contacts("whole", net)[0]) for net in _NETS],
+    )

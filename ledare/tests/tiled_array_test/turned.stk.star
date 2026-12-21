@@ -50,7 +50,6 @@ def _column(net, stops):
             direction = "up",
             min_width = PIN_WIDTH,
         )
-    export(net, piece, run = True)
     return piece
 
 def unit(capacitor, turn, copy = 0):
@@ -65,6 +64,9 @@ def unit(capacitor, turn, copy = 0):
       turn: Its unit's turn, in degrees, 0, 90, 180 or 270.
       copy: Which of a capacitor's tiles at one turn it is, so that each is
         a call of its own, which names its channel.
+
+    Returns:
+      The authored physical interface.
     """
     top_net, bottom_net = NETS[capacitor]
     turned = {capacitor: turn} if turn else {}
@@ -82,6 +84,12 @@ def unit(capacitor, turn, copy = 0):
     bottom_column = _column(bottom_net, [bottom])
     left_of(top_column, bound("u"), name = "top.u")
     left_of(bound("u"), bottom_column, name = "bottom.u")
+    return interface(
+        ports = [
+            port(top_net, run(top_column)),
+            port(bottom_net, run(bottom_column)),
+        ],
+    )
 
 def wrap(capacitor, turn):
     """A tile placed a quarter turned, its pins passed through.
@@ -92,15 +100,18 @@ def wrap(capacitor, turn):
     """
     tile = subcell(unit, capacitor, turn)
     place_rows([cells("v", tile, turned = {tile.name: 90})])
-    for net in NETS[capacitor]:
-        for pin in contacts("v", net):
-            export(net, pin)
+    return interface(
+        ports = [port(net, contacts("v", net)[0]) for net in NETS[capacitor]],
+    )
 
 def layout():
     """The tiles in a column, over a tie of the substrate's.
 
     Each capacitor's columns are joined across the gaps, and the wrappers'
     pins passed through.
+
+    Returns:
+      The authored physical interface.
     """
     tiles = [
         ("l0", subcell(unit, "CL", 90)),
@@ -124,6 +135,7 @@ def layout():
 
     # Each capacitor's tiles' columns joined straight down, the first
     # tile's pins the block's.
+    ports = []
     for capacitor, joined in (("CL", rows[0:2]), ("CS", rows[2:6]), ("CQ", rows[6:8])):
         for net in NETS[capacitor]:
             pins = [contacts(row, net)[0] for row in joined]
@@ -135,9 +147,9 @@ def layout():
                     layer = column,
                     direction = "down",
                 )
-            export(net, pins[0])
+            ports.append(port(net, pins[0]))
     for row, capacitor in (("wu", "CU"), ("wn", "CN")):
         for net in NETS[capacitor]:
-            for pin in contacts(row, net):
-                export(net, pin)
-    export("vss", terminal("tie.pin", source = "tie.rail"))
+            ports.append(port(net, contacts(row, net)[0]))
+    ports.append(port("vss", terminal("tie.pin", source = "tie.rail")))
+    return interface(ports = ports)

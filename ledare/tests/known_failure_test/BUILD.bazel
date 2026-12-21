@@ -337,6 +337,7 @@ ledare_verification(
 
 ledare_block(
     name = "mismatched",
+    checked_interface = True,
     exceptions = "mismatched_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "mismatched.stk",
@@ -487,6 +488,7 @@ ledare_verification(
 # child at the child's parameters.
 ledare_block(
     name = "mismatched_parent",
+    checked_interface = True,
     children = {"mismatched": ":mismatched"},
     exceptions = ":mismatched_parent_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
@@ -835,6 +837,7 @@ layout_action_test(
     },
     mnemonic = "LedareLayout",
     outputs = {
+        "--authored-interface-out": "ledare/tests/known_failure_test/mismatched_gf180mcuD_authored_interface.binpb",
         "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--choices": "ledare/tests/known_failure_test/mismatched_gf180mcuD_choices.txtpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",

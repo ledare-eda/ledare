@@ -129,13 +129,6 @@ def _pair(devices, gates, drains):
         about = (left_gate, right_gate),
     )
 
-    export(gate_net, gate_column)
-    export(gate_image, side.counterpart(gate_column))
-    export(drain_net, drain_column)
-    export(drain_image, side.counterpart(drain_column))
-    export("vss", ground)
-    export("vss", side.counterpart(ground))
-
     # The drains' feet between the row and its tap, and on m3 the ground's
     # columns outside the gates' and the drains'.
     above(bound("pair"), foot, bound("ground"), name = "left_lane")
@@ -150,17 +143,30 @@ def _pair(devices, gates, drains):
     # The drains' tracks keep the PDK's least space on m3, as drawn's do.
     least_spaces(nets = [drain_net], layers = ["m3"], why = "the fixture's drains keep the least space")
     least_spaces(nets = [drain_image], layers = ["m3"], why = "the fixture's drains keep the least space")
+    return interface(
+        ports = [
+            port(gate_net, gate_column),
+            port(gate_image, side.counterpart(gate_column)),
+            port(drain_net, drain_column),
+            port(drain_image, side.counterpart(drain_column)),
+            port("vss", sites = {"left": ground, "right": side.counterpart(ground)}),
+        ],
+    )
 
 def upper():
     """M1 and M2, the input pair, whose drains, xn and xp, cross the cut."""
-    _pair("M1 | M2", ("inp", "inn"), ("xn", "xp"))
+    return _pair("M1 | M2", ("inp", "inn"), ("xn", "xp"))
 
 def lower():
     """M3 and M4, whose gates, xn and xp, upper's drains drive."""
-    _pair("M3 | M4", ("xn", "xp"), ("outn", "outp"))
+    return _pair("M3 | M4", ("xn", "xp"), ("outn", "outp"))
 
 def layout():
-    """The two subcells, each mirrored, one above the other, their pins joined."""
+    """The two subcells, each mirrored, one above the other, their pins joined.
+
+    Returns:
+      The authored physical interface.
+    """
 
     # Each subcell mirrored about its axis, as it stands on the block's, so
     # that the block's routes, and their images, reach mirrored subcells'
@@ -211,9 +217,16 @@ def layout():
     # Each port's pins at the block's edges, passed through: the gates' and
     # the ground's of `upper`, at its top edge, and the drains' of `lower`,
     # at its bottom edge.
-    for net in ("inp", "inn", "vss"):
-        for pin in contacts("top", net):
-            export(net, pin)
-    for net in ("outn", "outp"):
-        for pin in contacts("bottom", net):
-            export(net, pin)
+    vss_pins = contacts("top", "vss")
+    return interface(
+        ports = [
+            port("inp", contacts("top", "inp")[0]),
+            port("inn", contacts("top", "inn")[0]),
+            port("vss", sites = {"left": vss_pins[0], "right": vss_pins[1]}),
+            port("outn", contacts("bottom", "outn")[0]),
+            port("outp", contacts("bottom", "outp")[0]),
+        ],
+        requires_from_parent = [
+            connect("vss", any_of = ["left", "right"]),
+        ],
+    )

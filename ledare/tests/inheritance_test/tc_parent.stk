@@ -8,15 +8,24 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("d_top", edge_part(d_top_col, "top")),
+            port("d1", edge_part(d1_col, "bottom")),
+            port("vdd", vdd_col),
+            port("g", g_col),
+            port("d2", w_d2),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(vdd_top, p_top, x1),
-                d_top_col := column("d_top", min_width = 1000, to = "top", pin = "top"),
-                d1_col := column("d1", min_width = 1000, to = "bottom", pin = "bottom"),
+                d_top_col := column("d_top", min_width = 1000, to = "top"),
+                d1_col := column("d1", min_width = 1000, to = "bottom"),
                 right_end(vdd_top, p_top, x1),
-                vdd_col := column("vdd", min_width = 1000, to = ["top", "bottom"], pin = True),
-                g_col := column("g", min_width = 1000, to = ["top", "bottom"], pin = True),
+                vdd_col := column("vdd", min_width = 1000, to = ["top", "bottom"]),
+                g_col := column("g", min_width = 1000, to = ["top", "bottom"]),
             ],
             rows = [
                 vdd_top := rail("vdd", contacts(p_top, "vdd"), vdd_top_via := via(vdd_col)),
@@ -61,7 +70,7 @@ layout(
                             ),
                         ),
                         t_x2_d2 := track(
-                            wire("d2", contacts(x2, "d2"), layer = "m4", to = "right", pin = True),
+                            w_d2 := wire("d2", contacts(x2, "d2"), layer = "m4", to = "right"),
                         ),
                         t_x2_g := track(
                             wire("g", g_x2_via := via(g_col), contacts(x2, "g"), layer = "m4"),
@@ -77,6 +86,6 @@ layout(
         above(vdd_x1_via, vdd_x2_via),
         above(g_top_via, g_x1_via),
         above(g_x1_via, g_x2_via),
-        pins_at(p().pins),
+        line_at(midline(w_d2), y = p().d2_y),
     ],
 )

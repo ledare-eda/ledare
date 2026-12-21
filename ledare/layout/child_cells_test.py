@@ -106,10 +106,10 @@ alone = schematic_script(
 
 @functools.cache
 def chains_layout() -> DiagramLayout:
-    """The chain placed alone in a row of cells, its pins passed through as
-    the parent's own (testdata/placed_child.stk): one object, as a
+    """The chain placed alone in a row of cells, its pins forwarded as
+    the parent's own (testdata/placed_child_chain.stk): one object, as a
     layout's children are told apart by their identity."""
-    return case_drawing.layout(chains, "placed_child.stk")
+    return case_drawing.layout(chains, "placed_child_chain.stk")
 
 
 @schematic_script(parameters=Styled)

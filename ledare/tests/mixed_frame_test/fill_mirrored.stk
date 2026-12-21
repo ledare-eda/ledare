@@ -10,19 +10,32 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp1", edge_part(inp1_pin, "top")),
+            port("outn1", edge_part(outn1_pin, "top")),
+            port("inp2", edge_part(inp2_pin, "bottom")),
+            port("outn2", edge_part(outn2_pin, "bottom")),
+            port("outp2", edge_part(outp2_pin, "bottom")),
+            port("inn2", edge_part(inn2_pin, "bottom")),
+            port("outp1", edge_part(outp1_pin, "top")),
+            port("inn1", edge_part(inn1_pin, "top")),
+            port("vss", vss),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(top, pair1, vss, pair2, bottom),
                 vss_l := column("vss"),
-                inp1_pin := column("inp1", to = "top", pin = "top"),
-                outn1_pin := column("outn1", to = "top", pin = "top"),
-                inp2_pin := column("inp2", to = "bottom", pin = "bottom"),
-                outn2_pin := column("outn2", to = "bottom", pin = "bottom"),
-                outp2_pin := column("outp2", to = "bottom", pin = "bottom"),
-                inn2_pin := column("inn2", to = "bottom", pin = "bottom"),
-                outp1_pin := column("outp1", to = "top", pin = "top"),
-                inn1_pin := column("inn1", to = "top", pin = "top"),
+                inp1_pin := column("inp1", to = "top"),
+                outn1_pin := column("outn1", to = "top"),
+                inp2_pin := column("inp2", to = "bottom"),
+                outn2_pin := column("outn2", to = "bottom"),
+                outp2_pin := column("outp2", to = "bottom"),
+                inn2_pin := column("inn2", to = "bottom"),
+                outp1_pin := column("outp1", to = "top"),
+                inn1_pin := column("inn1", to = "top"),
                 vss_r := column("vss"),
                 right_end(top, pair1, vss, pair2, bottom),
             ],
@@ -37,7 +50,7 @@ layout(
                     wire("outn1", [contacts(pair1, "outn1"), outn1_pin]),
                     wire("outp1", [contacts(pair1, "outp1"), outp1_pin]),
                 ),
-                vss := rail("vss", contacts(pair1, "vss"), vss_l, vss_r, pin = True),
+                vss := rail("vss", contacts(pair1, "vss"), vss_l, vss_r),
                 t_gates2 := track(
                     wire("inp2", [gate(pair2, "inp2"), inp2_pin]),
                     wire("inn2", [gate(pair2, "inn2"), inn2_pin]),

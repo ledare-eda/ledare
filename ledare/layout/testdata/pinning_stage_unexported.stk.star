@@ -5,7 +5,11 @@
 and draws y's pin onto it by hand so `finish` checks a hand-drawn pin."""
 
 def layout():
-    """Place vdd/MP/MN/vss rows and draw the stage."""
+    """Place vdd/MP/MN/vss rows and draw the stage.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows([
         rail("vdd", "vdd"),
         row("pmos", "MP", sd = "up"),
@@ -68,7 +72,11 @@ def layout():
     left_of(wy_m, ww_t, layers = ["m3"], name = "order.wire.Y.pmos+1-nmos+1.wire.W.top-vss")
     left_of(wy_t, ww_t, layers = ["m3"], name = "order.wire.Y.top-pmos+1.wire.W.top-vss")
 
-    export("vdd", wv_t, run = True)
-    export("vss", ww_t, run = True)
-    export("a", wa_b)
-    export("y", wy_t)
+    return interface(
+        ports = [
+            port("vdd", run(wv_t)),
+            port("vss", run(ww_t)),
+            port("a", wa_b),
+            port("y", wy_t),
+        ],
+    )

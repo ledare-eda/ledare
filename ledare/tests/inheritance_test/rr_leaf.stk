@@ -8,15 +8,23 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("sig", sig_col),
+            port("a", a_col),
+            port("b", b_col),
+            port("vss", vss_col),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(r, body),
                 right_end(r, body),
-                sig_col := column("sig", min_width = 1000, to = ["top", "bottom"], pin = True),
+                sig_col := column("sig", min_width = 1000, to = ["top", "bottom"]),
                 body_col := column("vss"),
-                a_col := column("a", min_width = 1000, to = ["top", "bottom"], pin = True),
-                b_col := column("b", min_width = 1000, to = ["top", "bottom"], pin = True),
+                a_col := column("a", min_width = 1000, to = ["top", "bottom"]),
+                b_col := column("b", min_width = 1000, to = ["top", "bottom"]),
             ],
             rows = [
                 t_vss := track(wire("vss", body_col, vss_r := via(vss_col))),
@@ -31,7 +39,7 @@ layout(
             columns = [
                 left_end(vss_rail, m1),
                 right_end(vss_rail, m1),
-                vss_col := column("vss", min_width = 1000, to = ["top", "bottom"], pin = True),
+                vss_col := column("vss", min_width = 1000, to = ["top", "bottom"]),
             ],
             rows = [
                 vss_rail := rail("vss", contacts(m1, "vss"), vss_m := via(vss_col)),

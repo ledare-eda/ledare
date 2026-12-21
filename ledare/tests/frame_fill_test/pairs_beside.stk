@@ -12,15 +12,28 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp1", edge_part(inp1_pin, "top")),
+            port("inn1", edge_part(inn1_pin, "top")),
+            port("outn1", edge_part(outn1_pin, "bottom")),
+            port("outp1", edge_part(outp1_pin, "bottom")),
+            port("inp2", edge_part(inp2_pin, "top")),
+            port("inn2", edge_part(inn2_pin, "top")),
+            port("outn2", edge_part(outn2_pin, "bottom")),
+            port("outp2", edge_part(outp2_pin, "bottom")),
+            port("vss", ground2),
+        ],
+    ),
     frames = [
         first := frame(
             columns = [
                 left_end(top1, pair1, ground1),
                 vss1_l := column("vss"),
-                inp1_pin := column("inp1", to = "top", pin = "top"),
-                outn1_pin := column("outn1", to = "bottom", pin = "bottom"),
-                outp1_pin := column("outp1", to = "bottom", pin = "bottom"),
-                inn1_pin := column("inn1", to = "top", pin = "top"),
+                inp1_pin := column("inp1", to = "top"),
+                outn1_pin := column("outn1", to = "bottom"),
+                outp1_pin := column("outp1", to = "bottom"),
+                inn1_pin := column("inn1", to = "top"),
                 vss1_r := column("vss"),
                 right_end(top1, pair1, ground1),
             ],
@@ -48,10 +61,10 @@ layout(
             columns = [
                 left_end(top2, pair2, ground2),
                 vss2_l := column("vss"),
-                inp2_pin := column("inp2", to = "top", pin = "top"),
-                outn2_pin := column("outn2", to = "bottom", pin = "bottom"),
-                outp2_pin := column("outp2", to = "bottom", pin = "bottom"),
-                inn2_pin := column("inn2", to = "top", pin = "top"),
+                inp2_pin := column("inp2", to = "top"),
+                outn2_pin := column("outn2", to = "bottom"),
+                outp2_pin := column("outp2", to = "bottom"),
+                inn2_pin := column("inn2", to = "top"),
                 vss2_r := column("vss"),
                 right_end(top2, pair2, ground2),
             ],
@@ -66,7 +79,7 @@ layout(
                     wire("outn2", [contacts(pair2, "outn2"), outn2_pin]),
                     wire("outp2", [contacts(pair2, "outp2"), outp2_pin]),
                 ),
-                ground2 := rail("vss", contacts(pair2, "vss"), vss2_l, vss2_r, pin = True),
+                ground2 := rail("vss", contacts(pair2, "vss"), vss2_l, vss2_r),
             ],
             symmetry = [
                 mirror_x(

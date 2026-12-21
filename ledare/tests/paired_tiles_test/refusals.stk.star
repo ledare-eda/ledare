@@ -54,6 +54,9 @@ def tile(k):
 
     Args:
       k: The tile's number, an index of `PAIRS`, its pair.
+
+    Returns:
+      The authored physical interface.
     """
     left, right, ln, rn = PAIRS[k]
     row = "r%d" % k
@@ -71,23 +74,32 @@ def tile(k):
     track = segment(row + ".foot.track", drop, landing, layer = above_plate, direction = "right")
     foot = _column(ln, [drop])
     top_drop = via(row + ".top.drop", bottom = column, top = above_plate)
-    run = segment(row + ".top.run", top_drop, pads[0], layer = above_plate, direction = "right")
+    top_run = segment(row + ".top.run", top_drop, pads[0], layer = above_plate, direction = "right")
     top = _column("top", [top_drop])
     side = image(
         "right",
-        [landing, stub, drop, track, top_drop, run] + foot + top,
+        [landing, stub, drop, track, top_drop, top_run] + foot + top,
         kind = "mirror_x",
         attach = {left_foot: right_foot, pads[0]: pads[-1]},
         about = (pads[0], pads[-1]),
     )
-    export(ln, foot[-1], run = True)
-    export(rn, side.counterpart(foot[-1]), run = True)
-    export("top", top[-1], run = True)
-    export("top", side.counterpart(top[-1]), run = True)
     above(bound(row), track, name = row + ".left.held")
     above(bound(row), side.counterpart(track), name = row + ".right.held")
     left_of(top[0], foot[0], bound(row), name = row + ".left")
     left_of(bound(row), side.counterpart(foot[0]), side.counterpart(top[0]), name = row + ".right")
+    return interface(
+        ports = [
+            port(ln, run(foot[-1])),
+            port(rn, run(side.counterpart(foot[-1]))),
+            port(
+                "top",
+                sites = {
+                    "left": run(top[-1]),
+                    "right": run(side.counterpart(top[-1])),
+                },
+            ),
+        ],
+    )
 
 def flat():
     """One unit of each member in a row without an axis."""

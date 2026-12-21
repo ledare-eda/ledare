@@ -45,7 +45,6 @@ def _column(net, stops):
             layer = column,
             direction = "up",
         )
-    export(net, piece, run = True)
     return piece
 
 def tile(r):
@@ -58,6 +57,9 @@ def tile(r):
 
     Args:
       r: The row's number, 0 to 2, which picks its places' capacitors.
+
+    Returns:
+      The authored physical interface.
     """
     declared = capacitor_units("r", pattern(r), legs = "down")
     exclude_fill("r", why = "the row's units, one exclusion")
@@ -121,11 +123,20 @@ def tile(r):
     columns = [_column(net, list(reversed(drops[net]))) for net in _BOTTOMS]
     left_of(name = "columns", *([bound("r")] + columns))
     left_of(end, columns[0], name = "r.top.guard_short")
+    return interface(
+        ports = [port("top", run(top_column))] + [
+            port(net, run(col))
+            for net, col in zip(_BOTTOMS, columns)
+        ],
+    )
 
 def layout():
     """The three tiles in a column, each gap pinned, over a tie.
 
     Each net's columns are joined across the gaps.
+
+    Returns:
+      The authored physical interface.
     """
     tiles = [subcell(tile, r) for r in range(3)]
     rows = ["t%d" % r for r in range(3)]
@@ -134,6 +145,7 @@ def layout():
     declared = [cells(rows[r], tiles[r]) for r in range(3)]
     exclude_fill(why = "the tiles' exclusions, merged over the gaps between them", *rows)
     place_rows(declared + [rail("tie", "vss")], gaps = gaps)
+    ports = []
     for net in ["top"] + _BOTTOMS:
         pins = [contacts(row, net)[0] for row in rows]
         for r in range(2):
@@ -144,5 +156,6 @@ def layout():
                 layer = column,
                 direction = "down",
             )
-        export(net, pins[0])
-    export("vss", terminal("tie.pin", source = "tie.rail"))
+        ports.append(port(net, pins[0]))
+    ports.append(port("vss", terminal("tie.pin", source = "tie.rail")))
+    return interface(ports = ports)

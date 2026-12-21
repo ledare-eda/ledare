@@ -8,20 +8,31 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("vss", sites = {"left": vss_left, "right": vss_col}),
+            port("out1", edge_part(out1_col, "top")),
+            port("g", edge_part(g_col, "top")),
+            port("out2", edge_part(out2_col, "top")),
+        ],
+        requires_from_parent = [
+            connect("vss", any_of = ["left", "right"]),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                vss_left := column("vss", to = ["top", "bottom"], pin = True),
-                out1_col := column("out1", to = "top", pin = "top"),
-                g_col := column("g", to = "top", pin = "top"),
+                vss_left := column("vss", to = ["top", "bottom"]),
+                out1_col := column("out1", to = "top"),
+                g_col := column("g", to = "top"),
                 left_end(x1_cell, x2_cell),
                 x1_tail := column("tail", over = contact_set(x1_cell, "tail")),
                 left_end(vss_top, m1_row, m2_row, vss_rail),
                 right_end(vss_top, m1_row, m2_row, vss_rail),
                 x2_tail := column("tail", over = contact_set(x2_cell, "tail")),
                 right_end(x1_cell, x2_cell),
-                out2_col := column("out2", to = "top", pin = "top"),
-                vss_col := column("vss", to = ["top", "bottom"], pin = True),
+                out2_col := column("out2", to = "top"),
+                vss_col := column("vss", to = ["top", "bottom"]),
             ],
             rows = [
                 x1_cell := cells("X1"),

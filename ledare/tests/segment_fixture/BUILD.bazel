@@ -39,6 +39,7 @@ py_proto_library(
 # which none of its tests reads.
 ledare_block(
     name = "segments",
+    checked_interface = True,
     exceptions = "segments_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "segments.stk",

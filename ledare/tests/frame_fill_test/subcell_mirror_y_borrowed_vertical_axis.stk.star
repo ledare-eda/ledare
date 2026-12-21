@@ -7,8 +7,19 @@ places a callee `tie` that draws an unpaired `M5 | M5` (`Part.axis = True`,
 Inheriting `Part.axis = True` without mirroring `M1` and `M2` must be refused
 rather than crediting `M1` and `M2` or turning on left-to-right fill."""
 
+def _port_of(name, pins):
+    """Build a single- or multi-site port from `pins` with any required connection."""
+    if len(pins) == 1:
+        return port(name, pins[0]), []
+    keys = ["p%d" % i for i in range(len(pins))]
+    return port(name, sites = {keys[i]: pins[i] for i in range(len(pins))}), [connect(name, all_of = keys)]
+
 def tie():
-    """Unpaired M5 mirrored across `|`, supplying `axis = True` with no pair credits."""
+    """Unpaired M5 mirrored across `|`, supplying `axis = True` with no pair credits.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows([
         rail("bias_ground", "vss"),
         row("bias_row", "M5 | M5", sd = "up"),
@@ -18,25 +29,36 @@ def tie():
     drain_up = land("bias.d.up", drain, top = "m3")
     gates_up = land("bias.g.up", gates, top = "m3")
     trunk = segment("bias.trunk", gates_up, drain_up, layer = "m3", direction = "up")
-    export("bias", trunk)
     for k, s in enumerate(contacts("bias_row", "vss")):
         pin = terminal("ground%d" % k, source = "bias_ground.rail")
         segment("ground_strap%d" % k, s, pin, layer = "m1", direction = "up")
-    export("vss", terminal("ground_pin", source = "bias_ground.rail"))
+    return interface(
+        ports = [
+            port("bias", trunk),
+            port("vss", terminal("ground_pin", source = "bias_ground.rail")),
+        ],
+    )
 
 def core():
-    """Wrapper placing `tie` beside unmirrored `M1 / M2`."""
+    """Wrapper placing `tie` beside unmirrored `M1 / M2`.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows([
         cells("borrowed", tie),
         rail("top", "vss"),
         row("pair", "M1 / M2", sd = "up"),
     ])
+    ports = []
+    reqs = []
     for net in ["inp", "inn"]:
-        for pin in gate("pair", net):
-            export(net, pin)
+        entry, req = _port_of(net, gate("pair", net))
+        ports.append(entry)
+        reqs.extend(req)
     for net in ["outn", "outp"]:
         route = collect(net + "_track", contacts("pair", net), layer = "m2", side = "up")
-        export(net, route.buses[0], run = True)
+        ports.append(port(net, run(route.buses[0])))
     for k, s in enumerate(contacts("pair", "vss")):
         pin = terminal("ground%d" % k, source = "top.rail")
         segment("ground_strap%d" % k, s, pin, layer = "m1", direction = "up")
@@ -58,13 +80,23 @@ def core():
         )
         hi = land("ground_to_callee.hi", contacts("borrowed", "vss")[0], top = "m4")
         segment("ground_to_callee", lo, hi, layer = "m4", direction = "up")
-    for pin in contacts("borrowed", "bias"):
-        export("bias", pin)
-    export("vss", terminal("ground_pin", source = "top.rail"))
+    entry, req = _port_of("bias", contacts("borrowed", "bias"))
+    ports.append(entry)
+    reqs.extend(req)
+    ports.append(port("vss", terminal("ground_pin", source = "top.rail")))
+    return interface(ports = ports, requires_from_parent = reqs)
 
 def layout():
-    """Places `core` alone."""
+    """Places `core` alone.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows([cells("stage", core)])
+    ports = []
+    reqs = []
     for net in ["inp", "inn", "outn", "outp", "vss", "bias"]:
-        for pin in contacts("stage", net):
-            export(net, pin)
+        entry, req = _port_of(net, contacts("stage", net))
+        ports.append(entry)
+        reqs.extend(req)
+    return interface(ports = ports, requires_from_parent = reqs)

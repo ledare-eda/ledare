@@ -9,15 +9,23 @@ apart from the plate, of the plate's net, which sky130A's capm.2b_a holds
 1.2 um from the plate whatever its net."""
 
 def layout():
-    """Place the capacitor and route vss to the left edge on m3."""
+    """Place the capacitor and route vss to the left edge on m3.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows([cells("child", "X1")])
-    export("b", contacts("child", "b")[0])
     bottom = contacts("child", "vss")[0]
     landed = via("landed", bottom = "m4", top = "m5")
     segment("first", bottom, landed, layer = "m4", direction = "right")
     rise = via("rise", bottom = "m3", top = "m5")
     segment("feed", landed, rise, layer = "m5", direction = "up")
     left = boundary("left", layer = "m3", side = "left")
-    run = segment("incoming", left, rise, layer = "m3", direction = "right")
-    export("vss", run)
-    pins_at(p().pins)
+    incoming = segment("incoming", left, rise, layer = "m3", direction = "right")
+    statement(line_at(midline(incoming), y = p().pin_y))
+    return interface(
+        ports = [
+            port("b", contacts("child", "b")[0]),
+            port("vss", incoming),
+        ],
+    )

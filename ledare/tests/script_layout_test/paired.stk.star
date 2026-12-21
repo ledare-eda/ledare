@@ -43,7 +43,11 @@ def _joined(net, pins):
     )
 
 def layout():
-    """The pair of cells, each net's pins joined on m4, and the pins."""
+    """The pair of cells, each net's pins joined on m4, and the pins.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows([cells("pair", "X1 | X2", mirrored = ["X1"])])
 
     across_in = _joined("in", contacts("pair", "in"))
@@ -51,9 +55,15 @@ def layout():
     across_out = _joined("out", contacts("pair", "out"))
     above(across_in, across_vss, across_out, layers = ["m4"], name = "lanes")
 
-    export("in", across_in)
-    export("out", across_out)
-
     # Each child's ground pin, passed through as the block's.
-    for pin in contacts("pair", "vss"):
-        export("vss", pin)
+    vss_pins = contacts("pair", "vss")
+    return interface(
+        ports = [
+            port("in", across_in),
+            port("out", across_out),
+            port("vss", sites = {"pin_0": vss_pins[0], "pin_1": vss_pins[1]}),
+        ],
+        requires_from_parent = [
+            connect("vss", any_of = ["pin_0", "pin_1"]),
+        ],
+    )

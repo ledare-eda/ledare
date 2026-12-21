@@ -7,6 +7,7 @@
 """
 
 layout(
+    interface = interface(ports = [port("g", w_g), port("d", w_d), port("vss", vss)]),
     frames = [
         frame(
             columns = [
@@ -14,10 +15,10 @@ layout(
                 right_end(nmos, vss),
             ],
             rows = [
-                t_g := track(wire("g", gate(nmos, "g"), to = "left", pin = True)),
+                t_g := track(w_g := wire("g", gate(nmos, "g"), to = "left")),
                 nmos := row("M1", sd = "down", butted = True),
-                t_d := track(wire("d", contacts(nmos, "d"), to = "right", pin = True)),
-                vss := rail("vss", contacts(nmos, "vss"), pin = True),
+                t_d := track(w_d := wire("d", contacts(nmos, "d"), to = "right")),
+                vss := rail("vss", contacts(nmos, "vss")),
             ],
         ),
     ],

@@ -19,6 +19,19 @@ pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 def quad():
     """The two pairs, which pin every net that crosses the cut, vss by a column at each side."""
     return layout(
+        interface = interface(
+            ports = [
+                port("inp1", w_inp1),
+                port("inn1", w_inn1),
+                port("outn1", w_outn1),
+                port("outp1", w_outp1),
+                port("inp2", w_inp2),
+                port("inn2", w_inn2),
+                port("outn2", w_outn2),
+                port("outp2", w_outp2),
+                port("vss", sites = {"left": vl, "right": vr}),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -26,7 +39,6 @@ def quad():
                         "vss",
                         min_width = pin_width,
                         to = ["top", "bottom"],
-                        pin = True,
                         why = """
                             the placer's m4 lands on the pin by via3, whose m3 pad on sky130A is 320
                             nm across, wider than m3's least; on gf180mcuD m3's least holds it
@@ -34,28 +46,28 @@ def quad():
                     ),
                     left_end(top, upper, tie, lower, bottom),
                     right_end(top, upper, tie, lower, bottom),
-                    vr := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
+                    vr := column("vss", min_width = pin_width, to = ["top", "bottom"]),
                 ],
                 rows = [
                     top := rail("vss", contacts(upper, "vss"), vl, vr),
                     t_drains1 := track(
-                        wire("outn1", contacts(upper, "outn1"), to = "left", pin = True),
-                        wire("outp1", contacts(upper, "outp1"), to = "right", pin = True),
+                        w_outn1 := wire("outn1", contacts(upper, "outn1"), to = "left"),
+                        w_outp1 := wire("outp1", contacts(upper, "outp1"), to = "right"),
                     ),
                     upper := row("M1 | M2", sd = "up"),
                     t_gates1 := track(
-                        wire("inp1", gate(upper, "inp1"), to = "left", pin = True),
-                        wire("inn1", gate(upper, "inn1"), to = "right", pin = True),
+                        w_inp1 := wire("inp1", gate(upper, "inp1"), to = "left"),
+                        w_inn1 := wire("inn1", gate(upper, "inn1"), to = "right"),
                     ),
                     tie := rail("vss", vl, vr),
                     t_gates2 := track(
-                        wire("inp2", gate(lower, "inp2"), to = "left", pin = True),
-                        wire("inn2", gate(lower, "inn2"), to = "right", pin = True),
+                        w_inp2 := wire("inp2", gate(lower, "inp2"), to = "left"),
+                        w_inn2 := wire("inn2", gate(lower, "inn2"), to = "right"),
                     ),
                     lower := row("M3 | M4", sd = "down"),
                     t_drains2 := track(
-                        wire("outn2", contacts(lower, "outn2"), to = "left", pin = True),
-                        wire("outp2", contacts(lower, "outp2"), to = "right", pin = True),
+                        w_outn2 := wire("outn2", contacts(lower, "outn2"), to = "left"),
+                        w_outp2 := wire("outp2", contacts(lower, "outp2"), to = "right"),
                     ),
                     bottom := rail("vss", contacts(lower, "vss"), vl, vr),
                 ],
@@ -78,6 +90,29 @@ def quad():
 
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp1", contact_set(stage, "inp1")),
+            port("inn1", contact_set(stage, "inn1")),
+            port("outn1", contact_set(stage, "outn1")),
+            port("outp1", contact_set(stage, "outp1")),
+            port("inp2", contact_set(stage, "inp2")),
+            port("inn2", contact_set(stage, "inn2")),
+            port("outn2", contact_set(stage, "outn2")),
+            port("outp2", contact_set(stage, "outp2")),
+            port("bias", edge_part(bias_col, "top")),
+            port(
+                "vss",
+                sites = {
+                    "left": contact_set(stage, "vss", only_sites = ["left"]),
+                    "right": contact_set(stage, "vss", only_sites = ["right"]),
+                },
+            ),
+        ],
+        requires_from_parent = [
+            connect("vss", any_of = ["left", "right"]),
+        ],
+    ),
     frames = [
         left := frame(
             columns = [
@@ -107,7 +142,7 @@ layout(
         bias := frame(
             columns = [
                 left_end(bias_row, ground_c),
-                bias_col := column("bias", to = "top", pin = "top"),
+                bias_col := column("bias", to = "top"),
                 right_end(bias_row, ground_c),
             ],
             rows = [
@@ -127,6 +162,5 @@ layout(
     statements = [
         above(vss_top, vss_ground),
         least_gap(left, bias, 6000),
-        pass_through(stage),
     ],
 )

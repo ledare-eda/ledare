@@ -7,6 +7,14 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("d1", edge_part(w_d1, "left")),
+            port("d2", edge_part(w_d2, "right")),
+            port("s", w_s),
+            port("g", w_g),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -18,39 +26,25 @@ layout(
                     "X1 X2",
                     above = [
                         t_d1 := track(
-                            wire(
-                                "d1",
-                                contacts(row_x, "d1"),
-                                layer = "m4",
-                                to = "left",
-                                pin = "left",
-                            ),
+                            w_d1 := wire("d1", contacts(row_x, "d1"), layer = "m4", to = "left"),
                         ),
                         t_d2 := track(
-                            wire(
-                                "d2",
-                                contacts(row_x, "d2"),
-                                layer = "m4",
-                                to = "right",
-                                pin = "right",
-                            ),
+                            w_d2 := wire("d2", contacts(row_x, "d2"), layer = "m4", to = "right"),
                         ),
                         t_s := track(
-                            wire(
+                            w_s := wire(
                                 "s",
                                 contacts(row_x, "s"),
                                 layer = "m4",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                         t_g := track(
-                            wire(
+                            w_g := wire(
                                 "g",
                                 contacts(row_x, "g"),
                                 layer = "m4",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                     ],

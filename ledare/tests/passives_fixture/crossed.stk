@@ -12,6 +12,15 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("t", w_t),
+            port("a", w_a),
+            port("n", w_n),
+            port("y", w_y),
+            port("vss", w_vss),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -24,36 +33,23 @@ layout(
                     mirrored = ["X1"],
                     above = [
                         t_t := track(
-                            wire("t", contacts(stages, "t"), layer = "m5", to = "left", pin = True),
+                            w_t := wire("t", contacts(stages, "t"), layer = "m5", to = "left"),
                         ),
                         t_a := track(
-                            wire("a", contacts(stages, "a"), layer = "m4", to = "left", pin = True),
+                            w_a := wire("a", contacts(stages, "a"), layer = "m4", to = "left"),
                         ),
                         t_n := track(
-                            wire(
-                                "n",
-                                contacts(stages, "n"),
-                                layer = "m4",
-                                to = "right",
-                                pin = True,
-                            ),
+                            w_n := wire("n", contacts(stages, "n"), layer = "m4", to = "right"),
                         ),
                         t_y := track(
-                            wire(
-                                "y",
-                                contacts(stages, "y"),
-                                layer = "m4",
-                                to = "right",
-                                pin = True,
-                            ),
+                            w_y := wire("y", contacts(stages, "y"), layer = "m4", to = "right"),
                         ),
                         t_vss := track(
-                            wire(
+                            w_vss := wire(
                                 "vss",
                                 contacts(stages, "vss"),
                                 layer = "m4",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                     ],
@@ -62,6 +58,6 @@ layout(
         ),
     ],
     statements = [
-        pins_at(p().pins),
+        line_at(midline(w_t), y = p().t_y),
     ],
 )

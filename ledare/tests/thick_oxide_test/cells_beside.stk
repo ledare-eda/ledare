@@ -15,14 +15,15 @@ def core_p():
         pins' columns right of its row, so that its n-well and its diffusion face its neighbour.
     """
     return layout(
+        interface = interface(ports = [port("a2", a_pin), port("y2", y_pin), port("vdd", vdd_pin)]),
         frames = [
             frame(
                 columns = [
                     left_end(vdd, pmos),
                     right_end(vdd, pmos),
-                    a_pin := column("a2", to = "bottom", pin = True),
-                    y_pin := column("y2", to = "bottom", pin = True),
-                    vdd_pin := column("vdd", to = ["top", "bottom"], pin = True),
+                    a_pin := column("a2", to = "bottom"),
+                    y_pin := column("y2", to = "bottom"),
+                    vdd_pin := column("vdd", to = ["top", "bottom"]),
                 ],
                 rows = [
                     vdd := rail("vdd", contacts(pmos, "vdd"), vdd_pin),
@@ -39,6 +40,17 @@ def core_p():
 
 
 layout(
+    interface = interface(
+        ports = [
+            port("a1", w_a1),
+            port("y1", w_y1),
+            port("s1", w_s1),
+            port("vss", vss1),
+            port("a2", contact_set(cell2, "a2")),
+            port("y2", contact_set(cell2, "y2")),
+            port("vdd", contact_set(cell2, "vdd")),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -46,16 +58,16 @@ layout(
                 right_end(nmos1, vss1),
             ],
             rows = [
-                t_a1 := track(wire("a1", gate(nmos1, "a1"), to = "left", pin = True)),
+                t_a1 := track(w_a1 := wire("a1", gate(nmos1, "a1"), to = "left")),
                 nmos1 := row(
                     "MN1",
                     below = [
-                        t_y1 := track(wire("y1", contacts(nmos1, "y1"), to = "left", pin = True)),
-                        t_s1 := track(wire("s1", contacts(nmos1, "s1"), to = "left", pin = True)),
+                        t_y1 := track(w_y1 := wire("y1", contacts(nmos1, "y1"), to = "left")),
+                        t_s1 := track(w_s1 := wire("s1", contacts(nmos1, "s1"), to = "left")),
                     ],
                     sd = "down",
                 ),
-                vss1 := rail("vss", pin = True),
+                vss1 := rail("vss"),
             ],
         ),
         frame(
@@ -69,7 +81,4 @@ layout(
         ),
     ],
     align = "bottom",
-    statements = [
-        pass_through(cell2),
-    ],
 )

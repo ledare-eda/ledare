@@ -64,7 +64,11 @@ def _drain(net, drains):
     return made + [column], foot, column
 
 def layout():
-    """The pair's rows and routes, M2's the image of M1's, and the cell's pins."""
+    """The pair's rows and routes, M2's the image of M1's, and the cell's pins.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows([
         row("pair", "M1 | M2", sd = "down"),
         rail("ground", "vss"),
@@ -116,12 +120,6 @@ def layout():
         min_width = PIN_WIDTH,
     )
 
-    export("inp", gate_column)
-    export("inn", side.counterpart(gate_column))
-    export("outn", drain_column)
-    export("outp", side.counterpart(drain_column))
-    export("vss", ground)
-
     # The drains' feet between the row and its tap, and on m3 M2's columns and
     # foot left of the ground's column.
     above(bound("pair"), foot, bound("ground"), name = "outn_lane")
@@ -145,5 +143,23 @@ def layout():
     # A variant that a parent stands edge to edge with another, their pins
     # meeting, keeps its other shapes their margins from its top and bottom
     # edges, where its pins reach.
+    guarantees = []
     if p().abut:
-        abut("top", "bottom")
+        guarantees = [
+            abut("top", "bottom"),
+            reaches("inp", to = "top"),
+            reaches("inn", to = "top"),
+            reaches("outn", to = "bottom"),
+            reaches("outp", to = "bottom"),
+            reaches("vss", to = "top"),
+        ]
+    return interface(
+        ports = [
+            port("inp", gate_column),
+            port("inn", side.counterpart(gate_column)),
+            port("outn", drain_column),
+            port("outp", side.counterpart(drain_column)),
+            port("vss", ground),
+        ],
+        guarantees = guarantees,
+    )

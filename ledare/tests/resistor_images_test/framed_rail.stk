@@ -10,13 +10,23 @@
 top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 
 layout(
+    interface = interface(
+        ports = [
+            port("com", com_col),
+            port("vss", vss_col),
+            port("outn", s_outn),
+            port("outp", s_outp),
+            port("cb_b", cb_b_col),
+            port("cb_a", s_cb_a),
+        ],
+    ),
     frames = [
         res := frame(
             columns = [
-                com_col := column("com", to = ["top", "bottom"], pin = True),
+                com_col := column("com", to = ["top", "bottom"]),
                 left_end(r1, b1, mid, b2, r2),
                 right_end(r1, b1, mid, b2, r2),
-                vss_col := column("vss", to = ["top", "bottom"], pin = True),
+                vss_col := column("vss", to = ["top", "bottom"]),
             ],
             rows = [
                 r1 := resistors("R1", b1 := rail("vss"), tap = "down"),
@@ -26,8 +36,8 @@ layout(
             straps = [
                 strap("com", com_col, contacts(r1, "com")),
                 strap("com", com_col, contacts(r2, "com")),
-                strap("outn", contacts(r1, "outn"), pin = True),
-                strap("outp", contacts(r2, "outp"), pin = True),
+                s_outn := strap("outn", contacts(r1, "outn")),
+                s_outp := strap("outp", contacts(r2, "outp")),
                 strap("vss", b1, vss_col, layer = "m2"),
                 strap("vss", mid, vss_col, layer = "m2"),
                 strap("vss", b2, vss_col, layer = "m2"),
@@ -40,13 +50,13 @@ layout(
             columns = [
                 left_end(cb),
                 right_end(cb),
-                cb_b_col := column("cb_b", to = "bottom", pin = True),
+                cb_b_col := column("cb_b", to = "bottom"),
             ],
             rows = [
                 cb := capacitors("CB", contacts = "right"),
             ],
             straps = [
-                strap("cb_a", contacts(cb, "cb_a"), layer = top, pin = True),
+                s_cb_a := strap("cb_a", contacts(cb, "cb_a"), layer = top),
                 strap("cb_b", contacts(cb, "cb_b"), cb_b_col, layer = top),
             ],
         ),

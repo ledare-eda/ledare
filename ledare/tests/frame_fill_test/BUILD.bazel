@@ -138,6 +138,7 @@ ledare_exceptions(
 [
     ledare_block(
         name = name,
+        checked_interface = True,
         exceptions = ":frame_fill_exceptions",
         layout = name + ".stk",
         parameters_files = _PARAMETERS,
@@ -152,6 +153,7 @@ ledare_exceptions(
 [
     ledare_block(
         name = name,
+        checked_interface = True,
         exceptions = ":frame_fill_exceptions",
         layout = layout,
         parameters_files = _PARAMETERS,

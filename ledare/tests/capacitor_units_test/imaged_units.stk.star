@@ -119,16 +119,19 @@ def _route_imaged_single():
         continues = True,
     )
 
-    export("bn", bn_col)
-    export("bp", lower_side.counterpart(bn_col))
-    export("top", top_mid, run = True)
-    export("vss", vss_rail)
-
     above(bn_track, bound("upper"), name = "upper.bn.held")
     above(bound("lower"), lower_side.counterpart(bn_track), name = "lower.bp.held")
     left_of(top_mid, bound("upper"), bn_col, name = "upper.cols")
     left_of(top_mid, bound("lower"), lower_side.counterpart(bn_col), name = "lower.cols")
     left_of(top_mid, bound("tie"), bn_col, name = "tie.cols")
+    return interface(
+        ports = [
+            port("bn", bn_col),
+            port("bp", lower_side.counterpart(bn_col)),
+            port("top", run(top_mid)),
+            port("vss", vss_rail),
+        ],
+    )
 
 def _route_imaged_quad():
     """`upper` (`C1 C2`, legs up) and `lower` (`C2 C1`, legs down) under `mirror_y`."""
@@ -249,13 +252,6 @@ def _route_imaged_quad():
         about = (upper_top[0], lower_top[-1]),
     )
 
-    export("bn", bn_left_mid, run = True)
-    export("bp", bp_right_mid, run = True)
-    export("top", top_segs[-1], run = True)
-    export("top", side.counterpart(top_segs[-1]), run = True)
-    export("vss", vss_segs[-1], run = True)
-    export("vss", side.counterpart(vss_segs[-1]), run = True)
-
     above(u_track, bound("upper"), name = "u.l.held")
     above(side.counterpart(u_track), bound("upper"), name = "u.r.held")
     above(bound("lower"), l_track, name = "l.l.held")
@@ -286,6 +282,18 @@ def _route_imaged_quad():
     left_of(bn_left_mid, bp_left_bot, name = "left.bot.cols")
     left_of(bn_right_mid, bp_right_top, name = "right.top.cols")
     left_of(bn_right_bot, bp_right_mid, name = "right.bot.cols")
+    return interface(
+        ports = [
+            port("bn", run(bn_left_mid)),
+            port("bp", run(bp_right_mid)),
+            port("top", sites = {"left": run(top_segs[-1]), "right": run(side.counterpart(top_segs[-1]))}),
+            port("vss", sites = {"left": run(vss_segs[-1]), "right": run(side.counterpart(vss_segs[-1]))}),
+        ],
+        requires_from_parent = [
+            connect("top", any_of = ["left", "right"]),
+            connect("vss", any_of = ["left", "right"]),
+        ],
+    )
 
 def _route_half_turn():
     """`upper` (`C1 C2`, legs up) and `lower` (`C1 C2`, legs down) under `half_turn`."""
@@ -352,13 +360,6 @@ def _route_half_turn():
         about = (upper_top[0], lower_top[0]),
     )
 
-    export("bn", bn_segs[1], run = True)
-    export("bp", side.counterpart(bn_segs[1]), run = True)
-    export("top", top_segs[1], run = True)
-    export("top", side.counterpart(top_segs[1]), run = True)
-    export("vss", vss_segs[0], run = True)
-    export("vss", side.counterpart(vss_segs[0]), run = True)
-
     # Under half_turn, bn's upper track mirrors to bp's lower track and vice versa.
     above(bn_u_track, bound("upper"), name = "upper.bn.held")
     above(side.counterpart(bn_l_track), bound("upper"), name = "upper.bp.held")
@@ -380,9 +381,25 @@ def _route_half_turn():
             side.counterpart(vss_segs[0]),
             name = "right." + row_name,
         )
+    return interface(
+        ports = [
+            port("bn", run(bn_segs[1])),
+            port("bp", run(side.counterpart(bn_segs[1]))),
+            port("top", sites = {"left": run(top_segs[1]), "right": run(side.counterpart(top_segs[1]))}),
+            port("vss", sites = {"left": run(vss_segs[0]), "right": run(side.counterpart(vss_segs[0]))}),
+        ],
+        requires_from_parent = [
+            connect("top", any_of = ["left", "right"]),
+            connect("vss", any_of = ["left", "right"]),
+        ],
+    )
 
 def layout():
-    """Two rows of capacitor units paired by `images`, straddling `tie`."""
+    """Two rows of capacitor units paired by `images`, straddling `tie`.
+
+    Returns:
+      The authored physical interface.
+    """
     upper_legs = p().upper_legs or "up"
     lower_legs = p().lower_legs or "down"
     upper = capacitor_units("upper", p().upper, legs = upper_legs)
@@ -405,12 +422,12 @@ def layout():
         # across x = 0 (invariant under mirror_x, mirror_y, and a half turn
         # inside the symmetric band, and across the middle row beyond it).
         top_to_bottom()
-        _route_half_turn()
+        return _route_half_turn()
     elif len(p().upper.split()) == 1:
         top_to_bottom()
-        _route_imaged_single()
+        return _route_imaged_single()
     else:
         # `top_to_bottom()` is omitted here: measured on sky130A, it slightly
         # widened C(bn, vss)/C(bp, vss) asymmetry (0.0580x limit with 72 squares
         # vs 0.0547x limit with 64 squares without it).
-        _route_imaged_quad()
+        return _route_imaged_quad()

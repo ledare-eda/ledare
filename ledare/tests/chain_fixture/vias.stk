@@ -2,16 +2,23 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("a", contact_set(cell, "a")),
+            port("y", w_y),
+            port("vss", vss_down),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(cell),
                 y_up := column("y", layer = "m3"),
                 right_end(cell),
-                vss_down := column("vss", layer = "m5", to = "bottom", pin = True),
+                vss_down := column("vss", layer = "m5", to = "bottom"),
             ],
             rows = [
-                t_y := track(wire("y", y_up, layer = "m5", to = "right", pin = True)),
+                t_y := track(w_y := wire("y", y_up, layer = "m5", to = "right")),
                 cell := cells(
                     "X1",
                     below = [
@@ -23,8 +30,5 @@ layout(
                 strap("y", [contacts(cell, "y"), y_up], layer = "m3"),
             ],
         ),
-    ],
-    statements = [
-        pass_through(cell),
     ],
 )

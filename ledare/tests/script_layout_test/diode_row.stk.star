@@ -7,7 +7,11 @@ landed up to m3 and taken to the cell's top edge, the block's bias pin, and
 its tap's rail, its anode's, its body, the block's vss pin."""
 
 def layout():
-    """The row of the diode, its contact's column up to the top edge and its rail, the pins."""
+    """The row of the diode, its contact's column up to the top edge and its rail, the pins.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows([diodes("guard", "D0")])
 
     [cathode] = contacts("guard", "bias")
@@ -19,5 +23,9 @@ def layout():
         layer = "m3",
         direction = "up",
     )
-    export("bias", rise)
-    export("vss", terminal("guard_pin", source = "guard.rail"))
+    return interface(
+        ports = [
+            port("bias", rise),
+            port("vss", terminal("guard_pin", source = "guard.rail")),
+        ],
+    )

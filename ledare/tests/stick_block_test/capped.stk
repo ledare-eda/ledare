@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(ports = [forward("XC.a"), forward("XC.b"), forward("XC.s")]),
     frames = [
         frame(
             columns = [
@@ -12,8 +13,5 @@ layout(
                 caps := cells("XC", turned = {"XC": 90}),
             ],
         ),
-    ],
-    statements = [
-        pass_through(caps),
     ],
 )

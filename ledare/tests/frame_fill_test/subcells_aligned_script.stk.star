@@ -148,8 +148,6 @@ def _quad(m1, m2, m3, m4, g1l, g1r, d1l, d1r, g2l, g2r, d2l, d2r, inner_gap):
     vr_hi = right_half.counterpart(vl_hi)
     for rname in ("top", "upper", "tie", "lower", "bottom"):
         left_of(bound(rname), vr_hi, name = rname + ".right")
-    export("vss", vl_hi, run = True)
-    export("vss", right_half.counterpart(vl_hi), run = True)
 
     # Mirror upper wiring across horizontal axis (tie) to lower half.
     att_y = {}
@@ -169,25 +167,40 @@ def _quad(m1, m2, m3, m4, g1l, g1r, d1l, d1r, g2l, g2r, d2l, d2r, inner_gap):
         attach = att_y,
         about = (u_g_l[0], l_g_l[0]),
     )
-    export(g1l, ug_segs[0])
-    export(d1l, ud_segs[0])
-    export(g1r, right_half.counterpart(ug_segs[0]))
-    export(d1r, right_half.counterpart(ud_segs[0]))
-    export(g2l, lower_half.counterpart(ug_segs[0]))
-    export(d2l, lower_half.counterpart(ud_segs[0]))
-    export(g2r, lower_half.counterpart(right_half.counterpart(ug_segs[0])))
-    export(d2r, lower_half.counterpart(right_half.counterpart(ud_segs[0])))
+    return interface(
+        ports = [
+            port(
+                "vss",
+                sites = {
+                    "left": run(vl_hi),
+                    "right": run(right_half.counterpart(vl_hi)),
+                },
+            ),
+            port(g1l, ug_segs[0]),
+            port(d1l, ud_segs[0]),
+            port(g1r, right_half.counterpart(ug_segs[0])),
+            port(d1r, right_half.counterpart(ud_segs[0])),
+            port(g2l, lower_half.counterpart(ug_segs[0])),
+            port(d2l, lower_half.counterpart(ud_segs[0])),
+            port(g2r, lower_half.counterpart(right_half.counterpart(ug_segs[0]))),
+            port(d2r, lower_half.counterpart(right_half.counterpart(ud_segs[0]))),
+        ],
+    )
 
 def stage_one():
     """Tall quad: M1 | M2 over tie over M3 | M4 with 10 um inner gaps."""
-    _quad("M1", "M2", "M3", "M4", "inp1", "inn1", "outn1", "outp1", "inp2", "inn2", "outn2", "outp2", 10000)
+    return _quad("M1", "M2", "M3", "M4", "inp1", "inn1", "outn1", "outp1", "inp2", "inn2", "outn2", "outp2", 10000)
 
 def stage_two():
     """Shorter quad: M5 | M6 over tie over M7 | M8 with 3 um inner gaps."""
-    _quad("M5", "M6", "M7", "M8", "inp3", "inn3", "outn3", "outp3", "inp4", "inn4", "outn4", "outp4", 3000)
+    return _quad("M5", "M6", "M7", "M8", "inp3", "inn3", "outn3", "outp3", "inp4", "inn4", "outn4", "outp4", 3000)
 
 def layout():
-    """Three frames aligned at the subcells' horizontal axes and the bias ground rail."""
+    """Three frames aligned at the subcells' horizontal axes and the bias ground rail.
+
+    Returns:
+      The authored physical interface.
+    """
     left = frame(
         "left",
         [cells("stage_a", stage_one)],
@@ -217,12 +230,13 @@ def layout():
     )
 
     # Pass all signal pins through from stage_a and stage_b.
-    for net in ("inp1", "inn1", "inp2", "inn2", "outn1", "outp1", "outn2", "outp2"):
-        for p in contacts("stage_a", net):
-            export(net, p)
-    for net in ("inp3", "inn3", "inp4", "inn4", "outn3", "outp3", "outn4", "outp4"):
-        for p in contacts("stage_b", net):
-            export(net, p)
+    ports = [
+        port(net, contacts("stage_a", net)[0])
+        for net in ("inp1", "inn1", "inp2", "inn2", "outn1", "outp1", "outn2", "outp2")
+    ] + [
+        port(net, contacts("stage_b", net)[0])
+        for net in ("inp3", "inn3", "inp4", "inn4", "outn3", "outp3", "outn4", "outp4")
+    ]
 
     # Connect bias diode transistor M9 and export bias pin.
     b_track = collect("bias.tr", contacts("bias_row", "bias"), layer = "m2", side = "up")
@@ -236,7 +250,7 @@ def layout():
         layer = "m3",
         direction = "up",
     )
-    export("bias", b_col)
+    ports.append(port("bias", b_col))
     for k, s in enumerate(contacts("bias_row", "vss")):
         p = terminal("bs%d" % k, source = "ground_c.rail")
         segment("bs%d.run" % k, p, s, layer = "m1", direction = "up")
@@ -273,4 +287,5 @@ def layout():
         direction = "right",
         continues = True,
     )
-    export("vss", vss_out)
+    ports.append(port("vss", vss_out))
+    return interface(ports = ports)

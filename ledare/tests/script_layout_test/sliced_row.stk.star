@@ -38,6 +38,9 @@ def unit(i):
 
     Args:
       i: the transistor's index.
+
+    Returns:
+      The authored physical interface.
     """
     gate_net, drain_net = "g%d" % i, "d%d" % i
     place_rows([
@@ -84,16 +87,19 @@ def unit(i):
         min_width = PIN_WIDTH,
     )
 
-    export(gate_net, gate_column)
-    export(drain_net, drain_column)
-    export("vss", ground)
-
     # The drain's foot between the row and its tap, and on m3 the gate's and
     # the drain's columns left of the ground's.
     above(bound("m"), foot, bound("ground"), name = "drain_lane")
     left_of(gate_column, ground, layers = ["m3"], name = "gate_ground")
     left_of(foot, ground, layers = ["m3"], name = "foot_ground")
     left_of(drain_column, ground, layers = ["m3"], name = "drain_ground")
+    return interface(
+        ports = [
+            port(gate_net, gate_column),
+            port(drain_net, drain_column),
+            port("vss", ground),
+        ],
+    )
 
 def slice(i):
     """The call of `unit` with the same index, alone in its row of cells.
@@ -104,12 +110,16 @@ def slice(i):
       i: the transistor's index.
     """
     place_rows([cells("unit", subcell(unit, i))])
-    for net in ("g%d" % i, "d%d" % i, "vss"):
-        for pin in contacts("unit", net):
-            export(net, pin)
+    return interface(
+        ports = [port(net, contacts("unit", net)[0]) for net in ("g%d" % i, "d%d" % i, "vss")],
+    )
 
 def layout():
-    """The slices side by side, the middle one mirrored, beside X3, their pins and the ground joined."""
+    """The slices side by side, the middle one mirrored, beside X3, their pins and the ground joined.
+
+    Returns:
+      The authored physical interface.
+    """
     middle = subcell(slice, 1)
     place_rows([cells(
         "row",
@@ -118,9 +128,10 @@ def layout():
     )])
 
     # Each gate's and drain's pin passed through as the block's, X3's too.
-    for net in ("g0", "g1", "g2", "d0", "d1", "d2", "inp", "inn", "outp", "outn"):
-        for pin in contacts("row", net):
-            export(net, pin)
+    ports = [
+        port(net, contacts("row", net)[0])
+        for net in ("g0", "g1", "g2", "d0", "d1", "d2", "inp", "inn", "outp", "outn")
+    ]
 
     # The grounds' pins, one of each cell, left to right, landed on m4 and
     # joined by runs across, the first of which is the block's pin.
@@ -129,4 +140,5 @@ def layout():
         segment("vss_join%d" % k, lands[k], lands[k + 1], layer = "m4", direction = "right")
         for k in range(len(lands) - 1)
     ]
-    export("vss", joins[0])
+    ports.append(port("vss", joins[0]))
+    return interface(ports = ports)

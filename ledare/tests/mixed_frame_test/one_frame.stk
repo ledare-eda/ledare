@@ -9,17 +9,27 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("a2", a2_pin),
+            port("a1", a1_pin),
+            port("vdd", vdd_pin),
+            port("y2", y2_pin),
+            port("y1", y1_pin),
+            port("vss", vss_pin),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                a2_pin := column("a2", to = "top", pin = True),
-                a1_pin := column("a1", to = "top", pin = True),
-                vdd_pin := column("vdd", to = ["top", "bottom"], pin = True),
+                a2_pin := column("a2", to = "top"),
+                a1_pin := column("a1", to = "top"),
+                vdd_pin := column("vdd", to = ["top", "bottom"]),
                 left_end(vdd2, pmos2, nmos2, vss, nmos1, pmos1, vdd1),
-                y2_pin := column("y2", to = "top", pin = True),
+                y2_pin := column("y2", to = "top"),
                 right_end(vdd2, pmos2, nmos2, vss, nmos1, pmos1, vdd1),
-                y1_pin := column("y1", to = "top", pin = True),
-                vss_pin := column("vss", to = ["top", "bottom"], pin = True),
+                y1_pin := column("y1", to = "top"),
+                vss_pin := column("vss", to = ["top", "bottom"]),
             ],
             rows = [
                 vdd2 := rail("vdd", contacts(pmos2, "vdd"), vdd_pin),

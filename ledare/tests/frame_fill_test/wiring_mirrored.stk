@@ -11,14 +11,33 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp", edge_part(inp_pin, "top")),
+            port("inn", edge_part(inn_pin, "top")),
+            port("outn", edge_part(outn_pin, "bottom")),
+            port("outp", edge_part(outp_pin, "bottom")),
+            port(
+                "bias",
+                sites = {
+                    "left": edge_part(bias_left, "bottom"),
+                    "right": edge_part(bias_right, "bottom"),
+                },
+            ),
+            port("vss", ground_a),
+        ],
+        requires_from_parent = [
+            connect("bias", any_of = ["left", "right"]),
+        ],
+    ),
     frames = [
         pair_frame := frame(
             columns = [
                 left_end(pair, ground_a),
-                inp_pin := column("inp", to = "top", pin = "top"),
-                outn_pin := column("outn", to = "bottom", pin = "bottom"),
-                outp_pin := column("outp", to = "bottom", pin = "bottom"),
-                inn_pin := column("inn", to = "top", pin = "top"),
+                inp_pin := column("inp", to = "top"),
+                outn_pin := column("outn", to = "bottom"),
+                outp_pin := column("outp", to = "bottom"),
+                inn_pin := column("inn", to = "top"),
                 right_end(pair, ground_a),
             ],
             rows = [
@@ -32,7 +51,7 @@ layout(
                     wire("outp", [contacts(pair, "outp"), outp_pin]),
                 ),
                 t_tail := track(wire("tail", contacts(pair, "tail"), tail_a := via(tail_col))),
-                ground_a := rail("vss", pin = True),
+                ground_a := rail("vss"),
             ],
             symmetry = [
                 mirror_x(
@@ -44,9 +63,9 @@ layout(
         tail_frame := frame(
             columns = [
                 left_end(ground_b, tail_row),
-                bias_left := column("bias", to = "bottom", pin = "bottom"),
+                bias_left := column("bias", to = "bottom"),
                 tail_col := column("tail"),
-                bias_right := column("bias", to = "bottom", pin = "bottom"),
+                bias_right := column("bias", to = "bottom"),
                 right_end(ground_b, tail_row),
             ],
             rows = [

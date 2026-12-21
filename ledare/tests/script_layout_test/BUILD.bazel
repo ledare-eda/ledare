@@ -951,6 +951,7 @@ ledare_verification(
 # subcell's axis, which the row of cells stands on the block's.
 ledare_block(
     name = "drawn_cut",
+    checked_interface = True,
     exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "drawn_cut.stk.star",
@@ -981,6 +982,7 @@ ledare_verification(
 # draws a pair turns a half or not at all.
 ledare_block(
     name = "drawn_turned",
+    checked_interface = True,
     exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "drawn_turned.stk.star",
@@ -1096,6 +1098,7 @@ ledare_verification(
 # subcells' pins among it, as any wire.
 fixture_block(
     name = "cut_across",
+    checked_interface = True,
     exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "cut_across.stk.star",
@@ -1187,6 +1190,7 @@ ledare_verification(
 # sides. A subcell that draws no pair turns a quarter as a placed block does.
 ledare_block(
     name = "quarter",
+    checked_interface = True,
     exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "quarter.stk.star",
@@ -1220,6 +1224,7 @@ ledare_verification(
 # as `Layout.diode` draws one, ...").
 ledare_block(
     name = "diode_row",
+    checked_interface = True,
     exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "diode_row.stk.star",
@@ -1313,6 +1318,7 @@ ledare_verification(
 # them, read the flat cell.
 ledare_block(
     name = "sliced",
+    checked_interface = True,
     exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "sliced.stk.star",

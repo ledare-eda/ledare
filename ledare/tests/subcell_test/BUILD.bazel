@@ -169,6 +169,7 @@ ledare_verification(
 # M2's gates across, beside M3's.
 fixture_block(
     name = "cut_turned",
+    checked_interface = True,
     exceptions = ":cut_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "cut_turned.stk",
@@ -210,6 +211,7 @@ ledare_verification(
 # width at which it continues the rail.
 fixture_block(
     name = "cut_upright",
+    checked_interface = True,
     exceptions = ":cut_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "cut_upright.stk",
@@ -808,6 +810,7 @@ ledare_verification(
 # (cut_paired_nested_test).
 fixture_block(
     name = "cut_paired_nested",
+    checked_interface = True,
     exceptions = ":cut_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "cut_paired_nested.stk",
@@ -966,6 +969,7 @@ ledare_verification(
 # (cut_turned_passives_test).
 fixture_block(
     name = "cut_turned_passives",
+    checked_interface = True,
     exceptions = "cut_turned_passives_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "cut_turned_passives.stk",
