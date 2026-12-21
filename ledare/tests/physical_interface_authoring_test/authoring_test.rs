@@ -3397,6 +3397,59 @@ fn sky130a_views_populate_child_boundaries_logical_attachments_alignment_and_sha
         "aligned rails_mid landmarks must share logical Y: {rails_mid_ys:?}"
     );
 
+    // Each site of `XL` and `XR` is drawn once, as its child's metal at the
+    // site's solved Logical box: its row contact adds no second rectangle at
+    // the row's own mapping of it. A scene rectangle is `[layer, Logical box,
+    // physical box, net, device, entity, group]`.
+    let numbers = |v: &[serde_json::Value]| -> Vec<f64> {
+        v.iter().map(|n| n.as_f64().expect("a number")).collect()
+    };
+    let cmp_rects: Vec<&Vec<serde_json::Value>> = cmp["morph"]
+        .as_array()
+        .expect("cmp morph array")
+        .iter()
+        .map(|m| m.as_array().expect("a scene rectangle"))
+        .collect();
+    let mut sites_checked = 0;
+    for cb in cmp_children {
+        let inst = cb["instance"].as_str().unwrap();
+        for port in cb["ports"].as_array().unwrap() {
+            for site in port["sites"].as_array().unwrap() {
+                // A site of several slabs is several rectangles.
+                if site["pHitRects"].as_array().is_none_or(|r| r.len() != 1) {
+                    continue;
+                }
+                let name = site["displayName"].as_str().unwrap();
+                let bounds = numbers(site["pBounds"].as_array().unwrap());
+                let drawn: Vec<&Vec<serde_json::Value>> = cmp_rects
+                    .iter()
+                    .copied()
+                    .filter(|m| numbers(&m[5..9]) == bounds)
+                    .collect();
+                assert_eq!(
+                    drawn.len(),
+                    1,
+                    "{inst}.{name} must be drawn once: {drawn:?}"
+                );
+                assert!(
+                    drawn[0][10].is_number(),
+                    "{inst}.{name} must be its child's: {:?}",
+                    drawn[0]
+                );
+                assert_eq!(
+                    numbers(&drawn[0][1..5]),
+                    numbers(site["lBox"].as_array().unwrap()),
+                    "{inst}.{name} must be drawn at its solved Logical box"
+                );
+                sites_checked += 1;
+            }
+        }
+    }
+    assert!(
+        sites_checked >= 8,
+        "the comparator's children hold sites: {sites_checked}"
+    );
+
     // 4. Unfed checked comparator view: ONLY `XL.vdd:right` and `XR.vdd:left`
     //    are marked violated, and parent `vdd` policy row carries the merged
     //    counterexample cleanly.
