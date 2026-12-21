@@ -171,6 +171,7 @@ layout(
                             wire(
                                 "vdd",
                                 v_vdd_r := via(vdd_col),
+                                contacts(r_xb2, "vdd", only_sites = ["left"]),
                                 contacts(r_xb2, "vdd", without_sites = ["left"]),
                                 layer = "m4",
                                 to = "right",
