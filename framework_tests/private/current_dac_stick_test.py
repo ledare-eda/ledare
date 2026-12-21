@@ -125,7 +125,7 @@ def _gaps(layout: diagram_drawer.DrawnLayout) -> tuple[int, ...]:
 
 
 # The columns' lines left of the rows, which a test below moves.
-_VDD = '                vdd := column("vdd", to = "bottom", pin = "bottom"),\n'
+_VDD = '                vdd := column("vdd", to = "bottom"),\n'
 _GROUND_LEFT = '                ground_left := column("vss"),\n'
 _LEFT_END = (
     "                left_end(top, tapc, tapb, tap3, r5, r4, tap2, r3, r2, tap1, "
@@ -200,11 +200,11 @@ class DacTechniquesTest(unittest.TestCase):
         self.assertEqual(
             str(raised.exception),
             f"{_BLOCK}: its stick diagram fails in the variant:\n"
-            'current_dac.stk:19:17: `vdd` on "vdd" stands within the rows\' ends '
+            'current_dac.stk:41:17: `vdd` on "vdd" stands within the rows\' ends '
             "over the bands that a `clear` keeps clear of other nets (in "
             "current_dac on gf180mcuD)\n"
-            '                vdd := column("vdd", to = "bottom", pin = "bottom"),\n'
-            "                " + "^" * 51,
+            '                vdd := column("vdd", to = "bottom"),\n'
+            "                " + "^" * 35,
         )
 
     def test_vss_wires_are_as_wide_as_stated(self) -> None:

@@ -2,17 +2,27 @@
 # SPDX-License-Identifier: Apache-2.0
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp", inp),
+            port("inn", inn),
+            port("out", out),
+            port("ibias", bias_link),
+            port("vdd", vdd),
+            port("vss", vss),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(vdd, load, pair, bias, vss),
                 x := column("x", over = inner(contact_set(left(load), "x"))),
                 tail := column("tail", over = contact_set(bias, "tail")),
-                out := column("out", over = inner(contact_set(right(load), "out")), pin = True),
+                out := column("out", over = inner(contact_set(right(load), "out"))),
                 right_end(vdd, load, pair, bias, vss),
             ],
             rows = [
-                vdd := rail("vdd", contacts(load, "vdd"), pin = True),
+                vdd := rail("vdd", contacts(load, "vdd")),
                 load := row(
                     "M3 | M4",
                     above = [
@@ -55,18 +65,18 @@ layout(
                     sd = "up",
                 ),
                 t_inputs := track(
-                    wire("inp", end(), gate(pair, "inp"), pin = True),
-                    wire("inn", gate(pair, "inn"), end(), pin = True),
+                    inp := wire("inp", end(), gate(pair, "inp")),
+                    inn := wire("inn", gate(pair, "inn"), end()),
                 ),
                 bias := row(
                     "M5 M6 | M6 M5",
                     below = [t_tail_bias := track(wire("tail", [contacts(bias, "tail"), tail]))],
                     sd = "down",
                 ),
-                vss := rail("vss", contacts(bias, "vss"), pin = True),
+                vss := rail("vss", contacts(bias, "vss")),
             ],
             straps = [
-                strap("ibias", contacts(bias, "ibias"), gate(bias, "ibias"), pin = True),
+                bias_link := strap("ibias", contacts(bias, "ibias"), gate(bias, "ibias")),
             ],
             symmetry = [
                 mirror_x(nets = {"inp": "inn", "x": "out"}, columns = {x: out, tail: tail}),

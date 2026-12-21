@@ -91,6 +91,7 @@ ledare_values(
 ledare_block(
     name = "preamp",
     srcs = [],
+    checked_interface = True,
     exceptions = "preamp_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "preamp.stk",

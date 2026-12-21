@@ -217,8 +217,8 @@ class MirrorPinsTest(unittest.TestCase):
         # the wire of iin lists a column of another net, which the front end
         # refuses at the column, before any row is declared.
         moved = _changed(
-            'iin := column("iin", to = "top", pin = "top")',
-            'iin := column("vss", to = "top", pin = "top")',
+            'iin := column("iin", to = "top")',
+            'iin := column("vss", to = "top")',
         )
         with self.assertRaises(diagram.DiagramError) as raised:
             _layout(moved).draw(

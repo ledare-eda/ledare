@@ -2,6 +2,32 @@
 # SPDX-License-Identifier: Apache-2.0
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp", inp_pin),
+            port("inn", inn_pin),
+            port("out", out),
+            port("ibias", sites = {"left": ibias_left, "right": ibias_right}),
+            port("vdd", sites = {"left": vdd_left, "right": vdd_right}),
+            port("vss", sites = {"left": vss_left, "right": vss_right}),
+        ],
+        guarantees = [
+            reaches("inp", to = ["top", "bottom"]),
+            reaches("inn", to = ["top", "bottom"]),
+            reaches("out", to = ["top", "bottom"]),
+            reaches("ibias", to = ["top", "bottom"], site = "left"),
+            reaches("ibias", to = ["top", "bottom"], site = "right"),
+            reaches("vdd", to = ["top", "bottom"], site = "left"),
+            reaches("vdd", to = ["top", "bottom"], site = "right"),
+            reaches("vss", to = ["top", "bottom"], site = "left"),
+            reaches("vss", to = ["top", "bottom"], site = "right"),
+        ],
+        requires_from_parent = [
+            connect("ibias", any_of = ["left", "right"]),
+            connect("vdd", any_of = ["left", "right"]),
+            connect("vss", any_of = ["left", "right"]),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -29,26 +55,26 @@ layout(
                 p1_left := column("p1"),
                 tail_left := column("tail"),
                 p2_left := column("p2"),
-                inn_pin := column("inn", to = ["top", "bottom"], pin = True),
-                vss_left := column("vss", to = ["top", "bottom"], pin = True),
+                inn_pin := column("inn", to = ["top", "bottom"]),
+                vss_left := column("vss", to = ["top", "bottom"]),
                 x := column(
                     "x",
                     to = ["top", "bottom"],
                     why = "out's twin, so that the inputs see alike on both sides",
                 ),
-                vdd_left := column("vdd", to = ["top", "bottom"], pin = True),
-                ibias_left := column("ibias", to = ["top", "bottom"], pin = True),
+                vdd_left := column("vdd", to = ["top", "bottom"]),
+                ibias_left := column("ibias", to = ["top", "bottom"]),
                 p2_step := column("p2", layer = "m2"),
                 f1_step := column("f1", layer = "m2"),
                 inn_step := column("inn", layer = "m2"),
                 p1_step := column("p1", layer = "m2"),
                 f2_step := column("f2", layer = "m2"),
                 inp_step := column("inp", layer = "m2"),
-                ibias_right := column("ibias", to = ["top", "bottom"], pin = True),
-                vdd_right := column("vdd", to = ["top", "bottom"], pin = True),
-                out := column("out", to = ["top", "bottom"], pin = True),
-                vss_right := column("vss", to = ["top", "bottom"], pin = True),
-                inp_pin := column("inp", to = ["top", "bottom"], pin = True),
+                ibias_right := column("ibias", to = ["top", "bottom"]),
+                vdd_right := column("vdd", to = ["top", "bottom"]),
+                out := column("out", to = ["top", "bottom"]),
+                vss_right := column("vss", to = ["top", "bottom"]),
+                inp_pin := column("inp", to = ["top", "bottom"]),
                 p1_right := column("p1"),
                 tail_right := column("tail"),
                 p2_right := column("p2"),

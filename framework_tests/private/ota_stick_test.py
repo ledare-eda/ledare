@@ -161,9 +161,11 @@ class OtaRowsTest(unittest.TestCase):
 
 
 # The inputs' wires, each a stub from its gate strap's via to a free end,
-# the pin of its port.
-_INP = '                    wire("inp", end(), gate(pair, "inp"), pin = True),\n'
-_INN = '                    wire("inn", gate(pair, "inn"), end(), pin = True),\n'
+# exported by its port entry in the interface.
+_INP = '                    inp := wire("inp", end(), gate(pair, "inp")),\n'
+_INN = '                    inn := wire("inn", gate(pair, "inn"), end()),\n'
+_INP_PORT = '            port("inp", inp),\n'
+_INN_PORT = '            port("inn", inn),\n'
 
 
 class OtaSymmetryTest(unittest.TestCase):
@@ -171,10 +173,16 @@ class OtaSymmetryTest(unittest.TestCase):
         # One input's stub taken away: the other's free end has no image
         # under the diagram's mirror_x, which pairs inp with inn, and the
         # front end refuses it at its place, before any row is declared.
-        for removed, kept in ((_INP, "inn"), (_INN, "inp")):
+        for removed, removed_port, kept in (
+            (_INP, _INP_PORT, "inn"),
+            (_INN, _INN_PORT, "inp"),
+        ):
             with self.subTest(kept=kept):
+                text = _changed(removed, "")
+                assert text.count(removed_port) == 1, removed_port
+                text = text.replace(removed_port, "")
                 with self.assertRaises(diagram.DiagramError) as raised:
-                    _layout(_changed(removed, "")).draw(
+                    _layout(text).draw(
                         params("ota", "gf180mcuD"), pdk_testing.load("gf180mcuD")
                     )
                 self.assertEqual(raised.exception.stage, "declarations")
@@ -190,7 +198,7 @@ class OtaSymmetryTest(unittest.TestCase):
 # below writes a column of vss beside.
 _OUT = (
     '                out := column("out", over = inner(contact_set(right(load), '
-    '"out")), pin = True),\n'
+    '"out"))),\n'
 )
 
 
