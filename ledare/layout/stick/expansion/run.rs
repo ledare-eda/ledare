@@ -367,51 +367,56 @@ impl<'a> Expander<'a> {
         // A contact or gate strap on the frame's axis, which is in both
         // halves of its row (stick_format.md, "Halves"), that the joins of
         // both halves take in one group, is taken once, by the first: its
-        // via is the other join's too. Any other duplicate contact across
-        // joins of one wire or strap (for instance overlapping site filters
-        // after subtraction) is refused.
+        // via is the other join's too, provided both joins agree on
+        // `continues`. Conflicting `continues` requests and other duplicate
+        // contacts across joins of one wire or strap are refused.
         let mut twice: Vec<(Taken<'a>, usize)> = Vec::new();
         let mut once: Vec<Taken<'a>> = Vec::new();
         for t in taken {
-            let first_axis = once.iter().position(|u| {
-                u.contact.name == t.contact.name
-                    && group_of(u) == group_of(&t)
-                    && u.of.band == t.of.band
-                    && u.of.half.is_some()
-                    && t.of.half.is_some()
-                    && u.of.half != t.of.half
-            });
-            if let Some(u) = first_axis {
-                twice.push((t, u));
-                continue;
-            }
-            if let Some(earlier) = once.iter().find(|u| {
-                u.contact.name == t.contact.name
-                    && (t.filtered
-                        || u.filtered
-                        || t.contact.checked_site
-                        || u.contact.checked_site)
-            }) {
-                let target = if !t.contact.device.is_empty() && !t.contact.terminal.is_empty() {
-                    if t.contact.site_key.is_empty() {
-                        format!("`{}.{}`", t.contact.device, t.contact.terminal)
-                    } else {
-                        format!(
-                            "`site(\"{}.{}\", {:?})`",
-                            t.contact.device, t.contact.terminal, t.contact.site_key
-                        )
-                    }
-                } else {
-                    format!("contact `{}`", t.contact.name)
-                };
-                self.fail(
+            let duplicate = once
+                .iter()
+                .enumerate()
+                .find(|(_, u)| {
+                    u.contact.name == t.contact.name
+                        && group_of(u) == group_of(&t)
+                        && u.of.band == t.of.band
+                        && u.of.half.is_some()
+                        && t.of.half.is_some()
+                        && u.of.half != t.of.half
+                })
+                .map(|(u, _)| (u, true))
+                .or_else(|| {
+                    once.iter()
+                        .position(|u| u.contact.name == t.contact.name)
+                        .map(|u| (u, false))
+                });
+            if let Some((u, opposite_halves)) = duplicate {
+                let earlier = &once[u];
+                match super::classify_duplicate_contact(
+                    &run.words,
+                    t.contact,
+                    earlier.range,
+                    &earlier.set,
+                    earlier.filtered,
+                    earlier.contact.checked_site,
+                    earlier.continues,
                     t.range,
-                    format!(
-                        "overlapping selections on {}: {target} is selected by both {} and {}",
-                        run.words, earlier.set, t.set
-                    ),
-                );
-                continue;
+                    &t.set,
+                    t.filtered,
+                    t.continues,
+                    opposite_halves,
+                ) {
+                    super::DuplicateContact::DeduplicateAxis => {
+                        twice.push((t, u));
+                        continue;
+                    }
+                    super::DuplicateContact::ConflictingContinues { span, message }
+                    | super::DuplicateContact::Overlapping { span, message } => {
+                        self.fail(span, message);
+                        continue;
+                    }
+                    super::DuplicateContact::KeepSeparate => {}
+                }
             }
             once.push(t);
         }

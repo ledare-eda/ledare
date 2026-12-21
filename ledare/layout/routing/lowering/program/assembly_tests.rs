@@ -2667,3 +2667,109 @@ fn explicit_continuations_solve_insets_coinciding_bridge_alignment_and_decoupled
         "removing continuable offer must reject continued route"
     );
 }
+
+#[test]
+fn reversed_tap_rail_extension_segments_solve_and_export_on_both_pdks() {
+    use buffa::{EnumValue, MessageField};
+    use cell_rust_proto::ledare::{Rect as ProtoRect, Shape as ProtoShape};
+    use placed_rust_proto::ledare::rows::{
+        Contact as ProtoContact, Pin as ProtoPin, Row as ProtoRow, Rows as ProtoRows,
+        contact::Kind as ProtoContactKind,
+    };
+
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let mut m = small_request();
+        m.circuit
+            .get_or_insert_default()
+            .module
+            .get_or_insert_default()
+            .ports
+            .push(circuit_rust_proto::ledare::Port {
+                name: "x".into(),
+                ..Default::default()
+            });
+        m.rules = MessageField::some(request_testing::descriptor(pdk));
+        m.pins.clear();
+        let rail_rect = ProtoRect {
+            x0: -1000,
+            y0: 0,
+            x1: 1000,
+            y1: 380,
+            ..Default::default()
+        };
+        let rail_shape = ProtoShape {
+            layer: "m1".into(),
+            net: "x".into(),
+            rect: MessageField::some(rail_rect.clone()),
+            ..Default::default()
+        };
+        let rail_contact = ProtoContact {
+            name: "vdd.rail".into(),
+            shape: MessageField::some(rail_shape.clone()),
+            region: MessageField::some(rail_rect.clone()),
+            kind: EnumValue::from(ProtoContactKind::RAIL),
+            ..Default::default()
+        };
+        m.pins.push(ProtoPin {
+            name: "vdd.rail".into(),
+            shape: MessageField::some(rail_shape.clone()),
+            ..Default::default()
+        });
+        let placed = m.placed.get_or_insert_default();
+        placed.shapes = vec![rail_shape];
+        placed.native_rows = MessageField::some(ProtoRows {
+            rows: vec![ProtoRow {
+                name: "vdd".into(),
+                envelope: MessageField::some(rail_rect),
+                rail: MessageField::some(rail_contact),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+
+        let pin_node = |name: &str, continues: bool| g::Node {
+            kind: Some(g::node::Kind::Pin(Box::new(g::Pin {
+                name: name.into(),
+                source: "vdd.rail".into(),
+                native_area: EnumValue::from(g::pin::NativeArea::OFF),
+                continues,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let graph = m.graph.get_or_insert_default();
+        graph.nodes = vec![
+            pin_node("vdd_pin", false),
+            pin_node("vdd_el", true),
+            pin_node("vdd_er", true),
+            request_testing::boundary("vdd_bl", "m1", g::boundary::Side::LEFT),
+            request_testing::boundary("vdd_br", "m1", g::boundary::Side::RIGHT),
+        ];
+        // Both extension segments authored inward (boundary -> rail pin):
+        // `vdd_to_l` runs RIGHT from left boundary to `vdd_el`, and `vdd_to_r`
+        // runs LEFT from right boundary to `vdd_er`.
+        graph.segments = vec![
+            segment("vdd_to_l", "m1", "vdd_bl", "vdd_el", RIGHT, 0, false),
+            segment("vdd_to_r", "m1", "vdd_br", "vdd_er", LEFT, 0, false),
+        ];
+        graph.exports = vec![g::Export {
+            net: "x".into(),
+            segment: "vdd_pin".into(),
+            parts: vec!["vdd_to_l".into(), "vdd_to_r".into()],
+            ..Default::default()
+        }];
+
+        let drawn = draw_small(&m);
+        assert_eq!(drawn.pins.len(), 1, "{pdk}: expected one exported vdd pin");
+        let pin_rect = drawn.pins[0].1.rect;
+        assert_eq!(
+            (pin_rect.y0, pin_rect.y1),
+            (0, 380),
+            "{pdk}: exported reversed tap-rail pin must preserve rail height"
+        );
+        assert!(
+            pin_rect.x0 < -1000 && pin_rect.x1 > 1000,
+            "{pdk}: exported reversed tap-rail pin must span beyond both rail ends: {pin_rect:?}"
+        );
+    }
+}

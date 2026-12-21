@@ -2638,3 +2638,291 @@ fn drawn_continuation_verification_checks_run_width_independently_of_pad_widenin
         .expect_err("gapped run not reaching strip end must fail");
     assert!(err_gap.contains("full-width join"), "{err_gap}");
 }
+
+#[test]
+fn continuable_along_rail_matches_exported_rail_extension_segments() {
+    use circuit_rust_proto::ledare::port;
+    use expansion_rust_proto::ledare::stick::AuthoredRail;
+
+    let module = module_with_ports(&["vdd"]);
+    let rules = rules_5nm();
+    let outline = Rect::new(0, 0, 2600, 1000);
+    let rows = Rows {
+        rows: vec![Row {
+            name: "vdd".into(),
+            rail: MessageField::some(Contact {
+                name: "vdd.rail".into(),
+                shape: MessageField::some(shape("m1", "vdd", 800, 200, 1800, 580)),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let graph = Graph {
+        segments: vec![
+            seg_decl("vdd_to_l", "m1", Direction::LEFT),
+            seg_decl("vdd_to_r", "m1", Direction::RIGHT),
+            seg_decl("other_m1", "m1", Direction::LEFT),
+        ],
+        ..Default::default()
+    };
+    let drawn = Drawn {
+        shapes: vec![
+            drawn_shape("vdd_to_l", "m1", "vdd", 0, 200, 1000, 580),
+            drawn_shape("vdd_to_r", "m1", "vdd", 1600, 200, 2600, 580),
+            drawn_shape("other_m1", "m1", "vdd", 0, 620, 1000, 960),
+        ],
+        runs: vec![
+            Run {
+                name: "vdd_to_l".into(),
+                segments: vec!["vdd_to_l".into()],
+                ..Default::default()
+            },
+            Run {
+                name: "vdd_to_r".into(),
+                segments: vec!["vdd_to_r".into()],
+                ..Default::default()
+            },
+            Run {
+                name: "other_m1".into(),
+                segments: vec!["other_m1".into()],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let along_rail = AuthoredAccessLeaf {
+        label: "vdd".into(),
+        kind: Some(authored_access_leaf::Kind::Rail(Box::new(AuthoredRail {
+            row: "vdd".into(),
+            extra_segments: vec!["vdd_to_l".into(), "vdd_to_r".into()],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+
+    // 1. Exporting only the left extension segment with `along = vdd` succeeds
+    //    and offers a LEFT continuation matching the extension's geometry.
+    let ext_only = AuthoredInterface {
+        explicit_interface: true,
+        ports: vec![AuthoredPort {
+            name: "vdd".into(),
+            sites: vec![AuthoredSite {
+                leaves: vec![seg_leaf(
+                    "run_at_end(vdd, left)",
+                    &["vdd_to_l"],
+                    Axis::AXIS_HORIZONTAL,
+                )],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        continuables: vec![continuable_decl(
+            "vdd",
+            "",
+            "left",
+            Some(along_rail.clone()),
+        )],
+        ..Default::default()
+    };
+    let emitted = check_and_emit_with_rules(
+        &ext_only,
+        &module,
+        None,
+        &graph,
+        &drawn,
+        &rows,
+        outline,
+        Some(&rules),
+    )
+    .expect("along = rail must match exported rail extension segment")
+    .expect("emitted");
+    let des = emitted.ports[0].sites[0]
+        .designated
+        .as_option()
+        .expect("designated");
+    assert_eq!((des.x0, des.y0, des.x1, des.y1), (0, 200, 1000, 580));
+    let ends: Vec<_> = des
+        .mating_ends
+        .iter()
+        .filter(|e| e.continuable)
+        .filter_map(|e| e.side.as_known())
+        .collect();
+    assert_eq!(ends, vec![port::Edge::LEFT]);
+
+    // 2. Exporting an unrelated segment with `along = vdd` must still fail.
+    let unrelated = AuthoredInterface {
+        explicit_interface: true,
+        ports: vec![AuthoredPort {
+            name: "vdd".into(),
+            sites: vec![AuthoredSite {
+                leaves: vec![seg_leaf("other_m1", &["other_m1"], Axis::AXIS_HORIZONTAL)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        continuables: vec![continuable_decl("vdd", "", "left", Some(along_rail))],
+        ..Default::default()
+    };
+    let err = check_and_emit_with_rules(
+        &unrelated,
+        &module,
+        None,
+        &graph,
+        &drawn,
+        &rows,
+        outline,
+        Some(&rules),
+    )
+    .expect_err("unrelated segment must not match along = rail");
+    assert!(err.contains("does not contribute"), "{err}");
+}
+
+#[test]
+fn drawn_continuation_verification_traces_across_via_aliased_junction() {
+    use circuit_rust_proto::ledare::port;
+
+    let rows = Rows {
+        rows: vec![Row {
+            name: "r0".into(),
+            contacts: vec![Contact {
+                name: "r0.X1.vdd".into(),
+                device: "X1".into(),
+                terminal: "vdd".into(),
+                checked_site: true,
+                shape: MessageField::some(shape("m1", "vdd", 0, 100, 1000, 600)),
+                site_designated_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                site_designated_rect: MessageField::some(ProtoRect {
+                    x0: 0,
+                    y0: 100,
+                    x1: 1000,
+                    y1: 600,
+                    ..Default::default()
+                }),
+                site_mating_ends: vec![MatingEnd {
+                    side: EnumValue::from(port::Edge::RIGHT),
+                    continuable: true,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    for reversed_tail in [false, true] {
+        let tail = if reversed_tail {
+            Segment {
+                name: "tail".into(),
+                layer: "m1".into(),
+                start: "east".into(),
+                end: "lift".into(),
+                direction: EnumValue::from(Direction::LEFT),
+                ..Default::default()
+            }
+        } else {
+            Segment {
+                name: "tail".into(),
+                layer: "m1".into(),
+                start: "lift".into(),
+                end: "east".into(),
+                direction: EnumValue::from(Direction::RIGHT),
+                ..Default::default()
+            }
+        };
+        let graph = Graph {
+            nodes: vec![
+                Node {
+                    kind: Some(node::Kind::Pin(Box::new(GraphPin {
+                        name: "p_right".into(),
+                        source: "r0.X1.vdd".into(),
+                        continues: true,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Node {
+                    kind: Some(node::Kind::Junction(Box::new(
+                        graph_rust_proto::ledare::routing::Junction {
+                            name: "j".into(),
+                            layer: "m1".into(),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                },
+                Node {
+                    kind: Some(node::Kind::Via(Box::new(Via {
+                        name: "lift".into(),
+                        bottom: "m1".into(),
+                        top: "m2".into(),
+                        at: Some("j".into()),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Node {
+                    kind: Some(node::Kind::Boundary(Box::new(Boundary {
+                        name: "east".into(),
+                        layer: "m1".into(),
+                        side: EnumValue::from(boundary::Side::RIGHT),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            segments: vec![
+                Segment {
+                    name: "head".into(),
+                    layer: "m1".into(),
+                    start: "p_right".into(),
+                    end: "j".into(),
+                    direction: EnumValue::from(Direction::RIGHT),
+                    ..Default::default()
+                },
+                tail,
+            ],
+            ..Default::default()
+        };
+
+        let drawn_ok = Drawn {
+            shapes: vec![
+                drawn_shape("head", "m1", "vdd", 500, 100, 1400, 600),
+                drawn_shape("tail", "m1", "vdd", 1400, 100, 2200, 600),
+            ],
+            runs: vec![
+                Run {
+                    name: "head".into(),
+                    segments: vec!["head".into()],
+                    ..Default::default()
+                },
+                Run {
+                    name: "tail".into(),
+                    segments: vec!["tail".into()],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        verify_drawn_continuations_inner(&graph, &drawn_ok, &rows).unwrap_or_else(|e| {
+            panic!("reversed_tail={reversed_tail}: matching tail width must pass: {e}")
+        });
+
+        let drawn_narrow_tail = Drawn {
+            shapes: vec![
+                drawn_shape("head", "m1", "vdd", 500, 100, 1400, 600),
+                drawn_shape("tail", "m1", "vdd", 1400, 150, 2200, 550),
+            ],
+            runs: drawn_ok.runs,
+            ..Default::default()
+        };
+        let err = verify_drawn_continuations_inner(&graph, &drawn_narrow_tail, &rows)
+            .expect_err("narrowed tail reached via junction alias must fail verification");
+        assert!(
+            err.contains("tail") && err.contains("does not match strip"),
+            "reversed_tail={reversed_tail}: {err}"
+        );
+    }
+}

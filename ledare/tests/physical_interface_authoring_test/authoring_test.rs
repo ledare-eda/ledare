@@ -1001,5 +1001,50 @@ fn continuable_blocks_publish_and_preserve_strips_across_both_pdks() {
         assert_eq!(ty_d.orientation.as_known(), Some(Axis::AXIS_HORIZONTAL));
         assert_eq!(ty_d.x0, t_out.x0, "turned/{pdk}");
         assert_eq!(cont_ends(ty_d), vec![port::Edge::LEFT]);
+
+        // 4. Reversed tap-rail extensions and via-aliased continuation tail publish
+        //    identical full-span continuable supply strips on both PDKs.
+        let (inv_rev, _, _) = load_published("inv_cont_reversed_script", pdk);
+        let rev_out = inv_rev.outline.as_option().expect("outline");
+        let (rvdd_l, rvdd_d) = strip_of(&inv_rev, "vdd");
+        assert_eq!(rvdd_l, "m1", "inv_cont_reversed_script/{pdk}");
+        assert_eq!(rvdd_d.orientation.as_known(), Some(Axis::AXIS_HORIZONTAL));
+        assert_eq!((rvdd_d.x0, rvdd_d.x1), (rev_out.x0, rev_out.x1));
+        assert_eq!(rvdd_d.y1 - rvdd_d.y0, inv_vdd_w);
+        assert_eq!(cont_ends(rvdd_d), vec![port::Edge::LEFT, port::Edge::RIGHT]);
+        let (rvss_l, rvss_d) = strip_of(&inv_rev, "vss");
+        assert_eq!(rvss_l, "m1", "inv_cont_reversed_script/{pdk}");
+        assert_eq!(rvss_d.orientation.as_known(), Some(Axis::AXIS_HORIZONTAL));
+        assert_eq!((rvss_d.x0, rvss_d.x1), (rev_out.x0, rev_out.x1));
+        assert_eq!(rvss_d.y1 - rvss_d.y0, inv_vss_w);
+        assert_eq!(cont_ends(rvss_d), vec![port::Edge::LEFT, port::Edge::RIGHT]);
+
+        // 5. Exporting a tap-rail extension segment with `along = <rail>` publishes
+        //    a left-continuable m1 strip in both Stick and Procedural on both PDKs.
+        for name in ["inv_cont_rail_ext_stick", "inv_cont_rail_ext_script"] {
+            let (ext_iface, _, _) = load_published(name, pdk);
+            let ext_out = ext_iface.outline.as_option().expect("outline");
+            let (evdd_l, evdd_d) = strip_of(&ext_iface, "vdd");
+            assert_eq!(evdd_l, "m1", "{name}/{pdk}");
+            assert_eq!(evdd_d.orientation.as_known(), Some(Axis::AXIS_HORIZONTAL));
+            assert_eq!(evdd_d.x0, ext_out.x0, "{name}/{pdk}");
+            assert_eq!(evdd_d.y1 - evdd_d.y0, inv_vdd_w, "{name}/{pdk}");
+            assert_eq!(cont_ends(evdd_d), vec![port::Edge::LEFT]);
+        }
+
+        // 6. Procedural parent sharing an ordinary terminal between uncontinued `vdd_l`
+        //    and continued `run(vdd_bridge)` publishes cleanly without redundant width.
+        let (ord_run, _, _) = load_published("cont_ordinary_run_script", pdk);
+        let ord_out = ord_run.outline.as_option().expect("outline");
+        let (ovdd_l, ovdd_d) = strip_of(&ord_run, "vdd");
+        assert_eq!(ovdd_l, "m1", "cont_ordinary_run_script/{pdk}");
+        assert_eq!(ovdd_d.orientation.as_known(), Some(Axis::AXIS_HORIZONTAL));
+        assert_eq!(ovdd_d.x1, ord_out.x1, "cont_ordinary_run_script/{pdk}");
+        assert_eq!(
+            ovdd_d.y1 - ovdd_d.y0,
+            inv_vdd_w,
+            "cont_ordinary_run_script/{pdk}"
+        );
+        assert_eq!(cont_ends(ovdd_d), vec![port::Edge::RIGHT]);
     }
 }

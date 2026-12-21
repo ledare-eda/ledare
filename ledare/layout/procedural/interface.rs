@@ -2209,7 +2209,7 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
             }
             // Emit standalone `statement(line_at(...))` checks if any were stated.
             if !recorder.local_line_statements.is_empty() {
-                let run_members = crate::landings::straight_run_members(inputs, &recorder.routing);
+                let run_members = crate::landings::straight_run_members(inputs, recorder);
                 let mut authored = AuthoredInterface {
                     explicit_interface: false,
                     ..Default::default()
@@ -2753,7 +2753,7 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
             }
 
             // 5. Build `AuthoredInterface`, `Expanded.bound_lines`, and `Graph.exports`.
-            let run_members = crate::landings::straight_run_members(inputs, &recorder.routing);
+            let run_members = crate::landings::straight_run_members(inputs, recorder);
             let mut authored = AuthoredInterface {
                 explicit_interface: true,
                 start: bound_u32(iface.place.call.start),
@@ -3633,117 +3633,99 @@ fn resolve_access_leaf(
             let rail_layer = shape.layer.clone();
             // Collect written segments continuing this rail from either legacy
             // `segment(..., continues = True)` chains or explicit
-            // `terminal(..., continues = True)` requests on this rail source.
-            let mut rail_endpoints: BTreeSet<usize> = BTreeSet::new();
-            let mut explicit_rail_terms: Vec<usize> = Vec::new();
-            for thing in &recorder.routing.things {
-                if let ThingKind::Terminal(t) = &thing.kind
-                    && t.source == rail_pin_source
-                {
-                    rail_endpoints.insert(thing.index);
-                    if t.continues && recorder.routing.holds(thing) {
-                        explicit_rail_terms.push(thing.index);
-                    }
-                }
-            }
-            let mut extra_segments: Vec<String> = Vec::new();
-            let mut changed = true;
-            while changed {
-                changed = false;
+            // `terminal(..., continues = True)` requests on this rail source,
+            // normalizing via/junction aliases identically to lowering.
+            let extra_segments = {
+                use graph_rust_proto::ledare::routing::segment::Direction;
+                use graph_rust_proto::ledare::routing::{Node, node};
+
+                let graph = &recorder.routing.graph;
+                let aliases = straight_runs::node_aliases(&graph.nodes);
+                let mut nodes_by_name: BTreeMap<&str, &Node> = BTreeMap::new();
+                let mut rail_endpoints: BTreeSet<String> = BTreeSet::new();
+                let mut explicit_rail_pins: Vec<&str> = Vec::new();
+                let mut pin_layers: BTreeMap<&str, &str> = BTreeMap::new();
                 for thing in &recorder.routing.things {
-                    if !recorder.routing.holds(thing) {
-                        continue;
+                    if let ThingKind::Terminal(t) = &thing.kind {
+                        pin_layers.insert(thing.name.as_str(), t.layer.as_str());
                     }
-                    if let ThingKind::Segment(s) = &thing.kind
-                        && s.continues
-                        && rail_endpoints.contains(&s.start.index)
+                }
+                for n in &graph.nodes {
+                    if let Some(name) = straight_runs::node_name(n) {
+                        nodes_by_name.insert(name, n);
+                    }
+                    if let Some(node::Kind::Pin(p)) = &n.kind
+                        && p.source == rail_pin_source
                     {
-                        if !extra_segments.contains(&thing.name) {
-                            extra_segments.push(thing.name.clone());
-                            changed = true;
-                        }
-                        if rail_endpoints.insert(s.end.index) {
-                            changed = true;
+                        rail_endpoints
+                            .insert(straight_runs::alias_of(&aliases, &p.name).to_string());
+                        if p.continues {
+                            explicit_rail_pins.push(p.name.as_str());
                         }
                     }
                 }
-            }
-            // Follow explicit `terminal(..., continues = True)` horizontal runs
-            // leaving the rail on `rail_layer` through junctions and vias.
-            let is_stop_node = |node: &Thing| -> bool {
-                match &node.kind {
-                    ThingKind::Boundary { .. } => true,
-                    ThingKind::Terminal(t) => t.layer == rail_layer,
-                    ThingKind::Via(v) => v.at.as_ref().is_some_and(
-                        |at| matches!(&at.kind, ThingKind::Terminal(t) if t.layer == rail_layer),
-                    ),
-                    _ => false,
+                let mut extra: Vec<String> = Vec::new();
+                let mut changed = true;
+                while changed {
+                    changed = false;
+                    for seg in &graph.segments {
+                        if !seg.continues {
+                            continue;
+                        }
+                        let start_root = straight_runs::alias_of(&aliases, &seg.start);
+                        if rail_endpoints.contains(start_root) {
+                            if !extra.contains(&seg.name) {
+                                extra.push(seg.name.clone());
+                                changed = true;
+                            }
+                            let end_root = straight_runs::alias_of(&aliases, &seg.end).to_string();
+                            if rail_endpoints.insert(end_root) {
+                                changed = true;
+                            }
+                        }
+                    }
                 }
+                for pin_name in explicit_rail_pins {
+                    let pin_root = straight_runs::alias_of(&aliases, pin_name);
+                    for seg in &graph.segments {
+                        if seg.layer != rail_layer {
+                            continue;
+                        }
+                        let Some((dir, _)) = straight_runs::depart_from(seg, pin_root, |name| {
+                            straight_runs::alias_of(&aliases, name)
+                        }) else {
+                            continue;
+                        };
+                        if !matches!(dir, Direction::LEFT | Direction::RIGHT) {
+                            continue;
+                        }
+                        match straight_runs::trace_collinear_continuation(
+                            &graph.segments,
+                            seg,
+                            dir,
+                            pin_root,
+                            &rail_layer,
+                            |name| nodes_by_name.get(name).copied(),
+                            |name| straight_runs::alias_of(&aliases, name),
+                            |name| pin_layers.get(name).copied() == Some(rail_layer.as_str()),
+                        ) {
+                            Ok(trace) => {
+                                for seg_name in trace.segments {
+                                    if !extra.contains(&seg_name) {
+                                        extra.push(seg_name);
+                                    }
+                                }
+                            }
+                            Err(_) => {
+                                if !extra.contains(&seg.name) {
+                                    extra.push(seg.name.clone());
+                                }
+                            }
+                        }
+                    }
+                }
+                extra
             };
-            for start_idx in explicit_rail_terms {
-                // Find the outward horizontal segment leaving `start_idx`.
-                let mut frontier: Vec<(usize, Way)> = Vec::new();
-                for thing in &recorder.routing.things {
-                    if !recorder.routing.holds(thing) {
-                        continue;
-                    }
-                    let ThingKind::Segment(s) = &thing.kind else {
-                        continue;
-                    };
-                    if s.layer != rail_layer {
-                        continue;
-                    }
-                    let step = if s.start.index == start_idx {
-                        Some((s.end.index, s.way))
-                    } else if s.end.index == start_idx {
-                        Some((s.start.index, s.way.opposite()))
-                    } else {
-                        None
-                    };
-                    if let Some((next_idx, dir)) = step
-                        && matches!(dir, Way::Left | Way::Right)
-                    {
-                        if !extra_segments.contains(&thing.name) {
-                            extra_segments.push(thing.name.clone());
-                        }
-                        if !is_stop_node(&recorder.routing.things[next_idx]) {
-                            frontier.push((next_idx, dir));
-                        }
-                    }
-                }
-                let mut visited: BTreeSet<usize> = BTreeSet::from([start_idx]);
-                while let Some((node_idx, dir)) = frontier.pop() {
-                    if !visited.insert(node_idx) {
-                        continue;
-                    }
-                    for thing in &recorder.routing.things {
-                        if !recorder.routing.holds(thing) {
-                            continue;
-                        }
-                        let ThingKind::Segment(s) = &thing.kind else {
-                            continue;
-                        };
-                        if s.layer != rail_layer {
-                            continue;
-                        }
-                        let step = if s.start.index == node_idx && s.way == dir {
-                            Some(s.end.index)
-                        } else if s.end.index == node_idx && s.way.opposite() == dir {
-                            Some(s.start.index)
-                        } else {
-                            None
-                        };
-                        if let Some(next_idx) = step {
-                            if !extra_segments.contains(&thing.name) {
-                                extra_segments.push(thing.name.clone());
-                            }
-                            if !is_stop_node(&recorder.routing.things[next_idx]) {
-                                frontier.push((next_idx, dir));
-                            }
-                        }
-                    }
-                }
-            }
             if !tracker.suppress_exports {
                 if let Some(first) = tracker.rails.get(row) {
                     errors.push(Diagnostic::at(

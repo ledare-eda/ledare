@@ -14,10 +14,12 @@
 //! heights equal (graph_rows.rs, `access_lane`), which no rule apart from
 //! the solve decides, so the lowering's refusal of it stands.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
-use graph_rust_proto::ledare::routing::{Segment, node};
+use graph_rust_proto::ledare::routing::segment::Direction;
+use graph_rust_proto::ledare::routing::{Node, Segment, node};
+use physical_interface_rust_proto::ledare::Axis as ProtoAxis;
 use placed_rust_proto::ledare::rows::contact::Kind as ContactKind;
 use procedural_host::{Call, Diagnostic};
 
@@ -294,13 +296,203 @@ fn words(kind: ContactKind) -> &'static str {
     }
 }
 
+/// Resolves segment widths implied by explicit `Pin.continues` and legacy
+/// `Segment.continues` requests in `routing.graph`, matching lowering's
+/// continuation width propagation (`proofs::continuing`) so `straight_runs`
+/// groups runs identically to lowering before lowering runs.
+fn continuation_widths(
+    routing: &Routing,
+    placed: Option<&Placed>,
+    aliases: &BTreeMap<String, String>,
+) -> HashMap<String, i64> {
+    let Some(placed) = placed else {
+        return HashMap::new();
+    };
+    let graph = &routing.graph;
+    let mut nodes_by_name: HashMap<&str, &Node> = HashMap::new();
+    for n in &graph.nodes {
+        if let Some(name) = straight_runs::node_name(n) {
+            nodes_by_name.insert(name, n);
+        }
+    }
+    // Index continuation offers (`(layer, width_across, upright)`) and pin layers.
+    let mut explicit_offers: HashMap<&str, (&str, i64, bool)> = HashMap::new();
+    let mut legacy_rails: HashMap<&str, (&str, i64, bool)> = HashMap::new();
+    let mut source_layer: HashMap<&str, &str> = HashMap::new();
+    for p in &placed.rows.pins {
+        if let Some(shape) = p.shape.as_option() {
+            source_layer.insert(p.name.as_str(), shape.layer.as_str());
+        }
+    }
+    for row in &placed.rows.rows {
+        for c in row.contacts.iter().chain(row.rail.as_option()) {
+            let Some(shape) = c.shape.as_option() else {
+                continue;
+            };
+            source_layer.insert(c.name.as_str(), shape.layer.as_str());
+            if c.checked_site {
+                if c.site_mating_ends.iter().any(|e| e.continuable)
+                    && let Some(rect) = c.site_designated_rect.as_option()
+                {
+                    let upright = match c.site_designated_orientation.as_known() {
+                        Some(ProtoAxis::AXIS_VERTICAL) => true,
+                        Some(ProtoAxis::AXIS_HORIZONTAL) => false,
+                        _ => continue,
+                    };
+                    let across = if upright {
+                        rect.x1 - rect.x0
+                    } else {
+                        rect.y1 - rect.y0
+                    };
+                    if across > 0 {
+                        explicit_offers
+                            .insert(c.name.as_str(), (shape.layer.as_str(), across, upright));
+                    }
+                }
+            } else {
+                let is_row_rail = row.rail.as_option().is_some_and(|r| r.name == c.name);
+                if is_row_rail || c.kind.as_known() == Some(ContactKind::RAIL) {
+                    let upright = !is_row_rail && c.upright;
+                    if let Some(rect) = shape.rect.as_option() {
+                        let across = if upright {
+                            rect.x1 - rect.x0
+                        } else {
+                            rect.y1 - rect.y0
+                        };
+                        if across > 0 {
+                            let info = (shape.layer.as_str(), across, upright);
+                            explicit_offers.insert(c.name.as_str(), info);
+                            legacy_rails.insert(c.name.as_str(), info);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut pin_layers: HashMap<&str, &str> = HashMap::new();
+    for n in &graph.nodes {
+        if let Some(node::Kind::Pin(p)) = &n.kind
+            && let Some(&layer) = source_layer.get(p.source.as_str())
+        {
+            pin_layers.insert(p.name.as_str(), layer);
+        }
+    }
+
+    let mut widths: HashMap<String, i64> = HashMap::new();
+
+    // 1. Explicit `Pin.continues == true` straight-path width propagation.
+    for n in &graph.nodes {
+        let Some(node::Kind::Pin(pin)) = &n.kind else {
+            continue;
+        };
+        if !pin.continues {
+            continue;
+        }
+        let Some(&(offer_layer, across, upright)) = explicit_offers.get(pin.source.as_str()) else {
+            continue;
+        };
+        let pin_root = straight_runs::alias_of(aliases, &pin.name);
+        let incident: Vec<(&Segment, Direction)> = graph
+            .segments
+            .iter()
+            .filter(|s| s.layer == offer_layer)
+            .filter_map(|s| {
+                straight_runs::depart_from(s, pin_root, |name| {
+                    straight_runs::alias_of(aliases, name)
+                })
+                .map(|(dir, _)| (s, dir))
+            })
+            .collect();
+        let [(first_seg, out_dir)] = incident.as_slice() else {
+            continue;
+        };
+        let seg_upright = matches!(out_dir, Direction::UP | Direction::DOWN);
+        if seg_upright != upright {
+            continue;
+        }
+        if let Ok(trace) = straight_runs::trace_collinear_continuation(
+            &graph.segments,
+            first_seg,
+            *out_dir,
+            pin_root,
+            offer_layer,
+            |name| nodes_by_name.get(name).copied(),
+            |name| straight_runs::alias_of(aliases, name),
+            |name| pin_layers.get(name).copied() == Some(offer_layer),
+        ) {
+            for seg_name in trace.segments {
+                widths.entry(seg_name).or_insert(across);
+            }
+        }
+    }
+
+    // 2. Legacy `Segment.continues == true` chain propagation.
+    let mut legacy_ends: HashMap<&str, (Direction, &str, i64)> = HashMap::new();
+    let mut legacy_done: BTreeSet<&str> = BTreeSet::new();
+    for s in graph.segments.iter().filter(|s| s.continues) {
+        let Some(node::Kind::Pin(pin)) = nodes_by_name
+            .get(s.start.as_str())
+            .and_then(|n| n.kind.as_ref())
+        else {
+            continue;
+        };
+        let Some(&(rail_layer, across, upright)) = legacy_rails.get(pin.source.as_str()) else {
+            continue;
+        };
+        let Some(dir) = s.direction.as_known() else {
+            continue;
+        };
+        let seg_upright = matches!(dir, Direction::UP | Direction::DOWN);
+        if s.layer != rail_layer || seg_upright != upright {
+            continue;
+        }
+        widths.entry(s.name.clone()).or_insert(across);
+        legacy_done.insert(s.name.as_str());
+        legacy_ends.insert(
+            straight_runs::alias_of(aliases, &s.end),
+            (dir, rail_layer, across),
+        );
+    }
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for s in graph.segments.iter().filter(|s| s.continues) {
+            if legacy_done.contains(s.name.as_str()) {
+                continue;
+            }
+            let start_root = straight_runs::alias_of(aliases, &s.start);
+            let Some(&(dir, layer, across)) = legacy_ends.get(start_root) else {
+                continue;
+            };
+            if s.layer != layer || s.direction.as_known() != Some(dir) {
+                continue;
+            }
+            widths.entry(s.name.clone()).or_insert(across);
+            legacy_done.insert(s.name.as_str());
+            legacy_ends.insert(
+                straight_runs::alias_of(aliases, &s.end),
+                (dir, layer, across),
+            );
+            changed = true;
+        }
+    }
+
+    widths
+}
+
 /// The graph's segments of `routing` as the lowering finds their runs:
-/// first normalizing `continues` segments to the transverse width of the rail
-/// terminal they continue (matching `proofs::continuing`), then sizing each
+/// each continued segment sized to its resolved continuation width, and each
 /// segment of a net that a `width` statement of the graph sizes on its metal
-/// by `straight_runs::stated_width`.
-fn sized(inputs: &Inputs, routing: &Routing) -> Vec<Segment> {
+/// that wide, by the lowering's own rule (`straight_runs::stated_width`),
+/// its net found through what it joins ([`thing_nets`]).
+fn sized(
+    inputs: &Inputs,
+    routing: &Routing,
+    placed: Option<&Placed>,
+    aliases: &BTreeMap<String, String>,
+) -> Vec<Segment> {
     let metals = &inputs.tech().pdk().layout.metals;
+    let cont_widths = continuation_widths(routing, placed, aliases);
     let nets = thing_nets(routing);
     let net_of: BTreeMap<&str, &BTreeSet<String>> = routing
         .things
@@ -309,65 +501,25 @@ fn sized(inputs: &Inputs, routing: &Routing) -> Vec<Segment> {
         .map(|t| (t.name.as_str(), &nets[t.index]))
         .collect();
     let graph = &routing.graph;
-    let mut terminal_rects: BTreeMap<&str, &cell_rust_proto::ledare::Rect> = BTreeMap::new();
-    for thing in &routing.things {
-        if let Kind::Terminal(t) = &thing.kind {
-            terminal_rects.insert(thing.name.as_str(), &t.rect);
-        }
-    }
-    let mut continued_width: BTreeMap<&str, i64> = BTreeMap::new();
-    let mut end_widths: BTreeMap<&str, i64> = BTreeMap::new();
-    let mut changed = true;
-    while changed {
-        changed = false;
-        for seg in &graph.segments {
-            if !seg.continues || continued_width.contains_key(seg.name.as_str()) {
-                continue;
-            }
-            let horiz = matches!(
-                seg.direction.as_known(),
-                Some(
-                    graph_rust_proto::ledare::routing::segment::Direction::LEFT
-                        | graph_rust_proto::ledare::routing::segment::Direction::RIGHT
-                )
-            );
-            let across = if let Some(rect) = terminal_rects.get(seg.start.as_str()) {
-                Some(if horiz {
-                    rect.y1 - rect.y0
-                } else {
-                    rect.x1 - rect.x0
-                })
-            } else {
-                end_widths.get(seg.start.as_str()).copied()
-            };
-            if let Some(w) = across.filter(|&w| w > 0) {
-                continued_width.insert(seg.name.as_str(), w);
-                end_widths.insert(seg.end.as_str(), w);
-                changed = true;
-            }
-        }
-    }
     graph
         .segments
         .iter()
         .map(|segment| {
-            let base_width = if segment.width == 0 {
-                continued_width
-                    .get(segment.name.as_str())
-                    .copied()
-                    .unwrap_or(0)
-            } else {
-                segment.width
-            };
             let stated = net_of.get(segment.name.as_str()).and_then(|nets| {
-                graph.widths.iter().find_map(|width| {
+                graph.widths.iter().find_map(|w| {
                     nets.iter()
-                        .any(|net| width.nets.contains(net))
-                        .then(|| straight_runs::stated_width(width, &segment.layer, metals))
+                        .any(|net| w.nets.contains(net))
+                        .then(|| straight_runs::stated_width(w, &segment.layer, metals))
                         .flatten()
                 })
             });
-            let width = stated.unwrap_or(base_width);
+            let width = stated.unwrap_or_else(|| {
+                if segment.width != 0 {
+                    segment.width
+                } else {
+                    cont_widths.get(&segment.name).copied().unwrap_or(0)
+                }
+            });
             if width != segment.width {
                 Segment {
                     width,
@@ -380,29 +532,16 @@ fn sized(inputs: &Inputs, routing: &Routing) -> Vec<Segment> {
         .collect()
 }
 
-/// Map each segment name in `routing.graph` to the ordered list of segment
-/// names belonging to its straight run under lowering's run-chaining rules.
+/// Map each segment name in `recorder.routing.graph` to the ordered list of
+/// segment names belonging to its straight run under lowering's run-chaining
+/// rules (including resolved continuation widths and canonical via aliasing).
 pub(crate) fn straight_run_members(
     inputs: &Inputs,
-    routing: &Routing,
+    recorder: &Recorder,
 ) -> BTreeMap<String, Vec<String>> {
-    let mut alias: BTreeMap<String, String> = BTreeMap::new();
-    for n in &routing.graph.nodes {
-        let (name, point) = match &n.kind {
-            Some(node::Kind::Via(v)) => (
-                v.name.clone(),
-                v.at.clone()
-                    .filter(|at| !at.is_empty())
-                    .unwrap_or_else(|| v.name.clone()),
-            ),
-            Some(node::Kind::Pin(p)) => (p.name.clone(), p.name.clone()),
-            Some(node::Kind::Junction(j)) => (j.name.clone(), j.name.clone()),
-            Some(node::Kind::Boundary(b)) => (b.name.clone(), b.name.clone()),
-            None => continue,
-        };
-        alias.insert(name, point);
-    }
-    let segments = sized(inputs, routing);
+    let routing = &recorder.routing;
+    let alias = straight_runs::node_aliases(&routing.graph.nodes);
+    let segments = sized(inputs, routing, recorder.placed.as_ref(), &alias);
     let Ok(runs) = straight_runs::chained(&segments, |name| alias.get(name).map(String::as_str))
     else {
         return BTreeMap::new();
@@ -426,23 +565,8 @@ pub(crate) fn straight_run_members(
 /// cycle are the lowering's to refuse.
 pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
     let routing = &recorder.routing;
-    let mut alias: BTreeMap<String, String> = BTreeMap::new();
-    for n in &routing.graph.nodes {
-        let (name, point) = match &n.kind {
-            Some(node::Kind::Via(v)) => (
-                v.name.clone(),
-                v.at.clone()
-                    .filter(|at| !at.is_empty())
-                    .unwrap_or_else(|| v.name.clone()),
-            ),
-            Some(node::Kind::Pin(p)) => (p.name.clone(), p.name.clone()),
-            Some(node::Kind::Junction(j)) => (j.name.clone(), j.name.clone()),
-            Some(node::Kind::Boundary(b)) => (b.name.clone(), b.name.clone()),
-            None => continue,
-        };
-        alias.insert(name, point);
-    }
-    let segments = sized(inputs, routing);
+    let alias = straight_runs::node_aliases(&routing.graph.nodes);
+    let segments = sized(inputs, routing, recorder.placed.as_ref(), &alias);
     let Ok(runs) = straight_runs::chained(&segments, |name| alias.get(name).map(String::as_str))
     else {
         return Vec::new();

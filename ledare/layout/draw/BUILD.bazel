@@ -1358,6 +1358,7 @@ rust_library(
         "//ledare/layout/model:physical_interface_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing:straight_runs_rust",
         "//ledare/layout/routing/lowering:lowering_rust_proto",
         "//ledare/layout/rows:placed_rust_proto",
         "//ledare/layout/rows:placement_rust_proto",

@@ -4023,31 +4023,43 @@ fn rail_pin_length<S: Solver + Clone>(
     let base = bases.get(pin).map_or("$zero", String::as_str);
     let at = i128::from(held_rows.rows_at.get(base).copied().unwrap_or(0));
     let rail_end = |edge: i64| Expr::new(base, i128::from(edge) - at);
-    // Each side's outer ends: the far edges of the members that go that
-    // way and that no member goes on from, else the rail's end.
-    let starts: BTreeSet<&str> = segments.iter().map(|s| s.start.as_str()).collect();
-    let outer = |outward: &[&str], rail_edge: i64| -> Vec<Expr> {
-        let found: Vec<Expr> = segments
-            .iter()
-            .filter(|s| outward.contains(&direction(s)) && !starts.contains(s.end.as_str()))
-            .map(|s| {
-                let f = of(local_segments, &s.name);
-                match direction(s) {
-                    "left" => f.x0.clone(),
-                    "down" => f.y0.clone(),
-                    "right" => f.x1.clone(),
-                    _ => f.y1.clone(),
-                }
-            })
-            .collect();
-        if found.is_empty() {
-            vec![rail_end(rail_edge)]
-        } else {
-            found
-        }
+    // Derive each side's outer end strictly from the resolved continuation
+    // anchors leaving this rail (independent of each segment's authored
+    // start-to-end orientation or intermediate via aliases), falling back to
+    // the rail's own end when no member extends on that side.
+    let rail_source = match of(&read.nodes, pin).kind.as_ref() {
+        Some(Kind::Pin(p)) => p.source.as_str(),
+        _ => return Ok(()),
     };
-    let lows = outer(&["left", "down"], low);
-    let highs = outer(&["right", "up"], high);
+    let member_set: BTreeSet<&str> = segments.iter().map(|s| s.name.as_str()).collect();
+    let mut lows: Vec<Expr> = Vec::new();
+    let mut highs: Vec<Expr> = Vec::new();
+    for anchor in &read.continuation_anchors {
+        if anchor.source != rail_source {
+            continue;
+        }
+        let Some(outermost) = anchor
+            .path_segments
+            .iter()
+            .rev()
+            .find(|s| member_set.contains(s.as_str()))
+        else {
+            continue;
+        };
+        let f = of(local_segments, outermost);
+        match anchor.outward {
+            "left" => lows.push(f.x0.clone()),
+            "down" => lows.push(f.y0.clone()),
+            "right" => highs.push(f.x1.clone()),
+            _ => highs.push(f.y1.clone()),
+        }
+    }
+    if lows.is_empty() {
+        lows.push(rail_end(low));
+    }
+    if highs.is_empty() {
+        highs.push(rail_end(high));
+    }
     let names: Vec<String> = members.iter().map(|m| m.to_string()).collect();
     let reason = format!(
         "pin of {}, {}: {} um long at least, the {cut} pad from {above} that its {} um of {} \
