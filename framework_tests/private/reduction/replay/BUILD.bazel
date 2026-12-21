@@ -29,6 +29,7 @@ rust_binary(
     visibility = ["//scratch:__subpackages__"],
     deps = [
         "//framework_tests/private/reduction:experiment_rust",
+        "//framework_tests/private/reduction/array:array_model",
         "//ledare:build_decode_rust",
         "//ledare/sim:simulations_rust_proto",
         "//ledare/spec/dut:records_rust",

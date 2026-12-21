@@ -116,6 +116,12 @@ impl<'a> Factor<'a> {
         for &(i, w) in group {
             drop[i] = w as f64 / total;
         }
+        self.unit(drop)
+    }
+
+    /// The non-reference entries are fractions of a nonnegative load,
+    /// summing to one. The total leaves at the reference.
+    pub(super) fn unit(&self, mut drop: Vec<f64>) -> Option<Vec<f64>> {
         let mut residual = drop.clone();
         residual[0] = -1.;
         for star in &self.stars {

@@ -15,6 +15,7 @@ use crate::Policy;
 mod emit;
 mod fit;
 mod interior;
+pub mod plates;
 mod solve;
 
 #[cfg(test)]

@@ -42,66 +42,79 @@ _ESTIMATES = {
     "sky130A": [],
 }
 
-def comparison_test(name, block, size, srcs = None):
-    """Run one private solver experiment on each PDK.
+def comparison_test(name, size, block = None, srcs = None, pools = None, extra_deps = [], crate_root = None):
+    """Run one private solver experiment on the selected PDKs.
 
     Args:
       name: The test and the default stem of its Rust source.
       block: Block name, optionally prefixed by its package and a colon.
       size: Bazel test size for both PDKs together.
-      srcs: Override the source when several tests share one program.
+      srcs: Override the default Rust source.
+      pools: Use a map from PDK to simulation pool instead of a named block.
+      crate_root: Required for multiple source files.
+      extra_deps: Additional Rust dependencies of this experiment.
     """
-    package, _, target = block.partition(":")
-    for pdk in _PDKS:
+    if bool(block) == bool(pools):
+        fail("Give a block or a map of simulation pools")
+    if block:
+        package, _, target = block.partition(":")
+        pools = {
+            pdk: "//blocks/%s:%s_%s_postlayout_simulations" % (package, target or package, pdk)
+            for pdk in _PDKS
+        }
+    for pdk, pool in pools.items():
         _first_stage(
             name = name + "_stage_" + pdk,
-            pool = "//blocks/%s:%s_%s_postlayout_simulations" % (package, target or package, pdk),
+            pool = pool,
             tags = ["manual"],
         )
+    srcs = srcs or [name + ".rs"]
+    if len(srcs) > 1 and not crate_root:
+        fail("Specify crate_root for multiple sources")
     rust_test(
         name = name,
         size = size,
-        srcs = srcs or [name + ".rs"],
+        srcs = srcs,
+        crate_root = crate_root or srcs[0],
         args = [
             "--compile=$(rlocationpath //ledare/toolbox/ngspice/compile:ngspice_compile)",
             "--kernel=$(rlocationpath //ledare/toolbox/ngspice/solver:kernel)",
         ] + [
             "--pdk=" + pdk
-            for pdk in _PDKS
+            for pdk in pools
         ] + [
             "--stage=%s=$(rlocationpath :%s_stage_%s)" % (pdk, name, pdk)
-            for pdk in _PDKS
+            for pdk in pools
         ] + [
             "--%s=%s=$(rlocationpath %s)" % (
                 key,
                 pdk,
                 pdk_target(pdk, kind),
             )
-            for pdk in _PDKS
+            for pdk in pools
             for key, kind in _FILES.items()
         ] + [
             "--estimate=%s=$(rlocationpath %s)" % (pdk, estimate)
-            for pdk in _PDKS
+            for pdk in pools
             for estimate in _ESTIMATES[pdk]
         ],
         data = [
             "//ledare/toolbox/ngspice/compile:ngspice_compile",
             "//ledare/toolbox/ngspice/solver:kernel",
             "//third_party/ngspice",
-        ] + [":" + name + "_stage_" + pdk for pdk in _PDKS] + [
+        ] + [":" + name + "_stage_" + pdk for pdk in pools] + [
             pdk_target(pdk, kind)
-            for pdk in _PDKS
+            for pdk in pools
             for kind in _FILES.values()
         ] + [
             estimate
-            for pdk in _PDKS
+            for pdk in pools
             for estimate in _ESTIMATES[pdk]
         ],
         edition = RUST_EDITION,
         tags = ["manual"],
         use_libtest_harness = False,
         deps = [
-            "//framework_tests/private/reduction:experiment_rust",
             "//ledare:build_decode_rust",
             "//ledare/circuit:circuit_rust_proto",
             "//ledare/circuit/reduction:reduction_rust",
@@ -109,5 +122,5 @@ def comparison_test(name, block, size, srcs = None):
             "//ledare/sim/compile:compile_rust_proto",
             "//ledare/sim/waveforms:reader",
             "//ledare/spec/runner:solved_testing",
-        ],
+        ] + (["//framework_tests/private/reduction:experiment_rust"] if block else []) + extra_deps,
     )

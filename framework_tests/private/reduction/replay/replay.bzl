@@ -9,7 +9,7 @@ load("//ledare/spec:report.bzl", "spec_report")
 load("//ledare/spec:simulation.bzl", "SimulationsInfo", "spec_pool")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 
-visibility(["//scratch/..."])
+visibility(["//framework_tests/private/reduction/array", "//scratch/..."])
 
 COMPARE_DEPS = [
     "//ledare/circuit:cards",
