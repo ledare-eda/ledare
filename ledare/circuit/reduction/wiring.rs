@@ -15,6 +15,7 @@ use crate::Policy;
 mod emit;
 mod fit;
 mod interior;
+mod joint;
 pub mod plates;
 mod solve;
 
@@ -478,6 +479,8 @@ impl Plan<'_> {
     fn fit(&self, method: Method) -> Result<Cards, String> {
         let mut result = emit::Rewrite::default();
         let geometry = std::cell::OnceCell::new();
+        let mut meshes = Vec::new();
+        let mut models = Vec::new();
         let paired = (method == Method::Distributed).then(|| self.paired());
         let ordinary = if paired.is_some() {
             Method::Ladder
@@ -524,16 +527,34 @@ impl Plan<'_> {
                 None
             };
             let groups: Vec<_> = groups.into_values().collect();
-            let fit = distribution
-                .and_then(|(channels, pair)| {
+            if let Some((channels, pair)) = distribution
+                && let Some(special) =
                     fit::distributed(nodes, &edges, &groups, channels, pair, || {
                         geometry.get_or_init(|| fit::geometry(self.cards))
                     })
-                })
-                .or_else(|| fit::fit(nodes.len(), &edges, &groups, ordinary, gate));
-            if let Some(fit) = fit {
-                result.insert(nodes, fit);
+            {
+                match special {
+                    fit::Distribution::Mesh(model) => {
+                        meshes.push(joint::Side {
+                            names: nodes,
+                            edges,
+                            channels: groups.into_iter().take(channels).collect(),
+                            index: models.len(),
+                        });
+                        models.push((nodes.as_slice(), model));
+                    }
+                    fit::Distribution::Tree(model) => models.push((nodes.as_slice(), model)),
+                }
+                continue;
             }
+            if let Some(fit) = fit::fit(nodes.len(), &edges, &groups, ordinary, gate) {
+                models.push((nodes.as_slice(), fit));
+            }
+        }
+        // Only the meshes can participate in a joint load experiment.
+        joint::adjust(self.cards, &meshes, &mut models);
+        for (nodes, model) in models {
+            result.insert(nodes, model);
         }
         result.finish(self.cards)
     }

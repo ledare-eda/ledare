@@ -29,6 +29,7 @@ rust_library(
         "wiring/fit/balanced.rs",
         "wiring/fit/spokes.rs",
         "wiring/interior.rs",
+        "wiring/joint.rs",
         "wiring/plates.rs",
         "wiring/plates/flow.rs",
         "wiring/plates/tests.rs",
