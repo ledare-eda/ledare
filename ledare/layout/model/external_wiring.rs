@@ -50,7 +50,7 @@ use physical_interface_rust_proto::ledare::{
     AttachmentEvent, ComponentPath, ConnectForm, ConnectRequirement, ContributionKind,
     Counterexample, DrawingBindings, ForwardedCopy, InterfaceCheckEntry, InterfaceCheckEntryKind,
     InterfaceCheckStatus, InterfaceDiagnostic, InterfacePort, LayerOwnership, MeasuredWitness,
-    PhysicalInterface, Requirement, Site, requirement,
+    PhysicalInterface, Requirement, Site, SourceLocation, requirement,
 };
 
 /// Connected-component identifier within a single net's external wiring graph.
@@ -207,6 +207,22 @@ impl JoinWitness {
             y1: self.y1,
             ..Default::default()
         }
+    }
+}
+
+/// Whether conductor rectangle `r` physically participates in the qualifying
+/// same-layer join segment/overlap `w` (excluding distant wires in the same
+/// merged polygon and excluding corner-only touches).
+fn rect_contacts_join_witness(r: Rect, w: JoinWitness) -> bool {
+    if w.x0 == w.x1 {
+        // Vertical abutting seam at x = w.x0 along (w.y0, w.y1).
+        r.x0 <= w.x0 && w.x0 <= r.x1 && r.y0 < w.y1 && w.y0 < r.y1
+    } else if w.y0 == w.y1 {
+        // Horizontal abutting seam at y = w.y0 along (w.x0, w.x1).
+        r.y0 <= w.y0 && w.y0 <= r.y1 && r.x0 < w.x1 && w.x0 < r.x1
+    } else {
+        // Positive-area interior overlap rectangle.
+        r.x0 < w.x1 && w.x0 < r.x1 && r.y0 < w.y1 && w.y0 < r.y1
     }
 }
 
@@ -619,6 +635,157 @@ struct InternalChoice {
     declaration: String,
     occurrence_path: String,
     site_key: String,
+    /// Owning device/row name and scope when this choice represents a parent
+    /// `TerminalPiece` (`occurrence_path` is empty).
+    terminal_owner: String,
+    terminal_scope: String,
+}
+
+/// Lookup table resolving declaring and using [`SourceLocation`]s for
+/// external-wiring diagnostics from private `DrawingBindings` provenance.
+struct LocationLookup<'a> {
+    by_scope_kind_handle: HashMap<(&'a str, &'a str, &'a str), &'a SourceLocation>,
+    by_kind_handle: HashMap<(&'a str, &'a str), &'a SourceLocation>,
+    by_scope_handle: HashMap<(&'a str, &'a str), &'a SourceLocation>,
+    by_handle: HashMap<&'a str, &'a SourceLocation>,
+    child_target_by_inst: HashMap<&'a str, &'a str>,
+}
+
+impl<'a> LocationLookup<'a> {
+    fn new(bindings: &'a DrawingBindings) -> Self {
+        let mut by_scope_kind_handle = HashMap::new();
+        let mut by_kind_handle = HashMap::new();
+        let mut by_scope_handle = HashMap::new();
+        let mut by_handle = HashMap::new();
+        for sh in &bindings.source_handles {
+            let Some(loc) = sh.location.as_option() else {
+                continue;
+            };
+            if loc.file.is_empty() && loc.line == 0 {
+                continue;
+            }
+            by_scope_kind_handle
+                .entry((sh.scope.as_str(), sh.kind.as_str(), sh.handle.as_str()))
+                .or_insert(loc);
+            by_kind_handle
+                .entry((sh.kind.as_str(), sh.handle.as_str()))
+                .or_insert(loc);
+            by_scope_handle
+                .entry((sh.scope.as_str(), sh.handle.as_str()))
+                .or_insert(loc);
+            by_handle.entry(sh.handle.as_str()).or_insert(loc);
+        }
+        let mut child_target_by_inst = HashMap::new();
+        for inst in &bindings.instances {
+            if !inst.instance.is_empty() && !inst.child_target_label.is_empty() {
+                child_target_by_inst
+                    .entry(inst.instance.as_str())
+                    .or_insert(inst.child_target_label.as_str());
+            }
+        }
+        Self {
+            by_scope_kind_handle,
+            by_kind_handle,
+            by_scope_handle,
+            by_handle,
+            child_target_by_inst,
+        }
+    }
+
+    fn root(&self, kind: &str, handle: &str) -> Option<SourceLocation> {
+        self.by_scope_kind_handle
+            .get(&("", kind, handle))
+            .copied()
+            .cloned()
+    }
+
+    fn interface_loc(&self) -> Option<SourceLocation> {
+        self.root("interface", "interface")
+    }
+
+    fn port_decl(&self, port: &str) -> Option<SourceLocation> {
+        self.root("port", port)
+            .or_else(|| self.root("forward", port))
+            .or_else(|| self.interface_loc())
+    }
+
+    fn connect_decl(&self, port: &str) -> Option<SourceLocation> {
+        self.root("connect", port)
+            .or_else(|| self.root("forward", port))
+            .or_else(|| self.root("port", port))
+            .or_else(|| self.interface_loc())
+    }
+
+    fn site_decl(&self, port: &str, site_key: &str) -> Option<SourceLocation> {
+        let key = if site_key.is_empty() {
+            port.to_string()
+        } else {
+            format!("{port}:{site_key}")
+        };
+        self.root("site", &key)
+            .or_else(|| self.port_decl(port))
+            .or_else(|| self.interface_loc())
+    }
+
+    fn instance_use(&self, inst: &str) -> Option<SourceLocation> {
+        if inst.is_empty() {
+            return None;
+        }
+        self.root("instance", inst)
+            .or_else(|| {
+                self.by_kind_handle
+                    .get(&("instance", inst))
+                    .copied()
+                    .cloned()
+            })
+            .or_else(|| self.by_handle.get(inst).copied().cloned())
+    }
+
+    fn child_target_decl(&self, inst: &str) -> Option<SourceLocation> {
+        self.child_target_by_inst
+            .get(inst)
+            .map(|label| SourceLocation {
+                file: (*label).to_string(),
+                ..Default::default()
+            })
+    }
+
+    fn via_use(&self, scope: &str, via_name: &str) -> Option<SourceLocation> {
+        self.by_scope_kind_handle
+            .get(&(scope, "via", via_name))
+            .or_else(|| self.by_scope_handle.get(&(scope, via_name)))
+            .or_else(|| self.by_kind_handle.get(&("via", via_name)))
+            .or_else(|| self.by_handle.get(via_name))
+            .copied()
+            .cloned()
+    }
+
+    fn terminal_use(&self, scope: &str, owner: &str) -> Option<SourceLocation> {
+        if owner.is_empty() {
+            return None;
+        }
+        self.by_scope_kind_handle
+            .get(&(scope, "device", owner))
+            .or_else(|| self.by_scope_handle.get(&(scope, owner)))
+            .or_else(|| self.by_kind_handle.get(&("device", owner)))
+            .or_else(|| self.by_handle.get(owner))
+            .copied()
+            .cloned()
+    }
+
+    fn choice_use(&self, ic: &InternalChoice) -> Option<SourceLocation> {
+        if !ic.occurrence_path.is_empty() {
+            self.instance_use(&ic.occurrence_path)
+        } else {
+            self.terminal_use(&ic.terminal_scope, &ic.terminal_owner)
+        }
+    }
+}
+
+fn opt_loc(
+    loc: Option<SourceLocation>,
+) -> MessageField<SourceLocation, buffa::Inline<SourceLocation>> {
+    loc.map_or_else(MessageField::none, MessageField::some)
 }
 
 /// One public choice on a published parent port.
@@ -897,6 +1064,8 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
             .push(lo);
     }
 
+    let locations = LocationLookup::new(input.drawing_bindings);
+
     let mut entries: Vec<InterfaceCheckEntry> = Vec::new();
     let mut passed = true;
 
@@ -926,6 +1095,13 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                     });
                 } else {
                     passed = false;
+                    let using_loc = locations
+                        .instance_use(inst_name)
+                        .or_else(|| locations.interface_loc());
+                    let declaring_loc = locations
+                        .child_target_decl(inst_name)
+                        .or_else(|| locations.interface_loc())
+                        .or_else(|| using_loc.clone());
                     entries.push(InterfaceCheckEntry {
                         key: format!("external_wiring:open_pin:{inst_name}:{}", cport.name),
                         kind: EnumValue::from(
@@ -944,6 +1120,8 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                                 cport.name
                             ),
                             rule: "no_connect".to_string(),
+                            declaring_location: opt_loc(declaring_loc),
+                            using_location: opt_loc(using_loc),
                             ..Default::default()
                         }],
                         ..Default::default()
@@ -1030,6 +1208,7 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                 .unwrap_or(&[]),
             &children_by_inst,
             &inst_connections,
+            &locations,
         );
 
         if !net_graph.landing_violations.is_empty() {
@@ -1090,6 +1269,8 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                         declaration: format!("{inst_name}.{} {decl}", cport.name),
                         occurrence_path: inst_name.to_string(),
                         site_key: single_site_key,
+                        terminal_owner: String::new(),
+                        terminal_scope: String::new(),
                     });
                 }
             }
@@ -1128,6 +1309,8 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                 declaration: format!("parent terminal `{ep_label}` ({})", tp.piece_id),
                 occurrence_path: String::new(),
                 site_key: tp.piece_id.clone(),
+                terminal_owner: tp.owner.clone(),
+                terminal_scope: tp.scope.clone(),
             });
         }
 
@@ -1165,6 +1348,7 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                     site,
                     &net_graph,
                     &input.drawing_bindings.forwarded_copies,
+                    &locations,
                 ) {
                     Ok((comp, rep_node)) => {
                         public_site_support.insert(site.key.clone(), (comp, rep_node));
@@ -1251,6 +1435,8 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                     net_covered = false;
                     passed = false;
                     let ce = build_counterexample(pub_port, ic, &public_choices);
+                    let declaring_loc = locations.connect_decl(&pub_port.name);
+                    let using_loc = locations.choice_use(ic).or_else(|| declaring_loc.clone());
                     entries.push(InterfaceCheckEntry {
                         key: format!("external_wiring:coverage:{net}:{ic_idx}"),
                         kind: EnumValue::from(
@@ -1267,6 +1453,8 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                         diagnostics: vec![InterfaceDiagnostic {
                             message: ce.description.clone(),
                             rule: "connect_coverage".to_string(),
+                            declaring_location: opt_loc(declaring_loc),
+                            using_location: opt_loc(using_loc),
                             ..Default::default()
                         }],
                         ..Default::default()
@@ -1314,6 +1502,19 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                         .iter()
                         .flat_map(|ic| ic.members.iter().map(|(_, _, lbl)| lbl.clone()))
                         .collect();
+                    let first_loc = internal_choices
+                        .iter()
+                        .find_map(|ic| locations.choice_use(ic))
+                        .or_else(|| locations.interface_loc());
+                    let second_loc = internal_choices
+                        .iter()
+                        .skip(1)
+                        .find_map(|ic| {
+                            let loc = locations.choice_use(ic)?;
+                            (first_loc.as_ref() != Some(&loc)).then_some(loc)
+                        })
+                        .or_else(|| locations.interface_loc())
+                        .or_else(|| first_loc.clone());
                     entries.push(InterfaceCheckEntry {
                         key: format!("external_wiring:internal:{net}"),
                         kind: EnumValue::from(
@@ -1341,6 +1542,8 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                                 branch_list.join("; ")
                             ),
                             rule: "internal_net_connectivity".to_string(),
+                            declaring_location: opt_loc(first_loc),
+                            using_location: opt_loc(second_loc),
                             ..Default::default()
                         }],
                         ..Default::default()
@@ -1356,6 +1559,16 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                             .next()
                             .map(LogicalEndpoint::display)
                             .unwrap_or_else(|| net.clone());
+                        let using_loc = internal_choices
+                            .iter()
+                            .find_map(|ic| locations.choice_use(ic))
+                            .or_else(|| locations.interface_loc());
+                        let declaring_loc = internal_choices
+                            .iter()
+                            .find(|ic| !ic.occurrence_path.is_empty())
+                            .and_then(|ic| locations.child_target_decl(&ic.occurrence_path))
+                            .or_else(|| locations.interface_loc())
+                            .or_else(|| using_loc.clone());
                         entries.push(InterfaceCheckEntry {
                             key: format!("external_wiring:internal:{net}"),
                             kind: EnumValue::from(
@@ -1373,6 +1586,8 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                                      endpoint does not satisfy its connection requirement"
                                 ),
                                 rule: "distinct_endpoint".to_string(),
+                                declaring_location: opt_loc(declaring_loc),
+                                using_location: opt_loc(using_loc),
                                 ..Default::default()
                             }],
                             ..Default::default()
@@ -1444,6 +1659,7 @@ fn build_net_graph(
     finishing_shapes: &[FinishingShapeInfo],
     children_by_inst: &BTreeMap<&str, PlacedChildInput<'_>>,
     inst_connections: &HashMap<(&str, &str), &str>,
+    locations: &LocationLookup<'_>,
 ) -> NetGraph {
     let mut nodes: Vec<GraphNode> = Vec::new();
     let mut shape_to_nodes: HashMap<u32, Vec<usize>> = HashMap::new();
@@ -1803,7 +2019,11 @@ fn build_net_graph(
     // pads, forwarded copies, and finishing shapes) for both same-layer wire
     // attachment and checking whether a non-qualifying via is already supported
     // on parent wire/terminal metal.
-    let mut wire_terminal_pieces_by_layer: BTreeMap<String, Vec<(Vec<usize>, Region)>> =
+    struct WireTerminalPiece {
+        nodes: Vec<(usize, Rect)>,
+        region: Region,
+    }
+    let mut wire_terminal_pieces_by_layer: BTreeMap<String, Vec<WireTerminalPiece>> =
         BTreeMap::new();
     let mut wire_terminal_union_by_layer: HashMap<String, Region> = HashMap::new();
     for (layer, items) in &wire_terminal_by_layer {
@@ -1811,11 +2031,14 @@ fn build_net_graph(
         let groups = geometry::regions(&rects);
         let mut pieces = Vec::with_capacity(groups.len());
         for group in groups {
-            let group_nodes: Vec<usize> = group.iter().map(|&k| items[k].0).collect();
+            let group_nodes: Vec<(usize, Rect)> = group.iter().map(|&k| items[k]).collect();
             let group_rects: Vec<Rect> = group.iter().map(|&k| items[k].1).collect();
             let reg = Region::from_rects(group_rects).unwrap_or_else(|_| Region::empty());
             if !reg.is_empty() {
-                pieces.push((group_nodes, reg));
+                pieces.push(WireTerminalPiece {
+                    nodes: group_nodes,
+                    region: reg,
+                });
             }
         }
         let full_union = Region::from_rects(rects).unwrap_or_else(|_| Region::empty());
@@ -1998,6 +2221,12 @@ fn build_net_graph(
                     } else {
                         format!("{scope}/{via_name}")
                     };
+                    let declaring_loc = locations
+                        .instance_use(&overlapped_sites[0].instance)
+                        .or_else(|| locations.interface_loc());
+                    let using_loc = locations
+                        .via_use(scope, via_name)
+                        .or_else(|| declaring_loc.clone());
                     landing_violations.push(InterfaceCheckEntry {
                         key: format!("external_wiring:via_landing:{net}:{layer}:{key_scope}"),
                         kind: EnumValue::from(
@@ -2012,6 +2241,8 @@ fn build_net_graph(
                         diagnostics: vec![InterfaceDiagnostic {
                             message: detail,
                             rule: "via_landing".to_string(),
+                            declaring_location: opt_loc(declaring_loc),
+                            using_location: opt_loc(using_loc),
                             ..Default::default()
                         }],
                         ..Default::default()
@@ -2029,9 +2260,18 @@ fn build_net_graph(
         if let Some(wire_pieces) = wire_terminal_pieces_by_layer.get(layer) {
             for &s_idx in site_indices {
                 let site = &placed_sites[s_idx];
-                for (piece_nodes, piece_reg) in wire_pieces {
-                    if let Some(witness) = same_layer_join_witness(piece_reg, &site.region, min_w) {
-                        if let Some(&rep_wire_node) = piece_nodes.first() {
+                for piece in wire_pieces {
+                    if let Some(witness) =
+                        same_layer_join_witness(&piece.region, &site.region, min_w)
+                    {
+                        let mut attached = false;
+                        for &(wire_nid, wire_rect) in &piece.nodes {
+                            if rect_contacts_join_witness(wire_rect, witness) {
+                                add_edge(&mut adj, site.node_id, wire_nid);
+                                attached = true;
+                            }
+                        }
+                        if !attached && let Some(&(rep_wire_node, _)) = piece.nodes.first() {
                             add_edge(&mut adj, site.node_id, rep_wire_node);
                         }
                         attachments.push(AttachmentEvent {
@@ -2191,13 +2431,16 @@ fn resolve_public_site_support(
     site: &Site,
     net_graph: &NetGraph,
     forwarded_copies: &[ForwardedCopy],
+    locations: &LocationLookup<'_>,
 ) -> Result<(CompId, usize), Box<InterfaceCheckEntry>> {
     let site_label = if site.key.is_empty() {
         port.name.clone()
     } else {
         format!("{}:{}", port.name, site.key)
     };
-    let make_err = |msg: String, rule: &str| {
+    let site_decl_loc = locations.site_decl(&port.name, &site.key);
+    let make_err = |msg: String, rule: &str, using_loc: Option<SourceLocation>| {
+        let resolved_using = using_loc.or_else(|| site_decl_loc.clone());
         Box::new(InterfaceCheckEntry {
             key: format!("external_wiring:export:{}:{}", port.name, site.key),
             kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION),
@@ -2207,6 +2450,8 @@ fn resolve_public_site_support(
             diagnostics: vec![InterfaceDiagnostic {
                 message: msg,
                 rule: rule.to_string(),
+                declaring_location: opt_loc(site_decl_loc.clone()),
+                using_location: opt_loc(resolved_using),
                 ..Default::default()
             }],
             ..Default::default()
@@ -2217,55 +2462,124 @@ fn resolve_public_site_support(
         return Err(make_err(
             format!("published site `{site_label}` has no canonical region"),
             "export_support",
+            None,
         ));
     };
     let Ok(site_reg) = Region::from_proto_normalized(proto_reg) else {
         return Err(make_err(
             format!("published site `{site_label}` has an invalid canonical region"),
             "export_support",
+            None,
         ));
     };
 
-    if !site.origins.is_empty() {
-        // Resolve every direct child origin operand against the external graph.
-        let mut origin_nodes: Vec<usize> = Vec::with_capacity(site.origins.len());
-        let mut origin_comps: BTreeMap<CompId, Vec<String>> = BTreeMap::new();
-        for origin in &site.origins {
-            let op_name = if origin.site_key.is_empty() {
-                format!("{}.{}", origin.instance, origin.port)
-            } else {
-                format!("{}.{}:{}", origin.instance, origin.port, origin.site_key)
-            };
-            let Some(&site_idx) = net_graph.child_site_index.get(&(
-                origin.instance.clone(),
-                origin.port.clone(),
-                origin.site_key.clone(),
-            )) else {
-                return Err(make_err(
-                    format!(
-                        "published site `{site_label}` references child site operand `{op_name}` \
-                         which is not present on net `{}`",
-                        port.name
-                    ),
-                    "export_union",
-                ));
-            };
-            let placed = &net_graph.placed_sites[site_idx];
-            if placed.layer != site.layer {
-                return Err(make_err(
-                    format!(
-                        "published site `{site_label}` on `{}` references child site operand \
-                         `{op_name}` on different layer `{}`",
-                        site.layer, placed.layer
-                    ),
-                    "export_union",
-                ));
-            }
-            let comp = net_graph.comp_of[placed.node_id];
+    // Unify explicit direct-child `site.origins` and overlapping merged
+    // `DrawingBindings.forwarded_copies` (e.g. a private subcell `pass_through`
+    // combined in a union with a direct child site or parent bridge) into a
+    // single origin-resolution pass without adding conductive edges for copies.
+    let mut origin_nodes: Vec<usize> = Vec::with_capacity(site.origins.len());
+    let mut seen_origin_nodes: HashSet<usize> = HashSet::new();
+    let mut allowed_child_nodes: HashSet<usize> = HashSet::new();
+    let mut origin_comps: BTreeMap<CompId, Vec<String>> = BTreeMap::new();
+    let mut origin_instances: Vec<String> = Vec::new();
+    let mut fwd_support_rects: Vec<Rect> = Vec::new();
+
+    for origin in &site.origins {
+        let op_name = if origin.site_key.is_empty() {
+            format!("{}.{}", origin.instance, origin.port)
+        } else {
+            format!("{}.{}:{}", origin.instance, origin.port, origin.site_key)
+        };
+        let inst_loc = locations.instance_use(&origin.instance);
+        let Some(&site_idx) = net_graph.child_site_index.get(&(
+            origin.instance.clone(),
+            origin.port.clone(),
+            origin.site_key.clone(),
+        )) else {
+            return Err(make_err(
+                format!(
+                    "published site `{site_label}` references child site operand `{op_name}` \
+                     which is not present on net `{}`",
+                    port.name
+                ),
+                "export_union",
+                inst_loc,
+            ));
+        };
+        let placed = &net_graph.placed_sites[site_idx];
+        if placed.layer != site.layer {
+            return Err(make_err(
+                format!(
+                    "published site `{site_label}` on `{}` references child site operand \
+                     `{op_name}` on different layer `{}`",
+                    site.layer, placed.layer
+                ),
+                "export_union",
+                inst_loc,
+            ));
+        }
+        let comp = net_graph.comp_of[placed.node_id];
+        allowed_child_nodes.insert(placed.node_id);
+        if seen_origin_nodes.insert(placed.node_id) {
             origin_nodes.push(placed.node_id);
             origin_comps.entry(comp).or_default().push(op_name);
+            if !origin_instances.contains(&origin.instance) {
+                origin_instances.push(origin.instance.clone());
+            }
         }
+    }
 
+    for fc in forwarded_copies {
+        if fc.parent_port != port.name || fc.layer != site.layer {
+            continue;
+        }
+        if !fc.parent_site_key.is_empty() && fc.parent_site_key != site.key {
+            continue;
+        }
+        let Some(fc_reg) = forwarded_copy_region(fc) else {
+            continue;
+        };
+        if !fc_reg.overlaps_interior(&site_reg) {
+            continue;
+        }
+        let Some(&site_idx) = net_graph.child_site_index.get(&(
+            fc.instance.clone(),
+            fc.child_port.clone(),
+            fc.child_site_key.clone(),
+        )) else {
+            // Forwarded copy of a private subcell's own native metal (not a
+            // placed checked child): rely on parent-drawn metal for coverage.
+            continue;
+        };
+        let placed = &net_graph.placed_sites[site_idx];
+        if placed.layer != site.layer {
+            continue;
+        }
+        let clipped = fc_reg.intersect(&placed.region);
+        if clipped.is_empty() {
+            continue;
+        }
+        let comp = net_graph.comp_of[placed.node_id];
+        if seen_origin_nodes.insert(placed.node_id) {
+            origin_nodes.push(placed.node_id);
+            origin_comps
+                .entry(comp)
+                .or_default()
+                .push(placed.display_name());
+            if !origin_instances.contains(&placed.instance) {
+                origin_instances.push(placed.instance.clone());
+            }
+        }
+        fwd_support_rects.extend(clipped.rects());
+    }
+
+    let first_origin_use = || {
+        origin_instances
+            .iter()
+            .find_map(|inst| locations.instance_use(inst))
+    };
+
+    if !origin_nodes.is_empty() {
         if origin_comps.len() > 1 {
             let groups: Vec<String> = origin_comps
                 .iter()
@@ -2279,16 +2593,21 @@ fn resolve_public_site_support(
                     groups.join("; ")
                 ),
                 "export_union",
+                first_origin_use(),
             ));
         }
 
         let (&comp, _) = origin_comps.iter().next().unwrap();
-        let allowed_child_nodes: HashSet<usize> = origin_nodes.iter().copied().collect();
-        let support =
+        let base_support =
             net_graph.support_region_for_component(comp, &site.layer, &allowed_child_nodes);
+        let support = if fwd_support_rects.is_empty() {
+            base_support
+        } else {
+            let mut combined_rects: Vec<Rect> = base_support.rects().to_vec();
+            combined_rects.extend(fwd_support_rects);
+            Region::from_rects(combined_rects).unwrap_or_else(|_| Region::empty())
+        };
         if !support.contains_region(&site_reg) {
-            // Diagnose whether another disconnected component overlaps the gap
-            // or whether the advertised region simply leaves an uncovered gap.
             let other_comps = overlapping_other_components(net_graph, comp, &site.layer, &site_reg);
             if !other_comps.is_empty() {
                 return Err(make_err(
@@ -2299,6 +2618,7 @@ fn resolve_public_site_support(
                         other_comps.join(", ")
                     ),
                     "export_union",
+                    first_origin_use(),
                 ));
             }
             return Err(make_err(
@@ -2309,6 +2629,7 @@ fn resolve_public_site_support(
                     site.layer, site.layer
                 ),
                 "export_gap",
+                first_origin_use(),
             ));
         }
 
@@ -2318,9 +2639,9 @@ fn resolve_public_site_support(
         return Ok((comp, rep_node));
     }
 
-    // Parent-drawn site (no declared child site origins): find every component
-    // with parent non-excluded conductor metal (or originating finishing metal)
-    // overlapping `site_reg` on `site.layer`.
+    // Parent-drawn site (no declared or forwarded child site origins): find
+    // every component with parent non-excluded conductor metal (or originating
+    // finishing metal) overlapping `site_reg` on `site.layer`.
     let mut candidate_comps: BTreeSet<CompId> = BTreeSet::new();
     for (nid, node) in net_graph.nodes.iter().enumerate() {
         match &node.kind {
@@ -2357,109 +2678,6 @@ fn resolve_public_site_support(
         }
     }
 
-    // When explicit `site.origins` are absent (for example, a parent site
-    // exported from a private subcell's `pass_through` of a checked child pin),
-    // resolve matching merged `DrawingBindings.forwarded_copies` origins to
-    // their backing placed checked child site nodes without adding conductive
-    // edges for the copies themselves.
-    let mut fwd_origin_nodes: Vec<usize> = Vec::new();
-    let mut seen_fwd_nodes: HashSet<usize> = HashSet::new();
-    let mut fwd_origin_comps: BTreeMap<CompId, Vec<String>> = BTreeMap::new();
-    let mut fwd_support_rects: Vec<Rect> = Vec::new();
-    for fc in forwarded_copies {
-        if fc.parent_port != port.name || fc.layer != site.layer {
-            continue;
-        }
-        if !fc.parent_site_key.is_empty() && fc.parent_site_key != site.key {
-            continue;
-        }
-        let Some(fc_reg) = forwarded_copy_region(fc) else {
-            continue;
-        };
-        if !fc_reg.overlaps_interior(&site_reg) {
-            continue;
-        }
-        let Some(&site_idx) = net_graph.child_site_index.get(&(
-            fc.instance.clone(),
-            fc.child_port.clone(),
-            fc.child_site_key.clone(),
-        )) else {
-            // Forwarded copy of a private subcell's own native metal (not a
-            // placed checked child): ignore here and rely on parent-drawn metal.
-            continue;
-        };
-        let placed = &net_graph.placed_sites[site_idx];
-        if placed.layer != site.layer {
-            continue;
-        }
-        let clipped = fc_reg.intersect(&placed.region);
-        if clipped.is_empty() {
-            continue;
-        }
-        let comp = net_graph.comp_of[placed.node_id];
-        if seen_fwd_nodes.insert(placed.node_id) {
-            fwd_origin_nodes.push(placed.node_id);
-            fwd_origin_comps
-                .entry(comp)
-                .or_default()
-                .push(placed.display_name());
-        }
-        fwd_support_rects.extend(clipped.rects());
-    }
-
-    if !fwd_origin_nodes.is_empty() {
-        if fwd_origin_comps.len() > 1 {
-            let groups: Vec<String> = fwd_origin_comps
-                .iter()
-                .map(|(cid, ops)| format!("component #{cid}: [{}]", ops.join(", ")))
-                .collect();
-            return Err(make_err(
-                format!(
-                    "published site `{site_label}` on `{}` combines forwarded child site operands \
-                     that lack a genuine external join ({})",
-                    site.layer,
-                    groups.join("; ")
-                ),
-                "export_union",
-            ));
-        }
-
-        let (&comp, _) = fwd_origin_comps.iter().next().unwrap();
-        let parent_support =
-            net_graph.support_region_for_component(comp, &site.layer, &empty_allowed);
-        let mut combined_rects: Vec<Rect> = parent_support.rects().to_vec();
-        combined_rects.extend(fwd_support_rects);
-        let support = Region::from_rects(combined_rects).unwrap_or_else(|_| Region::empty());
-        if !support.contains_region(&site_reg) {
-            let other_comps = overlapping_other_components(net_graph, comp, &site.layer, &site_reg);
-            if !other_comps.is_empty() {
-                return Err(make_err(
-                    format!(
-                        "published site `{site_label}` on `{}` spans disconnected external \
-                         component(s) ({}) without a genuine external join",
-                        site.layer,
-                        other_comps.join(", ")
-                    ),
-                    "export_union",
-                ));
-            }
-            return Err(make_err(
-                format!(
-                    "published site `{site_label}` on `{}` leaves an uncovered gap not backed by \
-                     same-layer metal in component #{comp} (an external bridge on another layer \
-                     cannot fill a gap on `{}`)",
-                    site.layer, site.layer
-                ),
-                "export_gap",
-            ));
-        }
-
-        let rep_node = net_graph
-            .representative_node_for_site(comp, &site.layer, &site_reg, &fwd_origin_nodes)
-            .unwrap_or(fwd_origin_nodes[0]);
-        return Ok((comp, rep_node));
-    }
-
     if candidate_comps.len() > 1 {
         let comp_list: Vec<String> = candidate_comps.iter().map(|c| format!("#{c}")).collect();
         return Err(make_err(
@@ -2470,26 +2688,31 @@ fn resolve_public_site_support(
                 comp_list.join(", ")
             ),
             "export_support",
+            None,
         ));
     }
 
     // Check if unreferenced child sites overlap `site_reg` (attempting to export
     // or bridge child sites without a genuine parent wire or declared origin).
-    let unref_sites: Vec<String> = net_graph
+    let unref_sites: Vec<&PlacedSiteInfo> = net_graph
         .placed_sites
         .iter()
         .filter(|ps| ps.layer == site.layer && ps.region.overlaps_interior(&site_reg))
-        .map(PlacedSiteInfo::display_name)
         .collect();
     if !unref_sites.is_empty() {
+        let names: Vec<String> = unref_sites.iter().map(|ps| ps.display_name()).collect();
+        let using_loc = unref_sites
+            .iter()
+            .find_map(|ps| locations.instance_use(&ps.instance));
         return Err(make_err(
             format!(
                 "published site `{site_label}` on `{}` is not wholly backed by one external \
                  component (overlaps unbridged child site(s) [{}])",
                 site.layer,
-                unref_sites.join(", ")
+                names.join(", ")
             ),
             "export_support",
+            using_loc,
         ));
     }
 
@@ -2500,6 +2723,7 @@ fn resolve_public_site_support(
             site.layer, site.layer
         ),
         "export_gap",
+        None,
     ))
 }
 

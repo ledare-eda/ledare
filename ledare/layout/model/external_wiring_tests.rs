@@ -3176,3 +3176,352 @@ fn flush_continuation_wire_attachment_connects_child_sites_at_half_width_thresho
         "corner-only wire must not attach to child sites"
     );
 }
+
+#[test]
+fn mixed_explicit_and_forwarded_copy_union_resolves_together() {
+    let pdk = test_pdk();
+    let id_tf = Transform {
+        x: 0,
+        y: 0,
+        rotation: 0,
+        mirror: false,
+    };
+    let child_left = mk_iface(
+        vec![mk_port(
+            "vdd",
+            true,
+            vec![mk_site("", "m1", &[(0, 0, 200, 400)], false, vec![])],
+        )],
+        vec![],
+    );
+    let child_right = mk_iface(
+        vec![mk_port(
+            "vdd",
+            true,
+            vec![mk_site("", "m1", &[(800, 0, 1000, 400)], false, vec![])],
+        )],
+        vec![],
+    );
+    let parent_mod = mk_module(
+        &["vdd"],
+        &[("X1", &[("vdd", "vdd")]), ("X2", &[("vdd", "vdd")])],
+    );
+
+    // Parent exports union of private pass_through copy of X1.vdd (only in
+    // `forwarded_copies`, NOT in `site.origins`), an M1 bridge `[200, 800]`,
+    // and explicit direct child origin `X2.vdd` (in `site.origins`).
+    let mixed_site = mk_site(
+        "",
+        "m1",
+        &[(0, 0, 1000, 400)],
+        false,
+        vec![("X2", "vdd", "")],
+    );
+    let parent_iface = mk_iface(vec![mk_port("vdd", false, vec![mixed_site])], vec![]);
+
+    let push_fc = |pb: &mut ParentBuilder| {
+        pb.add_forwarded_copy("m1", "vdd", (0, 0, 200, 400));
+        pb.db.forwarded_copies.push(ForwardedCopy {
+            scope: "sub".to_string(),
+            instance: "X1".to_string(),
+            child_port: "vdd".to_string(),
+            child_site_key: String::new(),
+            parent_port: "vdd".to_string(),
+            parent_site_key: String::new(),
+            layer: "m1".to_string(),
+            rect: MessageField::some(rect_pb(0, 0, 200, 400)),
+            region: MessageField::some(reg(&[(0, 0, 200, 400)]).to_proto()),
+            ..Default::default()
+        });
+    };
+
+    // 1. Bridged mixed-origin union MUST pass.
+    let mut pb_ok = ParentBuilder::default();
+    pb_ok.add_wire("m1", "vdd", (200, 0, 800, 400));
+    push_fc(&mut pb_ok);
+    let (tree_ok, db_ok) = pb_ok.finish();
+    let res_ok = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_iface,
+        tree: &tree_ok,
+        pdk: &pdk,
+        drawing_bindings: &db_ok,
+        top_module: &parent_mod,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[
+            PlacedChildInput {
+                instance: "X1",
+                transform: id_tf,
+                interface: &child_left,
+            },
+            PlacedChildInput {
+                instance: "X2",
+                transform: id_tf,
+                interface: &child_right,
+            },
+        ],
+    });
+    assert!(
+        res_ok.passed,
+        "bridged mixed explicit + forwarded-copy union must pass: {:?}",
+        res_ok.entries
+    );
+
+    // 2. Unbridged mixed-origin union (corner-only wire, no external join)
+    //    MUST fail with `export_union` naming BOTH X1.vdd and X2.vdd.
+    let mut pb_bad = ParentBuilder::default();
+    pb_bad.add_wire("m1", "vdd", (200, 400, 800, 800));
+    push_fc(&mut pb_bad);
+    let (tree_bad, db_bad) = pb_bad.finish();
+    let res_bad = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_iface,
+        tree: &tree_bad,
+        pdk: &pdk,
+        drawing_bindings: &db_bad,
+        top_module: &parent_mod,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[
+            PlacedChildInput {
+                instance: "X1",
+                transform: id_tf,
+                interface: &child_left,
+            },
+            PlacedChildInput {
+                instance: "X2",
+                transform: id_tf,
+                interface: &child_right,
+            },
+        ],
+    });
+    assert!(!res_bad.passed);
+    assert!(
+        res_bad.entries.iter().any(|e| {
+            e.diagnostics.iter().any(|d| {
+                d.rule == "export_union"
+                    && d.message.contains("X1.vdd")
+                    && d.message.contains("X2.vdd")
+            })
+        }),
+        "expected export_union naming both X1.vdd and X2.vdd, got {:?}",
+        res_bad.entries
+    );
+}
+
+#[test]
+fn component_path_traverses_actual_contacting_strap_not_distant_column() {
+    let pdk = test_pdk();
+    let id_tf = Transform {
+        x: 0,
+        y: 0,
+        rotation: 0,
+        mirror: false,
+    };
+    let child = mk_iface(
+        vec![mk_port(
+            "vdd",
+            true,
+            vec![mk_site(
+                "",
+                "m1",
+                &[(-2655, 1000, -1000, 1400)],
+                false,
+                vec![],
+            )],
+        )],
+        vec![],
+    );
+    let parent_mod = mk_module(&["vdd"], &[("X1", &[("vdd", "vdd")])]);
+
+    // Vertical M1 column at x = -6565..-6165 (added first so it is `piece_nodes[0]`),
+    // horizontal M1 strap at x = -6165..-2655 touching both column and X1.vdd.
+    let mut pb = ParentBuilder::default();
+    let col_idx = pb.add_wire("m1", "vdd", (-6565, 0, -6165, 2400));
+    pb.db.run_contributions[col_idx as usize].run_id = "vdd_col".to_string();
+    let strap_idx = pb.add_wire("m1", "vdd", (-6165, 1000, -2655, 1400));
+    pb.db.run_contributions[strap_idx as usize].run_id = "vdd_strap_x1".to_string();
+    let (tree, db) = pb.finish();
+
+    let parent_iface = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![mk_site("", "m1", &[(-6565, 0, -6165, 2400)], false, vec![])],
+        )],
+        vec![],
+    );
+
+    let res = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_iface,
+        tree: &tree,
+        pdk: &pdk,
+        drawing_bindings: &db,
+        top_module: &parent_mod,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child,
+        }],
+    });
+    assert!(res.passed, "expected pass, got {:?}", res.entries);
+    let vdd_entry = res
+        .entries
+        .iter()
+        .find(|e| e.key == "external_wiring:net:vdd")
+        .expect("vdd entry");
+    assert_eq!(
+        vdd_entry.component_paths.len(),
+        1,
+        "expected one witness path: {:?}",
+        vdd_entry.component_paths
+    );
+    assert_eq!(
+        vdd_entry.component_paths[0].nodes,
+        vec![
+            "wire:vdd_col:m1".to_string(),
+            "wire:vdd_strap_x1:m1".to_string(),
+            "site:X1.vdd@m1".to_string(),
+        ],
+        "path must traverse the horizontal strap rather than inventing a direct column-to-site edge"
+    );
+}
+
+#[test]
+fn failure_diagnostics_populate_declaring_and_using_source_locations() {
+    use physical_interface_rust_proto::ledare::{
+        PlacedInstanceBinding, SourceHandle, SourceLocation,
+    };
+
+    let pdk = test_pdk();
+    let id_tf = Transform {
+        x: 0,
+        y: 0,
+        rotation: 0,
+        mirror: false,
+    };
+    let child = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![
+                mk_site("left", "m4", &[(0, 0, 200, 400)], false, vec![]),
+                mk_site("right", "m4", &[(800, 0, 1000, 400)], false, vec![]),
+            ],
+        )],
+        vec![mk_connect(
+            "vdd",
+            ConnectForm::CONNECT_FORM_ALL_OF,
+            &["left", "right"],
+        )],
+    );
+    let parent_mod = mk_module(&["vdd"], &[("XL", &[("vdd", "vdd")])]);
+
+    let mut pb = ParentBuilder::default();
+    pb.add_wire("m4", "vdd", (0, 0, 400, 400));
+    let (tree, mut db) = pb.finish();
+    db.source_handles.push(SourceHandle {
+        handle: "vdd".to_string(),
+        kind: "port".to_string(),
+        location: MessageField::some(SourceLocation {
+            file: "top.stk.star".to_string(),
+            line: 49,
+            column: 13,
+            end_line: 49,
+            end_column: 55,
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    db.source_handles.push(SourceHandle {
+        handle: "XL".to_string(),
+        kind: "instance".to_string(),
+        location: MessageField::some(SourceLocation {
+            file: "top.stk.star".to_string(),
+            line: 13,
+            column: 1,
+            end_line: 13,
+            end_column: 1,
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    db.instances.push(PlacedInstanceBinding {
+        instance: "XL".to_string(),
+        child_target_label: "//pkg:buf".to_string(),
+        ..Default::default()
+    });
+
+    let parent_iface = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![mk_site("", "m4", &[(0, 0, 400, 400)], false, vec![])],
+        )],
+        vec![],
+    );
+
+    // 1. connect_coverage violation populates both declaring_location and using_location.
+    let res_cov = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_iface,
+        tree: &tree,
+        pdk: &pdk,
+        drawing_bindings: &db,
+        top_module: &parent_mod,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "XL",
+            transform: id_tf,
+            interface: &child,
+        }],
+    });
+    assert!(!res_cov.passed);
+    let cov_diag = res_cov
+        .entries
+        .iter()
+        .flat_map(|e| e.diagnostics.iter())
+        .find(|d| d.rule == "connect_coverage")
+        .expect("connect_coverage diagnostic");
+    let decl = cov_diag
+        .declaring_location
+        .as_option()
+        .expect("declaring_location");
+    let use_loc = cov_diag.using_location.as_option().expect("using_location");
+    assert_eq!((decl.file.as_str(), decl.line), ("top.stk.star", 49));
+    assert_eq!((use_loc.file.as_str(), use_loc.line), ("top.stk.star", 13));
+
+    // 2. no_connect violation populates both declaring_location and using_location.
+    let mut open_pins = BTreeSet::new();
+    open_pins.insert(("XL".to_string(), "vdd".to_string()));
+    let res_open = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_iface,
+        tree: &tree,
+        pdk: &pdk,
+        drawing_bindings: &db,
+        top_module: &parent_mod,
+        open_pins: &open_pins,
+        placed_children: &[PlacedChildInput {
+            instance: "XL",
+            transform: id_tf,
+            interface: &child,
+        }],
+    });
+    assert!(!res_open.passed);
+    let nc_diag = res_open
+        .entries
+        .iter()
+        .flat_map(|e| e.diagnostics.iter())
+        .find(|d| d.rule == "no_connect")
+        .expect("no_connect diagnostic");
+    assert_eq!(
+        nc_diag
+            .declaring_location
+            .as_option()
+            .expect("no_connect declaring_location")
+            .file,
+        "//pkg:buf"
+    );
+    let nc_use = nc_diag
+        .using_location
+        .as_option()
+        .expect("no_connect using_location");
+    assert_eq!((nc_use.file.as_str(), nc_use.line), ("top.stk.star", 13));
+}

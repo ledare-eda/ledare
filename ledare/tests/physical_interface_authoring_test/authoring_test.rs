@@ -1590,6 +1590,38 @@ fn external_wiring_end_to_end_passing_and_failing_dual_pdk_stick_and_script() {
                 unfed.iter().any(|b| b.contains("XR.vdd:left")),
                 "{block}/{pdk}: missing XR.vdd:left counterexample in {unfed:?}"
             );
+            let cov_diags: Vec<_> = rep
+                .entries
+                .iter()
+                .filter(|e| {
+                    e.status.as_known()
+                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                })
+                .flat_map(|e| e.diagnostics.iter())
+                .filter(|d| d.rule == "connect_coverage")
+                .collect();
+            assert_eq!(
+                cov_diags.len(),
+                2,
+                "{block}/{pdk}: expected 2 connect_coverage diagnostics, got {cov_diags:?}"
+            );
+            for diag in &cov_diags {
+                let decl = diag.declaring_location.as_option().unwrap_or_else(|| {
+                    panic!("{block}/{pdk}: missing declaring_location on {diag:?}")
+                });
+                let use_loc = diag
+                    .using_location
+                    .as_option()
+                    .unwrap_or_else(|| panic!("{block}/{pdk}: missing using_location on {diag:?}"));
+                assert!(
+                    !decl.file.is_empty() && decl.line > 0,
+                    "{block}/{pdk}: invalid declaring_location {decl:?}"
+                );
+                assert!(
+                    !use_loc.file.is_empty() && use_loc.line > 0,
+                    "{block}/{pdk}: invalid using_location {use_loc:?}"
+                );
+            }
         }
 
         //    (b) `no_connect()` on child port with derived `can_leave_open = false`
@@ -1609,14 +1641,35 @@ fn external_wiring_end_to_end_passing_and_failing_dual_pdk_stick_and_script() {
                 !rep.passed,
                 "{block}/{pdk}: no_connect on can_leave_open=false must fail"
             );
-            assert!(
-                rep.entries.iter().any(|e| {
+            let nc_diag = rep
+                .entries
+                .iter()
+                .filter(|e| {
                     e.status.as_known()
                         == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
-                        && e.diagnostics.iter().any(|d| d.rule == "no_connect")
-                }),
-                "{block}/{pdk}: missing no_connect violation in {:?}",
-                rep.entries
+                })
+                .flat_map(|e| e.diagnostics.iter())
+                .find(|d| d.rule == "no_connect")
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{block}/{pdk}: missing no_connect violation in {:?}",
+                        rep.entries
+                    )
+                });
+            let nc_decl = nc_diag.declaring_location.as_option().unwrap_or_else(|| {
+                panic!("{block}/{pdk}: missing declaring_location on {nc_diag:?}")
+            });
+            let nc_use = nc_diag
+                .using_location
+                .as_option()
+                .unwrap_or_else(|| panic!("{block}/{pdk}: missing using_location on {nc_diag:?}"));
+            assert!(
+                !nc_decl.file.is_empty(),
+                "{block}/{pdk}: empty declaring_location on {nc_diag:?}"
+            );
+            assert!(
+                !nc_use.file.is_empty() && nc_use.line > 0,
+                "{block}/{pdk}: invalid using_location on {nc_diag:?}"
             );
         }
 
@@ -1671,18 +1724,41 @@ fn external_wiring_end_to_end_passing_and_failing_dual_pdk_stick_and_script() {
                 !rep.passed,
                 "{block}/{pdk}: unbridged union across child sites must fail"
             );
-            assert!(
-                rep.entries.iter().any(|e| {
+            let union_diag = rep
+                .entries
+                .iter()
+                .filter(|e| {
                     e.status.as_known()
                         == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
-                        && e.diagnostics.iter().any(|d| {
-                            d.rule == "export_union"
-                                && d.message.contains("X1.vdd:left")
-                                && d.message.contains("X1.vdd:right")
-                        })
-                }),
-                "{block}/{pdk}: missing export_union violation naming both operands in {:?}",
-                rep.entries
+                })
+                .flat_map(|e| e.diagnostics.iter())
+                .find(|d| {
+                    d.rule == "export_union"
+                        && d.message.contains("X1.vdd:left")
+                        && d.message.contains("X1.vdd:right")
+                })
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{block}/{pdk}: missing export_union violation naming both operands in {:?}",
+                        rep.entries
+                    )
+                });
+            let u_decl = union_diag
+                .declaring_location
+                .as_option()
+                .unwrap_or_else(|| {
+                    panic!("{block}/{pdk}: missing declaring_location on {union_diag:?}")
+                });
+            let u_use = union_diag.using_location.as_option().unwrap_or_else(|| {
+                panic!("{block}/{pdk}: missing using_location on {union_diag:?}")
+            });
+            assert!(
+                !u_decl.file.is_empty() && u_decl.line > 0,
+                "{block}/{pdk}: invalid declaring_location {u_decl:?}"
+            );
+            assert!(
+                !u_use.file.is_empty() && u_use.line > 0,
+                "{block}/{pdk}: invalid using_location {u_use:?}"
             );
         }
     }
