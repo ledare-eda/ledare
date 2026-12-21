@@ -333,11 +333,23 @@ impl ParentBuilder {
         net: &str,
         r: (i64, i64, i64, i64),
     ) -> u32 {
+        self.add_scoped_via_cut("", via_name, cut_layer, net, r)
+    }
+
+    fn add_scoped_via_cut(
+        &mut self,
+        scope: &str,
+        via_name: &str,
+        cut_layer: &str,
+        net: &str,
+        r: (i64, i64, i64, i64),
+    ) -> u32 {
         let idx = self.shapes.len() as u32;
         self.shapes.push(mk_shape(cut_layer, net, r, false));
         let cid = self.next_cid();
         self.db.run_contributions.push(RunContribution {
             contribution_id: cid,
+            scope: scope.to_string(),
             layer: cut_layer.to_string(),
             net: net.to_string(),
             rect: MessageField::some(rect_pb(r.0, r.1, r.2, r.3)),
@@ -350,6 +362,7 @@ impl ParentBuilder {
             net: net.to_string(),
             owner_id: via_name.to_string(),
             via_name: via_name.to_string(),
+            scope: scope.to_string(),
             rect: MessageField::some(rect_pb(r.0, r.1, r.2, r.3)),
             shape_index: idx,
             is_via_cut: true,
@@ -365,11 +378,23 @@ impl ParentBuilder {
         net: &str,
         r: (i64, i64, i64, i64),
     ) -> u32 {
+        self.add_scoped_via_pad("", via_name, layer, net, r)
+    }
+
+    fn add_scoped_via_pad(
+        &mut self,
+        scope: &str,
+        via_name: &str,
+        layer: &str,
+        net: &str,
+        r: (i64, i64, i64, i64),
+    ) -> u32 {
         let idx = self.shapes.len() as u32;
         self.shapes.push(mk_shape(layer, net, r, false));
         let cid = self.next_cid();
         self.db.run_contributions.push(RunContribution {
             contribution_id: cid,
+            scope: scope.to_string(),
             layer: layer.to_string(),
             net: net.to_string(),
             rect: MessageField::some(rect_pb(r.0, r.1, r.2, r.3)),
@@ -382,6 +407,7 @@ impl ParentBuilder {
             net: net.to_string(),
             owner_id: via_name.to_string(),
             via_name: via_name.to_string(),
+            scope: scope.to_string(),
             rect: MessageField::some(rect_pb(r.0, r.1, r.2, r.3)),
             shape_index: idx,
             is_via_pad: true,
@@ -3964,4 +3990,3506 @@ fn repeated_connect_declarations_preserve_distinct_locations_and_partial_witness
             vec!["connect(\"vdd\", all_of = [\"Lleft\"])".to_string()]
         );
     }
+}
+
+#[test]
+fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrapping() {
+    use physical_interface_rust_proto::ledare::PrivateSite;
+
+    let pdk = test_pdk(); // m1 min_width_nm = 200, via1 enc sides=20 ends=50.
+    let id_tf = Transform::checked(0, 0, 0, false).unwrap();
+
+    let child_split = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![
+                mk_site("left", "m1", &[(-600, 0, 0, 300)], false, vec![]),
+                mk_site("right", "m1", &[(0, 0, 600, 300)], false, vec![]),
+            ],
+        )],
+        vec![mk_connect(
+            "vdd",
+            ConnectForm::CONNECT_FORM_ALL_OF,
+            &["left", "right"],
+        )],
+    );
+    let mod_one = mk_module(&["vdd"], &[("X1", &[("vdd", "vdd")])]);
+    let parent_m2 = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![mk_site("", "m2", &[(-200, 50, 200, 250)], false, vec![])],
+        )],
+        vec![],
+    );
+
+    let push_m2_bridge = |pb: &mut ParentBuilder| {
+        // Independent single-site vias v1 on `left` and v2 on `right`, joined
+        // by an off-rail U-shaped M2 strap (distinct from the parent feed at y in [50, 250]).
+        pb.add_scoped_via_pad("inner", "inner/v1", "m1", "vdd", (-550, 50, -350, 250));
+        pb.add_scoped_via_cut("inner", "inner/v1", "via1", "vdd", (-500, 100, -400, 200));
+        pb.add_scoped_via_pad("inner", "inner/v1", "m2", "vdd", (-550, 50, -350, 250));
+
+        pb.add_scoped_via_pad("inner", "inner/v2", "m1", "vdd", (350, 50, 550, 250));
+        pb.add_scoped_via_cut("inner", "inner/v2", "via1", "vdd", (400, 100, 500, 200));
+        pb.add_scoped_via_pad("inner", "inner/v2", "m2", "vdd", (350, 50, 550, 250));
+
+        pb.add_wire("m2", "vdd", (-550, -300, -350, 250));
+        pb.add_wire("m2", "vdd", (-550, -300, 550, -100));
+        pb.add_wire("m2", "vdd", (350, -300, 550, 250));
+    };
+
+    let push_private_m1_site = |db: &mut DrawingBindings, rects: &[(i64, i64, i64, i64)]| {
+        db.private_sites.push(PrivateSite {
+            scope: "inner".to_string(),
+            port: "vdd".to_string(),
+            site_key: String::new(),
+            layer: "m1".to_string(),
+            region: MessageField::some(reg(rects).to_proto()),
+            ..Default::default()
+        });
+    };
+
+    // (a) Cross-layer M2-bridged private M1 site: parent via `v` centered over
+    //     the seam between X1.vdd:left and X1.vdd:right PASSES.
+    let mut pb_ok = ParentBuilder::default();
+    push_m2_bridge(&mut pb_ok);
+    pb_ok.add_wire("m2", "vdd", (-200, 50, 200, 250));
+    pb_ok.add_via_pad("v", "m1", "vdd", (-150, 50, 150, 250));
+    pb_ok.add_via_cut("v", "via1", "vdd", (-50, 100, 50, 200));
+    pb_ok.add_via_pad("v", "m2", "vdd", (-150, 50, 150, 250));
+    let (tree_ok, mut db_ok) = pb_ok.finish();
+    push_private_m1_site(&mut db_ok, &[(-600, 0, 600, 300)]);
+    let res_ok = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_m2,
+        tree: &tree_ok,
+        pdk: &pdk,
+        drawing_bindings: &db_ok,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_split,
+        }],
+    });
+    assert!(
+        res_ok.passed,
+        "M2-bridged private M1 site via landing must pass: {:?}",
+        res_ok.entries
+    );
+    assert_eq!(res_ok.derived_can_leave_open.get("vdd"), Some(&true));
+
+    // (b) Same private site WITHOUT the M2 strap joining v1 and v2 -> FAILS.
+    let mut pb_unbridged = ParentBuilder::default();
+    pb_unbridged.add_scoped_via_pad("inner", "inner/v1", "m1", "vdd", (-550, 50, -350, 250));
+    pb_unbridged.add_scoped_via_cut("inner", "inner/v1", "via1", "vdd", (-500, 100, -400, 200));
+    pb_unbridged.add_scoped_via_pad("inner", "inner/v1", "m2", "vdd", (-550, 50, -350, 250));
+    pb_unbridged.add_scoped_via_pad("inner", "inner/v2", "m1", "vdd", (350, 50, 550, 250));
+    pb_unbridged.add_scoped_via_cut("inner", "inner/v2", "via1", "vdd", (400, 100, 500, 200));
+    pb_unbridged.add_scoped_via_pad("inner", "inner/v2", "m2", "vdd", (350, 50, 550, 250));
+    pb_unbridged.add_wire("m2", "vdd", (-200, 50, 200, 250));
+    pb_unbridged.add_via_pad("v", "m1", "vdd", (-150, 50, 150, 250));
+    pb_unbridged.add_via_cut("v", "via1", "vdd", (-50, 100, 50, 200));
+    pb_unbridged.add_via_pad("v", "m2", "vdd", (-150, 50, 150, 250));
+    let (tree_ub, mut db_ub) = pb_unbridged.finish();
+    push_private_m1_site(&mut db_ub, &[(-600, 0, 600, 300)]);
+    let res_ub = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_m2,
+        tree: &tree_ub,
+        pdk: &pdk,
+        drawing_bindings: &db_ub,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_split,
+        }],
+    });
+    assert!(
+        !res_ub.passed,
+        "unbridged private M1 site must still be rejected"
+    );
+    assert!(res_ub.entries.iter().any(|e| {
+        e.key == "external_wiring:via_landing:vdd:m1:v"
+            && e.status.as_known() == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+    }));
+
+    // (c) Two unverified straddling vias joined by an M2 wire MUST NOT mutually
+    //     bootstrap each other's support.
+    let child_tall = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![
+                mk_site("left", "m1", &[(-600, 0, 0, 700)], false, vec![]),
+                mk_site("right", "m1", &[(0, 0, 600, 700)], false, vec![]),
+            ],
+        )],
+        vec![mk_connect(
+            "vdd",
+            ConnectForm::CONNECT_FORM_ALL_OF,
+            &["left", "right"],
+        )],
+    );
+    let mut pb_mutual = ParentBuilder::default();
+    pb_mutual.add_wire("m2", "vdd", (-200, 50, 200, 650));
+    pb_mutual.add_via_pad("v_a", "m1", "vdd", (-150, 50, 150, 250));
+    pb_mutual.add_via_cut("v_a", "via1", "vdd", (-50, 100, 50, 200));
+    pb_mutual.add_via_pad("v_a", "m2", "vdd", (-150, 50, 150, 250));
+    pb_mutual.add_via_pad("v_b", "m1", "vdd", (-150, 450, 150, 650));
+    pb_mutual.add_via_cut("v_b", "via1", "vdd", (-50, 500, 50, 600));
+    pb_mutual.add_via_pad("v_b", "m2", "vdd", (-150, 450, 150, 650));
+    let (tree_mut, mut db_mut) = pb_mutual.finish();
+    push_private_m1_site(&mut db_mut, &[(-600, 0, 600, 700)]);
+    let res_mut = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_m2,
+        tree: &tree_mut,
+        pdk: &pdk,
+        drawing_bindings: &db_mut,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_tall,
+        }],
+    });
+    assert!(
+        !res_mut.passed,
+        "two unverified straddling vias must never mutually bootstrap"
+    );
+    assert!(
+        res_mut
+            .entries
+            .iter()
+            .any(|e| e.key == "external_wiring:via_landing:vdd:m1:v_a")
+            && res_mut
+                .entries
+                .iter()
+                .any(|e| e.key == "external_wiring:via_landing:vdd:m1:v_b")
+    );
+
+    // (d) A single deferred via `v` MUST NOT bootstrap itself via its own M1 pad
+    //     touching a left-only wire `w_l` and its own M2 pad touching an M2 wire
+    //     coming from `v2` on `right`.
+    let mut pb_self = ParentBuilder::default();
+    pb_self.add_wire("m1", "vdd", (-600, 0, -100, 300)); // joins X1.left and touches v's M1 pad
+    pb_self.add_scoped_via_pad("inner", "inner/v2", "m1", "vdd", (350, 50, 550, 250));
+    pb_self.add_scoped_via_cut("inner", "inner/v2", "via1", "vdd", (400, 100, 500, 200));
+    pb_self.add_scoped_via_pad("inner", "inner/v2", "m2", "vdd", (350, 50, 550, 250));
+    pb_self.add_wire("m2", "vdd", (-200, 50, 550, 250)); // joins v's M2 pad to v2's M2 pad
+    pb_self.add_via_pad("v", "m1", "vdd", (-150, 50, 150, 250));
+    pb_self.add_via_cut("v", "via1", "vdd", (-50, 100, 50, 200));
+    pb_self.add_via_pad("v", "m2", "vdd", (-150, 50, 150, 250));
+    let (tree_self, mut db_self) = pb_self.finish();
+    push_private_m1_site(&mut db_self, &[(-600, 0, 600, 300)]);
+    let res_self = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_m2,
+        tree: &tree_self,
+        pdk: &pdk,
+        drawing_bindings: &db_self,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_split,
+        }],
+    });
+    assert!(
+        !res_self.passed,
+        "deferred via must not bootstrap its own private-site support through its own pads/cuts"
+    );
+    assert!(
+        res_self
+            .entries
+            .iter()
+            .any(|e| e.key == "external_wiring:via_landing:vdd:m1:v")
+    );
+    assert_eq!(
+        res_self.derived_can_leave_open.get("vdd"),
+        Some(&false),
+        "rejected via must not connect X1.vdd:left and X1.vdd:right for can_leave_open"
+    );
+    assert!(
+        res_self.entries.iter().any(|e| {
+            e.key.starts_with("external_wiring:coverage:vdd:")
+                && e.site_key == "left"
+                && e.status.as_known()
+                    == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+        }),
+        "X1.vdd:left must not be reported covered through rejected via `v`: {:?}",
+        res_self.entries
+    );
+
+    // (e) Overhang, pad-only overlap, finishing strip, and forwarded copy
+    //     remain strictly rejected even when the underlying sites are M2-bridged.
+    // Overhang past y = 300:
+    let mut pb_overhang = ParentBuilder::default();
+    push_m2_bridge(&mut pb_overhang);
+    pb_overhang.add_wire("m2", "vdd", (-200, 50, 200, 250));
+    pb_overhang.add_via_pad("v_oh", "m1", "vdd", (-150, 50, 150, 340));
+    pb_overhang.add_via_cut("v_oh", "via1", "vdd", (-50, 100, 50, 200));
+    pb_overhang.add_via_pad("v_oh", "m2", "vdd", (-150, 50, 150, 250));
+    let (tree_oh, mut db_oh) = pb_overhang.finish();
+    push_private_m1_site(&mut db_oh, &[(-600, 0, 600, 300)]);
+    let res_oh = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_m2,
+        tree: &tree_oh,
+        pdk: &pdk,
+        drawing_bindings: &db_oh,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_split,
+        }],
+    });
+    assert!(
+        !res_oh.passed,
+        "overhanging via on bridged private site must fail"
+    );
+
+    // Pad-only overlap (no cut on `v_pad_only`):
+    let mut pb_pad_only = ParentBuilder::default();
+    push_m2_bridge(&mut pb_pad_only);
+    pb_pad_only.add_wire("m2", "vdd", (-200, 50, 200, 250));
+    pb_pad_only.add_via_pad("v_pad_only", "m1", "vdd", (-150, 50, 150, 250));
+    let (tree_po, mut db_po) = pb_pad_only.finish();
+    push_private_m1_site(&mut db_po, &[(-600, 0, 600, 300)]);
+    let res_po = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_m2,
+        tree: &tree_po,
+        pdk: &pdk,
+        drawing_bindings: &db_po,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_split,
+        }],
+    });
+    assert!(
+        !res_po.passed,
+        "pad-only overlap on bridged private site must fail"
+    );
+
+    // Gap between M2-bridged sites filled only by a finishing strip or forwarded copy:
+    let child_gap = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![
+                mk_site("left", "m1", &[(-600, 0, -100, 300)], false, vec![]),
+                mk_site("right", "m1", &[(100, 0, 600, 300)], false, vec![]),
+            ],
+        )],
+        vec![mk_connect(
+            "vdd",
+            ConnectForm::CONNECT_FORM_ALL_OF,
+            &["left", "right"],
+        )],
+    );
+    for use_finishing in [true, false] {
+        let mut pb_gap = ParentBuilder::default();
+        push_m2_bridge(&mut pb_gap);
+        if use_finishing {
+            pb_gap.add_finishing(
+                FinishingKind::FINISHING_NOTCH_FILL,
+                "m1",
+                "vdd",
+                (-100, 0, 100, 300),
+                None,
+            );
+        } else {
+            pb_gap.add_forwarded_copy("m1", "vdd", (-100, 0, 100, 300));
+        }
+        pb_gap.add_wire("m2", "vdd", (-200, 50, 200, 250));
+        pb_gap.add_via_pad("v_gap", "m1", "vdd", (-150, 50, 150, 250));
+        pb_gap.add_via_cut("v_gap", "via1", "vdd", (-50, 100, 50, 200));
+        pb_gap.add_via_pad("v_gap", "m2", "vdd", (-150, 50, 150, 250));
+        let (tree_gap, mut db_gap) = pb_gap.finish();
+        push_private_m1_site(&mut db_gap, &[(-600, 0, 600, 300)]);
+        let res_gap = check_external_wiring(&ExternalWiringInput {
+            candidate: &parent_m2,
+            tree: &tree_gap,
+            pdk: &pdk,
+            drawing_bindings: &db_gap,
+            top_module: &mod_one,
+            open_pins: &BTreeSet::new(),
+            placed_children: &[PlacedChildInput {
+                instance: "X1",
+                transform: id_tf,
+                interface: &child_gap,
+            }],
+        });
+        assert!(
+            !res_gap.passed,
+            "same-layer gap filled only by {} must not verify a private site",
+            if use_finishing {
+                "finishing strip"
+            } else {
+                "forwarded copy"
+            }
+        );
+    }
+}
+
+#[test]
+fn composite_via_landing_emits_physically_accurate_cut_witnesses_and_edges() {
+    use physical_interface_rust_proto::ledare::PrivateSite;
+
+    let pdk = test_pdk(); // m1 min_width_nm = 200, via1 enc sides=20 ends=50.
+    let id_tf = Transform::checked(0, 0, 0, false).unwrap();
+
+    // (a) Abutting distinct-instance sites X1 [-600, 0]x[0, 300] and X2 [0, 600]x[0, 300]
+    //     (no wire), verified PrivateSite [-600, 600]x[0, 300]. Via pad [-50, 450]x[50, 250]
+    //     overhangs onto X1 while BOTH via1 cuts lie strictly inside X2.
+    let child_l = mk_iface(
+        vec![mk_port(
+            "vdd",
+            true,
+            vec![mk_site("", "m1", &[(-600, 0, 0, 300)], false, vec![])],
+        )],
+        vec![],
+    );
+    let child_r = mk_iface(
+        vec![mk_port(
+            "vdd",
+            true,
+            vec![mk_site("", "m1", &[(0, 0, 600, 300)], false, vec![])],
+        )],
+        vec![],
+    );
+    let mod_two = mk_module(
+        &["vdd"],
+        &[("X1", &[("vdd", "vdd")]), ("X2", &[("vdd", "vdd")])],
+    );
+    let parent_m2 = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![mk_site("", "m2", &[(-50, 50, 450, 250)], false, vec![])],
+        )],
+        vec![],
+    );
+
+    let mut pb_overhang = ParentBuilder::default();
+    let feed_idx = pb_overhang.add_wire("m2", "vdd", (-50, 50, 450, 250));
+    pb_overhang.db.run_contributions[feed_idx as usize].run_id = "feed".to_string();
+    pb_overhang.add_via_pad("v", "m1", "vdd", (-50, 50, 450, 250));
+    pb_overhang.add_via_cut("v", "via1", "vdd", (50, 100, 150, 200));
+    pb_overhang.add_via_cut("v", "via1", "vdd", (250, 100, 350, 200));
+    pb_overhang.add_via_pad("v", "m2", "vdd", (-50, 50, 450, 250));
+    let (tree_oh, mut db_oh) = pb_overhang.finish();
+    db_oh.private_sites.push(PrivateSite {
+        scope: "inner".to_string(),
+        port: "vdd".to_string(),
+        site_key: String::new(),
+        layer: "m1".to_string(),
+        region: MessageField::some(reg(&[(-600, 0, 600, 300)]).to_proto()),
+        ..Default::default()
+    });
+    let res_oh = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_m2,
+        tree: &tree_oh,
+        pdk: &pdk,
+        drawing_bindings: &db_oh,
+        top_module: &mod_two,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[
+            PlacedChildInput {
+                instance: "X1",
+                transform: id_tf,
+                interface: &child_l,
+            },
+            PlacedChildInput {
+                instance: "X2",
+                transform: id_tf,
+                interface: &child_r,
+            },
+        ],
+    });
+    assert!(
+        res_oh.passed,
+        "composite landing with cuts strictly on X2 must pass: {:?}",
+        res_oh.entries
+    );
+    let vdd_entry = res_oh
+        .entries
+        .iter()
+        .find(|e| e.key == "external_wiring:net:vdd")
+        .expect("vdd entry");
+    let x1_cut_events: Vec<_> = vdd_entry
+        .attachment_events
+        .iter()
+        .filter(|a| a.instance == "X1" && a.cut_count > 0)
+        .collect();
+    assert!(
+        x1_cut_events.is_empty(),
+        "X1 has zero overlapping cuts and must receive no fabricated cut event: {x1_cut_events:?}"
+    );
+    let x2_cut_events: Vec<_> = vdd_entry
+        .attachment_events
+        .iter()
+        .filter(|a| a.instance == "X2" && a.cut_count > 0)
+        .collect();
+    assert_eq!(x2_cut_events.len(), 1);
+    assert_eq!(x2_cut_events[0].cut_count, 2);
+    assert!(
+        x2_cut_events[0]
+            .rect
+            .as_option()
+            .is_some_and(|r| r.x0 >= 0 && r.x1 <= 600),
+        "X2 cut attachment rect must lie within X2: {:?}",
+        x2_cut_events[0].rect
+    );
+    // Shortest path to X1 MUST physically traverse X2 and the mating seam, never
+    // jumping directly from `via_cut:v:via1` to `site:X1.vdd@m1`.
+    let path_to_x1 = vdd_entry
+        .component_paths
+        .iter()
+        .find(|p| p.nodes.last().map(String::as_str) == Some("site:X1.vdd@m1"))
+        .expect("component path ending at X1.vdd");
+    assert_eq!(
+        path_to_x1.nodes,
+        vec![
+            "wire:feed:m2".to_string(),
+            "via_cut:v:via1".to_string(),
+            "site:X2.vdd@m1".to_string(),
+            "site:X1.vdd@m1".to_string(),
+        ],
+        "shortest path to X1 must traverse X2 -> mating seam -> X1"
+    );
+
+    // (b) Wire+site composite landing where via pad overhangs onto X1 while ALL
+    //     cuts lie strictly inside parent wire `w_vdd`: X1 receives no cut event
+    //     and shortest_path traverses `via_cut -> wire:w_vdd:m1 -> site:X1.vdd@m1`.
+    let mod_one = mk_module(&["vdd"], &[("X1", &[("vdd", "vdd")])]);
+    let parent_wire_m2 = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![mk_site("", "m2", &[(-350, 50, 50, 250)], false, vec![])],
+        )],
+        vec![],
+    );
+    let mut pb_wire = ParentBuilder::default();
+    let w_idx = pb_wire.add_wire("m1", "vdd", (-600, 0, 0, 300));
+    pb_wire.db.run_contributions[w_idx as usize].run_id = "w_vdd".to_string();
+    let f_idx = pb_wire.add_wire("m2", "vdd", (-350, 50, 50, 250));
+    pb_wire.db.run_contributions[f_idx as usize].run_id = "feed".to_string();
+    pb_wire.add_via_pad("v", "m1", "vdd", (-350, 50, 50, 250));
+    pb_wire.add_via_cut("v", "via1", "vdd", (-250, 100, -150, 200));
+    pb_wire.add_via_pad("v", "m2", "vdd", (-350, 50, 50, 250));
+    let (tree_w, db_w) = pb_wire.finish();
+    let res_w = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_wire_m2,
+        tree: &tree_w,
+        pdk: &pdk,
+        drawing_bindings: &db_w,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_r,
+        }],
+    });
+    assert!(
+        res_w.passed,
+        "wire+site composite landing with cut strictly on w_vdd must pass: {:?}",
+        res_w.entries
+    );
+    let wire_entry = res_w
+        .entries
+        .iter()
+        .find(|e| e.key == "external_wiring:net:vdd")
+        .expect("vdd entry");
+    assert!(
+        wire_entry
+            .attachment_events
+            .iter()
+            .all(|a| !(a.instance == "X1" && a.cut_count > 0)),
+        "X1 must not receive a fabricated cut event when all cuts lie on w_vdd: {:?}",
+        wire_entry.attachment_events
+    );
+    let path_via_wire = wire_entry
+        .component_paths
+        .iter()
+        .find(|p| p.nodes.last().map(String::as_str) == Some("site:X1.vdd@m1"))
+        .expect("component path ending at X1.vdd");
+    assert_eq!(
+        path_via_wire.nodes,
+        vec![
+            "wire:feed:m2".to_string(),
+            "via_cut:v:via1".to_string(),
+            "wire:w_vdd:m1".to_string(),
+            "site:X1.vdd@m1".to_string(),
+        ],
+        "shortest path must traverse via_cut -> w_vdd -> X1"
+    );
+
+    // (c) Cut straddling the seam between X1 and X2 plus a second cut strictly
+    //     on X2: X1 gets cut_count=1 and direct edge; X2 gets cut_count=2.
+    let parent_straddle_m2 = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![mk_site("", "m2", &[(-150, 50, 400, 250)], false, vec![])],
+        )],
+        vec![],
+    );
+    let mut pb_strad = ParentBuilder::default();
+    let sf_idx = pb_strad.add_wire("m2", "vdd", (-150, 50, 400, 250));
+    pb_strad.db.run_contributions[sf_idx as usize].run_id = "feed".to_string();
+    pb_strad.add_via_pad("v", "m1", "vdd", (-150, 50, 400, 250));
+    pb_strad.add_via_cut("v", "via1", "vdd", (-50, 100, 50, 200)); // straddles x = 0
+    pb_strad.add_via_cut("v", "via1", "vdd", (200, 100, 300, 200)); // strictly on X2
+    pb_strad.add_via_pad("v", "m2", "vdd", (-150, 50, 400, 250));
+    let (tree_st, mut db_st) = pb_strad.finish();
+    db_st.private_sites.push(PrivateSite {
+        scope: "inner".to_string(),
+        port: "vdd".to_string(),
+        site_key: String::new(),
+        layer: "m1".to_string(),
+        region: MessageField::some(reg(&[(-600, 0, 600, 300)]).to_proto()),
+        ..Default::default()
+    });
+    let res_st = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_straddle_m2,
+        tree: &tree_st,
+        pdk: &pdk,
+        drawing_bindings: &db_st,
+        top_module: &mod_two,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[
+            PlacedChildInput {
+                instance: "X1",
+                transform: id_tf,
+                interface: &child_l,
+            },
+            PlacedChildInput {
+                instance: "X2",
+                transform: id_tf,
+                interface: &child_r,
+            },
+        ],
+    });
+    assert!(
+        res_st.passed,
+        "seam-straddling cut on verified private site must pass: {:?}",
+        res_st.entries
+    );
+    let st_entry = res_st
+        .entries
+        .iter()
+        .find(|e| e.key == "external_wiring:net:vdd")
+        .expect("vdd entry");
+    let x1_st: Vec<_> = st_entry
+        .attachment_events
+        .iter()
+        .filter(|a| a.instance == "X1" && a.cut_count > 0)
+        .collect();
+    let x2_st: Vec<_> = st_entry
+        .attachment_events
+        .iter()
+        .filter(|a| a.instance == "X2" && a.cut_count > 0)
+        .collect();
+    assert_eq!(x1_st.len(), 1);
+    assert_eq!(x1_st[0].cut_count, 1);
+    assert_eq!(x2_st.len(), 1);
+    assert_eq!(x2_st[0].cut_count, 2);
+    assert!(
+        st_entry.component_paths.iter().any(|p| {
+            p.nodes
+                == vec![
+                    "wire:feed:m2".to_string(),
+                    "via_cut:v:via1".to_string(),
+                    "site:X1.vdd@m1".to_string(),
+                ]
+        }),
+        "straddling cut physically overlaps X1 so direct via_cut -> X1 path must exist: {:?}",
+        st_entry.component_paths
+    );
+}
+
+#[test]
+fn nested_private_via_and_terminal_diagnostics_normalize_scope_prefix_and_key() {
+    use physical_interface_rust_proto::ledare::{SourceHandle, SourceLocation};
+
+    let pdk = test_pdk();
+    let id_tf = Transform::checked(0, 0, 0, false).unwrap();
+
+    let child_split = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![
+                mk_site("left", "m1", &[(-600, 0, 0, 300)], false, vec![]),
+                mk_site("right", "m1", &[(0, 0, 600, 300)], false, vec![]),
+            ],
+        )],
+        vec![mk_connect(
+            "vdd",
+            ConnectForm::CONNECT_FORM_ALL_OF,
+            &["left", "right"],
+        )],
+    );
+    let mod_one = mk_module(&["vdd"], &[("X1", &[("vdd", "vdd")])]);
+    let parent_m2 = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![mk_site("", "m2", &[(-200, 50, 200, 250)], false, vec![])],
+        )],
+        vec![],
+    );
+
+    let mk_loc = |line: u32| SourceLocation {
+        file: "nested.stk.star".to_string(),
+        line,
+        column: 5,
+        end_line: line,
+        end_column: 35,
+        ..Default::default()
+    };
+
+    for (scope, via_name, expected_key, expected_line) in [
+        (
+            "outer",
+            "outer/v",
+            "external_wiring:via_landing:vdd:m1:outer/v",
+            36u32,
+        ),
+        (
+            "a/b",
+            "a/b/v",
+            "external_wiring:via_landing:vdd:m1:a/b/v",
+            42u32,
+        ),
+    ] {
+        let mut pb = ParentBuilder::default();
+        pb.add_wire("m2", "vdd", (-200, 50, 200, 250));
+        pb.add_scoped_via_pad(scope, via_name, "m1", "vdd", (-150, 50, 150, 250));
+        pb.add_scoped_via_cut(scope, via_name, "via1", "vdd", (-50, 100, 50, 200));
+        pb.add_scoped_via_pad(scope, via_name, "m2", "vdd", (-150, 50, 150, 250));
+        let (tree, mut db) = pb.finish();
+
+        // Populate source handles in multiple scopes (including decoys in root
+        // and sibling scopes) to ensure exact scope-normalized resolution.
+        db.source_handles.push(SourceHandle {
+            handle: "X1".to_string(),
+            kind: "instance".to_string(),
+            scope: format!("{scope}/inner"),
+            location: MessageField::some(mk_loc(12)),
+            ..Default::default()
+        });
+        db.source_handles.push(SourceHandle {
+            handle: "v".to_string(),
+            kind: "via".to_string(),
+            scope: String::new(),
+            location: MessageField::some(mk_loc(99)),
+            ..Default::default()
+        });
+        db.source_handles.push(SourceHandle {
+            handle: "v".to_string(),
+            kind: "via".to_string(),
+            scope: "other".to_string(),
+            location: MessageField::some(mk_loc(88)),
+            ..Default::default()
+        });
+        db.source_handles.push(SourceHandle {
+            handle: "v".to_string(),
+            kind: "via".to_string(),
+            scope: scope.to_string(),
+            location: MessageField::some(mk_loc(expected_line)),
+            ..Default::default()
+        });
+        db.source_handles.push(SourceHandle {
+            handle: "tap_row".to_string(),
+            kind: "device".to_string(),
+            scope: String::new(),
+            location: MessageField::some(mk_loc(11)),
+            ..Default::default()
+        });
+        db.source_handles.push(SourceHandle {
+            handle: "tap_row".to_string(),
+            kind: "device".to_string(),
+            scope: scope.to_string(),
+            location: MessageField::some(mk_loc(77)),
+            ..Default::default()
+        });
+
+        let lookup = LocationLookup::new(&db);
+        assert_eq!(
+            lookup
+                .terminal_use(scope, &format!("{scope}/tap_row"))
+                .map(|l| l.line),
+            Some(77),
+            "terminal_use must strip leading scope prefix before lookup"
+        );
+        assert_eq!(
+            lookup.terminal_use(scope, "tap_row").map(|l| l.line),
+            Some(77)
+        );
+
+        let res = check_external_wiring(&ExternalWiringInput {
+            candidate: &parent_m2,
+            tree: &tree,
+            pdk: &pdk,
+            drawing_bindings: &db,
+            top_module: &mod_one,
+            open_pins: &BTreeSet::new(),
+            placed_children: &[PlacedChildInput {
+                instance: "X1",
+                transform: id_tf,
+                interface: &child_split,
+            }],
+        });
+        assert!(!res.passed);
+        let entry = res
+            .entries
+            .iter()
+            .find(|e| e.key == expected_key)
+            .unwrap_or_else(|| {
+                panic!(
+                    "expected non-duplicated via_landing key {expected_key:?}, got {:?}",
+                    res.entries.iter().map(|e| &e.key).collect::<Vec<_>>()
+                )
+            });
+        let diag = entry
+            .diagnostics
+            .iter()
+            .find(|d| d.rule == "via_landing")
+            .expect("via_landing diagnostic");
+        assert_eq!(
+            diag.declaring_location.as_option().map(|l| l.line),
+            Some(12),
+            "declaring_location must point to instance X1"
+        );
+        assert_eq!(
+            diag.using_location.as_option().map(|l| l.line),
+            Some(expected_line),
+            "using_location must resolve nested via handle in scope {scope:?}"
+        );
+    }
+}
+
+#[test]
+fn private_site_support_is_validated_unconditionally_without_deferred_vias() {
+    use physical_interface_rust_proto::ledare::{SourceHandle, SourceLocation};
+
+    let pdk = test_pdk(); // m1 min_width_nm = 200, via1 enc sides=20 ends=50.
+    let id_tf = Transform::checked(0, 0, 0, false).unwrap();
+
+    // Child with `any_of = ["left", "right"]` so landing wholly inside `left`
+    // satisfies both via landing (no deferred vias!) and connect coverage.
+    let child_any = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![
+                mk_site("left", "m1", &[(-600, 0, 0, 300)], false, vec![]),
+                mk_site("right", "m1", &[(0, 0, 600, 300)], false, vec![]),
+            ],
+        )],
+        vec![mk_connect(
+            "vdd",
+            ConnectForm::CONNECT_FORM_ANY_OF,
+            &["left", "right"],
+        )],
+    );
+    let mod_one = mk_module(&["vdd"], &[("X1", &[("vdd", "vdd")])]);
+    let parent_m2 = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![mk_site("", "m2", &[(-550, 50, -250, 250)], false, vec![])],
+        )],
+        vec![],
+    );
+
+    let mk_loc = |line: u32| SourceLocation {
+        file: "private_union.stk.star".to_string(),
+        line,
+        column: 5,
+        end_line: line,
+        end_column: 45,
+        ..Default::default()
+    };
+
+    // (a) Single-site via landing wholly inside `X1.vdd:left`: no via is
+    //     deferred, yet `outer/inner`'s unbridged private union MUST FAIL with
+    //     `export_union` and scoped declaring/using locations.
+    let mut pb_single = ParentBuilder::default();
+    pb_single.add_wire("m2", "vdd", (-550, 50, -250, 250));
+    pb_single.add_scoped_via_pad("outer", "outer/v", "m1", "vdd", (-500, 50, -300, 250));
+    pb_single.add_scoped_via_cut("outer", "outer/v", "via1", "vdd", (-450, 100, -350, 200));
+    pb_single.add_scoped_via_pad("outer", "outer/v", "m2", "vdd", (-500, 50, -300, 250));
+    let (tree_single, mut db_single) = pb_single.finish();
+    db_single.private_sites.push(PrivateSite {
+        scope: "outer/inner".to_string(),
+        port: "vdd".to_string(),
+        site_key: String::new(),
+        layer: "m1".to_string(),
+        region: MessageField::some(reg(&[(-600, 0, 600, 300)]).to_proto()),
+        ..Default::default()
+    });
+    db_single.source_handles.push(SourceHandle {
+        handle: "vdd".to_string(),
+        kind: "port".to_string(),
+        scope: "outer/inner".to_string(),
+        location: MessageField::some(mk_loc(19)),
+        ..Default::default()
+    });
+    db_single.source_handles.push(SourceHandle {
+        handle: "X1".to_string(),
+        kind: "instance".to_string(),
+        scope: "outer/inner".to_string(),
+        location: MessageField::some(mk_loc(12)),
+        ..Default::default()
+    });
+
+    let res_single = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_m2,
+        tree: &tree_single,
+        pdk: &pdk,
+        drawing_bindings: &db_single,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_any,
+        }],
+    });
+    assert!(
+        !res_single.passed,
+        "unbridged private union must fail even when parent via lands wholly inside one child site"
+    );
+    assert!(
+        res_single
+            .entries
+            .iter()
+            .all(|e| !e.key.starts_with("external_wiring:via_landing:")),
+        "single-site via landing itself must not trigger via_landing: {:?}",
+        res_single.entries
+    );
+    let ps_entry = res_single
+        .entries
+        .iter()
+        .find(|e| e.key == "external_wiring:private_site:outer/inner:vdd:")
+        .unwrap_or_else(|| {
+            panic!(
+                "missing private_site violation entry in {:?}",
+                res_single.entries
+            )
+        });
+    assert_eq!(
+        ps_entry.status.as_known(),
+        Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+    );
+    let ps_diag = ps_entry
+        .diagnostics
+        .iter()
+        .find(|d| d.rule == "export_union")
+        .unwrap_or_else(|| panic!("expected export_union diagnostic, got {:?}", ps_entry));
+    assert!(
+        ps_diag.message.contains("X1.vdd:left") && ps_diag.message.contains("X1.vdd:right"),
+        "export_union diagnostic must name both child sites: {}",
+        ps_diag.message
+    );
+    assert_eq!(
+        ps_diag.declaring_location.as_option().map(|l| l.line),
+        Some(19),
+        "declaring_location must point to private port declaration"
+    );
+    assert_eq!(
+        ps_diag.using_location.as_option().map(|l| l.line),
+        Some(12),
+        "using_location must point to X1 instance placement"
+    );
+
+    // (b) Same-layer wire on `left` only (no via at all!) with unbridged private union -> FAIL.
+    let mut pb_wire = ParentBuilder::default();
+    pb_wire.add_wire("m1", "vdd", (-800, 0, -200, 300));
+    let (tree_wire, mut db_wire) = pb_wire.finish();
+    db_wire.private_sites.push(PrivateSite {
+        scope: "inner".to_string(),
+        port: "vdd".to_string(),
+        site_key: String::new(),
+        layer: "m1".to_string(),
+        region: MessageField::some(reg(&[(-600, 0, 600, 300)]).to_proto()),
+        ..Default::default()
+    });
+    let parent_m1 = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![mk_site("", "m1", &[(-800, 0, -200, 300)], false, vec![])],
+        )],
+        vec![],
+    );
+    let res_wire = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_m1,
+        tree: &tree_wire,
+        pdk: &pdk,
+        drawing_bindings: &db_wire,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_any,
+        }],
+    });
+    assert!(
+        !res_wire.passed,
+        "unbridged private union with zero vias must fail"
+    );
+    assert!(
+        res_wire
+            .entries
+            .iter()
+            .flat_map(|e| e.diagnostics.iter())
+            .any(|d| d.rule == "export_union")
+    );
+
+    // (c) M2-bridged child sites with an M1 gap (filled by nothing, a finishing
+    //     strip, a forwarded copy, or a via pad) and NO deferred via -> FAIL with `export_gap`.
+    let child_gap = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![
+                mk_site("left", "m1", &[(-600, 0, -100, 300)], false, vec![]),
+                mk_site("right", "m1", &[(100, 0, 600, 300)], false, vec![]),
+            ],
+        )],
+        vec![mk_connect(
+            "vdd",
+            ConnectForm::CONNECT_FORM_ALL_OF,
+            &["left", "right"],
+        )],
+    );
+    for filler in ["none", "finishing", "forwarded", "via_pad"] {
+        let mut pb_gap = ParentBuilder::default();
+        // Two single-site vias v1 on left and v2 on right joined on M2.
+        pb_gap.add_via_pad("v1", "m1", "vdd", (-550, 50, -350, 250));
+        pb_gap.add_via_cut("v1", "via1", "vdd", (-500, 100, -400, 200));
+        pb_gap.add_via_pad("v1", "m2", "vdd", (-550, 50, -350, 250));
+        pb_gap.add_via_pad("v2", "m1", "vdd", (350, 50, 550, 250));
+        pb_gap.add_via_cut("v2", "via1", "vdd", (400, 100, 500, 200));
+        pb_gap.add_via_pad("v2", "m2", "vdd", (350, 50, 550, 250));
+        pb_gap.add_wire("m2", "vdd", (-550, 50, 550, 250));
+        match filler {
+            "finishing" => {
+                pb_gap.add_finishing(
+                    FinishingKind::FINISHING_NOTCH_FILL,
+                    "m1",
+                    "vdd",
+                    (-100, 0, 100, 300),
+                    None,
+                );
+            }
+            "forwarded" => {
+                pb_gap.add_forwarded_copy("m1", "vdd", (-100, 0, 100, 300));
+            }
+            "via_pad" => {
+                // Separate via wholly inside the empty M1 gap (does not overlap child sites).
+                pb_gap.add_via_pad("v_mid", "m1", "vdd", (-100, 0, 100, 300));
+                pb_gap.add_via_cut("v_mid", "via1", "vdd", (-40, 100, 40, 200));
+                pb_gap.add_via_pad("v_mid", "m2", "vdd", (-100, 50, 100, 250));
+            }
+            _ => {}
+        }
+        let (tree_gap, mut db_gap) = pb_gap.finish();
+        db_gap.private_sites.push(PrivateSite {
+            scope: "inner".to_string(),
+            port: "vdd".to_string(),
+            site_key: String::new(),
+            layer: "m1".to_string(),
+            region: MessageField::some(reg(&[(-600, 0, 600, 300)]).to_proto()),
+            ..Default::default()
+        });
+        let res_gap = check_external_wiring(&ExternalWiringInput {
+            candidate: &parent_m2,
+            tree: &tree_gap,
+            pdk: &pdk,
+            drawing_bindings: &db_gap,
+            top_module: &mod_one,
+            open_pins: &BTreeSet::new(),
+            placed_children: &[PlacedChildInput {
+                instance: "X1",
+                transform: id_tf,
+                interface: &child_gap,
+            }],
+        });
+        assert!(
+            !res_gap.passed,
+            "same-layer M1 gap with filler={filler} must fail private-site validation"
+        );
+        assert!(
+            res_gap
+                .entries
+                .iter()
+                .flat_map(|e| e.diagnostics.iter())
+                .any(|d| d.rule == "export_gap"),
+            "filler={filler} expected export_gap diagnostic in {:?}",
+            res_gap.entries
+        );
+    }
+
+    // (d) Renamed private port (`ps.port = "local_rail"` vs parent net `"vdd"`):
+    //     unbridged union fails (`export_union`), while M2-bridged continuous
+    //     union passes cleanly.
+    let mut db_renamed_bad = db_single.clone();
+    db_renamed_bad.private_sites[0].port = "local_rail".to_string();
+    let res_ren_bad = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_m2,
+        tree: &tree_single,
+        pdk: &pdk,
+        drawing_bindings: &db_renamed_bad,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_any,
+        }],
+    });
+    assert!(
+        !res_ren_bad.passed,
+        "renamed unbridged private site must still be matched by overlap and fail"
+    );
+    assert!(
+        res_ren_bad
+            .entries
+            .iter()
+            .flat_map(|e| e.diagnostics.iter())
+            .any(|d| d.rule == "export_union")
+    );
+
+    let mut pb_ren_ok = ParentBuilder::default();
+    pb_ren_ok.add_via_pad("v1", "m1", "vdd", (-550, 50, -350, 250));
+    pb_ren_ok.add_via_cut("v1", "via1", "vdd", (-500, 100, -400, 200));
+    pb_ren_ok.add_via_pad("v1", "m2", "vdd", (-550, 50, -350, 250));
+    pb_ren_ok.add_via_pad("v2", "m1", "vdd", (350, 50, 550, 250));
+    pb_ren_ok.add_via_cut("v2", "via1", "vdd", (400, 100, 500, 200));
+    pb_ren_ok.add_via_pad("v2", "m2", "vdd", (350, 50, 550, 250));
+    pb_ren_ok.add_wire("m2", "vdd", (-550, 50, 550, 250));
+    let (tree_ren_ok, mut db_ren_ok) = pb_ren_ok.finish();
+    db_ren_ok.private_sites.push(PrivateSite {
+        scope: "inner".to_string(),
+        port: "local_rail".to_string(),
+        site_key: String::new(),
+        layer: "m1".to_string(),
+        region: MessageField::some(reg(&[(-600, 0, 600, 300)]).to_proto()),
+        ..Default::default()
+    });
+    let res_ren_ok = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_m2,
+        tree: &tree_ren_ok,
+        pdk: &pdk,
+        drawing_bindings: &db_ren_ok,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_any,
+        }],
+    });
+    assert!(
+        res_ren_ok.passed,
+        "bridged renamed private site must pass: {:?}",
+        res_ren_ok.entries
+    );
+
+    // (e) Pure parent/subcell wire + native via pad private site (zero placed
+    //     child sites, e.g. device-level private subcell) must pass cleanly.
+    let mod_leaf = mk_module(&["vdd", "out"], &[]);
+    let parent_leaf = mk_iface(
+        vec![
+            mk_port(
+                "vdd",
+                true,
+                vec![mk_site("", "m1", &[(0, 0, 600, 300)], false, vec![])],
+            ),
+            mk_port(
+                "out",
+                true,
+                vec![mk_site("", "m2", &[(0, 400, 300, 700)], false, vec![])],
+            ),
+        ],
+        vec![],
+    );
+    let mut pb_leaf = ParentBuilder::default();
+    pb_leaf.add_wire("m1", "vdd", (0, 0, 600, 300));
+    pb_leaf.add_terminal("t_pmos", &["MP.s"], "diff", "vdd", (50, 50, 250, 250));
+    pb_leaf.add_via_cut("c_pmos", "contact", "vdd", (100, 100, 200, 200));
+    pb_leaf.add_terminal("t_cap", &["C1.a"], "m1", "out", (0, 400, 300, 700));
+    pb_leaf.add_via_cut("native_cap_via", "via1", "out", (100, 500, 200, 600));
+    pb_leaf.add_via_pad("native_cap_via", "m2", "out", (0, 400, 300, 700));
+    let (tree_leaf, mut db_leaf) = pb_leaf.finish();
+    db_leaf.private_sites.push(PrivateSite {
+        scope: "core".to_string(),
+        port: "vdd".to_string(),
+        site_key: String::new(),
+        layer: "m1".to_string(),
+        region: MessageField::some(reg(&[(0, 0, 600, 300)]).to_proto()),
+        ..Default::default()
+    });
+    db_leaf.private_sites.push(PrivateSite {
+        scope: "core".to_string(),
+        port: "out".to_string(),
+        site_key: String::new(),
+        layer: "m2".to_string(),
+        region: MessageField::some(reg(&[(0, 400, 300, 700)]).to_proto()),
+        ..Default::default()
+    });
+    let res_leaf = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_leaf,
+        tree: &tree_leaf,
+        pdk: &pdk,
+        drawing_bindings: &db_leaf,
+        top_module: &mod_leaf,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[],
+    });
+    assert!(
+        res_leaf.passed,
+        "pure device-level private subcell wire and native via-pad sites must pass: {:?}",
+        res_leaf.entries
+    );
+}
+
+#[test]
+fn terminal_piece_diagnostics_resolve_row_named_and_device_named_owners_across_scopes() {
+    use physical_interface_rust_proto::ledare::{SourceHandle, SourceLocation};
+
+    let pdk = test_pdk();
+    let id_tf = Transform::checked(0, 0, 0, false).unwrap();
+
+    let child_dual_any = mk_iface(
+        vec![mk_port(
+            "y",
+            false,
+            vec![
+                mk_site("left", "m3", &[(0, 0, 300, 300)], false, vec![]),
+                mk_site("right", "m3", &[(600, 0, 900, 300)], false, vec![]),
+            ],
+        )],
+        vec![mk_connect(
+            "y",
+            ConnectForm::CONNECT_FORM_ANY_OF,
+            &["left", "right"],
+        )],
+    );
+    let mod_split = mk_module(&["yl"], &[("XL", &[("y", "yl")])]);
+    let parent_iface = mk_iface(
+        vec![mk_port(
+            "yl",
+            false,
+            vec![mk_site(
+                "",
+                "m3",
+                &[(600, 0, 900, 300)],
+                false,
+                vec![("XL", "y", "right")],
+            )],
+        )],
+        vec![],
+    );
+
+    let mk_loc = |line: u32| SourceLocation {
+        file: "out_split.stk.star".to_string(),
+        line,
+        column: 1,
+        end_line: line,
+        end_column: 1,
+        ..Default::default()
+    };
+
+    // Wire scoped subcell terminals (`receiver/pmos` -> MP.g, `receiver/nmos` -> MN.g)
+    // plus an unnamed-row fallback terminal (`owner = "rows"`, `endpoints = ["MD.g"]`)
+    // ONLY to `XL.y:left` while exporting `XL.y:right`.
+    let mut pb = ParentBuilder::default();
+    pb.add_wire("m3", "yl", (0, 0, 300, 600));
+    pb.add_via_pad("v_l", "m1", "yl", (0, 400, 300, 600));
+    pb.add_via_cut("v_l", "via1", "yl", (100, 450, 200, 550));
+    pb.add_via_pad("v_l", "m2", "yl", (0, 400, 300, 600));
+    pb.add_via_cut("v_l", "via2", "yl", (100, 450, 200, 550));
+    pb.add_via_pad("v_l", "m3", "yl", (0, 400, 300, 600));
+    pb.add_wire("m1", "yl", (0, 400, 1000, 600));
+
+    let push_scoped_term =
+        |pb: &mut ParentBuilder, piece_id: &str, scope: &str, owner: &str, ep: &str, x0: i64| {
+            let idx = pb.add_terminal(piece_id, &[ep], "poly", "yl", (x0, 400, x0 + 200, 600));
+            pb.add_via_cut(
+                &format!("c_{piece_id}"),
+                "contact",
+                "yl",
+                (x0 + 50, 450, x0 + 150, 550),
+            );
+            let tp = pb.db.terminal_pieces.last_mut().unwrap();
+            tp.scope = scope.to_string();
+            tp.owner = owner.to_string();
+            idx
+        };
+
+    push_scoped_term(&mut pb, "receiver/t:0", "receiver", "pmos", "MP.g", 100);
+    push_scoped_term(&mut pb, "receiver/t:1", "receiver", "nmos", "MN.g", 400);
+    push_scoped_term(&mut pb, "t:2", "", "rows", "MD.g", 700);
+
+    let (tree, mut db) = pb.finish();
+    db.source_handles.push(SourceHandle {
+        handle: "yl".to_string(),
+        kind: "port".to_string(),
+        scope: String::new(),
+        location: MessageField::some(mk_loc(121)),
+        ..Default::default()
+    });
+    // Decoy root handles with same row names to verify scope resolution.
+    db.source_handles.push(SourceHandle {
+        handle: "pmos".to_string(),
+        kind: "row".to_string(),
+        scope: String::new(),
+        location: MessageField::some(mk_loc(99)),
+        ..Default::default()
+    });
+    db.source_handles.push(SourceHandle {
+        handle: "pmos".to_string(),
+        kind: "row".to_string(),
+        scope: "receiver".to_string(),
+        location: MessageField::some(mk_loc(15)),
+        ..Default::default()
+    });
+    db.source_handles.push(SourceHandle {
+        handle: "nmos".to_string(),
+        kind: "row".to_string(),
+        scope: "receiver".to_string(),
+        location: MessageField::some(mk_loc(16)),
+        ..Default::default()
+    });
+    db.source_handles.push(SourceHandle {
+        handle: "MD".to_string(),
+        kind: "device".to_string(),
+        scope: String::new(),
+        location: MessageField::some(mk_loc(44)),
+        ..Default::default()
+    });
+
+    let res = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_iface,
+        tree: &tree,
+        pdk: &pdk,
+        drawing_bindings: &db,
+        top_module: &mod_split,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "XL",
+            transform: id_tf,
+            interface: &child_dual_any,
+        }],
+    });
+    assert!(!res.passed);
+
+    for (endpoint, expected_line) in [("MP.g", 15u32), ("MN.g", 16u32), ("MD.g", 44u32)] {
+        let entry = res
+            .entries
+            .iter()
+            .find(|e| {
+                e.status.as_known() == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                    && e.required_declaration.contains(endpoint)
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "missing violated coverage entry for `{endpoint}` in {:?}",
+                    res.entries
+                )
+            });
+        let diag = entry
+            .diagnostics
+            .iter()
+            .find(|d| d.rule == "connect_coverage")
+            .expect("connect_coverage diagnostic");
+        assert_eq!(
+            diag.declaring_location.as_option().map(|l| l.line),
+            Some(121),
+            "{endpoint}: declaring_location must point to port(\"yl\", ...)"
+        );
+        assert_eq!(
+            diag.using_location.as_option().map(|l| l.line),
+            Some(expected_line),
+            "{endpoint}: using_location must point to exact row declaration line {expected_line}"
+        );
+    }
+}
+
+#[test]
+fn passing_exported_net_preserves_distinct_per_choice_witnesses_and_declarations() {
+    let pdk = test_pdk();
+    let id_tf = Transform::checked(0, 0, 0, false).unwrap();
+
+    // Child buffer declaring TWO distinct `any_of` choices on `vdd`:
+    //   1. any_of = ["left", "bus"]
+    //   2. any_of = ["left", "right"]
+    let mk_dual_any_child = |x_off: i64| {
+        mk_iface(
+            vec![mk_port(
+                "vdd",
+                false,
+                vec![
+                    mk_site(
+                        "bus",
+                        "m4",
+                        &[(x_off, 400, x_off + 600, 600)],
+                        false,
+                        vec![],
+                    ),
+                    mk_site("left", "m3", &[(x_off, 0, x_off + 200, 300)], false, vec![]),
+                    mk_site(
+                        "right",
+                        "m3",
+                        &[(x_off + 400, 0, x_off + 600, 300)],
+                        false,
+                        vec![],
+                    ),
+                ],
+            )],
+            vec![
+                mk_connect("vdd", ConnectForm::CONNECT_FORM_ANY_OF, &["left", "bus"]),
+                mk_connect("vdd", ConnectForm::CONNECT_FORM_ANY_OF, &["left", "right"]),
+            ],
+        )
+    };
+
+    let child_xl = mk_dual_any_child(0);
+    let child_xr = mk_dual_any_child(1000);
+    let mod_two = mk_module(
+        &["vdd"],
+        &[("XL", &[("vdd", "vdd")]), ("XR", &[("vdd", "vdd")])],
+    );
+
+    // (a) Single parent `vdd` port wired to `XL.vdd:left` and `XR.vdd:left`:
+    //     both `any_of` choices per child pass via `left`, AND all 4 per-choice
+    //     witness entries must be preserved alongside `external_wiring:net:vdd`.
+    let parent_single = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![mk_site("", "m3", &[(0, 0, 1200, 300)], false, vec![])],
+        )],
+        vec![],
+    );
+    let mut pb_single = ParentBuilder::default();
+    let bus_idx = pb_single.add_wire("m3", "vdd", (0, 0, 1200, 300));
+    pb_single.db.run_contributions[bus_idx as usize].run_id = "vdd_bus".to_string();
+    let (tree_single, db_single) = pb_single.finish();
+
+    let res_single = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_single,
+        tree: &tree_single,
+        pdk: &pdk,
+        drawing_bindings: &db_single,
+        top_module: &mod_two,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[
+            PlacedChildInput {
+                instance: "XL",
+                transform: id_tf,
+                interface: &child_xl,
+            },
+            PlacedChildInput {
+                instance: "XR",
+                transform: id_tf,
+                interface: &child_xr,
+            },
+        ],
+    });
+    assert!(
+        res_single.passed,
+        "connecting XL.left and XR.left satisfies all 4 any_of choices: {:?}",
+        res_single.entries
+    );
+    assert!(
+        res_single.entries.iter().any(|e| {
+            e.key == "external_wiring:net:vdd"
+                && e.status.as_known()
+                    == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT)
+        }),
+        "summary external_wiring:net:vdd entry must remain present"
+    );
+    let cov_single: Vec<&InterfaceCheckEntry> = res_single
+        .entries
+        .iter()
+        .filter(|e| e.key.starts_with("external_wiring:coverage:vdd:"))
+        .collect();
+    assert_eq!(
+        cov_single.len(),
+        4,
+        "expected all 4 per-choice coverage witnesses on passing net, got {cov_single:?}"
+    );
+    for (inst, decl) in [
+        ("XL", "XL.vdd requires any_of [\"left\", \"bus\"]"),
+        ("XL", "XL.vdd requires any_of [\"left\", \"right\"]"),
+        ("XR", "XR.vdd requires any_of [\"left\", \"bus\"]"),
+        ("XR", "XR.vdd requires any_of [\"left\", \"right\"]"),
+    ] {
+        let entry = cov_single
+            .iter()
+            .find(|e| e.occurrence_path == inst && e.required_declaration == decl)
+            .unwrap_or_else(|| {
+                panic!("missing per-choice entry for ({inst}, {decl:?}) in {cov_single:?}")
+            });
+        assert_eq!(
+            entry.status.as_known(),
+            Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT)
+        );
+        assert_eq!(entry.port, "vdd");
+        assert_eq!(entry.covering_requirements, vec!["port(\"vdd\")"]);
+        assert!(
+            entry.component_paths.iter().any(|p| {
+                p.nodes
+                    == vec![
+                        "wire:vdd_bus:m3".to_string(),
+                        format!("site:{inst}.vdd:left@m3"),
+                    ]
+            }),
+            "expected witness path to {inst}.vdd:left, got {:?}",
+            entry.component_paths
+        );
+    }
+
+    // (b) Two distinct public choices (`A` reaching `XL.vdd:bus` and `B`
+    //     reaching `XL.vdd:right`): each per-choice entry records its own
+    //     distinct `covering_requirements` and `component_paths`.
+    let mod_one = mk_module(&["vdd"], &[("XL", &[("vdd", "vdd")])]);
+    let parent_split = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![
+                mk_site("A", "m4", &[(0, 400, 600, 600)], false, vec![]),
+                mk_site("B", "m3", &[(400, 0, 600, 300)], false, vec![]),
+            ],
+        )],
+        vec![
+            mk_connect("vdd", ConnectForm::CONNECT_FORM_ALL_OF, &["A"]),
+            mk_connect("vdd", ConnectForm::CONNECT_FORM_ALL_OF, &["B"]),
+        ],
+    );
+    let mut pb_split = ParentBuilder::default();
+    let wa = pb_split.add_wire("m4", "vdd", (0, 400, 600, 600));
+    pb_split.db.run_contributions[wa as usize].run_id = "feed_a".to_string();
+    let wb = pb_split.add_wire("m3", "vdd", (400, 0, 600, 300));
+    pb_split.db.run_contributions[wb as usize].run_id = "feed_b".to_string();
+    let (tree_split, db_split) = pb_split.finish();
+
+    let res_split = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_split,
+        tree: &tree_split,
+        pdk: &pdk,
+        drawing_bindings: &db_split,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "XL",
+            transform: id_tf,
+            interface: &child_xl,
+        }],
+    });
+    assert!(
+        res_split.passed,
+        "A -> XL.bus and B -> XL.right must satisfy both any_of choices: {:?}",
+        res_split.entries
+    );
+    let cov_split: Vec<&InterfaceCheckEntry> = res_split
+        .entries
+        .iter()
+        .filter(|e| e.key.starts_with("external_wiring:coverage:vdd:"))
+        .collect();
+    assert_eq!(cov_split.len(), 2);
+
+    let bus_choice = cov_split
+        .iter()
+        .find(|e| e.required_declaration == "XL.vdd requires any_of [\"left\", \"bus\"]")
+        .expect("any_of(left, bus) entry");
+    assert_eq!(
+        bus_choice.covering_requirements,
+        vec!["connect(\"vdd\", all_of = [\"A\"])"]
+    );
+    assert_eq!(bus_choice.component_paths.len(), 1);
+    assert_eq!(
+        bus_choice.component_paths[0].nodes,
+        vec![
+            "wire:feed_a:m4".to_string(),
+            "site:XL.vdd:bus@m4".to_string()
+        ]
+    );
+
+    let right_choice = cov_split
+        .iter()
+        .find(|e| e.required_declaration == "XL.vdd requires any_of [\"left\", \"right\"]")
+        .expect("any_of(left, right) entry");
+    assert_eq!(
+        right_choice.covering_requirements,
+        vec!["connect(\"vdd\", all_of = [\"B\"])"]
+    );
+    assert_eq!(right_choice.component_paths.len(), 1);
+    assert_eq!(
+        right_choice.component_paths[0].nodes,
+        vec![
+            "wire:feed_b:m3".to_string(),
+            "site:XL.vdd:right@m3".to_string()
+        ]
+    );
+}
+
+#[test]
+fn row_name_colliding_with_schematic_device_resolves_to_owning_row_not_device() {
+    use physical_interface_rust_proto::ledare::{SourceHandle, SourceLocation};
+
+    let pdk = test_pdk();
+    let id_tf = Transform::checked(0, 0, 0, false).unwrap();
+
+    let child_dual_any = mk_iface(
+        vec![mk_port(
+            "y",
+            false,
+            vec![
+                mk_site("left", "m3", &[(0, 0, 300, 300)], false, vec![]),
+                mk_site("right", "m3", &[(600, 0, 900, 300)], false, vec![]),
+            ],
+        )],
+        vec![mk_connect(
+            "y",
+            ConnectForm::CONNECT_FORM_ANY_OF,
+            &["left", "right"],
+        )],
+    );
+    let mod_split = mk_module(&["yl"], &[("XL", &[("y", "yl")])]);
+    let parent_iface = mk_iface(
+        vec![mk_port(
+            "yl",
+            false,
+            vec![mk_site(
+                "",
+                "m3",
+                &[(600, 0, 900, 300)],
+                false,
+                vec![("XL", "y", "right")],
+            )],
+        )],
+        vec![],
+    );
+
+    let mk_loc = |line: u32| SourceLocation {
+        file: "terminal_loc_collision.stk.star".to_string(),
+        line,
+        column: 1,
+        end_line: line,
+        end_column: 1,
+        ..Default::default()
+    };
+
+    // Wire `receiver/pmos` (holding `MP`, line 15), `receiver/MP` (NMOS row
+    // named `"MP"` holding `MN`, line 16), a dummy gate in `receiver/MP`, and
+    // an unnamed-row terminal holding `MN` ONLY to `XL.y:left` while exporting
+    // `XL.y:right`.
+    let mut pb = ParentBuilder::default();
+    pb.add_wire("m3", "yl", (0, 0, 300, 600));
+    pb.add_via_pad("v_l", "m1", "yl", (0, 400, 300, 600));
+    pb.add_via_cut("v_l", "via1", "yl", (100, 450, 200, 550));
+    pb.add_via_pad("v_l", "m2", "yl", (0, 400, 300, 600));
+    pb.add_via_cut("v_l", "via2", "yl", (100, 450, 200, 550));
+    pb.add_via_pad("v_l", "m3", "yl", (0, 400, 300, 600));
+    pb.add_wire("m1", "yl", (0, 400, 1400, 600));
+
+    let push_scoped_term =
+        |pb: &mut ParentBuilder, piece_id: &str, scope: &str, owner: &str, ep: &str, x0: i64| {
+            let idx = pb.add_terminal(piece_id, &[ep], "poly", "yl", (x0, 400, x0 + 200, 600));
+            pb.add_via_cut(
+                &format!("c_{piece_id}"),
+                "contact",
+                "yl",
+                (x0 + 50, 450, x0 + 150, 550),
+            );
+            let tp = pb.db.terminal_pieces.last_mut().unwrap();
+            tp.scope = scope.to_string();
+            tp.owner = owner.to_string();
+            idx
+        };
+
+    push_scoped_term(&mut pb, "receiver/t:0", "receiver", "pmos", "MP.g", 100);
+    push_scoped_term(&mut pb, "receiver/t:1", "receiver", "MP", "MN.g", 400);
+    push_scoped_term(
+        &mut pb,
+        "receiver/t:2",
+        "receiver",
+        "MP",
+        "dummy:gate:receiver/MP:yl",
+        700,
+    );
+    push_scoped_term(&mut pb, "receiver/t:3", "receiver", "rows", "MN.s", 1000);
+
+    let (tree, mut db) = pb.finish();
+    db.source_handles.push(SourceHandle {
+        handle: "yl".to_string(),
+        kind: "port".to_string(),
+        scope: String::new(),
+        location: MessageField::some(mk_loc(116)),
+        ..Default::default()
+    });
+    // Decoy root row named `"MP"` to verify scope isolation.
+    db.source_handles.push(SourceHandle {
+        handle: "MP".to_string(),
+        kind: "row".to_string(),
+        scope: String::new(),
+        location: MessageField::some(mk_loc(99)),
+        ..Default::default()
+    });
+    // PMOS row `"pmos"` at line 15 holds schematic device `"MP"`.
+    db.source_handles.push(SourceHandle {
+        handle: "pmos".to_string(),
+        kind: "row".to_string(),
+        scope: "receiver".to_string(),
+        location: MessageField::some(mk_loc(15)),
+        ..Default::default()
+    });
+    db.source_handles.push(SourceHandle {
+        handle: "MP".to_string(),
+        kind: "device".to_string(),
+        scope: "receiver".to_string(),
+        location: MessageField::some(mk_loc(15)),
+        ..Default::default()
+    });
+    // NMOS row named `"MP"` at line 16 holds schematic device `"MN"`.
+    db.source_handles.push(SourceHandle {
+        handle: "MP".to_string(),
+        kind: "row".to_string(),
+        scope: "receiver".to_string(),
+        location: MessageField::some(mk_loc(16)),
+        ..Default::default()
+    });
+    db.source_handles.push(SourceHandle {
+        handle: "MN".to_string(),
+        kind: "device".to_string(),
+        scope: "receiver".to_string(),
+        location: MessageField::some(mk_loc(16)),
+        ..Default::default()
+    });
+
+    let lookup = LocationLookup::new(&db);
+    assert_eq!(
+        lookup.terminal_use("receiver", "MP").map(|l| l.line),
+        Some(16),
+        "terminal_use must prefer row namespace (`MP` at line 16) over colliding device (`MP` at line 15)"
+    );
+
+    let res = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_iface,
+        tree: &tree,
+        pdk: &pdk,
+        drawing_bindings: &db,
+        top_module: &mod_split,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "XL",
+            transform: id_tf,
+            interface: &child_dual_any,
+        }],
+    });
+    assert!(!res.passed);
+
+    for (endpoint, expected_line) in [
+        ("MP.g", 15u32),
+        ("MN.g", 16u32),
+        ("dummy:gate:receiver/MP:yl", 16u32),
+        ("MN.s", 16u32),
+    ] {
+        let entry = res
+            .entries
+            .iter()
+            .find(|e| {
+                e.status.as_known() == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                    && e.required_declaration.contains(endpoint)
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "missing violated coverage entry for `{endpoint}` in {:?}",
+                    res.entries
+                )
+            });
+        let diag = entry
+            .diagnostics
+            .iter()
+            .find(|d| d.rule == "connect_coverage")
+            .expect("connect_coverage diagnostic");
+        assert_eq!(
+            diag.using_location.as_option().map(|l| l.line),
+            Some(expected_line),
+            "{endpoint}: using_location must resolve to line {expected_line}, got {:?}",
+            diag.using_location
+        );
+    }
+}
+
+#[test]
+fn internal_net_preserves_per_choice_witnesses_and_reports_only_unfed_branches() {
+    use physical_interface_rust_proto::ledare::{SourceHandle, SourceLocation};
+
+    let pdk = test_pdk();
+    let id_tf = Transform::checked(0, 0, 0, false).unwrap();
+
+    let mk_three_site_child = |second_choice: &[&str]| {
+        mk_iface(
+            vec![mk_port(
+                "y",
+                false,
+                vec![
+                    mk_site("bus", "m4", &[(0, 600, 900, 800)], false, vec![]),
+                    mk_site("left", "m3", &[(0, 0, 300, 300)], false, vec![]),
+                    mk_site("right", "m3", &[(600, 0, 900, 300)], false, vec![]),
+                ],
+            )],
+            vec![
+                mk_connect("y", ConnectForm::CONNECT_FORM_ANY_OF, &["left", "bus"]),
+                mk_connect("y", ConnectForm::CONNECT_FORM_ANY_OF, second_choice),
+            ],
+        )
+    };
+
+    let mk_loc = |line: u32| SourceLocation {
+        file: "internal_choice.stk.star".to_string(),
+        line,
+        column: 1,
+        end_line: line,
+        end_column: 1,
+        ..Default::default()
+    };
+
+    // Parent wires `XL.y:left` on internal (non-exported) net `yl` to `MP.g`
+    // and `MN.g`, leaving `XL.y:right` and `XL.y:bus` disconnected.
+    let build_parent_left_to_rx = || {
+        let mut pb = ParentBuilder::default();
+        let w_m3 = pb.add_wire("m3", "yl", (0, 0, 300, 500));
+        pb.db.run_contributions[w_m3 as usize].run_id = "s_yl_m3".to_string();
+        pb.add_via_pad("v_yl", "m1", "yl", (0, 300, 300, 500));
+        pb.add_via_cut("v_yl", "via1", "yl", (100, 350, 200, 450));
+        pb.add_via_pad("v_yl", "m2", "yl", (0, 300, 300, 500));
+        pb.add_via_cut("v_yl", "via2", "yl", (100, 350, 200, 450));
+        pb.add_via_pad("v_yl", "m3", "yl", (0, 300, 300, 500));
+        let w_m1 = pb.add_wire("m1", "yl", (0, 300, 900, 500));
+        pb.db.run_contributions[w_m1 as usize].run_id = "s_yl_m1".to_string();
+        pb.add_terminal("t:mp", &["MP.g"], "poly", "yl", (400, 300, 600, 500));
+        pb.add_via_cut("c_mp", "contact", "yl", (450, 350, 550, 450));
+        pb.db.terminal_pieces.last_mut().unwrap().owner = "pmos".to_string();
+        pb.add_terminal("t:mn", &["MN.g"], "poly", "yl", (700, 300, 900, 500));
+        pb.add_via_cut("c_mn", "contact", "yl", (750, 350, 850, 450));
+        pb.db.terminal_pieces.last_mut().unwrap().owner = "nmos".to_string();
+        let (tree, mut db) = pb.finish();
+        db.source_handles.push(SourceHandle {
+            handle: "XL".to_string(),
+            kind: "instance".to_string(),
+            scope: String::new(),
+            location: MessageField::some(mk_loc(94)),
+            ..Default::default()
+        });
+        db.source_handles.push(SourceHandle {
+            handle: "pmos".to_string(),
+            kind: "row".to_string(),
+            scope: String::new(),
+            location: MessageField::some(mk_loc(15)),
+            ..Default::default()
+        });
+        db.source_handles.push(SourceHandle {
+            handle: "nmos".to_string(),
+            kind: "row".to_string(),
+            scope: String::new(),
+            location: MessageField::some(mk_loc(16)),
+            ..Default::default()
+        });
+        (tree, db)
+    };
+
+    let parent_empty = mk_iface(vec![], vec![]);
+    let mod_internal = mk_module(&[], &[("XL", &[("y", "yl")])]);
+
+    // (a) Passing internal net: choices `["left", "bus"]` and `["left", "right"]`
+    //     both satisfied via `left` -> both child requirement entries appear
+    //     independently alongside `external_wiring:internal:yl`.
+    let child_pass = mk_three_site_child(&["left", "right"]);
+    let (tree_pass, db_pass) = build_parent_left_to_rx();
+    let res_pass = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_empty,
+        tree: &tree_pass,
+        pdk: &pdk,
+        drawing_bindings: &db_pass,
+        top_module: &mod_internal,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "XL",
+            transform: id_tf,
+            interface: &child_pass,
+        }],
+    });
+    assert!(
+        res_pass.passed,
+        "internal net wiring XL.y:left to MP.g and MN.g must pass: {:?}",
+        res_pass.entries
+    );
+    let summary_pass = res_pass
+        .entries
+        .iter()
+        .find(|e| e.key == "external_wiring:internal:yl")
+        .expect("missing external_wiring:internal:yl");
+    assert_eq!(
+        summary_pass.status.as_known(),
+        Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY)
+    );
+    assert!(
+        summary_pass
+            .component_paths
+            .iter()
+            .all(|p| p.nodes.len() >= 2),
+        "summary paths must not contain trivial 1-node self-paths: {:?}",
+        summary_pass.component_paths
+    );
+
+    let per_choice_pass: Vec<&InterfaceCheckEntry> = res_pass
+        .entries
+        .iter()
+        .filter(|e| e.key.starts_with("external_wiring:internal_choice:yl:"))
+        .collect();
+    assert_eq!(
+        per_choice_pass.len(),
+        4,
+        "expected 2 child choices + 2 terminal pieces on passing internal net, got {per_choice_pass:?}"
+    );
+    for expected_decl in [
+        "XL.y requires any_of [\"left\", \"bus\"]",
+        "XL.y requires any_of [\"left\", \"right\"]",
+    ] {
+        let entry = per_choice_pass
+            .iter()
+            .find(|e| e.occurrence_path == "XL" && e.required_declaration == expected_decl)
+            .unwrap_or_else(|| {
+                panic!("missing passing internal_choice entry for `{expected_decl}` in {per_choice_pass:?}")
+            });
+        assert_eq!(
+            entry.status.as_known(),
+            Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY)
+        );
+        assert_eq!(entry.port, "yl");
+        assert!(entry.site_key.is_empty());
+        assert!(
+            entry.covering_requirements.is_empty(),
+            "internal net witnesses must have empty covering_requirements"
+        );
+        assert!(
+            !entry.attachment_events.is_empty(),
+            "internal choice witness must carry attachment_events"
+        );
+        assert!(
+            entry.component_paths.iter().any(|p| {
+                p.nodes.first().map(String::as_str) == Some("site:XL.y:left@m3")
+                    && p.nodes.len() >= 2
+            }),
+            "expected non-trivial path from site:XL.y:left@m3 to receiver, got {:?}",
+            entry.component_paths
+        );
+    }
+
+    // (b) Failing internal net: second choice is `["right", "bus"]` (unfed while
+    //     `XL.y:left`, `MP.g`, and `MN.g` share the main component).
+    let child_fail = mk_three_site_child(&["right", "bus"]);
+    let (tree_fail, db_fail) = build_parent_left_to_rx();
+    let res_fail = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_empty,
+        tree: &tree_fail,
+        pdk: &pdk,
+        drawing_bindings: &db_fail,
+        top_module: &mod_internal,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "XL",
+            transform: id_tf,
+            interface: &child_fail,
+        }],
+    });
+    assert!(
+        !res_fail.passed,
+        "unfed any_of([right, bus]) on internal net must fail"
+    );
+
+    let summary_fail = res_fail
+        .entries
+        .iter()
+        .find(|e| e.key == "external_wiring:internal:yl")
+        .expect("missing failed external_wiring:internal:yl");
+    assert_eq!(
+        summary_fail.status.as_known(),
+        Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+    );
+    let summary_ce = summary_fail
+        .counterexample
+        .as_option()
+        .expect("summary counterexample");
+    assert_eq!(
+        summary_ce.unfed_branches,
+        vec!["XL.y:bus".to_string(), "XL.y:right".to_string()],
+        "unfed_branches must exclude connected group (XL.y:left, MP.g, MN.g) and never duplicate XL.y:bus"
+    );
+    assert!(
+        summary_ce.connected_sites.iter().any(|s| s == "XL.y:left")
+            && summary_ce
+                .connected_sites
+                .iter()
+                .any(|s| s.contains("MP.g"))
+            && summary_ce
+                .connected_sites
+                .iter()
+                .any(|s| s.contains("MN.g")),
+        "connected_sites must capture the main connected component: {:?}",
+        summary_ce.connected_sites
+    );
+
+    let per_choice_fail: Vec<&InterfaceCheckEntry> = res_fail
+        .entries
+        .iter()
+        .filter(|e| e.key.starts_with("external_wiring:internal_choice:yl:"))
+        .collect();
+    assert_eq!(per_choice_fail.len(), 4);
+
+    let sat_choice = per_choice_fail
+        .iter()
+        .find(|e| e.required_declaration == "XL.y requires any_of [\"left\", \"bus\"]")
+        .expect("satisfied any_of(left, bus) choice");
+    assert_eq!(
+        sat_choice.status.as_known(),
+        Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY)
+    );
+    assert!(sat_choice.counterexample.as_option().is_none());
+    assert!(sat_choice.diagnostics.is_empty());
+    assert!(
+        sat_choice
+            .component_paths
+            .iter()
+            .any(
+                |p| p.nodes.first().map(String::as_str) == Some("site:XL.y:left@m3")
+                    && p.nodes.len() >= 2
+            ),
+        "satisfied choice must preserve witness path: {:?}",
+        sat_choice.component_paths
+    );
+
+    let bad_choice = per_choice_fail
+        .iter()
+        .find(|e| e.required_declaration == "XL.y requires any_of [\"right\", \"bus\"]")
+        .expect("violated any_of(right, bus) choice");
+    assert_eq!(
+        bad_choice.status.as_known(),
+        Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+    );
+    let bad_ce = bad_choice
+        .counterexample
+        .as_option()
+        .expect("violated choice counterexample");
+    assert_eq!(
+        bad_ce.unfed_branches,
+        vec!["XL.y:bus".to_string(), "XL.y:right".to_string()]
+    );
+    assert!(
+        bad_choice
+            .diagnostics
+            .iter()
+            .any(|d| d.rule == "internal_net_connectivity"
+                && d.using_location.as_option().map(|l| l.line) == Some(94)),
+        "violated choice must carry internal_net_connectivity diagnostic at XL placement: {:?}",
+        bad_choice.diagnostics
+    );
+
+    for ep in ["MP.g", "MN.g"] {
+        let term_entry = per_choice_fail
+            .iter()
+            .find(|e| e.required_declaration.contains(ep))
+            .unwrap_or_else(|| panic!("missing terminal entry for {ep}"));
+        assert_eq!(
+            term_entry.status.as_known(),
+            Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY),
+            "connected receiver terminal {ep} must be SATISFIED_LOCALLY"
+        );
+    }
+
+    // (c) Tie-break: `XL.y:left` + `XR.a` (2 distinct endpoints, 2 choices)
+    //     beats isolated `XL.y:bus` (1 endpoint, 2 choices).
+    let child_rx = mk_iface(
+        vec![mk_port(
+            "a",
+            true,
+            vec![mk_site("", "m3", &[(-600, 0, -300, 300)], false, vec![])],
+        )],
+        vec![],
+    );
+    let mod_two_inst = mk_module(&[], &[("XL", &[("y", "yl")]), ("XR", &[("a", "yl")])]);
+    let mut pb_tie = ParentBuilder::default();
+    pb_tie.add_wire("m3", "yl", (-600, 0, 300, 300));
+    let (tree_tie, db_tie) = pb_tie.finish();
+    let res_tie = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_empty,
+        tree: &tree_tie,
+        pdk: &pdk,
+        drawing_bindings: &db_tie,
+        top_module: &mod_two_inst,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[
+            PlacedChildInput {
+                instance: "XL",
+                transform: id_tf,
+                interface: &child_fail,
+            },
+            PlacedChildInput {
+                instance: "XR",
+                transform: id_tf,
+                interface: &child_rx,
+            },
+        ],
+    });
+    assert!(!res_tie.passed);
+    let tie_summary = res_tie
+        .entries
+        .iter()
+        .find(|e| e.key == "external_wiring:internal:yl")
+        .expect("tie summary");
+    assert_eq!(
+        tie_summary
+            .counterexample
+            .as_option()
+            .expect("tie ce")
+            .unfed_branches,
+        vec!["XL.y:bus".to_string(), "XL.y:right".to_string()],
+        "multi-endpoint group (XL.y:left + XR.a) must beat single-endpoint XL.y:bus"
+    );
+
+    // (d) Completely disconnected internal net (`XL.y` and `XR.a` share no
+    //     component): neither choice is falsely marked `SATISFIED_LOCALLY`.
+    let child_simple = mk_iface(
+        vec![mk_port(
+            "y",
+            true,
+            vec![mk_site("", "m3", &[(0, 0, 300, 300)], false, vec![])],
+        )],
+        vec![],
+    );
+    let (tree_open, db_open) = ParentBuilder::default().finish();
+    let res_open = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_empty,
+        tree: &tree_open,
+        pdk: &pdk,
+        drawing_bindings: &db_open,
+        top_module: &mod_two_inst,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[
+            PlacedChildInput {
+                instance: "XL",
+                transform: id_tf,
+                interface: &child_simple,
+            },
+            PlacedChildInput {
+                instance: "XR",
+                transform: id_tf,
+                interface: &child_rx,
+            },
+        ],
+    });
+    assert!(!res_open.passed);
+    let open_choices: Vec<&InterfaceCheckEntry> = res_open
+        .entries
+        .iter()
+        .filter(|e| e.key.starts_with("external_wiring:internal_choice:yl:"))
+        .collect();
+    assert_eq!(open_choices.len(), 2);
+    assert!(
+        open_choices.iter().all(|e| {
+            e.status.as_known() == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+        }),
+        "completely disconnected endpoints must all be VIOLATED: {open_choices:?}"
+    );
+    let open_ce = res_open
+        .entries
+        .iter()
+        .find(|e| e.key == "external_wiring:internal:yl")
+        .and_then(|e| e.counterexample.as_option())
+        .expect("open ce");
+    assert!(open_ce.connected_sites.is_empty());
+    assert_eq!(
+        open_ce.unfed_branches,
+        vec!["XL.y".to_string(), "XR.a".to_string()]
+    );
+}
+
+#[test]
+fn private_site_support_ignores_incidental_overlapping_parent_wire_and_rejects_unbridged_union() {
+    use physical_interface_rust_proto::ledare::PrivateSite;
+
+    let pdk = test_pdk(); // m1 min_width_nm = 200.
+    let id_tf = Transform::checked(0, 0, 0, false).unwrap();
+
+    let child_any = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![
+                mk_site("left", "m1", &[(-600, 0, 0, 300)], false, vec![]),
+                mk_site("right", "m1", &[(0, 0, 600, 300)], false, vec![]),
+            ],
+        )],
+        vec![mk_connect(
+            "vdd",
+            ConnectForm::CONNECT_FORM_ANY_OF,
+            &["left", "right"],
+        )],
+    );
+    let mod_one = mk_module(&["vdd"], &[("X1", &[("vdd", "vdd")])]);
+    let parent_m1 = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![mk_site("", "m1", &[(-600, 200, 50, 500)], false, vec![])],
+        )],
+        vec![],
+    );
+
+    // Parent M1 wire feeds `left` (600x100 overlap -> horizontal cross-section
+    // 600 nm >= 200 nm) and incidentally clips `right` by 50x100 nm (< 200 nm).
+    let build_clipping_parent = || {
+        let mut pb = ParentBuilder::default();
+        pb.add_wire("m1", "vdd", (-600, 200, 50, 500));
+        pb.finish()
+    };
+
+    // (a) Unchanged private forwards of `left` and `right`: `right` is wholly
+    //     supported by its own child component even though the parent wire
+    //     feeding `left` incidentally clips `right` by 50x100 nm -> PASSES.
+    let (tree_fwd, mut db_fwd) = build_clipping_parent();
+    db_fwd.private_sites.push(PrivateSite {
+        scope: "inner".to_string(),
+        port: "vdd".to_string(),
+        site_key: "left".to_string(),
+        layer: "m1".to_string(),
+        region: MessageField::some(reg(&[(-600, 0, 0, 300)]).to_proto()),
+        ..Default::default()
+    });
+    db_fwd.private_sites.push(PrivateSite {
+        scope: "inner".to_string(),
+        port: "vdd".to_string(),
+        site_key: "right".to_string(),
+        layer: "m1".to_string(),
+        region: MessageField::some(reg(&[(0, 0, 600, 300)]).to_proto()),
+        ..Default::default()
+    });
+    let res_fwd = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_m1,
+        tree: &tree_fwd,
+        pdk: &pdk,
+        drawing_bindings: &db_fwd,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_any,
+        }],
+    });
+    assert!(
+        res_fwd.passed,
+        "incidental 50x100 nm clip by unrelated parent wire must not reject forwarded private \
+         site: {:?}",
+        res_fwd.entries
+    );
+
+    // (b) Pure parent-wire private site wholly backed by the clipping wire
+    //     itself (which incidentally clips `X1.vdd:right` by 50x100 nm) -> PASSES.
+    let (tree_pw, mut db_pw) = build_clipping_parent();
+    db_pw.private_sites.push(PrivateSite {
+        scope: "inner".to_string(),
+        port: "vdd".to_string(),
+        site_key: String::new(),
+        layer: "m1".to_string(),
+        region: MessageField::some(reg(&[(-600, 200, 50, 500)]).to_proto()),
+        ..Default::default()
+    });
+    let res_pw = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_m1,
+        tree: &tree_pw,
+        pdk: &pdk,
+        drawing_bindings: &db_pw,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_any,
+        }],
+    });
+    assert!(
+        res_pw.passed,
+        "pure parent-wire private site wholly backed by one component must pass even when \
+         clipping an unrelated child site: {:?}",
+        res_pw.entries
+    );
+
+    // (c) Genuine disconnected private union across `left` and `right` MUST
+    //     still fail with `export_union`.
+    let (tree_union, mut db_union) = build_clipping_parent();
+    db_union.private_sites.push(PrivateSite {
+        scope: "inner".to_string(),
+        port: "vdd".to_string(),
+        site_key: String::new(),
+        layer: "m1".to_string(),
+        region: MessageField::some(reg(&[(-600, 0, 600, 300)]).to_proto()),
+        ..Default::default()
+    });
+    let res_union = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_m1,
+        tree: &tree_union,
+        pdk: &pdk,
+        drawing_bindings: &db_union,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_any,
+        }],
+    });
+    assert!(
+        !res_union.passed,
+        "disconnected private union across left and right must still fail"
+    );
+    assert!(
+        res_union.entries.iter().any(|e| {
+            e.diagnostics.iter().any(|d| {
+                d.rule == "export_union"
+                    && d.message.contains("X1.vdd:left")
+                    && d.message.contains("X1.vdd:right")
+            })
+        }),
+        "expected export_union naming both child sites in {:?}",
+        res_union.entries
+    );
+
+    // (d) Private union combining `right` and an unattached parent wire (only
+    //     clipping `right` by 50x100 nm) MUST fail with `export_union`.
+    let mut pb_unatt = ParentBuilder::default();
+    pb_unatt.add_wire("m1", "vdd", (-600, 200, 50, 500));
+    let (tree_unatt, mut db_unatt) = pb_unatt.finish();
+    db_unatt.private_sites.push(PrivateSite {
+        scope: "inner".to_string(),
+        port: "vdd".to_string(),
+        site_key: "right_plus_wire".to_string(),
+        layer: "m1".to_string(),
+        region: MessageField::some(reg(&[(0, 0, 600, 300), (0, 200, 50, 500)]).to_proto()),
+        ..Default::default()
+    });
+    let res_unatt = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_m1,
+        tree: &tree_unatt,
+        pdk: &pdk,
+        drawing_bindings: &db_unatt,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_any,
+        }],
+    });
+    assert!(
+        !res_unatt.passed,
+        "private union of child site and unattached clipping wire extending outside child site \
+         must fail"
+    );
+    assert!(
+        res_unatt
+            .entries
+            .iter()
+            .flat_map(|e| e.diagnostics.iter())
+            .any(|d| d.rule == "export_union"),
+        "expected export_union diagnostic in {:?}",
+        res_unatt.entries
+    );
+
+    // (e) Private site extending into an uncovered gap beyond `right` while
+    //     incidentally clipped by `w` inside `right` MUST fail with `export_gap`
+    //     (not falsely blaming `w` for `export_union`).
+    let (tree_gap, mut db_gap) = build_clipping_parent();
+    db_gap.private_sites.push(PrivateSite {
+        scope: "inner".to_string(),
+        port: "vdd".to_string(),
+        site_key: "right_gap".to_string(),
+        layer: "m1".to_string(),
+        region: MessageField::some(reg(&[(0, 0, 800, 300)]).to_proto()),
+        ..Default::default()
+    });
+    let res_gap = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_m1,
+        tree: &tree_gap,
+        pdk: &pdk,
+        drawing_bindings: &db_gap,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_any,
+        }],
+    });
+    assert!(!res_gap.passed);
+    assert!(
+        res_gap
+            .entries
+            .iter()
+            .flat_map(|e| e.diagnostics.iter())
+            .any(|d| d.rule == "export_gap"),
+        "expected export_gap diagnostic when missing area has no metal in {:?}",
+        res_gap.entries
+    );
+}
+
+#[test]
+fn rejected_via_stack_is_excluded_from_coverage_open_status_internal_nets_and_witnesses() {
+    use physical_interface_rust_proto::ledare::PrivateSite;
+
+    let pdk = test_pdk(); // m1 min_width_nm = 200, via1 enc sides=20 ends=50.
+    let id_tf = Transform::checked(0, 0, 0, false).unwrap();
+
+    let child_split = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![
+                mk_site("left", "m1", &[(-600, 0, 0, 300)], false, vec![]),
+                mk_site("right", "m1", &[(0, 0, 600, 300)], false, vec![]),
+            ],
+        )],
+        vec![mk_connect(
+            "vdd",
+            ConnectForm::CONNECT_FORM_ALL_OF,
+            &["left", "right"],
+        )],
+    );
+    let mod_one = mk_module(&["vdd"], &[("X1", &[("vdd", "vdd")])]);
+
+    let build_self_bootstrap = |pb: &mut ParentBuilder| {
+        let wl = pb.add_wire("m1", "vdd", (-600, 0, -100, 300));
+        pb.db.run_contributions[wl as usize].run_id = "w_left".to_string();
+        pb.add_scoped_via_pad("inner", "inner/v2", "m1", "vdd", (350, 50, 550, 250));
+        pb.add_scoped_via_cut("inner", "inner/v2", "via1", "vdd", (400, 100, 500, 200));
+        pb.add_scoped_via_pad("inner", "inner/v2", "m2", "vdd", (350, 50, 550, 250));
+        let wm2 = pb.add_wire("m2", "vdd", (-200, 50, 550, 250));
+        pb.db.run_contributions[wm2 as usize].run_id = "w_m2".to_string();
+        pb.add_via_pad("v", "m1", "vdd", (-150, 50, 150, 250));
+        pb.add_via_cut("v", "via1", "vdd", (-50, 100, 50, 200));
+        pb.add_via_pad("v", "m2", "vdd", (-150, 50, 150, 250));
+    };
+
+    let push_private_m1 = |db: &mut DrawingBindings| {
+        db.private_sites.push(PrivateSite {
+            scope: "inner".to_string(),
+            port: "vdd".to_string(),
+            site_key: String::new(),
+            layer: "m1".to_string(),
+            region: MessageField::some(reg(&[(-600, 0, 600, 300)]).to_proto()),
+            ..Default::default()
+        });
+    };
+
+    // (a) Exported net self-bootstrap case: rejected straddling via `v` MUST
+    //     NOT make `can_leave_open` true, MUST NOT cover `X1.vdd:left`, and
+    //     MUST NOT appear in any witness path.
+    let parent_m2 = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![mk_site("", "m2", &[(-200, 50, 200, 250)], false, vec![])],
+        )],
+        vec![],
+    );
+    let mut pb_exp = ParentBuilder::default();
+    build_self_bootstrap(&mut pb_exp);
+    let (tree_exp, mut db_exp) = pb_exp.finish();
+    push_private_m1(&mut db_exp);
+
+    let res_exp = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_m2,
+        tree: &tree_exp,
+        pdk: &pdk,
+        drawing_bindings: &db_exp,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_split,
+        }],
+    });
+    assert!(!res_exp.passed);
+    assert!(
+        res_exp
+            .entries
+            .iter()
+            .any(|e| e.key == "external_wiring:via_landing:vdd:m1:v"),
+        "expected via_landing violation for `v`"
+    );
+    assert_eq!(
+        res_exp.derived_can_leave_open.get("vdd"),
+        Some(&false),
+        "rejected via `v` must not connect X1.vdd:left to X1.vdd:right for can_leave_open"
+    );
+    assert!(
+        res_exp
+            .entries
+            .iter()
+            .all(|e| e.key != "external_wiring:net:vdd"),
+        "exported net must not emit passing net summary while X1.vdd:left is uncovered: {:?}",
+        res_exp.entries
+    );
+    let left_cov = res_exp
+        .entries
+        .iter()
+        .find(|e| e.key.starts_with("external_wiring:coverage:vdd:") && e.site_key == "left")
+        .expect("coverage entry for X1.vdd:left");
+    assert_eq!(
+        left_cov.status.as_known(),
+        Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+        "X1.vdd:left must be VIOLATED when only reachable through rejected via `v`"
+    );
+    assert!(
+        left_cov
+            .diagnostics
+            .iter()
+            .any(|d| d.rule == "connect_coverage")
+    );
+    let right_cov = res_exp
+        .entries
+        .iter()
+        .find(|e| e.key.starts_with("external_wiring:coverage:vdd:") && e.site_key == "right")
+        .expect("coverage entry for X1.vdd:right");
+    assert_eq!(
+        right_cov.status.as_known(),
+        Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT),
+        "X1.vdd:right remains genuinely covered via inner/v2"
+    );
+    assert!(!right_cov.component_paths.is_empty());
+    for entry in &res_exp.entries {
+        for path in &entry.component_paths {
+            assert!(
+                path.nodes
+                    .iter()
+                    .all(|n| !n.starts_with("via_cut:v:") && !n.starts_with("via_pad:v:")),
+                "witness path must never traverse rejected via `v`: {:?}",
+                path.nodes
+            );
+        }
+    }
+
+    // (b) Internal net with an M2 parent terminal on `w_m2`: `X1.vdd:right` and
+    //     the M2 terminal share a verified component via `inner/v2`, while
+    //     `X1.vdd:left` is ONLY reachable through rejected via `v` -> internal
+    //     net MUST fail (`internal_net_connectivity`), `X1.vdd:left` MUST be
+    //     `VIOLATED` (never `SATISFIED_LOCALLY`), and no witness may traverse `v`.
+    let parent_empty = mk_iface(vec![], vec![]);
+    let mod_internal = mk_module(&[], &[("X1", &[("vdd", "vdd")])]);
+    let mut pb_int = ParentBuilder::default();
+    build_self_bootstrap(&mut pb_int);
+    pb_int.add_terminal("t_cap", &["C1.a"], "m2", "vdd", (-200, 50, 0, 250));
+    let (tree_int, mut db_int) = pb_int.finish();
+    push_private_m1(&mut db_int);
+
+    let res_int = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_empty,
+        tree: &tree_int,
+        pdk: &pdk,
+        drawing_bindings: &db_int,
+        top_module: &mod_internal,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_split,
+        }],
+    });
+    assert!(!res_int.passed);
+    assert!(
+        res_int
+            .entries
+            .iter()
+            .any(|e| e.key == "external_wiring:via_landing:vdd:m1:v")
+    );
+    let int_summary = res_int
+        .entries
+        .iter()
+        .find(|e| e.key == "external_wiring:internal:vdd")
+        .expect("internal net summary");
+    assert_eq!(
+        int_summary.status.as_known(),
+        Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+        "internal net must be VIOLATED when X1.vdd:left relies on rejected via `v`: {:?}",
+        int_summary
+    );
+    let int_ce = int_summary
+        .counterexample
+        .as_option()
+        .expect("internal counterexample");
+    assert_eq!(int_ce.unfed_branches, vec!["X1.vdd:left".to_string()]);
+
+    let int_left = res_int
+        .entries
+        .iter()
+        .find(|e| e.key.starts_with("external_wiring:internal_choice:vdd:") && e.site_key == "left")
+        .expect("internal choice for X1.vdd:left");
+    assert_eq!(
+        int_left.status.as_known(),
+        Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+        "X1.vdd:left must not be SATISFIED_LOCALLY through rejected via `v`"
+    );
+    let int_right = res_int
+        .entries
+        .iter()
+        .find(|e| {
+            e.key.starts_with("external_wiring:internal_choice:vdd:") && e.site_key == "right"
+        })
+        .expect("internal choice for X1.vdd:right");
+    assert_eq!(
+        int_right.status.as_known(),
+        Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY)
+    );
+    assert!(!int_right.component_paths.is_empty());
+    let int_term = res_int
+        .entries
+        .iter()
+        .find(|e| {
+            e.key.starts_with("external_wiring:internal_choice:vdd:")
+                && e.required_declaration.contains("C1.a")
+        })
+        .expect("internal choice for M2 terminal C1.a");
+    assert_eq!(
+        int_term.status.as_known(),
+        Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY)
+    );
+    for entry in &res_int.entries {
+        for path in &entry.component_paths {
+            assert!(
+                path.nodes
+                    .iter()
+                    .all(|n| !n.starts_with("via_cut:v:") && !n.starts_with("via_pad:v:")),
+                "internal witness path must never traverse rejected via `v`: {:?}",
+                path.nodes
+            );
+        }
+    }
+}
+
+#[test]
+fn explicit_row_named_rows_resolves_to_owning_row_and_stays_distinct_from_fallback() {
+    use physical_interface_rust_proto::ledare::{SourceHandle, SourceLocation};
+
+    let pdk = test_pdk();
+    let id_tf = Transform::checked(0, 0, 0, false).unwrap();
+
+    let child_dual_any = mk_iface(
+        vec![mk_port(
+            "y",
+            false,
+            vec![
+                mk_site("left", "m3", &[(0, 0, 300, 300)], false, vec![]),
+                mk_site("right", "m3", &[(600, 0, 900, 300)], false, vec![]),
+            ],
+        )],
+        vec![mk_connect(
+            "y",
+            ConnectForm::CONNECT_FORM_ANY_OF,
+            &["left", "right"],
+        )],
+    );
+    let mod_split = mk_module(&["yl"], &[("XL", &[("y", "yl")])]);
+    let parent_iface = mk_iface(
+        vec![mk_port(
+            "yl",
+            false,
+            vec![mk_site(
+                "",
+                "m3",
+                &[(600, 0, 900, 300)],
+                false,
+                vec![("XL", "y", "right")],
+            )],
+        )],
+        vec![],
+    );
+
+    let mk_loc = |line: u32| SourceLocation {
+        file: "units_rows_name.stk.star".to_string(),
+        line,
+        column: 1,
+        end_line: line,
+        end_column: 1,
+        ..Default::default()
+    };
+
+    // Exercise both single-level (`""`) and nested (`"outer/bank"`) scopes.
+    for scope in ["", "outer/bank"] {
+        let mut pb = ParentBuilder::default();
+        pb.add_wire("m3", "yl", (0, 0, 300, 600));
+        pb.add_via_pad("v_l", "m1", "yl", (0, 400, 300, 600));
+        pb.add_via_cut("v_l", "via1", "yl", (100, 450, 200, 550));
+        pb.add_via_pad("v_l", "m2", "yl", (0, 400, 300, 600));
+        pb.add_via_cut("v_l", "via2", "yl", (100, 450, 200, 550));
+        pb.add_via_pad("v_l", "m3", "yl", (0, 400, 300, 600));
+        pb.add_wire("m1", "yl", (0, 400, 1600, 600));
+
+        let push_term = |pb: &mut ParentBuilder,
+                         piece_id: &str,
+                         owner: &str,
+                         fallback_owner: bool,
+                         ep: &str,
+                         x0: i64| {
+            pb.add_terminal(piece_id, &[ep], "poly", "yl", (x0, 400, x0 + 200, 600));
+            pb.add_via_cut(
+                &format!("c_{piece_id}"),
+                "contact",
+                "yl",
+                (x0 + 50, 450, x0 + 150, 550),
+            );
+            let tp = pb.db.terminal_pieces.last_mut().unwrap();
+            tp.scope = scope.to_string();
+            tp.owner = owner.to_string();
+            tp.fallback_owner = fallback_owner;
+        };
+
+        // 1. C1.a in `upper` (line 133).
+        push_term(&mut pb, "t:upper_c1", "upper", false, "C1.a", 100);
+        // 2. C1.a in user-declared row literally named `"rows"` (line 139).
+        push_term(&mut pb, "t:rows_c1", "rows", false, "C1.a", 400);
+        // 3. MD.g in an unnamed native fallback shape (`owner = "rows"`,
+        //    `fallback_owner = true`) whose device declaration is at line 44.
+        push_term(&mut pb, "t:fallback_md", "rows", true, "MD.g", 700);
+        // 4. Dummy gate owned by user row `"rows"` (line 139).
+        push_term(
+            &mut pb,
+            "t:rows_dummy",
+            "rows",
+            false,
+            "dummy:gate:rows:yl",
+            1000,
+        );
+        // 5. Fallback unnamed dummy (`fallback_owner = true`, no schematic device)
+        //    must NOT falsely resolve to user row `"rows"` at line 139.
+        push_term(
+            &mut pb,
+            "t:fallback_dummy",
+            "rows",
+            true,
+            "dummy:gate:unowned:yl",
+            1300,
+        );
+
+        let (tree, mut db) = pb.finish();
+        db.source_handles.push(SourceHandle {
+            handle: "yl".to_string(),
+            kind: "port".to_string(),
+            scope: String::new(),
+            location: MessageField::some(mk_loc(175)),
+            ..Default::default()
+        });
+        if !scope.is_empty() {
+            // Decoy root handles with identical names to verify scope isolation.
+            db.source_handles.push(SourceHandle {
+                handle: "rows".to_string(),
+                kind: "row".to_string(),
+                scope: String::new(),
+                location: MessageField::some(mk_loc(999)),
+                ..Default::default()
+            });
+            db.source_handles.push(SourceHandle {
+                handle: "C1".to_string(),
+                kind: "device".to_string(),
+                scope: String::new(),
+                location: MessageField::some(mk_loc(998)),
+                ..Default::default()
+            });
+        }
+        db.source_handles.push(SourceHandle {
+            handle: "upper".to_string(),
+            kind: "row".to_string(),
+            scope: scope.to_string(),
+            location: MessageField::some(mk_loc(133)),
+            ..Default::default()
+        });
+        db.source_handles.push(SourceHandle {
+            handle: "C1".to_string(),
+            kind: "device".to_string(),
+            scope: scope.to_string(),
+            location: MessageField::some(mk_loc(133)),
+            ..Default::default()
+        });
+        db.source_handles.push(SourceHandle {
+            handle: "rows".to_string(),
+            kind: "row".to_string(),
+            scope: scope.to_string(),
+            location: MessageField::some(mk_loc(139)),
+            ..Default::default()
+        });
+        db.source_handles.push(SourceHandle {
+            handle: "MD".to_string(),
+            kind: "device".to_string(),
+            scope: scope.to_string(),
+            location: MessageField::some(mk_loc(44)),
+            ..Default::default()
+        });
+
+        let res = check_external_wiring(&ExternalWiringInput {
+            candidate: &parent_iface,
+            tree: &tree,
+            pdk: &pdk,
+            drawing_bindings: &db,
+            top_module: &mod_split,
+            open_pins: &BTreeSet::new(),
+            placed_children: &[PlacedChildInput {
+                instance: "XL",
+                transform: id_tf,
+                interface: &child_dual_any,
+            }],
+        });
+        assert!(!res.passed);
+
+        for (piece_id, expected_line) in [
+            ("t:upper_c1", 133u32),
+            ("t:rows_c1", 139u32),
+            ("t:fallback_md", 44u32),
+            ("t:rows_dummy", 139u32),
+            ("t:fallback_dummy", 175u32),
+        ] {
+            let entry = res
+                .entries
+                .iter()
+                .find(|e| {
+                    e.status.as_known()
+                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                        && e.site_key == piece_id
+                })
+                .unwrap_or_else(|| {
+                    panic!(
+                        "scope={scope:?}: missing violated coverage entry for `{piece_id}` in {:?}",
+                        res.entries
+                    )
+                });
+            let diag = entry
+                .diagnostics
+                .iter()
+                .find(|d| d.rule == "connect_coverage")
+                .expect("connect_coverage diagnostic");
+            assert_eq!(
+                diag.using_location.as_option().map(|l| l.line),
+                Some(expected_line),
+                "scope={scope:?}, piece={piece_id}: expected using_location line {expected_line}, \
+                 got {:?}",
+                diag.using_location
+            );
+        }
+    }
+}
+
+#[test]
+fn invalid_optional_export_preserves_valid_coverage_witnesses_and_blocks_invalid_choice() {
+    let pdk = test_pdk();
+    let id_tf = Transform::checked(0, 0, 0, false).unwrap();
+
+    // Child X1 exposes three disconnected M2 sites `a`, `b`, `c`.
+    let mk_three_site_child = |req_keys: &[&str]| {
+        mk_iface(
+            vec![mk_port(
+                "p",
+                false,
+                vec![
+                    mk_site("a", "m2", &[(0, 0, 200, 300)], false, vec![]),
+                    mk_site(
+                        "b",
+                        "m2",
+                        &[(400, 0, 600, 300)],
+                        !req_keys.contains(&"b"),
+                        vec![],
+                    ),
+                    mk_site(
+                        "c",
+                        "m2",
+                        &[(600, 0, 800, 300)],
+                        !req_keys.contains(&"c"),
+                        vec![],
+                    ),
+                ],
+            )],
+            vec![mk_connect("p", ConnectForm::CONNECT_FORM_ALL_OF, req_keys)],
+        )
+    };
+    let module = mk_module(&["p"], &[("X1", &[("p", "p")])]);
+    let (tree, db) = ParentBuilder::default().finish();
+
+    // (a) Valid required site `a` forwarded cleanly + invalid optional `extra`
+    //     combining disconnected sites `b` and `c`: `extra` fails `export_union`,
+    //     while required choice `a`'s coverage witness MUST be preserved!
+    let child_a_only = mk_three_site_child(&["a"]);
+    let parent_opt_bad = mk_iface(
+        vec![mk_port(
+            "p",
+            false,
+            vec![
+                mk_site(
+                    "a",
+                    "m2",
+                    &[(0, 0, 200, 300)],
+                    false,
+                    vec![("X1", "p", "a")],
+                ),
+                mk_site(
+                    "extra",
+                    "m2",
+                    &[(400, 0, 800, 300)],
+                    true,
+                    vec![("X1", "p", "b"), ("X1", "p", "c")],
+                ),
+            ],
+        )],
+        vec![mk_connect("p", ConnectForm::CONNECT_FORM_ALL_OF, &["a"])],
+    );
+    let res_opt = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_opt_bad,
+        tree: &tree,
+        pdk: &pdk,
+        drawing_bindings: &db,
+        top_module: &module,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_a_only,
+        }],
+    });
+    assert!(!res_opt.passed);
+    let extra_err = res_opt
+        .entries
+        .iter()
+        .find(|e| e.key == "external_wiring:export:p:extra")
+        .expect("export violation for invalid optional site `extra`");
+    assert_eq!(
+        extra_err.status.as_known(),
+        Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+    );
+    assert!(
+        extra_err
+            .diagnostics
+            .iter()
+            .any(|d| d.rule == "export_union"
+                && d.message.contains("X1.p:b")
+                && d.message.contains("X1.p:c"))
+    );
+    let cov_a = res_opt
+        .entries
+        .iter()
+        .find(|e| e.key == "external_wiring:coverage:p:0" && e.site_key == "a")
+        .unwrap_or_else(|| {
+            panic!(
+                "valid coverage witness for required site `a` was suppressed: {:?}",
+                res_opt.entries
+            )
+        });
+    assert_eq!(
+        cov_a.status.as_known(),
+        Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT)
+    );
+    assert_eq!(
+        cov_a.covering_requirements,
+        vec!["connect(\"p\", all_of = [\"a\"])".to_string()]
+    );
+    assert!(!cov_a.component_paths.is_empty());
+
+    // (b) When X1 also requires `b`, `a`'s coverage witness is still preserved
+    //     while `b` fails `connect_coverage` alongside `extra`'s `export_union`.
+    let child_ab = mk_three_site_child(&["a", "b"]);
+    let res_ab = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_opt_bad,
+        tree: &tree,
+        pdk: &pdk,
+        drawing_bindings: &db,
+        top_module: &module,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_ab,
+        }],
+    });
+    assert!(!res_ab.passed);
+    assert!(
+        res_ab
+            .entries
+            .iter()
+            .any(|e| e.key == "external_wiring:export:p:extra"
+                && e.status.as_known()
+                    == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED))
+    );
+    assert!(
+        res_ab.entries.iter().any(|e| {
+            e.key.starts_with("external_wiring:coverage:p:")
+                && e.site_key == "a"
+                && e.status.as_known()
+                    == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT)
+                && !e.component_paths.is_empty()
+        }),
+        "valid coverage witness for `a` must be preserved alongside failed `b` and `extra`: {:?}",
+        res_ab.entries
+    );
+    assert!(
+        res_ab.entries.iter().any(|e| {
+            e.key.starts_with("external_wiring:coverage:p:")
+                && e.site_key == "b"
+                && e.status.as_known()
+                    == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+        }),
+        "uncovered required site `b` must fail connect_coverage: {:?}",
+        res_ab.entries
+    );
+    assert!(
+        res_ab
+            .entries
+            .iter()
+            .all(|e| e.key != "external_wiring:net:p")
+    );
+
+    // (c) An `any_of` public choice containing an invalid export (`any_of = ["a", "bad"]`)
+    //     MUST NOT cover `X1.p:a` (the invalid export cannot shrink `any_of` to `["a"]`).
+    let parent_any_bad = mk_iface(
+        vec![mk_port(
+            "p",
+            false,
+            vec![
+                mk_site(
+                    "a",
+                    "m2",
+                    &[(0, 0, 200, 300)],
+                    false,
+                    vec![("X1", "p", "a")],
+                ),
+                mk_site(
+                    "bad",
+                    "m2",
+                    &[(400, 0, 800, 300)],
+                    false,
+                    vec![("X1", "p", "b"), ("X1", "p", "c")],
+                ),
+            ],
+        )],
+        vec![mk_connect(
+            "p",
+            ConnectForm::CONNECT_FORM_ANY_OF,
+            &["a", "bad"],
+        )],
+    );
+    let res_any_bad = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_any_bad,
+        tree: &tree,
+        pdk: &pdk,
+        drawing_bindings: &db,
+        top_module: &module,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_a_only,
+        }],
+    });
+    assert!(!res_any_bad.passed);
+    let cov_any_a = res_any_bad
+        .entries
+        .iter()
+        .find(|e| e.key == "external_wiring:coverage:p:0" && e.site_key == "a")
+        .expect("coverage entry for X1.p:a");
+    assert_eq!(
+        cov_any_a.status.as_known(),
+        Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+        "any_of([a, bad]) with invalid `bad` must NOT falsely cover X1.p:a"
+    );
+    assert_eq!(
+        cov_any_a
+            .counterexample
+            .as_option()
+            .expect("counterexample")
+            .connected_sites,
+        vec!["p:bad".to_string()]
+    );
+}
+
+#[test]
+fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselected_child_site() {
+    use physical_interface_rust_proto::ledare::PrivateSite;
+
+    let pdk = test_pdk(); // m1 min_width_nm = 200, via1 enc sides=20 ends=50.
+    let id_tf = Transform::checked(0, 0, 0, false).unwrap();
+
+    let mk_adj_child = |form: ConnectForm| {
+        mk_iface(
+            vec![mk_port(
+                "vdd",
+                false,
+                vec![
+                    mk_site("left", "m1", &[(-600, 0, 0, 300)], false, vec![]),
+                    mk_site("right", "m1", &[(0, 0, 600, 300)], false, vec![]),
+                ],
+            )],
+            vec![mk_connect("vdd", form, &["left", "right"])],
+        )
+    };
+    let child_any = mk_adj_child(ConnectForm::CONNECT_FORM_ANY_OF);
+    let child_all = mk_adj_child(ConnectForm::CONNECT_FORM_ALL_OF);
+    let mod_one = mk_module(&["vdd"], &[("X1", &[("vdd", "vdd")])]);
+
+    // (a) Private `union(left, run(b))` where `b` is genuinely joined to
+    //     `X1.vdd:left` (400x130 overlap -> 400 >= 200 nm) and incidentally
+    //     clips unselected `X1.vdd:right` by 190x130 nm (< 200 nm in both
+    //     dimensions): one verified component covers the entire union -> PASS.
+    let parent_m1 = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![mk_site("", "m1", &[(-400, 170, 190, 500)], false, vec![])],
+        )],
+        vec![],
+    );
+    let build_joined_clip = || {
+        let mut pb = ParentBuilder::default();
+        let w = pb.add_wire("m1", "vdd", (-400, 170, 190, 500));
+        pb.db.run_contributions[w as usize].run_id = "b".to_string();
+        pb.finish()
+    };
+
+    let (tree_union_ok, mut db_union_ok) = build_joined_clip();
+    db_union_ok.private_sites.push(PrivateSite {
+        scope: "inner".to_string(),
+        port: "vdd".to_string(),
+        site_key: String::new(),
+        layer: "m1".to_string(),
+        region: MessageField::some(reg(&[(-600, 0, 0, 300), (-400, 170, 190, 500)]).to_proto()),
+        ..Default::default()
+    });
+    let res_union_ok = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_m1,
+        tree: &tree_union_ok,
+        pdk: &pdk,
+        drawing_bindings: &db_union_ok,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_any,
+        }],
+    });
+    assert!(
+        res_union_ok.passed,
+        "private union(left, run(b)) wholly covered by one verified component must pass even when \
+         b incidentally clips unselected X1.vdd:right by 190x130 nm: {:?}",
+        res_union_ok.entries
+    );
+
+    // (b) Same clipping wire `b` joined to `left`, but private union adds an
+    //     empty uncovered gap `(-800, 0, -600, 300)`: MUST fail with
+    //     `export_gap` (NOT false `export_union` blaming clipped `right`).
+    let (tree_union_gap, mut db_union_gap) = build_joined_clip();
+    db_union_gap.private_sites.push(PrivateSite {
+        scope: "inner".to_string(),
+        port: "vdd".to_string(),
+        site_key: String::new(),
+        layer: "m1".to_string(),
+        region: MessageField::some(reg(&[(-800, 0, 0, 300), (-400, 170, 190, 500)]).to_proto()),
+        ..Default::default()
+    });
+    let res_union_gap = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_m1,
+        tree: &tree_union_gap,
+        pdk: &pdk,
+        drawing_bindings: &db_union_gap,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_any,
+        }],
+    });
+    assert!(!res_union_gap.passed);
+    assert!(
+        res_union_gap
+            .entries
+            .iter()
+            .flat_map(|e| e.diagnostics.iter())
+            .any(|d| d.rule == "export_gap"),
+        "uncovered gap with incidental clip on right must report export_gap, not export_union: \
+         {:?}",
+        res_union_gap.entries
+    );
+
+    // (c) Genuine unbridged private union spanning `left ∪ right ∪ b` (where
+    //     NO single verified component covers the whole union) MUST STILL FAIL
+    //     with `export_union` naming both `X1.vdd:left` and `X1.vdd:right`.
+    let (tree_unbridged, mut db_unbridged) = build_joined_clip();
+    db_unbridged.private_sites.push(PrivateSite {
+        scope: "inner".to_string(),
+        port: "vdd".to_string(),
+        site_key: String::new(),
+        layer: "m1".to_string(),
+        region: MessageField::some(reg(&[(-600, 0, 600, 300), (-400, 170, 190, 500)]).to_proto()),
+        ..Default::default()
+    });
+    let res_unbridged = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_m1,
+        tree: &tree_unbridged,
+        pdk: &pdk,
+        drawing_bindings: &db_unbridged,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_any,
+        }],
+    });
+    assert!(!res_unbridged.passed);
+    assert!(
+        res_unbridged.entries.iter().any(|e| {
+            e.diagnostics.iter().any(|d| {
+                d.rule == "export_union"
+                    && d.message.contains("X1.vdd:left")
+                    && d.message.contains("X1.vdd:right")
+            })
+        }),
+        "genuine unbridged private union must still fail export_union naming both operands: {:?}",
+        res_unbridged.entries
+    );
+
+    // (d) Deferred via landing onto a cross-layer-bridged composite private
+    //     site `union(left, b)` that incidentally clips unselected `right`:
+    //     - `b` at `(0, 110, 190, 500)` abuts `left` on 190 nm (< 200 nm, NOT
+    //       same-layer joined) and clips `right` by 190x190 nm (< 200 nm, NOT
+    //       joined to `right`).
+    //     - `v1` on `left` and `v_b` on `b` (above `right`) bridge `left` and
+    //       `b` on M2 into ONE verified baseline component `C0`, leaving
+    //       `right` isolated in `C1`.
+    //     - Deferred via `v` lands with pad `(-80, 110, 120, 250)` and cut
+    //       `(-30, 130, 70, 230)` straddling `left` and `b` (and overlapping
+    //       `right` inside `b`'s clip): MUST PASS on `child_any`, and on
+    //       `child_all` MUST NOT falsely bridge `X1.vdd:right` into `C0`!
+    let parent_m2 = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![mk_site("", "m2", &[(-100, 110, 140, 250)], false, vec![])],
+        )],
+        vec![],
+    );
+    let build_deferred_clip = |include_right_in_private_site: bool| {
+        let mut pb = ParentBuilder::default();
+        let wb = pb.add_wire("m1", "vdd", (0, 110, 190, 500));
+        pb.db.run_contributions[wb as usize].run_id = "b".to_string();
+        // M2 bridge joining `left` and `b` into one baseline component `C0`.
+        pb.add_scoped_via_pad("inner", "inner/v1", "m1", "vdd", (-550, 50, -350, 250));
+        pb.add_scoped_via_cut("inner", "inner/v1", "via1", "vdd", (-500, 100, -400, 200));
+        pb.add_scoped_via_pad("inner", "inner/v1", "m2", "vdd", (-550, 50, -350, 250));
+        pb.add_scoped_via_pad("inner", "inner/v_b", "m1", "vdd", (10, 320, 180, 480));
+        pb.add_scoped_via_cut("inner", "inner/v_b", "via1", "vdd", (45, 350, 145, 450));
+        pb.add_scoped_via_pad("inner", "inner/v_b", "m2", "vdd", (10, 320, 180, 480));
+        pb.add_wire("m2", "vdd", (-550, 50, -350, 480));
+        pb.add_wire("m2", "vdd", (-550, 320, 180, 480));
+        // Outer deferred via `v` landing on `inner`'s private site across x=0.
+        let feed = pb.add_wire("m2", "vdd", (-100, 110, 140, 250));
+        pb.db.run_contributions[feed as usize].run_id = "feed".to_string();
+        pb.add_via_pad("v", "m1", "vdd", (-80, 110, 120, 250));
+        pb.add_via_cut("v", "via1", "vdd", (-30, 130, 70, 230));
+        pb.add_via_pad("v", "m2", "vdd", (-80, 110, 120, 250));
+        let (tree, mut db) = pb.finish();
+        let ps_region = if include_right_in_private_site {
+            reg(&[(-600, 0, 600, 300), (0, 110, 190, 500)])
+        } else {
+            reg(&[(-600, 0, 0, 300), (0, 110, 190, 500)])
+        };
+        db.private_sites.push(PrivateSite {
+            scope: "inner".to_string(),
+            port: "vdd".to_string(),
+            site_key: String::new(),
+            layer: "m1".to_string(),
+            region: MessageField::some(ps_region.to_proto()),
+            ..Default::default()
+        });
+        (tree, db)
+    };
+
+    let (tree_def_ok, db_def_ok) = build_deferred_clip(false);
+    let res_def_ok = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_m2,
+        tree: &tree_def_ok,
+        pdk: &pdk,
+        drawing_bindings: &db_def_ok,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_any,
+        }],
+    });
+    assert!(
+        res_def_ok.passed,
+        "deferred via landing onto verified composite private site clipping unselected right must \
+         pass: {:?}",
+        res_def_ok.entries
+    );
+
+    // With `all_of(["left", "right"])`, `v` still qualifies cleanly on `left ∪ b`
+    // (zero `via_landing` violations), yet `v`'s cut overlapping `right` inside
+    // `b` MUST NOT falsely attach to `X1.vdd:right` or bridge `right` into `C0`.
+    let res_def_all = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_m2,
+        tree: &tree_def_ok,
+        pdk: &pdk,
+        drawing_bindings: &db_def_ok,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_all,
+        }],
+    });
+    assert!(!res_def_all.passed);
+    assert!(
+        res_def_all
+            .entries
+            .iter()
+            .all(|e| !e.key.starts_with("external_wiring:via_landing:")),
+        "valid composite via landing must not report via_landing: {:?}",
+        res_def_all.entries
+    );
+    assert_eq!(
+        res_def_all.derived_can_leave_open.get("vdd"),
+        Some(&false),
+        "deferred via on left ∪ b must not falsely bridge unselected X1.vdd:right"
+    );
+    assert!(
+        res_def_all.entries.iter().any(|e| {
+            e.key.starts_with("external_wiring:coverage:vdd:")
+                && e.site_key == "right"
+                && e.status.as_known()
+                    == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+        }),
+        "X1.vdd:right must stay uncovered when only incidentally overlapped inside b: {:?}",
+        res_def_all.entries
+    );
+
+    // (e) If the `PrivateSite` ITSELF is an invalid disconnected union
+    //     (`left ∪ b ∪ right`), the deferred via MUST STILL BE REJECTED with
+    //     `via_landing` alongside the private site's `export_union`.
+    let (tree_def_bad_ps, db_def_bad_ps) = build_deferred_clip(true);
+    let res_def_bad_ps = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_m2,
+        tree: &tree_def_bad_ps,
+        pdk: &pdk,
+        drawing_bindings: &db_def_bad_ps,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_any,
+        }],
+    });
+    assert!(!res_def_bad_ps.passed);
+    assert!(
+        res_def_bad_ps
+            .entries
+            .iter()
+            .any(|e| e.key == "external_wiring:via_landing:vdd:m1:v"),
+        "deferred via must not qualify on an invalid disconnected PrivateSite: {:?}",
+        res_def_bad_ps.entries
+    );
+    assert!(
+        res_def_bad_ps
+            .entries
+            .iter()
+            .flat_map(|e| e.diagnostics.iter())
+            .any(|d| d.rule == "export_union"),
+        "invalid PrivateSite must still report export_union: {:?}",
+        res_def_bad_ps.entries
+    );
+
+    // (f) Pass-1 same-layer wire+site composite via landing on `left ∪ b`
+    //     where `b` is same-layer joined to `left` and clips `right`: `v`
+    //     passes cleanly without `via_landing`, and never falsely bridges `right`.
+    let mut pb_ws = ParentBuilder::default();
+    let wb_ws = pb_ws.add_wire("m1", "vdd", (-250, 110, 190, 500));
+    pb_ws.db.run_contributions[wb_ws as usize].run_id = "b".to_string();
+    let feed_ws = pb_ws.add_wire("m2", "vdd", (-320, 110, 140, 250));
+    pb_ws.db.run_contributions[feed_ws as usize].run_id = "feed".to_string();
+    pb_ws.add_via_pad("v", "m1", "vdd", (-300, 110, 120, 250));
+    pb_ws.add_via_cut("v", "via1", "vdd", (-30, 130, 70, 230));
+    pb_ws.add_via_pad("v", "m2", "vdd", (-300, 110, 120, 250));
+    let (tree_ws, db_ws) = pb_ws.finish();
+    let parent_ws_m2 = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![mk_site("", "m2", &[(-320, 110, 140, 250)], false, vec![])],
+        )],
+        vec![],
+    );
+    let res_ws_any = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_ws_m2,
+        tree: &tree_ws,
+        pdk: &pdk,
+        drawing_bindings: &db_ws,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_any,
+        }],
+    });
+    assert!(
+        res_ws_any.passed,
+        "wire+site composite via landing on left ∪ b clipping right must pass: {:?}",
+        res_ws_any.entries
+    );
+    let res_ws_all = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_ws_m2,
+        tree: &tree_ws,
+        pdk: &pdk,
+        drawing_bindings: &db_ws,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_all,
+        }],
+    });
+    assert!(!res_ws_all.passed);
+    assert!(
+        res_ws_all
+            .entries
+            .iter()
+            .all(|e| !e.key.starts_with("external_wiring:via_landing:"))
+    );
+    assert_eq!(res_ws_all.derived_can_leave_open.get("vdd"), Some(&false));
+
+    // (g) Public exported `union(left, run(b))` consistency: even when unbound
+    //     `forwarded_copies` include both `left` and `right`, single-component
+    //     coverage passes cleanly; adding an empty gap reports `export_gap`
+    //     rather than falsely blaming clipped `right`.
+    let push_both_fwds = |db: &mut DrawingBindings| {
+        for (key, r) in [("left", (-600, 0, 0, 300)), ("right", (0, 0, 600, 300))] {
+            db.forwarded_copies.push(ForwardedCopy {
+                scope: "inner".to_string(),
+                instance: "X1".to_string(),
+                child_port: "vdd".to_string(),
+                child_site_key: key.to_string(),
+                parent_port: "vdd".to_string(),
+                parent_site_key: String::new(),
+                layer: "m1".to_string(),
+                rect: MessageField::some(rect_pb(r.0, r.1, r.2, r.3)),
+                region: MessageField::some(reg(&[r]).to_proto()),
+                ..Default::default()
+            });
+        }
+    };
+    let pub_union_ok = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![mk_site(
+                "",
+                "m1",
+                &[(-600, 0, 0, 300), (-400, 170, 190, 500)],
+                false,
+                vec![("X1", "vdd", "left")],
+            )],
+        )],
+        vec![],
+    );
+    let (tree_pub, mut db_pub) = build_joined_clip();
+    push_both_fwds(&mut db_pub);
+    let res_pub_ok = check_external_wiring(&ExternalWiringInput {
+        candidate: &pub_union_ok,
+        tree: &tree_pub,
+        pdk: &pdk,
+        drawing_bindings: &db_pub,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_any,
+        }],
+    });
+    assert!(
+        res_pub_ok.passed,
+        "public union(left, run(b)) with incidental forwarded overlap on right must pass: {:?}",
+        res_pub_ok.entries
+    );
+
+    let pub_union_gap = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![mk_site(
+                "",
+                "m1",
+                &[(-800, 0, 0, 300), (-400, 170, 190, 500)],
+                false,
+                vec![("X1", "vdd", "left")],
+            )],
+        )],
+        vec![],
+    );
+    let res_pub_gap = check_external_wiring(&ExternalWiringInput {
+        candidate: &pub_union_gap,
+        tree: &tree_pub,
+        pdk: &pdk,
+        drawing_bindings: &db_pub,
+        top_module: &mod_one,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_any,
+        }],
+    });
+    assert!(!res_pub_gap.passed);
+    assert!(
+        res_pub_gap
+            .entries
+            .iter()
+            .flat_map(|e| e.diagnostics.iter())
+            .any(|d| d.rule == "export_gap"),
+        "public union(left, run(b), gap) with incidental clip on right must report export_gap: \
+         {:?}",
+        res_pub_gap.entries
+    );
 }

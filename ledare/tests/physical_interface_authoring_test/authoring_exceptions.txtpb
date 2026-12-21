@@ -62,8 +62,29 @@ target: "inv_rail_stick"
 target: "inv_rail_script"
 target: "buf_adj_stick"
 target: "buf_adj_script"
+target: "bridged_private_rail_script"
+target: "cut_witness_script"
 target: "union_unbridged_stick"
 target: "union_unbridged_script"
+target: "nested_private_via_unbridged_script"
+target: "buf_adj_any_script"
+target: "private_union_single_landing_script"
+target: "out_dual_any_script"
+target: "out_dual_any_stick"
+target: "terminal_loc_script"
+target: "terminal_loc_stick"
+target: "terminal_loc_collision_script"
+target: "terminal_loc_collision_stick"
+target: "buf_dual_any_script"
+target: "cmp_dual_any_pass_script"
+target: "out_dual_two_any_script"
+target: "out_dual_any_split_script"
+target: "internal_choice_pass_script"
+target: "internal_choice_fail_script"
+target: "private_forward_clip_script"
+target: "private_union_clip_script"
+target: "terminal_loc_rows_script"
+target: "terminal_loc_rows_stick"
 
 unchecked {
   check: "electromigration"
@@ -294,6 +315,78 @@ guideline_decline {
   pdk: "gf180mcuD"
   target: "inv_rail_script"
   why: "dedicated top and bottom supply tap rails keep the rail-abutment fixture abuttable left and right"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "terminal_loc_script"
+  why: "dedicated top and bottom supply tap rails inside the receiver subcell keep it abuttable left and right"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "terminal_loc_stick"
+  why: "dedicated top and bottom supply tap rails keep the terminal-location fixture abuttable left and right"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "terminal_loc_collision_script"
+  why: "dedicated top and bottom supply tap rails inside the receiver subcell keep it abuttable left and right"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "terminal_loc_collision_stick"
+  why: "dedicated top and bottom supply tap rails keep the terminal-location collision fixture abuttable left and right"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "internal_choice_pass_script"
+  why: "dedicated top and bottom supply tap rails inside the receiver subcell keep it abuttable left and right"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "internal_choice_fail_script"
+  why: "dedicated top and bottom supply tap rails inside the receiver subcell keep it abuttable left and right"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "terminal_loc_rows_script"
+  why: "dedicated top and bottom supply tap rails inside the receiver subcell keep it abuttable left and right"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "terminal_loc_rows_stick"
+  why: "dedicated top and bottom supply tap rails keep the terminal-location rows fixture abuttable left and right"
   item { name: "MN" }
   item { name: "MP" }
 }

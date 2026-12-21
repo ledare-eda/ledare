@@ -868,7 +868,7 @@ fn build_native_via_stacks(
     native_conductors: &[(usize, &str, &str, Rect, &str)],
     excluded_rail_rects: &HashSet<(String, String, Rect)>,
     tap_spans: &HashSet<(String, String, i64, i64)>,
-    owner_for: &impl Fn(usize) -> String,
+    owner_for: &impl Fn(usize) -> ShapeOwner,
 ) -> HashMap<usize, (RowShapeKind, String)> {
     let mut native_pads: Vec<(usize, Vec<usize>)> = Vec::new();
     for &(shape_idx, layer, net, rect, scope) in native_conductors {
@@ -958,7 +958,7 @@ fn build_native_via_stacks(
             min_shape_idx = min_shape_idx.min(shape_idx);
         }
         let (_, _, net, _, scope) = native_cuts[cut_positions[0]];
-        let owner = owner_for(min_shape_idx);
+        let owner = owner_for(min_shape_idx).name;
         let cut_layers = cut_layers_set.into_iter().collect::<Vec<_>>().join("+");
         stacks.push(StackInfo {
             scope,
@@ -1100,14 +1100,23 @@ fn channel_gate_direction(
     }
 }
 
-/// Groups physical shapes `(shape_idx, owner, net, rect)` into connected
-/// components under `shares_edge_or_overlaps` within each `net` and assigns
-/// each component a stable logical endpoint ID (`"<prefix>:<owner>:<net>"` or
-/// `"<prefix>:<owner>:<net>:<k>"` when multiple disconnected components share
+/// Resolved row ownership for a native shape: keeps explicit user-declared row
+/// names (including a row literally named `"rows"`) distinct from the generic
+/// native-rows fallback.
+#[derive(Clone, Debug)]
+struct ShapeOwner {
+    name: String,
+    is_fallback: bool,
+}
+
+/// Groups physical shapes `(shape_idx, owner, is_fallback, net, rect)` into
+/// connected components under `shares_edge_or_overlaps` within each `net` and
+/// assigns each component a stable logical endpoint ID (`"<prefix>:<owner>:<net>"`
+/// or `"<prefix>:<owner>:<net>:<k>"` when multiple disconnected components share
 /// the same canonical owner and net).
 fn assign_connected_physical_endpoints(
     prefix: &str,
-    items: &[(usize, String, String, Rect)],
+    items: &[(usize, String, bool, String, Rect)],
 ) -> HashMap<usize, String> {
     if items.is_empty() {
         return HashMap::new();
@@ -1123,7 +1132,7 @@ fn assign_connected_physical_endpoints(
     }
     for i in 0..n {
         for j in (i + 1)..n {
-            if items[i].2 == items[j].2 && shares_edge_or_overlaps(&items[i].3, &items[j].3) {
+            if items[i].3 == items[j].3 && shares_edge_or_overlaps(&items[i].4, &items[j].4) {
                 let ra = find(&mut parent, i);
                 let rb = find(&mut parent, j);
                 if ra != rb {
@@ -1141,15 +1150,15 @@ fn assign_connected_physical_endpoints(
     type CompEntry = ((i64, i64, i64, i64), Vec<usize>);
     let mut grouped: BTreeMap<(String, String), Vec<CompEntry>> = BTreeMap::new();
     for members in by_root.into_values() {
-        let net = items[members[0]].2.clone();
+        let net = items[members[0]].3.clone();
         let mut preferred_owner: Option<&str> = None;
         let mut fallback_owner: Option<&str> = None;
         let mut min_key = (i64::MAX, i64::MAX, i64::MAX, i64::MAX);
         for &m in &members {
-            let (_, ref owner, _, r) = items[m];
+            let (_, ref owner, is_fallback, _, r) = items[m];
             min_key = min_key.min((r.y0, r.x0, r.y1, r.x1));
             if !owner.is_empty() {
-                if owner != "rows" {
+                if !is_fallback {
                     preferred_owner = match preferred_owner {
                         Some(cur) if cur <= owner.as_str() => Some(cur),
                         _ => Some(owner.as_str()),
@@ -1215,7 +1224,7 @@ fn record_native_shapes_provenance(
     shapes: &[(usize, String, String, Rect, String)],
     recorded_contribs: &HashSet<u32>,
     recorded_owners: &HashSet<u32>,
-    owner_for: impl Fn(usize) -> String,
+    owner_for: impl Fn(usize) -> ShapeOwner,
     excluded_rail_rects: &HashSet<(String, String, Rect)>,
     endpoint_ctx: &TerminalEndpointContext<'_>,
 ) -> Result<(), Stop> {
@@ -1245,10 +1254,10 @@ fn record_native_shapes_provenance(
         let mut channels_by_row: HashMap<String, Vec<(i64, usize)>> = HashMap::new();
         for (idx, layer, net, rect, _) in shapes {
             if layer == "diff" && net.is_empty() {
-                let row = owner_for(*idx);
-                if endpoint_ctx.transistor_rows.contains_key(&row) {
+                let owner = owner_for(*idx);
+                if !owner.is_fallback && endpoint_ctx.transistor_rows.contains_key(&owner.name) {
                     channels_by_row
-                        .entry(row)
+                        .entry(owner.name)
                         .or_default()
                         .push((rect.x0, *idx));
                 }
@@ -1299,9 +1308,9 @@ fn record_native_shapes_provenance(
     let mut classified_terminals: Vec<(usize, connectivity::DeviceTerminalKind, String)> =
         Vec::new();
     let mut resolved_endpoints: HashMap<usize, Vec<String>> = HashMap::new();
-    let mut non_diode_taps: Vec<(usize, String, String, Rect)> = Vec::new();
-    let mut dummy_gates: Vec<(usize, String, String, Rect)> = Vec::new();
-    let mut dummy_diffs: Vec<(usize, String, String, Rect)> = Vec::new();
+    let mut non_diode_taps: Vec<(usize, String, bool, String, Rect)> = Vec::new();
+    let mut dummy_gates: Vec<(usize, String, bool, String, Rect)> = Vec::new();
+    let mut dummy_diffs: Vec<(usize, String, bool, String, Rect)> = Vec::new();
 
     for (idx, layer, net, rect, _) in shapes {
         if net.is_empty() || tech.is_cut(layer) || !tech.is_conductor(layer) {
@@ -1311,7 +1320,7 @@ fn record_native_shapes_provenance(
             continue;
         };
         let owner = owner_for(*idx);
-        classified_terminals.push((*idx, term_kind, owner.clone()));
+        classified_terminals.push((*idx, term_kind, owner.name.clone()));
         let mut eps: Vec<String> = Vec::new();
         match term_kind {
             connectivity::DeviceTerminalKind::Gate => {
@@ -1325,7 +1334,7 @@ fn record_native_shapes_provenance(
                     }
                 }
                 if eps.is_empty() {
-                    dummy_gates.push((*idx, owner, net.clone(), *rect));
+                    dummy_gates.push((*idx, owner.name, owner.is_fallback, net.clone(), *rect));
                 }
             }
             connectivity::DeviceTerminalKind::Diff => {
@@ -1374,7 +1383,8 @@ fn record_native_shapes_provenance(
                     }
                 }
                 if eps.is_empty()
-                    && let Some(row_diodes) = endpoint_ctx.diode_rows.get(&owner)
+                    && !owner.is_fallback
+                    && let Some(row_diodes) = endpoint_ctx.diode_rows.get(&owner.name)
                 {
                     for dev in row_diodes {
                         if let Some(d) = endpoint_ctx.diodes.get(dev) {
@@ -1407,7 +1417,7 @@ fn record_native_shapes_provenance(
                     }
                 }
                 if eps.is_empty() {
-                    dummy_diffs.push((*idx, owner, net.clone(), *rect));
+                    dummy_diffs.push((*idx, owner.name, owner.is_fallback, net.clone(), *rect));
                 }
             }
             connectivity::DeviceTerminalKind::ResistorHead => {
@@ -1450,7 +1460,11 @@ fn record_native_shapes_provenance(
                     }
                 }
                 if eps.is_empty() {
-                    let lbl = if owner.is_empty() { "unowned" } else { &owner };
+                    let lbl = if owner.name.is_empty() {
+                        "unowned"
+                    } else {
+                        &owner.name
+                    };
                     eps.push(format!("resistor_head:{lbl}:{net}"));
                 }
             }
@@ -1495,18 +1509,24 @@ fn record_native_shapes_provenance(
                     }
                 }
                 if eps.is_empty() {
-                    let lbl = if owner.is_empty() { "unowned" } else { &owner };
+                    let lbl = if owner.name.is_empty() {
+                        "unowned"
+                    } else {
+                        &owner.name
+                    };
                     eps.push(format!("{}:{lbl}:{net}", term_kind.as_str()));
                 }
             }
             connectivity::DeviceTerminalKind::Tap => {
-                if let Some(row_diodes) = endpoint_ctx.diode_rows.get(&owner) {
+                if !owner.is_fallback
+                    && let Some(row_diodes) = endpoint_ctx.diode_rows.get(&owner.name)
+                {
                     for dev in row_diodes {
                         if let Some(d) = endpoint_ctx.diodes.get(dev) {
                             let inner_term = endpoint_ctx
                                 .placed_contacts
                                 .iter()
-                                .find(|(r, cd, _, _, _)| r == &owner && cd == dev)
+                                .find(|(r, cd, _, _, _)| r == &owner.name && cd == dev)
                                 .map(|(_, _, t, _, _)| t.as_str());
                             match inner_term {
                                 Some("a") if d.c == *net => eps.push(format!("{dev}.c")),
@@ -1524,7 +1544,7 @@ fn record_native_shapes_provenance(
                     }
                 }
                 if eps.is_empty() {
-                    non_diode_taps.push((*idx, owner, net.clone(), *rect));
+                    non_diode_taps.push((*idx, owner.name, owner.is_fallback, net.clone(), *rect));
                 }
             }
         }
@@ -1596,11 +1616,12 @@ fn record_native_shapes_provenance(
         if is_conductor && let Some(term_kind) = matcher.terminal_kind(layer, rect) {
             let endpoints = resolved_endpoints
                 .remove(idx)
-                .unwrap_or_else(|| vec![format!("{}:{}:{net}", term_kind.as_str(), owner)]);
+                .unwrap_or_else(|| vec![format!("{}:{}:{net}", term_kind.as_str(), owner.name)]);
             provenance.record_terminal_piece(
                 shape_index,
                 scope,
-                &owner,
+                &owner.name,
+                owner.is_fallback,
                 term_kind.as_str(),
                 layer,
                 net,
@@ -1612,7 +1633,7 @@ fn record_native_shapes_provenance(
                 provenance.record_row_shape(
                     shape_index,
                     scope,
-                    &owner,
+                    &owner.name,
                     layer,
                     net,
                     rect,
@@ -1628,7 +1649,7 @@ fn record_native_shapes_provenance(
             } else if is_cut {
                 (
                     RowShapeKind::ViaCut,
-                    native_via_stack_name(scope, &owner, net, layer, 0),
+                    native_via_stack_name(scope, &owner.name, net, layer, 0),
                 )
             } else {
                 (RowShapeKind::Wire, String::new())
@@ -1636,7 +1657,7 @@ fn record_native_shapes_provenance(
             provenance.record_row_shape(
                 shape_index,
                 scope,
-                &owner,
+                &owner.name,
                 layer,
                 net,
                 rect,
@@ -2618,13 +2639,20 @@ impl<'t> Finishing<'_, 't> {
             &recorded_owners,
             |idx| {
                 let in_native = native_range.as_ref().is_some_and(|r| r.contains(&idx));
-                owner_by_shape.get(&idx).cloned().unwrap_or_else(|| {
-                    if in_native {
-                        "rows".to_string()
-                    } else {
-                        String::new()
-                    }
-                })
+                match owner_by_shape.get(&idx) {
+                    Some(row_name) => ShapeOwner {
+                        name: row_name.clone(),
+                        is_fallback: false,
+                    },
+                    None => ShapeOwner {
+                        name: if in_native {
+                            "rows".to_string()
+                        } else {
+                            String::new()
+                        },
+                        is_fallback: true,
+                    },
+                }
             },
             &excluded_rail_rects,
             &endpoint_ctx,

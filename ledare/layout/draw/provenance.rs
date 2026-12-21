@@ -22,7 +22,7 @@ use physical_interface_rust_proto::ledare::{
     FlattenedSubcell, ForwardedCopy, InterfaceIdentity, LayerOwnership, PlacedInstanceBinding,
     RunContribution, SiteBacking, SitePoint, SourceHandle, SourceLocation, TerminalPiece,
 };
-use placement_rust_proto::ledare::rows::{Declarations, declared_row};
+use placement_rust_proto::ledare::rows::{Declarations, Value, declared_row, value};
 
 pub use physical_interface::drawing_bindings::{
     ForwardedOriginKey, midpoint_site_point, originating_cell_transform,
@@ -80,6 +80,13 @@ impl<'a> LineIndex<'a> {
             end_column,
             ..Default::default()
         }
+    }
+}
+
+fn row_name_str(val: Option<&Value>) -> Option<&str> {
+    match val?.value.as_ref()? {
+        value::Value::Str(s) if !s.is_empty() => Some(s.as_str()),
+        _ => None,
     }
 }
 
@@ -483,8 +490,13 @@ impl DrawingProvenance {
         }
     }
 
-    /// Records source locations for declared placed child instances, devices,
-    /// and tap rows from `declarations` using each row's `file:line` source.
+    /// Records source locations for declared placed child instances, named rows,
+    /// schematic devices, and tap rows from `declarations` using each row's
+    /// `file:line` source.
+    ///
+    /// Row names are recorded under `kind = "row"` and schematic device names
+    /// under `kind = "device"` so a row named identically to another schematic
+    /// device never collides in `DrawingBindings.source_handles`.
     pub fn record_row_declaration_handles(
         &mut self,
         declarations: &Declarations,
@@ -521,6 +533,9 @@ impl DrawingProvenance {
                 match &row.row {
                     Some(declared_row::Row::Instances(insts)) => {
                         let src = insts.source.as_deref();
+                        if let Some(row_name) = row_name_str(insts.name.as_option()) {
+                            push_loc(row_name, "row", src);
+                        }
                         for name in &insts.left {
                             push_loc(name, "instance", src);
                         }
@@ -532,6 +547,7 @@ impl DrawingProvenance {
                     }
                     Some(declared_row::Row::Transistors(t)) => {
                         let src = t.source.as_deref();
+                        push_loc(&t.name, "row", src);
                         for name in &t.left {
                             push_loc(name, "device", src);
                         }
@@ -543,10 +559,13 @@ impl DrawingProvenance {
                     }
                     Some(declared_row::Row::Taps(t)) => {
                         let src = t.source.as_deref();
-                        push_loc(&t.name, "device", src);
+                        push_loc(&t.name, "row", src);
                     }
                     Some(declared_row::Row::Resistors(r)) => {
                         let src = r.source.as_deref();
+                        if let Some(row_name) = row_name_str(r.name.as_option()) {
+                            push_loc(row_name, "row", src);
+                        }
                         for name in &r.left {
                             push_loc(name, "device", src);
                         }
@@ -558,18 +577,27 @@ impl DrawingProvenance {
                     }
                     Some(declared_row::Row::Capacitors(c)) => {
                         let src = c.source.as_deref();
+                        if let Some(row_name) = row_name_str(c.name.as_option()) {
+                            push_loc(row_name, "row", src);
+                        }
                         for name in &c.names {
                             push_loc(name, "device", src);
                         }
                     }
                     Some(declared_row::Row::Diodes(d)) => {
                         let src = d.source.as_deref();
+                        if let Some(row_name) = row_name_str(d.name.as_option()) {
+                            push_loc(row_name, "row", src);
+                        }
                         for name in &d.names {
                             push_loc(name, "device", src);
                         }
                     }
                     Some(declared_row::Row::CapacitorUnits(cu)) => {
                         let src = cu.source.as_deref();
+                        if let Some(row_name) = row_name_str(cu.name.as_option()) {
+                            push_loc(row_name, "row", src);
+                        }
                         for name in &cu.places {
                             push_loc(name, "device", src);
                         }
@@ -979,6 +1007,7 @@ impl DrawingProvenance {
         shape_index: u32,
         scope: &str,
         owner: &str,
+        fallback_owner: bool,
         terminal: &str,
         layer: &str,
         net: &str,
@@ -991,6 +1020,7 @@ impl DrawingProvenance {
             piece_id,
             scope: scope.to_string(),
             owner: owner.to_string(),
+            fallback_owner,
             terminal: terminal.to_string(),
             layer: layer.to_string(),
             net: net.to_string(),

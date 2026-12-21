@@ -90,8 +90,29 @@ ledare_exceptions(
         ":inv_rail_script",
         ":buf_adj_stick",
         ":buf_adj_script",
+        ":bridged_private_rail_script",
+        ":cut_witness_script",
         ":union_unbridged_stick",
         ":union_unbridged_script",
+        ":nested_private_via_unbridged_script",
+        ":buf_adj_any_script",
+        ":private_union_single_landing_script",
+        ":out_dual_any_script",
+        ":out_dual_any_stick",
+        ":terminal_loc_script",
+        ":terminal_loc_stick",
+        ":terminal_loc_collision_script",
+        ":terminal_loc_collision_stick",
+        ":buf_dual_any_script",
+        ":cmp_dual_any_pass_script",
+        ":out_dual_two_any_script",
+        ":out_dual_any_split_script",
+        ":internal_choice_pass_script",
+        ":internal_choice_fail_script",
+        ":private_forward_clip_script",
+        ":private_union_clip_script",
+        ":terminal_loc_rows_script",
+        ":terminal_loc_rows_stick",
     ],
 )
 
@@ -927,6 +948,179 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
+ledare_block(
+    name = "buf_adj_any_script",
+    checked_interface = True,
+    children = {"inv": ":inv_rail_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "buf_adj_any_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "buf.schi.star",
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "out_dual_any_script",
+    checked_interface = True,
+    children = {"inv": ":inv_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "out_dual_any_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "out_dual.schi.star",
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "out_dual_any_stick",
+    checked_interface = True,
+    children = {"inv": ":inv_stick"},
+    exceptions = ":authoring_exceptions",
+    layout = "out_dual_any_stick.stk",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "out_dual.schi.star",
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "out_dual_two_any_script",
+    checked_interface = True,
+    children = {"inv": ":inv_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "out_dual_two_any_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "out_dual.schi.star",
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "out_dual_any_split_script",
+    checked_interface = True,
+    children = {"inv": ":inv_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "out_dual_any_split_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "out_dual.schi.star",
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "internal_choice_pass_script",
+    checked_interface = True,
+    children = {"buf": ":out_dual_two_any_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "internal_choice_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "internal_choice.schi.star",
+    subcell_depth = 1,
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "buf_dual_any_script",
+    checked_interface = True,
+    children = {"inv": ":inv_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "buf_dual_any_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "buf.schi.star",
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "cmp_dual_any_pass_script",
+    checked_interface = True,
+    children = {"buf": ":buf_dual_any_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "cmp_dual_any_pass_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "cmp.schi.star",
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "bridged_private_rail_script",
+    checked_interface = True,
+    children = {"buf": ":buf_adj_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "bridged_private_rail_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "union_unbridged.schi.star",
+    subcell_depth = 1,
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "cut_witness_script",
+    checked_interface = True,
+    children = {"inv": ":inv_rail_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "cut_witness_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "buf.schi.star",
+    subcell_depth = 1,
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
 # Deliberately failing checked interface fixtures: base blocks draw cleanly
 # (confirming ordinary opens/shorts pass), while manual checked `block_layout`s
 # emit inspectable failed reports and fail `LedarePhysicalInterfaceValidate`.
@@ -1090,6 +1284,192 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
+ledare_block(
+    name = "nested_private_via_unbridged_script",
+    children = {"buf": ":buf_adj_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "nested_private_via_unbridged_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "union_unbridged.schi.star",
+    subcell_depth = 2,
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "private_union_single_landing_script",
+    children = {"buf": ":buf_adj_any_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "private_union_single_landing_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "union_unbridged.schi.star",
+    subcell_depth = 2,
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "terminal_loc_script",
+    children = {"buf": ":out_dual_any_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "terminal_loc_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "terminal_loc.schi.star",
+    subcell_depth = 1,
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "terminal_loc_stick",
+    children = {"buf": ":out_dual_any_stick"},
+    exceptions = ":authoring_exceptions",
+    layout = "terminal_loc_stick.stk",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "terminal_loc.schi.star",
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "terminal_loc_collision_script",
+    children = {"buf": ":out_dual_any_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "terminal_loc_collision_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "terminal_loc.schi.star",
+    subcell_depth = 1,
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "terminal_loc_collision_stick",
+    children = {"buf": ":out_dual_any_stick"},
+    exceptions = ":authoring_exceptions",
+    layout = "terminal_loc_collision_stick.stk",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "terminal_loc.schi.star",
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "internal_choice_fail_script",
+    children = {"buf": ":out_dual_any_split_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "internal_choice_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "internal_choice.schi.star",
+    subcell_depth = 1,
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "private_forward_clip_script",
+    checked_interface = True,
+    children = {"buf": ":buf_adj_any_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "private_forward_clip_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "union_unbridged.schi.star",
+    subcell_depth = 1,
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "private_union_clip_script",
+    checked_interface = True,
+    children = {"buf": ":buf_adj_any_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "private_union_clip_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "union_unbridged.schi.star",
+    subcell_depth = 1,
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "terminal_loc_rows_script",
+    children = {"buf": ":out_dual_any_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "terminal_loc_rows_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "terminal_loc_rows.schi.star",
+    subcell_depth = 1,
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "terminal_loc_rows_stick",
+    children = {"buf": ":out_dual_any_stick"},
+    exceptions = ":authoring_exceptions",
+    layout = "terminal_loc_rows_stick.stk",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "terminal_loc_rows.schi.star",
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
 _FAILING_BASE_BLOCKS = [
     "cmp_stick_unfed",
     "cmp_script_unfed",
@@ -1101,6 +1481,15 @@ _FAILING_BASE_BLOCKS = [
     "private_opt_unfed_stick",
     "union_unbridged_stick",
     "union_unbridged_script",
+    "nested_private_via_unbridged_script",
+    "private_union_single_landing_script",
+    "terminal_loc_script",
+    "terminal_loc_stick",
+    "terminal_loc_collision_script",
+    "terminal_loc_collision_stick",
+    "terminal_loc_rows_script",
+    "terminal_loc_rows_stick",
+    "internal_choice_fail_script",
 ]
 
 _FAILING_CHECKED_BLOCKS = [b + "_checked" for b in _FAILING_BASE_BLOCKS]
@@ -1154,6 +1543,18 @@ _BLOCKS = [
     "inv_rail_script",
     "buf_adj_stick",
     "buf_adj_script",
+    "buf_adj_any_script",
+    "out_dual_any_script",
+    "out_dual_any_stick",
+    "out_dual_two_any_script",
+    "out_dual_any_split_script",
+    "internal_choice_pass_script",
+    "buf_dual_any_script",
+    "cmp_dual_any_pass_script",
+    "bridged_private_rail_script",
+    "cut_witness_script",
+    "private_forward_clip_script",
+    "private_union_clip_script",
 ]
 
 _CELLS_INSPECT_BLOCKS = [
@@ -1170,6 +1571,8 @@ _CELLS_INSPECT_BLOCKS = [
     "mating_partial_leaf_stick",
     "mating_partial_wrapper_stick",
     "mating_partial_subcell_stick",
+    "private_forward_clip_script",
+    "private_union_clip_script",
 ]
 
 _THREE_STOP_BLOCKS = [
@@ -1220,6 +1623,8 @@ _BINDINGS_INSPECT_BLOCKS = [
     "inv_three_stop_whole_authored",
     "mating_leaf_stick",
     "mating_leaf_stmt_stick",
+    "private_forward_clip_script",
+    "private_union_clip_script",
 ]
 
 [
@@ -1299,6 +1704,15 @@ rust_test(
         ":%s_%s_bindings_out" % (block, pdk)
         for block in _BINDINGS_INSPECT_BLOCKS
         for pdk in _TEST_PDKS
+    ] + [
+        ":private_forward_clip_script_%s_circuit.binpb" % pdk
+        for pdk in _TEST_PDKS
+    ] + [
+        ":private_union_clip_script_%s_circuit.binpb" % pdk
+        for pdk in _TEST_PDKS
+    ] + [
+        "//pdks/%s:%s_descriptor_binpb" % (pdk, pdk)
+        for pdk in _TEST_PDKS
     ],
     edition = RUST_EDITION,
     env = dict(
@@ -1354,6 +1768,24 @@ rust_test(
             )
             for block in _BINDINGS_INSPECT_BLOCKS
             for pdk in _TEST_PDKS
+        ] + [
+            (
+                "PRIVATE_FORWARD_CLIP_SCRIPT_%s_CIRCUIT" % pdk.upper(),
+                "$(rlocationpath :private_forward_clip_script_%s_circuit.binpb)" % pdk,
+            )
+            for pdk in _TEST_PDKS
+        ] + [
+            (
+                "PRIVATE_UNION_CLIP_SCRIPT_%s_CIRCUIT" % pdk.upper(),
+                "$(rlocationpath :private_union_clip_script_%s_circuit.binpb)" % pdk,
+            )
+            for pdk in _TEST_PDKS
+        ] + [
+            (
+                "%s_DESCRIPTOR" % pdk.upper(),
+                "$(rlocationpath //pdks/%s:%s_descriptor_binpb)" % (pdk, pdk),
+            )
+            for pdk in _TEST_PDKS
         ],
     ),
     deps = [
@@ -1362,7 +1794,11 @@ rust_test(
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:physical_interface_rust_proto",
         "//ledare/layout/gds",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/model:external_wiring_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:physical_interface_rust",
+        "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
     ],

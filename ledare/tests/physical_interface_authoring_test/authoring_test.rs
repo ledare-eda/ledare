@@ -2057,3 +2057,1174 @@ fn external_wiring_integrates_mating_seams_continuations_and_private_subcells_on
         }
     }
 }
+
+#[test]
+fn external_wiring_bridged_private_rail_cut_witness_and_nested_via_on_both_pdks() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        // 1. Cross-layer M2-bridged private M1 site via landing passes cleanly
+        //    on both PDKs and derives `can_leave_open = true` for `vdd`.
+        let (bridged_iface, _, bridged_rep) = load_published("bridged_private_rail_script", pdk);
+        assert!(
+            bridged_rep.checked && bridged_rep.passed,
+            "bridged_private_rail_script/{pdk}: bridged private-site via landing must pass: {:?}",
+            bridged_rep.entries
+        );
+        let bridged_vdd_port = bridged_iface
+            .ports
+            .iter()
+            .find(|p| p.name == "vdd")
+            .expect("bridged vdd port");
+        assert!(
+            bridged_vdd_port.can_leave_open,
+            "bridged_private_rail_script/{pdk}: vdd must derive can_leave_open=true"
+        );
+        assert!(
+            bridged_rep.entries.iter().any(|e| {
+                e.key == "external_wiring:net:vdd"
+                    && e.status.as_known()
+                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT)
+            }),
+            "bridged_private_rail_script/{pdk}: expected COVERED_BY_REQUIREMENT on vdd: {:?}",
+            bridged_rep.entries
+        );
+        assert!(
+            bridged_rep
+                .entries
+                .iter()
+                .all(|e| !e.key.starts_with("external_wiring:via_landing:")),
+            "bridged_private_rail_script/{pdk}: unexpected via_landing violation: {:?}",
+            bridged_rep.entries
+        );
+
+        // 2. Composite private-site via landing emits physically accurate cut
+        //    witnesses and edges on both PDKs:
+        //    - gf180mcuD (x = 0): two horizontal cuts split 1 on X1 and 1 on X2.
+        //    - sky130A (x = 260): pad overhangs X1 while both cuts lie strictly
+        //      on X2, so X1 has zero cut attachment events and its component
+        //      path traverses `via_cut:v:via1 -> site:X2.vdd@m1 -> site:X1.vdd@m1`.
+        let (_, _, cut_rep) = load_published("cut_witness_script", pdk);
+        assert!(
+            cut_rep.checked && cut_rep.passed,
+            "cut_witness_script/{pdk}: composite private-site landing must pass: {:?}",
+            cut_rep.entries
+        );
+        let cut_vdd = cut_rep
+            .entries
+            .iter()
+            .find(|e| e.key == "external_wiring:net:vdd")
+            .unwrap_or_else(|| panic!("cut_witness_script/{pdk}: missing external_wiring:net:vdd"));
+        let x1_cuts: Vec<u32> = cut_vdd
+            .attachment_events
+            .iter()
+            .filter(|a| a.instance == "X1" && a.port == "vdd" && a.cut_count > 0)
+            .map(|a| a.cut_count)
+            .collect();
+        let x2_cuts: Vec<u32> = cut_vdd
+            .attachment_events
+            .iter()
+            .filter(|a| a.instance == "X2" && a.port == "vdd" && a.cut_count > 0)
+            .map(|a| a.cut_count)
+            .collect();
+        if pdk == "gf180mcuD" {
+            assert_eq!(
+                x1_cuts,
+                vec![1],
+                "cut_witness_script/gf180mcuD: expected exactly 1 physical cut on X1, got {:?}",
+                cut_vdd.attachment_events
+            );
+            assert_eq!(
+                x2_cuts,
+                vec![1],
+                "cut_witness_script/gf180mcuD: expected exactly 1 physical cut on X2, got {:?}",
+                cut_vdd.attachment_events
+            );
+        } else {
+            assert!(
+                x1_cuts.is_empty(),
+                "cut_witness_script/sky130A: X1 has zero overlapping cuts and must emit no cut \
+                 event: {:?}",
+                cut_vdd.attachment_events
+            );
+            assert_eq!(
+                x2_cuts,
+                vec![2],
+                "cut_witness_script/sky130A: expected 2 physical cuts on X2, got {:?}",
+                cut_vdd.attachment_events
+            );
+            let x1_path = cut_vdd
+                .component_paths
+                .iter()
+                .find(|p| p.nodes.last().map(String::as_str) == Some("site:X1.vdd@m1"))
+                .unwrap_or_else(|| {
+                    panic!(
+                        "cut_witness_script/sky130A: missing component path ending at X1.vdd: {:?}",
+                        cut_vdd.component_paths
+                    )
+                });
+            let len = x1_path.nodes.len();
+            assert!(
+                len >= 3
+                    && x1_path.nodes[len - 3] == "via_cut:v:via1"
+                    && x1_path.nodes[len - 2] == "site:X2.vdd@m1"
+                    && x1_path.nodes[len - 1] == "site:X1.vdd@m1",
+                "cut_witness_script/sky130A: path to X1 must traverse via_cut -> X2 -> X1, got {:?}",
+                x1_path.nodes
+            );
+        }
+
+        // 3. Nested private via (`outer/v` inside depth-2 `outer -> inner`)
+        //    emits a non-duplicated `via_landing` entry key and points its
+        //    `using_location` to the exact `land("v", ...)` line inside `outer`.
+        let nested_rep: InterfaceReport = read_proto(&format!(
+            "NESTED_PRIVATE_VIA_UNBRIDGED_SCRIPT_CHECKED_{}_FAILED_REPORT",
+            pdk.to_uppercase()
+        ));
+        assert!(
+            nested_rep.checked,
+            "nested_private_via_unbridged_script/{pdk}"
+        );
+        assert!(
+            !nested_rep.passed,
+            "nested_private_via_unbridged_script/{pdk}: unbridged nested via must fail"
+        );
+        let via_entry = nested_rep
+            .entries
+            .iter()
+            .find(|e| e.key == "external_wiring:via_landing:vdd:m1:outer/v")
+            .unwrap_or_else(|| {
+                panic!(
+                    "nested_private_via_unbridged_script/{pdk}: missing non-duplicated key \
+                     external_wiring:via_landing:vdd:m1:outer/v in {:?}",
+                    nested_rep
+                        .entries
+                        .iter()
+                        .map(|e| &e.key)
+                        .collect::<Vec<_>>()
+                )
+            });
+        assert_eq!(
+            via_entry.status.as_known(),
+            Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+            "nested_private_via_unbridged_script/{pdk}"
+        );
+        let via_diag = via_entry
+            .diagnostics
+            .iter()
+            .find(|d| d.rule == "via_landing")
+            .expect("via_landing diagnostic");
+        let decl_loc = via_diag
+            .declaring_location
+            .as_option()
+            .expect("declaring_location");
+        let use_loc = via_diag.using_location.as_option().expect("using_location");
+        assert!(
+            decl_loc
+                .file
+                .ends_with("nested_private_via_unbridged_script.stk.star")
+                && decl_loc.line == 12,
+            "nested_private_via_unbridged_script/{pdk}: expected declaring_location at line 12, \
+             got {decl_loc:?}"
+        );
+        assert!(
+            use_loc
+                .file
+                .ends_with("nested_private_via_unbridged_script.stk.star")
+                && use_loc.line == 34,
+            "nested_private_via_unbridged_script/{pdk}: expected using_location at line 34 \
+             (land(\"v\", ...)), got {use_loc:?}"
+        );
+    }
+}
+
+#[test]
+fn external_wiring_private_union_terminal_locations_and_passing_choice_witnesses_on_both_pdks() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        // 1. Unbridged private union MUST fail unconditionally with `export_union`
+        //    even when the child uses `any_of` and the enclosing via lands wholly
+        //    inside `X1.vdd:left` (`x = -1200`), so no via landing is deferred.
+        let single_rep: InterfaceReport = read_proto(&format!(
+            "PRIVATE_UNION_SINGLE_LANDING_SCRIPT_CHECKED_{}_FAILED_REPORT",
+            pdk.to_uppercase()
+        ));
+        assert!(
+            single_rep.checked && !single_rep.passed,
+            "private_union_single_landing_script/{pdk}: unbridged private union must fail even \
+             with single-site via landing"
+        );
+        assert!(
+            single_rep
+                .entries
+                .iter()
+                .all(|e| !e.key.starts_with("external_wiring:via_landing:")),
+            "private_union_single_landing_script/{pdk}: single-site via landing must not report \
+             via_landing violation: {:?}",
+            single_rep.entries
+        );
+        let ps_entry = single_rep
+            .entries
+            .iter()
+            .find(|e| {
+                e.key.starts_with("external_wiring:private_site:")
+                    && e.port == "vdd"
+                    && e.status.as_known()
+                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "private_union_single_landing_script/{pdk}: missing private_site violation in \
+                     {:?}",
+                    single_rep.entries
+                )
+            });
+        let ps_diag = ps_entry
+            .diagnostics
+            .iter()
+            .find(|d| d.rule == "export_union")
+            .unwrap_or_else(|| {
+                panic!(
+                    "private_union_single_landing_script/{pdk}: expected export_union diagnostic, \
+                     got {ps_entry:?}"
+                )
+            });
+        assert!(
+            ps_diag.message.contains("X1.vdd:left") && ps_diag.message.contains("X1.vdd:right"),
+            "private_union_single_landing_script/{pdk}: export_union must name both child sites: \
+             {}",
+            ps_diag.message
+        );
+        let ps_decl = ps_diag
+            .declaring_location
+            .as_option()
+            .expect("declaring_location");
+        let ps_use = ps_diag.using_location.as_option().expect("using_location");
+        assert!(
+            ps_decl
+                .file
+                .ends_with("private_union_single_landing_script.stk.star")
+                && ps_decl.line == 19,
+            "private_union_single_landing_script/{pdk}: expected declaring_location at line 19 \
+             (private port union), got {ps_decl:?}"
+        );
+        assert!(
+            ps_use
+                .file
+                .ends_with("private_union_single_landing_script.stk.star")
+                && ps_use.line == 12,
+            "private_union_single_landing_script/{pdk}: expected using_location at line 12 \
+             (X1 placement), got {ps_use:?}"
+        );
+
+        // 2. Device terminal `connect_coverage` diagnostics point `using_location`
+        //    to the exact `pmos` and `nmos` row declarations on BOTH Procedural
+        //    (private subcell-scoped) and Stick (top-level) layouts across both PDKs,
+        //    including when the NMOS row is renamed to `"MP"` (colliding with
+        //    schematic PMOS `"MP"`).
+        for (block, file_suffix, decl_line, pmos_line, nmos_line) in [
+            (
+                "terminal_loc_script_checked",
+                "terminal_loc_script.stk.star",
+                116u32,
+                15u32,
+                16u32,
+            ),
+            (
+                "terminal_loc_stick_checked",
+                "terminal_loc_stick.stk",
+                10u32,
+                43u32,
+                49u32,
+            ),
+            (
+                "terminal_loc_collision_script_checked",
+                "terminal_loc_collision_script.stk.star",
+                116u32,
+                15u32,
+                16u32,
+            ),
+            (
+                "terminal_loc_collision_stick_checked",
+                "terminal_loc_collision_stick.stk",
+                10u32,
+                43u32,
+                49u32,
+            ),
+        ] {
+            let term_rep: InterfaceReport = read_proto(&format!(
+                "{}_{}_FAILED_REPORT",
+                block.to_uppercase(),
+                pdk.to_uppercase()
+            ));
+            assert!(
+                term_rep.checked && !term_rep.passed,
+                "{block}/{pdk}: unfed device gates on yl must fail"
+            );
+            for (endpoint, expected_use_line) in [("MP.g", pmos_line), ("MN.g", nmos_line)] {
+                let entry = term_rep
+                    .entries
+                    .iter()
+                    .find(|e| {
+                        e.port == "yl"
+                            && e.status.as_known()
+                                == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                            && e.required_declaration.contains(endpoint)
+                    })
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "{block}/{pdk}: missing violated coverage entry for `{endpoint}` in \
+                             {:?}",
+                            term_rep.entries
+                        )
+                    });
+                let diag = entry
+                    .diagnostics
+                    .iter()
+                    .find(|d| d.rule == "connect_coverage")
+                    .expect("connect_coverage diagnostic");
+                let decl = diag
+                    .declaring_location
+                    .as_option()
+                    .expect("declaring_location");
+                let use_loc = diag.using_location.as_option().expect("using_location");
+                assert!(
+                    decl.file.ends_with(file_suffix) && decl.line == decl_line,
+                    "{block}/{pdk}/{endpoint}: expected declaring_location at {file_suffix}:\
+                     {decl_line}, got {decl:?}"
+                );
+                assert!(
+                    use_loc.file.ends_with(file_suffix) && use_loc.line == expected_use_line,
+                    "{block}/{pdk}/{endpoint}: expected using_location at {file_suffix}:\
+                     {expected_use_line}, got {use_loc:?}"
+                );
+            }
+        }
+
+        // 3. Passing exported net with two distinct `any_of` choices per child
+        //    (`any_of(["left", "bus"])` and `any_of(["left", "right"])`) publishes
+        //    cleanly on both PDKs and preserves BOTH `external_wiring:net:vdd` AND
+        //    all 4 distinct per-choice witness entries with `required_declaration`.
+        let (_, _, pass_rep) = load_published("cmp_dual_any_pass_script", pdk);
+        assert!(
+            pass_rep.checked && pass_rep.passed,
+            "cmp_dual_any_pass_script/{pdk}: must pass and publish cleanly: {:?}",
+            pass_rep.entries
+        );
+        assert!(
+            pass_rep.entries.iter().any(|e| {
+                e.key == "external_wiring:net:vdd"
+                    && e.status.as_known()
+                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT)
+            }),
+            "cmp_dual_any_pass_script/{pdk}: missing summary external_wiring:net:vdd entry"
+        );
+        let cov_vdd: Vec<_> = pass_rep
+            .entries
+            .iter()
+            .filter(|e| {
+                e.port == "vdd"
+                    && e.key.starts_with("external_wiring:coverage:vdd:")
+                    && e.status.as_known()
+                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT)
+            })
+            .collect();
+        assert_eq!(
+            cov_vdd.len(),
+            4,
+            "cmp_dual_any_pass_script/{pdk}: expected all 4 per-choice vdd coverage witnesses on \
+             passing net, got {cov_vdd:?}"
+        );
+        for (inst, decl) in [
+            ("XL", "XL.vdd requires any_of [\"left\", \"bus\"]"),
+            ("XL", "XL.vdd requires any_of [\"left\", \"right\"]"),
+            ("XR", "XR.vdd requires any_of [\"left\", \"bus\"]"),
+            ("XR", "XR.vdd requires any_of [\"left\", \"right\"]"),
+        ] {
+            let entry = cov_vdd
+                .iter()
+                .find(|e| e.occurrence_path == inst && e.required_declaration == decl)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "cmp_dual_any_pass_script/{pdk}: missing per-choice witness for \
+                         ({inst}, {decl:?}) in {cov_vdd:?}"
+                    )
+                });
+            assert!(
+                !entry.component_paths.is_empty(),
+                "cmp_dual_any_pass_script/{pdk}: ({inst}, {decl:?}) missing component_paths"
+            );
+            assert!(
+                !entry.covering_requirements.is_empty(),
+                "cmp_dual_any_pass_script/{pdk}: ({inst}, {decl:?}) missing covering_requirements"
+            );
+        }
+
+        // 4. Internal (non-exported) net `yl` with two distinct child `any_of`
+        //    choices:
+        //    (a) Passing (`["left", "bus"]` and `["left", "right"]`): publishes
+        //        cleanly on both PDKs and preserves both independent child
+        //        `SATISFIED_LOCALLY` witness entries alongside
+        //        `external_wiring:internal:yl`.
+        let (int_pass_iface, _, int_pass_rep) = load_published("internal_choice_pass_script", pdk);
+        assert!(
+            int_pass_iface.ports.iter().all(|p| p.name != "yl"),
+            "internal_choice_pass_script/{pdk}: yl must be internal (not exported)"
+        );
+        assert!(
+            int_pass_rep.checked && int_pass_rep.passed,
+            "internal_choice_pass_script/{pdk}: must pass and publish cleanly: {:?}",
+            int_pass_rep.entries
+        );
+        assert!(
+            int_pass_rep.entries.iter().any(|e| {
+                e.key == "external_wiring:internal:yl"
+                    && e.status.as_known()
+                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY)
+            }),
+            "internal_choice_pass_script/{pdk}: missing external_wiring:internal:yl summary"
+        );
+        let int_pass_choices: Vec<_> = int_pass_rep
+            .entries
+            .iter()
+            .filter(|e| e.key.starts_with("external_wiring:internal_choice:yl:"))
+            .collect();
+        for decl in [
+            "XL.y requires any_of [\"left\", \"bus\"]",
+            "XL.y requires any_of [\"left\", \"right\"]",
+        ] {
+            let entry = int_pass_choices
+                .iter()
+                .find(|e| e.occurrence_path == "XL" && e.required_declaration == decl)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "internal_choice_pass_script/{pdk}: missing per-choice internal witness \
+                         for {decl:?} in {int_pass_choices:?}"
+                    )
+                });
+            assert_eq!(
+                entry.status.as_known(),
+                Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY),
+                "internal_choice_pass_script/{pdk}: {decl:?}"
+            );
+            assert_eq!(entry.port, "yl");
+            assert!(
+                entry.covering_requirements.is_empty(),
+                "internal_choice_pass_script/{pdk}: local witness must have empty covering_requirements"
+            );
+            assert!(
+                !entry.component_paths.is_empty(),
+                "internal_choice_pass_script/{pdk}: {decl:?} missing component_paths"
+            );
+            assert!(
+                !entry.attachment_events.is_empty(),
+                "internal_choice_pass_script/{pdk}: {decl:?} missing attachment_events"
+            );
+        }
+
+        //    (b) Failing (`["left", "bus"]` and `["right", "bus"]`): `left`,
+        //        `MP.g`, and `MN.g` share the main component while `right` and
+        //        `bus` are disconnected -> counterexample must report only
+        //        `["XL.y:bus", "XL.y:right"]` (never `XL.y:left`, `MN.g`,
+        //        `MP.g`, and never duplicating `XL.y:bus`), and per-choice
+        //        entries must record independent `SATISFIED_LOCALLY` vs
+        //        `VIOLATED` results.
+        let int_fail_rep: InterfaceReport = read_proto(&format!(
+            "INTERNAL_CHOICE_FAIL_SCRIPT_CHECKED_{}_FAILED_REPORT",
+            pdk.to_uppercase()
+        ));
+        assert!(
+            int_fail_rep.checked && !int_fail_rep.passed,
+            "internal_choice_fail_script/{pdk}: unfed internal any_of([right, bus]) must fail"
+        );
+        let int_fail_summary = int_fail_rep
+            .entries
+            .iter()
+            .find(|e| e.key == "external_wiring:internal:yl")
+            .unwrap_or_else(|| {
+                panic!(
+                    "internal_choice_fail_script/{pdk}: missing external_wiring:internal:yl in \
+                     {:?}",
+                    int_fail_rep.entries
+                )
+            });
+        assert_eq!(
+            int_fail_summary.status.as_known(),
+            Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+            "internal_choice_fail_script/{pdk}"
+        );
+        let int_fail_ce = int_fail_summary
+            .counterexample
+            .as_option()
+            .expect("internal failure counterexample");
+        assert_eq!(
+            int_fail_ce.unfed_branches,
+            vec!["XL.y:bus".to_string(), "XL.y:right".to_string()],
+            "internal_choice_fail_script/{pdk}: unfed_branches must exclude connected group \
+             (XL.y:left, MN.g, MP.g) and never duplicate XL.y:bus"
+        );
+        assert!(
+            int_fail_ce.connected_sites.iter().any(|s| s == "XL.y:left")
+                && int_fail_ce
+                    .connected_sites
+                    .iter()
+                    .any(|s| s.contains("MP.g"))
+                && int_fail_ce
+                    .connected_sites
+                    .iter()
+                    .any(|s| s.contains("MN.g")),
+            "internal_choice_fail_script/{pdk}: connected_sites must include XL.y:left, MP.g, MN.g: \
+             {:?}",
+            int_fail_ce.connected_sites
+        );
+
+        let int_fail_choices: Vec<_> = int_fail_rep
+            .entries
+            .iter()
+            .filter(|e| e.key.starts_with("external_wiring:internal_choice:yl:"))
+            .collect();
+        let sat_left_bus = int_fail_choices
+            .iter()
+            .find(|e| {
+                e.occurrence_path == "XL"
+                    && e.required_declaration == "XL.y requires any_of [\"left\", \"bus\"]"
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "internal_choice_fail_script/{pdk}: missing SATISFIED_LOCALLY entry for \
+                     any_of([left, bus]) in {int_fail_choices:?}"
+                )
+            });
+        assert_eq!(
+            sat_left_bus.status.as_known(),
+            Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY),
+            "internal_choice_fail_script/{pdk}"
+        );
+        assert!(
+            !sat_left_bus.component_paths.is_empty(),
+            "internal_choice_fail_script/{pdk}: satisfied choice must carry component_paths"
+        );
+
+        let bad_right_bus = int_fail_choices
+            .iter()
+            .find(|e| {
+                e.occurrence_path == "XL"
+                    && e.required_declaration == "XL.y requires any_of [\"right\", \"bus\"]"
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "internal_choice_fail_script/{pdk}: missing VIOLATED entry for \
+                     any_of([right, bus]) in {int_fail_choices:?}"
+                )
+            });
+        assert_eq!(
+            bad_right_bus.status.as_known(),
+            Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+            "internal_choice_fail_script/{pdk}"
+        );
+        assert_eq!(
+            bad_right_bus
+                .counterexample
+                .as_option()
+                .expect("choice ce")
+                .unfed_branches,
+            vec!["XL.y:bus".to_string(), "XL.y:right".to_string()],
+            "internal_choice_fail_script/{pdk}"
+        );
+        for ep in ["MP.g", "MN.g"] {
+            let term = int_fail_choices
+                .iter()
+                .find(|e| e.required_declaration.contains(ep))
+                .unwrap_or_else(|| {
+                    panic!(
+                        "internal_choice_fail_script/{pdk}: missing terminal entry for {ep} in \
+                         {int_fail_choices:?}"
+                    )
+                });
+            assert_eq!(
+                term.status.as_known(),
+                Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY),
+                "internal_choice_fail_script/{pdk}: {ep} must be SATISFIED_LOCALLY"
+            );
+        }
+    }
+}
+
+#[test]
+fn private_forward_incidental_clip_and_explicit_row_named_rows_regressions_on_both_pdks() {
+    use std::collections::BTreeSet;
+
+    use buffa::{EnumValue, MessageField};
+    use cell_tree::Tree;
+    use circuit_rust_proto::ledare::Package;
+    use external_wiring::{ExternalWiringInput, PlacedChildInput, check_external_wiring};
+    use pdk_rust_proto::ledare::Pdk;
+    use physical_interface_rust_proto::ledare::{ContributionKind, PrivateSite, RunContribution};
+
+    for pdk in ["gf180mcuD", "sky130A"] {
+        // 1. Unchanged private forward of `buf_adj_any_script` where an outer M1
+        //    wire feeds `left` and incidentally clips `right` by exactly 50x100 nm:
+        //    must pass on both PDKs without false `export_union`, while a genuine
+        //    disconnected private union on the same dual-PDK bindings (as well as
+        //    end-to-end `private_union_single_landing_script`) still fails with
+        //    `export_union`.
+        let (clip_iface, _, clip_rep) = load_published("private_forward_clip_script", pdk);
+        assert!(
+            clip_rep.checked && clip_rep.passed,
+            "private_forward_clip_script/{pdk}: must pass and publish cleanly: {:?}",
+            clip_rep.entries
+        );
+        let (buf_iface, _, _) = load_published("buf_adj_any_script", pdk);
+        let clip_db: DrawingBindings = read_proto(&format!(
+            "PRIVATE_FORWARD_CLIP_SCRIPT_{}_BINDINGS",
+            pdk.to_uppercase()
+        ));
+        let pdk_proto: Pdk = read_proto(&format!("{}_DESCRIPTOR", pdk.to_uppercase()));
+        let pkg: Package = read_proto(&format!(
+            "PRIVATE_FORWARD_CLIP_SCRIPT_{}_CIRCUIT",
+            pdk.to_uppercase()
+        ));
+        let top_module = pkg
+            .modules
+            .iter()
+            .find(|m| m.name == pkg.top)
+            .unwrap_or_else(|| panic!("private_forward_clip_script/{pdk}: missing top module"));
+        let tree = Tree::read(read_bytes(&format!(
+            "PRIVATE_FORWARD_CLIP_SCRIPT_{}_CELLS",
+            pdk.to_uppercase()
+        )))
+        .expect("read cells tree");
+        let prints = physical_interface::tree_fingerprints(&tree).expect("tree fingerprints");
+        let placed_scan = physical_interface::placed_child_instances(&tree, &prints);
+        let x1_placed = placed_scan
+            .instances
+            .get("X1")
+            .unwrap_or_else(|| panic!("private_forward_clip_script/{pdk}: missing placed X1"));
+        let placed_children = [PlacedChildInput {
+            instance: "X1",
+            transform: x1_placed.transform,
+            interface: &buf_iface,
+        }];
+
+        let left_ps = clip_db
+            .private_sites
+            .iter()
+            .find(|ps| ps.port == "vdd" && ps.site_key == "left" && ps.layer == "m1")
+            .unwrap_or_else(|| {
+                panic!(
+                    "private_forward_clip_script/{pdk}: missing forwarded m1 left private site \
+                     in {:?}",
+                    clip_db.private_sites
+                )
+            });
+        let right_ps = clip_db
+            .private_sites
+            .iter()
+            .find(|ps| ps.port == "vdd" && ps.site_key == "right" && ps.layer == "m1")
+            .unwrap_or_else(|| {
+                panic!(
+                    "private_forward_clip_script/{pdk}: missing forwarded m1 right private site \
+                     in {:?}",
+                    clip_db.private_sites
+                )
+            });
+        let left_reg = physical_interface::Region::from_proto_normalized(
+            left_ps.region.as_option().expect("left region"),
+        )
+        .expect("normalized left region");
+        let right_reg = physical_interface::Region::from_proto_normalized(
+            right_ps.region.as_option().expect("right region"),
+        )
+        .expect("normalized right region");
+        let left_bounds = left_reg.bounds().expect("left bounds");
+        let right_bounds = right_reg.bounds().expect("right bounds");
+        let feed_rect = clip_db
+            .run_contributions
+            .iter()
+            .find(|rc| {
+                rc.net == "vdd"
+                    && rc.layer == "m1"
+                    && rc.kind.as_known() == Some(ContributionKind::CONTRIBUTION_WIRE)
+            })
+            .and_then(|rc| rc.rect.as_option())
+            .unwrap_or_else(|| {
+                panic!(
+                    "private_forward_clip_script/{pdk}: missing M1 feed wire contribution in {:?}",
+                    clip_db.run_contributions
+                )
+            });
+
+        // Build an outer M1 parent wire joined to `feed` across `left` that
+        // incidentally clips `right` by exactly 50x100 nm (< m1 min_width_nm
+        // on both gf180mcuD and sky130A).
+        let clip_rect = cell_rust_proto::ledare::Rect {
+            x0: feed_rect.x0,
+            y0: right_bounds.y1 - 100,
+            x1: right_bounds.x0 + 50,
+            y1: right_bounds.y1 + 200,
+            ..Default::default()
+        };
+        let ox = clip_rect.x1.min(right_bounds.x1) - clip_rect.x0.max(right_bounds.x0);
+        let oy = clip_rect.y1.min(right_bounds.y1) - clip_rect.y0.max(right_bounds.y0);
+        assert_eq!(
+            (ox, oy),
+            (50, 100),
+            "private_forward_clip_script/{pdk}: expected exact 50x100 nm clip on right site"
+        );
+        let mut db_with_clip = clip_db.clone();
+        db_with_clip.run_contributions.push(RunContribution {
+            contribution_id: "clip_arm".to_string(),
+            run_id: "clip_arm".to_string(),
+            net: "vdd".to_string(),
+            layer: "m1".to_string(),
+            rect: MessageField::some(clip_rect),
+            kind: EnumValue::Known(ContributionKind::CONTRIBUTION_WIRE),
+            ..Default::default()
+        });
+        let open_pins = BTreeSet::new();
+        let clip_res = check_external_wiring(&ExternalWiringInput {
+            candidate: &clip_iface,
+            tree: &tree,
+            pdk: &pdk_proto,
+            drawing_bindings: &db_with_clip,
+            top_module,
+            open_pins: &open_pins,
+            placed_children: &placed_children,
+        });
+        assert!(
+            clip_res.passed,
+            "private_forward_clip_script/{pdk}: incidental 50x100 nm M1 clip on right must not \
+             falsely fail export_union: {:?}",
+            clip_res.entries
+        );
+        assert_eq!(
+            clip_res.derived_can_leave_open.get("vdd").copied(),
+            Some(true),
+            "private_forward_clip_script/{pdk}: single-child any_of([left, right]) fed at left \
+             derives can_leave_open=true"
+        );
+        assert!(
+            clip_res.entries.iter().any(|e| {
+                e.port == "vdd"
+                    && e.status.as_known()
+                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT)
+            }),
+            "private_forward_clip_script/{pdk}: expected COVERED_BY_REQUIREMENT witness on vdd: \
+             {:?}",
+            clip_res.entries
+        );
+
+        // On the same dual-PDK bindings and clipping wire, a genuine unbridged
+        // private union spanning `left ∪ right` must still be rejected with
+        // `export_union`.
+        let mut db_unbridged_union = db_with_clip;
+        db_unbridged_union
+            .private_sites
+            .retain(|ps| !(ps.port == "vdd" && ps.layer == "m1"));
+        let union_reg = physical_interface::Region::from_rects([geometry::Rect::new(
+            left_bounds.x0.min(right_bounds.x0),
+            left_bounds.y0.min(right_bounds.y0),
+            left_bounds.x1.max(right_bounds.x1),
+            left_bounds.y1.max(right_bounds.y1),
+        )])
+        .expect("union region");
+        db_unbridged_union.private_sites.push(PrivateSite {
+            scope: left_ps.scope.clone(),
+            port: "vdd".to_string(),
+            site_key: "merged".to_string(),
+            layer: "m1".to_string(),
+            region: MessageField::some(union_reg.to_proto()),
+            ..Default::default()
+        });
+        let union_res = check_external_wiring(&ExternalWiringInput {
+            candidate: &clip_iface,
+            tree: &tree,
+            pdk: &pdk_proto,
+            drawing_bindings: &db_unbridged_union,
+            top_module,
+            open_pins: &open_pins,
+            placed_children: &placed_children,
+        });
+        assert!(
+            !union_res.passed,
+            "private_forward_clip_script/{pdk}: genuine unbridged private union must still fail"
+        );
+        assert!(
+            union_res.entries.iter().any(|e| {
+                e.status.as_known() == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                    && e.diagnostics.iter().any(|d| d.rule == "export_union")
+            }),
+            "private_forward_clip_script/{pdk}: unbridged private union must report export_union: \
+             {:?}",
+            union_res.entries
+        );
+
+        // 2. Authored layouts with a user row literally named `"rows"` sharing
+        //    `MN` with an earlier row `"nmos_top"` (both nested private-subcell
+        //    script and single-level Stick) must resolve the `"rows"` terminal's
+        //    `using_location` to the `"rows"` declaration line, not `"nmos_top"`.
+        for (block, file_suffix, decl_line, pmos_line, top_line, rows_line) in [
+            (
+                "terminal_loc_rows_script_checked",
+                "terminal_loc_rows_script.stk.star",
+                132u32,
+                15u32,
+                16u32,
+                18u32,
+            ),
+            (
+                "terminal_loc_rows_stick_checked",
+                "terminal_loc_rows_stick.stk",
+                10u32,
+                43u32,
+                49u32,
+                61u32,
+            ),
+        ] {
+            let rep: InterfaceReport = read_proto(&format!(
+                "{}_{}_FAILED_REPORT",
+                block.to_uppercase(),
+                pdk.to_uppercase()
+            ));
+            assert!(
+                rep.checked && !rep.passed,
+                "{block}/{pdk}: unfed device gates on yl must fail"
+            );
+            let mp_entry = rep
+                .entries
+                .iter()
+                .find(|e| {
+                    e.port == "yl"
+                        && e.status.as_known()
+                            == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                        && e.required_declaration.contains("MP.g")
+                })
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{block}/{pdk}: missing violated entry for MP.g in {:?}",
+                        rep.entries
+                    )
+                });
+            let mp_diag = mp_entry
+                .diagnostics
+                .iter()
+                .find(|d| d.rule == "connect_coverage")
+                .expect("MP.g connect_coverage diagnostic");
+            assert_eq!(
+                mp_diag.using_location.as_option().map(|l| l.line),
+                Some(pmos_line),
+                "{block}/{pdk}: MP.g using_location must point to pmos row line {pmos_line}"
+            );
+
+            let mn_use_lines: Vec<u32> = rep
+                .entries
+                .iter()
+                .filter(|e| {
+                    e.port == "yl"
+                        && e.status.as_known()
+                            == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                        && e.required_declaration.contains("MN.g")
+                })
+                .map(|e| {
+                    let diag = e
+                        .diagnostics
+                        .iter()
+                        .find(|d| d.rule == "connect_coverage")
+                        .expect("MN.g connect_coverage diagnostic");
+                    let decl = diag
+                        .declaring_location
+                        .as_option()
+                        .expect("declaring_location");
+                    assert!(
+                        decl.file.ends_with(file_suffix) && decl.line == decl_line,
+                        "{block}/{pdk}: expected declaring_location at {file_suffix}:{decl_line}, \
+                         got {decl:?}"
+                    );
+                    let use_loc = diag.using_location.as_option().expect("using_location");
+                    assert!(
+                        use_loc.file.ends_with(file_suffix),
+                        "{block}/{pdk}: unexpected using_location file {use_loc:?}"
+                    );
+                    use_loc.line
+                })
+                .collect();
+            assert!(
+                mn_use_lines.contains(&top_line) && mn_use_lines.contains(&rows_line),
+                "{block}/{pdk}: expected MN.g diagnostics pointing to both nmos_top ({top_line}) \
+                 and explicit row named `rows` ({rows_line}), got {mn_use_lines:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn private_union_incidental_clip_regressions_on_both_pdks() {
+    use std::collections::BTreeSet;
+
+    use buffa::{EnumValue, MessageField};
+    use cell_tree::Tree;
+    use circuit_rust_proto::ledare::Package;
+    use external_wiring::{ExternalWiringInput, PlacedChildInput, check_external_wiring};
+    use pdk_rust_proto::ledare::Pdk;
+    use physical_interface_rust_proto::ledare::{ContributionKind, RunContribution};
+
+    for (pdk, clip_w, clip_h) in [("gf180mcuD", 190i64, 130i64), ("sky130A", 100i64, 100i64)] {
+        // 1. Authored `private_union_clip_script` places `X1` (`buf_adj_any_script`),
+        //    joins M1 wire `b` to `X1.vdd:left`, and exports `union(left, run(b))`
+        //    from private subcell `inner`: must publish cleanly on both PDKs.
+        let (union_iface, _, union_rep) = load_published("private_union_clip_script", pdk);
+        assert!(
+            union_rep.checked && union_rep.passed,
+            "private_union_clip_script/{pdk}: must pass and publish cleanly: {:?}",
+            union_rep.entries
+        );
+        let (buf_iface, _, _) = load_published("buf_adj_any_script", pdk);
+        let union_db: DrawingBindings = read_proto(&format!(
+            "PRIVATE_UNION_CLIP_SCRIPT_{}_BINDINGS",
+            pdk.to_uppercase()
+        ));
+        let pdk_proto: Pdk = read_proto(&format!("{}_DESCRIPTOR", pdk.to_uppercase()));
+        let pkg: Package = read_proto(&format!(
+            "PRIVATE_UNION_CLIP_SCRIPT_{}_CIRCUIT",
+            pdk.to_uppercase()
+        ));
+        let top_module = pkg
+            .modules
+            .iter()
+            .find(|m| m.name == pkg.top)
+            .unwrap_or_else(|| panic!("private_union_clip_script/{pdk}: missing top module"));
+        let tree = Tree::read(read_bytes(&format!(
+            "PRIVATE_UNION_CLIP_SCRIPT_{}_CELLS",
+            pdk.to_uppercase()
+        )))
+        .expect("read cells tree");
+        let prints = physical_interface::tree_fingerprints(&tree).expect("tree fingerprints");
+        let placed_scan = physical_interface::placed_child_instances(&tree, &prints);
+        let x1_placed = placed_scan
+            .instances
+            .get("X1")
+            .unwrap_or_else(|| panic!("private_union_clip_script/{pdk}: missing placed X1"));
+        let placed_children = [PlacedChildInput {
+            instance: "X1",
+            transform: x1_placed.transform,
+            interface: &buf_iface,
+        }];
+
+        let x1_vdd = buf_iface
+            .ports
+            .iter()
+            .find(|p| p.name == "vdd")
+            .expect("buf_adj_any_script vdd port");
+        let placed_site_bounds = |key: &str| {
+            let site = x1_vdd
+                .sites
+                .iter()
+                .find(|s| s.key == key)
+                .unwrap_or_else(|| panic!("missing X1.vdd:{key}"));
+            let local = physical_interface::Region::from_proto_normalized(
+                site.region.as_option().expect("site region"),
+            )
+            .expect("normalized site region");
+            local
+                .transform(&x1_placed.transform)
+                .expect("transformed site region")
+                .bounds()
+                .expect("site bounds")
+        };
+        let left_bounds = placed_site_bounds("left");
+        let right_bounds = placed_site_bounds("right");
+
+        let inner_ps = union_db
+            .private_sites
+            .iter()
+            .find(|ps| ps.scope == "inner" && ps.port == "vdd" && ps.layer == "m1")
+            .unwrap_or_else(|| {
+                panic!(
+                    "private_union_clip_script/{pdk}: missing inner.vdd M1 PrivateSite in {:?}",
+                    union_db.private_sites
+                )
+            });
+        let inner_ps_reg = physical_interface::Region::from_proto_normalized(
+            inner_ps.region.as_option().expect("inner.vdd region"),
+        )
+        .expect("normalized inner.vdd region");
+        assert!(
+            !inner_ps_reg.is_rectangle(),
+            "private_union_clip_script/{pdk}: inner.vdd union(left, run(b)) must be nonrectangular"
+        );
+
+        let b_rect = union_db
+            .run_contributions
+            .iter()
+            .find(|rc| {
+                rc.net == "vdd"
+                    && rc.layer == "m1"
+                    && rc.kind.as_known() == Some(ContributionKind::CONTRIBUTION_WIRE)
+            })
+            .and_then(|rc| rc.rect.as_option())
+            .unwrap_or_else(|| {
+                panic!(
+                    "private_union_clip_script/{pdk}: missing inner/b M1 wire contribution in {:?}",
+                    union_db.run_contributions
+                )
+            });
+
+        // 2. Extend `inner/b` with an M1 arm joined across `X1.vdd:left` that
+        //    incidentally clips unselected `X1.vdd:right` by exact sub-min-width
+        //    dimensions (190x130 nm on gf180mcuD, 100x100 nm on sky130A), and
+        //    include that arm in `inner.vdd`'s `PrivateSite` (`union(left, run(b))`)
+        //    and forwarded public `vdd` site: MUST PASS cleanly on both PDKs!
+        let clip_rect = cell_rust_proto::ledare::Rect {
+            x0: b_rect.x0,
+            y0: right_bounds.y1 - clip_h,
+            x1: right_bounds.x0 + clip_w,
+            y1: right_bounds.y1 + 200,
+            ..Default::default()
+        };
+        let ox = clip_rect.x1.min(right_bounds.x1) - clip_rect.x0.max(right_bounds.x0);
+        let oy = clip_rect.y1.min(right_bounds.y1) - clip_rect.y0.max(right_bounds.y0);
+        assert_eq!(
+            (ox, oy),
+            (clip_w, clip_h),
+            "private_union_clip_script/{pdk}: expected exact {clip_w}x{clip_h} nm clip on right"
+        );
+        let clip_geom = geometry::Rect::new(clip_rect.x0, clip_rect.y0, clip_rect.x1, clip_rect.y1);
+        let mut union_rects = inner_ps_reg.rects();
+        union_rects.push(clip_geom);
+        let extended_union_reg =
+            physical_interface::Region::from_rects(union_rects).expect("extended union region");
+
+        let mut db_clip_union = union_db.clone();
+        db_clip_union.run_contributions.push(RunContribution {
+            contribution_id: "inner/clip_arm".to_string(),
+            run_id: "inner/b".to_string(),
+            scope: "inner".to_string(),
+            net: "vdd".to_string(),
+            layer: "m1".to_string(),
+            rect: MessageField::some(clip_rect),
+            kind: EnumValue::Known(ContributionKind::CONTRIBUTION_WIRE),
+            ..Default::default()
+        });
+        for ps in &mut db_clip_union.private_sites {
+            if ps.scope == "inner" && ps.port == "vdd" && ps.layer == "m1" {
+                ps.region = MessageField::some(extended_union_reg.to_proto());
+            }
+        }
+        let mut iface_clip_union = union_iface.clone();
+        for port in &mut iface_clip_union.ports {
+            if port.name == "vdd" {
+                for site in &mut port.sites {
+                    if site.layer == "m1" {
+                        site.region = MessageField::some(extended_union_reg.to_proto());
+                    }
+                }
+            }
+        }
+
+        let open_pins = BTreeSet::new();
+        let res_pass = check_external_wiring(&ExternalWiringInput {
+            candidate: &iface_clip_union,
+            tree: &tree,
+            pdk: &pdk_proto,
+            drawing_bindings: &db_clip_union,
+            top_module,
+            open_pins: &open_pins,
+            placed_children: &placed_children,
+        });
+        assert!(
+            res_pass.passed,
+            "private_union_clip_script/{pdk}: private union(left, run(b)) clipping right by \
+             {clip_w}x{clip_h} nm must pass publication/external wiring: {:?}",
+            res_pass.entries
+        );
+        assert_eq!(
+            res_pass.derived_can_leave_open.get("vdd").copied(),
+            Some(true),
+            "private_union_clip_script/{pdk}: fed left choice must derive can_leave_open=true"
+        );
+        assert!(
+            res_pass.entries.iter().any(|e| {
+                e.port == "vdd"
+                    && e.status.as_known()
+                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT)
+            }),
+            "private_union_clip_script/{pdk}: expected COVERED_BY_REQUIREMENT witness on vdd: {:?}",
+            res_pass.entries
+        );
+
+        // 3. Adding an empty uncovered gap to `inner.vdd` on the same clipping
+        //    wire MUST fail with `export_gap` (not falsely blaming clipped `right`
+        //    for `export_union`).
+        let mut db_clip_gap = db_clip_union.clone();
+        let mut gap_rects = extended_union_reg.rects();
+        gap_rects.push(geometry::Rect::new(
+            left_bounds.x0 - 200,
+            left_bounds.y0,
+            left_bounds.x0,
+            left_bounds.y1,
+        ));
+        let gap_reg = physical_interface::Region::from_rects(gap_rects).expect("gap region");
+        for ps in &mut db_clip_gap.private_sites {
+            if ps.scope == "inner" && ps.port == "vdd" && ps.layer == "m1" {
+                ps.region = MessageField::some(gap_reg.to_proto());
+            }
+        }
+        let res_gap = check_external_wiring(&ExternalWiringInput {
+            candidate: &iface_clip_union,
+            tree: &tree,
+            pdk: &pdk_proto,
+            drawing_bindings: &db_clip_gap,
+            top_module,
+            open_pins: &open_pins,
+            placed_children: &placed_children,
+        });
+        assert!(!res_gap.passed);
+        assert!(
+            res_gap.entries.iter().any(|e| {
+                e.key.starts_with("external_wiring:private_site:inner:vdd:")
+                    && e.diagnostics.iter().any(|d| d.rule == "export_gap")
+            }),
+            "private_union_clip_script/{pdk}: uncovered gap with incidental clip must report \
+             export_gap: {:?}",
+            res_gap.entries
+        );
+
+        // 4. On the same dual-PDK bindings and clipping wire, a genuine
+        //    unbridged private union spanning `left ∪ right ∪ b ∪ clip_arm`
+        //    MUST STILL FAIL with `export_union` naming both `X1.vdd:left` and
+        //    `X1.vdd:right`.
+        let mut db_unbridged = db_clip_union;
+        let mut unbridged_rects = extended_union_reg.rects();
+        unbridged_rects.push(right_bounds);
+        let unbridged_reg =
+            physical_interface::Region::from_rects(unbridged_rects).expect("unbridged region");
+        for ps in &mut db_unbridged.private_sites {
+            if ps.scope == "inner" && ps.port == "vdd" && ps.layer == "m1" {
+                ps.region = MessageField::some(unbridged_reg.to_proto());
+            }
+        }
+        let res_unbridged = check_external_wiring(&ExternalWiringInput {
+            candidate: &iface_clip_union,
+            tree: &tree,
+            pdk: &pdk_proto,
+            drawing_bindings: &db_unbridged,
+            top_module,
+            open_pins: &open_pins,
+            placed_children: &placed_children,
+        });
+        assert!(
+            !res_unbridged.passed,
+            "private_union_clip_script/{pdk}: genuine unbridged private union must still fail"
+        );
+        assert!(
+            res_unbridged.entries.iter().any(|e| {
+                e.status.as_known() == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                    && e.diagnostics.iter().any(|d| {
+                        d.rule == "export_union"
+                            && d.message.contains("X1.vdd:left")
+                            && d.message.contains("X1.vdd:right")
+                    })
+            }),
+            "private_union_clip_script/{pdk}: unbridged private union must report export_union \
+             naming both X1.vdd:left and X1.vdd:right: {:?}",
+            res_unbridged.entries
+        );
+    }
+}
