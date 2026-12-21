@@ -56,13 +56,17 @@ use crate::contacts::{layer_of, window};
 /// name, and the line or the column where it joins.
 type Link = (String, String, Option<Id>);
 
+/// Whether two rectangles overlap across x.
+fn windows_face(v: cell_rust_proto::ledare::Rect, w: cell_rust_proto::ledare::Rect) -> bool {
+    v.x0 < w.x1 && w.x0 < v.x1
+}
+
 /// Whether two contacts' windows overlap across x.
 fn facing(
     a: &placed_rust_proto::ledare::rows::Contact,
     b: &placed_rust_proto::ledare::rows::Contact,
 ) -> bool {
-    let (v, w) = (window(a), window(b));
-    v.x0 < w.x1 && w.x0 < v.x1
+    windows_face(window(a), window(b))
 }
 
 impl<'a> Expander<'a> {
@@ -1050,7 +1054,9 @@ impl<'a> Expander<'a> {
             } else {
                 for (l, low) in lower.iter().enumerate() {
                     let faced: Vec<usize> = (0..upper.len())
-                        .filter(|&u| facing(upper[u].contact, low.contact))
+                        .filter(|&u| {
+                            windows_face(super::taken_window(&upper[u]), super::taken_window(low))
+                        })
                         .collect();
                     match faced[..] {
                         [u] => pairs.push((u, l)),

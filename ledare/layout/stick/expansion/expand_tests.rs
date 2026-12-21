@@ -14810,3 +14810,224 @@ fn single_join_multi_contact_continued_strap_expands_while_lone_contact_refuses(
         "expected lone-terminal refusal, got: {err}"
     );
 }
+
+#[test]
+fn vertical_continued_strap_pairs_branched_sites_by_designated_strip() {
+    use buffa::{EnumValue, MessageField};
+    use cell_rust_proto::ledare::Rect as ProtoRect;
+    use circuit_rust_proto::ledare::port;
+    use physical_interface_rust_proto::ledare::{
+        Axis, CanonicalRegion, MatingEnd, RegionSlab, YInterval,
+    };
+    use placed_rust_proto::ledare::rows::contact::Kind as ContactKind;
+    use std::collections::BTreeSet;
+
+    let messages = |found: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
+        found.into_iter().map(|d| d.message).collect()
+    };
+    let pool = Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+    let circuit = runfile("FIXTURE_CIRCUIT");
+    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+        .unwrap()
+        .without_port_pin_check();
+    let pdk = Pdk::new("gf180mcuD");
+    let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
+    let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+    let circuit_pkg = Package::decode_from_slice(&circuit).unwrap();
+    let pdk_desc = PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap();
+    let fixture_cells = Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap();
+
+    let doc = r#"layout(
+    interface = interface(
+        ports = [
+            port("bias", p_bias),
+            port("inn", p_inn),
+            port("inp", p_inp),
+            port("mid", p_mid),
+            port("outn", p_outn),
+            port("outp", p_outp),
+            port("vdd", p_vdd),
+            port("vss", s),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(r_top, r_bot),
+                right_end(r_top, r_bot),
+                p_bias := column("bias", to = ["top", "bottom"]),
+                p_inn := column("inn", to = ["top", "bottom"]),
+                p_inp := column("inp", to = ["top", "bottom"]),
+                p_mid := column("mid", to = ["top", "bottom"]),
+                p_outn := column("outn", to = ["top", "bottom"]),
+                p_outp := column("outp", to = ["top", "bottom"]),
+                p_vdd := column("vdd", to = ["top", "bottom"]),
+            ],
+            rows = [
+                r_top := cells("XS"),
+                r_bot := cells("XV"),
+            ],
+            straps = [
+                s := strap(
+                    "vss",
+                    contacts(r_top, "vss", continues = True),
+                    contacts(r_bot, "vss", continues = True),
+                    layer = "m3",
+                ),
+            ],
+        ),
+    ],
+)
+"#;
+    let document = read(doc, &schema).unwrap();
+    let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
+    let sw = switches(&document, &parameters, pdk.clone());
+    let variant = resolve(&document, &sw, &values, &facts).unwrap();
+    let declarations = crate::declarations(&variant, "test.stk", doc).unwrap();
+    let mut rows =
+        stick_expansion_testing::placed(declarations, &circuit_pkg, &pdk_desc, &fixture_cells)
+            .unwrap();
+
+    // Give each row two aligned, disjoint vertical m3 continuation strips (`left` at x=200..600,
+    // `right` at x=1400..1800), with `r_bot`'s `left` site carrying an L-shaped horizontal branch
+    // extending underneath `right` (x=200..1600), so its whole-site bounding box overlaps `right`.
+    for (row_name, device, y0, y1, branched_left) in [
+        ("r_top", "XS", 2000, 3000, false),
+        ("r_bot", "XV", 0, 1000, true),
+    ] {
+        let row = rows
+            .rows
+            .iter_mut()
+            .find(|r| r.name == row_name)
+            .expect("row");
+        let base = row
+            .contacts
+            .iter()
+            .find(|c| c.device == device && c.terminal == "s")
+            .expect("vss contact")
+            .clone();
+        row.contacts
+            .retain(|c| !(c.device == device && c.terminal == "s"));
+
+        for (site_key, strip_x0, strip_x1, has_branch) in [
+            ("left", 200, 600, branched_left),
+            ("right", 1400, 1800, false),
+        ] {
+            let mut c = base.clone();
+            c.name = format!("{row_name}.{device}.s.{site_key}");
+            c.site_key = site_key.into();
+            c.kind = EnumValue::from(ContactKind::TERMINAL);
+            c.checked_site = true;
+            let strip = ProtoRect {
+                x0: strip_x0,
+                y0,
+                x1: strip_x1,
+                y1,
+                ..Default::default()
+            };
+            let bbox = if has_branch {
+                ProtoRect {
+                    x0: strip_x0,
+                    y0,
+                    x1: 1600,
+                    y1,
+                    ..Default::default()
+                }
+            } else {
+                strip.clone()
+            };
+            if let Some(s) = c.shape.as_option_mut() {
+                s.layer = "m3".into();
+                s.rect = MessageField::some(bbox.clone());
+            }
+            c.region = MessageField::some(bbox);
+            c.site_region = MessageField::some(if has_branch {
+                CanonicalRegion {
+                    slabs: vec![
+                        RegionSlab {
+                            x0: strip_x0,
+                            x1: strip_x1,
+                            y_intervals: vec![YInterval {
+                                y0,
+                                y1,
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        },
+                        RegionSlab {
+                            x0: strip_x1,
+                            x1: 1600,
+                            y_intervals: vec![YInterval {
+                                y0,
+                                y1: y0 + 200,
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }
+            } else {
+                CanonicalRegion {
+                    slabs: vec![RegionSlab {
+                        x0: strip_x0,
+                        x1: strip_x1,
+                        y_intervals: vec![YInterval {
+                            y0,
+                            y1,
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }
+            });
+            c.site_designated_rect = MessageField::some(strip);
+            c.site_designated_orientation = EnumValue::from(Axis::AXIS_VERTICAL);
+            c.site_mating_ends = vec![
+                MatingEnd {
+                    side: EnumValue::from(port::Edge::TOP),
+                    continuable: true,
+                    ..Default::default()
+                },
+                MatingEnd {
+                    side: EnumValue::from(port::Edge::BOTTOM),
+                    continuable: true,
+                    ..Default::default()
+                },
+            ];
+            row.contacts.push(c);
+        }
+    }
+
+    let exp = super::expand_freeing(&variant, &rows, &facts, &super::Free::Nothing)
+        .map_err(messages)
+        .unwrap_or_else(|e| panic!("branched vertical continued strap must expand: {e:?}"));
+    let graph = exp.graph.as_option().unwrap();
+    let strap_segs: BTreeSet<&str> = graph
+        .segments
+        .iter()
+        .filter(|s| s.layer == "m3" && s.name.starts_with("strap."))
+        .map(|s| s.name.as_str())
+        .collect();
+    assert_eq!(
+        strap_segs.len(),
+        2,
+        "expected exactly two disjoint vertical continuation pieces (left and right), got: \
+         {strap_segs:?}"
+    );
+    assert!(
+        strap_segs
+            .iter()
+            .any(|n| n.contains(".s.left") && !n.contains(".s.right")),
+        "expected left-to-left vertical continuation: {strap_segs:?}"
+    );
+    assert!(
+        strap_segs
+            .iter()
+            .any(|n| n.contains(".s.right") && !n.contains(".s.left")),
+        "expected right-to-right vertical continuation: {strap_segs:?}"
+    );
+}

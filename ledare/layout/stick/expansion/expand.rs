@@ -650,6 +650,19 @@ pub(super) fn checked_continuable_strip(
     Some((rect.clone(), upright))
 }
 
+/// Returns the geometric window of `taken`: for an explicit `continues = True`
+/// request on a checked `continuable` site, this is the offered designated
+/// strip rather than the whole site bounding box (so an orthogonal branch
+/// extending out of the site does not affect facing, ordering, or pairing).
+fn taken_window(taken: &Taken) -> cell_rust_proto::ledare::Rect {
+    if taken.continues
+        && let Some((strip, _)) = checked_continuable_strip(taken.contact)
+    {
+        return strip;
+    }
+    crate::contacts::window(taken.contact)
+}
+
 pub(crate) struct Expander<'a> {
     /// The tracks whose orders against each other are left out.
     free: &'a Free,
