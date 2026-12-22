@@ -607,6 +607,10 @@ fn a_role_that_a_query_binds_takes_its_kind_as_a_benchs_does() {
             "inputs := operating_point(bench().buffer, voltages = [\"inp\"])",
             "look:3:86: voltages takes a net, not a string: write `net(\"inp\")`",
         ),
+        (
+            "loop := broken_loop(bench().buffer, broken_at = pin(\"VIN.p\"))",
+            "look:3:80: VIN.p isn't a terminal inside buffer's block under test, where broken_at binds a MOSFET's drain, gate or source inside the block under test, by its path, as pin(\"DUT/M11.g\"): its block under test is DUT",
+        ),
     ] {
         assert_eq!(
             one(&format!("query(simulate = [{measure}])"), PLANS),

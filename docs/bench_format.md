@@ -103,10 +103,12 @@ keywords and names follow Stick's rule
   words, `if`, `in`, `class`, `None`, are no names, as written or as their
   characters normalize (`ｉｆ` reads as `if`); soft keywords, `match`, `case`,
   `type`, are.
-- A quoted string is a net, an element or a fixed value: `"out"`, `"VIN"`,
-  `"tt"`. A dict's key names what no expression reads by a bare name: an
-  element, a measurement, which a spec reads as `bench().offset`, a test, a DC
-  state or an activity.
+- A quoted string is a fixed value, `"tt"`, or a name that its entry declares.
+  What an entry names of the circuit is a
+  [reference](schematic_scripts.md#references), which says what kind of thing it
+  names: `net("out")`, `source("VIN")`, `pin("DUT/M1.g")`. A dict's key names
+  what no expression reads by a bare name: an element, a measurement, which a
+  spec reads as `bench().offset`, a test, a DC state or an activity.
 
 Everything that a value computes is an expression of quantities, which the
 quantity crate types: numbers, quantities as `q("0.95 V")`, names, the words'

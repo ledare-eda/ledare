@@ -1923,7 +1923,7 @@ impl Filler<'_> {
                             if let Some(named) = named.as_option() {
                                 values.push(proto::Valued {
                                     name: keyword.to_string(),
-                                    written: spec_format::quote(&named.name),
+                                    written: spec_format::references::written(named),
                                     ..Default::default()
                                 });
                             }

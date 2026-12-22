@@ -3592,44 +3592,44 @@ ground, its placed elements, each a kind of `element.Kind`, its value and its
 grid placement (`at`, `flip`, `turn`), its `wires` and `labels`, and its own
 parameters, each a name and a dimension; an instance is a type by name, a
 fixture with a value of each of its parameters, the type's parameters as
-arguments, each an expression, a name, a list of names or a flag, and a
-condition that it measures at instead of its test's (`ConditionOverride`); a
-test is its axes of conditions, its measures, each an instance of the bench
-alone or a population around it (`monte_carlo`, `gradients`), and its
-expectations, each a value, a limit of one of five forms and a label; and each
-entry, a fixture, an element, an instance, a DC state, an activity, a test and
-an expectation, its `doc`, empty where it has none (below). A model is a proto
-so that a GUI edits it as forms (the proposal's user's decision of 2026-11-18);
-an element's order is its netlist's, so a map, which keeps none, would lose it,
-and a reader of the model sees the file's order. A place (`Place`: line, column,
-bytes) is unset where no file was read, as a GUI's model, whose diagnostics then
-have none. What the OTA and its low-offset spec need is modelled, with room for
-what the inventory adds: a fixture's parameters, a condition override, an
-activity's transient and its steered inputs, the passive corners; what the
-voltage divider's port added, an expectation's guideline that its limit holds
-(`holds`, below); what the current mirror's added, an axis of the block's own
-(`Sweep`, below); what the power switch's added, a source's waveform in a
-transient (`Pulse`, below); and what the folded cascode's added, an activity's
-most step, `max_step`, optional, as `Tran`'s `max_step_s` is, which its slewing
-activity's transient states, as the Python spec's did, and which the hooks give
-the checks' `Tran` where it is set. A look's file is a third root of the same
-model, `Look` (proposals/done/looks.md, step 3): its formulas, as a spec's, and
-its queries, each of one source (`Query.source`), a test's or an activity's name
-or the measures that a pool of the look's own plans, `Simulate`, each of them an
-instance of the bench, that instance with some of its parameters replaced,
-`altered(...)` (`Altered`), or an instance written whole, alone or as a
-population of Monte Carlo samples (`Simulated`); and a query's `where` or
-`conditions` (`Conditions`), its test's `measure`, its columns (`Column`, each
-an expression), its `window`, `keep_bias_point`, `seeds` and `named` ("A query
-of a look states one source, ...", below). A pool of the look's own plans an
-altered instance and one written whole as instances of a bench held in memory
-beside the bench's own, which the model holds as a bench's
-(proposals/done/looks.md, step 9; "A look's query that simulates saves each net
-inside the block ...", below). *Rejected:* maps by name (no order); the
-compiler's types, as Stick's model is (the proposal's "Rejected"); a field for
-everything of the inventory now (fixtures that a program generates, stimuli from
-files, `worst`, `each` and functional checks, a sweep's own dimensions), which
-each port adds when it needs it.
+arguments, each an expression, a reference, a list of references, a string or a
+flag, and a condition that it measures at instead of its test's
+(`ConditionOverride`); a test is its axes of conditions, its measures, each an
+instance of the bench alone or a population around it (`monte_carlo`,
+`gradients`), and its expectations, each a value, a limit of one of five forms
+and a label; and each entry, a fixture, an element, an instance, a DC state, an
+activity, a test and an expectation, its `doc`, empty where it has none (below).
+A model is a proto so that a GUI edits it as forms (the proposal's user's
+decision of 2026-11-18); an element's order is its netlist's, so a map, which
+keeps none, would lose it, and a reader of the model sees the file's order. A
+place (`Place`: line, column, bytes) is unset where no file was read, as a GUI's
+model, whose diagnostics then have none. What the OTA and its low-offset spec
+need is modelled, with room for what the inventory adds: a fixture's parameters,
+a condition override, an activity's transient and its steered inputs, the
+passive corners; what the voltage divider's port added, an expectation's
+guideline that its limit holds (`holds`, below); what the current mirror's
+added, an axis of the block's own (`Sweep`, below); what the power switch's
+added, a source's waveform in a transient (`Pulse`, below); and what the folded
+cascode's added, an activity's most step, `max_step`, optional, as `Tran`'s
+`max_step_s` is, which its slewing activity's transient states, as the Python
+spec's did, and which the hooks give the checks' `Tran` where it is set. A
+look's file is a third root of the same model, `Look` (proposals/done/looks.md,
+step 3): its formulas, as a spec's, and its queries, each of one source
+(`Query.source`), a test's or an activity's name or the measures that a pool of
+the look's own plans, `Simulate`, each of them an instance of the bench, that
+instance with some of its parameters replaced, `altered(...)` (`Altered`), or an
+instance written whole, alone or as a population of Monte Carlo samples
+(`Simulated`); and a query's `where` or `conditions` (`Conditions`), its test's
+`measure`, its columns (`Column`, each an expression), its `window`,
+`keep_bias_point`, `seeds` and `named` ("A query of a look states one source,
+...", below). A pool of the look's own plans an altered instance and one written
+whole as instances of a bench held in memory beside the bench's own, which the
+model holds as a bench's (proposals/done/looks.md, step 9; "A look's query that
+simulates saves each net inside the block ...", below). *Rejected:* maps by name
+(no order); the compiler's types, as Stick's model is (the proposal's
+"Rejected"); a field for everything of the inventory now (fixtures that a
+program generates, stimuli from files, `worst`, `each` and functional checks, a
+sweep's own dimensions), which each port adds when it needs it.
 
 **An expression is held as its text, as its file writes it, with the place of
 its first character, and parsed again when it is checked: Ruff's parser reads it
@@ -4046,19 +4046,21 @@ measurement of one name (`bench().<name>` would name two things).
 decision of 2026-11-19 (stick_format.md, "Words, keywords and names"): a word
 stands only before `(`, always with its brackets, never as a value by itself; a
 keyword stands before `=` inside a call; any other bare name is one that the
-file binds; and a quoted string is a net, an element or a fixed value.** So the
-block's parameters, its use's requirements and the condition are words whose
-fields an expression reads, `p().bias_current`, `r().load`, `condition().vdd`,
-as a stick diagram reads `p()`, and so are a spec's `bench().<name>`,
-`layout().area`, `process().threshold_gradient` and the PDK's descriptor's
-`pdk().grid_nm`; the constant is `pi()`; an instance's own condition is
-`pvt(...)`, and a fixture given its parameters `testbench(...)`. A name that an
-expression reads bare is written bare where it is bound: a file binds its
-formulas at its top, `reference = condition().vdd / 2`, and a bench its
-fixtures, `follower = fixture(...)`; a fixture's parameters and a test's
-measures are labelled where they stand, in a list, as Stick labels a thing
-(stick_format.md, "Labels and formulas' names"), by the user's decision of
-2026-11-23: `parameters = [common_mode := parameter("V")]` and
+file binds; and a quoted string is a fixed value or a name that its entry
+declares, what it names of the circuit being a reference ("A bench and a spec
+say what kind of thing each name is of, ...", below).** So the block's
+parameters, its use's requirements and the condition are words whose fields an
+expression reads, `p().bias_current`, `r().load`, `condition().vdd`, as a stick
+diagram reads `p()`, and so are a spec's `bench().<name>`, `layout().area`,
+`process().threshold_gradient` and the PDK's descriptor's `pdk().grid_nm`; the
+constant is `pi()`; an instance's own condition is `pvt(...)`, and a fixture
+given its parameters `testbench(...)`. A name that an expression reads bare is
+written bare where it is bound: a file binds its formulas at its top,
+`reference = condition().vdd / 2`, and a bench its fixtures,
+`follower = fixture(...)`; a fixture's parameters and a test's measures are
+labelled where they stand, in a list, as Stick labels a thing (stick_format.md,
+"Labels and formulas' names"), by the user's decision of 2026-11-23:
+`parameters = [common_mode := parameter("V")]` and
 `measures = [loop := bench().loop]`. A label is read in its fixture or its test
 alone, so two tests may each name a measure `curve`, as seven blocks' specs do,
 the current mirror's `mirror` a `swept_input` in one test and a `highest_input`
