@@ -18,10 +18,12 @@ use expansion_rust_proto::ledare::stick::{
     AuthoredInterface, AuthoredLine, AuthoredLineSource, authored_line, authored_line_source,
 };
 use physical_interface_rust_proto::ledare::{
-    AttachmentEvent, Axis, CanonicalRegion, ConnectForm, ContributionKind, Counterexample,
-    DrawingBindings, InterfaceCheckEntry, InterfaceCheckEntryKind, InterfaceCheckStatus,
-    InterfaceDiagnostic, InterfacePort, InterfaceReport, PhysicalInterface, Requirement, Site,
-    SourceLocation, guarantee, requirement, requirement_origin,
+    AbutmentGuarantee, AttachmentEvent, Axis, CanonicalRegion, ConnectForm, ConnectRequirement,
+    ContributionKind, Counterexample, DrawingBindings, InterfaceCheckEntry,
+    InterfaceCheckEntryKind, InterfaceCheckStatus, InterfaceDiagnostic, InterfaceIdentity,
+    InterfacePort, InterfaceReport, Landmark, MatingOfferGuarantee, PhysicalInterface,
+    PublishedPositionGuarantee, Requirement, Site, SourceLocation, guarantee, requirement,
+    requirement_origin,
 };
 use serde::{Deserialize, Serialize};
 
@@ -454,6 +456,108 @@ pub struct InterfaceBuildOptions<'a> {
     pub pdk_fallback: &'a str,
 }
 
+/// What each part of a block's Interface scene is read from.
+struct InterfaceContext<'a> {
+    opts: &'a InterfaceBuildOptions<'a>,
+    iface: &'a PhysicalInterface,
+    /// The occurrence whose interface it is, empty for the block itself.
+    occ: &'a str,
+    owner_label: String,
+    /// The outline in nm, or none where the interface has none.
+    outline: Option<[i64; 4]>,
+    /// No geometry: the drawing failed, and only the declarations are shown.
+    declaration_only: bool,
+    checked: bool,
+    unchecked: bool,
+    report_entries: &'a [InterfaceCheckEntry],
+    entry_by_key: BTreeMap<&'a str, &'a InterfaceCheckEntry>,
+    /// Where each source handle of `DrawingBindings` is authored, by its kind
+    /// and its handle.
+    handle_loc: BTreeMap<(&'a str, &'a str), String>,
+}
+
+impl<'a> InterfaceContext<'a> {
+    fn new(
+        opts: &'a InterfaceBuildOptions<'a>,
+        iface: &'a PhysicalInterface,
+        owner_label: String,
+    ) -> Self {
+        let report_entries = opts.report.map_or(&[][..], |r| r.entries.as_slice());
+        let unchecked = iface.identity.as_option().is_some_and(|id| id.unchecked)
+            || opts.report.is_some_and(|r| !r.checked);
+        let outline = iface
+            .outline
+            .as_option()
+            .filter(|r| r.x0 < r.x1 && r.y0 < r.y1)
+            .map(|r| [r.x0, r.y0, r.x1, r.y1]);
+        let any_site_geometry = iface.ports.iter().any(|p| {
+            p.sites.iter().any(|s| {
+                s.region
+                    .as_option()
+                    .is_some_and(|reg| !slabs_to_rects(reg).is_empty())
+            })
+        });
+        Self {
+            opts,
+            iface,
+            occ: opts.occurrence_path,
+            owner_label,
+            outline,
+            declaration_only: outline.is_none() && !any_site_geometry,
+            checked: opts.report.map_or(!unchecked, |r| r.checked),
+            unchecked,
+            report_entries,
+            entry_by_key: report_entries.iter().map(|e| (e.key.as_str(), e)).collect(),
+            handle_loc: opts
+                .drawing_bindings
+                .map(source_handle_locations)
+                .unwrap_or_default(),
+        }
+    }
+
+    fn entry(&self, key: &str) -> Option<&'a InterfaceCheckEntry> {
+        self.entry_by_key.get(key).copied()
+    }
+
+    /// Where a source handle is authored, or empty where that is not known.
+    fn handle_source(&self, kind: &str, handle: &str) -> String {
+        self.handle_loc
+            .get(&(kind, handle))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// The status of a resource that the report says nothing against.
+    fn unreported_status(&self) -> String {
+        if self.checked {
+            "passed".to_owned()
+        } else {
+            "unchecked".to_owned()
+        }
+    }
+}
+
+/// Source locations from `DrawingBindings` source handles, by kind and handle.
+fn source_handle_locations(db: &DrawingBindings) -> BTreeMap<(&str, &str), String> {
+    db.source_handles
+        .iter()
+        .filter_map(|sh| {
+            let loc = format_source_location(sh.location.as_option());
+            (!loc.is_empty()).then_some(((sh.kind.as_str(), sh.handle.as_str()), loc))
+        })
+        .collect()
+}
+
+/// What owns an interface's resources, as the inspector names it: the
+/// occurrence, else the target, else the top cell.
+fn interface_owner_label(occ: &str, target_label: &str, top_cell: &str) -> String {
+    [occ, target_label]
+        .into_iter()
+        .find(|label| !label.is_empty())
+        .unwrap_or(top_cell)
+        .to_owned()
+}
+
 /// Builds a unified [`InterfaceScene`] from a [`PhysicalInterface`] and
 /// optional [`DrawingBindings`] and [`InterfaceReport`].
 ///
@@ -461,807 +565,61 @@ pub struct InterfaceBuildOptions<'a> {
 /// (failed-drawing declaration-only fallback), or from any combination.
 #[must_use]
 pub fn build_interface_scene(opts: &InterfaceBuildOptions<'_>) -> InterfaceScene {
-    let occ = opts.occurrence_path;
-    let report = opts.report;
-    let bindings = opts.drawing_bindings;
-
     let Some(iface) = opts.interface else {
         return build_report_only_scene(opts);
     };
 
     let identity = iface.identity.as_option();
-    let target_label = identity
-        .map(|id| id.target_label.clone())
-        .filter(|s| !s.is_empty())
-        .or_else(|| {
-            report
-                .and_then(|r| r.identity.as_option())
-                .map(|id| id.target_label.clone())
-                .filter(|s| !s.is_empty())
-        })
-        .unwrap_or_else(|| opts.title_fallback.to_owned());
-    let pdk = identity
-        .map(|id| id.pdk.clone())
-        .filter(|s| !s.is_empty())
-        .or_else(|| {
-            report
-                .and_then(|r| r.identity.as_option())
-                .map(|id| id.pdk.clone())
-                .filter(|s| !s.is_empty())
-        })
-        .unwrap_or_else(|| opts.pdk_fallback.to_owned());
-    let top_cell = identity
-        .map(|id| id.top_cell.clone())
-        .filter(|s| !s.is_empty())
-        .or_else(|| {
-            report
-                .and_then(|r| r.identity.as_option())
-                .map(|id| id.top_cell.clone())
-                .filter(|s| !s.is_empty())
-        })
-        .unwrap_or_default();
-    let owner_label = if !occ.is_empty() {
-        occ.to_owned()
-    } else if !target_label.is_empty() {
-        target_label.clone()
-    } else {
-        top_cell.clone()
+    let report_identity = opts.report.and_then(|r| r.identity.as_option());
+    // The interface's own, else the report's.
+    let identity_text = |field: fn(&InterfaceIdentity) -> &String| {
+        [identity, report_identity]
+            .into_iter()
+            .flatten()
+            .map(field)
+            .find(|s| !s.is_empty())
+            .cloned()
     };
-
-    let unchecked = identity.is_some_and(|id| id.unchecked) || report.is_some_and(|r| !r.checked);
-    let checked = report.map_or(!unchecked, |r| r.checked);
-    let passed = report.map(|r| r.passed);
+    let target_label =
+        identity_text(|id| &id.target_label).unwrap_or_else(|| opts.title_fallback.to_owned());
+    let pdk = identity_text(|id| &id.pdk).unwrap_or_else(|| opts.pdk_fallback.to_owned());
+    let top_cell = identity_text(|id| &id.top_cell).unwrap_or_default();
     let external_gds_cell = identity
         .and_then(|id| id.external_gds.as_option())
         .map(|eg| eg.gds_cell.clone())
         .filter(|s| !s.is_empty());
 
-    let raw_outline = iface
-        .outline
-        .as_option()
-        .filter(|r| r.x0 < r.x1 && r.y0 < r.y1)
-        .map(|r| [r.x0, r.y0, r.x1, r.y1]);
-    let any_site_geometry = iface.ports.iter().any(|p| {
-        p.sites.iter().any(|s| {
-            s.region
-                .as_option()
-                .is_some_and(|reg| !slabs_to_rects(reg).is_empty())
-        })
-    });
-    let has_geometry = raw_outline.is_some() || any_site_geometry;
-    let declaration_only = !has_geometry;
-    let outline_f64 = raw_outline.map(rect_i64_to_f64);
-
-    // Index report entries for fast lookup.
-    let report_entries: &[InterfaceCheckEntry] = report.map_or(&[], |r| r.entries.as_slice());
-    let entry_by_key: BTreeMap<&str, &InterfaceCheckEntry> =
-        report_entries.iter().map(|e| (e.key.as_str(), e)).collect();
-
-    // Collect source locations from DrawingBindings source handles.
-    let handle_loc: BTreeMap<(&str, &str), String> = bindings
-        .map(|db| {
-            db.source_handles
-                .iter()
-                .filter_map(|sh| {
-                    let loc = format_source_location(sh.location.as_option());
-                    (!loc.is_empty()).then_some(((sh.kind.as_str(), sh.handle.as_str()), loc))
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-
-    // Index guarantees by kind.
-    let mut published_pos_by_lm: BTreeMap<&str, (usize, Axis, i64)> = BTreeMap::new();
-    let mut mating_guarantee_key: BTreeMap<(&str, &str, i32), (usize, bool)> = BTreeMap::new();
-    let mut abutting_edges_seen: BTreeSet<String> = BTreeSet::new();
-    let mut abutting_edges: Vec<AbuttingEdgeItem> = Vec::new();
-    let mut guarantees: Vec<InterfaceGuaranteeItem> = Vec::new();
-
-    for (idx, g) in iface.guarantees.iter().enumerate() {
-        match &g.kind {
-            Some(guarantee::Kind::Abutment(abut)) => {
-                let gkey = format!("guarantee:abutment:{idx}");
-                let rep_entry = entry_by_key.get(gkey.as_str()).copied();
-                let status = guarantee_status(rep_entry);
-                let g_diags = rep_entry.map(convert_diagnostics).unwrap_or_default();
-                let g_witnesses = rep_entry.map(convert_witnesses).unwrap_or_default();
-                let mut edge_names = Vec::new();
-                for e in &abut.edges {
-                    let Some(edge) = e.as_known() else { continue };
-                    let Some(ename) = edge_name(edge) else {
-                        continue;
-                    };
-                    edge_names.push(ename.to_owned());
-                    if abutting_edges_seen.insert(ename.to_owned()) {
-                        let line = raw_outline.and_then(|o| outline_edge_line(o, edge));
-                        let sel = SelectionIdentity::guarantee(occ, &format!("abut:{ename}"));
-                        abutting_edges.push(AbuttingEdgeItem {
-                            edge: ename.to_owned(),
-                            line,
-                            status: status.clone(),
-                            selection_key: sel,
-                            inspector: InspectorFields {
-                                rule: "abutment".to_owned(),
-                                source: first_diag_source(&g_diags),
-                                owner: owner_label.clone(),
-                                units: String::new(),
-                                status: status.clone(),
-                                detail: format!("Abutting {ename} edge."),
-                            },
-                        });
-                    }
-                }
-                let label = format!("abut({})", edge_names.join(", "));
-                guarantees.push(InterfaceGuaranteeItem {
-                    key: gkey.clone(),
-                    kind: "abutment".to_owned(),
-                    label: label.clone(),
-                    status: status.clone(),
-                    selection_key: SelectionIdentity::guarantee(occ, &gkey),
-                    witnesses: g_witnesses,
-                    inspector: InspectorFields {
-                        rule: "abutment".to_owned(),
-                        source: first_diag_source(&g_diags),
-                        owner: owner_label.clone(),
-                        units: String::new(),
-                        status,
-                        detail: first_diag_message(&g_diags).unwrap_or(label),
-                    },
-                    diagnostics: g_diags,
-                });
-            }
-            Some(guarantee::Kind::PublishedPosition(pos)) => {
-                let axis = pos.axis.as_known().unwrap_or(Axis::AXIS_UNSPECIFIED);
-                published_pos_by_lm.insert(pos.landmark.as_str(), (idx, axis, pos.coordinate_nm));
-                let gkey = format!("guarantee:line_at:{}", pos.landmark);
-                let rep_entry = entry_by_key.get(gkey.as_str()).copied();
-                let status = guarantee_status(rep_entry);
-                let g_diags = rep_entry.map(convert_diagnostics).unwrap_or_default();
-                let g_witnesses = rep_entry.map(convert_witnesses).unwrap_or_default();
-                let coord_kw = match axis {
-                    Axis::AXIS_VERTICAL => "x",
-                    Axis::AXIS_HORIZONTAL => "y",
-                    Axis::AXIS_UNSPECIFIED => "pos",
-                };
-                let label = format!(
-                    "line_at({}, {coord_kw} = {} nm)",
-                    pos.landmark, pos.coordinate_nm
-                );
-                guarantees.push(InterfaceGuaranteeItem {
-                    key: gkey.clone(),
-                    kind: "line_at".to_owned(),
-                    label: label.clone(),
-                    status: status.clone(),
-                    selection_key: SelectionIdentity::guarantee(occ, &gkey),
-                    witnesses: g_witnesses,
-                    inspector: InspectorFields {
-                        rule: "line_at".to_owned(),
-                        source: first_diag_source(&g_diags).or_else_empty(|| {
-                            handle_loc
-                                .get(&("landmark", pos.landmark.as_str()))
-                                .cloned()
-                                .unwrap_or_default()
-                        }),
-                        owner: owner_label.clone(),
-                        units: "nm".to_owned(),
-                        status,
-                        detail: first_diag_message(&g_diags).unwrap_or(label),
-                    },
-                    diagnostics: g_diags,
-                });
-            }
-            Some(guarantee::Kind::MatingOffer(offer)) => {
-                let Some(edge) = offer.side.as_known() else {
-                    continue;
-                };
-                let Some(ename) = edge_name(edge) else {
-                    continue;
-                };
-                mating_guarantee_key.insert(
-                    (offer.port.as_str(), offer.site_key.as_str(), edge as i32),
-                    (idx, offer.continuable),
-                );
-                let gkey = format!(
-                    "guarantee:mating_offer:{}:{}:{ename}",
-                    offer.port, offer.site_key
-                );
-                let rep_entry = entry_by_key.get(gkey.as_str()).copied();
-                let status = guarantee_status(rep_entry);
-                let g_diags = rep_entry.map(convert_diagnostics).unwrap_or_default();
-                let g_witnesses = rep_entry.map(convert_witnesses).unwrap_or_default();
-                let rule = if offer.continuable {
-                    "continuable"
-                } else {
-                    "reaches"
-                };
-                let site_display = format_site_display(&offer.port, &offer.site_key);
-                let label = format!("{rule}({site_display}, {ename})");
-                guarantees.push(InterfaceGuaranteeItem {
-                    key: gkey.clone(),
-                    kind: rule.to_owned(),
-                    label: label.clone(),
-                    status: status.clone(),
-                    selection_key: SelectionIdentity::guarantee(occ, &gkey),
-                    witnesses: g_witnesses,
-                    inspector: InspectorFields {
-                        rule: rule.to_owned(),
-                        source: first_diag_source(&g_diags),
-                        owner: owner_label.clone(),
-                        units: "nm".to_owned(),
-                        status,
-                        detail: first_diag_message(&g_diags).unwrap_or(label),
-                    },
-                    diagnostics: g_diags,
-                });
-            }
-            None => {}
-        }
-    }
-
-    // Build landmarks in authored order (with line_at ticks and DrawingBindings-only
+    let ctx = InterfaceContext::new(
+        opts,
+        iface,
+        interface_owner_label(opts.occurrence_path, &target_label, &top_cell),
+    );
+    let guarantees = GuaranteeIndex::build(&ctx);
+    // Landmarks in authored order (with line_at ticks and DrawingBindings-only
     // shared-source highlighting).
-    let mut landmarks: Vec<InterfaceLandmarkItem> = Vec::with_capacity(iface.landmarks.len());
-    for lm in &iface.landmarks {
-        let axis = lm.axis.as_known().unwrap_or(Axis::AXIS_UNSPECIFIED);
-        let axis_str = axis_name(axis);
-        let coord_nm = lm.coordinate_quarter_nm as f64 / 4.0;
-        let line =
-            raw_outline.and_then(|o| landmark_line_in_outline(o, axis, lm.coordinate_quarter_nm));
-        let shared_sources = resolve_landmark_shared_sources(
-            &lm.name,
-            bindings,
-            opts.authored_interface,
-            iface,
-            occ,
-        );
-        let lm_source = handle_loc
-            .get(&("landmark", lm.name.as_str()))
-            .cloned()
-            .unwrap_or_default();
-
-        let published_position = published_pos_by_lm.get(lm.name.as_str()).map(
-            |&(_, req_axis, requested_nm)| {
-                let gkey = format!("guarantee:line_at:{}", lm.name);
-                let rep_entry = entry_by_key.get(gkey.as_str()).copied();
-                let status = guarantee_status(rep_entry);
-                let diags = rep_entry
-                    .map(convert_diagnostics)
-                    .unwrap_or_default();
-                let actual_qnm = rep_entry
-                    .and_then(|e| e.witnesses.first().map(|w| w.actual))
-                    .unwrap_or(lm.coordinate_quarter_nm);
-                let actual_nm = actual_qnm as f64 / 4.0;
-                let requested_qnm = requested_nm.saturating_mul(4);
-                let tick_point = raw_outline.and_then(|o| {
-                    landmark_tick_point(o, req_axis, actual_qnm, [0.0, 0.0])
-                });
-                let detail = if status == "violated" {
-                    format!(
-                        "line_at `{}`: actual {} nm ({} quarter-nm) vs requested {} nm ({} quarter-nm) relative to local origin (0, 0).",
-                        lm.name, actual_nm, actual_qnm, requested_nm, requested_qnm
-                    )
-                } else {
-                    format!(
-                        "line_at `{}`: {} nm (requested {} nm) relative to local origin (0, 0).",
-                        lm.name, actual_nm, requested_nm
-                    )
-                };
-                LineAtTickItem {
-                    requested_nm,
-                    requested_quarter_nm: requested_qnm,
-                    actual_quarter_nm: actual_qnm,
-                    actual_nm,
-                    local_origin_nm: [0.0, 0.0],
-                    tick_point,
-                    status: status.clone(),
-                    selection_key: SelectionIdentity::guarantee(occ, &gkey),
-                    inspector: InspectorFields {
-                        rule: "line_at".to_owned(),
-                        source: first_diag_source(&diags).or_else_empty(|| lm_source.clone()),
-                        owner: owner_label.clone(),
-                        units: "nm".to_owned(),
-                        status,
-                        detail,
-                    },
-                    diagnostics: diags,
-                }
-            },
-        );
-
-        let lm_status = published_position
-            .as_ref()
-            .map(|t| t.status.clone())
-            .unwrap_or_else(|| {
-                if checked {
-                    "passed".to_owned()
-                } else {
-                    "unchecked".to_owned()
-                }
-            });
-        let detail = if let Some(ref tick) = published_position {
-            tick.inspector.detail.clone()
-        } else {
-            format!(
-                "{axis_str} landmark `{}` at {} nm ({} quarter-nm).",
-                lm.name, coord_nm, lm.coordinate_quarter_nm
-            )
-        };
-        landmarks.push(InterfaceLandmarkItem {
-            name: lm.name.clone(),
-            axis: axis_str.to_owned(),
-            coordinate_quarter_nm: lm.coordinate_quarter_nm,
-            coordinate_nm: coord_nm,
-            line,
-            selection_key: SelectionIdentity::landmark(occ, &lm.name),
-            published_position,
-            shared_sources,
-            inspector: InspectorFields {
-                rule: "landmark".to_owned(),
-                source: lm_source,
-                owner: owner_label.clone(),
-                units: "quarter_nm".to_owned(),
-                status: lm_status,
-                detail,
-            },
-        });
-    }
-
-    // Group requirements by port name (preserving authored order).
-    let mut reqs_by_port: BTreeMap<&str, Vec<&Requirement>> = BTreeMap::new();
-    for req in &iface.requirements {
-        reqs_by_port.entry(req.port.as_str()).or_default().push(req);
-    }
-
-    // Build ports in exact schematic order.
-    let mut port_index_by_name: BTreeMap<&str, usize> = BTreeMap::new();
-    let mut ports: Vec<InterfacePortItem> = Vec::with_capacity(iface.ports.len());
-    let mut port_missing_feeds: BTreeMap<&str, Vec<MissingFeedItem>> = BTreeMap::new();
-
-    for (pidx, p) in iface.ports.iter().enumerate() {
-        port_index_by_name.insert(p.name.as_str(), pidx);
-        let port_reqs = reqs_by_port
-            .get(p.name.as_str())
-            .map(Vec::as_slice)
-            .unwrap_or(&[]);
-
-        // Extract `can_leave_open` witness detail if present.
-        let can_leave_open_key = format!("external_wiring:can_leave_open:{}", p.name);
-        let can_leave_open_detail = entry_by_key
-            .get(can_leave_open_key.as_str())
-            .and_then(|e| e.witnesses.first())
-            .map(|w| w.detail.clone())
-            .unwrap_or_default();
-
-        // Collect all report entries referencing this port (excluding internal-net
-        // checks, which belong solely in `internal_checks`, and child-local
-        // occurrence entries like `open_pin` or `via_landing` whose `port` names
-        // the child's own port rather than an enclosing parent port).
-        let port_entries: Vec<&InterfaceCheckEntry> = report_entries
-            .iter()
-            .filter(|e| {
-                let is_child_local = e.occurrence_path != occ
-                    && (e.key.starts_with("external_wiring:open_pin:")
-                        || e.key.starts_with("external_wiring:via_landing:"));
-                e.port == p.name
-                    && !e.key.starts_with("external_wiring:internal:")
-                    && !e.key.starts_with("external_wiring:internal_choice:")
-                    && !is_child_local
-                    && (occ.is_empty() || e.occurrence_path.is_empty() || e.occurrence_path == occ)
-            })
-            .collect();
-
-        // Build sites in authored order.
-        let mut sites: Vec<InterfaceSiteItem> = Vec::with_capacity(p.sites.len());
-        let mut offered_sides_by_site: BTreeMap<&str, BTreeSet<i32>> = BTreeMap::new();
-
-        for s in &p.sites {
-            let rects = s.region.as_option().map(slabs_to_rects).unwrap_or_default();
-            let loops = if declaration_only || rects.is_empty() {
-                Vec::new()
-            } else {
-                region_loops_f64(&rects)
-            };
-            let hit_rects: Vec<[f64; 4]> = if declaration_only {
-                Vec::new()
-            } else {
-                rects.iter().copied().map(rect_i64_to_f64).collect()
-            };
-            let bounds = if declaration_only {
-                None
-            } else {
-                rects_bounds_i64(&rects).map(rect_i64_to_f64)
-            };
-            let anchor = if declaration_only {
-                None
-            } else {
-                interior_anchor(&rects)
-            };
-
-            // Designated conductor strip & mating/continuable ends.
-            let mut offered_set: BTreeSet<i32> = BTreeSet::new();
-            let designated = s.designated.as_option().and_then(|d| {
-                if declaration_only || d.x0 >= d.x1 || d.y0 >= d.y1 {
-                    return None;
-                }
-                let orient = d.orientation.as_known().unwrap_or(Axis::AXIS_UNSPECIFIED);
-                let width_nm = match orient {
-                    Axis::AXIS_HORIZONTAL => d.y1 - d.y0,
-                    Axis::AXIS_VERTICAL => d.x1 - d.x0,
-                    Axis::AXIS_UNSPECIFIED => (d.x1 - d.x0).min(d.y1 - d.y0),
-                };
-                let mut mating_ends = Vec::with_capacity(d.mating_ends.len());
-                for end in &d.mating_ends {
-                    let Some(edge) = end.side.as_known() else {
-                        continue;
-                    };
-                    let Some(ename) = edge_name(edge) else {
-                        continue;
-                    };
-                    offered_set.insert(edge as i32);
-                    let gkey = format!("guarantee:mating_offer:{}:{}:{ename}", p.name, s.key);
-                    let rep_entry = entry_by_key.get(gkey.as_str()).copied();
-                    let m_status = guarantee_status(rep_entry);
-                    let rule = if end.continuable {
-                        "continuable"
-                    } else {
-                        "reaches"
-                    };
-                    let end_segment = strip_end_segment([d.x0, d.y0, d.x1, d.y1], edge);
-                    mating_ends.push(MatingEndMarkItem {
-                        side: ename.to_owned(),
-                        continuable: end.continuable,
-                        outward_direction: edge_outward_dir(edge),
-                        end_segment,
-                        width_nm,
-                        used_by_parent: false,
-                        status: m_status.clone(),
-                        selection_key: SelectionIdentity::guarantee(occ, &gkey),
-                        inspector: InspectorFields {
-                            rule: rule.to_owned(),
-                            source: rep_entry
-                                .map(|e| first_diag_source(&convert_diagnostics(e)))
-                                .unwrap_or_default(),
-                            owner: owner_label.clone(),
-                            units: "nm".to_owned(),
-                            status: m_status,
-                            detail: format!(
-                                "Offered {rule} end on {ename} edge ({} width {width_nm} nm).",
-                                s.layer
-                            ),
-                        },
-                    });
-                }
-                Some(DesignatedStripItem {
-                    orientation: axis_name(orient).to_owned(),
-                    layer: s.layer.clone(),
-                    rect: [d.x0 as f64, d.y0 as f64, d.x1 as f64, d.y1 as f64],
-                    width_nm,
-                    mating_ends,
-                })
-            });
-
-            // Also include mating offers declared in `iface.guarantees` even if
-            // `designated` was omitted or declaration-only.
-            for edge in ALL_EDGES {
-                if mating_guarantee_key.contains_key(&(
-                    p.name.as_str(),
-                    s.key.as_str(),
-                    edge as i32,
-                )) {
-                    offered_set.insert(edge as i32);
-                }
-            }
-            offered_sides_by_site.insert(s.key.as_str(), offered_set.clone());
-
-            // Incidental edge metal: outline edges touched by site metal without
-            // an offered mating end on that edge.
-            let incidental_edge_sides = if let Some(outline) = raw_outline {
-                incidental_edges_for_rects(&rects, outline, &offered_set)
-            } else {
-                Vec::new()
-            };
-
-            let origins: Vec<SiteOriginItem> = s
-                .origins
-                .iter()
-                .map(|o| SiteOriginItem {
-                    instance: o.instance.clone(),
-                    port: o.port.clone(),
-                    site_key: o.site_key.clone(),
-                    selection_key: SelectionIdentity::site(&o.instance, &o.port, &o.site_key),
-                })
-                .collect();
-
-            // Collect actual attachment events that belong to this exported site
-            // by direct occurrence identity or explicit `SiteOrigin` ownership
-            // (never matching unrelated child instances by port+site spelling).
-            let mut site_attachments: Vec<AttachmentEventItem> = Vec::new();
-            for e in &port_entries {
-                for ev in &e.attachment_events {
-                    if attachment_matches_site(ev, occ, p, s, &rects) {
-                        let item = convert_attachment(ev);
-                        if !site_attachments.contains(&item) {
-                            site_attachments.push(item);
-                        }
-                    }
-                }
-            }
-
-            let site_violated = port_entries.iter().any(|e| {
-                e.occurrence_path == occ
-                    && e.site_key == s.key
-                    && e.status.as_known()
-                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
-            });
-            let site_status = if site_violated {
-                "violated".to_owned()
-            } else if checked {
-                "passed".to_owned()
-            } else {
-                "unchecked".to_owned()
-            };
-
-            let display_name = format_site_display(&p.name, &s.key);
-            let access_role = if s.optional_site {
-                "extra_access".to_owned()
-            } else {
-                "required_access".to_owned()
-            };
-            let site_rule = if s.optional_site {
-                "optional_site"
-            } else {
-                "site"
-            };
-            let mut detail_parts = vec![format!(
-                "Site `{display_name}` on `{}` ({})",
-                s.layer,
-                if s.optional_site {
-                    "extra access"
-                } else {
-                    "access site"
-                }
-            )];
-            if !origins.is_empty() {
-                let origin_list: Vec<String> = origins
-                    .iter()
-                    .map(|o| format_origin_label(&o.instance, &o.port, &o.site_key))
-                    .collect();
-                detail_parts.push(format!("origins: {}", origin_list.join(", ")));
-            }
-            if !incidental_edge_sides.is_empty() {
-                detail_parts.push(format!(
-                    "incidental edge metal on {}",
-                    incidental_edge_sides.join(", ")
-                ));
-            }
-            let site_sel = SelectionIdentity::site(occ, &p.name, &s.key);
-            sites.push(InterfaceSiteItem {
-                key: s.key.clone(),
-                display_name,
-                layer: s.layer.clone(),
-                optional_site: s.optional_site,
-                access_role,
-                straight_orientation: axis_name(
-                    s.straight_orientation
-                        .as_known()
-                        .unwrap_or(Axis::AXIS_UNSPECIFIED),
-                )
-                .to_owned(),
-                selection_key: site_sel,
-                loops,
-                hit_rects,
-                bounds,
-                anchor,
-                designated,
-                incidental_edge_sides,
-                origins,
-                attachments: site_attachments,
-                status: site_status.clone(),
-                inspector: InspectorFields {
-                    rule: site_rule.to_owned(),
-                    source: handle_loc
-                        .get(&("site", site_source_handle(&p.name, &s.key).as_str()))
-                        .cloned()
-                        .unwrap_or_default(),
-                    owner: owner_label.clone(),
-                    units: "nm".to_owned(),
-                    status: site_status,
-                    detail: detail_parts.join("; "),
-                },
-            });
-        }
-
-        // Derived side coverage for this port (excluding optional sites from all
-        // feed choices).
-        let side_coverage = if opts.is_private_subcell {
-            derive_side_coverage_private(p, &offered_sides_by_site)
-        } else {
-            derive_side_coverage(p, port_reqs, &offered_sides_by_site)
-        };
-
-        // Feed policy rows (omitted for private subcells per proposal: private
-        // subcells show access and landmarks, omit block obligations, and link
-        // to the enclosing block's wiring check).
-        let policy_rows = if opts.is_private_subcell {
-            Vec::new()
-        } else {
-            build_feed_policy_rows(
-                p,
-                port_reqs,
-                &port_entries,
-                occ,
-                &owner_label,
-                checked,
-                unchecked,
-                report,
-            )
-        };
-
-        // Unfed internal branches & collapsed missing-feed summaries.
-        let mut unfed_internal_branches: Vec<String> = Vec::new();
-        for row in &policy_rows {
-            if let Some(ref ce) = row.counterexample {
-                for b in &ce.unfed_branches {
-                    if !unfed_internal_branches.contains(b) {
-                        unfed_internal_branches.push(b.clone());
-                    }
-                }
-            }
-            if row.status == "violated" {
-                let first_site = row.site_keys.first().cloned().unwrap_or_default();
-                port_missing_feeds
-                    .entry(p.name.as_str())
-                    .or_default()
-                    .push(MissingFeedItem {
-                        instance: occ.to_owned(),
-                        port: p.name.clone(),
-                        site_key: first_site,
-                        detail: row.inspector.detail.clone(),
-                        selection_key: row.selection_key.clone(),
-                    });
-            }
-        }
-        for e in &port_entries {
-            if e.status.as_known() == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED) {
-                if let Some(ce) = e.counterexample.as_option() {
-                    for b in &ce.unfed_branches {
-                        if !unfed_internal_branches.contains(b) {
-                            unfed_internal_branches.push(b.clone());
-                        }
-                    }
-                }
-                if policy_rows.iter().all(|r| r.status != "violated") {
-                    let msg = e
-                        .diagnostics
-                        .first()
-                        .map(|d| d.message.clone())
-                        .unwrap_or_else(|| format!("violated check {}", e.key));
-                    port_missing_feeds
-                        .entry(p.name.as_str())
-                        .or_default()
-                        .push(MissingFeedItem {
-                            instance: if e.occurrence_path.is_empty() {
-                                occ.to_owned()
-                            } else {
-                                e.occurrence_path.clone()
-                            },
-                            port: p.name.clone(),
-                            site_key: e.site_key.clone(),
-                            detail: msg,
-                            selection_key: SelectionIdentity::site(
-                                if e.occurrence_path.is_empty() {
-                                    occ
-                                } else {
-                                    &e.occurrence_path
-                                },
-                                &p.name,
-                                &e.site_key,
-                            ),
-                        });
-                }
-            }
-        }
-
-        let port_status = aggregate_port_status(&policy_rows, &port_entries, checked, unchecked);
-        let port_detail = if opts.is_private_subcell {
-            format!(
-                "Private subcell cut port `{}` ({} site(s)); block obligations checked on enclosing block.",
-                p.name,
-                p.sites.len()
-            )
-        } else if !p.can_leave_open && !can_leave_open_detail.is_empty() {
-            format!(
-                "Port `{}` ({} site(s), cannot leave open: {}).",
-                p.name,
-                p.sites.len(),
-                can_leave_open_detail
-            )
-        } else {
-            format!(
-                "Port `{}` ({} site(s), can_leave_open={}).",
-                p.name,
-                p.sites.len(),
-                p.can_leave_open
-            )
-        };
-        ports.push(InterfacePortItem {
-            name: p.name.clone(),
-            group: p.group.clone(),
-            can_leave_open: !opts.is_private_subcell && p.can_leave_open,
-            can_leave_open_detail,
-            single_unnamed_site: p.single_unnamed_site,
-            selection_key: SelectionIdentity::port(occ, &p.name),
-            sites,
-            side_coverage,
-            policy_rows,
-            unfed_internal_branches,
-            status: port_status.clone(),
-            inspector: InspectorFields {
-                rule: if opts.is_private_subcell {
-                    "private_cut_port".to_owned()
-                } else {
-                    "port".to_owned()
-                },
-                source: handle_loc
-                    .get(&("port", p.name.as_str()))
-                    .or_else(|| handle_loc.get(&("forward", p.name.as_str())))
-                    .cloned()
-                    .unwrap_or_default(),
-                owner: owner_label.clone(),
-                units: String::new(),
-                status: port_status,
-                detail: port_detail,
-            },
-        });
-    }
-
-    // Build ordered port groups matching the schematic inspector, bubbling up
-    // any missing feeds so collapsed groups stay truthful.
-    let mut port_groups: Vec<InterfacePortGroupItem> = Vec::with_capacity(iface.port_groups.len());
-    for pg in &iface.port_groups {
-        let mut indices = Vec::with_capacity(pg.ports.len());
-        let mut missing_feeds = Vec::new();
-        for pname in &pg.ports {
-            if let Some(&idx) = port_index_by_name.get(pname.as_str()) {
-                indices.push(idx);
-            }
-            if let Some(mf) = port_missing_feeds.get(pname.as_str()) {
-                missing_feeds.extend(mf.iter().cloned());
-            }
-        }
-        let has_warning = !missing_feeds.is_empty()
-            || indices
-                .iter()
-                .any(|&i| ports.get(i).is_some_and(|p| p.status == "violated"));
-        port_groups.push(InterfacePortGroupItem {
-            name: pg.name.clone(),
-            port_indices: indices,
-            port_names: pg.ports.clone(),
-            selection_key: SelectionIdentity::port_group(occ, &pg.name),
-            has_warning,
-            missing_feeds,
-        });
-    }
-
-    // Collect report diagnostics & internal-net checks.
+    let landmarks = iface
+        .landmarks
+        .iter()
+        .map(|lm| build_landmark(&ctx, &guarantees, lm))
+        .collect();
+    let (ports, port_missing_feeds) = build_ports(&ctx, &guarantees);
+    let port_groups = build_port_groups(iface, ctx.occ, &port_missing_feeds, |i| {
+        ports[i].status == "violated"
+    });
     let (diagnostics, internal_checks) =
-        collect_report_diagnostics_and_internal_checks(report_entries, &owner_label);
+        collect_report_diagnostics_and_internal_checks(ctx.report_entries, &ctx.owner_label);
 
-    let enclosing_wiring_check = if opts.is_private_subcell {
-        Some(
-            opts.enclosing_wiring_check
-                .map(str::to_owned)
-                .unwrap_or_else(|| {
-                    if target_label.is_empty() {
-                        "enclosing:external_wiring".to_owned()
-                    } else {
-                        format!("{target_label}:external_wiring")
-                    }
-                }),
-        )
-    } else {
-        None
-    };
+    let enclosing_wiring_check = opts.is_private_subcell.then(|| {
+        opts.enclosing_wiring_check
+            .map(str::to_owned)
+            .unwrap_or_else(|| {
+                if target_label.is_empty() {
+                    "enclosing:external_wiring".to_owned()
+                } else {
+                    format!("{target_label}:external_wiring")
+                }
+            })
+    });
 
     InterfaceScene {
         target_label,
@@ -1269,25 +627,810 @@ pub fn build_interface_scene(opts: &InterfaceBuildOptions<'_>) -> InterfaceScene
         top_cell,
         format_version: iface.format_version,
         semantics_version: iface.semantics_version,
-        checked,
-        passed,
-        unchecked,
+        checked: ctx.checked,
+        passed: opts.report.map(|r| r.passed),
+        unchecked: ctx.unchecked,
         external_gds_cell,
-        declaration_only,
-        has_geometry,
+        declaration_only: ctx.declaration_only,
+        has_geometry: !ctx.declaration_only,
         is_private_subcell: opts.is_private_subcell,
-        occurrence_path: occ.to_owned(),
+        occurrence_path: ctx.occ.to_owned(),
         enclosing_wiring_check,
-        outline: outline_f64,
-        abutting_edges,
+        outline: ctx.outline.map(rect_i64_to_f64),
+        abutting_edges: guarantees.abutting_edges,
         landmarks,
         port_groups,
         ports,
-        guarantees,
-        report_summary: report.map(|r| r.summary.clone()).unwrap_or_default(),
+        guarantees: guarantees.items,
+        report_summary: opts.report.map(|r| r.summary.clone()).unwrap_or_default(),
         diagnostics,
         internal_checks,
     }
+}
+
+/// A block's guarantees, and what its edges, landmarks and sites take of them.
+#[derive(Default)]
+struct GuaranteeIndex<'a> {
+    items: Vec<InterfaceGuaranteeItem>,
+    abutting_edges: Vec<AbuttingEdgeItem>,
+    /// The axis and the coordinate in nm of each landmark's `line_at`.
+    line_at_by_landmark: BTreeMap<&'a str, (Axis, i64)>,
+    /// The port, site key and side of each mating offer.
+    mating_offers: BTreeSet<(&'a str, &'a str, i32)>,
+}
+
+impl<'a> GuaranteeIndex<'a> {
+    fn build(ctx: &InterfaceContext<'a>) -> Self {
+        let mut index = Self::default();
+        for (idx, g) in ctx.iface.guarantees.iter().enumerate() {
+            match &g.kind {
+                Some(guarantee::Kind::Abutment(abut)) => index.add_abutment(ctx, idx, abut),
+                Some(guarantee::Kind::PublishedPosition(pos)) => index.add_line_at(ctx, pos),
+                Some(guarantee::Kind::MatingOffer(offer)) => index.add_mating_offer(ctx, offer),
+                None => {}
+            }
+        }
+        index
+    }
+
+    /// Adds an abutment, and those of its edges that no earlier one names.
+    fn add_abutment(&mut self, ctx: &InterfaceContext<'a>, idx: usize, abut: &AbutmentGuarantee) {
+        let edges: Vec<(port::Edge, &str)> = abut
+            .edges
+            .iter()
+            .filter_map(|e| {
+                let edge = e.as_known()?;
+                Some((edge, edge_name(edge)?))
+            })
+            .collect();
+        let names: Vec<&str> = edges.iter().map(|&(_, name)| name).collect();
+        let item = guarantee_item(
+            ctx,
+            format!("guarantee:abutment:{idx}"),
+            "abutment",
+            "",
+            format!("abut({})", names.join(", ")),
+            String::new,
+        );
+        for (edge, ename) in edges {
+            if self.abutting_edges.iter().any(|seen| seen.edge == ename) {
+                continue;
+            }
+            self.abutting_edges.push(AbuttingEdgeItem {
+                edge: ename.to_owned(),
+                line: ctx.outline.and_then(|o| outline_edge_line(o, edge)),
+                status: item.status.clone(),
+                selection_key: SelectionIdentity::guarantee(ctx.occ, &format!("abut:{ename}")),
+                inspector: InspectorFields {
+                    rule: "abutment".to_owned(),
+                    source: item.inspector.source.clone(),
+                    owner: ctx.owner_label.clone(),
+                    units: String::new(),
+                    status: item.status.clone(),
+                    detail: format!("Abutting {ename} edge."),
+                },
+            });
+        }
+        self.items.push(item);
+    }
+
+    fn add_line_at(&mut self, ctx: &InterfaceContext<'a>, pos: &'a PublishedPositionGuarantee) {
+        let axis = pos.axis.as_known().unwrap_or(Axis::AXIS_UNSPECIFIED);
+        self.line_at_by_landmark
+            .insert(pos.landmark.as_str(), (axis, pos.coordinate_nm));
+        let coord_kw = match axis {
+            Axis::AXIS_VERTICAL => "x",
+            Axis::AXIS_HORIZONTAL => "y",
+            Axis::AXIS_UNSPECIFIED => "pos",
+        };
+        self.items.push(guarantee_item(
+            ctx,
+            line_at_key(&pos.landmark),
+            "line_at",
+            "nm",
+            format!(
+                "line_at({}, {coord_kw} = {} nm)",
+                pos.landmark, pos.coordinate_nm
+            ),
+            || ctx.handle_source("landmark", &pos.landmark),
+        ));
+    }
+
+    fn add_mating_offer(&mut self, ctx: &InterfaceContext<'a>, offer: &'a MatingOfferGuarantee) {
+        let Some(edge) = offer.side.as_known() else {
+            return;
+        };
+        let Some(ename) = edge_name(edge) else {
+            return;
+        };
+        self.mating_offers
+            .insert((offer.port.as_str(), offer.site_key.as_str(), edge as i32));
+        let rule = mating_rule(offer.continuable);
+        let site_display = format_site_display(&offer.port, &offer.site_key);
+        self.items.push(guarantee_item(
+            ctx,
+            mating_offer_key(&offer.port, &offer.site_key, ename),
+            rule,
+            "nm",
+            format!("{rule}({site_display}, {ename})"),
+            String::new,
+        ));
+    }
+}
+
+/// One guarantee with what the report's entry under `key` says of it. Its
+/// source is its first diagnostic's, else `source_fallback`'s.
+fn guarantee_item(
+    ctx: &InterfaceContext<'_>,
+    key: String,
+    rule: &str,
+    units: &str,
+    label: String,
+    source_fallback: impl FnOnce() -> String,
+) -> InterfaceGuaranteeItem {
+    let entry = ctx.entry(&key);
+    let status = guarantee_status(entry);
+    let diagnostics = entry.map(convert_diagnostics).unwrap_or_default();
+    InterfaceGuaranteeItem {
+        kind: rule.to_owned(),
+        status: status.clone(),
+        selection_key: SelectionIdentity::guarantee(ctx.occ, &key),
+        witnesses: entry.map(convert_witnesses).unwrap_or_default(),
+        inspector: InspectorFields {
+            rule: rule.to_owned(),
+            source: first_diag_source(&diagnostics).or_else_empty(source_fallback),
+            owner: ctx.owner_label.clone(),
+            units: units.to_owned(),
+            status,
+            detail: first_diag_message(&diagnostics).unwrap_or_else(|| label.clone()),
+        },
+        diagnostics,
+        key,
+        label,
+    }
+}
+
+/// The report's key of a landmark's `line_at`.
+pub(super) fn line_at_key(landmark: &str) -> String {
+    format!("guarantee:line_at:{landmark}")
+}
+
+/// The report's key of a site's mating offer on its side `side`.
+pub(super) fn mating_offer_key(port: &str, site_key: &str, side: &str) -> String {
+    format!("guarantee:mating_offer:{port}:{site_key}:{side}")
+}
+
+/// The rule that a mating end is offered by.
+pub(super) fn mating_rule(continuable: bool) -> &'static str {
+    if continuable {
+        "continuable"
+    } else {
+        "reaches"
+    }
+}
+
+fn build_landmark(
+    ctx: &InterfaceContext<'_>,
+    guarantees: &GuaranteeIndex<'_>,
+    lm: &Landmark,
+) -> InterfaceLandmarkItem {
+    let axis = lm.axis.as_known().unwrap_or(Axis::AXIS_UNSPECIFIED);
+    let axis_str = axis_name(axis);
+    let coord_nm = lm.coordinate_quarter_nm as f64 / 4.0;
+    let source = ctx.handle_source("landmark", &lm.name);
+    let published_position = guarantees
+        .line_at_by_landmark
+        .get(lm.name.as_str())
+        .map(|&(axis, requested_nm)| build_line_at_tick(ctx, lm, axis, requested_nm, &source));
+
+    let status = published_position
+        .as_ref()
+        .map_or_else(|| ctx.unreported_status(), |t| t.status.clone());
+    let detail = published_position.as_ref().map_or_else(
+        || {
+            format!(
+                "{axis_str} landmark `{}` at {} nm ({} quarter-nm).",
+                lm.name, coord_nm, lm.coordinate_quarter_nm
+            )
+        },
+        |t| t.inspector.detail.clone(),
+    );
+    InterfaceLandmarkItem {
+        name: lm.name.clone(),
+        axis: axis_str.to_owned(),
+        coordinate_quarter_nm: lm.coordinate_quarter_nm,
+        coordinate_nm: coord_nm,
+        line: ctx
+            .outline
+            .and_then(|o| landmark_line_in_outline(o, axis, lm.coordinate_quarter_nm)),
+        selection_key: SelectionIdentity::landmark(ctx.occ, &lm.name),
+        published_position,
+        shared_sources: resolve_landmark_shared_sources(
+            &lm.name,
+            ctx.opts.drawing_bindings,
+            ctx.opts.authored_interface,
+            ctx.iface,
+            ctx.occ,
+        ),
+        inspector: InspectorFields {
+            rule: "landmark".to_owned(),
+            source,
+            owner: ctx.owner_label.clone(),
+            units: "quarter_nm".to_owned(),
+            status,
+            detail,
+        },
+    }
+}
+
+/// The tick of a landmark whose `line_at` asks for `requested_nm` on `axis`,
+/// where the report measured it, else where the interface publishes it.
+fn build_line_at_tick(
+    ctx: &InterfaceContext<'_>,
+    lm: &Landmark,
+    axis: Axis,
+    requested_nm: i64,
+    landmark_source: &str,
+) -> LineAtTickItem {
+    let key = line_at_key(&lm.name);
+    let entry = ctx.entry(&key);
+    let status = guarantee_status(entry);
+    let diagnostics = entry.map(convert_diagnostics).unwrap_or_default();
+    let actual_qnm = entry
+        .and_then(|e| e.witnesses.first().map(|w| w.actual))
+        .unwrap_or(lm.coordinate_quarter_nm);
+    let actual_nm = actual_qnm as f64 / 4.0;
+    let requested_qnm = requested_nm.saturating_mul(4);
+    let detail = if status == "violated" {
+        format!(
+            "line_at `{}`: actual {} nm ({} quarter-nm) vs requested {} nm ({} quarter-nm) relative to local origin (0, 0).",
+            lm.name, actual_nm, actual_qnm, requested_nm, requested_qnm
+        )
+    } else {
+        format!(
+            "line_at `{}`: {} nm (requested {} nm) relative to local origin (0, 0).",
+            lm.name, actual_nm, requested_nm
+        )
+    };
+    LineAtTickItem {
+        requested_nm,
+        requested_quarter_nm: requested_qnm,
+        actual_quarter_nm: actual_qnm,
+        actual_nm,
+        local_origin_nm: [0.0, 0.0],
+        tick_point: ctx
+            .outline
+            .and_then(|o| landmark_tick_point(o, axis, actual_qnm, [0.0, 0.0])),
+        status: status.clone(),
+        selection_key: SelectionIdentity::guarantee(ctx.occ, &key),
+        inspector: InspectorFields {
+            rule: "line_at".to_owned(),
+            source: first_diag_source(&diagnostics).or_else_empty(|| landmark_source.to_owned()),
+            owner: ctx.owner_label.clone(),
+            units: "nm".to_owned(),
+            status,
+            detail,
+        },
+        diagnostics,
+    }
+}
+
+/// The feeds that each port misses, by the port's name.
+pub(super) type MissingFeedsByPort<'a> = BTreeMap<&'a str, Vec<MissingFeedItem>>;
+
+/// The ports in exact schematic order, and the feeds that they miss.
+fn build_ports<'a>(
+    ctx: &InterfaceContext<'a>,
+    guarantees: &GuaranteeIndex<'_>,
+) -> (Vec<InterfacePortItem>, MissingFeedsByPort<'a>) {
+    let reqs_by_port = requirements_by_port(ctx.iface);
+    let mut ports = Vec::with_capacity(ctx.iface.ports.len());
+    let mut missing_feeds = MissingFeedsByPort::new();
+    for p in &ctx.iface.ports {
+        let port_reqs = reqs_by_port
+            .get(p.name.as_str())
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        let (item, missing) = build_port(ctx, guarantees, p, port_reqs);
+        ports.push(item);
+        missing_feeds
+            .entry(p.name.as_str())
+            .or_default()
+            .extend(missing);
+    }
+    (ports, missing_feeds)
+}
+
+/// An interface's requirements by their port's name, in authored order.
+pub(super) fn requirements_by_port(iface: &PhysicalInterface) -> BTreeMap<&str, Vec<&Requirement>> {
+    let mut by_port: BTreeMap<&str, Vec<&Requirement>> = BTreeMap::new();
+    for req in &iface.requirements {
+        by_port.entry(req.port.as_str()).or_default().push(req);
+    }
+    by_port
+}
+
+fn build_port(
+    ctx: &InterfaceContext<'_>,
+    guarantees: &GuaranteeIndex<'_>,
+    p: &InterfacePort,
+    port_reqs: &[&Requirement],
+) -> (InterfacePortItem, Vec<MissingFeedItem>) {
+    let is_private_subcell = ctx.opts.is_private_subcell;
+    let port_entries = port_report_entries(ctx, p);
+
+    // Build sites in authored order.
+    let mut sites: Vec<InterfaceSiteItem> = Vec::with_capacity(p.sites.len());
+    let mut offered_sides_by_site: BTreeMap<&str, BTreeSet<i32>> = BTreeMap::new();
+    for s in &p.sites {
+        let (site, offered) = build_site(ctx, guarantees, p, s, &port_entries);
+        sites.push(site);
+        offered_sides_by_site.insert(s.key.as_str(), offered);
+    }
+
+    // Derived side coverage for this port (excluding optional sites from all
+    // feed choices).
+    let side_coverage = if is_private_subcell {
+        derive_side_coverage_private(p, &offered_sides_by_site)
+    } else {
+        derive_side_coverage(p, port_reqs, &offered_sides_by_site)
+    };
+
+    // Feed policy rows (omitted for private subcells per proposal: private
+    // subcells show access and landmarks, omit block obligations, and link
+    // to the enclosing block's wiring check).
+    let policy_rows = if is_private_subcell {
+        Vec::new()
+    } else {
+        build_feed_policy_rows(ctx, p, port_reqs, &port_entries)
+    };
+
+    let status = aggregate_port_status(&policy_rows, &port_entries, ctx.checked, ctx.unchecked);
+    let missing_feeds = port_missing_feeds(ctx, p, &policy_rows, &port_entries);
+
+    // Extract `can_leave_open` witness detail if present.
+    let can_leave_open_detail = ctx
+        .entry(&format!("external_wiring:can_leave_open:{}", p.name))
+        .and_then(|e| e.witnesses.first())
+        .map(|w| w.detail.clone())
+        .unwrap_or_default();
+    let detail = if is_private_subcell {
+        format!(
+            "Private subcell cut port `{}` ({} site(s)); block obligations checked on enclosing block.",
+            p.name,
+            p.sites.len()
+        )
+    } else if !p.can_leave_open && !can_leave_open_detail.is_empty() {
+        format!(
+            "Port `{}` ({} site(s), cannot leave open: {}).",
+            p.name,
+            p.sites.len(),
+            can_leave_open_detail
+        )
+    } else {
+        format!(
+            "Port `{}` ({} site(s), can_leave_open={}).",
+            p.name,
+            p.sites.len(),
+            p.can_leave_open
+        )
+    };
+    let item = InterfacePortItem {
+        name: p.name.clone(),
+        group: p.group.clone(),
+        can_leave_open: !is_private_subcell && p.can_leave_open,
+        can_leave_open_detail,
+        single_unnamed_site: p.single_unnamed_site,
+        selection_key: SelectionIdentity::port(ctx.occ, &p.name),
+        sites,
+        side_coverage,
+        unfed_internal_branches: unfed_internal_branches(&policy_rows, &port_entries),
+        policy_rows,
+        status: status.clone(),
+        inspector: InspectorFields {
+            rule: if is_private_subcell {
+                "private_cut_port".to_owned()
+            } else {
+                "port".to_owned()
+            },
+            source: ctx
+                .handle_source("port", &p.name)
+                .or_else_empty(|| ctx.handle_source("forward", &p.name)),
+            owner: ctx.owner_label.clone(),
+            units: String::new(),
+            status,
+            detail,
+        },
+    };
+    (item, missing_feeds)
+}
+
+/// All report entries referencing port `p` (excluding internal-net checks,
+/// which belong solely in `internal_checks`, and child-local occurrence
+/// entries like `open_pin` or `via_landing` whose `port` names the child's own
+/// port rather than an enclosing parent port).
+fn port_report_entries<'a>(
+    ctx: &InterfaceContext<'a>,
+    p: &InterfacePort,
+) -> Vec<&'a InterfaceCheckEntry> {
+    let occ = ctx.occ;
+    ctx.report_entries
+        .iter()
+        .filter(|e| {
+            let is_child_local = e.occurrence_path != occ
+                && (e.key.starts_with("external_wiring:open_pin:")
+                    || e.key.starts_with("external_wiring:via_landing:"));
+            e.port == p.name
+                && !e.key.starts_with("external_wiring:internal:")
+                && !e.key.starts_with("external_wiring:internal_choice:")
+                && !is_child_local
+                && (occ.is_empty() || e.occurrence_path.is_empty() || e.occurrence_path == occ)
+        })
+        .collect()
+}
+
+fn entry_is_violated(e: &InterfaceCheckEntry) -> bool {
+    e.status.as_known() == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+}
+
+/// The branches inside a block that a port's counterexamples leave unfed: its
+/// policy rows', then its violated entries', each branch once.
+fn unfed_internal_branches(
+    policy_rows: &[FeedPolicyRow],
+    port_entries: &[&InterfaceCheckEntry],
+) -> Vec<String> {
+    let of_rows = policy_rows
+        .iter()
+        .filter_map(|row| row.counterexample.as_ref())
+        .flat_map(|ce| &ce.unfed_branches);
+    let of_entries = port_entries
+        .iter()
+        .filter(|e| entry_is_violated(e))
+        .filter_map(|e| e.counterexample.as_option())
+        .flat_map(|ce| &ce.unfed_branches);
+    let mut branches: Vec<String> = Vec::new();
+    for b in of_rows.chain(of_entries) {
+        if !branches.contains(b) {
+            branches.push(b.clone());
+        }
+    }
+    branches
+}
+
+/// The feeds that port `p` misses, which its collapsed group shows: its
+/// violated policy rows', or where none is, its violated entries'.
+fn port_missing_feeds(
+    ctx: &InterfaceContext<'_>,
+    p: &InterfacePort,
+    policy_rows: &[FeedPolicyRow],
+    port_entries: &[&InterfaceCheckEntry],
+) -> Vec<MissingFeedItem> {
+    let of_rows: Vec<MissingFeedItem> = policy_rows
+        .iter()
+        .filter(|row| row.status == "violated")
+        .map(|row| MissingFeedItem {
+            instance: ctx.occ.to_owned(),
+            port: p.name.clone(),
+            site_key: row.site_keys.first().cloned().unwrap_or_default(),
+            detail: row.inspector.detail.clone(),
+            selection_key: row.selection_key.clone(),
+        })
+        .collect();
+    if !of_rows.is_empty() {
+        return of_rows;
+    }
+    port_entries
+        .iter()
+        .filter(|e| entry_is_violated(e))
+        .map(|e| {
+            let instance = if e.occurrence_path.is_empty() {
+                ctx.occ
+            } else {
+                e.occurrence_path.as_str()
+            };
+            MissingFeedItem {
+                instance: instance.to_owned(),
+                port: p.name.clone(),
+                site_key: e.site_key.clone(),
+                detail: e
+                    .diagnostics
+                    .first()
+                    .map(|d| d.message.clone())
+                    .unwrap_or_else(|| format!("violated check {}", e.key)),
+                selection_key: SelectionIdentity::site(instance, &p.name, &e.site_key),
+            }
+        })
+        .collect()
+}
+
+/// Builds one site of port `p`, and the sides that it offers a mating end on.
+fn build_site(
+    ctx: &InterfaceContext<'_>,
+    guarantees: &GuaranteeIndex<'_>,
+    p: &InterfacePort,
+    s: &Site,
+    port_entries: &[&InterfaceCheckEntry],
+) -> (InterfaceSiteItem, BTreeSet<i32>) {
+    let rects = s.region.as_option().map(slabs_to_rects).unwrap_or_default();
+    // The metal that is drawn: none where only the declarations are shown.
+    let shown_rects: &[[i64; 4]] = if ctx.declaration_only { &[] } else { &rects };
+
+    let designated = build_designated_strip(ctx, p, s);
+    let mut offered: BTreeSet<i32> = s
+        .designated
+        .as_option()
+        .filter(|_| designated.is_some())
+        .map(|d| {
+            d.mating_ends
+                .iter()
+                .filter_map(|end| end.side.as_known())
+                .filter(|&edge| edge_name(edge).is_some())
+                .map(|edge| edge as i32)
+                .collect()
+        })
+        .unwrap_or_default();
+    // Also include mating offers declared in `iface.guarantees` even if
+    // `designated` was omitted or declaration-only.
+    offered.extend(
+        ALL_EDGES
+            .into_iter()
+            .map(|edge| edge as i32)
+            .filter(|&edge| {
+                guarantees
+                    .mating_offers
+                    .contains(&(p.name.as_str(), s.key.as_str(), edge))
+            }),
+    );
+
+    // Incidental edge metal: outline edges touched by site metal without
+    // an offered mating end on that edge.
+    let incidental_edge_sides = ctx
+        .outline
+        .map(|outline| incidental_edges_for_rects(&rects, outline, &offered))
+        .unwrap_or_default();
+    let origins: Vec<SiteOriginItem> = s
+        .origins
+        .iter()
+        .map(|o| SiteOriginItem {
+            instance: o.instance.clone(),
+            port: o.port.clone(),
+            site_key: o.site_key.clone(),
+            selection_key: SelectionIdentity::site(&o.instance, &o.port, &o.site_key),
+        })
+        .collect();
+
+    let violated = port_entries
+        .iter()
+        .any(|e| e.occurrence_path == ctx.occ && e.site_key == s.key && entry_is_violated(e));
+    let status = if violated {
+        "violated".to_owned()
+    } else {
+        ctx.unreported_status()
+    };
+    let detail = site_detail(p, s, &origins, &incidental_edge_sides);
+
+    let item = InterfaceSiteItem {
+        key: s.key.clone(),
+        display_name: format_site_display(&p.name, &s.key),
+        layer: s.layer.clone(),
+        optional_site: s.optional_site,
+        access_role: site_access_role(s).to_owned(),
+        straight_orientation: axis_name(
+            s.straight_orientation
+                .as_known()
+                .unwrap_or(Axis::AXIS_UNSPECIFIED),
+        )
+        .to_owned(),
+        selection_key: SelectionIdentity::site(ctx.occ, &p.name, &s.key),
+        loops: region_loops_f64(shown_rects),
+        hit_rects: shown_rects.iter().copied().map(rect_i64_to_f64).collect(),
+        bounds: rects_bounds_i64(shown_rects).map(rect_i64_to_f64),
+        anchor: interior_anchor(shown_rects),
+        designated,
+        incidental_edge_sides,
+        origins,
+        attachments: site_attachments(ctx, p, s, &rects, port_entries),
+        status: status.clone(),
+        inspector: InspectorFields {
+            rule: site_rule(s).to_owned(),
+            source: ctx.handle_source("site", &site_source_handle(&p.name, &s.key)),
+            owner: ctx.owner_label.clone(),
+            units: "nm".to_owned(),
+            status,
+            detail,
+        },
+    };
+    (item, offered)
+}
+
+/// Whether a site is one that the parent must reach or an extra one.
+pub(super) fn site_access_role(s: &Site) -> &'static str {
+    if s.optional_site {
+        "extra_access"
+    } else {
+        "required_access"
+    }
+}
+
+/// The rule that the inspector names for a site.
+pub(super) fn site_rule(s: &Site) -> &'static str {
+    if s.optional_site {
+        "optional_site"
+    } else {
+        "site"
+    }
+}
+
+fn site_detail(
+    p: &InterfacePort,
+    s: &Site,
+    origins: &[SiteOriginItem],
+    incidental_edge_sides: &[String],
+) -> String {
+    let mut parts = vec![format!(
+        "Site `{}` on `{}` ({})",
+        format_site_display(&p.name, &s.key),
+        s.layer,
+        if s.optional_site {
+            "extra access"
+        } else {
+            "access site"
+        }
+    )];
+    if !origins.is_empty() {
+        parts.push(format_origins(origins));
+    }
+    if !incidental_edge_sides.is_empty() {
+        parts.push(format!(
+            "incidental edge metal on {}",
+            incidental_edge_sides.join(", ")
+        ));
+    }
+    parts.join("; ")
+}
+
+/// The child sites that a site is of, as the inspector lists them.
+pub(super) fn format_origins(origins: &[SiteOriginItem]) -> String {
+    let labels: Vec<String> = origins
+        .iter()
+        .map(|o| format_origin_label(&o.instance, &o.port, &o.site_key))
+        .collect();
+    format!("origins: {}", labels.join(", "))
+}
+
+/// The attachment events that belong to an exported site, each once: by direct
+/// occurrence identity or explicit `SiteOrigin` ownership (never matching
+/// unrelated child instances by port+site spelling).
+fn site_attachments(
+    ctx: &InterfaceContext<'_>,
+    p: &InterfacePort,
+    s: &Site,
+    rects: &[[i64; 4]],
+    port_entries: &[&InterfaceCheckEntry],
+) -> Vec<AttachmentEventItem> {
+    let mut attachments: Vec<AttachmentEventItem> = Vec::new();
+    for ev in port_entries.iter().flat_map(|e| &e.attachment_events) {
+        if attachment_matches_site(ev, ctx.occ, p, s, rects) {
+            let item = convert_attachment(ev);
+            if !attachments.contains(&item) {
+                attachments.push(item);
+            }
+        }
+    }
+    attachments
+}
+
+/// The width in nm of a designated strip that lies along `orientation`.
+pub(super) fn strip_width_nm(strip: [i64; 4], orientation: Axis) -> i64 {
+    let [x0, y0, x1, y1] = strip;
+    match orientation {
+        Axis::AXIS_HORIZONTAL => y1 - y0,
+        Axis::AXIS_VERTICAL => x1 - x0,
+        Axis::AXIS_UNSPECIFIED => (x1 - x0).min(y1 - y0),
+    }
+}
+
+/// A site's designated conductor strip and its mating and continuable ends,
+/// or none where it has no strip or no geometry is shown.
+fn build_designated_strip(
+    ctx: &InterfaceContext<'_>,
+    p: &InterfacePort,
+    s: &Site,
+) -> Option<DesignatedStripItem> {
+    let d = s.designated.as_option()?;
+    if ctx.declaration_only || d.x0 >= d.x1 || d.y0 >= d.y1 {
+        return None;
+    }
+    let strip = [d.x0, d.y0, d.x1, d.y1];
+    let orient = d.orientation.as_known().unwrap_or(Axis::AXIS_UNSPECIFIED);
+    let width_nm = strip_width_nm(strip, orient);
+    let mating_ends = d
+        .mating_ends
+        .iter()
+        .filter_map(|end| {
+            let edge = end.side.as_known()?;
+            let ename = edge_name(edge)?;
+            let key = mating_offer_key(&p.name, &s.key, ename);
+            let entry = ctx.entry(&key);
+            let status = guarantee_status(entry);
+            let rule = mating_rule(end.continuable);
+            Some(MatingEndMarkItem {
+                side: ename.to_owned(),
+                continuable: end.continuable,
+                outward_direction: edge_outward_dir(edge),
+                end_segment: strip_end_segment(strip, edge),
+                width_nm,
+                used_by_parent: false,
+                status: status.clone(),
+                selection_key: SelectionIdentity::guarantee(ctx.occ, &key),
+                inspector: InspectorFields {
+                    rule: rule.to_owned(),
+                    source: entry
+                        .map(|e| first_diag_source(&convert_diagnostics(e)))
+                        .unwrap_or_default(),
+                    owner: ctx.owner_label.clone(),
+                    units: "nm".to_owned(),
+                    status,
+                    detail: format!(
+                        "Offered {rule} end on {ename} edge ({} width {width_nm} nm).",
+                        s.layer
+                    ),
+                },
+            })
+        })
+        .collect();
+    Some(DesignatedStripItem {
+        orientation: axis_name(orient).to_owned(),
+        layer: s.layer.clone(),
+        rect: rect_i64_to_f64(strip),
+        width_nm,
+        mating_ends,
+    })
+}
+
+/// The ordered port groups of an interface at `occ`, matching the schematic
+/// inspector, bubbling up any missing feeds so collapsed groups stay truthful.
+/// A placed child's keep its order however it is reflected or turned.
+/// `is_violated` says whether the port at a place in the interface's list is.
+pub(super) fn build_port_groups(
+    iface: &PhysicalInterface,
+    occ: &str,
+    missing_feeds: &MissingFeedsByPort<'_>,
+    is_violated: impl Fn(usize) -> bool,
+) -> Vec<InterfacePortGroupItem> {
+    let port_index_by_name: BTreeMap<&str, usize> = iface
+        .ports
+        .iter()
+        .enumerate()
+        .map(|(i, p)| (p.name.as_str(), i))
+        .collect();
+    iface
+        .port_groups
+        .iter()
+        .map(|pg| {
+            let port_indices: Vec<usize> = pg
+                .ports
+                .iter()
+                .filter_map(|name| port_index_by_name.get(name.as_str()).copied())
+                .collect();
+            let missing_feeds: Vec<MissingFeedItem> = pg
+                .ports
+                .iter()
+                .filter_map(|name| missing_feeds.get(name.as_str()))
+                .flatten()
+                .cloned()
+                .collect();
+            InterfacePortGroupItem {
+                name: pg.name.clone(),
+                has_warning: !missing_feeds.is_empty()
+                    || port_indices.iter().any(|&i| is_violated(i)),
+                port_indices,
+                port_names: pg.ports.clone(),
+                selection_key: SelectionIdentity::port_group(occ, &pg.name),
+                missing_feeds,
+            }
+        })
+        .collect()
 }
 
 /// Fallback when no [`PhysicalInterface`] is available and only an
@@ -1318,13 +1461,7 @@ fn build_report_only_scene(opts: &InterfaceBuildOptions<'_>) -> InterfaceScene {
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| opts.pdk_fallback.to_owned());
     let top_cell = identity.map(|id| id.top_cell.clone()).unwrap_or_default();
-    let owner_label = if !occ.is_empty() {
-        occ.to_owned()
-    } else if !target_label.is_empty() {
-        target_label.clone()
-    } else {
-        top_cell.clone()
-    };
+    let owner_label = interface_owner_label(occ, &target_label, &top_cell);
 
     let (diagnostics, internal_checks) =
         collect_report_diagnostics_and_internal_checks(&report.entries, &owner_label);
@@ -2388,226 +2525,258 @@ fn derive_side_coverage_private(
     out
 }
 
-#[allow(clippy::too_many_arguments)]
-fn build_feed_policy_rows(
+/// Where a feed policy row's requirement is authored: on the port itself
+/// (`"own"`), or on a child's port (`"child"`).
+pub(super) struct RowOrigin {
+    pub(super) kind: &'static str,
+    pub(super) instance: String,
+    pub(super) port: String,
+}
+
+impl RowOrigin {
+    pub(super) fn child(instance: &str, port: &str) -> Self {
+        Self {
+            kind: "child",
+            instance: instance.to_owned(),
+            port: port.to_owned(),
+        }
+    }
+}
+
+/// A feed policy row as it is authored, before what the report says of it.
+pub(super) struct AuthoredPolicyRow {
+    pub(super) selection_key: SelectionIdentity,
+    pub(super) form: &'static str,
+    pub(super) label: String,
+    /// In authored order.
+    pub(super) site_keys: Vec<String>,
+    pub(super) origin: RowOrigin,
+}
+
+/// What the report's entries say of one feed policy row.
+#[derive(Default)]
+pub(super) struct RowSummary {
+    pub(super) status: String,
+    pub(super) open_to_parent: bool,
+    pub(super) covering_requirements: Vec<String>,
+    pub(super) component_paths: Vec<Vec<String>>,
+    pub(super) attachments: Vec<AttachmentEventItem>,
+    pub(super) counterexample: Option<CounterexampleItem>,
+    pub(super) diagnostics: Vec<InterfaceDiagnosticItem>,
+}
+
+impl RowSummary {
+    /// Adds what `entry` says that no earlier one did, and all its
+    /// diagnostics, repeated ones too, with those of its attachment events
+    /// that `is_of_row` accepts. Leaves the status.
+    pub(super) fn add_entry(
+        &mut self,
+        entry: &InterfaceCheckEntry,
+        is_of_row: impl Fn(&AttachmentEvent) -> bool,
+    ) {
+        for c in &entry.covering_requirements {
+            if !self.covering_requirements.contains(c) {
+                self.covering_requirements.push(c.clone());
+            }
+        }
+        for cp in &entry.component_paths {
+            if !self.component_paths.contains(&cp.nodes) {
+                self.component_paths.push(cp.nodes.clone());
+            }
+        }
+        for ev in entry.attachment_events.iter().filter(|ev| is_of_row(ev)) {
+            let item = convert_attachment(ev);
+            if !self.attachments.contains(&item) {
+                self.attachments.push(item);
+            }
+        }
+        if let Some(ce) = entry.counterexample.as_option() {
+            merge_counterexamples(&mut self.counterexample, ce);
+        }
+        self.diagnostics.extend(convert_diagnostics(entry));
+    }
+}
+
+impl AuthoredPolicyRow {
+    /// The row with what the report says of it, and the inspector's owner,
+    /// source and detail.
+    pub(super) fn reported(
+        self,
+        summary: RowSummary,
+        owner: &str,
+        source: String,
+        detail: String,
+    ) -> FeedPolicyRow {
+        FeedPolicyRow {
+            selection_key: self.selection_key,
+            form: self.form.to_owned(),
+            label: self.label,
+            requirement_kind_note: "authored physical requirement".to_owned(),
+            site_keys: self.site_keys,
+            origin_kind: self.origin.kind.to_owned(),
+            origin_instance: self.origin.instance,
+            origin_port: self.origin.port,
+            status: summary.status.clone(),
+            open_to_parent: summary.open_to_parent,
+            covering_requirements: summary.covering_requirements,
+            component_paths: summary.component_paths,
+            attachments: summary.attachments,
+            counterexample: summary.counterexample,
+            inspector: InspectorFields {
+                rule: if self.form == "whole_forward" {
+                    "whole_forward".to_owned()
+                } else {
+                    "connect".to_owned()
+                },
+                source,
+                owner: owner.to_owned(),
+                units: String::new(),
+                status: summary.status,
+                detail,
+            },
+        }
+    }
+}
+
+/// The feed policy rows that port `port` of the interface at `occ` is authored
+/// with: one for each requirement, or without any, one for the port's only
+/// non-optional site. `connect_origin` says where a row that is no whole
+/// forward is from, given its requirement, if it has one.
+pub(super) fn authored_policy_rows(
+    occ: &str,
     port: &InterfacePort,
     reqs: &[&Requirement],
-    port_entries: &[&InterfaceCheckEntry],
-    occ: &str,
-    owner_label: &str,
-    checked: bool,
-    unchecked: bool,
-    report: Option<&InterfaceReport>,
-) -> Vec<FeedPolicyRow> {
-    let required_site_keys: BTreeSet<&str> = port
-        .sites
-        .iter()
-        .filter(|s| !s.optional_site)
-        .map(|s| s.key.as_str())
-        .collect();
-    let mut rows = Vec::new();
-
+    connect_origin: impl Fn(Option<&Requirement>) -> RowOrigin,
+) -> Vec<AuthoredPolicyRow> {
+    let required_sites: Vec<&Site> = port.sites.iter().filter(|s| !s.optional_site).collect();
     if reqs.is_empty() {
-        // Implicit sole site (if port has exactly one non-optional site).
-        let active_sites: Vec<&Site> = port.sites.iter().filter(|s| !s.optional_site).collect();
-        if active_sites.len() == 1 {
-            let s = active_sites[0];
-            let site_keys = vec![s.key.clone()];
-            let sel =
-                SelectionIdentity::requirement(occ, &port.name, "implicit_sole", &site_keys, None);
-            let matched_entries = match_entries_for_row(port, &sel, &site_keys, port_entries);
-            let (status, open_to_parent, covering, paths, attachments, ce, diags) =
-                summarize_row_entries(
-                    &matched_entries,
-                    port.can_leave_open,
-                    checked,
-                    unchecked,
-                    report,
-                );
-            let label = if s.key.is_empty() {
+        let &[sole] = required_sites.as_slice() else {
+            return Vec::new();
+        };
+        let site_keys = vec![sole.key.clone()];
+        return vec![AuthoredPolicyRow {
+            selection_key: SelectionIdentity::requirement(
+                occ,
+                &port.name,
+                "implicit_sole",
+                &site_keys,
+                None,
+            ),
+            form: "implicit_sole",
+            label: if sole.key.is_empty() {
                 "sole site".to_owned()
             } else {
-                format!("sole site {}", s.key)
-            };
-            let detail = first_diag_message(&diags).unwrap_or_else(|| {
-                format!(
-                    "Implicit sole-site authored physical requirement on `{}` ({status}).",
-                    port.name
-                )
-            });
-            rows.push(FeedPolicyRow {
-                selection_key: sel,
-                form: "implicit_sole".to_owned(),
-                label,
-                requirement_kind_note: "authored physical requirement".to_owned(),
-                site_keys,
-                origin_kind: "own".to_owned(),
-                origin_instance: String::new(),
-                origin_port: String::new(),
-                status: status.clone(),
-                open_to_parent,
-                covering_requirements: covering,
-                component_paths: paths,
-                attachments,
-                counterexample: ce,
-                inspector: InspectorFields {
-                    rule: "connect".to_owned(),
-                    source: first_diag_source(&diags),
-                    owner: owner_label.to_owned(),
-                    units: String::new(),
-                    status,
-                    detail,
-                },
-            });
-        }
-        return rows;
+                format!("sole site {}", sole.key)
+            },
+            site_keys,
+            origin: connect_origin(None),
+        }];
     }
 
-    for req in reqs {
-        let (origin_kind, origin_instance, origin_port) =
-            match req.origin.as_option().and_then(|o| o.source.as_ref()) {
-                Some(requirement_origin::Source::Child(ch)) => (
-                    "child".to_owned(),
-                    ch.instance.clone(),
-                    ch.child_port.clone(),
-                ),
-                _ => ("own".to_owned(), String::new(), String::new()),
-            };
-
-        match &req.kind {
-            Some(requirement::Kind::Connect(c)) => {
-                let authored_keys = c.site_keys.clone();
-                let (canonical_form, display_form, label) = match c.form.as_known() {
-                    Some(ConnectForm::CONNECT_FORM_ANY_OF) => (
-                        "any_of",
-                        "any_of",
-                        format!("one of {}", authored_keys.join(", ")),
+    let required_site_keys: BTreeSet<&str> =
+        required_sites.iter().map(|s| s.key.as_str()).collect();
+    reqs.iter()
+        .filter_map(|&req| match req.kind.as_ref()? {
+            requirement::Kind::Connect(c) => {
+                let (canonical_form, form, label) = connect_form(c, &required_site_keys);
+                Some(AuthoredPolicyRow {
+                    selection_key: SelectionIdentity::requirement(
+                        occ,
+                        &port.name,
+                        canonical_form,
+                        &c.site_keys,
+                        None,
                     ),
-                    Some(ConnectForm::CONNECT_FORM_ALL_OF) => {
-                        let key_set: BTreeSet<&str> =
-                            authored_keys.iter().map(String::as_str).collect();
-                        let is_all_sites =
-                            !required_site_keys.is_empty() && key_set == required_site_keys;
-                        if is_all_sites {
-                            (
-                                "all_of",
-                                "all_sites",
-                                format!("all sites ({})", authored_keys.join(", ")),
-                            )
-                        } else {
-                            (
-                                "all_of",
-                                "all_of",
-                                format!("all of {}", authored_keys.join(", ")),
-                            )
-                        }
-                    }
-                    _ => ("unspecified", "unspecified", authored_keys.join(", ")),
-                };
-                let sel = SelectionIdentity::requirement(
-                    occ,
-                    &port.name,
-                    canonical_form,
-                    &authored_keys,
-                    None,
-                );
-                let matched_entries =
-                    match_entries_for_row(port, &sel, &authored_keys, port_entries);
-                let (status, open_to_parent, covering, paths, attachments, ce, diags) =
-                    summarize_row_entries(
-                        &matched_entries,
-                        port.can_leave_open,
-                        checked,
-                        unchecked,
-                        report,
-                    );
-                let detail = first_diag_message(&diags).unwrap_or_else(|| {
-                    format!(
-                        "Authored physical requirement `{label}` on `{}` ({status}).",
-                        port.name
-                    )
-                });
-                rows.push(FeedPolicyRow {
-                    selection_key: sel,
-                    form: display_form.to_owned(),
+                    form,
                     label,
-                    requirement_kind_note: "authored physical requirement".to_owned(),
-                    site_keys: authored_keys,
-                    origin_kind,
-                    origin_instance,
-                    origin_port,
-                    status: status.clone(),
-                    open_to_parent,
-                    covering_requirements: covering,
-                    component_paths: paths,
-                    attachments,
-                    counterexample: ce,
-                    inspector: InspectorFields {
-                        rule: "connect".to_owned(),
-                        source: first_diag_source(&diags),
-                        owner: owner_label.to_owned(),
-                        units: String::new(),
-                        status,
-                        detail,
-                    },
-                });
+                    site_keys: c.site_keys.clone(),
+                    origin: connect_origin(Some(req)),
+                })
             }
-            Some(requirement::Kind::WholeForward(wf)) => {
-                let authored_keys = wf.site_keys.clone();
-                let sel = SelectionIdentity::requirement(
+            requirement::Kind::WholeForward(wf) => Some(AuthoredPolicyRow {
+                selection_key: SelectionIdentity::requirement(
                     occ,
                     &port.name,
                     "whole_forward",
-                    &authored_keys,
+                    &wf.site_keys,
                     Some((&wf.instance, &wf.child_port)),
-                );
-                let matched_entries =
-                    match_entries_for_row(port, &sel, &authored_keys, port_entries);
-                let (status, open_to_parent, covering, paths, attachments, ce, diags) =
-                    summarize_row_entries(
-                        &matched_entries,
-                        port.can_leave_open,
-                        checked,
-                        unchecked,
-                        report,
-                    );
-                let label = format!("whole forward from {}.{}", wf.instance, wf.child_port);
-                let detail = first_diag_message(&diags).unwrap_or_else(|| {
-                    format!(
-                        "Authored whole-forward physical requirement from `{}.{}` on `{}` ({status}).",
-                        wf.instance, wf.child_port, port.name
-                    )
-                });
-                rows.push(FeedPolicyRow {
-                    selection_key: sel,
-                    form: "whole_forward".to_owned(),
-                    label,
-                    requirement_kind_note: "authored physical requirement".to_owned(),
-                    site_keys: authored_keys,
-                    origin_kind: "child".to_owned(),
-                    origin_instance: wf.instance.clone(),
-                    origin_port: wf.child_port.clone(),
-                    status: status.clone(),
-                    open_to_parent,
-                    covering_requirements: covering,
-                    component_paths: paths,
-                    attachments,
-                    counterexample: ce,
-                    inspector: InspectorFields {
-                        rule: "whole_forward".to_owned(),
-                        source: first_diag_source(&diags),
-                        owner: owner_label.to_owned(),
-                        units: String::new(),
-                        status,
-                        detail,
-                    },
-                });
-            }
-            None => {}
-        }
-    }
+                ),
+                form: "whole_forward",
+                label: format!("whole forward from {}.{}", wf.instance, wf.child_port),
+                site_keys: wf.site_keys.clone(),
+                origin: RowOrigin::child(&wf.instance, &wf.child_port),
+            }),
+        })
+        .collect()
+}
 
-    rows
+/// The form of a `connect` by which a selection names it, the one that is
+/// shown, which tells `all_sites` from another `all_of`, and its label.
+fn connect_form(
+    c: &ConnectRequirement,
+    required_site_keys: &BTreeSet<&str>,
+) -> (&'static str, &'static str, String) {
+    let listed = c.site_keys.join(", ");
+    match c.form.as_known() {
+        Some(ConnectForm::CONNECT_FORM_ANY_OF) => ("any_of", "any_of", format!("one of {listed}")),
+        Some(ConnectForm::CONNECT_FORM_ALL_OF) => {
+            let key_set: BTreeSet<&str> = c.site_keys.iter().map(String::as_str).collect();
+            if !required_site_keys.is_empty() && key_set == *required_site_keys {
+                ("all_of", "all_sites", format!("all sites ({listed})"))
+            } else {
+                ("all_of", "all_of", format!("all of {listed}"))
+            }
+        }
+        _ => ("unspecified", "unspecified", listed),
+    }
+}
+
+/// The feed policy rows of one of the block's own ports, each with what the
+/// report's entries on it say.
+fn build_feed_policy_rows(
+    ctx: &InterfaceContext<'_>,
+    port: &InterfacePort,
+    reqs: &[&Requirement],
+    port_entries: &[&InterfaceCheckEntry],
+) -> Vec<FeedPolicyRow> {
+    let connect_origin =
+        |req: Option<&Requirement>| match req.and_then(|r| r.origin.as_option()?.source.as_ref()) {
+            Some(requirement_origin::Source::Child(ch)) => {
+                RowOrigin::child(&ch.instance, &ch.child_port)
+            }
+            _ => RowOrigin {
+                kind: "own",
+                instance: String::new(),
+                port: String::new(),
+            },
+        };
+    authored_policy_rows(ctx.occ, port, reqs, connect_origin)
+        .into_iter()
+        .map(|row| {
+            let entries =
+                match_entries_for_row(port, &row.selection_key, &row.site_keys, port_entries);
+            let summary = summarize_row_entries(ctx, &entries, port.can_leave_open);
+            let status = &summary.status;
+            let detail = first_diag_message(&summary.diagnostics).unwrap_or_else(|| {
+                match row.form {
+                    "implicit_sole" => format!(
+                        "Implicit sole-site authored physical requirement on `{}` ({status}).",
+                        port.name
+                    ),
+                    "whole_forward" => format!(
+                        "Authored whole-forward physical requirement from `{}.{}` on `{}` ({status}).",
+                        row.origin.instance, row.origin.port, port.name
+                    ),
+                    _ => format!(
+                        "Authored physical requirement `{}` on `{}` ({status}).",
+                        row.label, port.name
+                    ),
+                }
+            });
+            let source = first_diag_source(&summary.diagnostics);
+            row.reported(summary, &ctx.owner_label, source, detail)
+        })
+        .collect()
 }
 
 /// Matches report entries that apply specifically to one [`FeedPolicyRow`]
@@ -2738,56 +2907,22 @@ fn match_entries_for_row<'a>(
         .collect()
 }
 
-type RowSummary = (
-    String,
-    bool,
-    Vec<String>,
-    Vec<Vec<String>>,
-    Vec<AttachmentEventItem>,
-    Option<CounterexampleItem>,
-    Vec<InterfaceDiagnosticItem>,
-);
-
+/// What the report's `entries` say of one row of a port of the block's own.
 fn summarize_row_entries(
+    ctx: &InterfaceContext<'_>,
     entries: &[&InterfaceCheckEntry],
     can_leave_open: bool,
-    checked: bool,
-    unchecked: bool,
-    report: Option<&InterfaceReport>,
 ) -> RowSummary {
-    let mut covering = Vec::new();
-    let mut paths = Vec::new();
-    let mut attachments = Vec::new();
-    let mut counterexample = None;
-    let mut diagnostics = Vec::new();
-
+    let mut summary = RowSummary {
+        open_to_parent: !can_leave_open,
+        ..RowSummary::default()
+    };
     for e in entries {
-        for c in &e.covering_requirements {
-            if !covering.contains(c) {
-                covering.push(c.clone());
-            }
-        }
-        for cp in &e.component_paths {
-            if !paths.contains(&cp.nodes) {
-                paths.push(cp.nodes.clone());
-            }
-        }
-        for ev in &e.attachment_events {
-            let item = convert_attachment(ev);
-            if !attachments.contains(&item) {
-                attachments.push(item);
-            }
-        }
-        if let Some(ce) = e.counterexample.as_option() {
-            merge_counterexamples(&mut counterexample, ce);
-        }
-        diagnostics.extend(convert_diagnostics(e));
+        summary.add_entry(e, |_| true);
     }
 
-    let open_to_parent = !can_leave_open;
-    let status = if let Some(viol) = entries.iter().find(|e| {
-        e.status.as_known() == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
-    }) {
+    let open_to_parent = summary.open_to_parent;
+    summary.status = if let Some(viol) = entries.iter().find(|e| entry_is_violated(e)) {
         status_name(viol.status.as_known())
     } else if let Some(first) = entries.first() {
         match first.status.as_known() {
@@ -2796,25 +2931,14 @@ fn summarize_row_entries(
             }
             other => status_name(other),
         }
-    } else if unchecked || report.is_some_and(|r| !r.checked) {
+    } else if ctx.unchecked || !ctx.checked {
         "unchecked".to_owned()
-    } else if checked && open_to_parent {
+    } else if open_to_parent {
         "open_obligation".to_owned()
-    } else if checked {
-        "passed".to_owned()
     } else {
-        "unchecked".to_owned()
+        "passed".to_owned()
     };
-
-    (
-        status,
-        open_to_parent,
-        covering,
-        paths,
-        attachments,
-        counterexample,
-        diagnostics,
-    )
+    summary
 }
 
 fn aggregate_port_status(
