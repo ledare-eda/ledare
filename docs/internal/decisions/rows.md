@@ -1336,24 +1336,25 @@ subcells or child blocks—through a stick diagram's `mirror_x`, `mirror_y`, or
 expansion or procedural host records each distinct paired cell-pin contact pair
 on `Expanded.cell_pin_pairs` (`expansion.proto`, `CellPinPairs`), excluding
 `about` (which places the axis alone). Stick expansion
-(`stick/expansion/symmetry.rs`) captures pairs directly from `Expander::pairs`'s
-existing `images(...)` matcher over placed-cell sets (covering vias, same-metal
-joins, rails, `pass_through`, and node-less statements), following the decision
-in [routing.md](routing.md) ("A contact's image under a symmetry statement is
-the partner net's contact at its mirror place ..."): a `(layer, x)` bucket with
-one candidate on each side pairs directly; a stacked bucket pairs two candidates
-only when the statement's vertical centre is rigidly known in placed
-coordinates—specifically, a `half_turn` with a written `about` whose two
-contacts stand on those same two rows (invariant under lowering's gap widening,
-and independent of row bounds)—and `q`'s window is the unique exact vertical
-reflection of `p`'s about that centre. It never pairs by order and never refuses
-differing bucket sizes; every candidate left without a unique partner is listed
-in `Expanded.unpaired` (noting why when the vertical centre is unknown at
-expansion, and that a written `about` on those two rows gives it for
-`half_turn`). The procedural host (`procedural/correspondences.rs`, `images.rs`)
-captures pairs of direct cell terminals and vias chained via `via.at` to a cell
-terminal, and records the subcell's full slash-separated path from the
-parameters' root on `Expanded.subcell_path` (`procedural/plan.rs::own_path`).
+(`stick/expansion/symmetry/pairs.rs`) captures pairs directly from
+`Expander::pairs`'s existing `images(...)` matcher over placed-cell sets
+(covering vias, same-metal joins, rails, `pass_through`, and node-less
+statements), following the decision in [routing.md](routing.md) ("A contact's
+image under a symmetry statement is the partner net's contact at its mirror
+place ..."): a `(layer, x)` bucket with one candidate on each side pairs
+directly; a stacked bucket pairs two candidates only when the statement's
+vertical centre is rigidly known in placed coordinates—specifically, a
+`half_turn` with a written `about` whose two contacts stand on those same two
+rows (invariant under lowering's gap widening, and independent of row
+bounds)—and `q`'s window is the unique exact vertical reflection of `p`'s about
+that centre. It never pairs by order and never refuses differing bucket sizes;
+every candidate left without a unique partner is listed in `Expanded.unpaired`
+(noting why when the vertical centre is unknown at expansion, and that a written
+`about` on those two rows gives it for `half_turn`). The procedural host
+(`procedural/correspondences.rs`, `images.rs`) captures pairs of direct cell
+terminals and vias chained via `via.at` to a cell terminal, and records the
+subcell's full slash-separated path from the parameters' root on
+`Expanded.subcell_path` (`procedural/plan.rs::own_path`).
 
 `draw/lowering.rs::prepare()` runs `cell_cuts::check()` beside `heads_paired`,
 before CP-SAT lowering, reading only the cells already available in

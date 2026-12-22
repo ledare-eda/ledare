@@ -151,7 +151,7 @@ fn free_of(call: &Call, value: Value, transform: Transform) -> starlark::Result<
 /// Whether two terminals' windows, `p` on `x` and `q` on `y`, stand at
 /// each other's mirror places under `transform` about the centre whose x,
 /// four times over, is `four`, as Stick's expansion pairs a contact with its
-/// image as placed (expansion/symmetry.rs, `images`): on one layer; across
+/// image as placed (expansion/symmetry/images.rs, `images`): on one layer; across
 /// x mirrored about the centre where the transform reflects x, else at the
 /// same x; at the same height under `mirror_x`, at any under the
 /// others, which turn the rows top to bottom; and across x anywhere where
@@ -173,7 +173,7 @@ fn images(
 }
 
 /// Exact canonical-region symmetry check for checked access sites, matching
-/// Stick's `symmetry::regions_mirrored`:
+/// Stick's `regions_mirror` (expansion/symmetry/images.rs):
 /// - `MirrorX`: equal width, exact reflection about `four_x` (when fixed),
 ///   identical y-intervals.
 /// - `MirrorY`: identical x-spans, equal height, reflected y-intervals about a

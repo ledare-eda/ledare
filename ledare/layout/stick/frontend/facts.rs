@@ -430,7 +430,7 @@ pub struct Facts {
     pub units: BTreeMap<String, i64>,
     /// Of each device that `units` counts, by its name, its cell and one
     /// unit's width and length, which with its count tell the centroid
-    /// guard two members of one size (expansion/symmetry.rs,
+    /// guard two members of one size (expansion/symmetry/centroids.rs,
     /// `check_centroids`).
     pub unit_sizes: BTreeMap<String, UnitSize>,
     /// Of each PDK capacitor, by its name, what the rules of a call tree

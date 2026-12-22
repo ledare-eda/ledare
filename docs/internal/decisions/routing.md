@@ -3407,14 +3407,15 @@ request's bounds, as its own rows, placed again at the decision's gaps, hold
 every one.
 
 Stick's check of the gaps that a symmetry statement keeps images of a pinned one
-(expansion/symmetry.rs's `check_pinned`), and the script host's of the gaps that
-`alike` holds alike with a pinned one (procedural/holds.rs's `pinned_problem`),
-compare a free gap between a bound's two rows by its least width after the
-discovery, not as placed, as the placement may have widened it to hold the bound
-and the lowering holds the bound with every gap between: the one-frame shape
-with the gap below its lower rail pinned at 4.5 µm, which they refused, telling
-the author to state 8.25 µm, draws both outer gaps at 4.5 µm, the transistors'
-gaps holding the 20 µm, through DRC and LVS (capacitor_fill_exclusion_test.py's
+(expansion/symmetry/image_gaps.rs's `check_pinned`), and the script host's of
+the gaps that `alike` holds alike with a pinned one (procedural/holds.rs's
+`pinned_problem`), compare a free gap between a bound's two rows by its least
+width after the discovery, not as placed, as the placement may have widened it
+to hold the bound and the lowering holds the bound with every gap between: the
+one-frame shape with the gap below its lower rail pinned at 4.5 µm, which they
+refused, telling the author to state 8.25 µm, draws both outer gaps at 4.5 µm,
+the transistors' gaps holding the 20 µm, through DRC and LVS
+(capacitor_fill_exclusion_test.py's
 `test_a_pinned_gaps_image_holds_the_capacitors_bound_with_the_rows_between`; the
 expansion's `capacitor_pair_pinned_wide` fixture). And they refuse a bound whose
 gaps the layout holds every one at a width, pinned or the image of a pinned one,
@@ -9930,13 +9931,14 @@ placed pin height overlap to expansion while keeping `Bound::Columns`) and
 effective `left_of` statements (whose items are guaranteed to emit orderable
 metal on a selected layer, leaving flush cell-pin stations and columns that a
 continued upright cell rail pin may split into separate runs to the expansion),
-both directly and transitively across `mirror_y` statements in a frame.
-`expansion/symmetry.rs` emits matched top/bottom column boundary nodes in
-`Correspondence.pairs` for explicit, distinct pairs of `mirror_y(columns = ...)`
-(lowering already skips y across top/bottom edges while equating x; leaving
-`mirror_x`, `half_turn`, and unlisted `mirror_y` columns unchanged), falls back
-to any taken native pin `(pin, pin)` when a track-only `mirror_y` (`free = [Y]`)
-has no `|` row to supply `Correspondence.about`, and anchors a free-`y`
+both directly and transitively across `mirror_y` statements in a frame. The
+expansion (`expansion/symmetry/`'s `pairs.rs`, `centre.rs` and `about_track.rs`)
+emits matched top/bottom column boundary nodes in `Correspondence.pairs` for
+explicit, distinct pairs of `mirror_y(columns = ...)` (lowering already skips y
+across top/bottom edges while equating x; leaving `mirror_x`, `half_turn`, and
+unlisted `mirror_y` columns unchanged), falls back to any taken native pin
+`(pin, pin)` when a track-only `mirror_y` (`free = [Y]`) has no `|` row to
+supply `Correspondence.about`, and anchors a free-`y`
 `mirror_y(..., about = track)`'s centre to the named track's single drawn height
 component (grouped by horizontal segments, `Via.at`/`Via.on`, same-source pins
 on `track` or continued horizontal rails, zero-distance `y` constraints from
