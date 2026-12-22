@@ -2768,3 +2768,247 @@ timeout -k 60 -s INT 21600 bazel test --test_output=all //scratch/joint:joint_pr
 The test compares Full with the current automatic model. The same file that
 declares `CONTACTS` lists `TREES`, `BODY_BANDS` and `NEIGHBOURS`. The original
 indices include the cases that did not draw.
+
+## Using symmetry to decide which contacts to keep
+
+A differential amplifier can amplify a small difference between two wires. A
+schematic symmetry identifies the two sides. Their extracted resistances and
+capacitances may genuinely differ, even on a good layout. Averaging the two
+sides could erase the very offset we want to measure.
+
+Here we keep the individual device contacts on **both** members of each distinct
+pair. Each side still uses its own extracted resistors and capacitors. The
+interior pass can eliminate other nodes while preserving the DC response between
+the original contacts. Its charge projection remains an approximation. Nets
+mapped to themselves get no extra protection from this rule. The existing guard
+on shared matched wires still applies there.
+
+### Which intents help
+
+We tried several alternatives on the same 301 extractions. Some geometries recur
+in that set. Start with the previous automatic choice (**Base**). **Extra** lets
+the interior pass run even if the first fit was already small enough. The other
+trials add contacts to keep before that extra pass. Count a model as smaller
+only when it passes the usual savings cutoffs. The last column counts changed
+reductions with no increase in either nodes or cards relative to Base. It tests
+size, before measuring speed or accuracy.
+
+| Trial | Reduced out of 301 | Changed reductions no larger than Base |
+| -- | -: | -: |
+| Base | 204 | — |
+| Extra | 204 | 19 |
+| Distinct symmetry pairs | 181 | 19 |
+| Sensitive nets | 180 | 4 |
+| Speed-critical nets | 204 | 19 |
+| Symmetry, sensitive, speed-critical and aggressor nets | 167 | 2 |
+| Every terminal | 43 | 1 |
+
+A blanket guard can lose too many useful reductions. We tried a narrower choice.
+Only when the original fit clears the savings cutoffs on its own, look up the
+top module's [symmetry map](../../ledare/circuit/symmetry.rs). If it adds
+protected nets, try the paired fit and the extra pass together. Keep the
+alternative only when neither count increases. Missing or ambiguous pairs give
+no new constraint. This uses the schematic already in the extraction metadata.
+Neither a simulator result nor an additional designer setting enters the choice.
+
+### Where the error entered
+
+On the standard sky130A `fd_ota`, use the same 50 mismatch draws and compare the
+input offset with Full draw by draw. The largest error in Base was 45.36 nV,
+against a Full sample standard deviation of 2.29 mV. Nearly all that error came
+from one pair of internal nodes. The numbers below are differences from Full,
+not the offset of the amplifier itself.
+
+| Contacts kept in addition to the match guard | Nodes | Largest offset error (nV) |
+| -- | -: | -: |
+| Base, no extra pass | 1,037 | 45.36 |
+| Extra, no additional guard | 661 | 45.36 |
+| Sensitive nets | 954 | 45.39 |
+| Just the input gates `inn` and `inp` | 699 | 45.36 |
+| Just the outputs `outn` and `outp` | 783 | 45.32 |
+| Just `xa` and `xb` | 747 | 0.538 |
+| Both `xa` and `xb` and the outputs | 869 | 0.254 |
+| All distinct pairs | 907 | 0.254 |
+| All four sets of named nets | 1,200 | 0.0084 |
+
+This also explains why protecting only the obvious high-impedance inputs would
+have missed the improvement. The input pair terminates on gates. The `xa` and
+`xb` wires carry channel current. Three other pairs have only passive terminals
+and gave the same result as Extra when protected individually.
+
+### Slewing and noise
+
+The 19 size-compatible cases were 15 fully differential and four single-ended
+amplifiers on sky130A. Compare one typical positive slew per differential
+amplifier and the 15 noise conditions per single-ended amplifier. Use the same
+frequency grid and the library's
+[RMS integration](../../ledare/spec/measurements/library/output_noise.py) on the
+spec band. The spec checks the integrated output noise. Input noise and the
+worst error at any frequency are additional diagnostics.
+
+| Largest absolute difference from Full | Base | Extra | Paired |
+| -- | -: | -: | -: |
+| Differential output during the slew (µV) | 3.56 | 3.56 | 0.158 |
+| Differential output at the end (µV) | 0.425 | 0.425 | 0.000113 |
+| Supply energy over the slew (fJ) | 0.0920 | 0.0917 | 0.0636 |
+| Input noise at one frequency (%) | 1.94 | 1.94 | 0.0538 |
+| Integrated input noise (%) | 0.270 | 0.270 | 0.00729 |
+| Integrated output noise (%) | 0.00353 | 0.00353 | 0.000191 |
+
+Rotate all four models through all four timing positions on each layout. Use the
+median ratio per layout, then the median across layouts. Charge model
+preparation on elapsed time. The CPU ratios below cover compilation and
+simulation. A ratio above one favours Paired.
+
+| Family | Full / Paired elapsed | Base / Paired elapsed | Full / Paired CPU | Base / Paired CPU | Extra / Paired CPU |
+| -- | -: | -: | -: | -: | -: |
+| Differential | 1.48 | 1.00 | 1.43 | 0.980 | 0.882 |
+| Single-ended | 1.23 | 0.925 | 1.20 | 0.926 | 0.889 |
+
+So the counts alone miss a cost. On the noise tests the paired choice cost about
+8% more CPU time than Base even though both counts fell. Extra was faster again.
+The accuracy benefit here was largest in two diagnostics outside the
+single-ended amplifier's noise limit.
+
+### Transferring the rule to new amplifiers
+
+Freeze the choice before drawing 20 more amplifiers. Vary finger sizes,
+segmentation, compensation and drive. Draw eight of each family on sky130A and
+two of each on gf180mcuD. Keep a second group of eight earlier sky130A layouts
+for regression. All 28 built. The additional protection changed eight fresh
+differential and four fresh single-ended models, all on sky130A. Seven fresh
+models kept the previous choice. One stayed at Full. Keep those eight out of the
+improvement counts.
+
+Compare the programmed tests of each changed layout against Full. Use the same
+plans, seeds, device perturbations, fixture, limits and measurements. The fresh
+runs include AC, operating point, mismatch, DC sweep and noise cases, plus slew
+on two differential layouts. The four single-ended regression layouts omit the
+mismatch test.
+
+| Group | Layouts | Simulation pairs | Measurements | Full failures | Changed verdicts | Summaries | Worst condition changed |
+| -- | -: | -: | -: | -: | -: | -: | -: |
+| Regression | 8 | 1,920 | 4,088 | 35 | 0 | 80 | 0 |
+| Fresh, changed | 12 | 3,580 | 7,344 | 78 | 0 | 120 | 1 |
+
+All summary verdicts agreed too. Four fresh layouts failed at least one test in
+both versions. No reading triggered the 1% review screen.
+
+For a separate offset check, compare 50 individual mismatch draws on each of the
+24 layouts with an offset test. The perturbations for a given sample must match
+across wiring choices. Reuse an identical deck within a layout. Compute offset
+from the same voltages as the spec. The table reports the largest absolute
+displacement from Full over all samples in each group, in nV. The last column
+counts individual samples where Paired was closer to Full than Base, then
+farther, then tied. The 400 samples on the eight fresh differential layouts use
+the same 50 seed numbers on each. They are not 400 independent designs.
+
+| Layouts | Base | Extra | Paired | Closer / farther / tied |
+| -- | -: | -: | -: | -: |
+| Four earlier differential | 45.71 | 45.71 | 0.247 | 196 / 4 / 0 |
+| Eight fresh differential | 74.97 | 74.97 | 0.345 | 398 / 2 / 0 |
+| Four fresh single-ended | 43.96 | 67.76 | 26.09 | 74 / 23 / 103 |
+
+The maximum error fell on **each** fresh differential layout. On the four
+changed single-ended layouts one maximum improved, one worsened and two tied.
+The paired choice kept the differential amplifiers' reported three-sigma offsets
+within 0.163 nV of Full. The underlying offsets are on a millivolt scale. The
+benefit in these examples is small in absolute units, even where the ratio of
+errors looks impressive.
+
+### Cost and precision on new layouts
+
+Repeat the four-way comparison on the twelve fresh layouts where the contact
+rule changes the model. Include one TT rising edge on each of eight differential
+amplifiers and 15 noise conditions on each of four single-ended amplifiers.
+Check the same devices, conditions, random seeds and signal definitions, compare
+the complete output traces and integrate the same output noise spectra as the
+spec. The table gives the largest absolute errors relative to Full in each
+family. For spectra use the largest pointwise relative error and, separately,
+the relative error in the integrated RMS value. Only integrated output noise is
+the spec's noise measurement.
+
+| Quantity | Base | Extra | Paired |
+| -- | -: | -: | -: |
+| Differential output, peak (µV) | 5.56 | 5.57 | 0.177 |
+| Differential output, final (nV) | 19.5 | 19.1 | 0.170 |
+| Supply energy (%) | 0.0000800 | 0.0000801 | 0.0000292 |
+| Input noise at one frequency (%) | 1.95 | 1.95 | 0.0486 |
+| Integrated input noise (%) | 0.281 | 0.281 | 0.00725 |
+| Integrated output noise (%) | 0.00360 | 0.00361 | 0.000170 |
+
+| Family | Full / Paired elapsed | Base / Paired elapsed | Full / Paired CPU | Base / Paired CPU | Extra / Paired CPU |
+| -- | -: | -: | -: | -: | -: |
+| Differential | 1.45 | 0.954 | 1.45 | 0.974 | 0.881 |
+| Single-ended | 1.20 | 0.950 | 1.20 | 0.958 | 0.890 |
+
+The comparisons use the same timing convention as above. Paired beat Full in 44
+of 48 elapsed comparisons and all 48 on CPU. It beat Base in 19 of 48 and 11 of
+48 respectively. The typical elapsed cost of the extra protection was about 5%
+against Base in each family. Extra still ran fastest here. Its errors stayed
+close to Base's, so doing more interior elimination alone does little to explain
+Paired's improvement.
+
+To repeat a changed member of each family, put this in
+`scratch/symmetry_demo/BUILD.bazel`. Use the same
+[preflight and paired check](#repeating-the-comparison) on `diff` and `single`.
+The [case list](../../framework_tests/private/reduction/replay/sweeps.bzl) also
+includes sizes that retained the earlier choice.
+
+```python
+load("//framework_tests/private/reduction/replay:replay.bzl", "sizing_test")
+load("//framework_tests/private/reduction/replay:sweeps.bzl", "symmetry_cases")
+
+cases = symmetry_cases("sky130A", 1)
+
+sizing_test(name = "diff", pdk = "sky130A", **cases["diff"])
+sizing_test(name = "single", pdk = "sky130A", **cases["single"])
+```
+
+### Is it worth reducing a small block?
+
+Remove just the requirement to save 100 nodes from the algorithm with paired
+protection. Keep both relative savings checks. Of the 47 original examples where
+we had kept Full, 18 now shrink by 5 to 83 nodes. Choose one ordinary boundary
+measurement per layout, preferring transient, then AC, DC sweep and operating
+point. Repeat each pair four times, alternating order. Compare compile and solve
+time. Charge each reduced run the median of seven separate model builds, even if
+the same model could serve many simulations. All four repeats of each version
+gave identical vectors.
+
+| Analysis | Layouts | Median elapsed ratio | Median CPU ratio | Elapsed wins | CPU wins |
+| -- | -: | -: | -: | -: | -: |
+| Operating point | 5 | 0.98 | 0.99 | 8/20 | 8/20 |
+| AC | 6 | 1.07 | 1.00 | 15/24 | 13/24 |
+| Transient | 7 | 1.11 | 1.05 | 28/28 | 28/28 |
+
+Ratios are Full over reduced, taking the median within layout first. The
+transients kept the same sequences of half-supply crossings. The largest shift
+was 2.82 ps. At a fixed time on an edge the outputs could still differ by 39.5
+mV.
+
+Four layouts won every pair by both clocks with both medians above 1.05. Replay
+a larger selection on these. On sky130A `ota_fast` and gf180mcuD `preamp`, 321
+pairs including noise on the OTA and DC sweeps on the preamp gave 427 passing
+checks on each side. This omits the long OTA DC sweeps and the preamp mismatch
+sweeps. On the two gf180mcuD StrongARM layouts, use the normal and late
+complementary clock tests and area. In 80 pairs all 244 checks passed on both
+sides. Decision time changed by at most 2.1 fs.
+
+A harder test for these small savings is to **let the measurements change the
+next input**. Replay the adaptive comparator offset tests on the base StrongARM
+on both processes and `double_tail` on sky130A. These models save 29, 42 and 33
+nodes respectively. Let each side plan and run its own later stages. Check the
+actual simulator requests, including seeds, allowing the two input sources to
+follow their own centre. Each StrongARM needed 76, 46 and 60 simulations and the
+double tail 194 and 16. Of the 574 pairs, only the 16 gradient cases on each
+layout needed a different centre. The largest displacement of either source was
+3.57 µV. StrongARM bracket endpoints moved by at most one 6.25 µV step. The
+reported mean and three-sigma offsets changed by at most 1.40 and 0.508 µV. All
+194 checks passed on both sides and all 19 summaries kept the same worst
+conditions.
+
+These are selected examples. The cost of the common work dominates some of them.
+Keep the 100-node floor for the default. The experiments also show why the
+saving on a small block in isolation is a poor guide to what happens when that
+block is repeated in a large transient.

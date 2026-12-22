@@ -1149,3 +1149,104 @@ fn match_the_loaded_switch_from_the_extracted_finger_pairs() {
     let after = build(false);
     assert!(before > 5e-6 && after < 1e-8, "{before} {after}");
 }
+
+#[test]
+fn keep_symmetric_gates_only_when_the_interior_savings_pay_for_them() {
+    let mut plain = matched_pair();
+    let Some(module::Body::Netlist(netlist)) = &mut plain.modules[0].body else {
+        unreachable!()
+    };
+    netlist.nets = ["g1", "g2", "tail", "n", "b"].map(String::from).to_vec();
+    let mut symmetric = plain.clone();
+    let Some(module::Body::Netlist(netlist)) = &mut symmetric.modules[0].body else {
+        unreachable!()
+    };
+    netlist.intents.push(Intent {
+        kind: Some(intent::Kind::from(
+            circuit_rust_proto::ledare::SymmetryPair {
+                a: "M1".into(),
+                b: "M2".into(),
+                ..Default::default()
+            },
+        )),
+        ..Default::default()
+    });
+    let images =
+        circuit::symmetry::partial(&circuit::modules::Modules::of(&symmetric), "top").unwrap();
+    assert_eq!(images["g1"], "g2");
+    assert_eq!(images["tail"], "tail");
+
+    // The distributed fit saves 63 contacts per gate. Matching protects
+    // both source contacts. Only the interior pass can reduce the tail.
+    let mut fingers = BTreeMap::new();
+    let mut gates = BTreeSet::new();
+    let mut text = String::new();
+    for (device, source) in [(1, "tail"), (2, "far")] {
+        for j in 0..64 {
+            let gate = format!("p{device}_{j}");
+            let x = format!("X{device}_{j}");
+            text += &format!("R{device}_{j} g{device} {gate} 8\n{x} n {gate} {source} b fet\n");
+            fingers.insert(x, format!("M{device}"));
+            gates.insert(gate);
+        }
+    }
+    let source = Source {
+        schematic: &symmetric,
+        fingers: &fingers,
+        observed: &BTreeSet::new(),
+    };
+    for (count, coupled) in [
+        (1, false),
+        (125, false),
+        (126, false),
+        (140, false),
+        (140, true),
+    ] {
+        // With a coupling on each finger the extra cards, independently
+        // of node count, can make retaining both gate banks too costly.
+        let mut extra = String::new();
+        if coupled {
+            for j in 0..64 {
+                extra += &format!("C{j} p1_{j} p2_{j} 0.1f\n");
+            }
+        }
+        let mut line = "Rstart tail t0 1\n".to_string();
+        for j in 1..count {
+            line += &format!("Rt{j} t{} t{j} 1\n", j - 1);
+        }
+        let module = extraction(&format!("{text}{extra}{line}Rend t{} far 1", count - 1));
+        let base = source
+            .model(&module, Method::Distributed, Guard::Matched)
+            .unwrap();
+        let fallback = Source {
+            schematic: &plain,
+            ..source
+        }
+        .sizing(&module)
+        .unwrap();
+        assert_eq!(fallback.selection, Selection::Matched);
+        assert_eq!(fallback.cards, base);
+        let chosen = source.sizing(&module).unwrap();
+        if coupled {
+            let alternative = source
+                .model(&module, Method::Interior, Guard::None)
+                .unwrap();
+            assert!(
+                circuit_cards::nodes(&module, &alternative).len()
+                    < circuit_cards::nodes(&module, &base).len()
+            );
+            assert!(alternative.cards.len() > base.cards.len());
+        }
+        if count < 126 || coupled {
+            assert_eq!(chosen.selection, Selection::Matched);
+            assert_eq!(chosen.cards, base);
+        } else {
+            assert_eq!(chosen.selection, Selection::Hybrid);
+            let held = circuit_cards::nodes(&module, &chosen.cards);
+            assert!(held.contains("tail") && held.contains("far") && !held.contains("t0"));
+            assert!(gates.iter().all(|n| held.contains(n.as_str())));
+            assert!(held.len() <= circuit_cards::nodes(&module, &base).len());
+            assert!(chosen.cards.cards.len() <= base.cards.len());
+        }
+    }
+}
