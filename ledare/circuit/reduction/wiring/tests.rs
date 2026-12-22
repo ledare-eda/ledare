@@ -455,6 +455,60 @@ fn keep_individual_contacts_and_back_substitute_a_bridge() {
 }
 
 #[test]
+fn eliminate_from_the_root_on_both_gate_branches() {
+    // Each pivot would cost 80 fs in isolation, but after one elimination
+    // the other would reach 240 fs. Reverse the interior names on one arm.
+    let edges = [
+        (0, 1, 10.),
+        (1, 2, 10.),
+        (2, 3, 10.),
+        (0, 5, 10.),
+        (5, 4, 10.),
+        (4, 6, 10.),
+    ];
+    let fixed = [true, false, false, true, false, false, true];
+    let mut load = vec![0., 16e-15, 16e-15, 0., 16e-15, 16e-15, 0.];
+    let fit = interior::fit(&edges, &fixed, load.clone()).unwrap();
+    assert_eq!(
+        fit.resistors,
+        [(0, 2, 20.), (0, 4, 20.), (2, 3, 10.), (4, 6, 10.)]
+    );
+    assert_eq!(fit.weights[1], [(0, 0.5), (2, 0.5)]);
+    assert_eq!(fit.weights[5], [(0, 0.5), (4, 0.5)]);
+
+    // A real extra load is still allowed to stop the second branch.
+    load[5] = 24e-15;
+    let changed = interior::fit(&edges, &fixed, load).unwrap();
+    assert_eq!(changed.weights[1], fit.weights[1]);
+    assert_eq!(changed.weights[5], [(5, 1.)]);
+    assert_eq!(changed.weights[4], [(5, 0.5), (6, 0.5)]);
+}
+
+#[test]
+fn leave_loops_stubs_and_junctions_in_the_degree_queue() {
+    let edges = [
+        (0, 1, 1.),
+        (1, 2, 1.),
+        (2, 0, 1.),
+        (0, 3, 1.),
+        (3, 4, 1.),
+        (0, 5, 1.),
+        (5, 6, 1.),
+        (6, 7, 1.),
+        (6, 8, 1.),
+        (0, 9, 1.),
+        (9, 7, 1.),
+    ];
+    let fixed = [
+        true, false, false, false, false, false, false, true, true, false,
+    ];
+    let mut mesh = solve::Mesh::new(fixed.len(), &edges, |i| !fixed[i]);
+    assert_eq!(mesh.take_branches(&fixed), [9]);
+    let rest = std::iter::from_fn(|| mesh.pop()).collect::<Vec<_>>();
+    assert_eq!(rest, [(1, 4), (2, 1), (2, 2), (2, 3), (2, 5), (3, 6)]);
+}
+
+#[test]
 fn stop_at_slow_nodes_and_excessive_fill() {
     // Each of the two original pivots is under 0.1 ps. At the second
     // pivot, the extra charge and resistance give 0.08 ps, and the

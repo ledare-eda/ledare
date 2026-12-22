@@ -2813,6 +2813,41 @@ neither count increases. Missing or ambiguous pairs give no new constraint. This
 uses the schematic already in the extraction metadata. Neither a simulator
 result nor an additional designer setting enters the choice.
 
+### Mismatch introduced by elimination order
+
+Keeping both gate contacts still leaves a choice of which interior nodes to
+remove. Consider two identical branches, each with three 10 Ω segments and a 16
+fF shunt at each of the two intermediate nodes. Either node costs 80 fs in
+isolation. After one goes, the other reaches 240 fs including the propagated
+delay, above the 100 fs cutoff. The old degree queue broke ties by node name.
+Reversing the names on one branch made it eliminate the opposite end.
+
+Drive both roots with an ideal voltage and compare the complex gains to the
+unloaded ends. We evaluated the RC cards from a synthetic pair with 18 such
+branches per gate and opposite naming orders. At 1 GHz, in parts per million of
+unit gain, the error of interest is the magnitude of the change in `H₁ − H₂`.
+Compute the difference **before** taking the magnitude.
+
+| Shunts per node on each side (fF) | Full imbalance | Error by name | Error from root |
+| -- | -: | -: | -: |
+| 16 and 16 | 0 | 1.516 | 0 |
+| 16 and 16.016 | 3.016 | 1.517 | 0.00202 |
+| 19.99 and 20.01 | 3.770 | 1.578 | 1.578 |
+
+The [interior pass](../../ledare/circuit/reduction/wiring/interior.rs) now
+visits each simple series path from the schematic root towards its first fixed
+contact. Only the two fixed endpoints can be shared with another path. A branch
+point, stub or loop goes through the usual degree queue. This rule applies even
+without an intent. It left all 474 archived automatic models byte-identical.
+Ordering the whole mesh by distance from the root as a secondary key changed 64
+of them.
+
+On the first row the individual gain error is still 1.011 ppm. Both branches
+make the same error. On the last row the two sides straddle the cutoff, so only
+one reduces. This is a counterexample to a general claim of mismatch
+preservation even for nearly identical series paths. These are unloaded wire
+calculations, with no transistor response included.
+
 ### Where the error entered
 
 On the standard sky130A `fd_ota`, use the same 50 mismatch draws and compare the

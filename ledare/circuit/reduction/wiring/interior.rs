@@ -19,7 +19,10 @@ pub(super) fn fit(edges: &[Resistor], fixed: &[bool], mut load: Vec<f64>) -> Opt
     let mut mesh = Mesh::new(n, edges, |i| !fixed[i]);
     let mut arrival = vec![0_f64; n];
     let mut stars = Vec::new();
-    while let Some((degree, node)) = mesh.pop() {
+    // Both ends stay put. Eliminating a series node leaves the next
+    // one at degree two and has no effect on any other branch's pivots.
+    let mut branches = mesh.take_branches(fixed).into_iter();
+    while let Some((degree, node)) = branches.next().map(|i| (2, i)).or_else(|| mesh.pop()) {
         if degree > MAX_DEGREE {
             break;
         }
