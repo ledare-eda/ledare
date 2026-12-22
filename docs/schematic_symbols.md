@@ -137,8 +137,8 @@ Ledare's (`box`, `triangle`, `trapezoid`) or custom artwork (`drawn`).
 - **Signal flow left to right:** signal inputs on `left`, outputs on `right`.
   For differential amplifiers and comparators, put the non-inverting input
   (`inp`) above the inverting input (`inn`) and label them `+` and `−`
-  (`U+2212`) via `names = {"inp": "+", "inn": "−"}`. Suppress redundant
-  single-output apex labels with `"out": ""`.
+  (`U+2212`) via `names = {port("inp"): "+", port("inn"): "−"}`. Suppress
+  redundant single-output apex labels with `port("out"): ""`.
 - **Supplies above, grounds below:** place `supply` ports on `top` and `ground`
   ports on `bottom`.
 - **Biases and clocks out of the signal path:** place `bias` on `bottom` (next

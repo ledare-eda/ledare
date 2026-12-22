@@ -126,21 +126,20 @@ techniques can proceed independently.
 "minimal without same well" where the set is the preset nearest it less some of
 its intents, "custom" where it adds to its nearest (decided by the user,
 2026-11-05).** `without=` is `electrical=`'s geometric counterpart:
-`minimal_match((part("M8"), part("M5"), part("M7")), without=(SameWell,))` is
-minimal but the same well, as the Miller OTA's bias mirror asks. A class that
-isn't one of the preset's geometric intents is an error, and so is leaving out
-every one of them, as a group needs a property that a check acts on ("A matched
-group is two or more parts of one kind and one unit", below). The label is
-circuit/intents.py's `geometric_grade`, from the set alone, as the set alone is
-the module's content: the preset nearest the set, counting the intents that it
-leaves out and adds together, ties to the smaller; "P without X" where that
-preset holds the set, X what the set leaves of it in the intents' order;
-"custom" where the set adds to it, so that a preset with a higher preset's
-intent beside it reads custom, not the higher preset less many. The presets
-nest, so of those that hold a set the smallest leaves out the fewest. The
-matching test holds such a group to each level up to its preset less what it
-leaves out and says that it meets one named so
-(signoff/matching/matching_rules.py's `meets`). The label names what the set
+`minimal_match(("M8", "M5", "M7"), without=(SameWell,))` is minimal but the same
+well, as the Miller OTA's bias mirror asks. A class that isn't one of the
+preset's geometric intents is an error, and so is leaving out every one of them,
+as a group needs a property that a check acts on ("A matched group is two or
+more parts of one kind and one unit", below). The label is circuit/intents.py's
+`geometric_grade`, from the set alone, as the set alone is the module's content:
+the preset nearest the set, counting the intents that it leaves out and adds
+together, ties to the smaller; "P without X" where that preset holds the set, X
+what the set leaves of it in the intents' order; "custom" where the set adds to
+it, so that a preset with a higher preset's intent beside it reads custom, not
+the higher preset less many. The presets nest, so of those that hold a set the
+smallest leaves out the fewest. The matching test holds such a group to each
+level up to its preset less what it leaves out and says that it meets one named
+so (signoff/matching/matching_rules.py's `meets`). The label names what the set
 leaves out by the intents' labels, their words in prose, as a report names each
 rule by its word, the one that `without=` takes in a drawing or a script
 (signoff.md, "The matching and symmetry checks name a group's rule by its intent
