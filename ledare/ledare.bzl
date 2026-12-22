@@ -8972,6 +8972,19 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         visibility = [Label("//framework_tests/private:__pkg__")] + _private(),
     )
 
+    # The cells and the circuit as drawn, which framework_tests reads to hold
+    # each cell's record of the channels that it draws to its shapes
+    # (framework_tests/private/drawn_fingers_test.rs). A test's alone, as the
+    # GDS files are.
+    native.filegroup(
+        name = name + "_cells_files",
+        testonly = True,
+        srcs = [layout],
+        output_group = "cells",
+        tags = built_tags,
+        visibility = [Label("//framework_tests/private:__pkg__")] + _private(),
+    )
+
     # LVS runs at the same time as extraction, and the LVS test, the spec
     # test after layout, and framework_tests/private read its report.
     layout_lvs(

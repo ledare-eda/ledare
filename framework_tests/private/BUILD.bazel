@@ -165,6 +165,63 @@ rust_test(
     ],
 )
 
+# The layouts whose cells the drawn fingers' test reads, each with its
+# circuit, beside every block's: Ledare's fixtures of subcells turned,
+# mirrored and flattened level by level (subcell_test, and script_layout_test's
+# `sliced` and `drawn_nested_kw`), of procedural layouts that turn their
+# subcells, of flared and butted rows (thick_oxide_test), and of dummies,
+# butted rows and stepped diffusion here.
+_FINGER_FIXTURES = [
+    "//ledare/tests/subcell_test:%s_%s" % (layout, pdk)
+    for layout in ("cut", "cut_nested", "cut_paired", "cut_paired_nested", "cut_turned", "cut_upright")
+    for pdk in _PDKS
+] + [
+    "//ledare/tests/script_layout_test:%s_%s" % (layout, pdk)
+    for layout in ("drawn_cut", "drawn_turned", "lined_up", "paired", "sliced", "sliced_row")
+    for pdk in _PDKS
+] + [
+    "//ledare/tests/script_layout_test:drawn_nested_kw_gf180mcuD",
+] + [
+    "//ledare/tests/thick_oxide_test:%s_gf180mcuD" % layout
+    for layout in ("butted", "narrow", "narrow_butted")
+] + [
+    ":current_dac_bits_%s" % pdk
+    for pdk in _PDKS
+] + [
+    ":folded_cascode_cut_gf180mcuD",
+    ":near_pin_inverter_gf180mcuD",
+]
+
+_FINGER_LAYOUTS = [
+    "//blocks/%s:%s_%s" % (package, target, pdk)
+    for package, targets in _GDS_LAYOUTS.items()
+    for target, pdks in targets.items()
+    for pdk in pdks
+] + _FINGER_FIXTURES
+
+# Each cell's record of its channels, of every block's layout and of the
+# fixtures above as their layout actions drew them, holds every channel that
+# it draws and nothing else, each its device's finger width by its length, a
+# device's count its fingers times its multiplier, and at coordinates written
+# in the test the devices that stand there (drawn_fingers_test.rs). Small: it
+# reads some 180 cells files in a second; what it costs is the layouts,
+# which their golden tests draw already.
+rust_test(
+    name = "drawn_fingers_test",
+    size = "small",
+    srcs = ["drawn_fingers_test.rs"],
+    args = ["$(rlocationpaths %s_cells_files)" % layout for layout in _FINGER_LAYOUTS],
+    data = [layout + "_cells_files" for layout in _FINGER_LAYOUTS],
+    edition = RUST_EDITION,
+    use_libtest_harness = False,
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # Every block's extraction's typed result, its `<block>_<pdk>_extraction`
 # target's file.
 _EXTRACTIONS = [

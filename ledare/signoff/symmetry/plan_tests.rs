@@ -11,7 +11,7 @@
 use std::path::{Path, PathBuf};
 
 use buffa::{EnumValue, Message, MessageField};
-use cell_rust_proto::ledare::{Cell, Geometry, Library, PassiveUnit, Rect, cell};
+use cell_rust_proto::ledare::{Cell, DeviceRect, Geometry, Library, Rect, cell};
 use circuit_rust_proto::ledare::match_group::Electrical;
 use circuit_rust_proto::ledare::{
     Device, Intent, MatchGroup, Module, Netlist, Package, PdkCapacitor, Port, device, intent,
@@ -443,7 +443,7 @@ fn an_extraction_of_other_pins_than_its_schematics_is_refused() {
 /// the devices `owners` in their order, each 5 um square, side by side.
 fn array_cells(top: &str, pdk: &str, owners: &[&str]) -> Library {
     let passives = (owners.iter().zip(0..))
-        .map(|(device, at)| PassiveUnit {
+        .map(|(device, at)| DeviceRect {
             device: (*device).to_string(),
             rect: MessageField::some(Rect {
                 x0: at * 6000,

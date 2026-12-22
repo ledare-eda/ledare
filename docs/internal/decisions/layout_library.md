@@ -2092,10 +2092,10 @@ it (placement.proto's `Placed.passives`), and `finish` writes it in the cell
 (cell.proto's `Geometry.passives`), in the cell's frame. Each flatten moves a
 subcell's record into its placer's frame, whatever the placement's turn and
 mirror, so that a block's cell holds its own drawing's and its subcells'
-(finishing_records.rs's `passives_moved`; subcells.py). A block that a cell
-places keeps its own record, as it keeps its fingers. Every Rust reader of a
-`Tree` carries the records, and the turned plates (`Geometry.turned`), into the
-top cell's frame by one walk of the placed cells, the model's
+(finishing_records.rs's `units_moved`; subcells.py). A block that a cell places
+keeps its own record, as it keeps its fingers. Every Rust reader of a `Tree`
+carries the records, and the turned plates (`Geometry.turned`), into the top
+cell's frame by one walk of the placed cells, the model's
 (model/placed_passives.rs's `Walk`); the Python reader of a Python cell,
 passive_units.py's `placed`, composes its own placements, as its docstring says
 why. The walk is one traversal of the tree (model/cell_tree.rs's
@@ -2168,6 +2168,72 @@ index among the drawing's shapes (the rows merge, sort and add shapes after the
 drawing); recording a placed block's units in its placer's cell (a block's cell
 is drawn once and placed by any parent, so its record is its own, as its fingers
 are).
+
+**A cell records each finger that its rows draw, with its device and where its
+channel stands, whether or not another device is parallel to it; a placement
+carries the record into its placer's frame.** Two MOSFETs of one polarity on the
+same gate, source and drain differ in nothing that the drawing's shapes say: the
+fingers' recognition finds a channel's device by its nets, implant and size, LVS
+merges the two, and the extraction pairs their cards with their points by their
+nodes, so a check or a post-layout reader that needs a finger's device has no
+way to tell whose a finger is. The rows know each finger's device as they draw
+it, as a row draws each channel within its group, so `mos_row` records each
+channel, the diffusion where a gate crosses it, with its group's device
+(devices.rs's `Unit`, mos.rs's `Row::channels`), as the passive rows record
+their strips and plates (above). Every move of the rows moves it as it moves the
+rows' shapes: a row's shift, a mirrored row's halves, a turnover, frames side by
+side and a second placement (building.rs's `shifted` and `turned`, native.rs);
+the placement's result carries it (placement.proto's `Placed.finger_units`, as
+`Placed.fingers` counts the fingers already), and `finish` writes it in the cell
+(cell.proto's `Geometry.fingers`), in the cell's frame. Each flatten moves a
+subcell's record into its placer's frame, whatever the placement's turn and
+mirror, in Rust and in Python (finishing_records.rs's `units_moved`;
+subcells.py), and cell.py keeps it through a read and a write. A block that a
+cell places keeps its own record, as it keeps its dummies. The entries are those
+of the strips' and plates' record, a device by its name in the cell's module and
+a rectangle (cell.proto's `DeviceRect`, named for what both hold, as a channel
+is no passive's unit), in a field of their own. The record is no shape: the GDS,
+the circuit, LVS and the lowering's choices are as they were; the canonical cell
+sorts it by its bytes, and a golden's hash of what a drawing records holds it.
+Python's drawing of a row carries none, so a cell that Python builds by hand
+from rows records no finger, as a cell drawn before the record records none.
+
+A dummy's finger is recorded with the empty name, as a size record names a
+dummy's cut (cell.proto's `SizedCut`): a dummy group's (`Group.dummy`), whether
+the row made it at an end (`dummies = n`) or was given it. Dummies get their
+names at `finish` and a flatten joins or renames them (`Geometry.dummies`), so a
+name in the record would have to follow both, where the empty name says that the
+finger is one of the cell's dummies, which their nets, size, implant and class
+tell apart. A transistor of the schematic that a row draws is a device, by its
+name, a dummy switch's dummy among them, which the schematic has.
+
+A row draws each channel exactly as wide as its device's finger and as long as
+its gate, in whole nanometres: the planning copies both from the schematic's
+MOSFET (`finger_width_nm`, `length_nm`; planning.rs's `group`), `mos_row` draws
+them as they are, and no move changes a rectangle's sides but to turn it.
+framework_tests/private's `drawn_fingers_test` holds it, and the record to the
+drawing, over every block's layout and Ledare's fixtures of subcells mirrored,
+turned and flattened, of procedural layouts and of flared, butted and stepped
+rows with dummies: each channel, a `diff` shape of no net, has exactly one entry
+at its rectangle and nothing else has one, each entry is its device's finger
+width across its gate by its length along it, each device has its fingers times
+its multiplier entries, and at coordinates written in the test, through a mirror
+and a turn, the record names the device that stands there.
+
+*Rejected:* more entries of `Geometry.passives` (its readers ask whether a cell
+records any strip or plate at all, as the sign-off's units and the matched cuts
+do, which a transistor's entry would answer wrongly); recording only the fingers
+of devices in parallel (cells of other layouts would stay as they were, at the
+cost of a second rule for when a record is complete); a dummy's finger by the
+name that `finish` gives it (a flatten renames it, and the rows don't know it);
+finding a finger's device at `finish` by its nets, or by counting along each
+row's pattern as the drawing's provenance does (neither tells devices in
+parallel apart where a row's pattern can't be counted, and the second repeats
+the rows' planning); recording a finger by its index among the rows' shapes (the
+rows merge, sort and add shapes after the drawing); recording each finger's
+class (the markers over it say it, and a recorded class would have to be held to
+them all the same); keeping the message's name `PassiveUnit` for both records
+(it would say of a channel what it isn't).
 
 **A MIM capacitor's top plate carries the PDK's length marker, where it has one:
 GF180MCU's MIM_L_MK, a strip 0.1 µm deep inside the plate along its edge at the

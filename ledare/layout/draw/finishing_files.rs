@@ -101,6 +101,7 @@ pub(crate) fn canonical(mut cell: Cell) -> Cell {
             g.named_cuts.sort_by_key(serialized);
             g.sized_cuts.sort_by_key(serialized);
             g.passives.sort_by_key(serialized);
+            g.fingers.sort_by_key(serialized);
             g.least_widths.sort_by_key(serialized);
             g.no_end_pads.sort_by_key(serialized);
             g.g13_lines.sort_by_key(serialized);

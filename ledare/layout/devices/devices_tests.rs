@@ -1789,6 +1789,7 @@ mod mirrored_cases {
             butts,
             sized: Vec::new(),
             heads: Vec::new(),
+            channels: Vec::new(),
         }
     }
 

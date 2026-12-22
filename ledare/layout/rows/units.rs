@@ -214,7 +214,7 @@ pub fn drawn(
     }
     let mut shapes: Vec<Shape> = Vec::new();
     let mut terminals: Vec<Terminal> = Vec::new();
-    let mut plates: Vec<passives::Unit> = Vec::new();
+    let mut plates: Vec<devices::Unit> = Vec::new();
     let mut counted: BTreeMap<&str, usize> = BTreeMap::new();
     for (place, name) in all_places.iter().enumerate() {
         if name == EMPTY_PLACE {
