@@ -2805,11 +2805,13 @@ size, before measuring speed or accuracy.
 
 A blanket guard can lose too many useful reductions. We tried a narrower choice.
 Only when the original fit clears the savings cutoffs on its own, look up the
-top module's [symmetry map](../../ledare/circuit/symmetry.rs). If it adds
-protected nets, try the paired fit and the extra pass together. Keep the
-alternative only when neither count increases. Missing or ambiguous pairs give
-no new constraint. This uses the schematic already in the extraction metadata.
-Neither a simulator result nor an additional designer setting enters the choice.
+top module's [symmetry map](../../ledare/circuit/symmetry.rs). If Base removed a
+device contact on a distinct pair that the match guard did not already protect,
+try the paired fit and the extra pass together. An untouched pair must never
+trigger extra elimination on unrelated wires. Keep the alternative only when
+neither count increases. Missing or ambiguous pairs give no new constraint. This
+uses the schematic already in the extraction metadata. Neither a simulator
+result nor an additional designer setting enters the choice.
 
 ### Where the error entered
 
@@ -2844,13 +2846,16 @@ amplifier and the 15 noise conditions per single-ended amplifier. Use the same
 frequency grid and the library's
 [RMS integration](../../ledare/spec/measurements/library/output_noise.py) on the
 spec band. The spec checks the integrated output noise. Input noise and the
-worst error at any frequency are additional diagnostics.
+worst error at any frequency are additional diagnostics. In both sets of
+comparisons the rows with a percent sign report relative errors, all others
+absolute errors. The maxima in fJ and in percent can occur on different runs.
 
-| Largest absolute difference from Full | Base | Extra | Paired |
+| Largest difference from Full | Base | Extra | Paired |
 | -- | -: | -: | -: |
 | Differential output during the slew (µV) | 3.56 | 3.56 | 0.158 |
 | Differential output at the end (µV) | 0.425 | 0.425 | 0.000113 |
 | Supply energy over the slew (fJ) | 0.0920 | 0.0917 | 0.0636 |
+| Supply energy over the slew (%) | 0.0000423 | 0.0000422 | 0.0000292 |
 | Input noise at one frequency (%) | 1.94 | 1.94 | 0.0538 |
 | Integrated input noise (%) | 0.270 | 0.270 | 0.00729 |
 | Integrated output noise (%) | 0.00353 | 0.00353 | 0.000191 |
@@ -2858,12 +2863,15 @@ worst error at any frequency are additional diagnostics.
 Rotate all four models through all four timing positions on each layout. Use the
 median ratio per layout, then the median across layouts. Charge model
 preparation on elapsed time. The CPU ratios below cover compilation and
-simulation. A ratio above one favours Paired.
+simulation. A ratio above one favours the denominator. The medians of the paired
+ratios need not multiply.
 
-| Family | Full / Paired elapsed | Base / Paired elapsed | Full / Paired CPU | Base / Paired CPU | Extra / Paired CPU |
-| -- | -: | -: | -: | -: | -: |
-| Differential | 1.48 | 1.00 | 1.43 | 0.980 | 0.882 |
-| Single-ended | 1.23 | 0.925 | 1.20 | 0.926 | 0.889 |
+| Family | Time | Full / Base | Full / Extra | Full / Paired | Base / Paired | Extra / Paired |
+| -- | -- | -: | -: | -: | -: | -: |
+| Differential | Elapsed | 1.442 | 1.685 | 1.478 | 1.002 | 0.875 |
+| Differential | CPU | 1.466 | 1.622 | 1.431 | 0.980 | 0.882 |
+| Single-ended | Elapsed | 1.378 | 1.413 | 1.231 | 0.925 | 0.833 |
+| Single-ended | CPU | 1.298 | 1.349 | 1.202 | 0.926 | 0.889 |
 
 So the counts alone miss a cost. On the noise tests the paired choice cost about
 8% more CPU time than Base even though both counts fell. Extra was faster again.
@@ -2897,7 +2905,9 @@ both versions. No reading triggered the 1% review screen.
 For a separate offset check, compare 50 individual mismatch draws on each of the
 24 layouts with an offset test. The perturbations for a given sample must match
 across wiring choices. Reuse an identical deck within a layout. Compute offset
-from the same voltages as the spec. The table reports the largest absolute
+from the same voltages as the spec. Show only the 16 layouts where the new
+choice changed the cards. The other eight comprise seven unchanged reductions
+and one unchanged Full extraction. The table reports the largest absolute
 displacement from Full over all samples in each group, in nV. The last column
 counts individual samples where Paired was closer to Full than Base, then
 farther, then tied. The 400 samples on the eight fresh differential layouts use
@@ -2916,6 +2926,13 @@ within 0.163 nV of Full. The underlying offsets are on a millivolt scale. The
 benefit in these examples is small in absolute units, even where the ratio of
 errors looks impressive.
 
+A control that kept **every** terminal and the exact resistive response between
+them moved individual single-ended offsets by up to 33.9 nV on `single_s0` and
+160 nV on `single_s2`. These DC results show that changing the equation system
+can move the numerical solution on this scale even without approximating the
+resistive response. We cannot distinguish a single-ended offset advantage for
+Paired from that variation.
+
 ### Cost and precision on new layouts
 
 Repeat the four-way comparison on the twelve fresh layouts where the contact
@@ -2923,31 +2940,54 @@ rule changes the model. Include one TT rising edge on each of eight differential
 amplifiers and 15 noise conditions on each of four single-ended amplifiers.
 Check the same devices, conditions, random seeds and signal definitions, compare
 the complete output traces and integrate the same output noise spectra as the
-spec. The table gives the largest absolute errors relative to Full in each
-family. For spectra use the largest pointwise relative error and, separately,
-the relative error in the integrated RMS value. Only integrated output noise is
-the spec's noise measurement.
+spec. The table gives the largest errors against Full in each family. For
+spectra use the largest pointwise relative error and, separately, the relative
+error in the integrated RMS value. Only integrated output noise is the spec's
+noise measurement.
 
 | Quantity | Base | Extra | Paired |
 | -- | -: | -: | -: |
 | Differential output, peak (µV) | 5.56 | 5.57 | 0.177 |
 | Differential output, final (nV) | 19.5 | 19.1 | 0.170 |
-| Supply energy (%) | 0.0000800 | 0.0000801 | 0.0000292 |
+| Supply energy over the slew (fJ) | 0.1740 | 0.1740 | 0.0635 |
+| Supply energy over the slew (%) | 0.0000800 | 0.0000801 | 0.0000292 |
 | Input noise at one frequency (%) | 1.95 | 1.95 | 0.0486 |
 | Integrated input noise (%) | 0.281 | 0.281 | 0.00725 |
 | Integrated output noise (%) | 0.00360 | 0.00361 | 0.000170 |
 
-| Family | Full / Paired elapsed | Base / Paired elapsed | Full / Paired CPU | Base / Paired CPU | Extra / Paired CPU |
-| -- | -: | -: | -: | -: | -: |
-| Differential | 1.45 | 0.954 | 1.45 | 0.974 | 0.881 |
-| Single-ended | 1.20 | 0.950 | 1.20 | 0.958 | 0.890 |
+| Family | Time | Full / Base | Full / Extra | Full / Paired | Base / Paired | Extra / Paired |
+| -- | -- | -: | -: | -: | -: | -: |
+| Differential | Elapsed | 1.479 | 1.660 | 1.454 | 0.954 | 0.845 |
+| Differential | CPU | 1.457 | 1.659 | 1.452 | 0.974 | 0.881 |
+| Single-ended | Elapsed | 1.217 | 1.293 | 1.198 | 0.950 | 0.872 |
+| Single-ended | CPU | 1.237 | 1.343 | 1.199 | 0.958 | 0.890 |
 
 The comparisons use the same timing convention as above. Paired beat Full in 44
 of 48 elapsed comparisons and all 48 on CPU. It beat Base in 19 of 48 and 11 of
-48 respectively. The typical elapsed cost of the extra protection was about 5%
+48 respectively. It beat Extra in 9 of 48 elapsed comparisons and none of the 48
+CPU comparisons. The typical elapsed cost of the extra protection was about 5%
 against Base in each family. Extra still ran fastest here. Its errors stayed
 close to Base's, so doing more interior elimination alone does little to explain
 Paired's improvement.
+
+The 1.95% input noise discrepancy needs context. It occurred on `single_s6` at
+7.94 GHz, near the end of the 1 Hz to 10 GHz sweep. Through 1 GHz, the largest
+pointwise differences on the four fresh single-ended cases were 0.0260% for Base
+and Extra and 0.000954% for Paired. Through 100 MHz all three were below
+0.00071%. The programmed limit concerns integrated output noise.
+
+For the accuracy-oriented setting we favour Paired when it fits. On these fresh
+layouts it still saves time over Full in both families and reduces the worst
+differential slew error from about 5.6 µV to 0.18 µV. The largest pointwise
+error in input noise falls from 1.95% to below 0.05%. The intent gives a reason
+to prefer keeping the two physical sets of contacts. We can do so without
+knowing which parent will be using them or which signal it will measure. This
+choice rests on the slew and noise data. It does not depend on resolving the
+single-ended DC differences. We are accepting about 15–18% more elapsed time
+than Extra on these layouts to keep those two errors small. An application that
+cares only about the programmed limits may prefer the faster alternative. The
+size check controls model growth. It predicts neither elapsed time nor a bound
+on error.
 
 To repeat a changed member of each family, put this in
 `scratch/symmetry_demo/BUILD.bazel`. Use the same
@@ -2955,7 +2995,7 @@ To repeat a changed member of each family, put this in
 The [case list](../../framework_tests/private/reduction/replay/sweeps.bzl) also
 includes sizes that retained the earlier choice.
 
-```python
+```starlark
 load("//framework_tests/private/reduction/replay:replay.bzl", "sizing_test")
 load("//framework_tests/private/reduction/replay:sweeps.bzl", "symmetry_cases")
 
@@ -3015,11 +3055,11 @@ nodes respectively. Let each side plan and run its own later stages. Check the
 actual simulator requests, including seeds, allowing the two input sources to
 follow their own centre. Each StrongARM needed 76, 46 and 60 simulations and the
 double tail 194 and 16. Of the 574 pairs, only the 16 gradient cases on each
-layout needed a different centre. The largest displacement of either source was
-3.57 µV. StrongARM bracket endpoints moved by at most one 6.25 µV step. The
-reported mean and three-sigma offsets changed by at most 1.40 and 0.508 µV. All
-194 checks passed on both sides and all 19 summaries kept the same worst
-conditions.
+layout needed a different centre. The largest change in the differential input
+was 3.56 µV, or 1.78 µV per source at fixed common mode. StrongARM bracket
+endpoints moved by at most one 6.25 µV step. The reported mean and three-sigma
+offsets changed by at most 1.40 and 0.508 µV. All 194 checks passed on both
+sides and all 19 summaries kept the same worst conditions.
 
 These are selected examples. The cost of the common work dominates some of them.
 Keep the 100-node floor for the default. The experiments also show why the

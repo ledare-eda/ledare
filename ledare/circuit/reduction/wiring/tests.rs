@@ -1176,6 +1176,23 @@ fn keep_symmetric_gates_only_when_the_interior_savings_pay_for_them() {
     assert_eq!(images["g1"], "g2");
     assert_eq!(images["tail"], "tail");
 
+    let mirror = Intent {
+        kind: Some(intent::Kind::from(
+            circuit_rust_proto::ledare::MirroredPair {
+                a: "M1".into(),
+                b: "M2".into(),
+                ..Default::default()
+            },
+        )),
+        ..Default::default()
+    };
+    let mut ambiguous = symmetric.clone();
+    let Some(module::Body::Netlist(netlist)) = &mut ambiguous.modules[0].body else {
+        unreachable!()
+    };
+    netlist.intents.push(mirror);
+    assert!(circuit::symmetry::partial(&circuit::modules::Modules::of(&ambiguous), "top").is_err());
+
     // The distributed fit saves 63 contacts per gate. Matching protects
     // both source contacts. Only the interior pass can reduce the tail.
     let mut fingers = BTreeMap::new();
@@ -1227,6 +1244,14 @@ fn keep_symmetric_gates_only_when_the_interior_savings_pay_for_them() {
         assert_eq!(fallback.selection, Selection::Matched);
         assert_eq!(fallback.cards, base);
         let chosen = source.sizing(&module).unwrap();
+        let invalid = Source {
+            schematic: &ambiguous,
+            ..source
+        }
+        .sizing(&module)
+        .unwrap();
+        assert_eq!(invalid.selection, fallback.selection);
+        assert_eq!(invalid.cards, fallback.cards);
         if coupled {
             let alternative = source
                 .model(&module, Method::Interior, Guard::None)
@@ -1247,6 +1272,121 @@ fn keep_symmetric_gates_only_when_the_interior_savings_pay_for_them() {
             assert!(gates.iter().all(|n| held.contains(n.as_str())));
             assert!(held.len() <= circuit_cards::nodes(&module, &base).len());
             assert!(chosen.cards.cards.len() <= base.cards.len());
+        }
+    }
+}
+
+#[test]
+fn an_untouched_pair_does_not_change_unrelated_wiring() {
+    let mut paired = matched_pair();
+    let Some(module::Body::Netlist(netlist)) = &mut paired.modules[0].body else {
+        unreachable!()
+    };
+    netlist.nets = ["g1", "g2", "g3", "tail", "n", "b"]
+        .map(String::from)
+        .to_vec();
+    netlist.devices.push(mos("M3", "g3", "tail"));
+    netlist.intents.push(Intent {
+        kind: Some(intent::Kind::from(
+            circuit_rust_proto::ledare::SymmetryPair {
+                a: "M1".into(),
+                b: "M2".into(),
+                ..Default::default()
+            },
+        )),
+        ..Default::default()
+    });
+    let images =
+        circuit::symmetry::partial(&circuit::modules::Modules::of(&paired), "top").unwrap();
+    assert_eq!(images["g1"], "g2");
+    // All the gate savings come from M3. The paired gates already
+    // have only one contact apiece. An interior pass would shrink the
+    // tail, but would preserve no additional paired contacts.
+    let mut text = String::from("X1 n g1 tail b fet\nX2 n g2 far b fet\nR1 tail t0 1\n");
+    let mut fingers = BTreeMap::from([("X1".into(), "M1".into()), ("X2".into(), "M2".into())]);
+    for j in 0..128 {
+        text += &format!(
+            "Rg{j} g3 p{j} 8\nX3_{j} n p{j} tail b fet\nRt{j} t{j} t{} 1\n",
+            j + 1
+        );
+        fingers.insert(format!("X3_{j}"), "M3".into());
+    }
+    let module = extraction(&format!("{text}Rend t128 far 1"));
+    let source = Source {
+        schematic: &paired,
+        fingers: &fingers,
+        observed: &BTreeSet::new(),
+    };
+    let plan = source.plan(&module, Guard::Matched).unwrap();
+    let base = plan.fit(Method::Distributed).unwrap();
+    let extra = plan.interior(&base, Guard::None).unwrap();
+    assert!(extra.cards.len() < base.cards.len());
+    let chosen = source.sizing(&module).unwrap();
+    assert_eq!(chosen.selection, Selection::Matched);
+    assert_eq!(chosen.cards, base);
+}
+
+#[test]
+fn keep_the_mapped_gates_of_a_partially_mirrored_pair() {
+    let mut mirrored = matched_pair();
+    let Some(module::Body::Netlist(netlist)) = &mut mirrored.modules[0].body else {
+        unreachable!()
+    };
+    // Only the left branch drives the third gate. There is no exact
+    // symmetry, but the input gates still have a mirror image.
+    netlist.nets = ["g1", "g2", "tail", "n", "out", "b"]
+        .map(String::from)
+        .to_vec();
+    let Some(device::Kind::Mosfet(right)) = &mut netlist.devices[1].kind else {
+        unreachable!()
+    };
+    right.d = "out".into();
+    netlist.devices.push(mos("M3", "n", "tail"));
+    netlist.intents.push(Intent {
+        kind: Some(intent::Kind::from(
+            circuit_rust_proto::ledare::MirroredPair {
+                a: "M1".into(),
+                b: "M2".into(),
+                ..Default::default()
+            },
+        )),
+        ..Default::default()
+    });
+    let images =
+        circuit::symmetry::partial(&circuit::modules::Modules::of(&mirrored), "top").unwrap();
+    assert_eq!(images["g1"], "g2");
+
+    let mut text = String::from("X3 n n tail b fet\nRstart tail t0 1\n");
+    let mut fingers = BTreeMap::from([("X3".into(), "M3".into())]);
+    for j in 0..128 {
+        text += &format!("Rt{j} t{j} t{} 1\n", j + 1);
+    }
+    for (device, drain, source) in [(1, "n", "tail"), (2, "out", "far")] {
+        for j in 0..64 {
+            let gate = format!("p{device}_{j}");
+            let x = format!("X{device}_{j}");
+            text +=
+                &format!("R{device}_{j} g{device} {gate} 8\n{x} {drain} {gate} {source} b fet\n");
+            fingers.insert(x, format!("M{device}"));
+        }
+    }
+    let module = extraction(&format!("{text}Rend t128 far 1"));
+    let source = Source {
+        schematic: &mirrored,
+        fingers: &fingers,
+        observed: &BTreeSet::new(),
+    };
+    let base = source
+        .model(&module, Method::Distributed, Guard::Matched)
+        .unwrap();
+    let chosen = source.sizing(&module).unwrap();
+    assert_eq!(chosen.selection, Selection::Hybrid);
+    assert_ne!(chosen.cards, base);
+    let held = circuit_cards::nodes(&module, &chosen.cards);
+    assert!(!held.contains("t0"));
+    for j in 0..64 {
+        for device in [1, 2] {
+            assert!(held.contains(&format!("p{device}_{j}")));
         }
     }
 }
