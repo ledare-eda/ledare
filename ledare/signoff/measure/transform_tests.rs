@@ -466,11 +466,11 @@ fn the_metered_copy_names_each_part_once() {
         metered(&bench, &dut),
         Err(refused("part METERED1 is placed more than once"))
     );
-    let mut edged = pulsed(false);
-    let top = edged.modules.last_mut().expect("bench");
-    top.ports[0].edge = EnumValue::from(port::Edge::TOP);
+    let mut annotated = pulsed(false);
+    let top = annotated.modules.last_mut().expect("bench");
     top.ports[0].complement = "x".to_string();
-    let found = metered(&edged, &dut).expect("the metered copy");
+    top.ports[0].group = "g".to_string();
+    let found = metered(&annotated, &dut).expect("the metered copy");
     assert_eq!(found, metered(&pulsed(false), &dut).expect("the copy"));
 }
 
