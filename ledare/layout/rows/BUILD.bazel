@@ -189,7 +189,7 @@ buffa_rust_library(
 # the gaps, the latch-up reaches and steps and what both read of the gaps
 # and the frames (placed.py), which shapes of frames side by side face
 # each other (facing.py), and a pin's landing window (the old
-# native_ports.py's `vertical_window`), which rows/native/finish.rs calls, as
+# native_ports.py's `vertical_window`), which rows/native/records.rs calls, as
 # the lowering may import it, and the rows' crate links. Built with overflow
 # checks, as the rows' crate is.
 rust_library(
@@ -580,6 +580,8 @@ rust_library(
         "native.rs",
         "native/alignment.rs",
         "native/alignment_tests.rs",
+        "native/anchors.rs",
+        "native/drawn_rows.rs",
         "native/fill.rs",
         "native/fill_tests.rs",
         "native/finish.rs",
@@ -588,6 +590,7 @@ rust_library(
         "native/frames_tests.rs",
         "native/images.rs",
         "native/images_tests.rs",
+        "native/implants.rs",
         "native/line_ups_tests.rs",
         "native/marker_bands.rs",
         "native/meets.rs",
@@ -603,6 +606,7 @@ rust_library(
         "native/records.rs",
         "native/records_tests.rs",
         "native/rows_of_cells_tests.rs",
+        "native/stacked.rs",
         "native/tap_rows.rs",
         "native/tap_rows_tests.rs",
         "native/transistor_rows.rs",

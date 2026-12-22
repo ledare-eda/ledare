@@ -9,15 +9,22 @@ use std::collections::BTreeSet;
 
 use circuit_rust_proto::ledare::Mosfet;
 use devices::passives::Drawing;
-use devices::{Rect, Shape};
+use devices::{Rect, Shape, mos};
 use physical_interface_rust_proto::ledare::Axis;
 use placed::{MatchedGroup, MatchedMember, PlacedChannels};
 use tech::Tech;
 
-use super::{ByName, ByShape, CellPlacement, Contact, Given, Native, Row};
+use super::prepare::PreparedFrame;
+use super::stacked::StackedRows;
+use super::transistor_rows::pin_names;
+use super::{
+    ByName, ByShape, CellPlacement, CellShape, Contact, Failure, Given, Native, Placing, Row,
+    TapDistance,
+};
 use crate::checking::Devices;
 use crate::declarations::{CellRow, Instances};
 use crate::instances as cells;
+use crate::stacking::Stacked;
 use crate::{Error, Result};
 
 /// What a frame's placement builds beside its rows' records: the pins, the
@@ -45,6 +52,59 @@ pub(super) struct Records {
     /// (`Placement::matched_groups`, `Placement::placed_channels`).
     pub(super) matched_groups: Vec<MatchedGroup>,
     pub(super) placed_channels: Vec<PlacedChannels>,
+    /// The cuts of the heads that a statement of single cuts names
+    /// (`Placement::head_cuts`).
+    pub(super) head_cuts: Vec<(String, Shape)>,
+    /// The rows of cells' cells' shapes (`Placement::cell_shapes`).
+    pub(super) cell_shapes: Vec<CellShape>,
+}
+
+impl Records {
+    /// Record row `row`'s contact `c`: its pin, the object of its supporting
+    /// rectangle, and both anchored to the row.
+    fn contact(&mut self, c: &Contact, row: &str) {
+        self.pins.insert(&c.name, c.shape.clone());
+        self.objects.insert(&c.obstacle(), c.region);
+        self.anchors.insert(&c.name, row.to_string());
+        self.anchors.insert(&c.obstacle(), row.to_string());
+    }
+
+    /// Record row `row`'s bound, the object `row.<row>`, which stands for
+    /// `layers`; its name.
+    fn bound(&mut self, row: &str, bound: Rect, layers: Vec<String>) -> String {
+        let name = format!("row.{row}");
+        self.objects.insert(&name, bound);
+        self.anchors.insert(&name, row.to_string());
+        self.object_layers.insert(&name, layers);
+        name
+    }
+}
+
+/// A contact `name` of `kind` on a row's own metal: of no device or cell,
+/// and so of no site of a checked child's interface.
+fn plain_contact(name: String, shape: Shape, region: Rect, kind: &'static str) -> Contact {
+    Contact {
+        name,
+        shape,
+        region,
+        kind,
+        up: None,
+        matched: false,
+        upright: false,
+        no_cuts: Vec::new(),
+        scope: String::new(),
+        device: String::new(),
+        terminal: String::new(),
+        site_key: String::new(),
+        optional_site: false,
+        site_region: None,
+        site_orientation: Axis::AXIS_UNSPECIFIED,
+        site_designated_rect: None,
+        site_designated_orientation: Axis::AXIS_UNSPECIFIED,
+        site_mating_ends: Vec::new(),
+        site_origins: Vec::new(),
+        checked_site: false,
+    }
 }
 
 /// The nets of `rows` that their metal may cross where they are kept clear:
@@ -95,7 +155,7 @@ pub fn own_nets_of<'a, 'm>(
 }
 
 /// The nets of a row of cells' instances' connections, sorted.
-pub(super) fn instance_nets(given: &Given<'_>, declared: &Instances) -> BTreeSet<String> {
+fn instance_nets(given: &Given<'_>, declared: &Instances) -> BTreeSet<String> {
     declared
         .names()
         .iter()
@@ -106,7 +166,7 @@ pub(super) fn instance_nets(given: &Given<'_>, declared: &Instances) -> BTreeSet
 
 /// The layers that `shapes` conduct on or join, sorted (native.py's
 /// `_own_layers`).
-pub(super) fn own_layers(tech: &Tech, shapes: &[Shape]) -> Vec<String> {
+fn own_layers(tech: &Tech, shapes: &[Shape]) -> Vec<String> {
     let found: BTreeSet<String> = shapes
         .iter()
         .filter(|s| tech.is_conductor(&s.layer) || tech.is_cut(&s.layer))
@@ -117,7 +177,7 @@ pub(super) fn own_layers(tech: &Tech, shapes: &[Shape]) -> Vec<String> {
 
 /// Row `name`'s per-net "m1" bounding boxes, as objects, each with its net
 /// (native.py's `_metal`).
-pub(super) fn metal(
+fn metal(
     name: &str,
     shapes: &[Shape],
     objects: &mut ByName<Rect>,
@@ -158,7 +218,7 @@ pub(super) fn spacing_shapes(shapes: &[Shape]) -> Vec<spacing::Shape<'_>> {
 /// A placed passive row, its terminals and a resistor row's or a diode
 /// row's tap's rail named as a row's contacts are, its bound its conductors and cuts
 /// (native.py's `_passive_row`).
-pub(super) fn passive_row(
+fn passive_row(
     tech: &Tech,
     declaration: &Native,
     drawn: &Drawing,
@@ -175,28 +235,12 @@ pub(super) fn passive_row(
     for t in &drawn.terminals {
         if t.name == "body" {
             if rail.is_none() {
-                rail = Some(Contact {
-                    name: format!("{name}.rail"),
-                    shape: t.shape.clone(),
-                    region: t.shape.rect,
-                    kind: "rail",
-                    up: None,
-                    matched: false,
-                    upright: false,
-                    no_cuts: Vec::new(),
-                    scope: String::new(),
-                    device: String::new(),
-                    terminal: String::new(),
-                    site_key: String::new(),
-                    optional_site: false,
-                    site_region: None,
-                    site_orientation: Axis::AXIS_UNSPECIFIED,
-                    site_designated_rect: None,
-                    site_designated_orientation: Axis::AXIS_UNSPECIFIED,
-                    site_mating_ends: Vec::new(),
-                    site_origins: Vec::new(),
-                    checked_site: false,
-                });
+                rail = Some(plain_contact(
+                    format!("{name}.rail"),
+                    t.shape.clone(),
+                    t.shape.rect,
+                    "rail",
+                ));
             }
             continue;
         }
@@ -209,26 +253,15 @@ pub(super) fn passive_row(
             _ => t.name.clone(),
         };
         contacts.push(Contact {
-            name: format!("{name}.{}.{}", t.device, t.name),
-            shape: t.shape.clone(),
-            region: t.shape.rect,
-            kind: "terminal",
-            up: None,
             matched: t.matched,
-            upright: false,
-            no_cuts: Vec::new(),
-            scope: String::new(),
             device: t.device.clone(),
             terminal,
-            site_key: String::new(),
-            optional_site: false,
-            site_region: None,
-            site_orientation: Axis::AXIS_UNSPECIFIED,
-            site_designated_rect: None,
-            site_designated_orientation: Axis::AXIS_UNSPECIFIED,
-            site_mating_ends: Vec::new(),
-            site_origins: Vec::new(),
-            checked_site: false,
+            ..plain_contact(
+                format!("{name}.{}.{}", t.device, t.name),
+                t.shape.clone(),
+                t.shape.rect,
+                "terminal",
+            )
         });
     }
     if rail.is_none()
@@ -240,10 +273,7 @@ pub(super) fn passive_row(
         return Err(Error::Assertion(String::new()));
     }
     for c in contacts.iter().chain(rail.iter()) {
-        records.pins.insert(&c.name, c.shape.clone());
-        records.objects.insert(&c.obstacle(), c.region);
-        records.anchors.insert(&c.name, name.clone());
-        records.anchors.insert(&c.obstacle(), name.clone());
+        records.contact(c, &name);
     }
     let layers = own_layers(tech, &drawn.shapes);
     let bound = devices::bounding(
@@ -257,12 +287,7 @@ pub(super) fn passive_row(
     for o in spacing::plate_obstacles(tech, &spacing_shapes(&drawn.shapes)) {
         all.insert(o.layer.to_string());
     }
-    let bound_name = format!("row.{name}");
-    records.objects.insert(&bound_name, bound);
-    records.anchors.insert(&bound_name, name.clone());
-    records
-        .object_layers
-        .insert(&bound_name, all.into_iter().collect());
+    records.bound(&name, bound, all.into_iter().collect());
     let metal = metal(
         &name,
         &drawn.shapes,
@@ -321,7 +346,7 @@ pub(super) fn passive_row(
 /// each named by the row (`Placement::matched_groups`,
 /// `Placement::placed_channels`), each member's channels and each cell's
 /// from the bottom left.
-pub(super) fn instance_row(
+fn instance_row(
     tech: &Tech,
     declaration: &Native,
     drawn: &cells::Drawn,
@@ -380,20 +405,13 @@ pub(super) fn instance_row(
         }
     }
     for c in &contacts {
-        records.pins.insert(&c.name, c.shape.clone());
-        records.objects.insert(&c.obstacle(), c.region);
-        records.anchors.insert(&c.name, name.clone());
-        records.anchors.insert(&c.obstacle(), name.clone());
+        records.contact(c, &name);
     }
     let bound = drawn.bbox()?;
-    let bound_name = format!("row.{name}");
-    records.objects.insert(&bound_name, bound);
-    records.anchors.insert(&bound_name, name.clone());
-    let layers = drawn.layers.clone();
-    if layers.is_empty() {
+    let bound_name = records.bound(&name, bound, drawn.layers.clone());
+    if drawn.layers.is_empty() {
         records.no_layers.insert(bound_name.clone());
     }
-    records.object_layers.insert(&bound_name, layers);
     if !drawn.bound_spaces.is_empty() {
         records
             .object_spaces
@@ -499,6 +517,179 @@ pub(super) fn instance_row(
             _ => None,
         },
     })
+}
+
+/// The contacts of `drawn`'s terminals, a transistor row's named `name`
+/// where it stands, recorded, as [`pin_names`] names and orders them: each
+/// its window on the row's metal (`placed::window`).
+fn terminal_contacts(
+    tech: &Tech,
+    name: &str,
+    drawn: &mos::Row,
+    records: &mut Records,
+) -> Placing<Vec<Contact>> {
+    let mut contacts = Vec::with_capacity(drawn.terminals.len());
+    let shapes = spacing_shapes(&drawn.shapes);
+    for (key, terminal) in pin_names(name, &drawn.terminals) {
+        // The cuts of a head that a statement names by this pin, which
+        // the row drew with one cut, under the pin's name.
+        if terminal.side == "gate" {
+            records.head_cuts.extend(
+                (drawn.heads.iter())
+                    .filter(|h| {
+                        h.cut.net == terminal.net
+                            && (h.strap.x0, h.strap.x1) == (terminal.strap.x0, terminal.strap.x1)
+                    })
+                    .map(|h| (key.clone(), h.cut.clone())),
+            );
+        }
+        let strap = spacing::Shape {
+            layer: "m1",
+            rect: terminal.strap,
+            net: &terminal.net,
+        };
+        let (window, support) = placed::window::vertical_window(tech, &key, &strap, &shapes)
+            .map_err(|e| match e {
+                placed::window::Error::Tech(e) => Failure::from(e),
+                placed::window::Error::Uncovered(words) => Failure::Error(Error::Rows(words)),
+                placed::window::Error::Empty(e) => Failure::from(e),
+            })?;
+        if terminal.side != "gate" && terminal.side != "sd" {
+            return Err(Failure::Error(Error::Assertion(String::new())));
+        }
+        let contact = Contact {
+            up: Some(terminal.strap.cy() > drawn.active.cy()),
+            matched: terminal.matched,
+            ..plain_contact(
+                key,
+                Shape::new("m1", window, &terminal.net),
+                support,
+                terminal.side,
+            )
+        };
+        records.contact(&contact, name);
+        contacts.push(contact);
+    }
+    Ok(contacts)
+}
+
+/// A placed row of transistors or taps, `drawn` where it stands, its
+/// terminals its contacts and its tap's rail its rail, its bound its active
+/// region, which stands for the layers that its shapes conduct on or join.
+fn cell_row(
+    given: &Given<'_>,
+    declaration: &Native,
+    cell: &CellRow,
+    drawn: &mos::Row,
+    offset: i64,
+    records: &mut Records,
+    frame: &str,
+) -> Placing<Row> {
+    let tech = given.tech;
+    let name = declaration.name();
+    for s in &drawn.shapes {
+        records.owners.insert(s, name.clone());
+    }
+    let mut contacts = terminal_contacts(tech, &name, drawn, records)?;
+    let rail = drawn.rail.map(|r| {
+        let shape = Shape::new("m1", r, &drawn.net);
+        plain_contact(format!("{name}.rail"), shape, r, "rail")
+    });
+    if let Some(rail) = &rail {
+        records.contact(rail, &name);
+    }
+    records.bound(&name, drawn.active, own_layers(tech, &drawn.shapes));
+    let metal = metal(
+        &name,
+        &drawn.shapes,
+        &mut records.objects,
+        &mut records.anchors,
+    )?;
+    let extent = devices::bounding(drawn.shapes.iter().map(|s| s.rect))?;
+    contacts.sort_by(|a, b| (a.shape.rect.cx(), &a.name).cmp(&(b.shape.rect.cx(), &b.name)));
+    Ok(Row {
+        declaration: declaration.clone(),
+        name,
+        active: drawn.active,
+        envelope: Rect::checked(extent.x0, drawn.bottom, extent.x1, drawn.top)?,
+        contacts,
+        rail,
+        nets: own_nets(&[cell], given.devices),
+        offset,
+        frame: frame.to_string(),
+        clearance: 0,
+        tap_distance: None,
+        metal,
+        plan: None,
+        placements: Vec::new(),
+        markers: Vec::new(),
+        placed_instances: Vec::new(),
+        subcell_twice_axis_y: None,
+    })
+}
+
+/// The shapes of the cells of `drawn`, row of cells `row` where it stands,
+/// each fill marker with its group (`instances::fill_tags`).
+fn cell_shapes(tech: &Tech, row: &str, drawn: &cells::Drawn) -> Vec<CellShape> {
+    let groups = cells::fill_tags(tech, &cells::refs(&drawn.cells));
+    drawn
+        .shapes()
+        .into_iter()
+        .zip(groups)
+        .map(|(shape, group)| CellShape {
+            shape,
+            row: row.to_string(),
+            group,
+        })
+        .collect()
+}
+
+/// The frame's rows as `stacked` stands them, top to bottom, with what they
+/// record: each row of transistors with its plan, its tap distance of
+/// `distances`, by its name, and in a mixed frame its markers.
+pub(super) fn recorded_rows(
+    given: &Given<'_>,
+    prepared: &PreparedFrame<'_>,
+    stacked: &StackedRows<'_>,
+    distances: &[(String, TapDistance)],
+) -> Placing<(Vec<Row>, Records)> {
+    let tech = given.tech;
+    let frame = prepared.frame.as_str();
+    let mut records = Records::default();
+    let mut rows: Vec<Row> = Vec::with_capacity(prepared.rows.len());
+    for ((declaration, drawn), &offset) in prepared
+        .rows
+        .iter()
+        .zip(stacked.placed.iter().rev())
+        .zip(stacked.offsets.iter().rev())
+    {
+        let name = declaration.name();
+        rows.push(match (declaration, drawn) {
+            (Native::Instances(declared), _) => {
+                let drawn = prepared.row_of_cells(&name).drawn.moved(0, offset);
+                records.cell_shapes.extend(cell_shapes(tech, &name, &drawn));
+                let nets = instance_nets(given, declared);
+                instance_row(tech, declaration, &drawn, offset, &mut records, frame, nets)?
+            }
+            (_, Stacked::Cells(_)) => unreachable!("a row of cells, placed above"),
+            (_, Stacked::Drawing(d)) => {
+                passive_row(tech, declaration, d, offset, &mut records, frame)?
+            }
+            (Native::Cell(cell), Stacked::Row(r)) => Row {
+                tap_distance: distances
+                    .iter()
+                    .find(|(n, _)| *n == name)
+                    .map(|(_, t)| t.clone()),
+                plan: prepared.plan_of(&name).cloned(),
+                markers: prepared.markers_of(&name),
+                ..cell_row(given, declaration, cell, r, offset, &mut records, frame)?
+            },
+            (_, Stacked::Row(_)) => {
+                return Err(Failure::Error(Error::Assertion(String::new())));
+            }
+        });
+    }
+    Ok((rows, records))
 }
 
 /// `channels` from the bottom left, by (y0, x0, y1, x1).

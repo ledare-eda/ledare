@@ -43,8 +43,10 @@
 //!
 //! - [`prepare`]: is a frame's declaration sound, and what are its passive
 //!   rows, its rows of cells and its planned rows before any is stacked?
-//! - [`finish`]: how are a prepared frame's rows drawn, stacked and gathered
-//!   into its placement?
+//! - [`finish`]: how is a prepared frame's placement gathered of its rows?
+//!   Of these, [`drawn_rows`] draws the transistors and taps, [`stacked`]
+//!   stacks every row, and [`implants`] stands the implants, the wells and
+//!   the guard rings over them.
 //! - [`tap_rows`]: how wide is a tap row, and where do a guard ring's
 //!   columns and pieces stand?
 //! - [`transistor_rows`]: which fingers are too narrow, which contacts lack
@@ -62,8 +64,9 @@
 //! - [`marker_bands`] and [`mixed`]: where do the MOSFET markers' bands stand,
 //!   of a frame of one class, and of one whose rows stand under two sets of
 //!   markers or more?
-//! - [`frames`], [`alignment`] and [`merged`]: how far apart do frames side
-//!   by side stand, at which heights, and what is their one placement?
+//! - [`frames`], [`alignment`] with [`anchors`], and [`merged`]: how far
+//!   apart do frames side by side stand, at which heights, and what is their
+//!   one placement?
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -89,10 +92,13 @@ use crate::text::Value;
 use crate::{Error, building, uncontacted};
 
 mod alignment;
+mod anchors;
+mod drawn_rows;
 mod fill;
 mod finish;
 mod frames;
 mod images;
+mod implants;
 mod marker_bands;
 mod meets;
 mod merged;
@@ -101,13 +107,14 @@ mod passive_rows;
 mod prepare;
 mod reaches;
 mod records;
+mod stacked;
 mod tap_rows;
 mod transistor_rows;
 
 use finish::finish_frame;
 use frames::frames_placed;
 use passive_rows::units_missing;
-use prepare::prepare_frame;
+use prepare::{AskedFrame, prepare_frame};
 pub use reaches::Digest;
 #[cfg(test)]
 pub(crate) use reaches::MEASURES;
@@ -1001,16 +1008,18 @@ pub fn place(
     units_missing(given, &rows.iter().collect::<Vec<_>>(), "place_rows")?;
     owned(place_frame(
         given,
-        rows,
-        gaps,
-        stated,
-        rail_widths,
-        meets,
-        line_ups,
-        images,
-        "place_rows",
-        "",
-        0,
+        &AskedFrame {
+            rows,
+            gaps,
+            stated,
+            rail_widths,
+            meets,
+            line_ups,
+            images,
+            what: "place_rows",
+            frame: "",
+            index: 0,
+        },
     ))
 }
 
@@ -1054,33 +1063,8 @@ pub(crate) fn wrong_frame_gap(left: &str, right: &str, gap: &StatedGap) -> Strin
 /// meets and line-ups between its rows of cells, and its rows that its
 /// symmetry statements make each other's images held to be mirror images
 /// as drawn ([`images::check_images`]).
-#[allow(clippy::too_many_arguments)]
-fn place_frame(
-    given: &Given<'_>,
-    rows: &[Native],
-    gaps: &[StatedGap],
-    stated: Option<&[StatedGap]>,
-    rail_widths: &[(String, Value)],
-    meets: &[Meet],
-    line_ups: &[LineUp],
-    images: &[RowImage],
-    what: &str,
-    frame: &str,
-    index: usize,
-) -> Placing<Placement> {
-    let prepared = prepare_frame(
-        given,
-        rows,
-        gaps,
-        stated,
-        rail_widths,
-        meets,
-        line_ups,
-        images,
-        what,
-        frame,
-        index,
-    )?;
+fn place_frame(given: &Given<'_>, asked: &AskedFrame<'_, '_>) -> Placing<Placement> {
+    let prepared = prepare_frame(given, asked)?;
     let problems = check_frame_widths(&prepared.tech, &prepared)?;
     if !problems.is_empty() {
         return Err(Failure::Problems {

@@ -694,7 +694,7 @@ class NativeRows:
     statements, ..."). ``edges`` gives each implant's, well's and guard
     ring's tap's bottom and top, which no row owns, by the row that sets it
     and how far above the row's offset it stands (stacking.rs's `edged`,
-    native/finish.rs's ring edges), which `facing` reads, and a guard ring's
+    native/implants.rs's ring edges), which `facing` reads, and a guard ring's
     conductor piece's, which a row owns and whose top stands at the next
     row's bottom, which `facing` reads by its owner and a lowering's model
     by its edges (native/tap_rows.rs's `placed_rings`). ``placed`` is the

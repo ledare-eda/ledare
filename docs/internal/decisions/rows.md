@@ -2653,11 +2653,11 @@ analog designer reviewing its GDS would not; the user decided on 2026-12-06 to
 draw such a node without one by default, with a mark that keeps it
 (proposals/done/uncontacted_stacks.md, "Why", "The user's decisions", 1 and 2).
 The placement applies rules 1 to 7 to each planned row of transistors
-(native.rs's `place_frame`, rows/uncontacted.rs's `joins`), then rule 8 to the
-rows placed together (`alike`), and keeps their joins in the plan
-(`MosRow.uncontacted`), which the rows draw by and the cell records (the entry
-above). A region between two groups is drawn without a contact where all of
-these hold:
+(native/drawn_rows.rs's `leave_uncontacted`, rows/uncontacted.rs's `joins`),
+then rule 8 to the rows placed together (`alike`), and keeps their joins in the
+plan (`MosRow.uncontacted`), which the rows draw by and the cell records (the
+entry above). A region between two groups is drawn without a contact where all
+of these hold:
 
 1. its net is no port of the block's module;
 2. the module has exactly two terminals on it, each the source or the drain of a

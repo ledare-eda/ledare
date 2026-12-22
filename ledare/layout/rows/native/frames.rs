@@ -9,15 +9,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use devices::{Rect, Shape};
 use ledare_literals::quoted;
-use physical_interface::format_quarter_nm;
-use placed::{Align, AlignLink, Gap};
+use placed::Gap;
 use tech::Tech;
 
-use super::alignment::{named_anchors, named_rows, resolve_anchor, validate_align_links};
+use super::alignment::{Alignment, Heights, check_links_level, heights};
 use super::finish::finish_frame;
 use super::merged::{merged, shifted};
 use super::passive_rows::units_missing;
-use super::prepare::{PreparedFrame, placed_once, prepare_frame};
+use super::prepare::{AskedFrame, PreparedFrame, placed_once, prepare_frame};
 use super::tap_rows::tap_nets;
 use super::transistor_rows::check_frame_widths;
 use super::{
@@ -45,147 +44,18 @@ pub(super) fn frames_placed(
     meets: &[Meet],
     line_ups: &[LineUp],
 ) -> Placing<Placement> {
-    let tech = given.tech;
-    let Some(frames) = frames.iter().cloned().collect::<Option<Vec<Frame>>>() else {
-        return refused("place_frames accepts only frame(...) declarations");
-    };
-    if frames.len() < 2 {
-        return refused(
-            "place_frames places two frames or more side by side; one frame's rows are \
-             place_rows's",
-        );
-    }
-    let names: Vec<&str> = frames.iter().map(|f| f.name.as_str()).collect();
-    let twice: BTreeSet<&str> = names
-        .iter()
-        .copied()
-        .filter(|n| names.iter().filter(|m| *m == n).count() > 1)
-        .collect();
-    if let Some(first) = twice.iter().next() {
-        return refused(format!("place_frames repeats frame name {}", quoted(first)));
-    }
-    // Each meet joins two rows of one frame, edge to edge across a gap
-    // pinned at 0, and is that frame's; frames side by side stand by the
-    // rules between their shapes, their rows of cells' cells' among them,
-    // so that no row meets another frame's, nor does a cell abut another
-    // frame's cell. A meet that names no frame's row is the first frame's,
-    // whose placement refuses it.
-    let frame_of = |row: &str| {
-        frames
-            .iter()
-            .position(|f| f.rows.iter().any(|r| r.name_value().str() == Some(row)))
-    };
-    let mut own_meets: Vec<Vec<Meet>> = vec![Vec::new(); frames.len()];
-    for meet in meets {
-        let (a, b) = (frame_of(&meet.a.row), frame_of(&meet.b.row));
-        if let (Some(a), Some(b)) = (a, b)
-            && a != b
-        {
-            return refused(format!(
-                "{}: it joins row {} of frame {} to row {} of frame {}, but a meet joins two \
-                 rows of one frame: frames side by side stand as far apart as the rules \
-                 between their shapes ask, their cells' among them, so that no cell abuts \
-                 another frame's; join the two by the routing, or place both rows in one frame",
-                located(&meet.source, &meet_repr(meet)),
-                quoted(&meet.a.row),
-                quoted(&frames[a].name),
-                quoted(&meet.b.row),
-                quoted(&frames[b].name)
-            ));
-        }
-        own_meets[a.or(b).unwrap_or(0)].push(meet.clone());
-    }
-    // Each line-up places a row within one frame, and is that frame's: a
-    // frame's place beside another is its gaps' and its alignment's. One
-    // that names no frame's row is the first frame's, whose placement
-    // refuses it, as a meet's.
-    let mut own_line_ups: Vec<Vec<LineUp>> = vec![Vec::new(); frames.len()];
-    for line_up in line_ups {
-        let (a, b) = (frame_of(&line_up.a.row), frame_of(&line_up.b.row));
-        if let (Some(a), Some(b)) = (a, b)
-            && a != b
-        {
-            return refused(format!(
-                "{}: it lines up row {} of frame {} with row {} of frame {}, but a line_up places \
-                 a row of cells within its frame: frames side by side stand beside each other by \
-                 their gaps and their alignment; place both rows in one frame",
-                located(&line_up.source, &line_up_repr(line_up)),
-                quoted(&line_up.a.row),
-                quoted(&frames[a].name),
-                quoted(&line_up.b.row),
-                quoted(&frames[b].name)
-            ));
-        }
-        own_line_ups[a.or(b).unwrap_or(0)].push(line_up.clone());
-    }
+    let frames = declared_frames(frames)?;
+    let own_meets = meets_by_frame(&frames, meets)?;
+    let own_line_ups = line_ups_by_frame(&frames, line_ups)?;
     unique_rows(&frames)?;
     // An instance is one cell, placed once across the frames too.
     let every_row: Vec<Native> = frames.iter().flat_map(|f| f.rows.iter().cloned()).collect();
     placed_once(&every_row, "place_frames")?;
     one_frame_each(given.fill_groups, &frames)?;
-    let stated: Vec<StatedGap> = if gaps.is_empty() {
-        vec![StatedGap::AtLeast(0); frames.len() - 1]
-    } else {
-        gaps.to_vec()
-    };
-    if stated.len() + 1 != frames.len() {
-        return refused(format!(
-            "place_frames needs one gap between each two neighbouring frames, left to right: \
-             {} for {} frames, not {}",
-            frames.len() - 1,
-            frames.len(),
-            gaps.len()
-        ));
-    }
-    for (pair, gap) in names.windows(2).zip(&stated) {
-        if gap.wrong() {
-            return refused(wrong_frame_gap(pair[0], pair[1], gap));
-        }
-    }
-    if !align_links.is_empty() && !matches!(align, Value::None) {
-        return refused("place_frames: specify either align or align_links, not both");
-    }
-    let ordered_links = if align_links.is_empty() {
-        Vec::new()
-    } else {
-        validate_align_links(&frames, align_links)?
-    };
-    let named = if ordered_links.is_empty() {
-        named_rows(&frames, align)?
-    } else {
-        Vec::new()
-    };
-    let taps: Vec<(String, String)> = frames
-        .iter()
-        .flat_map(|f| {
-            f.rows.iter().filter_map(move |r| match r {
-                Native::Cell(CellRow::Taps(t)) => Some((t.name.clone(), f.name.clone())),
-                _ => None,
-            })
-        })
-        .collect();
-    let tap_frame = |name: &str| {
-        taps.iter()
-            .rev()
-            .find(|(n, _)| n == name)
-            .map(|(_, f)| f.clone())
-    };
-    let mut sorted: Vec<&String> = rail_widths.iter().map(|(n, _)| n).collect();
-    sorted.sort();
-    for name in sorted {
-        if tap_frame(name).is_none() {
-            let all: BTreeSet<&str> = taps.iter().map(|(n, _)| n.as_str()).collect();
-            let listed = if all.is_empty() {
-                "there are none".to_string()
-            } else {
-                all.into_iter().collect::<Vec<_>>().join(", ")
-            };
-            return refused(format!(
-                "place_frames rail_widths names {}, which is no tap row's name ({listed})",
-                quoted(name)
-            ));
-        }
-    }
+    let stated = stated_gaps(&frames, gaps)?;
+    let alignment = Alignment::of(&frames, align, align_links)?;
+    let taps = taps_by_frame(&frames);
+    check_rail_widths(&taps, rail_widths)?;
     if at.is_some_and(|at| at.len() != frames.len()) {
         return refused("place_frames is placed again with one frame's gaps each");
     }
@@ -213,49 +83,210 @@ pub(super) fn frames_placed(
     for (k, f) in frames.iter().enumerate() {
         let own: Vec<(String, Value)> = rail_widths
             .iter()
-            .filter(|(n, _)| tap_frame(n).as_deref() == Some(f.name.as_str()))
+            .filter(|(n, _)| tap_frame(&taps, n) == Some(f.name.as_str()))
             .cloned()
             .collect();
+        let found: Option<Vec<StatedGap>> =
+            at.map(|at| at[k].iter().map(|&nm| StatedGap::Nm(nm)).collect());
         let defaulted: Vec<StatedGap> = if f.gaps.is_empty() {
             vec![StatedGap::AtLeast(0); f.rows.len().saturating_sub(1)]
         } else {
             f.gaps.clone()
         };
-        let found = match at {
-            Some(at) => {
-                let gaps: Vec<StatedGap> = at[k].iter().map(|&nm| StatedGap::Nm(nm)).collect();
-                prepare_frame(
-                    given,
-                    &f.rows,
-                    &gaps,
-                    Some(&defaulted),
-                    &own,
-                    &own_meets[k],
-                    &own_line_ups[k],
-                    &f.images,
-                    &format!("frame {}", quoted(&f.name)),
-                    &f.name,
-                    k,
-                )
-            }
-            None => prepare_frame(
-                given,
-                &f.rows,
-                &f.gaps,
-                None,
-                &own,
-                &own_meets[k],
-                &own_line_ups[k],
-                &f.images,
-                &format!("frame {}", quoted(&f.name)),
-                &f.name,
-                k,
-            ),
-        };
-        prepared.push(found?);
+        prepared.push(prepare_frame(
+            given,
+            &AskedFrame {
+                rows: &f.rows,
+                gaps: found.as_deref().unwrap_or(&f.gaps),
+                stated: found.is_some().then_some(defaulted.as_slice()),
+                rail_widths: &own,
+                meets: &own_meets[k],
+                line_ups: &own_line_ups[k],
+                images: &f.images,
+                what: &format!("frame {}", quoted(&f.name)),
+                frame: &f.name,
+                index: k,
+            },
+        )?);
     }
+    check_widths(&prepared)?;
+    let mut placed: Vec<Placement> = Vec::with_capacity(frames.len());
+    for p in prepared {
+        placed.push(finish_frame(given, p)?);
+    }
+    let (heights, aligned) = heights(given, &frames, &placed, &alignment, align)?;
+    let (moved, offsets) = side_by_side(given, &frames, &placed, &heights, &stated, apart)?;
+    check_links_level(given, &frames, &moved, &alignment)?;
+    let bridges: Vec<Vec<Bridge>> = moved.iter().map(|p| held_bridges(given.tech, p)).collect();
+    let words: Vec<(String, String)> = rail_widths
+        .iter()
+        .map(|(n, w)| (n.clone(), w.repr()))
+        .collect();
+    merged(&frames, moved, bridges, &offsets, &stated, aligned, &words)
+}
+
+/// `frames` as given, refused where one is no frame, where they are fewer
+/// than two, or where two have one name.
+fn declared_frames(frames: &[Option<Frame>]) -> Placing<Vec<Frame>> {
+    let Some(frames) = frames.iter().cloned().collect::<Option<Vec<Frame>>>() else {
+        return refused("place_frames accepts only frame(...) declarations");
+    };
+    if frames.len() < 2 {
+        return refused(
+            "place_frames places two frames or more side by side; one frame's rows are \
+             place_rows's",
+        );
+    }
+    let names: Vec<&str> = frames.iter().map(|f| f.name.as_str()).collect();
+    let twice: BTreeSet<&str> = names
+        .iter()
+        .copied()
+        .filter(|n| names.iter().filter(|m| *m == n).count() > 1)
+        .collect();
+    if let Some(first) = twice.iter().next() {
+        return refused(format!("place_frames repeats frame name {}", quoted(first)));
+    }
+    Ok(frames)
+}
+
+/// The frame of `frames` that a statement on rows `a` and `b` is of, by its
+/// index: the one that holds both; or of one that names no frame's row, the
+/// other row's, or the first, whose placement refuses it. The two frames
+/// where the rows stand in two.
+fn frame_of_both(frames: &[Frame], a: &str, b: &str) -> std::result::Result<usize, (usize, usize)> {
+    let frame_of = |row: &str| {
+        frames
+            .iter()
+            .position(|f| f.rows.iter().any(|r| r.name_value().str() == Some(row)))
+    };
+    match (frame_of(a), frame_of(b)) {
+        (Some(a), Some(b)) if a != b => Err((a, b)),
+        (a, b) => Ok(a.or(b).unwrap_or(0)),
+    }
+}
+
+/// Each frame's meets of `meets`. Each meet joins two rows of one frame,
+/// edge to edge across a gap pinned at 0, and is that frame's; frames side by
+/// side stand by the rules between their shapes, their rows of cells' cells'
+/// among them, so that no row meets another frame's, nor does a cell abut
+/// another frame's cell.
+fn meets_by_frame(frames: &[Frame], meets: &[Meet]) -> Placing<Vec<Vec<Meet>>> {
+    let mut own_meets: Vec<Vec<Meet>> = vec![Vec::new(); frames.len()];
+    for meet in meets {
+        match frame_of_both(frames, &meet.a.row, &meet.b.row) {
+            Ok(k) => own_meets[k].push(meet.clone()),
+            Err((a, b)) => {
+                return refused(format!(
+                    "{}: it joins row {} of frame {} to row {} of frame {}, but a meet joins two \
+                     rows of one frame: frames side by side stand as far apart as the rules \
+                     between their shapes ask, their cells' among them, so that no cell abuts \
+                     another frame's; join the two by the routing, or place both rows in one frame",
+                    located(&meet.source, &meet_repr(meet)),
+                    quoted(&meet.a.row),
+                    quoted(&frames[a].name),
+                    quoted(&meet.b.row),
+                    quoted(&frames[b].name)
+                ));
+            }
+        }
+    }
+    Ok(own_meets)
+}
+
+/// Each frame's line-ups of `line_ups`. Each line-up places a row within one
+/// frame, and is that frame's: a frame's place beside another is its gaps'
+/// and its alignment's.
+fn line_ups_by_frame(frames: &[Frame], line_ups: &[LineUp]) -> Placing<Vec<Vec<LineUp>>> {
+    let mut own_line_ups: Vec<Vec<LineUp>> = vec![Vec::new(); frames.len()];
+    for line_up in line_ups {
+        match frame_of_both(frames, &line_up.a.row, &line_up.b.row) {
+            Ok(k) => own_line_ups[k].push(line_up.clone()),
+            Err((a, b)) => {
+                return refused(format!(
+                    "{}: it lines up row {} of frame {} with row {} of frame {}, but a line_up \
+                     places a row of cells within its frame: frames side by side stand beside \
+                     each other by their gaps and their alignment; place both rows in one frame",
+                    located(&line_up.source, &line_up_repr(line_up)),
+                    quoted(&line_up.a.row),
+                    quoted(&frames[a].name),
+                    quoted(&line_up.b.row),
+                    quoted(&frames[b].name)
+                ));
+            }
+        }
+    }
+    Ok(own_line_ups)
+}
+
+/// The gaps between `frames`, `gaps` where any are stated, refused where they
+/// aren't one between each two neighbours or one is wrong.
+fn stated_gaps(frames: &[Frame], gaps: &[StatedGap]) -> Placing<Vec<StatedGap>> {
+    let stated: Vec<StatedGap> = if gaps.is_empty() {
+        vec![StatedGap::AtLeast(0); frames.len() - 1]
+    } else {
+        gaps.to_vec()
+    };
+    if stated.len() + 1 != frames.len() {
+        return refused(format!(
+            "place_frames needs one gap between each two neighbouring frames, left to right: \
+             {} for {} frames, not {}",
+            frames.len() - 1,
+            frames.len(),
+            gaps.len()
+        ));
+    }
+    for (pair, gap) in frames.windows(2).zip(&stated) {
+        if gap.wrong() {
+            return refused(wrong_frame_gap(&pair[0].name, &pair[1].name, gap));
+        }
+    }
+    Ok(stated)
+}
+
+/// Each tap row of `frames`, by its name, with its frame's.
+fn taps_by_frame(frames: &[Frame]) -> Vec<(&str, &str)> {
+    frames
+        .iter()
+        .flat_map(|f| {
+            f.rows.iter().filter_map(move |r| match r {
+                Native::Cell(CellRow::Taps(t)) => Some((t.name.as_str(), f.name.as_str())),
+                _ => None,
+            })
+        })
+        .collect()
+}
+
+/// The frame of tap row `name` of `taps` ([`taps_by_frame`]).
+fn tap_frame<'t>(taps: &[(&str, &'t str)], name: &str) -> Option<&'t str> {
+    taps.iter().rev().find(|(n, _)| *n == name).map(|(_, f)| *f)
+}
+
+/// Refuse a rail width of `rail_widths` that names no tap row of `taps`.
+fn check_rail_widths(taps: &[(&str, &str)], rail_widths: &[(String, Value)]) -> Placing<()> {
+    let mut sorted: Vec<&String> = rail_widths.iter().map(|(n, _)| n).collect();
+    sorted.sort();
+    for name in sorted {
+        if tap_frame(taps, name).is_none() {
+            let all: BTreeSet<&str> = taps.iter().map(|(n, _)| *n).collect();
+            let listed = if all.is_empty() {
+                "there are none".to_string()
+            } else {
+                all.into_iter().collect::<Vec<_>>().join(", ")
+            };
+            return refused(format!(
+                "place_frames rail_widths names {}, which is no tap row's name ({listed})",
+                quoted(name)
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Refuse the frames `prepared` for every finger too narrow for its
+/// contacts, all of them together.
+fn check_widths(prepared: &[PreparedFrame<'_>]) -> Placing<()> {
     let mut width_problems: Vec<FrameProblems> = Vec::new();
-    for p in &prepared {
+    for p in prepared {
         let problems = check_frame_widths(&p.tech, p)?;
         if !problems.is_empty() {
             width_problems.push(FrameProblems {
@@ -276,93 +307,35 @@ pub(super) fn frames_placed(
         }
         return Err(Failure::FramesProblems(width_problems));
     }
-    let mut placed: Vec<Placement> = Vec::with_capacity(frames.len());
-    for p in prepared {
-        placed.push(finish_frame(given, p)?);
-    }
-    let least: Vec<i64> = stated.iter().map(StatedGap::nm).collect();
-    let first = placed[0].clone();
-    let mut moved: Vec<Placement> = vec![first.clone()];
+    Ok(())
+}
+
+/// The frames `placed`, each about its own axis, moved up to `heights` and
+/// each as near the frames before it as the rules between their shapes and
+/// the gap stated between them allow, or placed again, `apart` it, which is
+/// held to those ([`checked_apart`]); and how far right each moved.
+fn side_by_side(
+    given: &Given<'_>,
+    frames: &[Frame],
+    placed: &[Placement],
+    heights: &Heights,
+    stated: &[StatedGap],
+    apart: Option<&[i64]>,
+) -> Placing<(Vec<Placement>, Vec<i64>)> {
+    let wide = i128::from;
+    let mut moved: Vec<Placement> = vec![placed[0].clone()];
     let mut offsets = vec![0];
-    let named_quarter = named_anchors(given, &frames, &placed, &named, align)?;
-    let side = align.str();
-    let step_quarter = 4 * i128::from(tech.grid());
-    let mut dy_by_frame = vec![0i64; placed.len()];
-    let mut resolved_links: Vec<AlignLink> = Vec::with_capacity(ordered_links.len());
-    if !ordered_links.is_empty() {
-        for link in &ordered_links {
-            let own = resolve_anchor(
-                given,
-                &frames[link.frame],
-                &placed[link.frame],
-                &link.anchor,
-                "place_frames",
-            )?;
-            let target = resolve_anchor(
-                given,
-                &frames[link.reference],
-                &placed[link.reference],
-                &link.ref_anchor,
-                "place_frames",
-            )?;
-            let target_quarter = target.quarter_y + 4 * i128::from(dy_by_frame[link.reference]);
-            let diff = target_quarter - own.quarter_y;
-            if !(own.is_edge && target.is_edge) && diff.rem_euclid(step_quarter) != 0 {
-                if own.is_rail && target.is_rail {
-                    return refused(format!(
-                        "place_frames: frame {}'s rail and frame {}'s rail can't stand level on \
-                         the {} nm grid, the rails being {} and {} tall: make a tap row's a grid \
-                         step taller or shorter (rail_width)",
-                        quoted(&frames[link.reference].name),
-                        quoted(&frames[link.frame].name),
-                        tech.grid(),
-                        target.detail,
-                        own.detail,
-                    ));
-                }
-                return refused(format!(
-                    "place_frames: frame {}'s {} (at y = {}) and frame {}'s {} (at y = {}) can't \
-                     stand level on the {} nm grid (their lines differ by {}, which is not a \
-                     multiple of the {} nm grid): adjust a gap or conductor width so both lines \
-                     share grid parity",
-                    quoted(&frames[link.reference].name),
-                    target.detail,
-                    format_quarter_nm(target_quarter),
-                    quoted(&frames[link.frame].name),
-                    own.detail,
-                    format_quarter_nm(own.quarter_y),
-                    tech.grid(),
-                    format_quarter_nm(diff),
-                    tech.grid(),
-                ));
-            }
-            dy_by_frame[link.frame] = stacking::reached(diff / 4, "a frame")?;
-            resolved_links.push(AlignLink {
-                frame: link.frame,
-                reference: link.reference,
-                row: own.row,
-                ref_row: target.row,
-            });
-        }
-    }
-    for k in 1..placed.len() {
-        let native = &placed[k];
-        let dy = if !ordered_links.is_empty() {
-            dy_by_frame[k]
-        } else if !named_quarter.is_empty() {
-            stacking::reached((named_quarter[0] - named_quarter[k]) / 4, "a frame")?
-        } else if side == Some("bottom") {
-            first.rows[first.rows.len() - 1].envelope.y0
-                - native.rows[native.rows.len() - 1].envelope.y0
-        } else {
-            first.rows[0].envelope.y1 - native.rows[0].envelope.y1
-        };
+    for (k, native) in placed.iter().enumerate().skip(1) {
+        let dy = heights.up(placed, k)?;
         let start = envelope(&moved[moved.len() - 1].rows)?.x1 - envelope(&native.rows)?.x0;
-        let wide = i128::from;
         let dx = match apart {
             Some(apart) => {
                 let dx = stacking::reached(wide(start) + wide(apart[k - 1]), "a frame")?;
-                let between = format!("frames {} and {}", quoted(names[k - 1]), quoted(names[k]));
+                let between = format!(
+                    "frames {} and {}",
+                    quoted(&frames[k - 1].name),
+                    quoted(&frames[k].name)
+                );
                 checked_apart(
                     given,
                     &moved,
@@ -373,13 +346,13 @@ pub(super) fn frames_placed(
                 dx
             }
             None => {
-                let least = stacking::reached(wide(start) + wide(least[k - 1]), "a frame")?;
+                let least = stacking::reached(wide(start) + wide(stated[k - 1].nm()), "a frame")?;
                 let trial = shifted(native, least, dy);
                 let dx = stacking::reached(
                     wide(least) + wide(clearance(given, &moved, &trial)?),
                     "a frame",
                 )?;
-                tech.snap_up(dx)?
+                given.tech.snap_up(dx)?
             }
         };
         stacking::reached(
@@ -389,50 +362,7 @@ pub(super) fn frames_placed(
         moved.push(shifted(native, dx, dy));
         offsets.push(dx);
     }
-    // Recheck every alignment link after final frame placement.
-    for link in &ordered_links {
-        let own_after = resolve_anchor(
-            given,
-            &frames[link.frame],
-            &moved[link.frame],
-            &link.anchor,
-            "place_frames",
-        )?;
-        let target_after = resolve_anchor(
-            given,
-            &frames[link.reference],
-            &moved[link.reference],
-            &link.ref_anchor,
-            "place_frames",
-        )?;
-        if own_after.quarter_y != target_after.quarter_y {
-            return refused(format!(
-                "place_frames: alignment verification failed between frame {}'s {} (at y = {}) \
-                 and frame {}'s {} (at y = {})",
-                quoted(&frames[link.reference].name),
-                target_after.detail,
-                format_quarter_nm(target_after.quarter_y),
-                quoted(&frames[link.frame].name),
-                own_after.detail,
-                format_quarter_nm(own_after.quarter_y),
-            ));
-        }
-    }
-    let bridges: Vec<Vec<Bridge>> = moved.iter().map(|p| held_bridges(tech, p)).collect();
-    let aligned = if !resolved_links.is_empty() {
-        Align::Links(resolved_links)
-    } else if !named.is_empty() {
-        Align::Named(named)
-    } else if side == Some("top") {
-        Align::Top
-    } else {
-        Align::Bottom
-    };
-    let words: Vec<(String, String)> = rail_widths
-        .iter()
-        .map(|(n, w)| (n.clone(), w.repr()))
-        .collect();
-    merged(&frames, moved, bridges, &offsets, &stated, aligned, &words)
+    Ok((moved, offsets))
 }
 
 /// Refuse an `exclude_fill` group of `groups` whose members, rows of cells'

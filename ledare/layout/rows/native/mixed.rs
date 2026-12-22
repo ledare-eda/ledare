@@ -150,7 +150,7 @@ impl MixedPlan<'_> {
 }
 
 /// A ring around a ring's bottom and top tap rows, by their index bottom up.
-type TapRowsOf = Vec<(usize, usize)>;
+pub(super) type TapRowsOf = Vec<(usize, usize)>;
 
 /// Of the rings around rings of `cells` (top down), where the rows `placed`
 /// (bottom up) stand and `columns` stand their columns, each as `edged`
