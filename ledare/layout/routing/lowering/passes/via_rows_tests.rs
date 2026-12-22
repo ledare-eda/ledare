@@ -52,7 +52,12 @@ fn way_of(word: Option<&str>) -> Way {
 }
 
 /// A choice of `members`' cuts `cuts`, an option for each of `ways`.
-fn choice(name: &str, members: &[&str], ways: &[Option<&str>], cuts: &[&str]) -> CutChoice {
+pub(crate) fn choice(
+    name: &str,
+    members: &[&str],
+    ways: &[Option<&str>],
+    cuts: &[&str],
+) -> CutChoice {
     let cuts_set: BTreeSet<String> = cuts.iter().map(|c| c.to_string()).collect();
     CutChoice {
         name: name.into(),

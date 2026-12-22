@@ -785,6 +785,7 @@ rust_library(
     srcs = [
         "via_rows.rs",
         "via_rows/coupled.rs",
+        "via_rows/coupled_tests.rs",
         "via_rows/end_rooms.rs",
         "via_rows/end_rooms_tests.rs",
         "via_rows_choice_tests.rs",
