@@ -884,7 +884,7 @@ later, in the arguments of `place_rows` or in the wiring.
 | `contact_set`, `left`, `right` | A row of cells. The first also takes one of its halves |
 | `exclude_fill`, `images` on `frame` and `place_rows` | Rows |
 | `least_gap`, `exact_gap` | Two neighbouring rows, or two frames |
-| `landmark_of` | A row of one cell, as [today](../../ledare/layout/procedural/interface.rs) |
+| `landmark_of` | A row of one cell, as [today](../../ledare/layout/procedural/interface/line_words.rs) |
 
 - **Keep the name as the first argument of the declaration.** Starlark cannot
   see what variable holds a value, and the name is part of generated names, pin
