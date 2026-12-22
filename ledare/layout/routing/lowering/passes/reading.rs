@@ -595,7 +595,7 @@ fn check_parts(
 /// of its layer, at no pin, and that no boundary is, no reaching junction,
 /// which its counterparts hold, and no access's landing or envelope, which its lane holds. So the wire's
 /// far end past it moves only with the run's own length, which the solve
-/// chooses (graph_footprints.rs, `overhang_end`).
+/// chooses (graph_footprints/wires.rs, `overhang_end`).
 fn overhangs_checked(
     graph: &Graph,
     nodes: &Ordered<String, Node>,

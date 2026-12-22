@@ -440,11 +440,11 @@ class GraphMessagesTest(unittest.TestCase):
     def test_a_within_by_its_points_at_an_end_or_on_layers_is_refused_on_the_way_out(
         self,
     ) -> None:
-        # The lowering's reading refuses them (proofs.rs, `withins_checked`),
-        # and the way there in its words, at the within's label, before the
-        # message is set: a point flush with an edge would put half its
-        # item past it, and a point has no layer. A check of one end alone,
-        # or of no layers, would let one through.
+        # The lowering's reading refuses them (proofs/relations.rs,
+        # `withins_checked`), and the way there in its words, at the within's
+        # label, before the message is set: a point flush with an edge would put
+        # half its item past it, and a point has no layer. A check of one end
+        # alone, or of no layers, would let one through.
         for within, refused in (
             (
                 Within("c", "s", "row", "left", points=True),

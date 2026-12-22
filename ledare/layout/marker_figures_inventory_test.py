@@ -245,17 +245,24 @@ INVENTORY: dict[str, InventoryEntry] = {
         ),
     ),
     # --- Routing lowering ---
-    "ledare/layout/routing/lowering/passes/graph_footprints.rs": InventoryEntry(
+    "ledare/layout/routing/lowering/passes/graph_footprints/drawable.rs": InventoryEntry(
         view="base view (routing metals/cuts only)",
         reads=frozenset(
             {
                 ("dynamic_enclosure", "*", "*"),
                 ("dynamic_layer_dim",),
                 ("dynamic_pair_space", "*"),
-                ("dynamic_space",),
                 ("dynamic_width",),
             }
         ),
+    ),
+    "ledare/layout/routing/lowering/passes/graph_footprints/end_rooms.rs": InventoryEntry(
+        view="base view (routing metals/cuts only)",
+        reads=frozenset({("dynamic_width",)}),
+    ),
+    "ledare/layout/routing/lowering/passes/graph_footprints/orders.rs": InventoryEntry(
+        view="base view (routing metals/cuts only)",
+        reads=frozenset({("dynamic_space",)}),
     ),
     "ledare/layout/routing/lowering/passes/graph_rows.rs": InventoryEntry(
         view="base view (routing metals/cuts only)",
@@ -265,15 +272,29 @@ INVENTORY: dict[str, InventoryEntry] = {
         view="base view (routing metals/cuts only)",
         reads=frozenset({("dynamic_space",), ("dynamic_width",)}),
     ),
-    "ledare/layout/routing/lowering/passes/proofs.rs": InventoryEntry(
+    "ledare/layout/routing/lowering/passes/proofs/checked.rs": InventoryEntry(
         view="base view (routing metals/cuts only)",
-        reads=frozenset(
-            {
-                ("dynamic_layer_dim",),
-                ("dynamic_space",),
-                ("dynamic_width",),
-            }
-        ),
+        reads=frozenset({("dynamic_width",)}),
+    ),
+    "ledare/layout/routing/lowering/passes/proofs/conductor.rs": InventoryEntry(
+        view="base view (routing metals/cuts only)",
+        reads=frozenset({("dynamic_layer_dim",)}),
+    ),
+    "ledare/layout/routing/lowering/passes/proofs/declared.rs": InventoryEntry(
+        view="base view (routing metals/cuts only)",
+        reads=frozenset({("dynamic_space",)}),
+    ),
+    "ledare/layout/routing/lowering/passes/proofs/facing.rs": InventoryEntry(
+        view="base view (routing metals/cuts only)",
+        reads=frozenset({("dynamic_space",)}),
+    ),
+    "ledare/layout/routing/lowering/passes/proofs/merged_metal.rs": InventoryEntry(
+        view="base view (routing metals/cuts only)",
+        reads=frozenset({("dynamic_space",), ("dynamic_width",)}),
+    ),
+    "ledare/layout/routing/lowering/passes/proofs/separation.rs": InventoryEntry(
+        view="base view (routing metals/cuts only)",
+        reads=frozenset({("dynamic_space",)}),
     ),
     "ledare/layout/routing/lowering/passes/row_places.rs": InventoryEntry(
         view="largest of every distinct view of either frame's shapes, the base "
