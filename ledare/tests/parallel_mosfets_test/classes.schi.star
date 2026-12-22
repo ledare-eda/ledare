@@ -7,4 +7,4 @@ one width and length, which nothing but their class tells apart."""
 ports([inp("g"), inout("y"), ground("vss")])
 
 for name, device_class in (("MC", "core"), ("MT", "thick_oxide")):
-    nmos(name, device_class, d = "y", g = "g", s = "vss", b = "vss", w = 4000, l = 700, fingers = 2)
+    nmos(name, device_class, d = net("y"), g = net("g"), s = net("vss"), b = net("vss"), w = 4000, l = 700, fingers = 2)

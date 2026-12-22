@@ -13,4 +13,4 @@ ports([
     inout("n", no_connect = True),
 ])
 
-instance("X1", child("bank"), g = "g", y = "y", z = "z", vss = "vss")
+instance("X1", child("bank"), g = net("g"), y = net("y"), z = net("z"), vss = net("vss"))

@@ -8,6 +8,6 @@ frame."""
 ports([inp("g"), inout("y"), ground("vss")])
 
 for name in ("MA", "MB"):
-    nmos(name, "core", d = "y", g = "g", s = "vss", b = "vss", w = 10 * p().l, l = p().l, fingers = 2)
+    nmos(name, "core", d = net("y"), g = net("g"), s = net("vss"), b = net("vss"), w = 10 * p().l, l = p().l, fingers = 2)
 
-intents([symmetric("MA", "MB")])
+intents([symmetric(part("MA"), part("MB"))])

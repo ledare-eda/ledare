@@ -113,7 +113,6 @@ _BLOCKS = {
 [
     fixture_block(
         name = name,
-        checked_interface = True,
         exceptions = ":exceptions",
         layout = name + ".stk",
         parameters_files = _PARAMETERS,
@@ -134,7 +133,6 @@ _BLOCKS = {
 # the PDK whose rows draw both classes. Its golden test tells them apart too.
 fixture_block(
     name = "classes",
-    checked_interface = True,
     exceptions = ":exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "classes.stk",
@@ -167,7 +165,6 @@ ledare_verification(
 # A parent whose own nets cross `bank`, off its matched group's gates.
 ledare_block(
     name = "over_bank",
-    checked_interface = True,
     children = {"bank": ":bank"},
     exceptions = ":exceptions",
     layout = "over_bank.stk",

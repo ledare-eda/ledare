@@ -8,9 +8,9 @@ that the block's own metal and a parent's keep off them."""
 ports([inp("g"), inout("y"), inout("z"), ground("vss")])
 
 for name, drain in (("M1", "y"), ("M2", "y"), ("M3", "z")):
-    nmos(name, "core", d = drain, g = "g", s = "vss", b = "vss", w = 14 * p().l, l = p().l, fingers = 2)
+    nmos(name, "core", d = net(drain), g = net("g"), s = net("vss"), b = net("vss"), w = 14 * p().l, l = p().l, fingers = 2)
 
-_MEMBERS = ["M1", "M2", "M3"]
+_MEMBERS = [part("M1"), part("M2"), part("M3")]
 
 intents([
     minimal_match(_MEMBERS),
