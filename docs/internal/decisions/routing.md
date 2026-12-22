@@ -5383,18 +5383,22 @@ relations that keep it apart alone. The decision carries a meeting to the draw
 pass as an order; the choices that a drawing reports leave it out, as no
 statement of a client says one. As of any two shapes that an order keeps apart,
 a place diagonally apart by the space, legal though apart by it along neither
-axis, isn't among the solve's. No layout golden of the blocks, of their size
-variants or of Ledare's fixtures moved. *Rejected:* the diagonal places as
-options too (their corner's distance isn't linear, and the completion offers
-none between two nets either); the relations that keep the two apart alone, by
-narrowing every access's landing (each layout that had filled or overlapped such
-a pair must part it: `mirror_bank` on gf180mcuD drew 2.3 % taller,
-`current_mirror_ratio1` on sky130A 1.0 % and the folded cascode on gf180mcuD 0.7
-%, for 6 % more of CP-SAT's work over the blocks, where the meetings took 0.2
-%); lowering again with an order where the proof refuses (a second solve that
-follows the first's result, which "Every layout completes its orders in the
-lowering's solve, ..." rejects); a fill of a gap narrower than the layer's
-width, or of a corner (no legal shape is one).
+axis, isn't among the solve's. A layout that stood so before, by chance, as
+nothing held the pair there, may so grow, or be refused where the diagram pins
+its rows too near for more: `landings`' `diode_tracks` on sky130A draws 50 nm
+taller, and its `over` on gf180mcuD, its fingers made 0.48 µm wide and 0.7 µm
+long, asks for its pinned 800 nm between `taps` and `lower` to be 880. No layout
+golden that the blocks, their size variants or Ledare's fixtures had moved.
+*Rejected:* the diagonal places as options too (their corner's distance isn't
+linear, and the completion offers none between two nets either); the relations
+that keep the two apart alone, by narrowing every access's landing (each layout
+that had filled or overlapped such a pair must part it: `mirror_bank` on
+gf180mcuD drew 2.3 % taller, `current_mirror_ratio1` on sky130A 1.0 % and the
+folded cascode on gf180mcuD 0.7 %, for 6 % more of CP-SAT's work over the
+blocks, where the meetings took 0.2 %); lowering again with an order where the
+proof refuses (a second solve that follows the first's result, which "Every
+layout completes its orders in the lowering's solve, ..." rejects); a fill of a
+gap narrower than the layer's width, or of a corner (no legal shape is one).
 
 **An alternative's model states only the layout's orders that name its own
 items, and the decide pass holds an order of two base items where it takes the

@@ -1072,12 +1072,17 @@ fn open_orders_with<S: Solver + Clone>(
         } else if choose {
             opened.rows.extend(rows_of);
             let items = &taken[0].1.items;
+            let kept = if taken.iter().any(|(_, o, _, _)| o.meets) {
+                "keep them apart or have them meet"
+            } else {
+                "keep them apart"
+            };
             opened.rows.push(WideRow::new(
                 taken.iter().map(|(z, _, _, _)| (z.clone(), 1)).collect(),
                 1,
                 keep.then_some(1),
                 &format!(
-                    "the orders of {}: one of the relations that keep them apart",
+                    "the orders of {}: one of the relations that {kept}",
                     items.join(" and ")
                 ),
                 items,

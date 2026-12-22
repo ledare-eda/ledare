@@ -989,6 +989,16 @@ class FailureMessagesTest(unittest.TestCase):
                     SpatialOrder("left_to_right", ("h", "g"), layers=("m1",), own=True),
                     conflict,
                 ),
+                Ruled(
+                    SpatialOrder(
+                        "bottom_to_top",
+                        ("h", "g"),
+                        layers=("m1",),
+                        own=True,
+                        meets=True,
+                    ),
+                    conflict,
+                ),
             ),
         )
         lacks = (
@@ -1007,6 +1017,10 @@ class FailureMessagesTest(unittest.TestCase):
             "them apart: every relation contradicts the differences:\n"
             "  h left of g on m1: these 2 can't all hold, as they add up to 0 >= "
             "0.01 um:\n"
+            "    h left of g: g.x >= h.x + 0.02 um\n"
+            "    g at most 10 nm right: h.x >= g.x - 0.01 um\n"
+            "  h and g sharing a width along y on m1: these 2 can't all hold, as "
+            "they add up to 0 >= 0.01 um:\n"
             "    h left of g: g.x >= h.x + 0.02 um\n"
             "    g at most 10 nm right: h.x >= g.x - 0.01 um\n"
             "Change the constraints above, or the routing. No detour was "
