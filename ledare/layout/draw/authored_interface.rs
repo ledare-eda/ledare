@@ -1275,9 +1275,14 @@ impl<'a> EvalContext<'a> {
                         cs.instance, cs.child_port, shape.net
                     ));
                 }
-                let (rects, is_rectangle, bounds) = if contact.checked_site
-                    && let Some(proto_reg) = contact.site_region.as_option()
-                {
+                let (rects, is_rectangle, bounds) = if contact.checked_site {
+                    let proto_reg = contact.site_region.as_option().ok_or_else(|| {
+                        format!(
+                            "{site_desc} ({label}): checked child contact `{}` is missing \
+                             canonical site_region",
+                            cs.contact
+                        )
+                    })?;
                     let reg = Region::from_proto_normalized(proto_reg).map_err(|e| {
                         format!(
                             "{site_desc} ({label}): invalid site region on `{}`: {e}",

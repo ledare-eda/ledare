@@ -30,9 +30,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::EnumValue;
-use graph_rust_proto::ledare::routing::{Export, Segment, node, segment};
+use graph_rust_proto::ledare::routing::{Segment, node, segment};
 use stick_frontend::Span;
-use stick_frontend::variant::{Id, Pin};
+use stick_frontend::variant::Id;
 
 use super::Expander;
 use super::run::straight;
@@ -406,32 +406,6 @@ impl Expander<'_> {
                     if *k >= at {
                         *k += 1;
                     }
-                }
-            }
-        }
-        // `pin = True` exports each straight run whole, as the lowering
-        // finds them: the rail parts the column.
-        if matches!(column.pin, Some(Pin::Whole)) {
-            let runs: Vec<String> = found.iter().map(|run| sized[run[0]].name.clone()).collect();
-            let first = rewritten.first().map(|r| r.name.clone());
-            if let Some(at) = self
-                .graph
-                .exports
-                .iter()
-                .position(|e| e.run && Some(&e.segment) == first.as_ref())
-            {
-                let net = self.graph.exports[at].net.clone();
-                self.graph.exports.remove(at);
-                for (i, piece) in runs.iter().enumerate() {
-                    self.graph.exports.insert(
-                        at + i,
-                        Export {
-                            net: net.clone(),
-                            segment: piece.clone(),
-                            run: true,
-                            ..Default::default()
-                        },
-                    );
                 }
             }
         }

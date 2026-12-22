@@ -6,9 +6,9 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:defs.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
-load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_verification")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_verification", "rules_for_tests")
 load("//ledare:refused_action_test.bzl", "refused_action_test")
-load("//ledare/layout:layout.bzl", "block_layout", "layout_output_files", "layout_view")
+load("//ledare/layout:layout.bzl", "layout_output_files", "layout_view")
 load("//ledare/tests:pdks.bzl", "PDKS")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -38,10 +38,8 @@ ledare_exceptions(
         ":buf_script",
         ":cmp_stick",
         ":cmp_script",
-        ":inv_three_stop_legacy",
         ":inv_three_stop_authored",
         ":inv_three_stop_private",
-        ":inv_three_stop_whole_legacy",
         ":inv_three_stop_whole_authored",
         ":inv_stick_selectors",
         ":inv_script_rail_collision",
@@ -183,7 +181,6 @@ _INV_PARAMETERS = {
 # Stick hierarchy: leaf inverter -> multi-site buffer -> two-frame aligned parent.
 ledare_block(
     name = "inv_stick",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "inv_stick.stk",
     parameters_files = _INV_PARAMETERS,
@@ -196,7 +193,6 @@ ledare_block(
 
 ledare_block(
     name = "buf_stick",
-    checked_interface = True,
     children = {"inv": ":inv_stick"},
     exceptions = ":authoring_exceptions",
     layout = "buf_stick.stk",
@@ -213,7 +209,6 @@ ledare_block(
 
 ledare_block(
     name = "cmp_stick",
-    checked_interface = True,
     children = {"buf": ":buf_stick"},
     exceptions = ":authoring_exceptions",
     layout = "cmp_stick.stk",
@@ -231,7 +226,6 @@ ledare_block(
 # Procedural script hierarchy: leaf inverter -> multi-site buffer -> two-frame aligned parent.
 ledare_block(
     name = "inv_script",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "inv_script.stk.star",
     parameters_files = _INV_PARAMETERS,
@@ -244,7 +238,6 @@ ledare_block(
 
 ledare_block(
     name = "buf_script",
-    checked_interface = True,
     children = {"inv": ":inv_script"},
     exceptions = ":authoring_exceptions",
     layout = "buf_script.stk.star",
@@ -261,7 +254,6 @@ ledare_block(
 
 ledare_block(
     name = "cmp_script",
-    checked_interface = True,
     children = {"buf": ":buf_script"},
     exceptions = ":authoring_exceptions",
     layout = "cmp_script.stk.star",
@@ -276,24 +268,11 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
-# Three-stop column parity fixtures comparing legacy `pin = [t_y_pmos, t_y_nmos]` /
-# `pin = True` against authored `between_joins(y_pin, t_y_pmos, t_y_nmos)` /
-# `port("y", y_pin)` for physical pin records, GDS labels, and single-site backings.
-ledare_block(
-    name = "inv_three_stop_legacy",
-    exceptions = ":authoring_exceptions",
-    layout = "inv_three_stop_legacy.stk",
-    parameters_files = _INV_PARAMETERS,
-    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
-    pdks = PDKS,
-    schematic = "inv_three_stop.schi.star",
-    verification = ":inv_verification",
-    deps = [":authoring_py_pb2"],
-)
-
+# Three-stop column fixtures exercising `between_joins(y_pin, t_y_pmos, t_y_nmos)`
+# and whole-column `port("y", y_pin)` for physical pin records, GDS labels, and
+# single-site backings.
 ledare_block(
     name = "inv_three_stop_authored",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "inv_three_stop_authored.stk",
     parameters_files = _INV_PARAMETERS,
@@ -306,7 +285,6 @@ ledare_block(
 
 ledare_block(
     name = "inv_three_stop_private",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "inv_three_stop_private.stk",
     parameters_files = _INV_PARAMETERS,
@@ -319,20 +297,7 @@ ledare_block(
 )
 
 ledare_block(
-    name = "inv_three_stop_whole_legacy",
-    exceptions = ":authoring_exceptions",
-    layout = "inv_three_stop_whole_legacy.stk",
-    parameters_files = _INV_PARAMETERS,
-    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
-    pdks = PDKS,
-    schematic = "inv_three_stop.schi.star",
-    verification = ":inv_verification",
-    deps = [":authoring_py_pb2"],
-)
-
-ledare_block(
     name = "inv_three_stop_whole_authored",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "inv_three_stop_whole_authored.stk",
     parameters_files = _INV_PARAMETERS,
@@ -346,7 +311,6 @@ ledare_block(
 # Multi-piece tap-rail `run_at_end` and shared-via `between_joins` end-to-end fixture.
 ledare_block(
     name = "inv_stick_selectors",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "inv_stick_selectors.stk",
     parameters_files = _INV_PARAMETERS,
@@ -360,7 +324,6 @@ ledare_block(
 # Procedural rail export fixture with a deliberately colliding M3 segment named `vdd.rail.pin`.
 ledare_block(
     name = "inv_script_rail_collision",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "inv_script_rail_collision.stk.star",
     parameters_files = _INV_PARAMETERS,
@@ -374,7 +337,6 @@ ledare_block(
 # Straight single-piece diode strap orientation and `midline(...)` end-to-end fixture.
 ledare_block(
     name = "diode_strap",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "diode_strap.stk",
     parameters_files = _INV_PARAMETERS,
@@ -388,7 +350,6 @@ ledare_block(
 # Private subcell `mirror_y(axis = stage)` height resolved via `Row.subcell_twice_axis_y`.
 ledare_block(
     name = "subcell_axis",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "subcell_axis.stk",
     parameters_files = _INV_PARAMETERS,
@@ -403,7 +364,6 @@ ledare_block(
 # parents (`outer -> mid -> inner`, `subcell_depth = 2`) on both gf180mcuD and sky130A.
 ledare_block(
     name = "grouped_buf_stick",
-    checked_interface = True,
     children = {"inv": ":inv_stick"},
     exceptions = ":authoring_exceptions",
     layout = "buf_stick.stk",
@@ -420,7 +380,6 @@ ledare_block(
 
 ledare_block(
     name = "grouped_buf_script",
-    checked_interface = True,
     children = {"inv": ":inv_script"},
     exceptions = ":authoring_exceptions",
     layout = "buf_script.stk.star",
@@ -437,7 +396,6 @@ ledare_block(
 
 ledare_block(
     name = "nested_private_stick",
-    checked_interface = True,
     children = {"buf": ":grouped_buf_stick"},
     exceptions = ":authoring_exceptions",
     layout = "nested_private_stick.stk",
@@ -455,7 +413,6 @@ ledare_block(
 
 ledare_block(
     name = "nested_private_script",
-    checked_interface = True,
     children = {"buf": ":grouped_buf_script"},
     exceptions = ":authoring_exceptions",
     layout = "nested_private_script.stk.star",
@@ -477,7 +434,6 @@ ledare_block(
 # Stick parent continuing turned m1 rails both above and below.
 ledare_block(
     name = "inv_cont_stick",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "inv_cont_stick.stk",
     parameters_files = _INV_PARAMETERS,
@@ -490,7 +446,6 @@ ledare_block(
 
 ledare_block(
     name = "inv_cont_script",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "inv_cont_script.stk.star",
     parameters_files = _INV_PARAMETERS,
@@ -503,7 +458,6 @@ ledare_block(
 
 ledare_block(
     name = "cont_parent_stick",
-    checked_interface = True,
     children = {"inv": ":inv_cont_stick"},
     exceptions = ":authoring_exceptions",
     layout = "cont_parent_stick.stk",
@@ -521,7 +475,6 @@ ledare_block(
 
 ledare_block(
     name = "cont_parent_probe_stick",
-    checked_interface = True,
     children = {"inv": ":inv_cont_stick"},
     exceptions = ":authoring_exceptions",
     layout = "cont_parent_probe_stick.stk",
@@ -539,7 +492,6 @@ ledare_block(
 
 ledare_block(
     name = "cont_parent_script",
-    checked_interface = True,
     children = {"inv": ":inv_cont_script"},
     exceptions = ":authoring_exceptions",
     layout = "cont_parent_script.stk.star",
@@ -556,7 +508,6 @@ ledare_block(
 
 ledare_block(
     name = "turned_cont_stick",
-    checked_interface = True,
     children = {"inv": ":inv_cont_stick"},
     exceptions = ":authoring_exceptions",
     layout = "turned_cont_stick.stk",
@@ -573,7 +524,6 @@ ledare_block(
 
 ledare_block(
     name = "inv_cont_reversed_script",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "inv_cont_reversed_script.stk.star",
     parameters_files = _INV_PARAMETERS,
@@ -586,7 +536,6 @@ ledare_block(
 
 ledare_block(
     name = "inv_cont_rail_ext_stick",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "inv_cont_rail_ext_stick.stk",
     parameters_files = _INV_PARAMETERS,
@@ -599,7 +548,6 @@ ledare_block(
 
 ledare_block(
     name = "inv_cont_rail_ext_script",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "inv_cont_rail_ext_script.stk.star",
     parameters_files = _INV_PARAMETERS,
@@ -612,7 +560,6 @@ ledare_block(
 
 ledare_block(
     name = "cont_ordinary_run_script",
-    checked_interface = True,
     children = {"inv": ":inv_cont_script"},
     exceptions = ":authoring_exceptions",
     layout = "cont_ordinary_run_script.stk.star",
@@ -632,7 +579,6 @@ ledare_block(
 # in both Stick and Procedural on both gf180mcuD and sky130A.
 ledare_block(
     name = "mating_leaf_stick",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "mating_leaf_stick.stk",
     parameters_files = _INV_PARAMETERS,
@@ -645,7 +591,6 @@ ledare_block(
 
 ledare_block(
     name = "mating_leaf_stmt_stick",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "mating_leaf_stmt_stick.stk",
     parameters_files = _INV_PARAMETERS,
@@ -658,7 +603,6 @@ ledare_block(
 
 ledare_block(
     name = "mating_leaf_script",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "mating_leaf_script.stk.star",
     parameters_files = _INV_PARAMETERS,
@@ -671,7 +615,6 @@ ledare_block(
 
 ledare_block(
     name = "mating_parent_stick",
-    checked_interface = True,
     children = {"inv": ":mating_leaf_stick"},
     exceptions = ":authoring_exceptions",
     layout = "mating_parent_stick.stk",
@@ -688,7 +631,6 @@ ledare_block(
 
 ledare_block(
     name = "mating_parent_script",
-    checked_interface = True,
     children = {"inv": ":mating_leaf_script"},
     exceptions = ":authoring_exceptions",
     layout = "mating_parent_script.stk.star",
@@ -709,7 +651,6 @@ ledare_block(
 # both Stick and Procedural on both gf180mcuD and sky130A.
 ledare_block(
     name = "mating_partial_leaf_stick",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "mating_partial_leaf_stick.stk",
     parameters_files = _INV_PARAMETERS,
@@ -722,7 +663,6 @@ ledare_block(
 
 ledare_block(
     name = "mating_partial_wrapper_stick",
-    checked_interface = True,
     children = {"inv": ":mating_partial_leaf_stick"},
     exceptions = ":authoring_exceptions",
     layout = "mating_partial_wrapper_stick.stk",
@@ -739,7 +679,6 @@ ledare_block(
 
 ledare_block(
     name = "mating_partial_subcell_stick",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "mating_partial_subcell_stick.stk",
     parameters_files = _INV_PARAMETERS,
@@ -753,7 +692,6 @@ ledare_block(
 
 ledare_block(
     name = "mating_rail_ext_stick",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "mating_rail_ext_stick.stk",
     parameters_files = _INV_PARAMETERS,
@@ -766,7 +704,6 @@ ledare_block(
 
 ledare_block(
     name = "mating_rail_ext_script",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "mating_rail_ext_script.stk.star",
     parameters_files = _INV_PARAMETERS,
@@ -782,7 +719,6 @@ ledare_block(
 # flat child connectivity, and unbridged unions across adjacent child sites.
 ledare_block(
     name = "out_dual_stick",
-    checked_interface = True,
     children = {"inv": ":inv_stick"},
     exceptions = ":authoring_exceptions",
     layout = "out_dual_stick.stk",
@@ -799,7 +735,6 @@ ledare_block(
 
 ledare_block(
     name = "out_dual_script",
-    checked_interface = True,
     children = {"inv": ":inv_script"},
     exceptions = ":authoring_exceptions",
     layout = "out_dual_script.stk.star",
@@ -816,7 +751,6 @@ ledare_block(
 
 ledare_block(
     name = "out_split_stick",
-    checked_interface = True,
     children = {"buf": ":out_dual_stick"},
     exceptions = ":authoring_exceptions",
     layout = "out_split_stick.stk",
@@ -833,7 +767,6 @@ ledare_block(
 
 ledare_block(
     name = "out_split_script",
-    checked_interface = True,
     children = {"buf": ":out_dual_script"},
     exceptions = ":authoring_exceptions",
     layout = "out_split_script.stk.star",
@@ -850,7 +783,6 @@ ledare_block(
 
 ledare_block(
     name = "open_ok_stick",
-    checked_interface = True,
     children = {"buf": ":out_dual_stick"},
     exceptions = ":authoring_exceptions",
     layout = "open_ok_stick.stk",
@@ -867,7 +799,6 @@ ledare_block(
 
 ledare_block(
     name = "open_ok_subcell_stick",
-    checked_interface = True,
     children = {"buf": ":out_dual_stick"},
     exceptions = ":authoring_exceptions",
     layout = "open_ok_subcell_stick.stk",
@@ -884,7 +815,6 @@ ledare_block(
 
 ledare_block(
     name = "open_ok_script",
-    checked_interface = True,
     children = {"buf": ":out_dual_script"},
     exceptions = ":authoring_exceptions",
     layout = "open_ok_script.stk.star",
@@ -901,7 +831,6 @@ ledare_block(
 
 ledare_block(
     name = "inv_rail_stick",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "inv_rail_stick.stk",
     parameters_files = _INV_PARAMETERS,
@@ -914,7 +843,6 @@ ledare_block(
 
 ledare_block(
     name = "inv_rail_script",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "inv_rail_script.stk.star",
     parameters_files = _INV_PARAMETERS,
@@ -927,7 +855,6 @@ ledare_block(
 
 ledare_block(
     name = "buf_adj_stick",
-    checked_interface = True,
     children = {"inv": ":inv_rail_stick"},
     exceptions = ":authoring_exceptions",
     layout = "buf_adj_stick.stk",
@@ -944,7 +871,6 @@ ledare_block(
 
 ledare_block(
     name = "buf_adj_script",
-    checked_interface = True,
     children = {"inv": ":inv_rail_script"},
     exceptions = ":authoring_exceptions",
     layout = "buf_adj_script.stk.star",
@@ -961,7 +887,6 @@ ledare_block(
 
 ledare_block(
     name = "buf_adj_any_script",
-    checked_interface = True,
     children = {"inv": ":inv_rail_script"},
     exceptions = ":authoring_exceptions",
     layout = "buf_adj_any_script.stk.star",
@@ -978,7 +903,6 @@ ledare_block(
 
 ledare_block(
     name = "out_dual_any_script",
-    checked_interface = True,
     children = {"inv": ":inv_script"},
     exceptions = ":authoring_exceptions",
     layout = "out_dual_any_script.stk.star",
@@ -995,7 +919,6 @@ ledare_block(
 
 ledare_block(
     name = "out_dual_any_stick",
-    checked_interface = True,
     children = {"inv": ":inv_stick"},
     exceptions = ":authoring_exceptions",
     layout = "out_dual_any_stick.stk",
@@ -1012,7 +935,6 @@ ledare_block(
 
 ledare_block(
     name = "out_dual_two_any_script",
-    checked_interface = True,
     children = {"inv": ":inv_script"},
     exceptions = ":authoring_exceptions",
     layout = "out_dual_two_any_script.stk.star",
@@ -1029,7 +951,6 @@ ledare_block(
 
 ledare_block(
     name = "out_dual_any_split_script",
-    checked_interface = True,
     children = {"inv": ":inv_script"},
     exceptions = ":authoring_exceptions",
     layout = "out_dual_any_split_script.stk.star",
@@ -1046,7 +967,6 @@ ledare_block(
 
 ledare_block(
     name = "internal_choice_pass_script",
-    checked_interface = True,
     children = {"buf": ":out_dual_two_any_script"},
     exceptions = ":authoring_exceptions",
     layout = "internal_choice_script.stk.star",
@@ -1064,7 +984,6 @@ ledare_block(
 
 ledare_block(
     name = "buf_dual_any_script",
-    checked_interface = True,
     children = {"inv": ":inv_script"},
     exceptions = ":authoring_exceptions",
     layout = "buf_dual_any_script.stk.star",
@@ -1081,7 +1000,6 @@ ledare_block(
 
 ledare_block(
     name = "cmp_dual_any_pass_script",
-    checked_interface = True,
     children = {"buf": ":buf_dual_any_script"},
     exceptions = ":authoring_exceptions",
     layout = "cmp_dual_any_pass_script.stk.star",
@@ -1098,7 +1016,6 @@ ledare_block(
 
 ledare_block(
     name = "bridged_private_rail_script",
-    checked_interface = True,
     children = {"buf": ":buf_adj_script"},
     exceptions = ":authoring_exceptions",
     layout = "bridged_private_rail_script.stk.star",
@@ -1116,7 +1033,6 @@ ledare_block(
 
 ledare_block(
     name = "cut_witness_script",
-    checked_interface = True,
     children = {"inv": ":inv_rail_script"},
     exceptions = ":authoring_exceptions",
     layout = "cut_witness_script.stk.star",
@@ -1132,10 +1048,11 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
-# Deliberately failing checked interface fixtures: base blocks draw cleanly
-# (confirming ordinary opens/shorts pass), while manual checked `block_layout`s
-# emit inspectable failed reports and fail `LedarePhysicalInterfaceValidate`.
-ledare_block(
+# Deliberately failing checked interface fixtures: declared via
+# `rules_for_tests.manual_block` so wildcard builds skip them, while their
+# `block_layout`s emit inspectable failed reports and fail
+# `LedarePhysicalInterfaceValidate`.
+rules_for_tests.manual_block(
     name = "cmp_stick_unfed",
     children = {"buf": ":buf_stick"},
     exceptions = ":authoring_exceptions",
@@ -1151,7 +1068,7 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
-ledare_block(
+rules_for_tests.manual_block(
     name = "cmp_script_unfed",
     children = {"buf": ":buf_script"},
     exceptions = ":authoring_exceptions",
@@ -1167,7 +1084,7 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
-ledare_block(
+rules_for_tests.manual_block(
     name = "cmp_multi_connect_stick",
     children = {"buf": ":buf_stick"},
     exceptions = ":authoring_exceptions",
@@ -1183,7 +1100,7 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
-ledare_block(
+rules_for_tests.manual_block(
     name = "cmp_multi_connect_script",
     children = {"buf": ":buf_script"},
     exceptions = ":authoring_exceptions",
@@ -1199,7 +1116,7 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
-ledare_block(
+rules_for_tests.manual_block(
     name = "open_bad_stick",
     children = {"split": ":out_split_stick"},
     exceptions = ":authoring_exceptions",
@@ -1215,7 +1132,7 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
-ledare_block(
+rules_for_tests.manual_block(
     name = "open_bad_subcell_stick",
     children = {"split": ":out_split_stick"},
     exceptions = ":authoring_exceptions",
@@ -1231,7 +1148,7 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
-ledare_block(
+rules_for_tests.manual_block(
     name = "open_bad_script",
     children = {"split": ":out_split_script"},
     exceptions = ":authoring_exceptions",
@@ -1247,7 +1164,7 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
-ledare_block(
+rules_for_tests.manual_block(
     name = "private_opt_unfed_stick",
     children = {"buf": ":buf_stick"},
     exceptions = ":authoring_exceptions",
@@ -1263,7 +1180,7 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
-ledare_block(
+rules_for_tests.manual_block(
     name = "union_unbridged_stick",
     children = {"buf": ":buf_adj_stick"},
     exceptions = ":authoring_exceptions",
@@ -1279,7 +1196,7 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
-ledare_block(
+rules_for_tests.manual_block(
     name = "union_unbridged_script",
     children = {"buf": ":buf_adj_script"},
     exceptions = ":authoring_exceptions",
@@ -1295,7 +1212,7 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
-ledare_block(
+rules_for_tests.manual_block(
     name = "nested_private_via_unbridged_script",
     children = {"buf": ":buf_adj_script"},
     exceptions = ":authoring_exceptions",
@@ -1312,7 +1229,7 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
-ledare_block(
+rules_for_tests.manual_block(
     name = "private_union_single_landing_script",
     children = {"buf": ":buf_adj_any_script"},
     exceptions = ":authoring_exceptions",
@@ -1329,7 +1246,7 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
-ledare_block(
+rules_for_tests.manual_block(
     name = "terminal_loc_script",
     children = {"buf": ":out_dual_any_script"},
     exceptions = ":authoring_exceptions",
@@ -1346,7 +1263,7 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
-ledare_block(
+rules_for_tests.manual_block(
     name = "terminal_loc_stick",
     children = {"buf": ":out_dual_any_stick"},
     exceptions = ":authoring_exceptions",
@@ -1362,7 +1279,7 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
-ledare_block(
+rules_for_tests.manual_block(
     name = "terminal_loc_collision_script",
     children = {"buf": ":out_dual_any_script"},
     exceptions = ":authoring_exceptions",
@@ -1379,7 +1296,7 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
-ledare_block(
+rules_for_tests.manual_block(
     name = "terminal_loc_collision_stick",
     children = {"buf": ":out_dual_any_stick"},
     exceptions = ":authoring_exceptions",
@@ -1395,7 +1312,7 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
-ledare_block(
+rules_for_tests.manual_block(
     name = "internal_choice_fail_script",
     children = {"buf": ":out_dual_any_split_script"},
     exceptions = ":authoring_exceptions",
@@ -1414,7 +1331,6 @@ ledare_block(
 
 ledare_block(
     name = "private_forward_clip_script",
-    checked_interface = True,
     children = {"buf": ":buf_adj_any_script"},
     exceptions = ":authoring_exceptions",
     layout = "private_forward_clip_script.stk.star",
@@ -1432,7 +1348,6 @@ ledare_block(
 
 ledare_block(
     name = "private_union_clip_script",
-    checked_interface = True,
     children = {"buf": ":buf_adj_any_script"},
     exceptions = ":authoring_exceptions",
     layout = "private_union_clip_script.stk.star",
@@ -1448,7 +1363,7 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
-ledare_block(
+rules_for_tests.manual_block(
     name = "terminal_loc_rows_script",
     children = {"buf": ":out_dual_any_script"},
     exceptions = ":authoring_exceptions",
@@ -1465,7 +1380,7 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
-ledare_block(
+rules_for_tests.manual_block(
     name = "terminal_loc_rows_stick",
     children = {"buf": ":out_dual_any_stick"},
     exceptions = ":authoring_exceptions",
@@ -1508,7 +1423,6 @@ _FAILING_CHECKED_BLOCKS = [b + "_checked" for b in _FAILING_BASE_BLOCKS]
 # Nonrectangular checked child (inverted-U `a`, L-shaped `y`) and Stick/Procedural/Mirrored parents.
 ledare_block(
     name = "nonrect_child",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "nonrect_child.stk.star",
     parameters_files = _INV_PARAMETERS,
@@ -1521,7 +1435,6 @@ ledare_block(
 
 ledare_block(
     name = "nonrect_parent_stick",
-    checked_interface = True,
     children = {"inv": ":nonrect_child"},
     exceptions = ":authoring_exceptions",
     layout = "nonrect_parent_stick.stk",
@@ -1538,7 +1451,6 @@ ledare_block(
 
 ledare_block(
     name = "nonrect_parent_script",
-    checked_interface = True,
     children = {"inv": ":nonrect_child"},
     exceptions = ":authoring_exceptions",
     layout = "nonrect_parent_script.stk.star",
@@ -1555,7 +1467,6 @@ ledare_block(
 
 ledare_block(
     name = "nonrect_parent_access_script",
-    checked_interface = True,
     children = {"inv": ":nonrect_child"},
     exceptions = ":authoring_exceptions",
     layout = "nonrect_parent_access_script.stk.star",
@@ -1572,7 +1483,6 @@ ledare_block(
 
 ledare_block(
     name = "nonrect_parent_inverted_u_access",
-    checked_interface = True,
     children = {"inv": ":nonrect_child"},
     exceptions = ":authoring_exceptions",
     layout = "nonrect_parent_inverted_u_access.stk.star",
@@ -1589,7 +1499,6 @@ ledare_block(
 
 ledare_block(
     name = "nonrect_wide_l_child",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "nonrect_wide_l_child.stk.star",
     parameters_files = _INV_PARAMETERS,
@@ -1602,7 +1511,6 @@ ledare_block(
 
 ledare_block(
     name = "nonrect_parent_shared_terminal_access",
-    checked_interface = True,
     children = {"inv": ":nonrect_wide_l_child"},
     exceptions = ":authoring_exceptions",
     layout = "nonrect_parent_shared_terminal_access.stk.star",
@@ -1619,7 +1527,6 @@ ledare_block(
 
 ledare_block(
     name = "nonrect_extended_l_child",
-    checked_interface = True,
     exceptions = ":authoring_exceptions",
     layout = "nonrect_extended_l_child.stk.star",
     parameters_files = _INV_PARAMETERS,
@@ -1632,7 +1539,6 @@ ledare_block(
 
 ledare_block(
     name = "nonrect_parent_access_rotated_clip",
-    checked_interface = True,
     children = {"inv": ":nonrect_extended_l_child"},
     exceptions = ":authoring_exceptions",
     layout = "nonrect_parent_access_rotated_clip.stk.star",
@@ -1649,7 +1555,6 @@ ledare_block(
 
 ledare_block(
     name = "nonrect_parent_access_junction_clip",
-    checked_interface = True,
     children = {"inv": ":nonrect_extended_l_child"},
     exceptions = ":authoring_exceptions",
     layout = "nonrect_parent_access_junction_clip.stk.star",
@@ -1666,7 +1571,6 @@ ledare_block(
 
 ledare_block(
     name = "nonrect_mirror_stick",
-    checked_interface = True,
     children = {"inv": ":nonrect_child"},
     exceptions = ":authoring_exceptions",
     layout = "nonrect_mirror_stick.stk",
@@ -1756,10 +1660,8 @@ _BLOCKS = [
 ]
 
 _CELLS_INSPECT_BLOCKS = [
-    "inv_three_stop_legacy",
     "inv_three_stop_authored",
     "inv_three_stop_private",
-    "inv_three_stop_whole_legacy",
     "inv_three_stop_whole_authored",
     "inv_stick_selectors",
     "inv_script_rail_collision",
@@ -1783,9 +1685,7 @@ _CELLS_INSPECT_BLOCKS = [
 ]
 
 _THREE_STOP_BLOCKS = [
-    "inv_three_stop_legacy",
     "inv_three_stop_authored",
-    "inv_three_stop_whole_legacy",
     "inv_three_stop_whole_authored",
 ]
 
@@ -1845,49 +1745,29 @@ _BINDINGS_INSPECT_BLOCKS = [
 ]
 
 [
-    block_layout(
-        name = "%s_checked_%s_layout" % (block, pdk),
-        block = ":%s" % block,
-        cells = "%s_checked_%s_cells.binpb" % (block, pdk),
-        checked_interface = True,
-        circuit = "%s_checked_%s_circuit.binpb" % (block, pdk),
-        drawing = "%s_checked_%s_drawing.binpb" % (block, pdk),
-        gds = "%s_checked_%s.gds" % (block, pdk),
-        interface_identity = "%s_checked_%s_interface_identity.binpb" % (block, pdk),
-        parameters_binary = ":%s_%s_parameters_binary" % (block, pdk),
-        pdk = pdk,
-        physical_interface = "%s_checked_%s_physical_interface.binpb" % (block, pdk),
-        schematic_circuit = ":%s_%s_schematic_circuit" % (block, pdk),
-        tags = ["manual"],
-    )
-    for block in _FAILING_BASE_BLOCKS
-    for pdk in _TEST_PDKS
-]
-
-[
     layout_output_files(
-        name = "%s_%s_failed_report" % (block, pdk),
+        name = "%s_checked_%s_failed_report" % (block, pdk),
         layout = ":%s_%s_layout" % (block, pdk),
         output_group = "interface_report",
     )
-    for block in _FAILING_CHECKED_BLOCKS
+    for block in _FAILING_BASE_BLOCKS
     for pdk in _TEST_PDKS
 ]
 
 layout_view(
     name = "cmp_stick_unfed_checked_sky130A_view",
     html = "cmp_stick_unfed_checked_sky130A_view.html",
-    layout = ":cmp_stick_unfed_checked_sky130A_layout",
+    layout = ":cmp_stick_unfed_sky130A_layout",
 )
 
 [
     refused_action_test(
-        name = "%s_%s_validate_refused_test" % (block, pdk),
+        name = "%s_checked_%s_validate_refused_test" % (block, pdk),
         mnemonic = "LedarePhysicalInterfaceValidate",
         target = ":%s_%s_layout" % (block, pdk),
         words = "checked physical interface failed; inspect report entries",
     )
-    for block in _FAILING_CHECKED_BLOCKS
+    for block in _FAILING_BASE_BLOCKS
     for pdk in _TEST_PDKS
 ]
 

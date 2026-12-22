@@ -811,8 +811,6 @@ pub struct Rail {
     pub cuts: Option<Formula<Option<types::Cuts>>>,
     /// The edges that it runs on to.
     pub to: Option<Formula<Option<types::HEdges>>>,
-    /// The piece of it that is a pin.
-    pub pin: Option<Pin<types::BoolOr<types::HEdge>, kinds::Column>>,
     /// Its `why` and `when`.
     pub entry: Entry,
     /// The call.
@@ -830,22 +828,6 @@ pub enum RailJoin {
     Contacts(Contacts<Of>),
     /// `gate(row, net)`: gate straps strapped to the rail.
     Gate(Gate),
-}
-
-/// `pin = ...`: a formula, or the piece between two things.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Pin<T, K> {
-    /// `True`, or an edge.
-    Formula(Formula<Option<T>>),
-    /// `[a, b]`: the piece between two things joined to it.
-    Between {
-        /// The first.
-        a: Ref<K>,
-        /// The second.
-        b: Ref<K>,
-        /// The list.
-        range: Span,
-    },
 }
 
 /// `track(...)`: one horizontal track.
@@ -872,8 +854,6 @@ pub struct Wire {
     pub cuts: Option<Formula<Option<types::Cuts>>>,
     /// The edges that it runs on to.
     pub to: Option<Formula<Option<types::HEdges>>>,
-    /// The piece of it that is a pin.
-    pub pin: Option<Pin<types::BoolOr<types::HEdge>, kinds::Column>>,
     /// Its `why` and `when`.
     pub entry: Entry,
     /// The call.
@@ -1321,8 +1301,6 @@ pub struct Column {
     pub unordered: Vec<Ref<kinds::Band>>,
     /// The edges that it runs on to.
     pub to: Option<Formula<Option<types::VEdges>>>,
-    /// The piece of it that is a pin.
-    pub pin: Option<Pin<types::BoolOr<types::VEdge>, kinds::TrackOrRail>>,
     /// Its `why` and `when`.
     pub entry: Entry,
     /// The call.
@@ -1345,9 +1323,6 @@ pub struct Strap {
     pub cuts: Option<Formula<Option<types::Cuts>>>,
     /// Its pieces' width in nm; its net's on its layer without one.
     pub width: Option<Formula<Option<types::Int>>>,
-    /// The piece of it that is a pin: `True`, all of it, or `[a, b]`, its
-    /// piece between two columns that it joins.
-    pub pin: Option<Pin<types::Bool, kinds::Column>>,
     /// Its `why` and `when`.
     pub entry: Entry,
     /// The call.
@@ -1546,11 +1521,6 @@ pub enum StatementKind {
         /// The devices.
         devices: Formula<types::List<types::Device>>,
     },
-    /// `abut(edge, ...)`.
-    Abut {
-        /// The edges.
-        edges: Vec<Formula<types::Edge>>,
-    },
     /// `require(test, why = ...)`.
     Require {
         /// What the parameters must make true.
@@ -1636,23 +1606,11 @@ pub enum StatementKind {
         /// The pins of the row, or of the half, that moves.
         b: ContactSet,
     },
-    /// `pass_through(row, ...)`: each port that nothing in the diagram pins
-    /// takes the pins of its net of these rows of cells' cells.
-    PassThrough {
-        /// The rows of cells.
-        rows: Vec<Ref<kinds::Cells>>,
-    },
     /// `exclude_fill(row, ..., why = ...)`: these rows of cells' cells and
     /// passive rows' devices stated as `Layout.exclude_fill` states them.
     ExcludeFill {
         /// The rows of cells, resistors or capacitors.
         rows: Vec<Ref<kinds::Excluded>>,
-    },
-    /// `align_axes(item, ...)`: align these frames' horizontal (`mirror_y`)
-    /// axes and rails at one y coordinate across frames side by side.
-    AlignAxes {
-        /// The frames and rails to align at one height.
-        items: Vec<Ref<kinds::AxisAligned>>,
     },
     /// `align_lines(first, second, *more)`: align horizontal lines across
     /// frames side by side in exact quarter-nm arithmetic.
@@ -1786,9 +1744,6 @@ pub mod kinds {
         Excluded, "Cells | Resistors | Capacitors | CapacitorUnits",
         [Cells, Resistors, Capacitors, CapacitorUnits]);
     ref_kind!(
-        /// What `align_axes` names.
-        AxisAligned, "Frame | Rail", [Frame, Rail]);
-    ref_kind!(
         /// A column.
         Column, "Column", [Column]);
     ref_kind!(
@@ -1850,9 +1805,6 @@ pub mod kinds {
             }
         }
     }
-    ref_kind!(
-        /// What a column's `pin = [a, b]` names.
-        TrackOrRail, "Track | Rail", [Track, Rail]);
     ref_kind!(
         /// A local conductor handle in `interface(...)` and `midline(...)`.
         Conductor, "Wire | Column | Rail | Strap", [Wire, Column, Rail, Strap]);

@@ -2,6 +2,19 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("topp", sites = {"xc": site("XC.inp"), "xp": site("XP.top")}),
+            port("topn", sites = {"xc": site("XC.inn"), "xn": site("XN.top")}),
+            port("vdd", site("XC.vdd")),
+            port("vss", sites = {"xc": site("XC.vss"), "xp": site("XP.vss"), "xn": site("XN.vss")}),
+        ],
+        requires_from_parent = [
+            connect("topp", all_sites = True),
+            connect("topn", all_sites = True),
+            connect("vss", all_sites = True),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -18,6 +31,5 @@ layout(
         exact_gap(comparator, arrays, 0),
         meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
         meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
-        pass_through(comparator, arrays),
     ],
 )

@@ -278,11 +278,35 @@ pub fn diagram(
         tracks,
         symmetry,
         statements,
+        "",
+    )
+}
+
+/// [`diagram`], with an explicit `interface(...)` port list when non-empty.
+pub fn diagram_with_interface(
+    upper: &str,
+    lower: &str,
+    columns: &str,
+    tracks: &str,
+    symmetry: &str,
+    statements: &str,
+    ports: &str,
+) -> String {
+    diagram_facing(
+        ("up", "down"),
+        upper,
+        lower,
+        columns,
+        tracks,
+        symmetry,
+        statements,
+        ports,
     )
 }
 
 /// [`diagram`], the upper row's sources and drains on `sd.0`'s side and
 /// the lower one's on `sd.1`'s.
+#[allow(clippy::too_many_arguments)]
 fn diagram_facing(
     sd: (&str, &str),
     upper: &str,
@@ -291,6 +315,7 @@ fn diagram_facing(
     tracks: &str,
     symmetry: &str,
     statements: &str,
+    ports: &str,
 ) -> String {
     let (upper_sd, lower_sd) = sd;
     // The bands' right end, where the columns don't write it before a column
@@ -304,6 +329,11 @@ fn diagram_facing(
         String::new()
     } else {
         format!("    statements = [\n{statements}    ],\n")
+    };
+    let interface = if ports.is_empty() {
+        String::new()
+    } else {
+        format!("    interface = interface(\n        ports = [\n{ports}        ],\n    ),\n")
     };
     let symmetry = if symmetry.is_empty() {
         String::new()
@@ -331,7 +361,7 @@ layout(
             ],
 {symmetry}        ),
     ],
-{statements})
+{statements}{interface})
 "#
     )
 }

@@ -58,7 +58,6 @@ ledare_verification(
 
 fixture_block(
     name = "stage",
-    checked_interface = True,
     exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "stage.stk",
@@ -79,7 +78,6 @@ fixture_block(
 fixture_variant(
     name = "stage_x2",
     block = ":stage",
-    checked_interface = True,
     exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout_golden = "stage_x2_layout_golden.txtpb",
@@ -100,7 +98,6 @@ ledare_verification(
 
 fixture_block(
     name = "chain",
-    checked_interface = True,
     # The first stage the taller, so that X1's output's pin, from its drain
     # up to its top edge, and X2's input's, from its bottom edge up to its
     # gate, overlap over less than either.
@@ -138,7 +135,6 @@ ledare_verification(
 # via stacks before it).
 fixture_block(
     name = "vias",
-    checked_interface = True,
     children = {"stage": ":stage"},
     exceptions = ":shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",

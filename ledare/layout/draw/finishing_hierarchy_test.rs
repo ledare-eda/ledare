@@ -40,7 +40,10 @@ use draw_finishing::{Placed, cells};
 use draw_inputs::{Inputs, Source};
 use draw_lowering::Said;
 use draw_rows::Drawing;
-use expansion_rust_proto::ledare::stick::{Expanded, PassedPin};
+use expansion_rust_proto::ledare::stick::{
+    AuthoredAccessLeaf, AuthoredChildSite, AuthoredInterface, AuthoredPort, AuthoredSite, Expanded,
+    authored_access_leaf,
+};
 use geometry::Transform;
 use pdk_rust_proto::ledare::Pdk;
 use placement_rust_proto::ledare::rows::{
@@ -305,18 +308,43 @@ fn placed_parent_with_pass_through(
     let _ = std::fs::remove_file(&rows_file);
 
     let expanded = Expanded {
-        passed: vec![
-            PassedPin {
-                port: "p".into(),
-                contacts: vec!["x1.X1.p".into()],
-                ..Default::default()
-            },
-            PassedPin {
-                port: "q".into(),
-                contacts: vec!["x1.X1.q".into()],
-                ..Default::default()
-            },
-        ],
+        authored_interface: MessageField::some(AuthoredInterface {
+            ports: vec![
+                AuthoredPort {
+                    name: "p".into(),
+                    sites: vec![AuthoredSite {
+                        leaves: vec![AuthoredAccessLeaf {
+                            kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
+                                AuthoredChildSite {
+                                    contact: "x1.X1.p".into(),
+                                    ..Default::default()
+                                },
+                            ))),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                AuthoredPort {
+                    name: "q".into(),
+                    sites: vec![AuthoredSite {
+                        leaves: vec![AuthoredAccessLeaf {
+                            kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
+                                AuthoredChildSite {
+                                    contact: "x1.X1.q".into(),
+                                    ..Default::default()
+                                },
+                            ))),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
         ..Default::default()
     };
     let said = Said {
@@ -722,14 +750,28 @@ fn place_merged_ports_parent(
     let (dx, dy) = (p.x, p.y);
     if pass_through || !inputs.statements.statements.is_empty() {
         let expanded = Expanded {
-            passed: if pass_through {
-                vec![PassedPin {
-                    port: port.into(),
-                    contacts: vec![format!("x1.X1.{port}")],
+            authored_interface: if pass_through {
+                MessageField::some(AuthoredInterface {
+                    ports: vec![AuthoredPort {
+                        name: port.into(),
+                        sites: vec![AuthoredSite {
+                            leaves: vec![AuthoredAccessLeaf {
+                                kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
+                                    AuthoredChildSite {
+                                        contact: format!("x1.X1.{port}"),
+                                        ..Default::default()
+                                    },
+                                ))),
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
                     ..Default::default()
-                }]
+                })
             } else {
-                Vec::new()
+                MessageField::none()
             },
             ..Default::default()
         };

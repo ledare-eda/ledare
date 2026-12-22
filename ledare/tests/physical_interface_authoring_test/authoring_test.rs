@@ -295,25 +295,19 @@ fn three_stop_column_between_joins_and_whole_preserve_physical_pins_gds_labels_a
     };
 
     for pdk in ["gf180mcuD", "sky130A"] {
-        // 1. `between_joins(y_pin, t_y_pmos, t_y_nmos)` vs legacy `pin = [t_y_pmos, t_y_nmos]`:
-        //    identical 2 overlapping physical pin records and 2 GDS labels, grouped into ONE public site.
-        let legacy_pins = y_pins_of("inv_three_stop_legacy", pdk);
+        // 1. `between_joins(y_pin, t_y_pmos, t_y_nmos)` produces 2 overlapping
+        //    physical pin records and 2 GDS labels, grouped into ONE public site.
         let authored_pins = y_pins_of("inv_three_stop_authored", pdk);
         assert_eq!(
-            legacy_pins.len(),
+            authored_pins.len(),
             2,
             "{pdk}: three-stop column between outer tracks must produce 2 pin shapes"
         );
-        assert_eq!(
-            authored_pins, legacy_pins,
-            "{pdk}: authored between_joins must preserve identical physical pins to legacy pin=[a, b]"
-        );
-        let legacy_labels = y_gds_labels_of("inv_three_stop_legacy", pdk);
         let authored_labels = y_gds_labels_of("inv_three_stop_authored", pdk);
-        assert_eq!(legacy_labels.len(), 2, "{pdk}: expected 2 GDS labels on y");
         assert_eq!(
-            authored_labels, legacy_labels,
-            "{pdk}: authored between_joins must preserve identical GDS labels to legacy"
+            authored_labels.len(),
+            2,
+            "{pdk}: expected 2 GDS labels on y"
         );
         let (iface, _, _) = load_published("inv_three_stop_authored", pdk);
         let y_port = iface.ports.iter().find(|p| p.name == "y").expect("y port");
@@ -349,19 +343,19 @@ fn three_stop_column_between_joins_and_whole_preserve_physical_pins_gds_labels_a
             "{pdk}: both pin_shape_ordinals recorded under the single site"
         );
 
-        // 2. Whole-column `port("y", y_pin)` vs legacy `pin = True`:
-        //    identical physical pin records, identical GDS labels, and one public site.
-        let whole_legacy_pins = y_pins_of("inv_three_stop_whole_legacy", pdk);
+        // 2. Whole-column `port("y", y_pin)`: one whole-run physical pin record,
+        //    one GDS label, and one public site.
         let whole_authored_pins = y_pins_of("inv_three_stop_whole_authored", pdk);
         assert_eq!(
-            whole_authored_pins, whole_legacy_pins,
-            "{pdk}: whole column pins parity"
+            whole_authored_pins.len(),
+            1,
+            "{pdk}: whole three-stop column must produce 1 whole-run pin shape"
         );
-        let whole_legacy_labels = y_gds_labels_of("inv_three_stop_whole_legacy", pdk);
         let whole_authored_labels = y_gds_labels_of("inv_three_stop_whole_authored", pdk);
         assert_eq!(
-            whole_authored_labels, whole_legacy_labels,
-            "{pdk}: whole column GDS labels parity"
+            whole_authored_labels.len(),
+            1,
+            "{pdk}: whole three-stop column must produce 1 GDS label on y"
         );
         let (whole_iface, _, _) = load_published("inv_three_stop_whole_authored", pdk);
         let whole_y = whole_iface

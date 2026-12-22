@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(ports = [port("inp", w_inp), port("inn", w_inn)]),
     frames = [
         frame(
             columns = [
@@ -10,8 +11,8 @@ layout(
             ],
             rows = [
                 t_in := track(
-                    wire("inp", gate(pair, "inp"), to = "left", pin = True),
-                    wire("inn", gate(pair, "inn"), to = "right", pin = True),
+                    w_inp := wire("inp", gate(pair, "inp"), to = "left"),
+                    w_inn := wire("inn", gate(pair, "inn"), to = "right"),
                 ),
                 pair := row("M1 | M2", sd = "down"),
                 ground := rail("vss"),

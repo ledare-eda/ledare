@@ -312,21 +312,35 @@ fn diagram(config: &Config) -> String {
     // A wire of the two joins alone, or, of the family that keeps a track,
     // one to the cell's edge that the harness's track takes, its pin, so
     // that the expansion makes the run whose orders hold the track there.
-    let wire = |j: &Join| {
-        let to = match (config.family, j.right_edge) {
-            (Family::Direct, _) => String::new(),
-            (Family::OnTrack, true) => ", to = [\"right\"], pin = True".to_string(),
-            (Family::OnTrack, false) => ", to = [\"left\"], pin = True".to_string(),
+    let mut ports: Vec<String> = vec!["port(\"vss\", ground),".to_string()];
+    let wire = |j: &Join, ports: &mut Vec<String>| {
+        let (label, to) = match (config.family, j.right_edge) {
+            (Family::Direct, _) => (String::new(), String::new()),
+            (Family::OnTrack, true) => {
+                ports.push(format!("port(\"{n}\", w_{n}),", n = j.net));
+                (
+                    format!("w_{n} := ", n = j.net),
+                    ", to = [\"right\"]".to_string(),
+                )
+            }
+            (Family::OnTrack, false) => {
+                ports.push(format!("port(\"{n}\", w_{n}),", n = j.net));
+                (
+                    format!("w_{n} := ", n = j.net),
+                    ", to = [\"left\"]".to_string(),
+                )
+            }
         };
         format!(
-            "wire(\"{n}\", gate({u}, \"{n}\"), gate({l}, \"{n}\"){to})",
+            "{label}wire(\"{n}\", gate({u}, \"{n}\"), gate({l}, \"{n}\"){to})",
             n = j.net,
             u = j.upper.0,
             l = j.lower.0
         )
     };
-    let h = |row: &str| {
-        format!("h := track(wire(\"h\", gate({row}, \"h\"), to = [\"right\"], pin = \"right\")),")
+    let h = |row: &str, ports: &mut Vec<String>| {
+        ports.push("port(\"h\", edge_part(w_h, \"right\")),".to_string());
+        format!("h := track(w_h := wire(\"h\", gate({row}, \"h\"), to = [\"right\"])),")
     };
     let (rows, ends) = if config.pairing.four_rows() {
         for (row, spacer) in [("r1", "sa"), ("r2", "sb"), ("r3", "sd"), ("r4", "sc")] {
@@ -337,6 +351,8 @@ fn diagram(config: &Config) -> String {
         } else {
             ("MSD MG2", "MSC MG3")
         };
+        let w1 = wire(&joins[0], &mut ports);
+        let w2 = wire(&joins[1], &mut ports);
         (
             format!(
                 r#"top := rail("vss", contacts(r1, "vss")),
@@ -347,9 +363,7 @@ fn diagram(config: &Config) -> String {
                 r3 := row("{r3}", sd = "up"),
                 t2 := track({w2}),
                 r4 := row("{r4}", sd = "down"),
-                ground := rail("vss", contacts(r4, "vss"), ring = top, pin = True),"#,
-                w1 = wire(&joins[0]),
-                w2 = wire(&joins[1]),
+                ground := rail("vss", contacts(r4, "vss"), ring = top),"#,
             ),
             "top, r1, r2, mid, r3, r4, ground",
         )
@@ -361,10 +375,20 @@ fn diagram(config: &Config) -> String {
                 }
                 let (upper, lower, above, below) = match config.neighbour {
                     Neighbour::Clear => ("MSA MG1", "MSB MG0", String::new(), String::new()),
-                    Neighbour::Crossing => ("MSA MH0 MG1", "MSB MG0", String::new(), h("upper")),
-                    Neighbour::Cramped => ("MSA MG1", "MSB MG0 MH0", h("lower"), String::new()),
+                    Neighbour::Crossing => (
+                        "MSA MH0 MG1",
+                        "MSB MG0",
+                        String::new(),
+                        h("upper", &mut ports),
+                    ),
+                    Neighbour::Cramped => (
+                        "MSA MG1",
+                        "MSB MG0 MH0",
+                        h("lower", &mut ports),
+                        String::new(),
+                    ),
                 };
-                (upper, lower, above, below, wire(&joins[0]))
+                (upper, lower, above, below, wire(&joins[0], &mut ports))
             }
             _ => {
                 for (row, spacer) in [
@@ -375,12 +399,14 @@ fn diagram(config: &Config) -> String {
                 ] {
                     straps.push(strapped(spacer, row));
                 }
+                let w1 = wire(&joins[0], &mut ports);
+                let w2 = wire(&joins[1], &mut ports);
                 (
                     "MG1 MSA MSC MG3",
                     "MG0 MSB MSD MG2",
                     String::new(),
                     String::new(),
-                    format!("{}, {}", wire(&joins[0]), wire(&joins[1])),
+                    format!("{w1}, {w2}"),
                 )
             }
         };
@@ -392,12 +418,13 @@ fn diagram(config: &Config) -> String {
                 t := track({track}),
                 {below}
                 lower := row("{lower}", sd = "down"),
-                ground := rail("vss", contacts(lower, "vss"), ring = top, pin = True),"#
+                ground := rail("vss", contacts(lower, "vss"), ring = top),"#
             ),
             "top, upper, lower, ground",
         )
     };
     let straps = straps.join("\n                ");
+    let ports = ports.join("\n            ");
     format!(
         r#"# SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
@@ -423,6 +450,11 @@ layout(
             ],
         ),
     ],
+    interface = interface(
+        ports = [
+            {ports}
+        ],
+    ),
 )
 "#
     )

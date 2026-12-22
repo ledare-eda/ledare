@@ -11,8 +11,9 @@
 
 
 def held():
-    """X5, placed apart, its pins passed through."""
+    """X5, placed apart, its pins forwarded."""
     return layout(
+        interface = interface(ports = [port("bias", site("X5.p"))]),
         frames = [
             frame(
                 columns = [
@@ -23,9 +24,6 @@ def held():
                     x5 := cells("X5"),
                 ],
             ),
-        ],
-        statements = [
-            pass_through(x5),
         ],
     )
 

@@ -651,8 +651,8 @@ def _block_cells_impl(ctx):
     interfaces_map = {cells.pdk: cells.physical_interface for cells in found}
     identities_map = {cells.pdk: cells.interface_identity for cells in found}
     for pdk_key in cells_map:
-        if (interfaces_map[pdk_key] == None) != (identities_map[pdk_key] == None):
-            fail("%s: PDK %s has mismatched physical_interface (%r) and interface_identity (%r)" % (
+        if interfaces_map[pdk_key] == None or identities_map[pdk_key] == None:
+            fail("%s: PDK %s must publish both physical_interface (%r) and interface_identity (%r)" % (
                 info.label,
                 pdk_key,
                 interfaces_map[pdk_key],
@@ -1040,8 +1040,8 @@ def _children_of(targets, cells = [], circuits = []):
                 sorted(child_identities.keys()),
             ))
         for pdk_key in cell_keys:
-            if (child_interfaces[pdk_key] == None) != (child_identities[pdk_key] == None):
-                fail("%s: child `%s` on %s has mismatched physical_interface and interface_identity" % (
+            if child_interfaces[pdk_key] == None or child_identities[pdk_key] == None:
+                fail("%s: child `%s` on %s must publish both physical_interface and interface_identity" % (
                     info.label,
                     field,
                     pdk_key,
@@ -3804,24 +3804,18 @@ def _block_impl(ctx):
 
     if ctx.attr.interface_declarations and (ctx.attr.layoutless or not shared.layout):
         fail("%s: interface_declarations requires a layout" % ctx.attr.block)
-    if ctx.attr.checked_interface and (ctx.attr.layoutless or not shared.layout):
-        fail("%s: checked_interface requires a layout" % ctx.attr.block)
     if base and not ctx.attr.layoutless:
         interface_declarations = {
             pdk: f
             for pdk, f in base.interface_declarations.items()
             if pdk in ctx.attr.processes
         }
-        checked_interface = bool(getattr(base, "checked_interface", False)) or ctx.attr.checked_interface
     else:
         interface_declarations = {}
-        checked_interface = ctx.attr.checked_interface
     for pdk, target in ctx.attr.interface_declarations.items():
         if pdk not in ctx.attr.processes:
             fail("%s: interface_declarations lists process %r not in %r" % (ctx.attr.block, pdk, ctx.attr.processes))
         interface_declarations[pdk] = _single_file(target)
-    if checked_interface and interface_declarations:
-        fail("%s: cannot set both checked_interface and interface_declarations" % ctx.attr.block)
 
     # Nothing here reaches the runfiles of what depends on the block: a
     # check that needs a file gets it from this provider, as the matching
@@ -3830,7 +3824,6 @@ def _block_impl(ctx):
     providers.append(LedareBlockInfo(
         block = ctx.attr.block,
         carries_forms = bool(child_forms),
-        checked_interface = checked_interface,
         child_forms = child_forms,
         children = shared.children,
         diagram = shared.diagram,
@@ -4002,10 +3995,6 @@ _sweep_estimates = rule(
 # variant's, `_sweep_block`'s, which has `sweep` too.
 _BLOCK_ATTRS = dict(GENERATOR_FILE_ATTRS, **{
     "block": attr.string(mandatory = True),
-    # Optional per-PDK authored binary `PhysicalInterface` declarations
-    # (`interface_declarations`), inherited by laid-out variants unless
-    # overridden per PDK.
-    "checked_interface": attr.bool(),
     # Dict from child field to stated form (`ledare_variant`'s `child_forms`,
     # only with `layoutless = True`); empty for targets carrying no forms.
     "child_forms": attr.string_dict(),
@@ -5289,7 +5278,6 @@ def _ledare_block_impl(
         processes,
         layout,
         layout_edit,
-        checked_interface,
         interface_declarations,
         exceptions,
         unfinished,
@@ -5301,7 +5289,30 @@ def _ledare_block_impl(
         simulation_stages,
         layout_golden,
         subcell_depth,
-        golden_spdx):
+        golden_spdx,
+        manual_tests = False,
+        **kwargs):
+    if kwargs:
+        fail("%s: no block takes %s" % (name, ", ".join(sorted(kwargs))))
+
+    # `_manual_block` inherits `ledare_block`'s attributes, so omitted attributes
+    # arrive as `None`. Default only `None` so explicit invalid values are still
+    # rejected downstream.
+    srcs = [] if srcs == None else srcs
+    parameters_message = "" if parameters_message == None else parameters_message
+    parameters_files = {} if parameters_files == None else parameters_files
+    requirements_files = {} if requirements_files == None else requirements_files
+    processes = [] if processes == None else processes
+    interface_declarations = {} if interface_declarations == None else interface_declarations
+    unfinished = [] if unfinished == None else unfinished
+    unsimulated = {} if unsimulated == None else unsimulated
+    children = {} if children == None else children
+    deps = [] if deps == None else deps
+    size = "small" if size == None else size
+    shard_count = 1 if shard_count == None else shard_count
+    simulation_stages = 1 if simulation_stages == None else simulation_stages
+    subcell_depth = 1 if subcell_depth == None else subcell_depth
+
     # No block's name ends in `_library`, which names an unfinished one's
     # library (`library_name_problem`).
     problem = library_name_problem(name)
@@ -5335,10 +5346,6 @@ def _ledare_block_impl(
         fail("simulation_stages: %s's simulation_stages is %d, not a positive int" % (name, simulation_stages))
     spec = verification != None
 
-    if checked_interface and not layout:
-        fail("checked_interface: %s has no layout" % name)
-    if checked_interface and interface_declarations:
-        fail("checked_interface: %s cannot set both checked_interface and interface_declarations" % name)
     if interface_declarations:
         if not layout:
             fail("interface_declarations: %s has no layout" % name)
@@ -5501,7 +5508,6 @@ def _ledare_block_impl(
         subcell_depth = subcell_depth,
         layout_script = layout_script,
         diagram_descriptors = ":" + name + "_parameters_descriptors" if layout else None,
-        checked_interface = checked_interface,
         interface_declarations = interface_declarations,
         script = schematic,
         script_descriptors = ":" + name + "_parameters_descriptors",
@@ -5556,8 +5562,9 @@ def _ledare_block_impl(
         raw_parameters_files = raw_parameters_files,
         raw_requirements_files = raw_requirements_files,
         stages = simulation_stages,
+        manual = manual_tests,
+        swept = manual_tests,
         children = children,
-        checked_interface = checked_interface,
         interface_declarations = interface_declarations,
     )
 
@@ -5587,6 +5594,7 @@ def _ledare_block_impl(
             ":" + name + "_description",
             Label("//ledare/schematic/procedural:generator_circuits"),
         ],
+        tags = ["manual"] if manual_tests else [],
         visibility = _package_default(),
     )
 
@@ -5599,6 +5607,7 @@ def _ledare_block_impl(
         args = ["$(rootpaths %s)" % src for src in srcs],
         data = srcs,
         deps = [Label("//ledare/lint:purity")],
+        tags = ["manual"] if manual_tests else [],
         visibility = _package_default(),
     )
 
@@ -6137,14 +6146,6 @@ those beside it that grants `//ledare:__pkg__` its visibility
 """,
     implementation = _ledare_block_impl,
     attrs = {
-        "checked_interface": attr.bool(
-            doc = """Whether this block's stick diagram or procedural layout
-authors an explicit `interface(...)` and opts into checked physical interface
-emission and strict publication via `LedarePhysicalInterfaceValidate`. Mutually
-exclusive with `interface_declarations`.""",
-            default = False,
-            configurable = False,
-        ),
         "children": attr.string_keyed_label_dict(
             doc = """Dict from a field of the block's parameters message, a
 message of another block's parameters, to the target of the block
@@ -6221,10 +6222,9 @@ notice is written into the layout golden. Only with `layout_golden`.""",
         ),
         "interface_declarations": attr.string_keyed_label_dict(
             doc = """Optional map from PDK name to a binary `PhysicalInterface`
-declaration proto (`.binpb`) that opts the block's layout on that PDK into
-checked physical interface emission and strict publication via
-`LedarePhysicalInterfaceValidate`. Blocks without `interface_declarations` stay
-geometry-only and publish no unchecked `PhysicalInterface`.""",
+declaration proto (`.binpb`) that overrides the layout-authored `interface(...)`
+for checked physical interface emission and publication on that PDK (used by
+tests of publication validation).""",
             default = {},
             configurable = False,
         ),
@@ -6446,6 +6446,23 @@ for an unfinished block.""",
     },
 )
 
+# Private test-only macro running `ledare_block`'s full implementation with its
+# layout targets and generated tests tagged `manual`, so expected-failure
+# physical interface fixtures can test `LedarePhysicalInterfaceValidate` refusal
+# and inspect failed reports without failing wildcard `//...`.
+_manual_block = macro(
+    doc = """`ledare_block`'s implementation with its layout targets and
+generated tests tagged `manual`, for expected-failure fixtures.""",
+    implementation = _ledare_block_impl,
+    inherit_attrs = ledare_block,
+    attrs = {
+        "manual_tests": attr.bool(
+            default = True,
+            configurable = False,
+        ),
+    },
+)
+
 # The implementation of `ledare_variant`, whose `doc` says what it makes,
 # and of `_sweep_variant`, a sweep's variant, which `ledare_sweep` alone
 # makes, given its own label as `sweep`.
@@ -6469,7 +6486,6 @@ def _ledare_variant_impl(
         children,
         clear,
         inherit_estimates,
-        checked_interface = None,
         interface_declarations = None,
         child_forms = None,
         sweep = "",
@@ -6519,7 +6535,6 @@ def _ledare_variant_impl(
     size = "small" if size == None else size
     shard_count = 1 if shard_count == None else shard_count
     inherit_estimates = False if inherit_estimates == None else inherit_estimates
-    checked_interface = False if checked_interface == None else checked_interface
     interface_declarations = {} if interface_declarations == None else interface_declarations
     children = {} if children == None else children
     clear = [] if clear == None else clear
@@ -6546,10 +6561,6 @@ def _ledare_variant_impl(
     golden_problem = layout_golden_problem(name, layout, layout_golden, golden_spdx, here, variant = True)
     if golden_problem:
         fail(golden_problem)
-    if checked_interface and not layout:
-        fail("checked_interface: %s has no layout" % name)
-    if checked_interface and interface_declarations:
-        fail("checked_interface: %s cannot set both checked_interface and interface_declarations" % name)
     if interface_declarations:
         if not layout:
             fail("interface_declarations: %s has no layout" % name)
@@ -6708,8 +6719,6 @@ def _ledare_variant_impl(
         block_extra["child_forms_stated"] = True
         if forms:
             block_extra["child_forms"] = forms
-    if checked_interface:
-        block_extra["checked_interface"] = True
     if interface_declarations:
         block_extra["interface_declarations"] = interface_declarations
     (_sweep_block if sweep else _block)(
@@ -6824,7 +6833,6 @@ def _ledare_variant_impl(
         base = block,
         children = children,
         child_forms = forms,
-        checked_interface = checked_interface,
         interface_declarations = interface_declarations,
     )
 
@@ -6941,14 +6949,6 @@ file states none).
         "block": attr.label(
             doc = """The block's target, its `name`, e.g. "//blocks/inverter".""",
             mandatory = True,
-            configurable = False,
-        ),
-        "checked_interface": attr.bool(
-            doc = """Whether this variant's layout authors an explicit
-`interface(...)` and opts into checked physical interface emission and strict
-publication via `LedarePhysicalInterfaceValidate`. Laid-out variants also
-inherit `checked_interface = True` from their base block automatically.""",
-            default = False,
             configurable = False,
         ),
         "children": attr.string_keyed_label_dict(
@@ -8786,7 +8786,7 @@ _lvs_arguments = rule(
     },
 )
 
-def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, unsimulated = [], test_tags = [], testonly = None, manual = False, checked_interface = False, interface_declarations = None):
+def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, unsimulated = [], test_tags = [], testonly = None, manual = False, interface_declarations = None):
     """A block's layout on `pdk`, what checks it, and its GDS for others.
 
     The layout's rule reads the layout, a diagram or a script, and the
@@ -8820,13 +8820,8 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         (`_block_checks`), or None for the package's default.
       manual: Whether its build targets that a wildcard would build are
         `manual` too, of a sweep's variant (`_block_checks`' `swept`).
-      checked_interface: Whether the layout authors an explicit `interface(...)`
-        declaration in its stick diagram or procedural script, emitting a
-        checked `PhysicalInterface` and validating it for publication.
       interface_declarations: Optional label of a binary `PhysicalInterface`
-        declarations file for `pdk`; when provided, `block_layout` runs checked
-        interface emission and strict publication validation, publishing both
-        `<name>_physical_interface.binpb` and `<name>_interface_identity.binpb`.
+        declarations override file for `pdk`.
     """
 
     # What its build targets that a wildcard would build are tagged.
@@ -8845,19 +8840,9 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
     )
     layout = ":" + layout_name(name)
     gds = name + ".gds"
-    checked_interface_attrs = {}
+    interface_attrs = {}
     if interface_declarations != None:
-        checked_interface_attrs = {
-            "interface_declarations": interface_declarations,
-            "interface_identity": name + "_interface_identity.binpb",
-            "physical_interface": name + "_physical_interface.binpb",
-        }
-    elif checked_interface:
-        checked_interface_attrs = {
-            "checked_interface": True,
-            "interface_identity": name + "_interface_identity.binpb",
-            "physical_interface": name + "_physical_interface.binpb",
-        }
+        interface_attrs["interface_declarations"] = interface_declarations
     block_layout(
         name = layout_name(name),
         testonly = testonly,
@@ -8867,13 +8852,15 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         cells = name + "_cells.binpb",
         drawing = name + "_drawing.binpb",
         circuit = name + "_circuit.binpb",
+        interface_identity = name + "_interface_identity.binpb",
+        physical_interface = name + "_physical_interface.binpb",
         # What a block drawn from its stick diagram reads of the variant
         # beside its parameters, as Stick's programs read it.
         parameters_binary = ":" + name + "_parameters_binary",
         schematic_circuit = ":" + name + "_schematic_circuit",
         tags = built_tags,
         visibility = private,
-        **checked_interface_attrs
+        **interface_attrs
     )
 
     # Unvalidated candidate PhysicalInterface and InterfaceReport written even
@@ -11019,7 +11006,6 @@ def _block_checks(
         base = None,
         children = {},
         child_forms = {},
-        checked_interface = False,
         interface_declarations = {}):
     """Every check of a block, its sweep and its description.
 
@@ -11119,13 +11105,8 @@ def _block_checks(
       child_forms: Dict from child field to stated simulation form on a
         layoutless variant (`ledare_variant`'s `child_forms`), or None/empty
         when no child forms are carried.
-      checked_interface: Whether the block's layout authors an explicit
-        `interface(...)` declaration in its stick diagram or procedural script,
-        enabling checked `PhysicalInterface` publication on every PDK.
       interface_declarations: Optional dict mapping PDK name to a binary
-        `PhysicalInterface` declarations label; PDKs listed here run checked
-        interface emission and strict publication validation, while unlisted
-        PDKs stay geometry-only with unvalidated inspection outputs.
+        `PhysicalInterface` declarations override label.
     """
 
     # What its tests are tagged beside each one's check's tag.
@@ -11526,7 +11507,6 @@ def _block_checks(
             test_tags = test_tags,
             testonly = testonly,
             manual = swept,
-            checked_interface = checked_interface,
             interface_declarations = interface_declarations.get(pdk),
         )
         _layout_checks(
@@ -12573,6 +12553,7 @@ rules_for_tests = struct(
     parameters_descriptors = _parameters_descriptors,
     spec_check_report = _spec_check_report,
     block_parameters = _block_parameters,
+    manual_block = _manual_block,
     manual_variant = _manual_variant,
     manual_tests_variant = _manual_tests_variant,
     variant_requirements = _block_requirements,

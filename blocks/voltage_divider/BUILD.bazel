@@ -70,7 +70,6 @@ ledare_exceptions(
 
 ledare_block(
     name = "voltage_divider",
-    checked_interface = True,
     exceptions = ":voltage_divider_shared_exceptions",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "voltage_divider.stk",
@@ -107,7 +106,6 @@ _UNITS2_2 = {
 ledare_variant(
     name = "voltage_divider_units2_2",
     block = ":voltage_divider",
-    checked_interface = True,
     exceptions = ":voltage_divider_shared_exceptions",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout_golden = "voltage_divider_units2_2_layout_golden.txtpb",
@@ -233,7 +231,6 @@ py_test(
 # tests compare its drops.
 ledare_block(
     name = "voltage_divider_procedural",
-    checked_interface = True,
     exceptions = ":voltage_divider_shared_exceptions",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "voltage_divider.stk.star",

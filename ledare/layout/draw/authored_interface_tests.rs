@@ -2170,6 +2170,11 @@ fn continuable_maximal_strip_union_via_split_narrowing_and_branch_widening() {
                 terminal: "vdd".into(),
                 shape: MessageField::some(shape("m1", "vdd", 400, 0, 1400, 500)),
                 checked_site: true,
+                site_region: MessageField::some(
+                    Region::from_rects([Rect::new(400, 0, 1400, 500)])
+                        .unwrap()
+                        .to_proto(),
+                ),
                 site_designated_rect: MessageField::some(ProtoRect {
                     x0: 400,
                     y0: 0,
@@ -2251,6 +2256,11 @@ fn continuable_maximal_strip_union_via_split_narrowing_and_branch_widening() {
                 terminal: "vdd".into(),
                 shape: MessageField::some(shape("m1", "vdd", 400, 0, 1400, 400)),
                 checked_site: true,
+                site_region: MessageField::some(
+                    Region::from_rects([Rect::new(400, 0, 1400, 400)])
+                        .unwrap()
+                        .to_proto(),
+                ),
                 ..Default::default()
             }],
             ..Default::default()
@@ -2570,6 +2580,11 @@ fn drawn_continuation_verification_checks_run_width_independently_of_pad_widenin
                 terminal: "vdd".into(),
                 checked_site: true,
                 shape: MessageField::some(shape("m1", "vdd", 0, 100, 1000, 600)),
+                site_region: MessageField::some(
+                    Region::from_rects([Rect::new(0, 100, 1000, 600)])
+                        .unwrap()
+                        .to_proto(),
+                ),
                 site_designated_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
                 site_designated_rect: MessageField::some(ProtoRect {
                     x0: 0,
@@ -2905,6 +2920,11 @@ fn drawn_continuation_verification_traces_across_via_aliased_junction() {
                 terminal: "vdd".into(),
                 checked_site: true,
                 shape: MessageField::some(shape("m1", "vdd", 0, 100, 1000, 600)),
+                site_region: MessageField::some(
+                    Region::from_rects([Rect::new(0, 100, 1000, 600)])
+                        .unwrap()
+                        .to_proto(),
+                ),
                 site_designated_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
                 site_designated_rect: MessageField::some(ProtoRect {
                     x0: 0,
@@ -3894,6 +3914,11 @@ fn checked_abutment_policy_records_in_span_forwarded_instances_only() {
                     terminal: "a".into(),
                     shape: MessageField::some(shape("m3", "a", 200, 1200, 500, 2000)),
                     checked_site: true,
+                    site_region: MessageField::some(
+                        Region::from_rects([Rect::new(200, 1200, 500, 2000)])
+                            .unwrap()
+                            .to_proto(),
+                    ),
                     site_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
                     site_designated_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
                     site_designated_rect: MessageField::some(ProtoRect {
@@ -3911,6 +3936,11 @@ fn checked_abutment_policy_records_in_span_forwarded_instances_only() {
                     terminal: "a".into(),
                     shape: MessageField::some(shape("m3", "a", 1200, 1200, 1500, 2000)),
                     checked_site: true,
+                    site_region: MessageField::some(
+                        Region::from_rects([Rect::new(1200, 1200, 1500, 2000)])
+                            .unwrap()
+                            .to_proto(),
+                    ),
                     site_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
                     site_designated_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
                     site_designated_rect: MessageField::some(ProtoRect {

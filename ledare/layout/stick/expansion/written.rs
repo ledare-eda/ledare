@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 
 use buffa::EnumValue;
 use cell_rust_proto::ledare::RelaxationStatement;
-use expansion_rust_proto::ledare::stick::{FillExclusion, Meeting, PassedPin};
+use expansion_rust_proto::ledare::stick::{FillExclusion, Meeting};
 use graph_rust_proto::ledare::routing::{SameMetal, Spacing, Width, same_metal};
 use parameters_rust_proto::ledare::SingleCuts;
 use placed_rust_proto::ledare::rows::contact::Kind;
@@ -34,12 +34,10 @@ use super::{Expander, all_straps, origin};
 use crate::statements::{SINGLE_CUTS_WHY, draws_rows, stated};
 
 /// What the statements give beside the graph: the layout's statements and the
-/// abutting edges; and of rows of cells, the pins
-/// passed through, the meets and the fill's exclusions.
+/// abutting edges; and of rows of cells, the meets and the fill's exclusions.
 pub(super) struct Written {
     pub statements: Vec<Statement>,
     pub abut: Vec<String>,
-    pub passed: Vec<PassedPin>,
     pub meets: Vec<Meeting>,
     pub fill_exclusions: Vec<FillExclusion>,
 }
@@ -52,7 +50,6 @@ impl Expander<'_> {
         let mut found = Written {
             statements: Vec::new(),
             abut: Vec::new(),
-            passed: Vec::new(),
             meets: Vec::new(),
             fill_exclusions: Vec::new(),
         };
@@ -108,41 +105,9 @@ impl Expander<'_> {
                         same_metals.push(origin(text, range, format!("the statement {text}")));
                     }
                 }
-                StatementKind::Abut { edges } => {
-                    for edge in edges {
-                        let edge = edge.as_str().to_string();
-                        if !found.abut.contains(&edge) {
-                            found.abut.push(edge);
-                        }
-                    }
-                }
                 StatementKind::NoEndPads { nets, layers, at } if !at.is_empty() => {
                     if let Some(statement) = self.no_end_pads_at(written, nets, layers, at) {
                         found.statements.push(statement);
-                    }
-                }
-                StatementKind::PassThrough { rows, ports } => {
-                    for port in ports {
-                        let mut contacts = Vec::new();
-                        for &row in rows {
-                            contacts.extend(self.pins(row, None, port, None, range));
-                        }
-                        if contacts.is_empty() {
-                            self.fail(
-                                range,
-                                format!(
-                                    "this `pass_through` passes {port:?}, which its rows' \
-                                     instances join, but no cell of its rows has a pin of it \
-                                     as placed"
-                                ),
-                            );
-                            continue;
-                        }
-                        found.passed.push(PassedPin {
-                            port: port.clone(),
-                            contacts,
-                            ..Default::default()
-                        });
                     }
                 }
                 StatementKind::Meet { a, b } => {

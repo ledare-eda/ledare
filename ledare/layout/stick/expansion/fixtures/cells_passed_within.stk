@@ -3,11 +3,26 @@
 
 """
     cells_passed.stk's `mirror_x` within the two rows that it can't pair: without `axis`, whose pin
-    is its own image, it pairs no node, and lists the passed pins of inp and inn that no pin is the
-    image of, which shows it, so it isn't refused as holding nothing.
+    is its own image, it pairs no node, and lists the exported child pins of inp and inn that no pin
+    is the image of, which shows it, so it isn't refused as holding nothing.
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp", sites = {"l": site("X7.p"), "o": site("X9.p")}),
+            port("inn", sites = {"l": site("X7.q"), "o": site("X9.q")}),
+            port("outp", sites = {"l": site("X7.l"), "o": site("X9.l")}),
+            port("outn", sites = {"l": site("X7.r"), "o": site("X9.r")}),
+            port("bias", site("XT.c")),
+        ],
+        requires_from_parent = [
+            connect("inp", all_sites = True),
+            connect("inn", all_sites = True),
+            connect("outp", all_sites = True),
+            connect("outn", all_sites = True),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -23,10 +38,5 @@ layout(
                 mirror_x(nets = {"inp": "inn", "outp": "outn"}, within = [lone, other]),
             ],
         ),
-    ],
-    statements = [
-        pass_through(lone),
-        pass_through(other),
-        pass_through(axis),
     ],
 )

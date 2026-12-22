@@ -77,11 +77,15 @@ def _draw_direct(
     first contact and `vss` on `rail_row`'s tap rail."""
     listed = "".join(f"        {row},\n" for row in rows)
     exported = "".join(
-        f'    export("{net}", contacts("{row}", "{net}")[0])\n' for net, row in exports
+        f'            port("{net}", contacts("{row}", "{net}")[0]),\n'
+        for net, row in exports
     )
     if rail_row:
-        exported += f'    export("vss", terminal("{rail_row}_rail", source = "{rail_row}.rail"))\n'
-    script = f"def layout():\n    place_rows([\n{listed}    ])\n{exported}"
+        exported += f'            port("vss", terminal("{rail_row}_rail", source = "{rail_row}.rail")),\n'
+    script = (
+        f"def layout():\n    place_rows([\n{listed}    ])\n"
+        f"    return interface(\n        ports = [\n{exported}        ],\n    )\n"
+    )
     cell, _ = placed_rows_testing.draw_script(
         block,
         pdk,
@@ -106,7 +110,6 @@ def _column(net, stops):
             layer = "m3",
             direction = "up",
         )
-    export(net, piece, run = True)
     return piece
 """
 
@@ -344,9 +347,15 @@ def layout():
     for name in ("{top_name}", "{bot_name}", "r"):
         left_of(a_col, bound(name), name = "a." + name)
         left_of(bound(name), b_col, name = "b." + name)
-    export("c", contacts("r", "c")[0])
-    export("d", contacts("r", "d")[0])
-    export("vss", terminal("r_rail", source = "r.rail"))
+    return interface(
+        ports = [
+            port("a", run(a_col)),
+            port("b", run(b_col)),
+            port("c", contacts("r", "c")[0]),
+            port("d", contacts("r", "d")[0]),
+            port("vss", terminal("r_rail", source = "r.rail")),
+        ],
+    )
 """
             )
         else:
@@ -380,9 +389,15 @@ def layout():
     for name in ("{top_name}", "{bot_name}", "r"):
         left_of(a_col, bound(name), name = "a." + name)
         left_of(bound(name), b_col, name = "b." + name)
-    export("c", contacts("r", "c")[0])
-    export("d", contacts("r", "d")[0])
-    export("vss", terminal("r_rail", source = "r.rail"))
+    return interface(
+        ports = [
+            port("a", run(a_col)),
+            port("b", run(b_col)),
+            port("c", contacts("r", "c")[0]),
+            port("d", contacts("r", "d")[0]),
+            port("vss", terminal("r_rail", source = "r.rail")),
+        ],
+    )
 """
             )
         return placed_rows_testing.draw_script(

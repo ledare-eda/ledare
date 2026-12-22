@@ -33,7 +33,7 @@
 //! range of the diagram's text for Stick's front end, a place in the script
 //! for the host. The rules read no front end's syntax tree, nor anything but
 //! the summary, and say what they refuse in the words of the front end that
-//! asks ([`Words`]): a diagram's `pass_through`, a script's `export`.
+//! asks ([`Words`]).
 //!
 //! A procedural layout's host fills the summary from its plan of each cut
 //! (proposals/done/stick_hierarchy.md, Phase 3, "The form";
@@ -102,14 +102,13 @@ impl<S> Refusal<S> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Words {
     /// A stick diagram's, Stick's front end's: a subcell called as
-    /// `cells(name())`, its pins its wires', rails', columns' and straps',
-    /// and its rows' cells' pins passed by `pass_through`; each layout a
-    /// diagram.
+    /// `cells(name())`, its pins declared in `interface(ports = [...])`;
+    /// each layout a diagram.
     Diagram,
     /// A procedural layout's, the host's: a subcell placed as
     /// `cells("row", name)` or `cells("row", subcell(name, ...))`, its pins
-    /// its `export`s, a cell's pin among
-    /// them; each layout a function's, `layout()` the block's own.
+    /// returned in `interface(ports = [...])`; each layout a function's,
+    /// `layout()` the block's own.
     Script,
 }
 
@@ -346,14 +345,9 @@ pub struct Cut<S> {
     /// has, a device, an instance or a rail of another cut, or that are the
     /// block's ports.
     pub ports: Vec<Port>,
-    /// The pins that its layout makes, each of its net, at the wire, column,
-    /// rail or strap that a diagram pins, or a script's `export`, in the
-    /// order of its layout: a script's exports are its pins.
+    /// The pins that its layout exports via `interface(ports = [...])`, each
+    /// of its net at its declaration, in the order of its layout.
     pub pins: Vec<Item<S>>,
-    /// The ports that a diagram's `pass_through` passes, its rows' cells'
-    /// pins, each at its statement; a script has none, as it exports a
-    /// cell's pin instead.
-    pub pass_throughs: Vec<Item<S>>,
     /// Whether it has a real axis, at its x = 0, which its rows align on, as
     /// its front end found it: a diagram's one frame with a row whose
     /// pattern has a `|`, or a row of cells that calls a subcell with one and
@@ -405,15 +399,10 @@ pub enum Statement<S> {
 }
 
 impl<S> Cut<S> {
-    /// The nets of the pins that it gives its caller, its pins' and its
-    /// pass-throughs', which the row of cells that calls it takes as its
-    /// contacts.
+    /// The nets of the ports that it exports to its caller, which the row of
+    /// cells that calls it takes as its contacts.
     pub fn exports(&self) -> BTreeSet<&str> {
-        self.pins
-            .iter()
-            .chain(&self.pass_throughs)
-            .map(|pin| pin.name.as_str())
-            .collect()
+        self.pins.iter().map(|pin| pin.name.as_str()).collect()
     }
 }
 
@@ -1067,9 +1056,9 @@ impl<S: Clone> Tree<S> {
     }
 
     /// What the rules refuse of `cut`'s exports, in the words of `words`:
-    /// each net that crosses its cut and that it neither pins nor passes
-    /// through, at the subcell, then each pin of a net that crosses none, at
-    /// the pin.
+    /// each net that crosses its cut and that it does not export, at the
+    /// subcell, then each exported port of a net that crosses none, at the
+    /// export.
     fn exports_refused(&self, cut: &Cut<S>, words: Words) -> Vec<Refusal<S>> {
         let mut found = Vec::new();
         let at = &cut.drawing.at;
@@ -1078,17 +1067,11 @@ impl<S: Clone> Tree<S> {
             if exports.contains(port.net.as_str()) {
                 continue;
             }
-            let neither = match words {
-                Words::Diagram => {
-                    "the subcell pins it, or passes it through (`pass_through`), and it does \
-                     neither"
-                }
-                Words::Script => "the subcell exports it (`export`), and it doesn't",
-            };
             found.push(Refusal::new(
                 at.clone(),
                 format!(
-                    "{:?} crosses the cut of the subcell `{}`, as {}: {neither}",
+                    "{:?} crosses the cut of the subcell `{}`, as {}: the subcell exports it in \
+                     `interface(ports = [...])`, and it doesn't",
                     port.net, cut.name, port.why
                 ),
             ));

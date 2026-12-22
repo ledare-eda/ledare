@@ -102,48 +102,15 @@ impl Variant {
             .find(|p| p.name == name)
     }
 
-    /// The nets of the pins that this layout makes, each once, sorted: those
-    /// that a wire, a column, a rail or a strap pins, and the ports that a
-    /// `pass_through` passes, its rows' cells' pins; a subcell's exports,
-    /// which the row of cells that calls it takes as its contacts.
+    /// The nets of the ports that this layout exports via `interface(...)`,
+    /// each once, sorted: a subcell's exports, which the row of cells that
+    /// calls it takes as its contacts.
     pub fn exports(&self) -> Vec<String> {
         let mut nets: Vec<String> = self
-            .things
-            .iter()
-            .filter_map(|thing| match &thing.def {
-                Def::Wire(Wire {
-                    net, pin: Some(_), ..
-                })
-                | Def::Rail(Rail {
-                    net, pin: Some(_), ..
-                })
-                | Def::Column(Column {
-                    net, pin: Some(_), ..
-                }) => Some(net.clone()),
-                _ => None,
-            })
-            .collect();
-        for statement in &self.statements {
-            if let StatementKind::PassThrough { ports, .. } = &statement.kind {
-                nets.extend(ports.iter().cloned());
-            }
-        }
-        // A strap that is a pin, of the layout's or of a frame's.
-        let frames = self.things.iter().filter_map(|thing| match &thing.def {
-            Def::Frame(frame) => Some(&frame.straps),
-            _ => None,
-        });
-        for straps in std::iter::once(&self.straps).chain(frames) {
-            nets.extend(
-                straps
-                    .iter()
-                    .filter(|s| s.pin.is_some())
-                    .map(|s| s.net.clone()),
-            );
-        }
-        if let Some(iface) = &self.interface {
-            nets.extend(iface.ports.iter().map(|p| p.name.clone()));
-        }
+            .interface
+            .as_ref()
+            .map(|iface| iface.ports.iter().map(|p| p.name.clone()).collect())
+            .unwrap_or_default();
         nets.sort();
         nets.dedup();
         nets
@@ -694,23 +661,14 @@ impl Variant {
     }
 
     /// Groups of rails in different frames whose middles frame alignment holds
-    /// at one height: from `align_axes(...)` statements (including `Frame`
-    /// items whose whole-frame `mirror_y` axis anchor is a rail), and—when
-    /// `layout(align = ...)` is unset and `align_axes` does not already cover
+    /// at one height: from `align_lines(...)` statements, and—when
+    /// `layout(align = ...)` is unset and `align_lines` does not already cover
     /// every frame—from inter-frame rail straps (`self.straps`).
     pub fn aligned_rail_groups(&self) -> Vec<AlignedRails> {
         let n = self.frames.len();
         if n < 2 {
             return Vec::new();
         }
-        let axis_statements: Vec<&[Id]> = self
-            .statements
-            .iter()
-            .filter_map(|s| match &s.kind {
-                StatementKind::AlignAxes { items } => Some(items.as_slice()),
-                _ => None,
-            })
-            .collect();
         let line_statements: Vec<&[LineExpr]> = self
             .statements
             .iter()
@@ -756,7 +714,7 @@ impl Variant {
                 })
                 .collect()
         };
-        if axis_statements.is_empty() && !line_statements.is_empty() {
+        if !line_statements.is_empty() {
             // Merge connected `align_lines(...)` groups across ALL frame anchors
             // (including non-rail anchors such as `midline(g3, g4)`, `axis(...)`,
             // and `landmark_of(...)`) before projecting rail members, and
@@ -1113,214 +1071,26 @@ impl Variant {
             return result;
         }
 
-        if axis_statements.is_empty() {
-            if self.align.is_some() {
-                return Vec::new();
-            }
-            let groups = strap_groups();
-            if groups.len() != 1 {
-                return Vec::new();
-            }
-            let rails: Vec<Id> = groups[0]
-                .values()
-                .copied()
-                .filter(|&id| matches!(self.thing(id).def, Def::Rail(_)))
-                .collect();
-            return if rails.len() >= 2 {
-                vec![AlignedRails {
-                    rails,
-                    by: AlignedBy::Strap,
-                }]
-            } else {
-                Vec::new()
-            };
+        if self.align.is_some() {
+            return Vec::new();
         }
-
-        // Resolve `align_axes(...)` into one connected frame -> anchor map,
-        // mirroring `declarations::align_axes`.
-        let mut groups: Vec<BTreeMap<usize, Id>> = Vec::new();
-        for items in axis_statements {
-            let mut own: BTreeMap<usize, Id> = BTreeMap::new();
-            for &item in items {
-                let resolved = match &self.thing(item).def {
-                    Def::Frame(_) => {
-                        let f = self.frames.iter().position(|&id| id == item);
-                        let has_whole_y = self
-                            .frame(item)
-                            .symmetry
-                            .iter()
-                            .any(|s| s.kind == SymmetryKind::MirrorY && s.within.is_none());
-                        let anchor = if has_whole_y {
-                            let (single_rows, _) = self.frame_axis_anchors(item);
-                            (single_rows.len() == 1).then(|| single_rows[0])
-                        } else {
-                            None
-                        };
-                        f.zip(anchor)
-                    }
-                    Def::Rail(_) => self.thing(item).frame.and_then(|f| {
-                        let frame_id = self.frames[f];
-                        let has_whole_y = self
-                            .frame(frame_id)
-                            .symmetry
-                            .iter()
-                            .any(|s| s.kind == SymmetryKind::MirrorY && s.within.is_none());
-                        if has_whole_y {
-                            let (single_rows, _) = self.frame_axis_anchors(frame_id);
-                            if single_rows.as_slice() != [item] {
-                                return None;
-                            }
-                        }
-                        Some((f, item))
-                    }),
-                    _ => None,
-                };
-                let Some((f, anchor)) = resolved else {
-                    return Vec::new();
-                };
-                if own.insert(f, anchor).is_some() {
-                    return Vec::new();
-                }
-            }
-            let (meeting, apart): (Vec<_>, Vec<_>) = groups
-                .into_iter()
-                .partition(|g| own.keys().any(|f| g.contains_key(f)));
-            let mut merged = BTreeMap::new();
-            for g in meeting {
-                for (f, anchor) in g {
-                    merged.insert(f, anchor);
-                }
-            }
-            for (f, anchor) in own {
-                if let Some(&earlier) = merged.get(&f)
-                    && earlier != anchor
-                {
-                    return Vec::new();
-                }
-                merged.insert(f, anchor);
-            }
-            groups = apart;
-            groups.push(merged);
-        }
+        let groups = strap_groups();
         if groups.len() != 1 {
             return Vec::new();
         }
-        let axis_group = groups.into_iter().next().expect("one align_axes group");
-        if axis_group.len() == n {
-            if self.align.is_some() {
-                return Vec::new();
-            }
-            let rails: Vec<Id> = axis_group
-                .values()
-                .copied()
-                .filter(|&id| matches!(self.thing(id).def, Def::Rail(_)))
-                .collect();
-            return if rails.len() >= 2 {
-                vec![AlignedRails {
-                    rails,
-                    by: AlignedBy::AlignAxes,
-                }]
-            } else {
-                Vec::new()
-            };
+        let rails: Vec<Id> = groups[0]
+            .values()
+            .copied()
+            .filter(|&id| matches!(self.thing(id).def, Def::Rail(_)))
+            .collect();
+        if rails.len() >= 2 {
+            vec![AlignedRails {
+                rails,
+                by: AlignedBy::Strap,
+            }]
+        } else {
+            Vec::new()
         }
-        if self.align.is_some() {
-            let rails: Vec<Id> = axis_group
-                .values()
-                .copied()
-                .filter(|&id| matches!(self.thing(id).def, Def::Rail(_)))
-                .collect();
-            return if rails.len() >= 2 {
-                vec![AlignedRails {
-                    rails,
-                    by: AlignedBy::AlignAxes,
-                }]
-            } else {
-                Vec::new()
-            };
-        }
-
-        // Partial `align_axes` without `layout(align = ...)`: combine with
-        // inter-frame rail straps using the same frame + row union-find as
-        // `declarations::align_axes`.
-        let mut frame_uf: Vec<usize> = (0..n).collect();
-        let find_frame = |uf: &mut [usize], mut x: usize| -> usize {
-            while uf[x] != x {
-                uf[x] = uf[uf[x]];
-                x = uf[x];
-            }
-            x
-        };
-        let mut row_uf: BTreeMap<Id, Id> = BTreeMap::new();
-        let find_row = |uf: &BTreeMap<Id, Id>, mut x: Id| -> Id {
-            while let Some(&p) = uf.get(&x) {
-                if p == x {
-                    break;
-                }
-                x = p;
-            }
-            x
-        };
-        let mut row_sources: BTreeMap<Id, (bool, bool)> = BTreeMap::new();
-        let mut all_anchors: BTreeMap<Id, usize> = BTreeMap::new();
-        let mut add_edge = |u: usize, v: usize, bu: Id, bv: Id, from_axis: bool| {
-            let ru = find_frame(&mut frame_uf, u);
-            let rv = find_frame(&mut frame_uf, v);
-            let rbu = find_row(&row_uf, bu);
-            let rbv = find_row(&row_uf, bv);
-            if ru == rv {
-                // Either already aligned on the same row (redundant link) or an
-                // overconstrained cycle on different rows (refused by declarations).
-                return;
-            }
-            frame_uf[rv] = ru;
-            all_anchors.insert(bu, u);
-            all_anchors.insert(bv, v);
-            let (au, su) = row_sources.get(&rbu).copied().unwrap_or((false, false));
-            let (av, sv) = row_sources.get(&rbv).copied().unwrap_or((false, false));
-            if rbu != rbv {
-                row_uf.insert(rbv, rbu);
-            }
-            row_sources.insert(rbu, (au || av || from_axis, su || sv || !from_axis));
-        };
-        if let Some((&s_0, &s_0_band)) = axis_group.iter().next() {
-            for (&f, &band) in axis_group.iter().skip(1) {
-                add_edge(s_0, f, s_0_band, band, true);
-            }
-        }
-        for group in strap_groups() {
-            if let Some((&g_0, &gb_0)) = group.iter().next() {
-                for (&f, &gb) in group.iter().skip(1) {
-                    add_edge(g_0, f, gb_0, gb, false);
-                }
-            }
-        }
-        let mut by_root: BTreeMap<Id, Vec<(usize, Id)>> = BTreeMap::new();
-        for (anchor, frame_idx) in all_anchors {
-            if matches!(self.thing(anchor).def, Def::Rail(_)) {
-                let root = find_row(&row_uf, anchor);
-                by_root.entry(root).or_default().push((frame_idx, anchor));
-            }
-        }
-        let mut result: Vec<AlignedRails> = Vec::new();
-        for (root, mut members) in by_root {
-            if members.len() < 2 {
-                continue;
-            }
-            members.sort_by_key(|&(f, id)| (f, id));
-            let (has_axis, has_strap) = row_sources.get(&root).copied().unwrap_or((false, false));
-            let by = match (has_axis, has_strap) {
-                (true, true) => AlignedBy::AlignAxesAndStrap,
-                (true, false) => AlignedBy::AlignAxes,
-                (false, _) => AlignedBy::Strap,
-            };
-            result.push(AlignedRails {
-                rails: members.into_iter().map(|(_, id)| id).collect(),
-                by,
-            });
-        }
-        result.sort_by_key(|g| g.rails.first().copied());
-        result
     }
 
     /// Refusals for columns that join two or more rails in the same aligned
@@ -1757,14 +1527,10 @@ impl Variant {
 /// ([`Variant::aligned_rail_groups`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AlignedBy {
-    /// Held level by `align_axes(...)`.
-    AlignAxes,
     /// Held level by `align_lines(...)`.
     AlignLines,
     /// Held level by inter-frame rail straps without `layout(align = ...)`.
     Strap,
-    /// Held level by `align_axes(...)` combined with inter-frame rail straps.
-    AlignAxesAndStrap,
     /// Held level by `align_lines(...)` combined with inter-frame rail straps.
     AlignLinesAndStrap,
 }
@@ -1773,10 +1539,8 @@ impl AlignedBy {
     /// Subject and verb phrase for diagnostics (`"which <holds_phrase> at one height"`).
     pub fn holds_phrase(self) -> &'static str {
         match self {
-            AlignedBy::AlignAxes => "`align_axes` holds",
             AlignedBy::AlignLines => "`align_lines` holds",
             AlignedBy::Strap => "inter-frame rail straps hold",
-            AlignedBy::AlignAxesAndStrap => "`align_axes` and inter-frame rail straps hold",
             AlignedBy::AlignLinesAndStrap => "`align_lines` and inter-frame rail straps hold",
         }
     }
@@ -1784,10 +1548,8 @@ impl AlignedBy {
     /// Prepositional object for diagnostics (`"held level by <by_phrase>"`).
     pub fn by_phrase(self) -> &'static str {
         match self {
-            AlignedBy::AlignAxes => "`align_axes`",
             AlignedBy::AlignLines => "`align_lines`",
             AlignedBy::Strap => "inter-frame rail straps",
-            AlignedBy::AlignAxesAndStrap => "`align_axes` and inter-frame rail straps",
             AlignedBy::AlignLinesAndStrap => "`align_lines` and inter-frame rail straps",
         }
     }
@@ -2075,8 +1837,6 @@ pub struct Rail {
     pub ring: Option<Id>,
     /// The edges that it runs on to.
     pub to: Vec<Edge>,
-    /// The piece of it that is a pin.
-    pub pin: Option<Pin>,
 }
 
 /// A rail's join.
@@ -2113,8 +1873,6 @@ pub struct Wire {
     pub layer: String,
     /// The edges that it runs on to.
     pub to: Vec<Edge>,
-    /// The piece of it that is a pin.
-    pub pin: Option<Pin>,
 }
 
 /// One join, or joins in square brackets, which stand among each other.
@@ -2300,19 +2058,6 @@ pub struct Column {
     pub unordered: Vec<Id>,
     /// The edges that it runs on to.
     pub to: Vec<Edge>,
-    /// The piece of it that is a pin.
-    pub pin: Option<Pin>,
-}
-
-/// A piece that is a pin.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Pin {
-    /// `pin = True`: the whole thing.
-    Whole,
-    /// `pin = edge`: from the edge to the nearest thing joined to it.
-    Edge(Edge),
-    /// `pin = [a, b]`: between two things joined to it.
-    Between(Id, Id),
 }
 
 /// `strap(...)`: straight wire that takes no track.
@@ -2331,10 +2076,6 @@ pub struct Strap {
     /// a strap that is the pin of one terminal alone stands on the
     /// terminal's own metal, and a layer written otherwise is refused.
     pub layer_written: bool,
-    /// The piece of it that is a pin: [`Pin::Whole`], all of it, or
-    /// [`Pin::Between`] two columns that it joins; never an edge, as a
-    /// strap runs on to none.
-    pub pin: Option<Pin>,
     /// The call.
     pub range: Span,
 }
@@ -2751,11 +2492,6 @@ pub enum StatementKind {
         /// The devices.
         devices: Vec<String>,
     },
-    /// `abut(edge, ...)`.
-    Abut {
-        /// The edges.
-        edges: Vec<Edge>,
-    },
     /// `single_cuts(nets)`.
     SingleCuts {
         /// The nets.
@@ -2843,29 +2579,12 @@ pub enum StatementKind {
         /// The pins of the row, or of the half, that moves, a whole set.
         b: ContactSet,
     },
-    /// `pass_through(row, ...)`: each port that nothing in the diagram
-    /// pins takes these rows of cells' cells' pins of its net, where they
-    /// stand, as this cell's pins.
-    PassThrough {
-        /// The rows of cells, in the order written.
-        rows: Vec<Id>,
-        /// The ports that it passes, sorted: each port of the schematic
-        /// that no wire, column, rail or strap of the diagram pins and that
-        /// an instance of `rows` joins.
-        ports: Vec<String>,
-    },
     /// `exclude_fill(row, ...)`: these rows of cells' cells and passive rows'
     /// devices stated as `Layout.exclude_fill` states placed blocks and
     /// devices, kept from the fill, its `why` the statement's.
     ExcludeFill {
         /// The rows of cells, resistors or capacitors, in the order written.
         rows: Vec<Id>,
-    },
-    /// `align_axes(item, ...)`: align these frames' horizontal (`mirror_y`)
-    /// axes and rails at one height across frames side by side.
-    AlignAxes {
-        /// The frames and rails, in the order written.
-        items: Vec<Id>,
     },
     /// `align_lines(first, second, *more)`: align horizontal lines across
     /// frames side by side in exact quarter-nm arithmetic.

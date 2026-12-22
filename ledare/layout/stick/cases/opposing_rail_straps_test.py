@@ -89,6 +89,15 @@ gate_and_contacts_pair = schematic_script(
 )
 
 _ALIGNED_DIAGRAM = """layout(
+    interface = interface(
+        ports = [
+            port("inp", w_inp),
+            port("outp", w_outp),
+            port("vss", ax),
+            port("outn", w_outn),
+            port("inn", w_inn),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -96,19 +105,18 @@ _ALIGNED_DIAGRAM = """layout(
                 right_end(out_p, ax, out_n),
             ],
             rows = [
-                t_inp := track(wire("inp", gate(out_p, "inp"), to = "left", pin = True)),
+                t_inp := track(w_inp := wire("inp", gate(out_p, "inp"), to = "left")),
                 out_p := row("M1", sd = "down"),
-                t_outp := track(wire("outp", contacts(out_p, "outp"), to = "right", pin = True)),
+                t_outp := track(w_outp := wire("outp", contacts(out_p, "outp"), to = "right")),
                 ax := rail(
                     "vss",
                     contacts(out_p, "vss"),
                     contacts(out_n, "vss"),
                     to = ["left", "right"],
-                    pin = True,
                 ),
-                t_outn := track(wire("outn", contacts(out_n, "outn"), to = "right", pin = True)),
+                t_outn := track(w_outn := wire("outn", contacts(out_n, "outn"), to = "right")),
                 out_n := row("M2", sd = "up"),
-                t_inn := track(wire("inn", gate(out_n, "inn"), to = "left", pin = True)),
+                t_inn := track(w_inn := wire("inn", gate(out_n, "inn"), to = "left")),
             ],
             symmetry = [
                 mirror_y(nets = {"outp": "outn", "inp": "inn"}),
@@ -119,6 +127,15 @@ _ALIGNED_DIAGRAM = """layout(
 """
 
 _OFFSET_DIAGRAM = """layout(
+    interface = interface(
+        ports = [
+            port("inp", w_inp),
+            port("outp", w_outp),
+            port("vss", ax),
+            port("outn", w_outn),
+            port("inn", w_inn),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -126,19 +143,18 @@ _OFFSET_DIAGRAM = """layout(
                 right_end(fol_p, ax, snk_p),
             ],
             rows = [
-                t_inp := track(wire("inp", gate(fol_p, "inp"), to = "left", pin = True)),
+                t_inp := track(w_inp := wire("inp", gate(fol_p, "inp"), to = "left")),
                 fol_p := row("M1", sd = "down"),
-                t_outp := track(wire("outp", contacts(fol_p, "outp"), to = "right", pin = True)),
+                t_outp := track(w_outp := wire("outp", contacts(fol_p, "outp"), to = "right")),
                 ax := rail(
                     "vss",
                     contacts(fol_p, "vss"),
                     contacts(snk_p, "vss"),
                     to = ["left", "right"],
-                    pin = True,
                 ),
-                t_outn := track(wire("outn", contacts(snk_p, "outn"), to = "right", pin = True)),
+                t_outn := track(w_outn := wire("outn", contacts(snk_p, "outn"), to = "right")),
                 snk_p := row("M2", sd = "up"),
-                t_inn := track(wire("inn", gate(snk_p, "inn"), to = "left", pin = True)),
+                t_inn := track(w_inn := wire("inn", gate(snk_p, "inn"), to = "left")),
             ],
         ),
     ],
@@ -146,6 +162,15 @@ _OFFSET_DIAGRAM = """layout(
 """
 
 _GATE_AND_CONTACTS_DIAGRAM = """layout(
+    interface = interface(
+        ports = [
+            port("outp", w_outp),
+            port("inp", w_inp),
+            port("vss", ax),
+            port("outn", w_outn),
+            port("inn", w_inn),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -153,19 +178,18 @@ _GATE_AND_CONTACTS_DIAGRAM = """layout(
                 right_end(upper, ax, lower),
             ],
             rows = [
-                t_outp := track(wire("outp", contacts(upper, "outp"), to = "right", pin = True)),
-                t_inp := track(wire("inp", contacts(upper, "inp"), to = "left", pin = True)),
+                t_outp := track(w_outp := wire("outp", contacts(upper, "outp"), to = "right")),
+                t_inp := track(w_inp := wire("inp", contacts(upper, "inp"), to = "left")),
                 upper := row("M1", sd = "up"),
                 ax := rail(
                     "vss",
                     gate(upper, "vss"),
                     contacts(lower, "vss"),
                     to = ["left", "right"],
-                    pin = True,
                 ),
-                t_outn := track(wire("outn", contacts(lower, "outn"), to = "right", pin = True)),
+                t_outn := track(w_outn := wire("outn", contacts(lower, "outn"), to = "right")),
                 lower := row("M2", sd = "up"),
-                t_inn := track(wire("inn", gate(lower, "inn"), to = "left", pin = True)),
+                t_inn := track(w_inn := wire("inn", gate(lower, "inn"), to = "left")),
             ],
         ),
     ],

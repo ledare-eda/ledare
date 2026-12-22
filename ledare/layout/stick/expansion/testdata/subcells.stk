@@ -9,8 +9,16 @@
 
 
 def first():
-    """X1, whose pins `pass_through` passes as the subcell's."""
+    """X1, whose pins `interface` forwards as the subcell's."""
     return layout(
+        interface = interface(
+            ports = [
+                port("in", site("X1.a")),
+                port("mid", site("X1.y")),
+                port("vdd", site("X1.vdd")),
+                port("vss", site("X1.vss")),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -22,13 +30,30 @@ def first():
                 ],
             ),
         ],
-        statements = [
-            pass_through(one),
-        ],
     )
 
 
 layout(
+    interface = interface(
+        ports = [
+            port("in", sites = {"f": contact_set(f, "in"), "x3": site("X3.a"), "x4": site("X4.a")}),
+            port("out", sites = {"x2": site("X2.y"), "x3": site("X3.y"), "x4": site("X4.y")}),
+            port(
+                "vdd",
+                sites = {"f": contact_set(f, "vdd"), "x2": site("X2.vdd"), "x3": site("X3.vdd")},
+            ),
+            port(
+                "vss",
+                sites = {"f": contact_set(f, "vss"), "x2": site("X2.vss"), "x3": site("X3.vss")},
+            ),
+        ],
+        requires_from_parent = [
+            connect("in", all_sites = True),
+            connect("out", all_sites = True),
+            connect("vdd", all_sites = True),
+            connect("vss", all_sites = True),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -43,6 +68,5 @@ layout(
     ],
     statements = [
         least_gap(f, rest, 0),
-        pass_through(f, rest),
     ],
 )

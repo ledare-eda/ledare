@@ -105,7 +105,6 @@ _PARAMETERS_FILES = {
 ledare_block(
     name = "buck_stage",
     srcs = [],
-    checked_interface = True,
     exceptions = "buck_stage_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "buck_stage.stk",

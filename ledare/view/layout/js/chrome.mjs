@@ -123,12 +123,7 @@ export function accentClassForStatement(kind) {
   ) {
     return "acc-cut";
   }
-  if (
-    kind === "meet" ||
-    kind === "abut" ||
-    kind === "pass_through" ||
-    kind === "guard_ring"
-  ) {
+  if (kind === "meet" || kind === "abut" || kind === "guard_ring") {
     return "acc-bnd";
   }
   return "acc-rule";

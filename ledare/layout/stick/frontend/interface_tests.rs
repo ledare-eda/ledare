@@ -489,8 +489,9 @@ fn landmark_line_at_and_legacy_mixing_static_checks() {
     let errs = resolve_text(both_xy, &facts).expect_err("both x and y must fail");
     assert!(!errs.is_empty());
 
-    // 6. Mixing legacy `pin =` with `interface(...)` rejected.
-    let mixed_legacy = r#"layout(
+    // 6. Retired legacy syntax (`pin =`, `pass_through(...)`, `align_axes(...)`,
+    //    and standalone `abut(...)` in `statements`) is rejected cleanly.
+    let retired_pin = r#"layout(
     frames = [
         frame(
             columns = [left_end(r), c := column("vdd", pin = "vdd"), right_end(r)],
@@ -502,9 +503,59 @@ fn landmark_line_at_and_legacy_mixing_static_checks() {
     ),
 )
 "#;
-    let errs =
-        resolve_text(mixed_legacy, &facts).expect_err("mixing legacy pin= and interface must fail");
-    assert!(errs.join("\n").contains("interface"), "{errs:?}");
+    let errs = resolve_text(retired_pin, &facts).expect_err("retired pin= must fail");
+    assert!(errs.join("\n").contains("pin"), "{errs:?}");
+
+    let retired_pass_through = r#"layout(
+    frames = [
+        frame(
+            columns = [left_end(r), right_end(r)],
+            rows = [r := cells("X1")],
+        ),
+    ],
+    statements = [pass_through(r)],
+)
+"#;
+    let errs = read(retired_pass_through, &test_schema())
+        .expect_err("retired pass_through must fail")
+        .into_iter()
+        .map(|d| d.message)
+        .collect::<Vec<_>>();
+    assert!(errs.join("\n").contains("pass_through"), "{errs:?}");
+
+    let retired_align_axes = r#"layout(
+    frames = [
+        frame(
+            columns = [left_end(r), c := column("vdd"), right_end(r)],
+            rows = [r := rail("vdd", c)],
+        ),
+    ],
+    statements = [align_axes(r, r)],
+)
+"#;
+    let errs = read(retired_align_axes, &test_schema())
+        .expect_err("retired align_axes must fail")
+        .into_iter()
+        .map(|d| d.message)
+        .collect::<Vec<_>>();
+    assert!(errs.join("\n").contains("align_axes"), "{errs:?}");
+
+    let retired_standalone_abut = r#"layout(
+    frames = [
+        frame(
+            columns = [left_end(r), c := column("vdd"), right_end(r)],
+            rows = [r := rail("vdd", c)],
+        ),
+    ],
+    statements = [abut("top")],
+)
+"#;
+    let errs = read(retired_standalone_abut, &test_schema())
+        .expect_err("retired standalone abut must fail")
+        .into_iter()
+        .map(|d| d.message)
+        .collect::<Vec<_>>();
+    assert!(errs.join("\n").contains("abut"), "{errs:?}");
 }
 
 #[test]

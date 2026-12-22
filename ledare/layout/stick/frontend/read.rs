@@ -130,9 +130,7 @@ const WORDS: &[&str] = &[
     "most_gap",
     "meet",
     "line_up",
-    "pass_through",
     "exclude_fill",
-    "align_axes",
     "align_lines",
     "line_at",
     "interface",
@@ -167,7 +165,6 @@ const STATEMENTS: &[&str] = &[
     "min_width",
     "shield",
     "allow_unrelated_conductors",
-    "abut",
     "require",
     "single_cuts",
     "left_of",
@@ -177,9 +174,7 @@ const STATEMENTS: &[&str] = &[
     "most_gap",
     "meet",
     "line_up",
-    "pass_through",
     "exclude_fill",
-    "align_axes",
     "align_lines",
     "line_at",
 ];
@@ -1522,97 +1517,14 @@ impl<'t> Reader<'t> {
         let statements = self.each(args.keyword("statements"), "`statements`", |r, e| {
             r.statement(e)
         });
-        let layout = Layout {
+        Some(Layout {
             interface,
             frames,
             align,
             straps,
             statements,
             range: args.range,
-        };
-        if self.checking && layout.interface.is_some() {
-            self.check_no_legacy_mixing(&layout);
-        }
-        Some(layout)
-    }
-
-    /// Reject mixing explicit `interface(...)` with legacy inline `pin = ...`,
-    /// `pass_through(...)`, or top-level `abut(...)` in the same layout.
-    fn check_no_legacy_mixing(&mut self, layout: &Layout) {
-        let mut check_pin = |range: Span, what: &str| {
-            self.error(
-                range,
-                format!(
-                    "`pin = ...` on {what} cannot be mixed with `interface(...)` in the same \
-                     layout: declare ports inside `interface(ports = [...])` instead"
-                ),
-            );
-        };
-        let check_rail = |rail: &Rail, check_pin: &mut dyn FnMut(Span, &str)| {
-            if rail.pin.is_some() {
-                check_pin(rail.range, "a rail");
-            }
-        };
-        let check_track = |track: &Track, check_pin: &mut dyn FnMut(Span, &str)| {
-            for wire in &track.wires {
-                if wire.thing.pin.is_some() {
-                    check_pin(wire.range, "a wire");
-                }
-            }
-        };
-        for frame in &layout.frames {
-            for entry in &frame.thing.columns {
-                if let ColumnsEntry::Column(col) = entry
-                    && col.thing.pin.is_some()
-                {
-                    check_pin(col.range, "a column");
-                }
-            }
-            for entry in &frame.thing.rows {
-                match entry {
-                    RowsEntry::Row(row) => {
-                        for t in row.thing.above.iter().chain(&row.thing.below) {
-                            check_track(&t.thing, &mut check_pin);
-                        }
-                    }
-                    RowsEntry::Cells(cells) => {
-                        for t in cells.thing.above.iter().chain(&cells.thing.below) {
-                            check_track(&t.thing, &mut check_pin);
-                        }
-                    }
-                    RowsEntry::Resistors(r) => check_rail(&r.thing.body.thing, &mut check_pin),
-                    RowsEntry::Diodes(d) => check_rail(&d.thing.body.thing, &mut check_pin),
-                    RowsEntry::Rail(r) => check_rail(&r.thing, &mut check_pin),
-                    RowsEntry::Track(t) => check_track(&t.thing, &mut check_pin),
-                    RowsEntry::Capacitors(_) | RowsEntry::CapacitorUnits(_) => {}
-                }
-            }
-            for strap in &frame.thing.straps {
-                if strap.pin.is_some() {
-                    check_pin(strap.range, "a strap");
-                }
-            }
-        }
-        for strap in &layout.straps {
-            if strap.pin.is_some() {
-                check_pin(strap.range, "a strap");
-            }
-        }
-        for stmt in &layout.statements {
-            match &stmt.kind {
-                StatementKind::PassThrough { .. } => self.error(
-                    stmt.range,
-                    "`pass_through` cannot be mixed with `interface(...)` in the same layout: \
-                     declare ports inside `interface(ports = [...])` instead",
-                ),
-                StatementKind::Abut { .. } => self.error(
-                    stmt.range,
-                    "top-level `abut` cannot be mixed with `interface(...)` in the same layout: \
-                     move `abut(...)` into `interface(guarantees = [...])` instead",
-                ),
-                _ => {}
-            }
-        }
+        })
     }
 
     fn interface(&mut self, expr: &Py) -> Option<Interface> {
@@ -2696,7 +2608,6 @@ impl<'t> Reader<'t> {
                 ("min_width", false),
                 ("unordered", false),
                 ("to", false),
-                ("pin", false),
             ],
             true,
         );
@@ -2713,10 +2624,6 @@ impl<'t> Reader<'t> {
             None => Vec::new(),
         };
         let to = self.optional(&args, "to");
-        let pin = match args.keyword("pin") {
-            Some(pin) => Some(self.pin(pin, "column")?),
-            None => None,
-        };
         let entry = self.entry(&args);
         Some(Column {
             net,
@@ -2725,7 +2632,6 @@ impl<'t> Reader<'t> {
             width,
             unordered,
             to,
-            pin,
             entry,
             range: args.range,
         })
@@ -2766,31 +2672,6 @@ impl<'t> Reader<'t> {
             found.push(band);
         }
         Some(found)
-    }
-
-    /// `pin = ...`: two names, or a formula.
-    fn pin<T: FormulaType, K: RefKind>(&mut self, expr: &Py, word: &str) -> Option<Pin<T, K>> {
-        if let Py::List(list) = expr
-            && list.elts.iter().any(|e| matches!(e, Py::Name(_)))
-        {
-            let [a, b] = list.elts.as_slice() else {
-                return self.fail(
-                    span(list.range),
-                    format!("`{word}`'s `pin = [a, b]` names two things, the ends of the pin"),
-                );
-            };
-            let what = format!("`{word}`'s `pin`");
-            let a = self.reference(a, &what);
-            let b = self.reference(b, &what);
-            return Some(Pin::Between {
-                a: a?,
-                b: b?,
-                range: span(list.range),
-            });
-        }
-        Some(Pin::Formula(
-            self.formula(expr, &format!("`{word}`'s `pin`"))?,
-        ))
     }
 
     fn rows_entry(&mut self, expr: &Py) -> Option<RowsEntry> {
@@ -3158,7 +3039,6 @@ impl<'t> Reader<'t> {
                 ("ring", false),
                 ("cuts", false),
                 ("to", false),
-                ("pin", false),
             ],
             true,
         );
@@ -3178,10 +3058,6 @@ impl<'t> Reader<'t> {
         };
         let cuts = self.optional(&args, "cuts");
         let to = self.optional(&args, "to");
-        let pin = match args.keyword("pin") {
-            Some(pin) => Some(self.pin(pin, "rail")?),
-            None => None,
-        };
         let entry = self.entry(&args);
         Some(Rail {
             net,
@@ -3191,7 +3067,6 @@ impl<'t> Reader<'t> {
             ring,
             cuts,
             to,
-            pin,
             entry,
             range: args.range,
         })
@@ -3638,12 +3513,7 @@ impl<'t> Reader<'t> {
         const SIG: Sig = sig(
             &["net"],
             Some("joins"),
-            &[
-                ("layer", false),
-                ("cuts", false),
-                ("to", false),
-                ("pin", false),
-            ],
+            &[("layer", false), ("cuts", false), ("to", false)],
             true,
         );
         let (label, call, _) = self.definition(expr, &["wire"], "a track's wires")?;
@@ -3659,10 +3529,6 @@ impl<'t> Reader<'t> {
         let layer = self.optional(&args, "layer");
         let cuts = self.optional(&args, "cuts");
         let to = self.optional(&args, "to");
-        let pin = match args.keyword("pin") {
-            Some(pin) => Some(self.pin(pin, "wire")?),
-            None => None,
-        };
         let entry = self.entry(&args);
         Some(Labelled {
             label,
@@ -3672,7 +3538,6 @@ impl<'t> Reader<'t> {
                 layer,
                 cuts,
                 to,
-                pin,
                 entry,
                 range: args.range,
             },
@@ -3906,12 +3771,7 @@ impl<'t> Reader<'t> {
         const SIG: Sig = sig(
             &["net"],
             Some("joins"),
-            &[
-                ("layer", false),
-                ("cuts", false),
-                ("min_width", false),
-                ("pin", false),
-            ],
+            &[("layer", false), ("cuts", false), ("min_width", false)],
             true,
         );
         let (label, call, _) = self.definition(expr, &["strap"], "`straps`")?;
@@ -3927,10 +3787,6 @@ impl<'t> Reader<'t> {
         let layer = self.optional(&args, "layer");
         let cuts = self.optional(&args, "cuts");
         let width = self.optional(&args, "min_width");
-        let pin = match args.keyword("pin") {
-            Some(pin) => Some(self.pin(pin, "strap")?),
-            None => None,
-        };
         let entry = self.entry(&args);
         Some(Strap {
             label,
@@ -3939,7 +3795,6 @@ impl<'t> Reader<'t> {
             layer,
             cuts,
             width,
-            pin,
             entry,
             range: span(expr.range()),
         })
@@ -4318,13 +4173,12 @@ impl<'t> Reader<'t> {
             "min_width" => sig(&["nets", "value"], None, &[("layers", false)], true),
             "shield" => sig(&["net"], None, &[("by", true)], true),
             "allow_unrelated_conductors" => sig(&["devices"], None, &[], true),
-            "abut" => sig(&[], Some("edges"), &[], true),
             "require" => sig(&["test"], None, &[], true),
             "single_cuts" => sig(&["nets"], None, &[], true),
             "left_of" | "above" => sig(&["a", "b"], None, &[("layers", false)], true),
             "least_gap" | "exact_gap" | "most_gap" => sig(&["a", "b", "length"], None, &[], true),
             "meet" | "line_up" => sig(&["a", "b"], None, &[], true),
-            "pass_through" | "exclude_fill" => sig(&[], Some("rows"), &[], true),
+            "exclude_fill" => sig(&[], Some("rows"), &[], true),
             "align_lines" => sig(&["first", "second"], Some("more"), &[], true),
             "line_at" => {
                 let (spec, entry) = self.line_at_spec(call, false)?;
@@ -4335,7 +4189,7 @@ impl<'t> Reader<'t> {
                     range,
                 });
             }
-            _ => sig(&[], Some("items"), &[], true),
+            other => unreachable!("unknown statement {other}"),
         };
         let args = self.bind(call, word, &signature)?;
         if matches!(
@@ -4424,13 +4278,6 @@ impl<'t> Reader<'t> {
             "allow_unrelated_conductors" => StatementKind::AllowUnrelatedConductors {
                 devices: self.formula(p[0], &what("devices"))?,
             },
-            "abut" => {
-                let mut edges = Vec::new();
-                for edge in &args.rest {
-                    edges.push(self.formula(edge, &what("edges"))?);
-                }
-                StatementKind::Abut { edges }
-            }
             "require" => StatementKind::Require {
                 test: self.formula(p[0], &what("test"))?,
             },
@@ -4535,16 +4382,6 @@ impl<'t> Reader<'t> {
                 let b = self.lined(p[1], &what("b"));
                 StatementKind::LineUp { a: a?, b: b? }
             }
-            "pass_through" => {
-                if args.rest.is_empty() {
-                    return self.fail(args.range, "this `pass_through` names no row of cells");
-                }
-                let mut rows = Vec::new();
-                for row in &args.rest {
-                    rows.push(self.reference(row, &what("rows"))?);
-                }
-                StatementKind::PassThrough { rows }
-            }
             "exclude_fill" => {
                 if args.rest.is_empty() {
                     return self.fail(
@@ -4568,20 +4405,7 @@ impl<'t> Reader<'t> {
                 }
                 StatementKind::AlignLines { lines }
             }
-            _ => {
-                if args.rest.len() < 2 {
-                    return self.fail(
-                        args.range,
-                        "this `align_axes` names fewer than two frames or rails: give two or more \
-                         frames or rails to stand level",
-                    );
-                }
-                let mut items = Vec::new();
-                for item in &args.rest {
-                    items.push(self.reference(item, &what("items"))?);
-                }
-                StatementKind::AlignAxes { items }
-            }
+            other => unreachable!("unknown statement {other}"),
         };
         let entry = self.entry(&args);
         Some(Statement {

@@ -108,7 +108,6 @@ ledare_exceptions(
 ledare_block(
     name = "double_tail",
     srcs = [],
-    checked_interface = True,
     exceptions = ":double_tail_shared_exceptions",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "double_tail.stk",
@@ -272,7 +271,6 @@ _KEPT = "the procedural layouts' example of routes that depend on the parameters
 # :double_tail_procedural_size_variants_golden.
 ledare_block(
     name = "double_tail_procedural",
-    checked_interface = True,
     exceptions = ":double_tail_shared_exceptions",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "double_tail.stk.star",

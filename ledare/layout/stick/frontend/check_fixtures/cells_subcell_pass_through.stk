@@ -1,12 +1,21 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A subcell that passes its child's pins through, and its block, which joins its clk."""
+"""A subcell that forwards its child's pins, and its block, which joins its clk."""
 
 
 def comparator():
-    """The comparator XC, whose pins `pass_through` passes as the subcell's."""
+    """The comparator XC, whose pins `interface` forwards as the subcell's."""
     return layout(
+        interface = interface(
+            ports = [
+                forward("XC.clk"),
+                forward("XC.outn"),
+                forward("XC.outp"),
+                forward("XC.vdd"),
+                forward("XC.vss"),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -17,9 +26,6 @@ def comparator():
                     cmp := cells("XC"),
                 ],
             ),
-        ],
-        statements = [
-            pass_through(cmp),
         ],
     )
 

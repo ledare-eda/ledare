@@ -2209,7 +2209,6 @@ ledare_pdk(
 
 ledare_block(
     name = "omitted_hazard_block",
-    checked_interface = True,
     exceptions = "omitted_hazard_exceptions.txtpb",
     layout = "omitted_hazard.stk",
     parameters_files = {"sky130A": "parameters.txtpb"},
@@ -5025,7 +5024,6 @@ ledare_verification(
 
 ledare_block(
     name = "voltages_pool_block",
-    checked_interface = True,
     layout = "omitted_hazard.stk",
     parameters_files = {"sky130A": "parameters.txtpb"},
     parameters_message = "ledare.NoParameters",
@@ -5131,7 +5129,6 @@ ledare_pdk(
 
 ledare_block(
     name = "no_layout_pools_block",
-    checked_interface = True,
     layout = "omitted_hazard.stk",
     parameters_files = {"sky130A": "parameters.txtpb"},
     parameters_message = "ledare.NoParameters",

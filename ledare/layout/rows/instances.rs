@@ -884,10 +884,12 @@ fn met_pins(
         .into_iter()
         .map(|(pin, at)| {
             let p = &cell.pins[pin];
-            let seeds = if p.checked_site
-                && let Some(region) = p.site_region.as_ref()
-            {
-                region.rects().to_vec()
+            let seeds = if p.checked_site {
+                p.site_region
+                    .as_ref()
+                    .expect("checked site carries a non-empty canonical region")
+                    .rects()
+                    .to_vec()
             } else {
                 vec![p.shape.rect]
             };
@@ -1723,14 +1725,15 @@ impl Standing {
             .iter()
             .map(|p| {
                 if p.checked_site {
-                    let transformed_region = p.site_region.as_ref().map(|r| {
-                        r.transform(&transform)
-                            .expect("placed site region within 64-bit nm")
-                    });
-                    let rect = transformed_region
+                    let transformed_region = p
+                        .site_region
                         .as_ref()
-                        .and_then(Region::bounds)
-                        .unwrap_or_else(|| transform.rect(&p.shape.rect));
+                        .expect("checked site carries a non-empty canonical region")
+                        .transform(&transform)
+                        .expect("placed site region within 64-bit nm");
+                    let rect = transformed_region
+                        .bounds()
+                        .expect("checked site carries a non-empty canonical region");
                     let site_orientation = transform_axis(p.site_orientation, &transform)
                         .expect("valid placement rotation");
                     let site_designated_rect = p.site_designated_rect.map(|r| transform.rect(&r));
@@ -1759,7 +1762,7 @@ impl Standing {
                         scope: p.scope.clone(),
                         site_key: p.site_key.clone(),
                         optional_site: p.optional_site,
-                        site_region: transformed_region,
+                        site_region: Some(transformed_region),
                         site_orientation,
                         site_designated_rect,
                         site_designated_orientation,

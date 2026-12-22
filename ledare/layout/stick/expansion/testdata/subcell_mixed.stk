@@ -12,8 +12,16 @@
 
 
 def held():
-    """XK and XV, placed apart, their pins passed through."""
+    """XK and XV, placed apart, their pins forwarded."""
     return layout(
+        interface = interface(
+            ports = [
+                port("bias", sites = {"xk": site("XK.p"), "xv": site("XV.o")}),
+                port("mid", site("XV.h")),
+                port("tail", site("XV.d")),
+                port("vss", site("XV.s")),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -24,9 +32,6 @@ def held():
                     both := cells("XK XV"),
                 ],
             ),
-        ],
-        statements = [
-            pass_through(both),
         ],
     )
 

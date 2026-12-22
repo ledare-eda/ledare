@@ -759,7 +759,6 @@ impl<'a> Expander<'a> {
                 taken.len() == 2
                     && twice.is_empty()
                     && run.to.is_empty()
-                    && self.variant.wire(wire).pin.is_none()
                     && !self.variant.is_interface_exported(wire)
                     && self.stated_width(&run.net, &wire_layer).is_none()
                     && run

@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(ports = [port("tail", s_r)]),
     frames = [
         frame(
             columns = [
@@ -16,7 +17,7 @@ layout(
                 bottom := rail("vss"),
             ],
             straps = [
-                strap("tail", contacts(pair, "tail"), tail_r, pin = True),
+                s_r := strap("tail", contacts(pair, "tail"), tail_r),
                 strap("tail", tail_l, contacts(pair, "tail")),
             ],
             symmetry = [

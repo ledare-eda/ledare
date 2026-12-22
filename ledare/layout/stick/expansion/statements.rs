@@ -144,23 +144,15 @@ pub(crate) fn stated(variant: &Variant, written: &variant::Statement) -> Option<
             why: Some(SINGLE_CUTS_WHY.to_string()),
             ..Default::default()
         })),
-        StatementKind::Abut { .. }
-        | StatementKind::LeftOf { .. }
+        StatementKind::LeftOf { .. }
         | StatementKind::LeftOfContacts { .. }
         | StatementKind::Above { .. }
         | StatementKind::LeastGap { .. }
         | StatementKind::ExactGap { .. }
         | StatementKind::MostGap { .. } => return None,
-        // A row of cells' statements: the rows' declarations place a
-        // meet and a line-up, and the expansion's own fields will carry the
-        // pins passed through and the fill's exclusions
-        // (proposals/done/stick_hierarchy.md, "Steps", step 4); until then
-        // the expansion refuses each at its place (`expand_freeing`).
         StatementKind::Meet { .. }
         | StatementKind::LineUp { .. }
-        | StatementKind::PassThrough { .. }
         | StatementKind::ExcludeFill { .. }
-        | StatementKind::AlignAxes { .. }
         | StatementKind::AlignLines { .. }
         | StatementKind::LineAt(_) => return None,
     };

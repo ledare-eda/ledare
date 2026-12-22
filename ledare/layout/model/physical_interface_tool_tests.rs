@@ -8710,3 +8710,164 @@ fn cli_whole_forward_preserves_any_of_into_grandparent_and_rejects_tampered_reso
         "validate must reject grandparent feeding neither site"
     );
 }
+
+#[test]
+fn derive_outline_allows_post_edit_bbox_growth_on_emit_and_validate() {
+    let dir = TempDir::new("derive_outline_post_edit");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
+
+    // Simulate a `layout_edit` fixture: authored interface records the pre-edit outline
+    // [0, 0, 1000, 1000], while the post-edit cell library has an extra shape extending to x1=1500.
+    let mut lib: Library =
+        build_decode::decode(&simple_library("leaf", "gf180mcuD", false, vec![])).unwrap();
+    if let Some(cell::Body::Geometry(geom)) = &mut lib.cells[0].body {
+        geom.shapes.push(Shape {
+            layer: "m1".to_string(),
+            net: "a".to_string(),
+            rect: MessageField::some(rect_msg(1000, 0, 1500, 200)),
+            ..Default::default()
+        });
+    }
+    let cells = dir.write("cells.binpb", &lib.encode_to_vec());
+    let circuit = dir.write(
+        "circuit.binpb",
+        &simple_package("leaf", &[("a", ""), ("y", "")]),
+    );
+    let bindings = dir.write(
+        "bindings.binpb",
+        &simple_bindings("leaf", &[("a", false, ""), ("y", false, "")], &[]),
+    );
+    let authored_msg = PhysicalInterface {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        outline: MessageField::some(rect_msg(0, 0, 1000, 1000)),
+        ports: vec![
+            InterfacePort {
+                name: "a".to_string(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m1".to_string(),
+                    region: MessageField::some(
+                        Region::from_rects([Rect::new(0, 0, 200, 200)])
+                            .unwrap()
+                            .to_proto(),
+                    ),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            InterfacePort {
+                name: "y".to_string(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m1".to_string(),
+                    region: MessageField::some(
+                        Region::from_rects([Rect::new(800, 0, 1000, 200)])
+                            .unwrap()
+                            .to_proto(),
+                    ),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let authored = dir.write("authored.binpb", &authored_msg.encode_to_vec());
+
+    // Without --derive-outline, the mismatched pre-edit outline fails emit.
+    let cand_fail = dir.path_of("cand_fail.binpb");
+    let rep_fail = dir.path_of("rep_fail.binpb");
+    run(&[
+        s("emit"),
+        s("--checked"),
+        format!("--cells={cells}"),
+        format!("--circuit={circuit}"),
+        format!("--bindings={bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--authored-interface={authored}"),
+        format!("--candidate={cand_fail}"),
+        format!("--report={rep_fail}"),
+    ])
+    .unwrap();
+    let fail_report: InterfaceReport =
+        build_decode::decode(&std::fs::read(&rep_fail).unwrap()).unwrap();
+    assert!(
+        fail_report.checked && !fail_report.passed,
+        "stale pre-edit outline without --derive-outline must fail"
+    );
+
+    // With --derive-outline on both emit and validate, outline is derived from the post-edit
+    // drawn bounding box and publication succeeds with matching declarations_digest.
+    let cand_ok = dir.path_of("cand_ok.binpb");
+    let rep_ok = dir.path_of("rep_ok.binpb");
+    let pub_ok = dir.path_of("pub_ok.binpb");
+    let id_ok = dir.path_of("id_ok.binpb");
+    run(&[
+        s("emit"),
+        s("--checked"),
+        s("--derive-outline"),
+        format!("--cells={cells}"),
+        format!("--circuit={circuit}"),
+        format!("--bindings={bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--authored-interface={authored}"),
+        format!("--candidate={cand_ok}"),
+        format!("--report={rep_ok}"),
+    ])
+    .unwrap();
+    let ok_report: InterfaceReport =
+        build_decode::decode(&std::fs::read(&rep_ok).unwrap()).unwrap();
+    assert!(
+        ok_report.checked && ok_report.passed,
+        "emit with --derive-outline must pass: {:?}",
+        ok_report.entries
+    );
+    run(&[
+        s("validate"),
+        s("--derive-outline"),
+        format!("--candidate={cand_ok}"),
+        format!("--report={rep_ok}"),
+        format!("--cells={cells}"),
+        format!("--circuit={circuit}"),
+        format!("--bindings={bindings}"),
+        format!("--authored-interface={authored}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--output={pub_ok}"),
+        format!("--output-identity={id_ok}"),
+    ])
+    .unwrap();
+    let published: PhysicalInterface =
+        build_decode::decode(&std::fs::read(&pub_ok).unwrap()).unwrap();
+    assert_eq!(
+        published.outline.as_option(),
+        Some(&rect_msg(0, 0, 1500, 500))
+    );
+
+    // Omitting --derive-outline on validate must fail declarations_digest / outline verification.
+    assert!(
+        run(&[
+            s("validate"),
+            format!("--candidate={cand_ok}"),
+            format!("--report={rep_ok}"),
+            format!("--cells={cells}"),
+            format!("--circuit={circuit}"),
+            format!("--bindings={bindings}"),
+            format!("--authored-interface={authored}"),
+            format!("--pdk-descriptor={pdk_desc}"),
+            s("--target-label=@@//blocks/leaf:leaf"),
+            s("--pdk=gf180mcuD"),
+            format!("--output={}", dir.path_of("pub_mismatch.binpb")),
+        ])
+        .is_err(),
+        "validate without --derive-outline must reject candidate emitted with --derive-outline"
+    );
+}

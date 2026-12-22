@@ -84,7 +84,7 @@ pub fn run_a_row_of_cells_lowers_with_a_track_over_it_and_its_rails_continued() 
     assert_eq!(instances, vec!["X1", "X2"]);
     let bound = cell_tree::rect(f.objects()["row.stages"].rect.as_option());
     for net in ["vss", "vdd"] {
-        let wire = format!("t_{net}.{net}");
+        let wire = format!("w_{net}");
         let first = f.pin_rect(&format!("stages.X1.{net}"));
         let second = f.pin_rect(&format!("stages.X2.{net}"));
         let across = first.y1 - first.y0;
@@ -188,13 +188,15 @@ pub fn run_the_expand_step_prints_the_cells_pins_that_have_no_image() {
     let base_text = std::fs::read_to_string(&placed.diagram_path).expect("cells_layers.stk");
     let extra_pins = ["bias", "mid", "tail", "vdd", "vss"]
         .into_iter()
-        .map(|net| {
-            format!("c_{net} := column(\"{net}\", to = [\"top\", \"bottom\"], pin = True), ")
-        })
+        .map(|net| format!("c_{net} := column(\"{net}\", to = [\"top\", \"bottom\"]), "))
         .collect::<String>();
+    let iface = "    interface = interface(ports = [\
+                 port(\"inp\", ci), port(\"outp\", co), port(\"outn\", cn), port(\"inn\", cq), \
+                 port(\"bias\", c_bias), port(\"mid\", c_mid), port(\"tail\", c_tail), \
+                 port(\"vdd\", c_vdd), port(\"vss\", c_vss)]),\n)";
     let complete_text = base_text
-        .replace("to = \"top\")", "to = \"top\", pin = True)")
-        .replacen("            ],", &format!("            {extra_pins}],"), 1);
+        .replacen("            ],", &format!("            {extra_pins}],"), 1)
+        .replacen("\n)", &format!("\n{iface}"), 1);
     std::fs::write(&complete_diagram, &complete_text).expect("write complete cells_layers.stk");
     let expanded_out = work.join("step_expanded.binpb");
     let text_out = work.join("step_expanded.txt");
@@ -901,15 +903,15 @@ pub fn run_a_rails_continuation_stops_at_a_terminal_on_its_metal() {
     assert_eq!(
         continued,
         BTreeMap::from([
-            ("t_vss.vss/stages.X1.vss.left_end-left", true),
-            ("t_vss.vss/stages.X1.vss.right_end-stages.X3.vss", true),
-            ("t_vss.vss/stages.X3.vss-right", false),
+            ("w_vss/stages.X1.vss.left_end-left", true),
+            ("w_vss/stages.X1.vss.right_end-stages.X3.vss", true),
+            ("w_vss/stages.X3.vss-right", false),
         ])
     );
-    let cont = f.shape_box("t_vss.vss/stages.X1.vss.right_end-stages.X3.vss", "m1");
+    let cont = f.shape_box("w_vss/stages.X1.vss.right_end-stages.X3.vss", "m1");
     assert_eq!((cont.y0, cont.y1), (rail.y0, rail.y1));
     assert!(cont.x1 > terminal.x0);
-    let plain = f.shape_box("t_vss.vss/stages.X3.vss-right", "m1");
+    let plain = f.shape_box("w_vss/stages.X3.vss-right", "m1");
     assert!(plain.y1 - plain.y0 < rail.y1 - rail.y0);
 
     let exported: BTreeSet<&str> = f
@@ -930,7 +932,7 @@ pub fn run_a_rails_continuation_stops_at_a_terminal_on_its_metal() {
         })
         .map(|r| r.segments.iter().map(String::as_str).collect())
         .collect();
-    assert!(runs.contains(&BTreeSet::from(["t_vss.vss/stages.X3.vss-right"])));
+    assert!(runs.contains(&BTreeSet::from(["w_vss/stages.X3.vss-right"])));
     for run in &runs {
         assert!(
             run.iter().any(|n| exported.contains(n)),

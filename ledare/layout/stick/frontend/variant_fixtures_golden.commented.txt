@@ -142,21 +142,21 @@ evaluates on gf180mcuD:
   negative_remainder = -1, computed
   least_remainder = 0, computed
   fingers = 3, computed
-  19:46 layer = "m2", computed
-  20:46 crossing_layer = "m4", computed
-  20:67 "top" = "top", a literal
-  20:80 "top" = "top", a literal
-  24:49 p().width = None, p().width
-  24:67 None if gf180 else "one" = None, computed
-  30:19 ["vss"] = ["vss"], a literal
-  30:28 p().gap = 250, p().gap
-  30:46 ["m2"] if gf180 else ["m2", "m3"] = ["m2"], computed
-  31:17 ["out"] = ["out"], a literal
-  31:26 ["vss"] = ["vss"], a literal
-  31:43 fingers = 3, computed
-  33:13 floor == -4 and remainder == 1 and negative_remainder == -1 and least_remainder == 0 = True, computed
-  36:17 p().count == 2 and -p().count == -2 = True, computed
-  37:17 p().label == "" and not p().doubled = True, computed
+  15:63 "top" = "top", a literal
+  20:46 layer = "m2", computed
+  21:46 crossing_layer = "m4", computed
+  21:67 "top" = "top", a literal
+  25:49 p().width = None, p().width
+  25:67 None if gf180 else "one" = None, computed
+  31:19 ["vss"] = ["vss"], a literal
+  31:28 p().gap = 250, p().gap
+  31:46 ["m2"] if gf180 else ["m2", "m3"] = ["m2"], computed
+  32:17 ["out"] = ["out"], a literal
+  32:26 ["vss"] = ["vss"], a literal
+  32:43 fingers = 3, computed
+  34:13 floor == -4 and remainder == 1 and negative_remainder == -1 and least_remainder == 0 = True, computed
+  37:17 p().count == 2 and -p().count == -2 = True, computed
+  38:17 p().label == "" and not p().doubled = True, computed
 evaluates on sky130A:
   gf180 = False, computed
   wide = False, computed
@@ -167,18 +167,18 @@ evaluates on sky130A:
   negative_remainder = -1, computed
   least_remainder = 0, computed
   fingers = 3, computed
-  19:46 layer = "m3", computed
-  20:46 crossing_layer = "m4", computed
-  20:67 "top" = "top", a literal
-  20:80 "top" = "top", a literal
-  24:49 p().width = None, p().width
-  24:67 None if gf180 else "one" = "one", computed
-  30:19 ["vss"] = ["vss"], a literal
-  30:28 p().gap = 250, p().gap
-  30:46 ["m2"] if gf180 else ["m2", "m3"] = ["m2", "m3"], computed
-  31:17 ["out"] = ["out"], a literal
-  31:26 ["vss"] = ["vss"], a literal
-  31:43 fingers = 3, computed
-  33:13 floor == -4 and remainder == 1 and negative_remainder == -1 and least_remainder == 0 = True, computed
-  36:17 p().count == 2 and -p().count == -2 = True, computed
-  37:17 p().label == "" and not p().doubled = True, computed
+  15:63 "top" = "top", a literal
+  20:46 layer = "m3", computed
+  21:46 crossing_layer = "m4", computed
+  21:67 "top" = "top", a literal
+  25:49 p().width = None, p().width
+  25:67 None if gf180 else "one" = "one", computed
+  31:19 ["vss"] = ["vss"], a literal
+  31:28 p().gap = 250, p().gap
+  31:46 ["m2"] if gf180 else ["m2", "m3"] = ["m2", "m3"], computed
+  32:17 ["out"] = ["out"], a literal
+  32:26 ["vss"] = ["vss"], a literal
+  32:43 fingers = 3, computed
+  34:13 floor == -4 and remainder == 1 and negative_remainder == -1 and least_remainder == 0 = True, computed
+  37:17 p().count == 2 and -p().count == -2 = True, computed
+  38:17 p().label == "" and not p().doubled = True, computed

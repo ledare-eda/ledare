@@ -1879,10 +1879,15 @@ fn run_emit(args: &[String]) -> Result<(), String> {
     let mut flags: BTreeMap<String, String> = BTreeMap::new();
     let mut children_raw: Vec<ChildInput> = Vec::new();
     let mut checked_flag = false;
+    let mut derive_outline = false;
 
     for arg in args {
         if arg == "--checked" {
             checked_flag = true;
+            continue;
+        }
+        if arg == "--derive-outline" {
+            derive_outline = true;
             continue;
         }
         let Some((flag, value)) = arg.split_once('=') else {
@@ -1957,7 +1962,12 @@ fn run_emit(args: &[String]) -> Result<(), String> {
         Some(path) => {
             let bytes = read_bytes(path)?;
             match build_decode::decode::<PhysicalInterface>(&bytes) {
-                Ok(decoded) => AuthoredInput::Decoded(Box::new(decoded)),
+                Ok(mut decoded) => {
+                    if derive_outline {
+                        decoded.outline = MessageField::none();
+                    }
+                    AuthoredInput::Decoded(Box::new(decoded))
+                }
                 Err(e) => AuthoredInput::Undecodable {
                     raw_bytes: bytes,
                     error: format!("{path}: {e}"),
@@ -2927,8 +2937,13 @@ fn extract_derived_can_leave_open(
 fn run_validate(args: &[String]) -> Result<(), String> {
     let mut flags: BTreeMap<String, String> = BTreeMap::new();
     let mut children_raw: Vec<ChildInput> = Vec::new();
+    let mut derive_outline = false;
 
     for arg in args {
+        if arg == "--derive-outline" {
+            derive_outline = true;
+            continue;
+        }
         let Some((flag, value)) = arg.split_once('=') else {
             return Err(format!("{arg}: expected --flag=value"));
         };
@@ -3010,7 +3025,12 @@ fn run_validate(args: &[String]) -> Result<(), String> {
         Some(path) => {
             let bytes = read_bytes(path)?;
             match build_decode::decode::<PhysicalInterface>(&bytes) {
-                Ok(decoded) => AuthoredInput::Decoded(Box::new(decoded)),
+                Ok(mut decoded) => {
+                    if derive_outline {
+                        decoded.outline = MessageField::none();
+                    }
+                    AuthoredInput::Decoded(Box::new(decoded))
+                }
                 Err(e) => {
                     return Err(format!(
                         "cannot publish undecodable --authored-interface {path}: {e}"

@@ -256,9 +256,14 @@ impl Case {
         let column = if self.lists_column() {
             format!(
                 "                {} := column(\"{}\", layer = \"m5\", unordered = [upper], to = \
-                 \"top\", pin = True),\n",
+                 \"top\"),\n",
                 t.column, t.net
             )
+        } else {
+            String::new()
+        };
+        let extra_port = if self.lists_column() {
+            format!("            port(\"{}\", {}),\n", t.net, t.column)
         } else {
             String::new()
         };
@@ -271,13 +276,13 @@ layout(
     frames = [
         frame(
             columns = [
-                top_col := column("top", to = ["bottom", "top"], pin = True),
+                top_col := column("top", to = ["bottom", "top"]),
                 left_end(upper, lower, tie),
 {column}                right_end(upper, lower, tie),
                 exit_col := column("b1", to = "top"),
-                bd_col := column("bd", to = ["bottom", "top"], pin = True),
-                b0_col := column("b0", to = ["bottom", "top"], pin = True),
-                vss_col := column("vss", to = ["bottom", "top"], pin = True),
+                bd_col := column("bd", to = ["bottom", "top"]),
+                b0_col := column("b0", to = ["bottom", "top"]),
+                vss_col := column("vss", to = ["bottom", "top"]),
             ],
             rows = [
                 upper := capacitor_units("{upper}", legs = "down"),
@@ -294,6 +299,14 @@ layout(
         ),
     ],
     statements = [exact_gap(upper, lower, p().channel)],
+    interface = interface(
+        ports = [
+            port("top", top_col),
+            port("bd", bd_col),
+            port("b0", b0_col),
+            port("vss", vss_col),
+{extra_port}        ],
+    ),
 )
 "#
             ),
@@ -304,12 +317,12 @@ layout(
     frames = [
         frame(
             columns = [
-                top_col := column("top", to = ["bottom", "top"], pin = True),
+                top_col := column("top", to = ["bottom", "top"]),
                 left_end(upper, lower, tie),
 {column}                right_end(upper, lower, tie),
                 exit_col := column("bn", to = "top"),
-                bp_col := column("bp", to = ["bottom", "top"], pin = True),
-                vss_col := column("vss", to = ["bottom", "top"], pin = True),
+                bp_col := column("bp", to = ["bottom", "top"]),
+                vss_col := column("vss", to = ["bottom", "top"]),
             ],
             rows = [
                 upper := capacitor_units("{upper}", legs = "down"),
@@ -326,6 +339,13 @@ layout(
             ],
         ),
     ],
+    interface = interface(
+        ports = [
+            port("top", top_col),
+            port("bp", bp_col),
+            port("vss", vss_col),
+{extra_port}        ],
+    ),
 )
 "#
             ),

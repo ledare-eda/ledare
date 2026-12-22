@@ -34,7 +34,10 @@ use draw_inputs::{Failure, Inputs, Source};
 use draw_lowering::{Refusal, Said, applied, request, snapshot_of, state_of};
 use draw_rows::{Drawing, Object};
 use draw_state::Edge;
-use expansion_rust_proto::ledare::stick::{Expanded, FillExclusion, PassedPin};
+use expansion_rust_proto::ledare::stick::{
+    AuthoredAccessLeaf, AuthoredChildSite, AuthoredInterface, AuthoredPort, AuthoredSite, Expanded,
+    FillExclusion, authored_access_leaf,
+};
 use geometry::{Rect, Transform};
 use golden_rust_proto::ledare::Drawing as GoldenDrawing;
 use graph_rust_proto::ledare::routing::Graph;
@@ -50,6 +53,39 @@ use statements_rust_proto::ledare::{Statement, Statements, statement};
 use tech::Tech;
 
 const PDKS: &[&str] = &["GF180MCUD", "SKY130A"];
+
+fn forwarded_expanded(ports: &[(&str, &[&str])]) -> Expanded {
+    Expanded {
+        authored_interface: MessageField::some(AuthoredInterface {
+            ports: ports
+                .iter()
+                .map(|&(port, contacts)| AuthoredPort {
+                    name: port.into(),
+                    sites: contacts
+                        .iter()
+                        .enumerate()
+                        .map(|(i, &contact)| AuthoredSite {
+                            key: format!("s{i}"),
+                            leaves: vec![AuthoredAccessLeaf {
+                                kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
+                                    AuthoredChildSite {
+                                        contact: contact.into(),
+                                        ..Default::default()
+                                    },
+                                ))),
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
 
 // A unit's cell: 2 um square, p's pin over its top, q's over its bottom.
 const UNIT_P: Rect = Rect {
@@ -721,21 +757,7 @@ impl ChainFixture {
         let (mut drawing, inputs, _, placed) = place_inputs(inputs, tag);
         let rows = placed.rows.as_option().expect("rows");
         if self.passed {
-            let expanded = Expanded {
-                passed: vec![
-                    PassedPin {
-                        port: "a".into(),
-                        contacts: vec!["one.X1.p".into()],
-                        ..Default::default()
-                    },
-                    PassedPin {
-                        port: "mid".into(),
-                        contacts: vec!["one.X1.q".into()],
-                        ..Default::default()
-                    },
-                ],
-                ..Default::default()
-            };
+            let expanded = forwarded_expanded(&[("a", &["one.X1.p"]), ("mid", &["one.X1.q"])]);
             unwrap_ok(
                 applied::said(&mut drawing, &inputs, &expanded, &said_of("chain")),
                 "pass pins",
@@ -1674,14 +1696,7 @@ fn the_drawing_keeps_the_ports_of_its_part_as_given() {
     assert_eq!(root_ports, vec!["a", "mid", "b"]);
 
     // Attempting to pass a pin onto a non-part port ("b") is refused whole.
-    let bad = Expanded {
-        passed: vec![PassedPin {
-            port: "b".into(),
-            contacts: vec!["one.X1.p".into()],
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
+    let bad = forwarded_expanded(&[("b", &["one.X1.p"])]);
     match applied::said(&mut drawing, &inputs, &bad, &said_of("chain")) {
         Err(Refusal {
             failure: Failure::Refused(words),
@@ -2588,14 +2603,7 @@ fn a_passed_pin_is_the_placed_cells_metal() {
     let pin = rows_pin(rows, "stages.X2.p");
     let pin_rect = rect_of(pin.rect.as_option());
 
-    let expanded = Expanded {
-        passed: vec![PassedPin {
-            port: "mid".into(),
-            contacts: vec!["stages.X2.p".into()],
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
+    let expanded = forwarded_expanded(&[("mid", &["stages.X2.p"])]);
     unwrap_ok(
         applied::said(&mut drawing, &inputs, &expanded, &said_of("chain")),
         "pass X2.p",
@@ -2644,14 +2652,7 @@ fn a_pin_passed_on_keeps_the_drawing_that_drew_it() {
     let pin = rows_pin(rows, "sub.first.a");
     let pin_rect = rect_of(pin.rect.as_option());
 
-    let expanded = Expanded {
-        passed: vec![PassedPin {
-            port: "a".into(),
-            contacts: vec!["sub.first.a".into()],
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
+    let expanded = forwarded_expanded(&[("a", &["sub.first.a"])]);
     unwrap_ok(
         applied::said(&mut drawing, &inputs, &expanded, &said_of("chain")),
         "pass sub.first.a",
@@ -2705,14 +2706,7 @@ fn coincident_pins_keep_their_own_drawings() {
     let pin_rect = rect_of(s0.rect.as_option());
 
     // Pass both in reverse order: first sub.first.a.1 (scope ""), then sub.first.a.0 (scope "X1").
-    let expanded = Expanded {
-        passed: vec![PassedPin {
-            port: "a".into(),
-            contacts: vec!["sub.first.a.1".into(), "sub.first.a.0".into()],
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
+    let expanded = forwarded_expanded(&[("a", &["sub.first.a.1", "sub.first.a.0"])]);
     unwrap_ok(
         applied::said(&mut drawing, &inputs, &expanded, &said_of("chain")),
         "pass reversed",
@@ -2747,14 +2741,7 @@ fn a_pin_that_a_block_passed_is_of_its_drawing_within_it() {
     let pin = rows_pin(rows, "stages.X2.p");
     let pin_rect = rect_of(pin.rect.as_option());
 
-    let expanded = Expanded {
-        passed: vec![PassedPin {
-            port: "mid".into(),
-            contacts: vec!["stages.X2.p".into()],
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
+    let expanded = forwarded_expanded(&[("mid", &["stages.X2.p"])]);
     unwrap_ok(
         applied::said(&mut drawing, &inputs, &expanded, &said_of("chain")),
         "pass X2.p",

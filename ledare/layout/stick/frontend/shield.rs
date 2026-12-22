@@ -744,10 +744,8 @@ fn contact_nodes(
 
 /// The columns and wires of `by` that join a rail of `by`, through what the
 /// diagram joins, columns, wires, straps and the contacts and gate straps
-/// that they take, or are its pins, or join such a pin: a wire, column or
-/// rail that pins `by`, or the contacts of `by` of a row of cells that a
-/// `pass_through` passes as the cell's pin of `by`, its cells' own, a row
-/// of instances or a subcell's.
+/// that they take, or are exported as its port in `interface(...)`, or join
+/// such a port.
 fn grounded(ix: &Index, facts: &Facts, by: &str) -> BTreeSet<Id> {
     let v = ix.variant;
     let site_keys = collect_cell_site_keys(v, facts, by);
@@ -762,7 +760,7 @@ fn grounded(ix: &Index, facts: &Facts, by: &str) -> BTreeSet<Id> {
         let node = Node::Thing(id);
         match &thing.def {
             Def::Wire(wire) if wire.net == by => {
-                if wire.pin.is_some() || v.is_interface_exported(id) {
+                if v.is_interface_exported(id) {
                     roots.insert(node.clone());
                 }
                 for join in wire.joins.iter().flat_map(Item::joins) {
@@ -804,9 +802,7 @@ fn grounded(ix: &Index, facts: &Facts, by: &str) -> BTreeSet<Id> {
                     }
                 }
             }
-            Def::Column(column)
-                if column.net == by && (column.pin.is_some() || v.is_interface_exported(id)) =>
-            {
+            Def::Column(column) if column.net == by && v.is_interface_exported(id) => {
                 roots.insert(node);
             }
             _ => {}
@@ -832,28 +828,9 @@ fn grounded(ix: &Index, facts: &Facts, by: &str) -> BTreeSet<Id> {
         for pair in nodes.windows(2) {
             link(pair[0].clone(), pair[1].clone());
         }
-        // A strap that is `by`'s pin is a root, as a pinned wire is.
-        if strap.pin.is_some() || v.is_interface_strap_exported(strap) {
+        // A strap exported as `by`'s port is a root, as an exported wire is.
+        if v.is_interface_strap_exported(strap) {
             roots.extend(nodes.iter().cloned());
-        }
-    }
-    for statement in &v.statements {
-        if let StatementKind::PassThrough { rows, ports } = &statement.kind
-            && ports.iter().any(|port| port == by)
-        {
-            for &row in rows {
-                roots.extend(contact_nodes(
-                    ix,
-                    facts,
-                    by,
-                    Of {
-                        band: row,
-                        half: None,
-                    },
-                    None,
-                    &site_keys,
-                ));
-            }
         }
     }
     if let Some(iface) = &v.interface {

@@ -138,7 +138,6 @@ ledare_exceptions(
 [
     ledare_block(
         name = name,
-        checked_interface = True,
         exceptions = ":frame_fill_exceptions",
         layout = name + ".stk",
         parameters_files = _PARAMETERS,
@@ -153,7 +152,6 @@ ledare_exceptions(
 [
     ledare_block(
         name = name,
-        checked_interface = True,
         exceptions = ":frame_fill_exceptions",
         layout = layout,
         parameters_files = _PARAMETERS,
@@ -190,10 +188,9 @@ py_test(
     args = [
         "--no-source=$(rlocationpath no_source.stk)",
         "--disagree=$(rlocationpath sources_disagree.stk)",
-        "--parity=$(rlocationpath align_axes_parity.stk)",
-        "--pair-only=$(rlocationpath align_axes_pair_only.stk)",
-        "--unsettled-subcell=$(rlocationpath align_axes_unsettled_subcell.stk)",
-        "--off-axis-rail=$(rlocationpath align_axes_off_axis_rail.stk)",
+        "--parity=$(rlocationpath align_lines_parity.stk)",
+        "--pair-only=$(rlocationpath align_lines_pair_only.stk)",
+        "--unsettled-subcell=$(rlocationpath align_lines_unsettled_subcell.stk)",
         "--unchecked-mos=$(rlocationpath subcell_mirror_y_unchecked_mos.stk.star)",
         "--borrowed-axis=$(rlocationpath subcell_mirror_y_borrowed_axis.stk.star)",
         "--borrowed-vertical-axis=$(rlocationpath subcell_mirror_y_borrowed_vertical_axis.stk.star)",
@@ -216,10 +213,9 @@ py_test(
         "--draw=$(rlocationpath //ledare/layout/draw:draw_for_tests)",
     ],
     data = [
-        "align_axes_off_axis_rail.stk",
-        "align_axes_pair_only.stk",
-        "align_axes_parity.stk",
-        "align_axes_unsettled_subcell.stk",
+        "align_lines_pair_only.stk",
+        "align_lines_parity.stk",
+        "align_lines_unsettled_subcell.stk",
         "no_source.stk",
         "sources_disagree.stk",
         "subcell_mirror_y_borrowed_axis.stk.star",

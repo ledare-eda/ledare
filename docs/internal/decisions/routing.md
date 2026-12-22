@@ -9209,39 +9209,40 @@ are); `gate` on its pins (a cell has none of a transistor's gate straps); a
 cell's pin read as on m1, as a row's contact is (a `spacing` would be held or
 refused on layers that its net may not have).
 
-**A row of cells has three statements of its own, and `exclude_fill` takes rows
-of cells, of resistors and of a capacitor: `line_up(a, b)` moves `b`'s row
-across by the middles of two sets of pins of one net (`contact_set(of, net)`,
-whole or narrowed with `only`/`without`), of two rows of one frame in either
-order, and joins nothing; `meet(a, b)`, a `line_up` whose pins touch, joins two
-sets of pins of one net by touching, `a`'s row right above `b`'s and the two
-pinned together by `exact_gap(a_row, b_row, 0)`, written beside it;
-`pass_through(row, ...)` makes the rows' cells' pins the pins of each port that
-the diagram pins nowhere; and `exclude_fill(row, ..., why = ...)` keeps the fill
-out of the rows' cells and passive devices; the front end checks them against
-the schematic alone.** `meet`, `pass_through` and `exclude_fill` are what
-writing the DAC comparator as a diagram asked for
-(proposals/done/stick_hierarchy.md, "The DAC comparator"): its arrays' top
-plates join the comparator's inputs with no wire, and a diagram joins only where
-a join is written, so the join is a statement, which also places the arrays, as
-Python's `_place_under` did. `line_up` is what the SAR ADC's DAC driver asked
-for, a row under a corner of a wider one, its pins joined by a wire
-(proposals/done/line_up.md): the rows' placement moves the row as it moves a
-meet's ("A `line_up` places its `b` row, ..."). A line-up takes
-`contact_set(of, net)` sets (whole or narrowed with `only`/`without`), as a meet
-does, of a row of cells or a half of one, `b` a half where its row has an axis,
-of one net, of two rows standing in one frame, which the front end refuses
-otherwise at the statement, a row lined up with itself among them, each refusal
-saying what to write; it asks no neighbours, no order of its rows, no pinned
-gap, and lets a set stand in several statements, as nothing of a join asks them.
-Whether its sets' pins stand where it moves them, a lone cell's axis, two
-statements that move one row by different amounts and a cycle of rows placing
-each other through either word are the placement's, which knows the cells. The
-rows' declarations write each line-up as the layout's `LineUp`
-(`Declarations.line_ups`), as a meet's `Meet`, and the expansion writes nothing
-else of it: neither `Expanded.meets` nor the drawing step's touch check sees
-one, and `Expanded` has no field of it. A whole row lined up off the axis under
-a `mirror_x` is held by the statement's checks as they stand: its pins are
+**A row of cells has `line_up`, `meet`, and `exclude_fill` statements (the
+former `pass_through(row, ...)` statement is retired in favor of explicit
+`forward(...)` / `contact_set(...)` port declarations inside `interface(...)`),
+and `exclude_fill` takes rows of cells, of resistors and of a capacitor.**
+`line_up(a, b)` moves `b`'s row across by the middles of two sets of pins of one
+net (`contact_set(of, net)`, whole or narrowed with `only`/`without`), of two
+rows of one frame in either order, and joins nothing; `meet(a, b)`, a `line_up`
+whose pins touch, joins two sets of pins of one net by touching, `a`'s row right
+above `b`'s and the two pinned together by `exact_gap(a_row, b_row, 0)`, written
+beside it; and `exclude_fill(row, ..., why = ...)` keeps the fill out of the
+rows' cells and passive devices; the front end checks them against the schematic
+alone. Historically `pass_through` accompanied `meet` and `exclude_fill` when
+writing the DAC comparator as a diagram (proposals/done/stick_hierarchy.md, "The
+DAC comparator"), before explicit physical interfaces replaced implicit port
+forwarding (see layout_library.md). Its arrays' top plates join the comparator's
+inputs with no wire, and a diagram joins only where a join is written, so the
+join is a statement, which also places the arrays, as Python's `_place_under`
+did. `line_up` is what the SAR ADC's DAC driver asked for, a row under a corner
+of a wider one, its pins joined by a wire (proposals/done/line_up.md): the rows'
+placement moves the row as it moves a meet's ("A `line_up` places its `b` row,
+..."). A line-up takes `contact_set(of, net)` sets (whole or narrowed with
+`only`/`without`), as a meet does, of a row of cells or a half of one, `b` a
+half where its row has an axis, of one net, of two rows standing in one frame,
+which the front end refuses otherwise at the statement, a row lined up with
+itself among them, each refusal saying what to write; it asks no neighbours, no
+order of its rows, no pinned gap, and lets a set stand in several statements, as
+nothing of a join asks them. Whether its sets' pins stand where it moves them, a
+lone cell's axis, two statements that move one row by different amounts and a
+cycle of rows placing each other through either word are the placement's, which
+knows the cells. The rows' declarations write each line-up as the layout's
+`LineUp` (`Declarations.line_ups`), as a meet's `Meet`, and the expansion writes
+nothing else of it: neither `Expanded.meets` nor the drawing step's touch check
+sees one, and `Expanded` has no field of it. A whole row lined up off the axis
+under a `mirror_x` is held by the statement's checks as they stand: its pins are
 paired where they stand once moved, those that then have no image listed
 (`Expanded.unpaired`), as a meet-moved row's are, and the move itself adds no
 refusal, as the front end, knowing no child's pins, can't tell a move of 0 from
@@ -10926,19 +10927,23 @@ a child's pin drawn a pad's length across too (a column then is wider than a
 parent needs while upright, and every turned child's column a parameter of its
 turn).
 
-**A column's `pin` says which of its metal is the pin: all of it, end to end,
-the piece from an edge to its nearest join, or the piece between two joins;
-nothing else decides it.** `pin = True` on a column exports its whole straight
-run of its layer, up and down through the joins on it to where it ends either
-way (stick_format.md, "Edges and pins"), through an export of a straight run (an
-`Export` with `run`), whose pin is the run's shape as the lowering draws it: a
-column from the cell's bottom edge to its top, from a join to one edge, or one
-that reaches no edge. `pin = "top"` or `"bottom"` exports the piece from that
-edge to the nearest join, and `pin = [a, b]` the piece between two joins. The
-text says where the pin ends, by the column's joins and its `to`, and nothing
-else decides it; `finish` checks the pin as any other, on its net and reaching
-any edge that the layout's physical interface declares. A whole column's pin
-that joins one line and runs on to no edge has no height, and is refused.
+**A column's exported pin geometry is stated explicitly in
+`interface(ports = [...])` — whole column (`col`), edge piece
+(`edge_part(col, "top" | "bottom")`), or segment between joins
+(`between_joins(col, a, b)`); the former inline `pin = ...` keyword is retired,
+and nothing else decides which metal is the pin.** (Historically this rule was
+spelled inline as `pin = True`, `pin = "top"` / `"bottom"`, or `pin = [a, b]`.)
+Exporting the whole column exports its whole straight run of its layer, up and
+down through the joins on it to where it ends either way (stick_format.md,
+"Edges and pins"), through an export of a straight run (an `Export` with `run`),
+whose pin is the run's shape as the lowering draws it: a column from the cell's
+bottom edge to its top, from a join to one edge, or one that reaches no edge.
+`edge_part(..., "top" | "bottom")` exports the piece from that edge to the
+nearest join, and `between_joins(..., a, b)` exports the piece between two
+joins. The text says where the pin ends, by the column's joins and its `to`, and
+nothing else decides it; `finish` checks the pin as any other, on its net and
+reaching any edge that the layout's physical interface declares. A whole column
+export that joins one line and runs on to no edge has no height, and is refused.
 *Rejected:* exporting the whole column for every port on one, which the audit's
 gap 1 proposed (it changed existing layouts' pins, and the crossing cases' latch
 then failed its symmetry check on sky130A); a port at each end of the column
@@ -13932,16 +13937,20 @@ states none); a substrate tap as a statement of the diagram's that the drawing
 step draws after the lowering, a field of `Expanded` (rows.md, "Taps are rows.
 ...", gives why).
 
-**Frames side by side align at their horizontal (`mirror_y`) axes through one
-single-row anchor per frame: Stick's `align_axes(*items)` and procedural
-scripts' widened `place_rows(..., align = (...))`.** In Stick diagrams,
-`align_axes(*items)` in `layout(statements = [...])` takes two or more `Frame`
-and `Rail` references (including resistor/diode body rails, with `when` and
-`why`). A `Rail` argument places an unmirrored frame: in a frame with a
-whole-frame `mirror_y`, naming an off-axis rail is refused and tells the author
-to name the frame itself (so a rail cannot silently bypass a mirrored frame's
-axis), while naming the frame's exact axis rail is accepted as an alias. Each
-`Frame` resolves to its whole-frame `mirror_y` (without `within`)'s single-row
+**Frames side by side align at their horizontal (`mirror_y`) axes or authored
+landmarks through Stick's `align_lines(...)` (retiring the earlier
+`align_axes(*items)` spelling) and procedural scripts' widened
+`place_rows(..., align = (...))`.** (The placement-time spanning-tree lowering
+via `Declarations.align_links` -> `placed::Align::Links`, `place_frames_linked`,
+and aligned-rail station merging described below continue unchanged under
+`align_lines(...)`.) Originally introduced as `align_axes(*items)` in
+`layout(statements = [...])`, which took two or more `Frame` and `Rail`
+references (including resistor/diode body rails, with `when` and `why`). A
+`Rail` argument places an unmirrored frame: in a frame with a whole-frame
+`mirror_y`, naming an off-axis rail is refused and tells the author to name the
+frame itself (so a rail cannot silently bypass a mirrored frame's axis), while
+naming the frame's exact axis rail is accepted as an alias. Each `Frame`
+resolves to its whole-frame `mirror_y` (without `within`)'s single-row
 placement-time axis anchor: a self-image tap rail, a single-subcell `cells` row
 (`mirror_y(..., axis = row)`, reading `Geometry.twice_axis_y` through its
 placement transform, refusing unset axes and quarter turns), or a self-image

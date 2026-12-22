@@ -35,7 +35,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import re
 import subprocess
 import sys
 import tempfile
@@ -313,7 +312,7 @@ class PlacedTest(unittest.TestCase):
         child_module = block.instance("X1").name
         expected_rows_error = (
             f"{_BLOCK}: the rows that its stick diagram declares can't be placed:\n"
-            f"{package.top}: parent_drawn.stk:12: instances('X1', name='x1'): "
+            f"{package.top}: parent_drawn.stk:13: instances('X1', name='x1'): "
             f"no cells are given of X1's module, {child_module}: a row of "
             "cells places a block as the cell that the block's own layout "
             "drew, given as data and found by its module's name; name the "
@@ -334,7 +333,7 @@ class PlacedTest(unittest.TestCase):
             "diagram, parent_drawn.stk (step draw): nothing that reads the layout "
             "can be built until it can.\n"
             f"{_BLOCK}: the rows that its stick diagram declares can't be placed:\n"
-            f"{package.top}: parent_drawn.stk:12: instances('X1', name='x1'): "
+            f"{package.top}: parent_drawn.stk:13: instances('X1', name='x1'): "
             f"X1: no cells of its module, {child_module}, are given. A "
             "layout places a block as the cell that the block's own layout "
             "drew, given to it as data, found by its module's name in a row "
@@ -513,19 +512,22 @@ class StatementsTest(unittest.TestCase):
             )
         self.assertEqual((step, code), ("draw", 0), said)
 
-    def test_pass_through_pins_the_childs_pin_as_the_port(self) -> None:
-        """With g's track unpinned, so that `pass_through` passes g: the
+    def test_forwarded_child_site_pins_the_childs_pin_as_the_port(self) -> None:
+        """With g exported via `contact_set(x1, "g")` instead of `w_g`: the
         parent's pins of g are a copy of each of its child's pins of g,
         where the rows placed them, and metal of g under each."""
         text = _located(ARGUMENTS.diagram).read_text()
-        unpinned = re.sub(
-            r'(contacts\(x1, "g"\),\n\s*layer = "m4",\n\s*to = \["left", "right"\],\n)'
-            r"(\s*)pin = True,\n",
-            r"\1",
-            text,
-        )
-        self.assertNotEqual(unpinned, text)
-        cells, rows = self._drawn(unpinned, "pass_through(x1)")
+        forwarded = text.replace(
+            'port("g", w_g)',
+            'port("g", contact_set(x1, "g"))',
+            1,
+        ).replace("w_g := wire(", "wire(", 1)
+        self.assertNotEqual(forwarded, text)
+        with tempfile.TemporaryDirectory() as work:
+            step, code, said = _built(forwarded, Path(work))
+            self.assertEqual((step, code), ("draw", 0), said)
+            cells = Library.FromString((Path(work) / "cells.binpb").read_bytes())
+            rows = Rows.FromString((Path(work) / "rows.binpb").read_bytes())
         (top,) = [c for c in cells.cells if c.name == cells.top]
 
         def box(r: Rect) -> tuple[int, int, int, int]:
@@ -588,6 +590,18 @@ class StatementsTest(unittest.TestCase):
 # child fills, so that the lowering widens the gap and places the upper row
 # again higher.
 _TWO_ROWS = """layout(
+    interface = interface(
+        ports = [
+            port("d", w_d),
+            port("g", w_g),
+            port("d2", w_d2),
+            port("g2", w_g2),
+            port("s", sites = {"x1": contact_set(x1, "s"), "x2": contact_set(x2, "s")}),
+        ],
+        requires_from_parent = [
+            connect("s", any_of = ["x1", "x2"]),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -601,22 +615,20 @@ _TWO_ROWS = """layout(
                     "X1",
                     above = [
                         t_d := track(
-                            wire(
+                            w_d := wire(
                                 "d",
                                 contacts(x1, "d"),
                                 layer = "m4",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                         t_s := track(wire("s", contacts(x1, "s"), s_right, layer = "m4")),
                         t_g := track(
-                            wire(
+                            w_g := wire(
                                 "g",
                                 contacts(x1, "g"),
                                 layer = "m4",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                     ],
@@ -627,22 +639,20 @@ _TWO_ROWS = """layout(
                     mirrored = ["X2"],
                     above = [
                         t_d2 := track(
-                            wire(
+                            w_d2 := wire(
                                 "d2",
                                 contacts(x2, "d2"),
                                 layer = "m4",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                         t_s2 := track(wire("s", contacts(x2, "s"), s_right, layer = "m4")),
                         t_g2 := track(
-                            wire(
+                            w_g2 := wire(
                                 "g2",
                                 contacts(x2, "g2"),
                                 layer = "m4",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                     ],
@@ -652,21 +662,15 @@ _TWO_ROWS = """layout(
     ],
     statements = [
         single_cuts(["d", "d2", "g", "g2", "s"]),
-        pass_through(x1, x2),
     ],
 )
 """
 
 
-def _two_rows(
-    work: Path,
-    *,
-    apart: tuple[str, ...] = (),
-) -> Library:
+def _two_rows(work: Path) -> Library:
     """The cells that `_TWO_ROWS` draws by every step, in `work`, in a copy
-    of the parent's circuit that places X2 too, and where `apart` names the
-    rows, a `pass_through` for each, in that order, in place of the one for
-    both; with the rows that `place_rows` placed beside them, `rows.binpb`."""
+    of the parent's circuit that places X2 too; with the rows that `place_rows`
+    placed beside them, `rows.binpb`."""
     package = circuit_pb2.Package.FromString(_variant().circuit.read_bytes())
     (module,) = [m for m in package.modules if m.name == package.top]
     for port in ("d", "g"):
@@ -684,14 +688,7 @@ def _two_rows(
             connection.net += "2"
     circuit = work / "circuit.binpb"
     circuit.write_bytes(package.SerializeToString())
-    diagram = _TWO_ROWS
-    if apart:
-        both = "        pass_through(x1, x2),\n"
-        assert diagram.count(both) == 1
-        diagram = diagram.replace(
-            both, "".join(f"        pass_through({row}),\n" for row in apart)
-        )
-    step, code, said = _built(diagram, work, circuit=circuit)
+    step, code, said = _built(_TWO_ROWS, work, circuit=circuit)
     if (step, code) != ("draw", 0):
         raise AssertionError(said)
     return Library.FromString((work / "cells.binpb").read_bytes())

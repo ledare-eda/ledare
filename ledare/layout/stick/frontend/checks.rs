@@ -2863,17 +2863,20 @@ pub(crate) fn ports_pinned(variant: &Variant, facts: &Facts, range: Span) -> Vec
         }
     }
     if missing.is_empty() {
+        if variant.interface.is_none() {
+            return vec![Diagnostic::new(
+                range,
+                "the layout has no `interface(...)`: declare `interface = interface(ports = [])` \
+                 on `layout(...)`",
+            )];
+        }
         return Vec::new();
     }
     let quoted: Vec<String> = missing.iter().map(|name| format!("{name:?}")).collect();
     let message = match quoted.as_slice() {
-        [one] => format!(
-            "the port {one} has no pin: pin a wire, rail, column or strap on it (`pin = ...`), or \
-             pass it through from a row of cells (`pass_through`)"
-        ),
+        [one] => format!("the port {one} has no pin: declare it in `interface(ports = [...])`"),
         many => format!(
-            "the ports {} have no pin: pin a wire, rail, column or strap on each (`pin = ...`), \
-             or pass it through from a row of cells (`pass_through`)",
+            "the ports {} have no pin: declare each in `interface(ports = [...])`",
             many.join(", ")
         ),
     };
@@ -3401,180 +3404,56 @@ impl<'a> Checker<'a> {
         }
         for (i, thing) in v.things.iter().enumerate() {
             let id = Id(i as u32);
-            let pin = match &thing.def {
-                Def::Column(c) => c.pin.as_ref(),
-                Def::Wire(w) => w.pin.as_ref(),
-                Def::Rail(r) => r.pin.as_ref(),
-                _ => None,
-            };
-            if let Some(Pin::Between(a, b)) = pin
-                && a == b
-            {
-                self.fail(
-                    thing.range,
-                    format!(
-                        "{}'s pin is between {} and itself, which is no piece of it",
-                        self.name(id),
-                        self.name(*a)
-                    ),
-                );
-                continue;
-            }
-            if matches!(thing.def, Def::Column(_))
-                && let Some(Pin::Between(a, b)) = pin
-                && a != b
-                && let Some(g) = self.ix.aligned_rail_group(*a)
-                && self.ix.aligned_rail_group(*b) == Some(g)
-            {
-                self.fail(
-                    thing.range,
-                    format!(
-                        "{}'s pin is between {} and {}, which {} at one height, so it has no \
-                         piece between them",
-                        self.name(id),
-                        self.name(*a),
-                        self.name(*b),
-                        self.ix.aligned_groups[g].by.holds_phrase(),
-                    ),
-                );
-                continue;
-            }
-            match &thing.def {
-                Def::Column(column) => {
-                    // Both edges, as `to` may name one twice.
-                    let edge_to_edge =
-                        column.to.contains(&Edge::Top) && column.to.contains(&Edge::Bottom);
-                    let unlisted = !listed.contains(&id);
-                    if unlisted && !edge_to_edge {
-                        self.fail(
-                            thing.range,
-                            format!(
-                                "{} joins nothing: no wire, rail or strap lists it, and such a \
-                                 column is drawn only from one edge to the other, with both in \
-                                 `to`, as its net's pin, so nothing of it is drawn",
-                                self.name(id)
-                            ),
-                        );
-                    }
-                    // From edge to edge, with nothing that lists it, it
-                    // reaches no terminal, and only a pin names its net. A
-                    // pin is the fix only of a port of this scope's: of the
-                    // block, or of a subcell a net that crosses its cut
-                    // (`Facts::of_part`), as parts.rs refuses any other.
-                    // Either refusal leaves the `over` check to run, as an
-                    // `over` that a `when` left unplaced is a fault of its own.
-                    else if unlisted && column.pin.is_none() && !self.v.is_interface_exported(id)
-                    {
-                        let pin = if self.facts.ports.contains_key(&column.net) {
-                            "make it its net's pin, as a cell passes a net through (`pin = True`), \
-                             "
-                        } else {
-                            ""
-                        };
-                        self.fail(
-                            thing.range,
-                            format!(
-                                "{} joins nothing: no wire, rail or strap lists it, and it has \
-                                 no pin, so it is floating metal that no terminal or export puts \
-                                 on its net: list it in a wire, rail or strap of {:?} that joins \
-                                 it, {pin}or drop it",
-                                self.name(id),
-                                column.net
-                            ),
-                        );
-                    }
-                    if let Some(over) = &column.over
-                        && !placed.contains(&id)
-                    {
-                        self.fail(
-                            over.range,
-                            format!(
-                                "no wire or strap lists {} in brackets with the contacts that \
-                                 its `over` names, so nothing places it on them",
-                                self.name(id)
-                            ),
-                        );
-                    }
-                    let stations = joins.keys().filter(|(c, _)| *c == id).count();
-                    let lines: BTreeSet<Id> = joins
-                        .iter()
-                        .filter(|((c, _), _)| *c == id)
-                        .flat_map(|(_, vs)| vs.iter().map(|&(l, ..)| l))
-                        .collect();
-                    let edges = column.to.iter().collect::<BTreeSet<_>>().len();
-                    // A column that joins nothing and runs to one edge alone is
-                    // refused above, its pin with it.
-                    if column.pin == Some(Pin::Whole)
-                        && stations + edges < 2
-                        && !(unlisted && !edge_to_edge)
-                    {
-                        let why = if lines.len() + edges < 2 {
-                            "it joins one line and runs on to no edge"
-                        } else {
-                            "its joins stand at one aligned height and it runs on to no edge"
-                        };
-                        self.fail(
-                            thing.range,
-                            format!(
-                                "{}'s pin is all of it, which has no height: {why}",
-                                self.name(id)
-                            ),
-                        );
-                    }
+            if let Def::Column(column) = &thing.def {
+                // Both edges, as `to` may name one twice.
+                let edge_to_edge =
+                    column.to.contains(&Edge::Top) && column.to.contains(&Edge::Bottom);
+                let unlisted = !listed.contains(&id);
+                if unlisted && !edge_to_edge {
+                    self.fail(
+                        thing.range,
+                        format!(
+                            "{} joins nothing: no wire, rail or strap lists it, and such a \
+                             column is drawn only from one edge to the other, with both in \
+                             `to`, as its net's pin, so nothing of it is drawn",
+                            self.name(id)
+                        ),
+                    );
                 }
-                Def::Rail(rail) => {
-                    if let Some(Pin::Between(a, b)) = rail.pin {
-                        // Its pieces beyond an end run through the columns
-                        // that it lists itself, not those that a strap joins.
-                        let lists = |column: Id| {
-                            rail.joins.iter().any(
-                                |j| matches!(j, RailJoin::Via(via) if v.via(*via).column == column),
-                            )
-                        };
-                        for end in [a, b] {
-                            if !lists(end) {
-                                self.fail(
-                                    thing.range,
-                                    format!(
-                                        "{}'s pin is between two columns, which is a piece of \
-                                         its metal only between columns that it lists, and it \
-                                         doesn't list {}",
-                                        self.name(id),
-                                        self.name(end)
-                                    ),
-                                );
-                            }
-                        }
-                        let own = id;
-                        // Each column that the rail lists joins it, so its
-                        // pair with the rail is bound, and its place in the
-                        // list is what the order binds of it there.
-                        let side = |column: Id| {
-                            let at = self.ix.column.get(&column)?;
-                            let (left, right) = self.ix.ends.get(&own)?;
-                            if at < left {
-                                Some(Edge::Left)
-                            } else if at > right {
-                                Some(Edge::Right)
-                            } else {
-                                None
-                            }
-                        };
-                        let (x, y) = (side(a), side(b));
-                        if x.is_none() || x != y {
-                            self.fail(
-                                thing.range,
-                                format!(
-                                    "{}'s pin is between two columns, which is a piece of its \
-                                     metal only where its metal is taken on beyond one of its \
-                                     ends to both: they don't both stand beyond the same end",
-                                    self.name(id)
-                                ),
-                            );
-                        }
-                    }
+                // From edge to edge, with nothing that lists it, it
+                // reaches no terminal, and only an interface export names its net.
+                // Either refusal leaves the `over` check to run, as an
+                // `over` that a `when` left unplaced is a fault of its own.
+                else if unlisted && !self.v.is_interface_exported(id) {
+                    let pin = if self.facts.ports.contains_key(&column.net) {
+                        "export it in `interface(ports = [...])`, as a cell passes a net through, "
+                    } else {
+                        ""
+                    };
+                    self.fail(
+                        thing.range,
+                        format!(
+                            "{} joins nothing: no wire, rail or strap lists it, and it has \
+                             no pin, so it is floating metal that no terminal or export puts \
+                             on its net: list it in a wire, rail or strap of {:?} that joins \
+                             it, {pin}or drop it",
+                            self.name(id),
+                            column.net
+                        ),
+                    );
                 }
-                _ => {}
+                if let Some(over) = &column.over
+                    && !placed.contains(&id)
+                {
+                    self.fail(
+                        over.range,
+                        format!(
+                            "no wire or strap lists {} in brackets with the contacts that \
+                             its `over` names, so nothing places it on them",
+                            self.name(id)
+                        ),
+                    );
+                }
             }
         }
         for (range, message) in self.v.aligned_rail_column_problems(&self.ix.aligned_groups) {
@@ -4819,7 +4698,6 @@ impl<'a> Checker<'a> {
         let frame = self.ix.height(wire.track).map(|(f, _)| f);
         self.canonical(frame, &runs);
         self.covered(wire, &valid_contacts);
-        self.pin(id, wire.pin.as_ref(), &wire.to);
     }
 
     /// Checks that `contacts` joins of one wire or strap on the same
@@ -5009,7 +4887,6 @@ impl<'a> Checker<'a> {
                 last = Some(x);
             }
         }
-        self.pin(id, rail.pin.as_ref(), &rail.to);
     }
 
     fn column(&mut self, id: Id, column: &Column) {
@@ -5070,7 +4947,6 @@ impl<'a> Checker<'a> {
                 );
             }
         }
-        self.pin(id, column.pin.as_ref(), &column.to);
         self.unordered(id, column);
     }
 
@@ -5210,43 +5086,6 @@ impl<'a> Checker<'a> {
     fn strap(&mut self, strap: &Strap) {
         self.strap_width(strap);
         let what = "the strap's joins";
-        // A pin between two columns is the strap's piece between two of
-        // its own: a strap side by side that joins both.
-        if let Some(Pin::Between(a, b)) = strap.pin
-            && a == b
-        {
-            self.fail(
-                strap.range,
-                format!(
-                    "the strap on {:?}'s pin is between two columns, and it names {} twice",
-                    strap.net,
-                    self.name(a)
-                ),
-            );
-        } else if let Some(Pin::Between(a, b)) = strap.pin {
-            let columns: Vec<Id> = strap
-                .joins
-                .iter()
-                .flat_map(Item::joins)
-                .filter_map(|join| match join {
-                    StrapJoin::Via(via) => Some(self.v.via(*via).column),
-                    _ => None,
-                })
-                .collect();
-            for end in [a, b] {
-                if !columns.contains(&end) {
-                    self.fail(
-                        strap.range,
-                        format!(
-                            "the strap on {:?}'s pin is between two columns that it joins, and \
-                             it joins no {}",
-                            strap.net,
-                            self.name(end)
-                        ),
-                    );
-                }
-            }
-        }
         let mut valid_contacts: Vec<&Contacts> = Vec::new();
         for join in strap.joins.iter().flat_map(Item::joins) {
             match join {
@@ -5354,37 +5193,6 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Checks a pin: an edge in `to`; `[a, b]` two things joined to the
-    /// thing.
-    fn pin(&mut self, id: Id, pin: Option<&Pin>, to: &[Edge]) {
-        let range = self.v.thing(id).range;
-        match pin {
-            Some(Pin::Edge(edge)) if !to.contains(edge) => self.fail(
-                range,
-                format!(
-                    "{}'s pin is from the {edge} edge, which it doesn't run on to: `to` has no {:?}",
-                    self.name(id),
-                    edge.as_str()
-                ),
-            ),
-            Some(Pin::Between(a, b)) => {
-                for &end in [a, b] {
-                    if !self.joined(id, end) {
-                        self.fail(
-                            range,
-                            format!(
-                                "{}'s pin is between things joined to it, and {} isn't",
-                                self.name(id),
-                                self.name(end)
-                            ),
-                        );
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-
     /// Whether `other` is joined to `id`: a column listed by a wire or a
     /// rail, a track one of whose wires lists a column, a rail that lists
     /// it or a strap that joins both.
@@ -5469,10 +5277,9 @@ impl<'a> Checker<'a> {
         let mut widths: BTreeMap<&str, Span> = BTreeMap::new();
         let mut single: BTreeMap<&str, Span> = BTreeMap::new();
         let mut shields: BTreeMap<&str, &str> = BTreeMap::new();
-        // The sets that meet, the rows passed through and the rows that
-        // the fill keeps out of, each once.
+        // The sets that meet and the rows that the fill keeps out of, each
+        // once.
         let mut met: Vec<&ContactSet> = Vec::new();
-        let mut passed: BTreeSet<Id> = BTreeSet::new();
         let mut excluded: BTreeSet<Id> = BTreeSet::new();
         let mut duplicate_excluded = false;
         let metals = &self.facts.pdk.metals;
@@ -5862,7 +5669,6 @@ impl<'a> Checker<'a> {
                     self.gap(*a, *b, range);
                 }
                 StatementKind::MostGap { a, b, length } => self.most_gap(*a, *b, *length, range),
-                StatementKind::Abut { .. } => {}
                 StatementKind::Meet { a, b } => {
                     if self.meet(a, b, range) {
                         for set in [a, b] {
@@ -5947,28 +5753,6 @@ impl<'a> Checker<'a> {
                     }
                 }
                 StatementKind::LineUp { a, b } => self.line_up(a, b, range),
-                StatementKind::PassThrough { rows, ports } => {
-                    for &row in rows {
-                        if !passed.insert(row) {
-                            self.fail(
-                                range,
-                                format!(
-                                    "{} is passed through twice: name each row of cells once, in \
-                                     one `pass_through`",
-                                    self.name(row)
-                                ),
-                            );
-                        }
-                    }
-                    if ports.is_empty() {
-                        self.fail(
-                            range,
-                            "this `pass_through` passes no port: its rows' cells join no port of \
-                             the schematic that the diagram leaves unpinned, and a row passed \
-                             through joins one at least (a pinned port keeps its own pin)",
-                        );
-                    }
-                }
                 StatementKind::ExcludeFill { rows } => {
                     for &row in rows {
                         if !excluded.insert(row) {
@@ -5984,7 +5768,6 @@ impl<'a> Checker<'a> {
                         }
                     }
                 }
-                StatementKind::AlignAxes { .. } => {}
                 StatementKind::AlignLines { lines } => {
                     for line in lines {
                         self.check_line_expr(line);
@@ -5998,7 +5781,6 @@ impl<'a> Checker<'a> {
         if !duplicate_excluded {
             self.exclude_fill_spans();
         }
-        self.align_axes();
         self.check_align_lines();
         self.check_interface();
         // The nets of `single_cuts`: no `cuts` on their joins, and their
@@ -6030,145 +5812,6 @@ impl<'a> Checker<'a> {
         }
         if !single.is_empty() {
             self.cuts_of_single(&single);
-        }
-    }
-
-    /// Check `align_axes(...)` statements: multi-frame layout only, distinct
-    /// frames per statement, shared-frame statements merged into one connected
-    /// group without assigning two different items to one frame, and no
-    /// `layout(align = ...)` when every frame is already covered.
-    fn align_axes(&mut self) {
-        let mut statements: Vec<(Span, &[Id])> = Vec::new();
-        for s in &self.v.statements {
-            if let StatementKind::AlignAxes { items } = &s.kind {
-                statements.push((s.range, items.as_slice()));
-            }
-        }
-        if statements.is_empty() {
-            return;
-        }
-        if self.v.frames.len() < 2 {
-            for &(range, _) in &statements {
-                self.fail(
-                    range,
-                    "this `align_axes` aligns frames side by side, but the layout has only one \
-                     frame",
-                );
-            }
-            return;
-        }
-        let frame_of = |item: Id| -> Option<usize> {
-            match &self.v.thing(item).def {
-                Def::Frame(_) => self.v.frames.iter().position(|&f| f == item),
-                Def::Rail(_) => self.v.thing(item).frame,
-                _ => None,
-            }
-        };
-        let mut groups: Vec<(BTreeMap<usize, Id>, Span)> = Vec::new();
-        let mut has_error = false;
-        for (range, items) in statements {
-            let mut own: BTreeMap<usize, Id> = BTreeMap::new();
-            let mut ok = true;
-            for &item in items {
-                let Some(f) = frame_of(item) else {
-                    ok = false;
-                    continue;
-                };
-                if let Some(&first) = own.get(&f) {
-                    ok = false;
-                    has_error = true;
-                    if first == item {
-                        self.fail(
-                            range,
-                            format!("{} is named twice in this `align_axes`", self.name(item)),
-                        );
-                    } else {
-                        let frame_desc = self.v.thing(self.v.frames[f]).label.as_ref().map_or_else(
-                            || "the same frame".to_string(),
-                            |label| format!("frame `{label}`"),
-                        );
-                        self.fail(
-                            range,
-                            format!(
-                                "{} and {} both belong to {frame_desc}: `align_axes` aligns at \
-                                 most one axis or rail of each frame",
-                                self.name(first),
-                                self.name(item),
-                            ),
-                        );
-                    }
-                } else {
-                    own.insert(f, item);
-                }
-            }
-            if !ok {
-                continue;
-            }
-            let (meeting, apart): (Vec<_>, Vec<_>) = groups
-                .into_iter()
-                .partition(|(g, _)| own.keys().any(|f| g.contains_key(f)));
-            let first_range = meeting.first().map_or(range, |(_, r)| *r);
-            let mut merged = BTreeMap::new();
-            for (g, _) in meeting {
-                for (f, item) in g {
-                    merged.insert(f, item);
-                }
-            }
-            let mut conflict = false;
-            for (f, item) in own {
-                if let Some(&earlier) = merged.get(&f)
-                    && earlier != item
-                {
-                    conflict = true;
-                    has_error = true;
-                    let frame_desc = self.v.thing(self.v.frames[f]).label.as_ref().map_or_else(
-                        || "the same frame".to_string(),
-                        |label| format!("frame `{label}`"),
-                    );
-                    self.fail(
-                        range,
-                        format!(
-                            "this `align_axes` names {} of {frame_desc}, where an earlier \
-                             `align_axes` names {}: one frame can't stand level at two different \
-                             rows",
-                            self.name(item),
-                            self.name(earlier),
-                        ),
-                    );
-                } else {
-                    merged.insert(f, item);
-                }
-            }
-            groups = apart;
-            if !conflict {
-                groups.push((merged, first_range));
-            }
-        }
-        if has_error {
-            return;
-        }
-        groups.sort_by_key(|(_, range)| (range.start, range.end));
-        if groups.len() > 1 {
-            for (_, range) in groups.iter().skip(1) {
-                self.fail(
-                    *range,
-                    "this `align_axes` aligns frames apart from an earlier `align_axes`: frames \
-                     aligned by `align_axes` must form one connected group (or connect through a \
-                     shared frame)",
-                );
-            }
-            return;
-        }
-        if let Some((group, range)) = groups.first()
-            && group.len() == self.v.frames.len()
-            && self.v.align.is_some()
-        {
-            self.fail(
-                *range,
-                "this `align_axes` already aligns every frame of the layout, so \
-                 `layout(align = ...)` has no uncovered frame to align: drop `align` from \
-                 `layout(...)`",
-            );
         }
     }
 
@@ -8299,6 +7942,30 @@ impl<'a> Checker<'a> {
                         ),
                     );
                 }
+                if let Def::Column(column) = &self.v.thing(*id).def
+                    && let Some(landings) = self.ix.landings.get(id)
+                    && !landings.is_empty()
+                {
+                    let lines: BTreeSet<Id> = landings.iter().map(|&(l, ..)| l).collect();
+                    let stations: BTreeSet<(bool, usize)> = lines
+                        .iter()
+                        .map(|&l| match self.ix.aligned_rail_group(l) {
+                            Some(g) => (true, g),
+                            None => (false, l.0 as usize),
+                        })
+                        .collect();
+                    let edges = column.to.iter().collect::<BTreeSet<_>>().len();
+                    if lines.len() >= 2 && stations.len() + edges < 2 {
+                        self.fail(
+                            *range,
+                            format!(
+                                "{} has no height: its joins stand at one aligned height and it \
+                                 runs on to no edge",
+                                self.name(*id)
+                            ),
+                        );
+                    }
+                }
             }
             AccessExpr::EdgePart { run, edge, range }
             | AccessExpr::RunAtEnd { run, edge, range } => {
@@ -8387,6 +8054,33 @@ impl<'a> Checker<'a> {
                             self.name(*run)
                         ),
                     );
+                } else if let Def::Column(_) = &self.v.thing(*run).def
+                    && let (JoinEndpoint::Thing(a, _), JoinEndpoint::Thing(b, _)) =
+                        (first.as_ref(), last.as_ref())
+                {
+                    let line_of = |id: Id| -> Id {
+                        match &self.v.thing(id).def {
+                            Def::Via(v) => v.of.unwrap_or(id),
+                            _ => id,
+                        }
+                    };
+                    let la = line_of(*a);
+                    let lb = line_of(*b);
+                    if la != lb
+                        && let Some(g) = self.ix.aligned_rail_group(la)
+                        && self.ix.aligned_rail_group(lb) == Some(g)
+                    {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`between_joins` on {} between {} and {} has no piece between \
+                                 them: they stand at one aligned height",
+                                self.name(*run),
+                                self.name(*a),
+                                self.name(*b),
+                            ),
+                        );
+                    }
                 }
             }
             AccessExpr::Site { pin, range } => {
@@ -8590,31 +8284,17 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Check `align_lines(...)` statements: multi-frame only, no mixing with
-    /// `align_axes`, no statically vertical lines, no cross-frame midpoints,
-    /// distinct frames per statement, and a connected group of aligned frames.
+    /// Check `align_lines(...)` statements: multi-frame only, no statically
+    /// vertical lines, no cross-frame midpoints, distinct frames per statement,
+    /// and a connected group of aligned frames.
     fn check_align_lines(&mut self) {
         let mut statements: Vec<(Span, &[LineExpr])> = Vec::new();
-        let has_align_axes = self
-            .v
-            .statements
-            .iter()
-            .any(|s| matches!(s.kind, StatementKind::AlignAxes { .. }));
         for s in &self.v.statements {
             if let StatementKind::AlignLines { lines } = &s.kind {
                 statements.push((s.range, lines.as_slice()));
             }
         }
         if statements.is_empty() {
-            return;
-        }
-        if has_align_axes {
-            for &(range, _) in &statements {
-                self.fail(
-                    range,
-                    "cannot use both `align_lines` and legacy `align_axes` in the same layout",
-                );
-            }
             return;
         }
         if self.v.frames.len() < 2 {

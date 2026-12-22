@@ -28,8 +28,6 @@ def layout():
     clear("loads", last = "pair")
     shield("bias", by = "vss")
     allow_unrelated_conductors(["M1", "M2"], why = "the fixtures' pair allows them")
-    abut("top", "bottom")
-    abut("top")
     [outp] = contacts("pair", "outp")
     [outn] = contacts("pair", "outn")
     left = access("outn_reach", outn, layer = "m2", side = "up")
@@ -37,3 +35,4 @@ def layout():
     order(left.landing, right.landing, "left of", layers = ["m2"])
     side(left.landing, bound("pair"), "above", layer = "m2")
     side(right.landing, "existing geometry", "above", layer = "m2", shape = 0)
+    return interface(ports = [], guarantees = [abut("top", "bottom")])

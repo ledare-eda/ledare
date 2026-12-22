@@ -132,9 +132,10 @@ def layout():
     d_reach = access("d_reach", d, layer = "m3", side = "down")
     vss_via = via("vss_via", bottom = "m1", top = "m3")
     segment("vss_on", terminal("tie.end", source = "tie.rail"), vss_via, layer = "m1", direction = "right", continues = True)
-    export("g", segment("g_col", g_reach.landing, boundary("g_top", layer = "m3", side = "top"), layer = "m3", direction = "up"))
-    export("d", segment("d_col", d_reach.landing, boundary("d_bot", layer = "m3", side = "bottom"), layer = "m3", direction = "down"))
-    export("vss", segment("vss_col", vss_via, boundary("vss_top", layer = "m3", side = "top"), layer = "m3", direction = "up"))
+    g_col = segment("g_col", g_reach.landing, boundary("g_top", layer = "m3", side = "top"), layer = "m3", direction = "up")
+    d_col = segment("d_col", d_reach.landing, boundary("d_bot", layer = "m3", side = "bottom"), layer = "m3", direction = "down")
+    vss_col = segment("vss_col", vss_via, boundary("vss_top", layer = "m3", side = "top"), layer = "m3", direction = "up")
+    return interface(ports = [port("g", g_col), port("d", d_col), port("vss", vss_col)])
 """
 
 
@@ -460,7 +461,6 @@ def _column(net, stops):
             layer = column,
             direction = "up",
         )
-    export(net, piece, run = True)
     return piece
 
 def _channel(row, below):
@@ -498,6 +498,7 @@ def layout():
     vss_col = _column("vss", [vss_drop])
     left_of(bound("upper"), b1_col, vss_col, name = "cols.upper")
     left_of(bound("lower"), b1_col, name = "cols.lower")
+    return interface(ports = [port("top", run(top_col)), port("b1", run(b1_col)), port("vss", run(vss_col))])
 """
 
 
@@ -513,15 +514,23 @@ def _two_caps_diagram(split: bool) -> str:
         )
     return (
         "layout(\n"
+        "    interface = interface(\n"
+        "        ports = [\n"
+        '            port("a1", a1_pin),\n'
+        '            port("a2", a2_pin),\n'
+        '            port("b1", b1_pin),\n'
+        '            port("b2", b2_pin),\n'
+        "        ],\n"
+        "    ),\n"
         "    frames = [\n"
         "        frame(\n"
         "            columns = [\n"
-        '                a1_pin := column("a1", to = "top", pin = True),\n'
-        '                a2_pin := column("a2", to = "bottom", pin = True),\n'
+        '                a1_pin := column("a1", to = "top"),\n'
+        '                a2_pin := column("a2", to = "bottom"),\n'
         "                left_end(c1, c2),\n"
         "                right_end(c1, c2),\n"
-        '                b1_pin := column("b1", to = "top", pin = True),\n'
-        '                b2_pin := column("b2", to = "bottom", pin = True),\n'
+        '                b1_pin := column("b1", to = "top"),\n'
+        '                b2_pin := column("b2", to = "bottom"),\n'
         "            ],\n"
         "            rows = [\n"
         '                c1 := capacitors("C1", contacts = "right"),\n'
@@ -558,10 +567,12 @@ def _two_caps_script(split: bool) -> str:
         '    c2 = capacitors("c2", "C2", contacts = "right")\n'
         f"{statements}"
         "    place_rows([c1, c2])\n"
-        '    export("a1", contacts("c1", "a1")[0])\n'
-        '    export("b1", contacts("c1", "b1")[0])\n'
-        '    export("a2", contacts("c2", "a2")[0])\n'
-        '    export("b2", contacts("c2", "b2")[0])\n'
+        "    return interface(ports = [\n"
+        '        port("a1", contacts("c1", "a1")[0]),\n'
+        '        port("b1", contacts("c1", "b1")[0]),\n'
+        '        port("a2", contacts("c2", "a2")[0]),\n'
+        '        port("b2", contacts("c2", "b2")[0]),\n'
+        "    ])\n"
     )
 
 
@@ -661,12 +672,12 @@ def layout():
     lower = capacitors("lower", "C2", contacts = "right")
     exclude_fill("upper", "lower", why = "outer capacitor rows")
     place_rows([upper, mid, lower])
-    export("a1", contacts("upper", "a1")[0])
-    export("b1", contacts("upper", "b1")[0])
-    export("a2", contacts("lower", "a2")[0])
-    export("b2", contacts("lower", "b2")[0])
-    for net in ["x_top", "x_b0", "x_b1", "x_bd", "vss"]:
-        export(net, contacts("mid", net)[0])
+    return interface(ports = [
+        port("a1", contacts("upper", "a1")[0]),
+        port("b1", contacts("upper", "b1")[0]),
+        port("a2", contacts("lower", "a2")[0]),
+        port("b2", contacts("lower", "b2")[0]),
+    ] + [port(net, contacts("mid", net)[0]) for net in ["x_top", "x_b0", "x_b1", "x_bd", "vss"]])
 """
         with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
             _draw_script(
@@ -712,14 +723,16 @@ def layout():
     exclude_fill("l0", "r1", why = "first diagonal")
     exclude_fill("r0", "l1", why = "second diagonal")
     place_rows([left, right], align = "bottom")
-    export("a1", contacts("l0", "a1")[0])
-    export("b1", contacts("l0", "b1")[0])
-    export("a2", contacts("l1", "a2")[0])
-    export("b2", contacts("l1", "b2")[0])
-    export("a3", contacts("r0", "a3")[0])
-    export("b3", contacts("r0", "b3")[0])
-    export("a4", contacts("r1", "a4")[0])
-    export("b4", contacts("r1", "b4")[0])
+    return interface(ports = [
+        port("a1", contacts("l0", "a1")[0]),
+        port("b1", contacts("l0", "b1")[0]),
+        port("a2", contacts("l1", "a2")[0]),
+        port("b2", contacts("l1", "b2")[0]),
+        port("a3", contacts("r0", "a3")[0]),
+        port("b3", contacts("r0", "b3")[0]),
+        port("a4", contacts("r1", "a4")[0]),
+        port("b4", contacts("r1", "b4")[0]),
+    ])
 """
         with self.assertRaises(ScriptError) as raised:
             _draw_script("overlapping_frames", _FOUR_CAPS, script)
@@ -751,10 +764,10 @@ def layout():
     blk_row = cells("blk_row", "X1")
     exclude_fill("cap_row", "blk_row", why = "capacitor row and placed block together")
     place_rows([cap_row, blk_row])
-    export("cap_a", contacts("cap_row", "cap_a")[0])
-    export("cap_b", contacts("cap_row", "cap_b")[0])
-    for net in ["x_top", "x_b0", "x_b1", "x_bd", "vss"]:
-        export(net, contacts("blk_row", net)[0])
+    return interface(ports = [
+        port("cap_a", contacts("cap_row", "cap_a")[0]),
+        port("cap_b", contacts("cap_row", "cap_b")[0]),
+    ] + [port(net, contacts("blk_row", net)[0]) for net in ["x_top", "x_b0", "x_b1", "x_bd", "vss"]])
 """
         pdk, blk, drawn = _draw_script(
             "block_and_passive",
@@ -782,12 +795,6 @@ def layout():
             least_gap("mid_cap", "bot_blk", 21000),
         ],
     )
-    export("cap_a", contacts("mid_cap", "cap_a")[0])
-    export("cap_b", contacts("mid_cap", "cap_b")[0])
-    for net in ["x1_top", "x1_b0", "x1_b1", "x1_bd"]:
-        export(net, contacts("top_blk", net)[0])
-    for net in ["x2_top", "x2_b0", "x2_b1", "x2_bd"]:
-        export(net, contacts("bot_blk", net)[0])
     vss_join = segment(
         "vss_join",
         contacts("bot_blk", "vss")[0],
@@ -795,7 +802,12 @@ def layout():
         layer = "m3",
         direction = "up",
     )
-    export("vss", vss_join)
+    return interface(ports = [
+        port("cap_a", contacts("mid_cap", "cap_a")[0]),
+        port("cap_b", contacts("mid_cap", "cap_b")[0]),
+        port("vss", vss_join),
+    ] + [port(net, contacts("top_blk", net)[0]) for net in ["x1_top", "x1_b0", "x1_b1", "x1_bd"]]
+      + [port(net, contacts("bot_blk", net)[0]) for net in ["x2_top", "x2_b0", "x2_b1", "x2_bd"]])
 """
         pdk, blk, drawn = _draw_script(
             "spaced_blocks_over_cap",
@@ -842,7 +854,6 @@ def _column(net, stops):
             layer = column,
             direction = "up",
         )
-    export(net, piece, run = True)
     return piece
 
 def _channel(row, below):
@@ -882,8 +893,10 @@ def layout():
     left_of(bound("mid"), b1_col, name = "cols.mid")
     left_of(bound("lower"), b1_col, name = "cols.lower")
 
-    for net in ["cell_d", "cell_g", "vss"]:
-        export(net, contacts("mid", net)[0])
+    return interface(ports = [
+        port("top", run(top_col)),
+        port("b1", run(b1_col)),
+    ] + [port(net, contacts("mid", net)[0]) for net in ["cell_d", "cell_g", "vss"]])
 """
         pdk, blk, drawn = _draw_script(
             "split_across_cells",
@@ -918,12 +931,12 @@ def layout():
             least_gap("mid_cap", "bot_blk", 25000),
         ],
     )
-    export("a1", contacts("mid_cap", "a1")[0])
-    export("b1", contacts("mid_cap", "b1")[0])
-    export("a2", contacts("side_cap", "a2")[0])
-    export("b2", contacts("side_cap", "b2")[0])
-    for net in ["x_top", "x_b0", "x_b1", "x_bd", "vss"]:
-        export(net, contacts("bot_blk", net)[0])
+    return interface(ports = [
+        port("a1", contacts("mid_cap", "a1")[0]),
+        port("b1", contacts("mid_cap", "b1")[0]),
+        port("a2", contacts("side_cap", "a2")[0]),
+        port("b2", contacts("side_cap", "b2")[0]),
+    ] + [port(net, contacts("bot_blk", net)[0]) for net in ["x_top", "x_b0", "x_b1", "x_bd", "vss"]])
 """
         pdk, blk, drawn = _draw_script(
             "mixed_clearing_middle",

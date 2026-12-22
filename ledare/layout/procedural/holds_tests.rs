@@ -328,10 +328,10 @@ fn dac(body: &str) -> String {
 }
 
 #[test]
-fn an_order_names_a_cell_pin_that_only_export_takes_by_its_support() {
-    let pins = "pins = contacts(\"comparator\", \"vdd\")\nfor pin in pins:\n    export(\"vdd\", \
-                pin)\nj = junction(\"j\", layer = \"m3\")";
-    let refused = dac_outcome(&dac(&format!("{pins}\nleft_of(j, pins[0])")));
+fn an_order_names_a_cell_pin_that_only_interface_takes_by_its_support() {
+    let pins = "pins = contacts(\"comparator\", \"vdd\")\nj = junction(\"j\", layer = \"m3\")";
+    let ret = "return interface(ports = [port(\"vdd\", pins[0])])";
+    let refused = dac_outcome(&dac(&format!("{pins}\nleft_of(j, pins[0])\n{ret}")));
     assert!(
         refused.contains(
             "the order `left_of(j, comparator.XC.vdd)` names the terminal `comparator.XC.vdd`, at \
@@ -342,7 +342,7 @@ fn an_order_names_a_cell_pin_that_only_export_takes_by_its_support() {
         "{refused}"
     );
     let shown = dac_outcome(&dac(&format!(
-        "{pins}\nleft_of(j, support(pins[0]), own = True)"
+        "{pins}\nleft_of(j, support(pins[0]), own = True)\n{ret}"
     )));
     assert!(
         shown.contains(
@@ -354,10 +354,10 @@ fn an_order_names_a_cell_pin_that_only_export_takes_by_its_support() {
 }
 
 #[test]
-fn a_distance_of_a_cell_pin_that_only_export_takes_is_refused_saying_to_route_to_it() {
-    let pins = "pins = contacts(\"comparator\", \"vdd\")\nfor pin in pins:\n    export(\"vdd\", \
-                pin)\nj = junction(\"j\", layer = \"m3\")";
-    let refused = dac_outcome(&dac(&format!("{pins}\nmost_gap(pins[0], j, 100)")));
+fn a_distance_of_a_cell_pin_that_only_interface_takes_is_refused_saying_to_route_to_it() {
+    let pins = "pins = contacts(\"comparator\", \"vdd\")\nj = junction(\"j\", layer = \"m3\")";
+    let ret = "return interface(ports = [port(\"vdd\", pins[0])])";
+    let refused = dac_outcome(&dac(&format!("{pins}\nmost_gap(pins[0], j, 100)\n{ret}")));
     assert!(
         refused.contains(
             "the distance `most_gap(\"comparator.XC.vdd\", \"j\", 100)` holds the terminal \
@@ -370,7 +370,7 @@ fn a_distance_of_a_cell_pin_that_only_export_takes_is_refused_saying_to_route_to
     );
     // A via that stands at the pin puts it in the graph, which holds it.
     let routed = dac_outcome(&dac(&format!(
-        "{pins}\nland(\"vdd_land\", pins[0], top = \"m4\")\nmost_gap(pins[0], j, 100)"
+        "{pins}\nland(\"vdd_land\", pins[0], top = \"m4\")\nmost_gap(pins[0], j, 100)\n{ret}"
     )));
     assert!(
         routed.contains("comparator.XC.vdd and j at most 100 nm apart"),

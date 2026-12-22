@@ -25,7 +25,7 @@ use rows::text::Value;
 
 use crate::checks;
 use crate::document::kinds::{self, Kind, RefKind};
-use crate::document::types::{self, BoolOrValue, FormulaType};
+use crate::document::types::{self, FormulaType};
 use crate::document::{self as doc, Document, Labelled, Ref, Span, Spanned};
 use crate::evaluate::Switches;
 use crate::facts::{DeviceKind, Facts};
@@ -606,7 +606,6 @@ fn built(
         bodies: BTreeMap::new(),
         placed: BTreeMap::new(),
         placing: None,
-        strap_pins: BTreeSet::new(),
         frame_exists: true,
         diagnostics: Vec::new(),
     };
@@ -667,9 +666,6 @@ struct Builder<'a> {
     /// The subcell that the row of cells being built places, which its
     /// `mirrored` and `turned` name as they would its instances.
     placing: Option<String>,
-    /// The nets that a strap built so far pins, which a `pass_through`
-    /// passes none of.
-    strap_pins: BTreeSet<String>,
     /// Whether the frame that the first pass is in exists: one that
     /// doesn't takes every entry of its lists with it.
     frame_exists: bool,
@@ -1213,24 +1209,6 @@ impl<'a> Builder<'a> {
         default: &str,
     ) -> String {
         self.keyword(formula).unwrap_or_else(|| default.to_string())
-    }
-
-    fn pin<T, K: RefKind>(&mut self, pin: &Option<doc::Pin<types::BoolOr<T>, K>>) -> Option<Pin>
-    where
-        T: FormulaType<Value = String>,
-    {
-        match pin.as_ref()? {
-            doc::Pin::Formula(formula) => match self.value(formula)?? {
-                BoolOrValue::Bool(true) => Some(Pin::Whole),
-                BoolOrValue::Bool(false) => None,
-                BoolOrValue::Value(edge) => Edge::new(&edge).map(Pin::Edge),
-            },
-            doc::Pin::Between { a, b, .. } => {
-                let a = self.reference(a);
-                let b = self.reference(b);
-                Some(Pin::Between(a?, b?))
-            }
-        }
     }
 
     /// A row's or a passive row's pattern, checked against the schematic
@@ -2957,7 +2935,6 @@ impl<'a> Builder<'a> {
         let layer = self.layer(&column.layer, "m3");
         let width = self.keyword(&column.width);
         let to = self.edges(&column.to);
-        let pin = self.pin(&column.pin);
         Column {
             net,
             over,
@@ -2965,7 +2942,6 @@ impl<'a> Builder<'a> {
             width,
             unordered: Vec::new(),
             to,
-            pin,
         }
     }
 
@@ -3064,7 +3040,6 @@ impl<'a> Builder<'a> {
             Some(top)
         });
         let to = self.edges(&r.to);
-        let pin = self.pin(&r.pin);
         self.define(
             id,
             Def::Rail(Rail {
@@ -3074,7 +3049,6 @@ impl<'a> Builder<'a> {
                 width,
                 ring,
                 to,
-                pin,
             }),
         );
         Some(id)
@@ -3139,14 +3113,12 @@ impl<'a> Builder<'a> {
         }
         let layer = self.layer(&wire.layer, "m2");
         let to = self.edges(&wire.to);
-        let pin = self.pin(&wire.pin);
         Wire {
             track,
             net,
             joins: items,
             layer,
             to,
-            pin,
         }
     }
 
@@ -3330,19 +3302,6 @@ impl<'a> Builder<'a> {
         }
         let layer = self.layer(&strap.layer, "m1");
         let layer_written = self.keyword(&strap.layer).is_some();
-        let pin = match &strap.pin {
-            None => None,
-            Some(doc::Pin::Formula(formula)) => {
-                (self.value(formula).flatten() == Some(true)).then_some(Pin::Whole)
-            }
-            Some(doc::Pin::Between { a, b, .. }) => {
-                let (a, b) = (self.reference(a), self.reference(b));
-                Some(Pin::Between(a?, b?))
-            }
-        };
-        if pin.is_some() {
-            self.strap_pins.insert(net.clone());
-        }
         let width = self.keyword(&strap.width);
         Some(Strap {
             net,
@@ -3350,7 +3309,6 @@ impl<'a> Builder<'a> {
             layer,
             width,
             layer_written,
-            pin,
             range: strap.range,
         })
     }
@@ -3503,42 +3461,6 @@ impl<'a> Builder<'a> {
         pairs.into_iter().collect()
     }
 
-    /// The ports that `pass_through` of `rows` passes, sorted: each port of
-    /// the schematic that no wire, column, rail or strap of the variant pins and
-    /// that an instance of `rows` joins.
-    fn passed(&self, rows: &[Id]) -> Vec<String> {
-        let mut pinned: BTreeSet<&str> = BTreeSet::new();
-        for (_, _, _, def) in &self.things {
-            let (net, pin) = match def {
-                Some(Def::Wire(w)) => (&w.net, &w.pin),
-                Some(Def::Column(c)) => (&c.net, &c.pin),
-                Some(Def::Rail(r)) => (&r.net, &r.pin),
-                _ => continue,
-            };
-            if pin.is_some() {
-                pinned.insert(net);
-            }
-        }
-        pinned.extend(self.strap_pins.iter().map(String::as_str));
-        let mut joined: BTreeSet<&str> = BTreeSet::new();
-        for &row in rows {
-            if let Some(Def::Cells(cells)) = &self.things[row.index()].3 {
-                joined.extend(cells.exports.iter().map(String::as_str));
-                for name in cells.pattern.devices() {
-                    if let Some(device) = self.facts.devices.get(name.as_str()) {
-                        joined.extend(device.nets());
-                    }
-                }
-            }
-        }
-        self.facts
-            .ports
-            .keys()
-            .filter(|port| joined.contains(port.as_str()) && !pinned.contains(port.as_str()))
-            .cloned()
-            .collect()
-    }
-
     fn statement(&mut self, statement: &doc::Statement) -> Option<Statement> {
         if !self.exists(&statement.entry) {
             return None;
@@ -3641,13 +3563,6 @@ impl<'a> Builder<'a> {
                     devices: self.members(devices, statement.range),
                 }
             }
-            K::Abut { edges } => StatementKind::Abut {
-                edges: edges
-                    .iter()
-                    .filter_map(|e| self.value(e))
-                    .filter_map(|e| Edge::new(&e))
-                    .collect(),
-            },
             // It holds, as evaluate refuses one that fails.
             K::Require { .. } => return None,
             K::SingleCuts { nets } => {
@@ -3743,16 +3658,6 @@ impl<'a> Builder<'a> {
                 let b = self.contact_set(b);
                 StatementKind::LineUp { a: a?, b: b? }
             }
-            K::PassThrough { rows } => {
-                let rows = rows
-                    .iter()
-                    .map(|r| self.reference(r))
-                    .collect::<Vec<_>>()
-                    .into_iter()
-                    .collect::<Option<Vec<Id>>>()?;
-                let ports = self.passed(&rows);
-                StatementKind::PassThrough { rows, ports }
-            }
             K::ExcludeFill { rows } => {
                 let rows = rows
                     .iter()
@@ -3761,15 +3666,6 @@ impl<'a> Builder<'a> {
                     .into_iter()
                     .collect::<Option<Vec<Id>>>()?;
                 StatementKind::ExcludeFill { rows }
-            }
-            K::AlignAxes { items } => {
-                let items = items
-                    .iter()
-                    .map(|item| self.reference(item))
-                    .collect::<Vec<_>>()
-                    .into_iter()
-                    .collect::<Option<Vec<Id>>>()?;
-                StatementKind::AlignAxes { items }
             }
             K::AlignLines { lines } => {
                 let resolved = lines

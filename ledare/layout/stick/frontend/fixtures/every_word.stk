@@ -9,26 +9,41 @@ units = "R0 R1" if p().doubled else "R0"
 pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 
 layout(
+    interface = interface(
+        ports = [
+            port("vss", sites = {"left": vss_left, "right": vss_right}),
+            port("inp", edge_part(inp, "bottom")),
+            port("inn", edge_part(inn, "bottom")),
+            port(
+                "tail",
+                sites = {
+                    "mid": between_joins(tail_mid, t_tail, bottom),
+                    "wire": between_joins(tail_wire, tail_mid, tail_left),
+                },
+            ),
+        ],
+        guarantees = [
+            abut("top", "left"),
+        ],
+    ),
     frames = [
         core := frame(
             columns = [
-                vss_left := column("vss", to = ["top", "bottom"], pin = True),
+                vss_left := column("vss", to = ["top", "bottom"]),
                 left_end(top, pair, tail, bottom),
                 inp := column(
                     "inp",
                     over = contact_set(left(pair), "inp"),
                     to = "bottom",
-                    pin = "bottom",
                 ),
                 tail_left := column("tail", layer = layer, when = four),
-                tail_mid := column("tail", pin = [t_tail, bottom], why = "the tail's pin"),
-                inn := column("inn", unordered = [tail], to = "bottom", pin = "bottom"),
+                tail_mid := column("tail", why = "the tail's pin"),
+                inn := column("inn", unordered = [tail], to = "bottom"),
                 right_end(top, pair, tail, bottom),
                 vss_right := column(
                     "vss",
                     min_width = pin_width,
                     to = ["top", "bottom"],
-                    pin = True,
                 ),
             ],
             rows = [
@@ -52,7 +67,6 @@ layout(
                         layer = "m2",
                         cuts = None,
                         to = "right",
-                        pin = [tail_mid, tail_left],
                     ),
                 ),
                 tail := row(
@@ -127,7 +141,6 @@ layout(
         min_width(["vss"], p().width, layers = ["m2", "m3"], when = wide),
         shield("bias", by = "vss"),
         allow_unrelated_conductors(["M0"], why = "a reason"),
-        abut("top", "left"),
         require(p().count >= 1, why = "a count"),
         single_cuts(["vss"]),
         left_of(tail_via, tail_wire, layers = ["m2"]),
