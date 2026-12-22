@@ -4270,12 +4270,12 @@ and its sibling producer expectation `<name>_<pdk>_interface_identity.binpb`.
 Every checked site carries a non-empty canonical `CanonicalRegion` consumed
 directly across placement, lowering, finishing, and authoring without silent
 bounding-box fallback, and Stick symmetry resolution shares one exact-region
-`SymmetrySiteTable` (`ledare/layout/stick/expansion/symmetry.rs`). Unchecked
-projections remain solely for `ExternalGds` (which `validate_for_publication`
-and `validate_child_interface` unconditionally refuse) and synthetic unit-test /
-in-process size-variant redrawing of mutated child subtrees. Neither `emit`,
-`validate`, nor in-process child loaders ever self-derive child expectations
-from a supplied child interface.
+`SymmetrySiteTable` (`ledare/layout/stick/expansion/symmetry/sites.rs`).
+Unchecked projections remain solely for `ExternalGds` (which
+`validate_for_publication` and `validate_child_interface` unconditionally
+refuse) and synthetic unit-test / in-process size-variant redrawing of mutated
+child subtrees. Neither `emit`, `validate`, nor in-process child loaders ever
+self-derive child expectations from a supplied child interface.
 
 Neither layout actions nor `physical_interface_tool` depend on any child's
 matching judgment, bench, simulation, LVS, extraction, or sign-off targets.

@@ -5,7 +5,7 @@
 //! centroids apart (decisions/routing.md, "A group in several rows across a
 //! derived gap is declared symmetric top to bottom."): one implementation,
 //! which Stick's expansion reads
-//! of a diagram (expansion/symmetry.rs, `check_centroids`) and the
+//! of a diagram (expansion/symmetry/centroids.rs, `check_centroids`) and the
 //! procedural layouts' host of a script, each wording what it finds in its
 //! own words, as a diagram and a script say the remedy differently.
 //!
