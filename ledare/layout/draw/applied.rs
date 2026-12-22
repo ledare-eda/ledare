@@ -814,7 +814,7 @@ fn cells(
                         is_subcell,
                         found,
                         &base_shape,
-                    );
+                    )?;
                     for (slab_rect, pin_scope, pin_idx_opt) in copied_pins {
                         let drawer_scope = drawer(&subcells.scopes, &instance, &pin_scope);
                         let slab_shape = Shape {
@@ -886,26 +886,59 @@ fn cells(
     Ok(())
 }
 
+/// Validates and decodes the exact canonical `site_region` of a checked placed
+/// contact, refusing any missing, malformed, or empty region explicitly.
+fn checked_contact_site_region(
+    found: &placed_rust_proto::ledare::rows::Contact,
+) -> Result<physical_interface::Region, Refusal> {
+    let proto_reg = found.site_region.as_option().ok_or_else(|| {
+        Refusal::raised_as(
+            "RowsError",
+            format!(
+                "checked site `{}` is missing its canonical site_region",
+                found.name
+            ),
+        )
+    })?;
+    let reg = physical_interface::Region::from_proto_normalized(proto_reg).map_err(|e| {
+        Refusal::raised_as(
+            "RowsError",
+            format!(
+                "checked site `{}` has malformed canonical site_region: {e}",
+                found.name
+            ),
+        )
+    })?;
+    if reg.is_empty() {
+        return Err(Refusal::raised_as(
+            "RowsError",
+            format!(
+                "checked site `{}` has an empty canonical site_region",
+                found.name
+            ),
+        ));
+    }
+    Ok(reg)
+}
+
 /// Expands a placed contact's exact canonical `site_region` slabs when present
 /// and non-empty so nonrectangular checked sites never expose excluded notch
-/// metal via their bounding box; falls back to `base_shape.rect` only for
-/// unchecked synthetic/external rectangular pins.
+/// metal via their bounding box; refuses missing/malformed/empty regions on
+/// checked sites and falls back to `base_shape.rect` only for unchecked
+/// synthetic/external rectangular pins.
 fn contact_site_rects(
     found: &placed_rust_proto::ledare::rows::Contact,
     base_shape: &Shape,
-) -> Vec<Rect> {
-    if let Some(proto_reg) = found.site_region.as_option()
+) -> Result<Vec<Rect>, Refusal> {
+    if found.checked_site {
+        Ok(checked_contact_site_region(found)?.rects().to_vec())
+    } else if let Some(proto_reg) = found.site_region.as_option()
         && let Ok(reg) = physical_interface::Region::from_proto_normalized(proto_reg)
         && !reg.is_empty()
     {
-        reg.rects().to_vec()
+        Ok(reg.rects().to_vec())
     } else {
-        debug_assert!(
-            !found.checked_site,
-            "checked site `{}` must carry a non-empty canonical site_region",
-            found.name
-        );
-        vec![cell_tree::rect(base_shape.rect.as_option())]
+        Ok(vec![cell_tree::rect(base_shape.rect.as_option())])
     }
 }
 
@@ -936,27 +969,23 @@ fn contact_copied_pins(
     is_subcell: bool,
     found: &placed_rust_proto::ledare::rows::Contact,
     base_shape: &Shape,
-) -> Vec<(Rect, String, Option<u32>)> {
-    let fallback = || {
-        contact_site_rects(found, base_shape)
+) -> Result<Vec<(Rect, String, Option<u32>)>, Refusal> {
+    if !found.checked_site {
+        return Ok(contact_site_rects(found, base_shape)?
             .into_iter()
             .map(|r| (r, found.scope.clone(), None))
-            .collect::<Vec<_>>()
-    };
-    if !found.checked_site {
-        return fallback();
+            .collect());
     }
-    let Some(proto_reg) = found.site_region.as_option() else {
-        return fallback();
+    let site_region = checked_contact_site_region(found)?;
+    let exact_slab_fallback = || -> Vec<(Rect, String, Option<u32>)> {
+        site_region
+            .rects()
+            .iter()
+            .map(|&r| (r, found.scope.clone(), None))
+            .collect()
     };
-    let Ok(site_region) = physical_interface::Region::from_proto_normalized(proto_reg) else {
-        return fallback();
-    };
-    if site_region.is_empty() {
-        return fallback();
-    }
     let Some(placement) = drawing.cell.placements.iter().find(|p| p.name == instance) else {
-        return fallback();
+        return Ok(exact_slab_fallback());
     };
     let tf = Transform {
         x: placement.x,
@@ -965,10 +994,10 @@ fn contact_copied_pins(
         mirror: placement.mirror,
     };
     let Some(inv) = tf.checked_inverse() else {
-        return fallback();
+        return Ok(exact_slab_fallback());
     };
     let Ok(local_site_region) = site_region.transform(&inv) else {
-        return fallback();
+        return Ok(exact_slab_fallback());
     };
     let child_pins: Option<&[Pin]> = if is_subcell {
         subcell_pins.get(instance).map(Vec::as_slice)
@@ -1009,7 +1038,7 @@ fn contact_copied_pins(
         })
     };
     let Some(child_pins) = child_pins else {
-        return fallback();
+        return Ok(exact_slab_fallback());
     };
 
     let mut emitted: Vec<(Rect, String, Option<u32>)> = Vec::new();
@@ -1046,9 +1075,9 @@ fn contact_copied_pins(
         }
     }
     if emitted.is_empty() {
-        fallback()
+        Ok(exact_slab_fallback())
     } else {
-        emitted
+        Ok(emitted)
     }
 }
 

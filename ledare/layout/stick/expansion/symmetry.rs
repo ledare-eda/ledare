@@ -121,13 +121,47 @@ enum AboutContactsError {
     Filter(String),
 }
 
-/// Decodes a placed contact's canonical site region when present and nonempty.
+/// Validates and decodes a placed contact's canonical site region.
+///
+/// Any `checked_site` contact must carry a present, valid, non-empty canonical
+/// `site_region`; falling back to its rectangular bounding box is refused.
+pub(super) fn checked_contact_region(
+    contact: &Contact,
+) -> Result<Option<physical_interface::Region>, String> {
+    if contact.checked_site {
+        let Some(proto_reg) = contact.site_region.as_option() else {
+            return Err(format!(
+                "checked site `{}` is missing its canonical site_region",
+                contact.name
+            ));
+        };
+        let reg = physical_interface::Region::from_proto_normalized(proto_reg).map_err(|e| {
+            format!(
+                "checked site `{}` has malformed canonical site_region: {e}",
+                contact.name
+            )
+        })?;
+        if reg.is_empty() {
+            return Err(format!(
+                "checked site `{}` has an empty canonical site_region",
+                contact.name
+            ));
+        }
+        Ok(Some(reg))
+    } else {
+        Ok(contact
+            .site_region
+            .as_option()
+            .and_then(|r| physical_interface::Region::from_proto_normalized(r).ok())
+            .filter(|r| !r.is_empty()))
+    }
+}
+
+/// Decodes a placed contact's canonical site region when present and nonempty
+/// (caller has already validated all `checked_site` contacts via
+/// [`Expander::validate_checked_site_regions`]).
 fn contact_region(contact: &Contact) -> Option<physical_interface::Region> {
-    contact
-        .site_region
-        .as_option()
-        .and_then(|r| physical_interface::Region::from_proto_normalized(r).ok())
-        .filter(|r| !r.is_empty())
+    checked_contact_region(contact).ok().flatten()
 }
 
 /// What a join made of `contact`, its node `node`, as placed.
@@ -378,9 +412,10 @@ impl<'a> SymmetrySiteTable<'a> {
     /// Builds the table once from `expander` and `rows`, decoding every placed
     /// canonical site region and resolving every `interface(...)` child-site
     /// export into one unified lookup structure.
-    fn build(expander: &Expander<'a>, rows: &'a Rows) -> Self {
+    fn build(expander: &mut Expander<'a>, rows: &'a Rows) -> Self {
         let variant = expander.variant;
         let mut band_by_row: BTreeMap<&str, Id> = BTreeMap::new();
+        let mut span_by_row: BTreeMap<&str, Span> = BTreeMap::new();
         for (i, thing) in variant.things.iter().enumerate() {
             if let Some(label) = thing.label.as_deref()
                 && matches!(
@@ -395,6 +430,7 @@ impl<'a> SymmetrySiteTable<'a> {
                 )
             {
                 band_by_row.insert(label, Id(i as u32));
+                span_by_row.insert(label, thing.range);
             }
         }
         let mut by_name: BTreeMap<&'a str, SymmetrySite<'a>> = BTreeMap::new();
@@ -403,14 +439,25 @@ impl<'a> SymmetrySiteTable<'a> {
             let Some(&band) = band_by_row.get(row.name.as_str()) else {
                 continue;
             };
+            let row_span = span_by_row
+                .get(row.name.as_str())
+                .copied()
+                .unwrap_or_default();
             let list = by_band.entry(band).or_default();
             for contact in &row.contacts {
                 let name = contact.name.as_str();
                 list.push(name);
+                let site_region = match checked_contact_region(contact) {
+                    Ok(region) => region,
+                    Err(msg) => {
+                        expander.fail(row_span, msg);
+                        None
+                    }
+                };
                 by_name.entry(name).or_insert_with(|| SymmetrySite {
                     contact,
                     window: window(contact),
-                    site_region: contact_region(contact),
+                    site_region,
                     layer: contacts::layer_of(contact),
                     net: contacts::net_of(contact),
                 });
@@ -636,8 +683,12 @@ impl<'a> SymmetrySiteTable<'a> {
                 mirror,
             ),
             _ => {
-                let a_reg = contact_region(a);
-                let b_reg = contact_region(b);
+                let Ok(a_reg) = checked_contact_region(a) else {
+                    return false;
+                };
+                let Ok(b_reg) = checked_contact_region(b) else {
+                    return false;
+                };
                 images(
                     &window(a),
                     a_reg.as_ref(),
@@ -1304,9 +1355,37 @@ impl<'a> Expander<'a> {
             .collect()
     }
 
+    /// Rejects any placed `checked_site` contact whose canonical `site_region`
+    /// is missing, malformed, or empty so expansion never falls back to a
+    /// rectangular bounding box.
+    pub(super) fn validate_checked_site_regions(&mut self, rows: &Rows) {
+        let mut span_by_row: BTreeMap<&str, Span> = BTreeMap::new();
+        for thing in &self.variant.things {
+            if let Some(label) = thing.label.as_deref() {
+                span_by_row.insert(label, thing.range);
+            }
+        }
+        for row in &rows.rows {
+            let span = span_by_row
+                .get(row.name.as_str())
+                .copied()
+                .unwrap_or_default();
+            for contact in &row.contacts {
+                if let Err(msg) = checked_contact_region(contact) {
+                    self.fail(span, msg);
+                }
+            }
+            if let Some(rail) = row.rail.as_option()
+                && let Err(msg) = checked_contact_region(rail)
+            {
+                self.fail(span, msg);
+            }
+        }
+    }
+
     /// Each statement's correspondence, in the order of the text.
     /// Builds the unified [`SymmetrySiteTable`] once for symmetry expansion.
-    pub(super) fn symmetry_site_table(&self, rows: &'a Rows) -> SymmetrySiteTable<'a> {
+    pub(super) fn symmetry_site_table(&mut self, rows: &'a Rows) -> SymmetrySiteTable<'a> {
         SymmetrySiteTable::build(self, rows)
     }
 

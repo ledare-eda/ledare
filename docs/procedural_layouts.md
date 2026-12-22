@@ -417,33 +417,39 @@ narrower than its escape pad"), and is landed on instead. A cell's rail pin, one
 that spans its cell from edge to edge on its own layer, is continued as a tap
 row's rail is, by a segment with `continues = True` on its layer from a terminal
 at it, one way from each point: each end of a rail that is continued is a
-terminal of its own, `terminal(name, source = pin)`, as each end of a diagram's
-rail is a node of its own, and a second continuation from one terminal is
-refused at its call. Each piece that continues a cell's rail is a pin of its
-own, `export(net, piece)`, as a diagram's wire pins each, of a rail that a
-quarter turn stands upright too: the rail is its child's metal, which no pin of
-the block's covers, so `parts` refuses a cell's pin (`tapping_script` in
-@ledare//ledare/tests/stick_block_test). A tap row's rail, the block's own
-metal, and its pieces are one pin where `export(net, piece, parts = [end, ...])`
-names them, the rectangle that they cover (drawing/railed.stk.star). `gate`
-refuses a row of cells, which has no gate straps. A cell's pin enters the graph
-with the first thing that meets it, so one that nothing meets and no `export`
-passes is refused after the run, and one that only `export` passes is no node
-that an order can name: an order names its support, `support(pin)`, the pin's
-terminal as the rows place it, as Stick's expansion orders a column against a
-cell's pin ([Holds](#holds)). `export` of a cell's pin passes it through as the
-block's pin of its net's port, as a diagram's `pass_through` does: the drawing
-draws a copy of the pin's metal, pinned as the port, where the rows stand once
-the graph is lowered, so the script chooses which pins it passes through (as
-`stacked` exports `q`'s two pins from `upper`, at the top edge). `paired` lands
-each net's pins on m4, X2's routes the image of X1's, and passes each child's
-ground pin through:
+terminal of its own, `terminal(name, source = pin, continues = True)`, as each
+end of a diagram's rail is a node of its own, and a second continuation from one
+terminal is refused at its call. Each piece that continues a cell's rail is
+declared in the returned `interface(ports = [...])` as its own site or combined
+with `union(...)` / `sites(...)`: the rail is its child's metal, which no pin of
+the block's covers, whereas a tap row's rail is the block's own metal and its
+pieces can be combined into one exported site with `union(...)` (or
+`run_at_end(...)`). `gate` refuses a row of cells, which has no gate straps. A
+cell's pin enters the graph with the first thing that meets it, so one that
+nothing meets and nothing forwards in `interface(ports = [...])` is refused
+after the run, and one that only `interface(...)` forwards is no node that an
+order can name: an order names its support, `support(pin)`, the pin's terminal
+as the rows place it, as Stick's expansion orders a column against a cell's pin
+([Holds](#holds)). Forwarding a child pin or checked child site in
+`interface(ports = [...])` (via `port(name, forward(...))` or `port(name, pin)`)
+copies its metal as the block's port where the rows stand once the graph is
+lowered, so the script chooses which child sites it forwards. `paired` lands
+each net's pins on m4, X2's routes the image of X1's, and forwards each child's
+ground site:
 
 ```python
 lands = [land("%s_land%d" % (net, i), pin, top = "m4") for i, pin in enumerate(left)]
 ...
-for pin in contacts("pair", "vss"):
-    export("vss", pin)
+return interface(
+    ports = [
+        ...
+        port("vss", sites({
+            "x1": contacts("pair", "vss", only = ["X1.vss"])[0],
+            "x2": contacts("pair", "vss", only = ["X2.vss"])[0],
+        })),
+    ],
+    requirements = [...],
+)
 ```
 
 > **Note:** Imperative `export(...)` and standalone `abut(...)` statements are
@@ -658,21 +664,28 @@ fixture's pair apart, abridged:
 
 ```python
 def pair():
-    """The pair's rows and routes, M2's the image of M1's, and its pins."""
+    """The pair's rows and routes, M2's the image of M1's, and its interface."""
     place_rows([
         row("pair", "M1 | M2", sd = "down"),
         rail("ground", "vss"),
     ])
     ...
-    export("inp", gate_column)
-    ...
+    return interface(
+        ports = [
+            port("inp", gate_column),
+            ...
+        ],
+    )
 
 def layout():
-    """The pair's subcell, mirrored, and each of its pins passed through."""
+    """The pair's subcell, mirrored, with each subcell port forwarded."""
     place_rows([cells("core", pair, mirrored = ["pair"])])
-    for net in _NETS:
-        for pin in contacts("core", net):
-            export(net, pin)
+    return interface(
+        ports = [
+            port(net, forward(contacts("core", net)[0]))
+            for net in _NETS
+        ],
+    )
 ```
 
 - **A subcell is told by its call and its value.** A function that a `cells`
@@ -1374,8 +1387,13 @@ def layout():
         attach = dict(zip(outn, reversed(outp))),
         about = (inp, inn),
     )
-    export("outn", drain_column)
-    export("outp", side.counterpart(drain_column))
+    return interface(
+        ports = [
+            port("outn", drain_column),
+            port("outp", side.counterpart(drain_column)),
+            ...
+        ],
+    )
 ```
 
 ## Holds

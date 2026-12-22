@@ -361,20 +361,34 @@ fn at_cell(placed: &Placed, declared: &[Declared], source: &str) -> bool {
 }
 
 /// Extract the exact canonical region of a checked placed contact (or `None`
-/// for legacy/device contacts).
+/// for device/unchecked contacts), refusing missing, malformed, or empty
+/// regions on checked sites explicitly.
 fn checked_site_region_of(
+    call: &Call,
     contact: &placed_rust_proto::ledare::rows::Contact,
-) -> Option<physical_interface::Region> {
+) -> starlark::Result<Option<physical_interface::Region>> {
     if !contact.checked_site {
-        return None;
+        return Ok(None);
     }
-    if let Some(proto_region) = contact.site_region.as_option()
-        && let Ok(region) = physical_interface::Region::from_proto_normalized(proto_region)
-    {
-        return Some(region);
+    let Some(proto_region) = contact.site_region.as_option() else {
+        return Err(call.fail(format!(
+            "checked site `{}` is missing its canonical site_region",
+            contact.name
+        )));
+    };
+    let region = physical_interface::Region::from_proto_normalized(proto_region).map_err(|e| {
+        call.fail(format!(
+            "checked site `{}` has malformed canonical site_region: {e}",
+            contact.name
+        ))
+    })?;
+    if region.is_empty() {
+        return Err(call.fail(format!(
+            "checked site `{}` has an empty canonical site_region",
+            contact.name
+        )));
     }
-    let rect = contact.shape.as_option()?.rect.as_option()?;
-    physical_interface::Region::from_bounds(rect.x0, rect.y0, rect.x1, rect.y1).ok()
+    Ok(Some(region))
 }
 
 /// Parses optional `only`, `without`, `only_sites`, or `without_sites`
@@ -651,17 +665,16 @@ fn contact_terminals<'v>(
                 placed.name
             )));
         }
-        let entries: Vec<(String, String, bool, Option<physical_interface::Region>)> = found
-            .iter()
-            .map(|c| {
-                (
-                    c.name.clone(),
-                    c.site_key.clone(),
-                    c.optional_site,
-                    checked_site_region_of(c),
-                )
-            })
-            .collect();
+        let mut entries: Vec<(String, String, bool, Option<physical_interface::Region>)> =
+            Vec::with_capacity(found.len());
+        for c in &found {
+            entries.push((
+                c.name.clone(),
+                c.site_key.clone(),
+                c.optional_site,
+                checked_site_region_of(&call, c)?,
+            ));
+        }
         let set = format!("the {what} of `{}` on {net:?}", placed.name);
         let mut made = Vec::new();
         let routing = &mut recorder.routing;
@@ -1047,11 +1060,15 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                         .iter()
                         .flat_map(|r| &r.contacts)
                         .find(|c| c.name == site.contact);
+                    let region = match matched {
+                        Some(c) => checked_site_region_of(&call, c)?,
+                        None => None,
+                    };
                     (
                         site.contact.clone(),
                         site.site_key.clone(),
                         site.optional,
-                        matched.and_then(checked_site_region_of),
+                        region,
                     )
                 } else {
                     let s = str_of(
@@ -1091,7 +1108,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                             s.to_string(),
                             c.site_key.clone(),
                             c.optional_site,
-                            checked_site_region_of(c),
+                            checked_site_region_of(&call, c)?,
                         )
                     } else {
                         (s.to_string(), String::new(), false, None)

@@ -350,6 +350,10 @@ fn expand_pass(
         free,
         diagnostics: Vec::new(),
     };
+    expander.validate_checked_site_regions(rows);
+    if !expander.diagnostics.is_empty() {
+        return Pass::Done(Box::new(Err(expander.diagnostics)));
+    }
     expander.find_stations();
     if !expander.diagnostics.is_empty() {
         return Pass::Done(Box::new(Err(expander.diagnostics)));

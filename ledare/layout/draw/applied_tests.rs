@@ -904,3 +904,100 @@ fn met_independently_requires_checked_offered_ends_to_share_min_width_even_with_
         "expected missing facing offer refusal, got: {msg_side}"
     );
 }
+
+#[test]
+fn checked_site_contact_refuses_missing_empty_or_malformed_site_region() {
+    use physical_interface_rust_proto::ledare::{CanonicalRegion, RegionSlab, YInterval};
+
+    let base_shape = Shape {
+        layer: "m3".to_string(),
+        net: "y".to_string(),
+        rect: buffa::MessageField::some(RectMessage {
+            x0: 0,
+            y0: 0,
+            x1: 400,
+            y1: 1000,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    // 1. Checked site with missing `site_region` is refused explicitly.
+    let missing = placed_rust_proto::ledare::rows::Contact {
+        name: "row.X1.y".to_string(),
+        checked_site: true,
+        shape: buffa::MessageField::some(base_shape.clone()),
+        ..Default::default()
+    };
+    let Err(err) = contact_site_rects(&missing, &base_shape) else {
+        panic!("checked site without site_region must fail");
+    };
+    assert!(
+        err.failure
+            .said()
+            .contains("missing its canonical site_region"),
+        "unexpected refusal: {}",
+        err.failure.said()
+    );
+
+    // 2. Checked site with empty `site_region` is refused explicitly.
+    let empty = placed_rust_proto::ledare::rows::Contact {
+        name: "row.X1.y".to_string(),
+        checked_site: true,
+        shape: buffa::MessageField::some(base_shape.clone()),
+        site_region: buffa::MessageField::some(CanonicalRegion::default()),
+        ..Default::default()
+    };
+    let Err(err) = contact_site_rects(&empty, &base_shape) else {
+        panic!("checked site with empty site_region must fail");
+    };
+    assert!(
+        err.failure.said().contains("empty canonical site_region"),
+        "unexpected refusal: {}",
+        err.failure.said()
+    );
+
+    // 3. Checked site with malformed `site_region` (x1 <= x0) is refused explicitly.
+    let malformed = placed_rust_proto::ledare::rows::Contact {
+        name: "row.X1.y".to_string(),
+        checked_site: true,
+        shape: buffa::MessageField::some(base_shape.clone()),
+        site_region: buffa::MessageField::some(CanonicalRegion {
+            slabs: vec![RegionSlab {
+                x0: 400,
+                x1: 200,
+                y_intervals: vec![YInterval {
+                    y0: 0,
+                    y1: 1000,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let Err(err) = contact_site_rects(&malformed, &base_shape) else {
+        panic!("checked site with malformed site_region must fail");
+    };
+    assert!(
+        err.failure
+            .said()
+            .contains("malformed canonical site_region"),
+        "unexpected refusal: {}",
+        err.failure.said()
+    );
+
+    // 4. Unchecked contact still falls back to `base_shape.rect`.
+    let unchecked = placed_rust_proto::ledare::rows::Contact {
+        name: "row.M1.d".to_string(),
+        checked_site: false,
+        shape: buffa::MessageField::some(base_shape.clone()),
+        ..Default::default()
+    };
+    let rects = match contact_site_rects(&unchecked, &base_shape) {
+        Ok(rects) => rects,
+        Err(err) => panic!("unchecked contact must fall back: {}", err.failure.said()),
+    };
+    assert_eq!(rects, vec![Rect::new(0, 0, 400, 1000)]);
+}

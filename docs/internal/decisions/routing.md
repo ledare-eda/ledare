@@ -9283,64 +9283,57 @@ terminals (stripping the `.k` unit suffix on `capacitor_units` so all units of a
 capacitor match `device.a` / `device.b`, just as all shapes of a multi-shape
 cell port share one `(device, terminal)`), leaving them empty on transistor
 contacts and tap or body rails, so callers filter contacts by pin without
-parsing `Contact.name`. On the placed rows, the expansion writes the contacts of
-each port that a `pass_through` passes (`Expanded.passed`), each meet's two sets
-of contacts (`meets`) and each `exclude_fill`'s instances and passive devices
-(`fill_exclusions`), which the rows' declarations carry too
+parsing `Contact.name`. On the placed rows, the expansion writes each meet's two
+sets of contacts (`meets`) and each `exclude_fill`'s instances and passive
+devices (`fill_exclusions`), which the rows' declarations carry too
 (`Declarations.fill_groups`), so that the rows' placement keeps no fill marker's
 space between two cells of one, each within its cell's stated areas ("At a seam
 between two cells, ..."), nor between the fill exclusions of two passive rows of
 one, neighbours or not where no row of cells stands between them; the contacts
 by their names in the rows, which it doesn't take apart; and the drawing step,
-once the graph is lowered, where the rows stand then, placed again, draws a copy
-of each passed contact's metal on its port's net and pins it, as it pins a
-placed block's pin, checks that each pin of a meet's set touches one of the
-other's on its layer, on the meet's net, refused at the meet's place where it
-doesn't, and states each exclusion, which `finish` holds. A `pass_through`
-passes each port that no wire's, column's or rail's `pin` pins and that a cell
-of its rows joins, which `resolve` lists in the `Variant` for the expansion; a
-port that the diagram pins keeps its own pin, as the DAC comparator's `vdd` and
-`vss` do while the statement passes everything else of its comparator and
-arrays, the bottom plates whatever their number. After schematic `Port.edge` was
-retired (layout_library.md, "**Where a parent joins a port belongs to the
-layout's physical interface, not the schematic.**"), `pass_through` pins each
-passed contact directly without schematic-edge filtering, and blocks that export
-edge-specific pins declare them in their physical `interface(...)`. A
-`pass_through` that passes no port is refused, and a row is passed through, and
-excluded from the fill, once. *Rejected:* `inner`/`outer` positional parts of a
-set in a meet or line-up (a part's count depends on placed contact positions,
-which `meet` and `line_up` themselves move; `only`/`without` names schematic
-pins statically before placement); a meet of either order (the placement moves
-`b`'s cells under `a`'s, and the statement reads as it acts); a meet that
-implies its rows' gap, or one left to the placement's refusal (the gap would be
-said by a statement that doesn't name it, and a missing gap would surface only
-at the placement, after the front end has passed the diagram); a whole mirrored
-row as `b` (the placement moves only a half with its image); a meet within one
-of several frames (the placement refuses it, so the front end would pass what
-can't be placed); refusing a port that is pinned and passed through (the DAC's
-rows join `vdd` and `vss`, which its wires pin, and a diagram can't list the
-ports that it passes where their number follows a parameter); the expansion
-finding the ports passed (the front end reads the pins and the schematic's ports
-already, and refuses a statement that passes none); naming a fill exclusion's
-instances or passive devices (a diagram names rows, and each instance or passive
-device stands in its row); parsing `Contact.name` to filter a `contact_set`
-(instead, `Contact` carries structured `device` and base `terminal` fields so
-neither placement nor expansion parses contact names); overloading
-`contact_set`'s net argument with `"instance.pin"`, indexing contacts by
-position, or adding a separate selector word (`only`/`without` matches existing
-`monte_carlo` and schematic matching-preset nomenclature, supports both
-inclusion and exclusion, and stays stable as cells are reordered); a meet held
-by the rows' placement alone (a lowering that places the rows again moves them,
-and the drawn cell is what touches); a meet's neighbours, order and pinned gap
-asked of a line-up, or a set in one line-up alone (they are what touching asks,
-and a line-up joins nothing); a line-up written into `Expanded.meets`, or into a
-field of `Expanded`'s own (the touch check would refuse pins that don't touch,
-and nothing after the placement reads a line-up); a refusal at the statement of
-a whole row moved off the axis under a `mirror_x` (the front end can't tell a
-move of 0 from another; proposals/done/line_up.md, "Not chosen"); the front
-end's own check of a cycle of rows placing each other (the placement refuses it
-naming its rows, after the statement's line, and holds the meets and line-ups in
-one order, which the front end would have to repeat).
+once the graph is lowered, where the rows stand then, placed again, checks that
+each pin of a meet's set touches one of the other's on its layer, on the meet's
+net, refused at the meet's place where it doesn't, and states each exclusion,
+which `finish` holds. Legacy `pass_through` and `Expanded.passed` (now reserved)
+have been retired: forwarding child pins and sites is declared explicitly in
+`layout(interface = interface(ports = [...]))` via `forward(...)` and
+`contact_set(..., only_sites = ...)` (and schematic `Port.edge` was retired in
+layout_library.md, "**Where a parent joins a port belongs to the layout's
+physical interface, not the schematic.**"). A row is excluded from the fill at
+most once. *Rejected:* `inner`/`outer` positional parts of a set in a meet or
+line-up (a part's count depends on placed contact positions, which `meet` and
+`line_up` themselves move; `only`/`without` names schematic pins statically
+before placement); a meet of either order (the placement moves `b`'s cells under
+`a`'s, and the statement reads as it acts); a meet that implies its rows' gap,
+or one left to the placement's refusal (the gap would be said by a statement
+that doesn't name it, and a missing gap would surface only at the placement,
+after the front end has passed the diagram); a whole mirrored row as `b` (the
+placement moves only a half with its image); a meet within one of several frames
+(the placement refuses it, so the front end would pass what can't be placed);
+refusing a port that is pinned and passed through (the DAC's rows join `vdd` and
+`vss`, which its wires pin, and a diagram can't list the ports that it passes
+where their number follows a parameter); the expansion finding the ports passed
+(the front end reads the pins and the schematic's ports already, and refuses a
+statement that passes none); naming a fill exclusion's instances or passive
+devices (a diagram names rows, and each instance or passive device stands in its
+row); parsing `Contact.name` to filter a `contact_set` (instead, `Contact`
+carries structured `device` and base `terminal` fields so neither placement nor
+expansion parses contact names); overloading `contact_set`'s net argument with
+`"instance.pin"`, indexing contacts by position, or adding a separate selector
+word (`only`/`without` matches existing `monte_carlo` and schematic
+matching-preset nomenclature, supports both inclusion and exclusion, and stays
+stable as cells are reordered); a meet held by the rows' placement alone (a
+lowering that places the rows again moves them, and the drawn cell is what
+touches); a meet's neighbours, order and pinned gap asked of a line-up, or a set
+in one line-up alone (they are what touching asks, and a line-up joins nothing);
+a line-up written into `Expanded.meets`, or into a field of `Expanded`'s own
+(the touch check would refuse pins that don't touch, and nothing after the
+placement reads a line-up); a refusal at the statement of a whole row moved off
+the axis under a `mirror_x` (the front end can't tell a move of 0 from another;
+proposals/done/line_up.md, "Not chosen"); the front end's own check of a cycle
+of rows placing each other (the placement refuses it naming its rows, after the
+statement's line, and holds the meets and line-ups in one order, which the front
+end would have to repeat).
 
 **Stick diagrams narrow a row of schematic instances' or a passive row's
 contacts with `only = [...]` or `without = [...]` on `contacts(...)` and

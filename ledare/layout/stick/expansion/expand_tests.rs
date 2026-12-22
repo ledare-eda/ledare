@@ -10447,6 +10447,20 @@ fn authored_stacked_unpaired_sites_point_to_their_own_site_expressions() {
             c.name = format!("{row_name}.{device}.s.{site_key}");
             c.site_key = site_key.into();
             c.checked_site = true;
+            c.site_region =
+                MessageField::some(physical_interface_rust_proto::ledare::CanonicalRegion {
+                    slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
+                        x0: 1000,
+                        x1: 1200,
+                        y_intervals: vec![physical_interface_rust_proto::ledare::YInterval {
+                            y0: y_base + dy,
+                            y1: y_base + dy + 400,
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                });
             if let Some(s) = c.shape.as_option_mut() {
                 s.rect = MessageField::some(ProtoRect {
                     x0: 1000,
@@ -10606,6 +10620,20 @@ fn shield_grounding_respects_inner_outer_part_selection_after_placement() {
                 c.name = format!("supply.XS.s.{site_key}");
                 c.site_key = site_key.into();
                 c.checked_site = true;
+                c.site_region =
+                    MessageField::some(physical_interface_rust_proto::ledare::CanonicalRegion {
+                        slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
+                            x0,
+                            x1,
+                            y_intervals: vec![physical_interface_rust_proto::ledare::YInterval {
+                                y0: 100,
+                                y1: 500,
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    });
                 if let Some(s) = c.shape.as_option_mut() {
                     s.rect = MessageField::some(ProtoRect {
                         x0,
@@ -11344,6 +11372,20 @@ fn distinct_site_filtered_straps_on_same_row_get_unique_names() {
                 c.site_key = site_key.into();
                 c.checked_site = true;
                 c.optional_site = optional;
+                c.site_region =
+                    MessageField::some(physical_interface_rust_proto::ledare::CanonicalRegion {
+                        slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
+                            x0,
+                            x1,
+                            y_intervals: vec![physical_interface_rust_proto::ledare::YInterval {
+                                y0: 100,
+                                y1: 500,
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    });
                 if let Some(s) = c.shape.as_option_mut() {
                     s.rect = MessageField::some(ProtoRect {
                         x0,
@@ -13361,6 +13403,23 @@ layout(
                     device: "wrap_sub".into(),
                     terminal: "bias".into(),
                     checked_site: true,
+                    site_region: MessageField::some(
+                        physical_interface_rust_proto::ledare::CanonicalRegion {
+                            slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
+                                x0: 0,
+                                x1: 200,
+                                y_intervals: vec![
+                                    physical_interface_rust_proto::ledare::YInterval {
+                                        y0: 100,
+                                        y1: 300,
+                                        ..Default::default()
+                                    },
+                                ],
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        },
+                    ),
                     shape: mk_shape("m3", "bias", 0, 100, 200, 300),
                     ..Default::default()
                 },
@@ -13370,6 +13429,23 @@ layout(
                     device: "wrap_sub".into(),
                     terminal: "vdd".into(),
                     checked_site: true,
+                    site_region: MessageField::some(
+                        physical_interface_rust_proto::ledare::CanonicalRegion {
+                            slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
+                                x0: 300,
+                                x1: 500,
+                                y_intervals: vec![
+                                    physical_interface_rust_proto::ledare::YInterval {
+                                        y0: 100,
+                                        y1: 300,
+                                        ..Default::default()
+                                    },
+                                ],
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        },
+                    ),
                     shape: mk_shape("m3", "vdd", 300, 100, 500, 300),
                     ..Default::default()
                 },
@@ -13379,6 +13455,23 @@ layout(
                     device: "wrap_sub".into(),
                     terminal: "mid".into(),
                     checked_site: true,
+                    site_region: MessageField::some(
+                        physical_interface_rust_proto::ledare::CanonicalRegion {
+                            slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
+                                x0: 600,
+                                x1: 800,
+                                y_intervals: vec![
+                                    physical_interface_rust_proto::ledare::YInterval {
+                                        y0: 100,
+                                        y1: 300,
+                                        ..Default::default()
+                                    },
+                                ],
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        },
+                    ),
                     shape: mk_shape("m3", "mid", 600, 100, 800, 300),
                     ..Default::default()
                 },
@@ -13389,6 +13482,23 @@ layout(
                     terminal: "vss".into(),
                     site_key: "main".into(),
                     checked_site: true,
+                    site_region: MessageField::some(
+                        physical_interface_rust_proto::ledare::CanonicalRegion {
+                            slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
+                                x0: 900,
+                                x1: 1100,
+                                y_intervals: vec![
+                                    physical_interface_rust_proto::ledare::YInterval {
+                                        y0: 100,
+                                        y1: 300,
+                                        ..Default::default()
+                                    },
+                                ],
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        },
+                    ),
                     shape: mk_shape("m3", "vss", 900, 100, 1100, 300),
                     ..Default::default()
                 },
@@ -13400,6 +13510,23 @@ layout(
                     site_key: "aux".into(),
                     optional_site: true,
                     checked_site: true,
+                    site_region: MessageField::some(
+                        physical_interface_rust_proto::ledare::CanonicalRegion {
+                            slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
+                                x0: 1200,
+                                x1: 1400,
+                                y_intervals: vec![
+                                    physical_interface_rust_proto::ledare::YInterval {
+                                        y0: 100,
+                                        y1: 300,
+                                        ..Default::default()
+                                    },
+                                ],
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        },
+                    ),
                     shape: mk_shape("m3", "vss", 1200, 100, 1400, 300),
                     ..Default::default()
                 },
@@ -13799,6 +13926,23 @@ layout(
                     terminal: net.into(),
                     site_key: key.into(),
                     checked_site: true,
+                    site_region: MessageField::some(
+                        physical_interface_rust_proto::ledare::CanonicalRegion {
+                            slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
+                                x0,
+                                x1,
+                                y_intervals: vec![
+                                    physical_interface_rust_proto::ledare::YInterval {
+                                        y0,
+                                        y1,
+                                        ..Default::default()
+                                    },
+                                ],
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        },
+                    ),
                     shape: MessageField::some(shape_of(net, x0, y0, x1, y1)),
                     ..Default::default()
                 }
@@ -14099,6 +14243,23 @@ fn checked_upright_continuable_strap_emits_both_end_pins_and_refuses_perpendicul
                     c.kind = EnumValue::from(ContactKind::TERMINAL);
                     c.upright = false;
                     c.checked_site = true;
+                    c.site_region = MessageField::some(
+                        physical_interface_rust_proto::ledare::CanonicalRegion {
+                            slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
+                                x0: rect.x0,
+                                x1: rect.x1,
+                                y_intervals: vec![
+                                    physical_interface_rust_proto::ledare::YInterval {
+                                        y0: rect.y0,
+                                        y1: rect.y1,
+                                        ..Default::default()
+                                    },
+                                ],
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        },
+                    );
                     c.site_designated_rect = MessageField::some(rect);
                     c.site_designated_orientation = EnumValue::from(Axis::AXIS_VERTICAL);
                     c.site_mating_ends = vec![
@@ -14322,6 +14483,23 @@ fn mirrored_axis_contacts_reject_conflicting_continues_in_either_join_order() {
                     c.region = MessageField::some(rect.clone());
                     c.kind = EnumValue::from(ContactKind::TERMINAL);
                     c.checked_site = true;
+                    c.site_region = MessageField::some(
+                        physical_interface_rust_proto::ledare::CanonicalRegion {
+                            slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
+                                x0: rect.x0,
+                                x1: rect.x1,
+                                y_intervals: vec![
+                                    physical_interface_rust_proto::ledare::YInterval {
+                                        y0: rect.y0,
+                                        y1: rect.y1,
+                                        ..Default::default()
+                                    },
+                                ],
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        },
+                    );
                     c.site_designated_rect = MessageField::some(rect);
                     c.site_designated_orientation = EnumValue::from(Axis::AXIS_HORIZONTAL);
                     c.site_mating_ends = vec![
@@ -14554,6 +14732,23 @@ fn continued_vertical_strap_exports_individual_pieces_for_whole_and_between_join
                     c.region = MessageField::some(rect.clone());
                     c.kind = EnumValue::from(ContactKind::TERMINAL);
                     c.checked_site = true;
+                    c.site_region = MessageField::some(
+                        physical_interface_rust_proto::ledare::CanonicalRegion {
+                            slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
+                                x0: rect.x0,
+                                x1: rect.x1,
+                                y_intervals: vec![
+                                    physical_interface_rust_proto::ledare::YInterval {
+                                        y0: rect.y0,
+                                        y1: rect.y1,
+                                        ..Default::default()
+                                    },
+                                ],
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        },
+                    );
                     c.site_designated_rect = MessageField::some(rect);
                     c.site_designated_orientation = EnumValue::from(Axis::AXIS_VERTICAL);
                     c.site_mating_ends = vec![
@@ -15221,5 +15416,100 @@ fn stick_expansion_reaches_segment_alias_canonicalization_and_designated_u_site_
             other => panic!("expected Segment LineTerm, got {other:?}"),
         },
         other => panic!("expected Single bound_line source, got {other:?}"),
+    }
+}
+
+#[test]
+fn checked_site_without_valid_site_region_refused_in_symmetry_expansion() {
+    use buffa::MessageField;
+    use physical_interface_rust_proto::ledare::{CanonicalRegion, RegionSlab, YInterval};
+
+    let messages = |ds: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
+        ds.into_iter().map(|d| d.message).collect()
+    };
+    let pool = Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+    let circuit = runfile("FIXTURE_CIRCUIT");
+    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+        .unwrap()
+        .without_port_pin_check();
+    let pdk = Pdk::new("gf180mcuD");
+    let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
+    let parameters = DynamicMessage::new_by_name(pool, MESSAGE).unwrap();
+    let doc = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages),
+                right_end(stages),
+            ],
+            rows = [
+                stages := cells(\"X1 | X2\", mirrored = [\"X1\"]),
+            ],
+        ),
+    ],
+)
+";
+    let document = read(doc, &schema).unwrap();
+    let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
+    let sw = switches(&document, &parameters, pdk);
+    let variant = resolve(&document, &sw, &values, &facts).unwrap();
+    let declarations = crate::declarations(&variant, "test.stk", doc).unwrap();
+    let base_rows = stick_expansion_testing::placed(
+        declarations,
+        &Package::decode_from_slice(&circuit).unwrap(),
+        &PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap(),
+        &Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap(),
+    )
+    .unwrap();
+
+    for (label, bad_region, expected) in [
+        (
+            "missing",
+            MessageField::none(),
+            "missing its canonical site_region",
+        ),
+        (
+            "empty",
+            MessageField::some(CanonicalRegion::default()),
+            "empty canonical site_region",
+        ),
+        (
+            "malformed",
+            MessageField::some(CanonicalRegion {
+                slabs: vec![RegionSlab {
+                    x0: 400,
+                    x1: 200,
+                    y_intervals: vec![YInterval {
+                        y0: 0,
+                        y1: 500,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            "malformed canonical site_region",
+        ),
+    ] {
+        let mut rows = base_rows.clone();
+        for row in &mut rows.rows {
+            for c in &mut row.contacts {
+                if c.terminal == "vss" {
+                    c.checked_site = true;
+                    c.site_region = bad_region.clone();
+                }
+            }
+        }
+        let errs = super::expand_freeing(&variant, &rows, &facts, &super::Free::Nothing)
+            .map_err(messages)
+            .expect_err(&format!(
+                "{label}: checked site must refuse invalid site_region"
+            ));
+        assert!(
+            errs.iter().any(|e| e.contains(expected)),
+            "{label}: expected `{expected}`, got {errs:?}"
+        );
     }
 }

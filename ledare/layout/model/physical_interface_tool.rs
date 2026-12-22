@@ -2647,133 +2647,52 @@ fn run_emit(args: &[String]) -> Result<(), String> {
             )
         }
         AuthoredInput::Absent => {
-            let candidate = PhysicalInterface {
-                format_version: FORMAT_VERSION,
-                semantics_version: SEMANTICS_VERSION,
-                identity: MessageField::some(identity.clone()),
-                outline: MessageField::some(proto_rect(bounds)),
-                port_groups: expected_groups,
-                ports: expected_ports,
-                ..Default::default()
-            };
-            let (mut candidate, normalize_ok) = match normalize(&candidate) {
-                Ok(norm) => (norm, true),
-                Err(err) => {
-                    entries.push(violated_entry(
-                        "structure:normalize",
-                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                        "structure",
-                        err.to_string(),
-                    ));
-                    (candidate, false)
-                }
-            };
             if checked_mode {
-                let site_identities_ok =
-                    check_no_inferred_multi_pin_ports(&candidate.ports, &mut entries);
-                let structure_ok = if normalize_ok {
-                    match validate_structure(&candidate) {
-                        Ok(()) => true,
-                        Err(err) => {
-                            entries.push(violated_entry(
-                                "structure:validate",
-                                InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                                "structure",
-                                err.to_string(),
-                            ));
-                            false
-                        }
-                    }
-                } else {
-                    false
+                entries.push(violated_entry(
+                    "structure:authored",
+                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                    "authored",
+                    "checked physical interface requires --authored-interface".to_string(),
+                ));
+                let mut missing_id = identity.clone();
+                missing_id.unchecked = true;
+                let base = PhysicalInterface {
+                    format_version: FORMAT_VERSION,
+                    semantics_version: SEMANTICS_VERSION,
+                    identity: MessageField::some(missing_id),
+                    outline: MessageField::some(proto_rect(bounds)),
+                    port_groups: expected_groups,
+                    ports: expected_ports,
+                    ..Default::default()
                 };
-                let placed_bound_field_by_inst: BTreeMap<&str, &str> = bound_field_by_inst
-                    .iter()
-                    .filter(|&(&inst, _)| placed_scan.instances.contains_key(inst))
-                    .map(|(&inst, &field)| (inst, field))
-                    .collect();
-                let ref_violations = validate_site_and_origin_references(
-                    &candidate,
-                    &valid_metals,
-                    &placed_scan,
-                    &placed_bound_field_by_inst,
-                    &validated_children,
-                    Some(&inst_connections),
-                );
-                let refs_ok = ref_violations.is_empty();
-                for (key, port, site_key, msg) in ref_violations {
-                    let mut entry = violated_entry(
-                        key,
-                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                        "reference",
-                        msg,
-                    );
-                    entry.port = port;
-                    entry.site_key = site_key;
-                    entries.push(entry);
-                }
-                let SiteMetalCoverage {
-                    violations: support_violations,
-                    ..
-                } = validate_site_metal_coverage(
-                    &candidate,
-                    &tree,
-                    &placed_scan,
-                    &placed_bound_field_by_inst,
-                    &validated_children,
-                    Some(&inst_connections),
-                );
-                let support_ok = support_violations.is_empty();
-                for (key, port, site_key, msg) in support_violations {
-                    let mut entry = violated_entry(
-                        key,
-                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                        "site_metal_support",
-                        msg,
-                    );
-                    entry.port = port;
-                    entry.site_key = site_key;
-                    entries.push(entry);
-                }
-                let external_wiring_ok = if let Some(raw_db) = validated_raw_db.as_ref()
-                    && children_ok
-                    && bindings_ok
-                    && drawing_bindings_ok
-                    && site_identities_ok
-                    && normalize_ok
-                    && structure_ok
-                {
-                    run_external_wiring_gate(
-                        &mut candidate,
-                        &tree,
-                        &pdk_msg,
-                        raw_db,
-                        top_module,
-                        &open_pins,
-                        &placed_scan,
-                        &placed_bound_field_by_inst,
-                        &validated_children,
-                        &mut entries,
-                    )
-                } else {
-                    true
-                };
-                let ok = children_ok
-                    && bindings_ok
-                    && drawing_bindings_ok
-                    && site_identities_ok
-                    && normalize_ok
-                    && structure_ok
-                    && refs_ok
-                    && support_ok
-                    && external_wiring_ok;
-                let summary = if ok {
-                    "checked physical interface passed".to_string()
-                } else {
-                    "checked physical interface failed; inspect report entries".to_string()
-                };
-                (candidate, ok, summary)
+                let candidate = normalize(&base).unwrap_or(base);
+                (
+                    candidate,
+                    false,
+                    "checked physical interface failed; inspect report entries".to_string(),
+                )
             } else {
+                let base = PhysicalInterface {
+                    format_version: FORMAT_VERSION,
+                    semantics_version: SEMANTICS_VERSION,
+                    identity: MessageField::some(identity.clone()),
+                    outline: MessageField::some(proto_rect(bounds)),
+                    port_groups: expected_groups,
+                    ports: expected_ports,
+                    ..Default::default()
+                };
+                let candidate = match normalize(&base) {
+                    Ok(norm) => norm,
+                    Err(err) => {
+                        entries.push(violated_entry(
+                            "structure:normalize",
+                            InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                            "structure",
+                            err.to_string(),
+                        ));
+                        base
+                    }
+                };
                 entries.push(InterfaceCheckEntry {
                     key: format!("legacy:{}", tree.library().top),
                     kind: EnumValue::from(
@@ -3393,30 +3312,10 @@ fn run_validate(args: &[String]) -> Result<(), String> {
                 .map_err(|e| format!("authored physical interface failed normalization: {e}"))?
         }
         AuthoredInput::Absent => {
-            let mut site_id_entries = Vec::new();
-            if !check_no_inferred_multi_pin_ports(&expected_ports, &mut site_id_entries) {
-                let detail = site_id_entries
-                    .into_iter()
-                    .flat_map(|e| e.diagnostics)
-                    .map(|d| d.message)
-                    .next()
-                    .unwrap_or_else(|| {
-                        "checked multi-pin port requires explicit authored site identities"
-                            .to_string()
-                    });
-                return Err(detail);
-            }
-            let base = PhysicalInterface {
-                format_version: FORMAT_VERSION,
-                semantics_version: SEMANTICS_VERSION,
-                identity: MessageField::some(pub_id.clone()),
-                outline: MessageField::some(proto_rect(bounds)),
-                port_groups: expected_groups.clone(),
-                ports: expected_ports.clone(),
-                ..Default::default()
-            };
-            normalize(&base)
-                .map_err(|e| format!("default physical interface failed normalization: {e}"))?
+            return Err(
+                "cannot publish checked physical interface without --authored-interface"
+                    .to_string(),
+            );
         }
         AuthoredInput::Undecodable { error, .. } => {
             return Err(format!(
