@@ -12387,17 +12387,18 @@ column in brackets can't stand where the text puts it, which drew it on the
 wrong side before, is now refused. The expansion's fixtures
 `bracket_order_refused` and `bracket_order_landed` hold the rule on a row of
 transistors' contacts, `bracket_axis_refused` on a contact on the axis,
-expand_tests.rs on two gate straps that share a via, and units_feet_cases_test
-on rows of capacitor units' feet. *Rejected:* the rule for a run that takes feet
-alone, as first written (it would leave ordinary contacts silently misplaced,
-against the text); refusing a column in brackets wherever a stop written outside
-them stands between the first and the last stop in them (refuses texts that the
-rows can hold, the column landing on a stop clear of it); orders in the graph
-between the landing and the stops outside (the lowering would refuse what the
-rows can't hold in a proof's words, at no join, and `Via.on` can't hold a
-landing strictly between two stops); a landing narrowed to the place between two
-stops written outside the brackets where no stop in them stands (the landing's
-two nodes would be those stops, which it may stand on, against the text).
+gates_facing_tests.rs on two gate straps that share a via, and
+units_feet_cases_test on rows of capacitor units' feet. *Rejected:* the rule for
+a run that takes feet alone, as first written (it would leave ordinary contacts
+silently misplaced, against the text); refusing a column in brackets wherever a
+stop written outside them stands between the first and the last stop in them
+(refuses texts that the rows can hold, the column landing on a stop clear of
+it); orders in the graph between the landing and the stops outside (the lowering
+would refuse what the rows can't hold in a proof's words, at no join, and
+`Via.on` can't hold a landing strictly between two stops); a landing narrowed to
+the place between two stops written outside the brackets where no stop in them
+stands (the landing's two nodes would be those stops, which it may stand on,
+against the text).
 
 **The expansion names what it makes of the graph and the statements from the
 diagram's labels, never from a count, lists the graph in the diagram's order,

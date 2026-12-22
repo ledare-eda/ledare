@@ -271,4 +271,4 @@ impl Expander<'_> {
 
 #[cfg(test)]
 #[path = "images_tests.rs"]
-mod images_tests;
+mod tests;

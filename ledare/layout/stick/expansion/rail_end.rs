@@ -1117,3 +1117,7 @@ fn rail_end_origins(landed: &Landed, c: &Candidate, site: &graph::Site) -> Vec<O
     }
     found
 }
+
+#[cfg(test)]
+#[path = "rail_end_tests.rs"]
+mod tests;

@@ -4091,3 +4091,7 @@ impl Expander<'_> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "interface_tests.rs"]
+mod tests;
