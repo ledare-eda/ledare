@@ -1677,9 +1677,9 @@ fn order_candidates<S: Solver + Clone>(
     // rectangle, which faces the shape as a shape of that layer would. A shape
     // that overlaps a netless bound in every placement `constraints` admit (as
     // a capacitor-unit foot's stub overlaps its own row's bound, both moving
-    // with the row) is skipped by the proof (`proofs.rs`), so do not offer the
-    // bound's rectangle as an open order while still offering any physical
-    // shape held by that bound from `base`.
+    // with the row) is skipped by the proof (`proofs::declared`), so do not
+    // offer the bound's rectangle as an open order while still offering any
+    // physical shape held by that bound from `base`.
     kept_spaces(
         given.objects,
         given.extents,

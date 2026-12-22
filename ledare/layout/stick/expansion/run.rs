@@ -731,8 +731,8 @@ impl<'a> Expander<'a> {
         }
         // A group that holds a terminal on the wire's own metal (which enters
         // the run as a `Pin` stop, not a via, junction or boundary): `Via.on`
-        // cannot name a `Pin` endpoint (`proofs.rs`), so pairs in such a group
-        // keep ordinary vias rather than landing via a construction site.
+        // cannot name a `Pin` endpoint (`proofs::checked`), so pairs in such a
+        // group keep ordinary vias rather than landing via a construction site.
         let pin_groups: BTreeSet<Option<usize>> = taken
             .iter()
             .enumerate()

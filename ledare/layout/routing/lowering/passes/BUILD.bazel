@@ -180,14 +180,42 @@ native_clippy(
 # bounds read; what a rail holds and what the proof takes as one conductor
 # (`held`, `holding`, `one_conductor`); the pairs of shapes that it holds
 # apart (`facing`), which the open orders read; and what the separation
-# proof of a drawing lacks (`lacks`), the crate `proofs`. What links it
-# builds in OR-Tools' configuration, as its relations are the crate
-# `constraints`'.
+# proof of a drawing lacks (`lacks`), the crate `proofs`, each subject in a
+# module of its own (proofs/), as proofs.rs says. What links it builds in
+# OR-Tools' configuration, as its relations are the crate `constraints`'.
 rust_library(
     name = "proofs_rust",
     srcs = [
         "proofs.rs",
-        "proofs_declared_tests.rs",
+        "proofs/checked.rs",
+        "proofs/checked_tests.rs",
+        "proofs/conductor.rs",
+        "proofs/conductor_tests.rs",
+        "proofs/continuing.rs",
+        "proofs/continuing_tests.rs",
+        "proofs/copper_groups.rs",
+        "proofs/copper_groups_tests.rs",
+        "proofs/declared.rs",
+        "proofs/declared_tests.rs",
+        "proofs/facing.rs",
+        "proofs/facing_tests.rs",
+        "proofs/joints.rs",
+        "proofs/joints_tests.rs",
+        "proofs/lacks.rs",
+        "proofs/lacks_tests.rs",
+        "proofs/merged_metal.rs",
+        "proofs/merged_metal_tests.rs",
+        "proofs/nets.rs",
+        "proofs/nets_tests.rs",
+        "proofs/no_cuts.rs",
+        "proofs/no_cuts_tests.rs",
+        "proofs/relations.rs",
+        "proofs/relations_tests.rs",
+        "proofs/separation.rs",
+        "proofs/separation_tests.rs",
+        "proofs/single_cuts.rs",
+        "proofs/single_cuts_tests.rs",
+        "proofs/testing.rs",
         "proofs_tests.rs",
         "//ledare/layout/routing/lowering/testing:request_testing.rs",
     ],
