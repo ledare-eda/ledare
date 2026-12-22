@@ -473,7 +473,7 @@ PMOS rings with a second ring on `d is in other`, which the schematic doesn't
 name, and the rows placed it. The PDKs then refused it differently, both in
 `finish`, after the lowering's solve: gf180mcuD's G13 pass padded a contact of
 the ring's tap with an m1 strip on the net, which `generated_problem` refused in
-these words (`finishing_relaxed.rs`'s `add_strip`), naming the net but at a pad,
+these words (draw_finishing's `strips::add_strip`), naming the net but at a pad,
 not at the rail that declared it, as only gf180mcuD's descriptor gives G13's
 figures; sky130A, which pads nothing, drew the rings, and `finish` found the net
 "in 2 unconnected pieces" and "shorted through the substrate" with `s`. A plain

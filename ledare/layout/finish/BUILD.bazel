@@ -610,6 +610,7 @@ rust_library(
     name = "relaxed_pads_rust",
     srcs = [
         "relaxed_pads.rs",
+        "relaxed_pads/rounds.rs",
         "relaxed_pads_tests.rs",
     ],
     crate_name = "relaxed_pads",
