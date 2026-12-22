@@ -110,9 +110,10 @@ fn shape(port: &str, intent: &str) -> String {
 fn other_than_default(keyword: &Keyword) -> String {
     match (keyword.name, keyword.default) {
         (_, Some(DefaultValue::Bool(value))) => (if value { "False" } else { "True" }).into(),
-        ("complement", Some(DefaultValue::Unset)) => "\"clkb\"".into(),
+        ("complement", Some(DefaultValue::Unset)) => "port(\"clkb\")".into(),
         ("electrical", Some(DefaultValue::Unset)) => "[]".into(),
-        ("exclude_capacitances", Some(DefaultValue::Empty)) => "[(\"a\", \"b\")]".into(),
+        ("exclude_capacitances", Some(DefaultValue::Empty)) => "[(net(\"a\"), net(\"b\"))]".into(),
+        ("nets", Some(DefaultValue::Empty)) => "[net(\"a\")]".into(),
         (_, Some(DefaultValue::Empty)) => "[\"a\"]".into(),
         (name, default) => panic!("no value of `{name}` but {default:?} for the test"),
     }
@@ -165,13 +166,13 @@ fn literal_keywords_left_out_are_their_tables_defaults_and_print_so() {
         let word = preset.word();
         holds_to_the_table(
             |call| shape("inp(\"a\")", call),
-            &format!("{}([\"M1\"]", word.word),
+            &format!("{}([part(\"M1\")]", word.word),
             word.keywords,
         );
     }
     holds_to_the_table(
         |call| shape("inp(\"a\")", call),
-        "preset_match([\"M1\"], level = \"minimal\"",
+        "preset_match([part(\"M1\")], level = \"minimal\"",
         schematic_words::PresetWord::PreciseMatch.word().keywords,
     );
 }
@@ -199,8 +200,8 @@ fn file(formulas: &str, part: &str, intents: &str, requires: &str) -> String {
         \"M1\": {part},
     }},
     labels = [
-        label(\"a\", at = \"M1.g\"),
-        label(\"vss\", at = \"M1.b\"),
+        label(net(\"a\"), at = pin(\"M1.g\")),
+        label(net(\"vss\"), at = pin(\"M1.b\")),
     ],
 "
     );
@@ -286,7 +287,7 @@ fn a_level_is_a_formula_of_the_levels_names() {
         "level = {\"four_tracks\": \"precise\", \"three_levels\": \"minimal\"}[p().crossing]",
     ];
     for level in typed {
-        let intents = format!("        preset_match([\"M1\"], {level}),\n");
+        let intents = format!("        preset_match([part(\"M1\")], {level}),\n");
         let text = file(
             "",
             "nmos(\"core\", size = p().input, at = (10, 10))",
@@ -302,7 +303,7 @@ fn a_level_is_a_formula_of_the_levels_names() {
         "level = 3",
     ];
     for level in refused {
-        let intents = format!("        preset_match([\"M1\"], {level}),\n");
+        let intents = format!("        preset_match([part(\"M1\")], {level}),\n");
         let text = file(
             "",
             "nmos(\"core\", size = p().input, at = (10, 10))",
@@ -327,8 +328,7 @@ fn a_path_reads_a_required_message_of_its_type() {
         let text = file("", part, "", "");
         assert_eq!(messages(&text), Vec::<String>::new(), "{part}");
     }
-    let intents =
-        "        dummy_switch(\"M1\", switch = \"M1\", node = \"a\", ratio = p().leg.ratio),\n";
+    let intents = "        dummy_switch(part(\"M1\"), switch = part(\"M1\"), node = net(\"a\"), ratio = p().leg.ratio),\n";
     let text = file(
         "",
         "nmos(\"core\", size = p().input, at = (10, 10))",
@@ -404,7 +404,7 @@ fn an_entrys_when_narrows_what_the_entry_reads() {
         let text = file(formulas, part, "", "");
         assert_eq!(messages(&text), Vec::<String>::new(), "{part}");
     }
-    let intents = "        dummy_switch(\"M1\", switch = \"M1\", node = \"a\", \
+    let intents = "        dummy_switch(part(\"M1\"), switch = part(\"M1\"), node = net(\"a\"), \
                    ratio = p().optional_leg.ratio, when = leg),\n";
     let text = file(
         LEG,
@@ -440,7 +440,7 @@ fn an_entrys_when_narrows_what_the_entry_reads() {
         let text = file(formulas, part, "", "");
         assert_eq!(messages(&text), [message], "{part}");
     }
-    let intents = "        dummy_switch(\"M1\", switch = \"M1\", node = \"a\", \
+    let intents = "        dummy_switch(part(\"M1\"), switch = part(\"M1\"), node = net(\"a\"), \
                    ratio = p().optional_leg.ratio),\n";
     let text = file(
         LEG,
@@ -492,7 +492,7 @@ fn a_require_is_a_test_of_bool_and_its_why() {
 
 #[test]
 fn print_reads_back_to_the_same_document() {
-    let intents = "        mirrored(\"M1\", \"M1\"),\n        preset_match([\"M1\"], level = p().matching),\n";
+    let intents = "        mirrored(part(\"M1\"), part(\"M1\")),\n        preset_match([part(\"M1\")], level = p().matching),\n";
     let requires = "        require(n > 0 and (n == 1 or not p().doubled), why = \"w\"),\n";
     let text = file(
         "n = p().fingers\nm = (n + 1) * 2 - -n\n",
@@ -514,11 +514,12 @@ fn print_reads_back_to_the_same_document() {
 fn print_writes_the_canonical_text() {
     let text = "schematic(parts={'M1': nmos('core', size=p().input, \
                 at=(10, 10), flip=False, turn=0, doc=\"One side.\")}, \
-                labels=[label('a', at='M1.g', side=None), label('vss', at='M1.b')], \
+                labels=[label(net('a'), at=pin('M1.g'), side=None), \
+                label(net('vss'), at=pin('M1.b'))], \
                 wires=[], \
                 ports=[inp('a', no_connect=False), ground('vss')], \
                 intents=[parasitic_symmetry(capacitance=True, resistance=False), \
-                minimal_match(['M1'], electrical=None, without=[])], requires=[], \
+                minimal_match([part('M1')], electrical=None, without=[])], requires=[], \
                 doc='The pair.')";
     let expected = "schematic(
     ports = [
@@ -529,12 +530,12 @@ fn print_writes_the_canonical_text() {
         \"M1\": nmos(\"core\", size = p().input, at = (10, 10), doc = \"One side.\"),
     },
     labels = [
-        label(\"a\", at = \"M1.g\"),
-        label(\"vss\", at = \"M1.b\"),
+        label(net(\"a\"), at = pin(\"M1.g\")),
+        label(net(\"vss\"), at = pin(\"M1.b\")),
     ],
     intents = [
         parasitic_symmetry(resistance = False),
-        minimal_match([\"M1\"]),
+        minimal_match([part(\"M1\")]),
     ],
     doc = \"The pair.\",
 )
@@ -595,7 +596,7 @@ fn the_formatter_reads_a_shape_without_binding_or_typing() {
     let text = file(
         "",
         "nmos(\"core\", w = nowhere, l = p().label, multiplier = p().no.such, at = (10, 10))",
-        "        symmetric(\"M1\", \"3x\"),\n",
+        "        symmetric(part(\"M1\"), part(\"3x\")),\n",
         "",
     );
     assert!(read(&text, &schema()).is_err());
@@ -604,8 +605,8 @@ fn the_formatter_reads_a_shape_without_binding_or_typing() {
 
 #[test]
 fn print_intent_prints_an_intent_as_its_file_does() {
-    let intents = "        sensitive(\"a\", doc = \"Its input, which a comparator reads.\"),\n        \
-                   precise_match(\n            [\"M1\"],\n            when = spare,\n            \
+    let intents = "        sensitive(net(\"a\"), doc = \"Its input, which a comparator reads.\"),\n        \
+                   precise_match(\n            [part(\"M1\")],\n            when = spare,\n            \
                    doc = \"\"\"\n                The input pair precise, as a comparator's is; a \
                    reason long enough that the printer breaks the call over lines.\n            \
                    \"\"\",\n        ),\n";
@@ -624,20 +625,24 @@ fn print_intent_prints_an_intent_as_its_file_does() {
         .collect();
     assert_eq!(
         printed[0],
-        "sensitive(\"a\", doc = \"Its input, which a comparator reads.\")"
+        "sensitive(net(\"a\"), doc = \"Its input, which a comparator reads.\")"
     );
     assert!(print(&document).contains(&format!("        {},\n", printed[0])));
     // A long one is broken as `print` breaks it, from the first column, its
     // prose wrapped to the width from there.
     assert!(
-        printed[1]
-            .starts_with("precise_match(\n    [\"M1\"],\n    when = spare,\n    doc = \"\"\"\n")
+        printed[1].starts_with(
+            "precise_match(\n    [part(\"M1\")],\n    when = spare,\n    doc = \"\"\"\n"
+        )
     );
     assert!(printed[1].ends_with("    \"\"\",\n)"));
     // Without its doc, as an interactive view shows it beside its reason.
     let mut bare = document.schematic.intents[1].clone();
     bare.doc = None;
-    assert_eq!(print_intent(&bare), "precise_match([\"M1\"], when = spare)");
+    assert_eq!(
+        print_intent(&bare),
+        "precise_match([part(\"M1\")], when = spare)"
+    );
 }
 
 #[test]
@@ -784,7 +789,7 @@ fn port_group_refusals_report_clear_diagnostics_and_locations() {
 
 #[test]
 fn differential_pair_reads_formats_and_round_trips() {
-    let intents = "        differential_pair(\"M1\", \"M2\"),\n";
+    let intents = "        differential_pair(part(\"M1\"), part(\"M2\")),\n";
     let text = file(
         "",
         "nmos(\"core\", w = p().width, l = p().length, at = (10, 10))",

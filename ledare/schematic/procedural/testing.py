@@ -15,7 +15,7 @@ Use `schematic_script` to define a reusable `Generator[P]`:
         "pair",
         \"\"\"
         ports([inp("a"), out("b"), ground("vss")])
-        nmos("M1", "core", d = "b", g = "a", s = "vss", b = "vss", w = 1000, l = 180)
+        nmos("M1", "core", d = net("b"), g = net("a"), s = net("vss"), b = net("vss"), w = 1000, l = 180)
         \"\"\",
     )
 
@@ -25,7 +25,7 @@ Use `schematic_script` to define a reusable `Generator[P]`:
         l = pdk.device_class("core").min_length_nm
         return f\"\"\"
         ports([inp("inp"), out("out"), ground("vss")])
-        nmos("MN", "core", d = "out", g = "inp", s = "vss", b = "vss", w = 2000, l = {l})
+        nmos("MN", "core", d = net("out"), g = net("inp"), s = net("vss"), b = net("vss"), w = 2000, l = {l})
         \"\"\"
 
 Use `build_script` to build a single `Block` directly inside a unit test:
@@ -34,7 +34,7 @@ Use `build_script` to build a single `Block` directly inside a unit test:
         "amp",
         \"\"\"
         ports([inp("inp"), out("out"), ground("vss")])
-        nmos("M1", "core", d = "out", g = "inp", s = "vss", b = "vss", w = 1000, l = 180)
+        nmos("M1", "core", d = net("out"), g = net("inp"), s = net("vss"), b = net("vss"), w = 1000, l = 180)
         \"\"\",
         pdk,
     )

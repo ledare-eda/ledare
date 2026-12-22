@@ -6,7 +6,7 @@ interdigitated (matched.stk)."""
 
 ports([inp("g"), out("a"), out("b"), ground("vss")])
 
-nmos("MA", "thick_oxide", d = "a", g = "g", s = "vss", b = "vss", w = 2000, l = 700, fingers = 2)
-nmos("MB", "thick_oxide", d = "b", g = "g", s = "vss", b = "vss", w = 2000, l = 700, fingers = 2)
+nmos("MA", "thick_oxide", d = net("a"), g = net("g"), s = net("vss"), b = net("vss"), w = 2000, l = 700, fingers = 2)
+nmos("MB", "thick_oxide", d = net("b"), g = net("g"), s = net("vss"), b = net("vss"), w = 2000, l = 700, fingers = 2)
 
-intents([minimal_match(["MA", "MB"])])
+intents([minimal_match([part("MA"), part("MB")])])

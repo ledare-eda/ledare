@@ -16,9 +16,9 @@ gate, on gf180mcuD, where its target lists each (`antenna`, `drc`,
 
 ports([ground("b"), inp("g"), inout("d")])
 
-nmos("M1", "core", d = "d", g = "g", s = "b", b = "b", w = p().w, l = p().l)
+nmos("M1", "core", d = net("d"), g = net("g"), s = net("b"), b = net("b"), w = p().w, l = p().l)
 
 # The gate's wiring, and the drain's beside it, whose coupling the
 # spec holds to a limit of its use's, 0 where the use asks for what
 # only the schematic meets (unfinished.spec, `schematic_only`).
-intents([sensitive("g"), aggressor("d")])
+intents([sensitive(net("g")), aggressor(net("d"))])

@@ -12,4 +12,4 @@ as its child, so the build fills in its parameters from that target's, as
 
 ports([inout("d"), inp("g"), ground("s")])
 
-instance("X1", child("drawn"), d = "d", g = "g", s = "s")
+instance("X1", child("drawn"), d = net("d"), g = net("g"), s = net("s"))

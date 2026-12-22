@@ -8,4 +8,4 @@ Its spec is looped_follower.spec."""
 
 ports([inp("g"), out("out"), supply("vdd"), ground("vss")])
 
-nmos("M1", "core", d = "vdd", g = "g", s = "out", b = "vss", w = 20000, l = 1000)
+nmos("M1", "core", d = net("vdd"), g = net("g"), s = net("out"), b = net("vss"), w = 20000, l = 1000)

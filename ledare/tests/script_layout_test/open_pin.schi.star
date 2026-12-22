@@ -14,4 +14,4 @@ renamed."""
 
 ports([inp("in"), inout("out"), ground("vss")])
 
-instance("XA", child("drawn"), inp = "in", inn = "in", outp = "out", outn = no_connect(), vss = "vss")
+instance("XA", child("drawn"), inp = net("in"), inn = net("in"), outp = net("out"), outn = no_connect(), vss = net("vss"))

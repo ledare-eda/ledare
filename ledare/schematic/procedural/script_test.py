@@ -31,8 +31,8 @@ bank = schematic_script(
     """
     ports([inout("a"), inout("b"), ground("vss")])
     for k in range(p().bits):
-        capacitor("C%d" % k, "mim", a = "a", b = "b", w = 5000, l = 5000)
-    resistor("R1", "poly_high", a = "a", b = "vss", body = "vss", l = 2000)
+        capacitor("C%d" % k, "mim", a = net("a"), b = net("b"), w = 5000, l = 5000)
+    resistor("R1", "poly_high", a = net("a"), b = net("vss"), body = net("vss"), l = 2000)
     """,
     parameters=procedural_test_pb2.Child,
     module=__name__,
@@ -42,21 +42,21 @@ bank = schematic_script(
 _PLACING = '''\
 """Places both children."""
 ports([inout("a"), inout("b"), ground("vss")])
-instance("XL", child("left"), a = "a", b = "b", vss = "vss")
-instance("XR", child("right"), a = "a", b = "b", vss = "vss")
+instance("XL", child("left"), a = net("a"), b = net("b"), vss = net("vss"))
+instance("XR", child("right"), a = net("a"), b = net("b"), vss = net("vss"))
 '''
 
 _MISTYPED = '''\
 """A mistyped net."""
 ports([inout("a"), inout("b"), ground("vss")])
-instance("XL", child("left"), a = "a", b = "bb", vss = "vss")
-instance("XR", child("right"), a = "a", b = "b", vss = "vss")
+instance("XL", child("left"), a = net("a"), b = net("bb"), vss = net("vss"))
+instance("XR", child("right"), a = net("a"), b = net("b"), vss = net("vss"))
 '''
 
 _NO_CLASS = '''\
 """A class that the PDK lacks."""
 ports([inout("a"), inout("b")])
-capacitor("C1", "mimm", a = "a", b = "b", w = 5000, l = 5000)
+capacitor("C1", "mimm", a = net("a"), b = net("b"), w = 5000, l = 5000)
 '''
 
 
@@ -122,7 +122,7 @@ class ScriptGeneratorTest(unittest.TestCase):
     def test_the_hosts_errors_at_their_places(self) -> None:
         with self.assertRaises(ScriptError) as raised:
             _script("mistyped", _MISTYPED)(self.parameters, self.pdk)
-        line = 'instance("XL", child("left"), a = "a", b = "bb", vss = "vss")'
+        line = 'instance("XL", child("left"), a = net("a"), b = net("bb"), vss = net("vss"))'
         self.assertEqual(
             str(raised.exception),
             "x/mistyped.schi.star:3:1: the net `bb` is on one pin, `b` of `XL`, and a "
@@ -134,7 +134,7 @@ class ScriptGeneratorTest(unittest.TestCase):
     def test_the_finishs_errors_at_their_places(self) -> None:
         with self.assertRaises(ScriptError) as raised:
             _script("no_class", _NO_CLASS)(self.parameters, self.pdk)
-        line = 'capacitor("C1", "mimm", a = "a", b = "b", w = 5000, l = 5000)'
+        line = 'capacitor("C1", "mimm", a = net("a"), b = net("b"), w = 5000, l = 5000)'
         self.assertEqual(
             str(raised.exception),
             "x/no_class.schi.star:3:1: gf180mcuD has no capacitor class 'mimm' (mim)\n"

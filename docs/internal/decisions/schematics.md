@@ -39,7 +39,7 @@ Provenance stays outside the circuit hash, so equivalent handwritten and helper
 declarations have the same identity.
 
 A drawn schematic's file states them as one list,
-`intents = [precise_match(["M1", "M2"]), ...]`, and a script as
+`intents = [precise_match([part("M1"), part("M2")]), ...]`, and a script as
 `intents([...])`, of the vocabulary's words, each a declaration of
 ledare/schematic/intents.py by its class's name in snake case ("A `.schi` file
 is written in Python's syntax with none of Python's meaning, ..." and "A
@@ -78,29 +78,29 @@ in its module and its own checks. This does not export behavioral budgets or
 prove performance in a new parent environment.
 
 **A block may state a source-coupled differential pair independently of symmetry
-with `DifferentialPair(a, b)` (`differential_pair("M1", "M2")`).** Intentional
-mismatch — such as a comparator preamplifier variant whose input devices are
-skewed in width to inject a deliberate offset — cannot declare `Symmetric` or
-`Mirrored` because both require identical devices and govern layout mirroring.
-Without a separate circuit-level declaration, the electromigration steering
-check saw no differential pair at that variant's inputs and refused its shared
-spec's `steered` hooks. `DifferentialPair` states the circuit role without
-implying symmetry, matching or layout mirroring: validation checks topology
-alone (two distinct MOSFETs of one polarity, distinct gates, exactly one shared
-source/drain net that is neither a supply/ground nor a gate of the pair, neither
-device with shorted drain and source, and each MOSFET in at most one
-`DifferentialPair`), allowing unequal sizes, device classes and cells, and
-preserving drain/source interchangeability. It overlaps freely with `Symmetric`
-and `Mirrored` so a parametric schematic can declare `differential_pair`
-unconditionally while gating `symmetric` on its matched flag, and existing
-matched blocks keep unchanged circuit hashes. It establishes no mirror map for
-`ParasiticSymmetry`, adds no symmetry axis to layout or schematic views, and
-imposes no mirror-alignment rule on `.schi` drawings. *Rejected:* inferring
-differential pairs purely from topology (misclassifies current-steering DAC
-switches, CMOS logic stacks, and switches sharing an internal node); relaxing
-`Mirrored` to allow unequal sizes (breaks layout mirroring invariants); dropping
-`steered` hooks per variant or downgrading a steering refusal to a note (weakens
-electromigration steering enforcement).
+with `DifferentialPair(a, b)` (`differential_pair(part("M1"), part("M2"))`).**
+Intentional mismatch — such as a comparator preamplifier variant whose input
+devices are skewed in width to inject a deliberate offset — cannot declare
+`Symmetric` or `Mirrored` because both require identical devices and govern
+layout mirroring. Without a separate circuit-level declaration, the
+electromigration steering check saw no differential pair at that variant's
+inputs and refused its shared spec's `steered` hooks. `DifferentialPair` states
+the circuit role without implying symmetry, matching or layout mirroring:
+validation checks topology alone (two distinct MOSFETs of one polarity, distinct
+gates, exactly one shared source/drain net that is neither a supply/ground nor a
+gate of the pair, neither device with shorted drain and source, and each MOSFET
+in at most one `DifferentialPair`), allowing unequal sizes, device classes and
+cells, and preserving drain/source interchangeability. It overlaps freely with
+`Symmetric` and `Mirrored` so a parametric schematic can declare
+`differential_pair` unconditionally while gating `symmetric` on its matched
+flag, and existing matched blocks keep unchanged circuit hashes. It establishes
+no mirror map for `ParasiticSymmetry`, adds no symmetry axis to layout or
+schematic views, and imposes no mirror-alignment rule on `.schi` drawings.
+*Rejected:* inferring differential pairs purely from topology (misclassifies
+current-steering DAC switches, CMOS logic stacks, and switches sharing an
+internal node); relaxing `Mirrored` to allow unequal sizes (breaks layout
+mirroring invariants); dropping `steered` hooks per variant or downgrading a
+steering refusal to a note (weakens electromigration steering enforcement).
 
 The electrical intent is named `ParasiticSymmetry`: it states the required
 property of wiring parasitics under the declared mirror correspondence.
@@ -126,20 +126,21 @@ techniques can proceed independently.
 "minimal without same well" where the set is the preset nearest it less some of
 its intents, "custom" where it adds to its nearest (decided by the user,
 2026-11-05).** `without=` is `electrical=`'s geometric counterpart:
-`minimal_match(("M8", "M5", "M7"), without=(SameWell,))` is minimal but the same
-well, as the Miller OTA's bias mirror asks. A class that isn't one of the
-preset's geometric intents is an error, and so is leaving out every one of them,
-as a group needs a property that a check acts on ("A matched group is two or
-more parts of one kind and one unit", below). The label is circuit/intents.py's
-`geometric_grade`, from the set alone, as the set alone is the module's content:
-the preset nearest the set, counting the intents that it leaves out and adds
-together, ties to the smaller; "P without X" where that preset holds the set, X
-what the set leaves of it in the intents' order; "custom" where the set adds to
-it, so that a preset with a higher preset's intent beside it reads custom, not
-the higher preset less many. The presets nest, so of those that hold a set the
-smallest leaves out the fewest. The matching test holds such a group to each
-level up to its preset less what it leaves out and says that it meets one named
-so (signoff/matching/matching_rules.py's `meets`). The label names what the set
+`minimal_match((part("M8"), part("M5"), part("M7")), without=(SameWell,))` is
+minimal but the same well, as the Miller OTA's bias mirror asks. A class that
+isn't one of the preset's geometric intents is an error, and so is leaving out
+every one of them, as a group needs a property that a check acts on ("A matched
+group is two or more parts of one kind and one unit", below). The label is
+circuit/intents.py's `geometric_grade`, from the set alone, as the set alone is
+the module's content: the preset nearest the set, counting the intents that it
+leaves out and adds together, ties to the smaller; "P without X" where that
+preset holds the set, X what the set leaves of it in the intents' order;
+"custom" where the set adds to it, so that a preset with a higher preset's
+intent beside it reads custom, not the higher preset less many. The presets
+nest, so of those that hold a set the smallest leaves out the fewest. The
+matching test holds such a group to each level up to its preset less what it
+leaves out and says that it meets one named so
+(signoff/matching/matching_rules.py's `meets`). The label names what the set
 leaves out by the intents' labels, their words in prose, as a report names each
 rule by its word, the one that `without=` takes in a drawing or a script
 (signoff.md, "The matching and symmetry checks name a group's rule by its intent
@@ -263,10 +264,10 @@ the matching test's `end_dummies`), whose gates are on the bulk.
 - The dummy is simulated before layout and after it, as any device, so the
   schematic draws it, and the spec's simulations reward it (the voltage check's
   forward bias, the energy, the kickback).
-  `dummy_switch("MD3", switch = "M3", node = "fn", ratio = (1, 2))` states what
-  it is for, `DummySwitch` in Python, expanded into the circuit's `Intent` as
-  `DummySwitch` (circuit.proto), its ratio in lowest terms, so that it names the
-  module as its other content does.
+  `dummy_switch(part("MD3"), switch = part("M3"), node = net("fn"), ratio = (1, 2))`
+  states what it is for, `DummySwitch` in Python, expanded into the circuit's
+  `Intent` as `DummySwitch` (circuit.proto), its ratio in lowest terms, so that
+  it names the module as its other content does.
 
 - The ratio is the dummy's whole width (its fingers' times their number and its
   multiplier) to its switch's, at one length, stated, never inferred from the
@@ -293,7 +294,7 @@ the matching test's `end_dummies`), whose gates are on the bulk.
   port:
 
   ```python
-  clock("clk", complement = "clkb"), clock("clkb", complement = "clk")
+  clock("clk", complement = port("clkb")), clock("clkb", complement = port("clk"))
   ```
 
   The switch's clock and the dummy's are the module's clock ports, which state
@@ -785,13 +786,13 @@ name wherever an author asks for it.** A net's name, as a drawing's wire or
 label or a script's net argument states it, is a letter or `_`, then letters,
 digits, `_`, `[` and `]`, or a pin's form, a part, `.` and a pin of it that is
 on the net and is the first of the net's pins in alphabetical order, by bytes
-(`wire("M1.d", ["M3.s", "M1.d"])`, the StrongARM's); a script's `no_connect()`
-meets it as it names its net, `XC.outn`. A dotted name of another pin on the
-net, of no pin on it (`a.b`) or of no pin's form (`a.b.c`, `bus[0].tap`) is
-refused (`schematic_words::dotted_net_problem`, which reads a pin's form by
-`circuit_references`), once the module's pins are on their nets, as a name
-connects the pins that state it and is then held to them: a drawing at the
-wire's or the label's statement, a script at the first pin on the net in the
+(`wire(net("M1.d"), [pin("M3.s"), pin("M1.d")])`, the StrongARM's); a script's
+`no_connect()` meets it as it names its net, `XC.outn`. A dotted name of another
+pin on the net, of no pin on it (`a.b`) or of no pin's form (`a.b.c`,
+`bus[0].tap`) is refused (`schematic_words::dotted_net_problem`, which reads a
+pin's form by `circuit_references`), once the module's pins are on their nets,
+as a name connects the pins that state it and is then held to them: a drawing at
+the wire's or the label's statement, a script at the first pin on the net in the
 order of the text. Where a net is asked for, another pin on it, a device's
 terminal or an instance's port by a pin's form, is refused with the name to
 write: a script's and a drawing's intents, "`sensitive` names `M3.s`, which is
@@ -1295,36 +1296,36 @@ argument, always written; `instance(name, child("dac"), **pins)`; and
 module holds canonical ("Schematic intents compose through the schematic's one
 list of them, `intents`", above), of the words of every declaration of
 ledare/schematic/intents.py, each its class's name in snake case taking what the
-class takes, `symmetric("XP", "XN")`, a group property alone over its members,
-`common_centroid(["C0", "C1"])`, and the three presets by their helpers' names;
-so a script states whatever a drawn schematic's `intents` can, and the finish
-makes each class from its word's declaration. A group property's word is the
-name that a preset's `without` and `electrical` give it, and the finish reads
-both from one table. A dummy switch's `ratio` is an int or a pair of ints,
-`(1, 2)`, its numerator and its denominator, which the declarations hold as
-given and the finish's `Fraction` reduces: Starlark has no fraction, and
-Python's `DummySwitch` takes an exact `Fraction` or an int and refuses a float.
-Its size is a word, `dummy_switch_size(size, ratio)` at its `size`, from its
-switch's `ledare.MosfetSize` and a ratio written alike, of the shared vocabulary
-(below, "The words of a schematic are one crate's, ..."), whose tests pin its
-results and its refusals' words: its rule, more fingers where that is a whole
-number and narrower ones otherwise, is a conditional over an exact fraction,
-which each script and each drawn schematic would state again (the user's
-decisions 04 and 11 of proposals/done/schematic_format.md). A MOSFET's `size`
-takes `copies = n` beside it, that many of the size in parallel, its multiplier
-the size's times `n`, so that a size scaled by a ratio, a mirror's output, is
-said in one; a part that takes its four sizes by keyword says it with
-`multiplier`. Ports and intents are each one list of the values that their words
-give, and devices and instances bare calls: a reader finds a module's intents in
-one place, in the shape of a drawn schematic's `intents = [...]`. No intent
-needs to be a statement of its own: the five scripts state their seven intents
-at the top level, after the parts, none in a `for` or an `if`, and the five
-generators that they replaced each called `add_intents` once or twice, at the
-end. *Rejected:* intents as statements under `intent.`,
-`intent.symmetric("XP", "XN")` (it bought an intent in a `for` or an `if`, which
-no script, generator or drawing uses, and gave scripts a second shape beside
-drawings'; a comprehension or a function of the script's builds the list where
-intents follow from the parameters); a word for each of intents.py's
+class takes, `symmetric(part("XP"), part("XN"))`, a group property alone over
+its members, `common_centroid([part("C0"), part("C1")])`, and the three presets
+by their helpers' names; so a script states whatever a drawn schematic's
+`intents` can, and the finish makes each class from its word's declaration. A
+group property's word is the name that a preset's `without` and `electrical`
+give it, and the finish reads both from one table. A dummy switch's `ratio` is
+an int or a pair of ints, `(1, 2)`, its numerator and its denominator, which the
+declarations hold as given and the finish's `Fraction` reduces: Starlark has no
+fraction, and Python's `DummySwitch` takes an exact `Fraction` or an int and
+refuses a float. Its size is a word, `dummy_switch_size(size, ratio)` at its
+`size`, from its switch's `ledare.MosfetSize` and a ratio written alike, of the
+shared vocabulary (below, "The words of a schematic are one crate's, ..."),
+whose tests pin its results and its refusals' words: its rule, more fingers
+where that is a whole number and narrower ones otherwise, is a conditional over
+an exact fraction, which each script and each drawn schematic would state again
+(the user's decisions 04 and 11 of proposals/done/schematic_format.md). A
+MOSFET's `size` takes `copies = n` beside it, that many of the size in parallel,
+its multiplier the size's times `n`, so that a size scaled by a ratio, a
+mirror's output, is said in one; a part that takes its four sizes by keyword
+says it with `multiplier`. Ports and intents are each one list of the values
+that their words give, and devices and instances bare calls: a reader finds a
+module's intents in one place, in the shape of a drawn schematic's
+`intents = [...]`. No intent needs to be a statement of its own: the five
+scripts state their seven intents at the top level, after the parts, none in a
+`for` or an `if`, and the five generators that they replaced each called
+`add_intents` once or twice, at the end. *Rejected:* intents as statements under
+`intent.`, `intent.symmetric("XP", "XN")` (it bought an intent in a `for` or an
+`if`, which no script, generator or drawing uses, and gave scripts a second
+shape beside drawings'; a comprehension or a function of the script's builds the
+list where intents follow from the parameters); a word for each of intents.py's
 declarations as a block needs it (a block in code couldn't state the others
 until then, once scripts are the only schematics in code); one word for every
 group property, `group(members, "common_centroid")` (a name in a string where
@@ -1542,27 +1543,44 @@ it only every 1,000 steps, by a measure that it calls no stable API, so a script
 could pass on one version and fail on the next); a clock or cancellation (the
 outcome would depend on the machine).
 
-**A net is a string; a net that is no port is on two pins at least, and a pin
-left open is `no_connect()`.** A net's name is what a bench, a spec, a stick
-diagram and an intent call it, so no value could stand in its place. A mistyped
-name would be a second net, so the host holds a script's declarations to the
-rule that `Netlist.build` holds every manufacturable module to ("A
-manufacturable module's net that is no port is on two pins at least, ...",
-above), with each failure at its place and the nearest net named: a pin left
-open is `no_connect()` or `no_connect("spare")` in its net's place, and a port
-that nothing connects `no_connect = True` on its word. *Rejected:* nets as
-values, `top = net("top")` (the name written twice, and intents and children's
-pins name nets by strings all the same); None for a pin left open (what a missed
-`dict.get` gives); the rule in validation (a pin left open would need a mark in
-the circuit, which would change the hashes of the modules that hold one).
+**What a schematic names of its circuit is a reference that says its kind,
+`net("tail")`, `pin("M1.d")`, `part("M1")` or `port("inp")`, in drawings and
+scripts alike.** A reviewer reads a file without each word's signature in their
+head, and one spelling can be of several kinds: `M1.d` is a net and a pin in
+`wire(net("M1.d"), [pin("M3.s"), pin("M1.d")])`. So every such name is wrapped,
+not only where a word could take two kinds, as the reader can't tell which words
+could. A name that a call declares, a class, a direction and a word of the
+format's own stay strings. The kinds, their names' forms and their refusals are
+one crate's, `reference_kinds`, which a string or another kind is refused
+through with what to write. A reference declares nothing and is looked up where
+the word that takes it is checked, so it may stand before the declaration. A
+drawing's pin of a symbol is `symbol_pin`, as `pin` is the reference, and
+`forward_biased` takes one pin. `Declarations` and the circuit hold names as
+before. *Rejected:* references only where a word takes two kinds (the reader
+would need to know which); keywords in their place, `symmetric(a = "M1")` (a
+role isn't a kind); the string taken too (two spellings of everything).
+
+**A net exists by being named; a net that is no port is on two pins at least,
+and a pin left open is `no_connect()`.** A net's name is what a bench, a spec, a
+stick diagram and an intent call it, `net("top")` at each use. A mistyped name
+would be a second net, so the host holds a script's declarations to the rule
+that `Netlist.build` holds every manufacturable module to ("A manufacturable
+module's net that is no port is on two pins at least, ...", above), with each
+failure at its place and the nearest net named: a pin left open is
+`no_connect()` or `no_connect("spare")` in its net's place, and a port that
+nothing connects `no_connect = True` on its word. *Rejected:* nets declared
+before use, `top = net("top")` (the name written twice, and each file read with
+its bindings at hand); None for a pin left open (what a missed `dict.get`
+gives); the rule in validation (a pin left open would need a mark in the
+circuit, which would change the hashes of the modules that hold one).
 
 **A script states its block's symbol and nothing else of a picture.** A block
 whose schematic is a script has no internal drawing, as its topology follows
 from its parameters, but parent schematics and testbenches still draw instances
 of it. So a script may call `symbol(...)` once at most using the same words as a
-`.schi` file (`box`, `triangle`, `trapezoid`, `drawn`, `pin`), with outline pin
-lists computed in Starlark from its parameters or children's ports, falling back
-to the default port-based box when omitted
+`.schi` file (`box`, `triangle`, `trapezoid`, `drawn`, `symbol_pin`), with
+outline pin lists computed in Starlark from its parameters or children's ports,
+falling back to the default port-based box when omitted
 ([../schematic_scripts.md](../../schematic_scripts.md);
 [../proposals/done/schematic_geometry.md](../../proposals/done/schematic_geometry.md),
 "Symbols" and Step 5A). The host validates the symbol through
@@ -1786,12 +1804,12 @@ the tables'. Geometry and data make two things other: a part is an entry of a
 dict, its key its name, with `at = (x, y)` (and optional `flip`, `turn`) and no
 pins' nets, which `wires`, `labels`, and port `at` connect, and no
 `no_connect()`, as a drawing leaves no pin open; and the format has words of its
-own, `schematic`, `wire`, `label`, `port`, `x`, `y`, `box`, `triangle`,
-`trapezoid`, `drawn`, `pin`, `instance(child("field"))`, `p()`, `preset_match`
-and `require`. A formula is the crate `formulas`' (routing.md, "A diagram's
-formulas are typed once, ..."), without `pdk()`: a schematic that must differ
-between PDKs reads a parameter, as a script does. A position that takes a
-message, a part's `size` a `ledare.MosfetSize` and a dummy switch's `ratio` a
+own, `schematic`, `wire`, `label`, `x`, `y`, `box`, `triangle`, `trapezoid`,
+`drawn`, `symbol_pin`, `instance(child("field"))`, `p()`, `preset_match` and
+`require`. A formula is the crate `formulas`' (routing.md, "A diagram's formulas
+are typed once, ..."), without `pdk()`: a schematic that must differ between
+PDKs reads a parameter, as a script does. A position that takes a message, a
+part's `size` a `ledare.MosfetSize` and a dummy switch's `ratio` a
 `ledare.Ratio`, takes a path to it, `p().input`, as no formula yields a message.
 `require(test, why = ...)` states what parameters the schematic is for, where
 Python raised `ValueError`: a variant that fails one is refused with its `why`
@@ -1860,7 +1878,7 @@ defaults; narrowing through any switch's name in a formula, as
 **A wire's end names its pin, and the picture is checked against the netlist
 that the statements give.** Connectivity comes from the explicit net names on
 `wire(net, ...)`, `label(net, at = ...)`, and port attachments
-(`at = "Part.pin"` / `port("name")`), and picture checks then verify that the
+(`at = pin("M1.d")` / `port("name")`), and picture checks then verify that the
 drawn geometry matches that connectivity (no cross-net touches, no loose ends,
 every pin connected, and every disconnected piece of a net labelled).
 *Rejected:* deriving connectivity from touching coordinates alone, as GUI
@@ -1868,7 +1886,7 @@ schematic editors do (an off-by-one coordinate silently disconnects or shorts a
 net instead of producing a targeted diagnostic).
 
 **A wire states the lines that it runs along, its tracks, and its bends follow
-from them and from its ends' pins.** A wire starts at an anchor (`"Part.pin"`,
+from them and from its ends' pins.** A wire starts at an anchor (`pin("M1.d")`,
 `port("name")`, or `(x, y)`), uses only alternating `x(n)` / `y(n)` routing
 tracks in the middle, and ends at an anchor or a final track landing on another
 wire or label of the same net; a 2-step wire auto-routes straight or along the

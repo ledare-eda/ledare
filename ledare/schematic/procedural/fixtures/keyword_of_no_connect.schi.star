@@ -5,4 +5,4 @@
 position."""
 
 ports([inp("a"), out("b"), ground("vss")])
-instance("XL", child("left"), a = "a", b = "b", vss = no_connect(name = "spare"))
+instance("XL", child("left"), a = net("a"), b = net("b"), vss = no_connect(name = "spare"))

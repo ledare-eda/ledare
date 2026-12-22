@@ -19,6 +19,7 @@
 //! whose value is its default left out, as it says nothing.
 
 use formulas::print::{Page, quote};
+use reference_kinds::Kind;
 use schematic_words::Keyword;
 
 use crate::document::*;
@@ -289,15 +290,37 @@ fn point(pt: Point) -> P {
     P::Text(format!("({}, {})", pt.x, pt.y))
 }
 
-fn pin_ref(pin: &PinRef) -> P {
-    P::Text(quote(&format!("{}.{}", pin.part, pin.pin)))
+/// A reference of `kind`, `net("tail")`, which is never broken.
+fn reference(kind: Kind, name: &str) -> P {
+    P::Text(written_reference(kind, name))
 }
 
-fn names(names: &[Spanned<String>]) -> P {
+fn written_reference(kind: Kind, name: &str) -> String {
+    format!("{}({})", kind.word(), quote(name))
+}
+
+fn part_ref(name: &Spanned<String>) -> P {
+    reference(Kind::Part, &name.value)
+}
+
+fn net_ref(name: &Spanned<String>) -> P {
+    reference(Kind::Net, &name.value)
+}
+
+fn pin_ref(pin: &PinRef) -> P {
+    reference(Kind::Pin, &circuit_references::pin(&pin.part, &pin.pin))
+}
+
+/// A list of `items`, broken where it doesn't fit.
+fn list_of(items: Vec<P>) -> P {
     P::List {
-        items: names.iter().map(string).collect(),
+        items,
         force: false,
     }
+}
+
+fn parts_ref(names: &[Spanned<String>]) -> P {
+    list_of(names.iter().map(part_ref).collect())
 }
 
 fn call(word: &'static str, args: Vec<P>, keywords: Vec<(&'static str, P)>) -> P {
@@ -341,7 +364,7 @@ fn outline_slots(slots: &[OutlineSlot]) -> P {
         items: slots
             .iter()
             .map(|slot| match &slot.port {
-                Some(name) => P::Text(quote(name)),
+                Some(name) => reference(Kind::Port, name),
                 None => P::Text("None".to_string()),
             })
             .collect(),
@@ -378,7 +401,7 @@ fn block_symbol(symbol: &BlockSymbol) -> P {
                         entries: outline
                             .names
                             .iter()
-                            .map(|(k, v)| (quote(&k.value), string(v)))
+                            .map(|(k, v)| (written_reference(Kind::Port, &k.value), string(v)))
                             .collect(),
                         force: false,
                     },
@@ -408,9 +431,9 @@ fn block_symbol(symbol: &BlockSymbol) -> P {
                     .iter()
                     .map(|pin| {
                         (
-                            quote(&pin.name.value),
+                            written_reference(Kind::Port, &pin.name.value),
                             call(
-                                "pin",
+                                "symbol_pin",
                                 vec![point(pin.at), string(&pin.direction)],
                                 Vec::new(),
                             ),
@@ -499,10 +522,10 @@ fn schematic(schematic: &Schematic) -> P {
     }
 }
 
-/// `value`, a string or `None`, as the model holds it and as it prints.
-fn optional(value: &Option<Spanned<String>>) -> (Literal, P) {
+/// `value`, a port or `None`, as the model holds it and as it prints.
+fn optional_port(value: &Option<Spanned<String>>) -> (Literal, P) {
     match value {
-        Some(value) => (Literal::Other, string(value)),
+        Some(value) => (Literal::Other, reference(Kind::Port, &value.value)),
         None => (Literal::Unset, P::Text("None".to_string())),
     }
 }
@@ -563,7 +586,7 @@ fn port(port: &Port) -> P {
         .iter()
         .map(|keyword| {
             let value = match keyword.name {
-                "complement" => optional(&port.complement),
+                "complement" => optional_port(&port.complement),
                 "no_connect" => bool(port.no_connect),
                 other => unreachable!("a port's word takes no `{other}`"),
             };
@@ -646,7 +669,7 @@ fn part(part: &Part) -> P {
 fn wire_step(step: &WireStep) -> P {
     match step {
         WireStep::Pin(pin) => pin_ref(pin),
-        WireStep::Port(name, _) => call("port", vec![string(name)], Vec::new()),
+        WireStep::Port(name) => reference(Kind::Port, &name.value),
         WireStep::Point(pt) => point(*pt),
         WireStep::X(val, _) => call("x", vec![P::Text(val.value.to_string())], Vec::new()),
         WireStep::Y(val, _) => call("y", vec![P::Text(val.value.to_string())], Vec::new()),
@@ -660,7 +683,7 @@ fn wire(wire: &Wire) -> P {
     };
     call(
         "wire",
-        vec![string(&wire.net), steps],
+        vec![net_ref(&wire.net), steps],
         with_when_and_doc(Vec::new(), &wire.when, &wire.doc),
     )
 }
@@ -676,7 +699,7 @@ fn label(label: &Label) -> P {
     }
     call(
         "label",
-        vec![string(&label.net)],
+        vec![net_ref(&label.net)],
         with_when_and_doc(keywords, &label.when, &label.doc),
     )
 }
@@ -716,7 +739,7 @@ fn intent(intent: &Intent) -> P {
             without,
         } => (
             word.word().word,
-            vec![names(members)],
+            vec![parts_ref(members)],
             preset_keywords(electrical, without),
         ),
         IntentKind::PresetMatch {
@@ -727,10 +750,10 @@ fn intent(intent: &Intent) -> P {
         } => {
             let mut keywords = vec![("level", P::Formula(level.clone()))];
             keywords.extend(preset_keywords(electrical, without));
-            ("preset_match", vec![names(members)], keywords)
+            ("preset_match", vec![parts_ref(members)], keywords)
         }
         IntentKind::Pair { word, a, b } => {
-            (word.word().word, vec![string(a), string(b)], Vec::new())
+            (word.word().word, vec![part_ref(a), part_ref(b)], Vec::new())
         }
         IntentKind::ParasiticSymmetry {
             nets,
@@ -740,12 +763,15 @@ fn intent(intent: &Intent) -> P {
         } => {
             let excluded = exclude_capacitances
                 .iter()
-                .map(|(a, b)| P::Text(format!("({}, {})", quote(&a.value), quote(&b.value))))
+                .map(|(a, b)| {
+                    let net = |name: &Spanned<String>| written_reference(Kind::Net, &name.value);
+                    P::Text(format!("({}, {})", net(a), net(b)))
+                })
                 .collect();
             let keywords = literals(
                 schematic_words::PARASITIC_SYMMETRY.keywords,
                 vec![
-                    ("nets", list(nets.iter().map(string).collect())),
+                    ("nets", list(nets.iter().map(net_ref).collect())),
                     ("capacitance", bool(*capacitance)),
                     ("resistance", bool(*resistance)),
                     ("exclude_capacitances", list(excluded)),
@@ -759,17 +785,13 @@ fn intent(intent: &Intent) -> P {
         }
         IntentKind::AgingCritical { device } => (
             schematic_words::AGING_CRITICAL.word,
-            vec![string(device)],
+            vec![part_ref(device)],
             Vec::new(),
         ),
-        IntentKind::Net { word, net } => (word.word().word, vec![string(net)], Vec::new()),
-        IntentKind::ForwardBiased {
-            device,
-            terminal,
-            why,
-        } => (
+        IntentKind::Net { word, net } => (word.word().word, vec![net_ref(net)], Vec::new()),
+        IntentKind::ForwardBiased { junction, why } => (
             schematic_words::FORWARD_BIASED.word,
-            vec![string(device), string(terminal)],
+            vec![pin_ref(junction)],
             vec![("why", P::Prose(why.value.clone()))],
         ),
         IntentKind::DummySwitch {
@@ -779,14 +801,14 @@ fn intent(intent: &Intent) -> P {
             ratio: given,
         } => (
             schematic_words::DUMMY_SWITCH.word,
-            vec![string(dummy)],
+            vec![part_ref(dummy)],
             vec![
-                ("switch", string(switch)),
-                ("node", string(node)),
+                ("switch", part_ref(switch)),
+                ("node", net_ref(node)),
                 ("ratio", ratio(given)),
             ],
         ),
-        IntentKind::Group { word, members } => (word.word, vec![names(members)], Vec::new()),
+        IntentKind::Group { word, members } => (word.word, vec![parts_ref(members)], Vec::new()),
     };
     call(
         word,

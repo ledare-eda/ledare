@@ -86,20 +86,20 @@ fn equivalent_drawn_and_scripted_port_groups_produce_identical_circuits() {
         "MB": nmos("core", w = 1000, l = 500, at = (22, 10)),
     },
     wires = [
-        wire("ibias", [port("ibias"), "M0.g"]),
-        wire("ibias", [(8, 10), y(6), "M0.d"]),
-        wire("ibias", [(10, 6), y(6), "MA.g"]),
-        wire("ibias", [(14, 6), y(6), "MB.g"]),
-        wire("outa", ["MA.d", port("outa")]),
-        wire("outb", ["MB.d", port("outb")]),
+        wire(net("ibias"), [port("ibias"), pin("M0.g")]),
+        wire(net("ibias"), [(8, 10), y(6), pin("M0.d")]),
+        wire(net("ibias"), [(10, 6), y(6), pin("MA.g")]),
+        wire(net("ibias"), [(14, 6), y(6), pin("MB.g")]),
+        wire(net("outa"), [pin("MA.d"), port("outa")]),
+        wire(net("outb"), [pin("MB.d"), port("outb")]),
     ],
     labels = [
-        label("vss", at = "M0.s"),
-        label("vss", at = "M0.b"),
-        label("vss", at = "MA.s"),
-        label("vss", at = "MA.b"),
-        label("vss", at = "MB.s"),
-        label("vss", at = "MB.b"),
+        label(net("vss"), at = pin("M0.s")),
+        label(net("vss"), at = pin("M0.b")),
+        label(net("vss"), at = pin("MA.s")),
+        label(net("vss"), at = pin("MA.b")),
+        label(net("vss"), at = pin("MB.s")),
+        label(net("vss"), at = pin("MB.b")),
     ],
 )
 "#;
@@ -112,9 +112,9 @@ fn equivalent_drawn_and_scripted_port_groups_produce_identical_circuits() {
     ]),
     ground("vss"),
 ])
-nmos("M0", "core", d = "ibias", g = "ibias", s = "vss", b = "vss", w = 1000, l = 500)
-nmos("MA", "core", d = "outa", g = "ibias", s = "vss", b = "vss", w = 1000, l = 500)
-nmos("MB", "core", d = "outb", g = "ibias", s = "vss", b = "vss", w = 1000, l = 500)
+nmos("M0", "core", d = net("ibias"), g = net("ibias"), s = net("vss"), b = net("vss"), w = 1000, l = 500)
+nmos("MA", "core", d = net("outa"), g = net("ibias"), s = net("vss"), b = net("vss"), w = 1000, l = 500)
+nmos("MB", "core", d = net("outb"), g = net("ibias"), s = net("vss"), b = net("vss"), w = 1000, l = 500)
 "#;
 
     let script_ungrouped = r#"ports([
@@ -123,9 +123,9 @@ nmos("MB", "core", d = "outb", g = "ibias", s = "vss", b = "vss", w = 1000, l = 
     out("outb"),
     ground("vss"),
 ])
-nmos("M0", "core", d = "ibias", g = "ibias", s = "vss", b = "vss", w = 1000, l = 500)
-nmos("MA", "core", d = "outa", g = "ibias", s = "vss", b = "vss", w = 1000, l = 500)
-nmos("MB", "core", d = "outb", g = "ibias", s = "vss", b = "vss", w = 1000, l = 500)
+nmos("M0", "core", d = net("ibias"), g = net("ibias"), s = net("vss"), b = net("vss"), w = 1000, l = 500)
+nmos("MA", "core", d = net("outa"), g = net("ibias"), s = net("vss"), b = net("vss"), w = 1000, l = 500)
+nmos("MB", "core", d = net("outb"), g = net("ibias"), s = net("vss"), b = net("vss"), w = 1000, l = 500)
 "#;
 
     // One-member group variant in both drawn and scripted form.
@@ -140,16 +140,16 @@ nmos("MB", "core", d = "outb", g = "ibias", s = "vss", b = "vss", w = 1000, l = 
         "MA": nmos("core", w = 1000, l = 500, at = (16, 10)),
     },
     wires = [
-        wire("ibias", [port("ibias"), "M0.g"]),
-        wire("ibias", [(8, 10), y(6), "M0.d"]),
-        wire("ibias", [(10, 6), y(6), "MA.g"]),
-        wire("outa", ["MA.d", port("outa")]),
+        wire(net("ibias"), [port("ibias"), pin("M0.g")]),
+        wire(net("ibias"), [(8, 10), y(6), pin("M0.d")]),
+        wire(net("ibias"), [(10, 6), y(6), pin("MA.g")]),
+        wire(net("outa"), [pin("MA.d"), port("outa")]),
     ],
     labels = [
-        label("vss", at = "M0.s"),
-        label("vss", at = "M0.b"),
-        label("vss", at = "MA.s"),
-        label("vss", at = "MA.b"),
+        label(net("vss"), at = pin("M0.s")),
+        label(net("vss"), at = pin("M0.b")),
+        label(net("vss"), at = pin("MA.s")),
+        label(net("vss"), at = pin("MA.b")),
     ],
 )
 "#;
@@ -159,8 +159,8 @@ nmos("MB", "core", d = "outb", g = "ibias", s = "vss", b = "vss", w = 1000, l = 
     port_group("outputs", [out("outa")]),
     ground("vss"),
 ])
-nmos("M0", "core", d = "ibias", g = "ibias", s = "vss", b = "vss", w = 1000, l = 500)
-nmos("MA", "core", d = "outa", g = "ibias", s = "vss", b = "vss", w = 1000, l = 500)
+nmos("M0", "core", d = net("ibias"), g = net("ibias"), s = net("vss"), b = net("vss"), w = 1000, l = 500)
+nmos("MA", "core", d = net("outa"), g = net("ibias"), s = net("vss"), b = net("vss"), w = 1000, l = 500)
 "#;
 
     for pdk_env in ["SKY130_PDK", "GF180_PDK"] {

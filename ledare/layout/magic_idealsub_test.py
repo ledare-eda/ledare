@@ -317,10 +317,10 @@ class MagicIdealSubTest(unittest.TestCase):
                 inout("s1"), inout("s2"), inout("s3"), inout("s4"),
                 ground("vss"),
             ])
-            nmos("M1", "core", d = "d1", g = "g1", s = "s1", b = "vss", w = 2000, l = 500, fingers = 1)
-            nmos("M2", "core", d = "d2", g = "g2", s = "s2", b = "vss", w = 2000, l = 500, fingers = 1)
-            nmos("M3", "core", d = "d3", g = "g3", s = "s3", b = "vss", w = 2000, l = 500, fingers = 1)
-            nmos("M4", "core", d = "d4", g = "g4", s = "s4", b = "vss", w = 2000, l = 500, fingers = 1)
+            nmos("M1", "core", d = net("d1"), g = net("g1"), s = net("s1"), b = net("vss"), w = 2000, l = 500, fingers = 1)
+            nmos("M2", "core", d = net("d2"), g = net("g2"), s = net("s2"), b = net("vss"), w = 2000, l = 500, fingers = 1)
+            nmos("M3", "core", d = net("d3"), g = net("g3"), s = net("s3"), b = net("vss"), w = 2000, l = 500, fingers = 1)
+            nmos("M4", "core", d = net("d4"), g = net("g4"), s = net("s4"), b = net("vss"), w = 2000, l = 500, fingers = 1)
             """,
             module=__name__,
         )
@@ -346,8 +346,8 @@ def layout():
             name,
             """
             ports([inp("an"), out("yn"), inp("ap"), out("yp"), supply("vdd"), ground("vss")])
-            nmos("MN", "core", d = "yn", g = "an", s = "vss", b = "vss", w = 2000, l = 500, fingers = 2)
-            pmos("MP", "core", d = "yp", g = "ap", s = "vdd", b = "vdd", w = 2000, l = 500, fingers = 2)
+            nmos("MN", "core", d = net("yn"), g = net("an"), s = net("vss"), b = net("vss"), w = 2000, l = 500, fingers = 2)
+            pmos("MP", "core", d = net("yp"), g = net("ap"), s = net("vdd"), b = net("vdd"), w = 2000, l = 500, fingers = 2)
             """,
             module=__name__,
         )
@@ -703,7 +703,7 @@ def layout():
             "sub_diode",
             """
             ports([inout("a"), inout("c")])
-            diode("D", "ndiode", a = "a", c = "c", w = 1000, l = 1000)
+            diode("D", "ndiode", a = net("a"), c = net("c"), w = 1000, l = 1000)
             """,
             module=__name__,
         )
@@ -747,7 +747,7 @@ def layout():
             "sub_res_pw",
             """
             ports([inout("a0"), inout("b0"), ground("vss")])
-            resistor("R0", "poly_high", a = "a0", b = "b0", body = "vss", l = 5000)
+            resistor("R0", "poly_high", a = net("a0"), b = net("b0"), body = net("vss"), l = 5000)
             """,
             module=__name__,
         )
@@ -1032,7 +1032,7 @@ def layout():
             "equidistant_base",
             """
             ports([inout("d"), inp("g"), inout("s"), ground("vss")])
-            nmos("M1", "core", d = "d", g = "g", s = "s", b = "vss", w = 1000, l = 500, fingers = 1)
+            nmos("M1", "core", d = net("d"), g = net("g"), s = net("s"), b = net("vss"), w = 1000, l = 500, fingers = 1)
             """,
             module=__name__,
         )
@@ -1453,7 +1453,7 @@ def layout():
             "l_gate_base",
             """
             ports([inout("d"), inp("g"), inout("s"), ground("vss")])
-            nmos("M1", "core", d = "d", g = "g", s = "s", b = "vss", w = 1000, l = 500, fingers = 1)
+            nmos("M1", "core", d = net("d"), g = net("g"), s = net("s"), b = net("vss"), w = 1000, l = 500, fingers = 1)
             """,
             module=__name__,
         )

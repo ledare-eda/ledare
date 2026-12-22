@@ -12,6 +12,6 @@ code of its own."""
 
 ports([inout("d"), inp("g"), ground("s")])
 
-instance("X1", child("drawn"), d = "d", g = "g", s = "s")
-instance("X2", child("drawn"), d = "mid", g = "g", s = "s")
-instance("X3", child("drawn"), d = "mid", g = "d", s = "s")
+instance("X1", child("drawn"), d = net("d"), g = net("g"), s = net("s"))
+instance("X2", child("drawn"), d = net("mid"), g = net("g"), s = net("s"))
+instance("X3", child("drawn"), d = net("mid"), g = net("d"), s = net("s"))

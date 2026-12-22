@@ -7,5 +7,5 @@ at both its ends, are on its body (narrow_butted.stk)."""
 
 ports([inp("gn"), inp("gp"), out("dn"), out("dp"), supply("vdd"), ground("vss")])
 
-nmos("MN", "thick_oxide", d = "dn", g = "gn", s = "vss", b = "vss", w = 600, l = 700, fingers = 2)
-pmos("MP", "thick_oxide", d = "dp", g = "gp", s = "vdd", b = "vdd", w = 600, l = 700, fingers = 2)
+nmos("MN", "thick_oxide", d = net("dn"), g = net("gn"), s = net("vss"), b = net("vss"), w = 600, l = 700, fingers = 2)
+pmos("MP", "thick_oxide", d = net("dp"), g = net("gp"), s = net("vdd"), b = net("vdd"), w = 600, l = 700, fingers = 2)

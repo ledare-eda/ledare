@@ -366,7 +366,7 @@ fn wire_inputs(text: &str, wires: &[&Wire]) -> Vec<sg::WireInput> {
                 .iter()
                 .map(|step| match step {
                     WireStep::Pin(pin) => sg::WireStep::Pin(sg::PinRef::new(&pin.part, &pin.pin)),
-                    WireStep::Port(name, _) => sg::WireStep::Port(name.value.clone()),
+                    WireStep::Port(name) => sg::WireStep::Port(name.value.clone()),
                     WireStep::Point(pt) => sg::WireStep::Point(sg::GridPoint::new(pt.x, pt.y)),
                     WireStep::X(val, _) => sg::WireStep::Track(sg::Track::X(val.value)),
                     WireStep::Y(val, _) => sg::WireStep::Track(sg::Track::Y(val.value)),
@@ -851,8 +851,7 @@ pub fn shift(text: &str, axis: Axis, from: i32, by: i32) -> Result<String, Vec<D
                 WireStep::Y(val, _) if axis == Axis::Y => {
                     val.value = shift_val(val.value, val.range, &mut errors);
                 }
-                WireStep::Pin(_) | WireStep::Port(_, _) | WireStep::X(_, _) | WireStep::Y(_, _) => {
-                }
+                WireStep::Pin(_) | WireStep::Port(_) | WireStep::X(_, _) | WireStep::Y(_, _) => {}
             }
         }
     }

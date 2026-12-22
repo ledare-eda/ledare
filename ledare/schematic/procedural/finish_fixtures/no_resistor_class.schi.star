@@ -8,8 +8,8 @@ ports([inout("a"), inout("b"), ground("vss")])
 resistor(
     "R1",
     "poly_hi",
-    a = "a",
-    b = "b",
-    body = "vss",
+    a = net("a"),
+    b = net("b"),
+    body = net("vss"),
     l = 4000,
 )

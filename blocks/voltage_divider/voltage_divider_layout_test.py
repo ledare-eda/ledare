@@ -132,7 +132,7 @@ parent = schematic_script(
     "parent",
     """
     ports([inp("vin"), out("out"), ground("vss")])
-    instance("X", child("divider"), vin = "vin", out = "out", vss = "vss")
+    instance("X", child("divider"), vin = net("vin"), out = net("out"), vss = net("vss"))
     """,
     parameters=VoltageDividerParameters,
     children={"divider": voltage_divider},

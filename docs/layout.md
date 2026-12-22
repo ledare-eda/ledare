@@ -1099,11 +1099,11 @@ placed = place_rows([
   plate or enclosure of the whole plate.
 
 A row of a capacitor has no axis, so it pictures no pair of its own. A symmetric
-pair of capacitors, `symmetric("C1", "C2")`, is drawn as two rows of a capacitor
-that a top-to-bottom symmetry statement of their frame makes each other's
-images: a stick diagram's `mirror_y`, or its `half_turn` about the frame's axis,
-whose bands pair off in reverse order, so that the rows' order under the
-statement states the pair (see
+pair of capacitors, `symmetric(part("C1"), part("C2"))`, is drawn as two rows of
+a capacitor that a top-to-bottom symmetry statement of their frame makes each
+other's images: a stick diagram's `mirror_y`, or its `half_turn` about the
+frame's axis, whose bands pair off in reverse order, so that the rows' order
+under the statement states the pair (see
 [stick_format.md, Symmetry](stick_format.md#symmetry)):
 
 ```python
@@ -2003,7 +2003,8 @@ net and its cathode the well's, a supply.
 among a drawn schematic's `parts`, with `wires` or `labels` connecting its anode
 `"D1.a"` and cathode `"D1.c"` (for example `label("vss", at = "D1.a")` and
 `label("g", at = "D1.c")`, [schematic_format.md](schematic_format.md)), or, in a
-script, `diode("D1", "ndiode", a = "vss", c = "g", w = 2000, l = 2000)`.
+script,
+`diode("D1", "ndiode", a = net("vss"), c = net("g"), w = 2000, l = 2000)`.
 
 - A row of a diode draws the diode's diffusion, its width along x and its length
   along y, in its implant, under the class's marker (GF180MCU's DIODE_MK,
@@ -3341,6 +3342,17 @@ See [writing_a_block.md](writing_a_block.md#looking-at-a-layout) for zooming in.
 
 ## Changing what layout code draws
 
+Golden files are opt-in on bazel build
+//blocks/strongarm:strongarm_sky130A_render
+
+# bazel-bin/blocks/strongarm/strongarm_sky130A.png
+
+````
+
+See [writing_a_block.md](writing_a_block.md#looking-at-a-layout) for zooming in.
+
+## Changing what layout code draws
+
 Golden files are opt-in on `ledare_block` and `ledare_variant`. Leave
 `layout_golden` unset to rely on `finish`, DRC, LVS, sign-off and post-layout
 specs without pinning geometry hashes. Set `layout_golden` when you want a
@@ -3362,7 +3374,13 @@ else to show which layouts it changes:
 ```sh
 touch my_blocks/ota/ota_layout_golden.txtpb
 bazel run //my_blocks/ota:ota_layout_golden -- --update
-```
+````
+
+To include an SPDX notice in a layout golden, set touch
+my_blocks/ota/ota_layout_golden.txtpb bazel run
+//my_blocks/ota:ota_layout_golden -- --update
+
+````
 
 To include an SPDX notice in a layout golden, set `golden_spdx` alongside
 `layout_golden` on `ledare_block` or `ledare_variant`, or on
@@ -3404,7 +3422,11 @@ change so that its diff shows which layouts changed:
 
 ```sh
 bazel run @ledare//ledare/layout:golden_update -- //my_blocks/...
-```
+````
+
+bazel run @ledare//ledare/layout:golden_update -- //my_blocks/...
+
+````
 
 `golden_update` ends by running `bazel run //:format -- <paths>` in the calling
 workspace so each updated golden is written in canonical checked-in form; the
@@ -3414,7 +3436,12 @@ target without running the bulk updater:
 
 ```sh
 bazel run //my_blocks/ota:ota_layout_golden -- --update
-```
+````
+
+A single golden test run with bazel run //my_blocks/ota:ota_layout_golden --
+--update
+
+````
 
 A single golden test run with `--update` writes entries one per line without
 formatting, so format the file afterward (for example
@@ -3432,4 +3459,4 @@ bazel run //my_blocks/ota:ota_layout_golden -- --dump=/tmp/before
 # ... with the change:
 bazel run //my_blocks/ota:ota_layout_golden -- --dump=/tmp/after
 diff -r /tmp/before /tmp/after
-```
+````

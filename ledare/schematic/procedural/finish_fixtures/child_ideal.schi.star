@@ -5,4 +5,4 @@
 
 ports([inout("a"), inout("b")])
 
-instance("XB", child("testbench"), a = "a", b = "b")
+instance("XB", child("testbench"), a = net("a"), b = net("b"))

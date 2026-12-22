@@ -383,9 +383,9 @@ def differential_pair(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     length = pdk.device_class("core").min_length_nm
     return f"""
     ports([inp("inp"), inp("inn"), out("outp"), out("outn"), inp("tail"), ground("vss")])
-    nmos("M1", "core", d = "outn", g = "inp", s = "tail", b = "vss", w = {width}, l = {length})
-    nmos("M2", "core", d = "outp", g = "inn", s = "tail", b = "vss", w = {width}, l = {length})
-    intents([symmetric("M1", "M2")])
+    nmos("M1", "core", d = net("outn"), g = net("inp"), s = net("tail"), b = net("vss"), w = {width}, l = {length})
+    nmos("M2", "core", d = net("outp"), g = net("inn"), s = net("tail"), b = net("vss"), w = {width}, l = {length})
+    intents([symmetric(part("M1"), part("M2"))])
     """
 
 
@@ -398,11 +398,11 @@ def one_sided_pair(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     length = pdk.device_class("core").min_length_nm
     return f"""
     ports([inp("inp"), inp("inn"), out("out"), inp("tail"), ground("vss")])
-    nmos("M1", "core", d = "x", g = "inp", s = "tail", b = "vss", w = {width}, l = {length})
-    nmos("M2", "core", d = "out", g = "inn", s = "tail", b = "vss", w = {width}, l = {length})
-    pmos("M3", "core", d = "x", g = "x", s = "tail", b = "tail", w = {width}, l = {length})
-    pmos("M4", "core", d = "out", g = "x", s = "tail", b = "tail", w = {width}, l = {length})
-    intents([mirrored("M1", "M2"), mirrored("M3", "M4")])
+    nmos("M1", "core", d = net("x"), g = net("inp"), s = net("tail"), b = net("vss"), w = {width}, l = {length})
+    nmos("M2", "core", d = net("out"), g = net("inn"), s = net("tail"), b = net("vss"), w = {width}, l = {length})
+    pmos("M3", "core", d = net("x"), g = net("x"), s = net("tail"), b = net("tail"), w = {width}, l = {length})
+    pmos("M4", "core", d = net("out"), g = net("x"), s = net("tail"), b = net("tail"), w = {width}, l = {length})
+    intents([mirrored(part("M1"), part("M2")), mirrored(part("M3"), part("M4"))])
     """
 
 
@@ -432,14 +432,14 @@ def placed_pair(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
         inp("pln"),
         ground("vss"),
     ])
-    instance("X1", child("pair"), inp = "inp", inn = "inn", outp = "outp", outn = "outn", tail = "tail", vss = "vss")
-    nmos("MS1", "core", d = "outn", g = "clkp", s = "vss", b = "vss", w = {width}, l = {length})
-    nmos("MS2", "core", d = "outp", g = "clkn", s = "vss", b = "vss", w = {width}, l = {length})
-    capacitor("CP", "mim", a = "outp", b = "plp", w = {mim.min_width_nm}, l = {mim.min_length_nm})
-    capacitor("CN", "mim", a = "outn", b = "pln", w = {mim.min_width_nm}, l = {mim.min_length_nm})
-    nmos("M6", "core", d = "tail", g = "inp", s = "ref", b = "vss", w = {width}, l = {length})
-    nmos("M7", "core", d = "tail", g = "inn", s = "ref", b = "vss", w = {width}, l = {length})
-    intents([symmetric("MS1", "MS2"), symmetric("CP", "CN"), symmetric("M6", "M7")])
+    instance("X1", child("pair"), inp = net("inp"), inn = net("inn"), outp = net("outp"), outn = net("outn"), tail = net("tail"), vss = net("vss"))
+    nmos("MS1", "core", d = net("outn"), g = net("clkp"), s = net("vss"), b = net("vss"), w = {width}, l = {length})
+    nmos("MS2", "core", d = net("outp"), g = net("clkn"), s = net("vss"), b = net("vss"), w = {width}, l = {length})
+    capacitor("CP", "mim", a = net("outp"), b = net("plp"), w = {mim.min_width_nm}, l = {mim.min_length_nm})
+    capacitor("CN", "mim", a = net("outn"), b = net("pln"), w = {mim.min_width_nm}, l = {mim.min_length_nm})
+    nmos("M6", "core", d = net("tail"), g = net("inp"), s = net("ref"), b = net("vss"), w = {width}, l = {length})
+    nmos("M7", "core", d = net("tail"), g = net("inn"), s = net("ref"), b = net("vss"), w = {width}, l = {length})
+    intents([symmetric(part("MS1"), part("MS2")), symmetric(part("CP"), part("CN")), symmetric(part("M6"), part("M7"))])
     """
 
 
@@ -573,8 +573,8 @@ chains = schematic_script(
     "chains",
     """
     ports([inp("a"), out("y"), supply("vdd"), supply("vdd2"), ground("vss")])
-    instance("X1", child("chain"), a = "a", y = "m", vdd = "vdd", vss = "vss")
-    instance("X2", child("chain"), a = "m", y = "y", vdd = "vdd2", vss = "vss")
+    instance("X1", child("chain"), a = net("a"), y = net("m"), vdd = net("vdd"), vss = net("vss"))
+    instance("X2", child("chain"), a = net("m"), y = net("y"), vdd = net("vdd2"), vss = net("vss"))
     """,
     parameters=units_pb2.Length,
     children={"chain": chain},
@@ -607,7 +607,7 @@ capacitor = schematic_script(
     "capacitor",
     """
     ports([inout("a"), inout("b")])
-    capacitor("C1", "mim", a = "a", b = "b", w = 10000, l = 10000, multiplier = 2)
+    capacitor("C1", "mim", a = net("a"), b = net("b"), w = 10000, l = 10000, multiplier = 2)
     """,
     module=__name__,
 )
@@ -632,7 +632,7 @@ resistor = schematic_script(
     "resistor",
     """
     ports([inout("a"), inout("b")])
-    resistor("R1", "poly_high", a = "a", b = "b", body = "b", l = 5000, multiplier = 2)
+    resistor("R1", "poly_high", a = net("a"), b = net("b"), body = net("b"), l = 5000, multiplier = 2)
     """,
     module=__name__,
 )
@@ -668,7 +668,7 @@ def body_resistor(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     del pdk
     return f"""
     ports([inout("a"), inout("b"), ground("vss")])
-    resistor("R1", "poly_high", a = "a", b = "b", body = "vss", l = {units.length_nm(p)}, multiplier = 2)
+    resistor("R1", "poly_high", a = net("a"), b = net("b"), body = net("vss"), l = {units.length_nm(p)}, multiplier = 2)
     """
 
 
@@ -676,8 +676,8 @@ passives_parent = schematic_script(
     "passives_parent",
     """
     ports([inout("n"), inout("t"), ground("vss")])
-    instance("X1", child("resistor"), a = "n", b = "n", vss = "vss")
-    instance("X2", child("capacitor"), a = "t", b = "vss")
+    instance("X1", child("resistor"), a = net("n"), b = net("n"), vss = net("vss"))
+    instance("X2", child("capacitor"), a = net("t"), b = net("vss"))
     """,
     children={
         "resistor": lambda _p, pdk: body_resistor(units.um(5), pdk),
@@ -690,7 +690,7 @@ diode = schematic_script(
     "diode",
     """
     ports([inout("g"), ground("vss")])
-    diode("D1", "ndiode", a = "vss", c = "g", w = 2000, l = 1000)
+    diode("D1", "ndiode", a = net("vss"), c = net("g"), w = 2000, l = 1000)
     """,
     module=__name__,
 )
@@ -699,9 +699,9 @@ protection = schematic_script(
     "protection",
     """
     ports([inout("g"), inout("vdd1"), inout("vdd2"), ground("vss")])
-    diode("D1", "ndiode", a = "vss", c = "g", w = 2000, l = 1000)
-    diode("D2", "pdiode", a = "g", c = "vdd1", w = 2000, l = 1000)
-    diode("D3", "pdiode", a = "g", c = "vdd2", w = 2000, l = 1000)
+    diode("D1", "ndiode", a = net("vss"), c = net("g"), w = 2000, l = 1000)
+    diode("D2", "pdiode", a = net("g"), c = net("vdd1"), w = 2000, l = 1000)
+    diode("D3", "pdiode", a = net("g"), c = net("vdd2"), w = 2000, l = 1000)
     """,
     module=__name__,
 )
@@ -710,7 +710,7 @@ diode_parent = schematic_script(
     "diode_parent",
     """
     ports([inout("g"), ground("vss")])
-    instance("X1", child("diode"), g = "g", vss = "vss")
+    instance("X1", child("diode"), g = net("g"), vss = net("vss"))
     """,
     children={"diode": diode},
     module=__name__,

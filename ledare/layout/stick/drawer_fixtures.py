@@ -30,7 +30,7 @@ def _transistor(pdk: Pdk, ports_decl: str) -> str:
     least = pdk.device_class("core").min_length_nm
     return f"""
     ports([{ports_decl}])
-    nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = {2 * least}, l = {least})
+    nmos("M1", "core", d = net("d"), g = net("g"), s = net("s"), b = net("s"), w = {2 * least}, l = {least})
     """
 
 
@@ -47,8 +47,8 @@ def mirrored(p: Stated, pdk: Pdk) -> str:
     least = pdk.device_class("core").min_length_nm
     return f"""
     ports([inout("d"), inp("g"), ground("s")])
-    nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = {2 * least}, l = {least})
-    nmos("M2", "core", d = "d", g = "g", s = "s", b = "s", w = {2 * least}, l = {least})
+    nmos("M1", "core", d = net("d"), g = net("g"), s = net("s"), b = net("s"), w = {2 * least}, l = {least})
+    nmos("M2", "core", d = net("d"), g = net("g"), s = net("s"), b = net("s"), w = {2 * least}, l = {least})
     """
 
 
@@ -56,7 +56,7 @@ placing = schematic_script(
     "placing",
     """
     ports([inout("d"), inp("g"), ground("s")])
-    instance("X1", child("drawn"), d = "d", g = "g", s = "s")
+    instance("X1", child("drawn"), d = net("d"), g = net("g"), s = net("s"))
     """,
     children={"drawn": lambda _p, pdk: drawn(DRAWN, pdk)},
     module=__name__,
@@ -71,6 +71,6 @@ def cut(p: Stated, pdk: Pdk) -> str:
     least = pdk.device_class("core").min_length_nm
     return f"""
     ports([inout("d"), inp("g"), ground("s")])
-    nmos("M1", "core", d = "mid", g = "g", s = "s", b = "s", w = {2 * least}, l = {least})
-    nmos("M2", "core", d = "d", g = "mid", s = "s", b = "s", w = {2 * least}, l = {least})
+    nmos("M1", "core", d = net("mid"), g = net("g"), s = net("s"), b = net("s"), w = {2 * least}, l = {least})
+    nmos("M2", "core", d = net("d"), g = net("mid"), s = net("s"), b = net("s"), w = {2 * least}, l = {least})
     """

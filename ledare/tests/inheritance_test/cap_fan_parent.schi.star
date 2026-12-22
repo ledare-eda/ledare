@@ -6,4 +6,4 @@ nets of its own, inheriting both `MOS capacitors` and `X1/clk`."""
 
 ports([ground("vss"), inout("d"), inp("g_cap"), inp("clk_in")])
 
-instance("X1", child("leaf"), vss = "vss", d = "d", g_cap = "g_cap", clk_in = "clk_in")
+instance("X1", child("leaf"), vss = net("vss"), d = net("d"), g_cap = net("g_cap"), clk_in = net("clk_in"))

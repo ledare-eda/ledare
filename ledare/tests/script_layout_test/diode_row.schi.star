@@ -10,4 +10,4 @@ own; its parameters are drawn's, which it reads none of."""
 
 ports([inout("bias"), ground("vss")])
 
-diode("D0", "ndiode", a = "vss", c = "bias", w = 1000, l = 1000)
+diode("D0", "ndiode", a = net("vss"), c = net("bias"), w = 1000, l = 1000)

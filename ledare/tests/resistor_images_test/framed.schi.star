@@ -15,11 +15,11 @@ ports([
     inout("cb_b"),
 ])
 
-resistor("R1", "poly_high", a = "com", b = "outn", body = "vss", l = 10000, multiplier = 8)
-resistor("R2", "poly_high", a = "com", b = "outp", body = "vss", l = 10000, multiplier = 8)
-capacitor("CB", "mim", a = "cb_a", b = "cb_b", w = 5000, l = 5000)
+resistor("R1", "poly_high", a = net("com"), b = net("outn"), body = net("vss"), l = 10000, multiplier = 8)
+resistor("R2", "poly_high", a = net("com"), b = net("outp"), body = net("vss"), l = 10000, multiplier = 8)
+capacitor("CB", "mim", a = net("cb_a"), b = net("cb_b"), w = 5000, l = 5000)
 
 intents([
-    symmetric("R1", "R2"),
+    symmetric(part("R1"), part("R2")),
     parasitic_symmetry(),
 ])

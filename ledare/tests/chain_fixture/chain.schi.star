@@ -10,5 +10,5 @@ overlap."""
 
 ports([inp("a"), out("y"), ground("vss")])
 
-instance("X1", child("first"), a = "a", y = "mid", vss = "vss")
-instance("X2", child("second"), a = "mid", y = "y", vss = "vss")
+instance("X1", child("first"), a = net("a"), y = net("mid"), vss = net("vss"))
+instance("X2", child("second"), a = net("mid"), y = net("y"), vss = net("vss"))

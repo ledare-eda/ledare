@@ -98,12 +98,12 @@ def matched(p: DrawnParameters, pdk: Pdk) -> str:
     return f"""
     ports([inp("inp"), inp("inn"), inout("outp"), inout("outn"), ground("vss")])
     unit = dict(w = p().w, l = {least}, fingers = p().fingers)
-    nmos("M1", "core", d = "outn", g = "inp", s = "vss", b = "vss", **unit)
-    nmos("M2", "core", d = "outp", g = "inn", s = "vss", b = "vss", **unit)
+    nmos("M1", "core", d = net("outn"), g = net("inp"), s = net("vss"), b = net("vss"), **unit)
+    nmos("M2", "core", d = net("outp"), g = net("inn"), s = net("vss"), b = net("vss"), **unit)
     intents([
-        symmetric("M1", "M2"),
-        minimal_match(["M1", "M2"]),
-        equal_metal_coverage(["M1", "M2"]),
+        symmetric(part("M1"), part("M2")),
+        minimal_match([part("M1"), part("M2")]),
+        equal_metal_coverage([part("M1"), part("M2")]),
     ])
     """
 
@@ -117,11 +117,11 @@ def split(p: DrawnParameters, pdk: Pdk) -> str:
     return f"""
     ports([inp("ga"), inp("gb"), inout("a"), inout("b"), ground("vss")])
     unit = dict(w = p().w, l = {least}, fingers = p().fingers)
-    nmos("M1", "core", d = "a", g = "ga", s = "vss", b = "vss", **unit)
-    nmos("M2", "core", d = "b", g = "gb", s = "vss", b = "vss", **unit)
+    nmos("M1", "core", d = net("a"), g = net("ga"), s = net("vss"), b = net("vss"), **unit)
+    nmos("M2", "core", d = net("b"), g = net("gb"), s = net("vss"), b = net("vss"), **unit)
     intents([
-        minimal_match(["M1", "M2"]),
-        equal_metal_coverage(["M1", "M2"]),
+        minimal_match([part("M1"), part("M2")]),
+        equal_metal_coverage([part("M1"), part("M2")]),
     ])
     """
 

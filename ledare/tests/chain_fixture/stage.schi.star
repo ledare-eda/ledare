@@ -10,5 +10,5 @@ edge, under a parent's tracks over it on m4."""
 
 ports([inp("a"), out("y"), ground("vss")])
 
-nmos("M1", "core", d = "x", g = "a", s = "vss", b = "vss", w = p().w, l = p().l)
-nmos("M2", "core", d = "y", g = "x", s = "vss", b = "vss", w = p().w, l = p().l)
+nmos("M1", "core", d = net("x"), g = net("a"), s = net("vss"), b = net("vss"), w = p().w, l = p().l)
+nmos("M2", "core", d = net("y"), g = net("x"), s = net("vss"), b = net("vss"), w = p().w, l = p().l)

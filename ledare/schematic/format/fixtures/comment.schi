@@ -11,7 +11,7 @@ schematic(
         "M1": nmos("core", size = p().input, at = (10, 10)),
     },
     labels = [
-        label("a", at = "M1.g"),
-        label("vss", at = "M1.b"),
+        label(net("a"), at = pin("M1.g")),
+        label(net("vss"), at = pin("M1.b")),
     ],
 )

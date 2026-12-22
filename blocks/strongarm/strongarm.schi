@@ -21,7 +21,7 @@ schematic(
         ),
         clock(
             "clk",
-            complement = "clkb",
+            complement = port("clkb"),
             at = (25, 34),
             doc = """
                 In a SAR ADC, the SAR logic above the comparator joins its clock at its top edge.
@@ -29,7 +29,7 @@ schematic(
         ),
         clock(
             "clkb",
-            complement = "clk",
+            complement = port("clk"),
             doc = """
                 In a SAR ADC, the SAR logic above the comparator joins its clock at its top edge.
             """,
@@ -52,12 +52,12 @@ schematic(
         ground("vss", doc = "In a SAR ADC, the supplies join anywhere."),
     ],
     symbol = triangle(
-        left = ["inp", "clk", "inn"],
-        right = ["outp", "outn"],
-        top = ["vdd"],
-        bottom = ["clkb", "vss"],
+        left = [port("inp"), port("clk"), port("inn")],
+        right = [port("outp"), port("outn")],
+        top = [port("vdd")],
+        bottom = [port("clkb"), port("vss")],
         size = (8, 8),
-        names = {"inp": "+", "inn": "−", "clk": ""},
+        names = {port("inp"): "+", port("inn"): "−", port("clk"): ""},
         art = r"""
             <polyline points="-3,-0.45 -2.2,0 -3,0.45" class="mark"/>
             <polyline points="-1.1,0.5 -0.45,0.5 -0.15,-0.5 0.55,-0.5" class="thin"/>
@@ -100,125 +100,125 @@ schematic(
         ),
     },
     wires = [
-        wire("vdd", ["M7.s", y(4), "M8.s"]),
-        wire("vdd", ["M5.s", y(4)]),
-        wire("vdd", ["M6.s", y(4)]),
-        wire("outn", ["M5.d", "M3.d"]),
-        wire("outn", [port("outn"), (25, 13)]),
-        wire("outn", ["M7.d", y(13)]),
-        wire("outn", ["MD7.d", y(13)]),
-        wire("outn", ["MD7.s", y(5), x(12), y(13)]),
-        wire("outn", ["M6.g", x(31), "M4.g"]),
-        wire("outn", [(25, 12), x(31)]),
-        wire("outp", ["M6.d", "M4.d"]),
-        wire("outp", [(35, 13), port("outp")]),
-        wire("outp", ["M8.d", y(13)]),
-        wire("outp", ["MD8.d", y(13)]),
-        wire("outp", ["MD8.s", y(5), x(48), y(13)]),
-        wire("outp", ["M5.g", x(29), "M3.g"]),
-        wire("outp", [(35, 14), x(29)]),
-        wire("M1.d", ["M3.s", "M1.d"]),
-        wire("M1.d", ["MD9.d", (25, 22)]),
-        wire("M1.d", ["M9.d", y(22)]),
-        wire("M1.d", ["MD9.s", y(15), x(12), y(22)]),
-        wire("M10.d", ["M4.s", "M2.d"]),
-        wire("M10.d", ["MD10.d", (35, 22)]),
-        wire("M10.d", ["M10.d", y(22)]),
-        wire("M10.d", ["MD10.s", y(15), x(48), y(22)]),
-        wire("inp", [port("inp"), "M1.g"]),
-        wire("inn", ["M2.g", port("inn")]),
-        wire("tail", ["M1.s", y(30), "M2.s"]),
-        wire("tail", ["M0.d", y(30)]),
-        wire("clk", [port("clk"), "M0.g"]),
+        wire(net("vdd"), [pin("M7.s"), y(4), pin("M8.s")]),
+        wire(net("vdd"), [pin("M5.s"), y(4)]),
+        wire(net("vdd"), [pin("M6.s"), y(4)]),
+        wire(net("outn"), [pin("M5.d"), pin("M3.d")]),
+        wire(net("outn"), [port("outn"), (25, 13)]),
+        wire(net("outn"), [pin("M7.d"), y(13)]),
+        wire(net("outn"), [pin("MD7.d"), y(13)]),
+        wire(net("outn"), [pin("MD7.s"), y(5), x(12), y(13)]),
+        wire(net("outn"), [pin("M6.g"), x(31), pin("M4.g")]),
+        wire(net("outn"), [(25, 12), x(31)]),
+        wire(net("outp"), [pin("M6.d"), pin("M4.d")]),
+        wire(net("outp"), [(35, 13), port("outp")]),
+        wire(net("outp"), [pin("M8.d"), y(13)]),
+        wire(net("outp"), [pin("MD8.d"), y(13)]),
+        wire(net("outp"), [pin("MD8.s"), y(5), x(48), y(13)]),
+        wire(net("outp"), [pin("M5.g"), x(29), pin("M3.g")]),
+        wire(net("outp"), [(35, 14), x(29)]),
+        wire(net("M1.d"), [pin("M3.s"), pin("M1.d")]),
+        wire(net("M1.d"), [pin("MD9.d"), (25, 22)]),
+        wire(net("M1.d"), [pin("M9.d"), y(22)]),
+        wire(net("M1.d"), [pin("MD9.s"), y(15), x(12), y(22)]),
+        wire(net("M10.d"), [pin("M4.s"), pin("M2.d")]),
+        wire(net("M10.d"), [pin("MD10.d"), (35, 22)]),
+        wire(net("M10.d"), [pin("M10.d"), y(22)]),
+        wire(net("M10.d"), [pin("MD10.s"), y(15), x(48), y(22)]),
+        wire(net("inp"), [port("inp"), pin("M1.g")]),
+        wire(net("inn"), [pin("M2.g"), port("inn")]),
+        wire(net("tail"), [pin("M1.s"), y(30), pin("M2.s")]),
+        wire(net("tail"), [pin("M0.d"), y(30)]),
+        wire(net("clk"), [port("clk"), pin("M0.g")]),
     ],
     labels = [
-        label("vdd", at = (30, 4)),
-        label("vdd", at = "M9.s"),
-        label("vdd", at = "M10.s"),
-        label("clk", at = "M7.g"),
-        label("clk", at = "M8.g"),
-        label("clk", at = "M9.g"),
-        label("clk", at = "M10.g"),
-        label("clkb", at = "MD7.g"),
-        label("clkb", at = "MD8.g"),
-        label("clkb", at = "MD9.g"),
-        label("clkb", at = "MD10.g"),
-        label("vss", at = "M0.s"),
-        label("vdd", at = "M5.b"),
-        label("vdd", at = "M6.b"),
-        label("vdd", at = "M7.b"),
-        label("vdd", at = "M8.b"),
-        label("vdd", at = "M9.b"),
-        label("vdd", at = "M10.b"),
-        label("vdd", at = "MD7.b"),
-        label("vdd", at = "MD8.b"),
-        label("vdd", at = "MD9.b"),
-        label("vdd", at = "MD10.b"),
-        label("vss", at = "M0.b"),
-        label("vss", at = "M1.b"),
-        label("vss", at = "M2.b"),
-        label("vss", at = "M3.b"),
-        label("vss", at = "M4.b"),
+        label(net("vdd"), at = (30, 4)),
+        label(net("vdd"), at = pin("M9.s")),
+        label(net("vdd"), at = pin("M10.s")),
+        label(net("clk"), at = pin("M7.g")),
+        label(net("clk"), at = pin("M8.g")),
+        label(net("clk"), at = pin("M9.g")),
+        label(net("clk"), at = pin("M10.g")),
+        label(net("clkb"), at = pin("MD7.g")),
+        label(net("clkb"), at = pin("MD8.g")),
+        label(net("clkb"), at = pin("MD9.g")),
+        label(net("clkb"), at = pin("MD10.g")),
+        label(net("vss"), at = pin("M0.s")),
+        label(net("vdd"), at = pin("M5.b")),
+        label(net("vdd"), at = pin("M6.b")),
+        label(net("vdd"), at = pin("M7.b")),
+        label(net("vdd"), at = pin("M8.b")),
+        label(net("vdd"), at = pin("M9.b")),
+        label(net("vdd"), at = pin("M10.b")),
+        label(net("vdd"), at = pin("MD7.b")),
+        label(net("vdd"), at = pin("MD8.b")),
+        label(net("vdd"), at = pin("MD9.b")),
+        label(net("vdd"), at = pin("MD10.b")),
+        label(net("vss"), at = pin("M0.b")),
+        label(net("vss"), at = pin("M1.b")),
+        label(net("vss"), at = pin("M2.b")),
+        label(net("vss"), at = pin("M3.b")),
+        label(net("vss"), at = pin("M4.b")),
     ],
     intents = [
         symmetric(
-            "M1",
-            "M2",
+            part("M1"),
+            part("M2"),
             doc = """
                 The two sides of the comparator are mirror images; the tail and the clock are on the
                 axis.
             """,
         ),
         symmetric(
-            "M3",
-            "M4",
+            part("M3"),
+            part("M4"),
             doc = """
                 The two sides of the comparator are mirror images; the tail and the clock are on the
                 axis.
             """,
         ),
         symmetric(
-            "M5",
-            "M6",
+            part("M5"),
+            part("M6"),
             doc = """
                 The two sides of the comparator are mirror images; the tail and the clock are on the
                 axis.
             """,
         ),
         symmetric(
-            "M7",
-            "M8",
+            part("M7"),
+            part("M8"),
             doc = """
                 The two sides of the comparator are mirror images; the tail and the clock are on the
                 axis.
             """,
         ),
         symmetric(
-            "M9",
-            "M10",
+            part("M9"),
+            part("M10"),
             doc = """
                 The two sides of the comparator are mirror images; the tail and the clock are on the
                 axis.
             """,
         ),
         symmetric(
-            "MD7",
-            "MD8",
+            part("MD7"),
+            part("MD8"),
             doc = """
                 The two sides of the comparator are mirror images; the tail and the clock are on the
                 axis.
             """,
         ),
         symmetric(
-            "MD9",
-            "MD10",
+            part("MD9"),
+            part("MD10"),
             doc = """
                 The two sides of the comparator are mirror images; the tail and the clock are on the
                 axis.
             """,
         ),
         parasitic_symmetry(
-            exclude_capacitances = [("outp", "vdd"), ("outp", "vss")],
+            exclude_capacitances = [(net("outp"), net("vdd")), (net("outp"), net("vss"))],
             doc = """
                 Both crossing styles keep all other parasitic comparisons. Output-to-supply
                 capacitances may differ: the ordinary Spec bounds their circuit effect (README.md,
@@ -227,53 +227,53 @@ schematic(
             """,
         ),
         precise_match(
-            ["M1", "M2"],
+            [part("M1"), part("M2")],
             doc = "The input pair precise, as a comparator's is (see README.md, \"Matching\").",
         ),
         moderate_match(
-            ["M3", "M4"],
+            [part("M3"), part("M4")],
             doc = """
                 The latch moderate, as its mismatch is a fair part of the offset at a high common
                 mode (see README.md, "Matching").
             """,
         ),
         moderate_match(
-            ["M5", "M6"],
+            [part("M5"), part("M6")],
             doc = """
                 The latch moderate, as its mismatch is a fair part of the offset at a high common
                 mode (see README.md, "Matching").
             """,
         ),
         minimal_match(
-            ["M7", "M8"],
+            [part("M7"), part("M8")],
             doc = """
                 The reset switches, off while it decides, and their dummy switches, minimal (see
                 README.md, "Matching").
             """,
         ),
         minimal_match(
-            ["M9", "M10"],
+            [part("M9"), part("M10")],
             doc = """
                 The reset switches, off while it decides, and their dummy switches, minimal (see
                 README.md, "Matching").
             """,
         ),
         minimal_match(
-            ["MD7", "MD8"],
+            [part("MD7"), part("MD8")],
             doc = """
                 The reset switches, off while it decides, and their dummy switches, minimal (see
                 README.md, "Matching").
             """,
         ),
         minimal_match(
-            ["MD9", "MD10"],
+            [part("MD9"), part("MD10")],
             doc = """
                 The reset switches, off while it decides, and their dummy switches, minimal (see
                 README.md, "Matching").
             """,
         ),
         sensitive(
-            "outp",
+            net("outp"),
             doc = """
                 The outputs, which the clock, an aggressor as a clock port, swings the supply
                 against at each edge, in reset and as they regenerate (README.md, "The clock and the
@@ -281,7 +281,7 @@ schematic(
             """,
         ),
         sensitive(
-            "outn",
+            net("outn"),
             doc = """
                 The outputs, which the clock, an aggressor as a clock port, swings the supply
                 against at each edge, in reset and as they regenerate (README.md, "The clock and the
@@ -289,7 +289,7 @@ schematic(
             """,
         ),
         speed_critical(
-            "clk",
+            net("clk"),
             doc = """
                 The clocks, whose edges its use times: "It decides, from the clock's edge until its
                 outputs are half the supply apart, ... within 500 ps on sky130A and 1.5 ns on
@@ -299,7 +299,7 @@ schematic(
             """,
         ),
         speed_critical(
-            "clkb",
+            net("clkb"),
             doc = """
                 The clocks, whose edges its use times: "It decides, from the clock's edge until its
                 outputs are half the supply apart, ... within 500 ps on sky130A and 1.5 ns on
@@ -308,10 +308,30 @@ schematic(
                 the devices that each drives to GF180MCU's 14.1.4.1 c.
             """,
         ),
-        dummy_switch("MD7", switch = "M7", node = "outn", ratio = p().output_dummy_switches),
-        dummy_switch("MD8", switch = "M8", node = "outp", ratio = p().output_dummy_switches),
-        dummy_switch("MD9", switch = "M9", node = "M1.d", ratio = p().internal_dummy_switches),
-        dummy_switch("MD10", switch = "M10", node = "M10.d", ratio = p().internal_dummy_switches),
+        dummy_switch(
+            part("MD7"),
+            switch = part("M7"),
+            node = net("outn"),
+            ratio = p().output_dummy_switches,
+        ),
+        dummy_switch(
+            part("MD8"),
+            switch = part("M8"),
+            node = net("outp"),
+            ratio = p().output_dummy_switches,
+        ),
+        dummy_switch(
+            part("MD9"),
+            switch = part("M9"),
+            node = net("M1.d"),
+            ratio = p().internal_dummy_switches,
+        ),
+        dummy_switch(
+            part("MD10"),
+            switch = part("M10"),
+            node = net("M10.d"),
+            ratio = p().internal_dummy_switches,
+        ),
     ],
     doc = """
         A StrongARM latch comparator.

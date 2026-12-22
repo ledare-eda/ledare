@@ -11,5 +11,5 @@ rows."""
 
 ports([inp("ga"), inp("gb"), inout("out"), ground("vss")])
 
-nmos("MA", "core", d = "out", g = "ga", s = "vss", b = "vss", w = p().w, l = p().la)
-nmos("MB", "core", d = "out", g = "gb", s = "vss", b = "vss", w = p().w, l = p().lb)
+nmos("MA", "core", d = net("out"), g = net("ga"), s = net("vss"), b = net("vss"), w = p().w, l = p().la)
+nmos("MB", "core", d = net("out"), g = net("gb"), s = net("vss"), b = net("vss"), w = p().w, l = p().lb)

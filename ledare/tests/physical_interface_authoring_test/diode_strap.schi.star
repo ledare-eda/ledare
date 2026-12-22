@@ -5,4 +5,4 @@
 
 ports([inp("ibias"), ground("vss")])
 
-nmos("M1", "core", d = "ibias", g = "ibias", s = "vss", b = "vss", w = 2 * p().wn, l = p().l, fingers = 2)
+nmos("M1", "core", d = net("ibias"), g = net("ibias"), s = net("vss"), b = net("vss"), w = 2 * p().wn, l = p().l, fingers = 2)

@@ -27,20 +27,20 @@ ports([
     ground("vss"),
 ])
 
-nmos("M1", "core", d = "outn1", g = "inp1", s = "vss", b = "vss", w = 40000, l = 1000, fingers = 8)
-nmos("M2", "core", d = "outp1", g = "inn1", s = "vss", b = "vss", w = 40000, l = 1000, fingers = 8)
-nmos("M3", "core", d = "outn2", g = "inp2", s = "vss", b = "vss", w = 40000, l = 1000, fingers = 8)
-nmos("M4", "core", d = "outp2", g = "inn2", s = "vss", b = "vss", w = 40000, l = 1000, fingers = 8)
-nmos("M5", "core", d = "outn3", g = "inp3", s = "vss", b = "vss", w = 40000, l = 1000, fingers = 8)
-nmos("M6", "core", d = "outp3", g = "inn3", s = "vss", b = "vss", w = 40000, l = 1000, fingers = 8)
-nmos("M7", "core", d = "outn4", g = "inp4", s = "vss", b = "vss", w = 40000, l = 1000, fingers = 8)
-nmos("M8", "core", d = "outp4", g = "inn4", s = "vss", b = "vss", w = 40000, l = 1000, fingers = 8)
-nmos("M9", "core", d = "bias", g = "bias", s = "vss", b = "vss", w = 40000, l = 1000, fingers = 8)
+nmos("M1", "core", d = net("outn1"), g = net("inp1"), s = net("vss"), b = net("vss"), w = 40000, l = 1000, fingers = 8)
+nmos("M2", "core", d = net("outp1"), g = net("inn1"), s = net("vss"), b = net("vss"), w = 40000, l = 1000, fingers = 8)
+nmos("M3", "core", d = net("outn2"), g = net("inp2"), s = net("vss"), b = net("vss"), w = 40000, l = 1000, fingers = 8)
+nmos("M4", "core", d = net("outp2"), g = net("inn2"), s = net("vss"), b = net("vss"), w = 40000, l = 1000, fingers = 8)
+nmos("M5", "core", d = net("outn3"), g = net("inp3"), s = net("vss"), b = net("vss"), w = 40000, l = 1000, fingers = 8)
+nmos("M6", "core", d = net("outp3"), g = net("inn3"), s = net("vss"), b = net("vss"), w = 40000, l = 1000, fingers = 8)
+nmos("M7", "core", d = net("outn4"), g = net("inp4"), s = net("vss"), b = net("vss"), w = 40000, l = 1000, fingers = 8)
+nmos("M8", "core", d = net("outp4"), g = net("inn4"), s = net("vss"), b = net("vss"), w = 40000, l = 1000, fingers = 8)
+nmos("M9", "core", d = net("bias"), g = net("bias"), s = net("vss"), b = net("vss"), w = 40000, l = 1000, fingers = 8)
 
 intents([
-    symmetric("M1", "M2"),
-    symmetric("M3", "M4"),
-    symmetric("M5", "M6"),
-    symmetric("M7", "M8"),
+    symmetric(part("M1"), part("M2")),
+    symmetric(part("M3"), part("M4")),
+    symmetric(part("M5"), part("M6")),
+    symmetric(part("M7"), part("M8")),
     parasitic_symmetry(),
 ])

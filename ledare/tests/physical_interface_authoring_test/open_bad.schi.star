@@ -5,4 +5,4 @@
 
 ports([inp("al"), out("yr"), supply("vdd"), ground("vss")])
 
-instance("X1", child("split"), al = "al", yl = no_connect("open_yl"), yr = "yr", vdd = "vdd", vss = "vss")
+instance("X1", child("split"), al = net("al"), yl = no_connect("open_yl"), yr = net("yr"), vdd = net("vdd"), vss = net("vss"))

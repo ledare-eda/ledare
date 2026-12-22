@@ -34,15 +34,15 @@ ports([
     out("outn"),
     port_group(
         "controls",
-        [inp(net) for bit in controls for net in (bit, bit + "n")],
+        [inp(name) for bit in controls for name in (bit, bit + "n")],
     ),
 ])
 
 symbol(trapezoid(
-    left = [net for bit in controls for net in (bit, bit + "n")],
-    right = ["outp", "outn"],
-    top = ["vdd"],
-    bottom = ["ibias", "vss"],
+    left = [port(name) for bit in controls for name in (bit, bit + "n")],
+    right = [port("outp"), port("outn")],
+    top = [port("vdd")],
+    bottom = [port("ibias"), port("vss")],
     # The left side's pins two steps apart, with two steps beyond each end.
     size = (12, 4 * len(controls) + 2),
     label = "IDAC",
@@ -59,10 +59,10 @@ for name, weight, drain in sources:
     nmos(
         name,
         "core",
-        d = drain,
-        g = "ibias",
-        s = "vss",
-        b = "vss",
+        d = net(drain),
+        g = net("ibias"),
+        s = net("vss"),
+        b = net("vss"),
         size = p().unit,
         copies = p().reference_units * weight,
     )
@@ -73,18 +73,21 @@ for bit, letter in enumerate(controls):
         nmos(
             "M" + letter.upper() + side,
             "core",
-            d = "out" + side,
-            g = gate,
-            s = "x" + letter,
-            b = "vss",
+            d = net("out" + side),
+            g = net(gate),
+            s = net("x" + letter),
+            b = net("vss"),
             size = p().steering,
             copies = 1 << bit,
         )
-nmos("MD", "core", d = "outn", g = "vdd", s = "xd", b = "vss", size = p().steering)
+nmos("MD", "core", d = net("outn"), g = net("vdd"), s = net("xd"), b = net("vss"), size = p().steering)
 
 intents([
     # Ratios between source currents set the DAC's linearity.
-    precise_match([name for name, _, _ in sources]),
+    precise_match([part(name) for name, _, _ in sources]),
     # Switch mismatch affects only the small drop above their sources.
-    minimal_match(["M" + letter.upper() + side for letter in controls for side in ("p", "n")] + ["MD"]),
+    minimal_match(
+        [part("M" + letter.upper() + side) for letter in controls for side in ("p", "n")] +
+        [part("MD")],
+    ),
 ])

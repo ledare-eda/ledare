@@ -18,8 +18,8 @@ ports([
     ground("vss"),
 ])
 
-nmos("MN1", "thick_oxide", d = "outn1", g = "inp1", s = "vss", b = "vss", w = 150000, l = 1000, fingers = 30)
-nmos("MN2", "thick_oxide", d = "outp1", g = "inn1", s = "vss", b = "vss", w = 150000, l = 1000, fingers = 30)
-nmos("MN3", "core", d = "outn2", g = "inp2", s = "vss", b = "vss", w = 150000, l = 280, fingers = 30)
-nmos("MN4", "core", d = "outp2", g = "inn2", s = "vss", b = "vss", w = 150000, l = 280, fingers = 30)
-intents([symmetric("MN1", "MN2"), symmetric("MN3", "MN4"), parasitic_symmetry()])
+nmos("MN1", "thick_oxide", d = net("outn1"), g = net("inp1"), s = net("vss"), b = net("vss"), w = 150000, l = 1000, fingers = 30)
+nmos("MN2", "thick_oxide", d = net("outp1"), g = net("inn1"), s = net("vss"), b = net("vss"), w = 150000, l = 1000, fingers = 30)
+nmos("MN3", "core", d = net("outn2"), g = net("inp2"), s = net("vss"), b = net("vss"), w = 150000, l = 280, fingers = 30)
+nmos("MN4", "core", d = net("outp2"), g = net("inn2"), s = net("vss"), b = net("vss"), w = 150000, l = 280, fingers = 30)
+intents([symmetric(part("MN1"), part("MN2")), symmetric(part("MN3"), part("MN4")), parasitic_symmetry()])

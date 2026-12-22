@@ -346,11 +346,12 @@ forward-biased by 0.251 V on gf180mcuD and 0.363 V on sky130A before layout, and
 the outputs' by 0.170 and 0.119 V. Each reset switch now has a dummy switch: a
 PMOS with its drain and source on the switch's node, gated by `clkb`, the
 clock's complement, a port of its own, each port naming the other
-(`clock("clk", complement = "clkb")`, `clock("clkb", complement = "clk")`),
-which takes the charge back as it turns on. MD7 and MD8 are on the outputs, MD9
-and MD10 on the internal nodes, each a `dummy_switch` intent of the schematic,
-sized by `dummy_switch_size` from its switch and the parameters' ratios
-(`output_dummy_switches`, `internal_dummy_switches`):
+(`clock("clk", complement = port("clkb"))`,
+`clock("clkb", complement = port("clk"))`), which takes the charge back as it
+turns on. MD7 and MD8 are on the outputs, MD9 and MD10 on the internal nodes,
+each a `dummy_switch` intent of the schematic, sized by `dummy_switch_size` from
+its switch and the parameters' ratios (`output_dummy_switches`,
+`internal_dummy_switches`):
 
 - The outputs' dummies are half as wide as M7 and M8, the half of a switch's
   channel that its node takes; at a quarter, the outputs reached 0.111 V on
@@ -924,7 +925,7 @@ requirement. Its electrical contract applies to both PDKs and every layout
 variant, independently of how the outputs cross:
 
 ```python
-parasitic_symmetry(exclude_capacitances = [("outp", "vdd"), ("outp", "vss")])
+parasitic_symmetry(exclude_capacitances = [(net("outp"), net("vdd")), (net("outp"), net("vss"))])
 ```
 
 This retains all resistance and capacitance comparisons except two: `outp`–`vdd`

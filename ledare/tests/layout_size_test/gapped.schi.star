@@ -8,4 +8,4 @@ draws."""
 
 ports([inout("d"), inp("g"), ground("s")])
 
-nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = 2 * p().l, l = p().l)
+nmos("M1", "core", d = net("d"), g = net("g"), s = net("s"), b = net("s"), w = 2 * p().l, l = p().l)

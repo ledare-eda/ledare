@@ -10,4 +10,4 @@ resistor's, resistor.spec."""
 
 ports([inout("a"), ground("b")])
 
-instance("X1", child("resistor"), a = "a", b = "b")
+instance("X1", child("resistor"), a = net("a"), b = net("b"))

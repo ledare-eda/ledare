@@ -5,4 +5,4 @@
 
 ports([inout("a"), inout("b")])
 
-capacitor("C1", "mimm", a = "a", b = "b", w = 6000, l = 6000)
+capacitor("C1", "mimm", a = net("a"), b = net("b"), w = 6000, l = 6000)

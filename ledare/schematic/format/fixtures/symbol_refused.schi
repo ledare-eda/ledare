@@ -3,13 +3,13 @@
 
 schematic(
     ports = [
-        inp("a", at = "R1.a"),
-        out("y", at = "R1.b"),
+        inp("a", at = pin("R1.a")),
+        out("y", at = pin("R1.b")),
         ground("vss"),
     ],
     symbol = box(
-        left = ["a", "missing"],
-        right = ["y"],
+        left = [port("a"), port("missing")],
+        right = [port("y")],
         size = (5, 4),
         art = r"""
             <script>alert(1)</script>
@@ -19,6 +19,6 @@ schematic(
         "R1": resistor("poly_high", l = 5000, at = (10, 8)),
     },
     labels = [
-        label("vss", at = "R1.body"),
+        label(net("vss"), at = pin("R1.body")),
     ],
 )

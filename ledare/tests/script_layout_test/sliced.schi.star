@@ -18,4 +18,4 @@ ports(
 
 unit = dict(w = p().w, l = p().l, fingers = p().fingers)
 for i in range(3):
-    nmos("M%d" % i, "core", d = "d%d" % i, g = "g%d" % i, s = "vss", b = "vss", **unit)
+    nmos("M%d" % i, "core", d = net("d%d" % i), g = net("g%d" % i), s = net("vss"), b = net("vss"), **unit)

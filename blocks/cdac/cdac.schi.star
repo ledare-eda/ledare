@@ -28,21 +28,21 @@ ports([
     ground("vss", no_connect = True),
 ])
 
-left_pins = ["b" + bit for bit in bits] + ["bd"]
+left_pins = [port("b" + bit) for bit in bits] + [port("bd")]
 symbol(trapezoid(
     left = left_pins,
-    right = ["top"],
-    bottom = ["vss"],
+    right = [port("top")],
+    bottom = [port("vss")],
     size = (max(10, 2 * ((len(left_pins) + 1) // 2) + 4), 2 * len(left_pins) + 2),
     label = "CDAC",
 ))
 
 for k, bit in enumerate(bits):
-    capacitor("C" + bit, "mim", a = "top", b = "b" + bit, multiplier = 1 << k, **unit)
-capacitor("CD", "mim", a = "top", b = "bd", **unit)
+    capacitor("C" + bit, "mim", a = net("top"), b = net("b" + bit), multiplier = 1 << k, **unit)
+capacitor("CD", "mim", a = net("top"), b = net("bd"), **unit)
 
 intents([
     # Precise: the units' ratios set the DAC's linearity, and the layout
     # places them as a common centroid.
-    precise_match(["C" + bit for bit in bits] + ["CD"]),
+    precise_match([part("C" + bit) for bit in bits] + [part("CD")]),
 ])

@@ -34,4 +34,4 @@ for name, top, bottom, length, units in (
     ("CU", "top_u", "bu", p().unit_length, 1),
     ("CN", "top_n", "bn", p().unit_length, 1),
 ):
-    capacitor(name, "mim", a = top, b = bottom, multiplier = units, w = square, l = length)
+    capacitor(name, "mim", a = net(top), b = net(bottom), multiplier = units, w = square, l = length)

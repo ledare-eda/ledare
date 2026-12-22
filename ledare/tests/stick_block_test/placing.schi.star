@@ -15,8 +15,8 @@ parameters from that target's. It has no layout code of its own."""
 ports([inout("d"), inp("g"), ground("s")])
 
 for name in ("X1", "X2", "X3", "X4"):
-    instance(name, child("drawn"), d = "d", g = "g", s = "s")
+    instance(name, child("drawn"), d = net("d"), g = net("g"), s = net("s"))
 
 # Each row's two cells stand at mirrored places about its axis, which
 # the rows' placement holds to pairs of the schematic's.
-intents([symmetric("X1", "X2"), symmetric("X3", "X4")])
+intents([symmetric(part("X1"), part("X2")), symmetric(part("X3"), part("X4"))])

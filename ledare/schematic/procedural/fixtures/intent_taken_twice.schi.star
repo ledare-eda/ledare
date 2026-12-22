@@ -5,7 +5,7 @@
 `intents`."""
 
 ports([inp("a"), out("b"), ground("vss")])
-nmos("MP", "core", d = "b", g = "a", s = "vss", b = "vss", w = 1000, l = 180)
-nmos("MN", "core", d = "b", g = "a", s = "vss", b = "vss", w = 1000, l = 180)
-mirror = symmetric("MP", "MN")
-intents([mirror, minimal_match(["MP", "MN"]), mirror])
+nmos("MP", "core", d = net("b"), g = net("a"), s = net("vss"), b = net("vss"), w = 1000, l = 180)
+nmos("MN", "core", d = net("b"), g = net("a"), s = net("vss"), b = net("vss"), w = 1000, l = 180)
+mirror = symmetric(part("MP"), part("MN"))
+intents([mirror, minimal_match([part("MP"), part("MN")]), mirror])

@@ -13,6 +13,6 @@ ports([inout("top"), inout("ba"), inout("bb"), ground("vss", no_connect = True)]
 
 unit = dict(l = p().unit_length, multiplier = 2, w = p().unit_width)
 for name, bottom in (("CA", "ba"), ("CB", "bb")):
-    capacitor(name, "mim", a = "top", b = bottom, **unit)
+    capacitor(name, "mim", a = net("top"), b = net(bottom), **unit)
 
-intents([precise_match(["CA", "CB"])])
+intents([precise_match([part("CA"), part("CB")])])

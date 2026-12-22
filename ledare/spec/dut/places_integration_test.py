@@ -62,10 +62,10 @@ pair = schematic_script(
     "pair",
     """
     ports([inp("inp"), inp("inn"), out("outn"), out("outp"), bias("bias"), ground("vss")])
-    nmos("M1", "core", d = "outn", g = "inp", s = "tail", b = "vss", w = 4000, l = 500, fingers = 4)
-    nmos("M2", "core", d = "outp", g = "inn", s = "tail", b = "vss", w = 4000, l = 500, fingers = 4)
-    nmos("M0", "core", d = "tail", g = "bias", s = "vss", b = "vss", w = 4000, l = 500, fingers = 4)
-    intents([symmetric("M1", "M2"), parasitic_symmetry()])
+    nmos("M1", "core", d = net("outn"), g = net("inp"), s = net("tail"), b = net("vss"), w = 4000, l = 500, fingers = 4)
+    nmos("M2", "core", d = net("outp"), g = net("inn"), s = net("tail"), b = net("vss"), w = 4000, l = 500, fingers = 4)
+    nmos("M0", "core", d = net("tail"), g = net("bias"), s = net("vss"), b = net("vss"), w = 4000, l = 500, fingers = 4)
+    intents([symmetric(part("M1"), part("M2")), parasitic_symmetry()])
     """,
     module=__name__,
 )

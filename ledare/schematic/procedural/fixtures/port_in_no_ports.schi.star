@@ -6,4 +6,4 @@ word's call after the run."""
 
 spare = inp("spare")
 ports([inp("a"), out("b")])
-resistor("R1", "poly_high", a = "a", b = "b", body = "b", l = 2000)
+resistor("R1", "poly_high", a = net("a"), b = net("b"), body = net("b"), l = 2000)

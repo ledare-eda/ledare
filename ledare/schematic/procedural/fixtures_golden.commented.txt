@@ -9,7 +9,7 @@ def unit(name: str):
                ^^^
 
 == argument_of_wrong_type.schi.star
-argument_of_wrong_type.schi.star:9:10: `members` is a str: a list of parts' names
+argument_of_wrong_type.schi.star:9:10: `members` takes a list of parts, not a str
 intents([precise_match("R1, R2")])
          ^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -20,8 +20,8 @@ ports([inp()])
 
 == child_lacks_port.schi.star
 child_lacks_port.schi.star:7:1: the child `left` has no port `topp`: its ports are `a`, `b` and `vss`
-instance("XL", child("left"), a = "a", b = "b", vss = "vss", topp = "a")
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+instance("XL", child("left"), a = net("a"), b = net("b"), vss = net("vss"), topp = net("a"))
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == child_not_named.schi.star
 child_not_named.schi.star:6:7: the block's BUILD names no child `dac`: its `children` are `left` and `right`
@@ -30,8 +30,8 @@ dac = child("dac")
 
 == child_port_left_out.schi.star
 child_port_left_out.schi.star:7:1: the port `vss` of the child `left` is left out: each port of a child is on a net, or `no_connect()`
-instance("XL", child("left"), a = "a", b = "b")
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+instance("XL", child("left"), a = net("a"), b = net("b"))
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == defaults.schi.star
 module defaults of defaults.schi.star
@@ -50,7 +50,7 @@ part R2 resistor poly_high a=c b=b body=vss length_nm=4000 multiplier=1 at 11:1
 part C1 capacitor mim a=clk b=vss width_nm=5000 length_nm=5000 multiplier=1 at 12:1
 part D1 diode ndiode a=vss c=a width_nm=500 length_nm=500 at 13:1
 intent precise_match members=[R1, R2] at 15:10
-intent parasitic_symmetry nets=[] capacitance=true resistance=true exclude_capacitances=[] at 15:39
+intent parasitic_symmetry nets=[] capacitance=true resistance=true exclude_capacitances=[] at 15:51
 
 == depth.schi.star
 depth.schi.star:7:8: the script's calls nest deeper than 49, the host's bound
@@ -206,8 +206,8 @@ chain(100)
 
 == every_failure_in_order.schi.star
 every_failure_in_order.schi.star:6:10: `symmetric` names `R9`, which is no part of the module
-intents([symmetric("R1", "R9")])
-         ^^^^^^^^^^^^^^^^^^^^^
+intents([symmetric(part("R1"), part("R9"))])
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 every_failure_in_order.schi.star:8:43: the port `vdd` is on no pin: a port that nothing in the module connects is `no_connect = True`
 ports([inp("a"), out("b"), ground("vss"), supply("vdd")])
                                           ^^^^^^^^^^^^^
@@ -215,11 +215,11 @@ every_failure_in_order.schi.star:9:9: the port `spare` is in no `ports([...])`: 
 spare = out("spare")
         ^^^^^^^^^^^^
 every_failure_in_order.schi.star:11:1: the net `bb` is on one pin, `b` of `R1`, and a net that is no port is on two pins at least; the nearest of the module's nets is `b`. A pin left open is `no_connect()`.
-resistor("R1", "poly_high", a = "a", b = "bb", body = "vss", l = 2000)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+resistor("R1", "poly_high", a = net("a"), b = net("bb"), body = net("vss"), l = 2000)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 every_failure_in_order.schi.star:12:1: the net `vs` is on one pin, `body` of `R2`, and a net that is no port is on two pins at least; the nearest of the module's nets is `vss`. A pin left open is `no_connect()`.
-resistor("R2", "poly_high", a = "a", b = "b", body = "vs", l = 2000)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+resistor("R2", "poly_high", a = net("a"), b = net("b"), body = net("vs"), l = 2000)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == every_word.schi.star
 module every_word of every_word.schi.star
@@ -321,85 +321,85 @@ part CN capacitor mim a=top b=bn width_nm=5000 length_nm=5000 multiplier=1 at 9:
 part DP capacitor mim a=top b=bp width_nm=5000 length_nm=5000 multiplier=1 at 9:5 via 12:5, 16:5, 21:1
 part DN capacitor mim a=top b=bn width_nm=5000 length_nm=5000 multiplier=1 at 9:5 via 13:5, 16:5, 21:1
 intent precise_match members=[CP, CN, DP, DN] at 22:25 via 27:10
-intent symmetric a=CP b=CN at 25:13 via 27:45
-intent symmetric a=DP b=DN at 25:13 via 27:45
+intent symmetric a=CP b=CN at 25:13 via 27:69
+intent symmetric a=DP b=DN at 25:13 via 27:69
 
 == instance_of_str.schi.star
 instance_of_str.schi.star:7:1: `instance` places a child, `child("...")`, not a str
-instance("XL", "left", a = "a", b = "b", vss = "vss")
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+instance("XL", "left", a = net("a"), b = net("b"), vss = net("vss"))
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == intent_in_no_intents.schi.star
 intent_in_no_intents.schi.star:9:13: the `symmetric` intent is in no `intents([...])`: an intent's word states nothing until `intents` takes its value
     return [symmetric(a, b)]
             ^^^^^^^^^^^^^^^
 intent_in_no_intents.schi.star:14:1: called here
-mirrored("MP", "MN")
-^^^^^^^^^^^^^^^^^^^^
+mirrored(part("MP"), part("MN"))
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 intent_in_no_intents.schi.star:15:1: the `minimal_match` intent is in no `intents([...])`: an intent's word states nothing until `intents` takes its value
-minimal_match(["MP", "MN"])
-^^^^^^^^^^^^^^^^^^^^^^^^^^^
+minimal_match([part("MP"), part("MN")])
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == intent_names_no_net.schi.star
 intent_names_no_net.schi.star:9:5: `parasitic_symmetry` names `c`, which is no net of the module
-    parasitic_symmetry(nets = ["a", "c"], exclude_capacitances = [("b", "vdd")]),
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    parasitic_symmetry(nets = [net("a"), net("c")], exclude_capacitances = [(net("b"), net("vdd"))]),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 intent_names_no_net.schi.star:9:5: `parasitic_symmetry` names `vdd`, which is no net of the module
-    parasitic_symmetry(nets = ["a", "c"], exclude_capacitances = [("b", "vdd")]),
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    parasitic_symmetry(nets = [net("a"), net("c")], exclude_capacitances = [(net("b"), net("vdd"))]),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 intent_names_no_net.schi.star:10:5: `sensitive` names `d`, which is no net of the module
-    sensitive("d"),
-    ^^^^^^^^^^^^^^
+    sensitive(net("d")),
+    ^^^^^^^^^^^^^^^^^^^
 intent_names_no_net.schi.star:11:5: `aggressor` names `f`, which is no net of the module
-    aggressor("f"),
-    ^^^^^^^^^^^^^^
+    aggressor(net("f")),
+    ^^^^^^^^^^^^^^^^^^^
 intent_names_no_net.schi.star:12:5: `speed_critical` names `clk`, which is no net of the module
-    speed_critical("clk"),
-    ^^^^^^^^^^^^^^^^^^^^^
+    speed_critical(net("clk")),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
 intent_names_no_net.schi.star:13:5: `resistance_critical` names `g`, which is no net of the module
-    resistance_critical("g"),
-    ^^^^^^^^^^^^^^^^^^^^^^^^
+    resistance_critical(net("g")),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 intent_names_no_net.schi.star:14:5: `dummy_switch` names `e`, which is no net of the module
-    dummy_switch("R1", switch = "R1", node = "e", ratio = 1),
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    dummy_switch(part("R1"), switch = part("R1"), node = net("e"), ratio = 1),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == intent_names_no_part.schi.star
 intent_names_no_part.schi.star:10:5: `symmetric` names `XQ`, which is no part of the module
-    symmetric("MP", "XQ"),
-    ^^^^^^^^^^^^^^^^^^^^^
+    symmetric(part("MP"), part("XQ")),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 intent_names_no_part.schi.star:11:5: `aging_critical` names `M3`, which is no part of the module
-    aging_critical("M3"),
-    ^^^^^^^^^^^^^^^^^^^^
+    aging_critical(part("M3")),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
 intent_names_no_part.schi.star:12:5: `mirrored` names `MQ`, which is no part of the module
-    mirrored("MN", "MQ"),
-    ^^^^^^^^^^^^^^^^^^^^
+    mirrored(part("MN"), part("MQ")),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 intent_names_no_part.schi.star:13:5: `forward_biased` names `M4`, which is no part of the module
-    forward_biased("M4", "d", why = "b swings above its supply"),
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    forward_biased(pin("M4.d"), why = "b swings above its supply"),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 intent_names_no_part.schi.star:14:5: `common_centroid` names `M5`, which is no part of the module
-    common_centroid(["MP", "MN", "M5"]),
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    common_centroid([part("MP"), part("MN"), part("M5")]),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 intent_names_no_part.schi.star:15:5: `dummy_switch` names `MD`, which is no part of the module
-    dummy_switch("MD", switch = "MS", node = "b", ratio = (1, 2)),
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    dummy_switch(part("MD"), switch = part("MS"), node = net("b"), ratio = (1, 2)),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 intent_names_no_part.schi.star:15:5: `dummy_switch` names `MS`, which is no part of the module
-    dummy_switch("MD", switch = "MS", node = "b", ratio = (1, 2)),
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    dummy_switch(part("MD"), switch = part("MS"), node = net("b"), ratio = (1, 2)),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == intent_taken_twice.schi.star
 intent_taken_twice.schi.star:11:1: `intents` holds the `symmetric` of line 10 at index 0 and again at 2: each intent is stated once
-intents([mirror, minimal_match(["MP", "MN"]), mirror])
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+intents([mirror, minimal_match([part("MP"), part("MN")]), mirror])
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == intents_called_again.schi.star
 intents_called_again.schi.star:10:1: `intents` is called once at most, and was at line 9
-intents([aging_critical("MP")])
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+intents([aging_critical(part("MP"))])
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == intents_holds_no_intent.schi.star
-intents_holds_no_intent.schi.star:11:1: `intents` holds a list at index 1: a list of intents, as `symmetric("a", "b")` gives one
-intents([symmetric("MP", "MN"), matched])
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+intents_holds_no_intent.schi.star:11:1: `intents` holds a list at index 1: a list of intents, as `symmetric(part("M1"), part("M2"))` gives one
+intents([symmetric(part("MP"), part("MN")), matched])
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == keyword_field.schi.star
 module keyword_field of keyword_field.schi.star
@@ -410,19 +410,19 @@ port vss inout ground at 6:28
 part R1 resistor poly_high a=a b=b body=vss length_nm=1000 multiplier=6 at 7:1
 
 == keyword_field_by_dot.schi.star
-keyword_field_by_dot.schi.star:8:88: Parse error: unexpected keyword 'load', expected identifier
-resistor("R1", "poly_high", a = "a", b = "b", body = "vss", l = 1000, multiplier = p().load)
-                                                                                       ^^^^
+keyword_field_by_dot.schi.star:8:103: Parse error: unexpected keyword 'load', expected identifier
+resistor("R1", "poly_high", a = net("a"), b = net("b"), body = net("vss"), l = 1000, multiplier = p().load)
+                                                                                                      ^^^^
 
 == keyword_not_taken.schi.star
 keyword_not_taken.schi.star:7:1: `capacitor` takes no `c`: its pins are `a` and `b`, and its size `w`, `l` and `multiplier`
-capacitor("C1", "mim", a = "a", b = "b", c = "a", w = 5000, l = 5000)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+capacitor("C1", "mim", a = net("a"), b = net("b"), c = "a", w = 5000, l = 5000)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == keyword_of_aging_critical.schi.star
 keyword_of_aging_critical.schi.star:8:10: `aging_critical` takes no `stress`: it takes no keywords
-intents([aging_critical("M1", stress = "hci")])
-         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+intents([aging_critical(part("M1"), stress = "hci")])
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == keyword_of_child.schi.star
 keyword_of_child.schi.star:6:8: `child` takes no `copies`: it takes no keywords
@@ -430,9 +430,9 @@ left = child("left", copies = 2)
        ^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == keyword_of_no_connect.schi.star
-keyword_of_no_connect.schi.star:8:55: `no_connect` takes no `name`: it takes no keywords
-instance("XL", child("left"), a = "a", b = "b", vss = no_connect(name = "spare"))
-                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^
+keyword_of_no_connect.schi.star:8:65: `no_connect` takes no `name`: it takes no keywords
+instance("XL", child("left"), a = net("a"), b = net("b"), vss = no_connect(name = "spare"))
+                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == keyword_of_p.schi.star
 keyword_of_p.schi.star:6:9: `p` takes no `field`: it takes no keywords
@@ -446,8 +446,8 @@ ports([inp("a"), out("b")], order = "spice")
 
 == keyword_of_symmetric.schi.star
 keyword_of_symmetric.schi.star:9:10: `symmetric` takes no `axis`: it takes no keywords
-intents([symmetric("MP", "MN", axis = "vertical")])
-         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+intents([symmetric(part("MP"), part("MN"), axis = "vertical")])
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == keyword_of_value_in.schi.star
 keyword_of_value_in.schi.star:6:11: `value_in` takes no `rounded`: it takes no keywords
@@ -479,31 +479,31 @@ part R1 resistor poly_high a=top b=bd body=vss length_nm=4000 multiplier=1 at 20
 part R2 resistor poly_high a=top b=bd body=vss length_nm=6000 multiplier=1 at 20:2
 part R3 resistor poly_high a=top b=bd body=vss length_nm=8000 multiplier=1 at 20:2
 intent precise_match members=[C0, C1, C2, C3, CD] at 22:10
-intent symmetric a=R0 b=R1 at 22:66
-intent symmetric a=R2 b=R3 at 22:66
+intent symmetric a=R0 b=R1 at 22:78
+intent symmetric a=R2 b=R3 at 22:78
 
 == name_of_wrong_form.schi.star
 name_of_wrong_form.schi.star:7:1: `3a` is no part's name: a letter or `_`, then letters, digits and `_`
-resistor("3a", "poly_high", a = "a", b = "b", body = "b", l = 2000)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+resistor("3a", "poly_high", a = net("a"), b = net("b"), body = net("b"), l = 2000)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == net_of_wrong_form.schi.star
-net_of_wrong_form.schi.star:7:1: `b-1` is no net's name: a letter or `_`, then letters, digits, `_`, `.`, `[` and `]`
-resistor("R1", "poly_high", a = "a", b = "b", body = "b-1", l = 2000)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+net_of_wrong_form.schi.star:7:64: `net("b-1")` names no net: a name is a letter or `_`, then letters, digits, `_`, `[` and `]`
+resistor("R1", "poly_high", a = net("a"), b = net("b"), body = net("b-1"), l = 2000)
+                                                               ^^^^^^^^^^
 
 == net_on_one_pin.schi.star
 net_on_one_pin.schi.star:10:5: the net `tpo` is on one pin, `a` of `C3`, and a net that is no port is on two pins at least; the nearest of the module's nets is `top`. A pin left open is `no_connect()`.
-    capacitor("C%d" % k, "mim", a = "top" if k != 3 else "tpo", b = "b%d" % k, w = 5000, l = 5000)
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    capacitor("C%d" % k, "mim", a = net("top" if k != 3 else "tpo"), b = net("b%d" % k), w = 5000, l = 5000)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 net_on_one_pin.schi.star:15:1: called here
 bit(3)
 ^^^^^^
 
 == net_on_one_pin_far.schi.star
 net_on_one_pin_far.schi.star:8:1: the net `substrate` is on one pin, `body` of `R1`, and a net that is no port is on two pins at least. A pin left open is `no_connect()`.
-resistor("R1", "poly_high", a = "a", b = "b", body = "substrate", l = 2000)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+resistor("R1", "poly_high", a = net("a"), b = net("b"), body = net("substrate"), l = 2000)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == no_ports.schi.star
 no_ports.schi.star:8:1: the script states no ports: `ports([...])` is called once
@@ -512,34 +512,34 @@ no_ports.schi.star:8:1: the script states no ports: `ports([...])` is called onc
 
 == number_beyond_field.schi.star
 number_beyond_field.schi.star:7:1: `multiplier` is 4294967296, beyond the 32 bits that a circuit holds
-capacitor("C1", "mim", a = "a", b = "b", w = 5000, l = 5000, multiplier = 1 << 32)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+capacitor("C1", "mim", a = net("a"), b = net("b"), w = 5000, l = 5000, multiplier = 1 << 32)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == open_net_shared.schi.star
 open_net_shared.schi.star:8:1: `no_connect("spare")` leaves `c` of `D1` open on `spare`, which `b` of `R1` is on too: a net left open is a net of its own
-diode("D1", "ndiode", a = "b", c = no_connect("spare"), w = 500, l = 500)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+diode("D1", "ndiode", a = net("b"), c = no_connect("spare"), w = 500, l = 500)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 open_net_shared.schi.star:9:1: `no_connect("vss")` leaves `c` of `D2` open on `vss`, which is a port too: a net left open is a net of its own
-diode("D2", "ndiode", a = "b", c = no_connect("vss"), w = 500, l = 500)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+diode("D2", "ndiode", a = net("b"), c = no_connect("vss"), w = 500, l = 500)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == part_stated_twice.schi.star
 part_stated_twice.schi.star:9:5: the part `C3` is stated twice, first at line 11
-    capacitor(name, "mim", a = "a", b = "b", w = 5000, l = 5000)
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    capacitor(name, "mim", a = net("a"), b = net("b"), w = 5000, l = 5000)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 part_stated_twice.schi.star:13:1: called here
 unit("C3")
 ^^^^^^^^^^
 
 == pin_left_out.schi.star
 pin_left_out.schi.star:7:1: `nmos` takes `b = `, which is left out
-nmos("M1", "core", d = "b", g = "a", s = "vss", w = 1000, l = 180)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+nmos("M1", "core", d = net("b"), g = net("a"), s = net("vss"), w = 1000, l = 180)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == pin_not_a_net.schi.star
-pin_not_a_net.schi.star:9:1: `b` is None: a pin is a net's name, or `no_connect()` for one left open
-nmos("M1", "core", d = nets.get("d"), g = nets.get("g"), s = "vss", b = nets.get("b"), w = 1000, l = 180)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+pin_not_a_net.schi.star:9:1: `b` is None: a pin is on a net, `net("...")`, or `no_connect()` where it is left open
+nmos("M1", "core", d = nets.get("d"), g = nets.get("g"), s = net("vss"), b = nets.get("b"), w = 1000, l = 180)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == port_in_a_script_without_ports.schi.star
 port_in_a_script_without_ports.schi.star:8:1: the port `spare` is in no `ports([...])`: a port's word states nothing until `ports` takes its value
@@ -633,13 +633,13 @@ ratio = p().ratio
 
 == size_given_twice.schi.star
 size_given_twice.schi.star:7:1: `size` is in place of `w`, `l`, `fingers` and `multiplier`, and the call gives `w` too
-nmos("M1", "core", d = "b", g = "a", s = "vss", b = "vss", size = p().header, w = 1000)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+nmos("M1", "core", d = net("b"), g = net("a"), s = net("vss"), b = net("vss"), size = p().header, w = 1000)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == size_of_wrong_type.schi.star
 size_of_wrong_type.schi.star:7:1: `w` is a float: a size is an int of nm, as `p()` reads a length
-capacitor("C1", "mim", a = "a", b = "b", w = 5000 * 1.5, l = 5000)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+capacitor("C1", "mim", a = net("a"), b = net("b"), w = 5000 * 1.5, l = 5000)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == steps_at_end.schi.star
 steps_at_end.schi.star: the script takes more than 1000000 steps, the host's bound: a step is a call, a comparison or a turn of a loop
@@ -649,7 +649,7 @@ steps_in_loop.schi.star: the script takes more than 1000000 steps, the host's bo
 
 == syntax_error.schi.star
 syntax_error.schi.star:7:1: Parse error: unexpected identifier 'resistor', expected symbol ')'
-resistor("R1", "poly_high", a = "a", b = "b", body = "b", l = 2000)
+resistor("R1", "poly_high", a = net("a"), b = net("b"), body = net("b"), l = 2000)
 ^^^^^^^^
 
 == unbound_name.schi.star

@@ -10,9 +10,10 @@
 //! it takes; the format's own are those that a drawn schematic's file needs
 //! and a script doesn't, or states otherwise: `schematic`, `instance` and
 //! `child`, which a part's key and the drawing make other than a script's,
-//! `wire`, `label`, `port`, `x` and `y` for geometry drawings, `box`,
-//! `triangle`, `trapezoid`, `drawn` and `pin` for block symbols, `p`,
-//! `preset_match` and `require`. The keywords `when` and `doc` are the
+//! `wire`, `label`, `x` and `y` for geometry drawings, `box`, `triangle`,
+//! `trapezoid`, `drawn` and `symbol_pin` for block symbols, `p`,
+//! `preset_match` and `require`; and the words of the kinds of reference
+//! that a schematic takes, `net`, `pin`, `part` and `port`. The keywords `when` and `doc` are the
 //! format's too, which a script states with an `if` and a comment.
 //!
 //! What a keyword whose value is a literal is where a call leaves it out is
@@ -20,6 +21,7 @@
 //! and the printer leaves out, as it says nothing: neither states one of
 //! its own, so that a table's change reaches both.
 
+use reference_kinds::Kind;
 use schematic_words::{
     AGING_CRITICAL, DUMMY_SWITCH, DefaultValue, DeviceWord, FORWARD_BIASED, GroupWord, IntentWord,
     Keyword, NetWord, PARASITIC_SYMMETRY, PairWord, PortWord, PresetWord, SIZE_WORDS, SizeWord,
@@ -101,6 +103,9 @@ pub(crate) const OWN: &[&str] = &[
     "require",
     "wire",
     "label",
+    "net",
+    "pin",
+    "part",
     "port",
     "x",
     "y",
@@ -108,8 +113,11 @@ pub(crate) const OWN: &[&str] = &[
     "triangle",
     "trapezoid",
     "drawn",
-    "pin",
+    "symbol_pin",
 ];
+
+/// The kinds of reference that a schematic takes.
+const REFERENCES: [Kind; 4] = [Kind::Net, Kind::Pin, Kind::Part, Kind::Port];
 
 /// A call's word.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,8 +151,8 @@ pub(crate) enum Word {
     Wire,
     /// `label(net, at = ..., side = ..., when = ..., doc = ...)`.
     Label,
-    /// `port("name")`, a wire step referencing a port flag.
-    PortRef,
+    /// A reference's kind, as `net("tail")` states it.
+    Reference(Kind),
     /// `x(n)`, a vertical routing track step in a wire.
     TrackX,
     /// `y(n)`, a horizontal routing track step in a wire.
@@ -157,7 +165,7 @@ pub(crate) enum Word {
     SymbolTrapezoid,
     /// `drawn(box = ..., pins = ..., art = ...)`, custom block symbol.
     SymbolDrawn,
-    /// `pin((x, y), "dir")`, a pin inside `drawn(pins = {...})`.
+    /// `symbol_pin((x, y), "dir")`, a pin inside `drawn(pins = {...})`.
     SymbolPin,
 }
 
@@ -236,15 +244,16 @@ impl Word {
             "require" => Some(Word::Require),
             "wire" => Some(Word::Wire),
             "label" => Some(Word::Label),
-            "port" => Some(Word::PortRef),
             "x" => Some(Word::TrackX),
             "y" => Some(Word::TrackY),
             "box" => Some(Word::SymbolBox),
             "triangle" => Some(Word::SymbolTriangle),
             "trapezoid" => Some(Word::SymbolTrapezoid),
             "drawn" => Some(Word::SymbolDrawn),
-            "pin" => Some(Word::SymbolPin),
-            _ => None,
+            "symbol_pin" => Some(Word::SymbolPin),
+            _ => Kind::named(name)
+                .filter(|kind| REFERENCES.contains(kind))
+                .map(Word::Reference),
         };
         own.or_else(|| PortWord::named(name).map(Word::Port))
             .or_else(|| DeviceWord::named(name).map(Word::Device))
@@ -278,14 +287,14 @@ impl Word {
             Word::P => "p",
             Word::Wire => "wire",
             Word::Label => "label",
-            Word::PortRef => "port",
+            Word::Reference(kind) => kind.word(),
             Word::TrackX => "x",
             Word::TrackY => "y",
             Word::SymbolBox => "box",
             Word::SymbolTriangle => "triangle",
             Word::SymbolTrapezoid => "trapezoid",
             Word::SymbolDrawn => "drawn",
-            Word::SymbolPin => "pin",
+            Word::SymbolPin => "symbol_pin",
         }
     }
 }

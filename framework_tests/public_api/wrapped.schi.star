@@ -7,4 +7,4 @@ wrapped.spec."""
 
 ports([inout("a"), ground("b")])
 
-resistor("R1", "poly_high", a = "a", b = "b", body = "b", l = 10000)
+resistor("R1", "poly_high", a = net("a"), b = net("b"), body = net("b"), l = 10000)

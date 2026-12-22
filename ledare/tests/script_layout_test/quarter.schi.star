@@ -10,4 +10,4 @@ drawn's transistors'. It has no layout code of its own."""
 
 ports([inp("g"), inout("d"), ground("vss")])
 
-nmos("M1", "core", d = "d", g = "g", s = "vss", b = "vss", w = p().w, l = p().l, fingers = p().fingers)
+nmos("M1", "core", d = net("d"), g = net("g"), s = net("vss"), b = net("vss"), w = p().w, l = p().l, fingers = p().fingers)

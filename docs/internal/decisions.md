@@ -197,6 +197,13 @@ block's bench and spec are data, ...";
 [stick diagrams](decisions/routing.md#stick-diagrams);
 [procedural layouts](decisions/routing.md#procedural-layouts).
 
+**What an authored file names of a circuit says its kind,** `net("tail")`,
+`pin("M1.d")`, `part("M1")`, so that a reviewer needs no word's signature to
+tell what a name is of. Schematics are written so, and the other formats move to
+it in the steps of [the proposal](../proposals/explicit_references.md).
+[Details](decisions/schematics.md#scripts), "What a schematic names of its
+circuit is a reference that says its kind, ...".
+
 **Strict scope, enforced by the build.** Block code has no side effects, and
 generators never simulate: simulation is declared to the framework, and sizing
 searches live outside block code. A purity test (an import allowlist, which

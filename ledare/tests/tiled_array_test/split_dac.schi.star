@@ -17,8 +17,8 @@ ports([
 ])
 
 unit = dict(l = p().unit_length, w = p().unit_width)
-capacitor("C6", "mim", a = "top", b = "b6", multiplier = 9, **unit)
-capacitor("C7_0", "mim", a = "top", b = "b7", multiplier = 9, **unit)
-capacitor("C7_2", "mim", a = "top", b = "b7", multiplier = 9, **unit)
+capacitor("C6", "mim", a = net("top"), b = net("b6"), multiplier = 9, **unit)
+capacitor("C7_0", "mim", a = net("top"), b = net("b7"), multiplier = 9, **unit)
+capacitor("C7_2", "mim", a = net("top"), b = net("b7"), multiplier = 9, **unit)
 
-intents([precise_match(["C6", "C7_0", "C7_2"])])
+intents([precise_match([part("C6"), part("C7_0"), part("C7_2")])])

@@ -5,5 +5,5 @@
 
 ports([inout("d1"), inout("d2"), inp("g"), ground("s")])
 
-instance("X1", child("leaf"), d = "d1", g = "g", s = "s")
-instance("X2", child("leaf"), d = "d2", g = "g", s = "s")
+instance("X1", child("leaf"), d = net("d1"), g = net("g"), s = net("s"))
+instance("X2", child("leaf"), d = net("d2"), g = net("g"), s = net("s"))

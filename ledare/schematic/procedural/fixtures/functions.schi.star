@@ -6,7 +6,7 @@ each at its call, and the calls that made it after `via`, the innermost
 first."""
 
 def unit(name, a, b):
-    capacitor(name, "mim", a = a, b = b, w = 5000, l = 5000)
+    capacitor(name, "mim", a = net(a), b = net(b), w = 5000, l = 5000)
 
 def pair(prefix):
     unit(prefix + "P", "top", "bp")
@@ -22,6 +22,6 @@ nested()
 match = lambda members: precise_match(members)
 
 def mirrored(prefixes):
-    return [symmetric(prefix + "P", prefix + "N") for prefix in prefixes]
+    return [symmetric(part(prefix + "P"), part(prefix + "N")) for prefix in prefixes]
 
-intents([match(["CP", "CN", "DP", "DN"])] + mirrored(["C", "D"]))
+intents([match([part("CP"), part("CN"), part("DP"), part("DN")])] + mirrored(["C", "D"]))

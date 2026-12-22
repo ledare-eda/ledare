@@ -9,6 +9,6 @@ does, through the drawing and the checks. It has no layout code of its own."""
 ports([inp("in"), inout("out"), ground("vss")])
 
 for name in ("X1", "X2"):
-    instance(name, child("drawn"), inp = "in", inn = "in", outp = "out", outn = "out", vss = "vss")
+    instance(name, child("drawn"), inp = net("in"), inn = net("in"), outp = net("out"), outn = net("out"), vss = net("vss"))
 
-intents([symmetric("X1", "X2")])
+intents([symmetric(part("X1"), part("X2"))])

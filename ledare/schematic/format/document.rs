@@ -224,10 +224,7 @@ fn schematic(schematic: &mut Schematic) {
         for step in &mut wire.steps {
             match step {
                 WireStep::Pin(pin) => erase_pin_ref(pin),
-                WireStep::Port(name, range) => {
-                    spanned(name);
-                    *range = Span::default();
-                }
+                WireStep::Port(name) => spanned(name),
                 WireStep::Point(pt) => erase_point(pt),
                 WireStep::X(val, range) | WireStep::Y(val, range) => {
                     spanned(val);
@@ -291,13 +288,8 @@ fn schematic(schematic: &mut Schematic) {
             }
             IntentKind::AgingCritical { device } => spanned(device),
             IntentKind::Net { net, .. } => spanned(net),
-            IntentKind::ForwardBiased {
-                device,
-                terminal,
-                why,
-            } => {
-                spanned(device);
-                spanned(terminal);
+            IntentKind::ForwardBiased { junction, why } => {
+                erase_pin_ref(junction);
                 spanned(why);
             }
             IntentKind::DummySwitch {
@@ -410,23 +402,23 @@ pub struct Point {
     pub range: Span,
 }
 
-/// A reference to a part's pin, `"Part.pin"`.
+/// A reference to a part's pin, `pin("M1.d")`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PinRef {
     /// Part name.
     pub part: String,
     /// Pin name on that part.
     pub pin: String,
-    /// Source span of the string literal.
+    /// Source span of the reference.
     pub range: Span,
 }
 
-/// Where a port's flag stands in geometry form (`at = (x, y)` or `at = "Part.pin"`).
+/// Where a port's flag stands in geometry form (`at = (x, y)` or `at = pin("M1.d")`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PortAt {
     /// Free grid point `(x, y)`.
     Point(Point),
-    /// Attached directly to a part's pin `"Part.pin"`.
+    /// Attached directly to a part's pin, `pin("M1.d")`.
     Pin(PinRef),
 }
 
@@ -441,7 +433,7 @@ pub struct Port {
     pub complement: Option<Spanned<String>>,
     /// `no_connect = True`: nothing in the module connects it.
     pub no_connect: bool,
-    /// Optional flag placement in geometry form (`at = (x, y)` or `at = "Part.pin"`).
+    /// Optional flag placement in geometry form (`at = (x, y)` or `at = pin("M1.d")`).
     pub at: Option<PortAt>,
     /// Its doc.
     pub doc: Option<Spanned<String>>,
@@ -549,10 +541,10 @@ pub struct Instance {
 /// One step in a wire's `steps` list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WireStep {
-    /// Start or end at a part's pin, `"M1.g"`.
+    /// Start or end at a part's pin, `pin("M1.g")`.
     Pin(PinRef),
     /// Start or end at a port's flag, `port("a")`.
-    Port(Spanned<String>, Span),
+    Port(Spanned<String>),
     /// Start or end at an explicit grid point, `(x, y)`.
     Point(Point),
     /// A vertical track, `x(8)`.
@@ -578,7 +570,7 @@ pub struct Wire {
     pub range: Span,
 }
 
-/// Where a label stands: at a pin (`"MP.b"`) or at a point (`(x, y)`).
+/// Where a label stands: at a pin (`pin("MP.b")`) or at a point (`(x, y)`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LabelAt {
     /// Attached to a part's pin.
@@ -662,12 +654,12 @@ impl OutlineKind {
     }
 }
 
-/// One slot in an outline side list (`"port"` or `None`).
+/// One slot in an outline side list (`port("a")` or `None`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OutlineSlot {
     /// Port name, or `None` for an empty slot.
     pub port: Option<String>,
-    /// Source span of the string literal or `None`.
+    /// Source span of the reference or `None`.
     pub range: Span,
 }
 
@@ -697,7 +689,7 @@ pub struct OutlineSymbol {
     pub range: Span,
 }
 
-/// One pin entry inside `drawn(pins = {"a": pin((x, y), "left"), ...})`.
+/// One pin entry inside `drawn(pins = {port("a"): symbol_pin((x, y), "left"), ...})`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DrawnPin {
     /// Pin (port) name.
@@ -759,7 +751,8 @@ pub struct Intent {
     pub range: Span,
 }
 
-/// Names written as a list of string literals, `["M1", "M2"]`.
+/// Names written as a list of references, `[part("M1"), part("M2")]`, or of
+/// string literals, as a preset's intents' words are.
 pub type Names = Vec<Spanned<String>>;
 
 /// What an intent states, by its word.
@@ -822,12 +815,10 @@ pub enum IntentKind {
         /// The net.
         net: Spanned<String>,
     },
-    /// `forward_biased(device, terminal, why = ...)`.
+    /// `forward_biased(junction, why = ...)`.
     ForwardBiased {
-        /// The MOSFET.
-        device: Spanned<String>,
-        /// `"d"` or `"s"`, which validation holds.
-        terminal: Spanned<String>,
+        /// The MOSFET's drain or source, which validation holds it to.
+        junction: PinRef,
         /// Why, prose.
         why: Spanned<String>,
     },

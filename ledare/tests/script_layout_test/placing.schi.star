@@ -13,4 +13,4 @@ child's pins of each net on a track on m4 over the child, the net's pin."""
 
 ports([inp("in"), inout("out"), ground("vss")])
 
-instance("X1", child("drawn"), inp = "in", inn = "in", outp = "out", outn = "out", vss = "vss")
+instance("X1", child("drawn"), inp = net("in"), inn = net("in"), outp = net("out"), outn = net("out"), vss = net("vss"))

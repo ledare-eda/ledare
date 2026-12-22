@@ -533,9 +533,9 @@ def tall_between_taps(p: CaseParameters, pdk: pdks.Pdk) -> str:
     least = pdk.device_class("core").min_length_nm
     return f"""
     ports([inout("x"), inout("ibias"), ground("vss")])
-    nmos("M0", "core", d = "tail", g = "ibias", s = "vss", b = "vss", w = 24000, l = 1000, fingers = 12)
-    nmos("M5", "core", d = "ibias", g = "ibias", s = "vss", b = "vss", w = 4000, l = 1000, fingers = 2)
-    nmos("M1", "core", d = "x", g = "x", s = "tail", b = "vss", w = 16000, l = {least}, fingers = 4)
+    nmos("M0", "core", d = net("tail"), g = net("ibias"), s = net("vss"), b = net("vss"), w = 24000, l = 1000, fingers = 12)
+    nmos("M5", "core", d = net("ibias"), g = net("ibias"), s = net("vss"), b = net("vss"), w = 4000, l = 1000, fingers = 2)
+    nmos("M1", "core", d = net("x"), g = net("x"), s = net("tail"), b = net("vss"), w = 16000, l = {least}, fingers = 4)
     """
 
 

@@ -5,7 +5,7 @@
 added to it."""
 
 ports([inp("a"), out("b"), ground("vss")])
-nmos("MP", "core", d = "b", g = "a", s = "vss", b = "vss", w = 1000, l = 180)
-nmos("MN", "core", d = "b", g = "a", s = "vss", b = "vss", w = 1000, l = 180)
-matched = [minimal_match(["MP", "MN"])]
-intents([symmetric("MP", "MN"), matched])
+nmos("MP", "core", d = net("b"), g = net("a"), s = net("vss"), b = net("vss"), w = 1000, l = 180)
+nmos("MN", "core", d = net("b"), g = net("a"), s = net("vss"), b = net("vss"), w = 1000, l = 180)
+matched = [minimal_match([part("MP"), part("MN")])]
+intents([symmetric(part("MP"), part("MN")), matched])

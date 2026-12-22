@@ -6,4 +6,4 @@ deck-reconciliation tests."""
 
 ports([inout("d1"), inout("d2"), inp("g"), ground("s")])
 
-instance("X1", child("leaf"), d1 = "d1", d2 = "d2", g = "g", s = "s")
+instance("X1", child("leaf"), d1 = net("d1"), d2 = net("d2"), g = net("g"), s = net("s"))

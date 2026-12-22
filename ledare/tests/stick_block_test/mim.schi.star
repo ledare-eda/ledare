@@ -12,4 +12,4 @@ substrate is none (`no_connect`). It has no layout code of its own."""
 
 ports([inout("a"), inout("b"), ground("s", no_connect = True)])
 
-capacitor("C1", "mim", a = "a", b = "b", w = p().w, l = p().l)
+capacitor("C1", "mim", a = net("a"), b = net("b"), w = p().w, l = p().l)

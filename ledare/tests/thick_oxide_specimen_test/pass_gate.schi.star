@@ -9,7 +9,7 @@ specimen that runs both classes through a spec and a sign-off."""
 
 ports([inp("a"), inp("en"), out("y"), supply("vdd"), ground("vss")])
 
-nmos("MN1", "thick_oxide", d = "y", g = "en", s = "a", b = "vss", size = p().switch_n)
-pmos("MP1", "thick_oxide", d = "y", g = "enb", s = "a", b = "vdd", size = p().switch_p)
-pmos("MP2", "core", d = "enb", g = "en", s = "vdd", b = "vdd", size = p().driver_p)
-nmos("MN2", "core", d = "enb", g = "en", s = "vss", b = "vss", size = p().driver_n)
+nmos("MN1", "thick_oxide", d = net("y"), g = net("en"), s = net("a"), b = net("vss"), size = p().switch_n)
+pmos("MP1", "thick_oxide", d = net("y"), g = net("enb"), s = net("a"), b = net("vdd"), size = p().switch_p)
+pmos("MP2", "core", d = net("enb"), g = net("en"), s = net("vdd"), b = net("vdd"), size = p().driver_p)
+nmos("MN2", "core", d = net("enb"), g = net("en"), s = net("vss"), b = net("vss"), size = p().driver_n)

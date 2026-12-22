@@ -6,4 +6,4 @@ inheritance."""
 
 ports([inout("a"), inout("b"), inout("sig"), ground("vss")])
 
-instance("X1", child("leaf"), a = "a", b = "b", sig = "sig", vss = "vss")
+instance("X1", child("leaf"), a = net("a"), b = net("b"), sig = net("sig"), vss = net("vss"))

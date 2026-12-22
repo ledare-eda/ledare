@@ -16,7 +16,7 @@ schematic(
             then a paragraph of its own."""),
     },
     intents = [
-        forward_biased("M1", "s", why = u"""the source, on a block that a hand wrote untidy,
+        forward_biased(pin("M1.s"), why = u"""the source, on a block that a hand wrote untidy,
            whose words read as one paragraph, which the circuit carries as they read"""),
     ],
     requires = [

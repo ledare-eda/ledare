@@ -70,9 +70,8 @@ fn named(intent: &IntentKind) -> (Vec<&str>, Vec<&str>) {
                 )
                 .collect(),
         ),
-        IntentKind::AgingCritical { device } | IntentKind::ForwardBiased { device, .. } => {
-            (vec![&device.value], Vec::new())
-        }
+        IntentKind::AgingCritical { device } => (vec![&device.value], Vec::new()),
+        IntentKind::ForwardBiased { junction, .. } => (vec![&junction.part], Vec::new()),
         IntentKind::Net { net, .. } => (Vec::new(), vec![&net.value]),
         IntentKind::DummySwitch {
             dummy,

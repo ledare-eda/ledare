@@ -22,9 +22,9 @@ ports([
     ground("s"),
 ])
 
-instance("XM", child("matched"), d1 = "d1", d2 = "d2", g = "g", s = "s")
-instance("XT", child("drawn"), d = "d", g = "g", s = "s")
+instance("XM", child("matched"), d1 = net("d1"), d2 = net("d2"), g = net("g"), s = net("s"))
+instance("XT", child("drawn"), d = net("d"), g = net("g"), s = net("s"))
 
 unit = dict(w = p().w, l = p().l)
-nmos("M5", "core", d = "d", g = "g", s = "n", b = "s", **unit)
-nmos("M6", "core", d = "d", g = "g", s = "s", b = "s", **unit)
+nmos("M5", "core", d = net("d"), g = net("g"), s = net("n"), b = net("s"), **unit)
+nmos("M6", "core", d = net("d"), g = net("g"), s = net("s"), b = net("s"), **unit)

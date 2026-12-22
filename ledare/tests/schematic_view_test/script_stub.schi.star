@@ -9,11 +9,11 @@ ports([
 ])
 
 symbol(box(
-    left = ["vin"],
-    right = ["vout"],
-    bottom = ["vss"],
+    left = [port("vin")],
+    right = [port("vout")],
+    bottom = [port("vss")],
     size = (6, 4),
     label = "SCR",
 ))
 
-resistor("R1", "poly_high", a = "vin", b = "vout", body = "vss", l = p().length)
+resistor("R1", "poly_high", a = net("vin"), b = net("vout"), body = net("vss"), l = p().length)

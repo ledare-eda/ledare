@@ -7,5 +7,5 @@ two_rc.stk."""
 
 ports([inout("a"), inout("y"), ground("vss")])
 
-instance("X1", child("first"), a = "a", b = "n", vss = "vss")
-instance("X2", child("second"), a = "n", b = "y", vss = "vss")
+instance("X1", child("first"), a = net("a"), b = net("n"), vss = net("vss"))
+instance("X2", child("second"), a = net("n"), b = net("y"), vss = net("vss"))

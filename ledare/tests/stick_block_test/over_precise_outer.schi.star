@@ -18,4 +18,4 @@ ports([
     inout("n"),
 ])
 
-instance("X3", child("over_precise"), d1 = "d1", d2 = "d2", g = "g", s = "s", a = "a", n = "n")
+instance("X3", child("over_precise"), d1 = net("d1"), d2 = net("d2"), g = net("g"), s = net("s"), a = net("a"), n = net("n"))

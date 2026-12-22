@@ -10,4 +10,4 @@ ports([
     ground("vss"),
 ])
 
-resistor("R", "poly_high", a = "a", b = "b", body = "vss", w = p().w, l = p().l)
+resistor("R", "poly_high", a = net("a"), b = net("b"), body = net("vss"), w = p().w, l = p().l)

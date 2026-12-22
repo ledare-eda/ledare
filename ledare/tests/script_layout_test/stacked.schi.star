@@ -17,4 +17,4 @@ which meet too. The layout exports `q` from X1."""
 ports([inp("g1"), inp("g2"), inout("q"), ground("vss")])
 
 for name in ("X1", "X2"):
-    instance(name, child("drawn"), inp = "g1", inn = "g2", outp = "q", outn = "q", vss = "vss")
+    instance(name, child("drawn"), inp = net("g1"), inn = net("g2"), outp = net("q"), outn = net("q"), vss = net("vss"))

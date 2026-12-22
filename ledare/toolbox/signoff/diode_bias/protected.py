@@ -33,10 +33,10 @@ def protected_inverter(p: units_pb2.Length, pdk: Pdk) -> str:
     pw, pl = _least_diode_dims(pdk, "pdiode")
     return f"""
     ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
-    pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = {2 * width}, l = {length})
-    nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = {width}, l = {length})
-    diode("D1", "ndiode", a = "vss", c = "a", w = {nw}, l = {nl})
-    diode("D2", "pdiode", a = "a", c = "vdd", w = {pw}, l = {pl})
+    pmos("MP", "core", d = net("y"), g = net("a"), s = net("vdd"), b = net("vdd"), w = {2 * width}, l = {length})
+    nmos("MN", "core", d = net("y"), g = net("a"), s = net("vss"), b = net("vss"), w = {width}, l = {length})
+    diode("D1", "ndiode", a = net("vss"), c = net("a"), w = {nw}, l = {nl})
+    diode("D2", "pdiode", a = net("a"), c = net("vdd"), w = {pw}, l = {pl})
     """
 
 
@@ -44,8 +44,8 @@ protected_chain = schematic_script(
     "protected_chain",
     """
     ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
-    instance("X1", child("inv"), a = "a", y = "mid", vdd = "vdd", vss = "vss")
-    instance("X2", child("inv"), a = "mid", y = "y", vdd = "vdd", vss = "vss")
+    instance("X1", child("inv"), a = net("a"), y = net("mid"), vdd = net("vdd"), vss = net("vss"))
+    instance("X2", child("inv"), a = net("mid"), y = net("y"), vdd = net("vdd"), vss = net("vss"))
     """,
     parameters=units_pb2.Length,
     children={"inv": protected_inverter},
@@ -63,8 +63,8 @@ def protected_input(p: units_pb2.Length, pdk: Pdk) -> str:
     pw, pl = _least_diode_dims(pdk, "pdiode")
     return f"""
     ports([inp("a"), supply("vdd"), ground("vss")])
-    diode("D1", "ndiode", a = "vss", c = "a", w = {nw}, l = {nl})
-    diode("D2", "pdiode", a = "a", c = "vdd", w = {pw}, l = {pl})
+    diode("D1", "ndiode", a = net("vss"), c = net("a"), w = {nw}, l = {nl})
+    diode("D2", "pdiode", a = net("a"), c = net("vdd"), w = {pw}, l = {pl})
     """
 
 
@@ -78,6 +78,6 @@ def protected_nmos(p: units_pb2.Length, pdk: Pdk) -> str:
     pw, pl = _least_diode_dims(pdk, "pdiode")
     return f"""
     ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
-    nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = {width}, l = {length})
-    diode("D1", "pdiode", a = "a", c = "vdd", w = {pw}, l = {pl})
+    nmos("MN", "core", d = net("y"), g = net("a"), s = net("vss"), b = net("vss"), w = {width}, l = {length})
+    diode("D1", "pdiode", a = net("a"), c = net("vdd"), w = {pw}, l = {pl})
     """

@@ -5,9 +5,9 @@
 
 ports([inp("al"), inp("ar"), out("yl"), out("yr"), supply("vdd"), ground("vss")])
 
-instance("XL", child("inv"), a = "al", y = "yl", vdd = "vdd", vss = "vss")
-instance("XR", child("inv"), a = "ar", y = "yr", vdd = "vdd", vss = "vss")
+instance("XL", child("inv"), a = net("al"), y = net("yl"), vdd = net("vdd"), vss = net("vss"))
+instance("XR", child("inv"), a = net("ar"), y = net("yr"), vdd = net("vdd"), vss = net("vss"))
 
 intents([
-    symmetric("XL", "XR"),
+    symmetric(part("XL"), part("XR")),
 ])

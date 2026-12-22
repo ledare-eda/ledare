@@ -6,5 +6,5 @@ same port nets d, g, s."""
 
 ports([inout("d"), inp("g"), ground("s")])
 
-instance("X1", child("leaf"), d = "d", g = "g", s = "s")
-nmos("M_OWN", "core", d = "d", g = "g", s = "s", b = "s", w = p().w, l = p().l)
+instance("X1", child("leaf"), d = net("d"), g = net("g"), s = net("s"))
+nmos("M_OWN", "core", d = net("d"), g = net("g"), s = net("s"), b = net("s"), w = p().w, l = p().l)

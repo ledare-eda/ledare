@@ -221,7 +221,7 @@ def repair_diode(p: units_pb2.Length, pdk: Pdk) -> str:
     side = units.length_nm(p)
     return f"""
     ports([inout("g"), ground("b")])
-    diode("D1", "ndiode", a = "b", c = "g", w = {side}, l = {side})
+    diode("D1", "ndiode", a = net("b"), c = net("g"), w = {side}, l = {side})
     """
 
 

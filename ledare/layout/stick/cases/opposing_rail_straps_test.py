@@ -51,20 +51,20 @@ PDK = MAGIC = NETGEN = ""
 
 _ALIGNED_SCHEMATIC = """
 ports([inp("inp"), inp("inn"), out("outp"), out("outn"), ground("vss")])
-nmos("M1", "core", d = "outp", g = "inp", s = "vss", b = "vss", w = 2000, l = 1000, fingers = 4)
-nmos("M2", "core", d = "outn", g = "inn", s = "vss", b = "vss", w = 2000, l = 1000, fingers = 4)
+nmos("M1", "core", d = net("outp"), g = net("inp"), s = net("vss"), b = net("vss"), w = 2000, l = 1000, fingers = 4)
+nmos("M2", "core", d = net("outn"), g = net("inn"), s = net("vss"), b = net("vss"), w = 2000, l = 1000, fingers = 4)
 """
 
 _OFFSET_SCHEMATIC = """
 ports([inp("inp"), inp("inn"), out("outp"), out("outn"), ground("vss")])
-nmos("M1", "core", d = "outp", g = "inp", s = "vss", b = "vss", w = 2000, l = 1000, fingers = 4)
-nmos("M2", "core", d = "outn", g = "inn", s = "vss", b = "vss", w = 2000, l = 1100, fingers = 4)
+nmos("M1", "core", d = net("outp"), g = net("inp"), s = net("vss"), b = net("vss"), w = 2000, l = 1000, fingers = 4)
+nmos("M2", "core", d = net("outn"), g = net("inn"), s = net("vss"), b = net("vss"), w = 2000, l = 1100, fingers = 4)
 """
 
 _GATE_AND_CONTACTS_SCHEMATIC = """
 ports([inp("inp"), inp("inn"), out("outp"), out("outn"), ground("vss")])
-nmos("M1", "core", d = "outp", g = "vss", s = "inp", b = "vss", w = 2000, l = 1000, fingers = 4)
-nmos("M2", "core", d = "outn", g = "inn", s = "vss", b = "vss", w = 2000, l = 1000, fingers = 4)
+nmos("M1", "core", d = net("outp"), g = net("vss"), s = net("inp"), b = net("vss"), w = 2000, l = 1000, fingers = 4)
+nmos("M2", "core", d = net("outn"), g = net("inn"), s = net("vss"), b = net("vss"), w = 2000, l = 1000, fingers = 4)
 """
 
 aligned_pair = schematic_script(

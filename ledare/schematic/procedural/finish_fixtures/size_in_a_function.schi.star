@@ -6,7 +6,7 @@
 ports([inout("top"), inout("bottom")])
 
 def unit(k):
-    capacitor("C%d" % k, "mim", a = "top", b = "bottom", w = 3000, l = 3000)
+    capacitor("C%d" % k, "mim", a = net("top"), b = net("bottom"), w = 3000, l = 3000)
 
 def bank(n):
     """`n` units in parallel."""

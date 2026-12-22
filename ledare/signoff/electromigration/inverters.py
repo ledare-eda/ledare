@@ -54,8 +54,8 @@ def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     length = pdk.device_class("core").min_length_nm
     return f"""
     ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
-    pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = {2 * width}, l = {length})
-    nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = {width}, l = {length})
+    pmos("MP", "core", d = net("y"), g = net("a"), s = net("vdd"), b = net("vdd"), w = {2 * width}, l = {length})
+    nmos("MN", "core", d = net("y"), g = net("a"), s = net("vss"), b = net("vss"), w = {width}, l = {length})
     """
 
 
@@ -72,8 +72,8 @@ chain = schematic_script(
     "chain",
     """
     ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
-    instance("X1", child("inv"), a = "a", y = "mid", vdd = "vdd", vss = "vss")
-    instance("X2", child("inv"), a = "mid", y = "y", vdd = "vdd", vss = "vss")
+    instance("X1", child("inv"), a = net("a"), y = net("mid"), vdd = net("vdd"), vss = net("vss"))
+    instance("X2", child("inv"), a = net("mid"), y = net("y"), vdd = net("vdd"), vss = net("vss"))
     """,
     parameters=units_pb2.Length,
     children={"inv": inverter},
@@ -311,8 +311,8 @@ two_capacitors = schematic_script(
     "two_capacitors",
     """
     ports([inout("a1"), inout("a2"), inout("b")])
-    capacitor("C1", "mim", a = "a1", b = "b", w = 10000, l = 10000)
-    capacitor("C2", "mim", a = "a2", b = "b", w = 10000, l = 10000)
+    capacitor("C1", "mim", a = net("a1"), b = net("b"), w = 10000, l = 10000)
+    capacitor("C2", "mim", a = net("a2"), b = net("b"), w = 10000, l = 10000)
     """,
     module=__name__,
 )

@@ -831,24 +831,22 @@ fn intent(
             (vec![device.value.clone()], Vec::new(), device.value.clone())
         }
         IntentKind::Net { net, .. } => (Vec::new(), vec![net.value.clone()], net.value.clone()),
-        IntentKind::ForwardBiased {
-            device, terminal, ..
-        } => {
-            // The terminal's net, which the junction is on.
+        IntentKind::ForwardBiased { junction, .. } => {
+            // The pin's net, which the junction is on.
             let net = parts
-                .get(device.value.as_str())
+                .get(junction.part.as_str())
                 .and_then(|part| {
                     part.pins
                         .iter()
-                        .find(|(pin, _)| *pin == terminal.value)
+                        .find(|(pin, _)| *pin == junction.pin)
                         .map(|(_, net)| net.clone())
                 })
                 .into_iter()
                 .collect();
             (
-                vec![device.value.clone()],
+                vec![junction.part.clone()],
                 net,
-                format!("{}.{}", device.value, terminal.value),
+                format!("{}.{}", junction.part, junction.pin),
             )
         }
         IntentKind::DummySwitch {

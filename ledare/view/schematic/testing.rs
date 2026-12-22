@@ -28,12 +28,12 @@ schematic(
         "M2": nmos("core", w = 1000, l = 500, at = (20, 10), flip = True),
     },
     intents = [
-        symmetric("M1", "M2", doc = "The two sides are mirror images."),
-        sensitive("a"),
-        forward_biased("M1", "d", why = "x falls below vss"),
-        aging_critical("M2", when = long, doc = "A long use."),
+        symmetric(part("M1"), part("M2"), doc = "The two sides are mirror images."),
+        sensitive(net("a")),
+        forward_biased(pin("M1.d"), why = "x falls below vss"),
+        aging_critical(part("M2"), when = long, doc = "A long use."),
         moderate_match(
-            ["M1", "M2"],
+            [part("M1"), part("M2")],
             doc = """
                 The pair moderate.
 

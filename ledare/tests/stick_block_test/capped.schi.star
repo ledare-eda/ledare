@@ -12,4 +12,4 @@ target's. It has no layout code of its own."""
 
 ports([inout("a"), inout("b"), ground("s")])
 
-instance("XC", child("mim"), a = "a", b = "b", s = "s")
+instance("XC", child("mim"), a = net("a"), b = net("b"), s = net("s"))

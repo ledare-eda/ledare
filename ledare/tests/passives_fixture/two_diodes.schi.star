@@ -7,5 +7,5 @@ stick diagram, two_diodes.stk."""
 
 ports([inout("g"), ground("vss")])
 
-instance("X1", child("first"), g = "g", vss = "vss")
-instance("X2", child("second"), g = "g", vss = "vss")
+instance("X1", child("first"), g = net("g"), vss = net("vss"))
+instance("X2", child("second"), g = net("g"), vss = net("vss"))

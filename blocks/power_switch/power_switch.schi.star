@@ -14,17 +14,17 @@ ports([
 ])
 
 symbol(box(
-    left = ["sleep"],
-    right = ["vvdd"],
-    top = ["vdd"],
-    bottom = ["vss"],
+    left = [port("sleep")],
+    right = [port("vvdd")],
+    top = [port("vdd")],
+    bottom = [port("vss")],
     size = (8, 6),
     label = "PSW",
 ))
 
 # On while sleep is low: the domain's supply, vvdd, is then vdd, less the
 # drop across the switch and its wiring.
-pmos("MP", "core", d = "vvdd", g = "sleep", s = "vdd", b = "vdd", size = p().header)
+pmos("MP", "core", d = net("vvdd"), g = net("sleep"), s = net("vdd"), b = net("vdd"), size = p().header)
 
 intents([
     # MP conducts the domain's current in its linear region, and its drop
@@ -33,5 +33,5 @@ intents([
     # drive current to stay as it is over its life (GF180MCU's 14.1.4.1 b).
     # It is at its class's least length on gf180mcuD; on sky130A it is
     # longer, which the hot carrier check doesn't hold.
-    aging_critical("MP"),
+    aging_critical(part("MP")),
 ])

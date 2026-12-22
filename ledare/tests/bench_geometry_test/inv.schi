@@ -11,10 +11,10 @@ schematic(
     symbol = drawn(
         box = ((-3, -2), (3, 2)),
         pins = {
-            "a": pin((-3, 0), "left"),
-            "y": pin((3, 0), "right"),
-            "vdd": pin((0, -1), "up"),
-            "vss": pin((0, 1), "down"),
+            port("a"): symbol_pin((-3, 0), "left"),
+            port("y"): symbol_pin((3, 0), "right"),
+            port("vdd"): symbol_pin((0, -1), "up"),
+            port("vss"): symbol_pin((0, 1), "down"),
         },
         art = r"""
             <polygon points="-2,-2 -2,2 2,0"/>
@@ -27,16 +27,16 @@ schematic(
         "MN": nmos("core", size = p().nmos, at = (12, 14)),
     },
     wires = [
-        wire("a", ["MP.g", x(8), "MN.g"]),
-        wire("a", [port("a"), x(8)]),
-        wire("y", ["MP.d", "MN.d"]),
-        wire("y", [(12, 10), port("y")]),
+        wire(net("a"), [pin("MP.g"), x(8), pin("MN.g")]),
+        wire(net("a"), [port("a"), x(8)]),
+        wire(net("y"), [pin("MP.d"), pin("MN.d")]),
+        wire(net("y"), [(12, 10), port("y")]),
     ],
     labels = [
-        label("vdd", at = "MP.s"),
-        label("vdd", at = "MP.b"),
-        label("vss", at = "MN.s"),
-        label("vss", at = "MN.b"),
+        label(net("vdd"), at = pin("MP.s")),
+        label(net("vdd"), at = pin("MP.b")),
+        label(net("vss"), at = pin("MN.s")),
+        label(net("vss"), at = pin("MN.b")),
     ],
     doc = "CMOS inverter fixture with a drawn inverter symbol for bench geometry tests.",
 )

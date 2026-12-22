@@ -323,8 +323,8 @@ def _inverter(p: NoParameters, pdk: Pdk) -> str:
     nw, length = 2 * core.min_width_nm, core.min_length_nm
     return f"""
         ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
-        pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = {2 * nw}, l = {length})
-        nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = {nw}, l = {length})
+        pmos("MP", "core", d = net("y"), g = net("a"), s = net("vdd"), b = net("vdd"), w = {2 * nw}, l = {length})
+        nmos("MN", "core", d = net("y"), g = net("a"), s = net("vss"), b = net("vss"), w = {nw}, l = {length})
     """
 
 

@@ -13,8 +13,8 @@ drawn as a matched device's."""
 ports([inp("a"), inp("b"), out("ya"), out("yb"), supply("vdd"), ground("vss")])
 
 for side, gate, output in (("A", "a", "ya"), ("B", "b", "yb")):
-    pmos("MP" + side, "core", d = output, g = gate, s = "vdd", b = "vdd", w = p().wp, l = p().lp, fingers = 4)
-    nmos("MN" + side, "core", d = output, g = gate, s = "vss", b = "vss", w = p().wn, l = p().ln, fingers = 2)
+    pmos("MP" + side, "core", d = net(output), g = net(gate), s = net("vdd"), b = net("vdd"), w = p().wp, l = p().lp, fingers = 4)
+    nmos("MN" + side, "core", d = net(output), g = net(gate), s = net("vss"), b = net("vss"), w = p().wn, l = p().ln, fingers = 2)
 
 if p().marked:
-    intents([resistance_critical("ya"), resistance_critical("yb")])
+    intents([resistance_critical(net("ya")), resistance_critical(net("yb"))])

@@ -65,7 +65,7 @@ fn the_declarations_name_the_module_and_the_script() {
 fn a_run_that_fails_reports_no_value_that_nothing_took() {
     // The values that no `ports` or `intents` took are checked after a run
     // that completes, as the module's other checks are.
-    let script = "symmetric(\"a\", \"b\")\nfail(\"stopped\")\n";
+    let script = "symmetric(part(\"a\"), part(\"b\"))\nfail(\"stopped\")\n";
     assert_eq!(
         outcome(script)
             .lines()

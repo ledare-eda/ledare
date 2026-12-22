@@ -14,7 +14,7 @@ column beside the row, spanning the cell; a's and b's vias one cut."""
 ports([inout("a"), inout("b"), inp("g"), ground("s")])
 
 unit = dict(w = 4 * p().l, l = p().l)
-nmos("M1", "core", d = "a", g = "g", s = "s", b = "s", **unit)
-nmos("M2", "core", d = "b", g = "g", s = "s", b = "s", **unit)
+nmos("M1", "core", d = net("a"), g = net("g"), s = net("s"), b = net("s"), **unit)
+nmos("M2", "core", d = net("b"), g = net("g"), s = net("s"), b = net("s"), **unit)
 
-intents([precise_match(["M1", "M2"])])
+intents([precise_match([part("M1"), part("M2")])])

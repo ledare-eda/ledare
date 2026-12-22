@@ -4,5 +4,5 @@
 schematic(
     ports = inp("a"),
     parts = [nmos("core", size = p().input)],
-    intents = (mirrored("M1", "M2"),),
+    intents = (mirrored(part("M1"), part("M2")),),
 )

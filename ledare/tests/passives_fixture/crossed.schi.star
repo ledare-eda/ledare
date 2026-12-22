@@ -14,5 +14,5 @@ ports([
     ground("vss"),
 ])
 
-instance("X1", child("first"), a = "a", b = "t", vss = "vss")
-instance("X2", child("second"), a = "n", b = "y", vss = "vss")
+instance("X1", child("first"), a = net("a"), b = net("t"), vss = net("vss"))
+instance("X2", child("second"), a = net("n"), b = net("y"), vss = net("vss"))

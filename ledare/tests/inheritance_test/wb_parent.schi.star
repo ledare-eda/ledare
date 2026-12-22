@@ -7,4 +7,4 @@ becomes parent-owned (port-fed non-supply)."""
 
 ports([inout("bias_node"), ground("vss"), inout("d"), inp("g")])
 
-instance("X1", child("wb"), vdd = "bias_node", vss = "vss", d = "d", g = "g")
+instance("X1", child("wb"), vdd = net("bias_node"), vss = net("vss"), d = net("d"), g = net("g"))

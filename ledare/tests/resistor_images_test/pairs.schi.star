@@ -15,13 +15,13 @@ ports([
     ground("vss"),
 ])
 
-resistor("R1", "poly_high", a = "com1", b = "outn1", body = "vss", l = 5000)
-resistor("R2", "poly_high", a = "com1", b = "outp1", body = "vss", l = 5000)
-resistor("R3", "poly_high", a = "com2", b = "outn2", body = "vss", l = 5000)
-resistor("R4", "poly_high", a = "com2", b = "outp2", body = "vss", l = 5000)
+resistor("R1", "poly_high", a = net("com1"), b = net("outn1"), body = net("vss"), l = 5000)
+resistor("R2", "poly_high", a = net("com1"), b = net("outp1"), body = net("vss"), l = 5000)
+resistor("R3", "poly_high", a = net("com2"), b = net("outn2"), body = net("vss"), l = 5000)
+resistor("R4", "poly_high", a = net("com2"), b = net("outp2"), body = net("vss"), l = 5000)
 
 intents([
-    symmetric("R1", "R2"),
-    symmetric("R3", "R4"),
+    symmetric(part("R1"), part("R2")),
+    symmetric(part("R3"), part("R4")),
     parasitic_symmetry(),
 ])

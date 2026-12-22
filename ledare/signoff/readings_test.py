@@ -366,8 +366,8 @@ class FieldsTest(unittest.TestCase):
         def dual(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
             return """
             ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
-            instance("X1", child("first"), a = "a", y = "mid", vdd = "vdd", vss = "vss")
-            instance("X2", child("second"), a = "mid", y = "y", vdd = "vdd", vss = "vss")
+            instance("X1", child("first"), a = net("a"), y = net("mid"), vdd = net("vdd"), vss = net("vss"))
+            instance("X2", child("second"), a = net("mid"), y = net("y"), vdd = net("vdd"), vss = net("vss"))
             """
 
         dut = dual(units.um(2), GF180)

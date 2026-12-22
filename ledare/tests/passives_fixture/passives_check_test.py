@@ -220,8 +220,8 @@ class PassivesCheckTest(unittest.TestCase):
         l_nm = units.length_nm(units.um(length_um))
         w_arg = f", w = {units.length_nm(units.um(width_um))}" if width_um else ""
         resistor_lines = "\n".join(
-            f'resistor("R{k}", {resistor_class!r}, a = "a{k}", b = "b{k}", '
-            f'body = "vss", l = {l_nm}{w_arg}, multiplier = {multiplier})'
+            f'resistor("R{k}", {resistor_class!r}, a = net("a{k}"), b = net("b{k}"), '
+            f'body = net("vss"), l = {l_nm}{w_arg}, multiplier = {multiplier})'
             for k in range(count)
         )
         return schematic_script(
@@ -247,7 +247,7 @@ class PassivesCheckTest(unittest.TestCase):
         return schematic_script(
             "capacitor",
             f"ports([{', '.join(port_decls)}])\n"
-            f'capacitor("C", "mim", a = "top", b = "bottom", '
+            f'capacitor("C", "mim", a = net("top"), b = net("bottom"), '
             f"w = {w_nm}, l = {l_nm}, multiplier = {multiplier})\n",
             module=__name__,
         )
@@ -349,7 +349,7 @@ class PassivesCheckTest(unittest.TestCase):
         return schematic_script(
             "diode",
             'ports([inout("a"), inout("c")])\n'
-            f'diode("D", {diode_class!r}, a = "a", c = "c", w = {w_nm}, l = {l_nm})\n',
+            f'diode("D", {diode_class!r}, a = net("a"), c = net("c"), w = {w_nm}, l = {l_nm})\n',
             module=__name__,
         )
 
@@ -507,13 +507,13 @@ class PassivesCheckTest(unittest.TestCase):
         cap = schematic_script(
             "plate_cap",
             'ports([inout("b"), ground("vss")])\n'
-            'capacitor("C", "mim", a = "b", b = "vss", w = 20000, l = 20000)\n',
+            'capacitor("C", "mim", a = net("b"), b = net("vss"), w = 20000, l = 20000)\n',
             module=__name__,
         )
         wired = schematic_script(
             "plate_wire",
             'ports([inout("b"), ground("vss")])\n'
-            'instance("X1", child("cap"), b = "b", vss = "vss")\n',
+            'instance("X1", child("cap"), b = net("b"), vss = net("vss"))\n',
             parameters=PlatedParameters,
             children={"cap": cap},
             module=__name__,
@@ -561,13 +561,13 @@ class PassivesCheckTest(unittest.TestCase):
         cap = schematic_script(
             "plate_cap",
             'ports([inout("b"), ground("vss")])\n'
-            'capacitor("C", "mim", a = "b", b = "vss", w = 20000, l = 20000)\n',
+            'capacitor("C", "mim", a = net("b"), b = net("vss"), w = 20000, l = 20000)\n',
             module=__name__,
         )
         across = schematic_script(
             "plate_straddle",
             'ports([inout("b"), inout("n", no_connect = True), ground("vss")])\n'
-            'instance("X1", child("cap"), b = "b", vss = "vss")\n',
+            'instance("X1", child("cap"), b = net("b"), vss = net("vss"))\n',
             parameters=PlatedParameters,
             children={"cap": cap},
             module=__name__,
@@ -699,12 +699,12 @@ class PassivesCheckTest(unittest.TestCase):
         "inner", "edge" or "across", its parameters and its children's
         cells."""
         ports = '[inout("b"), ground("vss")'
-        devices = f'capacitor("C", "mim", a = "b", b = "vss", w = {size}, l = {size})\n'
-        joined = 'b = "b{k}", vss = "vss"'
+        devices = f'capacitor("C", "mim", a = net("b"), b = net("vss"), w = {size}, l = {size})\n'
+        joined = 'b = net("b{k}"), vss = net("vss")'
         if join == "inner":
             ports += ', inout("p"), inout("n")'
-            devices += 'capacitor("D", "mim", a = "p", b = "n", w = 6000, l = 6000)\n'
-            joined += ', p = "p{k}", n = "n{k}"'
+            devices += 'capacitor("D", "mim", a = net("p"), b = net("n"), w = 6000, l = 6000)\n'
+            joined += ', p = net("p{k}"), n = net("n{k}")'
         cap = schematic_script(
             "plate_cap", f"ports({ports}])\n" + devices, module=__name__
         )
@@ -737,14 +737,12 @@ class PassivesCheckTest(unittest.TestCase):
             res = schematic_script(
                 "plate_res",
                 'ports([inout("a0"), inout("b0"), ground("vss")])\n'
-                'resistor("R0", "poly_high", a = "a0", b = "b0", body = "vss", '
+                'resistor("R0", "poly_high", a = net("a0"), b = net("b0"), body = net("vss"), '
                 "l = 20000, w = 14000)\n",
                 module=__name__,
             )
             parent_ports += ', inout("ra"), inout("rb")'
-            instances += (
-                'instance("R1", child("res"), a0 = "ra", b0 = "rb", vss = "vss")\n'
-            )
+            instances += 'instance("R1", child("res"), a0 = net("ra"), b0 = net("rb"), vss = net("vss"))\n'
             children["res"] = res
             layouts.append(self._script_layout(res, "check_resistor.stk.star"))
         bridged: Generator[Any] = schematic_script(
@@ -780,7 +778,7 @@ class PassivesCheckTest(unittest.TestCase):
         ports would have the resistance of their contacts."""
         chain = ["a", "n1", "n2", "b"]
         resistor_lines = "\n".join(
-            f'resistor("R{k}", "poly_high", a = "{a}", b = "{b}", body = "vss", l = 5000)'
+            f'resistor("R{k}", "poly_high", a = net("{a}"), b = net("{b}"), body = net("vss"), l = 5000)'
             for k, (a, b) in enumerate(zip(chain, chain[1:]))
         )
         gen = schematic_script(

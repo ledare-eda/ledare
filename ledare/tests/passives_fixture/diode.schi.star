@@ -8,4 +8,4 @@ height, under a parent's tracks over it on m4."""
 
 ports([inout("g"), ground("vss")])
 
-diode("D", "ndiode", a = "vss", c = "g", w = p().size, l = p().size)
+diode("D", "ndiode", a = net("vss"), c = net("g"), w = p().size, l = p().size)

@@ -7,4 +7,4 @@ leaf = child("leaf")
 
 ports([inp("vin"), out("vout"), ground("vss")])
 
-instance("X1", leaf, vin = "vin", vout = "vout", vss = "vss")
+instance("X1", leaf, vin = net("vin"), vout = net("vout"), vss = net("vss"))
