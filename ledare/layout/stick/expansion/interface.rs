@@ -1287,7 +1287,8 @@ impl<'a> Expander<'a> {
         }
     }
 
-    /// The access `run(id)`: the whole of a wire, a column, a rail or a strap.
+    /// The access that a label alone names (`AccessExpr::Run`): the whole of a
+    /// wire, a column, a rail or a strap.
     fn expand_access_whole_run(
         &mut self,
         port_name: &str,

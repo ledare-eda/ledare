@@ -366,8 +366,10 @@ impl<'m, 'a: 'm> Matcher<'m, 'a> {
 
     /// The match of `ours` and `theirs`, two sets that the statement pairs at
     /// two points: on the rows' own lines, where `is_row_line`, of every pin of
-    /// the rows unless a join there narrows them, else of the pins that the
-    /// joins take. `None` where there is nothing to compare.
+    /// the rows unless a join there narrows them, or of their unrouted exports
+    /// alone where the statement's only joins on them are filtered ones on
+    /// tracks; else of the pins that the joins take. `None` where there is
+    /// nothing to compare.
     fn entry(
         &self,
         ours: CellSet<'m>,
