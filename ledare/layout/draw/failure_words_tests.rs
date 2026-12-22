@@ -43,6 +43,36 @@ fn lengths_and_figures_are_written_as_python_writes_them() {
     assert_eq!(rounded(1234.5678), "1235");
 }
 
+/// An order that has its items meet says so along its axis, not that one
+/// stands beside the other.
+#[test]
+fn an_order_that_has_its_items_meet_says_so() {
+    use graph_rust_proto::ledare::routing::spatial_order::Direction;
+
+    let said = |direction: Direction, meets: bool| {
+        let order = SpatialOrder {
+            direction: direction.into(),
+            items: vec!["pad".into(), "strap".into()],
+            layers: vec!["m1".into()],
+            meets,
+            ..Default::default()
+        };
+        order_relation(&order, None)
+    };
+    assert_eq!(
+        said(Direction::LEFT_TO_RIGHT, true),
+        "pad and strap sharing a width along x on m1"
+    );
+    assert_eq!(
+        said(Direction::BOTTOM_TO_TOP, true),
+        "pad and strap sharing a width along y on m1"
+    );
+    assert_eq!(
+        said(Direction::BOTTOM_TO_TOP, false),
+        "pad below strap on m1"
+    );
+}
+
 #[test]
 fn order_counts_past_64_bits_are_written_whole() {
     // Python's ints don't wrap: two groups of i64::MAX pairs each are
@@ -1783,34 +1813,4 @@ fn a_conflict_of_anything_else_has_no_note_of_near_pins() {
         pin.source = "core.other.e".into();
     });
     NearPins::silent("no row of cells", |c| c.declared.frames[0].rows.clear());
-}
-
-/// An order that has its items meet says so along its axis, not that one
-/// stands beside the other.
-#[test]
-fn an_order_that_has_its_items_meet_says_so() {
-    use graph_rust_proto::ledare::routing::spatial_order::Direction;
-
-    let said = |direction: Direction, meets: bool| {
-        let order = SpatialOrder {
-            direction: direction.into(),
-            items: vec!["pad".into(), "strap".into()],
-            layers: vec!["m1".into()],
-            meets,
-            ..Default::default()
-        };
-        order_relation(&order, None)
-    };
-    assert_eq!(
-        said(Direction::LEFT_TO_RIGHT, true),
-        "pad and strap sharing a width along x on m1"
-    );
-    assert_eq!(
-        said(Direction::BOTTOM_TO_TOP, true),
-        "pad and strap sharing a width along y on m1"
-    );
-    assert_eq!(
-        said(Direction::BOTTOM_TO_TOP, false),
-        "pad below strap on m1"
-    );
 }
