@@ -10824,9 +10824,9 @@ def _block_golden_test(name, block, prefix, processes, golden, golden_spdx, size
     //ledare/layout/golden:block_golden (block_golden.rs), which reads them
     as block_golden.py's `--drawing` half did, and takes its arguments and
     the golden tests' flags. So the test draws nothing, and needs neither the
-    block's code nor Python, and of a PDK its descriptor alone. A rule, `name_arguments`, writes
-    its arguments from the layouts' LedareLayoutInfo. It is tagged
-    `layout_golden`, as `layout_golden_test` tags the others, for
+    block's code nor Python, and of a PDK its descriptor alone. A rule,
+    `name_arguments`, writes its arguments from the layouts' LedareLayoutInfo.
+    It is tagged `layout_golden`, as `layout_golden_test` tags the others, for
     `golden_update`.
 
     Args:
