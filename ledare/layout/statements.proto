@@ -43,12 +43,12 @@ message Statement {
     Widened widened = 5;
     SameMetal same_metal = 6;
     SingleCuts single_cuts = 7;
-    RelaxationStatement least_widths = 8;
+    RelaxationStatement no_widening = 8;
     RelaxationStatement no_end_pads = 9;
     RelaxationStatement no_notch_fill = 10;
     RelaxationStatement least_end_caps = 11;
     RelaxationStatement least_enclosures = 12;
-    RelaxationStatement least_spaces = 13;
+    RelaxationStatement allow_min_space = 13;
     NoMatchedEnclosures no_matched_enclosures = 14;
     AllowUnrelatedConductors allow_unrelated_conductors = 15;
     Ordered ordered = 16;
@@ -63,7 +63,7 @@ message Shielded {
   string by = 2;
 }
 
-// Rows over which no other net's metal is drawn (`clear`).
+// Rows over which no other net's metal is drawn (`keep_clear`).
 message Cleared {
   repeated string rows = 1;
 }

@@ -2050,7 +2050,7 @@ pub struct Column {
     /// Its net.
     pub net: String,
     /// The contacts whose middle it stands on.
-    pub over: Option<ContactSet>,
+    pub centred_on: Option<ContactSet>,
     /// Its layer.
     pub layer: String,
     /// Its width in nm; the layer's least where `None`.
@@ -2433,17 +2433,17 @@ pub enum StatementKind {
         /// How many least spaces apart.
         times: i64,
     },
-    /// `least_spaces(nets = [...], layers = [...])`: an empty list is none
+    /// `allow_min_space(nets = [...], layers = [...])`: an empty list is none
     /// written.
-    LeastSpaces {
+    AllowMinSpace {
         /// The nets; every net where empty.
         nets: Vec<String>,
         /// The layers; every metal where empty.
         layers: Vec<String>,
     },
-    /// `least_widths(nets = [...], layers = [...])`: an empty list is none
+    /// `no_widening(nets = [...], layers = [...])`: an empty list is none
     /// written.
-    LeastWidths {
+    NoWidening {
         /// The nets; every net where empty.
         nets: Vec<String>,
         /// The metals; every metal where empty.
@@ -2461,8 +2461,8 @@ pub enum StatementKind {
         /// every via of its nets where empty.
         at: Vec<Released>,
     },
-    /// `clear(first, last)`.
-    Clear {
+    /// `keep_clear(first, through = last)`.
+    KeepClear {
         /// The first band.
         first: Id,
         /// The last band, the first where only one is written.
@@ -2548,11 +2548,11 @@ pub enum StatementKind {
         /// The gap in nm.
         length: i64,
     },
-    /// `most_gap(a, b, length)`: two columns' centre lines at most
+    /// `max_centre_distance(a, b, length)`: two columns' centre lines at most
     /// `length` nm apart across x, or two joins', vias', points at most
     /// `length` nm apart up and down, which the expansion states as the
     /// graph's `Distance`.
-    MostGap {
+    MaxCentreDistance {
         /// One column, or one join.
         a: Id,
         /// The other.

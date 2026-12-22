@@ -348,7 +348,7 @@ fn what_an_estimate_held_is_true_of_any_sign() {
 }
 
 #[test]
-fn an_estimates_own_figure_is_its_first_nets_and_the_least_widths() {
+fn an_estimates_own_figure_is_its_first_nets_and_the_no_widening() {
     // Of the current, the first net's limit; of the narrow poly, a
     // multiple of the least width, a negative one as it is, none of 0 as 1.
     let own = |report: &mut Report, check: &str, figure: f64| {

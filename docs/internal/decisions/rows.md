@@ -873,7 +873,7 @@ straight row (`w >= pad_h`) bit-for-bit unchanged:
   Computed once after dummy insertion and `diffusion_runs`, returning `dims`
   unchanged when `w >= run_pad_h` and otherwise computing
   `neck = tech.drawn_space("poly", Some("diff"), least)` (`110 nm` default /
-  `100 nm` under `least_spaces(layers="poly")` on gf180mcuD),
+  `100 nm` under `allow_min_space(layers="poly")` on gf180mcuD),
   `g_to_c = dims.contact_to_gate.max(neck + dims.diff_sides)`,
   `end = dims.end.max(snap_up(g_to_c + contact + diff_sides))`, and `shared`
   rounded up to `even = 2 * tech.grid()` (`470 / 580 nm` default ordinary and
@@ -933,7 +933,7 @@ straight row (`w >= pad_h`) bit-for-bit unchanged:
     `length = spacing.max(flared_shared).max(step_len)` where `step_len` rounds
     `relaxed_step_end(base_dims.end, least) + neck` up to `2 * tech.grid()`,
     satisfying `finish::unmarked_sharing` in both orientations and under
-    `least_spaces`.
+    `allow_min_space`.
   - Bare uncontacted joins have no contact and do not flare; `.` keeps the
     contact and flares when narrow.
   - For untaken contacts on flared regions only (where neither `base` nor `pad`
@@ -2366,7 +2366,7 @@ space where it stands Ledare's drawn space from each of the half row's other
 shapes of its layer on other nets, the pads that grew before it as they grew
 among them, as the rows draw all of their metal at it (layout_library.md, "The
 layout draws two nets' metal at Ledare's relaxed space, ...", which a block's
-`least_spaces` changes for the rows' poly and diffusion alone, never their
+`allow_min_space` changes for the rows' poly and diffusion alone, never their
 metal); and the layer's space from its own net's, which it doesn't touch, so
 that it leaves no notch and no neck with them (`keeps`). That test holds of
 every rectangle within one that it holds of, so that the search finds a pad

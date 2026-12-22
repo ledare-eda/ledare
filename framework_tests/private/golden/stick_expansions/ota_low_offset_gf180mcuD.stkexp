@@ -928,7 +928,7 @@ withins:
 statements:
   cleared [load1, vdd_load, load2]
   cleared [pair1, vss_pair, pair2]
-  least spaces of [out, x] on [m3]: x's and out's m3 columns either side of the axis at the relaxed space would cover 1.09 % of M1's and M2's gates, past the 1 % that the pair's no unrelated conductors allows
+  allow_min_space of [out, x] on [m3]: x's and out's m3 columns either side of the axis at the relaxed space would cover 1.09 % of M1's and M2's gates, past the 1 % that the pair's no unrelated conductors allows
   no end pads of [out, x] on [m3] at [out2_end, out_top_end, x2_end, x_top_end]: x's and out's m3 columns stand at the least space between M1's and M2's gates, with no room for their end pads
   no end pads of [out, tail, x] on [m2] at [out1.out/pair1.out.sd.4.via, out1.out/pair1.out.sd.5.via, tail1.tail/pair1.tail.sd.10.via, tail1.tail/pair1.tail.sd.6.via, x1.x/pair1.x.sd.11.via, x1.x/pair1.x.sd.12.via]: the ends of the collectors stacked over the upper pair row, whose end pads' rooms stand the pair's rows past the 5 um that its matching allows; matching wins in a low-offset OTA
   two cuts along x at [feed1.inn/pair2.inn.gate.1.via, feed1.inp/pair2.inp.gate.2.via, feed2.inn/pair2.inn.gate.0.via, feed2.inp/pair2.inp.gate.3.via]

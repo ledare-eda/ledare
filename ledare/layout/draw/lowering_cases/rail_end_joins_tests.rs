@@ -347,7 +347,7 @@ fn columns_beyond_both_ends_of_a_strap_draw_as_one_site() {
 /// columns at most `most` nm apart where it is given.
 fn one_rail(most: Option<i64>) -> String {
     let statements = most.map_or_else(String::new, |most| {
-        format!("    statements = [\n        most_gap(u, v, {most}),\n    ],\n")
+        format!("    statements = [\n        max_centre_distance(u, v, {most}),\n    ],\n")
     });
     format!(
         r#"layout(
@@ -375,7 +375,7 @@ fn one_rail(most: Option<i64>) -> String {
 fn sols_rail_under_a_strap_from_another_column_draws_far_apart_and_near() {
     for pdk in PDKS {
         for most in [None, Some(700)] {
-            let label = format!("{pdk} one rail, most gap {most:?}");
+            let label = format!("{pdk} one rail, distance at most {most:?}");
             let (found, chosen) = clean(&label, pdk, &one_rail(most));
             assert_eq!(found.len(), 1, "{label}: {found:?}");
             assert_eq!(chosen.len(), 1, "{label}: {chosen:?}");

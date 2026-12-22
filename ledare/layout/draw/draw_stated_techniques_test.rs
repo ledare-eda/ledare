@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Tests stated routing techniques (`shield`, `clear`, `alike`, `spacing`,
+//! Tests stated routing techniques (`shield`, `keep_clear`, `alike`, `spacing`,
 //! `width`, `same_metal`, `allow_unrelated_conductors`) through
 //! `rows_placing::placement`, `draw_rows::placed`, `draw_lowering::state_of`,
 //! `draw_lowering::lowered`, `draw_lowering::applied::applied`, and
@@ -1227,16 +1227,16 @@ fn the_layout_refuses_what_it_cant_hold() {
         ),
         (
             clear_stmt(&["load"]),
-            "stated: clear(\"load\"): no row named load; the rows are top, pair, other",
+            "stated: keep_clear(\"load\"): no row named load; the rows are top, pair, other",
         ),
         (
             clear_stmt(&["top", "other"]),
-            "stated: clear(\"top\", \"other\"): its rows aren't next to each other, as pair is \
+            "stated: keep_clear(\"top\", through=\"other\"): its rows aren't next to each other, as pair is \
              between them; name every row from the first to the last",
         ),
         (
             clear_stmt(&["top"]),
-            "stated: clear(\"top\"): its rows hold no transistors, whose diffusion it keeps clear",
+            "stated: keep_clear(\"top\"): its rows hold no transistors, whose diffusion it keeps clear",
         ),
     ];
     for (i, (stmt, expected)) in cases.iter().enumerate() {
@@ -1419,7 +1419,7 @@ fn it_states_none_of_them_if_one_cant_hold() {
     ));
     assert_eq!(
         words,
-        "stated: clear(\"load\"): no row named load; the rows are top, pair, other"
+        "stated: keep_clear(\"load\"): no row named load; the rows are top, pair, other"
     );
     assert!(
         drawing.statements.is_empty(),
@@ -2282,7 +2282,7 @@ fn metal_of_another_net_over_a_row_kept_clear() {
         assert_eq!(
             step_problems(&checked, "stated_techniques"),
             &[format!(
-                "clear(\"pair\"): m4 of y crosses its span, its rows' diffusion from x = {} to {} \
+                "keep_clear(\"pair\"): m4 of y crosses its span, its rows' diffusion from x = {} to {} \
                  um and its rows from y = {} to {} um, where only its own nets' metal may",
                 um(pair_active.x0),
                 um(pair_active.x1),
@@ -2349,7 +2349,7 @@ fn a_frame_that_states_no_clearance_isnt_checked_for_one() {
     );
     assert_eq!(
         checked.clearance_checks, 1,
-        "a frame that states clear(\"pair\") must run the clearance check once"
+        "a frame that states keep_clear(\"pair\") must run the clearance check once"
     );
 }
 
@@ -2377,7 +2377,7 @@ fn metal_of_a_placed_block_over_a_row_kept_clear() {
     assert_eq!(
         step_problems(&checked, "stated_techniques"),
         &[format!(
-            "clear(\"pair\"): m3 of vdd and z crosses its span, its rows' diffusion from x = {} \
+            "keep_clear(\"pair\"): m3 of vdd and z crosses its span, its rows' diffusion from x = {} \
              to {} um and its rows from y = {} to {} um, where only its own nets' metal may",
             um(pair_active.x0),
             um(pair_active.x1),

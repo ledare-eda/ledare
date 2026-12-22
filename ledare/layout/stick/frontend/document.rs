@@ -1000,7 +1000,7 @@ pub enum Side {
     Right,
 }
 
-/// `contact_set(of, net)`: a net's contacts, which `over`, `about`, `left_of`,
+/// `contact_set(of, net)`: a net's contacts, which `centred_on`, `about`, `left_of`,
 /// `meet` and `line_up` name, optionally narrowed by `only`/`without`; or a
 /// part of them, `inner(set, n)` or `outer(set, n)`, the words nested.
 #[derive(Clone, Debug, PartialEq)]
@@ -1291,7 +1291,7 @@ pub struct Column {
     /// The column's net.
     pub net: Spanned<String>,
     /// The contacts whose middle it stands on.
-    pub over: Option<ContactSet>,
+    pub centred_on: Option<ContactSet>,
     /// Its layer.
     pub layer: Option<Formula<Option<types::Layer>>>,
     /// Its width; the layer's least without one.
@@ -1441,7 +1441,7 @@ pub struct About {
 pub struct Statement {
     /// Which, and its arguments.
     pub kind: StatementKind,
-    /// Its `why` and `when`. `least_spaces`, `least_widths`, `no_end_pads`,
+    /// Its `why` and `when`. `allow_min_space`, `no_widening`, `no_end_pads`,
     /// `allow_unrelated_conductors`, `require` and `exclude_fill` always
     /// have a `why`.
     pub entry: Entry,
@@ -1461,15 +1461,15 @@ pub enum StatementKind {
         /// How many least spaces apart.
         times: Formula<types::Int>,
     },
-    /// `least_spaces(nets = [...], layers = [...], why = ...)`.
-    LeastSpaces {
+    /// `allow_min_space(nets = [...], layers = [...], why = ...)`.
+    AllowMinSpace {
         /// Between wires of these nets only.
         nets: Option<Formula<Option<types::List<types::Net>>>>,
         /// The layers that use their least spaces.
         layers: Option<Formula<Option<types::List<types::PdkLayer>>>>,
     },
-    /// `least_widths(nets = [...], layers = [...], why = ...)`.
-    LeastWidths {
+    /// `no_widening(nets = [...], layers = [...], why = ...)`.
+    NoWidening {
         /// Lines of these nets only, every net where none.
         nets: Option<Formula<Option<types::List<types::Net>>>>,
         /// The metals that stay at their drawn width without G13 widening,
@@ -1486,12 +1486,12 @@ pub enum StatementKind {
         /// where it releases its nets' every via.
         at: Vec<Ref<kinds::Released>>,
     },
-    /// `clear(first, last)`.
-    Clear {
+    /// `keep_clear(first, through = last)`.
+    KeepClear {
         /// The first band.
         first: Ref<kinds::Band>,
-        /// The last band.
-        last: Option<Ref<kinds::Band>>,
+        /// The last band, of a span of more than one.
+        through: Option<Ref<kinds::Band>>,
     },
     /// `same_metal(devices, coverage = ...)`.
     SameMetal {
@@ -1577,10 +1577,10 @@ pub enum StatementKind {
         /// The gap, in nm; `None` removes the statement.
         length: Formula<Option<types::Int>>,
     },
-    /// `most_gap(a, b, length)`: two columns' centre lines at most a length
+    /// `max_centre_distance(a, b, length)`: two columns' centre lines at most a length
     /// apart across x, or two joins' points at most a length apart up and
     /// down.
-    MostGap {
+    MaxCentreDistance {
         /// One column, or one join.
         a: Ref<kinds::Gapped>,
         /// The other.
@@ -1747,7 +1747,7 @@ pub mod kinds {
         /// A column.
         Column, "Column", [Column]);
     ref_kind!(
-        /// What `left_end`, `right_end`, `clear` and the gaps name.
+        /// What `left_end`, `right_end`, `keep_clear` and the gaps name.
         Band, "Band", [Row, Resistors, Capacitors, CapacitorUnits, Diodes, Cells, Rail]);
     ref_kind!(
         /// What `within` names.
@@ -1772,7 +1772,7 @@ pub mod kinds {
         /// A strap's join by name.
         ColumnOrRail, "Column | Rail", [Column, Rail]);
 
-    /// What `most_gap` names: two columns, held near each other across x,
+    /// What `max_centre_distance` names: two columns, held near each other across x,
     /// or two joins, labelled vias, held near each other up and down; of a
     /// track, a wire, a rail or a join on contacts or gate straps, it says
     /// what to write.
@@ -1786,19 +1786,19 @@ pub mod kinds {
         fn advice(kind: Kind) -> Option<&'static str> {
             match kind {
                 Kind::Track => Some(
-                    "a track has no one height, each of its wires taking its own, so `most_gap` \
+                    "a track has no one height, each of its wires taking its own, so `max_centre_distance` \
                      bounds a join on it, labelled in its wire's list, `j := via(column)`",
                 ),
                 Kind::Wire => Some(
-                    "`most_gap` bounds a join on it, labelled in its list, `j := via(column)`, \
+                    "`max_centre_distance` bounds a join on it, labelled in its list, `j := via(column)`, \
                      the point that the bound holds",
                 ),
                 Kind::Rail => Some(
-                    "`most_gap` bounds a labelled via on the rail, `v := via(column)` in its \
+                    "`max_centre_distance` bounds a labelled via on the rail, `v := via(column)` in its \
                      list",
                 ),
                 Kind::Join => Some(
-                    "a join on contacts or gate straps stands at each of them, so `most_gap` \
+                    "a join on contacts or gate straps stands at each of them, so `max_centre_distance` \
                      bounds a labelled via",
                 ),
                 _ => None,

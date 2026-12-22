@@ -6,7 +6,7 @@ layout(
         frame(
             columns = [
                 left_end(strips),
-                c := column("mid", over = contact_set(strips, "mid")),
+                c := column("mid", centred_on = contact_set(strips, "mid")),
                 right_end(strips),
             ],
             rows = [

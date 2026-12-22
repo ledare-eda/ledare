@@ -13,8 +13,8 @@ layout(
             columns = [
                 b_left := column("bias", to = "top"),
                 left_end(strips),
-                down := column("bias", over = contact_set(strips, "bias"), to = "bottom"),
-                up := column("bias", over = contact_set(strips, "bias")),
+                down := column("bias", centred_on = contact_set(strips, "bias"), to = "bottom"),
+                up := column("bias", centred_on = contact_set(strips, "bias")),
                 right_end(strips),
                 b_right := column("bias", to = "top"),
             ],

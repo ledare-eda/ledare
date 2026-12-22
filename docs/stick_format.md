@@ -31,8 +31,8 @@ actions draw it
 ## What a stick diagram does not say
 
 - No coordinates. The lowering finds them. A distance is written only in a
-  statement (`least_gap`, `exact_gap`, `most_gap`, `min_width`), on a column or
-  strap (`min_width`), and as a rail's `width`.
+  statement (`least_gap`, `exact_gap`, `max_centre_distance`, `min_width`), on a
+  column or strap (`min_width`), and as a rail's `width`.
 - How many fingers a transistor has and where each contact stands. That comes
   from the schematic and the parameters.
 - The shape of a via. The lowering draws one at every join of two things on
@@ -535,7 +535,8 @@ Composite:
 Unions of kinds that the signatures use:
 
 - `Band` = `Row` | `Resistors` | `Capacitors` | `CapacitorUnits` | `Diodes` |
-  `Cells` | `Rail`: what `left_end`, `right_end`, `clear` and the gaps name.
+  `Cells` | `Rail`: what `left_end`, `right_end`, `keep_clear` and the gaps
+  name.
 - `Line` = `Band` | `Track`: what `within` names.
 - `Orderable` = `Column` | `Track` | `Wire` | `Via`: what `left_of` and `above`
   name.
@@ -552,8 +553,8 @@ Unions of kinds that the signatures use:
 - `ContactSet` = `contact_set(ContactsOf, Net, *, only = None, without = None)`
   | `inner(ContactSet, F<Int> = 1)` | `outer(ContactSet, F<Int> = 1)`: a net's
   contacts that exist, optionally narrowed by `only`/`without` or a part of them
-  (see [Halves](#halves) and [Wires and joins](#wires-and-joins)), which `over`,
-  `about`, `left_of`, `meet` and `line_up` name.
+  (see [Halves](#halves) and [Wires and joins](#wires-and-joins)), which
+  `centred_on`, `about`, `left_of`, `meet` and `line_up` name.
 
 ### Joins
 
@@ -793,8 +794,8 @@ so it stands there once.
   (`gf180 = pdk() == "gf180mcuD"`).
 - `why = "..."` is a literal `Text`: a note for the reader, kept, shown, and
   without meaning. A long one is a `"""` block of prose (see
-  [Formatting](#formatting)). It must be written on `least_spaces`,
-  `least_widths`, `no_end_pads`, `allow_unrelated_conductors`, `require` and
+  [Formatting](#formatting)). It must be written on `allow_min_space`,
+  `no_widening`, `no_end_pads`, `allow_unrelated_conductors`, `require` and
   `exclude_fill`.
 - These take `when` and `why`: `frame`, `column`, `left_end`, `right_end`,
   `row`, `resistors`, `capacitors`, `capacitor_units`, `diodes`, `rail`,
@@ -831,10 +832,10 @@ Two marks for absence:
 - `F<T?>` with no default: it must be written, and a `None` value removes the
   statement in that variant.
 
-Wires are on `"m1"` to `"m5"`, and `least_spaces` may also name a PDK layer that
-is not a metal, such as `"diff"`. A rail is on m1, and unless `layer =` says
-otherwise, a strap is on m1, a wire (horizontal) on m2 and a column (vertical)
-on m3.
+Wires are on `"m1"` to `"m5"`, and `allow_min_space` may also name a PDK layer
+that is not a metal, such as `"diff"`. A rail is on m1, and unless `layer =`
+says otherwise, a strap is on m1, a wire (horizontal) on m2 and a column
+(vertical) on m3.
 
 Two wires on different layers that cross are not joined. Two things are joined
 only where one lists the other as a join. A wire, rail or strap lists only
@@ -879,21 +880,22 @@ entries. A wire or rail of either frame may list it.
 
 Heights in two frames have nothing to do with each other, except where a strap
 joins two rails, or a wire of one frame lists something of the other, or `align`
-or `align_lines` is written, or a `most_gap` bounds a join of one frame and a
-join of the other up and down (see [Stating a choice](#stating-a-choice)):
-`align = "top"` holds the tops of the frames' top rows level, and
-`align = "bottom"` the bottoms of their bottom rows. Without `align` or
-`align_lines`, inter-frame straps that join one rail of each frame hold those
-rails' middles level. `align_lines(line, ...)` in `statements` holds two or more
-frame lines (horizontal `mirror_y` axes, authored landmarks, or rails) level at
-one height — across rails of different nets, subcells of different heights, or
-self-image passive rows — with no inter-frame strap required (see
-[Other statements](#other-statements)). Where `align_lines` covers only a subset
-of frames, the remaining frames align by `align = "top"` or `align = "bottom"`,
-or by inter-frame rail straps that connect them into one spanning tree without
-overconstraining any two frames on different rows. Two aligned axes must share
-grid parity (their difference in `2 * y` must be divisible by `2 * grid`); a
-half-step mismatch is refused, naming both frames and anchors.
+or `align_lines` is written, or a `max_centre_distance` bounds a join of one
+frame and a join of the other up and down (see
+[Stating a choice](#stating-a-choice)): `align = "top"` holds the tops of the
+frames' top rows level, and `align = "bottom"` the bottoms of their bottom rows.
+Without `align` or `align_lines`, inter-frame straps that join one rail of each
+frame hold those rails' middles level. `align_lines(line, ...)` in `statements`
+holds two or more frame lines (horizontal `mirror_y` axes, authored landmarks,
+or rails) level at one height — across rails of different nets, subcells of
+different heights, or self-image passive rows — with no inter-frame strap
+required (see [Other statements](#other-statements)). Where `align_lines` covers
+only a subset of frames, the remaining frames align by `align = "top"` or
+`align = "bottom"`, or by inter-frame rail straps that connect them into one
+spanning tree without overconstraining any two frames on different rows. Two
+aligned axes must share grid parity (their difference in `2 * y` must be
+divisible by `2 * grid`); a half-step mismatch is refused, naming both frames
+and anchors.
 
 So where a column joins lines of two frames, nothing says which of its joins
 there stands above the other, and its run from one to the other would go up or
@@ -909,13 +911,14 @@ aligned rails stand at one height and merge into one shared station — with no
 vertical segment between them and no `above` needed — when the rails approach
 the column from opposite sides without continuing past it (or when one lands via
 a strap without running into another aligned rail's metal on the same side and
-layer). An explicit `above` or `most_gap` between two joins at one aligned
-height is refused, as is a column joining two aligned rails on the same side of
-the column, within one rail's ends alongside another aligned rail, continuing
-past the column into the opposing aligned rail, or through two same-side straps
-on the same layer: on the same side, the farther rail's metal would run through
-the nearer rail (join only the nearer rail to the column and bridge the two
-rails with a strap on m2 or above, or place a column between them).
+layer). An explicit `above` or `max_centre_distance` between two joins at one
+aligned height is refused, as is a column joining two aligned rails on the same
+side of the column, within one rail's ends alongside another aligned rail,
+continuing past the column into the opposing aligned rail, or through two
+same-side straps on the same layer: on the same side, the farther rail's metal
+would run through the nearer rail (join only the nearer rail to the column and
+bridge the two rails with a strap on m2 or above, or place a column between
+them).
 
 A strap whose joins are all of one frame is written in that frame. One that
 joins things of two frames is written in the layout's `straps`. Symmetry
@@ -1008,10 +1011,10 @@ the rows' `|`, as the rows place them: `inner(set, n)` is the `n` contacts of
 the set nearest the axis, and `outer(set, n)` the `n` farthest from it. With `n`
 negative it is all but the `|n|` at the other end. The words nest, each taking
 its part of what the one inside it names. A part of a `contact_set` is a
-reference, as `contact_set` is, and stands where `over`, `about` and `left_of`
-name contacts. A part of a `contacts` or a `gate` join is a wire's join, which
-takes the part's contacts or gate straps, with the join's `cuts` (see
-[Joins on parts](#joins-on-parts)).
+reference, as `contact_set` is, and stands where `centred_on`, `about` and
+`left_of` name contacts. A part of a `contacts` or a `gate` join is a wire's
+join, which takes the part's contacts or gate straps, with the join's `cuts`
+(see [Joins on parts](#joins-on-parts)).
 
 | Written | Says |
 | -- | -- |
@@ -1074,10 +1077,10 @@ rows place them, so their order among each other says nothing, and a column
 written between two of them stands between their contacts as placed, as between
 two sets. A contact on the axis is in both halves; where a wire takes both
 halves' parts, or both halves, with no column between, it takes that contact
-once, and the contact is still each half's, so a column `over` either half, or a
-part of it, may stand on it. A part's join is no point of its own: the set is,
-and its parts' `cuts` are compared part by part (see [Symmetry](#symmetry)). A
-rail and a strap take a set whole and take no part.
+once, and the contact is still each half's, so a column `centred_on` either
+half, or a part of it, may stand on it. A part's join is no point of its own:
+the set is, and its parts' `cuts` are compared part by part (see
+[Symmetry](#symmetry)). A rail and a strap take a set whole and take no part.
 
 #### Passive rows
 
@@ -1233,10 +1236,10 @@ land it on their shared via. A column in brackets with feet stands where
 [Where the joins stand](#where-the-joins-stand) puts it, as any column in
 brackets does. Each variant refuses, at its place, a wire that takes feet from a
 track elsewhere, on the row's other side, beyond another band or in another
-frame, and a strap, a rail or a column's `over` that takes feet: a strap stands
-at its terminals' height, within the row's bound, where the plates' space keeps
-metal off, and a via on a foot stands within its own plate's space. This is a
-compensation pair's frame, its columns beyond the row's ends, so that their
+frame, and a strap, a rail or a column's `centred_on` that takes feet: a strap
+stands at its terminals' height, within the row's bound, where the plates' space
+keeps metal off, and a via on a foot stands within its own plate's space. This
+is a compensation pair's frame, its columns beyond the row's ends, so that their
 lower metal crosses no plate:
 
 ```python
@@ -1389,15 +1392,15 @@ maybe on those below it, as the front end reads it (above).
 
 A column in brackets with a row of cells' set may be on its run's own layer,
 where elsewhere it lands on the run from above it: it stands on one of the pins
-in its brackets, the one that `only`/`without` or a part in its `over` names, or
-the only one, on the pin's metal where the pin is on that layer, as the run
-stops on it there, and rises from the via at the pin where the pin is below. So
-the DAC comparator's arrays' `vss` pins, columns on m2 from each array's bottom
-edge to its top, take the comparator's ground by columns on m2, which a via1
-joins to the comparator's ground rail continued on m1:
+in its brackets, the one that `only`/`without` or a part in its `centred_on`
+names, or the only one, on the pin's metal where the pin is on that layer, as
+the run stops on it there, and rises from the via at the pin where the pin is
+below. So the DAC comparator's arrays' `vss` pins, columns on m2 from each
+array's bottom edge to its top, take the comparator's ground by columns on m2,
+which a via1 joins to the comparator's ground rail continued on m1:
 
 ```python
-vss_left := column("vss", over = contact_set(left(arrays), "vss"), layer = "m2"),
+vss_left := column("vss", centred_on = contact_set(left(arrays), "vss"), layer = "m2"),
 ```
 
 with `strap("vss", [contacts(left(arrays), "vss"), vss_left], layer = "m2")` on
@@ -1504,26 +1507,28 @@ makes an ordinary pin connection at its own width). A column that stands on such
 a rail alone, with nothing above or below it, is refused, and so is one with a
 `min_width` of its own that continues one, as the rail sets its width. Each run
 of such a column stands at its own rail's middle, so an order takes each run,
-and a `most_gap` of the column, or of its join on the rail, is refused.
+and a `max_centre_distance` of the column, or of its join on the rail, is
+refused.
 
 A row of cells has tracks of its own, which a passive row hasn't: `above` and
 `below` are the tracks that may lie over the row, as a row of transistors' do,
 as in the buffer, whose tracks of `vdd`, `y`, `mid`, `a` and `vss` all lie over
 its two stages. A wire names a row of cells' pins as it names a row of
-transistors' contacts (see [Wires and joins](#wires-and-joins)), and a `clear`
-keeps none. Such a track is held against the bands beyond the row, as a row of
-transistors' own track is (see [What the order binds](#what-the-order-binds)),
-and not against the row itself: it may stand over the row, or complete beside
-it, as the lowering's solve chooses, kept its space from the cells' own shapes
-on its layer, which are objects of their own, as from the parent's own metal. A
-parent's metal may stand over a block on any of `m1` to `m5`, the metals that
-blocks route on, where the block's fill gives way to it in the parent's layout,
-so nothing in the text states that a track crosses a cell. A run that lands on
-one of the row's pins joins it, on the pin itself or by a via at it. Such tracks
-stand in their written order, as every track does, and no formula reads a
-child's size or its pins' places, so the buffer chooses its tracks' order by
-`when` on its second stage's widths (its README); an order that follows the
-children's sizes waits for a second parent that needs one.
+transistors' contacts (see [Wires and joins](#wires-and-joins)), and a
+`keep_clear` keeps none. Such a track is held against the bands beyond the row,
+as a row of transistors' own track is (see
+[What the order binds](#what-the-order-binds)), and not against the row itself:
+it may stand over the row, or complete beside it, as the lowering's solve
+chooses, kept its space from the cells' own shapes on its layer, which are
+objects of their own, as from the parent's own metal. A parent's metal may stand
+over a block on any of `m1` to `m5`, the metals that blocks route on, where the
+block's fill gives way to it in the parent's layout, so nothing in the text
+states that a track crosses a cell. A run that lands on one of the row's pins
+joins it, on the pin itself or by a via at it. Such tracks stand in their
+written order, as every track does, and no formula reads a child's size or its
+pins' places, so the buffer chooses its tracks' order by `when` on its second
+stage's widths (its README); an order that follows the children's sizes waits
+for a second parent that needs one.
 
 The lowering keeps a wire its space from each of a row of cells' cells' own
 shapes on `m1` to `m5`, each an object of its layer and its net: the space that
@@ -1737,10 +1742,11 @@ the order written, strictly, each wire below every wire of the tracks written
 above it and above every wire of those below, on their common layers (see
 [What the order binds](#what-the-order-binds)). The lowering chooses each wire's
 height within that order, as the wire's net's joins pull it; nothing holds two
-wires of one track at one height. A `most_gap` of a labelled join on a wire and
-another join bounds the wire's height, as near the other as the bound says (see
-[Stating a choice](#stating-a-choice)). Runs that are to share a place in the
-order are written as one track. Every track has a name, and the name is free.
+wires of one track at one height. A `max_centre_distance` of a labelled join on
+a wire and another join bounds the wire's height, as near the other as the bound
+says (see [Stating a choice](#stating-a-choice)). Runs that are to share a place
+in the order are written as one track. Every track has a name, and the name is
+free.
 
 ### Wires and joins
 
@@ -1789,7 +1795,7 @@ join to its rightmost. The joins:
 | `contacts(row, net)` | Every source/drain contact of `net` in `row`. Each is strapped on metal 1 straight up or down to the wire. |
 | `contacts(cells, net)` | Every pin of `net` of the cells of a row of cells, landed on by a via up from each; pass `continues = True` to continue a checked child rail on the wire's own layer (see [Rows of cells](#rows-of-cells)). |
 | `contacts(units, net)` | Of a row of capacitor units whose channel on its `legs` side the wire's track stands in, every foot of `net`, each left by a stub on the plates' metal to a via onto the wire's layer beyond the row's bound, which an order holds there (see [Passive rows](#passive-rows)). |
-| `via(column, cuts = )` | The same join with a column of the wire's net, written so where it says something of its own via or where a statement names it (`tail_via := via(tail_left)`, which `left_of`, `above`, `most_gap` and `no_end_pads`' `at` name). Without either it is written as the column's bare name, and reads as it. |
+| `via(column, cuts = )` | The same join with a column of the wire's net, written so where it says something of its own via or where a statement names it (`tail_via := via(tail_left)`, which `left_of`, `above`, `max_centre_distance` and `no_end_pads`' `at` name). Without either it is written as the column's bare name, and reads as it. |
 | `gate(row, net)` | One via on each gate strap of `net` in `row`. A gate strap is the poly that joins a row's gates on `net` to one gate contact: neighbouring gates on one net share one strap. |
 | `inner(contacts(left(row), net), n)`, `outer(gate(...), n)` | The part's contacts or gate straps alone, beside its complement (see [Joins on parts](#joins-on-parts)). |
 | `end()` | The wire ends here at nothing (see [Free ends](#free-ends)). |
@@ -1848,10 +1854,10 @@ stays with `finish` and LVS. Joins of one wire or strap that narrow pins with
 per-via `cuts` and `no_end_pads` symmetry across filtered joins is enforced by
 the lowering on the paired vias, and any filtered pin or terminal without a
 mirror image in the partner join is listed as unpaired. Which contact or gap of
-a set a column stands at is the lowering's to choose, except where `over` on the
-column names the set's middle, a part's, or a narrowed `contact_set`'s (see
-[Columns](#columns)), and a column is held beside contacts that it doesn't join
-by `left_of` against a set, a part of one, or a narrowed `contact_set` (see
+a set a column stands at is the lowering's to choose, except where `centred_on`
+on the column names the set's middle, a part's, or a narrowed `contact_set`'s
+(see [Columns](#columns)), and a column is held beside contacts that it doesn't
+join by `left_of` against a set, a part of one, or a narrowed `contact_set` (see
 [Halves](#halves) and [Stating a choice](#stating-a-choice)).
 
 A wire runs from the first to the last contact of a `contacts` join. A `gate`
@@ -1999,10 +2005,10 @@ A wire's net and a join's net are the same net: `contacts(pair, "tail")` in a
 wire on `"tail"`.
 
 `contact_set(of, net)` names a net's contacts in a row, a half or a passive row,
-as `contacts` does, where `over`, `about` and `left_of` name contacts that joins
-take elsewhere, and `inner(set, n)` and `outer(set, n)` a part of a half's (see
-[Halves](#halves)). It is a reference, not a join: it takes no `cuts`, and joins
-nothing.
+as `contacts` does, where `centred_on`, `about` and `left_of` name contacts that
+joins take elsewhere, and `inner(set, n)` and `outer(set, n)` a part of a half's
+(see [Halves](#halves)). It is a reference, not a join: it takes no `cuts`, and
+joins nothing.
 
 #### Where the joins stand
 
@@ -2065,9 +2071,9 @@ stands where each half's join is written.
 
 A wire places only the columns that it lists. A column that it does not list is
 not placed against its contacts and gate vias: the lowering puts it wherever the
-other rules allow. What a wire says must agree with `columns`, with `over`, and
-with the other wires that list the column. Against a band's ends, a wire's order
-says:
+other rules allow. What a wire says must agree with `columns`, with
+`centred_on`, and with the other wires that list the column. Against a band's
+ends, a wire's order says:
 
 - a column written after the band's contacts or gate straps stands right of its
   `left_end`, and one written before them left of its `right_end`;
@@ -2105,7 +2111,7 @@ The list `columns` is read left to right.
 column(
     net: Net,
     *,
-    over: ContactSet? = None,
+    centred_on: ContactSet? = None,
     layer: F<Layer>? = "m3",
     min_width: F<Int>? = None,      # None: the layer's least
     unordered: [Ref<Band>] = [],
@@ -2131,43 +2137,44 @@ and the pin is what puts it on its net, so its net is a port of the cell: of the
 block, or of a subcell a net that crosses its cut. Without a pin it would be
 floating metal, and the front end refuses it at its place: list it in a wire,
 rail or strap that joins it, make it the pin where its net is a port, or drop
-it. `over` doesn't join a column, as it only places it, and an `over` that a
-`when` leaves unplaced is refused beside it.
+it. `centred_on` doesn't join a column, as it only places it, and a `centred_on`
+that a `when` leaves unplaced is refused beside it.
 
 A column passes over every wire and rail between its top and its bottom that
 does not join it. Where such a wire or rail is on the column's own net, the
 front end lists the place and does not refuse it. Passing one's own net without
 a via is said only by not listing the column.
 
-`over = contact_set(row, net)` says the column stands on the net's middle
+`centred_on = contact_set(row, net)` says the column stands on the net's middle
 contact in that row, or between the middle two where their number is even. A
 half may stand for the row, and the contacts are then the half's. A part of a
 half's may stand for them too (see [Halves](#halves)), and the column then
 stands on the part's middle contact, or between its middle two:
-`over = outer(contact_set(left(pair), "M1.d"))` stands it on the left half's
-outermost `M1.d` contact, and `over = inner(contact_set(left(quad1), "f1"), 2)`
-between the two nearest the axis. On a row of schematic instances or a passive
-row, `over = contact_set(row, net, only = [...])` or `without = [...]` stands
-the column on the middle of the selected pins, or between the middle two. `over`
-only places the column: what joins it there is still written, as a wire, a rail
-or a strap that lists it, and a wire that lists both the column and those
-contacts writes the column in brackets with joins that take every contact that
-`over` names: the whole set, `contacts(left(pair), "M1.d")`, whatever part or
-narrowed set `over` names, or, where the wire joins the set in parts (see
-[Joins on parts](#joins-on-parts)) or split `only`/`without` joins, the joins
-that hold them. A contact on the axis that a wire takes once, in both halves'
-joins, is each half's. `over` is written only where brackets can't say it: where
-the wire takes all the net's contacts as one `contacts(row, net)` and the column
-stands on one of them, or between two next to each other. Where the column is in
-brackets with that one contact alone, the brackets say it and `over` is not
-written. A gate strap has no `over`: a column stands on a gate via by being in
-brackets with it, so a column landed between two gate straps' vias stands where
-the lowering puts it, as the StrongARM's clock between its mirrored gates, which
-its `mirror_x` holds on the axis. A script lands it there,
-`via(name, bottom =, top =, on = (first, second))`
+`centred_on = outer(contact_set(left(pair), "M1.d"))` stands it on the left
+half's outermost `M1.d` contact, and
+`centred_on = inner(contact_set(left(quad1), "f1"), 2)` between the two nearest
+the axis. On a row of schematic instances or a passive row,
+`centred_on = contact_set(row, net, only = [...])` or `without = [...]` stands
+the column on the middle of the selected pins, or between the middle two.
+`centred_on` only places the column: what joins it there is still written, as a
+wire, a rail or a strap that lists it, and a wire that lists both the column and
+those contacts writes the column in brackets with joins that take every contact
+that `centred_on` names: the whole set, `contacts(left(pair), "M1.d")`, whatever
+part or narrowed set `centred_on` names, or, where the wire joins the set in
+parts (see [Joins on parts](#joins-on-parts)) or split `only`/`without` joins,
+the joins that hold them. A contact on the axis that a wire takes once, in both
+halves' joins, is each half's. `centred_on` is written only where brackets can't
+say it: where the wire takes all the net's contacts as one `contacts(row, net)`
+and the column stands on one of them, or between two next to each other. Where
+the column is in brackets with that one contact alone, the brackets say it and
+`centred_on` is not written. A gate strap has no `centred_on`: a column stands
+on a gate via by being in brackets with it, so a column landed between two gate
+straps' vias stands where the lowering puts it, as the StrongARM's clock between
+its mirrored gates, which its `mirror_x` holds on the axis. A script lands it
+there, `via(name, bottom =, top =, on = (first, second))`
 ([procedural_layouts.md](procedural_layouts.md#the-routing)). A column without
-`over` stands where the lowering puts it, within what the wires that list it
-say.
+`centred_on` stands where the lowering puts it, within what the wires that list
+it say.
 
 Two columns may stand at one place if their heights do not overlap; they are
 written next to each other, the upper one first.
@@ -2182,7 +2189,7 @@ pairs that are lowered at different widths, each its `min_width`, else that of a
 The lowering draws the column's segments at that width; G13's finishing may
 still widen any line narrower than the PDK's relaxed line width up to that
 figure where the finished cell has room (for example, gf180mcuD widens m3 below
-310 nm up to 310 nm) unless `least_widths(..., why = ...)` opts it out.
+310 nm up to 310 nm) unless `no_widening(..., why = ...)` opts it out.
 
 A pin column that a parent lands on is the greater of its layer's least width
 and the widest pad, measured across the pin, of a via that lands on it: the cut
@@ -2277,12 +2284,12 @@ taken on beyond one, which `columns` says.
 
 **A rule of thumb for a size that sweeps:** write a column within the ends of
 the rows whose contacts or gate straps it lands among, outside the rows that it
-must stay off, as a `clear`'s, and unordered against the rest. A column whose
-joins give it one place, an `over`, or brackets with one gate via or one
-contact, stands there whatever is unordered. One whose joins give it a range
+must stay off, as a `keep_clear`'s, and unordered against the rest. A column
+whose joins give it one place, a `centred_on`, or brackets with one gate via or
+one contact, stands there whatever is unordered. One whose joins give it a range
 stands, once unordered, where the lowering's objective puts it, and where the
-objective is indifferent, where a tie does: give it an `over` or keep the order
-that held it, and say in the merge request which columns moved.
+objective is indifferent, where a tie does: give it a `centred_on` or keep the
+order that held it, and say in the merge request which columns moved.
 
 #### What the order binds
 
@@ -2305,13 +2312,13 @@ Left to right, the lowering keeps the written order between
   `unordered` names (see [Row ends](#row-ends));
 - across two neighbouring frames, each outer column — a column written after the
   left frame's last `right_end` or before the right frame's first `left_end`
-  that is not anchored into a band on the other side by `over` or mixed-frame
-  brackets (or coupled to such a column, or across frames, by symmetry) —
-  against every band of the neighbouring frame (except a rail or passive body
-  rail taken on to the column beyond its end), and each such right-outer column
-  of the left frame against each such left-outer column of the right frame that
-  shares its own run metal layer, on that layer (skipping pairs already joined
-  on it).
+  that is not anchored into a band on the other side by `centred_on` or
+  mixed-frame brackets (or coupled to such a column, or across frames, by
+  symmetry) — against every band of the neighbouring frame (except a rail or
+  passive body rail taken on to the column beyond its end), and each such
+  right-outer column of the left frame against each such left-outer column of
+  the right frame that shares its own run metal layer, on that layer (skipping
+  pairs already joined on it).
 
 A column declared in one frame that has landings in another frame (whether all
 of its landings lie in other frames or it spans both its own frame and another)
@@ -2322,7 +2329,7 @@ columns whose landings all lie in one shared other frame, which compare by their
 heights and landings in that frame.
 
 Between anything else the order says only how a view draws them. Against
-contacts and gate vias a column is placed only by `over`, by the wires and
+contacts and gate vias a column is placed only by `centred_on`, by the wires and
 straps that list it, and by `left_of` against a set of contacts or a part of one
 (see [Stating a choice](#stating-a-choice)). The lowering keeps what a wire or
 strap says of every column that it lists.
@@ -2379,17 +2386,17 @@ side: the lowering chooses it, and `left_of` states it.
 
 Once a column is unordered against a band, the order among a frame's places, its
 columns' and its bands' ends, is partial, and the front end's judgements of the
-text read it so: the order of a wire's or a strap's joins, a `clear`'s wires and
-straps and the track edits. A place is involved where it is a column unordered
-against a band, or an end of a band that a column is unordered against. A
-comparison with an involved place at either end reads only what the order binds,
-as above, and what follows from it through other places: each two columns' order
-where their metal overlaps in height, each column's side of each band that it
-reaches and isn't unordered against, and each band's left end before its right,
-never a place in the list. Two uninvolved places are compared by their places in
-the list, as in a diagram without `unordered`. So a column that doesn't reach a
-band that some column is unordered against stands on no side of that band for
-these judgements, which are of two kinds:
+text read it so: the order of a wire's or a strap's joins, a `keep_clear`'s
+wires and straps and the track edits. A place is involved where it is a column
+unordered against a band, or an end of a band that a column is unordered
+against. A comparison with an involved place at either end reads only what the
+order binds, as above, and what follows from it through other places: each two
+columns' order where their metal overlaps in height, each column's side of each
+band that it reaches and isn't unordered against, and each band's left end
+before its right, never a place in the list. Two uninvolved places are compared
+by their places in the list, as in a diagram without `unordered`. So a column
+that doesn't reach a band that some column is unordered against stands on no
+side of that band for these judgements, which are of two kinds:
 
 - **A conflict check** refuses what can't hold, only where every placement that
   the order allows breaks it, and accepts where the order is unknown, as the
@@ -2397,16 +2404,16 @@ these judgements, which are of two kinds:
   and its brackets, two rails' ends against a strap's order, and the track
   edits' merges.
 - **A safety check** refuses what might break what nothing later holds, unless
-  the order proves it safe, and says what would prove it: `clear`, whose rows
-  the lowering doesn't keep other nets out of. Where a place that it compares is
-  involved, it accepts a column of another net, or a wire or a strap of another
-  net on the cleared rows' lines, only where what the order binds proves it
-  disjoint from each cleared row: its rightmost possible extent left of the
-  row's left end, or its leftmost right of its right end, each link of the proof
-  a bound relation, two columns related only where their metal overlaps in
-  height. So it refuses a partial overlap, and a band whose end one entry names
-  with the row's. A wire's free end counts with its joins: a symmetry statement
-  holds it at its transform of the end's image, a column (see
+  the order proves it safe, and says what would prove it: `keep_clear`, whose
+  rows the lowering doesn't keep other nets out of. Where a place that it
+  compares is involved, it accepts a column of another net, or a wire or a strap
+  of another net on the cleared rows' lines, only where what the order binds
+  proves it disjoint from each cleared row: its rightmost possible extent left
+  of the row's left end, or its leftmost right of its right end, each link of
+  the proof a bound relation, two columns related only where their metal
+  overlaps in height. So it refuses a partial overlap, and a band whose end one
+  entry names with the row's. A wire's free end counts with its joins: a
+  symmetry statement holds it at its transform of the end's image, a column (see
   [Symmetry](#symmetry)), so it is proven clear of a row only where that maps
   the row onto itself: under `mirror_y`, which keeps x, where the image column
   is proven outside the row on the side of the wire's joins; under `mirror_x`,
@@ -2635,9 +2642,9 @@ of the free end's track alone places what the frame's `mirror_x` pairs end to
 end. Nothing else holds a free end: no statement bounds its length, or places it
 against a clearance rather than at an image, and that waits for a block whose
 symmetry check fails on an unplaced end. A crossing's run between two columns is
-bounded through them, by `most_gap` (see [Stating a choice](#stating-a-choice)),
-as the resistor preamp's `outp` run on `o0`, from `outp_left` to `outp_step`,
-could be.
+bounded through them, by `max_centre_distance` (see
+[Stating a choice](#stating-a-choice)), as the resistor preamp's `outp` run on
+`o0`, from `outp_left` to `outp_step`, could be.
 
 ### Symmetry
 
@@ -2976,8 +2983,8 @@ What follows from the statements:
 
 ```
 spacing(a: F<List[Net]>, b: F<List[Net]>, *, times: F<Int>) -> Statement
-least_spaces(*, nets: F<List[Net]>? = [], layers: F<List[PdkLayer]>? = [], why: Text) -> Statement
-least_widths(*, nets: F<List[Net]>? = [], layers: F<List[PdkLayer]>? = [], why: Text) -> Statement
+allow_min_space(*, nets: F<List[Net]>? = [], layers: F<List[PdkLayer]>? = [], why: Text) -> Statement
+no_widening(*, nets: F<List[Net]>? = [], layers: F<List[PdkLayer]>? = [], why: Text) -> Statement
 no_end_pads(
     *,
     nets: F<List[Net]>? = [],
@@ -2985,7 +2992,7 @@ no_end_pads(
     at: [Ref<Via | Join>] = [],
     why: Text,
 ) -> Statement
-clear(first: Ref<Band>, last: Ref<Band>? = None) -> Statement
+keep_clear(first: Ref<Band>, through: Ref<Band>? = None) -> Statement
 same_metal(devices: F<List[Device]>, *, coverage: F<Coverage>) -> Statement
 min_width(nets: F<List[Net]>, value: F<Int?>, *, layers: F<List[Layer]>? = None) -> Statement
 shield(net: F<Net>, *, by: F<Net>) -> Statement
@@ -3006,13 +3013,13 @@ align_lines(*lines: LineExpr) -> Statement
 | Statement | Means |
 | -- | -- |
 | `spacing(nets, nets, times = k)` | Wires of the first nets stand at least `k` times each metal's least space from those of the second, from m2 up: the layout's technique of that name. |
-| `least_spaces(nets = [...], layers = [...], why = "...")` | The layout's technique of that name: two nets' metal on the named layers may stand at the PDK's least space, where the layout draws it at Ledare's relaxed space otherwise; with `nets`, only where one of the two is of those nets. `"poly"` or `"diff"`, with no nets and no metal, keeps the rows' own figures at the least. |
-| `least_widths(nets = [...], layers = [...], why = "...")` | The layout's statement of that name, of nets and metals: G13 does not widen lines of those nets on those metals below the PDK's relaxed width, keeping them as lowered; every net, or every metal, where either is left out. |
+| `allow_min_space(nets = [...], layers = [...], why = "...")` | The layout's technique of that name: two nets' metal on the named layers may stand at the PDK's least space, where the layout draws it at Ledare's relaxed space otherwise; with `nets`, only where one of the two is of those nets. `"poly"` or `"diff"`, with no nets and no metal, keeps the rows' own figures at the least. |
+| `no_widening(nets = [...], layers = [...], why = "...")` | The layout's statement of that name, of nets and metals: G13 does not widen lines of those nets on those metals below the PDK's relaxed width, keeping them as lowered; every net, or every metal, where either is left out. |
 | `no_end_pads(nets = [...], layers = [...], why = "...")` | The layout's statement of that name, of nets and layers: G13 draws no end pad at the cuts of those nets' lines on those metals, and the lowering keeps no room for one. |
 | `no_end_pads(layers = [...], at = [a, b], why = "...")` | The same at the vias of the joins that it names alone, the layout's `no_end_pads(..., at = ...)`: the vias that each join makes, which its `cuts` would name (see [Stating a choice](#stating-a-choice)), a `via` join's on its column, a strap's landing's on its rail, and a `contacts` or `gate` join's, or a part's, at each of its contacts or gate straps, the station of a column that rises from one among them. Its nets are its joins', so it takes no `nets`. G13 pads every other end of those nets, and the lowering keeps their rooms. A join and its image under a symmetry statement are named alike, on the same layers: G13 pads mirror images alike or not at all. |
-| `clear(row)`, `clear(first, last)` | No wire or column passes over the row except those of nets that its own transistors (dummies too) are on. With two names: over everything from `first` to `last` in `rows`, rails and channels too, except those of nets that the transistors and rails from `first` to `last` are on. |
+| `keep_clear(row)`, `keep_clear(first, through = last)` | No wire or column passes over the row except those of nets that its own transistors (dummies too) are on. With `through`: over everything from `first` to `last` in `rows`, rails and channels too, except those of nets that the transistors and rails from `first` to `last` are on. |
 | `same_metal(devices, coverage = "none")` | The layout's technique of that name, for the members of one matched group that asks for the same metal (`EqualMetalCoverage`), the schematic's own, or a placed block's named by its members' paths (`["X1/M1", "X1/M2"]`): no metal over their gates (`"none"`), or the same share of each one's gates under each metal, within 1 % (`"equal"`). A subcell may name, at `"none"`, its part of a group that other diagrams draw too (see [Subcells](#subcells)). |
-| `min_width(nets, value, layers = [...])` | Wires, columns and straps of those nets are at least that wide, more than 0 nm, on the metals from m2 up that `layers` names, or without `layers` on all of them; G13 may still widen lines below the PDK's relaxed width unless `least_widths` opts them out. |
+| `min_width(nets, value, layers = [...])` | Wires, columns and straps of those nets are at least that wide, more than 0 nm, on the metals from m2 up that `layers` names, or without `layers` on all of them; G13 may still widen lines below the PDK's relaxed width unless `no_widening` opts them out. |
 | `shield(net, by = net)` | The layout's technique of that name: along each column of `net` on m3 or above, at every height, the nearest metal of the column's layer on each side that isn't `net`'s (a column, a wire or a via) is of the `by` net, a supply or ground, and lands on a rail of `by` or is an exported port site of `by`, with no other net's column on a neighbouring metal over the column or between them. |
 | `allow_unrelated_conductors(devices, why = "...")` | The layout's technique of that name: the lowering doesn't keep this drawing's other nets' routing off the gates of the matched group that asks for no unrelated conductors, named by all its members, the schematic's own, or a placed block's by their paths (`["X1/M1", "X1/M2"]`); one statement for each group. |
 | `require(formula, why = "...")` | The diagram is for parameters that make the formula true. For others the front end refuses, with `why` and the values of the parameters that the formula reads, and reports every `require` that fails. |
@@ -3036,7 +3043,7 @@ left_of(a: ContactSet, b: Ref<Column>) -> Statement
 above(a: Ref<Orderable>, b: Ref<Orderable>, *, layers: F<List[Layer]>? = None) -> Statement
 least_gap(a: Ref<GapEnd>, b: Ref<GapEnd>, length: F<Int?>) -> Statement
 exact_gap(a: Ref<GapEnd>, b: Ref<GapEnd>, length: F<Int?>) -> Statement
-most_gap(a: Ref<Column | Via>, b: Ref<Column | Via>, length: F<Int?>) -> Statement
+max_centre_distance(a: Ref<Column | Via>, b: Ref<Column | Via>, length: F<Int?>) -> Statement
 ```
 
 The lowering chooses whatever the diagram leaves open: how much room for cuts a
@@ -3063,7 +3070,7 @@ to search; drawing it as subcells is the larger remedy (see
 | `above(a, b, layers = [...])` | `a` stands above `b`, in the same way. |
 | `least_gap(a, b, n)` | The two are at least `n` nm apart. |
 | `exact_gap(a, b, n)` | The two are `n` nm apart. |
-| `most_gap(a, b, n)` | Columns `a` and `b` stand with their centre lines at most `n` nm apart; joins `a` and `b`, two labelled `via`s, stand at most `n` nm apart up and down. |
+| `max_centre_distance(a, b, n)` | Columns `a` and `b` stand with their centre lines at most `n` nm apart; joins `a` and `b`, two labelled `via`s, stand at most `n` nm apart up and down. |
 | `align = "top"`, `align = "bottom"` on the layout | See [The layout and its frames](#the-layout-and-its-frames). |
 
 `cuts` is the room in one via, on each of its via layers, with the metal between
@@ -3208,37 +3215,38 @@ gap statement the two stand as near as the wires between them and the PDK's
 rules allow. A gap statement whose length is `None` doesn't exist in that
 variant.
 
-`a` and `b` in `most_gap` are two columns of one frame, whose centre lines stand
-at most `length` nm apart, each running straight: a column that continues
-upright rails of cells, which parts it into runs that each stand at their rail's
-middle, has no one centre line, and is refused (see
+`a` and `b` in `max_centre_distance` are two columns of one frame, whose centre
+lines stand at most `length` nm apart, each running straight: a column that
+continues upright rails of cells, which parts it into runs that each stand at
+their rail's middle, has no one centre line, and is refused (see
 [Rows of cells](#rows-of-cells)). The bound holds a place that the lowering's
 objective doesn't prefer, as a pair of steps near the frame's axis. A column and
 its image under a statement that pairs both stand twice their distance from the
 axis apart, so a distance from the axis needs no word of its own, and the
-correspondence carries the bound to the images, which need no `most_gap` of
-their own. The bound may be loose: it need only be less than the distance at the
-next place, so a round figure holds where the PDK's least would. It keeps
-nothing apart, and the lowering keeps the two columns apart by the rules as
-ever: a bound that two columns of different nets on one layer, each running
-there over a height that overlaps the other's, can't meet, under the layer's
-least space and half of each one's width, is refused. A nearer one than other
-shapes allow fails in the lowering in one of two ways. One that contradicts an
-order that the graph already holds, as two columns that land on one track keep
-their vias' pads apart there, wider than their runs, is the solve's conflict, a
-`ConstraintError` whose rows name the statement. One that only rules out every
-order that would keep two shapes apart, left, right, below or above, is left
-`Unproven`, naming the pair, the statement among the rows that rule out each
-order. `most_gap(outp_step, outn_step, 340)` would hold the resistor preamp's
-outputs' steps, whose m2 is 200 nm wide on sky130A, at the least that m2's 140
-nm space allows, as they land on staggered tracks; the block states none. A
-column that stands on a row of cells' pin alone, with no run, is held by the
-pin's point, which stands within the pin's terminal. A `most_gap` whose length
-is `None` doesn't exist in that variant. A column against a contact,
-`most_gap(column, contacts)`, is to come when a block needs it.
+correspondence carries the bound to the images, which need no
+`max_centre_distance` of their own. The bound may be loose: it need only be less
+than the distance at the next place, so a round figure holds where the PDK's
+least would. It keeps nothing apart, and the lowering keeps the two columns
+apart by the rules as ever: a bound that two columns of different nets on one
+layer, each running there over a height that overlaps the other's, can't meet,
+under the layer's least space and half of each one's width, is refused. A nearer
+one than other shapes allow fails in the lowering in one of two ways. One that
+contradicts an order that the graph already holds, as two columns that land on
+one track keep their vias' pads apart there, wider than their runs, is the
+solve's conflict, a `ConstraintError` whose rows name the statement. One that
+only rules out every order that would keep two shapes apart, left, right, below
+or above, is left `Unproven`, naming the pair, the statement among the rows that
+rule out each order. `max_centre_distance(outp_step, outn_step, 340)` would hold
+the resistor preamp's outputs' steps, whose m2 is 200 nm wide on sky130A, at the
+least that m2's 140 nm space allows, as they land on staggered tracks; the block
+states none. A column that stands on a row of cells' pin alone, with no run, is
+held by the pin's point, which stands within the pin's terminal. A
+`max_centre_distance` whose length is `None` doesn't exist in that variant. A
+column against a contact, `max_centre_distance(column, contacts)`, is to come
+when a block needs it.
 
-`a` and `b` in `most_gap` may instead be two joins, each a labelled `via`, as
-`above` takes one: `pcg_ca := via(pcg_a)` in a wire's list, or
+`a` and `b` in `max_centre_distance` may instead be two joins, each a labelled
+`via`, as `above` takes one: `pcg_ca := via(pcg_a)` in a wire's list, or
 `v := via(column)` in a rail's or a strap's. Their points stand at most `length`
 nm apart up and down, each where its column meets its line. A track has no one
 height, each of its wires taking its own (see [Tracks](#tracks)), so the bound
@@ -3268,10 +3276,11 @@ the gaps ([lowering.md](lowering.md#orders-withins-and-correspondences)). A
 correspondence that pairs both joins carries the bound to their images, as
 between columns: `mirror_y` and `half_turn` stand images at mirror heights and
 `mirror_x` at equal ones. A join and its image under `mirror_y` or `half_turn`
-stand twice their height from the axis apart, so `most_gap(j, j_image, 2 * n)`
-holds each within `n` nm of the axis. There is no `least_gap` or `exact_gap` of
-joins: an exact one would state a height, and a least one keeps two things
-apart, which `above`, `spacing` and `least_spaces` say.
+stand twice their height from the axis apart, so
+`max_centre_distance(j, j_image, 2 * n)` holds each within `n` nm of the axis.
+There is no `least_gap` or `exact_gap` of joins: an exact one would state a
+height, and a least one keeps two things apart, which `above`, `spacing` and
+`allow_min_space` say.
 
 ## Intents, and where each statement is checked
 
@@ -3312,10 +3321,10 @@ of the layout's statement of its name, and is checked at three places:
 3. **`finish` and sign-off**, on the drawn cell, whoever drew it. `finish`
    checks each statement that the layout states against the cell's shapes: the
    rows' own metal and what is drawn after the routing, and for `shield`,
-   `clear`, `spacing` and `same_metal` the blocks placed in it too; `min_width`
-   reads the cell's own shapes alone. DRC, LVS, the matching test, the symmetry
-   test, the redundant cuts' check and the sign-off table read the finished cell
-   and its extraction.
+   `keep_clear`, `spacing` and `same_metal` the blocks placed in it too;
+   `min_width` reads the cell's own shapes alone. DRC, LVS, the matching test,
+   the symmetry test, the redundant cuts' check and the sign-off table read the
+   finished cell and its extraction.
 
 The front end does no physical check: it knows no distance, no shape and no
 gate. What `resolve` can't establish from the diagram is checked on the placed
@@ -3335,15 +3344,15 @@ rows or the drawn cell, as below.
   names one net, not its partner: state the partner's too. A shield column
   without an image is listed under the symmetry statements; a partner's shield
   left unstated, nothing reports.
-- **`clear(first, last)`.** `resolve`: the bands, and no other net's metal
-  written within their rows' ends, which refuses a clock column written over a
-  pair. The lowering: no statement of the IR today; the written orders between
-  columns and the bands' ends keep other nets out. `finish`: no shape of another
-  net on a conductor that cuts join (li on SKY130, and the metals) crosses the
-  rows' span, from the first row's top to the last's bottom, over their
-  diffusion (`techniques::stated_metal::uncleared_rows`). Sign-off: the matching
-  test's no unrelated conductors holds a precise group's members to each one's
-  own nets, which is stricter.
+- **`keep_clear(first, through = last)`.** `resolve`: the bands, and no other
+  net's metal written within their rows' ends, which refuses a clock column
+  written over a pair. The lowering: no statement of the IR today; the written
+  orders between columns and the bands' ends keep other nets out. `finish`: no
+  shape of another net on a conductor that cuts join (li on SKY130, and the
+  metals) crosses the rows' span, from the first row's top to the last's bottom,
+  over their diffusion (`techniques::stated_metal::uncleared_rows`). Sign-off:
+  the matching test's no unrelated conductors holds a precise group's members to
+  each one's own nets, which is stricter.
 - **`spacing(a, b, times = k)`.** `resolve`: the lists, `k`, a layer where both
   have metal, and no shield kept apart from its net. The lowering: the IR's
   `Spacing`; each order between an item of one list and one of the other keeps
@@ -3363,7 +3372,7 @@ rows or the drawn cell, as below.
   under a layer's least width where it sizes a segment there, and a `min_width`
   that sizes no segment; an `exact_gap` that can't hold the wider wires is a
   conflict. G13 may still widen any line narrower than the PDK's relaxed width
-  up to that figure where room allows unless `least_widths` opts it out.
+  up to that figure where room allows unless `no_widening` opts it out.
   `finish`: on each metal that it sizes, every wire of each net is at least that
   wide, each net has metal there, and with `layers`, metal on each and a wire on
   one (`techniques::stated_metal::narrow_wires`).
@@ -3401,7 +3410,7 @@ rows or the drawn cell, as below.
   own routing over a placed block, never the block's own; the block's exceptions
   file (`known_violation`) lists what falls short, and the sign-off table gives
   `why` on the matching line with its drawing's share.
-- **`least_spaces(nets = [...], layers = [...], why = ...)`.** `resolve`: the
+- **`allow_min_space(nets = [...], layers = [...], why = ...)`.** `resolve`: the
   layers, the rows' figures, two statements over one line, and images. The
   lowering: it states a statement of `"poly"` or `"diff"` before the rows are
   placed, as they draw by it, and draws the pairs that a statement covers at the
@@ -3413,11 +3422,11 @@ rows or the drawn cell, as below.
   such pair, and Not followed with each statement's count and `why` where there
   are some. A statement of `"poly"` or `"diff"` is rated Not followed on a line
   of its own, with its cells and `why`.
-- **`least_widths(nets = [...], layers = [...], why = ...)`.** `resolve`: the
+- **`no_widening(nets = [...], layers = [...], why = ...)`.** `resolve`: the
   layers (metals only), two statements over one line, and images. G13: leaves
   covered lines below the PDK's relaxed width as lowered (along with their
   mirror pair or matched group). Sign-off: G13 findings covered by the statement
-  show as `Accepts least_widths (count): <why>`.
+  show as `Accepts no_widening (count): <why>`.
 - **`no_end_pads(nets = [...], layers = [...], at = [...], why = ...)`.**
   `resolve`: the layers, two statements over one line, and images, of the
   schematic's pairs and, of the joins that `at` names, of the symmetry
@@ -3457,16 +3466,17 @@ rows or the drawn cell, as below.
   it.
 - **`least_gap`, `exact_gap`.** `resolve`: neighbours. The rows' placement and
   the lowering: the gap, and its images under a symmetry statement (below).
-- **`most_gap(a, b, length)`.** Reading: a column or a labelled `via` each, with
-  what to write of a track, a wire, a rail or a join on contacts. `resolve`: a
-  column and a join, one thing twice, two columns of two frames, two joins of
-  one column on one line, a length under 0, a strap's landing in the variant,
-  and of two columns of different nets the least that they plainly stand apart
-  (see [Each variant checks](#each-variant-checks)). The expansion: a column
-  that a continued rail parts into runs and a join where its column continues an
-  upright rail pin; the graph's distance of what stands for each, across x of
-  two columns and up and down of two joins. The lowering: the distance in its
-  solve; where it contradicts other relations, the conflict names it.
+- **`max_centre_distance(a, b, length)`.** Reading: a column or a labelled `via`
+  each, with what to write of a track, a wire, a rail or a join on contacts.
+  `resolve`: a column and a join, one thing twice, two columns of two frames,
+  two joins of one column on one line, a length under 0, a strap's landing in
+  the variant, and of two columns of different nets the least that they plainly
+  stand apart (see [Each variant checks](#each-variant-checks)). The expansion:
+  a column that a continued rail parts into runs and a join where its column
+  continues an upright rail pin; the graph's distance of what stands for each,
+  across x of two columns and up and down of two joins. The lowering: the
+  distance in its solve; where it contradicts other relations, the conflict
+  names it.
 - **`abut(edge, ...)`.** The lowering: it states `abut`, which refuses no edge,
   and keeps each shape's margin from those edges, but what meets a neighbour
   there. `finish`: the margins in the drawn cell.
@@ -3739,7 +3749,7 @@ schematic; a row of cells that calls a subcell places no instance, and its
   subcell's row), each device in the row or named half, each terminal a real
   non-body port or terminal on that net, `without` leaving at least one pin,
   filtered joins on one wire or strap disjoint and unmixed with `inner`/`outer`,
-  and `over` naming only pins taken by joins in the column's brackets.
+  and `centred_on` naming only pins taken by joins in the column's brackets.
 - **Counts:** the counted references (see
   [Counted references](#counted-references)).
 - **Order:** the order of a wire's or strap's joins; the columns in a wire's
@@ -3786,13 +3796,13 @@ schematic; a row of cells that calls a subcell places no instance, and its
   more than 0 nm, at least its layer's least width and a multiple of twice the
   PDK's grid; two columns that a symmetry statement pairs are lowered as wide as
   each other.
-- **Gaps:** `a` and `b` are neighbours. A `most_gap` names two columns, of one
-  frame, or two joins, of any frames, never one of each nor one thing twice, nor
-  two joins of one column on one line, a wire's track, a rail or the line that a
-  strap stands on; its length is at least 0 nm, and, of two columns of different
-  nets on one layer that each run there over heights that overlap, at least the
-  layer's least space and half of each one's width, the least that they can
-  stand apart.
+- **Gaps:** `a` and `b` are neighbours. A `max_centre_distance` names two
+  columns, of one frame, or two joins, of any frames, never one of each nor one
+  thing twice, nor two joins of one column on one line, a wire's track, a rail
+  or the line that a strap stands on; its length is at least 0 nm, and, of two
+  columns of different nets on one layer that each run there over heights that
+  overlap, at least the layer's least space and half of each one's width, the
+  least that they can stand apart.
 - **Unordered:** a column's `unordered` names bands of its own frame, each one
   whose height the column reaches, as against any other it frees nothing, and no
   rail that the column joins, one that lists it or that a strap joins to it (see
@@ -3835,51 +3845,52 @@ schematic; a row of cells that calls a subcell places no instance, and its
   joins of one column on aligned rails; a column in brackets with contacts or
   gate straps that something else joins at that height, or that isn't above its
   run's layer, as it lands on the run by a via up from it, but on it where its
-  sets are a row of cells' pins alone, as it stands on one; an `over` that no
-  wire or strap places, by listing the column in brackets with the contacts that
-  it names, or that names a whole set that the run joins some parts of outside
-  those brackets, or pins not taken by the filtered joins in those brackets; a
-  column on m1 that lands on a rail within its ends; a diode on another layer
-  than m1; a strap on another layer than m1 over a transistor's contacts or gate
-  straps, on which no via stands; a strap on m1 that lands on a rail; a strap
-  that lists a rail between other joins, or alone, so that no end of the rail
-  stands on the one side where its other joins do; a second strap that lands on
-  one end of one rail, whose via would stand where the first's does; a pin
-  between a thing and itself; and a rail's pin between two columns that it
-  doesn't list itself, or that don't both stand beyond one of its ends, as only
-  there is a piece of its metal between them. What needs the placed rows is the
-  expansion's to refuse: a column written between two bands' ends that the rows
-  place the other way, of the bands that it isn't unordered against, columns
-  held at equal x by `mirror_y` (directly or across statements) whose emitted
-  left-to-right orders or placed band ends leave no valid x, a track-only
-  `mirror_y(..., about = track)` whose `about` track holds no matched point and
-  draws no wire or several separate horizontal runs that Stick does not hold at
-  one height, a `mirror_y` or `half_turn` whose derived equal gaps make its
-  paired native pins contradictory because image bands between or at them differ
-  in height, contacts between two columns that the rows place against the
-  written order, a contact of a strap between rows that faces none or two, a
-  landing among terminals on a run's own metal, a wire's pin that is no piece of
-  its run, a row of cells' pins of a join's net that the rows place none of, a
-  pin above its route's layer, which a via up from it can't reach, a wire that
-  takes a cell's rail pin alone on its own layer, which continues it nowhere, a
-  column in brackets with sets whose first and last contacts a continued rail
-  pin stands between, and a column on its run's own layer with two pins or more
-  in its brackets and no part of its `over` to choose one, a second column over
-  a contact below their layer, as a via at the contact rises to one alone, and a
-  column `over` a transistor's contacts that a strap takes where they are odd in
-  number as placed, as it would rise from a via on the middle one, which its
-  window can't hold; over an even number, it rises from a via of the strap
-  between the middle two. And of the parts of sets, a part that takes more
-  contacts than its set has as placed, or with `n` negative as many, and two
-  columns that a `half_turn` with `about` pairs, one of them over a part, whose
-  `over`s don't name contacts at each other's mirror places; a part's join that
-  takes more contacts or gate straps than its set has as placed, or with `n`
-  negative as many; and an `over` of a part that names contacts that the joins
-  in the column's brackets don't take as placed. Two of these a script writes: a
-  column that rises from a contact on its run's own layer, which a diagram draws
-  a layer higher, at two vias more, is a `segment` on that layer from the
-  contact's `access` landing; and a strap of columns alone is a `segment`
-  between two junctions on them, at a height that an order holds
+  sets are a row of cells' pins alone, as it stands on one; a `centred_on` that
+  no wire or strap places, by listing the column in brackets with the contacts
+  that it names, or that names a whole set that the run joins some parts of
+  outside those brackets, or pins not taken by the filtered joins in those
+  brackets; a column on m1 that lands on a rail within its ends; a diode on
+  another layer than m1; a strap on another layer than m1 over a transistor's
+  contacts or gate straps, on which no via stands; a strap on m1 that lands on a
+  rail; a strap that lists a rail between other joins, or alone, so that no end
+  of the rail stands on the one side where its other joins do; a second strap
+  that lands on one end of one rail, whose via would stand where the first's
+  does; a pin between a thing and itself; and a rail's pin between two columns
+  that it doesn't list itself, or that don't both stand beyond one of its ends,
+  as only there is a piece of its metal between them. What needs the placed rows
+  is the expansion's to refuse: a column written between two bands' ends that
+  the rows place the other way, of the bands that it isn't unordered against,
+  columns held at equal x by `mirror_y` (directly or across statements) whose
+  emitted left-to-right orders or placed band ends leave no valid x, a
+  track-only `mirror_y(..., about = track)` whose `about` track holds no matched
+  point and draws no wire or several separate horizontal runs that Stick does
+  not hold at one height, a `mirror_y` or `half_turn` whose derived equal gaps
+  make its paired native pins contradictory because image bands between or at
+  them differ in height, contacts between two columns that the rows place
+  against the written order, a contact of a strap between rows that faces none
+  or two, a landing among terminals on a run's own metal, a wire's pin that is
+  no piece of its run, a row of cells' pins of a join's net that the rows place
+  none of, a pin above its route's layer, which a via up from it can't reach, a
+  wire that takes a cell's rail pin alone on its own layer, which continues it
+  nowhere, a column in brackets with sets whose first and last contacts a
+  continued rail pin stands between, and a column on its run's own layer with
+  two pins or more in its brackets and no part of its `centred_on` to choose
+  one, a second column over a contact below their layer, as a via at the contact
+  rises to one alone, and a column `centred_on` a transistor's contacts that a
+  strap takes where they are odd in number as placed, as it would rise from a
+  via on the middle one, which its window can't hold; over an even number, it
+  rises from a via of the strap between the middle two. And of the parts of
+  sets, a part that takes more contacts than its set has as placed, or with `n`
+  negative as many, and two columns that a `half_turn` with `about` pairs, one
+  of them over a part, whose `centred_on`s don't name contacts at each other's
+  mirror places; a part's join that takes more contacts or gate straps than its
+  set has as placed, or with `n` negative as many; and a `centred_on` of a part
+  that names contacts that the joins in the column's brackets don't take as
+  placed. Two of these a script writes: a column that rises from a contact on
+  its run's own layer, which a diagram draws a layer higher, at two vias more,
+  is a `segment` on that layer from the contact's `access` landing; and a strap
+  of columns alone is a `segment` between two junctions on them, at a height
+  that an order holds
   ([procedural_layouts.md](procedural_layouts.md#the-routing)).
 - **Parts:** a part's `n` isn't 0; the parts of one set that a wire joins cover
   it exactly once, each beside its complement (see
@@ -3920,39 +3931,40 @@ schematic; a row of cells that calls a subcell places no instance, and its
   coverage is checked at that frame's heights while still holding any in-between
   metal whose height can't be ruled out. Metal of `net`'s own is passed over,
   and metal whose side the written order doesn't bind is `finish`'s.
-- **Clears:** a `clear`'s bands are of one frame; a row of transistors is among
-  them, and no row of resistors, capacitors or cells; no column, wire, strap or
-  join of a net that isn't theirs (their devices' terminals and bulks, and their
-  rails' nets) stands within the ends of their rows of transistors on a band or
-  track from the first to the last. A wire or strap is judged where the written
-  order certainly puts it: its columns and the edges in its `to`, its landing on
-  a rail's end, and each of its sets of contacts or gate straps somewhere within
-  its band's ends, on its side of the columns written around it. It is refused
-  where the stretch that it certainly runs, from the least of its joins'
-  rightmost places to the greatest of their leftmost, meets a cleared row's
-  ends, or where the places of one of its sets lie strictly within them. A set
-  of a band whose ends one `left_end` or `right_end` names together with the
+- **Clears:** a `keep_clear`'s bands are of one frame; a row of transistors is
+  among them, and no row of resistors, capacitors or cells; no column, wire,
+  strap or join of a net that isn't theirs (their devices' terminals and bulks,
+  and their rails' nets) stands within the ends of their rows of transistors on
+  a band or track from the first to the last. A wire or strap is judged where
+  the written order certainly puts it: its columns and the edges in its `to`,
+  its landing on a rail's end, and each of its sets of contacts or gate straps
+  somewhere within its band's ends, on its side of the columns written around
+  it. It is refused where the stretch that it certainly runs, from the least of
+  its joins' rightmost places to the greatest of their leftmost, meets a cleared
+  row's ends, or where the places of one of its sets lie strictly within them. A
+  set of a band whose ends one `left_end` or `right_end` names together with the
   row's may be the wider, so it isn't within them. No column of a net that isn't
   theirs is unordered against one of their rows of transistors, wherever it is
-  written: the lowering holds no `clear`, and the written orders are what keep
-  other nets out of its rows. Where a column's `unordered` leaves the order of a
-  place against the rows' ends unknown, a column, wire or strap that what the
-  order binds doesn't prove disjoint from each cleared row is refused, saying
-  what leaves it unknown (see [What the order binds](#what-the-order-binds)). So
-  is any such column or wire, with `unordered` or without, as its place in the
-  list proves nothing of where it stands unless `columns` binds it against the
-  row; a wire with a free end has its joins and its free ends, standing where
-  its images put them, proven on one side of each cleared row together, or it is
-  refused, saying which of them it doesn't place. A strap of such a net that
-  joins contacts or gate straps one above the other, across a cleared row's
-  lines, has its contacts proven clear of the row's ends so too, all on one side
-  of the row: one proven left of it and one proven right span it across x. A
-  strap of such a net that runs side by side from frame to frame past the
-  cleared rows' frame, joining no line of it, is refused, as nothing relates its
-  height to that frame's lines, unless what the order binds proves the whole
-  strap, every one of its joins, on one side of each cleared row, as a column
-  bound beside the rows and a rail of the next frame do. Only what the bound
-  relations put within a row is refused as standing within it.
+  written: the lowering holds no `keep_clear`, and the written orders are what
+  keep other nets out of its rows. Where a column's `unordered` leaves the order
+  of a place against the rows' ends unknown, a column, wire or strap that what
+  the order binds doesn't prove disjoint from each cleared row is refused,
+  saying what leaves it unknown (see
+  [What the order binds](#what-the-order-binds)). So is any such column or wire,
+  with `unordered` or without, as its place in the list proves nothing of where
+  it stands unless `columns` binds it against the row; a wire with a free end
+  has its joins and its free ends, standing where its images put them, proven on
+  one side of each cleared row together, or it is refused, saying which of them
+  it doesn't place. A strap of such a net that joins contacts or gate straps one
+  above the other, across a cleared row's lines, has its contacts proven clear
+  of the row's ends so too, all on one side of the row: one proven left of it
+  and one proven right span it across x. A strap of such a net that runs side by
+  side from frame to frame past the cleared rows' frame, joining no line of it,
+  is refused, as nothing relates its height to that frame's lines, unless what
+  the order binds proves the whole strap, every one of its joins, on one side of
+  each cleared row, as a column bound beside the rows and a rail of the next
+  frame do. Only what the bound relations put within a row is refused as
+  standing within it.
 - **Spacings:** a `spacing`'s two lists each name a net at least, and share no
   net; `times` is at least 2; each list has metal from m2 up in the diagram, and
   the two on one such layer; it doesn't keep a net from the net that shields it.
@@ -3985,15 +3997,15 @@ schematic; a row of cells that calls a subcell places no instance, and its
   twice, are all the members of one matched group of the schematic's that asks
   for no unrelated conductors (`NoUnrelatedConductors`); or, by their paths, of
   a placed block's, as for the same metal.
-- **Least spaces:** a `least_spaces`' `layers` are the PDK's metals, `"poly"`
-  and `"diff"`; one of `"poly"` or `"diff"` names no net and no metal; no two of
-  them cover one net on one layer, two identical ones too, which the statements'
-  check lets pass; a list of layers is read as a set; a net's image under the
-  schematic's pairs is covered on the same layers.
-- **Least widths:** a `least_widths`' `layers` are the PDK's metals; no two of
-  them cover one net on one layer, two identical ones too; a list of layers is
-  read as a set; a net's image under the schematic's pairs is covered on the
-  same layers.
+- **Minimum space:** an `allow_min_space`'s `layers` are the PDK's metals,
+  `"poly"` and `"diff"`; one of `"poly"` or `"diff"` names no net and no metal;
+  no two of them cover one net on one layer, two identical ones too, which the
+  statements' check lets pass; a list of layers is read as a set; a net's image
+  under the schematic's pairs is covered on the same layers.
+- **Widening:** a `no_widening`'s `layers` are the PDK's metals; no two of them
+  cover one net on one layer, two identical ones too; a list of layers is read
+  as a set; a net's image under the schematic's pairs is covered on the same
+  layers.
 - **No end pads:** a `no_end_pads`' `layers` are the PDK's metals; no two of
   them cover one net on one layer, or with `at` one join, or one that names
   joins and one of nets a join's net; a net's image under the schematic's pairs
@@ -4042,9 +4054,9 @@ whose shape doesn't read is left as it is, and its diagnostics fail both.
   are the lists `frames`, `columns`, `rows`, `straps`, `symmetry` and
   `statements`.
 - Keywords in the order of the signatures, and `why` and then `when` last. A
-  `None` written where a reference may be left out (`over`, `ring`, `within`,
-  `about`, `clear`'s `last`) is left out; a formula keyword keeps it, as
-  `cuts = None`.
+  `None` written where a reference may be left out (`centred_on`, `ring`,
+  `within`, `about`, `keep_clear`'s `through`) is left out; a formula keyword
+  keeps it, as `cuts = None`.
 - Parentheses where Python's precedences need them to keep the formula as read,
   around an `and`, an `or` or an `if` that is an operand of `and` or `or`
   (`a or (b and c)`), and around a formula that is broken (below).
@@ -4161,8 +4173,8 @@ reference means the same after, and are refused where it can't:
 | `left_of(a, b)` | refused where one side is one of the two tracks and the other is of the two, a track's wires or vias included, as the merged track would hold both; else names the upper | the same |
 | a column's `between_joins(col, a, b)`, of any frame | refused where it is between the two; else names the upper | names the new track where the column's joins with the track all go to it; refused where they go to both |
 
-Gaps, `clear`, `left_end` and `right_end` name bands, which no edit changes, and
-a wire's or a via's label goes with its wire.
+Gaps, `keep_clear`, `left_end` and `right_end` name bands, which no edit
+changes, and a wire's or a via's label goes with its wire.
 
 Under `mirror_y` and `half_turn` a track's image is another track, as a frame's
 tracks pair (see [Symmetry](#symmetry)), and a move or a merge changes how they

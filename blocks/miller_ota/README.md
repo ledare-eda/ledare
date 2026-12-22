@@ -824,10 +824,10 @@ tail, the input row, the substrate's and the ground's rails, and on sky130A the
 source row; the inputs' against the tail, and on sky130A the source row; and on
 sky130A `out`'s against the source row and the five rails that it passes. Every
 column stays outside the mirror and the driver, and `out`'s outside the input
-row, which `clear(input)` and `clear(load)` keep to their own nets. gf180mcuD's
-cell is the same, byte for byte; sky130A's is the same but `y_lane`, `y`'s m4
-lane, 45 nm to the right, where the lowering's objective is indifferent between
-the two places.
+row, which `keep_clear(input)` and `keep_clear(load)` keep to their own nets.
+gf180mcuD's cell is the same, byte for byte; sky130A's is the same but `y_lane`,
+`y`'s m4 lane, 45 nm to the right, where the lowering's objective is indifferent
+between the two places.
 
 **Sizes it can't draw.** Of the size variants that framework_tests draws, the
 pictures drew 11 of 24, and the diagram draws 11: the input pair's and the bias
@@ -892,9 +892,9 @@ What they draw, and why:
   `x` and `y`, which have no mirror image.
 
 - **Only the pair's and the mirror's own nets' metal crosses their rows**
-  (`clear("input")`, `clear("load")`): the tail's columns, mirror images, and
-  `vdd`'s straps, the pair's bulk's, the pair's (`m3` over 2.8 % of each
-  member's gate area on gf180mcuD with the rows' dummies, and 15.2 % before
+  (`keep_clear("input")`, `keep_clear("load")`): the tail's columns, mirror
+  images, and `vdd`'s straps, the pair's bulk's, the pair's (`m3` over 2.8 % of
+  each member's gate area on gf180mcuD with the rows' dummies, and 15.2 % before
   them, the pair 0.56 µm long, where the straps are 0.9 µm wide, V 0.85 µm
   further in, left of `vdd`'s step, and D as its image; at 0.5 µm 16.5 %, 19.5 %
   with the frames aligned at their tops, 12.5 % at the least widths), and on
@@ -1887,7 +1887,7 @@ Where the rows drawn differ from those wanted, and why:
 The parameter files put the input pair's row and the mirror's each in a group
 whose columns were clear (`pair_columns: CLEAR`, `load_columns: CLEAR`, fields
 that went with the rows engine's layouts; a stick diagram states it with
-`clear`, see
+`keep_clear`, see
 [stick_format.md, Other statements](../../docs/stick_format.md#other-statements)):
 only the group's own nets' columns cross its row, the pair's (the inputs',
 `x`'s, `y`'s, `tail`'s and `vdd`'s, its bulk's) and the mirror's (`x`'s, `y`'s
@@ -1938,7 +1938,7 @@ either layout, rather than the 32 % and 6 % that the 50 samples give.
 
 So the parameter files chose clear on both PDKs (decisions/blocks.md, "The
 blocks offer their precise groups kept clear, and adopt it where it costs
-little"), as the pictures state it (`clear`).
+little"), as the pictures state it (`keep_clear`).
 
 ### Critique
 
@@ -2203,8 +2203,8 @@ before step 8c's metal around the matched contacts, against 0.0147; 0.222 and
 widths; 0.13 and 0.14 in the rows engine's layout, whose core's well reached
 further past the pair), 0.218 each on sky130A (0.219 without its well tap
 between the tail and the pair). They meet no unrelated conductors, as the
-pictures keep their rows clear (`clear`), and in the rows engine's layouts each
-was in a group whose columns were clear: `vss`'s and `out`'s columns, which
+pictures keep their rows clear (`keep_clear`), and in the rows engine's layouts
+each was in a group whose columns were clear: `vss`'s and `out`'s columns, which
 crossed the pair's gates (14.1 % of each member's gate area on sky130A, 4.5 % on
 gf180mcuD), and `out`'s and `vdd`'s, which crossed the mirror's (5.5 % and 10
 %), stood beside their rows (see

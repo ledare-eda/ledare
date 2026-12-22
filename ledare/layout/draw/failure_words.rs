@@ -2188,7 +2188,7 @@ fn facing_unpaired_note(error: &Unproven, expanded: &Expanded) -> Option<String>
     let mut cols_between: Vec<&str> = Vec::new();
     for stop in &wire.stops[lo + 1..hi] {
         // A column station rising directly from an intermediate contact via
-        // (`over`) has an incoming pin escape and may share brackets with both
+        // (`centred_on`) has an incoming pin escape and may share brackets with both
         // joins, so only plain fixed column stops count as written between them.
         if let Some(&label) = col_of.get(stop.as_str())
             && !has_pin_escape(stop.as_str())
@@ -2231,7 +2231,7 @@ fn facing_unpaired_note(error: &Unproven, expanded: &Expanded) -> Option<String>
         return Some(format!(
             "These two joins face each other on the wire of {:?} on `{track}`, while {cols} \
              lands over only one of them (for example in brackets with one and not the other, or \
-             narrowed by `over`), so each took a via of its own instead of sharing a \
+             narrowed by `centred_on`), so each took a via of its own instead of sharing a \
              construction: write {cols} in brackets with both (or outside brackets beside both), \
              or put each row's join on a wire of its own on separate tracks.",
             wire.net

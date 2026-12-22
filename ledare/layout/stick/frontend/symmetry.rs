@@ -2405,7 +2405,7 @@ struct MirrorYProposalCtx<'a> {
 
 /// Whether adding `proposed_pairs` to `ctx.s`'s `columns` would pass every
 /// front-end check of `ctx.s` without breaking any free end's image, introducing
-/// a point-pair, strap-width, `over` parts, width, `unordered`, or order /
+/// a point-pair, strap-width, `centred_on` parts, width, `unordered`, or order /
 /// transitive conflict, or turning a working statement into `pairs_none`.
 fn mirror_y_columns_proposal_valid(
     ctx: &MirrorYProposalCtx<'_>,
@@ -2430,7 +2430,7 @@ fn mirror_y_columns_proposal_valid(
         if proposed.about.is_none() {
             let parts = |id: Id| -> Vec<(PartEnd, i64)> {
                 v.column(id)
-                    .over
+                    .centred_on
                     .iter()
                     .flat_map(|over| over.parts.iter().map(|part| (part.end, part.n)))
                     .collect()

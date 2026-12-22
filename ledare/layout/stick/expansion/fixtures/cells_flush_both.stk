@@ -6,8 +6,8 @@ layout(
         frame(
             columns = [
                 left_end(strips),
-                up := column("vss", over = contact_set(strips, "vss"), to = "top"),
-                down := column("vss", over = contact_set(strips, "vss"), to = "bottom"),
+                up := column("vss", centred_on = contact_set(strips, "vss"), to = "top"),
+                down := column("vss", centred_on = contact_set(strips, "vss"), to = "bottom"),
                 right_end(strips),
             ],
             rows = [

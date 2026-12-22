@@ -7,7 +7,7 @@ routing and pictures carry, together `Stated`: the techniques (`Shielded`,
 of orders and of the pads' sides (`SingleCuts`, `TwoCuts`, `Ordered`,
 `Sided`); the
 figures that a block keeps at the PDK's least rather than Ledare's
-(`RELAXATIONS`: `LeastSpaces`, `LeastWidths`, ...); and what a block allows
+(`RELAXATIONS`: `AllowMinSpace`, `NoWidening`, ...); and what a block allows
 its matched devices (`NoMatchedEnclosures`, `AllowUnrelatedConductors`).
 With them, what is wrong with a statement as written (`stated_problem`),
 which statements_messages.py reads a message's statement by; a schematic's
@@ -24,7 +24,7 @@ refusal after its own text. The checks of a statement against others, of
 what a block's statements state, of the gates of a matched group and their
 shares under metal, and of the shields are the crate's alone, which the
 drawing program and `finish` call. The dataclasses and their text stay
-here, the text and `LeastSpaces.covers` with their Rust copies, which
+here, the text and `AllowMinSpace.covers` with their Rust copies, which
 mirrored_test holds to them. The routing lowering reads them
 here, apart from layout.py and the rows' placement
 (proposals/done/lowering.md, step 9); techniques.py re-exports those that
@@ -61,13 +61,17 @@ class Shielded:
 @dataclass(frozen=True)
 class Cleared:
     """Native rows, next to each other, over which no metal of a net but
-    theirs crosses, on every metal, as a routing picture's `clear(*rows)`
+    theirs crosses, on every metal, as a diagram's `keep_clear(first, through = last)`
     states it (`techniques::stated_metal::uncleared_rows`)."""
 
     rows: tuple[str, ...]
 
     def __str__(self) -> str:
-        return "clear(" + ", ".join(f'"{name}"' for name in self.rows) + ")"
+        rows = [f'"{name}"' for name in self.rows]
+        if len(rows) > 1:
+            # Every row from the first through the last, as they stand.
+            return f"keep_clear({rows[0]}, through={rows[-1]})"
+        return f"keep_clear({''.join(rows)})"
 
 
 @dataclass(frozen=True)
@@ -210,7 +214,7 @@ class TwoCuts:
 
 
 @dataclass(frozen=True)
-class LeastWidths:
+class NoWidening:
     """Nets and metal layers that retain minimum line widths for `why`."""
 
     nets: tuple[str, ...]
@@ -224,7 +228,7 @@ class LeastWidths:
         if self.layers:
             parts.append(f"layers={_side_text(self.layers)}")
         parts.append(f"why={spelled(self.why)}")
-        return "least_widths(" + ", ".join(parts) + ")"
+        return "no_widening(" + ", ".join(parts) + ")"
 
 
 @dataclass(frozen=True)
@@ -311,7 +315,7 @@ class LeastEnclosures:
 
 
 @dataclass(frozen=True)
-class LeastSpaces:
+class AllowMinSpace:
     """Nets and metal layers whose pairs of different nets the layout may
     draw at the PDK's least space for `why`, where it draws them at its
     relaxed space otherwise (`Tech.relaxed_space`): a pair that one of
@@ -328,7 +332,7 @@ class LeastSpaces:
         if self.layers:
             parts.append(f"layers={_side_text(self.layers)}")
         parts.append(f"why={spelled(self.why)}")
-        return "least_spaces(" + ", ".join(parts) + ")"
+        return "allow_min_space(" + ", ".join(parts) + ")"
 
     def covers(self, a: str, b: str, layer: str) -> bool:
         """Whether the pair of nets `a` and `b` on `layer` may stand at the
@@ -341,12 +345,12 @@ class LeastSpaces:
 # The statements that keep one of G13's minima, each scoped by nets and
 # layers, with a reason.
 RELAXATIONS = (
-    LeastWidths,
+    NoWidening,
     NoEndPads,
     NoNotchFill,
     LeastEndCaps,
     LeastEnclosures,
-    LeastSpaces,
+    AllowMinSpace,
 )
 
 
@@ -525,12 +529,12 @@ Stated = (
     | Widened
     | SameMetal
     | SingleCuts
-    | LeastWidths
+    | NoWidening
     | NoEndPads
     | NoNotchFill
     | LeastEndCaps
     | LeastEnclosures
-    | LeastSpaces
+    | AllowMinSpace
     | NoMatchedEnclosures
     | AllowUnrelatedConductors
     | Ordered

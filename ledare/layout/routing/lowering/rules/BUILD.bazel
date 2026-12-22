@@ -86,7 +86,7 @@ rust_library(
 )
 
 # What two spacings ask on both PDKs, the drawn space with and without a
-# least_spaces statement, and the spacings' refusals in their words.
+# allow_min_space statement, and the spacings' refusals in their words.
 rust_test(
     name = "spacings_rust_test",
     size = "small",

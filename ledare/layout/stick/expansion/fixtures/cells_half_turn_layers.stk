@@ -8,13 +8,13 @@ layout(
                 left_end(pair),
                 c_up := column(
                     "inn",
-                    over = outer(contact_set(left(pair), "inn")),
+                    centred_on = outer(contact_set(left(pair), "inn")),
                     layer = "m5",
                     to = "top",
                 ),
                 c_down := column(
                     "inp",
-                    over = inner(contact_set(right(pair), "inp")),
+                    centred_on = inner(contact_set(right(pair), "inp")),
                     layer = "m5",
                     to = "bottom",
                 ),

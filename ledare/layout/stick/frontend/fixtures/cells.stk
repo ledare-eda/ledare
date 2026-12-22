@@ -8,9 +8,9 @@ layout(
         frame(
             columns = [
                 left_end(stages, comparator, arrays),
-                vss_left := column("vss", over = outer(contact_set(left(arrays), "vss"))),
+                vss_left := column("vss", centred_on = outer(contact_set(left(arrays), "vss"))),
                 right_end(stages, comparator, arrays),
-                vss_right := column("vss", over = outer(contact_set(right(arrays), "vss"))),
+                vss_right := column("vss", centred_on = outer(contact_set(right(arrays), "vss"))),
             ],
             rows = [
                 stages := cells(

@@ -76,7 +76,7 @@ def _statements(statements: Sequence[Stated]) -> bytes:
 
 def least_rows(statements: Sequence[Stated]) -> set[str]:
     """The rows' figures that `statements` keep at the PDK's least
-    (`least_spaces` of "poly" or "diff"), the block's own
+    (`allow_min_space` of "poly" or "diff"), the block's own
     (`rows_inputs::least_rows`)."""
     return set(_placement.least_rows(_statements(statements)))
 

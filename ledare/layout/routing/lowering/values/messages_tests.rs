@@ -2754,8 +2754,8 @@ fn a_statement_found_that_is_no_order_is_named_by_its_class() {
         })
     };
     for (kind, class) in [
-        (S::LeastSpaces(relaxation()), "LeastSpaces"),
-        (S::LeastWidths(relaxation()), "LeastWidths"),
+        (S::AllowMinSpace(relaxation()), "AllowMinSpace"),
+        (S::NoWidening(relaxation()), "NoWidening"),
         (S::NoEndPads(relaxation()), "NoEndPads"),
     ] {
         let mut message = written_drawn();

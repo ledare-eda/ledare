@@ -3,7 +3,7 @@
 
 //! Tests of joins that take some of a set's pins (`only`, `without`,
 //! `only_sites`), through whole expansions: their wires, cuts, orders and
-//! meets, a column `over` them, and their images.
+//! meets, a column `centred_on` them, and their images.
 
 use std::sync::Arc;
 
@@ -113,7 +113,7 @@ fn pin_filter_supports_subset_wires_column_between_split_joins_over_left_of_and_
     );
 
     // 2. Column placed between two split filtered joins + `left_of` against a
-    //    filtered `contact_set` + flush column on m3 with filtered `over`.
+    //    filtered `contact_set` + flush column on m3 with filtered `centred_on`.
     let column_between = "layout(
     frames = [
         frame(
@@ -122,7 +122,7 @@ fn pin_filter_supports_subset_wires_column_between_split_joins_over_left_of_and_
                 mid_col := column(\"mid\", layer = \"m5\", to = \"top\"),
                 flush_col := column(
                     \"mid\",
-                    over = contact_set(stages, \"mid\", only = [\"X2.a\"]),
+                    centred_on = contact_set(stages, \"mid\", only = [\"X2.a\"]),
                     layer = \"m4\",
                     to = \"top\",
                 ),
@@ -247,7 +247,7 @@ fn pin_filter_flows_to_meet_and_line_up_and_over_images() {
     assert_eq!(meeting.a, ["upper.X2.vss"]);
     assert_eq!(meeting.b, ["lower.XP.vss"]);
 
-    // 2. Under `mirror_x`, matching `over` pin filters (`X1.vss` outer left
+    // 2. Under `mirror_x`, matching `centred_on` pin filters (`X1.vss` outer left
     //    and `X2.vss` outer right) pass, while mismatched pins (`X1.vss` outer
     //    left and `XN.vss` inner right) are refused by expansion's
     //    `over_images`.
@@ -260,13 +260,13 @@ fn pin_filter_flows_to_meet_and_line_up_and_over_images() {
                 left_end(pair),
                 c_left := column(
                     \"vss\",
-                    over = contact_set(left(pair), \"vss\", only = [\"X1.vss\"]),
+                    centred_on = contact_set(left(pair), \"vss\", only = [\"X1.vss\"]),
                     layer = \"m5\",
                     to = \"top\",
                 ),
                 c_right := column(
                     \"vss\",
-                    over = contact_set(right(pair), \"vss\", only = [\"{right_pin}\"]),
+                    centred_on = contact_set(right(pair), \"vss\", only = [\"{right_pin}\"]),
                     layer = \"m5\",
                     to = \"top\",
                 ),
@@ -440,7 +440,7 @@ fn unfiltered_over_accepts_full_site_filtered_brackets_and_refuses_incomplete_si
                 vss_col := column(
                     "vss",
                     layer = "m5",
-                    over = contact_set(stage, "vss"),
+                    centred_on = contact_set(stage, "vss"),
                     to = "top",
                 ),
                 right_end(stage),
@@ -533,11 +533,11 @@ fn unfiltered_over_accepts_full_site_filtered_brackets_and_refuses_incomplete_si
         crate::expand(&variant, &rows, &facts).map_err(messages)
     };
 
-    // Selecting both default sites via `only_sites` satisfies unfiltered `over`.
+    // Selecting both default sites via `only_sites` satisfies unfiltered `centred_on`.
     run_case(r#"[contacts(stage, "vss", only_sites = ["left", "right"]), vss_col]"#)
         .unwrap_or_else(|e| panic!("only_sites covering all default sites must pass: {e:?}"));
 
-    // Dropping one default site via keyed `without` must be refused by unfiltered `over`.
+    // Dropping one default site via keyed `without` must be refused by unfiltered `centred_on`.
     let errs = run_case(r#"[contacts(stage, "vss", without = [site("XS.s", "right")]), vss_col]"#)
         .expect_err("dropping a default site from brackets under unfiltered over must fail");
     assert!(
@@ -547,7 +547,7 @@ fn unfiltered_over_accepts_full_site_filtered_brackets_and_refuses_incomplete_si
     );
 
     // An optional-site join outside the brackets on the same run must not cause
-    // frontend checks to reject an unfiltered `over` whose default sites are all
+    // frontend checks to reject an unfiltered `centred_on` whose default sites are all
     // inside the brackets.
     run_case(r#"[contacts(stage, "vss"), vss_col], contacts(stage, "vss", only_sites = ["bus"])"#)
         .unwrap_or_else(|e| {

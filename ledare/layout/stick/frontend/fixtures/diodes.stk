@@ -15,7 +15,7 @@ layout(
         frame(
             columns = [
                 left_end(guard, guard_body, well, well_body),
-                g := column("g", over = contact_set(guard, "g"), to = "top"),
+                g := column("g", centred_on = contact_set(guard, "g"), to = "top"),
                 right_end(guard, guard_body, well, well_body),
             ],
             rows = [

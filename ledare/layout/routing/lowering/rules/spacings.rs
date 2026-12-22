@@ -131,11 +131,11 @@ fn key(a: &str, b: &str, layer: &str) -> Key {
 
 /// Why two nets' shapes stand further apart than the least (`DRAWN`).
 pub const DRAWN: &str =
-    "Ledare's relaxed space, which least_spaces(...) would let stand at the least";
+    "Ledare's relaxed space, which allow_min_space(...) would let stand at the least";
 
 /// What spacings ask between two nets on a metal (`spaces_asked`), and the
 /// space at which the layout draws any two nets' metal apart, its drawn
-/// space by metal, where no `least_spaces` statement lets them stand at the
+/// space by metal, where no `allow_min_space` statement lets them stand at the
 /// least (`Asked`).
 #[derive(Clone, Debug, Default)]
 pub struct Asked {
@@ -208,7 +208,7 @@ impl Asked {
 /// What `spacings` ask, by the two nets and the metal (m2 and up), the
 /// largest of them, and the layout's drawn space between any two nets on
 /// each metal, Ledare's relaxed space on a PDK that gives the figure, but
-/// where a `least_spaces` statement lets them stand at the least
+/// where an `allow_min_space` statement lets them stand at the least
 /// (`spaces_asked`). The lowering's rules keep no layout's least rows.
 /// Refused where a spacing's `times` its layer's least spacing, rounded up
 /// to the grid, passes the 64 bits of a layout's lengths, at the first
@@ -337,7 +337,7 @@ pub fn between_nets(spaced: &Asked, layer: &str, a: &str, b: &str) -> Option<Lea
 }
 
 /// What Ledare's relaxed space asks between `net` on `layer` and an object of
-/// no declared net, where no `least_spaces` statement covers `net` on `layer`
+/// no declared net, where no `allow_min_space` statement covers `net` on `layer`
 /// (`from_unknown_net`).
 pub fn from_unknown_net(spaced: &Asked, layer: &str, net: &str) -> Option<Least> {
     let drawn = drawn_space(spaced, layer)?;
@@ -435,7 +435,7 @@ fn between_distance(spaced: &Asked, layer: &str, a: &str, b: &str) -> i64 {
 }
 
 /// What a spacing asks, or the drawn space between two nets where that is
-/// more and no `least_spaces` statement covers them.
+/// more and no `allow_min_space` statement covers them.
 fn what(spaced: &Asked, layer: &str, a: &str, b: &str) -> Option<Least> {
     let found = spaced.get(a, b, layer).cloned();
     if a.is_empty() || b.is_empty() || a == b {

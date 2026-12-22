@@ -204,8 +204,8 @@ fn mirror_y_columns_accepts_flush_cell_pin_left_of_direct_and_transitive_and_spl
         frame(
             columns = [
                 left_end(strips),
-                a := column(\"mid\", over = contact_set(strips, \"mid\")),
-                b := column(\"tail\", over = contact_set(strips, \"tail\")),
+                a := column(\"mid\", centred_on = contact_set(strips, \"mid\")),
+                b := column(\"tail\", centred_on = contact_set(strips, \"tail\")),
                 right_end(strips),
                 ae := column(\"mid\", to = \"bottom\"),
                 be := column(\"tail\", to = \"top\"),
@@ -238,9 +238,9 @@ fn mirror_y_columns_accepts_flush_cell_pin_left_of_direct_and_transitive_and_spl
         frame(
             columns = [
                 left_end(strips),
-                a := column(\"mid\", over = contact_set(strips, \"mid\")),
-                b := column(\"tail\", over = contact_set(strips, \"tail\")),
-                c := column(\"mid\", over = contact_set(strips, \"mid\")),
+                a := column(\"mid\", centred_on = contact_set(strips, \"mid\")),
+                b := column(\"tail\", centred_on = contact_set(strips, \"tail\")),
+                c := column(\"mid\", centred_on = contact_set(strips, \"mid\")),
                 right_end(strips),
             ],
             rows = [
@@ -270,12 +270,12 @@ fn mirror_y_columns_accepts_flush_cell_pin_left_of_direct_and_transitive_and_spl
     // refused.
     let non_flush = direct
         .replace(
-            "a := column(\"mid\", over = contact_set(strips, \"mid\")),",
-            "a := column(\"mid\", layer = \"m4\", over = contact_set(strips, \"mid\")),",
+            "a := column(\"mid\", centred_on = contact_set(strips, \"mid\")),",
+            "a := column(\"mid\", layer = \"m4\", centred_on = contact_set(strips, \"mid\")),",
         )
         .replace(
-            "b := column(\"tail\", over = contact_set(strips, \"tail\")),",
-            "b := column(\"tail\", layer = \"m4\", over = contact_set(strips, \"tail\")),",
+            "b := column(\"tail\", centred_on = contact_set(strips, \"tail\")),",
+            "b := column(\"tail\", layer = \"m4\", centred_on = contact_set(strips, \"tail\")),",
         );
     let err = expanded(&non_flush).unwrap_err();
     assert!(

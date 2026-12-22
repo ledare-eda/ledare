@@ -1038,7 +1038,7 @@ fn corresponding_final_points_and_pads_reflect_about_each_pin_axis() {
 }
 
 #[test]
-fn a_width_scoped_to_m2_keeps_the_other_drawn_wires_at_their_least_widths() {
+fn a_width_scoped_to_m2_keeps_the_other_drawn_wires_at_their_no_widening() {
     let mut m = small_request();
     small_pin(&mut m, "p", "m1", "x", Rect::new(-120, 0, 120, 1000));
     small_pin(&mut m, "q", "m3", "x", Rect::new(3860, 5000, 4140, 6000));

@@ -51,7 +51,7 @@ layout(
                 clkb_left := column("clkb", to = "top"),
                 left_end(vdd, vss2, pair, vss),
                 vdd_left := column("vdd"),
-                m1d_trunk := column("M1.d", over = outer(contact_set(left(pair), "M1.d"))),
+                m1d_trunk := column("M1.d", centred_on = outer(contact_set(left(pair), "M1.d"))),
                 left_end(pmos),
                 m1d_land := column("M1.d"),
                 clk_left := column("clk"),
@@ -62,7 +62,7 @@ layout(
                 inp := column("inp", to = "bottom"),
                 outp_step4 := column("outp", layer = "m2", when = four_tracks),
                 clk := column("clk", to = "top"),
-                tail_trunk := column("tail", over = contact_set(pair, "tail")),
+                tail_trunk := column("tail", centred_on = contact_set(pair, "tail")),
                 outn_step4 := column("outn", layer = "m2", when = four_tracks),
                 inn := column("inn", to = "bottom"),
                 right_end(latch, tail),
@@ -72,7 +72,10 @@ layout(
                 clk_right := column("clk"),
                 m10d_land := column("M10.d"),
                 right_end(pmos),
-                m10d_trunk := column("M10.d", over = outer(contact_set(right(pair), "M10.d"))),
+                m10d_trunk := column(
+                    "M10.d",
+                    centred_on = outer(contact_set(right(pair), "M10.d")),
+                ),
                 vdd_right := column("vdd"),
                 right_end(vdd, vss2, pair, vss),
                 clkb_right := column("clkb", to = "top"),
@@ -291,7 +294,7 @@ layout(
     statements = [
         spacing(["clk"], ["tail"], times = 3, when = gf180),
         min_width(["outp", "outn"], 310, layers = ["m2"], when = gf180 and four_tracks),
-        least_spaces(
+        allow_min_space(
             layers = ["diff"],
             why = "longer steps would move the PMOS row's drains from under their columns",
             when = gf180,

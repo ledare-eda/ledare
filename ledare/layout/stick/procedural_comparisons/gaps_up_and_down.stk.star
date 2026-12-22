@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""`most_gap` of two columns across x and of two joins up and down, as a
+"""`max_centre_distance` of two columns across x and of two joins up and down, as a
 diagram states them: the columns, and the vias where the columns join
 their wires, two wires of one track, which each take their own height,
 held along y; with `no_end_pads` at the vias, and each column held within
@@ -54,8 +54,8 @@ def layout():
     ])
     _, outn_end, outn_column = _output("outn")
     _, outp_end, outp_column = _output("outp", bend = "bend")
-    most_gap(outn_column, outp_column, 2400)
-    most_gap(outn_end, outp_end, 300, along = "y")
+    max_centre_distance(outn_column, outp_column, 2400)
+    max_centre_distance(outn_end, outp_end, 300, along = "y")
     no_end_pads(
         layers = ["m2"],
         at = [outp_end, outn_end],

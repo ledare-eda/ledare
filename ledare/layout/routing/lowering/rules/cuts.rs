@@ -1502,7 +1502,7 @@ fn keeps_space(given: &Given<'_>, shape: &Shape, spaced: Option<&Asked>) -> Resu
 /// The space that the separation proof holds between `shape` and a shape of
 /// `net` at `other` on its layer: the layer's, or the wide metal's, or what
 /// a spacing statement asks between the two nets, or the layout's drawn
-/// space between two nets where no `least_spaces` statement covers them
+/// space between two nets where no `allow_min_space` statement covers them
 /// (`spacings::asked`), the largest. The other shape's width past the 64
 /// bits in which the rules take it, as a shape of a net that the routing
 /// doesn't draw there may be, is refused before they take it

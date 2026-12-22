@@ -470,8 +470,8 @@ placed = place_rows([
   poly-to-diffusion, and butting rules on any PDK, while all supported sky130A
   widths `>= 420 nm` stay straight), each contacted source/drain region keeps a
   short neck at the finger's width beside each gate (at poly's drawn space to
-  diffusion, `110 nm` default or `100 nm` under `least_spaces(layers="poly")` on
-  gf180mcuD) and flares upward from `y = 0` ("dog-bone") around the contact
+  diffusion, `110 nm` default or `100 nm` under `allow_min_space(layers="poly")`
+  on gf180mcuD) and flares upward from `y = 0` ("dog-bone") around the contact
   column to the region's required pad height. Bare uncontacted shared regions
   (below) have no contact and do not flare; `.` keeps the contact and flares
   when narrow. When two different narrow widths share diffusion via `~` or `.`,
@@ -1655,9 +1655,9 @@ placed = place_rows([first, second, compensation], align = "top")
   frames stand as far apart as the rules between their shapes ask, and so no
   cell abuts another frame's.
 - `finish` checks each frame's rows on their own: their dummies, and the rows
-  that a `clear` keeps clear, which are one frame's. The schematic's pairs are
-  checked as `place_rows` checks them, each frame's rows mirrored about its own
-  axis, a subcell's pairs credited left to right where `Part.axis` and
+  that a `keep_clear` keeps clear, which are one frame's. The schematic's pairs
+  are checked as `place_rows` checks them, each frame's rows mirrored about its
+  own axis, a subcell's pairs credited left to right where `Part.axis` and
   `Part.left_to_right_devices` mirror them about its vertical axis, or top to
   bottom where its members are verified in `Part.top_to_bottom_devices` (leaving
   left-to-right fill to vertical pairs alone, while a pair mirrored both ways
@@ -1729,9 +1729,10 @@ shapes are added. The drawing program registers real and dummy fingers, keeps
 the rows' description for errors, and checks promised dummy placement, port
 exports, device counts and connectivity in `finish`. One cell gets one set of
 rows. Statements of techniques on the native rows — `shield(net, by=...)`,
-`clear(*rows)`, `spacing(a, b, times=k)`, `min_width(nets, nm)` and
-`same_metal(*members, coverage=...)` (`ledare.layout.statements`) — are checked
-by `finish` from the drawn cell; a diagram and a script state their own so (see
+`keep_clear(first, through=last)`, `spacing(a, b, times=k)`,
+`min_width(nets, nm)` and `same_metal(*members, coverage=...)`
+(`ledare.layout.statements`) — are checked by `finish` from the drawn cell; a
+diagram and a script state their own so (see
 [stick_format.md](stick_format.md#other-statements)). The statements' check
 refuses them on rows that aren't placed, after `finish`, for a shield that isn't
 a supply or ground port, a net shielded by two, a spacing of a net that isn't
@@ -2491,28 +2492,28 @@ nets and layers, with its reason:
 
 ```python
 no_end_pads(nets = ["clk"], layers = ["m2", "m3"], why = "...")
-least_spaces(nets = ["clk"], layers = ["m3"], why = "...")
-least_widths(nets = ["clk"], layers = ["m3"], why = "...")
+allow_min_space(nets = ["clk"], layers = ["m3"], why = "...")
+no_widening(nets = ["clk"], layers = ["m3"], why = "...")
 ```
 
 The statements proto (`ledare/layout/statements.proto`) holds the full set of
-G13 relaxation statements (`least_widths`, `no_end_pads`, `no_notch_fill`,
-`least_enclosures`, `least_end_caps`, and `least_spaces`), and matched-device
+G13 relaxation statements (`no_widening`, `no_end_pads`, `no_notch_fill`,
+`least_enclosures`, `least_end_caps`, and `allow_min_space`), and matched-device
 least enclosures are stated in parameters (`ledare.NoMatchedEnclosures`).
 
 On such a PDK the layout also draws two nets' metal at Ledare's relaxed space
 (`relaxed_space_percent`, gf180mcuD's 10 % of the least, so m3's 280 nm drawn at
 310), the rows their poly to COMP and a step's wider gate likewise (DFM.7,
 DFM.8, DFM.11), while every check of legality reads the PDK's least.
-`least_spaces` lets the pairs that its nets are in stand at the least where the
-solve can't make room, which the lowering's error names;
-`least_spaces(layers = ["diff"], why = ...)`, or `["poly"]`, stated before
+`allow_min_space` lets the pairs that its nets are in stand at the least where
+the solve can't make room, which the lowering's error names;
+`allow_min_space(layers = ["diff"], why = ...)`, or `["poly"]`, stated before
 `place_rows`, keeps the rows' step or poly figures at the least, which the
 sign-off names under "Relaxed poly-to-diffusion space" or "Relaxed step gate
 end". A via whose second cut fits only at the least stands there only where
-`least_spaces` names its nets, as any other pair does. G13's check finds every
-pair nearer than the relaxed space, the cell's own, its own against a child's
-and two children's, under "Relaxed metal space".
+`allow_min_space` names its nets, as any other pair does. G13's check finds
+every pair nearer than the relaxed space, the cell's own, its own against a
+child's and two children's, under "Relaxed metal space".
 
 The routing lowering keeps the room of the end pads at its vias' cuts, on the
 metals above the first, so that G13 finds it there
@@ -2523,11 +2524,11 @@ without, taking no `nets`, as `single_cuts`' `at` names vias
 (`no_end_pads(layers = ["m3"], at = [tail_via], why = "...")`). `no_notch_fill`
 keeps out the pads that need a fill and draws the rest.
 
-A stick diagram states `least_spaces`, `least_widths` and `no_end_pads` among
+A stick diagram states `allow_min_space`, `no_widening` and `no_end_pads` among
 its other statements ([stick_format.md](stick_format.md#other-statements)). Two
 statements of one kind may not cover the same line, and a paired net's covers
-its mirror image too. The G13 findings that a `least_widths` statement covers
-show as `Accepts least_widths (count): <why>`, the DMF.5 findings at the cuts
+its mirror image too. The G13 findings that a `no_widening` statement covers
+show as `Accepts no_widening (count): <why>`, the DMF.5 findings at the cuts
 that a `no_end_pads` statement covers as `Accepts no_end_pads (count): <why>`,
 and those at the pads that `no_notch_fill` keeps out as
 `Accepts no_notch_fill (count): <why>`; `least_enclosures` and `least_end_caps`

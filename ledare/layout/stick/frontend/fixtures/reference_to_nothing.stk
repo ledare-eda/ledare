@@ -16,6 +16,6 @@ layout(
         ),
     ],
     statements = [
-        clear(missing),
+        keep_clear(missing),
     ],
 )

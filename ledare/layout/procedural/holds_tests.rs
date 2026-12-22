@@ -357,10 +357,12 @@ fn an_order_names_a_cell_pin_that_only_interface_takes_by_its_support() {
 fn a_distance_of_a_cell_pin_that_only_interface_takes_is_refused_saying_to_route_to_it() {
     let pins = "pins = contacts(\"comparator\", \"vdd\")\nj = junction(\"j\", layer = \"m3\")";
     let ret = "return interface(ports = [port(\"vdd\", pins[0])])";
-    let refused = dac_outcome(&dac(&format!("{pins}\nmost_gap(pins[0], j, 100)\n{ret}")));
+    let refused = dac_outcome(&dac(&format!(
+        "{pins}\nmax_centre_distance(pins[0], j, 100)\n{ret}"
+    )));
     assert!(
         refused.contains(
-            "the distance `most_gap(\"comparator.XC.vdd\", \"j\", 100)` holds the terminal \
+            "the distance `max_centre_distance(\"comparator.XC.vdd\", \"j\", 100)` holds the terminal \
              `comparator.XC.vdd`, at the cell's pin `comparator.XC.vdd`, which nothing of the \
              graph meets, so that it is no node of the graph, and has no point that a distance \
              holds: route to the pin, a segment that ends at it or a via that stands at it, and \
@@ -370,7 +372,7 @@ fn a_distance_of_a_cell_pin_that_only_interface_takes_is_refused_saying_to_route
     );
     // A via that stands at the pin puts it in the graph, which holds it.
     let routed = dac_outcome(&dac(&format!(
-        "{pins}\nland(\"vdd_land\", pins[0], top = \"m4\")\nmost_gap(pins[0], j, 100)\n{ret}"
+        "{pins}\nland(\"vdd_land\", pins[0], top = \"m4\")\nmax_centre_distance(pins[0], j, 100)\n{ret}"
     )));
     assert!(
         routed.contains("comparator.XC.vdd and j at most 100 nm apart"),

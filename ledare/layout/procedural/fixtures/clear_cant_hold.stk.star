@@ -12,4 +12,4 @@ def layout():
         rail("ground", "vss"),
     ])
 
-    clear("ground")
+    keep_clear("ground")

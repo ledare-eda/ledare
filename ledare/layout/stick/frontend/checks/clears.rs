@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The checks of `clear` ([`Checker::clear`]): that the bound relations
+//! The checks of `keep_clear` ([`Checker::clear`]): that the bound relations
 //! prove every column, wire and strap of another net clear of the cleared
 //! rows' ends.
 
@@ -28,7 +28,7 @@ struct FreeEnd {
     images: Vec<String>,
 }
 
-/// What a `clear` clears.
+/// What a `keep_clear` clears.
 struct Cleared {
     /// Its frame.
     frame: usize,
@@ -84,7 +84,7 @@ fn band_of(place: Place) -> Option<Id> {
 }
 
 /// A route's columns and bands, from its joins, each a column (`Ok`) or a
-/// band (`Err`), with `rows`, a `clear`'s rows, among the bands: what a
+/// band (`Err`), with `rows`, a `keep_clear`'s rows, among the bands: what a
 /// refusal of it names.
 fn route_things(joins: impl Iterator<Item = Result<Id, Id>>, rows: &[Id]) -> (Vec<Id>, Vec<Id>) {
     let mut columns = Vec::new();
@@ -127,7 +127,7 @@ impl<'a> Checker<'a> {
         words.join(" and ")
     }
 
-    /// Why a `clear` refuses wire `id`, whose extent is `extent`, on its
+    /// Why a `keep_clear` refuses wire `id`, whose extent is `extent`, on its
     /// lines, against the cleared rows whose ends are `ends`, `rows` among
     /// them, as a safety check, involved or not: `None` where the bound
     /// relations prove it disjoint from each such row, its joins and its
@@ -188,7 +188,7 @@ impl<'a> Checker<'a> {
                     ("right", "left")
                 };
                 return Some(format!(
-                    "this wire on {:?} runs across {}'s ends, which a `clear` keeps clear of other \
+                    "this wire on {:?} runs across {}'s ends, which a `keep_clear` keeps clear of other \
                      nets and the lowering doesn't hold: its joins stand {joins_side} of them and \
                      its free end {free_side}, where its image puts it: {}",
                     wire.net,
@@ -206,7 +206,7 @@ impl<'a> Checker<'a> {
                     images.join(", and ")
                 };
                 return Some(format!(
-                    "this wire on {:?} has its joins proven clear of {}'s ends, which a `clear` \
+                    "this wire on {:?} has its joins proven clear of {}'s ends, which a `keep_clear` \
                      keeps clear of other nets and the lowering doesn't hold, but not its free end, \
                      which stands where its image puts it: {images}",
                     wire.net,
@@ -249,7 +249,7 @@ impl<'a> Checker<'a> {
                         .collect();
                     return Some(format!(
                         "this wire on {:?} has its free end proven {side} of {}'s ends, which a \
-                         `clear` keeps clear of other nets and the lowering doesn't hold, but not \
+                         `keep_clear` keeps clear of other nets and the lowering doesn't hold, but not \
                          its joins, {}, which the bound relations don't stand {side} of them with \
                          it; the free end stands where its image puts it: {images}. Bound the \
                          joins on that side: a column {written} and run across it, or a set of a \
@@ -261,7 +261,7 @@ impl<'a> Checker<'a> {
                 }
                 return Some(format!(
                     "this wire on {:?} has a free end that the bound relations don't prove on one \
-                     side of {}'s ends with the rest of the wire, which a `clear` keeps clear of \
+                     side of {}'s ends with the rest of the wire, which a `keep_clear` keeps clear of \
                      other nets and the lowering doesn't hold; the free end stands where its image \
                      puts it: {images}. Bound its image column against the row: write it outside \
                      the row's ends and run it across them, so that `columns` orders it there",
@@ -431,11 +431,11 @@ impl<'a> Checker<'a> {
         found
     }
 
-    /// Why a `clear` refuses a wire on its lines that nothing involves, of
+    /// Why a `keep_clear` refuses a wire on its lines that nothing involves, of
     /// no free end, which the bound relations don't prove clear of `rows`.
     fn unbound_route(&self, what: &str, net: &str, rows: &[Id]) -> String {
         format!(
-            "this {what} on {net:?} isn't proven outside the ends of {}, which a `clear` keeps \
+            "this {what} on {net:?} isn't proven outside the ends of {}, which a `keep_clear` keeps \
              clear of other nets and the lowering doesn't hold: the written order relates its \
              joins to the rows' ends only through what `columns` binds. Bound its joins on one \
              side of each row: a column written outside its ends and run across it, or a set of \
@@ -444,14 +444,14 @@ impl<'a> Checker<'a> {
         )
     }
 
-    /// Why a `clear` refuses a wire or a strap on its lines that the order
+    /// Why a `keep_clear` refuses a wire or a strap on its lines that the order
     /// allows within the rows' ends but doesn't stand there for certain:
     /// the columns and bands of its joins, and the cleared rows, that a
     /// column's `unordered` leaves ordered by the bound relations alone.
     fn unproven_route(&self, what: &str, net: &str, columns: &[Id], bands: &[Id]) -> String {
         format!(
             "this {what} on {net:?} isn't proven clear of the rows' ends over the bands that a \
-             `clear` keeps clear of other nets, which the lowering doesn't hold: {}, so the \
+             `keep_clear` keeps clear of other nets, which the lowering doesn't hold: {}, so the \
              written order relates its joins to the rows' ends only through what `columns` \
              binds; stand a column that it joins on its side of the rows, written outside their \
              ends and run across them, so that `columns` orders it against their ends, or don't \
@@ -460,11 +460,11 @@ impl<'a> Checker<'a> {
         )
     }
 
-    /// `clear(first, last)`: every column, wire and strap of a net that no
+    /// `keep_clear(first, through = last)`: every column, wire and strap of a net that no
     /// row or rail among them names is proven clear of the rows among them.
     ///
-    /// `clear` is a safety check ([`order`]): the lowering holds no
-    /// `clear`, so where a column's `unordered` involves a place that it
+    /// `keep_clear` is a safety check ([`order`]): the lowering holds no
+    /// `keep_clear`, so where a column's `unordered` involves a place that it
     /// compares, a column, wire or strap is accepted against a cleared
     /// row only where the bound relations prove it disjoint from the
     /// row, wholly left of its left end or wholly right of its right end,
@@ -498,7 +498,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// What `clear(first, last)` clears; `None` where its bands are of two
+    /// What `keep_clear(first, through = last)` clears; `None` where its bands are of two
     /// frames, its last stands above its first, or no row of transistors is
     /// among them. A passive row or a row of cells among them is refused,
     /// and the rest is checked all the same.
@@ -507,11 +507,11 @@ impl<'a> Checker<'a> {
             return None;
         };
         if ff != lf {
-            self.fail(range, "a `clear`'s bands are of one frame");
+            self.fail(range, "a `keep_clear`'s bands are of one frame");
             return None;
         }
         if fa > la {
-            self.fail(range, "a `clear`'s last band stands above its first");
+            self.fail(range, "a `keep_clear`'s last band stands above its first");
             return None;
         }
         // From the first band's own tracks above to the last's below.
@@ -551,7 +551,7 @@ impl<'a> Checker<'a> {
                     self.fail(
                         range,
                         format!(
-                            "{} is a passive row, which a `clear` keeps none of",
+                            "{} is a passive row, which a `keep_clear` keeps none of",
                             self.name(line)
                         ),
                     );
@@ -560,7 +560,7 @@ impl<'a> Checker<'a> {
                     self.fail(
                         range,
                         format!(
-                            "{} is a row of cells, which a `clear` keeps none of",
+                            "{} is a row of cells, which a `keep_clear` keeps none of",
                             self.name(line)
                         ),
                     );
@@ -571,7 +571,7 @@ impl<'a> Checker<'a> {
         if rows.is_empty() {
             self.fail(
                 range,
-                "a `clear` keeps a row of transistors clear, and names none",
+                "a `keep_clear` keeps a row of transistors clear, and names none",
             );
             return None;
         }
@@ -593,7 +593,7 @@ impl<'a> Checker<'a> {
 
     /// Checks the columns over the cleared lines. A column of another net
     /// that is unordered against one of the rows may stand over it, which no
-    /// written order keeps it from: the lowering holds no `clear`, whose
+    /// written order keeps it from: the lowering holds no `keep_clear`, whose
     /// rows the written orders keep other nets out of (stick_format.md,
     /// "Each variant checks", "Clears").
     fn clear_of_columns(&mut self, cleared: &Cleared) {
@@ -610,7 +610,7 @@ impl<'a> Checker<'a> {
                 self.fail(
                     self.v.thing(column).range,
                     format!(
-                        "{} on {net:?} is unordered against {}, which a `clear` keeps clear of \
+                        "{} on {net:?} is unordered against {}, which a `keep_clear` keeps clear of \
                          other nets, so nothing keeps it off the row: write its side of the row",
                         self.name(column),
                         self.name(row)
@@ -631,7 +631,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Why a `clear` refuses `column`, which stands at `at` and crosses the
+    /// Why a `keep_clear` refuses `column`, which stands at `at` and crosses the
     /// cleared lines; `None` where it is outside each row: left of its left
     /// end or right of its right end, proven by the bound relations, as the
     /// list's place of a column that `columns` doesn't bind against the row
@@ -653,7 +653,7 @@ impl<'a> Checker<'a> {
             .any(|&(l, r)| o.forced(l, at) && o.forced(at, r));
         if certain {
             return Some(format!(
-                "{} on {net:?} stands within the rows' ends over the bands that a `clear` \
+                "{} on {net:?} stands within the rows' ends over the bands that a `keep_clear` \
                  keeps clear of other nets",
                 self.name(column)
             ));
@@ -662,7 +662,7 @@ impl<'a> Checker<'a> {
         let released = self.released_words(&[column], &bands);
         Some(if released.is_empty() {
             format!(
-                "{} on {net:?} isn't proven outside the ends of {}, which a `clear` keeps \
+                "{} on {net:?} isn't proven outside the ends of {}, which a `keep_clear` keeps \
                  clear of other nets, and which the lowering doesn't hold: `columns` \
                  binds a column against a row only where it reaches the row's height, so \
                  its place in the list proves nothing of where it stands; run the column \
@@ -672,7 +672,7 @@ impl<'a> Checker<'a> {
             )
         } else {
             format!(
-                "{} on {net:?} isn't proven outside the ends of {}, which a `clear` keeps \
+                "{} on {net:?} isn't proven outside the ends of {}, which a `keep_clear` keeps \
                  clear of other nets, and which the lowering doesn't hold: {}, so the \
                  written order relates them only through what `columns` binds; run the \
                  column across the row, so that `columns` orders it against the row's \
@@ -701,7 +701,7 @@ impl<'a> Checker<'a> {
                         self.v.thing(wire_id).range,
                         format!(
                             "this wire on {:?} runs within the rows' ends over the bands that a \
-                             `clear` keeps clear of other nets",
+                             `keep_clear` keeps clear of other nets",
                             wire.net
                         ),
                     );
@@ -749,7 +749,7 @@ impl<'a> Checker<'a> {
                 strap.range,
                 format!(
                     "this strap on {:?} joins its contacts one above the other across \
-                     the lines of {}, which a `clear` keeps clear of other nets and the \
+                     the lines of {}, which a `keep_clear` keeps clear of other nets and the \
                      lowering doesn't hold, and the bound relations don't prove it clear \
                      of their ends: stand its contacts' rows wholly beside the cleared \
                      rows, by a column that `columns` binds between them, or route it \
@@ -813,7 +813,7 @@ impl<'a> Checker<'a> {
                 strap.range,
                 format!(
                     "this strap on {:?} runs side by side from frame to frame past the \
-                     frame of {}, which a `clear` keeps clear of other nets and the \
+                     frame of {}, which a `keep_clear` keeps clear of other nets and the \
                      lowering doesn't hold, at the height of its lines in the other \
                      frames, which nothing relates to that frame's lines, and the bound \
                      relations don't stand it wholly beside them: join it to a line of \
@@ -843,7 +843,7 @@ impl<'a> Checker<'a> {
                 strap.range,
                 format!(
                     "this strap on {:?} runs within the rows' ends over the bands that a \
-                     `clear` keeps clear of other nets",
+                     `keep_clear` keeps clear of other nets",
                     strap.net
                 ),
             );

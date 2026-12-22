@@ -470,13 +470,13 @@ impl<'a> Expander<'a> {
         }
     }
 
-    /// Checks that each pair of columns under `s` whose `over` can't be judged
+    /// Checks that each pair of columns under `s` whose `centred_on` can't be judged
     /// syntactically by `resolve` — either under a `half_turn` with a written
     /// `about` (whose centre may stand off the frame's axis) when one stands
     /// over a part or pin-filtered set, or under any symmetry when one narrows
-    /// `over` with `only`/`without` — stands over contacts at each other's
+    /// `centred_on` with `only`/`without` — stands over contacts at each other's
     /// mirror places, as many as each other, as the rows place them: refused
-    /// at the image's `over` otherwise (stick_format.md, "Symmetry").
+    /// at the image's `centred_on` otherwise (stick_format.md, "Symmetry").
     fn over_images(
         &mut self,
         s: &Symmetry,
@@ -485,7 +485,7 @@ impl<'a> Expander<'a> {
     ) {
         let variant = self.variant;
         for &(a, b) in &s.columns {
-            let (x, y) = (&variant.column(a).over, &variant.column(b).over);
+            let (x, y) = (&variant.column(a).centred_on, &variant.column(b).centred_on);
             let check = |over: &Option<stick_frontend::variant::ContactSet>| {
                 over.as_ref()
                     .is_some_and(|o| o.pins.is_some() || (centre.is_some() && !o.parts.is_empty()))
@@ -534,7 +534,7 @@ impl<'a> Expander<'a> {
                     range,
                     format!(
                         "{} and {} are images under this {statement}, but the contacts that \
-                         their `over` names don't stand at each other's mirror places as the rows \
+                         their `centred_on` names don't stand at each other's mirror places as the rows \
                          place them",
                         variant.name(a),
                         variant.name(b)

@@ -1182,7 +1182,7 @@ pair (see "Plain pair or quad").
 ### Keeping columns off the pair
 
 The parameters offered the input pair's rows in a group whose columns are clear
-(`input_pair_columns: CLEAR`; a stick diagram states it with `clear`, see
+(`input_pair_columns: CLEAR`; a stick diagram states it with `keep_clear`, see
 [stick_format.md, Other statements](../../docs/stick_format.md#other-statements)):
 only the pair's own nets' columns, its gates', drains', tail's and the
 substrate's, cross its rows, and the library stands the others beside its
@@ -1362,11 +1362,11 @@ block's layout, both crossings in one diagram, and its picture,
 `strongarm_layout.py`, is gone. It states what the picture and the Python beside
 it stated: the rows, the pair's tracks over its row, the clock kept three least
 spacings from the tail on gf180mcuD (`spacing`), the rows' diffusion at the
-least there (`least_spaces(layers = ["diff"])`), the pair at the least from vss2
-on gf180mcuD (`exact_gap(vss2, pair, 0)`), the per-via releases of the end pads'
-rooms (`no_end_pads(at = ...)`, the inputs' m3 lines and M1's and M10's drain
-collectors' ends; see G13's relaxed spaces, below), its edges and pins, and its
-single cuts.
+least there (`allow_min_space(layers = ["diff"])`), the pair at the least from
+vss2 on gf180mcuD (`exact_gap(vss2, pair, 0)`), the per-via releases of the end
+pads' rooms (`no_end_pads(at = ...)`, the inputs' m3 lines and M1's and M10's
+drain collectors' ends; see G13's relaxed spaces, below), its edges and pins,
+and its single cuts.
 
 It states one thing more, which the picture's drawing held without a statement:
 the three levels' crossing is its own image under a half turn (`half_turn`
@@ -1378,9 +1378,9 @@ inputs wrongly, and at -1.9 mV on sky130A, both past the spec's 1.5 mV; with it,
 leave no point without an image, where the picture's left its crossing's five.
 
 clk's column lands between the PMOS row's middle gate straps of clk, as the
-picture's did: a gate strap has no `over`, so the diagram writes the column in
-brackets with the straps, and its `mirror_x`, which pairs the column with
-itself, holds it on the axis.
+picture's did: a gate strap has no `centred_on`, so the diagram writes the
+column in brackets with the straps, and its `mirror_x`, which pairs the column
+with itself, holds it on the axis.
 
 Against the picture, measured on main before the port:
 
@@ -1474,11 +1474,11 @@ accepted edit does, are `//framework_tests/private:strongarm_picture_test` and
 `//framework_tests/private:strongarm_picture_explain_test`. It stated the clock
 kept from the outputs, `spacing("clk", ("outp", "outn"), times=2)`, until the
 dummy switches left it little to keep (see The clock and the outputs, below). It
-can't state the pair kept clear, `clear("pair")`: `expand` refuses it, naming
-the clock's columns C and D within the pair's brackets, which the test pins. The
-figures from here to Standing on the DAC are the picture's before it was drawn
-to stand on the DAC, whose inputs fell from the pair's gates. Against the
-rows-engine layout, with the parameter files, after layout (worst over the
+can't state the pair kept clear, `keep_clear("pair")`: `expand` refuses it,
+naming the clock's columns C and D within the pair's brackets, which the test
+pins. The figures from here to Standing on the DAC are the picture's before it
+was drawn to stand on the DAC, whose inputs fell from the pair's gates. Against
+the rows-engine layout, with the parameter files, after layout (worst over the
 spec's conditions; metal is the area of each layer's shapes, merged):
 
 |  | gf180mcuD picture | rows engine | sky130A picture | rows engine |
@@ -1888,7 +1888,7 @@ outputs remain mirror images.
 On gf180mcuD the layout draws two nets' metal at G13's relaxed space, 10 % above
 the least ([layout.md](../../docs/layout.md#g13-wider-lines-and-end-pads)). The
 block states two exceptions. The PMOS row's steps keep the least wider-gate
-region, `least_spaces(layers="diff")`, in `place_strongarm`: DFM.11's longer
+region, `allow_min_space(layers="diff")`, in `place_strongarm`: DFM.11's longer
 region at each of its ten steps would move its drains 90 nm out from the pair's,
 and the picture keeps every row's x and joins those drains by columns over both
 rows (A, I), which then can't keep their m3 apart. And the inputs' via2s, from

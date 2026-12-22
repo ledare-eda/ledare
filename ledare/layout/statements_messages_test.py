@@ -32,15 +32,15 @@ from google.protobuf import text_format
 from ledare.layout import statements_messages, statements_pb2
 from ledare.layout.statements import (
     Alike,
+    AllowMinSpace,
     AllowUnrelatedConductors,
     Cleared,
     LeastEnclosures,
     LeastEndCaps,
-    LeastSpaces,
-    LeastWidths,
     NoEndPads,
     NoMatchedEnclosures,
     NoNotchFill,
+    NoWidening,
     Ordered,
     SameMetal,
     Shielded,
@@ -71,12 +71,12 @@ EVERY_KIND: tuple[Stated, ...] = (
     SameMetal(("M3", "M4"), "equal"),
     SingleCuts(("vdd",), "the landing's pad stands too near"),
     SingleCuts(("x",), "a named via", ("via.E.sink1+3",)),
-    LeastWidths(("clk",), ("m2",), "measured load"),
+    NoWidening(("clk",), ("m2",), "measured load"),
     NoEndPads(("clk",), ("m2",), "measured load"),
     NoNotchFill((), (), "the whole cell"),
     LeastEndCaps(("clk",), (), "every layer"),
     LeastEnclosures((), ("m1",), "every net"),
-    LeastSpaces(("x",), ("poly", "diff"), "the rows"),
+    AllowMinSpace(("x",), ("poly", "diff"), "the rows"),
     NoMatchedEnclosures((), "every matched device"),
     NoMatchedEnclosures(("M1", "M2"), "the pair"),
     AllowUnrelatedConductors(("M1", "M2"), "the bus"),
@@ -135,8 +135,8 @@ _OBJECTS: tuple[object, ...] = (
 
 _KINDS = (
     Shielded, Cleared, Alike, Spaced, Widened, SameMetal, SingleCuts,
-    LeastWidths, NoEndPads, NoNotchFill, LeastEndCaps, LeastEnclosures,
-    LeastSpaces, NoMatchedEnclosures, AllowUnrelatedConductors, Ordered,
+    NoWidening, NoEndPads, NoNotchFill, LeastEndCaps, LeastEnclosures,
+    AllowMinSpace, NoMatchedEnclosures, AllowUnrelatedConductors, Ordered,
     TwoCuts,
 )  # fmt: skip
 
@@ -182,12 +182,12 @@ class StatementsMessagesTest(unittest.TestCase):
         fields = {
             statements_messages.message_of(kind((), ("m1",), "w")).WhichOneof("kind")
             for kind in (
-                LeastWidths,
+                NoWidening,
                 NoEndPads,
                 NoNotchFill,
                 LeastEndCaps,
                 LeastEnclosures,
-                LeastSpaces,
+                AllowMinSpace,
             )
         }
         self.assertEqual(len(fields), 6)
@@ -197,12 +197,12 @@ class StatementsMessagesTest(unittest.TestCase):
         # its message holds them in their order: none comes back of the whole
         # cell, of every net or of every layer.
         for kind in (
-            LeastWidths,
+            NoWidening,
             NoEndPads,
             NoNotchFill,
             LeastEndCaps,
             LeastEnclosures,
-            LeastSpaces,
+            AllowMinSpace,
         ):
             statement = kind(("clk", "outp"), ("m2", "m1"), "measured load")
             with self.subTest(kind=kind.__name__):

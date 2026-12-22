@@ -8,12 +8,12 @@ layout(
                 left_end(top, pair, bottom),
                 outn_up := column(
                     "outn",
-                    over = outer(contact_set(left(pair), "outn")),
+                    centred_on = outer(contact_set(left(pair), "outn")),
                     to = "top",
                 ),
                 outp_down := column(
                     "outp",
-                    over = outer(contact_set(right(pair), "outp")),
+                    centred_on = outer(contact_set(right(pair), "outp")),
                     to = "bottom",
                 ),
                 right_end(top, pair, bottom),

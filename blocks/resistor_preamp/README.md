@@ -365,15 +365,15 @@ tracks each net runs from its column towards the axis and ends at nothing, a
 free end at the other net's step's mirror image, and on its middle tracks it
 crosses the axis to its step (`mirror_x` over each outer track, `half_turn` over
 each crossing). So no metal of a net that isn't the quad's own stands over it,
-which the diagram states (`clear(quad1, quad2)`) and the front end and `finish`
-check, and the input pair meets its precise matching ("Matching") but the
-non-minimum size of Ledare's rough estimate, which the block lists; only `vss`'s
-and the tail's columns stand over it. An input's column stands between the two
-outputs' columns on each side, and the tail's track between their tracks, as the
-outputs' coupling to each other counts twice in their difference: drawn side by
-side, in the picture, they coupled 3.51 fF to each other, against 1.65 fF then
-and 2.36 fF in the rows engine's layout, and the bandwidth after layout was
-775.4 MHz rather than 792.1 MHz.
+which the diagram states (`keep_clear(quad1, through = quad2)`) and the front
+end and `finish` check, and the input pair meets its precise matching
+("Matching") but the non-minimum size of Ledare's rough estimate, which the
+block lists; only `vss`'s and the tail's columns stand over it. An input's
+column stands between the two outputs' columns on each side, and the tail's
+track between their tracks, as the outputs' coupling to each other counts twice
+in their difference: drawn side by side, in the picture, they coupled 3.51 fF to
+each other, against 1.65 fF then and 2.36 fF in the rows engine's layout, and
+the bandwidth after layout was 775.4 MHz rather than 792.1 MHz.
 
 Each of the loads' terminals is left on `m2` by one landing of two cuts of
 `via1`, which share its current ("Electromigration"). The loads' upper terminals
@@ -387,7 +387,7 @@ strap to `vss`'s straps at each end, which stand over the quad and beside the
 rows below it, and land on every tap's rail. The tail's columns land on the
 tracks that collect the quad's sources, above each of its rows, and on the tail
 rows' drains, each over the outer tail contact of its half of the upper tail row
-(`over`), and unordered against the replica's and the reference's rows
+(`centred_on`), and unordered against the replica's and the reference's rows
 (`unordered`), which the tail rows outgrow where the bias devices are longer.
 The replica's drains collect on a track whose spine is `ibias`'s column on the
 axis, which joins the reference's and the tail rows' gates on its way to the
@@ -565,7 +565,7 @@ What the layout meets, by `:resistor_preamp_sky130A_matching`:
 The quad meets every rule of its level: its centroids coincide, its second
 moments are equal, a dummy stands at each end of each row, and no metal of a net
 that isn't its members' own stands over its gates, which the diagram keeps clear
-of it (`clear`), its rows 2.88 µm apart, where the picture's stood 3.355 µm
+of it (`keep_clear`), its rows 2.88 µm apart, where the picture's stood 3.355 µm
 apart (`compact_placement`, at most 5 µm). At the former 64 µm input width,
 `vss`'s and the tail's columns over it covered 18.3 % of each member's gate area
 alike (`equal_metal_coverage`; 23.3 % in the rows engine's layout). The rows

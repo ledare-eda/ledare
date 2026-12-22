@@ -26,7 +26,7 @@ layout(
             columns = [
                 vin_pin := column("vin", to = ["top", "bottom"]),
                 left_end(chain, body),
-                out_pin := column("out", over = contact_set(chain, "out"), to = out_edge),
+                out_pin := column("out", centred_on = contact_set(chain, "out"), to = out_edge),
                 right_end(chain, body),
                 vss_pin := column("vss", to = ["top", "bottom"]),
             ],

@@ -6,7 +6,10 @@ layout(
         frame(
             columns = [
                 left_end(pair, ground),
-                c := column("vss", over = outer(inner(contact_set(right(pair), "vss"), 2), -2)),
+                c := column(
+                    "vss",
+                    centred_on = outer(inner(contact_set(right(pair), "vss"), 2), -2),
+                ),
                 right_end(pair, ground),
             ],
             rows = [

@@ -802,7 +802,7 @@ fn interframe_outer_column_orders_and_exclusions() {
 #[test]
 fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
     // Link A1 + Link B: a right-outer column anchored over a band of the next
-    // frame via `over` and mixed-frame brackets stands inside that band and
+    // frame via `centred_on` and mixed-frame brackets stands inside that band and
     // must not receive `left_of(a, r)`, `left_of(a, g1)`, or `left_of(a, b)`.
     let link_a1_over = "layout(
     frames = [
@@ -810,7 +810,7 @@ fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
             columns = [
                 left_end(pair, g0),
                 right_end(pair, g0),
-                a := column(\"outp\", layer = \"m4\", over = contact_set(r, \"outp\")),
+                a := column(\"outp\", layer = \"m4\", centred_on = contact_set(r, \"outp\")),
             ],
             rows = [
                 t_up := track(
@@ -853,7 +853,7 @@ fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
     assert!(graph.orders.iter().any(|o| o.label == "left_of(pair, b)"));
 
     // Link A2 + Link B mirror: a left-outer column of frame 1 anchored over a
-    // band of frame 0 via `over` and mixed-frame brackets must not receive
+    // band of frame 0 via `centred_on` and mixed-frame brackets must not receive
     // `left_of(pair, b)`, `left_of(g0, b)`, or `left_of(a, b)`.
     let link_a2_over = "layout(
     frames = [
@@ -874,7 +874,7 @@ fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
         ),
         frame(
             columns = [
-                b := column(\"outp\", layer = \"m4\", over = contact_set(pair, \"outp\")),
+                b := column(\"outp\", layer = \"m4\", centred_on = contact_set(pair, \"outp\")),
                 left_end(r, r_body, g1),
                 right_end(r, r_body, g1),
             ],
@@ -912,7 +912,7 @@ fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
             columns = [
                 left_end(pair, g0),
                 right_end(pair, g0),
-                a := column(\"outp\", layer = \"m4\", over = contact_set(r, \"outp\")),
+                a := column(\"outp\", layer = \"m4\", centred_on = contact_set(r, \"outp\")),
                 c := column(\"outn\", layer = \"m4\", to = \"bottom\"),
             ],
             rows = [
@@ -993,7 +993,7 @@ fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
             columns = [
                 left_end(pair, g0),
                 right_end(pair, g0),
-                a := column(\"outp\", layer = \"m4\", over = contact_set(r, \"outp\")),
+                a := column(\"outp\", layer = \"m4\", centred_on = contact_set(r, \"outp\")),
                 c := column(\"outn\", layer = \"m4\", to = \"bottom\"),
             ],
             rows = [

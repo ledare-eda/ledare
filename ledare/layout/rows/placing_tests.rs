@@ -499,7 +499,7 @@ fn the_diagrams_statements_are_checked_as_a_layout_states_them() {
     // The rows' least poly figures of a net: refused before any row is
     // placed, as the rows that the diagram declares can't be placed.
     let least = Statement {
-        kind: Some(statement::Kind::LeastSpaces(Box::new(
+        kind: Some(statement::Kind::AllowMinSpace(Box::new(
             cell_rust_proto::ledare::RelaxationStatement {
                 nets: strings(&["tail"]),
                 layers: strings(&["poly"]),
@@ -518,7 +518,7 @@ fn the_diagrams_statements_are_checked_as_a_layout_states_them() {
         words,
         format!(
             "{BLOCK}: the rows that its stick diagram declares can't be placed:\ncell: \
-             least_spaces(nets=\"tail\", layers=\"poly\", why='DFM'): the rows' poly and \
+             allow_min_space(nets=\"tail\", layers=\"poly\", why='DFM'): the rows' poly and \
              diffusion figures are the block's, of no net, and of no metal"
         )
     );
@@ -660,9 +660,9 @@ fn stated_messages(placement: &Placement) -> Vec<Statement> {
 }
 
 /// A statement of the rows' least metal widths of `nets`.
-fn least_widths(nets: &[&str]) -> Statement {
+fn no_widening(nets: &[&str]) -> Statement {
     Statement {
-        kind: Some(statement::Kind::LeastWidths(Box::new(
+        kind: Some(statement::Kind::NoWidening(Box::new(
             cell_rust_proto::ledare::RelaxationStatement {
                 nets: strings(nets),
                 layers: strings(&["m1"]),
@@ -687,9 +687,9 @@ fn a_diagrams_statements_follow_its_parameters_each_stated_once() {
         &declared,
         group,
         vec![
-            least_widths(&["tail"]),
-            least_widths(&["vb"]),
-            least_widths(&["tail"]),
+            no_widening(&["tail"]),
+            no_widening(&["vb"]),
+            no_widening(&["tail"]),
         ],
     )
     .expect("the rows are placed");
@@ -697,8 +697,8 @@ fn a_diagrams_statements_follow_its_parameters_each_stated_once() {
         stated_messages(&found),
         vec![
             enclosures(&["M1", "M2"], "the spec"),
-            least_widths(&["tail"]),
-            least_widths(&["vb"]),
+            no_widening(&["tail"]),
+            no_widening(&["vb"]),
         ]
     );
     // The placement's result whole, which the drawing reads: the rows, the
@@ -727,8 +727,8 @@ fn a_scripts_statements_are_stated_in_one_call_and_its_parameters_are_the_hosts(
         stated(),
         vec![
             enclosures(&["M1", "M2"], "the spec"),
-            least_widths(&["tail"]),
-            least_widths(&["tail"]),
+            no_widening(&["tail"]),
+            no_widening(&["tail"]),
         ],
     )
     .expect("the script's rows are placed");
@@ -736,7 +736,7 @@ fn a_scripts_statements_are_stated_in_one_call_and_its_parameters_are_the_hosts(
         stated_messages(&found),
         vec![
             enclosures(&["M1", "M2"], "the spec"),
-            least_widths(&["tail"])
+            no_widening(&["tail"])
         ]
     );
     assert!(matches!(

@@ -210,11 +210,11 @@ fn a_distance_is_named_by_its_label_else_by_its_name() {
     };
     assert_eq!(distance_labelled(&distance("d", "")), "distance d");
     assert_eq!(
-        distance_labelled(&distance("d", "most_gap(a, b, 340)")),
-        "most_gap(a, b, 340)"
+        distance_labelled(&distance("d", "max_centre_distance(a, b, 340)")),
+        "max_centre_distance(a, b, 340)"
     );
     // Across y alike: its axis is in its rows' reasons, not in its name.
-    for label in ["", "most_gap(a, b, 340)"] {
+    for label in ["", "max_centre_distance(a, b, 340)"] {
         let mut across_y = distance("d", label);
         across_y.across_y = true;
         assert_eq!(

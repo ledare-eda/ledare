@@ -258,7 +258,7 @@ def input_stage():
             ),
         ],
         statements = [
-            clear(quad1, quad2),
+            keep_clear(quad1, through = quad2),
             same_metal(["M1", "M2"], coverage = "equal"),
         ],
     )
@@ -318,7 +318,7 @@ def loads_stage():
             ),
         ],
         statements = [
-            clear(load1, load2),
+            keep_clear(load1, through = load2),
             same_metal(["M3", "M4"], coverage = "equal"),
         ],
     )
@@ -851,7 +851,7 @@ def cmfb_stage():
             ),
         ],
         statements = [
-            clear(pair_c1, pair_c2),
+            keep_clear(pair_c1, through = pair_c2),
             same_metal(["M11", "M12"], coverage = "equal"),
         ],
     )

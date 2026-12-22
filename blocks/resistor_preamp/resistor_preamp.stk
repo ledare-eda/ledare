@@ -37,19 +37,19 @@ layout(
                 left_end(replica),
                 tail_left := column(
                     "tail",
-                    over = outer(contact_set(left(tail1), "tail")),
+                    centred_on = outer(contact_set(left(tail1), "tail")),
                     unordered = [replica, reference],
                 ),
                 left_end(loads, body, reference),
                 outp_step := column("outp", layer = "m2"),
                 inp_step := column("inp", layer = "m2"),
-                ibias := column("ibias", over = contact_set(replica, "ibias"), to = "bottom"),
+                ibias := column("ibias", centred_on = contact_set(replica, "ibias"), to = "bottom"),
                 outn_step := column("outn", layer = "m2"),
                 inn_step := column("inn", layer = "m2"),
                 right_end(loads, body, reference),
                 tail_right := column(
                     "tail",
-                    over = outer(contact_set(right(tail1), "tail")),
+                    centred_on = outer(contact_set(right(tail1), "tail")),
                     unordered = [replica, reference],
                 ),
                 right_end(replica),
@@ -188,7 +188,7 @@ layout(
         ),
     ],
     statements = [
-        clear(quad1, quad2),
+        keep_clear(quad1, through = quad2),
         min_width(["vdd"], p().vdd_width),
         single_cuts(["vss"]),
         require(

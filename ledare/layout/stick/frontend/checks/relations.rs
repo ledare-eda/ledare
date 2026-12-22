@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The checks of the statements that relate two things: `meet`, `line_up`,
-//! `least_gap`, `exact_gap`, `most_gap`, `left_of` and `above`.
+//! `least_gap`, `exact_gap`, `max_centre_distance`, `left_of` and `above`.
 
 use crate::document::Span;
 use crate::variant::*;
@@ -255,7 +255,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `most_gap(a, b, length)` (stick_format.md, "Stating a choice"): two
+    /// `max_centre_distance(a, b, length)` (stick_format.md, "Stating a choice"): two
     /// columns, across x, or two joins, labelled vias, up and down, never a
     /// column and a join, nor one thing twice, at least 0 nm apart, and two
     /// joins never of one column on one line, which stand at one point. Two
@@ -271,14 +271,14 @@ impl<'a> Checker<'a> {
     /// order to keep, so it would read the bound as unproven. A column that
     /// only lands at one line draws no run, only its via's pads, whose
     /// figures are the lowering's, so the check leaves it to the lowering.
-    pub(super) fn most_gap(&mut self, a: Id, b: Id, length: i64, range: Span) {
+    pub(super) fn max_centre_distance(&mut self, a: Id, b: Id, length: i64, range: Span) {
         let column = |id: Id| matches!(self.v.thing(id).def, Def::Column(_));
         if a == b {
             let things = if column(a) { "columns" } else { "joins" };
             self.fail(
                 range,
                 format!(
-                    "this `most_gap` names {} twice, where it bounds the distance between two \
+                    "this `max_centre_distance` names {} twice, where it bounds the distance between two \
                      {things}",
                     self.name(a)
                 ),
@@ -309,7 +309,7 @@ impl<'a> Checker<'a> {
                         self.fail(
                             range,
                             format!(
-                                "this `most_gap` names {} and {}, two joins of {} on {}, which \
+                                "this `max_centre_distance` names {} and {}, two joins of {} on {}, which \
                                  stand at one point, where the column meets the line: it bounds \
                                  two points, so it names joins on two lines",
                                 self.name(a),
@@ -326,7 +326,7 @@ impl<'a> Checker<'a> {
                         self.fail(
                             range,
                             format!(
-                                "this `most_gap` names {} and {}, two joins of {} on {} and {}, \
+                                "this `max_centre_distance` names {} and {}, two joins of {} on {} and {}, \
                                  which {} at one height, so they stand at one point: it bounds \
                                  two points",
                                 self.name(a),
@@ -343,7 +343,9 @@ impl<'a> Checker<'a> {
                 if length < 0 {
                     self.fail(
                         range,
-                        format!("this `most_gap` is {length} nm: a distance is at least 0 nm"),
+                        format!(
+                            "this `max_centre_distance` is {length} nm: a distance is at least 0 nm"
+                        ),
                     );
                 }
                 return;
@@ -353,7 +355,7 @@ impl<'a> Checker<'a> {
                 self.fail(
                     range,
                     format!(
-                        "this `most_gap` names a column, {}, and a join, {}: it holds two \
+                        "this `max_centre_distance` names a column, {}, and a join, {}: it holds two \
                          columns' centre lines near each other across x, or two joins' points up \
                          and down, so it names two columns or two labelled joins",
                         self.name(c),
@@ -371,7 +373,7 @@ impl<'a> Checker<'a> {
             self.fail(
                 range,
                 format!(
-                    "{} and {} are columns of two frames, which a `most_gap` doesn't bound: it \
+                    "{} and {} are columns of two frames, which a `max_centre_distance` doesn't bound: it \
                      holds two columns of one frame near each other",
                     self.name(a),
                     self.name(b)
@@ -382,7 +384,7 @@ impl<'a> Checker<'a> {
         if length < 0 {
             self.fail(
                 range,
-                format!("this `most_gap` is {length} nm: a distance is at least 0 nm"),
+                format!("this `max_centre_distance` is {length} nm: a distance is at least 0 nm"),
             );
             return;
         }
@@ -428,7 +430,7 @@ impl<'a> Checker<'a> {
             self.fail(
                 range,
                 format!(
-                    "this `most_gap` holds {} and {} at most {length} nm apart, which can't \
+                    "this `max_centre_distance` holds {} and {} at most {length} nm apart, which can't \
                      hold: on {layer}, where both run at one height, columns of {:?} and {:?} \
                      stand at least the layer's least space, {space} nm, and half of each one's \
                      width, {wa} and {wb} nm, apart, {least} nm",

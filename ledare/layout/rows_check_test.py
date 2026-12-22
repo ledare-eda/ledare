@@ -168,7 +168,7 @@ class _Rows:
     (`Transistors.butted`), by their indices, and the guard `rings`, each
     the indices of its top and bottom tap rows (`declarations.ring`). When
     `stick` is set, it supplies the stick diagram text directly (e.g., for
-    `statements` such as `least_spaces` or `exact_gap`, or explicit `sd`)."""
+    `statements` such as `allow_min_space` or `exact_gap`, or explicit `sd`)."""
 
     block: Block
     picture: str
@@ -1251,8 +1251,8 @@ def _flared_bare_joins(t: _Kind) -> _Rows:
     return _Rows(block, "", stick=stick)
 
 
-def _flared_least_spaces(t: _Kind, layers: tuple[str, ...]) -> _Rows:
-    """Narrow flared equal-width and stepped rows under `least_spaces` for
+def _flared_allow_min_space(t: _Kind, layers: tuple[str, ...]) -> _Rows:
+    """Narrow flared equal-width and stepped rows under `allow_min_space` for
     `poly`, `diff`, or both."""
     b = t.bulk
     tag = "_".join(layers)
@@ -1281,11 +1281,11 @@ def _flared_least_spaces(t: _Kind, layers: tuple[str, ...]) -> _Rows:
         'butt_step := row("B1 ~ B2", sd = "down", butted = True)',
         f't3 := rail("{b}")',
         statements=[
-            f'least_spaces(layers = [{layers_arg}], why = "narrow flare test")'
+            f'allow_min_space(layers = [{layers_arg}], why = "narrow flare test")'
         ],
     )
     return _Rows(
-        _block(f"flared_least_spaces_{tag}_{t.name}", devices),
+        _block(f"flared_allow_min_space_{tag}_{t.name}", devices),
         "",
         stick=stick,
     )
@@ -1567,8 +1567,8 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
         )
         for layers in (("poly",), ("diff",), ("poly", "diff")):
             tag = "_".join(layers)
-            cases[f"flared_least_spaces_{tag}_n"] = rows(
-                functools.partial(_flared_least_spaces, n, layers)
+            cases[f"flared_allow_min_space_{tag}_n"] = rows(
+                functools.partial(_flared_allow_min_space, n, layers)
             )
         cases["flared_opposite_implant"] = rows(
             functools.partial(_flared_opposite_implant, n, p)
@@ -1815,7 +1815,7 @@ class RowsCheckTest(unittest.TestCase):
         + matched, mixed-run 385 nm axis='shared' with joined head, mixed-run
         385 385 ~ 830 and Case A-only 500 500 ~ 385 ~ 830 straight-axis rows,
         untaken outer contact M1.3, ~ and . stepped joins, bare uncontacted
-        joins, least_spaces, sd='down', opposite-implant neighbors, and guard
+        joins, allow_min_space, sd='down', opposite-implant neighbors, and guard
         ring near tap-distance limit), and straight 420 nm guards on sky130A."""
         if PDK == "sky130A":
             self._passes("straight_420_guard_n", "straight_420_guard_p")
@@ -1848,9 +1848,9 @@ class RowsCheckTest(unittest.TestCase):
             "flared_stepped_joins_p",
             "flared_bare_joins_n",
             "flared_bare_joins_p",
-            "flared_least_spaces_poly_n",
-            "flared_least_spaces_diff_n",
-            "flared_least_spaces_poly_diff_n",
+            "flared_allow_min_space_poly_n",
+            "flared_allow_min_space_diff_n",
+            "flared_allow_min_space_poly_diff_n",
             "flared_sd_down_n",
             "flared_sd_down_p",
             "flared_opposite_implant",

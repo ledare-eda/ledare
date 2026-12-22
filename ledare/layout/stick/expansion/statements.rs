@@ -7,7 +7,7 @@
 //! proposals/done/stick_blocks.md, step 2f): each is today's statement of its
 //! name, with its meaning.
 //!
-//! - [`rows_statements`]: those that the rows draw by, `least_spaces` of
+//! - [`rows_statements`]: those that the rows draw by, `allow_min_space` of
 //!   `"poly"` or `"diff"` and `single_cuts` of nets, whose heads then hold
 //!   one cut, which are stated before the rows are placed, as `Layout.state`
 //!   takes them then, so that `stick_declarations` writes them beside the
@@ -37,7 +37,7 @@ pub const SINGLE_CUTS_WHY: &str =
 
 /// The statements of `variant` that the rows draw by, in the order of the
 /// text, which the caller states before it places the rows: each
-/// `least_spaces` of the rows' poly or diffusion figures, which `resolve`
+/// `allow_min_space` of the rows' poly or diffusion figures, which `resolve`
 /// keeps apart from a metal's or a net's, and each `single_cuts` of nets.
 pub fn rows_statements(variant: &Variant) -> Vec<Statement> {
     variant
@@ -51,7 +51,7 @@ pub fn rows_statements(variant: &Variant) -> Vec<Statement> {
 /// Whether the rows draw by a statement of `kind`.
 pub(crate) fn draws_rows(kind: &StatementKind) -> bool {
     match kind {
-        StatementKind::LeastSpaces { layers, .. } => layers
+        StatementKind::AllowMinSpace { layers, .. } => layers
             .iter()
             .any(|layer| layer == "poly" || layer == "diff"),
         StatementKind::SingleCuts { .. } => true,
@@ -74,16 +74,16 @@ pub(crate) fn stated(variant: &Variant, written: &variant::Statement) -> Option<
             times: *times,
             ..Default::default()
         })),
-        StatementKind::LeastSpaces { nets, layers } => {
-            statement::Kind::LeastSpaces(Box::new(cell_rust_proto::ledare::RelaxationStatement {
+        StatementKind::AllowMinSpace { nets, layers } => {
+            statement::Kind::AllowMinSpace(Box::new(cell_rust_proto::ledare::RelaxationStatement {
                 nets: nets.clone(),
                 layers: layers.clone(),
                 why: why(),
                 ..Default::default()
             }))
         }
-        StatementKind::LeastWidths { nets, layers } => {
-            statement::Kind::LeastWidths(Box::new(cell_rust_proto::ledare::RelaxationStatement {
+        StatementKind::NoWidening { nets, layers } => {
+            statement::Kind::NoWidening(Box::new(cell_rust_proto::ledare::RelaxationStatement {
                 nets: nets.clone(),
                 layers: layers.clone(),
                 why: why(),
@@ -101,7 +101,7 @@ pub(crate) fn stated(variant: &Variant, written: &variant::Statement) -> Option<
                 ..Default::default()
             }))
         }
-        StatementKind::Clear { first, last } => statement::Kind::Cleared(Box::new(Cleared {
+        StatementKind::KeepClear { first, last } => statement::Kind::Cleared(Box::new(Cleared {
             rows: cleared(variant, *first, *last),
             ..Default::default()
         })),
@@ -149,7 +149,7 @@ pub(crate) fn stated(variant: &Variant, written: &variant::Statement) -> Option<
         | StatementKind::Above { .. }
         | StatementKind::LeastGap { .. }
         | StatementKind::ExactGap { .. }
-        | StatementKind::MostGap { .. } => return None,
+        | StatementKind::MaxCentreDistance { .. } => return None,
         StatementKind::Meet { .. }
         | StatementKind::LineUp { .. }
         | StatementKind::ExcludeFill { .. }
@@ -162,7 +162,7 @@ pub(crate) fn stated(variant: &Variant, written: &variant::Statement) -> Option<
     })
 }
 
-/// The rows that `clear(first, last)` keeps clear, as the rows'
+/// The rows that `keep_clear(first, through = last)` keeps clear, as the rows'
 /// declarations name them: every band of their frame from `first` to
 /// `last`, top to bottom, its rows and rails, no track, as `cleared_rows`
 /// takes every row from the first to the last.

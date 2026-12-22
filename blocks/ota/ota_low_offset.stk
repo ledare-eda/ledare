@@ -30,7 +30,7 @@ layout(
                 left_end(bias),
                 X := column("x"),
                 inn_step := column("inn", layer = "m2"),
-                T := column("tail", over = contact_set(pair2, "tail")),
+                T := column("tail", centred_on = contact_set(pair2, "tail")),
                 inp_step := column("inp", layer = "m2"),
                 O := column("out"),
                 right_end(bias),
@@ -143,9 +143,9 @@ layout(
         ),
     ],
     statements = [
-        clear(load1, load2),
-        clear(pair1, pair2),
-        least_spaces(
+        keep_clear(load1, through = load2),
+        keep_clear(pair1, through = pair2),
+        allow_min_space(
             nets = ["out", "x"],
             layers = ["m3"],
             why = """

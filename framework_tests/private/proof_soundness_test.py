@@ -26,7 +26,7 @@ with those drawn before it, in an array that those alone don't make so (the
 test-only Rust array reader); and as it reads no space between two nets' metal,
 to the space at which the layout draws two nets' metal apart from another
 net's, the least, the wide metal's and the relaxed space where no
-`least_spaces` statement covers the two (`connectivity.unspaced`): a perturbed
+`allow_min_space` statement covers the two (`connectivity.unspaced`): a perturbed
 layout with narrower or nearer metal or such cuts fails the test whatever
 today's rule draws.
 
@@ -83,7 +83,7 @@ from ledare.layout.drawers.script_drawer import ScriptLayout
 from ledare.layout.geometry import Rect
 from ledare.layout.routing.lowering import lower_stand_in, lowering_pb2
 from ledare.layout.routing.lowering.array_conformance import read_arrays
-from ledare.layout.statements import LeastSpaces
+from ledare.layout.statements import AllowMinSpace
 from ledare.layout.stick.diagram import DiagramError
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
@@ -226,13 +226,13 @@ def _shape_of(message: cell_pb2.Shape) -> Shape:
 def _least_of(
     request: lowering_pb2.Request,
 ) -> Callable[[str, str, str], bool]:
-    """Whether a `least_spaces` statement of ``request`` lets two nets stand at
+    """Whether an `allow_min_space` statement of ``request`` lets two nets stand at
     the least on a layer."""
-    statements: list[LeastSpaces] = []
+    statements: list[AllowMinSpace] = []
     for stated in request.stated:
-        if stated.HasField("least_spaces"):
+        if stated.HasField("allow_min_space"):
             decoded = statements_messages.statement_of_message(stated)
-            if isinstance(decoded, LeastSpaces):
+            if isinstance(decoded, AllowMinSpace):
                 statements.append(decoded)
     return lambda a, b, layer: any(s.covers(a, b, layer) for s in statements)
 

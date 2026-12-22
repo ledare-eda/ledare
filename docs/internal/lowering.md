@@ -339,8 +339,8 @@ its load's cross-coupled quads from its stick diagram on both PDKs, written from
 the picture that drew it before: `x`'s and `out`'s drains on tracks across the
 axis, which a column each lands on, the inputs crossing on four tracks above the
 pair, under an `m2` strip of `vss` that keeps them from the well, and both quads
-kept clear (`clear`). Its [README](../../blocks/ota/README.md#layout-2) gives
-its results against the unchanged spec.
+kept clear (`keep_clear`). Its [README](../../blocks/ota/README.md#layout-2)
+gives its results against the unchanged spec.
 
 The [folded cascode](../../blocks/folded_cascode/folded_cascode.stk) routes
 fifteen rows from its stick diagram on gf180mcuD, since its port from its

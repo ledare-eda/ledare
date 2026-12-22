@@ -60,10 +60,10 @@ layout(
     ],
     statements = [
         spacing(["bias"], ["outn", "outp"], times = 2),
-        clear(pair),
+        keep_clear(pair),
         same_metal(["M1", "M2"], coverage = "none"),
         allow_unrelated_conductors(["M1", "M2"], why = "the outputs' columns cross the pair"),
-        least_spaces(nets = ["outn", "outp"], layers = ["m2"], why = "the outputs' tracks"),
+        allow_min_space(nets = ["outn", "outp"], layers = ["m2"], why = "the outputs' tracks"),
         single_cuts(["inn", "inp"]),
     ],
 )

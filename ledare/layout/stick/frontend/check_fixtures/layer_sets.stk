@@ -27,7 +27,7 @@ layout(
     statements = [
         min_width(["outn"], 500, layers = ["m2", "m3"]),
         min_width(["outp"], 500, layers = ["m3", "m2"]),
-        least_spaces(nets = ["outn"], layers = ["m2", "m3"], why = "the outputs' tracks"),
-        least_spaces(nets = ["outp"], layers = ["m3", "m2"], why = "the outputs' tracks"),
+        allow_min_space(nets = ["outn"], layers = ["m2", "m3"], why = "the outputs' tracks"),
+        allow_min_space(nets = ["outp"], layers = ["m3", "m2"], why = "the outputs' tracks"),
     ],
 )

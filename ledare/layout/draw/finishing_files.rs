@@ -102,7 +102,7 @@ pub(crate) fn canonical(mut cell: Cell) -> Cell {
             g.sized_cuts.sort_by_key(serialized);
             g.passives.sort_by_key(serialized);
             g.fingers.sort_by_key(serialized);
-            g.least_widths.sort_by_key(serialized);
+            g.no_widening.sort_by_key(serialized);
             g.no_end_pads.sort_by_key(serialized);
             g.g13_lines.sort_by_key(serialized);
             g.end_pad_outcomes.sort_by_key(serialized);
@@ -124,7 +124,7 @@ pub(crate) fn canonical(mut cell: Cell) -> Cell {
                 scope.gaps_alike.sort_by_key(serialized);
                 scope.single_cuts.sort_by_key(serialized);
                 scope.no_end_pads.sort_by_key(serialized);
-                scope.least_widths.sort_by_key(serialized);
+                scope.no_widening.sort_by_key(serialized);
                 scope.named_cuts.sort_by_key(serialized);
                 scope.sized_cuts.sort_by_key(serialized);
                 scope.allow_unrelated_conductors.sort_by_key(serialized);

@@ -103,7 +103,7 @@ pub struct Checked {
     pub class: &'static str,
     /// How many frames `stated_techniques` passed to
     /// `techniques::stated_metal::uncleared_rows` (only frames that state at
-    /// least one `clear` statement).
+    /// least one `keep_clear` statement).
     pub clearance_checks: usize,
 }
 

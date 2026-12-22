@@ -535,7 +535,7 @@ fn checked(
     variant.callees.sort_by(|a, b| a.name.cmp(&b.name));
     if diagnostics.is_empty() {
         // The symmetry statements are judged first, so that the checks read
-        // their images: `clear` places a wire's free end where its image
+        // their images: `keep_clear` places a wire's free end where its image
         // puts it.
         let checked = symmetry::check(&variant, facts);
         diagnostics.extend(checked.diagnostics);
@@ -979,7 +979,7 @@ impl<'a> Builder<'a> {
     /// Whether `name` labels a join that makes no thing, a strap's landing
     /// on a rail among them, that exists in this variant: a label may name
     /// a landing in one variant and a via in another, which `left_of`,
-    /// `above` and `most_gap` take there.
+    /// `above` and `max_centre_distance` take there.
     fn landing_here(&self, name: &str) -> bool {
         self.joins
             .get(name)
@@ -2935,13 +2935,16 @@ impl<'a> Builder<'a> {
 
     fn column(&mut self, column: &doc::Column) -> Column {
         let net = self.net(&column.net);
-        let over = column.over.as_ref().and_then(|set| self.contact_set(set));
+        let over = column
+            .centred_on
+            .as_ref()
+            .and_then(|set| self.contact_set(set));
         let layer = self.layer(&column.layer, "m3");
         let width = self.keyword(&column.width);
         let to = self.edges(&column.to);
         Column {
             net,
-            over,
+            centred_on: over,
             layer,
             width,
             unordered: Vec::new(),
@@ -3482,18 +3485,18 @@ impl<'a> Builder<'a> {
                     times: self.value(times).unwrap_or_default(),
                 }
             }
-            K::LeastSpaces { nets, layers } => {
+            K::AllowMinSpace { nets, layers } => {
                 let nets = self.keyword(nets).unwrap_or_default();
                 let nets = self.nets(nets, statement.range);
-                StatementKind::LeastSpaces {
+                StatementKind::AllowMinSpace {
                     nets,
                     layers: self.keyword(layers).unwrap_or_default(),
                 }
             }
-            K::LeastWidths { nets, layers } => {
+            K::NoWidening { nets, layers } => {
                 let nets = self.keyword(nets).unwrap_or_default();
                 let nets = self.nets(nets, statement.range);
-                StatementKind::LeastWidths {
+                StatementKind::NoWidening {
                     nets,
                     layers: self.keyword(layers).unwrap_or_default(),
                 }
@@ -3519,13 +3522,13 @@ impl<'a> Builder<'a> {
                     at,
                 }
             }
-            K::Clear { first, last } => {
+            K::KeepClear { first, through } => {
                 let first = self.reference(first);
-                let last = match last {
-                    Some(last) => self.reference(last),
+                let last = match through {
+                    Some(through) => self.reference(through),
                     None => first,
                 };
-                StatementKind::Clear {
+                StatementKind::KeepClear {
                     first: first?,
                     last: last?,
                 }
@@ -3628,7 +3631,7 @@ impl<'a> Builder<'a> {
                     StatementKind::ExactGap { a, b, length }
                 }
             }
-            K::MostGap { a, b, length } => {
+            K::MaxCentreDistance { a, b, length } => {
                 let length = self.value(length)??;
                 for r in [a, b] {
                     if self.landing_here(&r.name) {
@@ -3636,7 +3639,7 @@ impl<'a> Builder<'a> {
                             r.range,
                             format!(
                                 "`{}` is a strap's landing on a rail, which the rail's end \
-                                 holds: `most_gap` bounds a labelled via on the rail, \
+                                 holds: `max_centre_distance` bounds a labelled via on the rail, \
                                  `v := via(column)` in its list",
                                 r.name
                             ),
@@ -3646,7 +3649,7 @@ impl<'a> Builder<'a> {
                 }
                 let x = self.reference(a);
                 let y = self.reference(b);
-                StatementKind::MostGap {
+                StatementKind::MaxCentreDistance {
                     a: x?,
                     b: y?,
                     length,

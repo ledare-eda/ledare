@@ -12,8 +12,12 @@ layout(
                 floating := column("bias", to = ["top", "bottom"]),
                 twice := column("bias", to = ["top", "top"]),
                 inner := column("tail", to = ["top", "bottom"]),
-                placed := column("tail", over = contact_set(pair, "tail"), to = ["top", "bottom"]),
-                above := column("tail", over = contact_set(pair, "tail"), to = "top"),
+                placed := column(
+                    "tail",
+                    centred_on = contact_set(pair, "tail"),
+                    to = ["top", "bottom"],
+                ),
+                above := column("tail", centred_on = contact_set(pair, "tail"), to = "top"),
                 right_end(pair, tail),
             ],
             rows = [

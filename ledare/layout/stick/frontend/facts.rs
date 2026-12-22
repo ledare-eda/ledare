@@ -166,7 +166,7 @@ pub struct PdkLayers {
     /// Each layer's least width in nm, of the layers that state one.
     pub min_widths: BTreeMap<String, i64>,
     /// Each layer's least space in nm, of the layers that state one: the
-    /// PDK's, which a `most_gap`'s check reads as the least that two nets'
+    /// PDK's, which a `max_centre_distance`'s check reads as the least that two nets'
     /// columns on the layer stand apart, the drawn space being at least it.
     pub min_spaces: BTreeMap<String, i64>,
     /// The manufacturing grid in nm; 0 where the descriptor states none.

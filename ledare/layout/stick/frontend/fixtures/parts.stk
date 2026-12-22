@@ -8,8 +8,8 @@ layout(
         frame(
             columns = [
                 left_end(pair),
-                a := column("outn", over = inner(contact_set(left(pair), "outn"))),
-                b := column("outp", over = outer(inner(contact_set(right(pair), "outp"), n), -1)),
+                a := column("outn", centred_on = inner(contact_set(left(pair), "outn"))),
+                b := column("outp", centred_on = outer(inner(contact_set(right(pair), "outp"), n), -1)),
                 right_end(pair),
             ],
             rows = [

@@ -7390,12 +7390,12 @@ mod _core {
                 why: field("why")?,
                 at: field("at")?,
             },
-            "LeastWidths" => relaxed(Relaxed::LeastWidths)?,
+            "NoWidening" => relaxed(Relaxed::NoWidening)?,
             "NoEndPads" => relaxed(Relaxed::NoEndPads)?,
             "NoNotchFill" => relaxed(Relaxed::NoNotchFill)?,
             "LeastEndCaps" => relaxed(Relaxed::LeastEndCaps)?,
             "LeastEnclosures" => relaxed(Relaxed::LeastEnclosures)?,
-            "LeastSpaces" => relaxed(Relaxed::LeastSpaces)?,
+            "AllowMinSpace" => relaxed(Relaxed::AllowMinSpace)?,
             "NoMatchedEnclosures" => Written::NoMatchedEnclosures {
                 devices: field("devices")?,
                 why: field("why")?,
@@ -7738,7 +7738,7 @@ mod _core {
                     let w = statements::Widened::sorted(&nets, nm, &layers);
                     (w.nets, w.nm, w.layers)
                 };
-            statements::Relaxation::covers as "LeastSpaces.covers"
+            statements::Relaxation::covers as "AllowMinSpace.covers"
                 => |s: St, a: String, b: String, layer: String| match s.0 {
                     statements::Stated::Relaxation(r) => r.covers(&a, &b, &layer),
                     _ => false,
@@ -7751,7 +7751,7 @@ mod _core {
             statements::SameMetal::Display::fmt as "SameMetal.__str__" => |s: St| shown(s.0);
             statements::SingleCuts::Display::fmt as "SingleCuts.__str__" => |s: St| shown(s.0);
             statements::TwoCuts::Display::fmt as "TwoCuts.__str__" => |s: St| shown(s.0);
-            statements::Relaxation::Display::fmt as "LeastWidths.__str__, ..., LeastSpaces.__str__"
+            statements::Relaxation::Display::fmt as "NoWidening.__str__, ..., AllowMinSpace.__str__"
                 => |s: St| shown(s.0);
             statements::NoMatchedEnclosures::Display::fmt as "NoMatchedEnclosures.__str__"
                 => |s: St| shown(s.0);

@@ -2895,7 +2895,7 @@ fn order_differences_into(
 
 /// `reason`, a relation's, with the room of the end pad that it keeps
 /// apart (`end_room_words`), and the statement that releases it, as the
-/// relaxed space's words name `least_spaces` (`spacings::DRAWN`).
+/// relaxed space's words name `allow_min_space` (`spacings::DRAWN`).
 pub fn end_room_words(reason: &str, room: &Footprint) -> String {
     format!(
         "{reason}{END_ROOM}{}'s end pad on {}, which {} would release",

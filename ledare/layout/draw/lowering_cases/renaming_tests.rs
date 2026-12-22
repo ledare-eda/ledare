@@ -399,7 +399,7 @@ fn a_renamed_spacing_width_within_or_distance_loses_its_label() {
             first: "s".into(),
             second: "t".into(),
             most: 340,
-            label: "most_gap(s, t, 340)".into(),
+            label: "max_centre_distance(s, t, 340)".into(),
             ..Default::default()
         }],
         ..Default::default()

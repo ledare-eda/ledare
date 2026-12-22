@@ -13,7 +13,7 @@ and its four tracks' the variant strongarm_four_tracks's:
 - its rows, the PMOS row, the NMOS latch, the pair and the tail between
   three tap rows, placed natively, which draw none of the routing's
   layers;
-- `clear(pair)` refused at its place by the front end, as the clock's
+- `keep_clear(pair)` refused at its place by the front end, as the clock's
   columns rise within the pair's ends, as the picture's `expand` refused
   it, the pair's shortfall of "no_unrelated_conductors" on sky130A;
 - the clock's metal kept twice each layer's least spacing from the
@@ -181,9 +181,9 @@ class StrongArmRowsTest(unittest.TestCase):
         # The pair's matching shortfall, "no_unrelated_conductors" on
         # sky130A (the block's BUILD.bazel): the clock's columns rise from
         # the tail's gate within the pair's ends to the jog, so the front
-        # end refuses `clear(pair)` at their places, on either PDK, as the
+        # end refuses `keep_clear(pair)` at their places, on either PDK, as the
         # diagram is one text, before any row is declared.
-        kept_clear = _changed(_STATEMENTS, _STATEMENTS + "        clear(pair),\n")
+        kept_clear = _changed(_STATEMENTS, _STATEMENTS + "        keep_clear(pair),\n")
         for pdk in STRONGARM.processes:
             with self.subTest(pdk=pdk):
                 with self.assertRaises(diagram.DiagramError) as raised:
@@ -194,7 +194,7 @@ class StrongArmRowsTest(unittest.TestCase):
                 for column in ("clk_left", "clk_right"):
                     self.assertIn(
                         f'`{column}` on "clk" stands within the rows\' ends over the '
-                        "bands that a `clear` keeps clear of other nets",
+                        "bands that a `keep_clear` keeps clear of other nets",
                         str(raised.exception),
                     )
 
@@ -372,7 +372,7 @@ class StrongArmNamesTest(unittest.TestCase):
 class StrongArmRulesTest(unittest.TestCase):
     def test_the_drawings_rules_keep_the_layouts_own_options(self) -> None:
         # On gf180mcuD the diagram keeps diff's rows at the PDK's least
-        # (`least_spaces(layers = ["diff"])`), a layout's own option of its
+        # (`allow_min_space(layers = ["diff"])`), a layout's own option of its
         # rules, which the drawing's `Tech` keeps, as the Python's `Layout`
         # kept it once drawn (commit afcbb585b), which it no longer
         # draws to compare (proposals/done/layout_in_rust.md, "The tests of the

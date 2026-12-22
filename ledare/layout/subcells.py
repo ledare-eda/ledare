@@ -299,7 +299,7 @@ class _Records:
                 tuple(sub.gaps_alike),
                 tuple(sub.single_cuts),
                 tuple(sub.no_end_pads),
-                tuple(sub.least_widths),
+                tuple(sub.no_widening),
                 tuple(sub.named_cuts),
                 tuple(sub.allow_unrelated_conductors),
                 # The blocks that the subcell placed, its own subcells'

@@ -292,7 +292,7 @@ class DiagramDrawerTest(unittest.TestCase):
         # space, without dragging the via's m2 end-pad room into the conflict.
         self.assertIn(
             "on m1, 0.255 um apart on m1 by Ledare's relaxed space, which "
-            "least_spaces(...) would let stand at the least",
+            "allow_min_space(...) would let stand at the least",
             said,
         )
         self.assertNotIn("no_end_pads", said)
@@ -1242,7 +1242,7 @@ class UntakenScriptTest(unittest.TestCase):
             (
                 "        ports.append(port(net, column))\n    return",
                 "        ports.append(port(net, column))\n"
-                "    most_gap(feet[0], feet[1], 740)\n    return",
+                "    max_centre_distance(feet[0], feet[1], 740)\n    return",
             ),
         )
         pdk = _gf180()
@@ -2130,10 +2130,10 @@ layout(
             "    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
         )
 
-    def test_min_width_below_relaxed_widens_and_least_widths_opts_out(self) -> None:
+    def test_min_width_below_relaxed_widens_and_no_widening_opts_out(self) -> None:
         """On gf180mcuD, a 290 nm m3 line (between least 280 nm and relaxed
         310 nm) widens monotonically to 310 nm by default in both stick
-        diagrams and procedural layouts, and `least_widths(..., why = ...)`
+        diagrams and procedural layouts, and `no_widening(..., why = ...)`
         keeps it at 290 nm with a sign-off record."""
         pdk = _gf180()
 
@@ -2236,10 +2236,10 @@ layout(
                 ),
                 widened.cell.g13_lines,
             )
-            # With least_widths: wire stays at 290 nm, recorded for sign-off.
+            # With no_widening: wire stays at 290 nm, recorded for sign-off.
             _, k_strips = wire_and_strips(kept)
             self.assertFalse(
-                k_strips, f"least_widths must leave wire unwidened: {k_strips}"
+                k_strips, f"no_widening must leave wire unwidened: {k_strips}"
             )
             d_findings = [
                 f
@@ -2259,13 +2259,13 @@ layout(
             draw_script('    min_width(["d"], 290, layers = ["m3"])\n'),
             draw_script(
                 '    min_width(["d"], 290, layers = ["m3"])\n'
-                '    least_widths(nets = ["d"], layers = ["m3"], why = "capacitance")\n'
+                '    no_widening(nets = ["d"], layers = ["m3"], why = "capacitance")\n'
             ),
         )
         check_pair(
             draw_stick(""),
             draw_stick(
-                'least_widths(nets = ["d"], layers = ["m3"], why = "capacitance"),'
+                'no_widening(nets = ["d"], layers = ["m3"], why = "capacitance"),'
             ),
         )
 

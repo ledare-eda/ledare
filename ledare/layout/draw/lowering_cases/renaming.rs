@@ -133,12 +133,12 @@ fn rename_statement_nets(statement: &mut Statement, names: &Names) {
     match statement.kind.as_mut() {
         Some(Stated::SingleCuts(single)) => renamed(&mut single.nets),
         Some(
-            Stated::LeastWidths(r)
+            Stated::NoWidening(r)
             | Stated::NoEndPads(r)
             | Stated::NoNotchFill(r)
             | Stated::LeastEndCaps(r)
             | Stated::LeastEnclosures(r)
-            | Stated::LeastSpaces(r),
+            | Stated::AllowMinSpace(r),
         ) => renamed(&mut r.nets),
         Some(Stated::Widened(w)) => renamed(&mut w.nets),
         Some(Stated::Shielded(shield)) => {

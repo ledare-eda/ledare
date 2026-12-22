@@ -81,12 +81,12 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
         "{errs:?}"
     );
 
-    // 3. Explicit `most_gap(v1, v2, 1000)` on aligned rails is refused as one point.
-    let bad_most_gap = opposite_axes.replace(
+    // 3. Explicit `max_centre_distance(v1, v2, 1000)` on aligned rails is refused as one point.
+    let bad_max_centre_distance = opposite_axes.replace(
         "align_lines(axis(s1), axis(s2)),",
-        "align_lines(axis(s1), axis(s2)),\n        most_gap(v1, v2, 1000),",
+        "align_lines(axis(s1), axis(s2)),\n        max_centre_distance(v1, v2, 1000),",
     );
-    let errs = resolved_with(&bad_most_gap, &facts).unwrap_err();
+    let errs = resolved_with(&bad_max_centre_distance, &facts).unwrap_err();
     assert!(
         errs.iter()
             .any(|m| m.contains("at one height, so they stand at one point")),

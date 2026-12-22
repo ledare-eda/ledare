@@ -153,7 +153,7 @@ layout(
             p().unit.fingers * p().unit.multiplier * p().reference_units == 4,
             why = "the bank's rows are written for four reference fingers, one per place",
         ),
-        least_spaces(
+        allow_min_space(
             layers = ["m2"],
             why = """
                 the rows' m2 tracks at the relaxed space would stand the matched groups' rows 5.17

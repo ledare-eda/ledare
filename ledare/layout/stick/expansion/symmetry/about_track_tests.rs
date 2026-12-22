@@ -163,7 +163,7 @@ fn free_mirror_y_about_track_anchors_single_run_and_refuses_ambiguous() {
 #[test]
 fn free_mirror_y_about_track_honors_zero_gap_y_constraint() {
     // Third-review Finding 1 (`new_about_zero_gap.stk`): two unmatched wires
-    // on `about = t_inp` held at one height by `most_gap(av, bv, 0)` collapse
+    // on `about = t_inp` held at one height by `max_centre_distance(av, bv, 0)` collapse
     // into one height component and anchor cleanly; a non-zero gap or missing
     // gap is still refused.
     let make = |gap_stmt: &str| {
@@ -213,7 +213,7 @@ fn free_mirror_y_about_track_honors_zero_gap_y_constraint() {
 "
         )
     };
-    let found = expanded(&make("        most_gap(av, bv, 0),\n"))
+    let found = expanded(&make("        max_centre_distance(av, bv, 0),\n"))
         .expect("zero-gap about track should expand");
     let corr = &found.graph.as_option().expect("graph").correspondences[0];
     assert!(
@@ -222,7 +222,10 @@ fn free_mirror_y_about_track_honors_zero_gap_y_constraint() {
         "expected self-pair anchoring free centre to `t_inp`: {:?}",
         corr.pairs
     );
-    for (gap_stmt, strip_labels) in [("        most_gap(av, bv, 10),\n", false), ("", true)] {
+    for (gap_stmt, strip_labels) in [
+        ("        max_centre_distance(av, bv, 10),\n", false),
+        ("", true),
+    ] {
         let mut src = make(gap_stmt);
         if strip_labels {
             src = src

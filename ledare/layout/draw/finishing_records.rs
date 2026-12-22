@@ -359,7 +359,7 @@ pub(crate) fn as_python_writes(sub: &Geometry) -> Result<Geometry, geometry::Unt
             gaps_alike: scope.gaps_alike.iter().map(gaps_again).collect(),
             single_cuts: scope.single_cuts.iter().map(single_cuts_again).collect(),
             no_end_pads: scope.no_end_pads.iter().map(relaxation_again).collect(),
-            least_widths: scope.least_widths.iter().map(relaxation_again).collect(),
+            no_widening: scope.no_widening.iter().map(relaxation_again).collect(),
             named_cuts: scope.named_cuts.iter().map(named_again).collect(),
             allow_unrelated_conductors: scope
                 .allow_unrelated_conductors
@@ -420,7 +420,7 @@ pub(crate) fn as_python_writes(sub: &Geometry) -> Result<Geometry, geometry::Unt
             })
             .collect(),
         gaps_alike: sub.gaps_alike.iter().map(gaps_again).collect(),
-        least_widths: sub.least_widths.iter().map(relaxation_again).collect(),
+        no_widening: sub.no_widening.iter().map(relaxation_again).collect(),
         no_end_pads: sub.no_end_pads.iter().map(relaxation_again).collect(),
         least_rows: sub.least_rows.iter().map(relaxation_again).collect(),
         g13_lines: sub
@@ -1723,9 +1723,9 @@ impl<'t> Finishing<'_, 't> {
                 self.drawing.cell.transistor_rows = found;
                 Ok(())
             }
-            "least_widths" => {
-                let found = self.relaxation_records(Relaxed::LeastWidths, false);
-                self.drawing.cell.least_widths = found;
+            "no_widening" => {
+                let found = self.relaxation_records(Relaxed::NoWidening, false);
+                self.drawing.cell.no_widening = found;
                 Ok(())
             }
             "no_matched_enclosures" => {
@@ -1778,7 +1778,7 @@ impl<'t> Finishing<'_, 't> {
                     .stated()
                     .filter_map(|s| match s {
                         Stated::Relaxation(r)
-                            if r.kind == Relaxed::LeastSpaces
+                            if r.kind == Relaxed::AllowMinSpace
                                 && r.layers.iter().any(|l| l == "poly" || l == "diff") =>
                         {
                             Some(relaxation(r, false))
@@ -2918,7 +2918,7 @@ impl<'t> Finishing<'_, 't> {
             gaps_alike: sub.gaps_alike.clone(),
             single_cuts: sub.single_cuts.clone(),
             no_end_pads: sub.no_end_pads.clone(),
-            least_widths: sub.least_widths.clone(),
+            no_widening: sub.no_widening.clone(),
             named_cuts: sub.named_cuts.clone(),
             allow_unrelated_conductors: sub.allow_unrelated_conductors.clone(),
             instances: children,

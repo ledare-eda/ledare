@@ -43,7 +43,11 @@ layout(
                 inn := column("inn", to = ["top", "bottom"]),
                 inn_step := column("inn", layer = "m2"),
                 outn_step := column("outn", layer = "m2"),
-                ibias := column("ibias", over = contact_set(tail, "ibias"), to = ["top", "bottom"]),
+                ibias := column(
+                    "ibias",
+                    centred_on = contact_set(tail, "ibias"),
+                    to = ["top", "bottom"],
+                ),
                 inp_step := column("inp", layer = "m2"),
                 outp_step := column("outp", layer = "m2"),
                 inp := column("inp", to = ["top", "bottom"]),

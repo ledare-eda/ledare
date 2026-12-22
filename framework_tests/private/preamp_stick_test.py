@@ -233,9 +233,9 @@ class PreampGapsTest(unittest.TestCase):
                 self.assertIn("native.vss.rail", named)
                 for name in sorted(named):
                     self.assertIn(f"{name} (preamp.stk:", said)
-                self.assertIn("native.vss.rail (preamp.stk:107:17)", said)
+                self.assertIn("native.vss.rail (preamp.stk:111:17)", said)
                 self.assertIn(
-                    "preamp.stk:107:17: native.vss.rail: the rail of `vss`, as the rows "
+                    "preamp.stk:111:17: native.vss.rail: the rail of `vss`, as the rows "
                     "place it\n",
                     said,
                 )

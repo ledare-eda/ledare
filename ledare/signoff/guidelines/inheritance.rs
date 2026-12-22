@@ -44,7 +44,7 @@
 //! (`DMF.5`, whose `dmf5.drc` emits only the cut polygon while measuring the
 //! attached wire 500 nm away, with no `end_pad_landings` recorded on
 //! unexplained `BLOCK` cuts) stay conservatively parent-owned when
-//! unexplained; stated `least_widths`, `no_end_pads`, `no_notch_fill`, and
+//! unexplained; stated `no_widening`, `no_end_pads`, `no_notch_fill`, and
 //! `GENERATED` `pad_blocker` findings continue to be explained through
 //! `SignoffReport` (`records.rs`). Full-evidence invariants
 //! (`matched_cut_guidelines` deck reconciliation, `DMF.5` `UNKNOWN` landing

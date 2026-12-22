@@ -150,7 +150,7 @@ impl<'a> Checker<'a> {
         }
         let parts = |column: &Column| -> Vec<(PartEnd, i64)> {
             column
-                .over
+                .centred_on
                 .iter()
                 .flat_map(|over| over.parts.iter().map(|p| (p.end, p.n)))
                 .collect()
@@ -162,11 +162,11 @@ impl<'a> Checker<'a> {
         };
         for &(a, b) in &symmetry.columns {
             let (x, y) = (self.v.column(a), self.v.column(b));
-            if x.over.as_ref().is_some_and(|o| o.pins.is_some())
-                || y.over.as_ref().is_some_and(|o| o.pins.is_some())
+            if x.centred_on.as_ref().is_some_and(|o| o.pins.is_some())
+                || y.centred_on.as_ref().is_some_and(|o| o.pins.is_some())
             {
                 // Expansion's `over_images` checks placed contacts when either
-                // column narrows `over` by `only`/`without`.
+                // column narrows `centred_on` by `only`/`without`.
                 continue;
             }
             let (px, py) = (parts(x), parts(y));
@@ -175,7 +175,7 @@ impl<'a> Checker<'a> {
             }
             let range = [y, x]
                 .iter()
-                .find_map(|c| c.over.as_ref().filter(|o| !o.parts.is_empty()))
+                .find_map(|c| c.centred_on.as_ref().filter(|o| !o.parts.is_empty()))
                 .map_or(symmetry.range, |over| over.range);
             self.fail(
                 range,

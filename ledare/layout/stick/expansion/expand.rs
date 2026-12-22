@@ -39,7 +39,7 @@
 //!   run between the vias of the first and the last of them that stand
 //!   where the text puts the column against the joins outside its brackets
 //!   (`Via.on`; [`brackets`]), as `Design.land` lands one, and a column
-//!   `over` them rises from the
+//!   `centred_on` them rises from the
 //!   middle one, or lands between the middle two, as a collector's spine;
 //! - of a column ([`joins`]), its segments between the vias and junctions
 //!   where things join it, top to bottom, and on to the edges in its `to`:

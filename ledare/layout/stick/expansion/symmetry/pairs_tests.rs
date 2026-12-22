@@ -154,7 +154,7 @@ fn mirror_x_self_pair_column_does_not_emit_top_boundary_pair() {
         frame(
             columns = [
                 left_end(strips),
-                centre := column(\"vss\", layer = \"m4\", to = \"top\", over = contact_set(strips, \"vss\")),
+                centre := column(\"vss\", layer = \"m4\", to = \"top\", centred_on = contact_set(strips, \"vss\")),
                 right_end(strips),
                 off := column(\"mid\", to = \"top\"),
             ],
@@ -1289,7 +1289,7 @@ fn filtered_track_wires_reconcile_whole_row_and_cross_track_cell_pin_matches() {
         ])
     );
 
-    // 6. Filtered `over` symmetry must require a one-to-one bijection between
+    // 6. Filtered `centred_on` symmetry must require a one-to-one bijection between
     //    the two columns' contact sets regardless of `columns = {a: b}` vs
     //    `{b: a}` direction.
     let over_doc = |cols: &str| {
@@ -1299,8 +1299,8 @@ fn filtered_track_wires_reconcile_whole_row_and_cross_track_cell_pin_matches() {
         frame(
             columns = [
                 left_end(r_top, r_bot),
-                a := column("vss", layer = "m5", over = contact_set(r_top, "vss", only_sites = ["normal", "bus"])),
-                b := column("vss", layer = "m5", over = contact_set(r_bot, "vss", only_sites = ["normal", "bus"])),
+                a := column("vss", layer = "m5", centred_on = contact_set(r_top, "vss", only_sites = ["normal", "bus"])),
+                b := column("vss", layer = "m5", centred_on = contact_set(r_bot, "vss", only_sites = ["normal", "bus"])),
                 right_end(r_top, r_bot),
             ],
             rows = [

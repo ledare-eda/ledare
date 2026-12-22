@@ -33,7 +33,7 @@ layout(
                 left_end(top, pair, tail, bottom),
                 inp := column(
                     "inp",
-                    over = contact_set(left(pair), "inp"),
+                    centred_on = contact_set(left(pair), "inp"),
                     to = "bottom",
                 ),
                 tail_left := column("tail", layer = layer, when = four),
@@ -132,11 +132,11 @@ layout(
     ],
     statements = [
         spacing(["inp"], ["inn", "tail"], times = 2),
-        least_spaces(nets = ["inp"], layers = ["diff"], why = "a reason", when = gf180),
-        least_widths(nets = ["tail"], layers = ["m3"], why = "a reason"),
+        allow_min_space(nets = ["inp"], layers = ["diff"], why = "a reason", when = gf180),
+        no_widening(nets = ["tail"], layers = ["m3"], why = "a reason"),
         no_end_pads(nets = ["tail"], layers = ["m3"], why = "a reason"),
-        clear(pair),
-        clear(pair, tail),
+        keep_clear(pair),
+        keep_clear(pair, through = tail),
         same_metal(["M1", "M2"], coverage = "equal"),
         min_width(["vss"], p().width, layers = ["m2", "m3"], when = wide),
         shield("bias", by = "vss"),
@@ -147,6 +147,6 @@ layout(
         above(t_out, t_inputs),
         least_gap(core, passives, p().width),
         exact_gap(chain, cap, 400),
-        most_gap(inp, inn, 1000, why = "the inputs' columns side by side"),
+        max_centre_distance(inp, inn, 1000, why = "the inputs' columns side by side"),
     ],
 )

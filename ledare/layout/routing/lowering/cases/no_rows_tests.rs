@@ -131,7 +131,7 @@ fn no_order_keeps_apart_a_shape_that_no_object_holds() {
                 by: lowering::unseparated::By::SPACING.into(),
                 gap: case.drawn_space,
                 statement:
-                    "Ledare's relaxed space, which least_spaces(...) would let stand at the \
+                    "Ledare's relaxed space, which allow_min_space(...) would let stand at the \
                             least"
                         .into(),
                 ..Default::default()

@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! What the lowering program made of `frames_test.py`'s `LowerTest` and
-//! `FreeGapsTest` room, `clear`, and `place_again_of` cases
+//! `FreeGapsTest` room, `keep_clear`, and `place_again_of` cases
 //! (`stick_cases::stick_frames_rooms`): `frames/wide gaps=auto` placed again
 //! by the rules at its widened heights (`placed::facing::clearance` == 0 and
 //! `faces`), its room holding two gaps of one frame equal (`alike`),
-//! per-frame `clear` statement checks and recorded statements through
+//! per-frame `keep_clear` statement checks and recorded statements through
 //! `draw_lowering::lowered` + `draw_finishing::checked`, and
 //! `draw_lowering::place_again_of`'s checks on frame-gap count and
 //! rule-mandated inter-frame spacing at widened heights.
@@ -227,17 +227,17 @@ fn a_frames_rows_are_kept_clear_and_checked_on_their_own() {
     for (rows, expected) in [
         (
             &["input", "source"][..],
-            "two_stages_01d8e8884e84: clear(\"input\", \"source\"): no row named source; \
+            "two_stages_01d8e8884e84: keep_clear(\"input\", through=\"source\"): no row named source; \
              the rows are power, load, input, ground",
         ),
         (
             &["nosuch", "load"][..],
-            "two_stages_01d8e8884e84: clear(\"nosuch\", \"load\"): no row named nosuch; \
+            "two_stages_01d8e8884e84: keep_clear(\"nosuch\", through=\"load\"): no row named nosuch; \
              the rows are power, load, input, ground",
         ),
         (
             &["driver", "input"][..],
-            "two_stages_01d8e8884e84: clear(\"driver\", \"input\"): no row named input; \
+            "two_stages_01d8e8884e84: keep_clear(\"driver\", through=\"input\"): no row named input; \
              the rows are power2, source, driver, ground2",
         ),
     ] {

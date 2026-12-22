@@ -12,8 +12,8 @@ layout(
             columns = [
                 b_left := column("outp", to = "top"),
                 left_end(strips),
-                col_r := column("outn", over = contact_set(strips, "outn")),
-                col_l := column("outp", over = contact_set(strips, "outp")),
+                col_r := column("outn", centred_on = contact_set(strips, "outn")),
+                col_l := column("outp", centred_on = contact_set(strips, "outp")),
                 right_end(strips),
                 b_right := column("outn", to = "top"),
             ],

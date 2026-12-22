@@ -959,7 +959,7 @@ fn a_decline_pins_outputs_of_its_guideline() {
 
 /// Where the PDK names no guideline of relaxed widths or end pads, its
 /// deck's findings of the same outputs are as any guideline's: a
-/// `least_widths` or `no_end_pads` statement covers none, and a generated
+/// `no_widening` or `no_end_pads` statement covers none, and a generated
 /// landing needs a decline, not a recorded blocker.
 #[test]
 fn a_pdk_without_g13_s_guidelines_judges_none_as_g13_s() {

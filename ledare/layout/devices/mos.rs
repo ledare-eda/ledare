@@ -2966,7 +2966,7 @@ fn placed_sketches(
 /// half row's other shapes of its layer on another net, the pads that grew
 /// before it as they grew, as every shape that the rows draw keeps it; and
 /// the layer's space from those of its own net, which it doesn't touch, so
-/// that it leaves no notch and no neck with them. A block's `least_spaces`
+/// that it leaves no notch and no neck with them. A block's `allow_min_space`
 /// changes neither: it is a statement of nets that the lowering and G13's
 /// pass read, and the rows draw their own metal at the drawn space whatever
 /// it states (layout_library.md, "The layout draws two nets' metal at

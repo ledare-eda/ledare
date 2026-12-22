@@ -261,7 +261,7 @@ fn a_column_on_a_short_pin_on_its_own_metal_goes_on_over_the_cell_whatever_the_k
     // may stand over a block on m1 to m5, whose fill gives way to it.
     let columns = "columns = [
                 left_end(strips),
-                up := column(\"mid\", over = contact_set(strips, \"mid\"), to = \"top\"),
+                up := column(\"mid\", centred_on = contact_set(strips, \"mid\"), to = \"top\"),
                 right_end(strips),
             ],";
     let rows = "rows = [strips := cells(\"XV\")],";

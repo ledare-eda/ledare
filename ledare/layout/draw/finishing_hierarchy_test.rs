@@ -923,14 +923,12 @@ fn enclosure_pad_discovers_neighboring_foreign_cut_in_later_round() {
                 ..Default::default()
             },
             Statement {
-                kind: Some(statement::Kind::LeastWidths(Box::new(
-                    RelaxationStatement {
-                        nets: vec!["p".into()],
-                        layers: vec!["m2".into()],
-                        why: "child keeps m2 at 280 nm width".into(),
-                        ..Default::default()
-                    },
-                ))),
+                kind: Some(statement::Kind::NoWidening(Box::new(RelaxationStatement {
+                    nets: vec!["p".into()],
+                    layers: vec!["m2".into()],
+                    why: "child keeps m2 at 280 nm width".into(),
+                    ..Default::default()
+                }))),
                 ..Default::default()
             },
         ],
@@ -959,14 +957,12 @@ fn enclosure_pad_discovers_neighboring_foreign_cut_in_later_round() {
     // (< 15 nm relaxed), causing Pass 1 to grow via1's m2 pad to x = 200.
     let parent_statements = Statements {
         statements: vec![Statement {
-            kind: Some(statement::Kind::LeastWidths(Box::new(
-                RelaxationStatement {
-                    nets: vec!["p".into()],
-                    layers: vec!["m2".into()],
-                    why: "parent keeps m2 at 280 nm width".into(),
-                    ..Default::default()
-                },
-            ))),
+            kind: Some(statement::Kind::NoWidening(Box::new(RelaxationStatement {
+                nets: vec!["p".into()],
+                layers: vec!["m2".into()],
+                why: "parent keeps m2 at 280 nm width".into(),
+                ..Default::default()
+            }))),
             ..Default::default()
         }],
         ..Default::default()
@@ -1073,14 +1069,12 @@ fn end_pad_discovers_neighboring_foreign_cut_in_later_round() {
                 ..Default::default()
             },
             Statement {
-                kind: Some(statement::Kind::LeastWidths(Box::new(
-                    RelaxationStatement {
-                        nets: vec!["p".into()],
-                        layers: vec!["m1".into()],
-                        why: "child keeps m1 at 280 nm".into(),
-                        ..Default::default()
-                    },
-                ))),
+                kind: Some(statement::Kind::NoWidening(Box::new(RelaxationStatement {
+                    nets: vec!["p".into()],
+                    layers: vec!["m1".into()],
+                    why: "child keeps m1 at 280 nm".into(),
+                    ..Default::default()
+                }))),
                 ..Default::default()
             },
         ],
@@ -1107,14 +1101,12 @@ fn end_pad_discovers_neighboring_foreign_cut_in_later_round() {
     );
     let parent_statements = Statements {
         statements: vec![Statement {
-            kind: Some(statement::Kind::LeastWidths(Box::new(
-                RelaxationStatement {
-                    nets: vec!["p".into()],
-                    layers: vec!["m1".into()],
-                    why: "parent keeps m1 at 280 nm".into(),
-                    ..Default::default()
-                },
-            ))),
+            kind: Some(statement::Kind::NoWidening(Box::new(RelaxationStatement {
+                nets: vec!["p".into()],
+                layers: vec!["m1".into()],
+                why: "parent keeps m1 at 280 nm".into(),
+                ..Default::default()
+            }))),
             ..Default::default()
         }],
         ..Default::default()
@@ -1311,7 +1303,7 @@ fn pass_through_copy_does_not_trigger_parent_end_pad_or_enclosure() {
         with_own.cell.placements
     );
 
-    // 3. A 280 nm child pin held at minimum width by the child's `least_widths`
+    // 3. A 280 nm child pin held at minimum width by the child's `no_widening`
     // statement:
     // - When another net's m3 blocks G13 widening in the parent, the parent
     //   draws only the scoped `pass_through` copy (`scope = "X1"`), so the
@@ -1343,14 +1335,12 @@ fn pass_through_copy_does_not_trigger_parent_end_pad_or_enclosure() {
                 ..Default::default()
             },
             Statement {
-                kind: Some(statement::Kind::LeastWidths(Box::new(
-                    RelaxationStatement {
-                        nets: vec!["p".into()],
-                        layers: vec!["m3".into()],
-                        why: "child holds m3 at 280 nm".into(),
-                        ..Default::default()
-                    },
-                ))),
+                kind: Some(statement::Kind::NoWidening(Box::new(RelaxationStatement {
+                    nets: vec!["p".into()],
+                    layers: vec!["m3".into()],
+                    why: "child holds m3 at 280 nm".into(),
+                    ..Default::default()
+                }))),
                 ..Default::default()
             },
         ],
@@ -1486,14 +1476,12 @@ fn parent_bridge_creating_child_via_end_is_judged_and_passes_signoff() {
     let child_statements = || Statements {
         statements: vec![
             Statement {
-                kind: Some(statement::Kind::LeastWidths(Box::new(
-                    RelaxationStatement {
-                        nets: vec!["p1".into(), "p2".into()],
-                        layers: vec!["m1".into()],
-                        why: "child keeps m1 at 280 nm".into(),
-                        ..Default::default()
-                    },
-                ))),
+                kind: Some(statement::Kind::NoWidening(Box::new(RelaxationStatement {
+                    nets: vec!["p1".into(), "p2".into()],
+                    layers: vec!["m1".into()],
+                    why: "child keeps m1 at 280 nm".into(),
+                    ..Default::default()
+                }))),
                 ..Default::default()
             },
             Statement {
@@ -1508,7 +1496,7 @@ fn parent_bridge_creating_child_via_end_is_judged_and_passes_signoff() {
                 ..Default::default()
             },
             Statement {
-                kind: Some(statement::Kind::LeastSpaces(Box::new(
+                kind: Some(statement::Kind::AllowMinSpace(Box::new(
                     RelaxationStatement {
                         nets: vec!["p1".into(), "p2".into()],
                         layers: vec!["m1".into()],
@@ -1558,14 +1546,12 @@ fn parent_bridge_creating_child_via_end_is_judged_and_passes_signoff() {
 
     let parent_statements = || Statements {
         statements: vec![Statement {
-            kind: Some(statement::Kind::LeastWidths(Box::new(
-                RelaxationStatement {
-                    nets: vec!["p".into()],
-                    layers: vec!["m1".into()],
-                    why: "parent keeps m1 at 280 nm".into(),
-                    ..Default::default()
-                },
-            ))),
+            kind: Some(statement::Kind::NoWidening(Box::new(RelaxationStatement {
+                nets: vec!["p".into()],
+                layers: vec!["m1".into()],
+                why: "parent keeps m1 at 280 nm".into(),
+                ..Default::default()
+            }))),
             ..Default::default()
         }],
         ..Default::default()

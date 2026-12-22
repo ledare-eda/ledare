@@ -19,6 +19,6 @@ layout(
         ),
     ],
     statements = [
-        clear(pair, ground),
+        keep_clear(pair, through = ground),
     ],
 )
