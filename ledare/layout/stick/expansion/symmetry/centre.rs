@@ -9,11 +9,10 @@ use std::collections::BTreeSet;
 
 use graph_rust_proto::ledare::routing::node;
 use placed_rust_proto::ledare::rows::Contact;
-use stick_frontend::variant::{Def, Half, Id, Part, Set, Symmetry, SymmetryKind};
+use stick_frontend::variant::{Def, Half, Id, Part, Set, Symmetry};
 
 use super::Expander;
 use super::cell_pins::match_cell_pins;
-use super::images::Mirror;
 use super::sites::SymmetrySiteTable;
 use crate::contacts::{self, window};
 
@@ -69,15 +68,7 @@ impl<'a> Expander<'a> {
                 self.centre_contacts_of(&candidate.a),
                 self.centre_contacts_of(&candidate.b),
             );
-            let mirror = Mirror {
-                kind: s.kind,
-                centre: if s.kind.swaps_x() {
-                    self.axis(&candidate.a).map(|axis| 4 * axis)
-                } else {
-                    None
-                },
-                level: s.kind == SymmetryKind::MirrorX,
-            };
+            let mirror = self.set_mirror(s, None, &candidate.a);
             let band_a = self.lines.band(candidate.a.of.band);
             let band_b = self.lines.band(candidate.b.of.band);
             let both_cells = matches!(self.variant.thing(band_a).def, Def::Cells(_))

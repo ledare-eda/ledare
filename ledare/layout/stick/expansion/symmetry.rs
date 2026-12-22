@@ -62,8 +62,8 @@
 //!
 //! - [`images`]: when are two contacts each other's images?
 //! - [`sites`]: which contacts are placed on a band, and which are exported?
-//! - [`cell_pins`]: which pins of two rows of cells pair, and which have no
-//!   image?
+//! - [`cell_pins`] and, over a whole statement, [`cell_matches`]: which pins of
+//!   two rows of cells pair, and which have no image?
 //! - [`pairs`]: which nodes, heads and pins does a statement pair?
 //! - [`centre`] and [`about_track`]: where is its centre, or the axis height
 //!   that its `about` track gives?
@@ -89,6 +89,8 @@ use crate::gaps;
 
 #[path = "symmetry/about_track.rs"]
 mod about_track;
+#[path = "symmetry/cell_matches.rs"]
+mod cell_matches;
 #[path = "symmetry/cell_pins.rs"]
 mod cell_pins;
 #[path = "symmetry/centre.rs"]

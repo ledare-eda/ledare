@@ -2,20 +2,368 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The refusal of image rows of unequal heights whose equal gaps contradict
-//! their statement's paired pins.
+//! their statement's paired pins ([`Expander::check_image_heights`]): the
+//! image bands that equal gaps chain together ([`Chain`]), and the heights at
+//! which their pins let the statement's axis stand ([`PinHeights`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use graph_rust_proto::ledare::routing::{
-    Correspondence, correspondence::Axis, node, segment::Direction as SegmentDir,
-};
-use placed_rust_proto::ledare::rows::Rows;
+use graph_rust_proto::ledare::routing::{Correspondence, Segment, correspondence::Axis, node};
+use placed_rust_proto::ledare::rows::{Row, Rows};
 use stick_frontend::Span;
-use stick_frontend::variant::Id;
+use stick_frontend::variant::{Id, Symmetry};
 
+use super::super::classes::{Classes, Shared};
 use super::super::written;
 use super::Expander;
 use crate::gaps;
+
+/// The heights between two, both among them; none where `lo` is above `hi`.
+#[derive(Clone, Copy)]
+struct Interval {
+    lo: i128,
+    hi: i128,
+}
+
+/// The placed rows, by their indices, as the check reads them.
+struct PlacedRows<'r> {
+    rows: &'r [Row],
+    /// Each row's index by its name.
+    at: BTreeMap<&'r str, usize>,
+    /// The adjacent rows of each frame, the upper first.
+    adjacent: BTreeSet<(usize, usize)>,
+    /// The rows that `head_cuts` places again ([`Expander::recut_rows`]).
+    recut: BTreeSet<usize>,
+}
+
+/// A native pin's terminal as placed: its row, its rectangle's bottom and
+/// top, and its layer.
+struct Terminal<'r> {
+    row: usize,
+    y: (i64, i64),
+    layer: &'r str,
+}
+
+/// Where the graph's native pins let what is level with them stand.
+struct PinHeights<'r> {
+    /// Each native pin's terminal, by its name in the placed rows.
+    terminals: BTreeMap<&'r str, Terminal<'r>>,
+    /// Each pin node's native pin.
+    source: BTreeMap<&'r str, &'r str>,
+    /// The nodes that are level with a pin, in classes of one height.
+    levels: Classes,
+    /// Of each class, by the row of its pins, the heights at which they let
+    /// it stand, from the row's origin.
+    windows: BTreeMap<String, BTreeMap<usize, Interval>>,
+}
+
+/// Two bands that a statement makes each other's images: their places among
+/// the frame's, the upper's first, and their placed rows.
+#[derive(Clone, Copy)]
+struct BandPair {
+    upper: usize,
+    lower: usize,
+    top: usize,
+    bottom: usize,
+}
+
+/// A maximal run of image band pairs, outer to inner, each linked to the next
+/// by two gaps that are held equal.
+struct Chain<'c> {
+    rows: &'c PlacedRows<'c>,
+    pairs: &'c [BandPair],
+    /// Of each pair, how far the sum of its rows' origins stands above the
+    /// innermost pair's.
+    shift: Vec<i128>,
+    /// The sum, over the pairs before each, of how much taller the upper row
+    /// is than the lower.
+    prefix_diff: Vec<i128>,
+    /// How many of the pairs before each hold a row that `head_cuts` places
+    /// again.
+    prefix_recut: Vec<usize>,
+}
+
+/// Two pairs of a chain that can't share a mirror height, and which way they
+/// miss it: 1 where the outer pair's lies above the inner's, else -1.
+#[derive(Clone, Copy)]
+struct Contradiction {
+    outer: usize,
+    inner: usize,
+    dir: i128,
+}
+
+/// Two rows, the lesser index first.
+fn unordered(a: usize, b: usize) -> (usize, usize) {
+    if a <= b { (a, b) } else { (b, a) }
+}
+
+impl Interval {
+    fn is_empty(self) -> bool {
+        self.lo > self.hi
+    }
+
+    /// Narrows what `found` holds at `key`, or everything where it holds
+    /// nothing there, to this.
+    fn narrow<K: Ord>(self, found: &mut BTreeMap<K, Interval>, key: K) {
+        found
+            .entry(key)
+            .and_modify(|cur| {
+                cur.lo = cur.lo.max(self.lo);
+                cur.hi = cur.hi.min(self.hi);
+            })
+            .or_insert(self);
+    }
+}
+
+impl PlacedRows<'_> {
+    /// Row-local envelope bottom (`e0`) and top (`e1`).
+    fn envelope(&self, row: usize) -> Option<(i128, i128)> {
+        let row = &self.rows[row];
+        let env = row.envelope.as_option()?;
+        let off = i128::from(row.offset);
+        Some((i128::from(env.y0) - off, i128::from(env.y1) - off))
+    }
+
+    /// The height of a row that has an envelope, as every band pair's do.
+    fn height(&self, row: usize) -> i128 {
+        let (e0, e1) = self.envelope(row).expect("checked envelope");
+        e1 - e0
+    }
+
+    /// How much taller the upper row of `pair` is than the lower.
+    fn taller(&self, pair: &BandPair) -> i128 {
+        self.height(pair.top) - self.height(pair.bottom)
+    }
+
+    /// Partitions `pairs` into maximal runs where consecutive band pairs are
+    /// linked by a distinct pair of adjacent gaps held equal by `Alike`.
+    fn linked_runs<'p>(&self, pairs: &'p [BandPair]) -> impl Iterator<Item = &'p [BandPair]> {
+        pairs.chunk_by(|a, b| {
+            let (above, below) = ((a.top, b.top), (b.bottom, a.bottom));
+            b.upper == a.upper + 1
+                && b.lower + 1 == a.lower
+                && self.adjacent.contains(&above)
+                && self.adjacent.contains(&below)
+                && above != below
+        })
+    }
+}
+
+impl PinHeights<'_> {
+    /// The terminal of the pin node `node`.
+    fn terminal(&self, node: &str) -> Option<&Terminal<'_>> {
+        self.terminals.get(self.source.get(node)?)
+    }
+
+    /// By row, the heights at which the pins level with `node` let it stand.
+    fn of(&mut self, node: &str) -> Option<&BTreeMap<usize, Interval>> {
+        if !self.levels.contains(node) {
+            return None;
+        }
+        self.windows.get(&self.levels.class(node))
+    }
+}
+
+impl<'c> Chain<'c> {
+    fn new(rows: &'c PlacedRows<'c>, pairs: &'c [BandPair]) -> Self {
+        // Express `S(t) = $row[r_top(t)] + $row[r_bot(t)]` as
+        // `S_ref + shift[t]` with `S_ref = S(run.len() - 1)`:
+        //   S(t) - S(t + 1) = (e1(r_top(t+1)) + e0(r_bot(t+1)))
+        //                   - (e0(r_top(t))   + e1(r_bot(t))).
+        let envelope = |row: usize| rows.envelope(row).expect("checked envelope");
+        let mut shift = vec![0i128; pairs.len()];
+        for t in (0..pairs.len() - 1).rev() {
+            let (e0_top_t, _) = envelope(pairs[t].top);
+            let (_, e1_bot_t) = envelope(pairs[t].bottom);
+            let (_, e1_top_n) = envelope(pairs[t + 1].top);
+            let (e0_bot_n, _) = envelope(pairs[t + 1].bottom);
+            shift[t] = shift[t + 1] + (e1_top_n + e0_bot_n) - (e0_top_t + e1_bot_t);
+        }
+        let mut prefix_diff = vec![0i128; pairs.len() + 1];
+        let mut prefix_recut = vec![0usize; pairs.len() + 1];
+        for (t, pair) in pairs.iter().enumerate() {
+            prefix_diff[t + 1] = prefix_diff[t] + rows.taller(pair);
+            let touched =
+                usize::from(rows.recut.contains(&pair.top) || rows.recut.contains(&pair.bottom));
+            prefix_recut[t + 1] = prefix_recut[t] + touched;
+        }
+        Self {
+            rows,
+            pairs,
+            shift,
+            prefix_diff,
+            prefix_recut,
+        }
+    }
+
+    /// Intervals for `4 * y_axis - 2 * S_ref` per band pair index `t`, as the
+    /// paired nodes of `corr`, and its `about` where its y axis isn't free,
+    /// bound it, merging bounds at each `t`.
+    fn axis_heights(
+        &self,
+        corr: &Correspondence,
+        pins: &mut PinHeights<'_>,
+    ) -> BTreeMap<usize, Interval> {
+        let pair_to_t: BTreeMap<(usize, usize), usize> = (self.pairs.iter().enumerate())
+            .map(|(t, pair)| (unordered(pair.top, pair.bottom), t))
+            .collect();
+        let mut per_t: BTreeMap<usize, Interval> = BTreeMap::new();
+        let free_y = corr.free.iter().any(|a| a.as_known() == Some(Axis::Y));
+        if !free_y
+            && let Some(about) = corr.about.as_option()
+            && let (Some(a), Some(b)) = (pins.terminal(&about.first), pins.terminal(&about.second))
+            && let Some(&t) = pair_to_t.get(&unordered(a.row, b.row))
+        {
+            let twice = |at: &Terminal<'_>| {
+                i128::from(at.y.0) + i128::from(at.y.1)
+                    - 2 * i128::from(self.rows.rows[at.row].offset)
+            };
+            let val = twice(a) + twice(b) + 2 * self.shift[t];
+            Interval { lo: val, hi: val }.narrow(&mut per_t, t);
+        }
+        for pair in &corr.pairs {
+            let Some(a_wins) = pins.of(&pair.first).cloned() else {
+                continue;
+            };
+            let Some(b_wins) = pins.of(&pair.second) else {
+                continue;
+            };
+            for (&ra, a) in a_wins.iter().filter(|(_, a)| !a.is_empty()) {
+                for (&rb, b) in b_wins.iter().filter(|(_, b)| !b.is_empty()) {
+                    if let Some(&t) = pair_to_t.get(&unordered(ra, rb)) {
+                        let found = Interval {
+                            lo: 2 * (a.lo + b.lo + self.shift[t]),
+                            hi: 2 * (a.hi + b.hi + self.shift[t]),
+                        };
+                        found.narrow(&mut per_t, t);
+                    }
+                }
+            }
+        }
+        per_t
+    }
+
+    /// How far the height of an end pair `t` of a contradiction can explain
+    /// it. Mirror-oriented endpoints shift in the same direction by at most
+    /// `max(0, 2 * dir * (H_top - H_bot))`.
+    fn end_explains(&self, t: usize, dir: i128) -> i128 {
+        (2 * dir * self.rows.taller(&self.pairs[t])).max(0)
+    }
+
+    /// How far the heights of the pairs strictly between the ends of `found`
+    /// explain it. Interior rows strictly between `t_outer` and `t_inner`
+    /// shift `lo_outer - hi_inner` by `+2 * sum(H_top - H_bot)` and
+    /// `lo_inner - hi_outer` by `-2 * sum(H_top - H_bot)`.
+    fn interior_explains(&self, found: Contradiction) -> i128 {
+        let signed_interior = self.prefix_diff[found.inner] - self.prefix_diff[found.outer + 1];
+        2 * found.dir * signed_interior
+    }
+
+    /// The contradictions among `per_t`, the axis's heights at each pair: of
+    /// the band pairs whose own pin bounds are mutually consistent, the minimal
+    /// cross-band spans whose contradiction is explained by unequal image row
+    /// heights (checking the signed contribution of intervening rows so
+    /// cancelling height differences aren't blamed, and skipping any span whose
+    /// row geometry `head_cuts` will re-place).
+    fn contradictions(&self, per_t: &BTreeMap<usize, Interval>) -> Vec<Contradiction> {
+        let consistent: Vec<(usize, Interval)> = per_t
+            .iter()
+            .filter(|(_, i)| !i.is_empty())
+            .map(|(&t, &i)| (t, i))
+            .collect();
+        // For each `t_outer`, only the tightest conflicting `t_inner` can be
+        // minimal.
+        let mut min_right: BTreeMap<usize, Contradiction> = BTreeMap::new();
+        for &(t_i, i) in &consistent {
+            for &(t_j, j) in &consistent {
+                if t_i == t_j || i.lo <= j.hi {
+                    continue;
+                }
+                let excess = i.lo - j.hi;
+                let found = Contradiction {
+                    outer: t_i.min(t_j),
+                    inner: t_i.max(t_j),
+                    dir: if t_i < t_j { 1 } else { -1 },
+                };
+                if self.prefix_recut[found.inner + 1] > self.prefix_recut[found.outer] {
+                    continue;
+                }
+                let max_explained = self.interior_explains(found)
+                    + self.end_explains(found.outer, found.dir)
+                    + self.end_explains(found.inner, found.dir);
+                if max_explained < excess {
+                    continue;
+                }
+                min_right
+                    .entry(found.outer)
+                    .and_modify(|cur| {
+                        if found.inner < cur.inner {
+                            *cur = found;
+                        }
+                    })
+                    .or_insert(found);
+            }
+        }
+        // Retain only minimal spans (no strictly contained span with `t_outer <
+        // c < d <= t_inner`) in a single reverse sweep.
+        let mut minimal: Vec<Contradiction> = Vec::new();
+        let mut best_right = usize::MAX;
+        for &found in min_right.values().rev() {
+            if found.inner < best_right {
+                best_right = found.inner;
+                minimal.push(found);
+            }
+        }
+        minimal.reverse();
+        minimal
+    }
+
+    /// The refusal of statement `s` for `found`, with the contributing unequal
+    /// rows inside its span; `None` where no row contributes.
+    fn refusal(&self, s: &Symmetry, found: Contradiction) -> Option<String> {
+        let name = |row: usize| &self.rows.rows[row].name;
+        let format_pair = |pair: &BandPair| -> String {
+            if pair.top == pair.bottom {
+                format!("`{}`", name(pair.top))
+            } else {
+                format!("`{}`/`{}`", name(pair.top), name(pair.bottom))
+            }
+        };
+        let include_interior = self.interior_explains(found) > 0;
+        let rows_text: Vec<String> = (found.outer..=found.inner)
+            .filter(|&t| {
+                if t == found.outer || t == found.inner {
+                    self.end_explains(t, found.dir) > 0
+                } else {
+                    include_interior && self.rows.taller(&self.pairs[t]) != 0
+                }
+            })
+            .map(|t| {
+                let BandPair { top, bottom, .. } = self.pairs[t];
+                format!(
+                    "`{}` ({} nm) and `{}` ({} nm)",
+                    name(top),
+                    self.rows.height(top),
+                    name(bottom),
+                    self.rows.height(bottom),
+                )
+            })
+            .collect();
+        if rows_text.is_empty() {
+            return None;
+        }
+        Some(format!(
+            "this {} holds image gaps between its bands equal, so {} and {} can't share a mirror \
+             height while its image rows differ in height: {}: give them equal heights (for \
+             instance by splitting unpaired devices across both halves) or move devices without \
+             an image out of them",
+            s.kind.word(),
+            format_pair(&self.pairs[found.outer]),
+            format_pair(&self.pairs[found.inner]),
+            rows_text.join(", "),
+        ))
+    }
+}
 
 impl Expander<'_> {
     /// Refuses each `mirror_y` or `half_turn` statement whose derived equal
@@ -34,8 +382,7 @@ impl Expander<'_> {
     /// pairs that are explained by unequal image row heights cannot hold at
     /// any gap widths.
     pub(in crate::expand) fn check_image_heights(&mut self, rows: &Rows) {
-        let placed = &rows.rows;
-        if placed.len() < 2 {
+        if rows.rows.len() < 2 {
             return;
         }
         let variant = self.variant;
@@ -49,7 +396,6 @@ impl Expander<'_> {
         if !has_swapping {
             return;
         }
-
         // Map each correspondence provenance span to its emitted Correspondence.
         let corr_by_span: BTreeMap<(u32, u32), &Correspondence> = self
             .correspondences
@@ -57,82 +403,91 @@ impl Expander<'_> {
             .zip(&self.graph.correspondences)
             .map(|(orig, corr)| ((orig.start, orig.end), corr))
             .collect();
+        let placed = self.placed_rows(rows);
+        let mut pins = self.pin_heights(rows, &placed);
+        let mut refused: Vec<(Span, String)> = Vec::new();
+        for &frame in &variant.frames {
+            for s in &variant.frame(frame).symmetry {
+                if !s.kind.swaps_y() || !self.paired(s) {
+                    continue;
+                }
+                let Some(&corr) = corr_by_span.get(&(s.range.start, s.range.end)) else {
+                    continue;
+                };
+                let pairs = self.band_pairs(frame, s, &placed);
+                for run in placed.linked_runs(&pairs).filter(|run| run.len() > 1) {
+                    let chain = Chain::new(&placed, run);
+                    let heights = chain.axis_heights(corr, &mut pins);
+                    let said = (chain.contradictions(&heights).into_iter())
+                        .filter_map(|found| chain.refusal(s, found));
+                    refused.extend(said.map(|said| (s.range, said)));
+                }
+            }
+        }
+        for (range, message) in refused {
+            self.fail(range, message);
+        }
+    }
 
-        // Map each placed row name to its index, and collect adjacent pairs
-        // within each frame.
-        let row_frames: Vec<&str> = placed.iter().map(|r| r.frame.as_str()).collect();
-        let adjacent: BTreeSet<(usize, usize)> =
-            row_gaps::adjacent(&row_frames).into_iter().collect();
-        let row_at: BTreeMap<&str, usize> = placed
+    /// `rows` as the check reads them: each row's index by its name, and the
+    /// adjacent pairs within each frame.
+    fn placed_rows<'r>(&self, rows: &'r Rows) -> PlacedRows<'r> {
+        let row_frames: Vec<&str> = rows.rows.iter().map(|r| r.frame.as_str()).collect();
+        let at: BTreeMap<&str, usize> = rows
+            .rows
             .iter()
             .enumerate()
             .map(|(i, r)| (r.name.as_str(), i))
             .collect();
+        PlacedRows {
+            rows: &rows.rows,
+            adjacent: row_gaps::adjacent(&row_frames).into_iter().collect(),
+            recut: self.recut_rows(rows, &at),
+            at,
+        }
+    }
 
-        // Map each native pin source name to its placed row index, terminal
-        // rectangle and layer (reading `Rows.pins`/`Rows.anchors`, with a
-        // fallback to each row's contacts and rail for synthetic rows).
-        let anchor_row: BTreeMap<&str, usize> = rows
-            .anchors
-            .iter()
-            .filter_map(|a| Some((a.name.as_str(), *row_at.get(a.row.as_str())?)))
-            .collect();
-
-        // Rows whose gate heads are named by a `head_cuts` join will be
-        // re-placed in `draw/lowering.rs` once the expansion's single-cut
-        // statements are applied, which can change their envelope height and
-        // gate pin windows; conservatively skip any span containing one.
-        let mut head_cut_rows: BTreeSet<usize> = BTreeSet::new();
+    /// Rows whose gate heads are named by a `head_cuts` join, by `row_at`, each
+    /// row's index by its name: they will be re-placed in `draw/lowering.rs`
+    /// once the expansion's single-cut statements are applied, which can change
+    /// their envelope height and gate pin windows; the check conservatively
+    /// skips any span containing one.
+    fn recut_rows(&self, rows: &Rows, row_at: &BTreeMap<&str, usize>) -> BTreeSet<usize> {
+        let variant = self.variant;
+        let anchor_row = anchor_rows(rows, row_at);
+        let mut recut: BTreeSet<usize> = BTreeSet::new();
         for g in written::gate_joins(variant) {
             if g.head_cuts.is_none() {
                 continue;
             }
             let band = self.lines.band(g.of.band);
             if let Some(label) = variant.thing(band).label.as_deref()
-                && let Some(&r_idx) = row_at.get(label)
+                && let Some(&row) = row_at.get(label)
             {
-                head_cut_rows.insert(r_idx);
+                recut.insert(row);
             }
-            for head in self.join_heads.get(&g.range).into_iter().flatten() {
-                if let Some(&r_idx) = anchor_row.get(head.as_str()) {
-                    head_cut_rows.insert(r_idx);
-                }
-            }
+            let heads = self.join_heads.get(&g.range).into_iter().flatten();
+            recut.extend(heads.filter_map(|head| anchor_row.get(head.as_str())));
         }
-        let mut pin_terminal: BTreeMap<&str, (usize, (i64, i64), &str)> = BTreeMap::new();
-        for pin in &rows.pins {
-            if let (Some(&r_idx), Some(shape)) =
-                (anchor_row.get(pin.name.as_str()), pin.shape.as_option())
-                && let Some(rect) = shape.rect.as_option()
-            {
-                pin_terminal.insert(
-                    pin.name.as_str(),
-                    (r_idx, (rect.y0, rect.y1), shape.layer.as_str()),
-                );
-            }
-        }
-        for (r_idx, row) in placed.iter().enumerate() {
-            for c in row.contacts.iter().chain(row.rail.as_option()) {
-                if !pin_terminal.contains_key(c.name.as_str())
-                    && let Some(shape) = c.shape.as_option()
-                    && let Some(rect) = shape.rect.as_option()
-                {
-                    pin_terminal.insert(
-                        c.name.as_str(),
-                        (r_idx, (rect.y0, rect.y1), shape.layer.as_str()),
-                    );
-                }
-            }
-        }
+        recut
+    }
 
+    /// Where the graph's native pins let what is level with them stand, as
+    /// `rows` place them.
+    fn pin_heights<'r>(&'r self, rows: &'r Rows, placed: &PlacedRows<'r>) -> PinHeights<'r> {
+        let mut pins = PinHeights {
+            terminals: terminals(rows, &placed.at),
+            source: BTreeMap::new(),
+            levels: Classes::default(),
+            windows: BTreeMap::new(),
+        };
         // Map graph Pin nodes to their source, and Via nodes with `at` to their
         // anchored Pin node.
-        let mut pin_source: BTreeMap<&str, &str> = BTreeMap::new();
         let mut via_at: BTreeMap<&str, &str> = BTreeMap::new();
         for n in &self.graph.nodes {
             match &n.kind {
                 Some(node::Kind::Pin(p)) => {
-                    pin_source.insert(p.name.as_str(), p.source.as_str());
+                    pins.source.insert(p.name.as_str(), p.source.as_str());
                 }
                 Some(node::Kind::Via(v)) => {
                     if let Some(at) = v.at.as_deref() {
@@ -142,452 +497,181 @@ impl Expander<'_> {
                 _ => {}
             }
         }
-
-        // Minimum guaranteed y half-pad on each Pin node's native layer,
-        // matching `graph_footprints::segment_footprints` (`placing::wide`) and
-        // `PdkLayers.pads` (1-cut minimum pad side).
-        let grid = i128::from(self.pdk.grid);
-        let seg_half = |layer: &str, seg_width: i64| -> i128 {
-            let raw = if seg_width > 0 {
-                seg_width
-            } else {
-                self.pdk.min_widths.get(layer).copied().unwrap_or(0)
+        let halves = self.pin_halves(&pins, &via_at);
+        // Propagate guaranteed y-equality across `Via.at` and horizontal
+        // `LEFT`/`RIGHT` segments so any node rigidly level with a native pin
+        // inherits its row-local y window.
+        for &pin in pins.source.keys() {
+            pins.levels.add(pin);
+        }
+        let level_runs = (self.graph.segments.iter())
+            .filter(|seg| Shared::Y.along(seg))
+            .map(|seg| (seg.start.as_str(), seg.end.as_str()));
+        for (a, b) in via_at.iter().map(|(&v, &p)| (v, p)).chain(level_runs) {
+            pins.levels.add(a);
+            pins.levels.add(b);
+            pins.levels.unite(a, b);
+        }
+        // For each y-equivalence class, store the intersected row-local
+        // `[lo, hi]` y-window per row index. Skip individual pins whose own
+        // shrunk window is already empty (so pin-too-narrow errors stay theirs).
+        for (&pin, &source) in &pins.source {
+            let Some(terminal) = pins.terminals.get(source) else {
+                continue;
             };
-            if raw <= 0 {
-                return 0;
+            let half = halves.get(pin).copied().unwrap_or(0);
+            let offset = i128::from(placed.rows[terminal.row].offset);
+            let window = Interval {
+                lo: i128::from(terminal.y.0) + half - offset,
+                hi: i128::from(terminal.y.1) - half - offset,
+            };
+            if window.is_empty() {
+                continue;
             }
-            let raw = i128::from(raw);
-            let wide = if grid > 0 {
-                let step = 2 * grid;
-                ((raw + step - 1) / step) * step
-            } else {
-                raw
-            };
-            wide / 2
+            let class = pins.windows.entry(pins.levels.class(pin)).or_default();
+            window.narrow(class, terminal.row);
+        }
+        pins
+    }
+
+    /// Minimum guaranteed y half-pad on each Pin node's native layer,
+    /// matching `graph_footprints::segment_footprints` (`placing::wide`) and
+    /// `PdkLayers.pads` (1-cut minimum pad side), of the segments that end at
+    /// it, or at a via on it by `via_at`, and of those vias.
+    fn pin_halves<'r>(
+        &'r self,
+        pins: &PinHeights<'r>,
+        via_at: &BTreeMap<&'r str, &'r str>,
+    ) -> BTreeMap<&'r str, i128> {
+        let on_layer = |pin: &str, layer: &str| {
+            pins.terminal(pin)
+                .is_some_and(|terminal| terminal.layer == layer)
         };
-        let mut pin_half: BTreeMap<&str, i128> = BTreeMap::new();
+        let mut halves: BTreeMap<&str, i128> = BTreeMap::new();
+        let mut keep = |pin: &'r str, half: i128| {
+            let entry = halves.entry(pin).or_insert(0);
+            *entry = (*entry).max(half);
+        };
         for seg in &self.graph.segments {
             for end in [seg.start.as_str(), seg.end.as_str()] {
-                let pin_name = if pin_source.contains_key(end) {
+                let pin = if pins.source.contains_key(end) {
                     Some(end)
                 } else {
                     via_at.get(end).copied()
                 };
-                if let Some(pin_name) = pin_name
-                    && let Some(&source) = pin_source.get(pin_name)
-                    && let Some(&(_, _, layer)) = pin_terminal.get(source)
-                    && layer == seg.layer
+                if let Some(pin) = pin
+                    && on_layer(pin, &seg.layer)
                 {
-                    let half = seg_half(&seg.layer, seg.width);
-                    let entry = pin_half.entry(pin_name).or_insert(0);
-                    *entry = (*entry).max(half);
+                    keep(pin, self.segment_half(seg));
                 }
             }
         }
         for n in &self.graph.nodes {
             if let Some(node::Kind::Via(v)) = &n.kind
-                && let Some(pin_name) = v.at.as_deref()
-                && let Some(&source) = pin_source.get(pin_name)
-                && let Some(&(_, _, layer)) = pin_terminal.get(source)
-                && layer == v.bottom
+                && let Some(pin) = v.at.as_deref()
+                && on_layer(pin, &v.bottom)
                 && let Some(&(side, end)) = self.pdk.pads.get(v.bottom.as_str())
             {
-                let half = i128::from(side.min(end)).max(0) / 2;
-                let entry = pin_half.entry(pin_name).or_insert(0);
-                *entry = (*entry).max(half);
+                keep(pin, i128::from(side.min(end)).max(0) / 2);
             }
         }
+        halves
+    }
 
-        // Propagate guaranteed y-equality across `Via.at` and horizontal
-        // `LEFT`/`RIGHT` segments so any node rigidly level with a native pin
-        // inherits its row-local y window.
-        let mut parent: BTreeMap<&str, &str> = BTreeMap::new();
-        for &p in pin_source.keys() {
-            parent.insert(p, p);
-        }
-        for (&v, &p) in &via_at {
-            parent.entry(v).or_insert(v);
-            parent.entry(p).or_insert(p);
-        }
-        for seg in &self.graph.segments {
-            if matches!(
-                seg.direction.as_known(),
-                Some(SegmentDir::LEFT | SegmentDir::RIGHT)
-            ) {
-                parent
-                    .entry(seg.start.as_str())
-                    .or_insert(seg.start.as_str());
-                parent.entry(seg.end.as_str()).or_insert(seg.end.as_str());
-            }
-        }
-        fn find_str<'a>(parent: &mut BTreeMap<&'a str, &'a str>, mut cur: &'a str) -> &'a str {
-            let mut trail = Vec::new();
-            while let Some(&p) = parent.get(cur) {
-                if p == cur {
-                    break;
-                }
-                trail.push(cur);
-                cur = p;
-            }
-            for node in trail {
-                parent.insert(node, cur);
-            }
-            cur
-        }
-        fn unite_str<'a>(parent: &mut BTreeMap<&'a str, &'a str>, a: &'a str, b: &'a str) {
-            let (ra, rb) = (find_str(parent, a), find_str(parent, b));
-            if ra != rb {
-                let (root, merged) = if ra <= rb { (ra, rb) } else { (rb, ra) };
-                parent.insert(merged, root);
-            }
-        }
-        for (&v, &p) in &via_at {
-            unite_str(&mut parent, v, p);
-        }
-        for seg in &self.graph.segments {
-            if matches!(
-                seg.direction.as_known(),
-                Some(SegmentDir::LEFT | SegmentDir::RIGHT)
-            ) {
-                unite_str(&mut parent, seg.start.as_str(), seg.end.as_str());
-            }
-        }
-
-        // For each y-equivalence class, store the intersected row-local
-        // `[lo, hi]` y-window per row index. Skip individual pins whose own
-        // shrunk window is already empty (so pin-too-narrow errors stay theirs).
-        let mut class_windows: BTreeMap<&str, BTreeMap<usize, (i128, i128)>> = BTreeMap::new();
-        for (&pin_name, &source) in &pin_source {
-            let Some(&(r_idx, (y0, y1), _)) = pin_terminal.get(source) else {
-                continue;
-            };
-            let half = pin_half.get(pin_name).copied().unwrap_or(0);
-            let offset = i128::from(placed[r_idx].offset);
-            let lo = i128::from(y0) + half - offset;
-            let hi = i128::from(y1) - half - offset;
-            if lo > hi {
-                continue;
-            }
-            let root = find_str(&mut parent, pin_name);
-            class_windows
-                .entry(root)
-                .or_default()
-                .entry(r_idx)
-                .and_modify(|(cur_lo, cur_hi)| {
-                    *cur_lo = (*cur_lo).max(lo);
-                    *cur_hi = (*cur_hi).min(hi);
-                })
-                .or_insert((lo, hi));
-        }
-
-        // Row-local envelope bottom (`e0`) and top (`e1`).
-        let envelope_of = |r_idx: usize| -> Option<(i128, i128)> {
-            let row = &placed[r_idx];
-            let env = row.envelope.as_option()?;
-            let off = i128::from(row.offset);
-            Some((i128::from(env.y0) - off, i128::from(env.y1) - off))
+    /// Half the width that the drawing gives `seg` at the least, on the grid.
+    fn segment_half(&self, seg: &Segment) -> i128 {
+        let raw = if seg.width > 0 {
+            seg.width
+        } else {
+            (self.pdk.min_widths.get(seg.layer.as_str()).copied()).unwrap_or(0)
         };
-
-        let mut refused: Vec<(Span, String)> = Vec::new();
-        for &frame in &variant.frames {
-            let bands = gaps::bands(variant, frame);
-            let place: BTreeMap<Id, usize> =
-                bands.iter().enumerate().map(|(k, &b)| (b, k)).collect();
-            let row_of_band = |k: usize| -> Option<usize> {
-                let label = variant.thing(bands[k]).label.as_deref()?;
-                row_at.get(label).copied()
-            };
-
-            for s in &variant.frame(frame).symmetry {
-                if !s.kind.swaps_y() || !self.paired(s) {
-                    continue;
-                }
-                let Some(&corr) = corr_by_span.get(&(s.range.start, s.range.end)) else {
-                    continue;
-                };
-                let mut image: BTreeMap<Id, Id> = BTreeMap::new();
-                for &(a, b) in &s.judged.lines {
-                    image.insert(a, b);
-                    image.insert(b, a);
-                }
-                // Image band pairs `(k, k')` with `k <= k'`, ordered outer to
-                // inner, that have placed rows with envelopes.
-                let mut pairs: Vec<(usize, usize, usize, usize)> = Vec::new();
-                for (k, &band) in bands.iter().enumerate() {
-                    let Some(&k_img) = image.get(&band).and_then(|img| place.get(img)) else {
-                        continue;
-                    };
-                    if k > k_img {
-                        continue;
-                    }
-                    let (Some(r_top), Some(r_bot)) = (row_of_band(k), row_of_band(k_img)) else {
-                        continue;
-                    };
-                    if envelope_of(r_top).is_none() || envelope_of(r_bot).is_none() {
-                        continue;
-                    }
-                    pairs.push((k, k_img, r_top, r_bot));
-                }
-                if pairs.len() < 2 {
-                    continue;
-                }
-
-                // Partition into maximal runs where consecutive band pairs are
-                // linked by a distinct pair of adjacent gaps held equal by
-                // `Alike`.
-                let mut run_start = 0;
-                while run_start < pairs.len() {
-                    let mut run_end = run_start + 1;
-                    while run_end < pairs.len() {
-                        let (k0, k0_img, r0_top, r0_bot) = pairs[run_end - 1];
-                        let (k1, k1_img, r1_top, r1_bot) = pairs[run_end];
-                        let linked = k1 == k0 + 1
-                            && k1_img + 1 == k0_img
-                            && adjacent.contains(&(r0_top, r1_top))
-                            && adjacent.contains(&(r1_bot, r0_bot))
-                            && (r0_top, r1_top) != (r1_bot, r0_bot);
-                        if !linked {
-                            break;
-                        }
-                        run_end += 1;
-                    }
-                    let run = &pairs[run_start..run_end];
-                    run_start = run_end;
-                    if run.len() < 2 {
-                        continue;
-                    }
-
-                    // Express `S(t) = $row[r_top(t)] + $row[r_bot(t)]` as
-                    // `S_ref + shift[t]` with `S_ref = S(run.len() - 1)`:
-                    //   S(t) - S(t + 1) = (e1(r_top(t+1)) + e0(r_bot(t+1)))
-                    //                   - (e0(r_top(t))   + e1(r_bot(t))).
-                    let mut shift = vec![0i128; run.len()];
-                    for t in (0..run.len() - 1).rev() {
-                        let (_, _, r_top_t, r_bot_t) = run[t];
-                        let (_, _, r_top_n, r_bot_n) = run[t + 1];
-                        let (e0_top_t, _) = envelope_of(r_top_t).expect("checked envelope");
-                        let (_, e1_bot_t) = envelope_of(r_bot_t).expect("checked envelope");
-                        let (_, e1_top_n) = envelope_of(r_top_n).expect("checked envelope");
-                        let (e0_bot_n, _) = envelope_of(r_bot_n).expect("checked envelope");
-                        shift[t] = shift[t + 1] + (e1_top_n + e0_bot_n) - (e0_top_t + e1_bot_t);
-                    }
-
-                    let mut pair_to_t: BTreeMap<(usize, usize), usize> = BTreeMap::new();
-                    for (t, &(_, _, r_top, r_bot)) in run.iter().enumerate() {
-                        let key = if r_top <= r_bot {
-                            (r_top, r_bot)
-                        } else {
-                            (r_bot, r_top)
-                        };
-                        pair_to_t.insert(key, t);
-                    }
-
-                    // Collect intervals for `4 * y_axis - 2 * S_ref` per band
-                    // pair index `t`, merging bounds at each `t`.
-                    let mut per_t: BTreeMap<usize, (i128, i128)> = BTreeMap::new();
-                    let mut record = |t: usize, lo: i128, hi: i128| {
-                        per_t
-                            .entry(t)
-                            .and_modify(|(cur_lo, cur_hi)| {
-                                *cur_lo = (*cur_lo).max(lo);
-                                *cur_hi = (*cur_hi).min(hi);
-                            })
-                            .or_insert((lo, hi));
-                    };
-
-                    let free_y = corr.free.iter().any(|a| a.as_known() == Some(Axis::Y));
-                    if !free_y
-                        && let Some(about) = corr.about.as_option()
-                        && let (Some(&sa), Some(&sb)) = (
-                            pin_source.get(about.first.as_str()),
-                            pin_source.get(about.second.as_str()),
-                        )
-                        && let (Some(&(ra, (ay0, ay1), _)), Some(&(rb, (by0, by1), _))) =
-                            (pin_terminal.get(sa), pin_terminal.get(sb))
-                    {
-                        let key = if ra <= rb { (ra, rb) } else { (rb, ra) };
-                        if let Some(&t) = pair_to_t.get(&key) {
-                            let val = (i128::from(ay0) + i128::from(ay1))
-                                + (i128::from(by0) + i128::from(by1))
-                                - 2 * i128::from(placed[ra].offset)
-                                - 2 * i128::from(placed[rb].offset)
-                                + 2 * shift[t];
-                            record(t, val, val);
-                        }
-                    }
-
-                    for pair in &corr.pairs {
-                        let a_root = parent
-                            .contains_key(pair.first.as_str())
-                            .then(|| find_str(&mut parent, pair.first.as_str()));
-                        let b_root = parent
-                            .contains_key(pair.second.as_str())
-                            .then(|| find_str(&mut parent, pair.second.as_str()));
-                        let (Some(a_root), Some(b_root)) = (a_root, b_root) else {
-                            continue;
-                        };
-                        let (Some(a_wins), Some(b_wins)) =
-                            (class_windows.get(a_root), class_windows.get(b_root))
-                        else {
-                            continue;
-                        };
-                        for (&ra, &(la, ha)) in a_wins {
-                            if la > ha {
-                                continue;
-                            }
-                            for (&rb, &(lb, hb)) in b_wins {
-                                if lb > hb {
-                                    continue;
-                                }
-                                let key = if ra <= rb { (ra, rb) } else { (rb, ra) };
-                                if let Some(&t) = pair_to_t.get(&key) {
-                                    let lo = 2 * (la + lb + shift[t]);
-                                    let hi = 2 * (ha + hb + shift[t]);
-                                    record(t, lo, hi);
-                                }
-                            }
-                        }
-                    }
-
-                    // Keep only band pairs whose own pin bounds are mutually
-                    // consistent, then find minimal cross-band spans whose
-                    // contradiction is explained by unequal image row heights
-                    // (checking the signed contribution of intervening rows so
-                    // cancelling height differences aren't blamed, and skipping
-                    // any span whose row geometry `head_cuts` will re-place).
-                    let consistent: Vec<(usize, i128, i128)> = per_t
-                        .into_iter()
-                        .filter(|&(_, (lo, hi))| lo <= hi)
-                        .map(|(t, (lo, hi))| (t, lo, hi))
-                        .collect();
-                    let height_of = |r_idx: usize| -> i128 {
-                        let (e0, e1) = envelope_of(r_idx).expect("checked envelope");
-                        e1 - e0
-                    };
-                    let mut prefix_diff = vec![0i128; run.len() + 1];
-                    let mut prefix_head_cut = vec![0usize; run.len() + 1];
-                    for (t, &(_, _, r_top, r_bot)) in run.iter().enumerate() {
-                        prefix_diff[t + 1] = prefix_diff[t] + (height_of(r_top) - height_of(r_bot));
-                        let touched = usize::from(
-                            head_cut_rows.contains(&r_top) || head_cut_rows.contains(&r_bot),
-                        );
-                        prefix_head_cut[t + 1] = prefix_head_cut[t] + touched;
-                    }
-                    let endpoint_contrib = |t: usize, dir: i128| -> i128 {
-                        let (_, _, r_top, r_bot) = run[t];
-                        (2 * dir * (height_of(r_top) - height_of(r_bot))).max(0)
-                    };
-                    // For each `t_outer`, only the tightest conflicting
-                    // `t_inner` can be minimal.
-                    let mut min_right: BTreeMap<usize, (usize, i128)> = BTreeMap::new();
-                    for &(t_i, lo_i, _) in &consistent {
-                        for &(t_j, _, hi_j) in &consistent {
-                            if t_i == t_j || lo_i <= hi_j {
-                                continue;
-                            }
-                            let excess = lo_i - hi_j;
-                            let (t_outer, t_inner) = (t_i.min(t_j), t_i.max(t_j));
-                            if prefix_head_cut[t_inner + 1] > prefix_head_cut[t_outer] {
-                                continue;
-                            }
-                            // Interior rows strictly between `t_outer` and
-                            // `t_inner` shift `lo_outer - hi_inner` by
-                            // `+2 * sum(H_top - H_bot)` and `lo_inner - hi_outer`
-                            // by `-2 * sum(H_top - H_bot)`. Mirror-oriented
-                            // endpoints shift in the same direction by at most
-                            // `max(0, 2 * dir * (H_top - H_bot))`.
-                            let dir: i128 = if t_i < t_j { 1 } else { -1 };
-                            let signed_interior = prefix_diff[t_inner] - prefix_diff[t_outer + 1];
-                            let interior_contrib = 2 * dir * signed_interior;
-                            let max_explained = interior_contrib
-                                + endpoint_contrib(t_outer, dir)
-                                + endpoint_contrib(t_inner, dir);
-                            if max_explained < excess {
-                                continue;
-                            }
-                            min_right
-                                .entry(t_outer)
-                                .and_modify(|cur| {
-                                    if t_inner < cur.0 {
-                                        *cur = (t_inner, dir);
-                                    }
-                                })
-                                .or_insert((t_inner, dir));
-                        }
-                    }
-
-                    // Retain only minimal spans (no strictly contained span
-                    // with `t_outer < c < d <= t_inner`) in a single reverse
-                    // sweep, then format the contributing unequal rows inside
-                    // each span.
-                    let mut minimal: Vec<(usize, usize, i128)> = Vec::new();
-                    let mut best_right = usize::MAX;
-                    for (&t_outer, &(t_inner, dir)) in min_right.iter().rev() {
-                        if t_inner < best_right {
-                            best_right = t_inner;
-                            minimal.push((t_outer, t_inner, dir));
-                        }
-                    }
-                    minimal.reverse();
-                    let format_pair = |u: usize, v: usize| -> String {
-                        if u == v {
-                            format!("`{}`", placed[u].name)
-                        } else {
-                            format!("`{}`/`{}`", placed[u].name, placed[v].name)
-                        }
-                    };
-                    for (t_outer, t_inner, dir) in minimal {
-                        let (_, _, a_top, a_bot) = run[t_outer];
-                        let (_, _, b_top, b_bot) = run[t_inner];
-                        let include_interior =
-                            2 * dir * (prefix_diff[t_inner] - prefix_diff[t_outer + 1]) > 0;
-                        let rows_text: Vec<String> = (t_outer..=t_inner)
-                            .filter(|&t| {
-                                if t == t_outer {
-                                    endpoint_contrib(t_outer, dir) > 0
-                                } else if t == t_inner {
-                                    endpoint_contrib(t_inner, dir) > 0
-                                } else {
-                                    include_interior && height_of(run[t].2) != height_of(run[t].3)
-                                }
-                            })
-                            .map(|t| {
-                                let (_, _, r_top, r_bot) = run[t];
-                                format!(
-                                    "`{}` ({} nm) and `{}` ({} nm)",
-                                    placed[r_top].name,
-                                    height_of(r_top),
-                                    placed[r_bot].name,
-                                    height_of(r_bot),
-                                )
-                            })
-                            .collect();
-                        if rows_text.is_empty() {
-                            continue;
-                        }
-                        refused.push((
-                            s.range,
-                            format!(
-                                "this {} holds image gaps between its bands equal, so {} and {} \
-                                 can't share a mirror height while its image rows differ in \
-                                 height: {}: give them equal heights (for instance by splitting \
-                                 unpaired devices across both halves) or move devices without an \
-                                 image out of them",
-                                s.kind.word(),
-                                format_pair(a_top, a_bot),
-                                format_pair(b_top, b_bot),
-                                rows_text.join(", "),
-                            ),
-                        ));
-                    }
-                }
-            }
+        if raw <= 0 {
+            return 0;
         }
+        let raw = i128::from(raw);
+        let grid = i128::from(self.pdk.grid);
+        let wide = if grid > 0 {
+            let step = 2 * grid;
+            ((raw + step - 1) / step) * step
+        } else {
+            raw
+        };
+        wide / 2
+    }
 
-        for (range, message) in refused {
-            self.fail(range, message);
+    /// Image band pairs `(k, k')` of `s`, a statement of `frame`, with
+    /// `k <= k'`, ordered outer to inner, that have placed rows with
+    /// envelopes.
+    fn band_pairs(&self, frame: Id, s: &Symmetry, placed: &PlacedRows<'_>) -> Vec<BandPair> {
+        let variant = self.variant;
+        let bands = gaps::bands(variant, frame);
+        let place: BTreeMap<Id, usize> = bands.iter().enumerate().map(|(k, &b)| (b, k)).collect();
+        let row_of_band = |k: usize| -> Option<usize> {
+            let label = variant.thing(bands[k]).label.as_deref()?;
+            let row = placed.at.get(label).copied()?;
+            placed.envelope(row).map(|_| row)
+        };
+        let mut image: BTreeMap<Id, Id> = BTreeMap::new();
+        for &(a, b) in &s.judged.lines {
+            image.insert(a, b);
+            image.insert(b, a);
+        }
+        (bands.iter().enumerate())
+            .filter_map(|(upper, band)| {
+                let &lower = place.get(image.get(band)?)?;
+                (upper <= lower).then_some(())?;
+                Some(BandPair {
+                    upper,
+                    lower,
+                    top: row_of_band(upper)?,
+                    bottom: row_of_band(lower)?,
+                })
+            })
+            .collect()
+    }
+}
+
+/// The placed row of each native pin that `rows` anchor, by `row_at`, each
+/// row's index by its name.
+fn anchor_rows<'r>(rows: &'r Rows, row_at: &BTreeMap<&str, usize>) -> BTreeMap<&'r str, usize> {
+    rows.anchors
+        .iter()
+        .filter_map(|a| Some((a.name.as_str(), *row_at.get(a.row.as_str())?)))
+        .collect()
+}
+
+/// Maps each native pin source name to its placed row index, terminal
+/// rectangle and layer (reading `Rows.pins`/`Rows.anchors`, with a
+/// fallback to each row's contacts and rail for synthetic rows).
+fn terminals<'r>(
+    rows: &'r Rows,
+    row_at: &BTreeMap<&str, usize>,
+) -> BTreeMap<&'r str, Terminal<'r>> {
+    let anchor_row = anchor_rows(rows, row_at);
+    let mut found: BTreeMap<&str, Terminal<'_>> = BTreeMap::new();
+    for pin in &rows.pins {
+        if let (Some(&row), Some(shape)) =
+            (anchor_row.get(pin.name.as_str()), pin.shape.as_option())
+            && let Some(rect) = shape.rect.as_option()
+        {
+            let y = (rect.y0, rect.y1);
+            let layer = shape.layer.as_str();
+            found.insert(pin.name.as_str(), Terminal { row, y, layer });
         }
     }
+    for (row, placed) in rows.rows.iter().enumerate() {
+        for c in placed.contacts.iter().chain(placed.rail.as_option()) {
+            if !found.contains_key(c.name.as_str())
+                && let Some(shape) = c.shape.as_option()
+                && let Some(rect) = shape.rect.as_option()
+            {
+                let y = (rect.y0, rect.y1);
+                let layer = shape.layer.as_str();
+                found.insert(c.name.as_str(), Terminal { row, y, layer });
+            }
+        }
+    }
+    found
 }
 
 #[cfg(test)]

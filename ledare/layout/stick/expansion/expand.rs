@@ -142,12 +142,16 @@ use crate::lines::Lines;
 
 #[path = "brackets.rs"]
 mod brackets;
+#[path = "classes.rs"]
+mod classes;
 #[path = "feet.rs"]
 mod feet;
 #[path = "interface.rs"]
 mod interface;
 #[path = "joins.rs"]
 mod joins;
+#[path = "left_of_conflicts.rs"]
+mod left_of_conflicts;
 #[path = "opposing.rs"]
 mod opposing;
 #[path = "orders.rs"]
@@ -166,6 +170,8 @@ mod symmetry;
 mod upright;
 #[path = "written.rs"]
 mod written;
+#[path = "x_equalities.rs"]
+mod x_equalities;
 
 use stations::Station;
 
@@ -1898,17 +1904,9 @@ mod tests;
 mod gates_facing_tests;
 
 #[cfg(test)]
-#[path = "left_of_conflicts_tests.rs"]
-mod left_of_conflicts_tests;
-
-#[cfg(test)]
 #[path = "pin_filters_tests.rs"]
 mod pin_filters_tests;
 
 #[cfg(test)]
 #[path = "rows_of_cells_tests.rs"]
 mod rows_of_cells_tests;
-
-#[cfg(test)]
-#[path = "x_equalities_tests.rs"]
-mod x_equalities_tests;
