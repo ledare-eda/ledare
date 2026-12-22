@@ -57,8 +57,8 @@ message BlockUnderTest {
   // What the check's report records of the block: its block, PDK, module,
   // netlist and LVS report; what its netlist rests on (`resting`); each of
   // Ledare's estimates of a finger's stress that its fingers take, but what
-  // the check's sessions simulated and read back of it (`stressed`); and the
-  // error of its fingers' places. The runner records the rest.
+  // the check's sessions simulated and read back of it (`stressed`). The
+  // runner records the rest.
   ledare.SpecReport report = 7;
   // Each of Ledare's estimates of a mismatch that the check loaded, sorted
   // by name, as a report records one that its samples rest on
@@ -77,9 +77,9 @@ message BlockUnderTest {
   // gradients data.
   ledare.Quantity threshold_gradient = 10 [(ledare.dimension) = "V/m"];
   ledare.Quantity current_factor_gradient = 11 [(ledare.dimension) = "%/mm"];
-  // The cases of the block that `report`'s errors are of, in the order in
-  // which they ran, before the spec's tests: of an extracted block with
-  // places, that its fingers can be placed. A sharded check deals each to
+  // The cases of the block, before the spec's tests: of an extracted block
+  // with places, that its fingers are placed, which has no error in `report`,
+  // as the program fails where they can't be. A sharded check deals each to
   // one shard, with the spec's tests at their conditions, by its name (the
   // runner's `Shard`); none where the program ran none.
   repeated BlockCase cases = 12;

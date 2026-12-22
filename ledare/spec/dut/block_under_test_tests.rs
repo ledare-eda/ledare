@@ -620,8 +620,9 @@ fn unplaceable_extracted_fingers_fail_with_places_case_words() {
     argv.push(format!("--lvs={}", lvs_path.display()));
     let err = run(argv).unwrap_err();
     assert!(
-        err.to_string()
-            .starts_with("a gradient can't place the fingers of inv_extracted: "),
+        err.to_string().starts_with(
+            "can't match the extracted transistors to the drawn fingers of inv_extracted: "
+        ),
         "unexpected error: {err}"
     );
 }

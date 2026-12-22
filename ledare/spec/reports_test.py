@@ -238,12 +238,14 @@ class SpecTestTest(unittest.TestCase):
         self,
     ) -> None:
         """`--test` judges the selected methods and the check's own errors,
-        which are of no method: fingers that a gradient can't place."""
+        which are of no method: transistors that match no drawn finger, in
+        a report made here, as no check records that error now."""
         report = _passing()
         report.errors.add(
             test="places",
             message=(
-                "a gradient can't place the fingers of resistor: "
+                "can't match the extracted transistors to the drawn fingers of "
+                "resistor: "
                 "X1 (a resistor) at (1, 1) um is in no channel"
             ),
         )
@@ -252,7 +254,7 @@ class SpecTestTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("PASS test_threshold/threshold", printed)
         self.assertIn("1 failure(s):", printed)
-        self.assertIn("places: a gradient can't place the fingers of", printed)
+        self.assertIn("places: can't match the extracted transistors to", printed)
         # It is no method of the spec's to select.
         code, printed = _test(path, "--test=places")
         self.assertEqual(code, 1)

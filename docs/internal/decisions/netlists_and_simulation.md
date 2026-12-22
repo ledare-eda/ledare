@@ -1981,44 +1981,43 @@ conditions are dealt to `shard_count` actions (default one), each on one CPU,
 round-robin in name order; solver sessions run in actions of their own, so the
 shards concern result processing alone. Each action writes a SpecReport
 textproto, the runner's, whether or not the block meets its spec, with what
-fails the same in every run: an expectation that fails, a test that can't be
-evaluated at a condition or makes no expectation there, a generator that gives
-another circuit when the block under test's program builds the block again, and
-a layout whose fingers a gradient can't place (the cases that it records,
-ledare/spec/dut/block.py). What keeps the check from running at all fails the
-action, and so the test fails to build: arguments or files that it can't read or
-that don't check, a plan that isn't the spec's, a layout that fails LVS
-(signoff.md, "A generated layout that fails LVS fails the build"), a block that
-can't be built, a spec without tests. So does an `OSError` or a `MemoryError` in
-the block under test's program (`TRANSIENT`, block.py), or a result that the
-filesystem fails to give the runner (`Unread::Io`): too many open files or a
-full memory says something of the machine, which a rerun may not repeat, and
-Bazel caches no failed action. The test, `<check>`, small, reads the shards'
-reports (ledare/spec/reading.py) and fails on any failure, printing the worst of
-each expectation, then each failed measurement with its condition, value and
-limit, and each error; its `--test` selects the methods that it judges, from
-reports that hold all of them, and judges the check's own errors
-(`reports.CHECKS`) whichever it selects. A report has no timestamps, and the
-errors that the block under test's program records name files by paths that
-don't say where the action ran and no object by its address (`portable`,
-block.py): it is the same wherever it is made, and what reads it is cached. So
-the check runs once for its test, the block's qualification table and anything
-else that reads its report (specs.md, "Qualification tables"). The cost is that
-a check has a test's timeout and retries no more: one that hangs is stopped by
-the command's outer timeout ("A simulation pool's actions and a spec check's
-report actions have no deadline of their own"), and `bazel build` of a test runs
-its check. Simulation stages belong to `simulation_stages`. *Rejected:* the
-check in the test, which wrote its report to the test's undeclared outputs
-(another target can't read a test's outputs, so a table could be checked only by
-hand, from `bazel-testlogs`, which keeps the last report that passed after a
-check fails to build); a check that raises failing its action, whatever it
-raised (one broken measurement would fail the build of the block's reports and
-table, and lose its other results), and one that records whatever it raised (a
-failure of the machine's, such as too many open files, would be cached as the
-block's in the action and disk caches, failing its test until an input changed,
-as a timed-out simulation's result would, "... have no deadline of their own");
-per-method targets without a measured processing need (repeat startup and
-planning); removing sharding (prevents parallel reductions).
+fails the same in every run: an expectation that fails, and a test that can't be
+evaluated at a condition or makes no expectation there. What keeps the check
+from running at all fails the action, and so the test fails to build: arguments
+or files that it can't read or that don't check, a plan that isn't the spec's, a
+layout that fails LVS (signoff.md, "A generated layout that fails LVS fails the
+build"), a layout whose drawn fingers the extracted transistors don't match
+(ledare/spec/dut/block_under_test.rs), a block that can't be built, a spec
+without tests. So does an `OSError` or a `MemoryError` in the block under test's
+program (`TRANSIENT`, block.py), or a result that the filesystem fails to give
+the runner (`Unread::Io`): too many open files or a full memory says something
+of the machine, which a rerun may not repeat, and Bazel caches no failed action.
+The test, `<check>`, small, reads the shards' reports (ledare/spec/reading.py)
+and fails on any failure, printing the worst of each expectation, then each
+failed measurement with its condition, value and limit, and each error; its
+`--test` selects the methods that it judges, from reports that hold all of them,
+and judges the check's own errors (`reports.CHECKS`) whichever it selects. A
+report has no timestamps, and the errors that the block under test's program
+records name files by paths that don't say where the action ran and no object by
+its address (`portable`, block.py): it is the same wherever it is made, and what
+reads it is cached. So the check runs once for its test, the block's
+qualification table and anything else that reads its report (specs.md,
+"Qualification tables"). The cost is that a check has a test's timeout and
+retries no more: one that hangs is stopped by the command's outer timeout ("A
+simulation pool's actions and a spec check's report actions have no deadline of
+their own"), and `bazel build` of a test runs its check. Simulation stages
+belong to `simulation_stages`. *Rejected:* the check in the test, which wrote
+its report to the test's undeclared outputs (another target can't read a test's
+outputs, so a table could be checked only by hand, from `bazel-testlogs`, which
+keeps the last report that passed after a check fails to build); a check that
+raises failing its action, whatever it raised (one broken measurement would fail
+the build of the block's reports and table, and lose its other results), and one
+that records whatever it raised (a failure of the machine's, such as too many
+open files, would be cached as the block's in the action and disk caches,
+failing its test until an input changed, as a timed-out simulation's result
+would, "... have no deadline of their own"); per-method targets without a
+measured processing need (repeat startup and planning); removing sharding
+(prevents parallel reductions).
 
 **A spec check's simulations and reports are rules that read the block's
 LedareBlockInfo, and one shared Rust program builds every ordinary check's block

@@ -3594,16 +3594,16 @@ that finger's place, after checking that the finger is of the schematic device
 on the device's nets. A device in no channel, two devices in one, a device of
 other nets than its channel's device, a device without a point and a channel
 without a device are errors that name them. The post-layout spec check of every
-block with a layout has a case, `Places`, that finds them, whether or not the
-spec simulates a gradient, and records an error in its report if it can't, so
-every extraction that a post-layout check makes is checked: on both PDKs for the
-blocks that have parameters for both, and on gf180mcuD only for the folded
-cascode and the preamplifier. It takes under a second: the folded cascode's
-whole post-layout spec check, which reads the cells that its layout action drew
-and finds its 178 fingers on gf180mcuD, took 1.1 s, and most blocks' less. A
-break after layout reads the places too: a place names a finger's card and its
-schematic device, so the runner's planning and the compile program find a
-device's fingers by them, and split its net at the cut
+block with a layout finds them, whether or not the spec simulates a gradient, as
+its block under test is made, which fails if it can't, so every extraction that
+a post-layout check makes is checked: on both PDKs for the blocks that have
+parameters for both, and on gf180mcuD only for the folded cascode and the
+preamplifier. It takes under a second: the folded cascode's whole post-layout
+spec check, which reads the cells that its layout action drew and finds its 178
+fingers on gf180mcuD, took 1.1 s, and most blocks' less. A break after layout
+reads the places too: a place names a finger's card and its schematic device, so
+the runner's planning and the compile program find a device's fingers by them,
+and split its net at the cut
 ([netlists and simulation](netlists_and_simulation.md#the-simulator), "A break
 moves a device's terminal onto a node of its own, ..."). *Rejected:* the places
 in a file of their own beside the netlist (one more output of the extraction,

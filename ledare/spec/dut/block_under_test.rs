@@ -599,7 +599,7 @@ fn build(args: &Args) -> Result<BlockUnderTest, Error> {
                     )
                 {
                     Error::new(format!(
-                        "a gradient can't place the fingers of {}: {error}",
+                        "can't match the extracted transistors to the drawn fingers of {}: {error}",
                         dut_package.top
                     ))
                 } else {

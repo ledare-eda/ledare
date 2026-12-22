@@ -437,6 +437,9 @@ placed = place_rows([
   rows: `"M1 M2 M2 M1"` interdigitates two devices. `sd` turns the row: its
   sources and drains up and its gates down (`"up"`), or the other way
   (`"down"`), which `row` requires, as nothing chooses it.
+- One device may stand in several rows, so a transistor drawn in parts is one
+  device, not several in parallel
+  ([A transistor in parts](#a-transistor-in-parts)).
 - Neighbouring transistors share diffusion where their facing ends are on the
   same net and their fingers are of one width; each is flipped to make that
   happen as often as possible. Neighbours of different widths each get a
@@ -686,6 +689,36 @@ Limits, for now:
   the substrate's.
 - `place_rows` draws one set of rows per cell (one frame, or frames side by
   side).
+
+### A transistor in parts
+
+A transistor drawn in parts is one device in the schematic, with a finger or
+more for each part. One in two halves, each the other's image about a horizontal
+axis, has two fingers and a `w` of the two halves' widths added up. It stands in
+a row on each side of the axis, under a `mirror_y`:
+
+```python
+rows = [
+    ...
+    upper := row("M1", sd = "up"),
+    t_in_a := track(wire("in", gate(upper, "in"), in_pin)),
+    tie := rail("vss", vss_a, contact_rows = 2),
+    t_in_b := track(wire("in", gate(lower, "in"), in_pin)),
+    lower := row("M1", sd = "down"),
+    ...
+],
+symmetry = [mirror_y()],
+```
+
+The halves need no `symmetric(...)`, as they are one device.
+
+Two MOSFETs of one polarity on the same gate, source and drain can draw and pass
+LVS, but sign-off and post-layout simulation refuse them, whatever their sizes:
+a finger's device is found by its nets, which are both devices'. Their error
+says that "the fingers of parallel devices can't be told apart". The layout
+itself is refused where it must know their gates, as for a `same_metal` over
+them, or where a placed block has one in a matched group. It then says that some
+of their fingers are missing.
 
 ### Classes in one frame
 
