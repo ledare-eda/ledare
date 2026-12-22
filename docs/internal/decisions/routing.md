@@ -5347,13 +5347,48 @@ with the decide pass's orders, which keep the pad apart from the strap, so the
 proof, which takes them as one conductor there, finds no notch between them
 (sites_tests.rs's `dead_zones`). *Rejected:* narrowing every access's landing
 (it would change what every plain graph, each block's routing among them, proves
-and fills, which the dead zone, a site's, doesn't ask); leaving a site's landing
-joined to the other strap (the proof then took the pad and that strap as one
-conductor and no order kept them apart: the construction qualification's
-`two_vias` at sky130A 400-410 nm and gf180mcuD 520-525 nm put the pad corner to
-corner with the strap, or across a notch narrower than m1's width, which no fill
-closes, and the proof lacked it); filling or merging the pad into the strap (a
-corner or a sliver under m1's width has no legal fill).
+and fills, which the dead zone, a site's, doesn't ask; of a plain graph, see the
+next entry); leaving a site's landing joined to the other strap (the proof then
+took the pad and that strap as one conductor and no order kept them apart: the
+construction qualification's `two_vias` at sky130A 400-410 nm and gf180mcuD
+520-525 nm put the pad corner to corner with the strap, or across a notch
+narrower than m1's width, which no fill closes, and the proof lacked it);
+filling or merging the pad into the strap (a corner or a sliver under m1's width
+has no legal fill).
+
+**The solve keeps an access's landing apart from its net's other native metal,
+or has them meet, where the net alone joins the two.** An access of a plain
+graph joins its landing to every piece of its net's native metal on the
+landing's layer, though the routing may join the two on another layer only, as a
+diode's drain and its gate strap that wires on two tracks join. The proof so
+takes the pad and the strap as one conductor and fills a gap between them, but a
+gap narrower across than the layer's least width, or a corner, has no fill: no
+row of the solve kept the two from standing so, and the drawing was refused,
+naming the row's own support, which no statement takes. A diode of the narrowest
+finger that holds a contact was, on tracks alone or among others, and joined by
+a strap beside its drain's via (`landings`' `diode_tracks` and `diode_strap`).
+So the completion takes such a pair as a candidate, told by the joints that the
+landing has with every access narrowed as a site's is (`Assembled::own_joints`),
+with the relations that keep two objects apart and two more, after them in the
+tie: that the two share at least the layer's least width along y, or along x
+(`SpatialOrder.meets`). Either is enough whatever the other axis holds, as the
+metal then overlaps by a legal width, or faces across a gap that a fill closes
+or that is the layer's space. The proof, the fills and the pads' sides read the
+landing's joints as before. A meeting names the object that holds the native
+metal, so a pair is a candidate only where that object is the piece and no more;
+any other stays the proof's. A pair of objects that lacks another separation too
+takes the relations that keep it apart alone. The decision carries a meeting to
+the draw pass as an order; the choices that a drawing reports leave it out, as
+no statement of a client says one. The 33 layout goldens of the blocks and the
+framework's size variants draw as they did. *Rejected:* the relations that keep
+the two apart alone, by narrowing every access's landing (each layout that had
+filled or overlapped such a pair must part it: `mirror_bank` on gf180mcuD drew
+2.3 % taller, `current_mirror_ratio1` on sky130A 1.0 % and the folded cascode on
+gf180mcuD 0.7 %, for 6 % more of CP-SAT's work over the blocks, where the
+meetings took 0.2 %); lowering again with an order where the proof refuses (a
+second solve that follows the first's result, which "Every layout completes its
+orders in the lowering's solve, ..." rejects); a fill of a gap narrower than the
+layer's width, or of a corner (no legal shape is one).
 
 **An alternative's model states only the layout's orders that name its own
 items, and the decide pass holds an order of two base items where it takes the

@@ -2529,12 +2529,62 @@ pub fn order_differences_with(
     Ok((diffs, bounds))
 }
 
+/// The differences by which the two items of `order`, of one net, share at
+/// least their layer's least width along its axis (`SpatialOrder.meets`):
+/// each two of their shapes on each of its layers.
+fn meeting_differences(
+    spaces: &OrderSpaces,
+    order: &SpatialOrder,
+    label: &str,
+) -> Result<Vec<Wide>, Error> {
+    let [a, b] = &order.items[..] else {
+        panic!("a meeting of other than two items");
+    };
+    let shapes = |item: &str| -> &Vec<Footprint> {
+        let own = order.own.then(|| spaces.own.get(item)).flatten();
+        own.unwrap_or_else(|| spaces.extents.get(item).expect("an item's footprints"))
+    };
+    let x = routing_ir::axis(order) == "x";
+    let mut out = Vec::new();
+    for layer in &order.layers {
+        let least = i128::from(spaces.tech.width(layer)?);
+        let reason = format!(
+            "{label}: {a} and {b} share {} um of {layer}, its least width, along {}",
+            um(least),
+            if x { "x" } else { "y" }
+        );
+        // An object stands for the layers that it names, of none for every one.
+        let on = |f: &&Footprint| {
+            layers_of(spaces.objects, f).is_none_or(|layers| layers.contains(layer))
+        };
+        for first in shapes(a).iter().filter(on) {
+            for second in shapes(b).iter().filter(on) {
+                for (p, q) in [(first, second), (second, first)] {
+                    let (low, high) = if x { (&p.x0, &q.x1) } else { (&p.y0, &q.y1) };
+                    out.push(Wide {
+                        before: low.variable.clone(),
+                        after: high.variable.clone(),
+                        distance: low.offset - high.offset + least,
+                        reason: reason.clone(),
+                        names: vec![a.clone(), b.clone()],
+                    });
+                }
+            }
+        }
+    }
+    assert!(!out.is_empty(), "{label}: a meeting of no two shapes");
+    Ok(out)
+}
+
 fn order_differences_into(
     spaces: &OrderSpaces,
     order: &SpatialOrder,
     label: &str,
     mut bounds: Option<&mut Vec<OrderBound>>,
 ) -> Result<Vec<Wide>, Error> {
+    if order.meets {
+        return meeting_differences(spaces, order, label);
+    }
     let tech = spaces.tech;
     let wide_space = |f: &Footprint| -> Result<i64, Error> {
         if !tech.is_conductor(&f.layer) {

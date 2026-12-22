@@ -61,6 +61,7 @@ pub fn same_order(a: &SpatialOrder, b: &SpatialOrder) -> bool {
         && a.name == b.name
         && a.layers == b.layers
         && a.own == b.own
+        && a.meets == b.meets
 }
 
 /// How the lowering names `order`, at `index` among the graph's, in its

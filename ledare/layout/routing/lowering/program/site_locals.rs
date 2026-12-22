@@ -1223,6 +1223,7 @@ pub(crate) fn local<S: Solver + Clone>(
             footprints: &asm.footprints,
             base_shapes: &read.base_shapes,
             joints: &asm.joints,
+            own_joints: &asm.own_joints,
             objects: &read.objects,
             places: &read.places,
             moving: &moving,

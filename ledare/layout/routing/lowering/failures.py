@@ -266,7 +266,10 @@ def _relation(order: SpatialOrder, locate: Callable[[str], str] | None = None) -
     layers where it names them: ``a below b on m1``, each item named by
     ``locate``, a client's, where given."""
     items = order.items if locate is None else [locate(i) for i in order.items]
-    said = f" {_WORDS[order.direction]} ".join(items)
+    if order.meets:
+        said = " and ".join(items) + f" sharing a width along {order.axis}"
+    else:
+        said = f" {_WORDS[order.direction]} ".join(items)
     return f"{said} on {', '.join(order.layers)}" if order.layers else said
 
 

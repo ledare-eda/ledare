@@ -129,6 +129,7 @@ pub(super) fn discover_cond_offered<S: Solver + Clone>(
         footprints: &found.footprints,
         base_shapes: &read.base_shapes,
         joints: &found.joints,
+        own_joints: &found.own_joints,
         objects: &read.objects,
         places: &read.places,
         moving: &moving,

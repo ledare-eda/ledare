@@ -1452,7 +1452,11 @@ fill there may join on that layer pieces that the graph joins only through
 another layer, one net's, as the fill between an access's pad and other native
 metal of its net does. A routed cut keeps the cut layer's space from every cut
 drawn before the routing. Where the two are one, the lowering fills a notch
-between them as between two routed shapes; where they aren't, the completion
+between them as between two routed shapes; where the net alone joins a landing
+to a piece, not the routing on that layer, the completion keeps the two apart or
+has them share the layer's least width along x or y, so that no gap too narrow
+to fill nor a corner is left (`SpatialOrder.meets`, which the reported choices
+leave out, as no statement says it); where they aren't one, the completion
 relates them as it relates two nets' shapes, where an object holds the shape
 drawn before. The proof holds a fill apart from what it doesn't take as one with
 it, another net's shapes and those of its own net that it isn't joined to, and a

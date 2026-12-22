@@ -134,6 +134,7 @@ type Side = (
     &'static str,
     Vec<(String, String)>,
     BTreeSet<String>,
+    bool,
 );
 
 /// `order`'s pair, axis, side and layers, the pair and the layers each a
@@ -144,6 +145,7 @@ fn side(order: &SpatialOrder) -> Side {
         axis(order),
         edges(order),
         order.layers.iter().cloned().collect(),
+        order.meets,
     )
 }
 
@@ -363,7 +365,8 @@ pub fn offered(rule: Rule, first: &str, second: &str) -> Vec<SpatialOrder> {
 /// `order`, of two objects, as `order` states it (`ordered`). Panics on an
 /// order of other than two items, or of no direction that it knows, a
 /// bug: completion constructs pairs, and the draw pass refuses a supplied
-/// chosen order of another size before converting it to a statement.
+/// chosen order of another size before converting it to a statement. No
+/// statement says that two items meet, which its callers leave out.
 pub fn ordered(order: &SpatialOrder) -> statements::Ordered {
     let [first, second] = &order.items[..] else {
         panic!("a completed order must have exactly two items");
@@ -608,7 +611,7 @@ fn imaged(
     for (z, o) in own {
         let mut alike: Vec<&(String, SpatialOrder)> = other
             .iter()
-            .filter(|(_, u)| u.direction == o.direction)
+            .filter(|(_, u)| u.direction == o.direction && u.meets == o.meets)
             .collect();
         if alike.len() > 1 {
             // `own` and `other` are completion candidates, constructed
@@ -1227,9 +1230,9 @@ fn kept_spaces<E>(
     Ok(())
 }
 
-/// A pair's relations as the candidates merge them, by direction and
-/// items, each with the layers of the shapes that it keeps apart.
-type Merged = Ordered<(i32, Vec<String>), SpatialOrder>;
+/// A pair's relations as the candidates merge them, by direction, items and
+/// whether they meet, each with the layers of its shapes.
+type Merged = Ordered<(i32, Vec<String>, bool), SpatialOrder>;
 
 /// The orders that a picture leaves open, a structure pass: every pair of
 /// shapes that the proof holds apart and that the differences prove apart
@@ -1261,13 +1264,21 @@ type Merged = Ordered<(i32, Vec<String>), SpatialOrder>;
 /// routing's, where the object that holds it stands for the routing's layer
 /// too, as a cell's open top plate's cut, `capm_via`, stands for via3 on
 /// sky130A: at the larger of the two layers' spaces, as of two shapes of
-/// one layer, which the rules between the two layers by name don't ask.
+/// one layer, which the rules between the two layers by name don't ask. And
+/// every pair of one of the routing's shapes and a piece of its net's native
+/// metal that the proof takes as one conductor with it by an access's landing
+/// alone, which `own_base`, `base` with the joints of `Opening::own_joints`,
+/// tells: with the completion's relations, and then those that have the two
+/// meet (`SpatialOrder.meets`) along y and along x (decisions/routing.md, "The
+/// solve keeps an access's landing apart from its net's other native metal, or
+/// has them meet, ...").
 #[allow(clippy::too_many_arguments)]
 fn order_candidates<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     footprints: &[Footprint],
     rooms: &[Footprint],
     base: &[Footprint],
+    own_base: &[Footprint],
     given: &Candidating<'_>,
 ) -> Result<(Vec<SpatialOrder>, Vec<Vec<SpatialOrder>>), Error> {
     let tech = given.tech;
@@ -1381,14 +1392,19 @@ fn order_candidates<S: Solver + Clone>(
         }))
     };
     let mut found: Ordered<BTreeSet<String>, Merged> = Ordered::new();
+    // The pairs of objects with two shapes that the proof doesn't take as
+    // one conductor, which a meeting wouldn't keep apart.
+    let mut unmet: BTreeSet<BTreeSet<String>> = BTreeSet::new();
     // A pair kept `gap` apart, where the differences don't already, or
     // offered whatever they prove where `gap` is None; `layers` the layers
-    // of the shapes of `a`'s and of `b`'s that the relations keep apart.
+    // of the shapes of `a`'s and of `b`'s that the relations keep apart; and
+    // where `meeting`, or sharing the layer's least width along an axis.
     let mut offer = |constraints: &mut Constraints<S>,
                      a: &Footprint,
                      b: &Footprint,
                      gap: Option<i128>,
-                     layers: (&str, &str)|
+                     layers: (&str, &str),
+                     meeting: bool|
      -> Result<(), Error> {
         if let Some(gap) = gap {
             if gap == 0 {
@@ -1418,7 +1434,7 @@ fn order_candidates<S: Solver + Clone>(
             } else {
                 ((a, layers.0), (b, layers.1))
             };
-        let options = (given.relations)(&Lack {
+        let mut options = (given.relations)(&Lack {
             first: a.object().to_string(),
             first_layer: first_layer.to_string(),
             second: b.object().to_string(),
@@ -1427,9 +1443,30 @@ fn order_candidates<S: Solver + Clone>(
         if options.is_empty() {
             return Ok(());
         }
+        if meeting {
+            let (first, second) = (a.object(), b.object());
+            for direction in [Direction::BOTTOM_TO_TOP, Direction::LEFT_TO_RIGHT] {
+                let across = if direction == Direction::LEFT_TO_RIGHT {
+                    "x"
+                } else {
+                    "y"
+                };
+                options.push(SpatialOrder {
+                    layers: vec![first_layer.to_string()],
+                    meets: true,
+                    ..order_of(
+                        direction,
+                        [first, second],
+                        format!("completed: {first} meets {second} along {across}"),
+                    )
+                });
+            }
+        } else {
+            unmet.insert(items_of(&options[0]));
+        }
         let merged = found.setdefault(items_of(&options[0]), Ordered::new);
         for o in options {
-            let relation = (o.direction.to_i32(), o.items.clone());
+            let relation = (o.direction.to_i32(), o.items.clone(), o.meets);
             match merged.get_mut(&relation) {
                 None => merged.insert(relation, o),
                 Some(known) => {
@@ -1461,9 +1498,21 @@ fn order_candidates<S: Solver + Clone>(
                 &wide_routing[j],
                 false,
             )?;
-            offer(constraints, a, b, Some(gap), (&a.layer, &b.layer))?;
+            offer(constraints, a, b, Some(gap), (&a.layer, &b.layer), false)?;
         }
     }
+    // Whether the object that holds `b`, which an order names, is `b`'s metal
+    // and no more: a meeting with more of it needn't be one with `b`, so that
+    // the pair stays the proof's.
+    let whole = |b: &Footprint| {
+        given
+            .extents
+            .get(b.object())
+            .is_some_and(|fs| match &fs[..] {
+                [f] => (&f.x0, &f.y0, &f.x1, &f.y1) == (&b.x0, &b.y0, &b.x1, &b.y1),
+                _ => false,
+            })
+    };
     // A shape drawn before the routing, of another net or of the
     // footprint's own that the proof doesn't take as one conductor with it,
     // as the proof holds them apart.
@@ -1479,7 +1528,22 @@ fn order_candidates<S: Solver + Clone>(
                 &wide_base[j],
                 true,
             )?;
-            offer(constraints, a, b, Some(gap), (&a.layer, &b.layer))?;
+            offer(constraints, a, b, Some(gap), (&a.layer, &b.layer), false)?;
+        } else if a.layer == b.layer && !(given.one)(a, &own_base[j]) && whole(b) {
+            // One conductor by an access's landing alone, which joins the two
+            // by the net and not by metal: the solve keeps them apart or has
+            // them meet, as the proof fills no gap too narrow to fill, nor a
+            // corner.
+            let gap = gap_of(
+                a,
+                b,
+                routing_layers[i],
+                base_layers[j],
+                &wide_routing[i],
+                &wide_base[j],
+                true,
+            )?;
+            offer(constraints, a, b, Some(gap), (&a.layer, &b.layer), true)?;
         }
     }
     if !rooms.is_empty() {
@@ -1499,7 +1563,7 @@ fn order_candidates<S: Solver + Clone>(
                     (room_layers[k], &wide_rooms[k])
                 };
                 let gap = gap_of(a, b, room_layers[i], lb, &wide_rooms[i], wb, false)?;
-                offer(constraints, a, b, Some(gap), (&a.layer, &b.layer))?;
+                offer(constraints, a, b, Some(gap), (&a.layer, &b.layer), false)?;
             }
         }
         for (i, j) in facing(tech, &rooms, Some(base))? {
@@ -1514,7 +1578,7 @@ fn order_candidates<S: Solver + Clone>(
                     &wide_base[j],
                     true,
                 )?;
-                offer(constraints, a, b, Some(gap), (&a.layer, &b.layer))?;
+                offer(constraints, a, b, Some(gap), (&a.layer, &b.layer), false)?;
             }
         }
     }
@@ -1531,6 +1595,7 @@ fn order_candidates<S: Solver + Clone>(
                     part,
                     Some(i128::from(*space)),
                     (&a.layer, &part.layer),
+                    false,
                 )?;
             }
         }
@@ -1541,6 +1606,7 @@ fn order_candidates<S: Solver + Clone>(
                 part,
                 Some(i128::from(*space)),
                 (&a.layer, &part.layer),
+                false,
             )?;
         }
     }
@@ -1568,7 +1634,14 @@ fn order_candidates<S: Solver + Clone>(
             .max(spacing::layer_space(tech, &b.layer, &b.layer)?);
         for a in routing.iter().filter(|a| a.layer == layer) {
             if a.net != b.net || !(given.one)(a, b) {
-                offer(constraints, a, b, Some(i128::from(gap)), (layer, layer))?;
+                offer(
+                    constraints,
+                    a,
+                    b,
+                    Some(i128::from(gap)),
+                    (layer, layer),
+                    false,
+                )?;
             }
         }
     }
@@ -1604,6 +1677,7 @@ fn order_candidates<S: Solver + Clone>(
                 object,
                 Some(i128::from(space)),
                 (&a.layer, &a.layer),
+                false,
             )
         },
     )?;
@@ -1627,9 +1701,10 @@ fn order_candidates<S: Solver + Clone>(
             })
     };
     let (mut forced, mut choices) = (Vec::new(), Vec::new());
-    for (_, merged) in found.iter() {
+    for (items, merged) in found.iter() {
         let options: Vec<SpatialOrder> = merged
             .iter()
+            .filter(|(_, o)| !o.meets || !unmet.contains(items))
             .map(|(_, o)| SpatialOrder {
                 own: true,
                 ..facing_end(o, given.run_ends)
@@ -1653,6 +1728,9 @@ fn order_candidates<S: Solver + Clone>(
 /// its name naming the last too. Panics on an order of other than two
 /// items, a bug: a candidate is of two.
 fn facing_end(order: &SpatialOrder, run_ends: &Ordered<String, Segment>) -> SpatialOrder {
+    if order.meets {
+        return order.clone();
+    }
     let [(low, _)] = &edges(order)[..] else {
         panic!("a completed order must have exactly two items");
     };
@@ -1697,6 +1775,10 @@ pub struct Opening<'a> {
     pub footprints: &'a [Footprint],
     pub base_shapes: &'a [Shape],
     pub joints: &'a [BTreeSet<String>],
+    /// The joints by which a pair that the proof takes as one conductor by
+    /// an access's landing alone is a candidate, apart or meeting
+    /// (`Assembled::own_joints`).
+    pub own_joints: &'a [BTreeSet<String>],
     pub objects: &'a Ordered<String, Object>,
     pub places: &'a Places,
     pub moving: &'a dyn Fn(&str, &Shape) -> Footprint,
@@ -1799,6 +1881,14 @@ fn candidates_found<S: Solver + Clone>(
             ..(given.moving)(holders.holder(shape), shape)
         })
         .collect();
+    let own_base: Vec<Footprint> = base
+        .iter()
+        .zip(given.own_joints)
+        .map(|(f, j)| Footprint {
+            joins: j.clone(),
+            ..f.clone()
+        })
+        .collect();
     let pieces =
         proofs::pin_pieces_with_sites(given.terminals, given.pin_sites, given.base_shapes, &[]).0;
     let rail_sides = proofs::rail_sides(
@@ -1862,6 +1952,7 @@ fn candidates_found<S: Solver + Clone>(
         given.footprints,
         given.rooms,
         &base,
+        &own_base,
         &Candidating {
             tech,
             ways: given.kind_pads,

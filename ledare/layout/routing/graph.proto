@@ -181,6 +181,12 @@ message SpatialOrder {
   // How the lowering names the order in its reasons, as its client gives
   // it; empty for the lowering's own name.
   string label = 6;
+  // Whether the order, of two items of one net that the lowering completes,
+  // has them share at least their layer's least width along its axis, on each
+  // of its layers, rather than keep them apart: their metal then overlaps,
+  // touches, or faces across a gap that a fill closes or that is the layer's
+  // space.
+  bool meets = 7;
 }
 
 // A port pin on a segment.

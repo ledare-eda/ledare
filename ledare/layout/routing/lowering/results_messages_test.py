@@ -302,6 +302,9 @@ class ResultsMessagesTest(unittest.TestCase):
         relations = (
             SpatialOrder("bottom_to_top", ("v", "u"), own=True),
             SpatialOrder("left_to_right", ("u", "v"), own=True),
+            SpatialOrder(
+                "bottom_to_top", ("u", "v"), layers=("m1",), own=True, meets=True
+            ),
         )
         candidates = Candidates(ruled_out=(RuledOutPair(("u", "v"), relations),))
         drawn = Drawn(
@@ -314,7 +317,7 @@ class ResultsMessagesTest(unittest.TestCase):
         (found,) = messages.message_of(drawn).discovery.passes
         self.assertEqual(
             [list(r.items) for r in found.candidates.ruled_out[0].relations],
-            [["v", "u"], ["u", "v"]],
+            [["v", "u"], ["u", "v"], ["u", "v"]],
         )
 
     def test_a_failed_lowerings_room_goes_both_ways(self) -> None:

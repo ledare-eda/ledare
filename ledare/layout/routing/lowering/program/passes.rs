@@ -1536,6 +1536,7 @@ fn with_choices(drawn: Drawn, rows: Option<(&Rows, &Rows)>) -> Result<Drawn, Sto
 
 /// Each order that `drawn` took of those that the graph leaves open, as
 /// `order` states it (`open_orders::ordered`), in its order (`OrderTaken`),
+/// but one that has two items meet, which no statement says,
 /// each of two items, as the draw pass holds them (`draw_pass`): open
 /// where its pair, the set of its two items, is a pair of one of the
 /// candidates of two or more relations of its discovery's last pass that
@@ -1565,6 +1566,7 @@ fn orders_taken(drawn: &Drawn) -> Vec<OrderTaken> {
     drawn
         .orders
         .iter()
+        .filter(|taken| !taken.meets)
         .map(|taken| OrderTaken {
             order: open_orders::ordered(taken),
             open: pairs.contains(&pair(taken)),
