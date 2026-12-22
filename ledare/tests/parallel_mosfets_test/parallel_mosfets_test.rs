@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Whose each finger of the fixtures' MOSFETs in parallel is, at coordinates
-//! written here (docs/proposals/parallel_mosfets.md): the device that the
+//! written here (docs/proposals/done/parallel_mosfets.md): the device that the
 //! cell records drawing there (cell.proto's `fingers`), that of the card
 //! that the extraction places there, by the block under test's places, and
 //! that of the card's Monte Carlo unit. The gates, sources and drains can't

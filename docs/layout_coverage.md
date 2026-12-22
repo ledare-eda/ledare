@@ -120,14 +120,15 @@ Checks used below:
   share, the members on the same two nets as one element, per unit of all their
   units, held to the same fraction for capacitors and to 0.01 fF plus 1 % of the
   larger value per unit for resistors. A member's drops are of its own cards,
-  which, of passives in parallel on the same nets, the layout's cells tell apart
-  by the strip or plate that holds each card's point; where a point or the
-  cells' record is missing, the drops alone are unchecked, listed under `drops`.
-  Groups of instances aren't compared, nor, yet, is a group of MOSFETs whose
-  members are in parallel on the same nets: the report names each as not
-  compared, and the symmetry test fails unless the block's exceptions file lists
-  the group alone, with why. A sweep's symmetry column counts rules alone, so it
-  can show `-` for a block whose only group is listed so.
+  which, of passives or MOSFETs in parallel on the same nets, the layout's cells
+  tell apart by the strip, plate or finger that holds each card's point; where a
+  point or the cells' record is missing, the drops alone are unchecked, listed
+  under `drops`. MOSFETs' coupling is of elements too, the members whose drains
+  are on one net, per finger. Groups of instances aren't compared: the report
+  names each as not compared, and the symmetry test fails unless the block's
+  exceptions file lists the group alone, with why. A sweep's symmetry column
+  counts rules alone, so it can show `-` for a block whose only group is listed
+  so.
 - **match**: requested geometric properties measured from the finished cell’s
   recognised fingers, resistors’ strips and capacitors’ plates, including placed
   children and their surroundings. A finger is of the device that the cell's

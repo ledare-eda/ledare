@@ -717,8 +717,9 @@ Write two devices in parallel where something needs them apart: where they
 differ in length, class or finger width, or where the circuit names each, as a
 `symmetric` of the two does. The cell records which device each finger was drawn
 for, so that sign-off, post-layout simulation and Monte Carlo each find a
-finger's own device, also of two alike. The symmetry test doesn't yet compare a
-matched group with a MOSFET in parallel ([Intents](intents.md)).
+finger's own device, also of two alike. The symmetry test compares their wiring
+with each other's, and a matched group that holds them, by each one's own
+fingers ([Intents](intents.md#electrical-scope-and-sign-off)).
 
 ### Classes in one frame
 
@@ -3097,12 +3098,12 @@ the spec names (`moderate_match` and `precise_match` ask for them by default),
 and their drains' coupling to the nets that they share, where the pairs don't
 compare it (`precise_match`'s default); the exceptions file lists a coupling
 that falls short under `symmetry`, `M1+M2: equal_coupling_per_unit`, a group
-that the test doesn't compare, of instances or of MOSFETs in parallel, alone
-under `symmetry`, `M1+M2`, and a group whose drops fall short, or whose members'
-cards in parallel no point of the extraction tells apart, under `drops`,
-`M1+M2`, and the symmetry test reads them; a group listed alone that the test
-compares fails it as stale. A block whose spec declares no DC state names
-`drops` in its exceptions file's `unchecked`, as the drops have nothing to read.
+that the test doesn't compare, of instances, alone under `symmetry`, `X1+X2`,
+and a group whose drops fall short, or whose members' cards in parallel no point
+of the extraction tells apart, under `drops`, `M1+M2`, and the symmetry test
+reads them; a group listed alone that the test compares fails it as stale. A
+block whose spec declares no DC state names `drops` in its exceptions file's
+`unchecked`, as the drops have nothing to read.
 
 The electromigration check, `<block>_<pdk>_electromigration_report.binpb`
 (`ledare/signoff/electromigration`), also reads the cells that the layout action

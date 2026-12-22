@@ -17,7 +17,7 @@ package(
 )
 
 # Fixtures of MOSFETs of one polarity in parallel, on one gate, source and
-# drain (docs/proposals/parallel_mosfets.md): each passes DRC, LVS,
+# drain (docs/proposals/done/parallel_mosfets.md): each passes DRC, LVS,
 # extraction, sign-off and its spec after layout, and parallel_mosfets_test
 # holds whose each finger is at coordinates written in it, and what the
 # symmetry test compares of `mirror`.
