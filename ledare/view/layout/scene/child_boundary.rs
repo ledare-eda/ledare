@@ -19,33 +19,33 @@ use circuit_rust_proto::ledare::{Module, module, port};
 use expansion_rust_proto::ledare::stick::{
     AuthoredLine, AuthoredLineSource, Expanded, authored_line, authored_line_source,
 };
-use gds_view::PdkLayers;
 use graph_rust_proto::ledare::routing::{Graph, Node, Pin, Segment, node, segment};
 use lowering_rust_proto::ledare::lowering::Drawn;
 use physical_interface_rust_proto::ledare::{
-    Axis, ConnectForm, ContributionKind, DrawingBindings, InterfaceCheckEntry,
-    InterfaceCheckStatus, InterfacePort, InterfaceReport, LayerOwnership, PhysicalInterface,
-    Requirement, Site, guarantee, requirement,
+    Axis, ContributionKind, DrawingBindings, InterfaceCheckEntry, InterfaceCheckStatus,
+    InterfacePort, Landmark, LayerOwnership, PhysicalInterface, PlacedInstanceBinding, Requirement,
+    Site, guarantee,
 };
 use placed_rust_proto::ledare::rows::{Row, Rows};
 use placement_rust_proto::ledare::rows::{AlignAnchor, Declarations, align_anchor};
 use serde::{Deserialize, Serialize};
 
 use super::interface::{
-    AttachmentEventItem, FeedPolicyRow, InspectorFields, InterfacePortGroupItem, MissingFeedItem,
-    SelectionIdentity, SiteOriginItem, axis_name, convert_attachment, convert_diagnostics,
-    edge_name, edge_outward_dir, format_origin_label, format_site_display, guarantee_status,
-    incidental_edges_for_rects, interior_anchor, landmark_line_in_outline, landmark_tick_point,
-    merge_counterexamples, outline_edge_line, rect_i64_to_f64, rects_bounds_i64, region_loops_f64,
-    status_name, strip_end_segment, transform_axis, transform_edge, transform_landmark_qnm,
-    transform_region_rects,
+    FeedPolicyRow, InspectorFields, InterfacePortGroupItem, MissingFeedItem, MissingFeedsByPort,
+    RowOrigin, RowSummary, SelectionIdentity, SiteOriginItem, authored_policy_rows, axis_name,
+    build_port_groups, edge_name, edge_outward_dir, format_origins, format_site_display,
+    guarantee_status, incidental_edges_for_rects, interior_anchor, landmark_line_in_outline,
+    landmark_tick_point, line_at_key, mating_offer_key, mating_rule, outline_edge_line,
+    rect_i64_to_f64, rects_bounds_i64, region_loops_f64, requirements_by_port, site_access_role,
+    site_rule, status_name, strip_end_segment, strip_width_nm, transform_axis, transform_edge,
+    transform_landmark_qnm, transform_region_rects,
 };
 use super::mask::CellTransform;
 use super::mask::passives::is_cut_layer;
 use super::routing::cut_joins_layer;
+use super::{Inputs, SceneInput};
 use crate::logical::{
-    ChildFeatureInput, ChildPlacementInput, LogicalChildLayout, LogicalLayout,
-    PromisedAxisCoincidence,
+    ChildFeatureInput, ChildPlacementInput, LogicalChildLayout, PromisedAxisCoincidence,
 };
 
 /// Internal resolved placement metadata for one child instance with a supplied
@@ -284,116 +284,193 @@ pub struct ChildBoundaryScene {
     pub inspector: InspectorFields,
 }
 
+/// The parent's records of its placed instances: its drawing bindings', its
+/// finished cell's, its circuit's and its rows', each by instance or by row.
+struct PlacementRecords<'a> {
+    rows_initial: &'a Rows,
+    binding_by_inst: BTreeMap<&'a str, &'a PlacedInstanceBinding>,
+    geom_pl_by_inst: BTreeMap<&'a str, &'a cell_rust_proto::ledare::Placement>,
+    circuit_inst_by_name: BTreeMap<&'a str, &'a circuit_rust_proto::ledare::Instance>,
+    /// Each instance's row and box, as the rows were placed first.
+    initial_cells: BTreeMap<&'a str, (String, [i64; 4])>,
+    /// The same, as the proportional scene has the rows.
+    prop_cells: BTreeMap<&'a str, (String, [i64; 4])>,
+    initial_rows_by_name: BTreeMap<&'a str, &'a Row>,
+    prop_rows_by_name: BTreeMap<&'a str, &'a Row>,
+}
+
+impl<'a> PlacementRecords<'a> {
+    fn new(
+        inputs: &'a Inputs<'a>,
+        rows_prop: &'a Rows,
+        top_module: Option<&'a Module>,
+        top_geom: Option<&'a Geometry>,
+    ) -> Self {
+        let rows_by_name =
+            |rows: &'a Rows| rows.rows.iter().map(|r| (r.name.as_str(), r)).collect();
+        let netlist = top_module.and_then(|m| match &m.body {
+            Some(module::Body::Netlist(nl)) => Some(nl),
+            _ => None,
+        });
+        Self {
+            rows_initial: inputs.rows_initial,
+            binding_by_inst: inputs
+                .drawing_bindings
+                .iter()
+                .flat_map(|db| &db.instances)
+                .map(|pi| (pi.instance.as_str(), pi))
+                .collect(),
+            geom_pl_by_inst: top_geom
+                .iter()
+                .flat_map(|geom| &geom.placements)
+                .map(|pl| (pl.name.as_str(), pl))
+                .collect(),
+            circuit_inst_by_name: netlist
+                .iter()
+                .flat_map(|nl| &nl.instances)
+                .map(|inst| (inst.name.as_str(), inst))
+                .collect(),
+            initial_cells: index_row_cells(inputs.rows_initial),
+            prop_cells: index_row_cells(rows_prop),
+            initial_rows_by_name: rows_by_name(inputs.rows_initial),
+            prop_rows_by_name: rows_by_name(rows_prop),
+        }
+    }
+
+    /// The placed instances and the row that each is recorded in, or an empty
+    /// one, in deterministic order: the rows' own, then those that only the
+    /// bindings or the finished cell name.
+    fn instances(&self) -> Vec<(&'a str, &str)> {
+        let in_objects = self.rows_initial.objects.iter().flat_map(|obj| {
+            obj.cells
+                .iter()
+                .map(|rc| (rc.instance.as_str(), obj.row.as_str()))
+        });
+        let in_rows = self.rows_initial.rows.iter().flat_map(|row| {
+            row.placed_instances
+                .iter()
+                .map(|pi| (pi.instance.as_str(), row.name.as_str()))
+        });
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        let mut instances: Vec<(&str, &str)> = in_objects
+            .chain(in_rows)
+            .filter(|&(inst, _)| !inst.is_empty() && seen.insert(inst))
+            .collect();
+        for &inst in self
+            .binding_by_inst
+            .keys()
+            .chain(self.geom_pl_by_inst.keys())
+        {
+            if seen.insert(inst) {
+                let row = self.initial_cells.get(inst).map_or("", |(r, _)| r.as_str());
+                instances.push((inst, row));
+            }
+        }
+        instances
+    }
+
+    /// Where the bindings, else the finished cell, place an instance.
+    fn recorded_transform(&self, inst: &str) -> Option<CellTransform> {
+        if let Some(b) = self.binding_by_inst.get(inst) {
+            Some(CellTransform::new(b.x, b.y, b.rotation, b.mirror))
+        } else {
+            self.geom_pl_by_inst
+                .get(inst)
+                .map(|pl| CellTransform::new(pl.x, pl.y, pl.rotation, pl.mirror))
+        }
+    }
+
+    /// The row that an instance stands in: the one it is recorded in, else the
+    /// first with a contact of its, else the first whose envelope contains the
+    /// placed child outline. Empty for none.
+    fn row_of(&self, inst: &str, recorded_row: &str, raw_outline: [i64; 4]) -> String {
+        if !recorded_row.is_empty() {
+            return recorded_row.to_owned();
+        }
+        if let Some((row, _)) = self.initial_cells.get(inst) {
+            return row.clone();
+        }
+        let rows = &self.rows_initial.rows;
+        rows.iter()
+            .find(|r| r.contacts.iter().any(|c| c.device == inst))
+            .or_else(|| {
+                let probe_outline = self
+                    .recorded_transform(inst)
+                    .unwrap_or(CellTransform::IDENTITY)
+                    .rect_i64(raw_outline);
+                rows.iter().find(|r| {
+                    r.envelope.as_option().is_some_and(|env| {
+                        rects_overlap_i64([env.x0, env.y0, env.x1, env.y1], probe_outline)
+                    })
+                })
+            })
+            .map(|r| r.name.clone())
+            .unwrap_or_default()
+    }
+
+    /// The parent's net on each of an instance's ports that has one: the
+    /// circuit's, else the rows' own record of it.
+    fn parent_nets(&self, inst: &str, row: &str) -> BTreeMap<String, String> {
+        let mut net_by_port: BTreeMap<String, String> = self
+            .circuit_inst_by_name
+            .get(inst)
+            .iter()
+            .flat_map(|ci| &ci.connections)
+            .map(|conn| (conn.port.clone(), conn.net.clone()))
+            .collect();
+        for row in [&self.initial_rows_by_name, &self.prop_rows_by_name]
+            .into_iter()
+            .filter_map(|rows| rows.get(row))
+        {
+            for pi in row.placed_instances.iter().filter(|pi| pi.instance == inst) {
+                for pp in pi.ports.iter().filter(|pp| !pp.parent_net.is_empty()) {
+                    net_by_port
+                        .entry(pp.name.clone())
+                        .or_insert_with(|| pp.parent_net.clone());
+                }
+            }
+            for c in &row.contacts {
+                if c.device == inst
+                    && !c.terminal.is_empty()
+                    && let Some(sh) = c.shape.as_option()
+                    && !sh.net.is_empty()
+                {
+                    net_by_port
+                        .entry(c.terminal.clone())
+                        .or_insert_with(|| sh.net.clone());
+                }
+            }
+        }
+        net_by_port
+    }
+}
+
 /// Resolves placed child instances against `child_interfaces` and produces
 /// [`ChildPlacementInput`]s for [`crate::logical::place_with_children`].
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn prepare_child_placements<'a>(
-    child_interfaces: Option<&'a BTreeMap<String, PhysicalInterface>>,
-    expanded: &Expanded,
-    rows_initial: &Rows,
-    rows_prop: &Rows,
-    declarations: Option<&Declarations>,
-    top_module: Option<&Module>,
-    top_geom: Option<&Geometry>,
-    drawing_bindings: Option<&DrawingBindings>,
+    inputs: &'a Inputs<'a>,
+    rows_prop: &'a Rows,
+    top_module: Option<&'a Module>,
+    top_geom: Option<&'a Geometry>,
 ) -> (Vec<ResolvedChildPlacement<'a>>, Vec<ChildPlacementInput>) {
-    let Some(child_interfaces) = child_interfaces else {
-        return (Vec::new(), Vec::new());
-    };
-    if child_interfaces.is_empty() {
-        return (Vec::new(), Vec::new());
-    }
-
-    // Index placements from DrawingBindings and top_geom.placements.
-    let mut binding_by_inst: BTreeMap<
-        &str,
-        &physical_interface_rust_proto::ledare::PlacedInstanceBinding,
-    > = BTreeMap::new();
-    if let Some(db) = drawing_bindings {
-        for pi in &db.instances {
-            binding_by_inst.insert(pi.instance.as_str(), pi);
-        }
-    }
-    let mut geom_pl_by_inst: BTreeMap<&str, &cell_rust_proto::ledare::Placement> = BTreeMap::new();
-    if let Some(geom) = top_geom {
-        for pl in &geom.placements {
-            geom_pl_by_inst.insert(pl.name.as_str(), pl);
-        }
-    }
-    let mut circuit_inst_by_name: BTreeMap<&str, &circuit_rust_proto::ledare::Instance> =
-        BTreeMap::new();
-    if let Some(mod_) = top_module
-        && let Some(module::Body::Netlist(nl)) = &mod_.body
-    {
-        for inst in &nl.instances {
-            circuit_inst_by_name.insert(inst.name.as_str(), inst);
-        }
-    }
-
-    // Index RowCell boxes by instance for both rows_initial and rows_prop.
-    let initial_cells = index_row_cells(rows_initial);
-    let prop_cells = index_row_cells(rows_prop);
-    let initial_rows_by_name: BTreeMap<&str, &Row> = rows_initial
-        .rows
-        .iter()
-        .map(|r| (r.name.as_str(), r))
-        .collect();
-    let prop_rows_by_name: BTreeMap<&str, &Row> = rows_prop
-        .rows
-        .iter()
-        .map(|r| (r.name.as_str(), r))
-        .collect();
-
-    // Collect candidate placed instances in deterministic row order.
-    let mut candidate_instances: Vec<(String, String)> = Vec::new();
-    let mut seen_inst: BTreeSet<String> = BTreeSet::new();
-    for obj in &rows_initial.objects {
-        for rc in &obj.cells {
-            if !rc.instance.is_empty() && seen_inst.insert(rc.instance.clone()) {
-                candidate_instances.push((rc.instance.clone(), obj.row.clone()));
-            }
-        }
-    }
-    for row in &rows_initial.rows {
-        for pi in &row.placed_instances {
-            if !pi.instance.is_empty() && seen_inst.insert(pi.instance.clone()) {
-                candidate_instances.push((pi.instance.clone(), row.name.clone()));
-            }
-        }
-    }
-    for inst_name in binding_by_inst.keys() {
-        if seen_inst.insert((*inst_name).to_owned()) {
-            let row = initial_cells
-                .get(*inst_name)
-                .map(|(r, _)| r.clone())
-                .unwrap_or_default();
-            candidate_instances.push(((*inst_name).to_owned(), row));
-        }
-    }
-    for inst_name in geom_pl_by_inst.keys() {
-        if seen_inst.insert((*inst_name).to_owned()) {
-            let row = initial_cells
-                .get(*inst_name)
-                .map(|(r, _)| r.clone())
-                .unwrap_or_default();
-            candidate_instances.push(((*inst_name).to_owned(), row));
-        }
-    }
-
-    // Collect explicit parent-promised axis coincidences from Expanded & Declarations.
-    let promised_axes = collect_promised_axes(expanded, rows_initial, declarations);
-
     let mut resolved_list: Vec<ResolvedChildPlacement<'a>> = Vec::new();
     let mut logical_inputs: Vec<ChildPlacementInput> = Vec::new();
+    let Some(child_interfaces) = inputs.child_interfaces.filter(|map| !map.is_empty()) else {
+        return (resolved_list, logical_inputs);
+    };
+    let records = PlacementRecords::new(inputs, rows_prop, top_module, top_geom);
+    // Explicit parent-promised axis coincidences from Expanded & Declarations.
+    let promised_axes =
+        collect_promised_axes(inputs.expanded, inputs.rows_initial, inputs.declarations);
 
-    for (inst_name, row_name) in candidate_instances {
-        let binding = binding_by_inst.get(inst_name.as_str()).copied();
-        let geom_pl = geom_pl_by_inst.get(inst_name.as_str()).copied();
-        let circuit_inst = circuit_inst_by_name.get(inst_name.as_str()).copied();
-
-        let Some(child_iface) =
-            resolve_child_interface(child_interfaces, &inst_name, binding, geom_pl, circuit_inst)
-        else {
+    for (inst, recorded_row) in records.instances() {
+        let Some(child_iface) = resolve_child_interface(
+            child_interfaces,
+            inst,
+            records.binding_by_inst.get(inst).copied(),
+            records.geom_pl_by_inst.get(inst).copied(),
+            records.circuit_inst_by_name.get(inst).copied(),
+        ) else {
             continue;
         };
         let Some(raw_outline) = child_iface
@@ -404,1025 +481,1063 @@ pub(crate) fn prepare_child_placements<'a>(
         else {
             continue;
         };
+        let (resolved, outline_nm, features) =
+            place_child(&records, inst, recorded_row, child_iface, raw_outline);
 
-        let init_box = initial_cells.get(inst_name.as_str()).map(|(_, b)| *b);
-        let prop_box = prop_cells
-            .get(inst_name.as_str())
-            .map(|(_, b)| *b)
-            .or(init_box);
-        let effective_row = if !row_name.is_empty() {
-            row_name
-        } else if let Some((r, _)) = initial_cells.get(inst_name.as_str()) {
-            r.clone()
-        } else if let Some(r) = rows_initial
-            .rows
-            .iter()
-            .find(|r| r.contacts.iter().any(|c| c.device == inst_name))
-        {
-            r.name.clone()
-        } else {
-            // Fall back to the first row whose envelope contains the placed child outline.
-            let probe_xf = if let Some(b) = binding {
-                CellTransform::new(b.x, b.y, b.rotation, b.mirror)
-            } else if let Some(pl) = geom_pl {
-                CellTransform::new(pl.x, pl.y, pl.rotation, pl.mirror)
-            } else {
-                CellTransform::IDENTITY
-            };
-            let probe_outline = probe_xf.rect_i64(raw_outline);
-            rows_initial
-                .rows
-                .iter()
-                .find(|r| {
-                    r.envelope.as_option().is_some_and(|env| {
-                        let er = [env.x0, env.y0, env.x1, env.y1];
-                        rects_overlap_i64(er, probe_outline)
-                    })
-                })
-                .map(|r| r.name.clone())
-                .unwrap_or_default()
-        };
-
-        // Determine exact transform in proportional coordinates and initial-row coordinates.
-        let base_xf = if let Some(b) = binding {
-            CellTransform::new(b.x, b.y, b.rotation, b.mirror)
-        } else if let Some(pl) = geom_pl {
-            CellTransform::new(pl.x, pl.y, pl.rotation, pl.mirror)
-        } else if let Some(pb) = prop_box {
-            CellTransform::new(pb[0] - raw_outline[0], pb[1] - raw_outline[1], 0, false)
-        } else {
-            CellTransform::IDENTITY
-        };
-
-        // Align prop_xf and initial_xf Y offsets to row boxes when lowering
-        // shifted row vertical offsets relative to drawn coordinates.
-        let prop_xf = align_xf_to_box(base_xf, raw_outline, prop_box);
-        let initial_xf = align_xf_to_box(base_xf, raw_outline, init_box);
-        let prop_outline_nm = prop_xf.rect_i64(raw_outline);
-        let initial_outline_nm = initial_xf.rect_i64(raw_outline);
-
-        // Build child_port -> parent_net map.
-        let mut parent_net_by_port: BTreeMap<String, String> = BTreeMap::new();
-        if let Some(ci) = circuit_inst {
-            for conn in &ci.connections {
-                parent_net_by_port.insert(conn.port.clone(), conn.net.clone());
-            }
-        }
-        for row in [
-            initial_rows_by_name.get(effective_row.as_str()).copied(),
-            prop_rows_by_name.get(effective_row.as_str()).copied(),
-        ]
-        .into_iter()
-        .flatten()
-        {
-            for pi in &row.placed_instances {
-                if pi.instance == inst_name {
-                    for pp in &pi.ports {
-                        if !pp.parent_net.is_empty() {
-                            parent_net_by_port
-                                .entry(pp.name.clone())
-                                .or_insert_with(|| pp.parent_net.clone());
-                        }
-                    }
-                }
-            }
-            for c in &row.contacts {
-                if c.device == inst_name
-                    && !c.terminal.is_empty()
-                    && let Some(sh) = c.shape.as_option()
-                    && !sh.net.is_empty()
-                {
-                    parent_net_by_port
-                        .entry(c.terminal.clone())
-                        .or_insert_with(|| sh.net.clone());
-                }
-            }
-        }
-
-        // Match contacts on `effective_row` to child sites and build logical
-        // ChildFeatureInputs.
-        let row_contacts: &[placed_rust_proto::ledare::rows::Contact] = initial_rows_by_name
-            .get(effective_row.as_str())
-            .map(|r| r.contacts.as_slice())
-            .unwrap_or(&[]);
-
-        let mut features: Vec<ChildFeatureInput> = Vec::new();
-        let mut feature_ids_by_site: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
-        let mut matched_contacts_by_site: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
-
-        for port in &child_iface.ports {
-            for site in &port.sites {
-                let Some(reg) = site.region.as_option() else {
-                    continue;
-                };
-                let t_rects = transform_region_rects(reg, initial_xf);
-                let Some(s_bounds) = rects_bounds_i64(&t_rects) else {
-                    continue;
-                };
-                let matched_contacts = match_site_contacts(
-                    &inst_name,
-                    port,
-                    site,
-                    &t_rects,
-                    row_contacts,
-                    parent_net_by_port.get(&port.name).map(String::as_str),
-                );
-
-                // Detect opposite-end through-runs (e.g., left+right or bottom+top
-                // mating ends on one strip) so Logical preserves full through-run extent.
-                let (has_left_end, has_right_end, has_bot_end, has_top_end) = site
-                    .designated
-                    .as_option()
-                    .map(|d| {
-                        let mut l = false;
-                        let mut r = false;
-                        let mut b = false;
-                        let mut t = false;
-                        for end in &d.mating_ends {
-                            if let Some(e) = end.side.as_known() {
-                                match transform_edge(e, initial_xf.rotation, initial_xf.mirror) {
-                                    port::Edge::LEFT => l = true,
-                                    port::Edge::RIGHT => r = true,
-                                    port::Edge::BOTTOM => b = true,
-                                    port::Edge::TOP => t = true,
-                                    port::Edge::EDGE_UNSPECIFIED => {}
-                                }
-                            }
-                        }
-                        (l, r, b, t)
-                    })
-                    .unwrap_or((false, false, false, false));
-
-                let on_left = s_bounds[0] <= initial_outline_nm[0] + 1 || has_left_end;
-                let on_right = s_bounds[2] >= initial_outline_nm[2] - 1 || has_right_end;
-                let on_bottom = s_bounds[1] <= initial_outline_nm[1] + 1 || has_bot_end;
-                let on_top = s_bounds[3] >= initial_outline_nm[3] - 1 || has_top_end;
-                let spans_x = on_left && on_right;
-                let spans_y = on_bottom && on_top;
-
-                let fid = format!("site:{}:{}", port.name, site.key);
-                feature_ids_by_site
-                    .insert((port.name.clone(), site.key.clone()), vec![fid.clone()]);
-                matched_contacts_by_site.insert(
-                    (port.name.clone(), site.key.clone()),
-                    matched_contacts.clone(),
-                );
-                features.push(ChildFeatureInput {
-                    id: fid,
-                    port: port.name.clone(),
-                    site_key: site.key.clone(),
-                    landmark: String::new(),
-                    rect_nm: s_bounds,
-                    landmark_qnm: None,
-                    is_vertical_landmark: false,
-                    is_horizontal_landmark: false,
-                    attached_contacts: matched_contacts,
-                    on_left,
-                    on_right,
-                    on_bottom,
-                    on_top,
-                    spans_x,
-                    spans_y,
-                });
-            }
-        }
-
-        for lm in &child_iface.landmarks {
-            let axis = lm.axis.as_known().unwrap_or(Axis::AXIS_UNSPECIFIED);
-            let (t_axis, t_qnm) =
-                transform_landmark_qnm(axis, lm.coordinate_quarter_nm, initial_xf);
-            let is_v = t_axis == Axis::AXIS_VERTICAL;
-            let is_h = t_axis == Axis::AXIS_HORIZONTAL;
-            if !is_v && !is_h {
-                continue;
-            }
-            let c_nm = t_qnm / 4;
-            let rect_nm = if is_v {
-                [c_nm, initial_outline_nm[1], c_nm, initial_outline_nm[3]]
-            } else {
-                [initial_outline_nm[0], c_nm, initial_outline_nm[2], c_nm]
-            };
-            features.push(ChildFeatureInput {
-                id: format!("lm:{}", lm.name),
-                port: String::new(),
-                site_key: String::new(),
-                landmark: lm.name.clone(),
-                rect_nm,
-                landmark_qnm: Some(t_qnm),
-                is_vertical_landmark: is_v,
-                is_horizontal_landmark: is_h,
-                attached_contacts: Vec::new(),
-                on_left: false,
-                on_right: false,
-                on_bottom: false,
-                on_top: false,
-                spans_x: is_h,
-                spans_y: is_v,
-            });
-        }
-
-        let child_prefix = format!("child.{inst_name}:");
-        let child_promised: Vec<PromisedAxisCoincidence> = promised_axes
-            .iter()
-            .filter(|p| p.first.starts_with(&child_prefix) || p.second.starts_with(&child_prefix))
-            .cloned()
-            .collect();
-
-        if !effective_row.is_empty() {
+        let child_prefix = format!("child.{inst}:");
+        if !resolved.row.is_empty() {
             logical_inputs.push(ChildPlacementInput {
-                instance: inst_name.clone(),
-                row: effective_row.clone(),
-                outline_nm: initial_outline_nm,
+                instance: inst.to_owned(),
+                row: resolved.row.clone(),
+                outline_nm,
                 features,
-                promised_axes: child_promised,
+                promised_axes: promised_axes
+                    .iter()
+                    .filter(|p| {
+                        p.first.starts_with(&child_prefix) || p.second.starts_with(&child_prefix)
+                    })
+                    .cloned()
+                    .collect(),
             });
         }
-        resolved_list.push(ResolvedChildPlacement {
-            instance: inst_name,
-            row: effective_row,
-            interface: child_iface,
-            prop_xf,
-            prop_outline_nm,
-            parent_net_by_port,
-            feature_ids_by_site,
-            matched_contacts_by_site,
-        });
+        resolved_list.push(resolved);
     }
 
     (resolved_list, logical_inputs)
 }
 
-/// Builds complete transformed [`ChildBoundaryScene`]s for every resolved
-/// child placement in the parent scene.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn build_child_boundaries(
-    resolved: &[ResolvedChildPlacement<'_>],
-    logical: &LogicalLayout,
-    graph: &Graph,
-    drawn: Option<&Drawn>,
-    drawing_bindings: Option<&DrawingBindings>,
-    report: Option<&InterfaceReport>,
-    net_index: &BTreeMap<String, usize>,
-    prop_points: &BTreeMap<String, (f64, f64)>,
-    prop_pins: &BTreeMap<&str, &Shape>,
-    pdk_layers: Option<&PdkLayers>,
-) -> Vec<ChildBoundaryScene> {
-    let report_entries: &[InterfaceCheckEntry] = report.map_or(&[], |r| r.entries.as_slice());
+/// Places one child: what the proportional scene draws it from, and its
+/// outline and its sites' and landmarks' features as the rows were placed
+/// first, which the logical placement reads.
+fn place_child<'a>(
+    records: &PlacementRecords<'_>,
+    inst: &str,
+    recorded_row: &str,
+    child_iface: &'a PhysicalInterface,
+    raw_outline: [i64; 4],
+) -> (ResolvedChildPlacement<'a>, [i64; 4], Vec<ChildFeatureInput>) {
+    let row = records.row_of(inst, recorded_row, raw_outline);
+    let init_box = records.initial_cells.get(inst).map(|(_, b)| *b);
+    let prop_box = records.prop_cells.get(inst).map(|(_, b)| *b).or(init_box);
 
-    // Pre-collect parent via pads, cuts, and wire shapes for attachment and
-    // continued-route highlighting.
-    let parent_shapes: Vec<ParentShapeInfo<'_>> = collect_parent_shapes(drawn, drawing_bindings);
+    // Determine exact transform in proportional coordinates and initial-row coordinates.
+    let base_xf = records
+        .recorded_transform(inst)
+        .or_else(|| {
+            prop_box.map(|pb| {
+                CellTransform::new(pb[0] - raw_outline[0], pb[1] - raw_outline[1], 0, false)
+            })
+        })
+        .unwrap_or(CellTransform::IDENTITY);
+    // Align prop_xf and initial_xf Y offsets to row boxes when lowering
+    // shifted row vertical offsets relative to drawn coordinates.
+    let prop_xf = align_xf_to_box(base_xf, raw_outline, prop_box);
+    let initial_xf = align_xf_to_box(base_xf, raw_outline, init_box);
+    let initial_outline_nm = initial_xf.rect_i64(raw_outline);
 
-    let mut out = Vec::with_capacity(resolved.len());
-    for rc in resolved {
-        let inst = &rc.instance;
-        let child_iface = rc.interface;
-        let xf = rc.prop_xf;
-        let p_outline = rect_i64_to_f64(rc.prop_outline_nm);
-        let l_child: Option<&LogicalChildLayout> = logical.children.get(inst);
-        let l_outline = l_child.map(|c| c.l_outline).unwrap_or(p_outline);
-        let local_origin_p = [xf.x as f64, xf.y as f64];
+    let parent_net_by_port = records.parent_nets(inst, &row);
+    let row_contacts = records
+        .initial_rows_by_name
+        .get(row.as_str())
+        .map_or(&[][..], |r| r.contacts.as_slice());
 
-        let identity = child_iface.identity.as_option();
-        let target_label = identity
-            .map(|id| id.target_label.clone())
-            .unwrap_or_default();
-        let top_cell = identity.map(|id| id.top_cell.clone()).unwrap_or_default();
-
-        // Index child's own guarantees.
-        let mut published_pos_by_lm: BTreeMap<&str, (Axis, i64)> = BTreeMap::new();
-        let mut abutting_edges_seen: BTreeSet<String> = BTreeSet::new();
-        let mut abutting_edges: Vec<ChildAbuttingEdge> = Vec::new();
-
-        for g in &child_iface.guarantees {
-            match &g.kind {
-                Some(guarantee::Kind::Abutment(abut)) => {
-                    for e in &abut.edges {
-                        let Some(edge) = e.as_known() else { continue };
-                        let Some(orig_ename) = edge_name(edge) else {
-                            continue;
-                        };
-                        let t_edge = transform_edge(edge, xf.rotation, xf.mirror);
-                        let Some(ename) = edge_name(t_edge) else {
-                            continue;
-                        };
-                        if abutting_edges_seen.insert(ename.to_owned()) {
-                            let p_line =
-                                outline_edge_line(rc.prop_outline_nm, t_edge).unwrap_or(p_outline);
-                            let l_line = rect_edge_line_f64(l_outline, t_edge);
-                            let status = if identity.is_some_and(|id| id.unchecked) {
-                                "unchecked".to_owned()
-                            } else {
-                                "passed".to_owned()
-                            };
-                            abutting_edges.push(ChildAbuttingEdge {
-                                edge: ename.to_owned(),
-                                l_line,
-                                p_line,
-                                status: status.clone(),
-                                selection_key: SelectionIdentity::guarantee(
-                                    inst,
-                                    &format!("abut:{orig_ename}"),
-                                ),
-                                inspector: InspectorFields {
-                                    rule: "abutment".to_owned(),
-                                    source: String::new(),
-                                    owner: inst.clone(),
-                                    units: String::new(),
-                                    status,
-                                    detail: format!(
-                                        "Child `{inst}` abutting {ename} edge (transformed)."
-                                    ),
-                                },
-                            });
-                        }
-                    }
-                }
-                Some(guarantee::Kind::PublishedPosition(pos)) => {
-                    let axis = pos.axis.as_known().unwrap_or(Axis::AXIS_UNSPECIFIED);
-                    published_pos_by_lm.insert(pos.landmark.as_str(), (axis, pos.coordinate_nm));
-                }
-                _ => {}
-            }
-        }
-
-        // Build transformed child landmarks with `line_at` ticks.
-        let promised_lm_set = l_child.map(|c| &c.promised_coincident_landmarks);
-        let mut landmarks: Vec<ChildLandmarkItem> = Vec::with_capacity(child_iface.landmarks.len());
-        for lm in &child_iface.landmarks {
-            let axis = lm.axis.as_known().unwrap_or(Axis::AXIS_UNSPECIFIED);
-            let (t_axis, t_qnm) = transform_landmark_qnm(axis, lm.coordinate_quarter_nm, xf);
-            let axis_str = axis_name(t_axis);
-            let coord_nm = t_qnm as f64 / 4.0;
-            let p_line =
-                landmark_line_in_outline(rc.prop_outline_nm, t_axis, t_qnm).unwrap_or(p_outline);
-            let l_line = match t_axis {
-                Axis::AXIS_VERTICAL => {
-                    let lx = l_child
-                        .and_then(|c| c.v_landmark_lx.get(&lm.name).copied())
-                        .unwrap_or_else(|| {
-                            interp_in_span(
-                                coord_nm,
-                                p_outline[0],
-                                p_outline[2],
-                                l_outline[0],
-                                l_outline[2],
-                            )
-                        });
-                    [lx, l_outline[1], lx, l_outline[3]]
-                }
-                Axis::AXIS_HORIZONTAL => {
-                    let ly = l_child
-                        .and_then(|c| c.h_landmark_ly.get(&lm.name).copied())
-                        .unwrap_or_else(|| {
-                            interp_in_span(
-                                coord_nm,
-                                p_outline[1],
-                                p_outline[3],
-                                l_outline[1],
-                                l_outline[3],
-                            )
-                        });
-                    [l_outline[0], ly, l_outline[2], ly]
-                }
-                Axis::AXIS_UNSPECIFIED => l_outline,
+    // Match contacts on the child's row to child sites and build logical
+    // ChildFeatureInputs.
+    let mut features: Vec<ChildFeatureInput> = Vec::new();
+    let mut feature_ids_by_site: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    let mut matched_contacts_by_site: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    for port in &child_iface.ports {
+        for site in &port.sites {
+            let Some(reg) = site.region.as_option() else {
+                continue;
             };
-            let promised_coincident = promised_lm_set.is_some_and(|s| s.contains(&lm.name));
-            let published_position =
-                published_pos_by_lm
-                    .get(lm.name.as_str())
-                    .map(|&(_orig_ax, requested_nm)| {
-                        let p_tick =
-                            landmark_tick_point(rc.prop_outline_nm, t_axis, t_qnm, local_origin_p)
-                                .unwrap_or([
-                                    (p_line[0] + p_line[2]) * 0.5,
-                                    (p_line[1] + p_line[3]) * 0.5,
-                                ]);
-                        let l_tick = [(l_line[0] + l_line[2]) * 0.5, (l_line[1] + l_line[3]) * 0.5];
-                        let gkey = format!("guarantee:line_at:{}", lm.name);
-                        let status = if identity.is_some_and(|id| id.unchecked) {
-                            "unchecked".to_owned()
-                        } else {
-                            "passed".to_owned()
-                        };
-                        ChildLineAtTick {
-                            requested_nm,
-                            requested_quarter_nm: requested_nm.saturating_mul(4),
-                            actual_quarter_nm: t_qnm,
-                            actual_nm: coord_nm,
-                            local_origin_p,
-                            l_tick,
-                            p_tick,
-                            status: status.clone(),
-                            selection_key: SelectionIdentity::guarantee(inst, &gkey),
-                            inspector: InspectorFields {
-                                rule: "line_at".to_owned(),
-                                source: String::new(),
-                                owner: inst.clone(),
-                                units: "nm".to_owned(),
-                                status,
-                                detail: format!(
-                                    "Child `{inst}` line_at `{}`: local {} nm, placed {} nm.",
-                                    lm.name, requested_nm, coord_nm
-                                ),
-                            },
-                        }
-                    });
-            let status = if identity.is_some_and(|id| id.unchecked) {
-                "unchecked".to_owned()
-            } else {
-                "passed".to_owned()
+            let t_rects = transform_region_rects(reg, initial_xf);
+            let Some(bounds) = rects_bounds_i64(&t_rects) else {
+                continue;
             };
-            landmarks.push(ChildLandmarkItem {
-                name: lm.name.clone(),
-                axis: axis_str.to_owned(),
-                coordinate_quarter_nm: t_qnm,
-                coordinate_nm: coord_nm,
-                l_line,
-                p_line,
-                promised_coincident,
-                selection_key: SelectionIdentity::landmark(inst, &lm.name),
-                published_position,
-                inspector: InspectorFields {
-                    rule: "landmark".to_owned(),
-                    source: String::new(),
-                    owner: inst.clone(),
-                    units: "quarter_nm".to_owned(),
-                    status,
-                    detail: format!(
-                        "{axis_str} landmark `{}.{}` at {} nm{}.",
-                        inst,
-                        lm.name,
-                        coord_nm,
-                        if promised_coincident {
-                            " (promised axis coincidence)"
-                        } else {
-                            ""
-                        }
-                    ),
-                },
-            });
-        }
-
-        // Group child's own requirements by port.
-        let mut child_reqs_by_port: BTreeMap<&str, Vec<&Requirement>> = BTreeMap::new();
-        for req in &child_iface.requirements {
-            child_reqs_by_port
-                .entry(req.port.as_str())
-                .or_default()
-                .push(req);
-        }
-
-        // Build child ports & sites in schematic / authored order (stable under
-        // reflection & rotation!).
-        let mut ports: Vec<ChildPortItem> = Vec::with_capacity(child_iface.ports.len());
-        let mut port_index_by_name: BTreeMap<&str, usize> = BTreeMap::new();
-        let mut port_missing_feeds: BTreeMap<&str, Vec<MissingFeedItem>> = BTreeMap::new();
-        let mut continued_routes: Vec<ContinuedRouteItem> = Vec::new();
-        let mut detail_indicators: Vec<PhysicalDetailIndicator> = Vec::new();
-
-        // Carry unpreserved logical relations from the solver.
-        if let Some(lc) = l_child {
-            for rel in &lc.unpreserved_relations {
-                detail_indicators.push(PhysicalDetailIndicator {
-                    kind: rel.kind.clone(),
-                    label: rel.label.clone(),
-                    p_box: rel.p_box,
-                    l_anchor: rel.l_anchor,
-                    selection_keys: rel
-                        .feature_ids
-                        .iter()
-                        .map(|fid| SelectionIdentity::new(inst, "feature", fid.clone()))
-                        .collect(),
-                });
-            }
-        }
-
-        // Track placed label anchors across this child so competing labels
-        // (such as two aliases on a single wire) cleanly move to leaders or
-        // the inspector.
-        let mut occupied_label_spots: Vec<[f64; 2]> = Vec::new();
-
-        for (pidx, cport) in child_iface.ports.iter().enumerate() {
-            port_index_by_name.insert(cport.name.as_str(), pidx);
-            let parent_net = rc
-                .parent_net_by_port
-                .get(&cport.name)
-                .cloned()
-                .unwrap_or_default();
-            let parent_net_index = net_index.get(&parent_net).copied();
-            let cport_reqs = child_reqs_by_port
-                .get(cport.name.as_str())
-                .map(Vec::as_slice)
-                .unwrap_or(&[]);
-
-            // Evaluate parent integration entries for this child port.
-            let occ_entries =
-                collect_child_port_report_entries(report_entries, inst, &cport.name, &parent_net);
-            let policy_rows = build_child_policy_rows(
+            let matched_contacts = match_site_contacts(
                 inst,
-                cport,
-                &parent_net,
-                cport_reqs,
-                &occ_entries,
-                report.is_some_and(|r| r.checked),
+                port,
+                site,
+                &t_rects,
+                row_contacts,
+                parent_net_by_port.get(&port.name).map(String::as_str),
             );
-            let obligation_status = derive_child_obligation_status(
-                &policy_rows,
-                &occ_entries,
-                report.is_some_and(|r| r.checked),
-            );
-
-            let mut sites: Vec<ChildSiteItem> = Vec::with_capacity(cport.sites.len());
-            for site in &cport.sites {
-                let t_rects = site
-                    .region
-                    .as_option()
-                    .map(|reg| transform_region_rects(reg, xf))
-                    .unwrap_or_default();
-                let p_loops = region_loops_f64(&t_rects);
-                let p_hit_rects: Vec<[f64; 4]> =
-                    t_rects.iter().copied().map(rect_i64_to_f64).collect();
-                let p_bounds = rects_bounds_i64(&t_rects).map(rect_i64_to_f64);
-                let p_anchor = interior_anchor(&t_rects);
-
-                // Retrieve solved Logical box from LogicalChildLayout.
-                let fid = rc
-                    .feature_ids_by_site
-                    .get(&(cport.name.clone(), site.key.clone()))
-                    .and_then(|v| v.first())
-                    .cloned()
-                    .unwrap_or_else(|| format!("site:{}:{}", cport.name, site.key));
-                let l_box = l_child
-                    .and_then(|c| c.feature_l_box.get(&fid).copied())
-                    .unwrap_or_else(|| {
-                        p_bounds.map_or(l_outline, |pb| {
-                            map_rect_between_outlines(pb, p_outline, l_outline)
-                        })
-                    });
-                let l_anchor = [(l_box[0] + l_box[2]) * 0.5, (l_box[1] + l_box[3]) * 0.5];
-
-                // Flag nonrectangular cavity/notch geometry (e.g. U-shape or
-                // hollow frame) for physical-scale detail inspection if Logical
-                // simplifies it to a box.
-                if is_nonrectangular_with_cavity(&t_rects, &p_loops)
-                    && let Some(pb) = p_bounds
-                {
-                    detail_indicators.push(PhysicalDetailIndicator {
-                        kind: "cavity_geometry".to_owned(),
-                        label: format!(
-                            "Site `{}.{}` has nonrectangular cavity/notch geometry; inspect at physical scale.",
-                            inst,
-                            format_site_display(&cport.name, &site.key)
-                        ),
-                        p_box: pb,
-                        l_anchor,
-                        selection_keys: vec![SelectionIdentity::site(inst, &cport.name, &site.key)],
-                    });
-                }
-
-                // Collect actual parent attachments (pads, cuts, wire touches)
-                // separately from unoccupied site metal, placing each
-                // attachment's logical marker at its actual via/wire anchor.
-                let site_contacts = rc
-                    .matched_contacts_by_site
-                    .get(&(cport.name.clone(), site.key.clone()))
-                    .map(Vec::as_slice)
-                    .unwrap_or(&[]);
-                let attachments = collect_site_attachments(
-                    inst,
-                    &cport.name,
-                    site,
-                    &parent_net,
-                    &t_rects,
-                    p_bounds,
-                    l_box,
-                    l_anchor,
-                    site_contacts,
-                    graph,
-                    logical,
-                    prop_points,
-                    &occ_entries,
-                    report.is_some_and(|r| r.checked),
-                    &parent_shapes,
-                    pdk_layers,
-                );
-                let unoccupied_metal_present = site_has_unoccupied_metal(&t_rects, &attachments);
-
-                // Transform designated conductor strip & mating/continuable ends,
-                // and trace continued routes on continuable ends.
-                let mut offered_edges: BTreeSet<i32> = BTreeSet::new();
-                let designated = site.designated.as_option().and_then(|d| {
-                    if d.x0 >= d.x1 || d.y0 >= d.y1 {
-                        return None;
-                    }
-                    let t_strip = xf.rect_i64([d.x0, d.y0, d.x1, d.y1]);
-                    let orig_orient = d.orientation.as_known().unwrap_or(Axis::AXIS_UNSPECIFIED);
-                    let t_orient = transform_axis(orig_orient, xf.rotation);
-                    let width_nm = match t_orient {
-                        Axis::AXIS_HORIZONTAL => t_strip[3] - t_strip[1],
-                        Axis::AXIS_VERTICAL => t_strip[2] - t_strip[0],
-                        Axis::AXIS_UNSPECIFIED => {
-                            (t_strip[2] - t_strip[0]).min(t_strip[3] - t_strip[1])
-                        }
-                    };
-                    let mut mating_ends = Vec::with_capacity(d.mating_ends.len());
-                    for end in &d.mating_ends {
-                        let Some(orig_edge) = end.side.as_known() else {
-                            continue;
-                        };
-                        let Some(orig_ename) = edge_name(orig_edge) else {
-                            continue;
-                        };
-                        let t_edge = transform_edge(orig_edge, xf.rotation, xf.mirror);
-                        let Some(ename) = edge_name(t_edge) else {
-                            continue;
-                        };
-                        offered_edges.insert(t_edge as i32);
-                        let p_seg = strip_end_segment(t_strip, t_edge);
-                        let l_seg = rect_edge_line_f64(l_box, t_edge);
-                        let out_dir = edge_outward_dir(t_edge);
-                        let gkey = format!(
-                            "guarantee:mating_offer:{}:{}:{orig_ename}",
-                            cport.name, site.key
-                        );
-                        let mut used_by_parent = parent_uses_mating_end(
-                            p_seg,
-                            out_dir,
-                            &site.layer,
-                            &parent_net,
-                            &parent_shapes,
-                        );
-
-                        if end.continuable
-                            && let Some(cont) = trace_continued_route(
-                                inst,
-                                &cport.name,
-                                &site.key,
-                                ename,
-                                out_dir,
-                                &site.layer,
-                                &parent_net,
-                                t_strip,
-                                width_nm,
-                                site_contacts,
-                                graph,
-                                logical,
-                                prop_points,
-                                prop_pins,
-                                &parent_shapes,
-                            )
-                        {
-                            used_by_parent = true;
-                            continued_routes.push(cont);
-                        }
-
-                        let rule = if end.continuable {
-                            "continuable"
-                        } else {
-                            "reaches"
-                        };
-                        let status =
-                            guarantee_status(occ_entries.iter().copied().find(|e| e.key == gkey));
-                        mating_ends.push(ChildMatingEndItem {
-                            side: ename.to_owned(),
-                            continuable: end.continuable,
-                            outward_direction: out_dir,
-                            l_end_segment: l_seg,
-                            p_end_segment: p_seg,
-                            width_nm,
-                            used_by_parent,
-                            status: status.clone(),
-                            selection_key: SelectionIdentity::guarantee(inst, &gkey),
-                            inspector: InspectorFields {
-                                rule: rule.to_owned(),
-                                source: String::new(),
-                                owner: inst.clone(),
-                                units: "nm".to_owned(),
-                                status,
-                                detail: format!(
-                                    "{} {rule} end on `{}.{}` ({ename}, {}, {width_nm} nm).",
-                                    if used_by_parent { "Used" } else { "Offered" },
-                                    inst,
-                                    format_site_display(&cport.name, &site.key),
-                                    site.layer,
-                                ),
-                            },
-                        });
-                    }
-                    Some(ChildDesignatedStrip {
-                        orientation: axis_name(t_orient).to_owned(),
-                        layer: site.layer.clone(),
-                        p_rect: rect_i64_to_f64(t_strip),
-                        width_nm,
-                        mating_ends,
-                    })
-                });
-
-                let incidental_edge_sides =
-                    incidental_edges_for_rects(&t_rects, rc.prop_outline_nm, &offered_edges);
-                let origins: Vec<SiteOriginItem> = site
-                    .origins
-                    .iter()
-                    .map(|o| {
-                        let nested_occ = if o.instance.is_empty() {
-                            inst.clone()
-                        } else {
-                            format!("{inst}/{}", o.instance)
-                        };
-                        SiteOriginItem {
-                            instance: o.instance.clone(),
-                            port: o.port.clone(),
-                            site_key: o.site_key.clone(),
-                            selection_key: SelectionIdentity::site(
-                                &nested_occ,
-                                &o.port,
-                                &o.site_key,
-                            ),
-                        }
-                    })
-                    .collect();
-
-                // Label text distinguishing child-local pin name from parent net name,
-                // plus automatic leader/inspector deconfliction when labels compete.
-                let display_name = format_site_display(&cport.name, &site.key);
-                let label_text = if parent_net.is_empty() || parent_net == cport.name {
-                    display_name.clone()
-                } else {
-                    format!("{display_name} ({parent_net})")
-                };
-                let collisions = occupied_label_spots
-                    .iter()
-                    .filter(|s| {
-                        (s[0] - l_anchor[0]).abs() < 12.0 && (s[1] - l_anchor[1]).abs() < 10.0
-                    })
-                    .count();
-                occupied_label_spots.push(l_anchor);
-                let (label_placement, leader_l) = match collisions {
-                    0 => ("inline".to_owned(), None),
-                    1 => (
-                        "leader".to_owned(),
-                        Some([l_anchor[0] + 14.0, l_anchor[1] + 10.0]),
-                    ),
-                    _ => ("inspector".to_owned(), None),
-                };
-
-                let access_role = if site.optional_site {
-                    "extra_access".to_owned()
-                } else {
-                    "required_access".to_owned()
-                };
-                let report_checked = report.is_some_and(|r| r.checked);
-                let site_violated = occ_entries.iter().any(|e| {
-                    entry_violates_child_site(
-                        e,
-                        inst,
-                        &cport.name,
-                        site,
-                        cport.single_unnamed_site,
-                        !attachments.is_empty(),
-                    )
-                });
-                let site_status = if site_violated {
-                    "violated".to_owned()
-                } else if obligation_status == "violated" {
-                    if !attachments.is_empty() {
-                        "satisfied_locally".to_owned()
-                    } else if report_checked {
-                        "passed".to_owned()
-                    } else {
-                        "unchecked".to_owned()
-                    }
-                } else {
-                    obligation_status.clone()
-                };
-                let mut detail_parts = vec![format!(
-                    "Child site `{inst}.{display_name}` on `{}`",
-                    site.layer
-                )];
-                if !parent_net.is_empty() {
-                    detail_parts.push(format!("parent net `{parent_net}`"));
-                } else {
-                    detail_parts.push("unconnected".to_owned());
-                }
-                if site.optional_site {
-                    detail_parts.push("extra access".to_owned());
-                }
-                if !attachments.is_empty() {
-                    let cuts: u32 = attachments.iter().map(|a| a.cut_count).sum();
-                    detail_parts.push(format!(
-                        "{} attachment(s), {cuts} cut(s)",
-                        attachments.len()
-                    ));
-                } else {
-                    detail_parts.push("no parent attachment".to_owned());
-                }
-                if !origins.is_empty() {
-                    let origs: Vec<String> = origins
-                        .iter()
-                        .map(|o| format_origin_label(&o.instance, &o.port, &o.site_key))
-                        .collect();
-                    detail_parts.push(format!("origins: {}", origs.join(", ")));
-                }
-                sites.push(ChildSiteItem {
-                    key: site.key.clone(),
-                    display_name,
-                    layer: site.layer.clone(),
-                    optional_site: site.optional_site,
-                    access_role,
-                    straight_orientation: axis_name(transform_axis(
-                        site.straight_orientation
-                            .as_known()
-                            .unwrap_or(Axis::AXIS_UNSPECIFIED),
-                        xf.rotation,
-                    ))
-                    .to_owned(),
-                    selection_key: SelectionIdentity::site(inst, &cport.name, &site.key),
-                    p_loops,
-                    p_hit_rects,
-                    p_bounds,
-                    p_anchor,
-                    l_box,
-                    l_anchor,
-                    designated,
-                    incidental_edge_sides,
-                    origins,
-                    attachments,
-                    unoccupied_metal_present,
-                    label_text,
-                    label_placement,
-                    label_l: l_anchor,
-                    leader_l,
-                    status: site_status.clone(),
-                    inspector: InspectorFields {
-                        rule: if site.optional_site {
-                            "optional_site".to_owned()
-                        } else {
-                            "site".to_owned()
-                        },
-                        source: String::new(),
-                        owner: inst.clone(),
-                        units: "nm".to_owned(),
-                        status: site_status,
-                        detail: detail_parts.join("; "),
-                    },
-                });
-            }
-
-            if obligation_status == "violated" {
-                let detail = policy_rows
-                    .iter()
-                    .find(|r| r.status == "violated")
-                    .map(|r| r.inspector.detail.clone())
-                    .unwrap_or_else(|| format!("{inst}.{} violated", cport.name));
-                let violated_site_keys: Vec<String> = sites
-                    .iter()
-                    .filter(|s| s.status == "violated")
-                    .map(|s| s.key.clone())
-                    .collect();
-                let missing_keys = if !violated_site_keys.is_empty() {
-                    violated_site_keys
-                } else {
-                    vec![
-                        sites
-                            .iter()
-                            .find(|s| !s.optional_site && s.attachments.is_empty())
-                            .or_else(|| sites.first())
-                            .map(|s| s.key.clone())
-                            .unwrap_or_default(),
-                    ]
-                };
-                for sk in missing_keys {
-                    port_missing_feeds
-                        .entry(cport.name.as_str())
-                        .or_default()
-                        .push(MissingFeedItem {
-                            instance: inst.clone(),
-                            port: cport.name.clone(),
-                            site_key: sk.clone(),
-                            detail: detail.clone(),
-                            selection_key: SelectionIdentity::site(inst, &cport.name, &sk),
-                        });
-                }
-            }
-
-            let port_detail = if parent_net.is_empty() {
-                format!(
-                    "Child port `{inst}.{}` (unconnected, status: {obligation_status}).",
-                    cport.name
-                )
-            } else {
-                format!(
-                    "Child port `{inst}.{}` -> parent net `{parent_net}` (status: {obligation_status}).",
-                    cport.name
-                )
-            };
-            ports.push(ChildPortItem {
-                child_port: cport.name.clone(),
-                parent_net,
-                parent_net_index,
-                group: cport.group.clone(),
-                can_leave_open: cport.can_leave_open,
-                single_unnamed_site: cport.single_unnamed_site,
-                selection_key: SelectionIdentity::port(inst, &cport.name),
-                obligation_status: obligation_status.clone(),
-                sites,
-                policy_rows,
-                inspector: InspectorFields {
-                    rule: "child_port".to_owned(),
-                    source: String::new(),
-                    owner: inst.clone(),
-                    units: String::new(),
-                    status: obligation_status,
-                    detail: port_detail,
-                },
-            });
+            let site_id = (port.name.clone(), site.key.clone());
+            feature_ids_by_site.insert(site_id.clone(), vec![site_feature_id(port, site)]);
+            matched_contacts_by_site.insert(site_id, matched_contacts.clone());
+            features.push(site_feature(
+                port,
+                site,
+                bounds,
+                matched_contacts,
+                initial_xf,
+                initial_outline_nm,
+            ));
         }
+    }
+    features.extend(
+        child_iface
+            .landmarks
+            .iter()
+            .filter_map(|lm| landmark_feature(lm, initial_xf, initial_outline_nm)),
+    );
 
-        // Ordered child port groups (invariant under reflection/rotation).
-        let mut port_groups: Vec<InterfacePortGroupItem> =
-            Vec::with_capacity(child_iface.port_groups.len());
-        for pg in &child_iface.port_groups {
-            let mut indices = Vec::with_capacity(pg.ports.len());
-            let mut missing_feeds = Vec::new();
-            for pname in &pg.ports {
-                if let Some(&idx) = port_index_by_name.get(pname.as_str()) {
-                    indices.push(idx);
-                }
-                if let Some(mf) = port_missing_feeds.get(pname.as_str()) {
-                    missing_feeds.extend(mf.iter().cloned());
-                }
-            }
-            let has_warning = !missing_feeds.is_empty()
-                || indices.iter().any(|&i| {
-                    ports
-                        .get(i)
-                        .is_some_and(|p| p.obligation_status == "violated")
-                });
-            port_groups.push(InterfacePortGroupItem {
-                name: pg.name.clone(),
-                port_indices: indices,
-                port_names: pg.ports.clone(),
-                selection_key: SelectionIdentity::port_group(inst, &pg.name),
-                has_warning,
-                missing_feeds,
-            });
-        }
+    let resolved = ResolvedChildPlacement {
+        instance: inst.to_owned(),
+        row,
+        interface: child_iface,
+        prop_xf,
+        prop_outline_nm: prop_xf.rect_i64(raw_outline),
+        parent_net_by_port,
+        feature_ids_by_site,
+        matched_contacts_by_site,
+    };
+    (resolved, initial_outline_nm, features)
+}
 
-        let has_warning = ports.iter().any(|p| p.obligation_status == "violated")
-            || !detail_indicators.is_empty();
-        let child_status = if ports.iter().any(|p| p.obligation_status == "violated") {
-            "violated".to_owned()
-        } else if report.is_some_and(|r| r.checked) {
-            "satisfied_locally".to_owned()
-        } else {
-            "unchecked".to_owned()
-        };
+/// The id by which the logical placement knows a child's site.
+fn site_feature_id(port: &InterfacePort, site: &Site) -> String {
+    format!("site:{}:{}", port.name, site.key)
+}
 
-        out.push(ChildBoundaryScene {
-            instance: inst.clone(),
-            row: rc.row.clone(),
-            target_label: target_label.clone(),
-            top_cell: top_cell.clone(),
-            x: xf.x,
-            y: xf.y,
-            rotation: xf.rotation.rem_euclid(360),
-            mirror: xf.mirror,
-            local_origin_p,
-            l_outline,
+/// A child's site for the logical placement, placed by `xf` with the bounding
+/// box `bounds` in a child of outline `outline`.
+fn site_feature(
+    port: &InterfacePort,
+    site: &Site,
+    bounds: [i64; 4],
+    attached_contacts: Vec<String>,
+    xf: CellTransform,
+    outline: [i64; 4],
+) -> ChildFeatureInput {
+    // Detect opposite-end through-runs (e.g., left+right or bottom+top
+    // mating ends on one strip) so Logical preserves full through-run extent.
+    let ends: Vec<port::Edge> = site
+        .designated
+        .as_option()
+        .iter()
+        .flat_map(|d| &d.mating_ends)
+        .filter_map(|end| end.side.as_known())
+        .map(|edge| transform_edge(edge, xf.rotation, xf.mirror))
+        .collect();
+    let on_left = bounds[0] <= outline[0] + 1 || ends.contains(&port::Edge::LEFT);
+    let on_right = bounds[2] >= outline[2] - 1 || ends.contains(&port::Edge::RIGHT);
+    let on_bottom = bounds[1] <= outline[1] + 1 || ends.contains(&port::Edge::BOTTOM);
+    let on_top = bounds[3] >= outline[3] - 1 || ends.contains(&port::Edge::TOP);
+    ChildFeatureInput {
+        id: site_feature_id(port, site),
+        port: port.name.clone(),
+        site_key: site.key.clone(),
+        landmark: String::new(),
+        rect_nm: bounds,
+        landmark_qnm: None,
+        is_vertical_landmark: false,
+        is_horizontal_landmark: false,
+        attached_contacts,
+        on_left,
+        on_right,
+        on_bottom,
+        on_top,
+        spans_x: on_left && on_right,
+        spans_y: on_bottom && on_top,
+    }
+}
+
+/// A child's landmark for the logical placement, placed by `xf` in a child of
+/// outline `outline`, or none for one without an axis.
+fn landmark_feature(
+    lm: &Landmark,
+    xf: CellTransform,
+    outline: [i64; 4],
+) -> Option<ChildFeatureInput> {
+    let axis = lm.axis.as_known().unwrap_or(Axis::AXIS_UNSPECIFIED);
+    let (t_axis, t_qnm) = transform_landmark_qnm(axis, lm.coordinate_quarter_nm, xf);
+    let c_nm = t_qnm / 4;
+    let (is_vertical, rect_nm) = match t_axis {
+        Axis::AXIS_VERTICAL => (true, [c_nm, outline[1], c_nm, outline[3]]),
+        Axis::AXIS_HORIZONTAL => (false, [outline[0], c_nm, outline[2], c_nm]),
+        Axis::AXIS_UNSPECIFIED => return None,
+    };
+    Some(ChildFeatureInput {
+        id: format!("lm:{}", lm.name),
+        port: String::new(),
+        site_key: String::new(),
+        landmark: lm.name.clone(),
+        rect_nm,
+        landmark_qnm: Some(t_qnm),
+        is_vertical_landmark: is_vertical,
+        is_horizontal_landmark: !is_vertical,
+        attached_contacts: Vec::new(),
+        on_left: false,
+        on_right: false,
+        on_bottom: false,
+        on_top: false,
+        spans_x: !is_vertical,
+        spans_y: is_vertical,
+    })
+}
+
+/// One placed child, and what of the parent's scene its boundary is read from.
+struct PlacedChild<'a> {
+    scene: &'a SceneInput<'a>,
+    net_index: &'a BTreeMap<String, usize>,
+    /// Parent via pads, cuts, and wire shapes for attachment and
+    /// continued-route highlighting.
+    parent_shapes: &'a [ParentShapeInfo<'a>],
+    placement: &'a ResolvedChildPlacement<'a>,
+    inst: &'a str,
+    iface: &'a PhysicalInterface,
+    /// The child as the logical placement solved it, or none where it had no
+    /// row to place it in.
+    l_child: Option<&'a LogicalChildLayout>,
+    l_outline: [f64; 4],
+    p_outline: [f64; 4],
+}
+
+impl<'a> PlacedChild<'a> {
+    fn new(
+        scene: &'a SceneInput<'a>,
+        net_index: &'a BTreeMap<String, usize>,
+        parent_shapes: &'a [ParentShapeInfo<'a>],
+        placement: &'a ResolvedChildPlacement<'a>,
+    ) -> Self {
+        let p_outline = rect_i64_to_f64(placement.prop_outline_nm);
+        let l_child = scene.logical.children.get(&placement.instance);
+        Self {
+            scene,
+            net_index,
+            parent_shapes,
+            placement,
+            inst: &placement.instance,
+            iface: placement.interface,
+            l_child,
+            l_outline: l_child.map_or(p_outline, |c| c.l_outline),
             p_outline,
-            selection_key: SelectionIdentity::new(inst, "instance", inst.clone()),
-            abutting_edges,
-            landmarks,
-            port_groups,
-            ports,
-            continued_routes,
+        }
+    }
+
+    fn report_checked(&self) -> bool {
+        self.scene
+            .inputs
+            .interface_report
+            .is_some_and(|r| r.checked)
+    }
+
+    /// The status of what the child's own check vouches for.
+    fn own_status(&self) -> String {
+        let unchecked = self
+            .iface
+            .identity
+            .as_option()
+            .is_some_and(|id| id.unchecked);
+        if unchecked { "unchecked" } else { "passed" }.to_owned()
+    }
+
+    fn local_origin_p(&self) -> [f64; 2] {
+        let xf = self.placement.prop_xf;
+        [xf.x as f64, xf.y as f64]
+    }
+}
+
+/// One of a child's ports as the parent binds it.
+struct BoundPort<'a> {
+    port: &'a InterfacePort,
+    /// Empty for a port that the parent leaves open.
+    parent_net: String,
+    /// The report's entries that bear on the port.
+    entries: Vec<&'a InterfaceCheckEntry>,
+    obligation_status: String,
+}
+
+/// One of a child's sites in the parent's coordinates, physical (`p_`) and
+/// logical (`l_`).
+struct PlacedSite<'a> {
+    site: &'a Site,
+    rects: Vec<[i64; 4]>,
+    p_bounds: Option<[f64; 4]>,
+    l_box: [f64; 4],
+    l_anchor: [f64; 2],
+    /// The parent row's contacts that are on the site.
+    contacts: &'a [String],
+}
+
+impl<'a> PlacedSite<'a> {
+    fn new(child: &PlacedChild<'a>, port: &InterfacePort, site: &'a Site) -> Self {
+        let placement = child.placement;
+        let rects = site
+            .region
+            .as_option()
+            .map(|reg| transform_region_rects(reg, placement.prop_xf))
+            .unwrap_or_default();
+        let p_bounds = rects_bounds_i64(&rects).map(rect_i64_to_f64);
+        let site_id = (port.name.clone(), site.key.clone());
+        // Retrieve solved Logical box from LogicalChildLayout.
+        let fid = placement
+            .feature_ids_by_site
+            .get(&site_id)
+            .and_then(|v| v.first())
+            .cloned()
+            .unwrap_or_else(|| site_feature_id(port, site));
+        let l_box = child
+            .l_child
+            .and_then(|c| c.feature_l_box.get(&fid).copied())
+            .unwrap_or_else(|| {
+                p_bounds.map_or(child.l_outline, |pb| {
+                    map_rect_between_outlines(pb, child.p_outline, child.l_outline)
+                })
+            });
+        Self {
+            site,
+            rects,
+            p_bounds,
+            l_box,
+            l_anchor: [(l_box[0] + l_box[2]) * 0.5, (l_box[1] + l_box[3]) * 0.5],
+            contacts: placement
+                .matched_contacts_by_site
+                .get(&site_id)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]),
+        }
+    }
+}
+
+/// What a child's sites add to its boundary beside themselves, in the order of
+/// the sites.
+struct BoundaryMarks {
+    continued_routes: Vec<ContinuedRouteItem>,
+    detail_indicators: Vec<PhysicalDetailIndicator>,
+    /// Placed label anchors across this child so competing labels
+    /// (such as two aliases on a single wire) cleanly move to leaders or
+    /// the inspector.
+    label_spots: Vec<[f64; 2]>,
+}
+
+impl BoundaryMarks {
+    /// Starts from the logical relations that the solver did not preserve.
+    fn new(child: &PlacedChild<'_>) -> Self {
+        let detail_indicators = child
+            .l_child
+            .iter()
+            .flat_map(|lc| &lc.unpreserved_relations)
+            .map(|rel| PhysicalDetailIndicator {
+                kind: rel.kind.clone(),
+                label: rel.label.clone(),
+                p_box: rel.p_box,
+                l_anchor: rel.l_anchor,
+                selection_keys: rel
+                    .feature_ids
+                    .iter()
+                    .map(|fid| SelectionIdentity::new(child.inst, "feature", fid.clone()))
+                    .collect(),
+            })
+            .collect();
+        Self {
+            continued_routes: Vec::new(),
             detail_indicators,
-            has_warning,
+            label_spots: Vec::new(),
+        }
+    }
+
+    /// Takes a label's spot at `anchor` and says how it is placed among those
+    /// already taken, with its leader's end where it has one.
+    fn place_label(&mut self, anchor: [f64; 2]) -> (&'static str, Option<[f64; 2]>) {
+        let collisions = self
+            .label_spots
+            .iter()
+            .filter(|s| (s[0] - anchor[0]).abs() < 12.0 && (s[1] - anchor[1]).abs() < 10.0)
+            .count();
+        self.label_spots.push(anchor);
+        match collisions {
+            0 => ("inline", None),
+            1 => ("leader", Some([anchor[0] + 14.0, anchor[1] + 10.0])),
+            _ => ("inspector", None),
+        }
+    }
+}
+
+/// Builds complete transformed [`ChildBoundaryScene`]s for every resolved
+/// child placement in the parent scene. `net_index` numbers the parent's nets.
+pub(crate) fn build_child_boundaries(
+    scene: &SceneInput<'_>,
+    net_index: &BTreeMap<String, usize>,
+) -> Vec<ChildBoundaryScene> {
+    let parent_shapes = collect_parent_shapes(scene.inputs.drawn, scene.inputs.drawing_bindings);
+    scene
+        .resolved_children
+        .iter()
+        .map(|rc| build_child_boundary(&PlacedChild::new(scene, net_index, &parent_shapes, rc)))
+        .collect()
+}
+
+fn build_child_boundary(child: &PlacedChild<'_>) -> ChildBoundaryScene {
+    let inst = child.inst;
+    let xf = child.placement.prop_xf;
+    let identity = child.iface.identity.as_option();
+    let target_label = identity
+        .map(|id| id.target_label.clone())
+        .unwrap_or_default();
+    let top_cell = identity.map(|id| id.top_cell.clone()).unwrap_or_default();
+
+    let mut marks = BoundaryMarks::new(child);
+    let (ports, missing_feeds) = build_child_ports(child, &mut marks);
+    let port_groups = build_port_groups(child.iface, inst, &missing_feeds, |i| {
+        ports[i].obligation_status == "violated"
+    });
+
+    let any_violated = ports.iter().any(|p| p.obligation_status == "violated");
+    let status = if any_violated {
+        "violated"
+    } else if child.report_checked() {
+        "satisfied_locally"
+    } else {
+        "unchecked"
+    };
+    let rotation = xf.rotation.rem_euclid(360);
+    let shown_as = [top_cell.as_str(), target_label.as_str()]
+        .into_iter()
+        .find(|label| !label.is_empty())
+        .unwrap_or(inst);
+    let detail = format!(
+        "Placed child `{inst}` ({shown_as}) at ({}, {}) nm, rot={rotation}°, mirror={}.",
+        xf.x, xf.y, xf.mirror
+    );
+    ChildBoundaryScene {
+        instance: inst.to_owned(),
+        row: child.placement.row.clone(),
+        target_label,
+        top_cell,
+        x: xf.x,
+        y: xf.y,
+        rotation,
+        mirror: xf.mirror,
+        local_origin_p: child.local_origin_p(),
+        l_outline: child.l_outline,
+        p_outline: child.p_outline,
+        selection_key: SelectionIdentity::new(inst, "instance", inst),
+        abutting_edges: child_abutting_edges(child),
+        landmarks: child_landmarks(child),
+        port_groups,
+        ports,
+        has_warning: any_violated || !marks.detail_indicators.is_empty(),
+        continued_routes: marks.continued_routes,
+        detail_indicators: marks.detail_indicators,
+        inspector: InspectorFields {
+            rule: "child_boundary".to_owned(),
+            source: String::new(),
+            owner: inst.to_owned(),
+            units: "nm".to_owned(),
+            status: status.to_owned(),
+            detail,
+        },
+    }
+}
+
+/// The edges that a child's own guarantees abut, as it is placed, each once.
+fn child_abutting_edges(child: &PlacedChild<'_>) -> Vec<ChildAbuttingEdge> {
+    let inst = child.inst;
+    let xf = child.placement.prop_xf;
+    let abutted = child
+        .iface
+        .guarantees
+        .iter()
+        .filter_map(|g| match &g.kind {
+            Some(guarantee::Kind::Abutment(abut)) => Some(&abut.edges),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|e| {
+            let edge = e.as_known()?;
+            let t_edge = transform_edge(edge, xf.rotation, xf.mirror);
+            Some((edge_name(edge)?, t_edge, edge_name(t_edge)?))
+        });
+    let mut edges: Vec<ChildAbuttingEdge> = Vec::new();
+    for (orig_ename, t_edge, ename) in abutted {
+        if edges.iter().any(|seen| seen.edge == ename) {
+            continue;
+        }
+        let status = child.own_status();
+        edges.push(ChildAbuttingEdge {
+            edge: ename.to_owned(),
+            l_line: rect_edge_line_f64(child.l_outline, t_edge),
+            p_line: outline_edge_line(child.placement.prop_outline_nm, t_edge)
+                .unwrap_or(child.p_outline),
+            status: status.clone(),
+            selection_key: SelectionIdentity::guarantee(inst, &format!("abut:{orig_ename}")),
             inspector: InspectorFields {
-                rule: "child_boundary".to_owned(),
+                rule: "abutment".to_owned(),
                 source: String::new(),
-                owner: inst.clone(),
+                owner: inst.to_owned(),
+                units: String::new(),
+                status,
+                detail: format!("Child `{inst}` abutting {ename} edge (transformed)."),
+            },
+        });
+    }
+    edges
+}
+
+/// Transformed child landmarks with `line_at` ticks.
+fn child_landmarks(child: &PlacedChild<'_>) -> Vec<ChildLandmarkItem> {
+    let requested_nm_by_landmark: BTreeMap<&str, i64> = child
+        .iface
+        .guarantees
+        .iter()
+        .filter_map(|g| match &g.kind {
+            Some(guarantee::Kind::PublishedPosition(pos)) => {
+                Some((pos.landmark.as_str(), pos.coordinate_nm))
+            }
+            _ => None,
+        })
+        .collect();
+    child
+        .iface
+        .landmarks
+        .iter()
+        .map(|lm| {
+            let requested_nm = requested_nm_by_landmark.get(lm.name.as_str()).copied();
+            build_child_landmark(child, lm, requested_nm)
+        })
+        .collect()
+}
+
+/// One of a child's landmarks as it is placed, with its tick where the child
+/// publishes it at `requested_nm`.
+fn build_child_landmark(
+    child: &PlacedChild<'_>,
+    lm: &Landmark,
+    requested_nm: Option<i64>,
+) -> ChildLandmarkItem {
+    let inst = child.inst;
+    let axis = lm.axis.as_known().unwrap_or(Axis::AXIS_UNSPECIFIED);
+    let (t_axis, t_qnm) =
+        transform_landmark_qnm(axis, lm.coordinate_quarter_nm, child.placement.prop_xf);
+    let axis_str = axis_name(t_axis);
+    let coord_nm = t_qnm as f64 / 4.0;
+    let outline_nm = child.placement.prop_outline_nm;
+    let p_line = landmark_line_in_outline(outline_nm, t_axis, t_qnm).unwrap_or(child.p_outline);
+    let l_line = child_landmark_logical_line(child, &lm.name, t_axis, coord_nm);
+    let promised_coincident = child
+        .l_child
+        .is_some_and(|c| c.promised_coincident_landmarks.contains(&lm.name));
+    let status = child.own_status();
+
+    let published_position = requested_nm.map(|requested_nm| {
+        let local_origin_p = child.local_origin_p();
+        ChildLineAtTick {
+            requested_nm,
+            requested_quarter_nm: requested_nm.saturating_mul(4),
+            actual_quarter_nm: t_qnm,
+            actual_nm: coord_nm,
+            local_origin_p,
+            l_tick: middle_of(l_line),
+            p_tick: landmark_tick_point(outline_nm, t_axis, t_qnm, local_origin_p)
+                .unwrap_or_else(|| middle_of(p_line)),
+            status: status.clone(),
+            selection_key: SelectionIdentity::guarantee(inst, &line_at_key(&lm.name)),
+            inspector: InspectorFields {
+                rule: "line_at".to_owned(),
+                source: String::new(),
+                owner: inst.to_owned(),
                 units: "nm".to_owned(),
-                status: child_status,
+                status: status.clone(),
                 detail: format!(
-                    "Placed child `{inst}` ({}) at ({}, {}) nm, rot={}°, mirror={}.",
-                    if !top_cell.is_empty() {
-                        top_cell.as_str()
-                    } else if !target_label.is_empty() {
-                        target_label.as_str()
-                    } else {
-                        inst.as_str()
-                    },
-                    xf.x,
-                    xf.y,
-                    xf.rotation.rem_euclid(360),
-                    xf.mirror
+                    "Child `{inst}` line_at `{}`: local {requested_nm} nm, placed {coord_nm} nm.",
+                    lm.name
+                ),
+            },
+        }
+    });
+    ChildLandmarkItem {
+        name: lm.name.clone(),
+        axis: axis_str.to_owned(),
+        coordinate_quarter_nm: t_qnm,
+        coordinate_nm: coord_nm,
+        l_line,
+        p_line,
+        promised_coincident,
+        selection_key: SelectionIdentity::landmark(inst, &lm.name),
+        published_position,
+        inspector: InspectorFields {
+            rule: "landmark".to_owned(),
+            source: String::new(),
+            owner: inst.to_owned(),
+            units: "quarter_nm".to_owned(),
+            status,
+            detail: format!(
+                "{axis_str} landmark `{inst}.{}` at {coord_nm} nm{}.",
+                lm.name,
+                if promised_coincident {
+                    " (promised axis coincidence)"
+                } else {
+                    ""
+                }
+            ),
+        },
+    }
+}
+
+/// The line across a child's logical outline of its landmark `name`, placed on
+/// `axis` at `coord_nm`: where the logical placement solved it, else in
+/// proportion.
+fn child_landmark_logical_line(
+    child: &PlacedChild<'_>,
+    name: &str,
+    axis: Axis,
+    coord_nm: f64,
+) -> [f64; 4] {
+    let (l, p) = (child.l_outline, child.p_outline);
+    match axis {
+        Axis::AXIS_VERTICAL => {
+            let lx = child
+                .l_child
+                .and_then(|c| c.v_landmark_lx.get(name).copied())
+                .unwrap_or_else(|| interp_in_span(coord_nm, p[0], p[2], l[0], l[2]));
+            [lx, l[1], lx, l[3]]
+        }
+        Axis::AXIS_HORIZONTAL => {
+            let ly = child
+                .l_child
+                .and_then(|c| c.h_landmark_ly.get(name).copied())
+                .unwrap_or_else(|| interp_in_span(coord_nm, p[1], p[3], l[1], l[3]));
+            [l[0], ly, l[2], ly]
+        }
+        Axis::AXIS_UNSPECIFIED => l,
+    }
+}
+
+fn middle_of(r: [f64; 4]) -> [f64; 2] {
+    [(r[0] + r[2]) * 0.5, (r[1] + r[3]) * 0.5]
+}
+
+/// Builds child ports & sites in schematic / authored order (stable under
+/// reflection & rotation!), and the feeds that each port misses.
+fn build_child_ports<'a>(
+    child: &PlacedChild<'a>,
+    marks: &mut BoundaryMarks,
+) -> (Vec<ChildPortItem>, MissingFeedsByPort<'a>) {
+    let reqs_by_port = requirements_by_port(child.iface);
+    let mut ports = Vec::with_capacity(child.iface.ports.len());
+    let mut missing_feeds = MissingFeedsByPort::new();
+    for port in &child.iface.ports {
+        let reqs = reqs_by_port
+            .get(port.name.as_str())
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        let (item, missing) = build_child_port(child, port, reqs, marks);
+        ports.push(item);
+        missing_feeds
+            .entry(port.name.as_str())
+            .or_default()
+            .extend(missing);
+    }
+    (ports, missing_feeds)
+}
+
+fn build_child_port<'a>(
+    child: &PlacedChild<'a>,
+    port: &'a InterfacePort,
+    reqs: &[&Requirement],
+    marks: &mut BoundaryMarks,
+) -> (ChildPortItem, Vec<MissingFeedItem>) {
+    let inst = child.inst;
+    let parent_net = child
+        .placement
+        .parent_net_by_port
+        .get(&port.name)
+        .cloned()
+        .unwrap_or_default();
+
+    // Evaluate parent integration entries for this child port.
+    let report_entries = child
+        .scene
+        .inputs
+        .interface_report
+        .map_or(&[][..], |r| r.entries.as_slice());
+    let entries = collect_child_port_report_entries(report_entries, inst, &port.name, &parent_net);
+    let policy_rows = build_child_policy_rows(
+        inst,
+        port,
+        &parent_net,
+        reqs,
+        &entries,
+        child.report_checked(),
+    );
+    let obligation_status =
+        derive_child_obligation_status(&policy_rows, &entries, child.report_checked());
+    let bound = BoundPort {
+        port,
+        parent_net,
+        entries,
+        obligation_status,
+    };
+
+    let sites: Vec<ChildSiteItem> = port
+        .sites
+        .iter()
+        .map(|site| build_child_site(child, &bound, site, marks))
+        .collect();
+    let missing_feeds = child_port_missing_feeds(inst, &bound, &policy_rows, &sites);
+
+    let BoundPort {
+        parent_net,
+        obligation_status,
+        ..
+    } = bound;
+    let detail = if parent_net.is_empty() {
+        format!(
+            "Child port `{inst}.{}` (unconnected, status: {obligation_status}).",
+            port.name
+        )
+    } else {
+        format!(
+            "Child port `{inst}.{}` -> parent net `{parent_net}` (status: {obligation_status}).",
+            port.name
+        )
+    };
+    let item = ChildPortItem {
+        child_port: port.name.clone(),
+        parent_net_index: child.net_index.get(&parent_net).copied(),
+        parent_net,
+        group: port.group.clone(),
+        can_leave_open: port.can_leave_open,
+        single_unnamed_site: port.single_unnamed_site,
+        selection_key: SelectionIdentity::port(inst, &port.name),
+        obligation_status: obligation_status.clone(),
+        sites,
+        policy_rows,
+        inspector: InspectorFields {
+            rule: "child_port".to_owned(),
+            source: String::new(),
+            owner: inst.to_owned(),
+            units: String::new(),
+            status: obligation_status,
+            detail,
+        },
+    };
+    (item, missing_feeds)
+}
+
+/// The feeds that a child's port misses where its obligation is violated: its
+/// violated sites', or where none is, the first required site's without an
+/// attachment.
+fn child_port_missing_feeds(
+    inst: &str,
+    bound: &BoundPort<'_>,
+    policy_rows: &[FeedPolicyRow],
+    sites: &[ChildSiteItem],
+) -> Vec<MissingFeedItem> {
+    if bound.obligation_status != "violated" {
+        return Vec::new();
+    }
+    let port = &bound.port.name;
+    let detail = policy_rows
+        .iter()
+        .find(|r| r.status == "violated")
+        .map(|r| r.inspector.detail.clone())
+        .unwrap_or_else(|| format!("{inst}.{port} violated"));
+    let mut site_keys: Vec<&str> = sites
+        .iter()
+        .filter(|s| s.status == "violated")
+        .map(|s| s.key.as_str())
+        .collect();
+    if site_keys.is_empty() {
+        let unfed = sites
+            .iter()
+            .find(|s| !s.optional_site && s.attachments.is_empty())
+            .or_else(|| sites.first());
+        site_keys.push(unfed.map_or("", |s| s.key.as_str()));
+    }
+    site_keys
+        .into_iter()
+        .map(|site_key| MissingFeedItem {
+            instance: inst.to_owned(),
+            port: port.clone(),
+            site_key: site_key.to_owned(),
+            detail: detail.clone(),
+            selection_key: SelectionIdentity::site(inst, port, site_key),
+        })
+        .collect()
+}
+
+fn build_child_site<'a>(
+    child: &PlacedChild<'a>,
+    bound: &BoundPort<'_>,
+    site: &'a Site,
+    marks: &mut BoundaryMarks,
+) -> ChildSiteItem {
+    let inst = child.inst;
+    let port = bound.port;
+    let xf = child.placement.prop_xf;
+    let placed = PlacedSite::new(child, port, site);
+    let display_name = format_site_display(&port.name, &site.key);
+    let selection_key = SelectionIdentity::site(inst, &port.name, &site.key);
+    let p_loops = region_loops_f64(&placed.rects);
+
+    // Flag nonrectangular cavity/notch geometry (e.g. U-shape or
+    // hollow frame) for physical-scale detail inspection if Logical
+    // simplifies it to a box.
+    if is_nonrectangular_with_cavity(&placed.rects, &p_loops)
+        && let Some(p_box) = placed.p_bounds
+    {
+        marks.detail_indicators.push(PhysicalDetailIndicator {
+            kind: "cavity_geometry".to_owned(),
+            label: format!(
+                "Site `{inst}.{display_name}` has nonrectangular cavity/notch geometry; inspect at physical scale."
+            ),
+            p_box,
+            l_anchor: placed.l_anchor,
+            selection_keys: vec![selection_key.clone()],
+        });
+    }
+
+    let attachments = collect_site_attachments(child, bound, &placed);
+    let (designated, offered_edges) = build_child_strip(child, bound, &placed, marks);
+    let origins = child_site_origins(inst, site);
+
+    // Label text distinguishing child-local pin name from parent net name,
+    // plus automatic leader/inspector deconfliction when labels compete.
+    let label_text = if bound.parent_net.is_empty() || bound.parent_net == port.name {
+        display_name.clone()
+    } else {
+        format!("{display_name} ({})", bound.parent_net)
+    };
+    let (label_placement, leader_l) = marks.place_label(placed.l_anchor);
+
+    let status = child_site_status(child, bound, site, !attachments.is_empty());
+    let detail = child_site_detail(inst, bound, site, &attachments, &origins);
+    ChildSiteItem {
+        key: site.key.clone(),
+        display_name,
+        layer: site.layer.clone(),
+        optional_site: site.optional_site,
+        access_role: site_access_role(site).to_owned(),
+        straight_orientation: axis_name(transform_axis(
+            site.straight_orientation
+                .as_known()
+                .unwrap_or(Axis::AXIS_UNSPECIFIED),
+            xf.rotation,
+        ))
+        .to_owned(),
+        selection_key,
+        p_loops,
+        p_hit_rects: placed.rects.iter().copied().map(rect_i64_to_f64).collect(),
+        p_bounds: placed.p_bounds,
+        p_anchor: interior_anchor(&placed.rects),
+        l_box: placed.l_box,
+        l_anchor: placed.l_anchor,
+        designated,
+        incidental_edge_sides: incidental_edges_for_rects(
+            &placed.rects,
+            child.placement.prop_outline_nm,
+            &offered_edges,
+        ),
+        origins,
+        unoccupied_metal_present: site_has_unoccupied_metal(&placed.rects, &attachments),
+        attachments,
+        label_text,
+        label_placement: label_placement.to_owned(),
+        label_l: placed.l_anchor,
+        leader_l,
+        status: status.clone(),
+        inspector: InspectorFields {
+            rule: site_rule(site).to_owned(),
+            source: String::new(),
+            owner: inst.to_owned(),
+            units: "nm".to_owned(),
+            status,
+            detail,
+        },
+    }
+}
+
+/// The sites of a child's own children that one of its sites is of, each under
+/// its path from the parent.
+fn child_site_origins(inst: &str, site: &Site) -> Vec<SiteOriginItem> {
+    site.origins
+        .iter()
+        .map(|o| {
+            let nested_occ = if o.instance.is_empty() {
+                inst.to_owned()
+            } else {
+                format!("{inst}/{}", o.instance)
+            };
+            SiteOriginItem {
+                instance: o.instance.clone(),
+                port: o.port.clone(),
+                site_key: o.site_key.clone(),
+                selection_key: SelectionIdentity::site(&nested_occ, &o.port, &o.site_key),
+            }
+        })
+        .collect()
+}
+
+/// The status of one site of a child's port: its own violation, else its
+/// port's, which under a violated port is what the site itself shows.
+fn child_site_status(
+    child: &PlacedChild<'_>,
+    bound: &BoundPort<'_>,
+    site: &Site,
+    has_attachments: bool,
+) -> String {
+    let violated = bound.entries.iter().any(|e| {
+        entry_violates_child_site(
+            e,
+            child.inst,
+            &bound.port.name,
+            site,
+            bound.port.single_unnamed_site,
+            has_attachments,
+        )
+    });
+    if violated {
+        "violated".to_owned()
+    } else if bound.obligation_status != "violated" {
+        bound.obligation_status.clone()
+    } else if has_attachments {
+        "satisfied_locally".to_owned()
+    } else if child.report_checked() {
+        "passed".to_owned()
+    } else {
+        "unchecked".to_owned()
+    }
+}
+
+fn child_site_detail(
+    inst: &str,
+    bound: &BoundPort<'_>,
+    site: &Site,
+    attachments: &[ChildSiteAttachment],
+    origins: &[SiteOriginItem],
+) -> String {
+    let mut parts = vec![format!(
+        "Child site `{inst}.{}` on `{}`",
+        format_site_display(&bound.port.name, &site.key),
+        site.layer
+    )];
+    if bound.parent_net.is_empty() {
+        parts.push("unconnected".to_owned());
+    } else {
+        parts.push(format!("parent net `{}`", bound.parent_net));
+    }
+    if site.optional_site {
+        parts.push("extra access".to_owned());
+    }
+    if attachments.is_empty() {
+        parts.push("no parent attachment".to_owned());
+    } else {
+        let cuts: u32 = attachments.iter().map(|a| a.cut_count).sum();
+        parts.push(format!(
+            "{} attachment(s), {cuts} cut(s)",
+            attachments.len()
+        ));
+    }
+    if !origins.is_empty() {
+        parts.push(format_origins(origins));
+    }
+    parts.join("; ")
+}
+
+/// Transforms a site's designated conductor strip & mating/continuable ends,
+/// and traces continued routes on continuable ends. Gives with the strip the
+/// edges of the placed child that it offers an end on.
+fn build_child_strip(
+    child: &PlacedChild<'_>,
+    bound: &BoundPort<'_>,
+    placed: &PlacedSite<'_>,
+    marks: &mut BoundaryMarks,
+) -> (Option<ChildDesignatedStrip>, BTreeSet<i32>) {
+    let site = placed.site;
+    let xf = child.placement.prop_xf;
+    let mut offered_edges: BTreeSet<i32> = BTreeSet::new();
+    let Some(d) = site
+        .designated
+        .as_option()
+        .filter(|d| d.x0 < d.x1 && d.y0 < d.y1)
+    else {
+        return (None, offered_edges);
+    };
+    let strip = xf.rect_i64([d.x0, d.y0, d.x1, d.y1]);
+    let orientation = transform_axis(
+        d.orientation.as_known().unwrap_or(Axis::AXIS_UNSPECIFIED),
+        xf.rotation,
+    );
+    let width_nm = strip_width_nm(strip, orientation);
+    let mut mating_ends = Vec::with_capacity(d.mating_ends.len());
+    for end in &d.mating_ends {
+        let Some(orig_edge) = end.side.as_known() else {
+            continue;
+        };
+        let edge = transform_edge(orig_edge, xf.rotation, xf.mirror);
+        let (Some(orig_ename), Some(side)) = (edge_name(orig_edge), edge_name(edge)) else {
+            continue;
+        };
+        offered_edges.insert(edge as i32);
+        let placed_end = PlacedEnd {
+            side,
+            out_dir: edge_outward_dir(edge),
+            strip,
+            width_nm,
+        };
+        let continued = end
+            .continuable
+            .then(|| trace_continued_route(child, bound, placed, &placed_end))
+            .flatten();
+        let used_by_parent = continued.is_some()
+            || parent_uses_mating_end(
+                strip_end_segment(strip, edge),
+                placed_end.out_dir,
+                &site.layer,
+                &bound.parent_net,
+                child.parent_shapes,
+            );
+        marks.continued_routes.extend(continued);
+
+        let key = mating_offer_key(&bound.port.name, &site.key, orig_ename);
+        let status = guarantee_status(bound.entries.iter().copied().find(|e| e.key == key));
+        let rule = mating_rule(end.continuable);
+        mating_ends.push(ChildMatingEndItem {
+            side: side.to_owned(),
+            continuable: end.continuable,
+            outward_direction: placed_end.out_dir,
+            l_end_segment: rect_edge_line_f64(placed.l_box, edge),
+            p_end_segment: strip_end_segment(strip, edge),
+            width_nm,
+            used_by_parent,
+            status: status.clone(),
+            selection_key: SelectionIdentity::guarantee(child.inst, &key),
+            inspector: InspectorFields {
+                rule: rule.to_owned(),
+                source: String::new(),
+                owner: child.inst.to_owned(),
+                units: "nm".to_owned(),
+                status,
+                detail: format!(
+                    "{} {rule} end on `{}.{}` ({side}, {}, {width_nm} nm).",
+                    if used_by_parent { "Used" } else { "Offered" },
+                    child.inst,
+                    format_site_display(&bound.port.name, &site.key),
+                    site.layer,
                 ),
             },
         });
     }
-    out
+    let designated = ChildDesignatedStrip {
+        orientation: axis_name(orientation).to_owned(),
+        layer: site.layer.clone(),
+        p_rect: rect_i64_to_f64(strip),
+        width_nm,
+        mating_ends,
+    };
+    (Some(designated), offered_edges)
+}
+
+/// A mating or continuable end of a placed child's designated strip.
+struct PlacedEnd {
+    side: &'static str,
+    out_dir: [i8; 2],
+    strip: [i64; 4],
+    width_nm: i64,
 }
 
 // =============================================================================
@@ -1449,7 +1564,7 @@ fn index_row_cells(rows: &Rows) -> BTreeMap<&str, (String, [i64; 4])> {
 fn resolve_child_interface<'a>(
     child_interfaces: &'a BTreeMap<String, PhysicalInterface>,
     inst_name: &str,
-    binding: Option<&physical_interface_rust_proto::ledare::PlacedInstanceBinding>,
+    binding: Option<&PlacedInstanceBinding>,
     geom_pl: Option<&cell_rust_proto::ledare::Placement>,
     circuit_inst: Option<&circuit_rust_proto::ledare::Instance>,
 ) -> Option<&'a PhysicalInterface> {
@@ -2089,6 +2204,8 @@ fn collect_child_port_report_entries<'a>(
         .collect()
 }
 
+/// The feed policy rows of a child's port `cport`, each with what the parent's
+/// report, by the entries that bear on the port, says of it.
 fn build_child_policy_rows(
     inst: &str,
     cport: &InterfacePort,
@@ -2097,266 +2214,93 @@ fn build_child_policy_rows(
     occ_entries: &[&InterfaceCheckEntry],
     report_checked: bool,
 ) -> Vec<FeedPolicyRow> {
-    let required_site_keys: BTreeSet<&str> = cport
-        .sites
+    authored_policy_rows(inst, cport, reqs, |_| RowOrigin::child(inst, &cport.name))
+        .into_iter()
+        .map(|row| {
+            let summary =
+                summarize_child_row(inst, cport, &row.site_keys, occ_entries, report_checked);
+            let status = &summary.status;
+            let first = summary.diagnostics.first();
+            let source = first
+                .map(|d| d.declaring_location.clone())
+                .unwrap_or_default();
+            let detail = first.map(|d| d.message.clone()).unwrap_or_else(|| {
+                let port = format!("{inst}.{}", cport.name);
+                match row.form {
+                    "implicit_sole" => {
+                        format!("Child obligation `{port}` (parent net `{parent_net}`): {status}.")
+                    }
+                    "whole_forward" => format!(
+                        "Child whole-forward obligation `{port}` (`{}`): {status}.",
+                        row.label
+                    ),
+                    _ => format!(
+                        "Child obligation `{port}` `{}` (parent net `{parent_net}`): {status}.",
+                        row.label
+                    ),
+                }
+            });
+            row.reported(summary, inst, source, detail)
+        })
+        .collect()
+}
+
+/// The parent-context status of one requirement row of a child's port, on the
+/// sites `site_keys`, and what the report's entries say of it.
+fn summarize_child_row(
+    inst: &str,
+    cport: &InterfacePort,
+    site_keys: &[String],
+    occ_entries: &[&InterfaceCheckEntry],
+    report_checked: bool,
+) -> RowSummary {
+    let key_set: BTreeSet<&str> = site_keys.iter().map(String::as_str).collect();
+    let row_branches: BTreeSet<String> = site_keys
         .iter()
-        .filter(|s| !s.optional_site)
-        .map(|s| s.key.as_str())
+        .map(|k| format_child_site_branch(inst, &cport.name, k))
         .collect();
-    let mut rows = Vec::new();
+    let mut summary = RowSummary::default();
+    let mut best_status: Option<InterfaceCheckStatus> = None;
 
-    type ChildRowStatus = (
-        String,
-        Vec<String>,
-        Vec<Vec<String>>,
-        Vec<AttachmentEventItem>,
-        Option<super::interface::CounterexampleItem>,
-        Vec<super::interface::InterfaceDiagnosticItem>,
-    );
-
-    // Helper computing parent-context status for one requirement row.
-    let eval_status = |site_keys: &[String]| -> ChildRowStatus {
-        let mut covering = Vec::new();
-        let mut paths = Vec::new();
-        let mut attachments = Vec::new();
-        let mut ce = None;
-        let mut diags = Vec::new();
-        let key_set: BTreeSet<&str> = site_keys.iter().map(String::as_str).collect();
-        let row_branches: BTreeSet<String> = site_keys
-            .iter()
-            .map(|k| format_child_site_branch(inst, &cport.name, k))
-            .collect();
-        let mut best_status: Option<InterfaceCheckStatus> = None;
-
-        for e in occ_entries {
-            let matches_site = if !e.site_key.is_empty() {
-                e.occurrence_path == inst && key_set.contains(e.site_key.as_str())
-            } else if let Some(c) = e.counterexample.as_option()
-                && !c.unfed_branches.is_empty()
-            {
-                c.unfed_branches.iter().any(|b| row_branches.contains(b))
-            } else {
-                true
-            };
-            if !matches_site {
-                continue;
-            }
-            if let Some(st) = e.status.as_known() {
-                best_status = Some(match (best_status, st) {
-                    (Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED), _)
-                    | (_, InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED) => {
-                        InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED
-                    }
-                    (_, InterfaceCheckStatus::INTERFACE_CHECK_STATUS_DELIBERATELY_UNUSED) => {
-                        InterfaceCheckStatus::INTERFACE_CHECK_STATUS_DELIBERATELY_UNUSED
-                    }
-                    (None, other) => other,
-                    (Some(prev), _) => prev,
-                });
-            }
-            for c in &e.covering_requirements {
-                if !covering.contains(c) {
-                    covering.push(c.clone());
-                }
-            }
-            for cp in &e.component_paths {
-                if !paths.contains(&cp.nodes) {
-                    paths.push(cp.nodes.clone());
-                }
-            }
-            for ev in &e.attachment_events {
-                if ev.instance == inst
-                    && ev.port == cport.name
-                    && (key_set.is_empty() || key_set.contains(ev.site_key.as_str()))
-                {
-                    let item = convert_attachment(ev);
-                    if !attachments.contains(&item) {
-                        attachments.push(item);
-                    }
-                }
-            }
-            if let Some(c) = e.counterexample.as_option() {
-                merge_counterexamples(&mut ce, c);
-            }
-            diags.extend(convert_diagnostics(e));
-        }
-
-        let status = match best_status {
-            Some(st) => status_name(Some(st)),
-            None if report_checked => "satisfied_locally".to_owned(),
-            None => "unchecked".to_owned(),
+    for e in occ_entries {
+        let matches_site = if !e.site_key.is_empty() {
+            e.occurrence_path == inst && key_set.contains(e.site_key.as_str())
+        } else if let Some(c) = e.counterexample.as_option()
+            && !c.unfed_branches.is_empty()
+        {
+            c.unfed_branches.iter().any(|b| row_branches.contains(b))
+        } else {
+            true
         };
-        (status, covering, paths, attachments, ce, diags)
-    };
-
-    if reqs.is_empty() {
-        let active: Vec<&Site> = cport.sites.iter().filter(|s| !s.optional_site).collect();
-        if active.len() == 1 {
-            let site_keys = vec![active[0].key.clone()];
-            let (status, covering, paths, attachments, ce, diags) = eval_status(&site_keys);
-            let label = if active[0].key.is_empty() {
-                "sole site".to_owned()
-            } else {
-                format!("sole site {}", active[0].key)
-            };
-            rows.push(FeedPolicyRow {
-                selection_key: SelectionIdentity::requirement(
-                    inst,
-                    &cport.name,
-                    "implicit_sole",
-                    &site_keys,
-                    None,
-                ),
-                form: "implicit_sole".to_owned(),
-                label,
-                requirement_kind_note: "authored physical requirement".to_owned(),
-                site_keys,
-                origin_kind: "child".to_owned(),
-                origin_instance: inst.to_owned(),
-                origin_port: cport.name.clone(),
-                status: status.clone(),
-                open_to_parent: false,
-                covering_requirements: covering,
-                component_paths: paths,
-                attachments,
-                counterexample: ce,
-                inspector: InspectorFields {
-                    rule: "connect".to_owned(),
-                    source: diags
-                        .first()
-                        .map(|d| d.declaring_location.clone())
-                        .unwrap_or_default(),
-                    owner: inst.to_owned(),
-                    units: String::new(),
-                    status: status.clone(),
-                    detail: diags.first().map(|d| d.message.clone()).unwrap_or_else(|| {
-                        format!(
-                            "Child obligation `{inst}.{}` (parent net `{parent_net}`): {status}.",
-                            cport.name
-                        )
-                    }),
-                },
+        if !matches_site {
+            continue;
+        }
+        if let Some(st) = e.status.as_known() {
+            best_status = Some(match (best_status, st) {
+                (Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED), _)
+                | (_, InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED) => {
+                    InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED
+                }
+                (_, InterfaceCheckStatus::INTERFACE_CHECK_STATUS_DELIBERATELY_UNUSED) => {
+                    InterfaceCheckStatus::INTERFACE_CHECK_STATUS_DELIBERATELY_UNUSED
+                }
+                (None, other) => other,
+                (Some(prev), _) => prev,
             });
         }
-        return rows;
+        summary.add_entry(e, |ev| {
+            ev.instance == inst
+                && ev.port == cport.name
+                && (key_set.is_empty() || key_set.contains(ev.site_key.as_str()))
+        });
     }
 
-    for req in reqs {
-        match &req.kind {
-            Some(requirement::Kind::Connect(c)) => {
-                let authored_keys = c.site_keys.clone();
-                let (canonical_form, display_form, label) = match c.form.as_known() {
-                    Some(ConnectForm::CONNECT_FORM_ANY_OF) => (
-                        "any_of",
-                        "any_of",
-                        format!("one of {}", authored_keys.join(", ")),
-                    ),
-                    Some(ConnectForm::CONNECT_FORM_ALL_OF) => {
-                        let key_set: BTreeSet<&str> =
-                            authored_keys.iter().map(String::as_str).collect();
-                        if !required_site_keys.is_empty() && key_set == required_site_keys {
-                            (
-                                "all_of",
-                                "all_sites",
-                                format!("all sites ({})", authored_keys.join(", ")),
-                            )
-                        } else {
-                            (
-                                "all_of",
-                                "all_of",
-                                format!("all of {}", authored_keys.join(", ")),
-                            )
-                        }
-                    }
-                    _ => ("unspecified", "unspecified", authored_keys.join(", ")),
-                };
-                let (status, covering, paths, attachments, ce, diags) = eval_status(&authored_keys);
-                rows.push(FeedPolicyRow {
-                    selection_key: SelectionIdentity::requirement(
-                        inst,
-                        &cport.name,
-                        canonical_form,
-                        &authored_keys,
-                        None,
-                    ),
-                    form: display_form.to_owned(),
-                    label: label.clone(),
-                    requirement_kind_note: "authored physical requirement".to_owned(),
-                    site_keys: authored_keys,
-                    origin_kind: "child".to_owned(),
-                    origin_instance: inst.to_owned(),
-                    origin_port: cport.name.clone(),
-                    status: status.clone(),
-                    open_to_parent: false,
-                    covering_requirements: covering,
-                    component_paths: paths,
-                    attachments,
-                    counterexample: ce,
-                    inspector: InspectorFields {
-                        rule: "connect".to_owned(),
-                        source: diags
-                            .first()
-                            .map(|d| d.declaring_location.clone())
-                            .unwrap_or_default(),
-                        owner: inst.to_owned(),
-                        units: String::new(),
-                        status: status.clone(),
-                        detail: diags.first().map(|d| d.message.clone()).unwrap_or_else(|| {
-                            format!(
-                                "Child obligation `{inst}.{}` `{label}` (parent net `{parent_net}`): {status}.",
-                                cport.name
-                            )
-                        }),
-                    },
-                });
-            }
-            Some(requirement::Kind::WholeForward(wf)) => {
-                let authored_keys = wf.site_keys.clone();
-                let (status, covering, paths, attachments, ce, diags) = eval_status(&authored_keys);
-                let label = format!("whole forward from {}.{}", wf.instance, wf.child_port);
-                rows.push(FeedPolicyRow {
-                    selection_key: SelectionIdentity::requirement(
-                        inst,
-                        &cport.name,
-                        "whole_forward",
-                        &authored_keys,
-                        Some((&wf.instance, &wf.child_port)),
-                    ),
-                    form: "whole_forward".to_owned(),
-                    label: label.clone(),
-                    requirement_kind_note: "authored physical requirement".to_owned(),
-                    site_keys: authored_keys,
-                    origin_kind: "child".to_owned(),
-                    origin_instance: wf.instance.clone(),
-                    origin_port: wf.child_port.clone(),
-                    status: status.clone(),
-                    open_to_parent: false,
-                    covering_requirements: covering,
-                    component_paths: paths,
-                    attachments,
-                    counterexample: ce,
-                    inspector: InspectorFields {
-                        rule: "whole_forward".to_owned(),
-                        source: diags
-                            .first()
-                            .map(|d| d.declaring_location.clone())
-                            .unwrap_or_default(),
-                        owner: inst.to_owned(),
-                        units: String::new(),
-                        status: status.clone(),
-                        detail: diags.first().map(|d| d.message.clone()).unwrap_or_else(|| {
-                            format!(
-                                "Child whole-forward obligation `{inst}.{}` (`{label}`): {status}.",
-                                cport.name
-                            )
-                        }),
-                    },
-                });
-            }
-            None => {}
-        }
-    }
-    rows
+    summary.status = match best_status {
+        Some(st) => status_name(Some(st)),
+        None if report_checked => "satisfied_locally".to_owned(),
+        None => "unchecked".to_owned(),
+    };
+    summary
 }
 
 fn derive_child_obligation_status(
@@ -2402,222 +2346,218 @@ fn derive_child_obligation_status(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn collect_site_attachments(
-    inst: &str,
-    child_port: &str,
-    site: &Site,
-    parent_net: &str,
-    t_rects: &[[i64; 4]],
-    p_bounds: Option<[f64; 4]>,
-    l_box: [f64; 4],
-    l_anchor: [f64; 2],
-    matched_contacts: &[String],
-    graph: &Graph,
-    logical: &LogicalLayout,
-    prop_points: &BTreeMap<String, (f64, f64)>,
-    occ_entries: &[&InterfaceCheckEntry],
-    report_checked: bool,
-    parent_shapes: &[ParentShapeInfo<'_>],
-    pdk_layers: Option<&PdkLayers>,
-) -> Vec<ChildSiteAttachment> {
-    let mut out: Vec<ChildSiteAttachment> = Vec::new();
-    let mut pad_rects_all: Vec<[f64; 4]> = Vec::new();
-    // Only the cuts that land on the site's own layer attach to it: a `via1`
-    // cut under an `m3` site joins `m1` to `m2`, whatever it overlaps.
-    let mut cuts_all: Vec<([f64; 4], &str)> = Vec::new();
+/// The parent's via metal on a site of the parent's net: the pads on the
+/// site's layer, and the cuts, each with its layer.
+struct SiteVias<'a> {
+    pads: Vec<[f64; 4]>,
+    /// Only the cuts that land on the site's own layer attach to it: a `via1`
+    /// cut under an `m3` site joins `m1` to `m2`, whatever it overlaps.
+    cuts: Vec<([f64; 4], &'a str)>,
+}
 
-    if !parent_net.is_empty() {
-        for sh in parent_shapes {
-            if sh.net != parent_net {
-                continue;
-            }
-            if !t_rects.iter().any(|&sr| rects_overlap_i64(sr, sh.rect)) {
+impl<'a> SiteVias<'a> {
+    fn collect(child: &PlacedChild<'a>, parent_net: &str, placed: &PlacedSite<'_>) -> Self {
+        let layer = &placed.site.layer;
+        let mut vias = Self {
+            pads: Vec::new(),
+            cuts: Vec::new(),
+        };
+        if parent_net.is_empty() {
+            return vias;
+        }
+        for sh in child.parent_shapes {
+            if sh.net != parent_net
+                || !placed
+                    .rects
+                    .iter()
+                    .any(|&sr| rects_overlap_i64(sr, sh.rect))
+            {
                 continue;
             }
             if sh.is_via_cut {
-                if cut_joins_layer(pdk_layers, sh.layer, &site.layer) {
-                    cuts_all.push((rect_i64_to_f64(sh.rect), sh.layer));
+                if cut_joins_layer(child.scene.inputs.pdk_layers, sh.layer, layer) {
+                    vias.cuts.push((rect_i64_to_f64(sh.rect), sh.layer));
                 }
-            } else if sh.is_via_pad && sh.layer == site.layer {
-                pad_rects_all.push(rect_i64_to_f64(sh.rect));
+            } else if sh.is_via_pad && sh.layer == layer {
+                vias.pads.push(rect_i64_to_f64(sh.rect));
             }
+        }
+        vias
+    }
+
+    /// Those of the vias that overlap or touch `p_rect`.
+    fn at(&self, p_rect: [f64; 4]) -> Self {
+        Self {
+            pads: self
+                .pads
+                .iter()
+                .copied()
+                .filter(|&pr| rects_overlap_f64_or_touch(pr, p_rect))
+                .collect(),
+            cuts: self
+                .cuts
+                .iter()
+                .copied()
+                .filter(|&(cr, _)| rects_overlap_f64_or_touch(cr, p_rect))
+                .collect(),
         }
     }
 
-    // 1. Authoritative attachment events from InterfaceReport (deduplicated
-    //    across multiple entries sharing the same net attachment list).
+    fn cut_rects(&self) -> Vec<[f64; 4]> {
+        self.cuts.iter().map(|&(r, _)| r).collect()
+    }
+
+    fn cut_layers(&self) -> Vec<String> {
+        self.cuts
+            .iter()
+            .map(|&(_, layer)| layer.to_owned())
+            .collect()
+    }
+}
+
+/// Collects actual parent attachments (pads, cuts, wire touches)
+/// separately from unoccupied site metal, placing each
+/// attachment's logical marker at its actual via/wire anchor.
+fn collect_site_attachments(
+    child: &PlacedChild<'_>,
+    bound: &BoundPort<'_>,
+    placed: &PlacedSite<'_>,
+) -> Vec<ChildSiteAttachment> {
+    let vias = SiteVias::collect(child, &bound.parent_net, placed);
+    let reported = reported_site_attachments(child, bound, placed, &vias);
+    if !reported.is_empty() || child.report_checked() || bound.parent_net.is_empty() {
+        return reported;
+    }
+    inferred_site_attachment(child, &bound.parent_net, placed, &vias)
+        .into_iter()
+        .collect()
+}
+
+/// Authoritative attachment events from InterfaceReport (deduplicated
+/// across multiple entries sharing the same net attachment list).
+fn reported_site_attachments(
+    child: &PlacedChild<'_>,
+    bound: &BoundPort<'_>,
+    placed: &PlacedSite<'_>,
+    vias: &SiteVias<'_>,
+) -> Vec<ChildSiteAttachment> {
+    let mut out: Vec<ChildSiteAttachment> = Vec::new();
     let mut seen_events: BTreeSet<(&str, &str, [i64; 4], u32)> = BTreeSet::new();
-    for e in occ_entries {
-        for ev in &e.attachment_events {
-            if ev.instance == inst && ev.port == child_port && ev.site_key == site.key {
-                let rect_i = ev
-                    .rect
-                    .as_option()
-                    .map(|r| [r.x0, r.y0, r.x1, r.y1])
-                    .unwrap_or([0; 4]);
-                if !seen_events.insert((
-                    ev.layer.as_str(),
-                    ev.parent_net.as_str(),
-                    rect_i,
-                    ev.cut_count,
-                )) {
-                    continue;
-                }
-                let p_rect = rect_i64_to_f64(rect_i);
-                // The report's count is the checker's own: a same-layer
-                // join or a mating seam has no cuts, and a landing has
-                // exactly its via's cuts on this layer, however many others
-                // overlap it. A via beside a join is its own event, so the
-                // join takes neither its pads nor its cuts.
-                let is_landing = ev.cut_count > 0;
-                let matching_pads: Vec<[f64; 4]> = if is_landing {
-                    pad_rects_all
-                        .iter()
-                        .copied()
-                        .filter(|&pr| rects_overlap_f64_or_touch(pr, p_rect))
-                        .collect()
-                } else {
-                    Vec::new()
-                };
-                let matching_cuts: Vec<([f64; 4], &str)> = if is_landing {
-                    cuts_all
-                        .iter()
-                        .copied()
-                        .filter(|&(cr, _)| rects_overlap_f64_or_touch(cr, p_rect))
-                        .collect()
-                } else {
-                    Vec::new()
-                };
-                let kind = if is_landing { "via" } else { "wire_touch" };
-                let l_point = attachment_logical_point(
-                    p_rect,
-                    t_rects,
-                    p_bounds,
-                    l_box,
-                    l_anchor,
-                    matched_contacts,
-                    graph,
-                    logical,
-                    prop_points,
-                );
-                out.push(ChildSiteAttachment {
-                    kind: kind.to_owned(),
-                    layer: ev.layer.clone(),
-                    parent_net: ev.parent_net.clone(),
-                    p_rect,
-                    l_point,
-                    cut_count: ev.cut_count,
-                    pad_rects: matching_pads,
-                    cut_rects: matching_cuts.iter().map(|&(r, _)| r).collect(),
-                    cut_layers: matching_cuts
-                        .iter()
-                        .map(|&(_, layer)| layer.to_owned())
-                        .collect(),
-                });
-            }
+    for ev in bound.entries.iter().flat_map(|e| &e.attachment_events) {
+        if ev.instance != child.inst || ev.port != bound.port.name || ev.site_key != placed.site.key
+        {
+            continue;
         }
-    }
-
-    // 2. Fallback without a checked InterfaceReport (none, or an unchecked
-    //    legacy or external-GDS projection): infer actual parent via pads/cuts
-    //    or touching parent wires from Drawn / DrawingBindings. Under a checked
-    //    report the checker's events are the site's attachments, and a site
-    //    with none has none: a landing that the checker rejected (`via_landing`)
-    //    still overlaps the site.
-    if out.is_empty() && !report_checked && !parent_net.is_empty() {
-        if !cuts_all.is_empty() || !pad_rects_all.is_empty() {
-            let mut bbox = [
-                f64::INFINITY,
-                f64::INFINITY,
-                f64::NEG_INFINITY,
-                f64::NEG_INFINITY,
-            ];
-            for r in pad_rects_all.iter().chain(cuts_all.iter().map(|(r, _)| r)) {
-                bbox[0] = bbox[0].min(r[0]);
-                bbox[1] = bbox[1].min(r[1]);
-                bbox[2] = bbox[2].max(r[2]);
-                bbox[3] = bbox[3].max(r[3]);
-            }
-            let l_point = attachment_logical_point(
-                bbox,
-                t_rects,
-                p_bounds,
-                l_box,
-                l_anchor,
-                matched_contacts,
-                graph,
-                logical,
-                prop_points,
-            );
-            out.push(ChildSiteAttachment {
-                kind: "via".to_owned(),
-                layer: site.layer.clone(),
-                parent_net: parent_net.to_owned(),
-                p_rect: bbox,
-                l_point,
-                cut_count: cuts_all.len() as u32,
-                pad_rects: pad_rects_all,
-                cut_rects: cuts_all.iter().map(|&(r, _)| r).collect(),
-                cut_layers: cuts_all
-                    .iter()
-                    .map(|&(_, layer)| layer.to_owned())
-                    .collect(),
-            });
-        } else {
-            for sh in parent_shapes {
-                if sh.net == parent_net
-                    && sh.layer == site.layer
-                    && !sh.is_via_cut
-                    && !sh.is_via_pad
-                    && t_rects
-                        .iter()
-                        .any(|&sr| rects_touch_or_overlap_i64(sr, sh.rect))
-                {
-                    let p_rect = rect_i64_to_f64(sh.rect);
-                    let l_point = attachment_logical_point(
-                        p_rect,
-                        t_rects,
-                        p_bounds,
-                        l_box,
-                        l_anchor,
-                        matched_contacts,
-                        graph,
-                        logical,
-                        prop_points,
-                    );
-                    out.push(ChildSiteAttachment {
-                        kind: "wire_touch".to_owned(),
-                        layer: site.layer.clone(),
-                        parent_net: parent_net.to_owned(),
-                        p_rect,
-                        l_point,
-                        cut_count: 0,
-                        pad_rects: Vec::new(),
-                        cut_rects: Vec::new(),
-                        cut_layers: Vec::new(),
-                    });
-                    break;
-                }
-            }
+        let rect_i = ev
+            .rect
+            .as_option()
+            .map(|r| [r.x0, r.y0, r.x1, r.y1])
+            .unwrap_or([0; 4]);
+        if !seen_events.insert((
+            ev.layer.as_str(),
+            ev.parent_net.as_str(),
+            rect_i,
+            ev.cut_count,
+        )) {
+            continue;
         }
+        let p_rect = rect_i64_to_f64(rect_i);
+        // The report's count is the checker's own: a same-layer
+        // join or a mating seam has no cuts, and a landing has
+        // exactly its via's cuts on this layer, however many others
+        // overlap it. A via beside a join is its own event, so the
+        // join takes neither its pads nor its cuts.
+        let landing = (ev.cut_count > 0).then(|| vias.at(p_rect));
+        out.push(ChildSiteAttachment {
+            kind: if landing.is_some() {
+                "via"
+            } else {
+                "wire_touch"
+            }
+            .to_owned(),
+            layer: ev.layer.clone(),
+            parent_net: ev.parent_net.clone(),
+            p_rect,
+            l_point: attachment_logical_point(child.scene, placed, p_rect),
+            cut_count: ev.cut_count,
+            cut_rects: landing
+                .as_ref()
+                .map(SiteVias::cut_rects)
+                .unwrap_or_default(),
+            cut_layers: landing
+                .as_ref()
+                .map(SiteVias::cut_layers)
+                .unwrap_or_default(),
+            pad_rects: landing.map(|vias| vias.pads).unwrap_or_default(),
+        });
     }
-
     out
 }
 
-#[allow(clippy::too_many_arguments)]
+/// Fallback without a checked InterfaceReport (none, or an unchecked
+/// legacy or external-GDS projection): infer actual parent via pads/cuts
+/// or touching parent wires from Drawn / DrawingBindings. Under a checked
+/// report the checker's events are the site's attachments, and a site
+/// with none has none: a landing that the checker rejected (`via_landing`)
+/// still overlaps the site.
+fn inferred_site_attachment(
+    child: &PlacedChild<'_>,
+    parent_net: &str,
+    placed: &PlacedSite<'_>,
+    vias: &SiteVias<'_>,
+) -> Option<ChildSiteAttachment> {
+    let layer = &placed.site.layer;
+    let via_metal = vias.pads.iter().chain(vias.cuts.iter().map(|(r, _)| r));
+    let via_box = via_metal.copied().reduce(|a, r| {
+        [
+            a[0].min(r[0]),
+            a[1].min(r[1]),
+            a[2].max(r[2]),
+            a[3].max(r[3]),
+        ]
+    });
+    let (kind, p_rect) = if let Some(via_box) = via_box {
+        ("via", via_box)
+    } else {
+        let wire = child.parent_shapes.iter().find(|sh| {
+            sh.net == parent_net
+                && sh.layer == layer
+                && !sh.is_via_cut
+                && !sh.is_via_pad
+                && placed
+                    .rects
+                    .iter()
+                    .any(|&sr| rects_touch_or_overlap_i64(sr, sh.rect))
+        })?;
+        ("wire_touch", rect_i64_to_f64(wire.rect))
+    };
+    Some(ChildSiteAttachment {
+        kind: kind.to_owned(),
+        layer: layer.clone(),
+        parent_net: parent_net.to_owned(),
+        p_rect,
+        l_point: attachment_logical_point(child.scene, placed, p_rect),
+        cut_count: vias.cuts.len() as u32,
+        pad_rects: vias.pads.clone(),
+        cut_rects: vias.cut_rects(),
+        cut_layers: vias.cut_layers(),
+    })
+}
+
+/// Where the attachment that lands on `p_rect` of a site stands in Logical.
 fn attachment_logical_point(
+    scene: &SceneInput<'_>,
+    placed: &PlacedSite<'_>,
     p_rect: [f64; 4],
-    t_rects: &[[i64; 4]],
-    p_bounds: Option<[f64; 4]>,
-    l_box: [f64; 4],
-    l_anchor: [f64; 2],
-    matched_contacts: &[String],
-    graph: &Graph,
-    logical: &LogicalLayout,
-    prop_points: &BTreeMap<String, (f64, f64)>,
 ) -> [f64; 2] {
+    let &PlacedSite {
+        p_bounds,
+        l_box,
+        l_anchor,
+        contacts: matched_contacts,
+        ..
+    } = placed;
+    let (graph, logical) = (scene.graph, &scene.logical);
     let has_rect = p_rect[2] > p_rect[0] || p_rect[3] > p_rect[1];
     let p_mid = [(p_rect[0] + p_rect[2]) * 0.5, (p_rect[1] + p_rect[3]) * 0.5];
 
@@ -2656,7 +2596,7 @@ fn attachment_logical_point(
                 continue;
             }
             let (edge_dist, center_dist) =
-                if has_rect && let Some(&(px, py)) = prop_points.get(nname) {
+                if has_rect && let Some(&(px, py)) = scene.prop_points.get(nname) {
                     let dx = if px < p_rect[0] {
                         p_rect[0] - px
                     } else if px > p_rect[2] {
@@ -2701,7 +2641,7 @@ fn attachment_logical_point(
         let mut iy0 = f64::INFINITY;
         let mut ix1 = f64::NEG_INFINITY;
         let mut iy1 = f64::NEG_INFINITY;
-        for &sr in t_rects {
+        for &sr in &placed.rects {
             let srf = rect_i64_to_f64(sr);
             let ox0 = p_rect[0].max(srf[0]);
             let oy0 = p_rect[1].max(srf[1]);
@@ -2809,24 +2749,26 @@ fn shape_extends_from_end(rect: [i64; 4], end_seg: [i64; 4], out_dir: [i8; 2]) -
 /// (`straight_runs::trace_collinear_continuation`). One that
 /// `Segment.continues` asks for runs on through the segments that are marked
 /// so, each from the end of the one before it.
-#[allow(clippy::too_many_arguments)]
 fn trace_continued_route(
-    inst: &str,
-    child_port: &str,
-    site_key: &str,
-    side: &str,
-    out_dir: [i8; 2],
-    layer: &str,
-    parent_net: &str,
-    t_strip: [i64; 4],
-    width_nm: i64,
-    matched_contacts: &[String],
-    graph: &Graph,
-    logical: &LogicalLayout,
-    prop_points: &BTreeMap<String, (f64, f64)>,
-    prop_pins: &BTreeMap<&str, &Shape>,
-    parent_shapes: &[ParentShapeInfo<'_>],
+    child: &PlacedChild<'_>,
+    bound: &BoundPort<'_>,
+    placed: &PlacedSite<'_>,
+    end: &PlacedEnd,
 ) -> Option<ContinuedRouteItem> {
+    let inst = child.inst;
+    let child_port = &bound.port.name;
+    let parent_net = &bound.parent_net;
+    let Site {
+        key: site_key,
+        layer,
+        ..
+    } = placed.site;
+    let &PlacedEnd {
+        side,
+        out_dir,
+        strip: t_strip,
+        width_nm,
+    } = end;
     if parent_net.is_empty() {
         return None;
     }
@@ -2846,17 +2788,14 @@ fn trace_continued_route(
         _ => return None,
     };
 
-    let start = continuation_start(
-        inst,
-        child_port,
-        site_key,
-        matched_contacts,
-        layer,
-        expected_dir,
-        end_edge,
+    let SceneInput {
         graph,
+        logical,
         prop_points,
-    )?;
+        prop_pins,
+        ..
+    } = child.scene;
+    let start = continuation_start(child, bound, placed, expected_dir, end_edge)?;
     let (path, stopping_terminal) = continued_path(graph, &start, expected_dir, layer, prop_pins)?;
 
     let pieces: Vec<ContinuedRoutePiece> = path
@@ -2883,7 +2822,8 @@ fn trace_continued_route(
                     ]
                 }
                 // Without its ends' drawn points, the segment's own drawn wire.
-                _ => parent_shapes
+                _ => child
+                    .parent_shapes
                     .iter()
                     .find(|sh| {
                         sh.owner == seg.name
@@ -2907,11 +2847,11 @@ fn trace_continued_route(
     let key = format!("continued:{inst}:{child_port}:{site_key}:{side}");
     Some(ContinuedRouteItem {
         instance: inst.to_owned(),
-        child_port: child_port.to_owned(),
-        site_key: site_key.to_owned(),
+        child_port: child_port.clone(),
+        site_key: site_key.clone(),
         side: side.to_owned(),
-        layer: layer.to_owned(),
-        parent_net: parent_net.to_owned(),
+        layer: layer.clone(),
+        parent_net: parent_net.clone(),
         width_nm,
         width_source: width_source.clone(),
         stopping_terminal: stopping_terminal.clone(),
@@ -2947,18 +2887,21 @@ struct ContinuationStart<'a> {
 ///
 /// A site continued at both ends has a pin at each (`<run>/<contact>.left_end`
 /// and `.right_end`, of one source), and each end's route leaves its own.
-#[allow(clippy::too_many_arguments)]
 fn continuation_start<'a>(
-    inst: &str,
-    child_port: &str,
-    site_key: &str,
-    matched_contacts: &[String],
-    layer: &str,
+    child: &PlacedChild<'a>,
+    bound: &BoundPort<'_>,
+    placed: &PlacedSite<'_>,
     expected_dir: segment::Direction,
     end_edge: [i64; 4],
-    graph: &'a Graph,
-    prop_points: &BTreeMap<String, (f64, f64)>,
 ) -> Option<ContinuationStart<'a>> {
+    let graph: &'a Graph = child.scene.graph;
+    let prop_points = &child.scene.prop_points;
+    let matched_contacts = placed.contacts;
+    let Site {
+        key: site_key,
+        layer,
+        ..
+    } = placed.site;
     let pins = || {
         graph.nodes.iter().filter_map(|n| match &n.kind {
             Some(node::Kind::Pin(p)) => Some(&**p),
@@ -2971,7 +2914,7 @@ fn continuation_start<'a>(
         .filter(|p| matched_contacts.iter().any(|c| c == &p.source))
         .collect();
     if on_site.is_empty() {
-        let port_suffix = format!(".{inst}.{child_port}");
+        let port_suffix = format!(".{}.{}", child.inst, bound.port.name);
         on_site = pins()
             .filter(|p| {
                 p.source.contains(&port_suffix)
@@ -2984,7 +2927,7 @@ fn continuation_start<'a>(
 
     let continuing = |pin: &'a Pin| {
         graph.segments.iter().find(|s| {
-            s.layer == layer
+            s.layer == *layer
                 && (pin.continues || (s.continues && s.start == pin.name))
                 && straight_runs::depart_from(s, &pin.name, |n| n)
                     .is_some_and(|(dir, _)| dir == expected_dir)
