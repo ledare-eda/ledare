@@ -674,7 +674,8 @@ impl Finishing<'_, '_> {
 
     /// G13's finishing of the cell (`Layout._relax`), its passes in their
     /// order: each draws into the cell and reads it where it starts, with what
-    /// those before it drew, so that no pass takes another's reading of it.
+    /// those before it drew. What a pass draws are strips alone, so the cell's
+    /// own cuts and the placed metal are read once, and shared.
     pub(crate) fn relax(&mut self) -> Result<Vec<String>, Stop> {
         let given = self.given()?;
         let widths = self.widen_lines(&given)?;
