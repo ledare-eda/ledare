@@ -123,37 +123,39 @@ Checks used below:
   which, of passives in parallel on the same nets, the layout's cells tell apart
   by the strip or plate that holds each card's point; where a point or the
   cells' record is missing, the drops alone are unchecked, listed under `drops`.
-  Groups of instances aren't compared, nor is a group of MOSFETs whose members
-  are in parallel on the same nets, which no record of the drawing tells apart:
-  the report names each as not compared, and the symmetry test fails unless the
-  block's exceptions file lists the group alone, with why. A sweep's symmetry
-  column counts rules alone, so it can show `-` for a block whose only group is
-  listed so.
+  Groups of instances aren't compared, nor, yet, is a group of MOSFETs whose
+  members are in parallel on the same nets: the report names each as not
+  compared, and the symmetry test fails unless the block's exceptions file lists
+  the group alone, with why. A sweep's symmetry column counts rules alone, so it
+  can show `-` for a block whose only group is listed so.
 - **match**: requested geometric properties measured from the finished cell’s
   recognised fingers, resistors’ strips and capacitors’ plates, including placed
-  children and their surroundings. When any group is checked and the circuit has
-  passives (and in the routing-over-resistors sign-off check where the PDK sets
-  its limits and the circuit has resistors of those classes), passive
-  recognition runs per placed cell and gives each strip and plate the device
-  that the cell's rows recorded drawing it, so that passives in parallel are
-  each their own; the unit must still be on its device's nets and layers, and of
-  its size and class markers where those tell the devices on its nets apart, and
-  a record that misses, repeats or contradicts a unit fails the whole check
-  until the cell is drawn again. The sign-off's matched cuts take a matched
-  resistor's strips from the same record, held to its nets, size, layers and
-  markers. A cell that records no units, drawn before the record or built by
-  hand, is read by its units' nets, which fails the whole check on any module
-  with two capacitors on the same plates' nets the same way round (whatever
-  their sizes or cells) or two resistors on the same two end nets (whatever
-  their sizes, cells or body nets), in a group or not; two capacitors back to
-  back are recognised, and tied-end dummies (both ends on one net) are told
-  apart by size and pooled where of one size. Where no intent needs two alike
-  passives apart, write two capacitors of one cell and size on the same plates'
-  nets the same way round, or two resistors of one cell, size and body net on
-  the same two nets, as one device with a multiplier. The refusal of two such
-  capacitors says so, and a layout may draw such a capacitor's units in several
-  subcells and fill exclusions. Instance groups are listed as unchecked; the
-  CDAC has its own **geom** placement test too.
+  children and their surroundings. A finger is of the device that the cell's
+  rows recorded drawing it for, so MOSFETs in parallel are each their own, and
+  must be on its nets and of its size, implant and class markers; a record that
+  misses, repeats or contradicts a finger fails the whole check. When any group
+  is checked and the circuit has passives (and in the routing-over-resistors
+  sign-off check where the PDK sets its limits and the circuit has resistors of
+  those classes), passive recognition runs per placed cell and gives each strip
+  and plate the device that the cell's rows recorded drawing it, so that
+  passives in parallel are each their own; the unit must still be on its
+  device's nets and layers, and of its size and class markers where those tell
+  the devices on its nets apart, and a record that misses, repeats or
+  contradicts a unit fails the whole check until the cell is drawn again. The
+  sign-off's matched cuts take a matched resistor's strips from the same record,
+  held to its nets, size, layers and markers. A cell that records no units,
+  drawn before the record or built by hand, is read by its units' nets, which
+  fails the whole check on any module with two capacitors on the same plates'
+  nets the same way round (whatever their sizes or cells) or two resistors on
+  the same two end nets (whatever their sizes, cells or body nets), in a group
+  or not; two capacitors back to back are recognised, and tied-end dummies (both
+  ends on one net) are told apart by size and pooled where of one size. Where no
+  intent needs two alike passives apart, write two capacitors of one cell and
+  size on the same plates' nets the same way round, or two resistors of one
+  cell, size and body net on the same two nets, as one device with a multiplier.
+  The refusal of two such capacitors says so, and a layout may draw such a
+  capacitor's units in several subcells and fill exclusions. Instance groups are
+  listed as unchecked; the CDAC has its own **geom** placement test too.
 - **post**: the block’s spec on the extracted netlist, with wiring R/C and
   junction geometry, limited to what the spec measures. The block's post-layout
   spec check, when it builds the shared fixture for its tests, maps each

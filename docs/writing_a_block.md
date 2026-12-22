@@ -1695,32 +1695,31 @@ are of its own cards, which, of passives in parallel on the same nets, the
 layout's cells tell apart by the strip or plate that holds each card's point,
 while the current that each card carries is its pool's equal share. The test
 doesn't compare a group of instances, or one of MOSFETs with a member in
-parallel with another device on the same nets, which no record of the drawing
-tells apart, and its report says why. A mirrored capacitance comparison is
-always named by the lexicographically first of the two net pairs, even when that
-side is `0 fF` and has no capacitor card in the extracted netlist; if a
-`known_violation` entry lists the mirror-image name, the symmetry test fails and
-names the canonical comparison to copy in its place. The test passes when what
-the block lists for it, each item with why (`known_violation` with
-`check: "symmetry"` or `"drops"`), is exactly what its report leaves short: each
-parasitic and each group's rule that falls short or that it leaves unchecked,
-and each group that the report says it doesn't compare, with why, listed alone;
-a group whose intents ask for no electrical comparison is none of these. It
-fails on anything short that isn't listed, and on a listed item that the report
-meets, compares, or doesn't have, or that is a group whose intents ask for no
-electrical comparison. The sign-off table rates the Symmetry line of a test that
-passes by what the block accepts: Not OK where it accepts a shortfall that the
-test measured, a parasitic or a rule with comparisons; else Unsupported where it
-accepts something that the test didn't measure, a group alone or a rule left
-unchecked; else OK. It rates the Drops line of a test that passes with groups
-that ask for the drops alike: listed drops that fall short are Not OK, and
-listed drops left unchecked Unsupported. The drops are a check of their own, as
-they alone read a DC state: a block whose spec declares none, and whose groups
-ask for them, names them in an `unchecked` entry once (`check: "drops"`), which
-the test requires there and refuses where the spec declares a DC state or no
-group asks for the drops, and it reports them unchecked. Without symmetric or
-mirrored pairs or matched groups, the test compares nothing, and passes where
-the block lists nothing for it.
+parallel with another device on the same nets, and its report says why. A
+mirrored capacitance comparison is always named by the lexicographically first
+of the two net pairs, even when that side is `0 fF` and has no capacitor card in
+the extracted netlist; if a `known_violation` entry lists the mirror-image name,
+the symmetry test fails and names the canonical comparison to copy in its place.
+The test passes when what the block lists for it, each item with why
+(`known_violation` with `check: "symmetry"` or `"drops"`), is exactly what its
+report leaves short: each parasitic and each group's rule that falls short or
+that it leaves unchecked, and each group that the report says it doesn't
+compare, with why, listed alone; a group whose intents ask for no electrical
+comparison is none of these. It fails on anything short that isn't listed, and
+on a listed item that the report meets, compares, or doesn't have, or that is a
+group whose intents ask for no electrical comparison. The sign-off table rates
+the Symmetry line of a test that passes by what the block accepts: Not OK where
+it accepts a shortfall that the test measured, a parasitic or a rule with
+comparisons; else Unsupported where it accepts something that the test didn't
+measure, a group alone or a rule left unchecked; else OK. It rates the Drops
+line of a test that passes with groups that ask for the drops alike: listed
+drops that fall short are Not OK, and listed drops left unchecked Unsupported.
+The drops are a check of their own, as they alone read a DC state: a block whose
+spec declares none, and whose groups ask for them, names them in an `unchecked`
+entry once (`check: "drops"`), which the test requires there and refuses where
+the spec declares a DC state or no group asks for the drops, and it reports them
+unchecked. Without symmetric or mirrored pairs or matched groups, the test
+compares nothing, and passes where the block lists nothing for it.
 
 The electromigration test holds the current in the layout's wires and cuts, at
 each DC state and over each activity's period that the spec declares, simulated
@@ -2170,10 +2169,11 @@ from the parameters on each PDK has the hashes in that file, an entry per PDK:
 the block's own parameters only, as a size that no target declares needn't draw.
 It draws nothing itself: it reads what the layout action,
 `:inverter_<pdk>_layout`, drew. It also recognises the transistors' fingers in
-each layout it reads, from the shapes (`ledare/signoff/cells/tree_fingers.rs`),
-and fails if they aren't the schematic's devices'. The file must exist: create a
-new one empty (`touch blocks/inverter/inverter_layout_golden.txtpb`, with its
-parent directory when needed), then write or refresh it with
+each layout it reads, from the shapes and the cell's record of them
+(`ledare/signoff/cells/tree_fingers.rs`), and fails if they aren't the
+schematic's devices'. The file must exist: create a new one empty
+(`touch blocks/inverter/inverter_layout_golden.txtpb`, with its parent directory
+when needed), then write or refresh it with
 `bazel run //blocks/inverter:inverter_layout_golden -- --update` (see
 [Changing what layout code draws](layout.md#changing-what-layout-code-draws)).
 Another layout that the block keeps is a variant's, which opts into its own

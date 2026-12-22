@@ -2172,31 +2172,31 @@ are).
 **A cell records each finger that its rows draw, with its device and where its
 channel stands, whether or not another device is parallel to it; a placement
 carries the record into its placer's frame.** Two MOSFETs of one polarity on the
-same gate, source and drain differ in nothing that the drawing's shapes say: the
-fingers' recognition finds a channel's device by its nets, implant and size, LVS
-merges the two, and the extraction pairs their cards with their points by their
-nodes, so a check or a post-layout reader that needs a finger's device has no
-way to tell whose a finger is. The rows know each finger's device as they draw
-it, as a row draws each channel within its group, so `mos_row` records each
-channel, the diffusion where a gate crosses it, with its group's device
-(devices.rs's `Unit`, mos.rs's `Row::channels`), as the passive rows record
-their strips and plates (above). Every move of the rows moves it as it moves the
-rows' shapes: a row's shift, a mirrored row's halves, a turnover, frames side by
-side and a second placement (building.rs's `shifted` and `turned`, native.rs);
-the placement's result carries it (placement.proto's `Placed.finger_units`, as
-`Placed.fingers` counts the fingers already), and `finish` writes it in the cell
-(cell.proto's `Geometry.fingers`), in the cell's frame. Each flatten moves a
-subcell's record into its placer's frame, whatever the placement's turn and
-mirror, in Rust and in Python (finishing_records.rs's `units_moved`;
-subcells.py), and cell.py keeps it through a read and a write. A block that a
-cell places keeps its own record, as it keeps its dummies. The entries are those
-of the strips' and plates' record, a device by its name in the cell's module and
-a rectangle (cell.proto's `DeviceRect`, named for what both hold, as a channel
-is no passive's unit), in a field of their own. The record is no shape: the GDS,
-the circuit, LVS and the lowering's choices are as they were; the canonical cell
-sorts it by its bytes, and a golden's hash of what a drawing records holds it.
-Python's drawing of a row carries none, so a cell that Python builds by hand
-from rows records no finger, as a cell drawn before the record records none.
+same gate, source and drain, of one size and class, differ in nothing that the
+drawing's shapes say, LVS merges the two, and their extracted cards are alike,
+so without the record a check or a post-layout reader that needs a finger's
+device has no way to tell whose a finger is. The rows know each finger's device
+as they draw it, as a row draws each channel within its group, so `mos_row`
+records each channel, the diffusion where a gate crosses it, with its group's
+device (devices.rs's `Unit`, mos.rs's `Row::channels`), as the passive rows
+record their strips and plates (above). Every move of the rows moves it as it
+moves the rows' shapes: a row's shift, a mirrored row's halves, a turnover,
+frames side by side and a second placement (building.rs's `shifted` and
+`turned`, native.rs); the placement's result carries it (placement.proto's
+`Placed.finger_units`, as `Placed.fingers` counts the fingers already), and
+`finish` writes it in the cell (cell.proto's `Geometry.fingers`), in the cell's
+frame. Each flatten moves a subcell's record into its placer's frame, whatever
+the placement's turn and mirror, in Rust and in Python (finishing_records.rs's
+`units_moved`; subcells.py), and cell.py keeps it through a read and a write. A
+block that a cell places keeps its own record, as it keeps its dummies. The
+entries are those of the strips' and plates' record, a device by its name in the
+cell's module and a rectangle (cell.proto's `DeviceRect`, named for what both
+hold, as a channel is no passive's unit), in a field of their own. The record is
+no shape: the GDS, the circuit, LVS and the lowering's choices are as they were;
+the canonical cell sorts it by its bytes, and a golden's hash of what a drawing
+records holds it. Python's drawing of a row carries none, so a cell that Python
+builds by hand from rows records no finger, as a cell drawn before the record
+records none.
 
 A dummy's finger is recorded with the empty name, as a size record names a
 dummy's cut (cell.proto's `SizedCut`): a dummy group's (`Group.dummy`), whether
@@ -2206,6 +2206,19 @@ name in the record would have to follow both, where the empty name says that the
 finger is one of the cell's dummies, which their nets, size, implant and class
 tell apart. A transistor of the schematic that a row draws is a device, by its
 name, a dummy switch's dummy among them, which the schematic has.
+
+**Its readers.** Sign-off and the readers after layout find every finger of a
+finished cell by the record and hold it to the shapes (signoff.md, "A cell's
+transistor fingers are recognised from its shapes, ..."), and so do the rows, of
+a block that they place, for its matched gates. The drawing's own readers of its
+channels, before the cell is finished, take each finger's device as the rows
+gave it (`fingers::channels`): the latch-up marks, the dummy switches, a
+statement's gates, G13's keep-off and the shapes' provenance. The lowering's do
+too, from the placed rows' message, which carries the fingers of the layout's
+own rows and of its subcells, where they are placed (rows/placed.proto's
+`Rows.fingers`), in both of its requests. They don't hold it to the shapes
+again, as every layout's sign-off does, and they read by nets only the shapes of
+a drawing that has no record, as a test builds them.
 
 A row draws each channel exactly as wide as its device's finger and as long as
 its gate, in whole nanometres: the planning copies both from the schematic's
@@ -2228,13 +2241,13 @@ of devices in parallel (cells of other layouts would stay as they were, at the
 cost of a second rule for when a record is complete); a dummy's finger by the
 name that `finish` gives it (a flatten renames it, and the rows don't know it);
 finding a finger's device at `finish` by its nets, or by counting along each
-row's pattern as the drawing's provenance does (neither tells devices in
-parallel apart where a row's pattern can't be counted, and the second repeats
-the rows' planning); recording a finger by its index among the rows' shapes (the
-rows merge, sort and add shapes after the drawing); recording each finger's
-class (the markers over it say it, and a recorded class would have to be held to
-them all the same); keeping the message's name `PassiveUnit` for both records
-(it would say of a channel what it isn't).
+row's pattern (the first doesn't tell devices in parallel apart, nor the second
+where a pattern can't be counted, and it repeats the rows' planning); recording
+a finger by its index among the rows' shapes (the rows merge, sort and add
+shapes after the drawing); recording each finger's class (the markers over it
+say it, and a recorded class would have to be held to them all the same);
+keeping the message's name `PassiveUnit` for both records (it would say of a
+channel what it isn't).
 
 **A MIM capacitor's top plate carries the PDK's length marker, where it has one:
 GF180MCU's MIM_L_MK, a strip 0.1 µm deep inside the plate along its edge at the
@@ -2790,32 +2803,35 @@ matching test, the tap distance, the tap contacts, LVS's reference and the
 extraction's names read alike; the five-bit current DAC's specimen of a script's
 array of subcells, each slice's row with its end dummies, drew six on vss of one
 size, whose fingers the recognition couldn't tell apart, so that none of those
-checks could measure it. The recognition tells the dummies of one set of nets
-apart by size, and candidates that remain of two polarities, dummies or devices,
-by the implant that covers the channel whole, the other overlapping none of it
-(fingers.rs, `polarity`): an NMOS's channel is under `nplus`, a PMOS's under
-`pplus`, as both PDKs' descriptors name them; a sliver or a part of one, as a
-tap's implant reaching over a channel's edge, says nothing. So an NMOS and a
-PMOS dummy of one size on the same nets, `vss` all four, which stay two,
-rightly, as their keys differ, are each found, and the tap distance and the tap
-contacts measure such a cell. The polarity only narrows candidates of two: a
-channel of one candidate is that one's under either implant, which DRC and LVS
-judge, and one under neither implant or both, parallel devices of one polarity,
-size and nets, which LVS merges, and dummies none of which is the channel's
-size, which the polarity would otherwise take it for, stay refused. *Rejected:*
-the n-well that a finger stands in or out of (a parent may draw a block's well,
-so that the block's own drawing would read its PMOS as an NMOS, and a channel
-out of every well drawn says nothing; the implant is drawn by the drawing that
-draws the channel, and says each polarity where it is drawn). Its records of
-geometry, G13's findings and outcomes and the end pads' outcomes, move where it
-stood them, an outcome marked with its scope and with its line's direction, one
-outcome an end, a cut's on a metal along a direction: the cell's, where its
-finishing judged the end again where its metal lands on the subcell's cut. Its
-statements of matched enclosures, the block's parameters', which each drawing
-states, are the cell's once. The rest of what it recorded and stated stays in
-its frame, a scope (`Geometry.subcells`: its path, where it stood, its box): its
-transistor rows, tap rows and guard rings, its statements of the rows' least
-figures and gaps alike, and its statements of single cuts, end pads, least
+checks could measure it. The recognition of a cell that records no finger tells
+the dummies of one set of nets apart by size, and candidates that remain of two
+polarities, dummies or devices, by the implant that covers the channel whole,
+the other overlapping none of it (fingers.rs, `polarity`): an NMOS's channel is
+under `nplus`, a PMOS's under `pplus`, as both PDKs' descriptors name them; a
+sliver or a part of one, as a tap's implant reaching over a channel's edge, says
+nothing. So an NMOS and a PMOS dummy of one size on the same nets, `vss` all
+four, which stay two, rightly, as their keys differ, are each found, and the tap
+distance and the tap contacts measure such a cell. The polarity only narrows
+candidates of two: a channel of one candidate is that one's under either
+implant, which DRC and LVS judge, and one under neither implant or both,
+parallel devices of one polarity, size and nets, which LVS merges, and dummies
+none of which is the channel's size, which the polarity would otherwise take it
+for, stay refused. A cell that records its fingers gives a dummy's no name, and
+its recognition finds the dummy by those and by its class's markers too
+(signoff.md, "A cell's transistor fingers are recognised from its shapes, ...").
+*Rejected:* the n-well that a finger stands in or out of (a parent may draw a
+block's well, so that the block's own drawing would read its PMOS as an NMOS,
+and a channel out of every well drawn says nothing; the implant is drawn by the
+drawing that draws the channel, and says each polarity where it is drawn). Its
+records of geometry, G13's findings and outcomes and the end pads' outcomes,
+move where it stood them, an outcome marked with its scope and with its line's
+direction, one outcome an end, a cut's on a metal along a direction: the cell's,
+where its finishing judged the end again where its metal lands on the subcell's
+cut. Its statements of matched enclosures, the block's parameters', which each
+drawing states, are the cell's once. The rest of what it recorded and stated
+stays in its frame, a scope (`Geometry.subcells`: its path, where it stood, its
+box): its transistor rows, tap rows and guard rings, its statements of the rows'
+least figures and gaps alike, and its statements of single cuts, end pads, least
 widths and unrelated conductors, with the cuts that its statements' vias drew
 and that its routing's vias drew alone, under their own names, and the cuts that
 its rows drew alone by their size (`sized_cuts`, signoff.md, "The redundant cuts
@@ -2941,10 +2957,11 @@ owners (one physical cut, which `_relax`'s records, the end pads' outcomes, the
 redundant cuts' count of a via's cuts and the DMF.5 reader each key by where it
 stands: each would have to resolve two owners by geometry, and the two drawings'
 outcomes of one end could disagree); each subcell's dummies kept as its own,
-renamed, as they were (parallel devices on the same nets, which the recognition
-can't tell apart, and LVS merges anyway); the recognition taking a finger of
-identical dummies as any of them (it would count each dummy's fingers wrong, and
-the dummies' check of counts would need a rule of its own for them).
+renamed, as they were (dummies alike on the same nets, which nothing tells
+apart, as the record names none, and LVS merges anyway); the recognition taking
+a finger of identical dummies as any of them (it would count each dummy's
+fingers wrong, and the dummies' check of counts would need a rule of its own for
+them).
 
 **Blocks' layouts are made from the parameters their schematic was made from.**
 A block remembers the generator and parameters that made it (`Block.origin`, not
@@ -5906,24 +5923,26 @@ circuit (draw/finishing_files.rs), as only a layout being drawn knows what it
 drew of each device and its rows' description, and a rule, `<test>_arguments`,
 writes the test's arguments from the layouts' LedareLayoutInfo, each of the
 block's, on its processes in order: the Drawing, which gives the process's
-entry, and the cells and the circuit, in which the test recognises the fingers.
-So the test takes a second however long the layout takes to draw, depends on
-neither the block's code nor a PDK, and a change that draws the same cells
-leaves it cached; a layout that can't be drawn fails its action, and the test
-fails to build rather than pinning the error (specs.md, "Area, power and
-delay"). The other golden tests draw in their process what no layout action
-draws: `layout_golden_test`'s rule reads the block's layout generator and its
-built parameters on each process from the LedareBlockInfo of its `name`, so that
-the tests of size variants in `framework_tests` need nothing but the target, a
-variant's where its parameters choose another technique of the layout (the
-StrongARM's four tracks); of a block drawn from its stick diagram or its
-procedural layout, the rule writes the reference to it, `stick:` or `script:`,
-which the test draws it by (references.py), as the double tail's procedural
-layout's. Each test gets `@<its path in the runfiles>`, as the checks of a
-layout do, and `bazel run` adds `--update` after it: a block's own, the Rust
-program //ledare/layout/golden:block_golden (block_golden.rs), which reads what
-the layout actions wrote, hashes, writes and words them through the crate
-`golden` (golden.rs), as golden.py did, and takes the golden tests' flags
+entry, and the cells and the circuit, in which the test recognises the fingers,
+with each PDK's descriptor, whose MOSFET classes the fingers are held to
+(`--pdk-descriptor`). So the test takes a second however long the layout takes
+to draw, depends on none of the block's code and on nothing else of a PDK, and a
+change that draws the same cells leaves it cached; a layout that can't be drawn
+fails its action, and the test fails to build rather than pinning the error
+(specs.md, "Area, power and delay"). The other golden tests draw in their
+process what no layout action draws: `layout_golden_test`'s rule reads the
+block's layout generator and its built parameters on each process from the
+LedareBlockInfo of its `name`, so that the tests of size variants in
+`framework_tests` need nothing but the target, a variant's where its parameters
+choose another technique of the layout (the StrongARM's four tracks); of a block
+drawn from its stick diagram or its procedural layout, the rule writes the
+reference to it, `stick:` or `script:`, which the test draws it by
+(references.py), as the double tail's procedural layout's. Each test gets
+`@<its path in the runfiles>`, as the checks of a layout do, and `bazel run`
+adds `--update` after it: a block's own, the Rust program
+//ledare/layout/golden:block_golden (block_golden.rs), which reads what the
+layout actions wrote, hashes, writes and words them through the crate `golden`
+(golden.rs), as golden.py did, and takes the golden tests' flags
 (block_golden.py's `parser`), so that golden_update runs it as any golden test;
 the others, a py_test of ledare/layout/block_golden.py, which makes the size
 variants of the block's parameters, which are Python messages, draws each in its

@@ -3582,28 +3582,33 @@ same subcircuit name.
 every finger as a device of its own, one per drawn channel, but its netlist says
 nothing of where they are. Its `.res.ext` file does: a `device` line per
 transistor, with a point of its channel (the lower left corner, in Magic's
-units, which `cif scale out` gives in micrometres) and its substrate, gate and
+units, which `cif scale out` gives in micrometres), its substrate, gate and
 other terminals as the nodes that the netlist's devices are on, before the nets
-are named. So `extract_parasitics` finds each of the netlist's transistors among
-them, by its model and its nodes (devices on the same four nodes, in parallel,
-are paired in order), and writes its point in nm as a comment line after the
-GDS's hash: `* ledare: device X4 at -9820 17420`
-(`extracted_marks.device_points`). `places.extracted` finds each device's
-channel in the drawn cell, the finger whose channel holds its point, and takes
-that finger's place, after checking that the finger is of the schematic device
-on the device's nets. A device in no channel, two devices in one, a device of
-other nets than its channel's device, a device without a point and a channel
-without a device are errors that name them. The post-layout spec check of every
-block with a layout finds them, whether or not the spec simulates a gradient, as
-its block under test is made, which fails if it can't, so every extraction that
-a post-layout check makes is checked: on both PDKs for the blocks that have
-parameters for both, and on gf180mcuD only for the folded cascode and the
-preamplifier. It takes under a second: the folded cascode's whole post-layout
-spec check, which reads the cells that its layout action drew and finds its 178
-fingers on gf180mcuD, took 1.1 s, and most blocks' less. A break after layout
-reads the places too: a place names a finger's card and its schematic device, so
-the runner's planning and the compile program find a device's fingers by them,
-and split its net at the cut
+are named, and its size. Every MOSFET of both PDKs is a `msubckt` to Magic,
+whose line there has no `w=` or `l=`, as its line in the `.ext` file has, but
+twice the channel's length after the gate's name and its width after the
+source's and the drain's, whichever way the gate runs. So the extraction finds
+each of the netlist's transistors among them, by its model, its nodes, its width
+and its length (readers.rs's `points`): two unlike devices in parallel, on the
+same four nodes, each get their own point, and those alike in all of these, the
+fingers of one device or of two alike, whose cards say the same, are paired in
+order. It writes its point in nm as a comment line after the GDS's hash:
+`* ledare: device X4 at -9820 17420` (`extracted_marks.device_points`).
+`places.extracted` finds each device's channel in the drawn cell, the finger
+whose channel holds its point, and takes that finger's place, after checking
+that the finger is of the schematic device on the device's nets. A device in no
+channel, two devices in one, a device of other nets than its channel's device, a
+device without a point and a channel without a device are errors that name them.
+The post-layout spec check of every block with a layout finds them, whether or
+not the spec simulates a gradient, as its block under test is made, which fails
+if it can't, so every extraction that a post-layout check makes is checked: on
+both PDKs for the blocks that have parameters for both, and on gf180mcuD only
+for the folded cascode and the preamplifier. It takes under a second: the folded
+cascode's whole post-layout spec check, which reads the cells that its layout
+action drew and finds its 178 fingers on gf180mcuD, took 1.1 s, and most blocks'
+less. A break after layout reads the places too: a place names a finger's card
+and its schematic device, so the runner's planning and the compile program find
+a device's fingers by them, and split its net at the cut
 ([netlists and simulation](netlists_and_simulation.md#the-simulator), "A break
 moves a device's terminal onto a node of its own, ..."). *Rejected:* the places
 in a file of their own beside the netlist (one more output of the extraction,
@@ -3611,12 +3616,16 @@ input of every post-layout test and sweep, which would have to be tied to the
 netlist as the LVS report is); matching the devices to the drawn cell in the
 extraction's action, which reads the layout action's cells and circuit already
 (the places would be that file, and the spec check reads the cells anyway, for
-the layout's size, and finds the places in under a second); Magic's points as
-the places (a corner of the channel, half a finger's width from its centre,
-whichever way the gate runs); the order of the netlist's devices (it is neither
-the `.ext` file's nor the `.res.ext` file's); LVS's netlists (netgen merges
-parallel fingers into one device, and the netlist extracted for it has no places
-either).
+the layout's size, and finds the places in under a second); a transistor's size
+from its line in the `.ext` file, which states `w` and `l` (that file has a
+device's nodes by its own names, before the resistance extraction splits them,
+so its lines would have to be joined to these first), or from the drawn finger
+that holds its point (the extraction's action doesn't recognise fingers, and the
+point's own line gives the size); Magic's points as the places (a corner of the
+channel, half a finger's width from its centre, whichever way the gate runs);
+the order of the netlist's devices (it is neither the `.ext` file's nor the
+`.res.ext` file's); LVS's netlists (netgen merges parallel fingers into one
+device, and the netlist extracted for it has no places either).
 
 **The extraction keeps a point of each passive, the corner that Magic gives its
 device, and joins a resistor's device to its card by its size as ext2spice
@@ -4130,7 +4139,7 @@ ends, either way round), so a label on the wrong wire, a net without a label, or
 a schematic device missing from the netlist is a naming problem: the extraction
 writes its netlist with a mark of why (`extracted_marks.naming_error`), and the
 post-layout and symmetry checks fail on it (below). Devices in parallel on the
-same nets can't be told apart by the names check, and are one (`names.matched`
+same nets aren't told apart by the names check, and are one (`names.matched`
 keeps the same key; post-layout mismatch dealing narrows passive candidates by
 size in whole nm and, for a capacitor, plate order, and checks each pool's count
 against the schematic). The layout step writes the block's circuit
@@ -4736,8 +4745,8 @@ unless the mirrored pairs give one of those nets no image (`x` and `out` of an
 OTA). Groups of resistors and capacitors are compared by rules of their own
 (below, "The symmetry test compares a group of resistors or capacitors ...");
 groups of instances are reported as not compared, as is a group of MOSFETs whose
-members are in parallel, which no record of the drawing tells apart, and the
-test fails on each unless the block lists it (below, "A matched group that the
+members are in parallel, whose cards the test doesn't tell apart, and the test
+fails on each unless the block lists it (below, "A matched group that the
 symmetry test doesn't compare fails it unless the block lists the group, ...").
 The drops aren't computed without an operating point, or with the members off at
 it, below 1 nA a finger, where no current sets them: the test then fails unless
@@ -4929,12 +4938,12 @@ the intents' exclusions; two members keep the condition that they had, an intent
 that asks for the comparison (`Context::covered`). The nets' images are their
 devices' (`symmetry::partial`). Members in parallel leave a group of MOSFETs not
 compared ("A matched group that the symmetry test doesn't compare fails it
-..."): no record of the drawing tells their fingers' cards apart, which the
-drops read, and a MOSFET's coupling would take one capacitance as each member's.
-A group of passives is compared whatever its members' parallels: its coupling
-reads the capacitances between nets, which cards in parallel leave whole, and
-its drops each member's own cards (below, "The symmetry test's drops of a group
-of resistors or capacitors read each member's own cards, ..."). *Rejected:* each
+..."): the test doesn't tell their fingers' cards apart, which the drops read,
+and a MOSFET's coupling would take one capacitance as each member's. A group of
+passives is compared whatever its members' parallels: its coupling reads the
+capacitances between nets, which cards in parallel leave whole, and its drops
+each member's own cards (below, "The symmetry test's drops of a group of
+resistors or capacitors read each member's own cards, ..."). *Rejected:* each
 member's coupling per unit of its own (one figure over each member's units, each
 member's reading the whole capacitance, so a bit split 1 and 3 reads 4 and 4/3
 times the bit's); dividing the capacitance among the members equally or by area
@@ -5333,8 +5342,8 @@ block lists the group, alone, under `symmetry`, with why (decided by the user on
 2026-12-16, for the plan of parallel passives in sign-off, PR 1).** A group
 whose report leaves it not compared, for any reason that
 `GroupParasitics.not_checked` gives (a group of instances, of parts, or of
-MOSFETs with a member in parallel with another device on the same nets, which no
-record of the drawing tells apart, a member of the group's or one outside it),
+MOSFETs with a member in parallel with another device on the same nets, whose
+cards the test doesn't tell apart, a member of the group's or one outside it),
 fails the test unless the target's exceptions file lists it as a
 `known_violation` under `symmetry`, by its members alone, `M1+M2`. The test
 reads the field itself, not its words, and judges each such group once, in the
@@ -5411,57 +5420,96 @@ needs a census of its own).
 
 ## The matching test
 
-**A cell's transistor fingers are recognised from its shapes.** The checks of
-matched groups (proposals/done/matching.md) measure fingers: where each member's
-are, which way their current flows, how much diffusion is beyond them, which
-wells are near. `fingers.py` finds every MOSFET finger of a finished cell and of
-the cells placed in it from what `cell.proto` already says: a `diff` shape
+**A cell's transistor fingers are recognised from its shapes, and the cell's
+record of them, which says whose each is, is held to those shapes.** The checks
+of matched groups (proposals/done/matching.md) measure fingers: where each
+member's are, which way their current flows, how much diffusion is beyond them,
+which wells are near. `fingers.py` finds every MOSFET finger of a finished cell
+and of the cells placed in it from what `cell.proto` says: a `diff` shape
 without a net is a channel, the `poly` that crosses it, past it on two opposite
 sides, is its gate and says which way it runs, and the `diff` shapes that touch
-its other two sides are its source and drain; the MOSFET of the cell's module
-with that gate and those two nets is its device. With each finger come the side
-its source is on (left or right of a gate along y, below or above one along x;
-none for a device whose source and drain are one net), the run of diffusion it
-is in (diffusion as wide as the channel, joined along its length, which gives
-its SA and SB), whether it is in an n-well, and the pieces of the n-wells'
-outline within 20 µm, nearest first. A placed block's fingers are found among
-its own cell's shapes, with its module's nets, and named by their path
-(`X1/M1`); their diffusion and wells are anyone's, as a parent's shapes beside a
-block's rows change them. A channel whose gate and nets are no device's, or two
-devices' of its polarity (parallel devices on the same nets, whatever their
-cell; LVS merges those of one cell and length), is an error, and so is a device
-with other than its fingers times its multiplier: the matching rules would
-otherwise measure members with fingers missing. Candidates of two polarities on
-the same nets are told apart by the implant over the channel, which the
-channel's own drawing draws (layout_library.md, "A layout flattens each subcell
-..."). The rows' own dummies (proposals/done/matching.md's step 6) are reported
-by the layout, and taken as such. Its tests check, on `testing`'s pictures and
-its 400 random pictures on each PDK (`testing.random_pictures`), placed as
-native placement places them (`testing.placed`), and on `rows_check_test`'s
-layouts, that each device has the fingers that the rows drew, with their sources
-where the rows' flips put them and their runs of diffusion where the rows share
-it or leave a gap, each run ending as far beyond its outer gates as the rows
-draw it; or, where two devices are on the same nets, that the error names them.
-They also check transistors drawn with shapes, gates both ways, and blocks
-placed mirrored and turned by quarters, and beside a parent's diffusion and
-wells. *Rejected:* the rows engine's own account of what it drew (`DrawnRows`,
-`Layout.drawn`), which would trust the code that the checks check, and miss
-transistors drawn with shapes and what a parent draws over or beside its blocks;
+its other two sides are its source and drain. Its device is the MOSFET of the
+cell's module that the cell's record gives the channel (layout_library.md, "A
+cell records each finger that its rows draw, ..."), as the nets of MOSFETs in
+parallel, and of dummies of two classes on `vss`, are all of theirs. With each
+finger come the side its source is on (left or right of a gate along y, below or
+above one along x; none for a device whose source and drain are one net), the
+run of diffusion it is in (diffusion as wide as the channel, joined along its
+length, which gives its SA and SB), whether it is in an n-well, and the pieces
+of the n-wells' outline within 20 µm, nearest first. A placed block's fingers
+are found among its own cell's shapes, with its module's nets, and named by
+their path (`X1/M1`); their diffusion and wells are anyone's, as a parent's
+shapes beside a block's rows change them. The rows' own dummies
+(proposals/done/matching.md's step 6) are reported by the layout, and taken as
+such.
+
+The record says what the drawing code meant and the shapes what it drew, and a
+check needs the two to agree. So in a cell that records any finger, each channel
+takes the entry at exactly its rectangle, once, and is held to it: its gate's
+net and its two diffusion nets, either way round, are the device's, it is of the
+device's finger width and length, the implant over it is of the device's
+polarity, and the markers over it are those of the device's class and of no
+other, of the PDK's `mos_classes`. An entry of no name is a dummy's, the one of
+the cell's dummies of all of those. An entry that no channel takes and a channel
+without one are errors, as is each difference, naming the channel, the entry and
+what differs, and no finger falls back to its nets, as no passive's unit does. A
+channel off its device's size is Ledare's own fault, as a row draws each channel
+exactly as its device is, and its error says so. A device or a dummy with other
+than its fingers times its multiplier is an error too: the matching rules would
+otherwise measure members with fingers missing.
+
+The markers are read, and not a class in the record, so every caller of the
+recognition gives it the PDK's MOSFET classes, in Rust (`fingers::Classes`) and
+in Python (`fingers.fingers`'s `rules`): a caller without them doesn't build or
+type check, where a default would read every class as one. Both readers of a
+cell's shapes keep the classes' marker layers. The rule is one, `fingers.rs`'s
+`CellLookup::recognise`, which the rows' record of a placed block's matched
+gates reads too (rows/matched.rs).
+
+A cell that records no finger, which Python builds by hand in a test or which
+was drawn before the record, is read by its nets. A channel whose gate and nets
+are no device's, or two devices' of its polarity (parallel devices on the same
+nets, whatever their cell; LVS merges those of one cell and length), is then an
+error. Candidates of two polarities on the same nets are told apart by the
+implant over the channel, which the channel's own drawing draws
+(layout_library.md, "A layout flattens each subcell ..."). No layout of a block
+reaches this, as its transistors all come from rows.
+
+Two devices alike whose fingers the record swapped couldn't be seen by any of
+this, as the circuit is the same, though a named terminal's reading, a break, a
+Monte Carlo unit and a matching measurement would each be of the wrong half. So
+`ledare/tests/parallel_mosfets_test` holds the record, the extraction's cards
+and the Monte Carlo units of layouts with parallel MOSFETs at coordinates
+written in it. Its tests check, on `testing`'s pictures and its 400 random
+pictures on each PDK (`testing.random_pictures`), placed as native placement
+places them (`testing.placed`), and on `rows_check_test`'s layouts, that each
+device has the fingers that the rows drew, with their sources where the rows'
+flips put them and their runs of diffusion where the rows share it or leave a
+gap, each run ending as far beyond its outer gates as the rows draw it; or, of a
+cell without a record where two devices are on the same nets, that the error
+names them. They also check transistors drawn with shapes, gates both ways, and
+blocks placed mirrored and turned by quarters, and beside a parent's diffusion
+and wells. *Rejected:* the rows engine's own account of what it drew
+(`DrawnRows`, `Layout.drawn`), or the cell's record, unchecked, which would
+trust the code that the checks check, and miss transistors drawn with shapes and
+what a parent draws over or beside its blocks; parallel devices refused before
+the layout is drawn, or in the schematic (devices of two sizes or classes would
+have no way to be written, and a block without a layout simulates them well);
 finding each finger's gate and nets among the shapes of every cell at once, with
 nets named as in the top cell, as `finish` checks connections (a finger's device
 is its own module's, which its own cell's nets name); telling parallel devices
 apart by order (a guess that would put a ratio's fingers in the wrong member
-without saying so), or by cell (no group may hold devices of two cells
-together); the n-wells' rectangles for their outline (a well drawn as several
-rectangles has edges inside it that are none).
+without saying so), or by size or cell alone (two alike would stay refused); the
+n-wells' rectangles for their outline (a well drawn as several rectangles has
+edges inside it that are none).
 
 **Every pinned layout golden test recognises its layouts' fingers.**
 `block_golden` runs `fingers` on each layout that it reads or draws, the blocks
 it places included: block_golden.rs, by `tree_fingers`, on the cells that the
-block's layout actions drew, with their circuit, in its own golden test (when
-opted in via `layout_golden`), and block_golden.py on the size variants that
-`framework_tests`' tests of them draw, which hands what it found to
-block_golden.rs to report. Independent of `layout_golden`, `signoff`
+block's layout actions drew, with their circuit and the PDK's descriptor, in its
+own golden test (when opted in via `layout_golden`), and block_golden.py on the
+size variants that `framework_tests`' tests of them draw, which hands what it
+found to block_golden.rs to report. Independent of `layout_golden`, `signoff`
 (`ledare/toolbox/signoff/program/program.rs`) recognises fingers across the cell
 hierarchy and both supported PDKs surface recognition failures through their
 tap-distance checks (`matching` and `electromigration` also run `tree_fingers`
