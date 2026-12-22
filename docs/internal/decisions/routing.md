@@ -9920,8 +9920,8 @@ self-pair `{c: c}` on `mirror_y` is refused at `resolve`, as unwritten columns
 are already their own images and `mirror_y` has no vertical axis to pin `c` to.
 A column paired in `mirror_y`'s `columns` neither falls back to `end_image` nor
 pairs with `end()`, while unlisted columns keep `end_image`'s fallback.
-`checks.rs` checks that every column in `symmetry.columns` belongs to the
-statement's frame, enables `over_parts` for `mirror_y`, and checks only
+`checks/symmetries.rs` checks that every column in `symmetry.columns` belongs to
+the statement's frame, enables `over_parts` for `mirror_y`, and checks only
 effective `mirror_y` pairs (pairs that actually match at least one point pair,
 including matched top/bottom column boundaries) against the bound partial order
 (excluding pairs whose line-index overlap meets only at bracketed pin landings

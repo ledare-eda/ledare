@@ -24,19 +24,88 @@ fn same_layers(layers: &[String]) -> BTreeSet<&str> {
     layers.iter().map(String::as_str).collect()
 }
 
+/// What the statements before the one being checked name, of which each is
+/// named once.
+#[derive(Default)]
+struct Named<'v> {
+    /// The nets that a `min_width` sizes.
+    widths: BTreeSet<&'v str>,
+    /// The nets of `single_cuts`, with their statement.
+    single: BTreeMap<&'v str, Span>,
+    /// The shielded nets, with their shield's.
+    shields: BTreeMap<&'v str, &'v str>,
+    /// The sets that meet.
+    met: Vec<&'v ContactSet>,
+    /// The rows that the fill keeps out of.
+    excluded: BTreeSet<Id>,
+}
+
+/// The lines that a `least_spaces`, a `least_widths` or a `no_end_pads`
+/// states of: those of its nets on its layers, every one where it names
+/// none.
+struct StatedLines<'v> {
+    /// The statement's word.
+    word: &'static str,
+    /// What one statement alone does to a line.
+    once: &'static str,
+    nets: &'v [String],
+    layers: &'v [String],
+    /// The joins that a `no_end_pads` names.
+    at: &'v [Released],
+}
+
+impl<'v> StatedLines<'v> {
+    /// The lines of `kind`, a statement's; `None` for another statement.
+    fn of(kind: &'v StatementKind) -> Option<StatedLines<'v>> {
+        Some(match kind {
+            StatementKind::LeastSpaces { nets, layers } => StatedLines {
+                word: "least_spaces",
+                once: "a line is kept at the least by one statement",
+                nets,
+                layers,
+                at: &[],
+            },
+            StatementKind::LeastWidths { nets, layers } => StatedLines {
+                word: "least_widths",
+                once: "a line is kept at the least by one statement",
+                nets,
+                layers,
+                at: &[],
+            },
+            StatementKind::NoEndPads { nets, layers, at } => StatedLines {
+                word: "no_end_pads",
+                once: "a line's end pads are released by one statement",
+                nets,
+                layers,
+                at,
+            },
+            _ => return None,
+        })
+    }
+
+    /// Whether these and `other`, of one word, share a line. Two that name
+    /// joins meet at a join that both name; one that names joins meets one
+    /// of nets at their nets, as it releases the vias of its joins' nets.
+    fn meet(&self, other: &StatedLines) -> bool {
+        let share = |a: &[String], b: &[String]| {
+            a.is_empty() || b.is_empty() || a.iter().any(|x| b.contains(x))
+        };
+        let nets_meet = if !self.at.is_empty() && !other.at.is_empty() {
+            self.at.iter().any(|x| other.at.contains(x))
+        } else {
+            share(self.nets, other.nets)
+        };
+        nets_meet && share(self.layers, other.layers)
+    }
+}
+
 impl<'a> Checker<'a> {
+    /// Checks each statement of the layout, in the order written, then what
+    /// they say together, and the interface.
     pub(super) fn statements(&mut self) {
         let statements = &self.v.statements;
-        let mut widths: BTreeMap<&str, Span> = BTreeMap::new();
-        let mut single: BTreeMap<&str, Span> = BTreeMap::new();
-        let mut shields: BTreeMap<&str, &str> = BTreeMap::new();
-        // The sets that meet and the rows that the fill keeps out of, each
-        // once.
-        let mut met: Vec<&ContactSet> = Vec::new();
-        let mut excluded: BTreeSet<Id> = BTreeSet::new();
+        let mut named = Named::default();
         let mut duplicate_excluded = false;
-        let metals = &self.facts.pdk.metals;
-        let routed: BTreeSet<&str> = metals.iter().skip(1).map(String::as_str).collect();
         for s in statements {
             let range = s.range;
             match &s.kind {
@@ -44,183 +113,10 @@ impl<'a> Checker<'a> {
                     nets,
                     value,
                     layers,
-                } => {
-                    if nets.is_empty() {
-                        self.fail(range, "this `min_width` names no net");
-                    }
-                    if *value <= 0 {
-                        self.fail(
-                            range,
-                            format!("a width of {value} nm: a width is more than 0 nm"),
-                        );
-                    }
-                    if let Some(layers) = layers {
-                        if layers.is_empty() {
-                            self.fail(
-                                range,
-                                "`layers = []` names no layer, which would read as every metal: \
-                                 leave `layers` out for every metal from m2 up",
-                            );
-                        }
-                        for layer in layers {
-                            if !routed.contains(layer.as_str()) {
-                                self.fail(
-                                    range,
-                                    format!(
-                                        "{layer:?} is no layer that a width sizes: the PDK's metals \
-                                         from m2 up"
-                                    ),
-                                );
-                            }
-                        }
-                    }
-                    for net in nets {
-                        if widths.contains_key(net.as_str()) {
-                            self.fail(
-                                range,
-                                format!(
-                                    "{net:?} is sized by another `min_width` too, where one sizes \
-                                     a net"
-                                ),
-                            );
-                        }
-                        widths.insert(net, range);
-                        // Settled by the route's layers, as a landing on a
-                        // cell's pins rises to its route ([`Index::pinned`]):
-                        // nothing after the front end checks a width's net
-                        // or its partner's.
-                        if !self.routed(net) {
-                            self.fail(
-                                range,
-                                format!("{net:?} has no metal from m2 up in the diagram for a width to size"),
-                            );
-                        }
-                        for (_, symmetry) in all_symmetry(self.v) {
-                            let partner = symmetry.partner(net);
-                            if partner == net || !self.routed(partner) {
-                                continue;
-                            }
-                            let sized = statements.iter().any(|o| {
-                                matches!(&o.kind, StatementKind::Width { nets: n, value: v, layers: l }
-                                    if n.iter().any(|x| x == partner) && v == value
-                                        && l.as_deref().map(same_layers) == layers.as_deref().map(same_layers))
-                            });
-                            if !sized {
-                                self.fail(
-                                    range,
-                                    format!(
-                                        "{net:?}'s partner under {}, {partner:?}, isn't sized alike: \
-                                         state a `min_width` of it of the same value and layers",
-                                        symmetry.kind.word()
-                                    ),
-                                );
-                            }
-                        }
-                    }
-                }
-                StatementKind::Spacing { a, b, times } => {
-                    if a.is_empty() || b.is_empty() {
-                        self.fail(range, "each list of a `spacing` names a net");
-                    }
-                    let both: Vec<&String> = a.iter().filter(|n| b.contains(n)).collect();
-                    if !both.is_empty() {
-                        self.fail(
-                            range,
-                            format!("{both:?} are in both lists of this `spacing`"),
-                        );
-                    }
-                    if *times < 2 {
-                        self.fail(
-                            range,
-                            format!("times = {times}: a whole number of each layer's least spacing, at least 2"),
-                        );
-                    }
-                    let layers = |of: &BTreeMap<String, BTreeSet<String>>,
-                                  nets: &[String]|
-                     -> BTreeSet<String> {
-                        nets.iter()
-                            .flat_map(|n| of.get(n).into_iter().flatten())
-                            .filter(|l| routed.contains(l.as_str()))
-                            .cloned()
-                            .collect()
-                    };
-                    // Each list's metal from m2 up that may be, as a
-                    // landing on a cell's pins may hold the layers below its
-                    // route: a list that has none maybe has none, as its
-                    // routes are below m2, and two lists that share no layer
-                    // maybe share none. Where they share one maybe and none
-                    // for certain, a pin's layer decides, which the front end
-                    // doesn't know: it leaves the spacing to the lowering
-                    // (routing/lowering/rules/spacings.rs), which counts each via
-                    // stack's metal, keeps the two apart on each layer that
-                    // they share, and refuses the spacing where the drawn
-                    // metal shares no layer, as `Layout.finish` does.
-                    let (ma, mb) = (layers(&self.ix.maybe, a), layers(&self.ix.maybe, b));
-                    if ma.is_empty() || mb.is_empty() {
-                        self.fail(
-                            range,
-                            "a list of this `spacing` has no metal from m2 up in the diagram, which \
-                             it would keep apart",
-                        );
-                    } else if ma.is_disjoint(&mb) {
-                        self.fail(
-                            range,
-                            "the two lists of this `spacing` have metal on no layer from m2 up alike, \
-                             where it would keep them apart",
-                        );
-                    }
-                    for o in statements {
-                        if let StatementKind::Shield { net, by } = &o.kind
-                            && ((a.contains(net) && b.contains(by))
-                                || (b.contains(net) && a.contains(by)))
-                        {
-                            self.fail(
-                                range,
-                                format!(
-                                    "{by:?} shields {net:?}, within room for another wire of it, \
-                                     which a spacing of the two contradicts: state one or the other"
-                                ),
-                            );
-                        }
-                    }
-                }
+                } => self.min_width(range, nets, *value, layers.as_deref(), &mut named.widths),
+                StatementKind::Spacing { a, b, times } => self.spacing(range, a, b, *times),
                 StatementKind::Shield { net, by } => {
-                    let mut refused = false;
-                    if !self.facts.is_power(by) {
-                        self.fail(
-                            range,
-                            format!("{by:?} is no supply or ground port, which a shield is"),
-                        );
-                        refused = true;
-                    }
-                    if net == by {
-                        self.fail(range, "a net can't shield itself");
-                        refused = true;
-                    }
-                    match shields.get(net.as_str()) {
-                        Some(other) if other != by => {
-                            self.fail(
-                                range,
-                                format!("{net:?} is shielded by {other:?} already: one net shields a net"),
-                            );
-                            refused = true;
-                        }
-                        _ => {
-                            shields.insert(net, by);
-                        }
-                    }
-                    // The written order beside its columns, of a shield that
-                    // could hold.
-                    if !refused {
-                        crate::shield::check(
-                            self.ix,
-                            self.facts,
-                            net,
-                            by,
-                            range,
-                            &mut self.diagnostics,
-                        );
-                    }
+                    self.shield(range, net, by, &mut named.shields);
                 }
                 StatementKind::Clear { first, last } => self.clear(*first, *last, range),
                 // Which diagram draws each device is the call tree's to
@@ -233,178 +129,24 @@ impl<'a> Checker<'a> {
                     self.group(devices, range, None);
                 }
                 StatementKind::LeastSpaces { nets, layers } => {
-                    let rows_figures = layers.iter().any(|l| l == "poly" || l == "diff");
-                    for layer in layers {
-                        if !(metals.contains(layer) || layer == "poly" || layer == "diff") {
-                            self.fail(
-                                range,
-                                format!(
-                                    "{layer:?} is none of the PDK's metals, \"poly\" or \"diff\""
-                                ),
-                            );
-                        }
-                    }
-                    if rows_figures
-                        && (!nets.is_empty() || layers.iter().any(|l| metals.contains(l)))
-                    {
-                        self.fail(
-                            range,
-                            "the rows' poly and diffusion figures are the block's, of no net and of \
-                             no metal: state them apart",
-                        );
-                    }
-                    for o in statements {
-                        if std::ptr::eq(o, s) {
-                            break;
-                        }
-                        let StatementKind::LeastSpaces { nets: n, layers: l } = &o.kind else {
-                            continue;
-                        };
-                        let nets_meet =
-                            nets.is_empty() || n.is_empty() || nets.iter().any(|x| n.contains(x));
-                        let layers_meet = layers.is_empty()
-                            || l.is_empty()
-                            || layers.iter().any(|x| l.contains(x));
-                        if nets_meet && layers_meet {
-                            self.fail(
-                                range,
-                                "another `least_spaces` covers some of the same nets on the same \
-                                 layers: a line is kept at the least by one statement",
-                            );
-                        }
-                    }
-                    for net in nets {
-                        let image = self.facts.image(net);
-                        if image == net {
-                            continue;
-                        }
-                        let covered = statements.iter().any(|o| {
-                            matches!(&o.kind, StatementKind::LeastSpaces { nets: n, layers: l }
-                                if same_layers(l) == same_layers(layers)
-                                    && (n.is_empty() || n.iter().any(|x| x == image)))
-                        });
-                        if !covered {
-                            self.fail(
-                                range,
-                                format!(
-                                    "{net:?}'s image under the schematic's pairs, {image:?}, needs \
-                                     the same `least_spaces` on the same layers"
-                                ),
-                            );
-                        }
-                    }
+                    self.least_spaces_layers(range, nets, layers);
+                    self.lines_stated_once(s);
                 }
-                StatementKind::LeastWidths { nets, layers } => {
+                StatementKind::LeastWidths { layers, .. }
+                | StatementKind::NoEndPads { layers, .. } => {
                     for layer in layers {
-                        if !metals.contains(layer) {
+                        if !self.facts.pdk.metals.contains(layer) {
                             self.fail(range, format!("{layer:?} is none of the PDK's metals"));
                         }
                     }
-                    for o in statements {
-                        if std::ptr::eq(o, s) {
-                            break;
-                        }
-                        let StatementKind::LeastWidths { nets: n, layers: l } = &o.kind else {
-                            continue;
-                        };
-                        let nets_meet =
-                            nets.is_empty() || n.is_empty() || nets.iter().any(|x| n.contains(x));
-                        let layers_meet = layers.is_empty()
-                            || l.is_empty()
-                            || layers.iter().any(|x| l.contains(x));
-                        if nets_meet && layers_meet {
-                            self.fail(
-                                range,
-                                "another `least_widths` covers some of the same nets on the same \
-                                 layers: a line is kept at the least by one statement",
-                            );
-                        }
-                    }
-                    for net in nets {
-                        let image = self.facts.image(net);
-                        if image == net {
-                            continue;
-                        }
-                        let covered = statements.iter().any(|o| {
-                            matches!(&o.kind, StatementKind::LeastWidths { nets: n, layers: l }
-                                if same_layers(l) == same_layers(layers)
-                                    && (n.is_empty() || n.iter().any(|x| x == image)))
-                        });
-                        if !covered {
-                            self.fail(
-                                range,
-                                format!(
-                                    "{net:?}'s image under the schematic's pairs, {image:?}, needs \
-                                     the same `least_widths` on the same layers"
-                                ),
-                            );
-                        }
-                    }
-                }
-                StatementKind::NoEndPads { nets, layers, at } => {
-                    for layer in layers {
-                        if !metals.contains(layer) {
-                            self.fail(range, format!("{layer:?} is none of the PDK's metals"));
-                        }
-                    }
-                    for o in statements {
-                        if std::ptr::eq(o, s) {
-                            break;
-                        }
-                        let StatementKind::NoEndPads {
-                            nets: n,
-                            layers: l,
-                            at: a,
-                        } = &o.kind
-                        else {
-                            continue;
-                        };
-                        // Two that name joins meet at a join that both name;
-                        // one that names joins meets one of nets at their
-                        // nets, as it releases the vias of its joins' nets.
-                        let nets_meet = if !at.is_empty() && !a.is_empty() {
-                            at.iter().any(|x| a.contains(x))
-                        } else {
-                            nets.is_empty() || n.is_empty() || nets.iter().any(|x| n.contains(x))
-                        };
-                        let layers_meet = layers.is_empty()
-                            || l.is_empty()
-                            || layers.iter().any(|x| l.contains(x));
-                        if nets_meet && layers_meet {
-                            self.fail(
-                                range,
-                                "another `no_end_pads` covers some of the same nets on the same \
-                                 layers: a line's end pads are released by one statement",
-                            );
-                        }
-                    }
-                    for net in nets {
-                        let image = self.facts.image(net);
-                        if image == net {
-                            continue;
-                        }
-                        let covered = statements.iter().any(|o| {
-                            matches!(&o.kind, StatementKind::NoEndPads { nets: n, layers: l, .. }
-                                if same_layers(l) == same_layers(layers)
-                                    && (n.is_empty() || n.iter().any(|x| x == image)))
-                        });
-                        if !covered {
-                            self.fail(
-                                range,
-                                format!(
-                                    "{net:?}'s image under the schematic's pairs, {image:?}, needs \
-                                     the same `no_end_pads` on the same layers"
-                                ),
-                            );
-                        }
-                    }
+                    self.lines_stated_once(s);
                 }
                 StatementKind::SingleCuts { nets } => {
                     if nets.is_empty() {
                         self.fail(range, "this `single_cuts` names no net");
                     }
                     for net in nets {
-                        if single.insert(net, range).is_some() {
+                        if named.single.insert(net, range).is_some() {
                             self.fail(
                                 range,
                                 format!("{net:?} is named by another `single_cuts` too"),
@@ -425,82 +167,8 @@ impl<'a> Checker<'a> {
                 StatementKind::Meet { a, b } => {
                     if self.meet(a, b, range) {
                         for set in [a, b] {
-                            let mut overlapped = false;
-                            for earlier in &met {
-                                if earlier.of.band != set.of.band || earlier.net != set.net {
-                                    continue;
-                                }
-                                let same_filter = match (&earlier.pins, &set.pins) {
-                                    (None, None) => true,
-                                    (Some(x), Some(y)) => x.same(y),
-                                    _ => false,
-                                };
-                                if earlier.of.half == set.of.half && same_filter {
-                                    self.fail(
-                                        set.range,
-                                        format!(
-                                            "the pins of {:?} of {} meet others already: a set \
-                                             meets one other",
-                                            set.net,
-                                            self.whose(set.of)
-                                        ),
-                                    );
-                                    overlapped = true;
-                                    break;
-                                }
-                                if let Some((dev, term)) = self.shared_pin(
-                                    earlier.of,
-                                    earlier.pins.as_ref(),
-                                    set.of,
-                                    set.pins.as_ref(),
-                                    &set.net,
-                                ) {
-                                    self.fail(
-                                        set.range,
-                                        format!(
-                                            "the pins of {:?} of {} meet others already (pin \
-                                             \"{dev}.{term}\"): a pin meets one other",
-                                            set.net,
-                                            self.whose(set.of)
-                                        ),
-                                    );
-                                    overlapped = true;
-                                    break;
-                                }
-                                // Subcell rows have no schematic devices for `shared_pin`, so
-                                // compare whole-vs-half directly when neither side uses
-                                // site-level filtering (`only_sites`/`without_sites`). Distinct
-                                // site-filtered `meet` calls on the same private row and net are
-                                // checked for overlap on resolved placed sites during placement.
-                                let has_site_filter =
-                                    earlier.pins.as_ref().is_some_and(PinFilter::uses_sites)
-                                        || set.pins.as_ref().is_some_and(PinFilter::uses_sites);
-                                if !has_site_filter
-                                    && matches!(
-                                        &self.v.thing(set.of.band).def,
-                                        Def::Cells(c) if c.subcell.is_some()
-                                    )
-                                    && !matches!(
-                                        (earlier.of.half, set.of.half),
-                                        (Some(Half::Left), Some(Half::Right))
-                                            | (Some(Half::Right), Some(Half::Left))
-                                    )
-                                {
-                                    self.fail(
-                                        set.range,
-                                        format!(
-                                            "the pins of {:?} of {} meet others already: a set \
-                                             meets one other",
-                                            set.net,
-                                            self.whose(set.of)
-                                        ),
-                                    );
-                                    overlapped = true;
-                                    break;
-                                }
-                            }
-                            if !overlapped {
-                                met.push(set);
+                            if !self.meets_already(set, &named.met) {
+                                named.met.push(set);
                             }
                         }
                     }
@@ -508,7 +176,7 @@ impl<'a> Checker<'a> {
                 StatementKind::LineUp { a, b } => self.line_up(a, b, range),
                 StatementKind::ExcludeFill { rows } => {
                     for &row in rows {
-                        if !excluded.insert(row) {
+                        if !named.excluded.insert(row) {
                             duplicate_excluded = true;
                             self.fail(
                                 range,
@@ -538,7 +206,354 @@ impl<'a> Checker<'a> {
         self.check_interface();
         // The nets of `single_cuts`: no `cuts` on their joins, and their
         // partners and images named too.
-        for (net, &range) in &single {
+        self.single_cuts_alike(&named.single);
+        if !named.single.is_empty() {
+            self.cuts_of_single(&named.single);
+        }
+    }
+
+    /// `min_width(nets, value, layers = [...])`: a width of metals from m2
+    /// up, of nets that have metal there, each sized by one statement
+    /// alone, `sized` holding those of the statements before, and alike
+    /// with its partner under each symmetry statement.
+    fn min_width(
+        &mut self,
+        range: Span,
+        nets: &'a [String],
+        value: i64,
+        layers: Option<&[String]>,
+        sized: &mut BTreeSet<&'a str>,
+    ) {
+        if nets.is_empty() {
+            self.fail(range, "this `min_width` names no net");
+        }
+        if value <= 0 {
+            self.fail(
+                range,
+                format!("a width of {value} nm: a width is more than 0 nm"),
+            );
+        }
+        if let Some(layers) = layers {
+            if layers.is_empty() {
+                self.fail(
+                    range,
+                    "`layers = []` names no layer, which would read as every metal: \
+                     leave `layers` out for every metal from m2 up",
+                );
+            }
+            let routed = self.routed_layers();
+            for layer in layers {
+                if !routed.contains(layer.as_str()) {
+                    self.fail(
+                        range,
+                        format!(
+                            "{layer:?} is no layer that a width sizes: the PDK's metals \
+                             from m2 up"
+                        ),
+                    );
+                }
+            }
+        }
+        for net in nets {
+            if !sized.insert(net) {
+                self.fail(
+                    range,
+                    format!(
+                        "{net:?} is sized by another `min_width` too, where one sizes \
+                         a net"
+                    ),
+                );
+            }
+            // Settled by the route's layers, as a landing on a
+            // cell's pins rises to its route ([`Index::pinned`]):
+            // nothing after the front end checks a width's net
+            // or its partner's.
+            if !self.routed(net) {
+                self.fail(
+                    range,
+                    format!("{net:?} has no metal from m2 up in the diagram for a width to size"),
+                );
+            }
+            for (_, symmetry) in all_symmetry(self.v) {
+                let partner = symmetry.partner(net);
+                if partner == net || !self.routed(partner) {
+                    continue;
+                }
+                let alike = self.v.statements.iter().any(|o| {
+                    matches!(&o.kind, StatementKind::Width { nets: n, value: v, layers: l }
+                        if n.iter().any(|x| x == partner) && *v == value
+                            && l.as_deref().map(same_layers) == layers.map(same_layers))
+                });
+                if !alike {
+                    self.fail(
+                        range,
+                        format!(
+                            "{net:?}'s partner under {}, {partner:?}, isn't sized alike: \
+                             state a `min_width` of it of the same value and layers",
+                            symmetry.kind.word()
+                        ),
+                    );
+                }
+            }
+        }
+    }
+
+    /// `spacing(a, b, times = k)`: two lists of nets that share none, whose
+    /// metal from m2 up may share a layer, and of which neither shields the
+    /// other.
+    fn spacing(&mut self, range: Span, a: &[String], b: &[String], times: i64) {
+        if a.is_empty() || b.is_empty() {
+            self.fail(range, "each list of a `spacing` names a net");
+        }
+        let both: Vec<&String> = a.iter().filter(|n| b.contains(n)).collect();
+        if !both.is_empty() {
+            self.fail(
+                range,
+                format!("{both:?} are in both lists of this `spacing`"),
+            );
+        }
+        if times < 2 {
+            self.fail(
+                range,
+                format!(
+                    "times = {times}: a whole number of each layer's least spacing, at least 2"
+                ),
+            );
+        }
+        let routed = self.routed_layers();
+        let layers = |nets: &[String]| -> BTreeSet<&str> {
+            nets.iter()
+                .flat_map(|n| self.ix.maybe.get(n).into_iter().flatten())
+                .map(String::as_str)
+                .filter(|l| routed.contains(l))
+                .collect()
+        };
+        // Each list's metal from m2 up that may be, as a
+        // landing on a cell's pins may hold the layers below its
+        // route: a list that has none maybe has none, as its
+        // routes are below m2, and two lists that share no layer
+        // maybe share none. Where they share one maybe and none
+        // for certain, a pin's layer decides, which the front end
+        // doesn't know: it leaves the spacing to the lowering
+        // (routing/lowering/rules/spacings.rs), which counts each via
+        // stack's metal, keeps the two apart on each layer that
+        // they share, and refuses the spacing where the drawn
+        // metal shares no layer, as `Layout.finish` does.
+        let (ma, mb) = (layers(a), layers(b));
+        if ma.is_empty() || mb.is_empty() {
+            self.fail(
+                range,
+                "a list of this `spacing` has no metal from m2 up in the diagram, which \
+                 it would keep apart",
+            );
+        } else if ma.is_disjoint(&mb) {
+            self.fail(
+                range,
+                "the two lists of this `spacing` have metal on no layer from m2 up alike, \
+                 where it would keep them apart",
+            );
+        }
+        for o in &self.v.statements {
+            if let StatementKind::Shield { net, by } = &o.kind
+                && ((a.contains(net) && b.contains(by)) || (b.contains(net) && a.contains(by)))
+            {
+                self.fail(
+                    range,
+                    format!(
+                        "{by:?} shields {net:?}, within room for another wire of it, \
+                         which a spacing of the two contradicts: state one or the other"
+                    ),
+                );
+            }
+        }
+    }
+
+    /// `shield(net, by = by)`: by another net, a supply or a ground, the one
+    /// that shields the net in `shields`, those of the statements before;
+    /// and the written order beside its columns, of a shield that could hold.
+    fn shield(
+        &mut self,
+        range: Span,
+        net: &'a str,
+        by: &'a str,
+        shields: &mut BTreeMap<&'a str, &'a str>,
+    ) {
+        let mut refused = false;
+        if !self.facts.is_power(by) {
+            self.fail(
+                range,
+                format!("{by:?} is no supply or ground port, which a shield is"),
+            );
+            refused = true;
+        }
+        if net == by {
+            self.fail(range, "a net can't shield itself");
+            refused = true;
+        }
+        match shields.get(net) {
+            Some(other) if *other != by => {
+                self.fail(
+                    range,
+                    format!("{net:?} is shielded by {other:?} already: one net shields a net"),
+                );
+                refused = true;
+            }
+            _ => {
+                shields.insert(net, by);
+            }
+        }
+        if !refused {
+            crate::shield::check(self.ix, self.facts, net, by, range, &mut self.diagnostics);
+        }
+    }
+
+    /// The layers of a `least_spaces`: the PDK's metals, or the rows' poly
+    /// and diffusion, which are the block's, of no net, and stated apart.
+    fn least_spaces_layers(&mut self, range: Span, nets: &[String], layers: &[String]) {
+        let metals = &self.facts.pdk.metals;
+        let rows_figures = layers.iter().any(|l| l == "poly" || l == "diff");
+        for layer in layers {
+            if !(metals.contains(layer) || layer == "poly" || layer == "diff") {
+                self.fail(
+                    range,
+                    format!("{layer:?} is none of the PDK's metals, \"poly\" or \"diff\""),
+                );
+            }
+        }
+        if rows_figures && (!nets.is_empty() || layers.iter().any(|l| metals.contains(l))) {
+            self.fail(
+                range,
+                "the rows' poly and diffusion figures are the block's, of no net and of \
+                 no metal: state them apart",
+            );
+        }
+    }
+
+    /// Checks that no statement before `s`, a `least_spaces`, a
+    /// `least_widths` or a `no_end_pads`, states of a line that `s` states
+    /// of in the same word, and that a statement of the word covers each
+    /// net's image on the same layers.
+    fn lines_stated_once(&mut self, s: &Statement) {
+        let Some(lines) = StatedLines::of(&s.kind) else {
+            return;
+        };
+        let word = lines.word;
+        let alike = |o: &'a Statement| StatedLines::of(&o.kind).filter(|o| o.word == word);
+        for o in &self.v.statements {
+            if std::ptr::eq(o, s) {
+                break;
+            }
+            if alike(o).is_some_and(|o| lines.meet(&o)) {
+                self.fail(
+                    s.range,
+                    format!(
+                        "another `{word}` covers some of the same nets on the same \
+                         layers: {}",
+                        lines.once
+                    ),
+                );
+            }
+        }
+        for net in lines.nets {
+            let image = self.facts.image(net);
+            if image == net {
+                continue;
+            }
+            let covered = self.v.statements.iter().filter_map(alike).any(|o| {
+                same_layers(o.layers) == same_layers(lines.layers)
+                    && (o.nets.is_empty() || o.nets.iter().any(|x| x == image))
+            });
+            if !covered {
+                self.fail(
+                    s.range,
+                    format!(
+                        "{net:?}'s image under the schematic's pairs, {image:?}, needs \
+                         the same `{word}` on the same layers"
+                    ),
+                );
+            }
+        }
+    }
+
+    /// Whether the pins of `set`, one of a `meet`'s, meet others already, of
+    /// `met`, the sets of the statements before and this one's first: as a
+    /// set, or by a pin that both take.
+    fn meets_already(&mut self, set: &ContactSet, met: &[&ContactSet]) -> bool {
+        for earlier in met {
+            if earlier.of.band != set.of.band || earlier.net != set.net {
+                continue;
+            }
+            let same_filter = match (&earlier.pins, &set.pins) {
+                (None, None) => true,
+                (Some(x), Some(y)) => x.same(y),
+                _ => false,
+            };
+            if earlier.of.half == set.of.half && same_filter {
+                self.fail(
+                    set.range,
+                    format!(
+                        "the pins of {:?} of {} meet others already: a set \
+                         meets one other",
+                        set.net,
+                        self.whose(set.of)
+                    ),
+                );
+                return true;
+            }
+            if let Some((dev, term)) = self.shared_pin(
+                earlier.of,
+                earlier.pins.as_ref(),
+                set.of,
+                set.pins.as_ref(),
+                &set.net,
+            ) {
+                self.fail(
+                    set.range,
+                    format!(
+                        "the pins of {:?} of {} meet others already (pin \
+                         \"{dev}.{term}\"): a pin meets one other",
+                        set.net,
+                        self.whose(set.of)
+                    ),
+                );
+                return true;
+            }
+            // Subcell rows have no schematic devices for `shared_pin`, so
+            // compare whole-vs-half directly when neither side uses
+            // site-level filtering (`only_sites`/`without_sites`). Distinct
+            // site-filtered `meet` calls on the same private row and net are
+            // checked for overlap on resolved placed sites during placement.
+            let has_site_filter = earlier.pins.as_ref().is_some_and(PinFilter::uses_sites)
+                || set.pins.as_ref().is_some_and(PinFilter::uses_sites);
+            if !has_site_filter
+                && matches!(
+                    &self.v.thing(set.of.band).def,
+                    Def::Cells(c) if c.subcell.is_some()
+                )
+                && !matches!(
+                    (earlier.of.half, set.of.half),
+                    (Some(Half::Left), Some(Half::Right)) | (Some(Half::Right), Some(Half::Left))
+                )
+            {
+                self.fail(
+                    set.range,
+                    format!(
+                        "the pins of {:?} of {} meet others already: a set \
+                         meets one other",
+                        set.net,
+                        self.whose(set.of)
+                    ),
+                );
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Checks that `single_cuts` names the partners and the images of
+    /// `single`, the nets that it names, too.
+    fn single_cuts_alike(&mut self, single: &BTreeMap<&str, Span>) {
+        for (net, &range) in single {
             for (_, symmetry) in all_symmetry(self.v) {
                 let partner = symmetry.partner(net);
                 if !single.contains_key(partner) {
@@ -562,9 +577,6 @@ impl<'a> Checker<'a> {
                     ),
                 );
             }
-        }
-        if !single.is_empty() {
-            self.cuts_of_single(&single);
         }
     }
 
@@ -641,18 +653,22 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Whether `net` has metal from m2 up in the diagram. Its layers
-    /// settle it: a landing on a cell's pins may add only layers below its
-    /// route's, which has m2 up where they have ([`Index::pinned`]).
-    fn routed(&self, net: &str) -> bool {
-        let routed: BTreeSet<&str> = self
-            .facts
+    /// The PDK's metals from m2 up, which a route's width and spacing are of.
+    fn routed_layers(&self) -> BTreeSet<&'a str> {
+        self.facts
             .pdk
             .metals
             .iter()
             .skip(1)
             .map(String::as_str)
-            .collect();
+            .collect()
+    }
+
+    /// Whether `net` has metal from m2 up in the diagram. Its layers
+    /// settle it: a landing on a cell's pins may add only layers below its
+    /// route's, which has m2 up where they have ([`Index::pinned`]).
+    fn routed(&self, net: &str) -> bool {
+        let routed = self.routed_layers();
         self.ix
             .layers
             .get(net)

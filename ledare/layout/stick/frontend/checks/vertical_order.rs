@@ -150,13 +150,90 @@ impl VGraph {
         self.add_weak(u, w);
         self.add_weak(w, u);
     }
+
+    /// Stands `n` within the physical band `band`.
+    fn add_within(&mut self, band: Id, n: VNode) {
+        self.add_weak(VNode::BandTop(band), n);
+        self.add_weak(n, VNode::BandBot(band));
+    }
 }
 
-impl VerticalOrder {
-    pub(super) fn build(ix: &Index<'_>) -> VerticalOrder {
-        let v = ix.variant;
+/// The straight runs of a wire or a strap, in its order: its items share a
+/// run up to one on a row of cells' pins, where each via has a run of its
+/// own, at its pin's height, which only the placed rows give.
+struct Runs<F> {
+    /// The node of the run at each place among them.
+    node: F,
+    nodes: Vec<VNode>,
+    /// The run that the next items share, once one of them has made it.
+    shared: Option<VNode>,
+}
+
+impl<F: Fn(usize) -> VNode> Runs<F> {
+    fn new(node: F) -> Runs<F> {
+        Runs {
+            node,
+            nodes: Vec::new(),
+            shared: None,
+        }
+    }
+
+    /// A run of its own.
+    fn apart(&mut self) -> VNode {
+        let run = (self.node)(self.nodes.len());
+        self.nodes.push(run);
+        run
+    }
+
+    /// The run of the items since the last cell's pins.
+    fn shared(&mut self) -> VNode {
+        if let Some(run) = self.shared {
+            return run;
+        }
+        let run = self.apart();
+        self.shared = Some(run);
+        run
+    }
+
+    /// Ends the shared run, at an item on a cell's pins.
+    fn end_shared(&mut self) {
+        self.shared = None;
+    }
+}
+
+/// Builds the graph of a [`VerticalOrder`] from what a diagram states of
+/// heights.
+struct Builder<'i> {
+    ix: &'i Index<'i>,
+    /// Mapping from passive-row body rails to their parent row band.
+    body_parent: BTreeMap<Id, Id>,
+    /// Straight horizontal run nodes of each wire.
+    wire_runs: BTreeMap<Id, Vec<VNode>>,
+    graph: VGraph,
+}
+
+/// A frame's physical bands, top to bottom, each with its place in the
+/// frame's `rows`.
+struct Bands(Vec<(usize, Id)>);
+
+impl Bands {
+    /// The nearest band above place `row_pos`.
+    fn before(&self, row_pos: usize) -> Option<Id> {
+        let idx = self.0.partition_point(|&(p, _)| p < row_pos);
+        idx.checked_sub(1).map(|i| self.0[i].1)
+    }
+
+    /// The nearest band below place `row_pos`.
+    fn after(&self, row_pos: usize) -> Option<Id> {
+        let idx = self.0.partition_point(|&(p, _)| p <= row_pos);
+        self.0.get(idx).map(|&(_, id)| id)
+    }
+}
+
+impl<'i> Builder<'i> {
+    fn new(ix: &'i Index<'i>) -> Builder<'i> {
         let mut body_parent: BTreeMap<Id, Id> = BTreeMap::new();
-        for (idx, thing) in v.things.iter().enumerate() {
+        for (idx, thing) in ix.variant.things.iter().enumerate() {
             let id = Id(idx as u32);
             match &thing.def {
                 Def::Resistors(r) => {
@@ -168,159 +245,171 @@ impl VerticalOrder {
                 _ => {}
             }
         }
-        let phys = |band: Id| body_parent.get(&band).copied().unwrap_or(band);
-        let mut g = VGraph::new();
+        Builder {
+            ix,
+            body_parent,
+            wire_runs: BTreeMap::new(),
+            graph: VGraph::new(),
+        }
+    }
 
-        // 1. Frame bands and rails.
-        let mut wire_runs: BTreeMap<Id, Vec<VNode>> = BTreeMap::new();
-        for &frame_id in &v.frames {
-            let frame = v.frame(frame_id);
-            let mut phys_bands: Vec<(usize, Id)> = Vec::new();
-            for (row_pos, &id) in frame.rows.iter().enumerate() {
-                if matches!(v.thing(id).def, Def::Track(_)) || body_parent.contains_key(&id) {
-                    continue;
-                }
-                g.add_weak(VNode::BandTop(id), VNode::BandBot(id));
-                phys_bands.push((row_pos, id));
-            }
-            for pair in phys_bands.windows(2) {
-                g.add_strict(VNode::BandBot(pair[0].1), VNode::BandTop(pair[1].1));
-            }
-            // Rails (standalone and passive-row body rails).
-            for &id in &frame.rows {
-                if let Def::Rail(rail) = &v.thing(id).def {
-                    let p = phys(id);
-                    g.add_weak(VNode::BandTop(p), VNode::RailY(id));
-                    g.add_weak(VNode::RailY(id), VNode::BandBot(p));
-                    for join in &rail.joins {
-                        if let RailJoin::Via(via) = join {
-                            g.add_equal(VNode::Via(*via), VNode::RailY(id));
-                        }
+    /// The physical band of `band`: a passive row's body rail's is the row.
+    fn physical(&self, band: Id) -> Id {
+        self.body_parent.get(&band).copied().unwrap_or(band)
+    }
+
+    /// The order of `frame`'s bands, and its rails and tracks between them.
+    fn frame(&mut self, frame: &Frame) {
+        let v = self.ix.variant;
+        let bands = self.bands(frame);
+        self.rails(frame);
+        for (row_pos, &id) in frame.rows.iter().enumerate() {
+            match &v.thing(id).def {
+                Def::Track(_) => self.track(id, row_pos, None, &bands),
+                Def::Row(Row { above, below, .. }) | Def::Cells(Cells { above, below, .. }) => {
+                    for &t in above.iter().chain(below) {
+                        self.track(t, row_pos, Some(id), &bands);
                     }
                 }
+                _ => {}
             }
-            let nearest_before = |row_pos: usize| -> Option<Id> {
-                let idx = phys_bands.partition_point(|&(p, _)| p < row_pos);
-                idx.checked_sub(1).map(|i| phys_bands[i].1)
-            };
-            let nearest_after = |row_pos: usize| -> Option<Id> {
-                let idx = phys_bands.partition_point(|&(p, _)| p <= row_pos);
-                phys_bands.get(idx).map(|&(_, id)| id)
-            };
+        }
+    }
 
-            // 2. Tracks and wires within `frame`.
-            let mut bind_track =
-                |track_id: Id, row_pos: usize, own_row: Option<Id>, g: &mut VGraph| {
-                    let Def::Track(track) = &v.thing(track_id).def else {
-                        return;
-                    };
-                    let prev_band = nearest_before(row_pos);
-                    let next_band = nearest_after(row_pos);
-                    if track.wires.is_empty() {
-                        let et = VNode::EmptyTrack(track_id);
-                        g.intern(et);
-                        if let Some(pb) = prev_band {
-                            g.add_strict(VNode::BandBot(pb), et);
-                        }
-                        if let Some(nb) = next_band {
-                            g.add_strict(et, VNode::BandTop(nb));
-                        }
-                        return;
-                    }
-                    for &wire_id in &track.wires {
-                        let wire = v.wire(wire_id);
-                        let mut segs: Vec<VNode> = Vec::new();
-                        let mut cur_seg: Option<usize> = None;
-                        let mut next_seg: usize = 0;
-                        for item in &wire.joins {
-                            let has_cells = item.joins().iter().any(|j| match j {
-                                Join::Contacts(c) => ix.cells(c.of),
-                                Join::Gate(g) => ix.cells(g.of),
-                                _ => false,
-                            });
-                            if has_cells {
-                                cur_seg = None;
-                                for join in item.joins() {
-                                    if let Join::Via(via) = join {
-                                        let run = VNode::WireRun(wire_id, next_seg);
-                                        next_seg += 1;
-                                        segs.push(run);
-                                        g.add_equal(VNode::Via(*via), run);
-                                    }
-                                }
-                            } else {
-                                let s = *cur_seg.get_or_insert_with(|| {
-                                    let s = next_seg;
-                                    next_seg += 1;
-                                    segs.push(VNode::WireRun(wire_id, s));
-                                    s
-                                });
-                                let run = VNode::WireRun(wire_id, s);
-                                g.intern(run);
-                                for join in item.joins() {
-                                    if let Join::Via(via) = join {
-                                        g.add_equal(VNode::Via(*via), run);
-                                    }
-                                }
-                            }
-                        }
-                        if segs.is_empty() {
-                            let run = VNode::WireRun(wire_id, 0);
-                            segs.push(run);
-                            g.intern(run);
-                        }
-                        let own_is_cells =
-                            own_row.is_some_and(|r| matches!(v.thing(r).def, Def::Cells(_)));
-                        let wire_lands_on_cells =
-                            |band: Id| -> bool {
-                                own_is_cells
-                                    && matches!(v.thing(band).def, Def::Cells(_))
-                                    && wire.joins.iter().flat_map(Item::joins).any(
-                                        |j| matches!(j, Join::Contacts(c) if c.of.band == band),
-                                    )
-                            };
-                        for &run in &segs {
-                            if let Some(pb) = prev_band {
-                                if wire_lands_on_cells(pb) {
-                                    g.add_weak(VNode::BandTop(pb), run);
-                                } else {
-                                    g.add_strict(VNode::BandBot(pb), run);
-                                }
-                            }
-                            if let Some(nb) = next_band {
-                                if wire_lands_on_cells(nb) {
-                                    g.add_weak(run, VNode::BandBot(nb));
-                                } else {
-                                    g.add_strict(run, VNode::BandTop(nb));
-                                }
-                            }
-                        }
-                        wire_runs.insert(wire_id, segs);
-                    }
-                };
+    /// Orders `frame`'s physical bands top to bottom.
+    fn bands(&mut self, frame: &Frame) -> Bands {
+        let mut bands: Vec<(usize, Id)> = Vec::new();
+        for (row_pos, &id) in frame.rows.iter().enumerate() {
+            if matches!(self.ix.variant.thing(id).def, Def::Track(_))
+                || self.body_parent.contains_key(&id)
+            {
+                continue;
+            }
+            self.graph.add_weak(VNode::BandTop(id), VNode::BandBot(id));
+            bands.push((row_pos, id));
+        }
+        for pair in bands.windows(2) {
+            self.graph
+                .add_strict(VNode::BandBot(pair[0].1), VNode::BandTop(pair[1].1));
+        }
+        Bands(bands)
+    }
 
-            for (row_pos, &id) in frame.rows.iter().enumerate() {
-                match &v.thing(id).def {
-                    Def::Track(_) => bind_track(id, row_pos, None, &mut g),
-                    Def::Row(Row { above, below, .. }) | Def::Cells(Cells { above, below, .. }) => {
-                        for &t in above.iter().chain(below) {
-                            bind_track(t, row_pos, Some(id), &mut g);
-                        }
+    /// Stands each rail of `frame`, standalone or a passive row's body, in
+    /// its band, and its columns' vias on it.
+    fn rails(&mut self, frame: &Frame) {
+        for &id in &frame.rows {
+            if let Def::Rail(rail) = &self.ix.variant.thing(id).def {
+                let p = self.physical(id);
+                self.graph.add_within(p, VNode::RailY(id));
+                for join in &rail.joins {
+                    if let RailJoin::Via(via) = join {
+                        self.graph.add_equal(VNode::Via(*via), VNode::RailY(id));
                     }
-                    _ => {}
                 }
             }
         }
+    }
 
-        // Same-frame `Bound::Tracks`: two tracks of a frame on each layer where
-        // both have wires strictly order every run of the upper wire above
-        // every run of the lower wire. Encode this in `O(T * |layers| + W)`
-        // edges via per-(track, layer) entry/exit hubs rather than `O(T^2)`
-        // pairwise edges: `run -> Out(t_i, L) ≻ In(t_{i+1}, L) -> run`, with
-        // `In(t_i, L) ≽ Out(t_i, L)` for transitive chaining across gaps while
-        // keeping runs on the same track unrelated to each other.
+    /// Orders the runs of `track_id`'s wires, or an empty track, between
+    /// the nearest of `bands`: the track stands at `row_pos` in its frame's
+    /// `rows`, or is `own_row`'s, which does.
+    fn track(&mut self, track_id: Id, row_pos: usize, own_row: Option<Id>, bands: &Bands) {
+        let v = self.ix.variant;
+        let Def::Track(track) = &v.thing(track_id).def else {
+            return;
+        };
+        let prev_band = bands.before(row_pos);
+        let next_band = bands.after(row_pos);
+        if track.wires.is_empty() {
+            let et = VNode::EmptyTrack(track_id);
+            self.graph.intern(et);
+            if let Some(pb) = prev_band {
+                self.graph.add_strict(VNode::BandBot(pb), et);
+            }
+            if let Some(nb) = next_band {
+                self.graph.add_strict(et, VNode::BandTop(nb));
+            }
+            return;
+        }
+        let own_is_cells = own_row.is_some_and(|r| matches!(v.thing(r).def, Def::Cells(_)));
+        for &wire_id in &track.wires {
+            let wire = v.wire(wire_id);
+            let runs = self.wire(wire_id, wire);
+            let wire_lands_on_cells = |band: Id| -> bool {
+                own_is_cells
+                    && matches!(v.thing(band).def, Def::Cells(_))
+                    && wire
+                        .joins
+                        .iter()
+                        .flat_map(Item::joins)
+                        .any(|j| matches!(j, Join::Contacts(c) if c.of.band == band))
+            };
+            for &run in &runs {
+                if let Some(pb) = prev_band {
+                    if wire_lands_on_cells(pb) {
+                        self.graph.add_weak(VNode::BandTop(pb), run);
+                    } else {
+                        self.graph.add_strict(VNode::BandBot(pb), run);
+                    }
+                }
+                if let Some(nb) = next_band {
+                    if wire_lands_on_cells(nb) {
+                        self.graph.add_weak(run, VNode::BandBot(nb));
+                    } else {
+                        self.graph.add_strict(run, VNode::BandTop(nb));
+                    }
+                }
+            }
+            self.wire_runs.insert(wire_id, runs);
+        }
+    }
+
+    /// The straight runs of `wire`, with its columns' vias on them.
+    fn wire(&mut self, wire_id: Id, wire: &Wire) -> Vec<VNode> {
+        let mut runs = Runs::new(|n| VNode::WireRun(wire_id, n));
+        for item in &wire.joins {
+            let has_cells = item.joins().iter().any(|j| match j {
+                Join::Contacts(c) => self.ix.cells(c.of),
+                Join::Gate(g) => self.ix.cells(g.of),
+                _ => false,
+            });
+            if has_cells {
+                runs.end_shared();
+                for join in item.joins() {
+                    if let Join::Via(via) = join {
+                        self.graph.add_equal(VNode::Via(*via), runs.apart());
+                    }
+                }
+            } else {
+                let run = runs.shared();
+                self.graph.intern(run);
+                for join in item.joins() {
+                    if let Join::Via(via) = join {
+                        self.graph.add_equal(VNode::Via(*via), run);
+                    }
+                }
+            }
+        }
+        if runs.nodes.is_empty() {
+            let run = runs.apart();
+            self.graph.intern(run);
+        }
+        runs.nodes
+    }
+
+    /// Same-frame `Bound::Tracks`: two tracks of a frame on each layer where
+    /// both have wires strictly order every run of the upper wire above
+    /// every run of the lower wire. Encode this in `O(T * |layers| + W)`
+    /// edges via per-(track, layer) entry/exit hubs rather than `O(T^2)`
+    /// pairwise edges: `run -> Out(t_i, L) ≻ In(t_{i+1}, L) -> run`, with
+    /// `In(t_i, L) ≽ Out(t_i, L)` for transitive chaining across gaps while
+    /// keeping runs on the same track unrelated to each other.
+    fn tracks_by_layer(&mut self) {
+        let v = self.ix.variant;
+        let g = &mut self.graph;
         let mut layer_ids: BTreeMap<String, usize> = BTreeMap::new();
-        for f_lines in &ix.lines {
+        for f_lines in &self.ix.lines {
             let mut prev_out: BTreeMap<usize, VNode> = BTreeMap::new();
             for &line_id in f_lines {
                 let Def::Track(track) = &v.thing(line_id).def else {
@@ -341,7 +430,7 @@ impl VerticalOrder {
                         g.add_strict(prev, in_node);
                     }
                     for w in wires {
-                        if let Some(runs) = wire_runs.get(&w) {
+                        if let Some(runs) = self.wire_runs.get(&w) {
                             for &run in runs {
                                 g.add_weak(run, out_node);
                                 g.add_weak(in_node, run);
@@ -351,102 +440,91 @@ impl VerticalOrder {
                 }
             }
         }
+    }
 
-        // 3. Side-by-side straps (frame straps and layout straps).
-        for (si, strap) in all_straps(v).enumerate() {
-            if Index::vertical(strap) {
+    /// The straight runs of the side-by-side strap `strap`, a frame's or the
+    /// layout's, the `si`-th of [`all_straps`]: on its rails and vias, and
+    /// within the bands of its contacts and its line.
+    fn strap(&mut self, si: usize, strap: &Strap) {
+        let band_line = self.ix.strap_line(strap).map(|line| self.physical(line));
+        let mut runs = Runs::new(|n| VNode::StrapRun(si, n));
+        for item in &strap.joins {
+            let has_cells = item.joins().iter().any(|j| match j {
+                StrapJoin::Contacts(c) => self.ix.cells(c.of),
+                StrapJoin::Gate(g) => self.ix.cells(g.of),
+                _ => false,
+            });
+            if has_cells {
+                runs.end_shared();
+                self.strap_on_cells(item, &mut runs);
                 continue;
             }
-            let band_line = ix.strap_line(strap).map(&phys);
-            let mut segs: Vec<VNode> = Vec::new();
-            let mut cur_seg: Option<usize> = None;
-            let mut next_seg: usize = 0;
-            for item in &strap.joins {
-                let has_cells = item.joins().iter().any(|j| match j {
-                    StrapJoin::Contacts(c) => ix.cells(c.of),
-                    StrapJoin::Gate(g) => ix.cells(g.of),
-                    _ => false,
-                });
-                if has_cells {
-                    cur_seg = None;
-                    for join in item.joins() {
-                        match join {
-                            StrapJoin::Via(via) => {
-                                let run = VNode::StrapRun(si, next_seg);
-                                next_seg += 1;
-                                segs.push(run);
-                                g.add_equal(VNode::Via(*via), run);
-                                for j2 in item.joins() {
-                                    if let StrapJoin::Contacts(c) = j2 {
-                                        let p = phys(c.of.band);
-                                        g.add_weak(VNode::BandTop(p), run);
-                                        g.add_weak(run, VNode::BandBot(p));
-                                    }
-                                }
-                            }
-                            StrapJoin::Rail(Landing { rail, .. }) => {
-                                let run = VNode::StrapRun(si, next_seg);
-                                next_seg += 1;
-                                segs.push(run);
-                                g.add_equal(VNode::RailY(*rail), run);
-                            }
-                            _ => {}
-                        }
+            let run = runs.shared();
+            self.graph.intern(run);
+            for join in item.joins() {
+                match join {
+                    StrapJoin::Via(via) => {
+                        self.graph.add_equal(VNode::Via(*via), run);
                     }
-                } else {
-                    let s = *cur_seg.get_or_insert_with(|| {
-                        let s = next_seg;
-                        next_seg += 1;
-                        segs.push(VNode::StrapRun(si, s));
-                        s
-                    });
-                    let run = VNode::StrapRun(si, s);
-                    g.intern(run);
-                    for join in item.joins() {
-                        match join {
-                            StrapJoin::Via(via) => {
-                                g.add_equal(VNode::Via(*via), run);
-                            }
-                            StrapJoin::Rail(Landing { rail, .. }) => {
-                                g.add_equal(VNode::RailY(*rail), run);
-                            }
-                            StrapJoin::Contacts(c) => {
-                                let p = phys(c.of.band);
-                                g.add_weak(VNode::BandTop(p), run);
-                                g.add_weak(run, VNode::BandBot(p));
-                            }
-                            StrapJoin::Gate(gate) => {
-                                let p = phys(gate.of.band);
-                                g.add_weak(VNode::BandTop(p), run);
-                                g.add_weak(run, VNode::BandBot(p));
-                            }
-                        }
+                    StrapJoin::Rail(Landing { rail, .. }) => {
+                        self.graph.add_equal(VNode::RailY(*rail), run);
                     }
-                }
-            }
-            if let Some(p) = band_line {
-                for run in segs {
-                    g.add_weak(VNode::BandTop(p), run);
-                    g.add_weak(run, VNode::BandBot(p));
+                    StrapJoin::Contacts(Contacts { of, .. }) | StrapJoin::Gate(Gate { of, .. }) => {
+                        let p = self.physical(of.band);
+                        self.graph.add_within(p, run);
+                    }
                 }
             }
         }
+        if let Some(p) = band_line {
+            for run in runs.nodes {
+                self.graph.add_within(p, run);
+            }
+        }
+    }
 
-        // 3b. Cross-frame rail alignment (`align_axes` and inter-frame rail
-        //     straps without `layout(align = ...)`).
-        for group in &ix.aligned_groups {
+    /// The runs of `item`, a strap's joins on a cell's pins: one for each
+    /// via, within the bands of the item's contacts, and one for each rail.
+    fn strap_on_cells(&mut self, item: &Item<StrapJoin>, runs: &mut Runs<impl Fn(usize) -> VNode>) {
+        for join in item.joins() {
+            match join {
+                StrapJoin::Via(via) => {
+                    let run = runs.apart();
+                    self.graph.add_equal(VNode::Via(*via), run);
+                    for j2 in item.joins() {
+                        if let StrapJoin::Contacts(c) = j2 {
+                            let p = self.physical(c.of.band);
+                            self.graph.add_within(p, run);
+                        }
+                    }
+                }
+                StrapJoin::Rail(Landing { rail, .. }) => {
+                    self.graph.add_equal(VNode::RailY(*rail), runs.apart());
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Cross-frame rail alignment (`align_axes` and inter-frame rail
+    /// straps without `layout(align = ...)`).
+    fn aligned_rails(&mut self) {
+        for group in &self.ix.aligned_groups {
             for pair in group.rails.windows(2) {
-                g.add_equal(VNode::RailY(pair[0]), VNode::RailY(pair[1]));
+                self.graph
+                    .add_equal(VNode::RailY(pair[0]), VNode::RailY(pair[1]));
             }
         }
+    }
 
-        // 4. Same-column stations and within-frame vertical chains, in `O(K log K)`
-        //    with `O(K)` edges per column by chaining adjacent sorted landings.
-        for landings in ix.landings.values() {
+    /// Same-column stations and within-frame vertical chains, in `O(K log K)`
+    /// with `O(K)` edges per column by chaining adjacent sorted landings.
+    fn landings(&mut self) {
+        for landings in self.ix.landings.values() {
             let mut by_frame: BTreeMap<usize, Vec<(usize, Id)>> = BTreeMap::new();
             for &(line, via, _) in landings {
-                g.intern(VNode::Via(via));
-                if let Some(&(f, at)) = ix.line.get(&line) {
+                self.graph.intern(VNode::Via(via));
+                if let Some(&(f, at)) = self.ix.line.get(&line) {
                     by_frame.entry(f).or_default().push((at, via));
                 }
             }
@@ -455,146 +533,161 @@ impl VerticalOrder {
                 for pair in stations.windows(2) {
                     let ((at1, v1), (at2, v2)) = (pair[0], pair[1]);
                     if at1 == at2 {
-                        g.add_equal(VNode::Via(v1), VNode::Via(v2));
+                        self.graph.add_equal(VNode::Via(v1), VNode::Via(v2));
                     } else {
-                        g.add_strict(VNode::Via(v1), VNode::Via(v2));
+                        self.graph.add_strict(VNode::Via(v1), VNode::Via(v2));
                     }
                 }
             }
         }
+    }
 
-        // 5. Explicit `above(a, b, layers)` statements.
-        let via_line_frame = |via: Id| -> Option<usize> {
-            let col = v.via(via).column;
-            ix.landings.get(&col)?.iter().find_map(|(line, landed, _)| {
-                (*landed == via).then(|| ix.line.get(line).map(|&(f, _)| f))?
-            })
-        };
-        let via_has_layer = |via: Id, layer: &str| -> bool {
-            if ix.flush_cell_vias.contains(&via) {
-                return false;
-            }
-            let col = v.via(via).column;
-            let Some(line) = ix.landings.get(&col).and_then(|ls| {
-                ls.iter()
-                    .find_map(|&(l, landed, _)| (landed == via).then_some(l))
-            }) else {
-                return false;
-            };
-            ix.station_spans_layer(col, line, layer)
-        };
-        let above_nodes = |id: Id, layer: &str, as_upper: bool| -> Vec<VNode> {
-            match &v.thing(id).def {
-                Def::Via(_) => via_has_layer(id, layer)
-                    .then_some(VNode::Via(id))
-                    .into_iter()
-                    .collect(),
-                Def::Wire(wire) => {
-                    if wire.layer == layer {
-                        wire_runs.get(&id).cloned().unwrap_or_default()
-                    } else {
-                        wire.joins
-                            .iter()
-                            .flat_map(Item::joins)
-                            .filter_map(|j| match j {
-                                Join::Via(via) if via_has_layer(*via, layer) => {
-                                    Some(VNode::Via(*via))
-                                }
-                                _ => None,
-                            })
-                            .collect()
-                    }
-                }
-                Def::Track(track) => {
-                    let mut out = Vec::new();
-                    for &w in &track.wires {
-                        let wire = v.wire(w);
-                        if wire.layer == layer {
-                            out.extend(wire_runs.get(&w).into_iter().flatten().copied());
-                        } else {
-                            for join in wire.joins.iter().flat_map(Item::joins) {
-                                if let Join::Via(via) = join
-                                    && via_has_layer(*via, layer)
-                                {
-                                    out.push(VNode::Via(*via));
-                                }
-                            }
-                        }
-                    }
-                    out
-                }
-                Def::Column(c) => {
-                    if c.layer == layer && ix.column_has_vertical_segment(id) {
-                        if (as_upper && c.to.contains(&Edge::Bottom))
-                            || (!as_upper && c.to.contains(&Edge::Top))
-                        {
-                            return Vec::new();
-                        }
-                        ix.landings
-                            .get(&id)
-                            .into_iter()
-                            .flatten()
-                            .map(|(_, via, _)| VNode::Via(*via))
-                            .collect()
-                    } else {
-                        ix.landings
-                            .get(&id)
-                            .into_iter()
-                            .flatten()
-                            .filter(|(_, via, _)| via_has_layer(*via, layer))
-                            .map(|(_, via, _)| VNode::Via(*via))
-                            .collect()
-                    }
-                }
-                _ => Vec::new(),
-            }
-        };
-
-        for s in &v.statements {
-            let StatementKind::Above { a, b, layers } = &s.kind else {
-                continue;
-            };
-            // Two joins of one column in two frames order the column's vertical
-            // run directly regardless of `layers` (`stations.rs::column_order`),
-            // except when both land on aligned rails held at one height (which
-            // `ordered` refuses as contradictory).
-            if let (Def::Via(va), Def::Via(vb)) = (&v.thing(*a).def, &v.thing(*b).def)
-                && va.column == vb.column
-                && let (Some(fa), Some(fb)) = (via_line_frame(*a), via_line_frame(*b))
-                && fa != fb
+    /// An explicit `above(a, b, layers)` statement.
+    fn above(&mut self, a: Id, b: Id, layers: Option<&[String]>) {
+        let v = self.ix.variant;
+        // Two joins of one column in two frames order the column's vertical
+        // run directly regardless of `layers` (`stations.rs::column_order`),
+        // except when both land on aligned rails held at one height (which
+        // `ordered` refuses as contradictory).
+        if let (Def::Via(va), Def::Via(vb)) = (&v.thing(a).def, &v.thing(b).def)
+            && va.column == vb.column
+            && let (Some(fa), Some(fb)) = (self.via_frame(a), self.via_frame(b))
+            && fa != fb
+        {
+            if let (Some(la), Some(lb)) = (self.via_line(a), self.via_line(b))
+                && self.ix.same_station_height(la, lb)
             {
-                let via_line = |via: Id| {
-                    ix.landings
-                        .get(&va.column)?
-                        .iter()
-                        .find_map(|&(line, l, _)| (l == via).then_some(line))
-                };
-                if let (Some(la), Some(lb)) = (via_line(*a), via_line(*b))
-                    && ix.same_station_height(la, lb)
-                {
-                    continue;
-                }
-                g.add_strict(VNode::Via(*a), VNode::Via(*b));
+                return;
+            }
+            self.graph.add_strict(VNode::Via(a), VNode::Via(b));
+            return;
+        }
+        let selected: &[String] = layers.unwrap_or(&self.ix.metals);
+        for layer in selected {
+            let ups = self.nodes_on(a, layer, true);
+            if ups.is_empty() {
                 continue;
             }
-            let selected: &[String] = layers.as_deref().unwrap_or(&ix.metals);
-            for layer in selected {
-                let ups = above_nodes(*a, layer, true);
-                if ups.is_empty() {
-                    continue;
-                }
-                let dns = above_nodes(*b, layer, false);
-                if dns.is_empty() {
-                    continue;
-                }
-                for &u in &ups {
-                    for &d in &dns {
-                        g.add_strict(u, d);
-                    }
+            let dns = self.nodes_on(b, layer, false);
+            if dns.is_empty() {
+                continue;
+            }
+            for &u in &ups {
+                for &d in &dns {
+                    self.graph.add_strict(u, d);
                 }
             }
         }
+    }
 
+    /// The line that `via` joins its column to.
+    fn via_line(&self, via: Id) -> Option<Id> {
+        self.ix
+            .landings
+            .get(&self.ix.variant.via(via).column)?
+            .iter()
+            .find_map(|&(line, landed, _)| (landed == via).then_some(line))
+    }
+
+    /// The frame of the line that `via` joins its column to.
+    fn via_frame(&self, via: Id) -> Option<usize> {
+        self.ix.line.get(&self.via_line(via)?).map(|&(f, _)| f)
+    }
+
+    /// Whether `via`'s station has metal on `layer` that isn't a flush
+    /// cell pin's.
+    fn via_has_layer(&self, via: Id, layer: &str) -> bool {
+        if self.ix.flush_cell_vias.contains(&via) {
+            return false;
+        }
+        let Some(line) = self.via_line(via) else {
+            return false;
+        };
+        let col = self.ix.variant.via(via).column;
+        self.ix.station_spans_layer(col, line, layer)
+    }
+
+    /// The nodes of `id`'s metal on `layer` that an `above` orders: its runs
+    /// on that layer, else its vias whose stations have it. None of a column
+    /// that runs on that layer to the edge on the other thing's side, the
+    /// bottom where the column is the upper (`as_upper`), else the top.
+    fn nodes_on(&self, id: Id, layer: &str, as_upper: bool) -> Vec<VNode> {
+        let v = self.ix.variant;
+        match &v.thing(id).def {
+            Def::Via(_) => self
+                .via_has_layer(id, layer)
+                .then_some(VNode::Via(id))
+                .into_iter()
+                .collect(),
+            Def::Wire(_) => self.wire_nodes_on(id, layer),
+            Def::Track(track) => track
+                .wires
+                .iter()
+                .flat_map(|&w| self.wire_nodes_on(w, layer))
+                .collect(),
+            Def::Column(c) => {
+                let landings = self.ix.landings.get(&id).into_iter().flatten();
+                if c.layer == layer && self.ix.column_has_vertical_segment(id) {
+                    if (as_upper && c.to.contains(&Edge::Bottom))
+                        || (!as_upper && c.to.contains(&Edge::Top))
+                    {
+                        return Vec::new();
+                    }
+                    landings.map(|(_, via, _)| VNode::Via(*via)).collect()
+                } else {
+                    landings
+                        .filter(|(_, via, _)| self.via_has_layer(*via, layer))
+                        .map(|(_, via, _)| VNode::Via(*via))
+                        .collect()
+                }
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// The nodes of wire `id`'s metal on `layer`: its runs on its own layer,
+    /// else its columns' vias whose stations have it.
+    fn wire_nodes_on(&self, id: Id, layer: &str) -> Vec<VNode> {
+        let wire = self.ix.variant.wire(id);
+        if wire.layer == layer {
+            return self.wire_runs.get(&id).cloned().unwrap_or_default();
+        }
+        wire.joins
+            .iter()
+            .flat_map(Item::joins)
+            .filter_map(|j| match j {
+                Join::Via(via) if self.via_has_layer(*via, layer) => Some(VNode::Via(*via)),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+impl VerticalOrder {
+    pub(super) fn build(ix: &Index<'_>) -> VerticalOrder {
+        let mut builder = Builder::new(ix);
+        for &frame in &ix.variant.frames {
+            builder.frame(ix.variant.frame(frame));
+        }
+        builder.tracks_by_layer();
+        for (si, strap) in all_straps(ix.variant).enumerate() {
+            if !Index::vertical(strap) {
+                builder.strap(si, strap);
+            }
+        }
+        builder.aligned_rails();
+        builder.landings();
+        for s in &ix.variant.statements {
+            if let StatementKind::Above { a, b, layers } = &s.kind {
+                builder.above(*a, *b, layers.as_deref());
+            }
+        }
+        let Builder {
+            body_parent,
+            wire_runs,
+            graph: g,
+            ..
+        } = builder;
         VerticalOrder {
             body_parent,
             wire_runs,

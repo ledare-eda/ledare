@@ -114,7 +114,6 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Check a `between_joins` endpoint against `run`.
     /// Whether two `between_joins` endpoints on `run` name the exact same
     /// target (e.g. the same column twice, a column and its via on `run`, the
     /// same track/rail twice, the same contact/gate selector twice, or the
@@ -123,261 +122,16 @@ impl<'a> Checker<'a> {
         self.v.same_join_endpoint(run, a, b)
     }
 
+    /// Check a `between_joins` endpoint against `run`, whose net is
+    /// `run_net`: it names what joins the run, or what the run crosses, on
+    /// the run's net.
     fn check_join_endpoint(&mut self, run: Id, run_net: &str, ep: &JoinEndpoint) {
-        let run_is_col = matches!(self.v.thing(run).def, Def::Column(_));
-        let run_is_wire = matches!(self.v.thing(run).def, Def::Wire(_));
-        let run_is_rail = matches!(self.v.thing(run).def, Def::Rail(_));
-        let run_is_strap = matches!(self.v.thing(run).def, Def::Strap(_));
         match ep {
-            JoinEndpoint::Thing(id, range) => match &self.v.thing(*id).def {
-                Def::Track(_) => {
-                    if !run_is_col {
-                        self.fail(
-                            *range,
-                            format!(
-                                "`between_joins` endpoint {} is a track, which can only stop a \
-                                 column, not {}",
-                                self.name(*id),
-                                self.name(run)
-                            ),
-                        );
-                    } else if !self.joined(run, *id) {
-                        self.fail(
-                            *range,
-                            format!(
-                                "`between_joins` on {} references {}, which {} does not cross",
-                                self.name(run),
-                                self.name(*id),
-                                self.name(run)
-                            ),
-                        );
-                    }
+            JoinEndpoint::Thing(id, range) => {
+                if let Some(why) = self.thing_stops_no_run(run, run_net, *id) {
+                    self.fail(*range, why);
                 }
-                Def::Column(col) => {
-                    if col.net != run_net {
-                        self.fail(
-                            *range,
-                            format!(
-                                "{} is on net {:?}, not {:?} like {}",
-                                self.name(*id),
-                                col.net,
-                                run_net,
-                                self.name(run)
-                            ),
-                        );
-                    } else if run_is_col {
-                        self.fail(
-                            *range,
-                            format!(
-                                "`between_joins` on {} cannot stop at column {}",
-                                self.name(run),
-                                self.name(*id)
-                            ),
-                        );
-                    } else if !self.v.run_lists_column(run, *id) {
-                        self.fail(
-                            *range,
-                            format!(
-                                "`between_joins` on {} references {}, which {} does not join",
-                                self.name(run),
-                                self.name(*id),
-                                self.name(run)
-                            ),
-                        );
-                    }
-                }
-                Def::Wire(w) => {
-                    if w.net != run_net {
-                        self.fail(
-                            *range,
-                            format!(
-                                "{} is on net {:?}, not {:?} like {}",
-                                self.name(*id),
-                                w.net,
-                                run_net,
-                                self.name(run)
-                            ),
-                        );
-                    } else if !run_is_col {
-                        self.fail(
-                            *range,
-                            format!(
-                                "`between_joins` endpoint {} is a wire, which cannot stop {}",
-                                self.name(*id),
-                                self.name(run)
-                            ),
-                        );
-                    } else if !self.v.run_lists_column(*id, run) {
-                        self.fail(
-                            *range,
-                            format!(
-                                "`between_joins` on {} references {}, which does not join {}",
-                                self.name(run),
-                                self.name(*id),
-                                self.name(run)
-                            ),
-                        );
-                    }
-                }
-                Def::Rail(r) => {
-                    if r.net != run_net {
-                        self.fail(
-                            *range,
-                            format!(
-                                "{} is on net {:?}, not {:?} like {}",
-                                self.name(*id),
-                                r.net,
-                                run_net,
-                                self.name(run)
-                            ),
-                        );
-                    } else if run_is_col {
-                        if !self.joined(run, *id) {
-                            self.fail(
-                                *range,
-                                format!(
-                                    "`between_joins` on {} references {}, which {} does not join",
-                                    self.name(run),
-                                    self.name(*id),
-                                    self.name(run)
-                                ),
-                            );
-                        }
-                    } else if run_is_strap {
-                        let lands = self
-                            .v
-                            .strap_of(run)
-                            .joins
-                            .iter()
-                            .flat_map(Item::joins)
-                            .any(|j| matches!(j, StrapJoin::Rail(l) if l.rail == *id));
-                        if !lands {
-                            self.fail(
-                                *range,
-                                format!(
-                                    "`between_joins` on {} references {}, which {} does not land on",
-                                    self.name(run),
-                                    self.name(*id),
-                                    self.name(run)
-                                ),
-                            );
-                        }
-                    } else {
-                        self.fail(
-                            *range,
-                            format!(
-                                "`between_joins` endpoint {} is a rail, which cannot stop {}",
-                                self.name(*id),
-                                self.name(run)
-                            ),
-                        );
-                    }
-                }
-                Def::Strap(_) => {
-                    let s = self.v.strap_of(*id);
-                    if s.net != run_net {
-                        self.fail(
-                            *range,
-                            format!(
-                                "{} is on net {:?}, not {:?} like {}",
-                                self.name(*id),
-                                s.net,
-                                run_net,
-                                self.name(run)
-                            ),
-                        );
-                    } else if !run_is_col {
-                        self.fail(
-                            *range,
-                            format!(
-                                "`between_joins` endpoint {} is a strap, which cannot stop {}",
-                                self.name(*id),
-                                self.name(run)
-                            ),
-                        );
-                    } else if !self.v.run_lists_column(*id, run) {
-                        self.fail(
-                            *range,
-                            format!(
-                                "`between_joins` on {} references {}, which does not join {}",
-                                self.name(run),
-                                self.name(*id),
-                                self.name(run)
-                            ),
-                        );
-                    }
-                }
-                Def::Via(v) => {
-                    if self.v.column(v.column).net != run_net {
-                        self.fail(
-                            *range,
-                            format!(
-                                "{} is on net {:?}, not {:?} like {}",
-                                self.name(*id),
-                                self.v.column(v.column).net,
-                                run_net,
-                                self.name(run)
-                            ),
-                        );
-                    } else if run_is_col {
-                        if v.column != run {
-                            self.fail(
-                                *range,
-                                format!(
-                                    "`between_joins` on {} cannot use via {}, which belongs to \
-                                     {}, not {}",
-                                    self.name(run),
-                                    self.name(*id),
-                                    self.name(v.column),
-                                    self.name(run)
-                                ),
-                            );
-                        }
-                    } else if run_is_wire || run_is_rail {
-                        if v.of != Some(run) {
-                            let (_, owner) = self.v.via_owner(*id);
-                            self.fail(
-                                *range,
-                                format!(
-                                    "`between_joins` on {} cannot use via {}, which belongs to \
-                                     {owner}, not {}",
-                                    self.name(run),
-                                    self.name(*id),
-                                    self.name(run)
-                                ),
-                            );
-                        }
-                    } else if run_is_strap && !self.v.strap_owns_via(run, *id) {
-                        let (_, owner) = self.v.via_owner(*id);
-                        self.fail(
-                            *range,
-                            format!(
-                                "`between_joins` on {} cannot use via {}, which belongs to \
-                                 {owner}, not {}",
-                                self.name(run),
-                                self.name(*id),
-                                self.name(run)
-                            ),
-                        );
-                    }
-                }
-                Def::Row(_)
-                | Def::Cells(_)
-                | Def::Resistors(_)
-                | Def::Capacitors(_)
-                | Def::CapacitorUnits(_)
-                | Def::Diodes(_) => {}
-                other => {
-                    self.fail(
-                        *range,
-                        format!(
-                            "`between_joins` endpoint {} is a {}, which cannot stop a run",
-                            self.name(*id),
-                            other.word()
-                        ),
-                    );
-                }
-            },
+            }
             JoinEndpoint::JoinLabel {
                 name,
                 def_range,
@@ -438,6 +192,125 @@ impl<'a> Checker<'a> {
                 }
             }
         }
+    }
+
+    /// Why `id`, a labelled thing, is no `between_joins` endpoint on `run`,
+    /// whose net is `run_net`: it is on another net, of a kind that stops no
+    /// run of this one's, or no join of the run's.
+    fn thing_stops_no_run(&self, run: Id, run_net: &str, id: Id) -> Option<String> {
+        let v = self.v;
+        let def = &v.thing(id).def;
+        let net = match def {
+            Def::Via(via) => Some(v.column(via.column).net.as_str()),
+            _ => v.conductor_net(id),
+        };
+        if let Some(net) = net
+            && net != run_net
+        {
+            return Some(format!(
+                "{} is on net {:?}, not {:?} like {}",
+                self.name(id),
+                net,
+                run_net,
+                self.name(run)
+            ));
+        }
+        let run_def = &v.thing(run).def;
+        let run_is_col = matches!(run_def, Def::Column(_));
+        let run_is_strap = matches!(run_def, Def::Strap(_));
+        // A thing of a kind, `what`, that stops no run of this one's kind.
+        let kind_stops_none = |what: &str| {
+            Some(format!(
+                "`between_joins` endpoint {} is a {what}, which cannot stop {}",
+                self.name(id),
+                self.name(run)
+            ))
+        };
+        // A thing that the run has nothing to do with: `why` says what it
+        // or the run doesn't do.
+        let unrelated = |why: String| {
+            Some(format!(
+                "`between_joins` on {} references {}, which {why}",
+                self.name(run),
+                self.name(id),
+            ))
+        };
+        match def {
+            Def::Track(_) if !run_is_col => Some(format!(
+                "`between_joins` endpoint {} is a track, which can only stop a \
+                 column, not {}",
+                self.name(id),
+                self.name(run)
+            )),
+            Def::Track(_) if !self.joined(run, id) => {
+                unrelated(format!("{} does not cross", self.name(run)))
+            }
+            Def::Column(_) if run_is_col => Some(format!(
+                "`between_joins` on {} cannot stop at column {}",
+                self.name(run),
+                self.name(id)
+            )),
+            Def::Column(_) if !v.run_lists_column(run, id) => {
+                unrelated(format!("{} does not join", self.name(run)))
+            }
+            Def::Wire(_) if !run_is_col => kind_stops_none("wire"),
+            Def::Strap(_) if !run_is_col => kind_stops_none("strap"),
+            Def::Wire(_) | Def::Strap(_) if !v.run_lists_column(id, run) => {
+                unrelated(format!("does not join {}", self.name(run)))
+            }
+            Def::Rail(_) if !run_is_col && !run_is_strap => kind_stops_none("rail"),
+            Def::Rail(_) if run_is_col && !self.joined(run, id) => {
+                unrelated(format!("{} does not join", self.name(run)))
+            }
+            Def::Rail(_) if run_is_strap && !self.strap_lands_on(run, id) => {
+                unrelated(format!("{} does not land on", self.name(run)))
+            }
+            Def::Via(via) => self.via_of_another_run(run, id, via),
+            Def::Track(_)
+            | Def::Column(_)
+            | Def::Wire(_)
+            | Def::Strap(_)
+            | Def::Rail(_)
+            | Def::Row(_)
+            | Def::Cells(_)
+            | Def::Resistors(_)
+            | Def::Capacitors(_)
+            | Def::CapacitorUnits(_)
+            | Def::Diodes(_) => None,
+            other => Some(format!(
+                "`between_joins` endpoint {} is a {}, which cannot stop a run",
+                self.name(id),
+                other.word()
+            )),
+        }
+    }
+
+    /// Why `id`, a via of `run`'s net, is no endpoint on `run`: it is
+    /// another column's, or another run's.
+    fn via_of_another_run(&self, run: Id, id: Id, via: &Via) -> Option<String> {
+        let owner = match &self.v.thing(run).def {
+            Def::Column(_) if via.column != run => self.name(via.column),
+            Def::Wire(_) | Def::Rail(_) if via.of != Some(run) => self.v.via_owner(id).1,
+            Def::Strap(_) if !self.v.strap_owns_via(run, id) => self.v.via_owner(id).1,
+            _ => return None,
+        };
+        Some(format!(
+            "`between_joins` on {} cannot use via {}, which belongs to \
+             {owner}, not {}",
+            self.name(run),
+            self.name(id),
+            self.name(run)
+        ))
+    }
+
+    /// Whether `strap` lands on `rail`.
+    fn strap_lands_on(&self, strap: Id, rail: Id) -> bool {
+        self.v
+            .strap_of(strap)
+            .joins
+            .iter()
+            .flat_map(Item::joins)
+            .any(|j| matches!(j, StrapJoin::Rail(l) if l.rail == rail))
     }
 
     /// Check an access expression for port `port_name`.
