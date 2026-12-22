@@ -46,17 +46,17 @@ pub trait Host {
     fn label_refusal(&self) -> String;
 }
 
-fn span(range: TextRange) -> Span {
+pub(crate) fn span(range: TextRange) -> Span {
     Span::new(range.start().to_u32(), range.end().to_u32())
 }
 
-fn fail<T>(host: &mut impl Host, range: Span, message: impl Into<String>) -> Option<T> {
+pub(crate) fn fail<T>(host: &mut impl Host, range: Span, message: impl Into<String>) -> Option<T> {
     host.diagnostic(Diagnostic::new(range, message));
     None
 }
 
 /// The word that `call` calls, if its function is a name.
-fn word(call: &ExprCall) -> Option<&str> {
+pub(crate) fn word(call: &ExprCall) -> Option<&str> {
     match &*call.func {
         Py::Name(name) => Some(name.id.as_str()),
         _ => None,

@@ -1,0 +1,329 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! The kinds of reference that an author writes, `net("tail")` or
+//! `pin("M1.d")`, the crate `reference_kinds`
+//! (proposals/explicit_references.md, "What should have a type?"): each
+//! kind's word, the form of the name in it, and the refusal of an argument
+//! that is another kind's or a bare string.
+//!
+//! It resolves nothing. A [`Reference`] is a kind and a spelling, which the
+//! reader that takes it looks up in the scope that the argument has there.
+//! Every front end words a kind and refuses one through this crate: those of
+//! the declarative formats, which read a reference from Ruff's tree
+//! (`formulas::reference`), and the hosts of scripts, whose references are
+//! values (`procedural_host`).
+
+use std::fmt;
+
+use circuit_names::is_name;
+use circuit_references::{INSIDE, Leaf, Reference as Path, Refusal};
+use ledare_literals::quoted;
+
+/// What a reference identifies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Kind {
+    /// One connection of a module or a fixture.
+    Net,
+    /// One terminal of a device, or one pin of a child or a fixture's
+    /// element.
+    Pin,
+    /// A device or a use of a child block.
+    Part,
+    /// A port of the boundary that takes it, a private cut's included.
+    Port,
+    /// An ordered group of the block's own ports.
+    PortGroup,
+    /// An ordered group of ports of a bench's DUT.
+    DutPortGroup,
+    /// An independent voltage source of a fixture.
+    Source,
+    /// A net that only the extracted circuit names.
+    ExtractedNet,
+}
+
+/// How far a reference may reach where it stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reach {
+    /// The current scope alone: a name of no `/`.
+    Local,
+    /// Through the instances that hold what it names, `X1/M3`, too.
+    Inside,
+}
+
+impl Kind {
+    /// Every kind, in the order of the enum.
+    pub const ALL: [Kind; 8] = [
+        Kind::Net,
+        Kind::Pin,
+        Kind::Part,
+        Kind::Port,
+        Kind::PortGroup,
+        Kind::DutPortGroup,
+        Kind::Source,
+        Kind::ExtractedNet,
+    ];
+
+    /// The word that writes a reference of the kind.
+    pub const fn word(self) -> &'static str {
+        match self {
+            Kind::Net => "net",
+            Kind::Pin => "pin",
+            Kind::Part => "part",
+            Kind::Port => "port",
+            Kind::PortGroup => "port_group",
+            Kind::DutPortGroup => "dut_port_group",
+            Kind::Source => "source",
+            Kind::ExtractedNet => "extracted_net",
+        }
+    }
+
+    /// The kind that `word` writes a reference of.
+    pub fn named(word: &str) -> Option<Kind> {
+        Kind::ALL.into_iter().find(|kind| kind.word() == word)
+    }
+
+    /// The kind with its article, as a message names one: "a net".
+    pub const fn described(self) -> &'static str {
+        match self {
+            Kind::Net => "a net",
+            Kind::Pin => "a pin",
+            Kind::Part => "a part",
+            Kind::Port => "a port",
+            Kind::PortGroup => "a port group",
+            Kind::DutPortGroup => "a port group of the DUT",
+            Kind::Source => "a source",
+            Kind::ExtractedNet => "an extracted net",
+        }
+    }
+
+    /// The kind in the plural: "nets".
+    pub const fn plural(self) -> &'static str {
+        match self {
+            Kind::Net => "nets",
+            Kind::Pin => "pins",
+            Kind::Part => "parts",
+            Kind::Port => "ports",
+            Kind::PortGroup => "port groups",
+            Kind::DutPortGroup => "port groups of the DUT",
+            Kind::Source => "sources",
+            Kind::ExtractedNet => "extracted nets",
+        }
+    }
+
+    /// A name of the kind's form, for a message where the author wrote none
+    /// that could be one.
+    const fn example(self) -> &'static str {
+        match self {
+            Kind::Net => "tail",
+            Kind::Pin => "M1.d",
+            Kind::Part => "M1",
+            Kind::Port => "inp",
+            Kind::PortGroup | Kind::DutPortGroup => "outputs",
+            Kind::Source => "VDD",
+            Kind::ExtractedNet => "DUT/bias.t1",
+        }
+    }
+
+    /// A reference of the kind as an author writes it: `net("tail")`.
+    pub fn written(self, name: &str) -> String {
+        format!("{}({})", self.word(), literal(name))
+    }
+
+    /// Holds `name` to the form of a name of the kind, where a reference may
+    /// reach as far as `reach`. What it names is for its reader to find.
+    ///
+    /// # Errors
+    ///
+    /// Why `name` is none, as a reader of the file sees it.
+    pub fn check(self, name: &str, reach: Reach) -> Result<(), String> {
+        let refused = |why: String| {
+            Err(format!(
+                "`{}` names no {}: {why}",
+                self.written(name),
+                self.described()
+                    .split_once(' ')
+                    .expect("a kind has an article")
+                    .1
+            ))
+        };
+        // The names that validation takes may end in a newline
+        // (circuit/names.rs), which no reference holds.
+        if name.contains('\n') {
+            return refused("a name is one line".to_string());
+        }
+        if name.is_empty() {
+            return refused("it is empty".to_string());
+        }
+        let Path { path, leaf } = Path::split(name);
+        if !path.is_empty() && reach == Reach::Local {
+            return refused(format!(
+                "`{INSIDE}` reaches inside a part, and what stands here is of the scope that the \
+                 file describes"
+            ));
+        }
+        if let Some(part) = path.iter().find(|part| !is_name(part)) {
+            return refused(format!("{} is no instance's name", quoted(part)));
+        }
+        let formed = match self {
+            // A net's name may be a pin's, `M1.d`, and which pin's may name
+            // it is the circuit's to say.
+            Kind::Net | Kind::Port => match Leaf::parse(leaf) {
+                Ok(Leaf::Identifier(_) | Leaf::Pin(_)) => Ok(()),
+                Ok(Leaf::Group(_)) => Err("`+` joins a matched group's members".to_string()),
+                Err(Refusal { why, .. }) => Err(why.to_string()),
+            },
+            Kind::Pin => match Leaf::parse(leaf) {
+                Ok(Leaf::Pin(_)) => Ok(()),
+                Ok(_) => Err("a pin is its part, a dot and its name, `M1.d`".to_string()),
+                Err(Refusal { why, .. }) => Err(why.to_string()),
+            },
+            Kind::Part | Kind::PortGroup | Kind::DutPortGroup | Kind::Source => {
+                if is_name(leaf) {
+                    Ok(())
+                } else {
+                    Err("a name is a letter or `_`, then letters, digits and `_`".to_string())
+                }
+            }
+            // The extraction's own names, of which nothing here knows the
+            // form.
+            Kind::ExtractedNet => {
+                if leaf.is_empty() || leaf.chars().any(char::is_whitespace) {
+                    Err("a net's name is one word".to_string())
+                } else {
+                    Ok(())
+                }
+            }
+        };
+        formed.or_else(refused)
+    }
+}
+
+/// `text` as a string literal of the authored formats, in double quotes, as
+/// every formatter of theirs writes one.
+fn literal(text: &str) -> String {
+    let mut written = String::with_capacity(text.len() + 2);
+    written.push('"');
+    for c in text.chars() {
+        match c {
+            '"' | '\\' => {
+                written.push('\\');
+                written.push(c);
+            }
+            '\n' => written.push_str("\\n"),
+            _ => written.push(c),
+        }
+    }
+    written.push('"');
+    written
+}
+
+/// A kind and the spelling of what it identifies.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Reference {
+    /// What it identifies.
+    pub kind: Kind,
+    /// Its spelling, of the kind's form ([`Kind::check`]).
+    pub name: String,
+}
+
+impl fmt::Display for Reference {
+    /// As an author writes it: `net("tail")`.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.kind.written(&self.name))
+    }
+}
+
+/// What an argument takes: a reference of one of `kinds`, which may reach as
+/// far as `reach`.
+#[derive(Clone, Copy, Debug)]
+pub struct Wanted<'a> {
+    /// The argument, as a message names it: "`symmetric`'s `a`".
+    pub what: &'a str,
+    /// The kinds that it takes, one or more.
+    pub kinds: &'a [Kind],
+    /// How far a reference may reach there.
+    pub reach: Reach,
+}
+
+/// What stands where a reference belongs.
+#[derive(Clone, Copy, Debug)]
+pub enum Given<'a> {
+    /// A string, by its value: the name without its kind.
+    Str(&'a str),
+    /// A reference, of a kind that the argument doesn't take.
+    Reference(&'a Reference),
+    /// Anything else, as a message names it, "an int".
+    Other(&'a str),
+}
+
+impl Wanted<'_> {
+    /// The kinds with their articles: "a net", "a net or a pin".
+    fn described(&self) -> String {
+        alternatives(self.kinds.iter().map(|kind| kind.described().to_string()))
+    }
+
+    /// Why `given` isn't what the argument takes, and what to write.
+    pub fn refusal(&self, given: Given) -> String {
+        let what = self.what;
+        let wanted = self.described();
+        let examples = || {
+            alternatives(
+                (self.kinds.iter()).map(|kind| format!("`{}`", kind.written(kind.example()))),
+            )
+        };
+        match given {
+            Given::Str(name) => {
+                // The kinds whose form the string has, or an example of each
+                // where it has none's.
+                let fitting = alternatives(
+                    (self.kinds.iter())
+                        .filter(|kind| kind.check(name, self.reach).is_ok())
+                        .map(|kind| format!("`{}`", kind.written(name))),
+                );
+                let write = if fitting.is_empty() {
+                    examples()
+                } else {
+                    fitting
+                };
+                format!("{what} takes {wanted}, not a string: write {write}")
+            }
+            // No suggestion with its name: a name that is one kind's is no
+            // evidence that another has it.
+            Given::Reference(reference) => format!(
+                "{what} takes {wanted}, and `{reference}` is {}",
+                reference.kind.described()
+            ),
+            Given::Other(other) => {
+                format!("{what} takes {wanted}, not {other}: write {}", examples())
+            }
+        }
+    }
+
+    /// Holds a reference that stands where the argument does to its kinds
+    /// and to its kind's form.
+    ///
+    /// # Errors
+    ///
+    /// Why it isn't what the argument takes.
+    pub fn check(&self, reference: &Reference) -> Result<(), String> {
+        if !self.kinds.contains(&reference.kind) {
+            return Err(self.refusal(Given::Reference(reference)));
+        }
+        reference.kind.check(&reference.name, self.reach)
+    }
+}
+
+/// `items` as alternatives: "a", "a or b", "a, b or c".
+fn alternatives(items: impl Iterator<Item = String>) -> String {
+    let items: Vec<String> = items.collect();
+    match items.split_last() {
+        None => String::new(),
+        Some((last, [])) => last.clone(),
+        Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
+    }
+}
+
+#[cfg(test)]
+#[path = "reference_kinds_tests.rs"]
+mod tests;

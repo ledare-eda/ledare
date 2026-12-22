@@ -53,7 +53,10 @@ intent precise_match members=[R1, R2] at 15:10
 intent parasitic_symmetry nets=[] capacitance=true resistance=true exclude_capacitances=[] at 15:39
 
 == depth.schi.star
-depth.schi.star:9:12: the script's calls nest deeper than 49, the host's bound
+depth.schi.star:7:8: the script's calls nest deeper than 49, the host's bound
+    if k == 0:
+       ^^^^^^
+depth.schi.star:9:12: called here
     return chain(k - 1) + 1
            ^^^^^^^^^^^^
 depth.schi.star:9:12: called here

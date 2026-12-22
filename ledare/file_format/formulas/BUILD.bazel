@@ -16,7 +16,9 @@ package(
 # parameters configure, their tree, their reading from Ruff's syntax tree,
 # their typing from the parameters' descriptor, their evaluation in a variant
 # and their printing (proposals/done/schematic_format.md, step 2a), and an entry's
-# `when` and its switches (step 6). Stick's front end and a drawn
+# `when` and its switches (step 6); and the reading of a reference to a
+# circuit's object, `net("tail")` (reference.rs), whose kinds are
+# //ledare/circuit:reference_kinds_rust's. Stick's front end and a drawn
 # schematic's depend on it; it depends on neither front end, nor on a
 # layout's checks, and the crate `file_format` above it doesn't link Ruff's
 # tree.
@@ -28,6 +30,7 @@ rust_library(
         "lib.rs",
         "print.rs",
         "read.rs",
+        "reference.rs",
         "schema.rs",
         "tests.rs",
         "tree.rs",
@@ -37,6 +40,7 @@ rust_library(
     ],
     edition = RUST_EDITION,
     deps = [
+        "//ledare/circuit:reference_kinds_rust",
         "//ledare/file_format",
         "@crates//:buffa-descriptor",
         "@crates//:ruff_python_ast",

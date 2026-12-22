@@ -32,6 +32,10 @@
 //!   script's own functions that made it.
 //! - [`read_parameters`] reads the parameters as `p()` gives them, as
 //!   [`MessageValue`] and [`QuantityValue`], which `value_in` reads.
+//! - [`ReferenceValue`] is a reference to a circuit's object, `net("tail")`,
+//!   which a host's word of its kind makes by [`reference_word`], and its
+//!   other words take by [`reference_of`] and [`references_of`]. A script's
+//!   comparison of one with a str is an error.
 //! - [`Call`] and the refusals of an argument ([`described`], [`str_of`],
 //!   [`bool_of`], [`strs`], [`Keywords`], [`known_keywords`],
 //!   [`no_keywords`], [`nearest`]) are what a host's words read their calls
@@ -49,6 +53,7 @@ mod diagnostic;
 mod place;
 mod program;
 mod reading;
+mod references;
 mod run;
 #[cfg(test)]
 mod testing;
@@ -60,6 +65,7 @@ pub use diagnostic::Diagnostic;
 pub use place::{Place, line_and_column};
 pub use program::program_words;
 pub use reading::{MessageReading, QuantityReading, Reading, read_parameters};
+pub use references::{ReferenceValue, reference_of, reference_word, references_of};
 pub use run::{
     Defined, Function, Host, MAX_STEPS, Script, defined, evaluate, evaluate_call,
     evaluate_call_with_return, evaluate_calling, evaluate_calling_with_return, function_of,

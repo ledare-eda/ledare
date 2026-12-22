@@ -493,6 +493,38 @@ rust_test(
     edition = RUST_EDITION,
 )
 
+# The kinds of reference that an author writes, `net("tail")`
+# (reference_kinds.rs; proposals/explicit_references.md), the crate
+# `reference_kinds`: each kind's word, its names' form and its refusals, which
+# the readers of the declarative formats (//ledare/file_format/formulas) and
+# the hosts of scripts (//ledare/procedural) share. It resolves nothing, so it
+# links no circuit message.
+rust_library(
+    name = "reference_kinds_rust",
+    srcs = [
+        "reference_kinds.rs",
+        "reference_kinds_tests.rs",
+    ],
+    crate_name = "reference_kinds",
+    crate_root = "reference_kinds.rs",
+    edition = RUST_EDITION,
+    deps = [
+        ":names_rust",
+        ":references_rust",
+        "//ledare:literals_rust",
+    ],
+)
+
+rust_test(
+    name = "reference_kinds_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":reference_kinds_rust",
+    edition = RUST_EDITION,
+)
+
 # The circuit's library in Rust, the crate `circuit`: what the finish of a
 # schematic script calls of the Python above, function by function, which
 # the circuit parity test (ledare/circuit/parity) holds to it

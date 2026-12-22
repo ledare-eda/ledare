@@ -29,6 +29,7 @@ use crate::diagnostic::Diagnostic;
 use crate::place::Place;
 use crate::program::ProgramWord;
 use crate::reading::{MessageReading, read_parameters};
+use crate::references::{checked, operators};
 use crate::words::{self, described};
 
 /// The depth of a script's calls: the evaluator's stack holds the module's
@@ -38,8 +39,9 @@ use crate::words::{self, described};
 /// outcome.
 const STACK_SIZE: usize = 50;
 
-/// The steps that a script takes at most: a step is a call or a turn of a
-/// loop, a comprehension's included.
+/// The steps that a script takes at most: a step is a call, a comparison that
+/// the run makes a call of (`references::checked`), or a turn of a loop, a
+/// comprehension's included.
 pub const MAX_STEPS: u64 = 1_000_000;
 
 /// What every host evaluates a script with: its name and text, and the
@@ -231,10 +233,15 @@ fn dialect() -> Dialect {
 /// words that every host gives (`p` and `value_in`), and the host's own,
 /// `host_words`.
 pub fn globals(host_words: fn(&mut GlobalsBuilder)) -> Globals {
+    builder(host_words).build()
+}
+
+/// What [`globals`] builds, to which a run adds the functions that its
+/// script's comparisons call ([`checked`]), which no script can name.
+fn builder(host_words: fn(&mut GlobalsBuilder)) -> GlobalsBuilder {
     GlobalsBuilder::standard()
         .with(words::words)
         .with(host_words)
-        .build()
 }
 
 /// The diagnostic of an error that the crate raised: its words, without its
@@ -735,7 +742,8 @@ where
     }
     let bound: HashSet<&str> = found.iter().map(|(name, _)| name.as_str()).collect();
     let defined = defined_in(&script.text, &found);
-    let globals = globals(host_words);
+    let globals = builder(host_words).with(operators).build();
+    let ast = checked(ast);
     // The words that the program alone may call, which the script doesn't
     // bind itself, where it has a program.
     let program_words: Vec<(&str, ProgramWord)> = match entry {

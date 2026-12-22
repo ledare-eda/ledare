@@ -885,7 +885,10 @@ provenance:
   row.ground: defaults.stk.star:14:9: the bound of the row `ground`, as the rows place it
 
 == depth.stk.star
-depth.stk.star:9:12: the script's calls nest deeper than 49, the host's bound
+depth.stk.star:7:8: the script's calls nest deeper than 49, the host's bound
+    if k == 0:
+       ^^^^^^
+depth.stk.star:9:12: called here
     return _chain(k - 1) + 1
            ^^^^^^^^^^^^^
 depth.stk.star:9:12: called here
