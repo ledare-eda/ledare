@@ -39,7 +39,7 @@ pub use ledare_literals::quoted;
 pub use python_format::format_g;
 
 use pdk_rust_proto::ledare::{
-    CurrentLimit, Cut, ElectromigrationRules, GdsLayer, Layer, LayerResistance, LayoutRules,
+    CurrentLimit, Cut, ElectromigrationRules, Fill, GdsLayer, Layer, LayerResistance, LayoutRules,
     MosClassLayout, MosMarker, Pdk, Rule, electromigration, layer, matched_cuts, tap_distance,
 };
 use quantity_rust_proto::ledare::Quantity;
@@ -522,14 +522,33 @@ fn mos_markers_and_classes(
     pdk: &Pdk,
     layers: &HashMap<String, usize>,
 ) -> Result<(HashMap<String, usize>, HashMap<String, usize>)> {
+    let (marker_index, marker_gds) = index_mos_markers(pdk, layers)?;
+    check_markers_undrawn(pdk, &marker_gds)?;
+    let mut marker_pair_outside: HashMap<(&str, &str), i64> = HashMap::new();
+    for marker in &pdk.layout.mos_markers {
+        check_marker_layers(pdk, layers, marker)?;
+        check_marker_rules(pdk, layers, marker)?;
+        check_marker_outside(pdk, layers, marker, &marker_index, &mut marker_pair_outside)?;
+        check_marker_coverage(pdk, layers, marker)?;
+    }
+    let class_index = index_mos_classes(pdk, &marker_index)?;
+    Ok((marker_index, class_index))
+}
+
+/// Each marker's emitted GDS pair.
+type MarkerGds<'a> = HashMap<&'a str, (u16, u16)>;
+
+/// Checks that each marker has a layer of its own, with figures that aren't
+/// negative and a GDS pair that no other layer has. Returns the markers' indexes
+/// and their GDS pairs.
+fn index_mos_markers<'a>(
+    pdk: &'a Pdk,
+    layers: &HashMap<String, usize>,
+) -> Result<(HashMap<String, usize>, MarkerGds<'a>)> {
     let name = &pdk.name;
     let layout = &pdk.layout;
-
-    // 1. Collect and check each marker's own layer, GDS uniqueness, and
-    //    non-negative scalar fields.
     let mut marker_index: HashMap<String, usize> = HashMap::new();
-    let mut marker_gds: HashMap<&str, (u16, u16)> = HashMap::new();
-
+    let mut marker_gds = MarkerGds::new();
     for (i, marker) in layout.mos_markers.iter().enumerate() {
         if marker.layer.is_empty() {
             return Err(Error::Rules(format!(
@@ -548,173 +567,208 @@ fn mos_markers_and_classes(
                 quoted(&marker.layer)
             )));
         }
-        if marker.diffusion_enclosure_nm < 0 {
-            return Err(Error::Rules(format!(
-                "{name}'s MOSFET marker {} has a negative diffusion_enclosure_nm",
-                quoted(&marker.layer)
-            )));
-        }
-        if marker.poly_enclosure_nm < 0 {
-            return Err(Error::Rules(format!(
-                "{name}'s MOSFET marker {} has a negative poly_enclosure_nm",
-                quoted(&marker.layer)
-            )));
-        }
-        if marker.uncontacted_nm < 0 {
-            return Err(Error::Rules(format!(
-                "{name}'s MOSFET marker {} has a negative uncontacted_nm",
-                quoted(&marker.layer)
-            )));
-        }
-        if marker.cites.iter().any(|c| c.trim().is_empty()) {
-            return Err(Error::Rules(format!(
-                "{name}'s MOSFET marker {} has a blank entry in cites",
-                quoted(&marker.layer)
-            )));
-        }
-
-        let layer_def = &layout.layers[layer_i];
-        if layer_def.min_space_nm <= 0 {
-            return Err(Error::Rules(format!(
-                "{name}'s MOSFET marker {} must have min_space_nm above 0",
-                quoted(&marker.layer)
-            )));
-        }
-        let Some(gds) = layer_def.gds.as_option() else {
-            return Err(Error::Rules(format!(
-                "{name}'s MOSFET marker {} has no GDS mapping",
-                quoted(&marker.layer)
-            )));
-        };
-        let (Ok(gds_layer), Ok(gds_datatype)) =
-            (u16::try_from(gds.layer), u16::try_from(gds.datatype))
-        else {
-            return Err(Error::Rules(format!(
-                "{name}'s MOSFET marker {} has an out-of-range GDS mapping {}/{}",
-                quoted(&marker.layer),
-                gds.layer,
-                gds.datatype
-            )));
-        };
-        let pair = (gds_layer, gds_datatype);
-
-        // No other layer's emitted drawing, pin, or label GDS pair may collide.
-        for other in &layout.layers {
-            if other.name == marker.layer {
-                continue;
-            }
-            let other_drawing = other.gds.as_option().map_or((0u16, 0u16), emitted_gds);
-            if other_drawing == pair {
-                return Err(Error::Rules(format!(
-                    "{name}'s MOSFET marker {} shares GDS {}/{} with layer {}",
-                    quoted(&marker.layer),
-                    pair.0,
-                    pair.1,
-                    quoted(&other.name)
-                )));
-            }
-            if let Some(pin) = other.pin.as_option()
-                && emitted_gds(pin) == pair
-            {
-                return Err(Error::Rules(format!(
-                    "{name}'s MOSFET marker {} shares GDS {}/{} with layer {}'s pin mapping",
-                    quoted(&marker.layer),
-                    pair.0,
-                    pair.1,
-                    quoted(&other.name)
-                )));
-            }
-            if let Some(label) = other.label.as_option()
-                && emitted_gds(label) == pair
-            {
-                return Err(Error::Rules(format!(
-                    "{name}'s MOSFET marker {} shares GDS {}/{} with layer {}'s label mapping",
-                    quoted(&marker.layer),
-                    pair.0,
-                    pair.1,
-                    quoted(&other.name)
-                )));
-            }
-        }
+        check_marker_figures(name, marker)?;
+        let pair = marker_gds_pair(name, marker, &layout.layers[layer_i])?;
+        check_gds_pair_unshared(pdk, marker, pair)?;
         marker_gds.insert(marker.layer.as_str(), pair);
     }
+    Ok((marker_index, marker_gds))
+}
 
-    // 2. Nothing else in the descriptor may draw a marker's layer (by name or
-    //    emitted GDS pair). Fill boundaries keep fill away from a layer rather
-    //    than drawing it, so they are allowed.
-    if !marker_index.is_empty() {
-        let mut drawn_names: HashMap<String, String> = HashMap::new();
-        let mut record_name = |layer_name: &str, what: String| {
-            if !layer_name.is_empty() {
-                drawn_names.entry(layer_name.to_string()).or_insert(what);
-            }
-        };
+/// Checks that the marker's own figures aren't negative and its cites not blank.
+fn check_marker_figures(name: &str, marker: &MosMarker) -> Result<()> {
+    if marker.diffusion_enclosure_nm < 0 {
+        return Err(Error::Rules(format!(
+            "{name}'s MOSFET marker {} has a negative diffusion_enclosure_nm",
+            quoted(&marker.layer)
+        )));
+    }
+    if marker.poly_enclosure_nm < 0 {
+        return Err(Error::Rules(format!(
+            "{name}'s MOSFET marker {} has a negative poly_enclosure_nm",
+            quoted(&marker.layer)
+        )));
+    }
+    if marker.uncontacted_nm < 0 {
+        return Err(Error::Rules(format!(
+            "{name}'s MOSFET marker {} has a negative uncontacted_nm",
+            quoted(&marker.layer)
+        )));
+    }
+    if marker.cites.iter().any(|c| c.trim().is_empty()) {
+        return Err(Error::Rules(format!(
+            "{name}'s MOSFET marker {} has a blank entry in cites",
+            quoted(&marker.layer)
+        )));
+    }
+    Ok(())
+}
+
+/// The GDS pair of the marker's layer `layer_def`, which must also have a
+/// spacing.
+fn marker_gds_pair(name: &str, marker: &MosMarker, layer_def: &Layer) -> Result<(u16, u16)> {
+    if layer_def.min_space_nm <= 0 {
+        return Err(Error::Rules(format!(
+            "{name}'s MOSFET marker {} must have min_space_nm above 0",
+            quoted(&marker.layer)
+        )));
+    }
+    let Some(gds) = layer_def.gds.as_option() else {
+        return Err(Error::Rules(format!(
+            "{name}'s MOSFET marker {} has no GDS mapping",
+            quoted(&marker.layer)
+        )));
+    };
+    let (Ok(gds_layer), Ok(gds_datatype)) = (u16::try_from(gds.layer), u16::try_from(gds.datatype))
+    else {
+        return Err(Error::Rules(format!(
+            "{name}'s MOSFET marker {} has an out-of-range GDS mapping {}/{}",
+            quoted(&marker.layer),
+            gds.layer,
+            gds.datatype
+        )));
+    };
+    Ok((gds_layer, gds_datatype))
+}
+
+/// Checks that no other layer's emitted drawing, pin, or label GDS pair is
+/// `pair`, the marker's.
+fn check_gds_pair_unshared(pdk: &Pdk, marker: &MosMarker, pair: (u16, u16)) -> Result<()> {
+    let name = &pdk.name;
+    let layout = &pdk.layout;
+    for other in &layout.layers {
+        if other.name == marker.layer {
+            continue;
+        }
+        let other_drawing = other.gds.as_option().map_or((0u16, 0u16), emitted_gds);
+        if other_drawing == pair {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} shares GDS {}/{} with layer {}",
+                quoted(&marker.layer),
+                pair.0,
+                pair.1,
+                quoted(&other.name)
+            )));
+        }
+        if let Some(pin) = other.pin.as_option()
+            && emitted_gds(pin) == pair
+        {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} shares GDS {}/{} with layer {}'s pin mapping",
+                quoted(&marker.layer),
+                pair.0,
+                pair.1,
+                quoted(&other.name)
+            )));
+        }
+        if let Some(label) = other.label.as_option()
+            && emitted_gds(label) == pair
+        {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} shares GDS {}/{} with layer {}'s label mapping",
+                quoted(&marker.layer),
+                pair.0,
+                pair.1,
+                quoted(&other.name)
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// What the descriptor draws besides the markers, each with the first thing that
+/// draws it, as messages name it.
+#[derive(Default)]
+struct DrawnElsewhere {
+    names: HashMap<String, String>,
+    gds: HashMap<(u16, u16), String>,
+}
+
+impl DrawnElsewhere {
+    fn of(pdk: &Pdk) -> Self {
+        let mut drawn = DrawnElsewhere::default();
+        drawn.add_layout(&pdk.layout);
+        drawn.add_fill(&pdk.verification.fill);
+        drawn
+    }
+
+    fn add_name(&mut self, layer_name: &str, what: String) {
+        if !layer_name.is_empty() {
+            self.names.entry(layer_name.to_string()).or_insert(what);
+        }
+    }
+
+    /// Adds what the rows, the routing, the passives and the layout's own marks
+    /// draw.
+    fn add_layout(&mut self, layout: &LayoutRules) {
         for l in ROW_DRAWN_LAYERS {
-            record_name(l, "the rows".to_string());
+            self.add_name(l, "the rows".to_string());
         }
         for m in &layout.metals {
-            record_name(m, "layout.metals".to_string());
+            self.add_name(m, "layout.metals".to_string());
         }
         for c in &layout.cuts {
-            record_name(&c.name, format!("cut {}", quoted(&c.name)));
+            self.add_name(&c.name, format!("cut {}", quoted(&c.name)));
             for b in &c.below {
-                record_name(b, format!("cut {}", quoted(&c.name)));
+                self.add_name(b, format!("cut {}", quoted(&c.name)));
             }
-            record_name(&c.above, format!("cut {}", quoted(&c.name)));
+            self.add_name(&c.above, format!("cut {}", quoted(&c.name)));
             for e in &c.end_pad_layers {
-                record_name(e, format!("cut {}", quoted(&c.name)));
+                self.add_name(e, format!("cut {}", quoted(&c.name)));
             }
         }
         for r in &layout.resistors {
             let what = format!("resistor {}", quoted(&r.cell));
-            record_name(&r.head, what.clone());
-            record_name(&r.body, what.clone());
+            self.add_name(&r.head, what.clone());
+            self.add_name(&r.body, what.clone());
             for m in &r.markers {
-                record_name(&m.layer, what.clone());
+                self.add_name(&m.layer, what.clone());
             }
         }
         for c in &layout.capacitors {
             let what = format!("capacitor {}", quoted(&c.cell));
-            record_name(&c.plate, what.clone());
-            record_name(&c.bottom, what.clone());
-            record_name(&c.plate_cut, what.clone());
+            self.add_name(&c.plate, what.clone());
+            self.add_name(&c.bottom, what.clone());
+            self.add_name(&c.plate_cut, what.clone());
             for m in &c.markers {
-                record_name(&m.layer, what.clone());
+                self.add_name(&m.layer, what.clone());
             }
             if !c.length_marker.layer.is_empty() {
-                record_name(&c.length_marker.layer, what);
+                self.add_name(&c.length_marker.layer, what);
             }
         }
         for d in &layout.diodes {
             let what = format!("diode {}", quoted(&d.cell));
-            record_name(&d.implant, what.clone());
-            record_name(&d.well, what.clone());
+            self.add_name(&d.implant, what.clone());
+            self.add_name(&d.well, what.clone());
             for m in &d.markers {
-                record_name(&m.layer, what.clone());
+                self.add_name(&m.layer, what.clone());
             }
         }
-        record_name(&layout.fill_exclusion, "layout.fill_exclusion".to_string());
+        self.add_name(&layout.fill_exclusion, "layout.fill_exclusion".to_string());
         for s in &layout.stated_fill_exclusions {
-            record_name(s, "layout.stated_fill_exclusions".to_string());
+            self.add_name(s, "layout.stated_fill_exclusions".to_string());
         }
-        record_name(&layout.latchup_mark, "layout.latchup_mark".to_string());
+        self.add_name(&layout.latchup_mark, "layout.latchup_mark".to_string());
         for m in &layout.intervening_rows.markers {
-            record_name(&m.layer, "layout.intervening_rows".to_string());
+            self.add_name(&m.layer, "layout.intervening_rows".to_string());
         }
+    }
 
-        let mut drawn_gds: HashMap<(u16, u16), String> = HashMap::new();
-        let fill = &pdk.verification.fill;
+    /// Adds what the fill draws. Fill boundaries keep fill away from a layer
+    /// rather than drawing it, so they are left out.
+    fn add_fill(&mut self, fill: &Fill) {
         for fl in &fill.layers {
             let what = format!("fill layer {}", quoted(&fl.layer));
-            record_name(&fl.layer, what.clone());
-            record_name(&fl.extracted_as, what.clone());
+            self.add_name(&fl.layer, what.clone());
+            self.add_name(&fl.extracted_as, what.clone());
             if let Some(g) = fl.gds.as_option() {
-                drawn_gds
+                self.gds
                     .entry(emitted_gds(g))
                     .or_insert_with(|| what.clone());
             }
             if let Some(b) = fl.block.as_option() {
-                drawn_gds
+                self.gds
                     .entry(emitted_gds(b))
                     .or_insert_with(|| format!("fill block of {}", quoted(&fl.layer)));
             }
@@ -722,280 +776,344 @@ fn mos_markers_and_classes(
         for fm in &fill.marks {
             let what = format!("fill mark {}", quoted(&fm.name));
             for k in &fm.keeps {
-                record_name(k, what.clone());
+                self.add_name(k, what.clone());
             }
             if let Some(g) = fm.gds.as_option() {
-                drawn_gds.entry(emitted_gds(g)).or_insert(what);
-            }
-        }
-
-        for marker in &layout.mos_markers {
-            if let Some(what) = drawn_names.get(marker.layer.as_str()) {
-                return Err(Error::Rules(format!(
-                    "{name}'s MOSFET marker {} is already drawn by {what}",
-                    quoted(&marker.layer)
-                )));
-            }
-            let pair = marker_gds[marker.layer.as_str()];
-            if let Some(what) = drawn_gds.get(&pair) {
-                return Err(Error::Rules(format!(
-                    "{name}'s MOSFET marker {} (GDS {}/{}) is already drawn by {what}",
-                    quoted(&marker.layer),
-                    pair.0,
-                    pair.1
-                )));
+                self.gds.entry(emitted_gds(g)).or_insert(what);
             }
         }
     }
+}
 
-    // 3. Check each marker's admitted fields, outside coverage, and symmetry.
-    let mut marker_pair_outside: HashMap<(&str, &str), i64> = HashMap::new();
+/// Checks that nothing else in the descriptor draws a marker's layer (by name or
+/// emitted GDS pair).
+fn check_markers_undrawn(pdk: &Pdk, marker_gds: &MarkerGds<'_>) -> Result<()> {
+    if pdk.layout.mos_markers.is_empty() {
+        return Ok(());
+    }
+    let name = &pdk.name;
+    let layout = &pdk.layout;
+    let drawn = DrawnElsewhere::of(pdk);
     for marker in &layout.mos_markers {
-        let m = marker.layer.as_str();
-
-        // MarkerLayer overrides.
-        let mut seen_override_layers: HashSet<&str> = HashSet::new();
-        for ml in &marker.layers {
-            if !layers.contains_key(&ml.name) {
-                return Err(Error::Rules(format!(
-                    "{name}'s MOSFET marker {} overrides unknown layer {}",
-                    quoted(m),
-                    quoted(&ml.name)
-                )));
-            }
-            if !seen_override_layers.insert(ml.name.as_str()) {
-                return Err(Error::Rules(format!(
-                    "{name}'s MOSFET marker {} lists layer {} more than once",
-                    quoted(m),
-                    quoted(&ml.name)
-                )));
-            }
-            if !CONTRIBUTOR_LAYERS.contains(&ml.name.as_str()) {
-                return Err(Error::Rules(format!(
-                    "{name}'s MOSFET marker {} may not change figures of layer {}",
-                    quoted(m),
-                    quoted(&ml.name)
-                )));
-            }
-            if ml.min_width_nm < 0 || ml.min_space_nm < 0 {
-                return Err(Error::Rules(format!(
-                    "{name}'s MOSFET marker {} has a negative figure for layer {}",
-                    quoted(m),
-                    quoted(&ml.name)
-                )));
-            }
-            if ml.name == "nwell" && ml.min_width_nm > 0 {
-                return Err(Error::Rules(format!(
-                    "{name}'s MOSFET marker {} may not change nwell min_width_nm",
-                    quoted(m)
-                )));
-            }
-            if ml.min_width_nm == 0 && ml.min_space_nm == 0 {
-                return Err(Error::Rules(format!(
-                    "{name}'s MOSFET marker {}'s entry for layer {} sets neither width nor space",
-                    quoted(m),
-                    quoted(&ml.name)
-                )));
-            }
+        if let Some(what) = drawn.names.get(marker.layer.as_str()) {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} is already drawn by {what}",
+                quoted(&marker.layer)
+            )));
         }
-
-        // Pair Rule overrides.
-        let mut seen_rule_pairs: HashSet<(&str, &str)> = HashSet::new();
-        let mut seen_spaces: HashMap<(&str, &str), i64> = HashMap::new();
-        for r in &marker.rules {
-            if !layers.contains_key(&r.layer) {
-                return Err(Error::Rules(format!(
-                    "{name}'s MOSFET marker {} rule names unknown layer {}",
-                    quoted(m),
-                    quoted(&r.layer)
-                )));
-            }
-            if !layers.contains_key(&r.other) {
-                return Err(Error::Rules(format!(
-                    "{name}'s MOSFET marker {} rule names unknown layer {}",
-                    quoted(m),
-                    quoted(&r.other)
-                )));
-            }
-            if !seen_rule_pairs.insert((r.layer.as_str(), r.other.as_str())) {
-                return Err(Error::Rules(format!(
-                    "{name}'s MOSFET marker {} lists pair rule ({}, {}) more than once",
-                    quoted(m),
-                    quoted(&r.layer),
-                    quoted(&r.other)
-                )));
-            }
-            if r.end_enclosure_nm.is_some() {
-                return Err(Error::Rules(format!(
-                    "{name}'s MOSFET marker {} may not change end_enclosure_nm for ({}, {})",
-                    quoted(m),
-                    quoted(&r.layer),
-                    quoted(&r.other)
-                )));
-            }
-            if r.space_nm.is_none() && r.enclosure_nm.is_none() && r.extension_nm.is_none() {
-                return Err(Error::Rules(format!(
-                    "{name}'s MOSFET marker {} rule ({}, {}) sets no field",
-                    quoted(m),
-                    quoted(&r.layer),
-                    quoted(&r.other)
-                )));
-            }
-            if let Some(space) = r.space_nm {
-                if space < 0 {
-                    return Err(Error::Rules(format!(
-                        "{name}'s MOSFET marker {} has a negative space_nm for ({}, {})",
-                        quoted(m),
-                        quoted(&r.layer),
-                        quoted(&r.other)
-                    )));
-                }
-                if !admitted_marker_space_pair(&r.layer, &r.other) {
-                    return Err(Error::Rules(format!(
-                        "{name}'s MOSFET marker {} may not change space_nm for ({}, {})",
-                        quoted(m),
-                        quoted(&r.layer),
-                        quoted(&r.other)
-                    )));
-                }
-                let pair = unordered(&r.layer, &r.other);
-                if let Some(&prev) = seen_spaces.get(&pair)
-                    && prev != space
-                {
-                    return Err(Error::Rules(format!(
-                        "{name}'s MOSFET marker {} gives conflicting spaces ({prev} and {space}) \
-                         between {} and {}",
-                        quoted(m),
-                        quoted(pair.0),
-                        quoted(pair.1)
-                    )));
-                }
-                seen_spaces.insert(pair, space);
-            }
-            if let Some(enclosure) = r.enclosure_nm {
-                if enclosure < 0 {
-                    return Err(Error::Rules(format!(
-                        "{name}'s MOSFET marker {} has a negative enclosure_nm for ({}, {})",
-                        quoted(m),
-                        quoted(&r.layer),
-                        quoted(&r.other)
-                    )));
-                }
-                if !admitted_marker_enclosure_pair(&r.layer, &r.other) {
-                    return Err(Error::Rules(format!(
-                        "{name}'s MOSFET marker {} may not change enclosure_nm for ({}, {})",
-                        quoted(m),
-                        quoted(&r.layer),
-                        quoted(&r.other)
-                    )));
-                }
-            }
-            if let Some(extension) = r.extension_nm {
-                if extension < 0 {
-                    return Err(Error::Rules(format!(
-                        "{name}'s MOSFET marker {} has a negative extension_nm for ({}, {})",
-                        quoted(m),
-                        quoted(&r.layer),
-                        quoted(&r.other)
-                    )));
-                }
-                if !admitted_marker_extension_pair(&r.layer, &r.other) {
-                    return Err(Error::Rules(format!(
-                        "{name}'s MOSFET marker {} may not change extension_nm for ({}, {})",
-                        quoted(m),
-                        quoted(&r.layer),
-                        quoted(&r.other)
-                    )));
-                }
-            }
-        }
-
-        // Outside spaces: admitted layers, positivity, no duplicates, marker-pair
-        // symmetry, and coverage of all contributor GDS layers.
-        let mut seen_outside: HashSet<&str> = HashSet::new();
-        for o in &marker.outside {
-            if !layers.contains_key(&o.layer) {
-                return Err(Error::Rules(format!(
-                    "{name}'s MOSFET marker {} outside space names unknown layer {}",
-                    quoted(m),
-                    quoted(&o.layer)
-                )));
-            }
-            if !seen_outside.insert(o.layer.as_str()) {
-                return Err(Error::Rules(format!(
-                    "{name}'s MOSFET marker {} lists outside space to {} more than once",
-                    quoted(m),
-                    quoted(&o.layer)
-                )));
-            }
-            if o.space_nm <= 0 {
-                return Err(Error::Rules(format!(
-                    "{name}'s MOSFET marker {} outside space to {} must be above 0",
-                    quoted(m),
-                    quoted(&o.layer)
-                )));
-            }
-            let is_other_marker = o.layer != m && marker_index.contains_key(&o.layer);
-            let is_contributor_gds = CONTRIBUTOR_LAYERS
-                .iter()
-                .any(|req| same_gds_or_name(layout, layers, &o.layer, req));
-            if !is_contributor_gds && !is_other_marker {
-                return Err(Error::Rules(format!(
-                    "{name}'s MOSFET marker {} may not give an outside space to layer {}",
-                    quoted(m),
-                    quoted(&o.layer)
-                )));
-            }
-            if is_other_marker {
-                let pair = unordered(m, &o.layer);
-                if let Some(&prev) = marker_pair_outside.get(&pair)
-                    && prev != o.space_nm
-                {
-                    return Err(Error::Rules(format!(
-                        "{name}'s MOSFET markers {} and {} give conflicting outside spaces \
-                         ({prev} and {}) to each other",
-                        quoted(pair.0),
-                        quoted(pair.1),
-                        o.space_nm
-                    )));
-                }
-                marker_pair_outside.insert(pair, o.space_nm);
-            }
-        }
-
-        // A marker keeps a neighbour's diffusion, taps and poly out of its
-        // bands, and its n-wells too where it keeps its PMOS in wells of their
-        // own: a well that a marker without own wells shares with rows
-        // outside its run crosses its band, and is neither inside nor outside
-        // it (proposals/done/mosfet_classes.md, "Step 6 design").
-        for req in CONTRIBUTOR_LAYERS {
-            if req == "nwell" && !marker.own_wells {
-                continue;
-            }
-            let covered = marker
-                .outside
-                .iter()
-                .any(|o| same_gds_or_name(layout, layers, &o.layer, req));
-            if !covered {
-                let why = if req == "nwell" {
-                    format!(
-                        "{name}'s MOSFET marker {} keeps its PMOS in wells of their own \
-                         (own_wells), so it must give a positive outside space for nwell",
-                        quoted(m)
-                    )
-                } else {
-                    format!(
-                        "{name}'s MOSFET marker {} must give a positive outside space for {req}",
-                        quoted(m)
-                    )
-                };
-                return Err(Error::Rules(why));
-            }
+        let pair = marker_gds[marker.layer.as_str()];
+        if let Some(what) = drawn.gds.get(&pair) {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} (GDS {}/{}) is already drawn by {what}",
+                quoted(&marker.layer),
+                pair.0,
+                pair.1
+            )));
         }
     }
+    Ok(())
+}
 
-    // 4. Check mos_classes: valid MOSFET class, at most once, known unique
-    //    markers, and no two classes with the same marker set.
+/// Checks the marker's overrides of layers' figures: each of a layer that it may
+/// change, once, and of a figure that it may change there.
+fn check_marker_layers(
+    pdk: &Pdk,
+    layers: &HashMap<String, usize>,
+    marker: &MosMarker,
+) -> Result<()> {
+    let name = &pdk.name;
+    let m = marker.layer.as_str();
+    let mut seen_override_layers: HashSet<&str> = HashSet::new();
+    for ml in &marker.layers {
+        if !layers.contains_key(&ml.name) {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} overrides unknown layer {}",
+                quoted(m),
+                quoted(&ml.name)
+            )));
+        }
+        if !seen_override_layers.insert(ml.name.as_str()) {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} lists layer {} more than once",
+                quoted(m),
+                quoted(&ml.name)
+            )));
+        }
+        if !CONTRIBUTOR_LAYERS.contains(&ml.name.as_str()) {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} may not change figures of layer {}",
+                quoted(m),
+                quoted(&ml.name)
+            )));
+        }
+        if ml.min_width_nm < 0 || ml.min_space_nm < 0 {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} has a negative figure for layer {}",
+                quoted(m),
+                quoted(&ml.name)
+            )));
+        }
+        if ml.name == "nwell" && ml.min_width_nm > 0 {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} may not change nwell min_width_nm",
+                quoted(m)
+            )));
+        }
+        if ml.min_width_nm == 0 && ml.min_space_nm == 0 {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {}'s entry for layer {} sets neither width nor space",
+                quoted(m),
+                quoted(&ml.name)
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Checks the marker's overrides of pair rules: each of known layers, once, and
+/// of fields that it may change for them.
+fn check_marker_rules(
+    pdk: &Pdk,
+    layers: &HashMap<String, usize>,
+    marker: &MosMarker,
+) -> Result<()> {
+    let name = &pdk.name;
+    let m = marker.layer.as_str();
+    let mut seen_rule_pairs: HashSet<(&str, &str)> = HashSet::new();
+    let mut seen_spaces: HashMap<(&str, &str), i64> = HashMap::new();
+    for r in &marker.rules {
+        if !layers.contains_key(&r.layer) {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} rule names unknown layer {}",
+                quoted(m),
+                quoted(&r.layer)
+            )));
+        }
+        if !layers.contains_key(&r.other) {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} rule names unknown layer {}",
+                quoted(m),
+                quoted(&r.other)
+            )));
+        }
+        if !seen_rule_pairs.insert((r.layer.as_str(), r.other.as_str())) {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} lists pair rule ({}, {}) more than once",
+                quoted(m),
+                quoted(&r.layer),
+                quoted(&r.other)
+            )));
+        }
+        if r.end_enclosure_nm.is_some() {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} may not change end_enclosure_nm for ({}, {})",
+                quoted(m),
+                quoted(&r.layer),
+                quoted(&r.other)
+            )));
+        }
+        if r.space_nm.is_none() && r.enclosure_nm.is_none() && r.extension_nm.is_none() {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} rule ({}, {}) sets no field",
+                quoted(m),
+                quoted(&r.layer),
+                quoted(&r.other)
+            )));
+        }
+        if let Some(space) = r.space_nm {
+            if space < 0 {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET marker {} has a negative space_nm for ({}, {})",
+                    quoted(m),
+                    quoted(&r.layer),
+                    quoted(&r.other)
+                )));
+            }
+            if !admitted_marker_space_pair(&r.layer, &r.other) {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET marker {} may not change space_nm for ({}, {})",
+                    quoted(m),
+                    quoted(&r.layer),
+                    quoted(&r.other)
+                )));
+            }
+            let pair = unordered(&r.layer, &r.other);
+            if let Some(&prev) = seen_spaces.get(&pair)
+                && prev != space
+            {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET marker {} gives conflicting spaces ({prev} and {space}) \
+                     between {} and {}",
+                    quoted(m),
+                    quoted(pair.0),
+                    quoted(pair.1)
+                )));
+            }
+            seen_spaces.insert(pair, space);
+        }
+        check_marker_enclosure_and_extension(name, m, r)?;
+    }
+    Ok(())
+}
+
+/// Checks that the marker `m` may change the enclosure and the extension that
+/// its rule `r` gives, and that they aren't negative.
+fn check_marker_enclosure_and_extension(name: &str, m: &str, r: &Rule) -> Result<()> {
+    if let Some(enclosure) = r.enclosure_nm {
+        if enclosure < 0 {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} has a negative enclosure_nm for ({}, {})",
+                quoted(m),
+                quoted(&r.layer),
+                quoted(&r.other)
+            )));
+        }
+        if !admitted_marker_enclosure_pair(&r.layer, &r.other) {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} may not change enclosure_nm for ({}, {})",
+                quoted(m),
+                quoted(&r.layer),
+                quoted(&r.other)
+            )));
+        }
+    }
+    if let Some(extension) = r.extension_nm {
+        if extension < 0 {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} has a negative extension_nm for ({}, {})",
+                quoted(m),
+                quoted(&r.layer),
+                quoted(&r.other)
+            )));
+        }
+        if !admitted_marker_extension_pair(&r.layer, &r.other) {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} may not change extension_nm for ({}, {})",
+                quoted(m),
+                quoted(&r.layer),
+                quoted(&r.other)
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Checks the marker's outside spaces: admitted layers, positivity, no
+/// duplicates, and marker-pair symmetry with those of the markers before it,
+/// which `marker_pair_outside` holds.
+fn check_marker_outside<'a>(
+    pdk: &Pdk,
+    layers: &HashMap<String, usize>,
+    marker: &'a MosMarker,
+    marker_index: &HashMap<String, usize>,
+    marker_pair_outside: &mut HashMap<(&'a str, &'a str), i64>,
+) -> Result<()> {
+    let name = &pdk.name;
+    let layout = &pdk.layout;
+    let m = marker.layer.as_str();
+    let mut seen_outside: HashSet<&str> = HashSet::new();
+    for o in &marker.outside {
+        if !layers.contains_key(&o.layer) {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} outside space names unknown layer {}",
+                quoted(m),
+                quoted(&o.layer)
+            )));
+        }
+        if !seen_outside.insert(o.layer.as_str()) {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} lists outside space to {} more than once",
+                quoted(m),
+                quoted(&o.layer)
+            )));
+        }
+        if o.space_nm <= 0 {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} outside space to {} must be above 0",
+                quoted(m),
+                quoted(&o.layer)
+            )));
+        }
+        let is_other_marker = o.layer != m && marker_index.contains_key(&o.layer);
+        let is_contributor_gds = CONTRIBUTOR_LAYERS
+            .iter()
+            .any(|req| same_gds_or_name(layout, layers, &o.layer, req));
+        if !is_contributor_gds && !is_other_marker {
+            return Err(Error::Rules(format!(
+                "{name}'s MOSFET marker {} may not give an outside space to layer {}",
+                quoted(m),
+                quoted(&o.layer)
+            )));
+        }
+        if is_other_marker {
+            let pair = unordered(m, &o.layer);
+            if let Some(&prev) = marker_pair_outside.get(&pair)
+                && prev != o.space_nm
+            {
+                return Err(Error::Rules(format!(
+                    "{name}'s MOSFET markers {} and {} give conflicting outside spaces \
+                     ({prev} and {}) to each other",
+                    quoted(pair.0),
+                    quoted(pair.1),
+                    o.space_nm
+                )));
+            }
+            marker_pair_outside.insert(pair, o.space_nm);
+        }
+    }
+    Ok(())
+}
+
+/// Checks that the marker's outside spaces cover all contributor GDS layers.
+///
+/// A marker keeps a neighbour's diffusion, taps and poly out of its
+/// bands, and its n-wells too where it keeps its PMOS in wells of their
+/// own: a well that a marker without own wells shares with rows
+/// outside its run crosses its band, and is neither inside nor outside
+/// it (proposals/done/mosfet_classes.md, "Step 6 design").
+fn check_marker_coverage(
+    pdk: &Pdk,
+    layers: &HashMap<String, usize>,
+    marker: &MosMarker,
+) -> Result<()> {
+    let name = &pdk.name;
+    let layout = &pdk.layout;
+    let m = marker.layer.as_str();
+    for req in CONTRIBUTOR_LAYERS {
+        if req == "nwell" && !marker.own_wells {
+            continue;
+        }
+        let covered = marker
+            .outside
+            .iter()
+            .any(|o| same_gds_or_name(layout, layers, &o.layer, req));
+        if !covered {
+            let why = if req == "nwell" {
+                format!(
+                    "{name}'s MOSFET marker {} keeps its PMOS in wells of their own \
+                     (own_wells), so it must give a positive outside space for nwell",
+                    quoted(m)
+                )
+            } else {
+                format!(
+                    "{name}'s MOSFET marker {} must give a positive outside space for {req}",
+                    quoted(m)
+                )
+            };
+            return Err(Error::Rules(why));
+        }
+    }
+    Ok(())
+}
+
+/// Checks `mos_classes`: valid MOSFET class, at most once, known unique markers,
+/// and no two classes with the same marker set. Returns the classes' indexes.
+fn index_mos_classes(
+    pdk: &Pdk,
+    marker_index: &HashMap<String, usize>,
+) -> Result<HashMap<String, usize>> {
+    let name = &pdk.name;
+    let layout = &pdk.layout;
     let device_classes: HashSet<&str> = pdk
         .device_classes
         .iter()
@@ -1042,8 +1160,7 @@ fn mos_markers_and_classes(
         }
         seen_sets.insert(set, entry.device_class.as_str());
     }
-
-    Ok((marker_index, class_index))
+    Ok(class_index)
 }
 
 /// Validates `LayoutRules.mos_markers` and `LayoutRules.mos_classes` on `pdk`
