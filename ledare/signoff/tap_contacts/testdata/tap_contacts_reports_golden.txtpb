@@ -132,7 +132,7 @@ reports {
     pdk: "gf180mcuD"
     errors {
       hazard: "tap_contacts"
-      reason: "inverter_56c632c48946: its fingers aren\'t the schematic\'s MOSFETs\':\n  inverter_56c632c48946: channel at (-0.14, 0.75)-(0.14, 1.75) um (gate a, between vss and y) is MN or MX, which are on the same nets: the fingers of parallel devices can\'t be told apart (LVS merges those of one cell and length)\n  inverter_56c632c48946: MN has 1 finger in the schematic but 0 in the cell\n  inverter_56c632c48946: MX has 1 finger in the schematic but 0 in the cell"
+      reason: "inverter_56c632c48946: its fingers aren\'t the schematic\'s MOSFETs\':\n  inverter_56c632c48946: MX has 1 finger in the schematic but 0 in the cell"
     }
   }
 }

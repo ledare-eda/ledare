@@ -112,7 +112,9 @@ class BankLayoutTest(unittest.TestCase):
                     _Files.circuits[name].read_bytes()
                 )
                 cell = from_library(library)
-                found = fingers.fingers(cell, package)
+                found = fingers.fingers(
+                    cell, package, pdk_testing.load(name).descriptor.layout
+                )
                 self.assertEqual(
                     Counter(f.device for f in found if not f.dummy),
                     Counter(M0=4, M1=4, M2=4, M3=8, M4=16),

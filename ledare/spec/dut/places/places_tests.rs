@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use buffa::{EnumValue, Message, MessageField};
 use cell_rust_proto::ledare::{
-    Cell as CellMessage, Geometry, Library, PassiveUnit, Placement, Rect as ProtoRect, Shape, cell,
+    Cell as CellMessage, DeviceRect, Geometry, Library, Placement, Rect as ProtoRect, Shape, cell,
 };
 use cell_tree::Tree;
 use circuit_rust_proto::ledare::{
@@ -349,7 +349,7 @@ fn bbox_error_maps_to_places_error() {
 fn drawn_places_nmos_pmos_and_skips_dummies() {
     let (tree, package) = inverter_fixture();
     let box_ = bbox(&tree).unwrap();
-    let found = drawn(&tree, &package).unwrap();
+    let found = drawn(&tree, &package, &LayoutRules::default()).unwrap();
     assert_eq!(found.len(), 2);
     assert_eq!(found[0].device, "MN");
     assert_eq!(found[0].polarity, Polarity::Nmos);
@@ -390,7 +390,7 @@ fn drawn_empty_cell_with_no_mosfets_succeeds() {
         modules: vec![netlist_module("empty", &[], &[], vec![], vec![])],
         ..Default::default()
     };
-    assert_eq!(drawn(&tree, &package), Ok(vec![]));
+    assert_eq!(drawn(&tree, &package, &LayoutRules::default()), Ok(vec![]));
 }
 
 #[test]
@@ -411,8 +411,8 @@ fn extracted_matches_fingers_dummies_boundaries_and_refusals() {
         ("X1".to_string(), (1499, 4999)),
         ("X2".to_string(), (4499, 999)),
     ]);
-    let found = extracted(&cards, &tree, &package, &points).unwrap();
-    let expected_drawn = drawn(&tree, &package).unwrap();
+    let found = extracted(&cards, &tree, &package, &LayoutRules::default(), &points).unwrap();
+    let expected_drawn = drawn(&tree, &package, &LayoutRules::default()).unwrap();
     assert_eq!(found.len(), 2);
     assert_eq!(found[0].instance, "X0");
     assert_eq!(found[0].device, "MN");
@@ -429,7 +429,14 @@ fn extracted_matches_fingers_dummies_boundaries_and_refusals() {
         ("X1".to_string(), (1000, 3000)),
         ("X2".to_string(), (4000, 0)),
     ]);
-    let err = extracted(&cards, &tree, &package, &boundary_points).unwrap_err();
+    let err = extracted(
+        &cards,
+        &tree,
+        &package,
+        &LayoutRules::default(),
+        &boundary_points,
+    )
+    .unwrap_err();
     assert_eq!(err.kind(), "PlacesError");
     assert_eq!(
         err.problems(),
@@ -446,7 +453,14 @@ fn extracted_matches_fingers_dummies_boundaries_and_refusals() {
         ("X0".to_string(), (1000, 0)),
         ("X1".to_string(), (1000, 3000)),
     ]);
-    let err = extracted(&cards, &tree, &package, &missing_point).unwrap_err();
+    let err = extracted(
+        &cards,
+        &tree,
+        &package,
+        &LayoutRules::default(),
+        &missing_point,
+    )
+    .unwrap_err();
     assert_eq!(
         err.problems(),
         Some(
@@ -463,7 +477,14 @@ fn extracted_matches_fingers_dummies_boundaries_and_refusals() {
         ("X1".to_string(), (1000, 3000)),
         ("X2".to_string(), (1005, 5)),
     ]);
-    let err = extracted(&cards, &tree, &package, &two_in_one).unwrap_err();
+    let err = extracted(
+        &cards,
+        &tree,
+        &package,
+        &LayoutRules::default(),
+        &two_in_one,
+    )
+    .unwrap_err();
     assert_eq!(
         err.problems(),
         Some(
@@ -480,7 +501,14 @@ fn extracted_matches_fingers_dummies_boundaries_and_refusals() {
         ("X1".to_string(), (1000, 3000)),
         ("X2".to_string(), (1000, 0)),
     ]);
-    let err = extracted(&cards, &tree, &package, &swapped_dummy).unwrap_err();
+    let err = extracted(
+        &cards,
+        &tree,
+        &package,
+        &LayoutRules::default(),
+        &swapped_dummy,
+    )
+    .unwrap_err();
     assert_eq!(
         err.problems(),
         Some(
@@ -617,7 +645,7 @@ fn extracted_refuses_device_in_two_overlapping_channels() {
         ("X0".to_string(), (300, 500)),
         ("X1".to_string(), (600, 500)),
     ]);
-    let err = extracted(&cards, &tree, &package, &points).unwrap_err();
+    let err = extracted(&cards, &tree, &package, &LayoutRules::default(), &points).unwrap_err();
     assert_eq!(
         err.problems(),
         Some(
@@ -738,7 +766,7 @@ fn extracted_finds_each_card_among_many_fingers() {
             (format!("X{at}"), point)
         })
         .collect();
-    let found = extracted(&cards, &tree, &package, &points).unwrap();
+    let found = extracted(&cards, &tree, &package, &LayoutRules::default(), &points).unwrap();
     let mut placed: Vec<(String, String)> = (found.iter())
         .map(|place| (place.instance.clone(), place.device.clone()))
         .collect();
@@ -755,7 +783,7 @@ fn extracted_finds_each_card_among_many_fingers() {
     wrong.insert("X3".to_string(), (6500, 0));
     wrong.insert("X5".to_string(), (10_000, 1000));
     wrong.insert("X7".to_string(), (16_000, 500));
-    let err = extracted(&cards, &tree, &package, &wrong).unwrap_err();
+    let err = extracted(&cards, &tree, &package, &LayoutRules::default(), &wrong).unwrap_err();
     assert_eq!(
         err.problems(),
         Some(
@@ -978,7 +1006,10 @@ fn attach_checks_order_and_words_match_python() {
 
     // Pre-layout: success has places and no units.
     let attached = attach(ok_dut, &tree, &package, &pdk, &facts, &[], None, None).unwrap();
-    assert_eq!(attached.places, drawn(&tree, &package).unwrap());
+    assert_eq!(
+        attached.places,
+        drawn(&tree, &package, &LayoutRules::default()).unwrap()
+    );
     assert_eq!(attached.units, None);
 
     // Extracted: cards without points refused BEFORE cell top check.
@@ -1134,7 +1165,7 @@ fn empty_card_name_matches_python_slice_semantics() {
         ("X1".to_string(), (1000, 3000)),
         ("X2".to_string(), (4000, 0)),
     ]);
-    let found = extracted(&cards, &tree, &package, &points).unwrap();
+    let found = extracted(&cards, &tree, &package, &LayoutRules::default(), &points).unwrap();
     assert_eq!(found.len(), 2);
     assert_eq!(found[0].instance, "");
     assert_eq!(found[0].device, "MN");
@@ -1252,7 +1283,14 @@ fn units_mosfet_ranked_by_y_then_x_independent_of_card_order() {
     let pdk = test_pdk();
     let facts = test_facts(&["nfet"]);
 
-    let ext_forward = extracted(&forward_cards, &tree, &package, &points).unwrap();
+    let ext_forward = extracted(
+        &forward_cards,
+        &tree,
+        &package,
+        &LayoutRules::default(),
+        &points,
+    )
+    .unwrap();
     let found = units(
         &forward_cards,
         &package,
@@ -1280,7 +1318,14 @@ fn units_mosfet_ranked_by_y_then_x_independent_of_card_order() {
     // Reversing card order yields the exact same (instance, device, index) assignment.
     let mut rev_cards = forward_cards.clone();
     rev_cards.cards.reverse();
-    let ext_rev = extracted(&rev_cards, &tree, &package, &points).unwrap();
+    let ext_rev = extracted(
+        &rev_cards,
+        &tree,
+        &package,
+        &LayoutRules::default(),
+        &points,
+    )
+    .unwrap();
     let again = units(&rev_cards, &package, &pdk, &facts, &ext_rev, &[], None).unwrap();
     assert_eq!(again, found);
 }
@@ -2352,7 +2397,7 @@ fn pools_of_a_device_without_cards_and_of_a_block_without_passives() {
 /// its rectangle.
 fn drawn_units(units: &[(&str, i64, i64, i64, i64)]) -> Drawn {
     let passives = (units.iter())
-        .map(|&(device, x0, y0, x1, y1)| PassiveUnit {
+        .map(|&(device, x0, y0, x1, y1)| DeviceRect {
             device: device.to_string(),
             rect: MessageField::some(proto_rect(x0, y0, x1, y1)),
             ..Default::default()

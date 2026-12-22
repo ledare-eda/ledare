@@ -15,6 +15,7 @@ use placed_rust_proto::ledare::rows::contact;
 use placement_rust_proto::ledare::rows::{DeclaredRow, Placed as PlacedRows, declared_row};
 
 use crate::cells::{self, Flat, Unwalked};
+use crate::records::units_moved;
 use crate::{Finishing, Stop, overflow_in};
 
 /// An area that the block states fill-sensitive (`FillExclusion`): its
@@ -304,6 +305,25 @@ impl Finishing<'_, '_> {
             .collect()
     }
 
+    /// The fingers that the layout's own drawings drew, where they stand,
+    /// each its channel and its device, "" of a dummy's: its rows', as the
+    /// placement gave them (`Placed.finger_units`), and each subcell's that
+    /// it places, as the subcell's cell records them. What `finish`'s checks
+    /// read the layout's own transistors by, before the flatten.
+    pub(crate) fn drawn_fingers(&self) -> Result<Vec<(Rect, String)>, Stop> {
+        let mut found = match RowsView::of(self)? {
+            Some(view) => view.placed.finger_units,
+            None => Vec::new(),
+        };
+        for p in self.placed.iter().filter(|p| p.subcell()) {
+            let own = &p.tree.geometry(0).fingers;
+            found.extend(units_moved(own, &p.transform).ok_or_else(|| self.overflow())?);
+        }
+        Ok((found.into_iter())
+            .map(|f| (cell_tree::rect(f.rect.as_option()), f.device))
+            .collect())
+    }
+
     /// The check `step` of those that call `finish/`'s crates.
     pub(crate) fn checked(&mut self, step: &str) -> Result<Vec<String>, Stop> {
         match step {
@@ -357,8 +377,15 @@ impl Finishing<'_, '_> {
                     .as_option()
                     .cloned()
                     .unwrap_or_default();
-                latchup::second_rings(&shapes, native.as_ref(), &mosfets, &stated, &figures)
-                    .map_err(|refusal| self.latchup_refused(refusal))
+                latchup::second_rings(
+                    &shapes,
+                    native.as_ref(),
+                    &self.drawn_fingers()?,
+                    &mosfets,
+                    &stated,
+                    &figures,
+                )
+                .map_err(|refusal| self.latchup_refused(refusal))
             }
             "near_taps" => {
                 let flat = self.flat()?;
@@ -429,7 +456,7 @@ impl Finishing<'_, '_> {
         let shapes = spacing_shapes(&own);
         let mosfets = self.mosfets();
         let layer = self.rules().latchup_mark.clone();
-        let marks = latchup::marks(&shapes, &mosfets, &stated);
+        let marks = latchup::marks(&shapes, &self.drawn_fingers()?, &mosfets, &stated);
         for rect in marks {
             self.drawing
                 .cell

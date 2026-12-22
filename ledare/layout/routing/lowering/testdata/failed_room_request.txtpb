@@ -2336,6 +2336,22 @@ request {
         layer: "nplus"
         rect { x0: -1930 y0: 620 x1: 1930 y1: 4045 }
       }
+      fingers {
+        device: "M2"
+        rect { x0: -1260 y0: 1045 x1: -260 y1: 2045 }
+      }
+      fingers {
+        device: "M2"
+        rect { x0: 260 y0: 1045 x1: 1260 y1: 2045 }
+      }
+      fingers {
+        device: "M1"
+        rect { x0: -1260 y0: 2725 x1: -260 y1: 3725 }
+      }
+      fingers {
+        device: "M1"
+        rect { x0: 260 y0: 2725 x1: 1260 y1: 3725 }
+      }
     }
   }
   graph {

@@ -9,9 +9,9 @@ look(
             test = "decisions",
             where = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
             columns = [
-                v("clk"),
-                vod := v("outp") - v("outn"),
-                power := -v("vdd") * i("VDD"),
+                v(net("clk")),
+                vod := v(net("outp")) - v(net("outn")),
+                power := -v(net("vdd")) * i(source("VDD")),
                 milliwatts := to(power, "mW"),
             ],
             window = (period, 2 * period),

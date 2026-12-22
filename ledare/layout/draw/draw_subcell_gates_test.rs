@@ -817,7 +817,7 @@ fn channels_of(shapes: &[(String, Rect, String)], inputs: &Inputs) -> BTreeMap<S
         })
         .collect();
     let mut found: BTreeMap<String, Vec<Rect>> = BTreeMap::new();
-    for (dev, rect) in fingers::channels(&viewed, &mosfets) {
+    for (dev, rect) in fingers::channels(&viewed, &[], &mosfets) {
         if dev == "M1" || dev == "M2" {
             found.entry(dev).or_default().push(rect);
         }
@@ -2050,7 +2050,7 @@ fn a_placed_blocks_finger_is_no_gate_of_the_group_though_its_metal_counts() {
         })
         .collect();
     let found_places =
-        drawn_gates(&own_views, &stated, &mosfets, &mut noop).expect("drawn_gates own");
+        drawn_gates(&own_views, &stated, &[], &mosfets, &mut noop).expect("drawn_gates own");
     let mut recognized: BTreeMap<String, Vec<Rect>> = BTreeMap::new();
     for (member, places) in found_places {
         let mut rects: Vec<Rect> = places
@@ -2101,7 +2101,7 @@ fn a_placed_blocks_finger_is_no_gate_of_the_group_though_its_metal_counts() {
         })
         .collect();
     let flat_gates =
-        drawn_gates(&[flat_metals], &stated, &mosfets, &mut noop).expect("drawn_gates flat");
+        drawn_gates(&[flat_metals], &stated, &[], &mosfets, &mut noop).expect("drawn_gates flat");
     let counts: Vec<usize> = flat_gates.iter().map(|(_, g)| g.len()).collect();
     assert_eq!(counts, vec![4, 4]);
 }

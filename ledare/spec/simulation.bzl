@@ -1658,11 +1658,18 @@ def _runner_first(ctx, info, of_data, pdk, cells, name, stages):
 
     # What selects the spec's tests that a check runs, which a pool of a
     # look's own, which plans the look's queries, takes none of; and the
-    # look that it plans in their place. A check's arguments are what they
-    # were before the rule took a look, in the same order.
+    # look that it plans in their place, with whether its queries may read a
+    # net that only an extracted circuit names, which this pool's own circuit
+    # doesn't say: the look's check plans a look after layout on the schematic.
+    # A check's arguments are what they were before the rule took a look, in
+    # the same order.
     look = ctx.file.look
     if look:
-        selection = ["--look=" + look.path]
+        selection = ["--look=" + look.path] + (
+            ["--look-postlayout"] if ctx.attr.look_postlayout else []
+        ) + (
+            ["--look-spliced"] if getattr(info, "carries_forms", False) else []
+        )
     else:
         selection = [
             "--unsimulated=" + kind
@@ -2013,6 +2020,10 @@ _SPEC_POOL_ATTRS = dict(POOL_ATTRS, **{
     # --look`), in the stages that the look's target states; none of a
     # check's pool.
     "look": attr.label(allow_single_file = [".look"]),
+    # Whether the look's target reads the extracted netlist, `postlayout`, of
+    # each of its pools, the one on the schematic too, whose first round the
+    # look's check reads.
+    "look_postlayout": attr.bool(),
     "lvs": attr.label(allow_single_file = True),
     "pdk": attr.string(mandatory = True),
     # The splice executable (`//ledare/spec/dut:splice`), set only on pools

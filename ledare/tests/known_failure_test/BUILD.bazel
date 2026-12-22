@@ -2879,7 +2879,8 @@ check_arguments_test(
 )
 
 # The golden test's arguments, from the LedareLayoutInfo of the layouts
-# that the unfinished block's layout actions drew, which it reads; and the
+# that the unfinished block's layout actions drew, which it reads, and each
+# PDK's descriptor; and the
 # sweep's, from the LedareBlockInfo of the block's library, which name the
 # block.
 check_arguments_test(
@@ -2890,9 +2891,11 @@ check_arguments_test(
         ("--drawing=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_gf180mcuD_drawing.binpb"),
         ("--cells=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_gf180mcuD_cells.binpb"),
         ("--circuit=gf180mcuD=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_gf180mcuD_circuit.binpb"),
+        ("--pdk-descriptor=gf180mcuD=" + LEDARE_REPOSITORY + "/pdks/gf180mcuD/gf180mcuD.binpb"),
         ("--drawing=sky130A=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_sky130A_drawing.binpb"),
         ("--cells=sky130A=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_sky130A_cells.binpb"),
         ("--circuit=sky130A=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_sky130A_circuit.binpb"),
+        ("--pdk-descriptor=sky130A=" + LEDARE_REPOSITORY + "/pdks/sky130A/sky130A.binpb"),
         ("--golden=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_layout_golden.txtpb"),
         ("--spdx-header=" + LEDARE_REPOSITORY + "/tools/lint/gpl_3_golden_spdx.header"),
     ],
@@ -2901,6 +2904,7 @@ check_arguments_test(
         "--circuit",
         "--drawing",
         "--golden",
+        "--pdk-descriptor",
         "--spdx-header",
     ],
     target_under_test = ":unfinished_layout_golden_arguments",

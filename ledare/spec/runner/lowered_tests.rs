@@ -88,7 +88,7 @@ fn a_query_without_conditions_is_a_test_of_none() {
         r#"
 look(
     queries = {
-        "own": query(simulate = [bench().levels], columns = [v("out")]),
+        "own": query(simulate = [bench().levels], columns = [v(net("out"))]),
     },
 )
 "#,
@@ -113,7 +113,7 @@ look(
         "full": query(simulate = [offsets := monte_carlo(bench().offset, samples = 8)]),
         "pair": query(
             simulate = [
-                offsets := monte_carlo(bench().offset, samples = 8, only = ["DUT/M2", "DUT/M1"]),
+                offsets := monte_carlo(bench().offset, samples = 8, only = [part("DUT/M2"), part("DUT/M1")]),
             ],
         ),
         "matched": query(
@@ -121,7 +121,7 @@ look(
             seeds = [1],
         ),
         "rest": query(
-            simulate = [offsets := monte_carlo(bench().offset, samples = 8, without = ["DUT/X1"])],
+            simulate = [offsets := monte_carlo(bench().offset, samples = 8, without = [part("DUT/X1")])],
         ),
     },
 )
@@ -386,19 +386,19 @@ look(
     queries = {
         "tail": query(
             simulate = [bench().decisions],
-            columns = [v("clk"), v("DUT/tail"), i("VDD"), v("DUT/X1/mid")],
+            columns = [v(net("clk")), v(net("DUT/tail")), i(source("VDD")), v(net("DUT/X1/mid"))],
         ),
         "reversed": query(
             simulate = [bench().decisions],
-            columns = [v("DUT/X1/mid"), i("VDD"), v("DUT/tail"), v("clk")],
+            columns = [v(net("DUT/X1/mid")), i(source("VDD")), v(net("DUT/tail")), v(net("clk"))],
         ),
-        "fixture": query(simulate = [bench().decisions], columns = [v("outp")]),
+        "fixture": query(simulate = [bench().decisions], columns = [v(net("outp"))]),
         "sits": query(
             simulate = [bench().decisions],
-            columns = [v("DUT/tail")],
+            columns = [v(net("DUT/tail"))],
             keep_bias_point = True,
         ),
-        "read": query(test = "decisions", columns = [v("DUT/tail")]),
+        "read": query(test = "decisions", columns = [v(net("DUT/tail"))]),
     },
 )
 "#,
@@ -424,19 +424,19 @@ look(
 fn a_computed_column_saves_the_nets_that_it_reads_through_formulas_too() {
     let look = read(
         r#"
-inner = v("DUT/X1/mid") - v("outp")
-unread = v("DUT/other")
+inner = v(net("DUT/X1/mid")) - v(net("outp"))
+unread = v(net("DUT/other"))
 gain = 2
 
 look(
     queries = {
         "computed": query(
             simulate = [bench().decisions],
-            columns = [drop := v("outp") - v("DUT/tail"), doubled := gain * inner],
+            columns = [drop := v(net("outp")) - v(net("DUT/tail")), doubled := gain * inner],
         ),
         "sits": query(
             simulate = [bench().decisions],
-            columns = [drop := v("outp") - v("DUT/tail")],
+            columns = [drop := v(net("outp")) - v(net("DUT/tail"))],
             keep_bias_point = True,
         ),
     },
@@ -461,27 +461,27 @@ look(
 /// A query that simulates meters each device's terminal whose current a
 /// column reads, itself or through a column formula (proposals/done/looks.md,
 /// step 15): sorted, each once, whatever the columns' order, beside the
-/// voltages that it reads, of which the terminal's, `v("DUT/M1.d")`, is
+/// voltages that it reads, of which the terminal's, `v(pin("DUT/M1.d"))`, is
 /// one; none of the bias point's, which the look's check refuses, and none
 /// of a test's query, which plans nothing.
 #[test]
 fn a_column_meters_the_terminals_whose_currents_it_reads() {
     let look = read(
         r#"
-drain = i("DUT/M1.d")
+drain = i(pin("DUT/M1.d"))
 
 look(
     queries = {
         "metered": query(
             simulate = [bench().decisions],
-            columns = [i("DUT/X1/M3.g"), power := v("outp") * drain, v("DUT/M1.d"), i("VDD")],
+            columns = [i(pin("DUT/X1/M3.g")), power := v(net("outp")) * drain, v(pin("DUT/M1.d")), i(source("VDD"))],
         ),
         "sits": query(
             simulate = [bench().decisions],
-            columns = [i("DUT/M1.d")],
+            columns = [i(pin("DUT/M1.d"))],
             keep_bias_point = True,
         ),
-        "read": query(test = "decisions", columns = [i("DUT/M1.d")]),
+        "read": query(test = "decisions", columns = [i(pin("DUT/M1.d"))]),
     },
 )
 "#,
@@ -505,33 +505,32 @@ look(
     assert!(found.saves.is_empty(), "{:?}", found.saves);
 }
 
-/// A query that simulates reads the voltage at each pin's form whose
-/// voltage a column reads, itself or through a column formula, a device's
-/// terminal, `v("DUT/M1.g")`, or an instance's pin, `v("DUT/X1.out")`
+/// A query that simulates reads the voltage at each pin whose voltage a
+/// column reads, itself or through a column formula, a device's
+/// terminal, `v(pin("DUT/M1.g"))`, or an instance's pin, `v(pin("DUT/X1.out"))`
 /// (proposals/done/names_and_terminals.md, "In a look"): sorted, each once,
-/// whatever the columns' order, apart from the nets that it saves, of
-/// identifiers; none of the bias point's, which the look's check refuses,
-/// and none of a test's query, which plans nothing. An extracted block's
-/// node of a pin's form, `v("DUT/XX1.mid")`, is read so too, and the
-/// planner saves it where the schematic names no such pin.
+/// whatever the columns' order, apart from the nets that it saves, the
+/// schematic's and an extracted circuit's, `v(extracted_net("DUT/XX1.mid"))`,
+/// though that has a pin's form; none of the bias point's, which the look's
+/// check refuses, and none of a test's query, which plans nothing.
 #[test]
-fn a_column_reads_the_voltages_at_the_pins_forms_that_it_names() {
+fn a_column_reads_the_voltages_at_the_pins_that_it_names() {
     let look = read(
         r#"
-gate = v("DUT/M1.g")
+gate = v(pin("DUT/M1.g"))
 
 look(
     queries = {
         "read": query(
             simulate = [bench().decisions],
-            columns = [v("DUT/X1.out"), drop := v("DUT/tail") - gate, v("DUT/XX1.mid")],
+            columns = [v(pin("DUT/X1.out")), drop := v(net("DUT/tail")) - gate, v(extracted_net("DUT/XX1.mid"))],
         ),
         "sits": query(
             simulate = [bench().decisions],
-            columns = [v("DUT/M1.g")],
+            columns = [v(pin("DUT/M1.g"))],
             keep_bias_point = True,
         ),
-        "tested": query(test = "decisions", columns = [v("DUT/M1.g")]),
+        "tested": query(test = "decisions", columns = [v(pin("DUT/M1.g"))]),
     },
 )
 "#,
@@ -541,17 +540,18 @@ look(
         found.readings,
         [(
             "read".to_string(),
-            ["DUT/M1.g", "DUT/X1.out", "DUT/XX1.mid"]
-                .map(String::from)
-                .to_vec()
+            ["DUT/M1.g", "DUT/X1.out"].map(String::from).to_vec()
         )]
         .into_iter()
         .collect()
     );
     assert_eq!(
         found.saves,
-        [("read".to_string(), vec!["DUT/tail".to_string()])]
-            .into_iter()
-            .collect()
+        [(
+            "read".to_string(),
+            ["DUT/XX1.mid", "DUT/tail"].map(String::from).to_vec()
+        )]
+        .into_iter()
+        .collect()
     );
 }

@@ -13,7 +13,7 @@ import unittest
 
 from ledare import units
 from ledare.layout import subcells
-from ledare.layout.cell import Cell, PassiveUnitRecord, TurnedDeviceRecord
+from ledare.layout.cell import Cell, DeviceRectRecord, TurnedDeviceRecord
 from ledare.layout.devices import passives
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.tech import Tech
@@ -452,7 +452,7 @@ class RecordTest(unittest.TestCase):
             for rect in bodies.values():
                 strip(cell, rect.x0, "a", "b")
             if recorded:
-                cell.passives = [PassiveUnitRecord(d, r) for d, r in bodies.items()]
+                cell.passives = [DeviceRectRecord(d, r) for d, r in bodies.items()]
             cell.freeze()
             return cell
 
@@ -521,7 +521,7 @@ class RecordTest(unittest.TestCase):
                 for name, rect in plates.items()
             ]
             if recorded:
-                sub.passives = [PassiveUnitRecord(d, r) for d, r in plates.items()]
+                sub.passives = [DeviceRectRecord(d, r) for d, r in plates.items()]
             sub.subcell = True
             sub.freeze()
             cell = Cell(block.name)

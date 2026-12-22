@@ -5,7 +5,7 @@ look(
     queries = {
         "sample_17": query(
             test = "offset",
-            columns = [v("inp"), v("inn"), v("outp"), v("outn")],
+            columns = [v(net("inp")), v(net("inn")), v(net("outp")), v(net("outn"))],
             seeds = [17],
             doc = "The cycles that gave Monte Carlo sample 17 its offset.",
         ),

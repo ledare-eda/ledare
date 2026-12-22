@@ -274,7 +274,7 @@ fn build_cells(
 fn build_recorded_cells(
     (shapes, passives): (
         Vec<cell_rust_proto::ledare::Shape>,
-        Vec<cell_rust_proto::ledare::PassiveUnit>,
+        Vec<cell_rust_proto::ledare::DeviceRect>,
     ),
     devices: Vec<circuit_rust_proto::ledare::Device>,
     intents: Vec<circuit_rust_proto::ledare::Intent>,
@@ -671,8 +671,8 @@ fn multi_unit_matched_resistor_checks_strip_count_against_multiplier() {
 }
 
 /// A cell's record entry of `device`'s strip or plate at `r`.
-fn unit(device: &str, r: Rect) -> cell_rust_proto::ledare::PassiveUnit {
-    cell_rust_proto::ledare::PassiveUnit {
+fn unit(device: &str, r: Rect) -> cell_rust_proto::ledare::DeviceRect {
+    cell_rust_proto::ledare::DeviceRect {
         device: device.to_string(),
         rect: buffa::MessageField::some(cell_rust_proto::ledare::Rect {
             x0: r.x0,
@@ -887,7 +887,7 @@ fn recorded_strips_tell_apart_unequal_multipliers_and_alias_classes() {
 /// `passives`, of `devices`, R1 and R2 matched.
 fn refused(
     shapes: Vec<cell_rust_proto::ledare::Shape>,
-    passives: Vec<cell_rust_proto::ledare::PassiveUnit>,
+    passives: Vec<cell_rust_proto::ledare::DeviceRect>,
     devices: Vec<circuit_rust_proto::ledare::Device>,
     pdk: &pdk_rust_proto::ledare::Pdk,
 ) -> Vec<String> {
@@ -2773,7 +2773,7 @@ fn parallel_pair(
 ) -> (
     Vec<cell_rust_proto::ledare::Shape>,
     Vec<circuit_rust_proto::ledare::Device>,
-    Vec<cell_rust_proto::ledare::PassiveUnit>,
+    Vec<cell_rust_proto::ledare::DeviceRect>,
 ) {
     let (mut shapes, _) = draw_strip(0, 1000, 5000, "a", "b", 120, &["res_mk"], true);
     shapes.extend(draw_strip(5000, 1000, 5000, "a", "b", 120, &["res_mk"], true).0);
@@ -2787,7 +2787,7 @@ fn parallel_pair(
     ];
     let passives = [(record[0], 0), (record[1], 5000)]
         .into_iter()
-        .map(|(device, x)| cell_rust_proto::ledare::PassiveUnit {
+        .map(|(device, x)| cell_rust_proto::ledare::DeviceRect {
             device: device.to_string(),
             rect: buffa::MessageField::some(cell_rust_proto::ledare::Rect {
                 x0: x,
@@ -2806,7 +2806,7 @@ fn parallel_pair(
 /// and the circuit of its module of `devices`, as their bytes.
 fn recorded_top(
     shapes: Vec<cell_rust_proto::ledare::Shape>,
-    passives: Vec<cell_rust_proto::ledare::PassiveUnit>,
+    passives: Vec<cell_rust_proto::ledare::DeviceRect>,
     devices: Vec<circuit_rust_proto::ledare::Device>,
 ) -> (Vec<u8>, Vec<u8>) {
     use buffa::Message;
@@ -3196,7 +3196,7 @@ fn every_cell_s_passive_record_is_held_once_beside_any_groups() {
         let pdk = descriptor_of(variable);
         let cell_of = |name: &str,
                        plates: &[(i64, &str, &str)],
-                       passives: Vec<cell_rust_proto::ledare::PassiveUnit>,
+                       passives: Vec<cell_rust_proto::ledare::DeviceRect>,
                        turned: Vec<TurnedDevice>| CellMessage {
             name: name.to_string(),
             body: Some(cell::Body::Geometry(Box::new(Geometry {
@@ -3408,7 +3408,7 @@ fn unread_rules_refuse_only_a_recorded_cell() {
     use cell_rust_proto::ledare::{Cell as CellMessage, Geometry, Library, cell};
     use circuit_rust_proto::ledare::Netlist;
     let pdk = gf180();
-    let read = |passives: Vec<cell_rust_proto::ledare::PassiveUnit>| {
+    let read = |passives: Vec<cell_rust_proto::ledare::DeviceRect>| {
         let library = Library {
             top: "top".to_string(),
             pdk: "gf180mcuD".to_string(),

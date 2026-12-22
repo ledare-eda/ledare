@@ -87,18 +87,18 @@ pub use format_rust_proto::ledare::format as model;
 pub use bands::{Band, band, band_mut};
 pub use check::{
     COUPLING, FRAMEWORK, Inside, LAYOUT_SIZE, LookChecked, Owned, PDK_MESSAGE, Sources,
-    TypedDerived, TypedLimits, altered, check, check_bench, check_derived, check_look,
-    check_look_with, check_typed, expectation_expressions, expectation_reads_layout_size, pin_form,
-    reachable_expressions, reads_layout_size, test_reads_layout_size, vector_unit,
+    TypedDerived, TypedLimits, altered, check, check_bench, check_derived, check_look, check_typed,
+    expectation_expressions, expectation_reads_layout_size, reachable_expressions,
+    reads_layout_size, test_reads_layout_size, vector_unit,
 };
-pub use diagnostic::{At, Diagnostic, File};
+pub use diagnostic::{At, Diagnostic, File, listed};
 pub use elements::{
     GAIN, SWITCH_VALUES, SwitchValue, TRANSCONDUCTANCE, element_values, switch_values,
 };
 pub use expression::{
     CONDITION, CURRENT, Converted, LAYOUT, PARAMETERS, PDK, PROCESS, Population, REQUIREMENTS,
-    Read, SCHEMATIC, STATISTICS, Statistic, VOLTAGE, WORDS, axis_of, index_of, index_part, key_of,
-    key_part, look_tree, names, shown, slice_of, sliced, tree, vector_of, written_quantity,
+    Read, SCHEMATIC, STATISTICS, Statistic, VOLTAGE, Vector, WORDS, axis_of, index_of, index_part,
+    key_of, key_part, look_tree, names, shown, slice_of, sliced, tree, vector_of, written_quantity,
 };
 pub use formulas::{Expanded, Factor, Formulas, MOST_AXES, Values, placed};
 pub use geometry::{

@@ -27,6 +27,7 @@ from ledare.layout import subcells as subcells_lib
 from ledare.layout.cell import (
     AllowUnrelatedStatement,
     Cell,
+    DeviceRectRecord,
     EndPadOutcome,
     G13Line,
     G13Outcome,
@@ -36,7 +37,6 @@ from ledare.layout.cell import (
     NamedCut,
     NoMatchedEnclosuresStatement,
     PartialSameMetalStatement,
-    PassiveUnitRecord,
     Pin,
     RelaxationStatement,
     RowGroupRecord,
@@ -51,6 +51,7 @@ from ledare.layout.cell import (
 )
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.tech import Tech
+from ledare.pdk import pdk_pb2
 from ledare.pdk import testing as pdk_testing
 
 
@@ -236,10 +237,10 @@ class FlattenTest(unittest.TestCase):
         # Its record of each strip and plate, with its device, moved where
         # its placement stands it, a quarter turn and a mirror among them,
         # after the cell's own.
-        own = PassiveUnitRecord("R2", Rect(-900, 0, -550, 5000))
+        own = DeviceRectRecord("R2", Rect(-900, 0, -550, 5000))
         units = (
-            PassiveUnitRecord("R1", Rect(0, 0, 350, 5000)),
-            PassiveUnitRecord("C1", Rect(1000, 0, 6000, 4000)),
+            DeviceRectRecord("R1", Rect(0, 0, 350, 5000)),
+            DeviceRectRecord("C1", Rect(1000, 0, 6000, 4000)),
         )
         for turn in _TURNS:
             with self.subTest(turn=turn):
@@ -256,8 +257,36 @@ class FlattenTest(unittest.TestCase):
                 self.assertEqual(
                     top.passives,
                     [own]
-                    + [PassiveUnitRecord(u.device, turn.rect(u.rect)) for u in units],
+                    + [DeviceRectRecord(u.device, turn.rect(u.rect)) for u in units],
                 )
+
+    def test_a_subcells_channels_stand_where_it_stood(self) -> None:
+        # Its record of each channel, with its device, a dummy's of none,
+        # moved where its placement stands it, a quarter turn and a mirror
+        # among them, after the cell's own.
+        own = DeviceRectRecord("M2", Rect(-900, 0, -750, 1000))
+        channels = (
+            DeviceRectRecord("M1", Rect(0, 0, 150, 1000)),
+            DeviceRectRecord("", Rect(430, 0, 580, 1000)),
+        )
+        for turn in _TURNS:
+            with self.subTest(turn=turn):
+                sub = Cell("top/first")
+                sub.add("m1", Rect(0, 0, 2000, 460), "n")
+                sub.fingers = list(channels)
+                sub.subcell = True
+                sub.freeze()
+                top = Cell("top")
+                top.add("m1", Rect(-1000, 0, -500, 460), "n")
+                top.fingers = [own]
+                top.place("first", sub).transform = turn
+                subcells_lib.flatten(top, circuit_pb2.Module())
+                self.assertEqual(
+                    top.fingers,
+                    [own]
+                    + [DeviceRectRecord(u.device, turn.rect(u.rect)) for u in channels],
+                )
+                self.assertEqual(top.passives, [])
 
     def test_a_findings_line_keeps_its_drawing(self) -> None:
         # The subcell's G13 findings, at a line of its own and at its copy
@@ -645,7 +674,7 @@ class FlattenedDummiesTest(unittest.TestCase):
         """The device of each finger of `top`, finished, from the left."""
         top.freeze()
         package = circuit_pb2.Package(modules=[circuit_pb2.Module(name="top")])
-        found = fingers_lib.fingers(top, package)
+        found = fingers_lib.fingers(top, package, pdk_pb2.LayoutRules())
         self.assertTrue(all(f.dummy for f in found))
         return [f.device for f in sorted(found, key=lambda f: f.channel.x0)]
 

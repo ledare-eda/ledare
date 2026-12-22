@@ -3,8 +3,8 @@
 
 //! A look's computed columns typed (proposals/done/looks.md, step 13), as the
 //! checker types a formula: by the evaluator's checker, before anything
-//! simulates, so that `vod := v("outp") - v("outn")` is in V and
-//! `power := -v("vdd") * i("VDD")` in V*A. A child of the checker's module,
+//! simulates, so that `vod := v(net("outp")) - v(net("outn"))` is in V
+//! and `power := -v(net("vdd")) * i(source("VDD"))` in V*A. A child of the checker's module,
 //! beside the look's checker (look_check.rs), so that a column reads the
 //! look's formulas of values and the framework's words as a formula does.
 //!
@@ -201,8 +201,8 @@ impl Checker<'_> {
         let mut resolved = true;
         for (path, location) in expression::names(&converted.tree) {
             let at = expression::at(value, location);
-            if let Some((word, _)) = vector_of(path) {
-                units.insert(path.to_vec(), vector_unit(word).to_string());
+            if let Some(vector) = vector_of(path) {
+                units.insert(path.to_vec(), vector_unit(vector.word).to_string());
                 continue;
             }
             // An activity's read of an axis of the block's own, refused as

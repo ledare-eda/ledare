@@ -111,7 +111,7 @@ class SourceArrayTest(unittest.TestCase):
                 params = _params(name)
                 block = current_dac(params, pdk)
                 cell, package = _drawn(name)
-                found = fingers(cell, package)
+                found = fingers(cell, package, pdk.descriptor.layout)
                 devices = {
                     device.name: device.mosfet
                     for device in block.module.netlist.devices
@@ -221,7 +221,8 @@ class LayoutTest(unittest.TestCase):
         for name in _PDKS:
             with self.subTest(pdk=name):
                 cell, package = _drawn(name)
-                block = current_dac(_params(name), pdk_testing.load(name))
+                pdk = pdk_testing.load(name)
+                block = current_dac(_params(name), pdk)
                 sources = {
                     device.name
                     for device in block.module.netlist.devices
@@ -229,7 +230,7 @@ class LayoutTest(unittest.TestCase):
                 }
                 span = Rect.bounding(
                     f.channel
-                    for f in fingers(cell, package)
+                    for f in fingers(cell, package, pdk.descriptor.layout)
                     if f.dummy or f.device in sources
                 )
                 self.assertEqual(

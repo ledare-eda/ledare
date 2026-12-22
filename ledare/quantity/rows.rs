@@ -22,7 +22,7 @@
 //!   it**, as numpy gives it: a quotient by 0 is infinite or NaN, a
 //!   logarithm of 0 is -inf and of a negative value NaN, and a level of a
 //!   negative ratio NaN. A transient's first row often holds a node at 0 V,
-//!   so that a refusal would refuse `v("out") / v("inp")` of every transient
+//!   so that a refusal would refuse `v(net("out")) / v(net("inp"))` of every transient
 //!   that starts from rest. An evaluation fails only where its scope lacks a
 //!   name, gives one of another length than the plot's or that is complex
 //!   where it was checked real, or gives a value that doesn't convert to the

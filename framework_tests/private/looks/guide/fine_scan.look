@@ -6,7 +6,7 @@ look(
         "fine_scan": query(
             test = "systematic_offset",
             where = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
-            columns = [v("clk"), v("inp"), v("inn"), v("outp"), v("outn")],
+            columns = [v(net("clk")), v(net("inp")), v(net("inn")), v(net("outp")), v(net("outn"))],
             named = ["fine scan"],
             doc = """
                 The fine scan of the decision threshold's search at ss, 125 degC and a common mode

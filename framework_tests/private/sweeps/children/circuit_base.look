@@ -6,7 +6,7 @@ look(
         "levels": query(
             test = "static_levels",
             where = corners("ss"),
-            columns = [v("out")],
+            columns = [v(net("out"))],
             doc = "The base variant's transfer curve at ss, of the one test that its sweep names.",
         ),
     },

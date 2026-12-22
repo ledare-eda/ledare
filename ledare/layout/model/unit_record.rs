@@ -8,8 +8,11 @@
 //! ([`Kind`]): a resistor's strip and a capacitor's top plate, of the
 //! passives' units (signoff/passive_units.rs) and the matched cuts
 //! (signoff/cells/matched.rs's `recorded_heads`), whose record is cell.proto's
-//! `Geometry.passives`. A crate of its own below the layout's devices and
-//! sign-off, so that each reader of a cell's record may join its units to it.
+//! `Geometry.passives`; and a MOSFET's finger, of the fingers' recognition
+//! (devices/fingers.rs), whose record is `Geometry.fingers`, a record of its
+//! own with the one kind, where an entry of no name is a dummy's. A crate of
+//! its own below the layout's devices and sign-off, so that each reader of a
+//! cell's record may join its units to it.
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
@@ -34,6 +37,11 @@ pub struct Record<'a, K> {
     entries: HashMap<(K, Rect), Owner<'a>>,
 }
 
+/// A record's entry's device in words: "a dummy" of no name.
+fn named(device: &str) -> &str {
+    if device.is_empty() { "a dummy" } else { device }
+}
+
 /// A record's entry: its device, and whether a unit has taken it.
 struct Owner<'a> {
     device: &'a str,
@@ -49,14 +57,15 @@ impl<'a, K: Kind> Record<'a, K> {
     /// of none of the module's, or of one that draws none of the kinds, which
     /// it leaves out; and a unit recorded twice, even of one device, whose
     /// first entry it keeps.
-    pub fn of(
-        units: &'a [(Rect, String)],
+    pub fn of<D: AsRef<str>>(
+        units: &'a [(Rect, D)],
         kinds: &HashMap<&str, Option<K>>,
         kinds_in_words: &str,
     ) -> (Record<'a, K>, Vec<String>) {
         let mut entries = HashMap::with_capacity(units.len());
         let mut problems = Vec::new();
         for (rect, device) in units {
+            let device = device.as_ref();
             if device.contains('/') {
                 problems.push(format!(
                     ": the cell records a unit at {rect} of {device}, a placed block's device, \
@@ -64,7 +73,7 @@ impl<'a, K: Kind> Record<'a, K> {
                 ));
                 continue;
             }
-            let kind = match kinds.get(device.as_str()) {
+            let kind = match kinds.get(device) {
                 Some(Some(kind)) => *kind,
                 Some(None) => {
                     problems.push(format!(
@@ -84,9 +93,10 @@ impl<'a, K: Kind> Record<'a, K> {
                 Entry::Occupied(first) => {
                     let first: &Owner = first.get();
                     problems.push(format!(
-                        ": the cell records the {} at {rect} twice, of {} and of {device}",
+                        ": the cell records the {} at {rect} twice, of {} and of {}",
                         kind.unit(),
-                        first.device
+                        named(first.device),
+                        named(device)
                     ));
                 }
                 Entry::Vacant(entry) => {
@@ -111,7 +121,7 @@ impl<'a, K: Kind> Record<'a, K> {
                 return Err(format!(
                     " is drawn twice over, where the cell records one {} of {}",
                     kind.unit(),
-                    owner.device
+                    named(owner.device)
                 ));
             }
             owner.taken = true;
@@ -143,7 +153,8 @@ impl<'a, K: Kind> Record<'a, K> {
         (left.into_iter())
             .map(|(rect, device)| {
                 format!(
-                    ": the cell records a {unit} of {device} at {rect}, where it draws no {unit}"
+                    ": the cell records a {unit} of {} at {rect}, where it draws no {unit}",
+                    named(device)
                 )
             })
             .collect()

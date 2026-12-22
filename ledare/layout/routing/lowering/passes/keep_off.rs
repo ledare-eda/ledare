@@ -12,11 +12,12 @@
 //! statement of the same metal by equal coverage, ...", "The lowering
 //! keeps other nets' routing off the gates of a matched group that ..."
 //! and "The lowering keeps other nets' routing off a placed block's matched
-//! gates, ..." hold them. Its gates are the layout's own, recognised among
-//! the shapes drawn before the routing less the channels that the blocks
-//! placed in its rows of cells draw (`own_shapes`), and those blocks', from
-//! the rows' records of their groups (`Rows.matched_groups`), named by
-//! their members' paths.
+//! gates, ..." hold them. Its gates are the layout's own, the channels of
+//! the fingers that its rows and subcells drew (`Rows.fingers`) among the
+//! shapes drawn before the routing less those that the blocks placed in its
+//! rows of cells draw (`own_shapes`), and those blocks', from the rows'
+//! records of their groups (`Rows.matched_groups`), named by their members'
+//! paths.
 //!
 //! It computes exactly: the coordinates' sums and differences in i128,
 //! which holds every such value of 64-bit edges; the areas, which a
@@ -266,6 +267,12 @@ fn own_shapes(request: &Request, base_shapes: &[Shape]) -> Vec<Shape> {
         })
         .cloned()
         .collect()
+}
+
+/// The fingers that the layout's own rows and subcells drew, where the rows
+/// stand (`Rows.fingers`).
+fn fingers_of(request: &Request) -> &[(Rect, String)] {
+    (request.placed.native_rows.as_ref()).map_or(&[], |rows| &rows.fingers)
 }
 
 /// A module's netlist, an empty one where its body is none, as a
@@ -905,10 +912,10 @@ pub struct Before<'a> {
 /// The gates that `graph`'s statements of the same metal hold its metal
 /// over (`kept_off`): each of the members' channels among the shapes drawn
 /// before the routing (`statements::gates`), moving with its row and frame,
-/// the layout's own recognised among them less the placed blocks' channels
-/// (`own_shapes`), a placed block's from the rows' records; and
-/// `constraints` that keep each of `footprints` on a conductor that the
-/// matching test reads (`statements::COVERING`) off them, where the
+/// the layout's own by the fingers that its rows drew, among them less the
+/// placed blocks' channels (`own_shapes`), a placed block's from the rows'
+/// records; and `constraints` that keep each of `footprints` on a conductor
+/// that the matching test reads (`statements::COVERING`) off them, where the
 /// differences don't already. The gates of one extent in y, of one row,
 /// are a band, from left to right. A footprint that the differences hold
 /// across a band in y, as a column over its row, stands in one of the
@@ -1080,7 +1087,15 @@ fn kept_off_with<S: Solver + Clone>(
     // other nets that are drawn before the routing and count over it
     // (`Gate::counts_before`), which the routing's share of MP.10's 1 %
     // leaves out.
-    let found = intent_gates(&intent, &own_shapes, &mosfets, before, &placing, &mut gates)?;
+    let found = intent_gates(
+        &intent,
+        &own_shapes,
+        fingers_of(request),
+        &mosfets,
+        before,
+        &placing,
+        &mut gates,
+    )?;
     if gates.is_empty() {
         return Ok(GuardedKeptOff::default());
     }
@@ -1691,8 +1706,8 @@ fn stated_gates(
             }
             continue;
         }
-        let held = statements::gates(&shapes, &statement, mosfets);
-        let fingers = |member: &str| {
+        let held = statements::gates(&shapes, &statement, fingers_of(request), mosfets);
+        let count = |member: &str| {
             let (_, mosfet) = mosfets
                 .iter()
                 .find(|(n, _)| n == member)
@@ -1701,12 +1716,12 @@ fn stated_gates(
         };
         let short: Vec<String> = held
             .iter()
-            .filter(|(member, channels)| channels.len() as i64 != fingers(member))
+            .filter(|(member, channels)| channels.len() as i64 != count(member))
             .map(|(member, channels)| {
                 format!(
                     "{member} has {} of its {} fingers",
                     channels.len(),
-                    fingers(member)
+                    count(member)
                 )
             })
             .collect();
@@ -1841,22 +1856,23 @@ fn under(
 }
 
 /// `gates` with the gates of the groups that ask for no unrelated
-/// conductors: the layout's own recognised among `own_shapes`, a placed
-/// block's from the rows' records; and what `Found` holds of their members.
-/// A member's share before the routing is the area of its gates under the
-/// conductors of other nets than its own, by the predicate that the
-/// drawing's check and `finish` read (`counts_over_gate`), that are drawn
-/// before the routing and count over its gates (`Gate::counts_before`):
-/// over a placed block's, those that stand there wherever the rows stand,
-/// its own metal among them; over the layout's own, those that stand there
-/// where the pass places the rows, as before the records. A placed
-/// block's group of which any member's share passes MP.10's 1 % gets no
-/// budget at all, for any member, so that the parent's routing never adds
-/// to a group that already falls short; a group of the layout's own keeps
+/// conductors: the layout's own among `own_shapes`, of `fingers`, those
+/// that its rows and subcells drew, a placed block's from the rows' records;
+/// and what `Found` holds of their members. A member's share before the routing
+/// is the area of its gates under the conductors of other nets than its own, by
+/// the predicate that the drawing's check and `finish` read
+/// (`counts_over_gate`), that are drawn before the routing and count over its
+/// gates (`Gate::counts_before`): over a placed block's, those that stand there
+/// wherever the rows stand, its own metal among them; over the layout's own,
+/// those that stand there where the pass places the rows, as before the
+/// records. A placed block's group of which any member's share passes MP.10's
+/// 1 % gets no budget at all, for any member, so that the parent's routing never
+/// adds to a group that already falls short; a group of the layout's own keeps
 /// its budget per member.
 fn intent_gates(
     intent: &IntentGroups,
     own_shapes: &[Shape],
+    fingers: &[(Rect, String)],
     mosfets: &[(String, Mosfet)],
     before: &Before<'_>,
     placing: &GatePlaces<'_>,
@@ -1889,7 +1905,7 @@ fn intent_gates(
                     members: members.clone(),
                     coverage: statements::Coverage::Nothing,
                 };
-                for (member, channels) in statements::gates(&shapes, &statement, mosfets) {
+                for (member, channels) in statements::gates(&shapes, &statement, fingers, mosfets) {
                     let found_gates = channels
                         .iter()
                         .map(|rect| placing.own(name, "none", &member, rect))

@@ -6,7 +6,7 @@ look(
         "grows": query(
             simulate = [bench().growing],
             conditions = temperatures(27),
-            columns = [v("n"), v("k")],
+            columns = [v(net("n")), v(net("k"))],
             doc = """
                 The fixture's node n growing until ngspice aborts its transient, in a pool of the
                 look's own (proposals/done/looks.md, "A worked exploration", leg 5): the call is

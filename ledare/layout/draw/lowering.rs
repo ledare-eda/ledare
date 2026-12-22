@@ -63,7 +63,9 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use buffa::{Enumeration, Message, MessageField};
-use cell_rust_proto::ledare::{Placement as PlacementMessage, Rect as RectMessage, Shape};
+use cell_rust_proto::ledare::{
+    DeviceRect, Placement as PlacementMessage, Rect as RectMessage, Shape,
+};
 use circuit_rust_proto::ledare::{Module, port};
 use draw_inputs::{Failure, Inputs, Raised, os_unread, raised};
 use draw_rows::{Drawing, Object};
@@ -480,7 +482,7 @@ fn drawing_request(
     decision: lowering_rust_proto::ledare::lowering::Decision,
     moved: &Placed,
 ) -> Result<DrawingRequest, Failure> {
-    let (shapes, extent, cells) = moved_drawing(drawing, &module.name, moved)?;
+    let (shapes, extent, cells, fingers) = moved_drawing(drawing, &module.name, moved)?;
     Ok(DrawingRequest {
         // Kept, as the room of the drawing's conflict is the first
         // request's (lowered.py's `_failed`).
@@ -488,7 +490,7 @@ fn drawing_request(
         // Written again of its values, as `_decision_message` writes
         // the decision that it read.
         decision: MessageField::some(decision),
-        native_rows: MessageField::some(request::request_rows(moved, &cells)),
+        native_rows: MessageField::some(request::request_rows(moved, &cells, &fingers)),
         shapes: shapes.iter().map(request::shape_message).collect(),
         extent: extent.map_or_else(MessageField::none, MessageField::some),
         ..Default::default()
@@ -1084,9 +1086,10 @@ fn row_cells(drawing: &Drawing) -> Vec<&draw_rows::row_cells::RowCell> {
 /// Every shape drawn, where it stands, with its nets named as the cell
 /// names them (`Layout._drawn_shapes`): `own`, the cell's, then each cell
 /// that a row of cells placed, where `at` puts it, its row's name with each
-/// of its shapes (`Snapshot.cell_shapes`); and their extent, of `own`, the
-/// boxes `more` and the placed cells' boxes, None where there is none;
-/// refused where a cell stands past 64 bits, as the Python raised it.
+/// of its shapes (`Snapshot.cell_shapes`); their extent, of `own`, the
+/// boxes `more` and the placed cells' boxes, None where there is none; and
+/// the fingers that its subcells record, where `at` puts each; refused where a
+/// cell stands past 64 bits, as the Python raised it.
 fn drawn(
     drawing: &Drawing,
     name: &str,
@@ -1096,6 +1099,7 @@ fn drawn(
 ) -> Result<Drawn_, Failure> {
     let mut shapes = own.to_vec();
     let mut cells = Vec::new();
+    let mut fingers = Vec::new();
     let mut boxes: Vec<Rect> = own
         .iter()
         .map(|s| cell_tree::rect(s.rect.as_option()))
@@ -1110,6 +1114,16 @@ fn drawn(
             cells.push((moved.clone(), cell.row.clone()));
             shapes.push(moved);
         }
+        for finger in &cell.fingers {
+            let rect = transform
+                .checked_rect(&cell_tree::rect(finger.rect.as_option()))
+                .ok_or_else(|| overflow(name))?;
+            fingers.push(DeviceRect {
+                device: finger.device.clone(),
+                rect: MessageField::some(rect_message(&rect)),
+                ..Default::default()
+            });
+        }
         boxes.push(
             transform
                 .checked_rect(&cell.bbox)
@@ -1117,12 +1131,17 @@ fn drawn(
         );
     }
     let extent = Rect::bounding(boxes).map(|r| rect_message(&r));
-    Ok((shapes, extent, cells))
+    Ok((shapes, extent, cells, fingers))
 }
 
-/// Every shape drawn, their extent, and the placed cells' shapes with their
-/// rows (`drawn`).
-type Drawn_ = (Vec<Shape>, Option<RectMessage>, Vec<(Shape, String)>);
+/// Every shape drawn, their extent, the placed cells' shapes with their
+/// rows, and the subcells' fingers (`drawn`).
+type Drawn_ = (
+    Vec<Shape>,
+    Option<RectMessage>,
+    Vec<(Shape, String)>,
+    Vec<DeviceRect>,
+);
 
 /// The drawing as a snapshot holds it for the first request.
 fn snapshot<'a>(
@@ -1148,7 +1167,8 @@ fn snapshot<'a>(
         .map(|p| cell_tree::rect(p.rect.as_option()))
         .chain(drawing.own.reserved_pads.iter().cloned())
         .collect();
-    let (shapes, extent, cells) = drawn(drawing, &module.name, &drawing.cell.shapes, more, &at)?;
+    let (shapes, extent, cells, fingers) =
+        drawn(drawing, &module.name, &drawing.cell.shapes, more, &at)?;
     let mut abutting: Vec<i32> = drawing
         .own
         .abutting
@@ -1171,6 +1191,7 @@ fn snapshot<'a>(
         placed: Some(placed),
         given: Some(given),
         cells,
+        fingers,
     })
 }
 
@@ -1441,7 +1462,8 @@ fn decoded<M: Message + Default>(held: &[draw_state::Held<Object, M>]) -> Result
 /// The drawing as a snapshot holds it once its rows are placed again as
 /// `moved` (`Snapshot._moved`): the rows' own shapes, each Ledare's, then
 /// the cells that their rows of cells placed, where the rows placed again
-/// put them; their extent; and those cells' shapes with their rows.
+/// put them; their extent; those cells' shapes with their rows; and the
+/// subcells' fingers.
 fn moved_drawing(drawing: &Drawing, name: &str, moved: &Placed) -> Result<Drawn_, Failure> {
     let own: Vec<Shape> = moved
         .rows

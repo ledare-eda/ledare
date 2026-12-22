@@ -179,6 +179,7 @@ impl Again {
             butts: Vec::new(),
             sized: Vec::new(),
             heads: Vec::new(),
+            channels: Vec::new(),
         })
     }
 }

@@ -30,11 +30,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use index_rust_proto::ledare::sim::Compiled;
 use quantity_rust_proto::ledare::Quantity;
+use reference_kinds::Kind;
 use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
 use spec_fixtures::conditions::Condition;
 use spec_format::At;
 use spec_format::model::{Look, Query};
-use spec_runner::compile::analysis::Kind;
+use spec_runner::compile::analysis as analysis_of;
 use spec_runner::compile::{Analysis, Simulation};
 use spec_runner::stages::role;
 
@@ -110,11 +111,9 @@ pub fn kept(named: &[String], name: Option<&str>) -> bool {
 /// call's condition as `window` gives it, and its columns, typed alone of
 /// complex vectors or of real ones at a call's condition as simulated, as
 /// `typed` types them. Of a query of the bias point, none of an analysis's
-/// rules, as it reads no analysis's plot. A term that `pins` says names a
-/// device's terminal or an instance's pin of the block's schematic is a
-/// reading of the simulation's alone, never a probe's or a save's of a net
-/// of that name (proposals/done/names_and_terminals.md, "In a look").
-#[allow(clippy::too_many_arguments)]
+/// rules, as it reads no analysis's plot. A pin's voltage is a
+/// reading of the simulation's alone, and a net's a probe's or a save's
+/// (proposals/done/names_and_terminals.md, "In a look").
 pub fn held<'c, 'l: 'c>(
     look: &Look,
     chosen: impl IntoIterator<Item = &'c Chosen<'l>>,
@@ -122,7 +121,6 @@ pub fn held<'c, 'l: 'c>(
     window: impl Fn(&Query, &Condition) -> Result<Option<Window>, String>,
     searches: impl Fn(&Chosen, &Call) -> bool,
     typed: impl Fn(&Columns, &Condition, bool) -> Result<(), String>,
-    pins: &dyn Fn(&str) -> bool,
 ) -> Vec<Fault> {
     let mut faults = Vec::new();
     for asked in chosen {
@@ -209,15 +207,13 @@ pub fn held<'c, 'l: 'c>(
                     }
                     // A probe of its type's, a look's save beside them, or
                     // a reading of a device's terminal or an instance's pin,
-                    // its type's or a look's, which a terminal or a pin that
-                    // the schematic names is alone
+                    // its type's or a look's
                     // (proposals/done/names_and_terminals.md, "In a look").
-                    let read = if pins(&term.name) {
+                    let read = if term.kind == Kind::Pin {
                         simulation.readings.contains(&term.name)
                     } else {
                         simulation.probes.contains(&term.name)
                             || simulation.saves.contains(&term.name)
-                            || simulation.readings.contains(&term.name)
                     };
                     if !read {
                         let read: Vec<&str> = simulation
@@ -233,7 +229,7 @@ pub fn held<'c, 'l: 'c>(
                         };
                         // A test's query reads only what its type saves.
                         let save = unsaved(asked.own);
-                        let what = if pins(&term.name) {
+                        let what = if term.kind == Kind::Pin {
                             ", the voltage at a device's terminal or an instance's pin, which its simulation doesn't read, and which no probe or save of a net of that name is"
                         } else {
                             ""
@@ -380,21 +376,21 @@ fn quantity(found: Option<&Quantity>) -> String {
 /// it ngspice stores from (ledare/toolbox/ngspice/compile/stored.rs).
 pub(crate) fn analysis(found: &Analysis) -> String {
     match &found.kind {
-        Some(Kind::Op(_)) => "op".to_string(),
-        Some(Kind::Dc(dc)) => format!(
+        Some(analysis_of::Kind::Op(_)) => "op".to_string(),
+        Some(analysis_of::Kind::Dc(dc)) => format!(
             "dc of {} from {} to {} in steps of {}",
             dc.source,
             quantity(dc.start.as_option()),
             quantity(dc.stop.as_option()),
             quantity(dc.step.as_option())
         ),
-        Some(Kind::Ac(ac)) => format!(
+        Some(analysis_of::Kind::Ac(ac)) => format!(
             "ac from {} to {}, {} points a decade",
             quantity(ac.start.as_option()),
             quantity(ac.stop.as_option()),
             ac.points_per_decade
         ),
-        Some(Kind::Tran(tran)) => {
+        Some(analysis_of::Kind::Tran(tran)) => {
             let read = match tran.read_from.as_option() {
                 Some(from) => format!(", read from {}", quantity(Some(from))),
                 None => String::new(),
@@ -405,7 +401,7 @@ pub(crate) fn analysis(found: &Analysis) -> String {
                 quantity(tran.step.as_option())
             )
         }
-        Some(Kind::Noise(noise)) => format!(
+        Some(analysis_of::Kind::Noise(noise)) => format!(
             "noise of {} from {}, {} to {}",
             noise.output,
             noise.source,

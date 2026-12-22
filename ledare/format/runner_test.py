@@ -23,7 +23,7 @@ _FILES = {
     "example.stk": "layout(frames=[frame(columns=[left_end(top), vss:=column('vss'), right_end(top)],rows=[top:=rail('vss', vss)])])\n",
     "example.bench": "x=fixture(ground=net('vss'),labels=[label(net('vss'),at=pin('DUT.vss'))],elements={'DUT':dut(at=(10,10))})\nbench(measurements={'m':operating_point(x,currents=[source('VDD')])})\n",
     "example.spec": "spec(no_activity='x',tests={'t':test(expect=[at_most((1),q('1 V')+q('2 V'),label='l')])})\n",
-    "example.look": "look(queries={'t':query(test='t',columns=[v( 'out' )])})\n",
+    "example.look": "look(queries={'t':query(test='t',columns=[v( net('out') )])})\n",
 }
 
 

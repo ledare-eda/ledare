@@ -2439,18 +2439,18 @@ member gives:
 - its fingers' channels where the rows put them, every transform composed.
 
 The channels are recognised in the block's own cell, among the shapes that its
-own drawing drew, in its own nets, against its own module's MOSFETs and its
-cell's dummies, as fingers.py recognises a placed cell's (`fingers::finger`): no
-name of the layout's enters, so no finger is taken for another block's. A member
-whose channels number other than its fingers times its multiplier is refused,
-naming the group, the member and the cell: the matching test would fail on it
-too, and the lowering couldn't hold what isn't found. The placed channels are
-every diffusion shape of no net that a cell's blocks draw, recorded by the
-drawing that drew them before any device is recognised, so a dummy's and the
-fingers of parallel devices that can't be told apart are among them, which
-`channels_at` drops and which could still match a parent's MOSFET by their nets.
-Both stand where the rows stand and move with their row when the rows are placed
-again at a decision's gaps. *Rejected:*
+own drawing drew, in its own nets, by its cell's record of its fingers, held to
+its own module's MOSFETs and its cell's dummies, as fingers.py recognises a
+placed cell's (`fingers::placed_channels`): no name of the layout's enters, so
+no finger is taken for another block's, and a member in parallel with another
+device has its own. A member whose channels number other than its fingers times
+its multiplier is refused, naming the group, the member and the cell: the
+matching test would fail on it too, and the lowering couldn't hold what isn't
+found. The placed channels are every diffusion shape of no net that a cell's
+blocks draw, recorded by the drawing that drew them before any device is
+recognised, so a dummy's are among them, which could still match a parent's
+MOSFET by their nets. Both stand where the rows stand and move with their row
+when the rows are placed again at a decision's gaps. *Rejected:*
 
 - the child's cell recording its own gates at its `finish`, in a field of
   `Geometry` (it moves the records golden of every block with a moderate or
@@ -8672,22 +8672,19 @@ what metal over a gate does to its channel's stress and hydrogen passivation.
   (`Checker::placed_group`, `parts::unplaced_paths`); the expansion writes the
   paths as written. `finish` finds the members' gates where the rows' records
   put them (`Rows.matched_groups`, "A row of cells records the matched groups of
-  the blocks that it places, ..."), or, of a block that a test places by
-  `Cell.place`, which no row records, in the block's own cell, by the records'
-  rule (placed_gates.py), and G13 keeps off them as off the layout's own, and
-  off every group, the layout's own or a placed block's, that asks for no
-  unrelated conductors, of other nets than each member's own, but one that the
-  layout's own waiver names whole, as its lowering keeps nothing of its own
+  the blocks that it places, ..."), and G13 keeps off them as off the layout's
+  own, and off every group, the layout's own or a placed block's, that asks for
+  no unrelated conductors, of other nets than each member's own, but one that
+  the layout's own waiver names whole, as its lowering keeps nothing of its own
   routing off that group either (layout_library.md, "A finished cell draws G13's
-  wider metal lines ..."). A member whose gates neither a record nor its cell
-  gives, as a block drawn elsewhere, `finish` refuses, as nothing would measure
-  the metal over it. *Rejected:* inheriting a child's own statement (it would
-  need a record of the child's statements, moving the records golden of every
-  block that states one, and no placer could opt out); every placed group that
-  asks for the same metal held by default at `"equal"` (it would change every
-  parent's solve, and refuse drawings that no one asked to hold); a member named
-  by the child's own name in the parent's statement (two placed blocks of one
-  module would share it).
+  wider metal lines ..."). A member whose gates no record gives, as a block
+  drawn elsewhere, `finish` refuses, as nothing would measure the metal over it.
+  *Rejected:* inheriting a child's own statement (it would need a record of the
+  child's statements, moving the records golden of every block that states one,
+  and no placer could opt out); every placed group that asks for the same metal
+  held by default at `"equal"` (it would change every parent's solve, and refuse
+  drawings that no one asked to hold); a member named by the child's own name in
+  the parent's statement (two placed blocks of one module would share it).
 - **What metal counts.** What the matching test's same metal reads, so that a
   statement held is one that it passes: every conductor that it reads over a
   gate (`li`, the metals and a MIM capacitor's top plate,
@@ -8708,11 +8705,11 @@ what metal over a gate does to its channel's stress and hydrogen passivation.
   conductors, find the gates of the layout's own drawings, the cell's and each
   subcell's at any depth (draw/finishing_techniques.rs's `drawings`: a placed
   subcell's cell's shapes by their scope, `Shape.scope`), each drawing's fingers
-  among its own shapes alone (the crate `techniques`' `drawn_gates`), never
-  among a placed block's, whose fingers are its own module's and whose nets meet
-  the cell's only through its ports. So G13 widens no line over a subcell's
-  matched gates that it keeps off as its own, and `finish` counts a member's
-  fingers that a subcell draws.
+  among its own shapes alone, by the cell's record of them (the crate
+  `techniques`' `drawn_gates`), never among a placed block's, whose fingers are
+  its own module's and whose nets meet the cell's only through its ports. So G13
+  widens no line over a subcell's matched gates that it keeps off as its own,
+  and `finish` counts a member's fingers that a subcell draws.
 - **The front end** checks that each member is in a row of transistors that the
   statement may name: of any diagram of the call tree, the subcells' at any
   depth, where the block's own layout states it, and of its own diagram where a
@@ -8942,14 +8939,14 @@ cells draw ("A row of cells records the matched groups of the blocks that it
 places, ..."), which the lowering reads (keep_off.rs; matched gates design, MR
 C):
 
-- **Its own and the records.** The layout's own gates are recognised among the
-  shapes drawn before the routing less the placed channels
-  (`Rows.placed_channels`), each a diffusion shape of no net at a recorded
-  rectangle, by the identity that the placing step recorded; a layout that
-  places no block has none, so no leaf changes. A placed block's gates are its
-  record's, where the rows put them, moving with the record's row and that row's
-  frame; its group is named as the matching test names it, "no unrelated
-  conductors over XC/M1+M2".
+- **Its own and the records.** The layout's own gates are those of the fingers
+  that its rows and subcells recorded drawing (`Rows.fingers`), among the shapes
+  drawn before the routing less the placed channels (`Rows.placed_channels`),
+  each a diffusion shape of no net at a recorded rectangle, by the identity that
+  the placing step recorded; a layout that places no block has none, so no leaf
+  changes. A placed block's gates are its record's, where the rows put them,
+  moving with the record's row and that row's frame; its group is named as the
+  matching test names it, "no unrelated conductors over XC/M1+M2".
 - **The share before the routing** of a record's member is measured as the
   matching test measures it: the union, over its channels, of the conductors of
   the predicate above, metal and a net's diffusion, taps and poly, of nets other

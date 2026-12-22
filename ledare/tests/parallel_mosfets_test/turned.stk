@@ -1,0 +1,71 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    MA and MB in one row of a subcell, `pair`, which stands mirrored and turned a quarter in the
+    block's own layout.
+"""
+
+pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
+
+
+def pair():
+    """MA beside MB above a tap rail of vss: g, y and vss cross the cut."""
+    return layout(
+        interface = interface(
+            ports = [
+                port("vss", vss_col),
+                port("g", edge_part(g_col, "top")),
+                port("y", edge_part(y_col, "bottom")),
+            ],
+        ),
+        frames = [
+            frame(
+                columns = [
+                    vss_col := column("vss", min_width = pin_width, to = ["top", "bottom"]),
+                    left_end(row_, tap),
+                    right_end(row_, tap),
+                    g_col := column("g", min_width = pin_width, to = "top"),
+                    y_col := column("y", min_width = pin_width, to = "bottom"),
+                ],
+                rows = [
+                    t_g := track(wire("g", gate(row_, "g"), g_col)),
+                    row_ := row("MA MB", sd = "down"),
+                    t_y := track(wire("y", contacts(row_, "y"), y_col)),
+                    tap := rail("vss", contacts(row_, "vss"), vss_col),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    interface = interface(ports = [port("g", w_g), port("y", w_y), port("vss", w_vss)]),
+    frames = [
+        frame(
+            columns = [
+                left_end(a),
+                right_end(a),
+            ],
+            rows = [
+                a := cells(
+                    pair(),
+                    mirrored = ["pair"],
+                    turned = {"pair": 90},
+                    above = [
+                        t_vss := track(
+                            w_vss := wire("vss", contacts(a, "vss"), layer = "m4", to = "right"),
+                        ),
+                        t_g := track(w_g := wire("g", contacts(a, "g"), layer = "m4", to = "left")),
+                        t_y := track(
+                            w_y := wire("y", contacts(a, "y"), layer = "m4", to = "right"),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        single_cuts(["g"]),
+    ],
+)

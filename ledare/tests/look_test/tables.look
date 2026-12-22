@@ -7,7 +7,7 @@ look(
             test = "keyed_statistic",
             where = temperatures(40),
             measure = "nominal",
-            columns = [v("a"), i("VA")],
+            columns = [v(net("a")), i(source("VA"))],
             window = (q("0 s"), q("1 s")),
             doc = """
                 The resistor's nominal current at 40 degC: an operating point, which a window keeps
@@ -24,7 +24,7 @@ look(
             test = "keyed_statistic",
             where = temperatures(40),
             measure = "nominal",
-            columns = [v("a"), i("VA")],
+            columns = [v(net("a")), i(source("VA"))],
             keep_bias_point = True,
             doc = """
                 Where the resistor sits at 40 degC: the operating point that its simulation kept.
@@ -39,7 +39,7 @@ look(
         ),
         "samples": query(
             test = "statistic",
-            columns = [i("VA")],
+            columns = [i(source("VA"))],
             seeds = [3, 7],
             doc = "Two Monte Carlo samples of the resistor's current.",
         ),

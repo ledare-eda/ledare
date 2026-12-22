@@ -3,9 +3,9 @@
 
 //! The symmetry check in Rust (proposals/done/layout_in_rust.md, step 16h), of
 //! the readings that its action gives it (symmetry_readings.proto): the
-//! extracted netlist's cards (`cards`), its passives' sizes and points of
-//! the extraction's typed result and the units of the cells that it was
-//! extracted from (`Evidence`), the schematic's names in them
+//! extracted netlist's cards (`cards`), its passives' sizes and its devices'
+//! points of the extraction's typed result and the units and the fingers of
+//! the cells that it was extracted from (`Evidence`), the schematic's names in them
 //! (the crate `net_names`, ledare/circuit) and the nets' capacitances
 //! (`parasitics`); the nets' resistor networks, solved (`networks`); the
 //! pairs' comparison (`compare`), the calibration (`calibration`) and the
@@ -26,10 +26,14 @@ pub mod report;
 #[path = "symmetry_tests.rs"]
 mod tests;
 
+#[cfg(test)]
+mod parallel_mosfets_tests;
+
 /// An error as the Python raised it: its class and its words, the net
 /// names' crate's (ledare/circuit/net_names.rs), which the check shares.
 pub use net_names::Raised;
 
-/// What the matched groups' comparison reads of a block's extraction and
-/// its cells, and the extracted passives' sizes by their cards' names.
-pub use allocation::{Evidence, Sizes};
+/// What the comparisons read of a block's extraction and its cells, the
+/// extracted passives' sizes by their cards' names, and what they read of
+/// the PDK with it.
+pub use allocation::{Evidence, Sizes, Sizing};

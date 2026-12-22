@@ -8972,6 +8972,19 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         visibility = [Label("//framework_tests/private:__pkg__")] + _private(),
     )
 
+    # The drawn cells and the schematic's circuit, which framework_tests reads
+    # to hold each cell's record of the channels that it draws to its shapes
+    # and its devices (framework_tests/private/drawn_fingers_test.rs). A
+    # test's alone, as the GDS files are.
+    native.filegroup(
+        name = name + "_cells_files",
+        testonly = True,
+        srcs = [layout],
+        output_group = "cells",
+        tags = built_tags,
+        visibility = [Label("//framework_tests/private:__pkg__")] + _private(),
+    )
+
     # LVS runs at the same time as extraction, and the LVS test, the spec
     # test after layout, and framework_tests/private read its report.
     layout_lvs(
@@ -10531,7 +10544,8 @@ def _drawn_golden_arguments(ctx, info):
 
     Each of `ctx.attr.layouts` is the block's `name_<pdk>_layout` on one of
     `ctx.attr.processes`, in their order, whose Drawing, cells and circuit
-    the test reads rather than drawing the layout itself.
+    the test reads rather than drawing the layout itself, with the process's
+    descriptor, whose MOSFET classes the cells' fingers are held to.
     """
     if ctx.attr.changes:
         fail("%s: a golden test that reads the block's layouts (`layouts`) draws nothing, so it takes no `changes`" % ctx.label)
@@ -10551,7 +10565,12 @@ def _drawn_golden_arguments(ctx, info):
     args = []
     files = []
     for layout in layouts:
-        for flag, file in (("--drawing", layout.drawing), ("--cells", layout.cells), ("--circuit", layout.circuit)):
+        for flag, file in (
+            ("--drawing", layout.drawing),
+            ("--cells", layout.cells),
+            ("--circuit", layout.circuit),
+            ("--pdk-descriptor", info.pdks[layout.pdk].descriptor),
+        ):
             args.append("%s=%s=%s" % (flag, layout.pdk, _rlocationpath(ctx, file)))
             files.append(file)
     return struct(args = args, files = files)
@@ -10673,9 +10692,9 @@ def _golden_arguments_impl(ctx):
 # ledare/layout/block_golden.py and ledare/layout/golden/block_golden.rs):
 # of a block's own golden, the Drawing,
 # cells and circuit that its layout action wrote on each process, from the
-# layouts' LedareLayoutInfo; of another, the layout and the
-# parameters on each process, from `block`'s LedareBlockInfo, and the
-# changes. And the golden file and the test's label. With the files in its
+# layouts' LedareLayoutInfo, and the process's descriptor; of another, the
+# layout and the parameters on each process, from `block`'s LedareBlockInfo, and
+# the changes. And the golden file and the test's label. With the files in its
 # runfiles.
 _golden_arguments = rule(
     implementation = _golden_arguments_impl,
@@ -10805,9 +10824,9 @@ def _block_golden_test(name, block, prefix, processes, golden, golden_spdx, size
     //ledare/layout/golden:block_golden (block_golden.rs), which reads them
     as block_golden.py's `--drawing` half did, and takes its arguments and
     the golden tests' flags. So the test draws nothing, and needs neither the
-    block's code nor a PDK, nor Python. A rule, `name_arguments`, writes
-    its arguments from the layouts' LedareLayoutInfo. It is tagged
-    `layout_golden`, as `layout_golden_test` tags the others, for
+    block's code nor Python, and of a PDK its descriptor alone. A rule,
+    `name_arguments`, writes its arguments from the layouts' LedareLayoutInfo.
+    It is tagged `layout_golden`, as `layout_golden_test` tags the others, for
     `golden_update`.
 
     Args:

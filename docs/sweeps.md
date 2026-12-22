@@ -101,23 +101,23 @@ such as the drops when its spec declares no DC state, or when no point of the
 extraction tells the cards of members in parallel apart; `-` if nothing was
 compared or left unchecked: the schematic has no symmetric or mirrored pairs,
 and its groups' rules compared no members, as for groups of instances, which
-aren't compared yet, or a group of passives that asks for the coupling alone and
-is one electrical element; a rule counts once, however many members its
-shortfall's elements hold). A sweep doesn't read the block's exceptions file, so
-`short` counts the shortfalls that the block lists too, which its symmetry test
-accepts. The variant's symmetry report lists what differs, and for each group's
-rule the worst comparison and those over their limits, with their values and
-limits. `match` says whether the layout does what the levels of the schematic's
-matched groups ask of it (see [Checks](layout.md#checks)): `ok`, or how many
-rules the groups fall short of, counted over all groups, with those that its
-exceptions file lists, and those of the blocks that the variant places, but not
-a placed block's own shortfalls, which its own matching report has, the child
-variants' that the sweep makes among them (see [Children](#children)); `-` if no
-group of transistors is checked; `error` if the layout's fingers aren't the
-schematic's, which the matching report explains (a variant's sizes can draw what
-no test has). The matching report has each rule's value, so a sweep over
-layouts, chosen by a parameter, shows what each one buys: how far apart a pair's
-centroids are, how much of its gate area is under other nets' metal.
+aren't compared yet, or a group that asks for the coupling alone and is one
+electrical element; a rule counts once, however many members its shortfall's
+elements hold). A sweep doesn't read the block's exceptions file, so `short`
+counts the shortfalls that the block lists too, which its symmetry test accepts.
+The variant's symmetry report lists what differs, and for each group's rule the
+worst comparison and those over their limits, with their values and limits.
+`match` says whether the layout does what the levels of the schematic's matched
+groups ask of it (see [Checks](layout.md#checks)): `ok`, or how many rules the
+groups fall short of, counted over all groups, with those that its exceptions
+file lists, and those of the blocks that the variant places, but not a placed
+block's own shortfalls, which its own matching report has, the child variants'
+that the sweep makes among them (see [Children](#children)); `-` if no group of
+transistors is checked; `error` if the layout's fingers aren't the schematic's,
+which the matching report explains (a variant's sizes can draw what no test
+has). The matching report has each rule's value, so a sweep over layouts, chosen
+by a parameter, shows what each one buys: how far apart a pair's centroids are,
+how much of its gate area is under other nets' metal.
 
 `em` says whether the layout's wires and cuts carry no more current than the
 PDK's electromigration limits allow, as the block's electromigration test holds

@@ -401,13 +401,13 @@ impl Tree {
     /// `walk` gives them, each with where it stands in that cell: its
     /// instances' transforms composed from its own up, each followed by the
     /// one that placed it (`Transform.then`), the cell's own the identity,
-    /// as a caller of `Cell.walk` composed them (passive_units.py's
-    /// `_placements`); None where a composition's offset, its own or one
+    /// as a caller of `Cell.walk` composed them (cell.py's
+    /// `Cell.placements`); None where a composition's offset, its own or one
     /// above it, passes 64 bits, as `then` refused it, and the walk goes on
     /// past it.
     ///
     /// Each cell walked is given with its own transform, two of one path
-    /// among them, where `_placements` keeps them in a dict by their paths,
+    /// among them, where `Cell.placements` keeps them in a dict by their paths,
     /// whose last of a path stands for both: a caller that looks a path up
     /// keeps the last, as `Nets` names a path by the last visited. Each
     /// path is made whole, as `walk`'s are, so that a chain of named
@@ -544,8 +544,8 @@ fn named(named: &NamedCut) -> Result<Rect, Refusal> {
 /// refused them, in its order: a dummy that isn't a MOSFET, a turned
 /// device's plate, an edge of no side, then the rectangles of the G13
 /// lines, the guard rings, the tap rows, the transistor rows, the G13 and
-/// end-pad outcomes, the named cuts, the sized cuts and the strips and
-/// plates (`passives`), then each subcell's
+/// end-pad outcomes, the named cuts, the sized cuts, the strips and
+/// plates (`passives`) and the channels (`fingers`), then each subcell's
 /// scope, its transform, its box and its records' rectangles, as
 /// `_scope_record` read them. The other records read nothing that the Python refused.
 fn records(name: &str, geometry: &Geometry) -> Result<(), Refusal> {
@@ -602,6 +602,9 @@ fn records(name: &str, geometry: &Geometry) -> Result<(), Refusal> {
         shape_rect(cut.cut.as_option())?;
     }
     for unit in &geometry.passives {
+        rect_of(unit.rect.as_option())?;
+    }
+    for unit in &geometry.fingers {
         rect_of(unit.rect.as_option())?;
     }
     for scope in &geometry.subcells {
@@ -1009,17 +1012,9 @@ impl Iterator for Shapes<'_> {
         let frame = &self.walk.frames()[at];
         let cell = frame.cell;
         let own = self.tree.made[cell].rects[shape];
-        if at == 0 {
-            return Some(Ok(Flat {
-                path: Rc::from(""),
-                cell,
-                shape,
-                rect: own,
-                serial: 0,
-            }));
-        }
         let serial = frame.serial();
-        let placed: Placed = frame.placed;
+        // The top's own shapes stand as drawn.
+        let placed: Option<Placed> = (at > 0).then_some(frame.placed);
         let path = match &self.held {
             Some((of, path)) if *of == serial => path.clone(),
             _ => {
@@ -1028,7 +1023,7 @@ impl Iterator for Shapes<'_> {
                 path
             }
         };
-        let Some(rect) = placed.rect(&own) else {
+        let Some(rect) = placed.map_or(Some(own), |placed| placed.rect(&own)) else {
             self.walk.end();
             self.held = None;
             return Some(Err(Overflow));

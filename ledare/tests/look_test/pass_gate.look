@@ -7,13 +7,13 @@ look(
             activity = "switching",
             where = corners("ff") * supplies(1.1),
             columns = [
-                v("en"),
-                v("y"),
-                v("DUT/enb"),
-                i("DUT/MP1.g"),
-                i("DUT/MP2.d"),
-                i("DUT/MN2.d"),
-                i("VDD"),
+                v(net("en")),
+                v(net("y")),
+                v(net("DUT/enb")),
+                i(pin("DUT/MP1.g")),
+                i(pin("DUT/MP2.d")),
+                i(pin("DUT/MN2.d")),
+                i(source("VDD")),
             ],
             doc = """
                 The laid-out transmission gate switching at ff and the highest supply, reading its
@@ -24,13 +24,16 @@ look(
         "balance": query(
             activity = "switching",
             where = corners("ff") * passive_corners("tt") * supplies(1.1),
-            columns = [v("DUT/enb"), sum_enb := i("DUT/MP1.g") + i("DUT/MP2.d") + i("DUT/MN2.d")],
+            columns = [
+                v(net("DUT/enb")),
+                sum_enb := i(pin("DUT/MP1.g")) + i(pin("DUT/MP2.d")) + i(pin("DUT/MN2.d")),
+            ],
             doc = "Computed current sum on internal net enb of the metered activity.",
         ),
         "bias": query(
             activity = "switching",
             where = corners("tt") * passive_corners("tt") * supplies(1.0),
-            columns = [v("DUT/enb"), i("DUT/MP2.d")],
+            columns = [v(net("DUT/enb")), i(pin("DUT/MP2.d"))],
             keep_bias_point = True,
             doc = "The operating point kept after the laid-out block's metered activity.",
         ),

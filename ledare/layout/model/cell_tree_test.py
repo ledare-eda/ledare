@@ -578,8 +578,21 @@ class MadeLibrariesTest(unittest.TestCase):
                     cell(
                         "top",
                         passives=[
-                            cell_pb2.PassiveUnit(device="R1", rect=_unit()),
-                            cell_pb2.PassiveUnit(device="R1", rect=cell_pb2.Rect()),
+                            cell_pb2.DeviceRect(device="R1", rect=_unit()),
+                            cell_pb2.DeviceRect(device="R1", rect=cell_pb2.Rect()),
+                        ],
+                        subcells=[cell_pb2.SubcellScope(rotation=30)],
+                    )
+                ],
+                top="top",
+            ),
+            "a channel of no area before a subcell's turn": cell_pb2.Library(
+                cells=[
+                    cell(
+                        "top",
+                        fingers=[
+                            cell_pb2.DeviceRect(device="M1", rect=_unit()),
+                            cell_pb2.DeviceRect(device="", rect=cell_pb2.Rect()),
                         ],
                         subcells=[cell_pb2.SubcellScope(rotation=30)],
                     )
@@ -712,7 +725,7 @@ def python_placed(data: bytes, path: str, at: int = 0) -> Any:
     """Each cell of the cell made at `at` of `data`, the top's 0, at every
     level, as `Cell.walk` at `path` gives it, with its instances' transforms
     composed, each then the one
-    that placed its cell, as passive_units.py's `_placements` composed
+    that placed its cell, as cell.py's `Cell.placements` composes
     them: its path, its cell's place (as `python` numbers them) and its
     transform; where a composition passes 64 bits, `("overflow", words)`
     last."""

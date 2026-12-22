@@ -15,7 +15,7 @@ look(
                 ),
             ],
             conditions = temperatures(125) * sweep("common_mode", q("0.8 1")),
-            columns = [v("clk"), v("outp"), v("outn")],
+            columns = [v(net("clk")), v(net("outp")), v(net("outn"))],
             doc = """
                 The decisions of two cycles of ten times the smallest input, with clkb 100 ps late,
                 at ss: the bench's instance with those parameters replaced.
@@ -43,7 +43,7 @@ look(
                     commit_fraction = 0.1,
                 ),
             ],
-            columns = [v("clk"), v("outp"), v("outn")],
+            columns = [v(net("clk")), v(net("outp")), v(net("outn"))],
             doc = "One cycle at a common mode of 0.3 of the supply, by an instance written whole.",
         ),
     },

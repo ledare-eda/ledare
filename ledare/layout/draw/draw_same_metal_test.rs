@@ -342,7 +342,7 @@ fn m2_first_gate(drawing: &Drawing, inputs: &Inputs) -> Rect {
             net,
         })
         .collect();
-    let mut gates: Vec<Rect> = fingers::channels(&viewed, &mosfets)
+    let mut gates: Vec<Rect> = fingers::channels(&viewed, &[], &mosfets)
         .into_iter()
         .filter(|(name, _)| name == "M2")
         .map(|(_, rect)| rect)

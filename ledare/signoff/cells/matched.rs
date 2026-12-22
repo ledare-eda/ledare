@@ -1811,7 +1811,7 @@ fn owned(records: Vec<(Rect, &str)>) -> Vec<(Rect, String)> {
 /// with its device by its name in the cell's module, and its shapes, flat,
 /// of `by_path`; of a cell whose module the circuit hasn't, no records nor
 /// shapes. Each is moved to where its path's last placement stands
-/// (`Walk::at_path`), as `_placements` keyed them, looked up for every
+/// (`Walk::at_path`), as `Cell.placements` keys them, looked up for every
 /// placement; a composition or a rectangle past 64 bits refused.
 fn placed_of(
     tree: &Tree,

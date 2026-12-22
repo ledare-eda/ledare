@@ -438,8 +438,8 @@ placed = place_rows([
   rows: `"M1 M2 M2 M1"` interdigitates two devices. `sd` turns the row: its
   sources and drains up and its gates down (`"up"`), or the other way
   (`"down"`), which `row` requires, as nothing chooses it.
-- One device may stand in several rows, so a transistor drawn in parts is one
-  device, not several in parallel
+- One device may stand in several rows, so a transistor drawn in parts is best
+  written as one device, not as several in parallel
   ([A transistor in parts](#a-transistor-in-parts)).
 - Neighbouring transistors share diffusion where their facing ends are on the
   same net and their fingers are of one width; each is flipped to make that
@@ -713,13 +713,13 @@ symmetry = [mirror_y()],
 
 The halves need no `symmetric(...)`, as they are one device.
 
-Two MOSFETs of one polarity on the same gate, source and drain can draw and pass
-LVS, but sign-off and post-layout simulation refuse them, whatever their sizes:
-a finger's device is found by its nets, which are both devices'. Their error
-says that "the fingers of parallel devices can't be told apart". The layout
-itself is refused where it must know their gates, as for a `same_metal` over
-them, or where a placed block has one in a matched group. It then says that some
-of their fingers are missing.
+Write two devices in parallel where something needs them apart: where they
+differ in length, class or finger width, or where the circuit names each, as a
+`symmetric` of the two does. The cell records which device each finger was drawn
+for, so that sign-off, post-layout simulation and Monte Carlo each find a
+finger's own device, also of two alike. The symmetry test compares their wiring
+with each other's, and a matched group that holds them, by each one's own
+fingers ([Intents](intents.md#electrical-scope-and-sign-off)).
 
 ### Classes in one frame
 
@@ -2901,18 +2901,28 @@ the item in the block's exceptions file (`guideline_decline` under
 `ledare/layout/fingers.py` recognises every transistor finger of a finished cell
 from its shapes, the blocks placed in it included: a `diff` shape without a net
 is a channel, the `poly` across it its gate, and the `diff` on either side its
-source and drain, whose nets, with the gate's, name its device, or the dummy
-that its cell reports on those nets (of its width and length, if several are).
-Candidates of two polarities that remain, devices or dummies, are told apart by
-the implant that covers the channel whole, `nplus` or `pplus`. Each finger comes
-with which way its gate runs, which side its source is on, the run of diffusion
-it is in, the n-wells' edges within 20 um, and whether it is a dummy. A channel
-that is no device's or dummy's is an error, and so is one that is still either
-of two after its size and its implant: parallel devices of one polarity on the
-same nets (whatever their cell; LVS merges those of one cell and length), a
+source and drain. Its device is the one that the cell's rows recorded drawing it
+for (`Cell.fingers`), so devices in parallel are each their own. The record is
+held to the drawing: the channel must be on its device's gate, source and drain,
+of its finger width and length, under the implant of its polarity, `nplus` or
+`pplus`, and under the markers of its MOSFET class, which the PDK's layout rules
+name. A finger that the record gives no name is a dummy's, the one that the cell
+reports of those nets, size, implant and class. A channel without an entry, an
+entry without a channel and one that differs from the drawing are errors that
+name the channel and what differs, and so is a device or a dummy with other than
+its fingers times its multiplier in the cell.
+
+A cell that records no finger, built by hand or drawn before the record, is read
+by its nets. A channel is then the device's, or the reported dummy's (of its
+width and length, if several are), on its nets. Candidates of two polarities are
+told apart by the implant that covers the channel whole. A channel that is still
+either of two is an error: parallel devices of one polarity on the same nets, a
 device and a dummy of one polarity, dummies none of which is its size, or any
-two under no implant whole, or under both. So is a device or a dummy with other
-than its fingers times its multiplier in the cell.
+two under no implant whole, or under both.
+
+Each finger comes with which way its gate runs, which side its source is on, the
+run of diffusion it is in, the n-wells' edges within 20 um, and whether it is a
+dummy.
 
 A cell's dummies (see [Dummies](#dummies)) reach the checks that compare its
 devices with the schematic's by the cell: `ledare_block`'s layout writes the
@@ -3088,12 +3098,12 @@ the spec names (`moderate_match` and `precise_match` ask for them by default),
 and their drains' coupling to the nets that they share, where the pairs don't
 compare it (`precise_match`'s default); the exceptions file lists a coupling
 that falls short under `symmetry`, `M1+M2: equal_coupling_per_unit`, a group
-that the test doesn't compare, of instances or of MOSFETs in parallel, alone
-under `symmetry`, `M1+M2`, and a group whose drops fall short, or whose members'
-cards in parallel no point of the extraction tells apart, under `drops`,
-`M1+M2`, and the symmetry test reads them; a group listed alone that the test
-compares fails it as stale. A block whose spec declares no DC state names
-`drops` in its exceptions file's `unchecked`, as the drops have nothing to read.
+that the test doesn't compare, of instances, alone under `symmetry`, `X1+X2`,
+and a group whose drops fall short, or whose members' cards in parallel no point
+of the extraction tells apart, under `drops`, `M1+M2`, and the symmetry test
+reads them; a group listed alone that the test compares fails it as stale. A
+block whose spec declares no DC state names `drops` in its exceptions file's
+`unchecked`, as the drops have nothing to read.
 
 The electromigration check, `<block>_<pdk>_electromigration_report.binpb`
 (`ledare/signoff/electromigration`), also reads the cells that the layout action

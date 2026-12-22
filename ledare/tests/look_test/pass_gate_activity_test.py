@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """A look's tables of a laid-out block's metered activity pool: reads
-terminal currents (`i("DUT/...")`) from `pass_gate`'s electromigration pool,
+terminal currents (`i(pin("DUT/..."))`) from `pass_gate`'s electromigration pool,
 checking KCL balance across the three terminals on internal net `enb` and
 bias-point terminal current capture."""
 

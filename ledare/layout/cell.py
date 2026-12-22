@@ -231,12 +231,12 @@ class TurnedDeviceRecord:
 
 
 @dataclass(frozen=True)
-class PassiveUnitRecord:
-    """A strip of a PDK resistor or a top plate of a MIM capacitor that the
-    cell draws, as it records it (cell.proto's `PassiveUnit`): its device,
-    by its name in the cell's module, and its rectangle in the cell's
-    frame, which a post-layout reader gives an extracted card its device
-    by."""
+class DeviceRectRecord:
+    """A strip of a PDK resistor, a top plate of a MIM capacitor or a
+    MOSFET's channel that the cell draws, as it records it (cell.proto's
+    `DeviceRect`): its device, by its name in the cell's module, "" of a
+    dummy finger, and its rectangle in the cell's frame, which a post-layout
+    reader gives an extracted card its device by."""
 
     device: str
     rect: Rect
@@ -465,7 +465,10 @@ class Cell(CellBase):
         self.sized_cuts: list[SizedCut] = []
         # Each strip and top plate that the cell's drawing draws, with its
         # device (see cell.proto).
-        self.passives: list[PassiveUnitRecord] = []
+        self.passives: list[DeviceRectRecord] = []
+        # Each channel of a MOSFET's finger that the cell's drawing draws,
+        # with its device, "" of a dummy's (see cell.proto).
+        self.fingers: list[DeviceRectRecord] = []
         # For external cells: their GDS and the name of the cell in it.
         self.external: tuple[bytes, str] | None = None
         # Whether it is a subcell's cell, of its placer's stick diagram
@@ -497,6 +500,20 @@ class Cell(CellBase):
         copy = circuit_pb2.Device()
         copy.CopyFrom(device)
         self.dummies.append(copy)
+
+    def placements(self) -> dict[str, Transform]:
+        """Where each cell placed in this one, at every level, stands in it,
+        by its path as `walk` names it, "" for this cell itself."""
+        found = {"": Transform()}
+
+        def placed(inside: Cell, path: str, transform: Transform) -> None:
+            for instance in inside.instances:
+                at = f"{path}/{instance.name}" if path else instance.name
+                found[at] = instance.transform.then(transform)
+                placed(instance.cell, at, found[at])
+
+        placed(self, "", Transform())
+        return found
 
     def proto(self) -> cell_pb2.Cell:
         """The cell as data, without the cells it places: its drawing written
@@ -612,6 +629,8 @@ class Cell(CellBase):
         geometry.sized_cuts.extend(_sized_proto(s) for s in self.sized_cuts)
         for unit in self.passives:
             geometry.passives.add(device=unit.device, rect=unit.rect.proto())
+        for unit in self.fingers:
+            geometry.fingers.add(device=unit.device, rect=unit.rect.proto())
         geometry.subcells.extend(_scope_proto(scope) for scope in self.subcells)
         geometry.subcell = self.subcell
         return geometry.SerializeToString(deterministic=True)
@@ -715,7 +734,10 @@ class Cell(CellBase):
         ]
         self.sized_cuts = [_sized_record(s) for s in geometry.sized_cuts]
         self.passives = [
-            PassiveUnitRecord(u.device, Rect.of(u.rect)) for u in geometry.passives
+            DeviceRectRecord(u.device, Rect.of(u.rect)) for u in geometry.passives
+        ]
+        self.fingers = [
+            DeviceRectRecord(u.device, Rect.of(u.rect)) for u in geometry.fingers
         ]
         self.subcells = [_scope_record(s) for s in geometry.subcells]
         self.subcell = geometry.subcell

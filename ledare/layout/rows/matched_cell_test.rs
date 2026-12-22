@@ -129,7 +129,7 @@ fn each_members_gates_and_nets_are_the_matching_tests() {
     let wrap_lib = matched_library("wrap", &["wrap", "pair"]);
 
     let request = message::PlaceRequest {
-        rules: MessageField::some(pdk),
+        rules: MessageField::some(pdk.clone()),
         declarations: MessageField::some(message::Declarations {
             frames: vec![message::DeclaredFrame {
                 name: String::new(),
@@ -281,6 +281,7 @@ fn each_members_gates_and_nets_are_the_matching_tests() {
                 name: tree.name(*cell_at),
                 external: tree.external(*cell_at).is_some(),
                 dummies,
+                fingers: Vec::new(),
             }
         })
         .collect();
@@ -289,8 +290,9 @@ fn each_members_gates_and_nets_are_the_matching_tests() {
         .iter()
         .map(|m| (m.name.as_str(), mosfets_of(m)))
         .collect();
-    let recognised =
-        fingers::recognised(&flat, &walk, &module_mosfets).expect("finished cell fingers");
+    let classes = fingers::Classes::of(&pdk.layout);
+    let recognised = fingers::recognised(&flat, &walk, &module_mosfets, &classes)
+        .expect("finished cell fingers");
     let nets = Nets::new(&tree, 0, &package);
     let cell_names: BTreeMap<&str, &str> = walk_items
         .iter()

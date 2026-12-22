@@ -246,3 +246,22 @@ fn an_nmos_and_a_pmos_dummy_of_one_size_on_vss() {
     assert_eq!(reasons.len(), 1);
     assert!(reasons[0].contains("is dummy1 or dummy2"), "{}", reasons[0]);
 }
+
+/// The dummies in a cell that records its fingers, each an entry of no name:
+/// an NMOS and a PMOS by the implant over each, as without the record, whose
+/// report this one is; and a core and a thick-oxide NMOS of one size, which
+/// the markers over them alone tell apart, each measured by its class.
+#[test]
+fn recorded_dummies_are_told_apart_by_implant_and_by_class() {
+    let recorded = report(PACKAGE, "dummies_recorded_sky130A");
+    let implanted = report(PACKAGE, "dummies_implanted_sky130A");
+    assert_eq!(recorded.findings, implanted.findings);
+    assert_eq!(recorded.errors, implanted.errors);
+    let classes = report(PACKAGE, "dummies_of_two_classes_gf180mcuD");
+    let failed: Vec<&str> = classes.errors.iter().map(|e| e.hazard.as_str()).collect();
+    assert!(
+        !failed.contains(&"tap_distance") && !failed.contains(&"tap_contacts"),
+        "{:?}",
+        classes.errors
+    );
+}

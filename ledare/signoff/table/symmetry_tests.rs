@@ -223,28 +223,25 @@ fn what_nothing_could_check_in_the_block() {
 /// nothing.
 #[test]
 fn a_group_that_the_symmetry_check_doesn_t_compare() {
-    let parallel = GroupParasitics {
-        group: "M3+M4".into(),
-        members: vec!["M3".into(), "M4".into()],
+    let diodes = GroupParasitics {
+        group: "D3+D4".into(),
+        members: vec!["D3".into(), "D4".into()],
         level: "precise".into(),
-        not_checked: "M3 and M4 are in parallel, on the same nets, which the extracted netlist \
-                      can't tell apart"
-            .into(),
+        not_checked: "groups of parts aren't compared yet".into(),
         ..GroupParasitics::default()
     };
     let mut report = toy();
-    report.groups.push(parallel.clone());
-    let accepted = listed(&["symmetry|M4+M3||a bank of fingers"], &[]);
+    report.groups.push(diodes.clone());
+    let accepted = listed(&["symmetry|D4+D3||a bank of diodes"], &[]);
     let (symmetry, drops) = lines_of(&report, &accepted);
     assert_eq!(
         drops.result,
-        "Within their limits. `M3+M4` not compared: M3 and M4 are in parallel, on the same nets, \
-         which the extracted netlist can't tell apart"
+        "Within their limits. `D3+D4` not compared: groups of parts aren't compared yet"
     );
     assert!(
         symmetry
             .result
-            .starts_with("Every rule met. Accepts `M4+M3`: a bank of fingers. `M3+M4` not "),
+            .starts_with("Every rule met. Accepts `D4+D3`: a bank of diodes. `D3+D4` not "),
         "{}",
         symmetry.result
     );
@@ -262,15 +259,14 @@ fn a_group_that_the_symmetry_check_doesn_t_compare() {
         cell: "toy".into(),
         pdk: "sky130A".into(),
         typical_state: "the DC state midway".into(),
-        groups: vec![parallel],
+        groups: vec![diodes],
         ..SymmetryReport::default()
     };
     let (symmetry, drops) = lines_of(&alone, &accepted);
     assert_eq!(
         symmetry.result,
         "No mirrored pairs, and no group compared by a parasitic rule but the drops. Accepts \
-         `M4+M3`: a bank of fingers. `M3+M4` not compared: M3 and M4 are in parallel, on the \
-         same nets, which the extracted netlist can't tell apart"
+         `D4+D3`: a bank of diodes. `D3+D4` not compared: groups of parts aren't compared yet"
     );
     for line in [&symmetry, &drops] {
         assert_eq!(line.rating, Rating::UNSUPPORTED, "{}", line.check);
@@ -1462,6 +1458,53 @@ fn a_split_bit_s_comparison_is_placed_on_both_elements() {
     assert_eq!(problems_of_line(&unchecked), Vec::<String>::new());
     assert_eq!(unchecked.rating, Rating::UNSUPPORTED);
     assert_eq!(unchecked.items[1].accepted, "the split bit's tiles differ");
+}
+
+/// A bank's comparison of the element of M1 and M2, in parallel, with M3 is
+/// placed on both as a split bit's is, in a MOSFET group's words, and its
+/// report needs no listing.
+#[test]
+fn a_parallel_mosfet_s_comparison_is_placed_on_both_elements() {
+    let mut bank = split_bit();
+    bank.groups.truncate(1);
+    let group = &mut bank.groups[0];
+    (group.group, group.members) = ("M1+M2+M3".into(), names(&["M1", "M2", "M3"]));
+    let worst = MemberComparison {
+        net: "g".into(),
+        member: "{M1+M2}".into(),
+        value: 0.105,
+        other: "M3".into(),
+        other_value: 0.1,
+        limit: 0.011,
+        unit: "fF".into(),
+        member_devices: names(&["M1", "M2"]),
+        other_devices: names(&["M3"]),
+        ..MemberComparison::default()
+    };
+    group.rules[0] = ParasiticRule {
+        compared: 1,
+        worst: MessageField::some(worst),
+        ..rule("equal_coupling_per_unit")
+    };
+    let (symmetry, _) = lines_of(&bank, &listed(&[], &[]));
+    assert_eq!(problems_of_line(&symmetry), Vec::<String>::new());
+    assert_eq!(symmetry.rating, Rating::OK);
+    let comparison = &symmetry.items[2];
+    let placed: Vec<(&str, &[String])> = (comparison.places.iter())
+        .map(|place| (place.role.as_str(), place.devices.as_slice()))
+        .collect();
+    assert_eq!(
+        placed,
+        [
+            (ELEMENT, &names(&["M1", "M2"])[..]),
+            (OTHER_ELEMENT, &names(&["M3"])[..])
+        ]
+    );
+    assert_eq!(
+        comparison.detail,
+        "{M1+M2}'s drain 0.105 fF and M3's 0.1 fF per finger to g, 0.005 fF apart (limit 0.011 \
+         fF)"
+    );
 }
 
 /// The gate holds a comparison's places to the sides that its detail

@@ -1371,7 +1371,9 @@ fn elements_are_left_to_the_pairs_only_where_the_pairs_compare_them() {
         lines.extend(wiring);
         let read = netlist_of(&lines);
         let schematic = compare::Schematic::of(&package).unwrap();
-        let pairs = compare::compare(&cards(&read), &package, &schematic, &HashMap::new()).unwrap();
+        let (pdk, evidence) = (Pdk::default(), Evidence::default());
+        let sizing = Sizing::of(&pdk, &evidence);
+        let pairs = compare::compare(&cards(&read), &package, &schematic, &sizing).unwrap();
         let mirrored = (pairs.comparisons.iter())
             .filter(|c| c.quantity.starts_with("capacitance between"))
             .count();
@@ -1454,39 +1456,17 @@ fn the_planner_asks_for_the_units_that_the_elements_compare() {
     assert_eq!(planned(outside, &["C6", "C7_0", "C7_2"], &cards), []);
 }
 
-/// Members in parallel with another device, on the same nets, leave a group
-/// of MOSFETs not compared, with why and no rule, which the symmetry test
-/// then requires the block to list alone: M1 in parallel with M3. A group
-/// of passives is compared whatever its members' parallels: of a bit split
-/// into two members in parallel on its nets, C7_0 and C7_2 beside C6, or a
-/// pair one of whose members is in parallel with a capacitor outside the
-/// group, C1 with C3, the drops are left unchecked where no cells tell
-/// their cards apart, and the coupling compares the elements.
+/// A group of passives is compared whatever its members' parallels: of a
+/// bit split into two members in parallel on its nets, C7_0 and C7_2 beside
+/// C6, or a pair one of whose members is in parallel with a capacitor
+/// outside the group, C1 with C3, the drops are left unchecked where no
+/// cells tell their cards apart, and the coupling compares the elements.
 #[test]
-fn members_in_parallel_leave_only_a_group_of_mosfets_uncompared() {
+fn passives_in_parallel_leave_no_group_uncompared() {
     let both = [
         match_group::Electrical::WIRING_DROP_MATCH,
         match_group::Electrical::EQUAL_COUPLING_PER_UNIT,
     ];
-    let (mut parallel, _) = group(&[("M1", 1, 1), ("M2", 1, 1)]);
-    top_netlist(&mut parallel)
-        .devices
-        .push(mosfet_device("M3", "dM1", "g", "tail"));
-    let lines = [
-        "XM1 dM1 g tail vss nfet w=1",
-        "XM3 dM1 g tail vss nfet w=1",
-        "XM2 dM2 g tail vss nfet w=1",
-    ];
-    let mosfets = compared_at(&parallel, &lines, &units_calibrated()).remove(0);
-    assert_eq!(
-        (mosfets.group.as_str(), mosfets.not_checked.as_str()),
-        (
-            "M1+M2",
-            "M1 and M3 are in parallel, on the same nets, which the extracted netlist can't \
-             tell apart"
-        )
-    );
-    assert!(mosfets.rules.is_empty());
     let (devices, dac_lines) = dac(
         &[("C7_0", 1, ("top", "b7")), ("C7_2", 3, ("top", "b7"))],
         (0.4, 0.2),
@@ -2333,42 +2313,6 @@ fn swapped_end_parallel_resistors_add_currents_on_pinned_and_unpinned_nets() {
 }
 
 #[test]
-fn swapped_ds_parallel_mosfets_including_diode_connected_add_currents() {
-    let mut m3 = mosfet_device("M3", "tail", "tail", "vss");
-    let mut m4 = mosfet_device("M4", "vss", "tail", "tail");
-    for d in [&mut m3, &mut m4] {
-        if let Some(device::Kind::Mosfet(m)) = &mut d.kind {
-            m.cell = "nfet_bias".into();
-        }
-    }
-    let found = tail_drops(
-        true,
-        vec![m3, m4],
-        Vec::new(),
-        Vec::new(),
-        &[
-            "XM1 outp inp tail.m1 vss nfet w=1",
-            "XM2 outn inn tail.m2 vss nfet w=1",
-            "XM34 tail.r1 tail.g1 vss vss nfet_bias w=1",
-            "R_1 tail tail.m1 10",
-            "R_2 tail.m1 tail.r1 1",
-            "R_3 tail tail.m2 10",
-            "R_4 tail tail.g1 1",
-        ],
-        &[
-            ("M3", &[("d", 1e-3), ("g", 0.0), ("s", -1e-3)]),
-            ("M4", &[("d", -1e-3), ("g", 0.0), ("s", 1e-3)]),
-        ],
-    );
-    // M3.d (+1 mA) and M4.s (+1 mA) draw 2 mA through R_1 alongside M1.s (-1 mA),
-    // leaving -1 mA through R_1 -> -10 mV at tail.m1 vs +10 mV at tail.m2.
-    assert!(
-        (found.value - (-10e-3)).abs() < 1e-12 && (found.other_value - 10e-3).abs() < 1e-12,
-        "{found:?}"
-    );
-}
-
-#[test]
 fn cross_instance_swapped_parallel_resistors_add_currents() {
     let child = Module {
         name: "leg".into(),
@@ -3148,38 +3092,9 @@ fn single_member_unequal_passive_cards_are_refused() {
 }
 
 #[test]
-fn mosfets_and_diodes_keep_prior_allocation() {
+fn diodes_keep_prior_allocation() {
     let gf = gf180_pdk();
-    // Parallel MOSFETs of different sizes keep the prior equal-share allocation
-    // unchanged (total 4 mA / 2 cards = 2 mA each -> net -1 mA -> -10 mV each).
-    let mos = pdk_tail_drops(
-        &gf,
-        true,
-        vec![
-            sized_mosfet("M3", "tail", "tail", "vss", "nfet_03v3", 2000, 1000),
-            sized_mosfet("M4", "tail", "tail", "vss", "nfet_03v3", 6000, 1000),
-        ],
-        &[
-            "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
-            "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
-            "XM3 tail.m1 tail.m1 vss vss nfet_03v3 w=2u l=1u",
-            "XM4 tail.m2 tail.m2 vss vss nfet_03v3 w=6u l=1u",
-            "R_m1 tail tail.m1 10",
-            "R_m2 tail tail.m2 10",
-        ],
-        1e-3,
-        &[
-            ("M3", &[("d", 1e-3), ("g", 0.0), ("s", -1e-3)]),
-            ("M4", &[("d", 3e-3), ("g", 0.0), ("s", -3e-3)]),
-        ],
-    )
-    .unwrap();
-    assert!(
-        (mos.value - (-10e-3)).abs() < 1e-12 && (mos.other_value - (-10e-3)).abs() < 1e-12,
-        "{mos:?}"
-    );
-
-    // Parallel diodes of different sizes also keep the prior equal-share
+    // Parallel diodes of different sizes keep the prior equal-share
     // allocation unchanged (total 4 mA / 2 cards = 2 mA each -> -10 mV each).
     let dio = pdk_tail_drops(
         &gf,
@@ -3777,34 +3692,6 @@ fn missing_parallel_passive_group_is_refused_loudly() {
     assert!(
         (deferred.value - 5e-3).abs() < 1e-12 && (deferred.other_value - 9e-3).abs() < 1e-12,
         "{deferred:?}"
-    );
-
-    // 4. Parallel MOSFETs on `tail` with both cards missing stay untouched (MOSFETs
-    // keep prior behavior unchanged).
-    let mosfet_missing = pdk_tail_drops(
-        &gf,
-        true,
-        vec![
-            sized_mosfet("M3", "tail", "vdd", "vss", "nfet_03v3", 1000, 500),
-            sized_mosfet("M4", "tail", "vdd", "vss", "nfet_03v3", 4000, 500),
-        ],
-        &[
-            "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
-            "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
-            "R_m1 tail tail.m1 5",
-            "R_m2 tail tail.m2 9",
-        ],
-        1e-3,
-        &[
-            ("M3", &[("d", 1e-3), ("s", -1e-3)]),
-            ("M4", &[("d", 4e-3), ("s", -4e-3)]),
-        ],
-    )
-    .unwrap();
-    assert!(
-        (mosfet_missing.value - 5e-3).abs() < 1e-12
-            && (mosfet_missing.other_value - 9e-3).abs() < 1e-12,
-        "{mosfet_missing:?}"
     );
 }
 

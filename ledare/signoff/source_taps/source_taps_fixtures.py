@@ -518,7 +518,11 @@ def _placed(pdk: pdk_lib.Pdk, gap: int, butted: bool = False) -> tuple[Block, Ce
         return placed.cell
 
     first = laid(0, 0)
-    (finger,) = [f for f in fingers_lib.fingers(first, block.package) if not f.path]
+    (finger,) = [
+        f
+        for f in fingers_lib.fingers(first, block.package, pdk.descriptor.layout)
+        if not f.path
+    ]
     region = _region_alone(finger)
     top = finger.diffusion.y1
     dx = region.cx - near.cx if butted else 0
@@ -879,7 +883,7 @@ def _grown(name: str) -> Fixture:
     drain, 300 nm towards the tap, joined to the row along an edge alone."""
     pdk = pdk_testing.load(name)
     block, cell, _ = _headed(pdk, 20)
-    (finger,) = fingers_lib.fingers(cell, block.package)
+    (finger,) = fingers_lib.fingers(cell, block.package, pdk.descriptor.layout)
     run = finger.diffusion
     if finger.source == "left":
         drain = Rect(finger.channel.x1, run.y1, run.x1, run.y1 + 300)
@@ -896,7 +900,9 @@ def _butted_off(name: str) -> Fixture:
     block, cell = _butted(pdk)
     (record,) = cell.transistor_rows
     (finger,) = [
-        f for f in fingers_lib.fingers(cell, block.package) if f.device == "MH"
+        f
+        for f in fingers_lib.fingers(cell, block.package, pdk.descriptor.layout)
+        if f.device == "MH"
     ]
     region = _region_alone(finger)
     butt = min(
@@ -994,7 +1000,11 @@ def _own_end(side: str) -> fixture_files.Case:
         pdk = pdk_testing.load(name)
         block, cell = _drawn(pdk)
         mn = sorted(
-            (f for f in fingers_lib.fingers(cell, block.package) if f.device == "MN"),
+            (
+                f
+                for f in fingers_lib.fingers(cell, block.package, pdk.descriptor.layout)
+                if f.device == "MN"
+            ),
             key=lambda f: f.channel.x0,
         )
         run = mn[0].diffusion

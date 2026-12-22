@@ -93,9 +93,7 @@ mod look_check;
 #[path = "look_columns.rs"]
 mod look_columns;
 
-pub use look_check::{
-    Inside, LookChecked, Sources, altered, check_look, check_look_with, pin_form,
-};
+pub use look_check::{Inside, LookChecked, Sources, altered, check_look};
 pub use look_columns::vector_unit;
 
 /// The figures that the framework gives expressions beside the block's

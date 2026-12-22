@@ -279,53 +279,62 @@ alongside a broader valid declaration.
 `wiring_drop_match` compares wiring drops on a group's shared nets, at the
 typical DC state that the spec declares, with unit mismatch calibration.
 `equal_coupling_per_unit` compares drain wiring capacitance per finger to those
-shared nets. The tolerances and comparisons are unchanged. A group of resistors
-or capacitors is compared by each member's own ends: the share of its voltage
-that its wiring takes, and per unit the coupling of its end that the members
-don't share to the net that they share, each to a tenth of two units' random
-spread, a resistor's coupling to the capacitances' tolerance. For the coupling,
-members on the same two nets, in parallel whatever their way round or body, are
-one electrical element: the capacitance between the two nets is per unit of all
-their units, the members of one element are never compared with each other, and
-the report names the element `{C7_0+C7_2}`. A bit split into two members so
-compares as the bit unsplit. The group must hold the whole element: a device of
-the same kind as the members on a compared pair of nets, outside the group (a
-resistor for a group of resistors, a capacitor for a group of capacitors),
-whatever its cell, size or way round, a placed block's too, leaves the coupling
-unchecked, as the capacitance is of its units too. A group of one element has
-nothing to compare and needs no listing. A geometric preset label in a report
-describes geometry only; the listed electrical rules state what was actually
-requested. Where the spec declares no DC state, the drops have nothing to read,
-and the block's target says so once, in its exceptions file:
-`unchecked { check: "drops" why: "..." }`. The drops are a DC check: of a
-capacitor group, the wiring's share of its bias at the typical state, never its
-settling or switching. A member's drops are of its own cards: where members are
-in parallel on the same nets, of one size and, of capacitors, their plates the
-same way round, the layout's cells tell the cards apart, each card the member
-whose drawn strip or plate holds the point that the extraction gives it. Where
-that evidence is missing, a card without a point or a cell drawn before the
-cells recorded their units, the drops alone are left unchecked; where it
-contradicts itself, the symmetry check fails. A group whose drops fall short,
-whose members are off at the typical state, or whose members' cards can't be
-told apart for want of evidence, is listed by group under `drops` in its
-`known_violation` entries, and a shortfall of the coupling, or the coupling
-unchecked, as `M1+M2: equal_coupling_per_unit` under `symmetry`, by the whole
-group's members even where the shortfall is an element's:
+shared nets. The tolerances and comparisons are unchanged. MOSFETs in parallel,
+on the same gate, source and drain, are each compared by their own fingers'
+drops, at their own current per finger. For the coupling, the members whose
+drains are on one net are one electrical element, `{M1+M2}` in the report, per
+finger of all of them, as the capacitance is of them all; a MOSFET outside the
+group in parallel with a member, a placed block's too, leaves the coupling
+unchecked. A group of resistors or capacitors is compared by each member's own
+ends: the share of its voltage that its wiring takes, and per unit the coupling
+of its end that the members don't share to the net that they share, each to a
+tenth of two units' random spread, a resistor's coupling to the capacitances'
+tolerance. For the coupling, members on the same two nets, in parallel whatever
+their way round or body, are one electrical element: the capacitance between the
+two nets is per unit of all their units, the members of one element are never
+compared with each other, and the report names the element `{C7_0+C7_2}`. A bit
+split into two members so compares as the bit unsplit. The group must hold the
+whole element: a device of the same kind as the members on a compared pair of
+nets, outside the group (a resistor for a group of resistors, a capacitor for a
+group of capacitors), whatever its cell, size or way round, a placed block's
+too, leaves the coupling unchecked, as the capacitance is of its units too. A
+group of one element has nothing to compare and needs no listing. A geometric
+preset label in a report describes geometry only; the listed electrical rules
+state what was actually requested. Where the spec declares no DC state, the
+drops have nothing to read, and the block's target says so once, in its
+exceptions file: `unchecked { check: "drops" why: "..." }`. The drops are a DC
+check: of a capacitor group, the wiring's share of its bias at the typical
+state, never its settling or switching. A member's drops are of its own cards:
+where members are in parallel on the same nets, of one size and, of capacitors,
+their plates the same way round, or are MOSFETs, the layout's cells tell the
+cards apart, each card the member whose drawn strip, plate or finger holds the
+point that the extraction gives it. The drops also need whose each card of any
+MOSFETs in parallel on the group's nets is, members or not, as each takes its
+own device's current. Where that evidence is missing, a card without a point or
+a cell drawn before the cells recorded their units, the drops alone are left
+unchecked; where it contradicts itself, the symmetry check fails. A group whose
+drops fall short, whose members are off at the typical state, or whose members'
+cards can't be told apart for want of evidence, is listed by group under `drops`
+in its `known_violation` entries, and a shortfall of the coupling, or the
+coupling unchecked, as `M1+M2: equal_coupling_per_unit` under `symmetry`, by the
+whole group's members even where the shortfall is an element's:
 `C6+C7_0+C7_2: equal_coupling_per_unit`. No listing names an element.
 
+Under `parasitic_symmetry`, each terminal of MOSFETs in parallel is its own
+device's, so the wiring to one of two halves in parallel is compared with the
+wiring to the other.
+
 The symmetry test doesn't compare every group yet. It leaves a group of
-instances uncompared, and a group of MOSFETs with a member in parallel with
-another device on the same nets, which no record of the drawing tells apart. Its
-report says why. Such a group fails the symmetry test unless the target's
-exceptions file lists the group alone under `symmetry`, by its members in any
-order, with why the block accepts it unchecked:
+instances uncompared, and its report says why. Such a group fails the symmetry
+test unless the target's exceptions file lists the group alone under `symmetry`,
+by its members in any order, with why the block accepts it unchecked:
 
 ```textproto
 known_violation {
   check: "symmetry"
   pdk: "gf180mcuD"
-  why: "M1 and M2 share every terminal. Their individual wiring drops remain unverified."
-  item { name: "M1+M2" }
+  why: "X1 and X2 match in their own blocks. Their wiring here remains unverified."
+  item { name: "X1+X2" }
 }
 ```
 

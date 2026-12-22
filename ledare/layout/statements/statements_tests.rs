@@ -1542,6 +1542,7 @@ fn a_groups_gates_and_their_shares_under_metal() {
     let found = gates(
         &shapes,
         &same(&["M4", "M1", "MX", "M4"], Coverage::Nothing),
+        &[],
         &mosfets,
     );
     assert_eq!(
@@ -1550,6 +1551,20 @@ fn a_groups_gates_and_their_shares_under_metal() {
             ("M4".to_string(), vec![c(4000)]),
             ("M1".to_string(), vec![]),
             ("MX".to_string(), vec![]),
+        ]
+    );
+    // The fingers that the rows drew tell whose it is.
+    let record = [(0, "M1"), (4000, "M4")].map(|(x, m)| (c(x), m.to_string()));
+    assert_eq!(
+        gates(
+            &shapes,
+            &same(&["M4", "M1"], Coverage::Nothing),
+            &record,
+            &mosfets
+        ),
+        [
+            ("M4".to_string(), vec![c(4000)]),
+            ("M1".to_string(), vec![c(0)]),
         ]
     );
     let covering = [
@@ -3937,6 +3952,7 @@ fn a_groups_gates_are_by_member_in_the_statements_order() {
         gates(
             &around(&[channel, channel]),
             &same(&["M", "N"], Coverage::Nothing),
+            &[],
             &devices
         ),
         [
@@ -3949,6 +3965,7 @@ fn a_groups_gates_are_by_member_in_the_statements_order() {
         gates(
             &around(&[channel]),
             &same(&["Z", "A"], Coverage::Nothing),
+            &[],
             &devices
         ),
         [("Z".to_string(), vec![channel]), ("A".to_string(), vec![])]
@@ -3957,6 +3974,7 @@ fn a_groups_gates_are_by_member_in_the_statements_order() {
         gates_at(
             &around(&[channel]),
             &same(&["Z", "A"], Coverage::Nothing),
+            &[],
             &devices
         ),
         [("Z".to_string(), vec![2]), ("A".to_string(), vec![])]
@@ -3966,6 +3984,7 @@ fn a_groups_gates_are_by_member_in_the_statements_order() {
         gates_at(
             &around(&[channel, channel]),
             &same(&["M", "N"], Coverage::Nothing),
+            &[],
             &devices
         ),
         [("M".to_string(), vec![2, 3]), ("N".to_string(), vec![])]

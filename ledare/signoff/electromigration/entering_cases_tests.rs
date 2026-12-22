@@ -385,10 +385,11 @@ fn poly_faces(found: &Inlets) -> Vec<Rect> {
 #[test]
 fn a_gate_enters_over_its_whole_channel() {
     let f = fixture("inverter");
-    let mut channels: Vec<Rect> = (tree_fingers::of_tree(&f.tree, &f.package).expect("fingers"))
-        .into_iter()
-        .map(|finger| finger.channel)
-        .collect();
+    let mut channels: Vec<Rect> = (tree_fingers::of_tree(&f.tree, &f.package, &f.pdk.layout)
+        .expect("fingers"))
+    .into_iter()
+    .map(|finger| finger.channel)
+    .collect();
     channels.sort_by_key(|r| (r.x0, r.y0));
     let whole = poly_faces(&inlets_of(&f.tree, &f.package, &f.pdk, true).unwrap());
     assert_eq!(whole, channels);
@@ -1511,7 +1512,8 @@ fn inlets_of_fingers_found_already_match_finding_them() {
             .map(|m| (m.name.as_str(), m))
             .collect();
         let flat = Flat::of_with_modules(&f.tree, &by_name).expect("flat");
-        let found = tree_fingers::of_tree_with_modules(&f.tree, &by_name).expect("fingers");
+        let found =
+            tree_fingers::of_tree_with_modules(&f.tree, &by_name, &f.pdk.layout).expect("fingers");
         if name == "inverter" {
             let mut dummies = found.clone();
             assert!(dummies.iter().any(|f| !f.dummy));

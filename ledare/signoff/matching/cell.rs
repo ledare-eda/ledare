@@ -283,12 +283,14 @@ fn metal_of(
 }
 
 /// The fingers of `tree`'s top cell and the cells placed in it (the crate
-/// `tree_fingers`), refused as the cell's reading refuses them.
+/// `tree_fingers`), on the PDK's layout `rules`, refused as the cell's
+/// reading refuses them.
 fn fingers_of(
     tree: &Tree,
     modules: &HashMap<&str, &Module>,
+    rules: &LayoutRules,
 ) -> Result<Vec<tree_fingers::Found>, Failure> {
-    tree_fingers::of_tree_with_modules(tree, modules).map_err(|refused| match refused {
+    tree_fingers::of_tree_with_modules(tree, modules, rules).map_err(|refused| match refused {
         tree_fingers::Refused::Fingers(error) => {
             Failure::Cells(signoff_cells::Failure::Fingers(error))
         }
@@ -297,18 +299,17 @@ fn fingers_of(
 }
 
 /// The passives' units of `tree`'s top cell and the cells placed in it, by
-/// the PDK's layout `rules`, none where they aren't given.
+/// the PDK's layout `rules`, none where no `passives` are asked for.
 fn units_of(
     tree: &Tree,
     modules: &HashMap<&str, &Module>,
-    rules: Option<&LayoutRules>,
+    rules: &LayoutRules,
+    passives: bool,
 ) -> Result<Vec<passive_units::Unit>, Failure> {
-    match rules {
-        Some(rules) => {
-            signoff_cells::passive_units_with_modules(tree, modules, rules).map_err(Failure::Cells)
-        }
-        None => Ok(Vec::new()),
+    if !passives {
+        return Ok(Vec::new());
     }
+    signoff_cells::passive_units_with_modules(tree, modules, rules).map_err(Failure::Cells)
 }
 
 /// The devices of `fingers` that are dummies, by their paths and names:
@@ -402,8 +403,8 @@ fn crossed_units(units: &[passive_units::Unit]) -> Vec<Unit> {
 }
 
 /// `tree`'s top cell, the layout of `package`'s top module, as the rules
-/// see it (matching_measures.py's `Measured`): its fingers; its passives'
-/// units, of `rules`, the PDK's layout rules, where given; its dummies, the
+/// see it (matching_measures.py's `Measured`): its fingers, by `rules`, the
+/// PDK's layout rules; its passives' units, where `passives`; its dummies, the
 /// schematic's and those that the cells report; its nets; its wiring, the
 /// cell flat and its inlets, of `wired`, the PDK's descriptor, where given; and what crosses to the
 /// measures' crate of what `groups` read, everything without `groups`,
@@ -412,7 +413,8 @@ fn crossed_units(units: &[passive_units::Unit]) -> Vec<Unit> {
 pub fn read(
     tree: &Tree,
     package: &Package,
-    rules: Option<&LayoutRules>,
+    rules: &LayoutRules,
+    passives: bool,
     wired: Option<&Pdk>,
     contacts: &[String],
     groups: Option<&[Asked]>,
@@ -422,7 +424,9 @@ pub fn read(
         .iter()
         .map(|m| (m.name.as_str(), m))
         .collect();
-    read_with_modules(tree, package, &modules, rules, wired, contacts, groups)
+    read_with_modules(
+        tree, package, &modules, rules, passives, wired, contacts, groups,
+    )
 }
 
 /// As [`read`], reading the circuit's modules from `modules`, a map by name
@@ -432,13 +436,14 @@ pub fn read_with_modules(
     tree: &Tree,
     package: &Package,
     modules: &HashMap<&str, &Module>,
-    rules: Option<&LayoutRules>,
+    rules: &LayoutRules,
+    passives: bool,
     wired: Option<&Pdk>,
     contacts: &[String],
     groups: Option<&[Asked]>,
 ) -> Result<Read, Failure> {
-    let fingers = fingers_of(tree, modules)?;
-    let units = units_of(tree, modules, rules)?;
+    let fingers = fingers_of(tree, modules, rules)?;
+    let units = units_of(tree, modules, rules, passives)?;
     let dummies = dummies_of(&fingers, modules);
     let nets = Nets::with_modules(tree, 0, modules);
     let every = ["mosfet", "resistor", "capacitor"];

@@ -9,7 +9,7 @@
 //!
 //! - **A formula is a column's** where it reads a plot's vector, `v(...)`
 //!   or `i(...)`, calls a complex value's word, `phase`, `real` or `imag`,
-//!   or reads a column's formula above it: `t = v("out") / v("inp")`. It
+//!   or reads a column's formula above it: `t = v(net("out")) / v(net("inp"))`. It
 //!   names an expression that a column reads and that no table exports.
 //!   Every other formula is a value's, the spec's language's, which a
 //!   window, a `where` and a query's conditions read, and which a column
@@ -26,9 +26,8 @@ use std::collections::BTreeSet;
 use quantity::evaluator::Expr;
 use quantity_from_python::Location;
 
-use crate::expression::{self, vector_of};
+use crate::expression::{self, Vector, vector_of};
 use crate::model::{Column, Expression, Formula, Look, Query, formula};
-use crate::print;
 
 /// The names of a plot's axes in its table: a transient's time, an AC
 /// analysis's frequency, whose fields are `real(frequency)` and
@@ -83,7 +82,7 @@ pub fn value_formulas(formulas: &[Formula]) -> Vec<Formula> {
 #[derive(Clone, Debug)]
 pub struct Computed<'l> {
     /// The name that later steps read it by: the formula's, the column's
-    /// label, or a bare term's as the look writes it, `v("outp")`.
+    /// label, or a bare term's as the look writes it, `v(net("outp"))`.
     pub name: String,
     pub value: &'l Expression,
     /// Of a column, its place among the query's columns; none of a
@@ -163,56 +162,44 @@ fn bare_names(value: &Expression) -> Vec<String> {
 }
 
 /// The vectors that `tree`, a column's or a column formula's, reads, each
-/// once, in its order: each its word, `v` or `i`, and what it names, `outp`
-/// or `DUT/tail`.
-pub fn vectors(tree: &Expr<Location>) -> Vec<(&'static str, String)> {
-    let mut found: Vec<(&'static str, String)> = Vec::new();
+/// once, in its order.
+pub fn vectors(tree: &Expr<Location>) -> Vec<Vector> {
+    let mut found: Vec<Vector> = Vec::new();
     for (path, _) in expression::names(tree) {
-        if let Some((word, name)) = vector_of(path) {
-            let vector = (word, name.to_string());
-            if !found.contains(&vector) {
-                found.push(vector);
-            }
+        if let Some(vector) = vector_of(path)
+            && !found.contains(&vector)
+        {
+            found.push(vector);
         }
     }
     found
 }
 
-/// The vector that `value`, a column, names where it is a bare term: its
-/// word, `v` or `i`, and its string.
-pub fn bare(value: &Expression) -> Option<(&'static str, String)> {
+/// The vector that `value`, a column, names where it is a bare term.
+pub fn bare(value: &Expression) -> Option<Vector> {
     let converted = expression::look_tree(value).ok()?;
     match &converted.tree.node {
-        quantity::evaluator::Node::Name(path) => {
-            vector_of(path).map(|(word, name)| (word, name.to_string()))
-        }
+        quantity::evaluator::Node::Name(path) => vector_of(path),
         _ => None,
     }
 }
 
-/// The name that a bare term, `term`, is read by: as the look writes it,
-/// `v("outp")`.
-pub fn term_name(term: &(&'static str, String)) -> String {
-    format!("{}({})", term.0, print::quote(&term.1))
-}
-
 /// The name that `column` is read by in the look, which no two columns of
 /// a query share: its label, or a bare term's as the look writes it,
-/// `v("outp")`; none of a computed column without a label, which the
+/// `v(net("outp"))`; none of a computed column without a label, which the
 /// reader and the structure refuse.
 pub fn read_as(column: &Column) -> Option<String> {
     if !column.name.is_empty() {
         return Some(column.name.clone());
     }
-    bare(column.value.as_option()?).map(|term| term_name(&term))
+    bare(column.value.as_option()?).map(|vector| vector.written())
 }
 
 /// The name of `column` in a plot's table: its label, or a bare term's
-/// without its quotes, `v(outp)`, `i(VDD)`, `v(DUT/tail)`.
+/// name without its kind, `v(outp)`, `i(VDD)`, `v(DUT/tail)`.
 pub fn table_name(column: &Column) -> Option<String> {
     if !column.name.is_empty() {
         return Some(column.name.clone());
     }
-    let (word, name) = bare(column.value.as_option()?)?;
-    Some(format!("{word}({name})"))
+    bare(column.value.as_option()?).map(|vector| vector.column())
 }

@@ -20,7 +20,7 @@
 //! compared if it isn't, then each of its rules of the kind, the rule
 //! first, then its worst comparison of two members and its shortfalls,
 //! each with the members as devices and the net that they share, or, of
-//! two electrical elements of a passive group's coupling, a place for each
+//! two electrical elements of a group's coupling, a place for each
 //! element's members (`ELEMENT`, `OTHER_ELEMENT`). A mirror
 //! comparison and a mismatch are placed by what the report says that the
 //! parasitic and its mirror image are of, a place each (`mirror_places`),
@@ -68,7 +68,7 @@ pub const MIRROR_IMAGE: &str = "mirror image";
 pub const PARASITIC: &str = "parasitic";
 
 /// The places' roles of a comparison of two electrical elements of a
-/// passive group's coupling: each element's members, the first's and the
+/// group's coupling: each element's members, the first's and the
 /// other's, as the report lists them (`MemberComparison.member_devices`,
 /// `other_devices`), whose labels no place could name.
 pub const ELEMENT: &str = "element";
@@ -551,8 +551,8 @@ fn of_members<M: AsRef<str>>(sides: [&[String]; 2], members: &[M]) -> bool {
 
 /// The first comparison of `report`'s groups whose sides aren't what the
 /// check compares, refused in words that name it (`symmetry_lines`): two of
-/// the group's members, or, of a passive group's coupling, two of its
-/// electrical elements, at least one of several members, each its members
+/// the group's members, or, of a group's coupling, two of its electrical
+/// elements, at least one of several members, each its members
 /// in the group's order (`GroupParasitics.members`) and named by them
 /// (`signoff_items::element`), each member once.
 fn unpaired(report: &SymmetryReport) -> Result<(), String> {
@@ -564,7 +564,6 @@ fn unpaired(report: &SymmetryReport) -> Result<(), String> {
                 let paired = of_members(sides, &group.members)
                     && (!elements
                         || (rule.rule == COUPLING
-                            && rule.passive
                             && sides.iter().any(|side| side.len() > 1)
                             && c.member == signoff_items::element(sides[0])
                             && c.other == signoff_items::element(sides[1])));
@@ -1340,7 +1339,7 @@ fn placed_by_compared(item: &Item, drops: bool) -> bool {
 /// (`FlatMirror.net_names`, `device_names`): a capacitance's words of its
 /// nets, one or two, in order, and no device; a resistance's of its one
 /// net, and of the devices of its two terminals, in order, each once, each
-/// that a terminal's card may be ("M1.d or M2.d"), the pin's none.
+/// that a terminal's card may be ("R1.a or R2.a"), the pin's none.
 fn words_of(words: &str, place: &Place) -> bool {
     use signoff_checks::symmetry_items::{
         CAPACITANCE_PREFIX, RESISTANCE_PREFIX, format_capacitance, parse_resistance_terminal,

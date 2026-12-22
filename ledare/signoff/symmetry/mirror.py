@@ -34,7 +34,10 @@ only those explicit electrical intents through the structural map:
 * the resistances in each net's network, between the terminals of its
   devices and its pin, must be those between the mirror images of the
   terminals in its mirror image's network. A terminal is a schematic device's
-  (`M1.d`); the copies of a device with multipliers have one each, so their
+  (`M1.d`), of MOSFETs in parallel the one whose finger holds its card's
+  point, so that two halves in parallel are compared with each other, and
+  without that evidence the report is refused; the copies of a device with
+  multipliers have one each, so their
   resistances are compared as sorted lists. A part's two ends (a MOSFET's
   source and drain) are compared as one, as the mirror image of one may be
   the other: a switch between the two sides is its own mirror image.
@@ -83,9 +86,21 @@ member's gate, and one of every member's source and drain.
   members are compared, also two that are each other's mirror image: the
   net that they share is then its own image, whose pin the pairs leave
   out, so they never compare the members' drops to it (an OTA load's
-  sources' to the supply's pin).
-* The same coupling (precise): each member's drain's capacitance to the
-  net, per unit finger, within the capacitances' tolerance. A member whose
+  sources' to the supply's pin). Of members in parallel on the same nets,
+  each card is the device's whose finger in the layout's cells holds the
+  card's point, or a dummy's, which is no member's, and takes its own
+  device's current per finger, as does every MOSFET in parallel on the
+  net, a member or not: where that evidence is missing (a card without a
+  point, cells not given), the drops are unchecked, with why, and where it
+  contradicts itself, or such a MOSFET has no card, the report is refused.
+* The same coupling (precise): the drain's capacitance to the net of each
+  electrical element, the members whose drains are on one net, per unit
+  finger of all of them ("{M1+M2}" in the report), within the
+  capacitances' tolerance: members in parallel are compared as one, and
+  never with each other. A MOSFET outside the group in parallel with a
+  member of an element leaves the coupling unchecked, with why, as the
+  capacitance is its too, and a group of one element has nothing to
+  compare. A member whose
   drain is on a net that the members share is left out: a diode's is on
   the gates' net, whose capacitance is every member's gate's. Two members
   that are each other's mirror image are left to the pairs, which compare
@@ -144,9 +159,7 @@ models don't draw:
   coupling unchecked, with why, as the capacitance is of its units too,
   before the units' spread is asked for.
 
-Groups of instances aren't compared yet, nor groups of MOSFETs whose
-members are in parallel, which no record of the drawing tells apart: the
-report says why
+Groups of instances aren't compared yet: the report says why
 (`GroupParasitics.not_checked`), and the symmetry test fails each such group
 unless the target's exceptions file lists the group alone under `symmetry`,
 its members joined by "+" in any order, with why.

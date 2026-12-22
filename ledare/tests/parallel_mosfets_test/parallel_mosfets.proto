@@ -1,0 +1,22 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The requirements of the fixtures of MOSFETs in parallel, and the parameters
+// of the one that places another.
+
+edition = "2023";
+
+package ledare.tests.parallel_mosfets_test;
+
+import "ledare/parameters.proto";
+import "ledare/tests/pdk_parameters.proto";
+
+message OverBankParameters {
+  // The block of a matched group with two members in parallel, X1.
+  ledare.tests.MinLengthParameters bank = 1 [features.field_presence = LEGACY_REQUIRED];
+}
+
+message ParallelMosfetsRequirements {
+  // The lifetime at which sign-off holds the fixtures' wires and devices.
+  ledare.Lifetime lifetime = 1;
+}

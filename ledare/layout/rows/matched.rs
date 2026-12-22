@@ -10,18 +10,18 @@
 //!
 //! - Its channels by provenance ([`Records::channels`]): every diffusion
 //!   shape of no net that its own drawing drew, as a channel is drawn,
-//!   before any device is recognised, so a dummy's and the fingers of
-//!   parallel devices that can't be told apart among them, by the cell of
-//!   the row that holds it, its reservation owner ([`Block::owner`]).
+//!   before any device is recognised, so a dummy's among them, by the cell
+//!   of the row that holds it, its reservation owner ([`Block::owner`]).
 //! - Its module's matched groups that ask for no unrelated conductors or
 //!   for equal metal coverage and have two MOSFET members or more
 //!   ([`Records::groups`]), each MOSFET member with its fingers' channels,
-//!   recognised among its own drawing's shapes, in its own nets, against
-//!   its module's MOSFETs and the dummies that its cell reports, as
-//!   fingers.py recognises a placed cell's fingers (`fingers::finger`): no
-//!   name of the layout's enters, so that no finger of a block is taken for
-//!   another's. A member whose channels number other than its fingers
-//!   times its multiplier is refused.
+//!   recognised among its own drawing's shapes, in its own nets, by its
+//!   cell's record of its fingers, against its module's MOSFETs and the
+//!   dummies that its cell reports, as fingers.py recognises a placed
+//!   cell's fingers (`fingers::placed_channels`): no name of the layout's
+//!   enters, so that no finger of a block is taken for another's. A member
+//!   whose channels number other than its fingers times its multiplier is
+//!   refused.
 //!
 //! Each channel is where the flattening's transforms put it, and each net
 //! in the layout's names, as the flattening names the block's shapes'
@@ -161,14 +161,15 @@ fn asks(geometry: &[EnumValue<match_group::Geometry>], what: match_group::Geomet
 
 /// A block as the flattening reads it, for [`record`]: the block, its
 /// cell's name and geometry, that geometry's shapes in the cell's own
-/// coordinates and nets, in their order, and its module, where the request
-/// gives it.
+/// coordinates and nets, in their order, its module, where the request
+/// gives it, and the PDK's MOSFET classes, which its fingers are held to.
 pub struct Read<'a> {
     pub block: &'a Block,
     pub cell: &'a str,
     pub geometry: &'a Geometry,
     pub shapes: &'a [Own<'a>],
     pub module: Option<&'a Module>,
+    pub classes: &'a fingers::Classes<'a>,
 }
 
 /// Records the block that `read` reads: its channels, each where `place`
@@ -227,46 +228,28 @@ pub fn record(
         return Ok(());
     }
     // The fingers of each device, recognised as fingers.py recognises a
-    // placed cell's: against the module's MOSFETs and the cell's dummies,
-    // a dummy in place of a MOSFET of its name (`mosfets | dummies`).
-    let dummies = mosfets(&read.geometry.dummies);
-    let mut known = own.clone();
-    for (name, m) in &dummies {
-        match known.iter_mut().find(|(n, _)| n == name) {
-            Some(entry) => entry.1 = m.clone(),
-            None => known.push((name.clone(), m.clone())),
-        }
-    }
-    let dummy_names: Vec<&str> = dummies.iter().map(|(n, _)| n.as_str()).collect();
-    let of = |layer: &str| -> Vec<spacing::Shape<'_>> {
-        read.shapes
-            .iter()
-            .filter(|s| s.layer == layer && !s.net.is_empty())
-            .map(|s| spacing::Shape {
-                layer: s.layer,
-                rect: s.rect,
-                net: s.net,
-            })
-            .collect()
-    };
-    let (polys, regions) = (of("poly"), of("diff"));
-    // Its implants, which tell candidates of two polarities apart.
-    let implants: Vec<spacing::Shape<'_>> = read
-        .shapes
-        .iter()
-        .filter(|s| fingers::is_implant(s.layer))
+    // placed cell's: by the cell's record of its fingers, against the
+    // module's MOSFETs and the cell's dummies.
+    let shapes: Vec<spacing::Shape<'_>> = (read.shapes.iter())
         .map(|s| spacing::Shape {
             layer: s.layer,
             rect: s.rect,
             net: s.net,
         })
         .collect();
+    let dummies = mosfets(&read.geometry.dummies);
+    let recorded: Vec<(Rect, String)> = (read.geometry.fingers.iter())
+        .map(|f| {
+            let r = f.rect.as_option().cloned().unwrap_or_default();
+            (Rect::new(r.x0, r.y0, r.x1, r.y1), f.device.clone())
+        })
+        .collect();
     let mut fingers_of: BTreeMap<String, Vec<Rect>> = BTreeMap::new();
-    for c in &channels {
-        let found = fingers::finger(c, &polys, &regions, &implants, &known, &dummy_names);
-        if let Ok((device, _, _)) = found {
-            fingers_of.entry(device).or_default().push(place(c));
-        }
+    for (device, at) in fingers::placed_channels(&shapes, &own, &dummies, &recorded, read.classes) {
+        fingers_of
+            .entry(device)
+            .or_default()
+            .push(place(&shapes[at].rect));
     }
     for (members, unrelated, equal) in groups {
         let group =

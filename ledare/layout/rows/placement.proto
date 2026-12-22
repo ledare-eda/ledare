@@ -189,7 +189,13 @@ message Placed {
   // rows drew, with its device, where the rows put them, in the order that
   // they were drawn, which the drawing step records in the layout's cell
   // (cell.proto's `Geometry.passives`). The lowering never reads them.
-  repeated ledare.PassiveUnit passives = 12;
+  repeated ledare.DeviceRect passives = 12;
+  // Each channel of a MOSFET's finger that the transistor rows drew, with
+  // its device, "" of a dummy's, where the rows put it, in the order that
+  // they were drawn, which the drawing step records in the layout's cell
+  // (cell.proto's `Geometry.fingers`), and which a lowering's request carries
+  // (placed.proto's `Rows.fingers`).
+  repeated ledare.DeviceRect finger_units = 13;
 }
 
 // What only the caller reads of a row.

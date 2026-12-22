@@ -80,7 +80,7 @@ pub(super) fn rows<'c>(
         pdk,
     };
     let dut = dut_of(loaded, asked.activity);
-    let pins = crate::pins_of(crate::schematic_of(loaded));
+    let pins = crate::pins_of(crate::schematic_of(&loaded.block));
     let mut calls = Vec::new();
     let mut plots = Vec::new();
     let mut devices = Vec::new();

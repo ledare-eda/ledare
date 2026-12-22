@@ -7,12 +7,12 @@
 //! bench reads, and an instance that reads it. Each refusal is held to its
 //! words and its place, `file:line:column: message`.
 
+use reference_kinds::Kind;
+
 use crate::diagnostic::{Diagnostic, File};
 use crate::model::{References, measure, monte_carlo, query, simulated};
 use crate::tests::{BENCH, SPEC, replaced, schema};
-use crate::{
-    Inside, Sources, check_look_with, format, print_look, read_bench, read_look, read_spec,
-};
+use crate::{Inside, Sources, check_look, format, print_look, read_bench, read_look, read_spec};
 
 /// The tests' bench, with a formula that reads an axis of the block's own,
 /// `common_mode`, and an instance that reads it, `centred`, beside the
@@ -57,14 +57,14 @@ look(
             test = "response",
             where = slow,
             measure = "levels",
-            columns = [v("out"), i("VDD"), v("DUT/X1/mid")],
+            columns = [v(net("out")), i(source("VDD")), v(net("DUT/X1/mid"))],
             keep_bias_point = True,
             doc = "The levels at ss and 125 degC, which the check simulated.",
         ),
         "swinging": query(
             activity = "swinging",
             where = corners("ff"),
-            columns = [v("out"), i("DUT/M1.d")],
+            columns = [v(net("out")), i(pin("DUT/M1.d"))],
             window = (start, 2 * start),
         ),
         "own": query(
@@ -75,7 +75,7 @@ look(
                 inputs := operating_point(bench().buffer, voltages = [net("inp")]),
             ],
             conditions = slow * supplies(0.9),
-            columns = [v("inp")],
+            columns = [v(net("inp"))],
             seeds = [3, 17],
             named = ["code 3071"],
         ),
@@ -89,6 +89,7 @@ const ALL: Sources = Sources {
     electromigration: true,
     plans: true,
     postlayout: false,
+    spliced: false,
 };
 
 /// The first line of each diagnostic, as a reader sees it, of `look`,
@@ -113,16 +114,6 @@ fn rendered(diagnostics: &[Diagnostic], look: &str, bench: &str, spec: &str) -> 
 /// paths inside the block that its columns read. A look that reads prints
 /// as a canonical text that reads back to its model.
 fn checked(look: &str, sources: Sources) -> (Vec<String>, Vec<Inside>) {
-    checked_with(look, sources, &crate::pin_form)
-}
-
-/// `checked`, a terminal's or a pin's path told from a net's by `pins`, as
-/// the block's schematic tells it (`check_look_with`).
-fn checked_with(
-    look: &str,
-    sources: Sources,
-    pins: &dyn Fn(&str) -> bool,
-) -> (Vec<String>, Vec<Inside>) {
     let (bench_text, spec_text) = (bench(), spec());
     let read = match read_look(look) {
         Ok(read) => read,
@@ -131,24 +122,25 @@ fn checked_with(
     crate::print_tests::round_trips_look(&read);
     let bench = read_bench(&bench_text).expect("the bench reads");
     let spec = read_spec(&spec_text).expect("the spec reads");
-    let found = check_look_with(&read, &bench, &spec, &schema(), sources, pins);
+    let found = check_look(&read, &bench, &spec, &schema(), sources);
     (
         rendered(&found.diagnostics, look, &bench_text, &spec_text),
         found.inside,
     )
 }
 
-/// A look of one query, `query`, its target stating `sources`.
-fn one(query: &str, sources: Sources) -> Vec<String> {
-    one_with(query, sources, &crate::pin_form)
+/// Each query and vector of `inside`.
+fn paths(inside: &[Inside]) -> Vec<(&str, String)> {
+    (inside.iter())
+        .map(|found| (found.query.as_str(), found.vector.written()))
+        .collect()
 }
 
-/// `one`, a terminal's or a pin's path told from a net's by `pins`.
-fn one_with(query: &str, sources: Sources, pins: &dyn Fn(&str) -> bool) -> Vec<String> {
-    checked_with(
+/// A look of one query, `query`, its target stating `sources`.
+fn one(query: &str, sources: Sources) -> Vec<String> {
+    checked(
         &format!("look(\n    queries = {{\n        \"q\": {query},\n    }},\n)\n"),
         sources,
-        pins,
     )
     .0
 }
@@ -181,6 +173,7 @@ const SPEC_ONLY: Sources = Sources {
     electromigration: false,
     plans: false,
     postlayout: false,
+    spliced: false,
 };
 
 const PLANS: Sources = Sources {
@@ -188,6 +181,7 @@ const PLANS: Sources = Sources {
     electromigration: false,
     plans: true,
     postlayout: false,
+    spliced: false,
 };
 
 const ACTIVITIES: Sources = Sources {
@@ -195,6 +189,7 @@ const ACTIVITIES: Sources = Sources {
     electromigration: true,
     plans: false,
     postlayout: false,
+    spliced: false,
 };
 
 // ---------------------------------------------------------------------------
@@ -215,13 +210,12 @@ fn a_look_of_each_kind_of_query_reads_and_checks() {
     assert_eq!(found, Vec::<String>::new());
     // The paths inside the block that its columns read, which the look's
     // program walks on the block's schematic.
-    let walked: Vec<(&str, &str, &str)> = inside
-        .iter()
-        .map(|found| (found.query.as_str(), found.word, found.path.as_str()))
-        .collect();
     assert_eq!(
-        walked,
-        [("slow_levels", "v", "X1/mid"), ("swinging", "i", "M1.d")]
+        paths(&inside),
+        [
+            ("slow_levels", "v(net(\"DUT/X1/mid\"))".to_string()),
+            ("swinging", "i(pin(\"DUT/M1.d\"))".to_string())
+        ]
     );
 }
 
@@ -238,7 +232,7 @@ fn a_look_reads_into_its_model() {
     assert_eq!(slow.measure.name, "levels");
     assert!(slow.keep_bias_point);
     assert_eq!(slow.columns.len(), 3);
-    assert_eq!(slow.columns[2].value.text, "v(\"DUT/X1/mid\")");
+    assert_eq!(slow.columns[2].value.text, "v(net(\"DUT/X1/mid\"))");
     let swinging = &look.queries[1];
     assert_eq!(swinging.window.stop.text, "2 * start");
     let own = &look.queries[2];
@@ -269,13 +263,13 @@ fn a_look_prints_as_its_canonical_text_and_formats_to_it() {
     let untidy = r#"# A look of each kind of query.
 slow=corners('ss')*temperatures(125)
 start=q('100 ns')
-look(queries={"slow_levels":query(test='response',where=slow,measure='levels',columns=[v( 'out' ),i("VDD"),v("DUT/X1/mid")],keep_bias_point=True,doc='The levels at ss and 125 degC, which the check simulated.'),
-"swinging":query(activity="swinging",where=corners("ff"),columns=[v("out"),i("DUT/M1.d")],window=(start,(2*start))),
-"own":query(simulate=[bench().levels,monte_carlo(bench().offset,samples=30),low:=altered(bench().swing,testbench(level=q("0.4 V")),span=q("0.2 V")),inputs:=operating_point(bench().buffer,voltages=[net("inp")])],conditions=slow*supplies(0.9),columns=[v("inp")],seeds=[3,17],named=["code 3071"],keep_bias_point=False)})
+look(queries={"slow_levels":query(test='response',where=slow,measure='levels',columns=[v( net('out') ),i(source("VDD")),v(net("DUT/X1/mid"))],keep_bias_point=True,doc='The levels at ss and 125 degC, which the check simulated.'),
+"swinging":query(activity="swinging",where=corners("ff"),columns=[v(net("out")),i(pin("DUT/M1.d"))],window=(start,(2*start))),
+"own":query(simulate=[bench().levels,monte_carlo(bench().offset,samples=30),low:=altered(bench().swing,testbench(level=q("0.4 V")),span=q("0.2 V")),inputs:=operating_point(bench().buffer,voltages=[net("inp")])],conditions=slow*supplies(0.9),columns=[v(net("inp"))],seeds=[3,17],named=["code 3071"],keep_bias_point=False)})
 "#;
     assert_eq!(format(untidy, File::Look), Ok(LOOK.to_string()));
     // A query of no columns, as of `columns = []`, prints none.
-    let none = replaced(LOOK, "columns = [v(\"inp\")],", "columns = [],");
+    let none = replaced(LOOK, "columns = [v(net(\"inp\"))],", "columns = [],");
     let read = read_look(&none).expect("the look reads");
     assert!(read.queries[2].columns.is_empty());
     assert!(!print_look(&read).contains("columns = [],"));
@@ -307,7 +301,7 @@ fn read_refusals(text: &str) -> Vec<String> {
 #[test]
 fn a_query_states_one_source_and_the_keywords_that_its_source_takes() {
     assert_eq!(
-        read_refusals(&of_one("query(columns = [v(\"out\")])")),
+        read_refusals(&of_one("query(columns = [v(net(\"out\"))])")),
         [
             "look:3:14: query q states its source, one of test = \"...\", activity = \"...\" or simulate = [...]"
         ]
@@ -384,22 +378,22 @@ fn a_query_states_one_source_and_the_keywords_that_its_source_takes() {
 #[test]
 fn a_computed_column_is_labelled_and_a_bare_term_is_named_by_its_vector() {
     let read = read_look(&of_one(
-        "query(test = \"response\", columns = [v(\"out\"), gain := v(\"out\") / v(\"inp\"), inp := v(\"inp\")])",
+        "query(test = \"response\", columns = [v(net(\"out\")), gain := v(net(\"out\")) / v(net(\"inp\")), inp := v(net(\"inp\"))])",
     ))
     .expect("the look reads");
     let columns = &read.queries[0].columns;
     let labels: Vec<&str> = columns.iter().map(|c| c.name.as_str()).collect();
     assert_eq!(labels, ["", "gain", "inp"]);
     assert_eq!(
-        columns[1].value.text, "v(\"out\") / v(\"inp\")",
+        columns[1].value.text, "v(net(\"out\")) / v(net(\"inp\"))",
         "the label is the column's, not its expression's"
     );
-    let unlabelled = "a computed column is labelled with its name, as vod := v(\"outp\") - v(\"outn\"): a bare term, as v(\"outp\"), is named by its vector";
+    let unlabelled = "a computed column is labelled with its name, as vod := v(net(\"outp\")) - v(net(\"outn\")): a bare term, as v(net(\"outp\")), is named by its vector";
     for column in [
-        "v(\"out\") - v(\"inp\")",
-        "abs(i(\"VDD\"))",
+        "v(net(\"out\")) - v(net(\"inp\"))",
+        "abs(i(source(\"VDD\")))",
         "q(\"1 V\")",
-        "phase(v(\"out\"))",
+        "phase(v(net(\"out\")))",
     ] {
         assert_eq!(
             read_refusals(&of_one(&format!(
@@ -414,14 +408,14 @@ fn a_computed_column_is_labelled_and_a_bare_term_is_named_by_its_vector() {
             "query(test = \"response\", columns = [v(\"out\", \"inp\")])"
         )),
         [
-            "look:3:50: v takes one string, a net's name or its path inside the block, as v(\"outp\") or v(\"DUT/tail\")"
+            "look:3:50: `v` takes one reference, by position, as v(net(\"outp\")) or v(pin(\"DUT/M1.d\"))"
         ]
     );
     // A function that neither the formula language nor a look's columns
     // have.
     refused_listing(
         &read_refusals(&of_one(
-            "query(test = \"response\", columns = [x := angle(v(\"out\"))])",
+            "query(test = \"response\", columns = [x := angle(v(net(\"out\")))])",
         )),
         &[(
             "look:3:55: no function is named angle: the functions are ",
@@ -430,7 +424,7 @@ fn a_computed_column_is_labelled_and_a_bare_term_is_named_by_its_vector() {
     );
     // A formula reads a plot's vectors as a column does: a column's.
     let read = read_look(
-        "t = v(\"out\") / v(\"inp\")\n\nlook(queries = {\"q\": query(test = \"response\", columns = [g := t])})\n",
+        "t = v(net(\"out\")) / v(net(\"inp\"))\n\nlook(queries = {\"q\": query(test = \"response\", columns = [g := t])})\n",
     )
     .expect("the look reads");
     assert_eq!(read.formulas[0].name, "t");
@@ -438,12 +432,12 @@ fn a_computed_column_is_labelled_and_a_bare_term_is_named_by_its_vector() {
     // names, which a later column would read ambiguously.
     assert_eq!(
         read_refusals(&of_one(
-            "query(test = \"response\", columns = [g := v(\"out\"), g := v(\"inp\")])"
+            "query(test = \"response\", columns = [g := v(net(\"out\")), g := v(net(\"inp\"))])"
         )),
-        ["look:3:65: columns has g twice"]
+        ["look:3:70: columns has g twice"]
     );
     let (found, _) = checked(
-        "t = q(\"1 V\")\n\nlook(queries = {\"q\": query(test = \"response\", columns = [t := v(\"out\") - t])})\n",
+        "t = q(\"1 V\")\n\nlook(queries = {\"q\": query(test = \"response\", columns = [t := v(net(\"out\")) - t])})\n",
         SPEC_ONLY,
     );
     assert_eq!(
@@ -455,21 +449,112 @@ fn a_computed_column_is_labelled_and_a_bare_term_is_named_by_its_vector() {
 }
 
 #[test]
+fn a_vector_is_of_a_kind_that_its_word_reads() {
+    let activity = Sources {
+        electromigration: true,
+        ..Sources::default()
+    };
+    for (column, refusal) in [
+        (
+            "v(\"out\")",
+            "look:3:52: `v` takes a net, a pin or an extracted net, not a string: write `net(\"out\")`",
+        ),
+        (
+            "v(\"DUT/M1.d\")",
+            "look:3:52: `v` takes a net, a pin or an extracted net, not a string: write `net(\"DUT/M1.d\")`, `pin(\"DUT/M1.d\")` or `extracted_net(\"DUT/M1.d\")`",
+        ),
+        (
+            "i(\"VDD\")",
+            "look:3:52: `i` takes a source or a pin, not a string: write `source(\"VDD\")`",
+        ),
+        (
+            "v(source(\"VDD\"))",
+            "look:3:52: `v` takes a net, a pin or an extracted net, and `source(\"VDD\")` is a source",
+        ),
+        (
+            "i(net(\"DUT/tail\"))",
+            "look:3:52: `i` takes a source or a pin, and `net(\"DUT/tail\")` is a net",
+        ),
+        (
+            "i(extracted_net(\"DUT/tail.t1\"))",
+            "look:3:52: `i` takes a source or a pin, and `extracted_net(\"DUT/tail.t1\")` is an extracted net",
+        ),
+        (
+            "v(extracted_net(\"out\"))",
+            "look:3:52: `extracted_net(\"out\")` names no extracted net: it is inside a block, by its path, `DUT/bias.t1`",
+        ),
+        ("v(net(out))", "look:3:56: `net` takes one string literal"),
+        (
+            "v(pin(\"VDD.p\"))",
+            "look:3:50: v(pin(\"VDD.p\")) names a pin of the fixture's own, and `v` reads a pin inside the block under test, by its path, as v(pin(\"DUT/M1.d\")): read the net that it is on, as v(net(\"out\"))",
+        ),
+        (
+            "i(pin(\"VDD.p\"))",
+            "look:3:50: i(pin(\"VDD.p\")) names a pin of the fixture's own, and `i` reads a pin inside the block under test, by its path, as i(pin(\"DUT/M1.d\")): read the current of a voltage source of the fixture's, as i(source(\"VDD\"))",
+        ),
+        (
+            "i(source(\"DUT/V1\"))",
+            "look:3:50: i(source(\"DUT/V1\")) names a source inside the block under test, and `i` reads a voltage source of the fixture's, as i(source(\"VDD\")), or the current into a device's terminal inside the block, as i(pin(\"DUT/M1.d\"))",
+        ),
+    ] {
+        assert_eq!(
+            one(
+                &format!("query(test = \"response\", columns = [{column}])"),
+                SPEC_ONLY
+            ),
+            [refusal],
+            "{column}"
+        );
+    }
+    // An activity's pool simulates the schematic, whatever the target reads,
+    // and a computed column hides no vector.
+    assert_eq!(
+        one(
+            "query(activity = \"swinging\", columns = [twice := 2 * v(extracted_net(\"DUT/tail.t1\"))])",
+            Sources {
+                postlayout: true,
+                spliced: true,
+                ..activity
+            }
+        )
+        .last()
+        .map(String::as_str),
+        Some(
+            "look:3:67: v(extracted_net(\"DUT/tail.t1\")) names a net of an extracted circuit, and an activity's query reads the schematic's: read a net of the schematic, as v(net(\"DUT/tail\")), or a pin, as v(pin(\"DUT/M1.d\"))"
+        )
+    );
+    // Two kinds of one name are two vectors, of which the schematic refuses
+    // one (ledare/spec/runner/look_paths.rs).
+    let (found, inside) = checked(
+        "look(queries = {\"q\": query(test = \"response\", columns = [v(pin(\"DUT/M1.d\")), drop := v(extracted_net(\"DUT/M1.d\")) - v(net(\"out\"))])})\n",
+        SPEC_ONLY,
+    );
+    assert_eq!(found, Vec::<String>::new());
+    assert_eq!(
+        paths(&inside),
+        [
+            ("q", "v(pin(\"DUT/M1.d\"))".to_string()),
+            ("q", "v(extracted_net(\"DUT/M1.d\"))".to_string())
+        ]
+    );
+}
+
+#[test]
 fn a_column_is_typed_as_a_formula_is() {
     // The StrongARM's leg 4, on the buffer: a difference in V, a power in
     // V*A, a formula of values read as one value at every row, and a
     // column formula, which no table exports; and, as like units cancel, a
     // number less a ratio in V/V, and the log10 of one's magnitude.
     let look = r#"half = q("0.5 V")
-t = v("out") / v("inp")
+t = v(net("out")) / v(net("inp"))
 
 look(
     queries = {
         "q": query(
             test = "response",
             columns = [
-                vod := v("out") - v("inp"),
-                power := -v("out") * i("VDD"),
+                vod := v(net("out")) - v(net("inp")),
+                power := -v(net("out")) * i(source("VDD")),
                 above := vod - half,
                 closed := t / (q("1 V/V") - t),
                 gain_db := amplitude_db(abs(t)),
@@ -486,19 +571,19 @@ look(
     assert_eq!(found, Vec::<String>::new());
     let refusals = [
         (
-            "sum := v(\"out\") + i(\"VDD\")",
-            "look:3:57: can't add V (at 3:57) to A (at 3:68): an addition's operands are of one dimension",
+            "sum := v(net(\"out\")) + i(source(\"VDD\"))",
+            "look:3:57: can't add V (at 3:57) to A (at 3:73): an addition's operands are of one dimension",
         ),
         (
-            "ahead := later + v(\"out\"), later := v(\"inp\")",
+            "ahead := later + v(net(\"out\")), later := v(net(\"inp\"))",
             "look:3:59: later is a column after this one: a column reads the formulas and the columns before it",
         ),
         (
-            "itself := itself + v(\"out\")",
+            "itself := itself + v(net(\"out\"))",
             "look:3:60: itself is a column and this one: a column reads the formulas and the columns before it",
         ),
         (
-            "level := log10(v(\"out\"))",
+            "level := log10(v(net(\"out\")))",
             "look:3:59: log10 takes a value of no dimension, as 2, 50 % or 2 V/V, not V (at 3:65)",
         ),
     ];
@@ -514,7 +599,7 @@ look(
     // A column formula reads the formulas above it, and one that no column
     // reads is a formula that nothing reads.
     let (found, _) = checked(
-        "a = b * v(\"out\")\nb = v(\"inp\")\n\nlook(queries = {\"q\": query(test = \"response\", columns = [g := a])})\n",
+        "a = b * v(net(\"out\"))\nb = v(net(\"inp\"))\n\nlook(queries = {\"q\": query(test = \"response\", columns = [g := a])})\n",
         SPEC_ONLY,
     );
     assert_eq!(
@@ -522,7 +607,7 @@ look(
         ["look:1:5: b is bound below a: a formula reads the formulas bound above it"]
     );
     let (found, _) = checked(
-        "t = v(\"out\")\n\nlook(queries = {\"q\": query(test = \"response\", columns = [v(\"inp\")])})\n",
+        "t = v(net(\"out\"))\n\nlook(queries = {\"q\": query(test = \"response\", columns = [v(net(\"inp\"))])})\n",
         SPEC_ONLY,
     );
     assert_eq!(found.len(), 1, "{found:?}");
@@ -535,26 +620,19 @@ fn a_column_formulas_vectors_are_its_querys_terms() {
     // fixtures that the query reads, at its place in the formula, and a
     // path inside the block is walked as a bare term's is.
     let (found, inside) = checked(
-        "t = v(\"mid\") - v(\"DUT/X1/mid\")\n\nlook(queries = {\"q\": query(test = \"response\", columns = [g := t])})\n",
+        "t = v(net(\"mid\")) - v(net(\"DUT/X1/mid\"))\n\nlook(queries = {\"q\": query(test = \"response\", columns = [g := t])})\n",
         SPEC_ONLY,
     );
     refused_listing(
         &found,
         &[(
-            "look:1:5: fixture buffer has no net mid, where v(\"mid\") reads a net's voltage: its nets are ",
+            "look:1:5: fixture buffer has no net mid, where v(net(\"mid\")) reads a net's voltage: its nets are ",
             &["inp", "out"],
         )],
     );
     assert_eq!(
-        inside
-            .iter()
-            .map(|found| (
-                found.query.as_str(),
-                found.term.as_str(),
-                found.path.as_str()
-            ))
-            .collect::<Vec<_>>(),
-        [("q", "v(\"DUT/X1/mid\")", "X1/mid")]
+        paths(&inside),
+        [("q", "v(net(\"DUT/X1/mid\"))".to_string())]
     );
 }
 
@@ -698,12 +776,12 @@ fn two_columns_of_one_name_are_refused() {
     // A bare term is named by its vector, as the format writes it.
     assert_eq!(
         read_refusals(&of_one(
-            "query(test = \"response\", columns = [v(\"out\"), i(\"out\"), v( 'out' )])"
+            "query(test = \"response\", columns = [v(net(\"out\")), i(source(\"out\")), v( net('out') )])"
         )),
-        ["look:3:70: columns has v(\"out\") twice"]
+        ["look:3:83: columns has v(net(\"out\")) twice"]
     );
     let mut model = read_look(&of_one(
-        "query(test = \"response\", columns = [v(\"out\"), v(\"inp\")])",
+        "query(test = \"response\", columns = [v(net(\"out\")), v(net(\"inp\"))])",
     ))
     .expect("the look reads");
     model.queries[0].columns[1] = model.queries[0].columns[0].clone();
@@ -711,7 +789,7 @@ fn two_columns_of_one_name_are_refused() {
         .iter()
         .map(|found| found.message.clone())
         .collect();
-    assert_eq!(refusals, ["columns has v(\"out\") twice"]);
+    assert_eq!(refusals, ["columns has v(net(\"out\")) twice"]);
 }
 
 /// A query's population of `offset` whose keywords after `samples` are
@@ -746,7 +824,7 @@ fn a_populations_mask_reads_sorted_and_prints_after_samples() {
         ),
         "pair": query(
             simulate = [
-                offsets := monte_carlo(bench().offset, samples = 30, only = ["DUT/M2", "DUT/M1"]),
+                offsets := monte_carlo(bench().offset, samples = 30, only = [part("DUT/M2"), part("DUT/M1")]),
             ],
         ),
         "rest": query(
@@ -754,7 +832,7 @@ fn a_populations_mask_reads_sorted_and_prints_after_samples() {
                 offsets := monte_carlo(
                     bench().offset,
                     samples = 30,
-                    without = ["XDRIVER", "DUT/X1/M3", "DUT/M1"],
+                    without = [part("XDRIVER"), part("DUT/X1/M3"), part("DUT/M1")],
                 ),
             ],
         ),
@@ -796,12 +874,12 @@ fn a_populations_mask_reads_sorted_and_prints_after_samples() {
     let canonical = print_look(&read);
     assert!(
         canonical.contains(
-            "offsets := monte_carlo(bench().offset, samples = 30, only = [\"DUT/M1\", \"DUT/M2\"]),"
+            "samples = 30,\n                    only = [part(\"DUT/M1\"), part(\"DUT/M2\")],"
         ),
         "{canonical}"
     );
     assert!(
-        canonical.contains("without = [\"DUT/M1\", \"DUT/X1/M3\", \"XDRIVER\"],"),
+        canonical.contains("without = [part(\"DUT/M1\"), part(\"DUT/X1/M3\"), part(\"XDRIVER\")],"),
         "{canonical}"
     );
     assert!(
@@ -834,18 +912,17 @@ fn a_populations_mask_reads_sorted_and_prints_after_samples() {
 
 #[test]
 fn a_populations_mask_is_refused_where_it_says_nothing_or_names_no_device() {
-    let both = masked(", only = [\"DUT/M1\"], without = [\"DUT/M2\"]");
+    let both = masked(", only = [part(\"DUT/M1\")], without = [part(\"DUT/M2\")]");
     let none = masked(", without = []");
     let list = masked(", only = \"DUT/M1\"");
     let word = masked(", only = [DUT]");
-    let twice = masked(", only = [\"DUT/M1\", \"DUT/M2\", \"DUT/M1\"]");
-    let under = masked(", without = [\"DUT/X1/M3\", \"DUT/X1\"]");
-    let inside = masked(", only = [\"DUT/X1\", \"DUT/X1/M3\"]");
-    let pin = masked(", only = [\"DUT/M1.d\"]");
-    let group = masked(", without = [\"DUT/M1+M2\"]");
-    let net = masked(", only = [\"DUT/d[3]\"]");
-    let formless = masked(", only = [\"DUT/\"]");
-    let instance = masked(", only = [\"D-T/M1\"]");
+    let twice = masked(", only = [part(\"DUT/M1\"), part(\"DUT/M2\"), part(\"DUT/M1\")]");
+    let under = masked(", without = [part(\"DUT/X1/M3\"), part(\"DUT/X1\")]");
+    let inside = masked(", only = [part(\"DUT/X1\"), part(\"DUT/X1/M3\")]");
+    let string = masked(", only = [\"DUT/M1\"]");
+    let pin = masked(", only = [pin(\"DUT/M1.d\")]");
+    let group = masked(", without = [part(\"DUT/M1+M2\")]");
+    let formless = masked(", only = [part(\"DUT/\")]");
     let cases = [
         (
             &both,
@@ -860,52 +937,47 @@ fn a_populations_mask_is_refused_where_it_says_nothing_or_names_no_device() {
         (
             &list,
             column(&list, "\"DUT/M1\""),
-            "only lists the paths of the devices that draw mismatch, as only = [\"DUT/MFN\", \"DUT/MFP\"], or none, only = []".to_string(),
+            "only lists the paths of the devices that draw mismatch, as only = [part(\"DUT/MFN\"), part(\"DUT/MFP\")], or none, only = []".to_string(),
         ),
         (
             &word,
             column(&word, "DUT]"),
-            "a path of only is a string, as \"...\"".to_string(),
+            "each of only takes a part, not a name: write `part(\"M1\")`".to_string(),
         ),
         (
             &twice,
-            column(&twice, "\"DUT/M1\"])") ,
-            "only has 'DUT/M1' twice".to_string(),
+            column(&twice, "part(\"DUT/M1\")])"),
+            "only has part(\"DUT/M1\") twice".to_string(),
         ),
         (
             &under,
-            column(&under, "\"DUT/X1\""),
-            "without lists 'DUT/X1' and 'DUT/X1/M3', which is under it: 'DUT/X1' takes every device under it".to_string(),
+            column(&under, "part(\"DUT/X1\")"),
+            "without lists part(\"DUT/X1\") and part(\"DUT/X1/M3\"), which is under it: part(\"DUT/X1\") takes every device under it".to_string(),
         ),
         (
             &inside,
-            column(&inside, "\"DUT/X1/M3\""),
-            "only lists 'DUT/X1' and 'DUT/X1/M3', which is under it: 'DUT/X1' takes every device under it".to_string(),
+            column(&inside, "part(\"DUT/X1/M3\")"),
+            "only lists part(\"DUT/X1\") and part(\"DUT/X1/M3\"), which is under it: part(\"DUT/X1\") takes every device under it".to_string(),
+        ),
+        (
+            &string,
+            column(&string, "\"DUT/M1\""),
+            "each of only takes a part, not a string: write `part(\"DUT/M1\")`".to_string(),
         ),
         (
             &pin,
-            column(&pin, "\"DUT/M1.d\""),
-            format!("'DUT/M1.d' is a pin's form, M1.d, which names a terminal, not a device or an instance: {}", crate::read::MASK_PATH),
+            column(&pin, "pin("),
+            "each of only takes a part, and `pin(\"DUT/M1.d\")` is a pin".to_string(),
         ),
         (
             &group,
-            column(&group, "\"DUT/M1+M2\""),
-            format!("'DUT/M1+M2' is a group's form, M1+M2, whose members only and without list as paths of their own: {}", crate::read::MASK_PATH),
-        ),
-        (
-            &net,
-            column(&net, "\"DUT/d[3]\""),
-            format!("'DUT/d[3]' ends in a net's name, d[3], which is no device's or instance's: {}", crate::read::MASK_PATH),
+            column(&group, "part("),
+            "`part(\"DUT/M1+M2\")` names no part: a name is a letter or `_`, then letters, digits and `_`".to_string(),
         ),
         (
             &formless,
-            column(&formless, "\"DUT/\""),
-            format!("a path of only or without 'DUT/' is of no form: it names nothing after its last /; {}", circuit_references::FORMS),
-        ),
-        (
-            &instance,
-            column(&instance, "\"D-T/M1\""),
-            format!("a path of only or without 'D-T/M1' is of no form: 'D-T' is no instance's name; {}", circuit_references::FORMS),
+            column(&formless, "part("),
+            "`part(\"DUT/\")` names no part: a name is a letter or `_`, then letters, digits and `_`".to_string(),
         ),
     ];
     for (text, at, refusal) in cases {
@@ -919,8 +991,8 @@ fn a_populations_mask_is_refused_where_it_says_nothing_or_names_no_device() {
 
 #[test]
 fn a_models_mask_is_held_as_the_reader_holds_one() {
-    let mut model =
-        read_look(&masked(", without = [\"DUT/M1\", \"DUT/X1\"]")).expect("the look reads");
+    let mut model = read_look(&masked(", without = [part(\"DUT/M1\"), part(\"DUT/X1\")]"))
+        .expect("the look reads");
     let Some(query::Source::Simulate(planned)) = &mut model.queries[0].source else {
         panic!("q simulates");
     };
@@ -940,8 +1012,29 @@ fn a_models_mask_is_held_as_the_reader_holds_one() {
     assert_eq!(
         refusals,
         [
-            "without lists 'DUT/M1' and 'DUT/M1/M3', which is under it: 'DUT/M1' takes every device under it"
+            "without lists part(\"DUT/M1\") and part(\"DUT/M1/M3\"), which is under it: part(\"DUT/M1\") takes every device under it"
         ]
+    );
+    let Some(query::Source::Simulate(planned)) = &mut model.queries[0].source else {
+        panic!("q simulates");
+    };
+    let Some(monte_carlo::Mask::Without(found)) = &mut planned.measures[0]
+        .monte_carlo
+        .as_option_mut()
+        .expect("a population")
+        .mask
+    else {
+        panic!("its mask is without");
+    };
+    found.names[1].name = "DUT/X1".to_string();
+    found.names[1].kind = crate::references::held(Kind::Net);
+    let refusals: Vec<String> = crate::structure::look(&model)
+        .iter()
+        .map(|found| found.message.clone())
+        .collect();
+    assert_eq!(
+        refusals,
+        ["each of without takes a part, and `net(\"DUT/X1\")` is a net"]
     );
     let Some(query::Source::Simulate(planned)) = &mut model.queries[0].source else {
         panic!("q simulates");
@@ -968,14 +1061,14 @@ fn a_spec_refuses_a_populations_mask_in_words_that_point_to_a_look() {
         let spec = replaced(
             SPEC,
             "monte_carlo(bench().offset, samples = 30)",
-            &format!("monte_carlo(bench().offset, samples = 30, {word} = [\"DUT/M1\"])"),
+            &format!("monte_carlo(bench().offset, samples = 30, {word} = [part(\"DUT/M1\")])"),
         );
         let errors = read_spec(&spec).expect_err("a spec refuses it");
         assert_eq!(errors.len(), 1, "{errors:?}");
         assert_eq!(
             errors[0].message,
             format!(
-                "monte_carlo has no keyword {word} in a spec, whose samples vary every device, as the block's use does: a look's query that simulates says which devices vary, as monte_carlo(bench().offset, samples = 30, {word} = [\"DUT/M1\"])"
+                "monte_carlo has no keyword {word} in a spec, whose samples vary every device, as the block's use does: a look's query that simulates says which devices vary, as monte_carlo(bench().offset, samples = 30, {word} = [part(\"DUT/M1\")])"
             )
         );
         // A model's, which no file could write, as its structure holds it.
@@ -1008,8 +1101,8 @@ fn a_spec_refuses_a_populations_mask_in_words_that_point_to_a_look() {
 #[test]
 fn a_looks_words_are_refused_in_a_spec_and_a_bench() {
     let words = [
-        ("v(\"out\")", "no function is named v"),
-        ("i(\"VDD\")", "no function is named i"),
+        ("v(net(\"out\"))", "no function is named v"),
+        ("i(source(\"VDD\"))", "no function is named i"),
         ("phase(r().max_area)", "no function is named phase"),
         ("real(r().max_area)", "no function is named real"),
         ("imag(r().max_area)", "no function is named imag"),
@@ -1163,90 +1256,88 @@ fn a_query_reads_names_that_the_spec_and_the_bench_have() {
 #[test]
 fn a_column_reads_a_term_of_each_fixture_that_its_query_reads() {
     // Its ground, a net of it, is 0 V by definition, and no simulation
-    // binds it, so no table could export it (as v("b") of the scheduled
+    // binds it, so no table could export it (as v(net("b")) of the scheduled
     // resistor's fixture, ledare/tests/scheduling_test).
     assert_eq!(
         one(
-            "query(test = \"response\", columns = [v(\"vss\")])",
+            "query(test = \"response\", columns = [v(net(\"vss\"))])",
             SPEC_ONLY
         ),
         [
-            "look:3:50: v(\"vss\") reads fixture buffer's ground, which is 0 V by definition, and which no simulation saves: read another net"
+            "look:3:50: v(net(\"vss\")) reads fixture buffer's ground, which is 0 V by definition, and which no simulation saves: read another net"
         ]
     );
     refused_listing(
         &one(
-            "query(test = \"response\", columns = [v(\"mid\")])",
+            "query(test = \"response\", columns = [v(net(\"mid\"))])",
             SPEC_ONLY,
         ),
         &[(
-            "look:3:50: fixture buffer has no net mid, where v(\"mid\") reads a net's voltage: its nets are ",
+            "look:3:50: fixture buffer has no net mid, where v(net(\"mid\")) reads a net's voltage: its nets are ",
             &["inp", "out"],
         )],
     );
     refused_listing(
         &one(
-            "query(test = \"response\", columns = [v(\"VDD\")])",
+            "query(test = \"response\", columns = [v(net(\"VDD\"))])",
             SPEC_ONLY,
         ),
         &[(
-            "look:3:50: VDD is a voltage source of fixture buffer, where v(\"VDD\") reads a net's voltage: its nets are ",
+            "look:3:50: VDD is a voltage source of fixture buffer, where v(net(\"VDD\")) reads a net's voltage: its nets are ",
             &["vdd"],
         )],
     );
     refused_listing(
         &one(
-            "query(test = \"response\", columns = [i(\"CL\")])",
+            "query(test = \"response\", columns = [i(source(\"CL\"))])",
             SPEC_ONLY,
         ),
         &[(
-            "look:3:50: CL is a capacitor of fixture buffer, where i(\"CL\") reads a voltage source's current: its voltage sources are ",
+            "look:3:50: CL is a capacitor of fixture buffer, where i(source(\"CL\")) reads a voltage source's current: its voltage sources are ",
             &["VDD", "VIN"],
         )],
     );
     assert_eq!(
         one(
-            "query(test = \"response\", columns = [v(\"X1/mid\")])",
+            "query(test = \"response\", columns = [v(net(\"X1/mid\"))])",
             SPEC_ONLY
         ),
         [
-            "look:3:50: v(\"X1/mid\") reads inside X1, which isn't fixture buffer's block under test: its block under test is DUT"
+            "look:3:50: v(net(\"X1/mid\")) reads inside X1, which isn't fixture buffer's block under test: its block under test is DUT"
         ]
     );
     assert_eq!(
         one(
-            "query(test = \"response\", columns = [v(\"DUT//mid\")])",
+            "query(test = \"response\", columns = [v(net(\"DUT//mid\"))])",
             SPEC_ONLY
         ),
-        [
-            "look:3:50: v(\"DUT//mid\") names a path inside the block under test by its element's name and the names inside it, each after a slash, as v(\"DUT/X1/mid\")"
-        ]
+        ["look:3:52: `net(\"DUT//mid\")` names no net: '' is no instance's name"]
     );
     assert_eq!(
         one(
-            "query(test = \"response\", columns = [i(\"DUT/M1.d\")])",
+            "query(test = \"response\", columns = [i(pin(\"DUT/M1.d\"))])",
             SPEC_ONLY
         ),
         [
-            "look:3:50: i(\"DUT/M1.d\") reads the current into a device's terminal, which no test's pool meters: query the test's measure with simulate, whose pool meters it, or read it of an activity's query on a laid-out block, whose testbench meters each terminal"
+            "look:3:50: i(pin(\"DUT/M1.d\")) reads the current into a device's terminal, which no test's pool meters: query the test's measure with simulate, whose pool meters it, or read it of an activity's query on a laid-out block, whose testbench meters each terminal"
         ]
     );
     // A pool of the look's own meters a device's terminal in its analyses
     // (proposals/done/looks.md, step 15), and not in its capture.
     assert_eq!(
         one(
-            "query(simulate = [bench().levels], columns = [i(\"DUT/M1.d\")])",
+            "query(simulate = [bench().levels], columns = [i(pin(\"DUT/M1.d\"))])",
             PLANS
         ),
         Vec::<String>::new()
     );
     assert_eq!(
         one(
-            "query(simulate = [bench().levels], columns = [i(\"DUT/M1.d\")], keep_bias_point = True)",
+            "query(simulate = [bench().levels], columns = [i(pin(\"DUT/M1.d\"))], keep_bias_point = True)",
             PLANS
         ),
         [
-            "look:3:60: i(\"DUT/M1.d\") reads the current into a device's terminal, which a query of the bias point plans no meter for: a meter can carry an internal node of the block up to the testbench, out of the block's nets by which the bias point's terms are found; read it of the query's analyses, without keep_bias_point"
+            "look:3:60: i(pin(\"DUT/M1.d\")) reads the current into a device's terminal, which a query of the bias point plans no meter for: a meter can carry an internal node of the block up to the testbench, out of the block's nets by which the bias point's terms are found; read it of the query's analyses, without keep_bias_point"
         ]
     );
     // The voltage at a device's terminal or an instance's pin, which a
@@ -1256,42 +1347,37 @@ fn a_column_reads_a_term_of_each_fixture_that_its_query_reads() {
     let bias_pin = "reads the voltage at a device's terminal or an instance's pin, which a query of the bias point doesn't hold: its capture holds the block's nets, each at its named node, and no unit's or pin's; read the net that it is on by its name, or read it of the query's analyses, without keep_bias_point";
     assert_eq!(
         one(
-            "query(simulate = [bench().levels], columns = [v(\"DUT/M1.g\")], keep_bias_point = True)",
+            "query(simulate = [bench().levels], columns = [v(pin(\"DUT/M1.g\"))], keep_bias_point = True)",
             PLANS
         ),
-        [format!("look:3:60: v(\"DUT/M1.g\") {bias_pin}")]
+        [format!("look:3:60: v(pin(\"DUT/M1.g\")) {bias_pin}")]
     );
     assert_eq!(
         one(
-            "query(test = \"response\", columns = [v(\"DUT/X1.out\")], keep_bias_point = True)",
+            "query(test = \"response\", columns = [v(pin(\"DUT/X1.out\"))], keep_bias_point = True)",
             SPEC_ONLY
         ),
-        [format!("look:3:50: v(\"DUT/X1.out\") {bias_pin}")]
+        [format!("look:3:50: v(pin(\"DUT/X1.out\")) {bias_pin}")]
     );
-    // A pin's form that the block's schematic names nothing by, an extracted
-    // block's node, `DUT/XX1.mid`, is a net's, which the capture holds: the
-    // refusal follows the schematic's classification, not the syntax.
-    let extracted =
-        "query(test = \"response\", columns = [v(\"DUT/XX1.mid\")], keep_bias_point = True)";
+    // An extracted net is a net, which the capture holds.
     assert_eq!(
-        one_with(extracted, SPEC_ONLY, &|_| false),
+        one(
+            "query(test = \"response\", columns = [v(extracted_net(\"DUT/XX1.mid\"))], keep_bias_point = True)",
+            SPEC_ONLY
+        ),
         Vec::<String>::new()
-    );
-    assert_eq!(
-        one_with(extracted, SPEC_ONLY, &|path: &str| path == "DUT/XX1.mid"),
-        [format!("look:3:50: v(\"DUT/XX1.mid\") {bias_pin}")]
     );
     for (query, sources) in [
         (
-            "query(simulate = [bench().levels], columns = [v(\"DUT/M1.g\")])",
+            "query(simulate = [bench().levels], columns = [v(pin(\"DUT/M1.g\"))])",
             PLANS,
         ),
         (
-            "query(test = \"response\", columns = [v(\"DUT/M1.g\")])",
+            "query(test = \"response\", columns = [v(pin(\"DUT/M1.g\"))])",
             SPEC_ONLY,
         ),
         (
-            "query(activity = \"swinging\", columns = [v(\"DUT/M1.g\")], keep_bias_point = True)",
+            "query(activity = \"swinging\", columns = [v(pin(\"DUT/M1.g\"))], keep_bias_point = True)",
             Sources {
                 electromigration: true,
                 ..Sources::default()
@@ -1300,48 +1386,27 @@ fn a_column_reads_a_term_of_each_fixture_that_its_query_reads() {
     ] {
         assert_eq!(one(query, sources), Vec::<String>::new(), "{query}");
     }
-    assert_eq!(
-        one(
-            "query(simulate = [bench().levels], columns = [i(\"DUT/M1\")])",
-            PLANS
-        ),
-        [
-            "look:3:60: i(\"DUT/M1\") reads a current inside the block, which is the current into a device's terminal, the device by its path and the terminal as a pin is written, as i(\"DUT/M1.d\")"
-        ]
-    );
-    assert_eq!(
-        one(
-            "query(activity = \"swinging\", columns = [i(\"DUT/M1\")])",
-            Sources {
-                electromigration: true,
-                ..Sources::default()
-            }
-        ),
-        [
-            "look:3:54: i(\"DUT/M1\") reads a current inside the block, which is the current into a device's terminal, the device by its path and the terminal as a pin is written, as i(\"DUT/M1.d\")"
-        ]
-    );
     // Of a test's measure kept by `measure`, its fixture's alone: `out` is a
     // net of both the buffer and the swing's fixture, `biased`.
     assert_eq!(
         one(
-            "query(simulate = [bench().levels, bench().swing], columns = [v(\"out\"), i(\"VIN\")])",
+            "query(simulate = [bench().levels, bench().swing], columns = [v(net(\"out\")), i(source(\"VIN\"))])",
             PLANS
         ),
         Vec::<String>::new()
     );
     refused_listing(
         &one(
-            "query(simulate = [bench().levels, bench().swing], columns = [i(\"RL\")])",
+            "query(simulate = [bench().levels, bench().swing], columns = [i(source(\"RL\"))])",
             PLANS,
         ),
         &[
             (
-                "look:3:75: RL is a resistor of fixture biased, where i(\"RL\") reads a voltage source's current: its voltage sources are ",
+                "look:3:75: RL is a resistor of fixture biased, where i(source(\"RL\")) reads a voltage source's current: its voltage sources are ",
                 &["VIN"],
             ),
             (
-                "look:3:75: fixture buffer has no element RL, where i(\"RL\") reads a voltage source's current: its voltage sources are ",
+                "look:3:75: fixture buffer has no element RL, where i(source(\"RL\")) reads a voltage source's current: its voltage sources are ",
                 &["VIN"],
             ),
         ],
@@ -1585,7 +1650,7 @@ fn a_test_querys_columns_read_the_axes_that_its_test_sweeps() {
     // a where that sweeps it again (proposals/done/looks.md, step 13).
     let (found, _) = checked(
         &of_one(
-            "query(test = \"centred\", columns = [shifted := v(\"out\") - condition()[\"common_mode\"]])",
+            "query(test = \"centred\", columns = [shifted := v(net(\"out\")) - condition()[\"common_mode\"]])",
         ),
         SPEC_ONLY,
     );
@@ -1593,7 +1658,7 @@ fn a_test_querys_columns_read_the_axes_that_its_test_sweeps() {
     // The test response sweeps none, and no test that the look reads does.
     let (found, _) = checked(
         &of_one(
-            "query(test = \"response\", columns = [shifted := v(\"out\") - condition()[\"common_mode\"]])",
+            "query(test = \"response\", columns = [shifted := v(net(\"out\")) - condition()[\"common_mode\"]])",
         ),
         SPEC_ONLY,
     );
@@ -1606,7 +1671,7 @@ fn a_label_names_no_plots_axis() {
     for axis in ["time", "frequency", "sweep"] {
         let (found, _) = checked(
             &of_one(&format!(
-                "query(test = \"response\", columns = [{axis} := v(\"out\")])"
+                "query(test = \"response\", columns = [{axis} := v(net(\"out\"))])"
             )),
             SPEC_ONLY,
         );
@@ -1622,13 +1687,13 @@ fn a_label_names_no_plots_axis() {
 #[test]
 fn a_column_formula_reads_no_formula_bound_below_it() {
     let (found, _) = checked(
-        "normalized = v(\"out\") / supply\nsupply = condition().vdd\n\nlook(queries = {\"q\": query(test = \"response\", columns = [n := normalized])})\n",
+        "normalized = v(net(\"out\")) / supply\nsupply = condition().vdd\n\nlook(queries = {\"q\": query(test = \"response\", columns = [n := normalized])})\n",
         SPEC_ONLY,
     );
     assert_eq!(
         found,
         [
-            "look:1:25: supply is bound below normalized: a formula reads the formulas bound above it"
+            "look:1:30: supply is bound below normalized: a formula reads the formulas bound above it"
         ]
     );
 }
@@ -1642,14 +1707,14 @@ fn an_activitys_column_reads_no_axis_of_the_blocks_own() {
     sources.electromigration = true;
     let (found, _) = checked(
         &of_one(
-            "query(activity = \"swinging\", columns = [scaled := v(\"out\") / condition().vdd])",
+            "query(activity = \"swinging\", columns = [scaled := v(net(\"out\")) / condition().vdd])",
         ),
         sources,
     );
     assert_eq!(found, Vec::<String>::new());
     let (found, _) = checked(
         &of_one(
-            "query(activity = \"swinging\", columns = [shifted := v(\"out\") - condition()[\"common_mode\"]])",
+            "query(activity = \"swinging\", columns = [shifted := v(net(\"out\")) - condition()[\"common_mode\"]])",
         ),
         sources,
     );
@@ -1660,7 +1725,7 @@ fn an_activitys_column_reads_no_axis_of_the_blocks_own() {
     assert!(found[0].ends_with(refused), "{found:?}");
     let (found, _) = checked(
         &of_one(
-            "query(activity = \"swinging\", columns = [v(\"out\")], window = (q(\"5 ns\"), q(\"5 ns\") * condition()[\"common_mode\"] / q(\"0.5 V\")))",
+            "query(activity = \"swinging\", columns = [v(net(\"out\"))], window = (q(\"5 ns\"), q(\"5 ns\") * condition()[\"common_mode\"] / q(\"0.5 V\")))",
         ),
         sources,
     );
@@ -1687,6 +1752,7 @@ fn a_looks_expressions_read_none_of_a_specs_own_words() {
         electromigration: true,
         plans: false,
         postlayout: false,
+        spliced: false,
     };
     for (source, all) in [
         ("test = \"response\"", SPEC_ONLY),
@@ -1695,7 +1761,7 @@ fn a_looks_expressions_read_none_of_a_specs_own_words() {
     ] {
         let (found, _) = checked(
             &format!(
-                "budget = q(\"1 mV\") / process().threshold_gradient\n\nlook(queries = {{\"q\": query({source}, columns = [far := v(\"out\") * budget])}})\n"
+                "budget = q(\"1 mV\") / process().threshold_gradient\n\nlook(queries = {{\"q\": query({source}, columns = [far := v(net(\"out\")) * budget])}})\n"
             ),
             all,
         );
@@ -1708,7 +1774,7 @@ fn a_looks_expressions_read_none_of_a_specs_own_words() {
         );
         let (found, _) = checked(
             &of_one(&format!(
-                "query({source}, columns = [far := v(\"out\") / process().threshold_gradient])"
+                "query({source}, columns = [far := v(net(\"out\")) / process().threshold_gradient])"
             )),
             all,
         );
@@ -1717,7 +1783,7 @@ fn a_looks_expressions_read_none_of_a_specs_own_words() {
     }
     let (found, _) = checked(
         &of_one(
-            "query(test = \"response\", columns = [v(\"out\")], window = (q(\"0 s\"), q(\"1 ns\") * pdk().nominal_supply / q(\"1 V\")))",
+            "query(test = \"response\", columns = [v(net(\"out\"))], window = (q(\"0 s\"), q(\"1 ns\") * pdk().nominal_supply / q(\"1 V\")))",
         ),
         SPEC_ONLY,
     );
@@ -1735,10 +1801,11 @@ fn beside_centred(formulas: &str, keywords: &str) -> Vec<String> {
         electromigration: true,
         plans: false,
         postlayout: false,
+        spliced: false,
     };
     checked(
         &format!(
-            "{formulas}look(\n    queries = {{\n        \"centred\": query(test = \"centred\", columns = [v(\"out\")]),\n        \"swinging\": query(activity = \"swinging\", {keywords}),\n    }},\n)\n"
+            "{formulas}look(\n    queries = {{\n        \"centred\": query(test = \"centred\", columns = [v(net(\"out\"))]),\n        \"swinging\": query(activity = \"swinging\", {keywords}),\n    }},\n)\n"
         ),
         sources,
     )
@@ -1759,18 +1826,18 @@ fn an_activity_reads_no_axis_that_a_test_sweeps_through_any_formula() {
     for (formulas, keywords) in [
         (
             "",
-            "columns = [scaled := v(\"out\") * condition()[\"common_mode\"]]",
+            "columns = [scaled := v(net(\"out\")) * condition()[\"common_mode\"]]",
         ),
         (
             "mode = condition()[\"common_mode\"]\n\n",
-            "columns = [scaled := v(\"out\") * mode]",
+            "columns = [scaled := v(net(\"out\")) * mode]",
         ),
         (
-            "scaled = v(\"out\") * condition()[\"common_mode\"]\n\n",
+            "scaled = v(net(\"out\")) * condition()[\"common_mode\"]\n\n",
             "columns = [again := scaled]",
         ),
         (
-            "mode = condition()[\"common_mode\"]\nscaled = v(\"out\") * mode\n\n",
+            "mode = condition()[\"common_mode\"]\nscaled = v(net(\"out\")) * mode\n\n",
             "columns = [first := scaled, second := first]",
         ),
     ] {
@@ -1786,11 +1853,11 @@ fn an_activity_reads_no_axis_that_a_test_sweeps_through_any_formula() {
     for (formulas, keywords) in [
         (
             "",
-            "columns = [v(\"out\")], window = (q(\"5 ns\"), q(\"5 ns\") * condition()[\"common_mode\"] / q(\"0.5 V\"))",
+            "columns = [v(net(\"out\"))], window = (q(\"5 ns\"), q(\"5 ns\") * condition()[\"common_mode\"] / q(\"0.5 V\"))",
         ),
         (
             "stop = q(\"5 ns\") * condition()[\"common_mode\"] / q(\"0.5 V\")\n\n",
-            "columns = [v(\"out\")], window = (q(\"5 ns\"), stop)",
+            "columns = [v(net(\"out\"))], window = (q(\"5 ns\"), stop)",
         ),
     ] {
         let found = beside_centred(formulas, keywords);
@@ -1801,7 +1868,7 @@ fn an_activity_reads_no_axis_that_a_test_sweeps_through_any_formula() {
     assert_eq!(
         beside_centred(
             "",
-            "columns = [scaled := v(\"out\") / condition().vdd], window = (q(\"5 ns\"), q(\"10 ns\"))",
+            "columns = [scaled := v(net(\"out\")) / condition().vdd], window = (q(\"5 ns\"), q(\"10 ns\"))",
         ),
         Vec::<String>::new()
     );
@@ -1821,13 +1888,12 @@ fn sources_for_is_checked_on_inline_and_altered_look_instances() {
     let check_look_text = |look_text: &str| -> Vec<String> {
         let look_model = read_look(look_text).expect("the look reads");
         crate::print_tests::round_trips_look(&look_model);
-        let found = check_look_with(
+        let found = check_look(
             &look_model,
             &bench_model,
             &spec_model,
             &grouped_schema,
             PLANS,
-            &crate::pin_form,
         );
         rendered(&found.diagnostics, look_text, &bench_text, &spec_text)
     };

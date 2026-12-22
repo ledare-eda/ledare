@@ -14,7 +14,7 @@
 //!   at, which every row reads alike.
 //! - **A column is typed again over each plot**, as its vectors are real or
 //!   complex there: a column that the format's check typed of real vectors
-//!   and that refuses a complex value, `max(v("out"), v("inp"))`, is refused
+//!   and that refuses a complex value, `max(v(net("out")), v(net("inp")))`, is refused
 //!   of an AC plot, by the query's name, with the fix of narrowing the
 //!   query, usually with `measure`. The check holds it where it plans the
 //!   first round (round.rs), and the tables always.
@@ -185,24 +185,17 @@ impl Columns {
                 continue;
             };
             for (path, _) in names(&converted.tree) {
-                if let Some((word, name)) = vector_of(path) {
-                    let term = Term {
-                        word,
-                        name: name.to_string(),
-                    };
-                    if !terms.contains(&term) {
-                        terms.push(term);
-                    }
+                if let Some(term) = vector_of(path)
+                    && !terms.contains(&term)
+                {
+                    terms.push(term);
                 }
             }
             let exported = step
                 .column
                 .and_then(|place| table_name(&query.columns[place]));
             let term = match (&exported, &converted.tree.node) {
-                (Some(_), Node::Name(path)) => vector_of(path).map(|(word, name)| Term {
-                    word,
-                    name: name.to_string(),
-                }),
+                (Some(_), Node::Name(path)) => vector_of(path),
                 _ => None,
             };
             steps.push(Step {
@@ -268,10 +261,10 @@ impl Columns {
             let mut given: Names = BTreeMap::new();
             for (path, location) in names(&tree) {
                 let found = match vector_of(path) {
-                    Some((word, name)) => vectors
-                        .get(&format!("{word}({name})"))
+                    Some(term) => vectors
+                        .get(&term.column())
                         .cloned()
-                        .ok_or_else(|| format!("no vector {word}({name}) of the plot"))?,
+                        .ok_or_else(|| format!("no vector {} of the plot", term.column()))?,
                     None => match path {
                         [name] if computed.contains_key(name) => computed[name].clone(),
                         _ => Given::Value(

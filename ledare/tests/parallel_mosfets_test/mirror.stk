@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    M1 and M2 in one row and M3, of as many fingers, in the next, whose gates one track joins: y
+    above it and z below it are wired alike.
+"""
+
+pin_width = {"gf180mcuD": 600, "sky130A": 330}[pdk()]
+
+layout(
+    interface = interface(
+        ports = [
+            port("vss", vss_col),
+            port("g", g_col),
+            port("y", y_col),
+            port("z", z_col),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                vss_col := column("vss", min_width = pin_width, to = ["top", "bottom"]),
+                left_end(top, upper, lower, bottom),
+                y_col := column("y", min_width = pin_width, to = "top"),
+                z_col := column("z", min_width = pin_width, to = "bottom"),
+                right_end(top, upper, lower, bottom),
+                g_col := column("g", to = ["top", "bottom"]),
+            ],
+            rows = [
+                top := rail("vss", contacts(upper, "vss"), vss_col),
+                t_y := track(wire("y", contacts(upper, "y"), y_col)),
+                upper := row("M1 M2", sd = "up"),
+                t_g := track(wire("g", gate(upper, "g"), gate(lower, "g"), g_col)),
+                lower := row("M3", sd = "down"),
+                t_z := track(wire("z", contacts(lower, "z"), z_col)),
+                bottom := rail("vss", contacts(lower, "vss"), vss_col),
+            ],
+        ),
+    ],
+)

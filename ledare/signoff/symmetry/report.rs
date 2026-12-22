@@ -20,7 +20,7 @@ use symmetry_report_rust_proto::ledare::{
 };
 
 use crate::Raised;
-use crate::allocation::Evidence;
+use crate::allocation::{Evidence, Sizing};
 use crate::calibration::{Collecting, InProcess, Request};
 use crate::groups::MemberComparison;
 use crate::{calibration, cards, compare, groups};
@@ -58,13 +58,13 @@ pub fn report(
     }
     let empty = Default::default();
     let read = cards::cards(readings.netlist.as_option().unwrap_or(&empty));
-    let cells = extracted_cells(pdk);
     // The flat schematic, which the pairs read first where the circuit has
     // them, and the groups after them.
     let mut schematic = None;
     if found.symmetric {
         let flat = schematic.insert(compare::Schematic::of(package)?);
-        let comparison = compare::compare(&read, package, flat, &cells)?;
+        let sizing = Sizing::of(pdk, evidence);
+        let comparison = compare::compare(&read, package, flat, &sizing)?;
         found.compared = count(comparison.compared);
         found.unmirrored = comparison.unmirrored;
         found.mismatches = comparison

@@ -1,0 +1,253 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_verification")
+load("//ledare/tests:fixtures.bzl", "fixture_block")
+load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
+load("//ledare/tests:pdks.bzl", "PDKS")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+# Fixtures of MOSFETs of one polarity in parallel, on one gate, source and
+# drain (docs/proposals/done/parallel_mosfets.md): each passes DRC, LVS,
+# extraction, sign-off and its spec after layout, and parallel_mosfets_test
+# holds whose each finger is at coordinates written in it, and what the
+# symmetry test compares of `mirror` and `halves`.
+
+_PDKS = ("gf180mcuD", "sky130A")
+
+_MESSAGE = "ledare.tests.MinLengthParameters"
+
+_REQUIREMENTS_MESSAGE = "ledare.tests.parallel_mosfets_test.ParallelMosfetsRequirements"
+
+_REQUIREMENTS = {
+    "lifetime": {
+        "supply_scales": [1.0],
+        "temperature": {
+            "unit": "degC",
+            "value": 85,
+        },
+    },
+}
+
+_PARAMETERS = pdk_parameters_files(
+    name = "length_parameters",
+    fields = {"l": "device.core.min_length"},
+    pdks = _PDKS,
+)
+
+proto_library(
+    name = "parallel_mosfets_proto",
+    srcs = ["parallel_mosfets.proto"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare/tests:pdk_parameters_proto",
+    ],
+)
+
+py_proto_library(
+    name = "parallel_mosfets_py_pb2",
+    # For ledare's proto_names_test, which holds every Ledare proto in
+    # one descriptor pool.
+    visibility = ["//ledare:__pkg__"],
+    deps = [":parallel_mosfets_proto"],
+)
+
+# Each fixture's bench and spec: `halves`'s, the report's case, alone deals
+# mismatch, in 8 samples.
+_VERIFICATIONS = {
+    "bank": ("bank.bench", "pulled.spec"),
+    "halves": ("pulled.bench", "halves.spec"),
+    "pulled": ("pulled.bench", "pulled.spec"),
+}
+
+[
+    ledare_verification(
+        name = name + "_verification",
+        bench = bench,
+        measurements = ["//ledare/spec/measurements/library:operating_point"],
+        parameters_message = _MESSAGE,
+        requirements_message = _REQUIREMENTS_MESSAGE,
+        spec = spec,
+        deps = [
+            ":parallel_mosfets_proto",
+            "//ledare:parameters_proto",
+            "//ledare/tests:pdk_parameters_proto",
+        ],
+    )
+    for name, (bench, spec) in _VERIFICATIONS.items()
+]
+
+ledare_exceptions(
+    name = "exceptions",
+    src = "exceptions.txtpb",
+    targets = [
+        ":bank",
+        ":classes",
+        ":halves",
+        ":mirror",
+        ":over_bank",
+        ":turned",
+        ":unlike",
+    ],
+)
+
+_BLOCKS = {
+    # A matched group with two members in parallel, its own metal kept off
+    # its gates by a statement of the same metal.
+    "bank": "bank_verification",
+    # Two alike, a row each, in a mirrored frame, declared symmetric.
+    "halves": "halves_verification",
+    # A mirror's outputs, of which two are in parallel, held to the same drops
+    # and coupling with no exceptions entry.
+    "mirror": "bank_verification",
+    # Two alike in a subcell that stands mirrored and turned a quarter.
+    "turned": "pulled_verification",
+    # Three of unlike widths and lengths, a row each.
+    "unlike": "pulled_verification",
+}
+
+[
+    fixture_block(
+        name = name,
+        exceptions = ":exceptions",
+        layout = name + ".stk",
+        parameters_files = _PARAMETERS,
+        parameters_message = _MESSAGE,
+        requirements = {pdk: _REQUIREMENTS for pdk in _PDKS},
+        requirements_message = _REQUIREMENTS_MESSAGE,
+        schematic = name + ".schi.star",
+        verification = ":" + verification,
+        deps = [
+            ":parallel_mosfets_py_pb2",
+            "//ledare/tests:pdk_parameters_py_pb2",
+        ],
+    )
+    for name, verification in _BLOCKS.items()
+]
+
+# A core and a thick-oxide device of one size, and a dummy of each on vss, on
+# the PDK whose rows draw both classes. Its golden test tells them apart too.
+fixture_block(
+    name = "classes",
+    exceptions = ":exceptions",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    layout = "classes.stk",
+    layout_golden = "classes_layout_golden.txtpb",
+    parameters_files = {"gf180mcuD": _PARAMETERS["gf180mcuD"]},
+    parameters_message = _MESSAGE,
+    pdks = {"gf180mcuD": PDKS["gf180mcuD"]},
+    requirements = {"gf180mcuD": _REQUIREMENTS},
+    requirements_message = _REQUIREMENTS_MESSAGE,
+    schematic = "classes.schi.star",
+    verification = ":pulled_verification",
+    deps = [
+        ":parallel_mosfets_py_pb2",
+        "//ledare/tests:pdk_parameters_py_pb2",
+    ],
+)
+
+ledare_verification(
+    name = "over_bank_verification",
+    bench = "over_bank.bench",
+    parameters_message = "ledare.tests.parallel_mosfets_test.OverBankParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "over_bank.spec",
+    deps = [
+        ":parallel_mosfets_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
+# A parent whose own nets cross `bank`, off its matched group's gates.
+ledare_block(
+    name = "over_bank",
+    children = {"bank": ":bank"},
+    exceptions = ":exceptions",
+    layout = "over_bank.stk",
+    parameters_message = "ledare.tests.parallel_mosfets_test.OverBankParameters",
+    pdks = PDKS,
+    processes = list(_PDKS),
+    schematic = "over_bank.schi.star",
+    verification = ":over_bank_verification",
+    deps = [":parallel_mosfets_py_pb2"],
+)
+
+# Each fixture and the PDKs that it is built on.
+_CASES = [
+    (name, pdk)
+    for name in _BLOCKS.keys() + ["over_bank"]
+    for pdk in _PDKS
+] + [("classes", "gf180mcuD")]
+
+# The extraction's typed result of each fixture's layout.
+[
+    filegroup(
+        name = "%s_%s_extraction_binpb" % case,
+        srcs = [":%s_%s_extraction" % case],
+        output_group = "extraction",
+    )
+    for case in _CASES
+]
+
+# The provenance of what each half of `halves` draws.
+[
+    filegroup(
+        name = "halves_%s_drawing_bindings" % pdk,
+        srcs = [":halves_%s_layout" % pdk],
+        output_group = "drawing_bindings",
+    )
+    for pdk in _PDKS
+]
+
+# At coordinates written in the test, whose the cell's record, the
+# extraction's cards and the Monte Carlo units say that each fixture's fingers
+# are. Small: it reads built files.
+rust_test(
+    name = "parallel_mosfets_test",
+    size = "small",
+    srcs = ["parallel_mosfets_test.rs"],
+    data = [
+        ":%s_%s%s" % (case + (suffix,))
+        for case in _CASES
+        for suffix in ("_cells.binpb", "_extraction_binpb")
+    ] + [
+        ":%s_block_under_test_files" % name
+        for name in _BLOCKS.keys() + [
+            "classes",
+            "over_bank",
+        ]
+    ] + [
+        ":" + file % pdk
+        for file in (
+            "halves_%s_drawing_bindings",
+            "halves_%s_symmetry_report",
+            "mirror_%s_symmetry_report",
+        )
+        for pdk in _PDKS
+    ],
+    edition = RUST_EDITION,
+    env = {"PACKAGE": "_main/" + package_name()},
+    deps = [
+        "//ledare/circuit:extraction_rust_proto",
+        "//ledare/layout:physical_interface_rust_proto",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:placed_passives_rust",
+        "//ledare/signoff/cells:tree_fingers_rust",
+        "//ledare/signoff/symmetry:symmetry_report_rust_proto",
+        "//ledare/spec/runner:dut_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+license_check(name = "license_query")

@@ -102,7 +102,8 @@ fn shapes() -> Vec<ShapeMessage> {
 /// fingers.py's `Cell.flat` counts them.
 #[test]
 fn a_finger_s_diffusions_by_their_places_among_every_shape() {
-    let found = of_tree(&tree_of(shapes()), &package("top")).expect("the circuit's fingers");
+    let found = of_tree(&tree_of(shapes()), &package("top"), &LayoutRules::default())
+        .expect("the circuit's fingers");
     let fingers: Vec<(&str, usize, usize)> = (found.iter())
         .map(|f| (f.device.as_str(), f.source_diffusion, f.drain_diffusion))
         .collect();
@@ -113,7 +114,11 @@ fn a_finger_s_diffusions_by_their_places_among_every_shape() {
 /// circuit's, in fingers.py's FingerError's words.
 #[test]
 fn fingers_that_aren_t_the_circuit_s() {
-    let Err(Refused::Fingers(error)) = of_tree(&tree_of(shapes()), &package("other")) else {
+    let Err(Refused::Fingers(error)) = of_tree(
+        &tree_of(shapes()),
+        &package("other"),
+        &LayoutRules::default(),
+    ) else {
         panic!("the fingers aren't the circuit's");
     };
     assert_eq!(
@@ -123,16 +128,19 @@ fn fingers_that_aren_t_the_circuit_s() {
 }
 
 /// The pre-4b full-package recognition kept as reference: clones every
-/// module of `package` and hands them all to `fingers::recognised`.
+/// module of `package` and hands them all to `fingers::recognised`, of cells
+/// that record no finger.
 fn reference_of_tree(tree: &Tree, package: &Package) -> Result<Vec<Found>, Refused> {
+    let rules = LayoutRules::default();
+    let classes = Classes::of(&rules);
     let mut held = Vec::new();
     let mut last: Option<(std::rc::Rc<str>, Arc<str>)> = None;
     for (index, shape) in tree.flat(0).enumerate() {
         let shape = shape.map_err(|Overflow| Refused::Overflow)?;
         let message = shape.message(tree);
-        let Some(layer) = read_layer(&message.layer) else {
+        if !reads_layer(&message.layer, &classes) {
             continue;
-        };
+        }
         let path = match &last {
             Some((of, path)) if **of == *shape.path => path.clone(),
             _ => {
@@ -141,13 +149,13 @@ fn reference_of_tree(tree: &Tree, package: &Package) -> Result<Vec<Found>, Refus
                 path
             }
         };
-        held.push(FlatShape::of(index, path, layer, shape.rect, message));
+        held.push(FlatShape::of(index, path, shape.rect, message));
     }
     let flat: Vec<fingers::Flat<'_>> = held
         .iter()
         .map(|s| fingers::Flat {
             path: &s.path,
-            layer: s.layer,
+            layer: &s.layer,
             rect: s.rect,
             net: &s.net,
             scope: &s.scope,
@@ -167,10 +175,12 @@ fn reference_of_tree(tree: &Tree, package: &Package) -> Result<Vec<Found>, Refus
                 } else {
                     dummies(tree, *at)
                 },
+                fingers: Vec::new(),
             }
         })
         .collect();
-    let mut found = fingers::recognised(&flat, &walk, &modules(package)).map_err(|problems| {
+    let found = fingers::recognised(&flat, &walk, &modules(package), &classes);
+    let mut found = found.map_err(|problems| {
         Refused::Fingers(FingerError {
             cell: tree.name(0).to_string(),
             problems,
@@ -399,8 +409,8 @@ fn of_tree_with_modules_matches_full_package_reference_on_seeded_trees() {
             pkg.modules.iter().map(|m| (m.name.as_str(), m)).collect();
 
         let expected = reference_of_tree(&tree, &pkg);
-        let actual_shared = of_tree_with_modules(&tree, &by_name);
-        let actual_pkg = of_tree(&tree, &pkg);
+        let actual_shared = of_tree_with_modules(&tree, &by_name, &LayoutRules::default());
+        let actual_pkg = of_tree(&tree, &pkg, &LayoutRules::default());
         assert_eq!(actual_shared, expected, "seed {seed} (with_modules)");
         assert_eq!(actual_pkg, expected, "seed {seed} (of_tree)");
         match expected {
@@ -455,7 +465,8 @@ fn of_tree_with_modules_clones_only_placed_modules() {
             ..Default::default()
         };
         let tree = Tree::read(lib.encode_to_vec()).expect("valid tree");
-        let found = of_tree_with_modules(&tree, &by_name).expect("recognised");
+        let found =
+            of_tree_with_modules(&tree, &by_name, &LayoutRules::default()).expect("recognised");
         assert_eq!(found.len(), 1);
     }
     assert_eq!(CLONED_MODULES.with(|c| c.replace(0)), 100);
@@ -495,7 +506,144 @@ fn of_tree_with_modules_clones_only_placed_modules() {
         ..Default::default()
     };
     let tree = Tree::read(lib.encode_to_vec()).expect("valid tree");
-    let found = of_tree_with_modules(&tree, &by_name).expect("recognised");
+    let found = of_tree_with_modules(&tree, &by_name, &LayoutRules::default()).expect("recognised");
     assert_eq!(found.len(), 51);
     assert_eq!(CLONED_MODULES.with(|c| c.replace(0)), 2);
+}
+
+/// A block of two alike in parallel, M1 and M2, whose cell records them,
+/// placed as drawn and placed mirrored and turned a quarter in a top: each
+/// finger where its placement puts it, of the device that the record gives
+/// there; and a record that swaps a device's size for the other's, refused
+/// by the finger's path.
+#[test]
+fn a_placed_cells_record_stands_where_it_is_placed() {
+    let entry = |r: Rect, device: &str| cell_rust_proto::ledare::DeviceRect {
+        device: device.to_string(),
+        rect: shape("", r, "").rect,
+        ..Default::default()
+    };
+    let at = |x: i64| rect(500 + x, 0, 700 + x, 1000);
+    let mut drawn = Vec::new();
+    for x in [0, 3000] {
+        for mut s in shapes() {
+            let r = s.rect.get_or_insert_default();
+            (r.x0, r.x1) = (r.x0 + x, r.x1 + x);
+            drawn.push(s);
+        }
+    }
+    let turned = Placement {
+        name: "X2".to_string(),
+        cell: "pair".to_string(),
+        x: 20_000,
+        y: 7_000,
+        rotation: 90,
+        mirror: true,
+        ..Default::default()
+    };
+    let cell = |name: &str, geometry: Geometry| CellMessage {
+        name: name.to_string(),
+        body: Some(cell::Body::Geometry(Box::new(geometry))),
+        ..Default::default()
+    };
+    let library = Library {
+        top: "top".to_string(),
+        cells: vec![
+            cell(
+                "pair",
+                Geometry {
+                    shapes: drawn,
+                    fingers: vec![entry(at(3000), "M1"), entry(at(0), "M2")],
+                    ..Default::default()
+                },
+            ),
+            cell(
+                "top",
+                Geometry {
+                    placements: vec![
+                        Placement {
+                            name: "X1".to_string(),
+                            cell: "pair".to_string(),
+                            ..Default::default()
+                        },
+                        turned.clone(),
+                    ],
+                    ..Default::default()
+                },
+            ),
+        ],
+        ..Default::default()
+    };
+    let tree = Tree::read(library.encode_to_vec()).expect("the tree reads");
+    let mut circuit = package("pair");
+    let Some(module::Body::Netlist(netlist)) = &mut circuit.modules[0].body else {
+        panic!("pair's netlist");
+    };
+    let mut second = netlist.devices[0].clone();
+    second.name = "M2".to_string();
+    netlist.devices.push(second);
+    circuit.modules.push(Module {
+        name: "top".to_string(),
+        body: Some(module::Body::Netlist(Box::default())),
+        ..Default::default()
+    });
+    circuit.top = "top".to_string();
+    let rules = LayoutRules {
+        mos_classes: vec![pdk_rust_proto::ledare::MosClassLayout {
+            device_class: "core".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    for module in &mut circuit.modules {
+        let Some(module::Body::Netlist(netlist)) = &mut module.body else {
+            continue;
+        };
+        for d in &mut netlist.devices {
+            if let Some(device::Kind::Mosfet(m)) = &mut d.kind {
+                m.polarity = Polarity::NMOS.into();
+            }
+        }
+    }
+    let mut found: Vec<(String, String, Rect)> = (of_tree(&tree, &circuit, &rules))
+        .expect("the circuit's fingers")
+        .into_iter()
+        .map(|f| (f.path, f.device, f.channel))
+        .collect();
+    found.sort();
+    let moved = geometry::Transform {
+        x: turned.x,
+        y: turned.y,
+        rotation: turned.rotation,
+        mirror: turned.mirror,
+    };
+    let named = |path: &str, device: &str, r: Rect| (path.to_string(), device.to_string(), r);
+    assert_eq!(
+        found,
+        [
+            named("X1", "M1", at(3000)),
+            named("X1", "M2", at(0)),
+            named("X2", "M1", moved.rect(&at(3000))),
+            named("X2", "M2", moved.rect(&at(0))),
+        ]
+    );
+
+    let Some(module::Body::Netlist(netlist)) = &mut circuit.modules[0].body else {
+        panic!("pair's netlist");
+    };
+    if let Some(device::Kind::Mosfet(m)) = &mut netlist.devices[1].kind {
+        m.length_nm = 300;
+    }
+    let Err(Refused::Fingers(error)) = of_tree(&tree, &circuit, &rules) else {
+        panic!("M2's finger is of another length");
+    };
+    assert!(
+        error.problems[2].starts_with(&format!(
+            "X2 (pair): channel at {} (gate g, between s and d) is recorded as a finger of M2, of \
+             1000 x 300 nm, where it is drawn 1000 x 200 nm: a fault of Ledare's",
+            moved.rect(&at(0))
+        )),
+        "{:?}",
+        error.problems
+    );
 }
