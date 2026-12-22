@@ -1688,38 +1688,38 @@ precise helpers emit those requirements by default. It reads two checks from the
 target's exceptions file (below): `symmetry`, a parasitic that differs from its
 mirror image's, as the report names it, `capacitance between M1.d and vss`, a
 group's coupling, `M0+M1+M2: equal_coupling_per_unit`, and a group alone that
-the test doesn't compare, `M1+M2`; and `drops`, a group whose drops fall short,
+the test doesn't compare, `X1+X2`; and `drops`, a group whose drops fall short,
 or whose members are off at the typical state, or whose members' cards in
 parallel no point of the extraction tells apart, `M1+M2`. Each member's drops
-are of its own cards, which, of passives in parallel on the same nets, the
-layout's cells tell apart by the strip or plate that holds each card's point,
-while the current that each card carries is its pool's equal share. The test
-doesn't compare a group of instances, or one of MOSFETs with a member in
-parallel with another device on the same nets, and its report says why. A
-mirrored capacitance comparison is always named by the lexicographically first
-of the two net pairs, even when that side is `0 fF` and has no capacitor card in
-the extracted netlist; if a `known_violation` entry lists the mirror-image name,
-the symmetry test fails and names the canonical comparison to copy in its place.
-The test passes when what the block lists for it, each item with why
-(`known_violation` with `check: "symmetry"` or `"drops"`), is exactly what its
-report leaves short: each parasitic and each group's rule that falls short or
-that it leaves unchecked, and each group that the report says it doesn't
-compare, with why, listed alone; a group whose intents ask for no electrical
-comparison is none of these. It fails on anything short that isn't listed, and
-on a listed item that the report meets, compares, or doesn't have, or that is a
-group whose intents ask for no electrical comparison. The sign-off table rates
-the Symmetry line of a test that passes by what the block accepts: Not OK where
-it accepts a shortfall that the test measured, a parasitic or a rule with
-comparisons; else Unsupported where it accepts something that the test didn't
-measure, a group alone or a rule left unchecked; else OK. It rates the Drops
-line of a test that passes with groups that ask for the drops alike: listed
-drops that fall short are Not OK, and listed drops left unchecked Unsupported.
-The drops are a check of their own, as they alone read a DC state: a block whose
-spec declares none, and whose groups ask for them, names them in an `unchecked`
-entry once (`check: "drops"`), which the test requires there and refuses where
-the spec declares a DC state or no group asks for the drops, and it reports them
-unchecked. Without symmetric or mirrored pairs or matched groups, the test
-compares nothing, and passes where the block lists nothing for it.
+are of its own cards, which, of passives or MOSFETs in parallel on the same
+nets, the layout's cells tell apart by the strip, plate or finger that holds
+each card's point. A passive's card carries an equal share of its pool's current
+and a MOSFET's of its own device's. The test doesn't compare a group of
+instances, and its report says why. A mirrored capacitance comparison is always
+named by the lexicographically first of the two net pairs, even when that side
+is `0 fF` and has no capacitor card in the extracted netlist; if a
+`known_violation` entry lists the mirror-image name, the symmetry test fails and
+names the canonical comparison to copy in its place. The test passes when what
+the block lists for it, each item with why (`known_violation` with
+`check: "symmetry"` or `"drops"`), is exactly what its report leaves short: each
+parasitic and each group's rule that falls short or that it leaves unchecked,
+and each group that the report says it doesn't compare, with why, listed alone;
+a group whose intents ask for no electrical comparison is none of these. It
+fails on anything short that isn't listed, and on a listed item that the report
+meets, compares, or doesn't have, or that is a group whose intents ask for no
+electrical comparison. The sign-off table rates the Symmetry line of a test that
+passes by what the block accepts: Not OK where it accepts a shortfall that the
+test measured, a parasitic or a rule with comparisons; else Unsupported where it
+accepts something that the test didn't measure, a group alone or a rule left
+unchecked; else OK. It rates the Drops line of a test that passes with groups
+that ask for the drops alike: listed drops that fall short are Not OK, and
+listed drops left unchecked Unsupported. The drops are a check of their own, as
+they alone read a DC state: a block whose spec declares none, and whose groups
+ask for them, names them in an `unchecked` entry once (`check: "drops"`), which
+the test requires there and refuses where the spec declares a DC state or no
+group asks for the drops, and it reports them unchecked. Without symmetric or
+mirrored pairs or matched groups, the test compares nothing, and passes where
+the block lists nothing for it.
 
 The electromigration test holds the current in the layout's wires and cuts, at
 each DC state and over each activity's period that the spec declares, simulated
@@ -3289,8 +3289,8 @@ Spec line), it has no spec or no layout, or it is a guideline that only a limit
 of the block's spec can hold and the spec states none (`holds`; see
 [Spec](#spec)); and Unsupported where Ledare can't check it yet in what the
 block has: a matched group of instances, which the matching test has no rules
-for yet, or one that the symmetry test doesn't compare, of instances or of
-MOSFETs in parallel, which the block's exceptions file then lists alone, as
+for yet, or one that the symmetry test doesn't compare, of instances, which the
+block's exceptions file then lists alone, as
 [layout_coverage.md](layout_coverage.md) lists, and which the Symmetry line
 rates as [BUILD](#build) states. What the PDK doesn't support checking in what
 the block has isn't listed: a hazard that the PDK answers unchecked, unless the

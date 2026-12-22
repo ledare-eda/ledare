@@ -1478,10 +1478,10 @@ class GroupsTest(unittest.TestCase):
         minimal = _mirror(self.pdk, level="minimal")
         self.assertFalse(mirror.needs_operating_point(minimal.package))
 
-    def test_groups_that_arent_compared(self) -> None:
-        """Members in parallel aren't compared, which the extracted netlist
-        can't tell apart; a group of resistors is, its drops not without an
-        operating point."""
+    def test_groups_without_an_operating_point(self) -> None:
+        """A group of resistors and one of transistors in parallel, whose
+        drops aren't compared without an operating point, which asks for no
+        evidence of whose their cards are."""
         netlist = Netlist()
         resistor = self.pdk.resistor_class("poly_high").resistor(l=units.um(5))
         netlist.add("R1", resistor, a="a", b="m", body="vss")
@@ -1517,7 +1517,10 @@ class GroupsTest(unittest.TestCase):
             _rule(resistors, mirror_rules.DROPS).not_checked, mirror.NO_SPEC
         )
         self.assertEqual(transistors.group, "M1+M2")
-        self.assertIn("M1 and M2 are in parallel", transistors.not_checked)
+        self.assertEqual(transistors.not_checked, "")
+        self.assertEqual(
+            _rule(transistors, mirror_rules.DROPS).not_checked, mirror.NO_SPEC
+        )
 
 
 def _divider(pdk: pdk_lib.Pdk, mid_pin: bool = True, gate: bool = False) -> Block:

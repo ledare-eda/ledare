@@ -17,10 +17,11 @@
 //! simulator's, where it is given (a fixture's netlist of text has none,
 //! and parallel passives without their sizes are refused); the cells that
 //! the extraction was extracted from (`--cells`), a block's layout's, whose
-//! strips and plates hold its passives' points, where they are given, which
-//! the matched groups' comparison's input holds (`signoff_symmetry::Evidence`;
-//! a fixture's extraction has none), which tell the cards of passives in
-//! parallel apart where a group's drops read them; the circuit
+//! strips, plates and transistors' fingers hold its devices' points, where
+//! they are given, which the comparisons' input holds
+//! (`signoff_symmetry::Evidence`; a fixture's extraction has none), which
+//! tell the cards of devices in parallel apart where a group's drops, or of
+//! MOSFETs the pairs' resistances, read them; the circuit
 //! that the block's layout action drew; and the check's
 //! readings (symmetry_readings.proto), the extracted netlist's cards among
 //! them, so that it carries no SPICE parser; and writes the report that

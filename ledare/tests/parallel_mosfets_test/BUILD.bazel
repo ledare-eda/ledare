@@ -17,9 +17,10 @@ package(
 )
 
 # Fixtures of MOSFETs of one polarity in parallel, on one gate, source and
-# drain (docs/proposals/parallel_mosfets.md): each passes DRC, LVS,
+# drain (docs/proposals/done/parallel_mosfets.md): each passes DRC, LVS,
 # extraction, sign-off and its spec after layout, and parallel_mosfets_test
-# holds whose each finger is at coordinates written in it.
+# holds whose each finger is at coordinates written in it, and what the
+# symmetry test compares of `mirror` and `halves`.
 
 _PDKS = ("gf180mcuD", "sky130A")
 
@@ -92,6 +93,7 @@ ledare_exceptions(
         ":bank",
         ":classes",
         ":halves",
+        ":mirror",
         ":over_bank",
         ":turned",
         ":unlike",
@@ -104,6 +106,9 @@ _BLOCKS = {
     "bank": "bank_verification",
     # Two alike, a row each, in a mirrored frame, declared symmetric.
     "halves": "halves_verification",
+    # A mirror's outputs, of which two are in parallel, held to the same drops
+    # and coupling with no exceptions entry.
+    "mirror": "bank_verification",
     # Two alike in a subcell that stands mirrored and turned a quarter.
     "turned": "pulled_verification",
     # Three of unlike widths and lengths, a row each.
@@ -193,6 +198,16 @@ _CASES = [
     for case in _CASES
 ]
 
+# The provenance of what each half of `halves` draws.
+[
+    filegroup(
+        name = "halves_%s_drawing_bindings" % pdk,
+        srcs = [":halves_%s_layout" % pdk],
+        output_group = "drawing_bindings",
+    )
+    for pdk in _PDKS
+]
+
 # At coordinates written in the test, whose the cell's record, the
 # extraction's cards and the Monte Carlo units say that each fixture's fingers
 # are. Small: it reads built files.
@@ -210,15 +225,25 @@ rust_test(
             "classes",
             "over_bank",
         ]
+    ] + [
+        ":" + file % pdk
+        for file in (
+            "halves_%s_drawing_bindings",
+            "halves_%s_symmetry_report",
+            "mirror_%s_symmetry_report",
+        )
+        for pdk in _PDKS
     ],
     edition = RUST_EDITION,
     env = {"PACKAGE": "_main/" + package_name()},
     deps = [
         "//ledare/circuit:extraction_rust_proto",
+        "//ledare/layout:physical_interface_rust_proto",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:placed_passives_rust",
         "//ledare/signoff/cells:tree_fingers_rust",
+        "//ledare/signoff/symmetry:symmetry_report_rust_proto",
         "//ledare/spec/runner:dut_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",

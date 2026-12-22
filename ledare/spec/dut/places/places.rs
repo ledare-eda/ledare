@@ -54,7 +54,7 @@ use buffa::{EnumValue, MessageField};
 pub use cell_box::{BboxError, bbox};
 pub use cell_tree::{Refusal as CellTreeRefusal, Tree};
 use circuit_rust_proto::ledare::{
-    Cards, Device, Module, Package, Polarity as ProtoPolarity, cards, device, module,
+    Cards, Module, Package, Polarity as ProtoPolarity, cards, device, module,
 };
 use compile_rust_proto::ledare::sim as compile;
 use extraction_rust_proto::ledare::{Extraction, extraction};
@@ -535,27 +535,6 @@ fn device_cards(cards: &Cards) -> Vec<TypedDeviceCard<'_>> {
         .collect()
 }
 
-/// The dummies that `tree` and the cells placed in it report, by module name,
-/// built via `tree_fingers::dummies` (matching `dummies.py`'s `by_module`).
-fn dummies_by_module(tree: &Tree) -> HashMap<String, Vec<Device>> {
-    let mut found = HashMap::new();
-    for at in 0..tree.cells().len() {
-        let cell_dummies = tree_fingers::dummies(tree, at);
-        if !cell_dummies.is_empty() {
-            let devices: Vec<Device> = cell_dummies
-                .into_iter()
-                .map(|(name, mosfet)| Device {
-                    name,
-                    kind: Some(device::Kind::Mosfet(Box::new(mosfet))),
-                    ..Default::default()
-                })
-                .collect();
-            found.insert(tree.name(at).to_string(), devices);
-        }
-    }
-    found
-}
-
 /// Formats `nm` in micrometres as Python's `f"{nm / 1000:g}"`.
 fn um_g(nm: i64) -> String {
     python_format::format_g(python_format::true_divide(nm, 1000))
@@ -582,7 +561,7 @@ pub fn extracted(
         .into_iter()
         .map(|d| (d.name.clone(), d))
         .collect();
-    let dummies = dummies_by_module(tree);
+    let dummies = tree_fingers::dummies_by_module(tree);
     for d in net_names::dummy_devices(package, &dummies).map_err(Error::Names)? {
         schematic.insert(d.name.clone(), d);
     }

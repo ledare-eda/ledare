@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Whose each finger of the fixtures' MOSFETs in parallel is, at coordinates
-//! written here (docs/proposals/parallel_mosfets.md): the device that the
+//! written here (docs/proposals/done/parallel_mosfets.md): the device that the
 //! cell records drawing there (cell.proto's `fingers`), that of the card
 //! that the extraction places there, by the block under test's places, and
 //! that of the card's Monte Carlo unit. The gates, sources and drains can't
@@ -17,7 +17,9 @@ use cell_tree::Tree;
 use dut_rust_proto::ledare::dut::BlockUnderTest;
 use extraction_rust_proto::ledare::Extraction;
 use geometry::Rect;
+use physical_interface_rust_proto::ledare::DrawingBindings;
 use placed_passives::Walk;
+use symmetry_report_rust_proto::ledare::SymmetryReport;
 
 /// A fixture on a PDK, and each finger that it draws of a schematic device:
 /// a point (nm) in its channel, in the top cell's frame, and the device by
@@ -28,7 +30,7 @@ type Case = (
     &'static [(i64, i64, &'static str)],
 );
 
-const CASES: [Case; 11] = [
+const CASES: [Case; 13] = [
     // MA's row above MB's, in a mirrored frame.
     (
         "halves",
@@ -148,6 +150,43 @@ const CASES: [Case; 11] = [
             (1475, 1190, "X1/M2"),
         ],
     ),
+    // M1 left of M2 in the upper row, and M3 in the lower.
+    (
+        "mirror",
+        "gf180mcuD",
+        &[
+            (-2000, 5875, "M1"),
+            (-1200, 5875, "M1"),
+            (-400, 5875, "M2"),
+            (400, 5875, "M2"),
+            (1200, 5875, "M2"),
+            (2000, 5875, "M2"),
+            (-2000, 2320, "M3"),
+            (-1200, 2320, "M3"),
+            (-400, 2320, "M3"),
+            (400, 2320, "M3"),
+            (1200, 2320, "M3"),
+            (2000, 2320, "M3"),
+        ],
+    ),
+    (
+        "mirror",
+        "sky130A",
+        &[
+            (-1450, 3545, "M1"),
+            (-870, 3545, "M1"),
+            (-290, 3545, "M2"),
+            (290, 3545, "M2"),
+            (870, 3545, "M2"),
+            (1450, 3545, "M2"),
+            (-1450, 1145, "M3"),
+            (-870, 1145, "M3"),
+            (-290, 1145, "M3"),
+            (290, 1145, "M3"),
+            (870, 1145, "M3"),
+            (1450, 1145, "M3"),
+        ],
+    ),
     // The core MC's row above the thick-oxide MT's.
     (
         "classes",
@@ -248,6 +287,79 @@ fn each_finger_is_of_the_device_whose_row_draws_it() {
                 units.insert((device, unit.index)),
                 "{at}: a unit of its own"
             );
+        }
+    }
+}
+
+/// The symmetry test compares `mirror`'s group whole, though two of its
+/// members are in parallel: each member's drops on both nets, and the two's
+/// coupling as one element's with M3's, all within their limits.
+#[test]
+fn a_mirror_with_members_in_parallel_is_compared() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let report = SymmetryReport::decode_from_slice(&bytes(&format!(
+            "mirror_{pdk}_symmetry_report.binpb"
+        )))
+        .expect("the report decodes");
+        let [group] = &report.groups[..] else {
+            panic!("{pdk}: one group");
+        };
+        assert_eq!(group.not_checked, "", "{pdk}");
+        let compared: Vec<_> = (group.rules.iter())
+            .map(|r| (&*r.rule, &*r.not_checked, r.compared, r.shortfalls.len()))
+            .collect();
+        assert_eq!(
+            compared,
+            [
+                ("wiring_drop_match", "", 6, 0),
+                ("equal_coupling_per_unit", "", 2, 0)
+            ],
+            "{pdk}"
+        );
+        assert_eq!(group.rules[1].worst.member, "{M1+M2}", "{pdk}");
+    }
+}
+
+/// The symmetry test compares the wiring to `halves`' MA with the wiring to
+/// MB, by whose finger each card is, on each of the three nets that they
+/// share: names of both would be their own mirror images, and compare nothing.
+#[test]
+fn the_wiring_of_parallel_halves_is_compared() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let report = SymmetryReport::decode_from_slice(&bytes(&format!(
+            "halves_{pdk}_symmetry_report.binpb"
+        )))
+        .expect("the report decodes");
+        assert_eq!(report.compared, 3, "{pdk}");
+        assert!(report.mismatches.is_empty(), "{pdk}: {report:?}");
+    }
+}
+
+/// The drawing's provenance names each half's gates and diffusion by the
+/// half whose row draws them, MA's in the upper row and MB's in the lower.
+#[test]
+fn the_provenance_names_each_halfs_own_terminals() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let drawn = DrawingBindings::decode_from_slice(&bytes(&format!(
+            "halves_{pdk}_drawing_bindings.binpb"
+        )))
+        .expect("the bindings decode");
+        let recorded = recorded(&tree("halves", pdk));
+        for (half, terminals) in [
+            ("MA", ["MA.d", "MA.g", "MA.s"]),
+            ("MB", ["MB.d", "MB.g", "MB.s"]),
+        ] {
+            let channels = recorded.iter().filter(|(_, device)| device == half);
+            let row = Rect::bounding(channels.map(|(channel, _)| *channel)).expect("its fingers");
+            let named: BTreeSet<&str> = (drawn.terminal_pieces.iter())
+                .filter(|piece| matches!(piece.layer.as_str(), "diff" | "poly"))
+                .filter(|piece| {
+                    let rect = cell_tree::rect(piece.rect.as_option());
+                    rect.y0 < row.y1 && row.y0 < rect.y1
+                })
+                .flat_map(|piece| piece.endpoints.iter().map(String::as_str))
+                .collect();
+            assert_eq!(named, BTreeSet::from(terminals), "{half} on {pdk}");
         }
     }
 }

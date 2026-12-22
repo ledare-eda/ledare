@@ -26,6 +26,7 @@ use circuit::symmetry::{self, Failure, Map};
 use circuit_rust_proto::ledare::{Intent, Module, Package, intent, module::Body};
 
 use crate::Raised;
+use crate::allocation::{self, Owner, Sizing, Transistors, Unowned};
 use crate::cards::Card;
 use crate::networks;
 use crate::parasitics;
@@ -151,7 +152,7 @@ impl FlatMirror {
 
     /// What a resistance between terminals of `devices` on `net` is of: the
     /// net, and the devices each once, in order, a pin's none, those that
-    /// a terminal joins by "+", "M1a+M1b", each, by their names as a place
+    /// a terminal joins by "+", "R1a+R1b", each, by their names as a place
     /// names them.
     fn resistance_of(&self, net: &str, devices: [&str; 2]) -> Of {
         let mut named: Vec<String> = Vec::new();
@@ -469,16 +470,19 @@ pub(crate) struct ExtractedCard {
 /// devices by their keys, each key's in the walk's order the devices that
 /// an extracted card of it may be (`net_names::matched`'s), with the cells
 /// that make a MOSFET's or a diode's key; and the extracted netlist's cards
-/// matched against them, the first time that a comparison asks, of the one
-/// netlist and extracted cells that a report's comparisons read.
+/// matched against them, and whose each card of MOSFETs in parallel is, the
+/// first time that a comparison asks, of the one netlist, PDK and evidence
+/// that a report's comparisons read.
 pub struct Schematic<'p> {
+    pub(crate) package: &'p Package,
     pub(crate) mirrors: Mirrors,
     pub(crate) walk: Vec<names::SchematicDevice<'p>>,
     pub(crate) nets: HashSet<String>,
-    keyed: HashMap<names::Key, Vec<usize>>,
-    mosfets: HashSet<String>,
-    diodes: HashSet<String>,
+    pub(crate) keyed: HashMap<names::Key, Vec<usize>>,
+    pub(crate) mosfets: HashSet<String>,
+    pub(crate) diodes: HashSet<String>,
     extracted: OnceCell<Vec<ExtractedCard>>,
+    transistors: OnceCell<Transistors>,
 }
 
 impl<'p> Schematic<'p> {
@@ -502,6 +506,7 @@ impl<'p> Schematic<'p> {
                 .push(at);
         }
         Ok(Schematic {
+            package,
             mirrors,
             walk,
             nets,
@@ -509,6 +514,7 @@ impl<'p> Schematic<'p> {
             mosfets,
             diodes,
             extracted: OnceCell::new(),
+            transistors: OnceCell::new(),
         })
     }
 
@@ -531,6 +537,21 @@ impl<'p> Schematic<'p> {
         }
         let found = extracted_cards(cards, self, cells)?;
         Ok(self.extracted.get_or_init(|| found))
+    }
+
+    /// Whose each of the matched `cards` of MOSFETs in parallel is, of what
+    /// `sizing` reads of the extraction and the cells
+    /// (`allocation::transistors`), the first time that a comparison asks.
+    pub(crate) fn transistors(
+        &self,
+        cards: &[ExtractedCard],
+        sizing: &Sizing<'_>,
+    ) -> Result<&Transistors, Raised> {
+        if let Some(found) = self.transistors.get() {
+            return Ok(found);
+        }
+        let found = allocation::transistors(cards, self, sizing)?;
+        Ok(self.transistors.get_or_init(|| found))
     }
 }
 
@@ -632,10 +653,10 @@ fn end<'a>((device, label): Named<'a>) -> Named<'a> {
 
 /// A terminal as a quantity names it: "the pin", or each device that its
 /// card may be, by its path in the schematic, with its own pin, as a
-/// reference names a pin, " or " between them: "M1.d", "M1.d or M2.d",
-/// "R1.a or R2.b" of a pair in parallel wired opposite ways, "X1/X3/M1a.d
-/// or X1/X3/M1b.d" of a placed block's (proposals/done/names_and_terminals.md,
-/// "A device that one card may be").
+/// reference names a pin, " or " between them: "M1.d", "R1.a or R2.a" of
+/// resistors in parallel, "R1.a or R2.b" of a pair wired opposite ways,
+/// "X1/X3/R1a.a or X1/X3/R1b.a" of a placed block's
+/// (proposals/done/names_and_terminals.md, "A device that one card may be").
 fn terminal(names: &FlatMirror, (device, _): Named<'_>, members: Members<'_>) -> String {
     if device == "pin" {
         return signoff_checks::symmetry_items::THE_PIN.to_string();
@@ -781,13 +802,20 @@ pub fn compared_capacitances(
 
 /// Compares the parasitics of the extracted netlist's `cards` of
 /// `package`'s top module, whose flat schematic is `schematic`, with those
-/// of their mirror images, where they have one; `cells` maps the cells that
-/// Magic extracts devices as to the schematic's.
+/// of their mirror images, where they have one; `sizing` maps the cells that
+/// Magic extracts devices as to the schematic's, and tells the cards of
+/// MOSFETs in parallel apart, each terminal of which is its owner's.
+///
+/// # Errors
+///
+/// A MirrorError of a net whose resistances an intent asks to compare, where
+/// evidence that tells its cards of MOSFETs in parallel apart is missing or
+/// contradicts itself, or one of them has no card.
 pub fn compare(
     cards: &[Card<'_>],
     package: &Package,
     schematic: &Schematic<'_>,
-    cells: &HashMap<String, String>,
+    sizing: &Sizing<'_>,
 ) -> Result<Comparison, Raised> {
     let mirrors = &schematic.mirrors;
     let known = &schematic.nets;
@@ -837,23 +865,43 @@ pub fn compare(
     // capacitances to the substrate, so it carries their charging current
     // alone. Those count in the totals of the resistor's nets to the
     // substrate's, which the capacitances above compare where a net's image
-    // is another net, not resistor by resistor.
-    let extracted: Vec<(&str, &[Terminal])> = (schematic.extracted(cards, cells)?.iter())
-        .map(|card| (card.name.as_str(), card.terminals.as_slice()))
+    // is another net, not resistor by resistor. A card of MOSFETs in
+    // parallel is its owner's alone, a dummy's no device's; where its owner
+    // isn't known, its nets' resistances can't be compared, and say why.
+    let extracted = schematic.extracted(cards, &sizing.extracted_cells)?;
+    let transistors = schematic.transistors(extracted, sizing)?;
+    let mut unowned: BTreeMap<&str, &str> = (transistors.absent.iter())
+        .map(|(net, why)| (net.as_str(), &**why))
         .collect();
     let mut terminals: Vec<(&str, Vec<Point<'_>>)> = Vec::new();
     let mut at: HashMap<&str, usize> = HashMap::new();
-    for &(name, on_nets) in &extracted {
-        for terminal in on_nets.iter().filter(|terminal| terminal.label != "body") {
+    for (card_at, card) in extracted.iter().enumerate() {
+        let owner = transistors.owner(card_at);
+        if owner == Some(&Owner::Dummy) {
+            continue;
+        }
+        for terminal in (card.terminals.iter()).filter(|terminal| terminal.label != "body") {
+            let whole = (card.name.as_str(), terminal.label);
+            let (named, members) = match owner {
+                Some(Owner::Unowned(why)) => {
+                    let (Unowned::Missing(why) | Unowned::Contradicted(why)) = &**why;
+                    unowned.entry(&terminal.net).or_insert(why);
+                    continue;
+                }
+                Some(Owner::Member(device)) => {
+                    let own = terminal.members.iter().find(|(d, _)| d == device);
+                    let own = own.expect("an owner on its card's nets");
+                    ((own.0.as_str(), own.1), std::slice::from_ref(own))
+                }
+                Some(Owner::Pooled | Owner::Dummy) | None => (whole, terminal.members.as_slice()),
+            };
             let k = *at.entry(terminal.net.as_str()).or_insert_with(|| {
                 terminals.push((terminal.net.as_str(), Vec::new()));
                 terminals.len() - 1
             });
-            terminals[k].1.push((
-                (name, terminal.label),
-                terminal.node.as_str(),
-                terminal.members.as_slice(),
-            ));
+            terminals[k]
+                .1
+                .push((named, terminal.node.as_str(), members));
         }
     }
     let names = &mirrors.flat;
@@ -863,13 +911,30 @@ pub fn compare(
     // net and the two terminals, with a part's ends as one, and the group's
     // description, by the terminals first met.
     let mut groups: HashMap<Key<'_>, (Vec<f64>, Rc<str>)> = HashMap::new();
-    for (net, on_net) in &terminals {
+    // The mirror images through which a net's resistances are compared, where
+    // it has one and an intent asks.
+    let asked = |net: &str| -> Result<Option<&FlatMirror>, Raised> {
         let Some(mirrored) = mirrors.through(&[net]) else {
+            return Ok(None);
+        };
+        let asks = required(package, Kind::Resistance, &[net], &[mirrored.net(net)])?;
+        Ok(asks.then_some(mirrored))
+    };
+    for (net, why) in unowned {
+        if asked(net)?.is_some() {
+            return Err(Raised::new(
+                networks::MIRROR_ERROR,
+                format!(
+                    "the resistances on {} can't be compared: {why}",
+                    names.net_name(net)
+                ),
+            ));
+        }
+    }
+    for (net, on_net) in &terminals {
+        let Some(mirrored) = asked(net)? else {
             continue;
         };
-        if !required(package, Kind::Resistance, &[net], &[mirrored.net(net)])? {
-            continue;
-        }
         let mut points: Vec<Point<'_>> = on_net.clone();
         if ports.contains(net) && mirrored.net(net) != *net {
             points.push((("pin", ""), net, &[]));

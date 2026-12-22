@@ -5,16 +5,40 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: MOSFETs in parallel, told apart by the cell's record of its fingers
 
-Status: in progress (proposed 2026-12-22, from a downstream comparator's
+Status: implemented (proposed 2026-12-22, from a downstream comparator's
 report). Reviewed three times by Astra xhigh, at `f454504d5` (ten findings),
 `3c491ae02` (two) and `762184a76` (one, on which callers of recognition lack the
-PDK), all taken in. Merged in #596. Built so far:
+PDK), all taken in. Merged in #596. Built across these pull requests:
 
 - **#599 (step 1):** the words.
 - **#601 (step 2):** the shared code.
 - **#606 (step 3):** the record in the cells, with the size invariant's test.
-- **Step 4:** recognition by the record, the lowering's copy of it, and the
-  fixtures (`ledare/tests/parallel_mosfets_test`). It merges with step 5.
+- **#613 (step 4):** recognition by the record, the lowering's copy of it, and
+  the fixtures (`ledare/tests/parallel_mosfets_test`).
+- **#616 (step 5):** the symmetry test, and tests that hold the drawing step's
+  readers to the record. No existing block's symmetry report changed.
+
+Where step 5's build differs from the text below:
+
+- **The drawn mirror bank** of the acceptance is a fixture of its own, `mirror`,
+  M1 and M2 of two and four fingers in one row and M3 of six in the next. `bank`
+  draws M3 between the other two in one row, so its drains aren't wired alike.
+  The cases of worse wiring, a MOSFET outside the group, one element, dummies,
+  imbalance and missing evidence are tests over cells and netlists that they
+  build (`ledare/signoff/symmetry/parallel_mosfets_tests.rs`).
+- **In parallel, outside the group,** means on the gate, the source and the
+  drain of a member. A MOSFET on an element's two nets with another gate, as a
+  latch's beside its precharge device, stays a load, or existing groups would go
+  unchecked.
+- **A dummy** in parallel with a device that the schematic has alone on its nets
+  is known by the cells alone. Without them its card is the device's, as before.
+- **A missing owner in the pairs' resistances** fails the check on every net
+  whose resistances an intent asks for, also where every comparison on it would
+  turn out to be its own mirror image.
+- **Parallel passives keep their joined names in the pairs' resistances,** as
+  their reports would change.
+- **The coupling-placement diagnostic,** which the text doesn't name, names
+  terminals by their owners too, and leaves out a card without one.
 
 ## What
 
@@ -95,11 +119,11 @@ a gradient can't place the fingers of preamp_7040ab2bf902_extracted: ...
   model and Magic's four nodes. Cards that share all of those are paired in
   order, which is harmless for two alike and may swap two unlike.
 
-[Parallel passives](done/parallel_passives.md#left-for-later) left MOSFETs for
-later, as a finger's device feeds the electromigration check, the tap checks and
-Monte Carlo's places. That was written before a cell recorded its units. Those
-readers take the name that recognition gives, count fingers by it and split a
-device's current over its own fingers, so a right name is all that they need.
+[Parallel passives](parallel_passives.md#left-for-later) left MOSFETs for later,
+as a finger's device feeds the electromigration check, the tap checks and Monte
+Carlo's places. That was written before a cell recorded its units. Those readers
+take the name that recognition gives, count fingers by it and split a device's
+current over its own fingers, so a right name is all that they need.
 
 ## Design
 

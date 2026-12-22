@@ -4323,11 +4323,13 @@ between the terminals' mirror images. Its quantities' words name each net by its
 name in the circuit, a placed block's by its path, `X1/X3/n`, as the report's
 places do, and a terminal by each device that its extracted card may be, by its
 path in the schematic, with that device's own pin, " or " between them:
-`M1.d or M2.d` of devices in parallel that `net_names::matched` can't tell
+`R1.a or R2.a` of passives in parallel that `net_names::matched` can't tell
 apart, `R1.a or R2.b` where members in parallel meet one extracted terminal by
-different pins (`Terminal.members`); and of a mirror image with no paths, which
-has no extracted terminal, each device of the comparison's key with each pin
-that the key stands for, a part's ends either way round, `M1.d or M1.s`
+different pins (`Terminal.members`), and of MOSFETs in parallel the card's own
+device alone, `M1.d` (below, "The symmetry test tells the cards of MOSFETs in
+parallel apart by ..."); and of a mirror image with no paths, which has no
+extracted terminal, each device of the comparison's key with each pin that the
+key stands for, a part's ends either way round, `M1.d or M1.s`
 (proposals/done/names_and_terminals.md, "A device that one card may be").
 *Rejected:* the flat netlist's names, `XX1.XX3.n`, which the words gave until
 2026-12-12, a text that looks like a reference and isn't one, which the sign-off
@@ -4736,7 +4738,9 @@ sources draw from the supply comes in. With 300 ohms to one of an OTA load's
 sources and 3 to the other, the pairs find nothing, and the drops find the
 sources 3 mV apart at 10 µA. The same coupling (`EQUAL_COUPLING_PER_UNIT`): each
 member's drain's capacitance to the net per unit finger, within the
-capacitances' 0.01 fF plus 1 %; a member whose drain is on a net that the
+capacitances' 0.01 fF plus 1 %, the members whose drains are on one net as one
+element, per finger of them all (below, "The symmetry test tells the cards of
+MOSFETs in parallel apart by ..."); a member whose drain is on a net that the
 members share is left out, as a diode's is, on the gates' net, whose capacitance
 is every member's gate's; and two members that are each other's mirror image are
 left to the pairs where a `ParasiticSymmetry` intent has them compare the
@@ -4744,16 +4748,15 @@ capacitances between their drains' nets and the net, within the same tolerance,
 unless the mirrored pairs give one of those nets no image (`x` and `out` of an
 OTA). Groups of resistors and capacitors are compared by rules of their own
 (below, "The symmetry test compares a group of resistors or capacitors ...");
-groups of instances are reported as not compared, as is a group of MOSFETs whose
-members are in parallel, whose cards the test doesn't tell apart, and the test
-fails on each unless the block lists it (below, "A matched group that the
-symmetry test doesn't compare fails it unless the block lists the group, ...").
-The drops aren't computed without an operating point, or with the members off at
-it, below 1 nA a finger, where no current sets them: the test then fails unless
-the target's exceptions file names `drops` in `unchecked`, where its spec
-declares no DC state, or lists the group under `drops` in `known_violation`,
-where its members are off (see "The symmetry test reads `symmetry` and `drops`,
-..." below, and "A spec's typical DC state is where the symmetry test takes the
+groups of instances are reported as not compared, and the test fails on each
+unless the block lists it (below, "A matched group that the symmetry test
+doesn't compare fails it unless the block lists the group, ..."). The drops
+aren't computed without an operating point, or with the members off at it, below
+1 nA a finger, where no current sets them: the test then fails unless the
+target's exceptions file names `drops` in `unchecked`, where its spec declares
+no DC state, or lists the group under `drops` in `known_violation`, where its
+members are off (see "The symmetry test reads `symmetry` and `drops`, ..."
+below, and "A spec's typical DC state is where the symmetry test takes the
 drops" in specs.md). The report lists every group, with each rule's number of
 comparisons, the worst of them and those over their limits, and sweeps count, in
 their `sym` column, the rules that groups fall short of (`1 short`) and those
@@ -4902,7 +4905,7 @@ which no reference can be (`signoff_items::element`, which the sign-off table
 reads too); and, where either side is an element of several, both sides' members
 (`MemberComparison.member_devices` and `other_devices`), so that a comparison of
 two members keeps its bytes. The sign-off table refuses a report whose sides
-aren't two of the group's members, or, of a passive group's coupling, two of its
+aren't two of the group's members, or, of a group's coupling, two of its
 elements, at least one of several, each its members in the group's order
 (`GroupParasitics.members`) and named by them, each member once; it places a
 comparison of two elements by a place for each one's members, of roles `element`
@@ -4936,13 +4939,11 @@ two capacitances, by their own selection (`compare::compared_capacitances`),
 which also asks for a card of either pair in the extracted netlist and honours
 the intents' exclusions; two members keep the condition that they had, an intent
 that asks for the comparison (`Context::covered`). The nets' images are their
-devices' (`symmetry::partial`). Members in parallel leave a group of MOSFETs not
-compared ("A matched group that the symmetry test doesn't compare fails it
-..."): the test doesn't tell their fingers' cards apart, which the drops read,
-and a MOSFET's coupling would take one capacitance as each member's. A group of
-passives is compared whatever its members' parallels: its coupling reads the
-capacitances between nets, which cards in parallel leave whole, and its drops
-each member's own cards (below, "The symmetry test's drops of a group of
+devices' (`symmetry::partial`). A group of MOSFETs compares its elements so too
+(below, "The symmetry test tells the cards of MOSFETs in parallel apart by
+..."). A group is compared whatever its members' parallels: its coupling reads
+the capacitances between nets, which cards in parallel leave whole, and its
+drops each member's own cards (below, "The symmetry test's drops of a group of
 resistors or capacitors read each member's own cards, ..."). *Rejected:* each
 member's coupling per unit of its own (one figure over each member's units, each
 member's reading the whole capacitance, so a bit split 1 and 3 reads 4 and 4/3
@@ -4984,49 +4985,49 @@ and which the symmetry report's action gives its program as `--extraction`, and
 the calibration's planner and readings take of the block's extraction, since
 step 6.2 of proposals/done/pdk_packages.md: netlists_and_simulation.md, "Code
 that reads an extracted netlist reads its typed result, ...") scopes this
-attribution strictly to PDK resistors and PDK capacitors; MOSFETs and diodes
-keep the prior equal-share allocation unchanged. For parallel passives (`A+B`),
-`allocate_cards` seeds validation from the schematic's parallel passive groups
-on the flat nets (using the same pool keys as `net_names::matched`), partitions
-each group's schematic members into sub-pools by whole-nanometer
-`(width, length)` and, for capacitors, ordered flat `(top, bottom)` plate nets,
-verifies that each sub-pool's extracted card count equals the sum of its
-members' schematic multipliers (as `ledare/spec/dut/places/places.rs` does), and
-injects each sub-pool's own simulated operating-point current across its own
-extracted cards with direct `amperes / copies` division, preserving
-bit-identical reports for uniform-unit layouts. Dimensions are required for
-parallel passive sets (`A+B`), whatever the schematic's sizes (unsized cards are
-accepted only for a singleton passive card or for all-unsized cards of a single
-schematic passive; until step 6.2 they were accepted, too, for parallel passives
-of uniform or unset sizes where the report was given no unit of length, which
-#178 closed by requiring `--simulation`, and a report given no typed result now
-refuses them as unsized). Unattributable or missing passives (cards without a
-size, of a netlist without a typed result, or whose parameters gave the
-extraction none of at least 1 nm, on parallel passives; mixed sized and unsized
-cards on any multi-card passive; cards whose size or plate order matches no
-schematic sub-pool; a parallel sub-pool whose extracted card count disagrees
-with the sum of its members' schematic multipliers; a schematic parallel passive
-group with zero extracted cards; or multiple cards of a single schematic passive
-whose extracted sizes differ) are refused via `MirrorError` when drops solve a
-net they sit on, rather than guessed with a simplified model or silently
-dropped. *Rejected:* equal shares across all extracted cards of an `A+B` passive
-group, as before (wrong drops whenever parallel resistors or leaking MIM
-capacitors carry unequal DC currents); model-based splitting (such as `W/L`
-conductance or `W*L` area weights) across unequal cards of one device or across
-parallel members (ignores resistor end and contact resistance, diode perimeter
-and tunnelling terms, and MOSFET short-channel behavior, bakes PDK-specific
-model assumptions into the check, and discards each member's simulated
-operating-point current); changing MOSFET or diode allocation alongside passives
-(kept unchanged); omitting the sub-pool card-count check against schematic
-multipliers or seeding validation only from matched extracted cards (silently
-mis-scales shares if extraction drops or merges a parallel unit, or drops the
-group's entire current if all of its cards are missing); modifying
-`ledare/circuit/net_names.rs` to carry card geometry (its crate is linked by
-extraction, which would rerun every block's extraction); silent fallback to
-equal shares on missing or mismatched card sizes (hides attribution bugs as
-plausible drops); and pooling passives in parallel through the remaining
-sign-off checks at the same time (left for later by the user's decision of
-2026-12-05 in `proposals/done/parallel_passives.md`).
+attribution to PDK resistors and PDK capacitors: a MOSFET in parallel takes its
+own current by its fingers (below, "The symmetry test tells the cards of MOSFETs
+in parallel apart by ..."), and diodes, whose parallels nothing records, keep an
+equal share of their pool's. For parallel passives (`A+B`), `allocate_cards`
+seeds validation from the schematic's parallel passive groups on the flat nets
+(using the same pool keys as `net_names::matched`), partitions each group's
+schematic members into sub-pools by whole-nanometer `(width, length)` and, for
+capacitors, ordered flat `(top, bottom)` plate nets, verifies that each
+sub-pool's extracted card count equals the sum of its members' schematic
+multipliers (as `ledare/spec/dut/places/places.rs` does), and injects each
+sub-pool's own simulated operating-point current across its own extracted cards
+with direct `amperes / copies` division, preserving bit-identical reports for
+uniform-unit layouts. Dimensions are required for parallel passive sets (`A+B`),
+whatever the schematic's sizes (unsized cards are accepted only for a singleton
+passive card or for all-unsized cards of a single schematic passive; until step
+6.2 they were accepted, too, for parallel passives of uniform or unset sizes
+where the report was given no unit of length, which #178 closed by requiring
+`--simulation`, and a report given no typed result now refuses them as unsized).
+Unattributable or missing passives (cards without a size, of a netlist without a
+typed result, or whose parameters gave the extraction none of at least 1 nm, on
+parallel passives; mixed sized and unsized cards on any multi-card passive;
+cards whose size or plate order matches no schematic sub-pool; a parallel
+sub-pool whose extracted card count disagrees with the sum of its members'
+schematic multipliers; a schematic parallel passive group with zero extracted
+cards; or multiple cards of a single schematic passive whose extracted sizes
+differ) are refused via `MirrorError` when drops solve a net they sit on, rather
+than guessed with a simplified model or silently dropped. *Rejected:* equal
+shares across all extracted cards of an `A+B` passive group, as before (wrong
+drops whenever parallel resistors or leaking MIM capacitors carry unequal DC
+currents); model-based splitting (such as `W/L` conductance or `W*L` area
+weights) across unequal cards of one device or across parallel members (ignores
+resistor end and contact resistance, diode perimeter and tunnelling terms, and
+MOSFET short-channel behavior, bakes PDK-specific model assumptions into the
+check, and discards each member's simulated operating-point current); omitting
+the sub-pool card-count check against schematic multipliers or seeding
+validation only from matched extracted cards (silently mis-scales shares if
+extraction drops or merges a parallel unit, or drops the group's entire current
+if all of its cards are missing); modifying `ledare/circuit/net_names.rs` to
+carry card geometry (its crate is linked by extraction, which would rerun every
+block's extraction); silent fallback to equal shares on missing or mismatched
+card sizes (hides attribution bugs as plausible drops); and pooling passives in
+parallel through the remaining sign-off checks at the same time (left for later
+by the user's decision of 2026-12-05 in `proposals/done/parallel_passives.md`).
 
 **The symmetry test's drops of a group of resistors or capacitors read each
 member's own cards, which the drawing's units tell apart where they are in
@@ -5098,21 +5099,84 @@ wires, never settling or switching, and a DAC that declares no DC state keeps
 the drops' opt-out, `precise_match` asking for them as before. The split DAC
 bit's fixture, C7_0 and C7_2 in parallel beside C6, nine units each over three
 tiles, compares three members' drops and the two bits' coupling, with no listing
-(ledare/tests/tiled_array_test's `split_dac`). A group of MOSFETs in parallel
-stays not compared, as no drawn record owns a finger's card. *Rejected:* the
-drops' guard kept for passives in parallel (a split bit could only be listed);
-zipping cards and devices sorted by name, the nearest unit to a point, a card
-dealt to two owners in fractions, or the last owner inferred from the others
-(guesses that measure the wrong member without saying so); each card's current
-redistributed by its owner or by nominal dimensions (the pool's current is what
-the extraction can attribute; matching and electromigration share it so); a
-point required of a card whose sub-pool is one member's, or of a pool that adds
-only currents, or for the coupling (refusals without a question to answer); a
-group left not compared, or the coupling unchecked, where the drops' evidence is
-missing (the rest of the group is measured); a contradiction listed as missing
-evidence (a listing would hide a broken extraction or drawing); a second lookup
-of points or a second walk of the schematic beside the attribution's; the
-accepted line rated Not OK (nothing measured falls short).
+(ledare/tests/tiled_array_test's `split_dac`). *Rejected:* the drops' guard kept
+for passives in parallel (a split bit could only be listed); zipping cards and
+devices sorted by name, the nearest unit to a point, a card dealt to two owners
+in fractions, or the last owner inferred from the others (guesses that measure
+the wrong member without saying so); each card's current redistributed by its
+owner or by nominal dimensions (the pool's current is what the extraction can
+attribute; matching and electromigration share it so); a point required of a
+card whose sub-pool is one member's, or of a pool that adds only currents, or
+for the coupling (refusals without a question to answer); a group left not
+compared, or the coupling unchecked, where the drops' evidence is missing (the
+rest of the group is measured); a contradiction listed as missing evidence (a
+listing would hide a broken extraction or drawing); a second lookup of points or
+a second walk of the schematic beside the attribution's; the accepted line rated
+Not OK (nothing measured falls short).
+
+**The symmetry test tells the cards of MOSFETs in parallel apart by the fingers
+recognised in the cells, for the current that each takes, a group's drops and
+the pairs' resistances, and compares their coupling as one element's.** Until
+then it pooled the cards of MOSFETs of one cell on the same nets: each took an
+equal share of their summed current, which was wrong of devices that differ, for
+any group on the net; a matched group that held one wasn't compared; and the
+pairs joined their names, so that the paths from each of two halves in parallel
+to a device on the axis fell into one comparison, its own mirror image, and an
+imbalance between the halves went unseen, even where `parasitic_symmetry` asks
+for it.
+
+A card is owned by the device of the recognised finger whose channel holds the
+card's point (`Extraction.points`), a dummy's finger by none (allocation.rs's
+`transistors` and `Owner`). The fingers are the recognition's (`tree_fingers`),
+not the cells' raw records: they have been held to the drawing, name their
+dummies, and cover cells that record nothing. They are looked up as the
+passives' units are (`placed_passives::Drawn::of_fingers`), and the same
+function tells both kinds of card apart and finds what contradicts (`owners`). A
+pool is the MOSFETs of one cell on the same four nets, a placed block's among
+them, and the dummies that the cells report on them, so that a device whose nets
+a dummy shares, though the schematic has it alone there, takes its whole current
+with its own cards. The fingers are recognised only where the flat schematic has
+such a pool: every other MOSFET owns its cards by its nets, with no point asked
+for, and its report is what it was.
+
+- **Current.** A card takes its owner's current over the owner's fingers times
+  its multiplier, to which the pool's cards are held, a card a finger; a dummy's
+  takes none, and is no terminal of the comparisons, as a dummy on nets of its
+  own never was.
+- **Drops.** Each member's mean is of its own cards. A net's potentials need the
+  current of every card on it, so a group's drops, of MOSFETs or of passives,
+  need the owner of every card of MOSFETs in parallel on the group's nets, a
+  member or not. Where a point or the cells are missing, they are unchecked,
+  saying why, as the passives' are, before the spread is asked for
+  (`Context::unowned`). Evidence that contradicts itself is a MirrorError, the
+  recognition's own refusal among it, other than a card a finger, and a MOSFET
+  in parallel with another, of its cell or not, without any card.
+- **Coupling.** On a net that the members share, those whose drains are on one
+  net are one element, whose capacitance is per finger of them all, as a
+  passive's is per unit ("The symmetry test's coupling of a group of resistors
+  or capacitors compares its electrical elements, ..."), and needs no owners. A
+  MOSFET outside the group on the gate, source and drain of a member of a
+  compared element, whatever its cell, leaves the coupling unchecked; one on the
+  element's two nets alone, as a precharge beside a latch, is a load, as it was.
+  A group of one element has nothing to compare and needs no listing. The
+  fingers are summed in 128 bits, as a member's times its multiplier may pass 32
+  and a group's sum 64.
+- **The pairs' resistances.** A terminal is its card's owner's, so two halves in
+  parallel are two devices, each other's images, and a device's own fingers one
+  group as before. They have no unchecked outcome and run without any matched
+  group: where an intent asks for the resistances on a net and a card of MOSFETs
+  in parallel on it has no owner, whatever the reason, the check fails, naming
+  it. The coupling-placement diagnostic leaves such a card out.
+
+*Rejected:* the joined names where evidence is missing (the comparison would be
+skipped, and pass); points and cells asked of every net (fixtures of text, and a
+MOSFET alone on its nets, need none); a MOSFET's equal share kept (the drops of
+any group on the net were wrong); passives' terminals named by their owners in
+the pairs too (their reports would change, and nobody asked for it yet); each
+member's coupling per finger of its own (one capacitance would count as each
+one's); every MOSFET on an element's two nets counted as in parallel with it
+(its gate is another, so it is a load on the drain, and a latch's precharge
+devices would go unchecked).
 
 **The symmetry check reads the cells that its extraction was extracted from, and
 binds its pool to them; its drops tell passives in parallel apart by them.** A
@@ -5123,24 +5187,26 @@ pool's rounds, its readings and its report take the cells that its layout action
 drew (`LedareLayoutInfo.cells`, `--cells`), of the layout whose extraction
 `extraction_result` holds them to; a fixture's extraction, of no cells, takes
 none, and none is found beside a file by its name. Each program reads them once
-with the extraction into the comparison's input (allocation.rs's `Evidence`):
+with the extraction into the comparisons' input (allocation.rs's `Evidence`):
 the passives' sizes, as before; every point that the extraction gives of a
 card's name, in its order, a name given twice keeping both
-(`Extraction.passives`); and the cells' units, walked once through their
-composed placements (model/placed_passives.rs's `Drawn`), each with its
-placement and its place in its cell's record, and each placement with whether
-its cell records any unit, which tells a cell drawn before the record, or of no
-passive row, from a record that lacks a unit. Cells of another top cell or PDK,
-cells that don't read, a unit placed past 64 bits and cells without an
-extraction are refused, a ValueError naming the layout's cells, as the matching
-check refuses its library. The comparison of the matched groups takes the input
-in place of the sizes alone: it reads the sizes, and, where a group's drops need
-the cards of passives in parallel told apart, their points and the units that
-hold them (above, "The symmetry test's drops of a group of resistors or
-capacitors read each member's own cards, ..."). The units are those in which the
-block under test's annotation looks a card's point up (`Drawn::holding`;
-layout_library.md, the same entry); the symmetry check links neither the
-annotation nor Python.
+(`Extraction.passives`, and `Extraction.points` of the transistors); the cells
+themselves, whose fingers are recognised only where MOSFETs in parallel ask
+(above, "The symmetry test tells the cards of MOSFETs in parallel apart by
+..."); and the cells' units, walked once through their composed placements
+(model/placed_passives.rs's `Drawn`), each with its placement and its place in
+its cell's record, and each placement with whether its cell records any unit,
+which tells a cell drawn before the record, or of no passive row, from a record
+that lacks a unit. Cells of another top cell or PDK, cells that don't read, a
+unit placed past 64 bits and cells without an extraction are refused, a
+ValueError naming the layout's cells, as the matching check refuses its library.
+The comparisons take the input in place of the sizes alone: they read the sizes,
+and, where a group's drops need the cards of passives in parallel told apart,
+their points and the units that hold them (above, "The symmetry test's drops of
+a group of resistors or capacitors read each member's own cards, ..."). The
+units are those in which the block under test's annotation looks a card's point
+up (`Drawn::holding`; layout_library.md, the same entry); the symmetry check
+links neither the annotation nor Python.
 
 The cells' SHA-256 binds a block's symmetry pool (`PoolIdentity.cells_sha256`)
 and its calibration's plan, as the last of `identity_digest`'s components, so
@@ -5151,16 +5217,16 @@ whole file: a unit that no comparison reads changes it too, as no second
 selector of the units that the comparison reads stands beside the comparison
 ("The symmetry calibration is planned by the group comparison itself, ..."). The
 cells can change what the comparison asks and finds of the same circuit and
-extraction: where a group's drops read passives in parallel, the cells' units
-tell their cards apart, so that, without the cells or with others, the drops can
-be left unchecked and their unit not asked for, or be measured, or be refused
-(above, "The symmetry test's drops of a group of resistors or capacitors read
-each member's own cards, ..."); the eligibility of the drops, the requests, the
-decks, the samples, the readings and the report can so differ. An edit of a
-block's cells reruns its symmetry planning, readings and report, where the
-plan's identity changed. The points are Magic's, with their limits ("The
-extraction keeps a point of each passive, ..."): a MIM capacitor's card may have
-no point or another unit's corner, which no lookup can tell.
+extraction: where a group's drops read passives or MOSFETs in parallel, the
+cells' units and fingers tell their cards apart, so that, without the cells or
+with others, the drops can be left unchecked and their unit not asked for, or be
+measured, or be refused (above, "The symmetry test's drops of a group of
+resistors or capacitors read each member's own cards, ..."); the eligibility of
+the drops, the requests, the decks, the samples, the readings and the report can
+so differ. An edit of a block's cells reruns its symmetry planning, readings and
+report, where the plan's identity changed. The points are Magic's, with their
+limits ("The extraction keeps a point of each passive, ..."): a MIM capacitor's
+card may have no point or another unit's corner, which no lookup can tell.
 
 *Rejected:* the cells' bytes whole in the pool's identity (its digest encodes
 the message again, the library with it); a selector of the units that the
@@ -5184,37 +5250,39 @@ ledare/signoff/measure's symmetry_plan.rs, proposals/done/measurement_api.md,
 step 7). Which requests the comparison makes never depends on a placeholder's
 spread: its own rules choose them, as each rule's entry states them, of a group
 of MOSFETs the members off at the operating point (above, "The symmetry test
-compares the members of matched groups, ..."), of a group of resistors or
-capacitors the members whose ends are under 1 mV apart at the DC state ("The
-symmetry test compares a group of resistors or capacitors ..."), the owners of
-their cards, which the extraction's points and the layout's cells give or leave
-missing ("The symmetry test's drops of a group of resistors or capacitors read
-each member's own cards, ..."), and the coupling's elements and the devices
-outside them ("The symmetry test's coupling of a group of resistors or
-capacitors compares its electrical elements, ..."); so the planner asks what the
-report's comparison, the same crate's, will ask, there being one comparison. The
-planner refuses what the groups' comparison refuses, and no more: the symmetry
-intents' refusal and the pairs' comparison's, which the report makes before the
-groups', are the report's, so that of a drain cut from its pin the pool
-simulates the spread that the groups ask for and the report says why the pairs
-can't be compared (symmetry_plan_tests.rs's
-`what_the_pairs_refuse_is_the_reports`). An edit of the crate reruns every
-block's symmetry planning, which writes the same requests where the edit leaves
-them. The readings' program, signoff/symmetry:read, checks that the plan is
-bound to this PDK, circuit and extracted netlist, and of a block its cells, and
-that every sample of every request is there, once, before computing each sigma
-from all of them in sample order (symmetry_readings.rs's `reduce`). *Rejected:*
-a second group selector (it can drift from the comparison); combining partial
-deviations or omitting samples (changes the limits); the comparison in Python
-(signoff/symmetry/mirror.py's `compare_groups`, the planner's until 16j's
-symmetry groups' second MR: two implementations of one thing, which only a gate
-run by hand held alike); the check's program run by a Python planner, its
-comparison alone (`--plan`), its calibration asked request by request of
-Python's callbacks, as the planner was until step 7 (a process for each request,
-seven on the folded cascode on gf180mcuD, 75 ms of its stage's 1.3 s, and a
-planner that imported the block's code); a test that holds a Python copy to the
-crate (a copy kept to be held); the whole report at planning (the pairs'
-refusals fail the planning, where the report said why).
+compares the members of matched groups, ...") and the owners of the cards of
+MOSFETs in parallel on its nets ("The symmetry test tells the cards of MOSFETs
+in parallel apart by ..."), of a group of resistors or capacitors the members
+whose ends are under 1 mV apart at the DC state ("The symmetry test compares a
+group of resistors or capacitors ..."), the owners of their cards, which the
+extraction's points and the layout's cells give or leave missing ("The symmetry
+test's drops of a group of resistors or capacitors read each member's own cards,
+..."), and the coupling's elements and the devices outside them ("The symmetry
+test's coupling of a group of resistors or capacitors compares its electrical
+elements, ..."); so the planner asks what the report's comparison, the same
+crate's, will ask, there being one comparison. The planner refuses what the
+groups' comparison refuses, and no more: the symmetry intents' refusal and the
+pairs' comparison's, which the report makes before the groups', are the
+report's, so that of a drain cut from its pin the pool simulates the spread that
+the groups ask for and the report says why the pairs can't be compared
+(symmetry_plan_tests.rs's `what_the_pairs_refuse_is_the_reports`). An edit of
+the crate reruns every block's symmetry planning, which writes the same requests
+where the edit leaves them. The readings' program, signoff/symmetry:read, checks
+that the plan is bound to this PDK, circuit and extracted netlist, and of a
+block its cells, and that every sample of every request is there, once, before
+computing each sigma from all of them in sample order (symmetry_readings.rs's
+`reduce`). *Rejected:* a second group selector (it can drift from the
+comparison); combining partial deviations or omitting samples (changes the
+limits); the comparison in Python (signoff/symmetry/mirror.py's
+`compare_groups`, the planner's until 16j's symmetry groups' second MR: two
+implementations of one thing, which only a gate run by hand held alike); the
+check's program run by a Python planner, its comparison alone (`--plan`), its
+calibration asked request by request of Python's callbacks, as the planner was
+until step 7 (a process for each request, seven on the folded cascode on
+gf180mcuD, 75 ms of its stage's 1.3 s, and a planner that imported the block's
+code); a test that holds a Python copy to the crate (a copy kept to be held);
+the whole report at planning (the pairs' refusals fail the planning, where the
+report said why).
 
 **A symmetry calibration's populations are reduced by original sample index,
 whatever order their sessions simulated in; the calibration schedules no
@@ -5341,16 +5409,14 @@ table does, and each test can then tell a misspelt rule from the other's).
 block lists the group, alone, under `symmetry`, with why (decided by the user on
 2026-12-16, for the plan of parallel passives in sign-off, PR 1).** A group
 whose report leaves it not compared, for any reason that
-`GroupParasitics.not_checked` gives (a group of instances, of parts, or of
-MOSFETs with a member in parallel with another device on the same nets, whose
-cards the test doesn't tell apart, a member of the group's or one outside it),
-fails the test unless the target's exceptions file lists it as a
-`known_violation` under `symmetry`, by its members alone, `M1+M2`. The test
-reads the field itself, not its words, and judges each such group once, in the
-report's order, saying why the group isn't compared and how to list it
-(`layout_reading::group_problems`). A listing names the members in any order,
-each once, two or more, of the block's own module: the exceptions extraction
-refuses a repeated member and a placed block's group
+`GroupParasitics.not_checked` gives (a group of instances, or of parts that the
+test compares none of, as diodes), fails the test unless the target's exceptions
+file lists it as a `known_violation` under `symmetry`, by its members alone,
+`M1+M2`. The test reads the field itself, not its words, and judges each such
+group once, in the report's order, saying why the group isn't compared and how
+to list it (`layout_reading::group_problems`). A listing names the members in
+any order, each once, two or more, of the block's own module: the exceptions
+extraction refuses a repeated member and a placed block's group
 (`ledare/exceptions/items.rs`), and the test, as of a rule's listing, names a
 placed group's listing as its own block's to list. The test keys a group, of the
 report and of the listing alike, and of a rule, the drops and a group alone
@@ -5397,26 +5463,27 @@ into two devices in parallel, which only its summary named; a listing records
 that the block's author accepts it. A group of passives that asks for the
 coupling alone is compared since PR 3 of the plan, by its electrical elements
 (above), and one that asks for the drops since PR 5, by its members' own cards,
-and a listing of either alone is then stale. No block's own group was left out:
-their symmetry tests pass unchanged. The matching test's unchecked groups, the
-absence of mirrored pairs, a rule left unchecked, the nets that the pairs give
-no image and the drops' opt-out keep their own policies. *Rejected:* a key of
-the group's members beside its name (two identities of one group in one listing,
-which a rule's and a group's entries would read apart); `group_name` keeping
-members that number alike in the order that it finds them (`M7+M007` and
-`M007+M7` would be two groups); an omission judged by counting the group's
-comparisons (a pair's coupling left to the mirrored pairs compares nothing, on
-purpose) or by matching its reason's words (a new reason would pass silently);
-the reason's words as the listing's key (rewording the report would stale every
-listing); a listing by rule of a group not compared (it reached no rule), or a
-second listing under `drops` for drops that it never measured; a check or an
-`unchecked` opt-out of its own (the omission is a group's, by PDK, and an
-opt-out names a check for every group); a display label of the group's
-electrical elements as a key; the accepted omission rated OK (a reader would
-take it for a check that passed) or Not OK (nothing measured falls short, and
-"unchecked should not result in a 'Not OK' rating"); the same requirement of the
-matching test's unchecked groups now (its groups can be a placed block's, and it
-needs a census of its own).
+as is a group of MOSFETs with members in parallel (above, "The symmetry test
+tells the cards of MOSFETs in parallel apart by ..."), and a listing of any of
+them alone is then stale. No block's own group was left out: their symmetry
+tests pass unchanged. The matching test's unchecked groups, the absence of
+mirrored pairs, a rule left unchecked, the nets that the pairs give no image and
+the drops' opt-out keep their own policies. *Rejected:* a key of the group's
+members beside its name (two identities of one group in one listing, which a
+rule's and a group's entries would read apart); `group_name` keeping members
+that number alike in the order that it finds them (`M7+M007` and `M007+M7` would
+be two groups); an omission judged by counting the group's comparisons (a pair's
+coupling left to the mirrored pairs compares nothing, on purpose) or by matching
+its reason's words (a new reason would pass silently); the reason's words as the
+listing's key (rewording the report would stale every listing); a listing by
+rule of a group not compared (it reached no rule), or a second listing under
+`drops` for drops that it never measured; a check or an `unchecked` opt-out of
+its own (the omission is a group's, by PDK, and an opt-out names a check for
+every group); a display label of the group's electrical elements as a key; the
+accepted omission rated OK (a reader would take it for a check that passed) or
+Not OK (nothing measured falls short, and "unchecked should not result in a 'Not
+OK' rating"); the same requirement of the matching test's unchecked groups now
+(its groups can be a placed block's, and it needs a census of its own).
 
 ## The matching test
 
@@ -10889,45 +10956,44 @@ none ("A guideline of the PDK's that only a limit of the block's spec can hold
 ..."); and Unsupported where Ledare can't check the line yet in what the block
 has, what it has no rules for yet: of the matching test, a matched group of
 instances; of the symmetry check and the drops, a group of instances or parts,
-and a group of MOSFETs whose members are in parallel, on the same nets, which
-the extracted netlist can't tell apart, which the block lists, of the symmetry
-check, alone ("A matched group that the symmetry test doesn't compare fails it
-unless the block lists the group, ..."). A line that the PDK doesn't support
-checking in what the block has, a hazard that the PDK answers unchecked, a line
-checked in part where no source gives a figure for anything that it measured,
-and the report's own reason that a check had nothing to read, which a passing
-test leaves only to the PDK's, is Unlisted, which the table neither lists nor
-counts. Neither is Not OK. A hazard answered unchecked until the step of
-proposals/done/signoff.md that builds its check, as the PDKs' sign-off files
-allow, would be Ledare's gap, but its line would be Unlisted with the PDK's, as
-an answer doesn't say whose reason it is: the first hazard so answered needs a
-mark of whose reason it is (framework_feedback.md, "A report's `unchecked`
-doesn't say whose reason it is"). The sign-off files' convention doesn't say so,
-as an edit of either file, a comment too, reruns every layout's sign-off,
-matching, resistor current, high-voltage wells', poly and hot carrier report
-actions on its PDK. What is the chip's (proposals/done/signoff.md, "What is the
-chip's") has no line: the table's introduction says that it isn't listed, naming
-some of it, "the chip's checks, as pads, ESD and the seal ring", and
-docs/writing_a_block.md, "Sign-off tables", names it whole, "pads, ESD, I/O
-latch-up, the seal ring, fill and density, and die corners, which no block's
-check settles". The introduction says what the table is, the five ratings in a
-few words each, a ratio's direction and what isn't listed, and points to that
-section: the table says what a reader needs to read a row, and the guide holds
-the whole account, as the repository's owner decided on 2026-11-28, when its one
-paragraph of some 300 words, grown a clause at a time with the ratings and the
-kinds of line, read as the wall of text that they had found the sign-off view's
-too ("too much of a wall of text", 2026-11-27). A device that the block chose,
-as the voltage divider's poly resistor, for which GF180MCU gives no voltage, or
-the cdac's capacitors, isn't an opt-out: the block has it for what it does, and
-the PDK or Ledare doesn't support checking it, so its line is Unlisted or
-Unsupported. The user decided on 2026-10-31 (commit 78b1e0862), as more sign-off
-checks, some of them PDK-specific, were added, not to list what the PDK doesn't
-support: "When I read the signoff checks document for a GF180MCU block, there is
-very little value in seeing that a check was not done because it can't be done
-because the PDK doesn't support it"; and then to list Ledare's gaps: "maybe it
-would be useful to list Ledare functionality gaps in the signoff docs too. That
-could be something that a block author wants to know about. Showing them as
-unsupported could be helpful". Ledare's gaps are kept in layout_coverage.md and
+which the block lists, of the symmetry check, alone ("A matched group that the
+symmetry test doesn't compare fails it unless the block lists the group, ...").
+A line that the PDK doesn't support checking in what the block has, a hazard
+that the PDK answers unchecked, a line checked in part where no source gives a
+figure for anything that it measured, and the report's own reason that a check
+had nothing to read, which a passing test leaves only to the PDK's, is Unlisted,
+which the table neither lists nor counts. Neither is Not OK. A hazard answered
+unchecked until the step of proposals/done/signoff.md that builds its check, as
+the PDKs' sign-off files allow, would be Ledare's gap, but its line would be
+Unlisted with the PDK's, as an answer doesn't say whose reason it is: the first
+hazard so answered needs a mark of whose reason it is (framework_feedback.md, "A
+report's `unchecked` doesn't say whose reason it is"). The sign-off files'
+convention doesn't say so, as an edit of either file, a comment too, reruns
+every layout's sign-off, matching, resistor current, high-voltage wells', poly
+and hot carrier report actions on its PDK. What is the chip's
+(proposals/done/signoff.md, "What is the chip's") has no line: the table's
+introduction says that it isn't listed, naming some of it, "the chip's checks,
+as pads, ESD and the seal ring", and docs/writing_a_block.md, "Sign-off tables",
+names it whole, "pads, ESD, I/O latch-up, the seal ring, fill and density, and
+die corners, which no block's check settles". The introduction says what the
+table is, the five ratings in a few words each, a ratio's direction and what
+isn't listed, and points to that section: the table says what a reader needs to
+read a row, and the guide holds the whole account, as the repository's owner
+decided on 2026-11-28, when its one paragraph of some 300 words, grown a clause
+at a time with the ratings and the kinds of line, read as the wall of text that
+they had found the sign-off view's too ("too much of a wall of text",
+2026-11-27). A device that the block chose, as the voltage divider's poly
+resistor, for which GF180MCU gives no voltage, or the cdac's capacitors, isn't
+an opt-out: the block has it for what it does, and the PDK or Ledare doesn't
+support checking it, so its line is Unlisted or Unsupported. The user decided on
+2026-10-31 (commit 78b1e0862), as more sign-off checks, some of them
+PDK-specific, were added, not to list what the PDK doesn't support: "When I read
+the signoff checks document for a GF180MCU block, there is very little value in
+seeing that a check was not done because it can't be done because the PDK
+doesn't support it"; and then to list Ledare's gaps: "maybe it would be useful
+to list Ledare functionality gaps in the signoff docs too. That could be
+something that a block author wants to know about. Showing them as unsupported
+could be helpful". Ledare's gaps are kept in layout_coverage.md and
 framework_feedback.md too, where the user tracks them ("Gaps in Ledare I think
 are better kept in the docs I use to keep track of functionality gaps, such as
 layout_coverage.md or framework_feedback.md"), and the table's introduction

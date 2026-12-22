@@ -23,7 +23,7 @@
 //! `extracted`), and of a block the cells that it was extracted from
 //! (`--cells`), whose units the comparison's input holds
 //! (`signoff_symmetry::Evidence`) and the pool's identity binds, which tell
-//! the cards of passives in parallel apart where a group's drops read them.
+//! the cards of devices in parallel apart where a group's drops read them.
 //! It plans a stage of the
 //! calibration
 //! of the drops at the typical DC state that the block's spec of data
