@@ -179,8 +179,8 @@ struct Stop {
     range: Span,
     /// Of a cell's rail pin that the run continues, its index among what
     /// the run takes: its node is a pin at its left end or its right end,
-    /// as the piece beside it continues it, not its own (`node` is a
-    /// placeholder until the pieces are made).
+    /// as the piece beside it continues it, which the pieces make and
+    /// `stop_nodes` gives in place of `node`.
     rail: Option<usize>,
     /// Of a contact on the run's own layer, its band: the run lands on the
     /// row's pin there, on the pin's own metal, by its pin or by a via at

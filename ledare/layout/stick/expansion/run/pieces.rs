@@ -214,11 +214,12 @@ impl Expander<'_> {
         made.pieces.push((piece, left.0.clone(), right.0.clone()));
     }
 
-    /// The node and the key of `stops[at]`, on the side `edge` of it: where it is a cell's rail pin that the run
-    /// continues, the pin at that end of the rail, its source the rail's
-    /// contact, made once (`ends`), named after the run, the contact and
-    /// the end, as a rail's metal taken on beyond its ends starts at a pin
-    /// at that end (`super::joins`); else its own node and key.
+    /// The node and the key of `stops[at]`, on the side `edge` of it: where it
+    /// is a cell's rail pin that the run continues, the pin at that end of the
+    /// rail, its source the rail's contact, made once (`ends`), named after
+    /// the run, the contact and the end, as a rail's metal taken on beyond its
+    /// ends starts at a pin at that end (`super::super::joins`); else its own
+    /// node and key.
     fn continued_end(
         &mut self,
         takes: &Takes,
