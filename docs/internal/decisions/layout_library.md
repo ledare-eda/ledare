@@ -4340,10 +4340,10 @@ support unconditionally, preserves per-choice witnesses and accurate
 disconnected-branch counterexamples strictly inside `InterfaceReport`, and
 separates `row` and `device` diagnostic handle namespaces in
 `DrawingBindings.source_handles`.** Compositional external wiring
-(`ledare/layout/model/external_wiring.rs`) builds one per-net external graph
-from pre-finishing parent metal, terminals, cuts, and exact placed child-site
-regions (excluding direct child interiors, forwarded pin copies, and finishing
-additions):
+(`ledare/layout/model/external_wiring.rs` and its pieces in `external_wiring/`)
+builds one per-net external graph from pre-finishing parent metal, terminals,
+cuts, and exact placed child-site regions (excluding direct child interiors,
+forwarded pin copies, and finishing additions):
 
 - **Stratified private-site via landing evaluation and verified-only
   connectivity.** First-pass via resolution admits ordinary single-site
