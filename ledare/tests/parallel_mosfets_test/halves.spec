@@ -32,8 +32,8 @@ spec(
                 ),
             ],
             doc = """
-                The spread of what the two sink over 8 Monte Carlo samples: that each finger's
-                mismatch is dealt to its own device, before layout and after.
+                The spread of what the two sink over 8 Monte Carlo samples: that mismatch is dealt
+                before layout and after. Whose each finger's is, parallel_mosfets_test holds.
             """,
         ),
     },

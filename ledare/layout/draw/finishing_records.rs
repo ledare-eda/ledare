@@ -1053,7 +1053,7 @@ fn is_beside_channel(channel: &Rect, side: fingers::Side, r: &Rect) -> bool {
 
 /// Determines which axis the poly gate crosses `channel` along (`Y` means
 /// vertical gate with left/right diffusions; `X` means horizontal gate with
-/// bottom/top diffusions), matching `fingers::finger`.
+/// bottom/top diffusions), as the fingers' recognition reads it.
 fn channel_gate_direction(
     channel: &Rect,
     polys: &[spacing::Shape<'_>],

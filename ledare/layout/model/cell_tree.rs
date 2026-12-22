@@ -401,13 +401,13 @@ impl Tree {
     /// `walk` gives them, each with where it stands in that cell: its
     /// instances' transforms composed from its own up, each followed by the
     /// one that placed it (`Transform.then`), the cell's own the identity,
-    /// as a caller of `Cell.walk` composed them (passive_units.py's
-    /// `_placements`); None where a composition's offset, its own or one
+    /// as a caller of `Cell.walk` composed them (cell.py's
+    /// `Cell.placements`); None where a composition's offset, its own or one
     /// above it, passes 64 bits, as `then` refused it, and the walk goes on
     /// past it.
     ///
     /// Each cell walked is given with its own transform, two of one path
-    /// among them, where `_placements` keeps them in a dict by their paths,
+    /// among them, where `Cell.placements` keeps them in a dict by their paths,
     /// whose last of a path stands for both: a caller that looks a path up
     /// keeps the last, as `Nets` names a path by the last visited. Each
     /// path is made whole, as `walk`'s are, so that a chain of named

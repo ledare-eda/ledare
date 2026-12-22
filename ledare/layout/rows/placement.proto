@@ -193,7 +193,8 @@ message Placed {
   // Each channel of a MOSFET's finger that the transistor rows drew, with
   // its device, "" of a dummy's, where the rows put it, in the order that
   // they were drawn, which the drawing step records in the layout's cell
-  // (cell.proto's `Geometry.fingers`). The lowering never reads them.
+  // (cell.proto's `Geometry.fingers`), and which a lowering's request carries
+  // (placed.proto's `Rows.fingers`).
   repeated ledare.DeviceRect finger_units = 13;
 }
 
