@@ -457,10 +457,11 @@ impl<'a> Coupling<'a> {
         add_term(&mut self.st.preference, binary, levels.not_preferred);
     }
 
-    /// What `bases` count of the levels at the way `w`, each choice that has
-    /// it: the connections by one cut but those accepted, the line ends, and
-    /// once for each group that its vias form without statements a room other
-    /// than the preferred.
+    /// What `bases` count of the levels at the way `w`, summed over the
+    /// choices that have it: the connections by one cut but those accepted,
+    /// and the line ends. A room other than the preferred is counted once for
+    /// all the choices of one group of vias (`free_key`), however many they
+    /// are.
     fn base_levels(&self, bases: &[&str], w: Way) -> RoomLevels {
         let mut found = RoomLevels::default();
         let mut not_preferred: BTreeSet<&str> = BTreeSet::new();
