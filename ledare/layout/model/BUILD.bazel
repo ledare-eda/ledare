@@ -279,7 +279,8 @@ rust_test(
 
 # Physical block interface model, canonical orthogonal region algebra,
 # deterministic digests/canonical public comparison, child validation, and
-# unchecked ExternalGds projection (physical_interface.rs).
+# unchecked ExternalGds projection (physical_interface.rs and its pieces in
+# physical_interface/).
 rust_library(
     name = "physical_interface_rust",
     srcs = [
@@ -399,6 +400,7 @@ rust_binary(
         "physical_interface_tool/circuit.rs",
         "physical_interface_tool/declarations.rs",
         "physical_interface_tool/emit.rs",
+        "physical_interface_tool/emit_children.rs",
         "physical_interface_tool/entries.rs",
         "physical_interface_tool/guarantees.rs",
         "physical_interface_tool/inputs.rs",

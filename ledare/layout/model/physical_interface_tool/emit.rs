@@ -4,929 +4,565 @@
 //! `emit`: writes a block's candidate interface and its report, also where a check
 //! fails.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::BTreeSet;
 
 use buffa::{EnumValue, Message, MessageField};
 use cell_box::bbox;
 use cell_tree::Tree;
-use circuit_rust_proto::ledare::{Module, Package, module};
+use circuit_rust_proto::ledare::{Module, Package};
 use declarations_rust_proto::ledare::procedural::SchematicBindings;
 use external_wiring::{ExternalWiringInput, PlacedChildInput, check_external_wiring};
+use geometry::Rect;
 use pdk_rust_proto::ledare::Pdk;
 use physical_interface::drawing_bindings::bind_authored_sites_to_drawing_bindings;
 use physical_interface::{
-    FORMAT_VERSION, PlacedChildInstances, SEMANTICS_VERSION, interface_digest, normalize,
-    placed_child_instances, project_external_gds, proto_rect, sha256_hex, tree_fingerprints,
-    validate_drawing_bindings, validate_pdk_descriptor_rules, validate_structure,
+    FORMAT_VERSION, PdkInterfaceRules, PlacedChildInstances, SEMANTICS_VERSION, interface_digest,
+    normalize, placed_child_instances, project_external_gds, proto_rect, sha256_hex,
+    tree_fingerprints, validate_drawing_bindings, validate_pdk_descriptor_rules,
+    validate_structure,
 };
 use physical_interface_rust_proto::ledare::{
     ChildInterfaceDigest, DrawingBindings, InterfaceCheckEntry, InterfaceCheckEntryKind,
-    InterfaceCheckStatus, InterfaceDiagnostic, InterfaceIdentity, InterfaceReport,
-    PhysicalInterface,
+    InterfaceCheckStatus, InterfaceDiagnostic, InterfaceIdentity, InterfacePort, InterfaceReport,
+    PhysicalInterface, PortGroup,
 };
 
-use crate::children::{ValidatedChild, validate_checked_child};
+use crate::children::BoundChildren;
 use crate::circuit::{
-    build_ports_and_groups, check_and_fill_authored_boundary, check_bindings_match_circuit,
-    find_top_module,
+    CircuitInstances, build_ports_and_groups, check_and_fill_authored_boundary, find_top_module,
 };
-use crate::declarations::{canonical_bindings_bytes, compute_declarations_digest};
-use crate::entries::violated_entry;
+use crate::declarations::{canonical_bindings_bytes, compute_declarations_digest, fill_versions};
+use crate::emit_children::{Occurrences, bind_children, validate_children};
+use crate::entries::{Findings, violated_entry};
 use crate::guarantees::check_local_guarantees;
-use crate::inputs::{AuthoredInput, ChildInput, parse_child_arg, read_bytes, write_bytes};
+use crate::inputs::{
+    Arguments, AuthoredInput, check_library_pdk, decoded, read_authored, read_bytes, read_tree,
+    write_bytes,
+};
 use crate::sites::{
-    SiteMetalCoverage, validate_site_and_origin_references, validate_site_metal_coverage,
+    SiteMetalCoverage, SiteViolation, validate_site_and_origin_references,
+    validate_site_metal_coverage,
 };
 use crate::whole_forwards::{resolve_whole_forward_connects, validate_whole_forwards};
 
-pub(super) fn run_emit(args: &[String]) -> Result<(), String> {
-    let mut flags: BTreeMap<String, String> = BTreeMap::new();
-    let mut children_raw: Vec<ChildInput> = Vec::new();
-    let mut checked_flag = false;
-    let mut derive_outline = false;
+const FLAGS: [&str; 11] = [
+    "--cells",
+    "--circuit",
+    "--pdk-descriptor",
+    "--target-label",
+    "--pdk",
+    "--bindings",
+    "--drawing-bindings",
+    "--bound-drawing-bindings",
+    "--authored-interface",
+    "--candidate",
+    "--report",
+];
 
-    for arg in args {
-        if arg == "--checked" {
-            checked_flag = true;
-            continue;
-        }
-        if arg == "--derive-outline" {
-            derive_outline = true;
-            continue;
-        }
-        let Some((flag, value)) = arg.split_once('=') else {
-            return Err(format!("{arg}: expected --flag=value"));
+/// What `emit` is given, read and decoded, with the digests of it.
+pub(super) struct EmitInputs {
+    arguments: Arguments,
+    target_label: String,
+    pub(super) pdk_name: String,
+    candidate_path: String,
+    report_path: String,
+    pub(super) tree: Tree,
+    package: Package,
+    circuit_digest: String,
+    pdk: Pdk,
+    pub(super) pdk_rules: PdkInterfaceRules,
+    pub(super) bindings: Option<SchematicBindings>,
+    /// Empty without `--bindings`.
+    bindings_digest: String,
+    authored: AuthoredInput,
+    declarations_digest: String,
+    /// Whether the interface is checked: under `--checked`, or where it is
+    /// authored.
+    pub(super) checked: bool,
+}
+
+impl EmitInputs {
+    fn read(args: &[String]) -> Result<Self, String> {
+        let arguments = Arguments::parse("emit", &FLAGS, &["--checked", "--derive-outline"], args)?;
+        let cells_path = arguments.required("--cells")?;
+        let circuit_path = arguments.required("--circuit")?;
+        let pdk_desc_path = arguments.required("--pdk-descriptor")?;
+        let target_label = arguments.required("--target-label")?.to_string();
+        let pdk_name = arguments.required("--pdk")?.to_string();
+        let candidate_path = arguments.required("--candidate")?.to_string();
+        let report_path = arguments.required("--report")?.to_string();
+
+        let tree = read_tree(cells_path)?;
+        check_library_pdk(&tree, cells_path, &pdk_name)?;
+        let circuit_bytes = read_bytes(circuit_path)?;
+        let package = decoded::<Package>(&circuit_bytes, circuit_path)?;
+        let pdk_desc_bytes = read_bytes(pdk_desc_path)?;
+        let pdk = decoded::<Pdk>(&pdk_desc_bytes, pdk_desc_path)?;
+        let bindings = match arguments.optional("--bindings") {
+            Some(path) => Some(decoded::<SchematicBindings>(
+                &read_bytes(path)?,
+                "--bindings",
+            )?),
+            None => None,
         };
-        if flag == "--child" {
-            children_raw.push(parse_child_arg(value)?);
-            continue;
-        }
-        match flag {
-            "--cells"
-            | "--circuit"
-            | "--pdk-descriptor"
-            | "--target-label"
-            | "--pdk"
-            | "--bindings"
-            | "--drawing-bindings"
-            | "--bound-drawing-bindings"
-            | "--authored-interface"
-            | "--candidate"
-            | "--report" => {
-                if flags.insert(flag.to_string(), value.to_string()).is_some() {
-                    return Err(format!("{flag} given twice"));
-                }
-            }
-            _ => return Err(format!("unknown flag {flag} for emit")),
-        }
+        let authored = read_authored(&arguments)?;
+
+        let canonical_bindings = bindings.as_ref().map(canonical_bindings_bytes);
+        let pdk_rules = validate_pdk_descriptor_rules(&pdk_desc_bytes, &pdk_name)
+            .map_err(|e| format!("{pdk_desc_path}: {e}"))?;
+        Ok(EmitInputs {
+            target_label,
+            pdk_name,
+            candidate_path,
+            report_path,
+            tree,
+            package,
+            circuit_digest: sha256_hex(&circuit_bytes),
+            pdk,
+            pdk_rules,
+            bindings,
+            bindings_digest: canonical_bindings
+                .as_deref()
+                .map(sha256_hex)
+                .unwrap_or_default(),
+            declarations_digest: compute_declarations_digest(
+                canonical_bindings.as_deref(),
+                &authored,
+            ),
+            checked: arguments.has_switch("--checked")
+                || !matches!(authored, AuthoredInput::Absent),
+            authored,
+            arguments,
+        })
+    }
+}
+
+/// The block whose interface is emitted, as drawn and as in the circuit.
+pub(super) struct Parent<'a> {
+    bounds: Rect,
+    cell_fingerprint: String,
+    pub(super) placed: PlacedChildInstances,
+    pub(super) package_top: &'a str,
+    pub(super) module: &'a Module,
+    pub(super) circuit: CircuitInstances<'a>,
+    /// The port groups and ports of `module`, with a site for each drawn pin.
+    pub(super) groups: Vec<PortGroup>,
+    ports: Vec<InterfacePort>,
+}
+
+impl<'a> Parent<'a> {
+    fn of(inputs: &'a EmitInputs) -> Result<Self, String> {
+        let tree = &inputs.tree;
+        let bounds = bbox(tree).map_err(|e| e.to_string())?;
+        let prints = tree_fingerprints(tree).map_err(|e| e.to_string())?;
+        let cell_fingerprint = prints
+            .first()
+            .cloned()
+            .ok_or_else(|| "tree has no top cell".to_string())?;
+        let placed = placed_child_instances(tree, &prints);
+        let module = find_top_module(&inputs.package)?;
+        let (groups, ports) = build_ports_and_groups(module, tree)?;
+        Ok(Parent {
+            bounds,
+            cell_fingerprint,
+            placed,
+            package_top: &inputs.package.top,
+            module,
+            circuit: CircuitInstances::of(module),
+            groups,
+            ports,
+        })
     }
 
-    let req = |name: &str| -> Result<&str, String> {
-        flags
-            .get(name)
-            .map(String::as_str)
-            .ok_or_else(|| format!("{name} is required"))
-    };
-
-    let cells_path = req("--cells")?;
-    let circuit_path = req("--circuit")?;
-    let pdk_desc_path = req("--pdk-descriptor")?;
-    let target_label = req("--target-label")?;
-    let pdk = req("--pdk")?;
-    let candidate_path = req("--candidate")?;
-    let report_path = req("--report")?;
-
-    let cells_bytes = read_bytes(cells_path)?;
-    let tree = Tree::read(cells_bytes).map_err(|e| format!("{cells_path}: {e}"))?;
-    if tree.library().pdk != pdk {
-        return Err(format!(
-            "{cells_path}: drawn cell library is on PDK {:?}, expected --pdk {:?}",
-            tree.library().pdk,
-            pdk
-        ));
+    /// The interface that the drawing and the circuit alone give, unchecked: a
+    /// site for each drawn pin and no policy.
+    fn unchecked_interface(&self, identity: &InterfaceIdentity) -> PhysicalInterface {
+        let mut identity = identity.clone();
+        identity.unchecked = true;
+        PhysicalInterface {
+            format_version: FORMAT_VERSION,
+            semantics_version: SEMANTICS_VERSION,
+            identity: MessageField::some(identity),
+            outline: MessageField::some(proto_rect(self.bounds)),
+            port_groups: self.groups.clone(),
+            ports: self.ports.clone(),
+            ..Default::default()
+        }
     }
-    let circuit_bytes = read_bytes(circuit_path)?;
-    let package = build_decode::decode::<Package>(&circuit_bytes)
-        .map_err(|e| format!("{circuit_path}: {e}"))?;
-    let pdk_desc_bytes = read_bytes(pdk_desc_path)?;
-    let pdk_msg = build_decode::decode::<Pdk>(&pdk_desc_bytes)
-        .map_err(|e| format!("{pdk_desc_path}: {e}"))?;
+}
 
-    let bindings = match flags.get("--bindings") {
-        Some(path) => {
-            let bytes = read_bytes(path)?;
-            Some(
-                build_decode::decode::<SchematicBindings>(&bytes)
-                    .map_err(|e| format!("--bindings: {e}"))?,
-            )
-        }
-        None => None,
-    };
-    let authored = match flags.get("--authored-interface") {
-        Some(path) => {
-            let bytes = read_bytes(path)?;
-            match build_decode::decode::<PhysicalInterface>(&bytes) {
-                Ok(mut decoded) => {
-                    if derive_outline {
-                        decoded.outline = MessageField::none();
-                    }
-                    AuthoredInput::Decoded(Box::new(decoded))
-                }
-                Err(e) => AuthoredInput::Undecodable {
-                    raw_bytes: bytes,
-                    error: format!("{path}: {e}"),
-                },
-            }
-        }
-        None => AuthoredInput::Absent,
-    };
+/// All that a candidate is checked against but its drawing bindings.
+#[derive(Clone, Copy)]
+struct Block<'a> {
+    inputs: &'a EmitInputs,
+    parent: &'a Parent<'a>,
+    children: &'a BoundChildren<'a>,
+}
 
-    let canonical_bindings = bindings.as_ref().map(canonical_bindings_bytes);
-    let bindings_digest = canonical_bindings
-        .as_deref()
-        .map(sha256_hex)
-        .unwrap_or_default();
-    let pdk_rules = validate_pdk_descriptor_rules(&pdk_desc_bytes, pdk)
-        .map_err(|e| format!("{pdk_desc_path}: {e}"))?;
-    let pdk_rules_digest = pdk_rules.digest.clone();
-    let valid_metals: BTreeSet<&str> = pdk_rules.metals.iter().map(String::as_str).collect();
-    let circuit_digest = sha256_hex(&circuit_bytes);
-    let declarations_digest = compute_declarations_digest(canonical_bindings.as_deref(), &authored);
+/// `--drawing-bindings`: its bytes, and what they decode to where that fits the
+/// drawn cell.
+struct RawDrawingBindings {
+    bytes: Vec<u8>,
+    valid: Option<DrawingBindings>,
+}
 
+pub(super) fn run_emit(args: &[String]) -> Result<(), String> {
+    let inputs = EmitInputs::read(args)?;
     // External GDS top cell always produces an unchecked projection.
-    if tree.external(0).is_some() {
-        let (mut iface, mut report) =
-            project_external_gds(&tree, target_label, pdk).map_err(|e| e.to_string())?;
-        if let Some(id) = iface.identity.as_option_mut() {
-            id.pdk_rules_digest = pdk_rules_digest.clone();
-            id.circuit_digest = circuit_digest.clone();
-            id.declarations_digest = declarations_digest.clone();
-            id.bindings_digest = bindings_digest.clone();
-        }
-        if let Some(id) = report.identity.as_option_mut() {
-            id.pdk_rules_digest = pdk_rules_digest;
-            id.circuit_digest = circuit_digest;
-            id.declarations_digest = declarations_digest;
-            id.bindings_digest = bindings_digest.clone();
-        }
-        report.candidate_digest = interface_digest(&iface);
-        report.bindings_digest = bindings_digest;
-        write_bytes(candidate_path, &iface.encode_to_vec())?;
-        write_bytes(report_path, &report.encode_to_vec())?;
-        return Ok(());
+    if inputs.tree.external(0).is_some() {
+        return emit_external_gds(&inputs);
     }
+    let child_inputs = inputs.arguments.sorted_children()?;
+    let parent = Parent::of(&inputs)?;
+    let mut findings = Findings::new();
 
-    let checked_mode = checked_flag || !matches!(authored, AuthoredInput::Absent);
+    let raw_db = read_drawing_bindings(&inputs, &mut findings)?;
+    let occurrences = Occurrences::find(&inputs, &parent, &child_inputs, &mut findings);
+    let (validated, child_digests) =
+        validate_children(&inputs, &child_inputs, &occurrences, &mut findings)?;
+    let children = bind_children(
+        &parent,
+        &child_inputs,
+        occurrences,
+        validated,
+        &mut findings,
+    );
 
-    // Sort children deterministically by field and reject duplicate `--child` flags.
-    children_raw.sort_by(|a, b| a.field.cmp(&b.field));
-    for pair in children_raw.windows(2) {
-        if pair[0].field == pair[1].field {
-            return Err(format!("--child gives field `{}` twice", pair[0].field));
+    let identity = identity(&inputs, &parent, child_digests);
+    let (candidate, passed) = match &inputs.authored {
+        AuthoredInput::Decoded(authored) => {
+            let candidate = checked_candidate(
+                (**authored).clone(),
+                &identity,
+                &Block {
+                    inputs: &inputs,
+                    parent: &parent,
+                    children: &children,
+                },
+                raw_db.as_ref().and_then(|db| db.valid.as_ref()),
+                &mut findings,
+            );
+            (candidate, findings.ok)
         }
-    }
-
-    let bounds = bbox(&tree).map_err(|e| e.to_string())?;
-    let prints = tree_fingerprints(&tree).map_err(|e| e.to_string())?;
-    let cell_fp = prints
-        .first()
-        .cloned()
-        .ok_or_else(|| "tree has no top cell".to_string())?;
-    let placed_scan = placed_child_instances(&tree, &prints);
-    let top_module = find_top_module(&package)?;
-    let (expected_groups, expected_ports) = build_ports_and_groups(top_module, &tree)?;
-    let module_instances = match &top_module.body {
-        Some(module::Body::Netlist(netlist)) => netlist.instances.as_slice(),
-        _ => &[],
+        _ if inputs.checked => (
+            failed_candidate(&inputs, &parent, &identity, &mut findings),
+            false,
+        ),
+        _ => (
+            legacy_candidate(&inputs, &parent, &identity, &mut findings),
+            false,
+        ),
     };
-    let mut module_inst_by_name: BTreeMap<&str, &str> = BTreeMap::new();
-    let mut duplicate_circuit_instances: BTreeSet<&str> = BTreeSet::new();
-    let mut inst_connections: HashMap<(&str, &str), &str> = HashMap::new();
-    for inst in module_instances {
-        if module_inst_by_name
-            .insert(inst.name.as_str(), inst.module.as_str())
-            .is_some()
-        {
-            duplicate_circuit_instances.insert(inst.name.as_str());
-        }
-        for conn in &inst.connections {
-            inst_connections.insert((inst.name.as_str(), conn.port.as_str()), conn.net.as_str());
-        }
-    }
-
-    let mut entries: Vec<InterfaceCheckEntry> = Vec::new();
-    let mut bindings_ok = true;
-    let mut children_ok = true;
-    let mut drawing_bindings_ok = true;
-
-    // Validate optional `--drawing-bindings` sidecar against the drawn cell
-    // tree without copying any drawing provenance into `PhysicalInterface`.
-    let mut validated_raw_db: Option<DrawingBindings> = None;
-    let mut raw_db_bytes_opt: Option<Vec<u8>> = None;
-    if let Some(db_path) = flags.get("--drawing-bindings") {
-        let db_bytes = read_bytes(db_path)?;
-        raw_db_bytes_opt = Some(db_bytes.clone());
-        let validation = build_decode::decode::<DrawingBindings>(&db_bytes)
-            .map_err(|e| format!("{db_path}: {e}"))
-            .and_then(|db| {
-                validate_drawing_bindings(&db, &tree)
-                    .map(|()| db)
-                    .map_err(|e| e.to_string())
-            });
-        match validation {
-            Ok(db) => {
-                validated_raw_db = Some(db);
-            }
-            Err(err) => {
-                if checked_mode {
-                    drawing_bindings_ok = false;
-                    entries.push(violated_entry(
-                        "drawing_bindings:validate",
-                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                        "drawing_bindings",
-                        format!("drawing bindings validation failed: {err}"),
-                    ));
-                } else {
-                    return Err(format!("--drawing-bindings: {err}"));
-                }
-            }
-        }
-    } else if flags.contains_key("--bound-drawing-bindings") {
-        return Err("--bound-drawing-bindings requires --drawing-bindings".to_string());
-    }
-
-    // Determine consumed `placed_fields` from placed/bound occurrences FIRST so
-    // unused declared children do not fail emission or enter `child_interfaces`.
-    let mut bound_field_by_inst: BTreeMap<&str, &str> = BTreeMap::new();
-    let mut placed_fields: BTreeSet<&str> = BTreeSet::new();
-
-    if checked_mode {
-        if package.top != tree.library().top || top_module.name != tree.library().top {
-            bindings_ok = false;
-            entries.push(violated_entry(
-                "bindings:top_cell",
-                InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                "bindings",
-                format!(
-                    "circuit top module {:?} (package.top {:?}) does not match drawn cell \
-                     library top {:?}",
-                    top_module.name,
-                    package.top,
-                    tree.library().top
-                ),
-            ));
-        }
-
-        for dup in &duplicate_circuit_instances {
-            bindings_ok = false;
-            entries.push(violated_entry(
-                format!("circuit:duplicate_instance:{dup}"),
-                InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
-                "child_bindings",
-                format!(
-                    "circuit top module `{}` declares duplicate instance `{dup}`",
-                    top_module.name
-                ),
-            ));
-        }
-        for dup in &placed_scan.duplicates {
-            children_ok = false;
-            entries.push(violated_entry(
-                format!("child:duplicate_placed:{dup}"),
-                InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
-                "child_bindings",
-                format!(
-                    "drawn cell `{}` places duplicate non-subcell instance `{dup}`",
-                    tree.library().top
-                ),
-            ));
-        }
-
-        if let Some(b) = bindings.as_ref() {
-            if !check_bindings_match_circuit(top_module, &expected_groups, b, &mut entries) {
-                bindings_ok = false;
-            }
-            let mut bound_seen: BTreeSet<&str> = BTreeSet::new();
-            for ib in &b.instances {
-                if !bound_seen.insert(ib.name.as_str()) {
-                    bindings_ok = false;
-                    entries.push(violated_entry(
-                        format!("bindings:duplicate_instance:{}", ib.name),
-                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
-                        "child_bindings",
-                        format!("duplicate instance `{}` in SchematicBindings", ib.name),
-                    ));
-                    continue;
-                }
-                let in_circuit = module_inst_by_name.contains_key(ib.name.as_str());
-                if !in_circuit {
-                    bindings_ok = false;
-                    entries.push(violated_entry(
-                        format!("bindings:phantom_instance:{}", ib.name),
-                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
-                        "child_bindings",
-                        format!(
-                            "SchematicBindings names phantom instance `{}` not present in circuit \
-                             top module `{}`",
-                            ib.name, top_module.name
-                        ),
-                    ));
-                }
-                let in_tree = placed_scan.instances.contains_key(ib.name.as_str());
-                if !in_tree {
-                    children_ok = false;
-                    entries.push(violated_entry(
-                        format!("child:unplaced:{}", ib.name),
-                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
-                        "child_bindings",
-                        format!(
-                            "SchematicBindings instance `{}` is not placed as a non-subcell \
-                             instance in drawn cell `{}`",
-                            ib.name,
-                            tree.library().top
-                        ),
-                    ));
-                }
-                if ib.child_field.is_empty() {
-                    children_ok = false;
-                    entries.push(violated_entry(
-                        format!("child:instance:{}", ib.name),
-                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
-                        "child_bindings",
-                        format!(
-                            "placed instance `{}` has an empty child_field in SchematicBindings",
-                            ib.name
-                        ),
-                    ));
-                    continue;
-                }
-                if in_circuit || in_tree {
-                    bound_field_by_inst.insert(ib.name.as_str(), ib.child_field.as_str());
-                    placed_fields.insert(ib.child_field.as_str());
-                }
-            }
-            for inst in module_instances {
-                if !bound_seen.contains(inst.name.as_str()) {
-                    children_ok = false;
-                    entries.push(violated_entry(
-                        format!("child:unbound:{}", inst.name),
-                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
-                        "child_bindings",
-                        format!(
-                            "circuit instance `{}` (module `{}`) is missing from \
-                             SchematicBindings",
-                            inst.name, inst.module
-                        ),
-                    ));
-                }
-            }
-            for placed_name in placed_scan.instances.keys() {
-                if !bound_seen.contains(placed_name.as_str()) {
-                    children_ok = false;
-                    entries.push(violated_entry(
-                        format!("child:unexpected_placed:{placed_name}"),
-                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
-                        "child_bindings",
-                        format!(
-                            "drawn cell `{}` places unexpected non-subcell instance \
-                             `{placed_name}` not declared in SchematicBindings",
-                            tree.library().top
-                        ),
-                    ));
-                }
-            }
-        } else if !module_instances.is_empty()
-            || !placed_scan.instances.is_empty()
-            || !placed_scan.duplicates.is_empty()
-        {
-            children_ok = false;
-            entries.push(violated_entry(
-                "child:bindings_missing",
-                InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                "child_bindings",
-                "checked hierarchical block requires --bindings to verify placed child instances"
-                    .to_string(),
-            ));
-        }
-    } else if let Some(b) = bindings.as_ref() {
-        for ib in &b.instances {
-            if !ib.child_field.is_empty() && placed_scan.instances.contains_key(ib.name.as_str()) {
-                placed_fields.insert(ib.child_field.as_str());
-            }
-        }
-    } else if !placed_scan.instances.is_empty() {
-        for child in &children_raw {
-            placed_fields.insert(child.field.as_str());
-        }
-    }
-
-    let supplied_fields: BTreeSet<&str> = children_raw.iter().map(|c| c.field.as_str()).collect();
-    let consumed_children: Vec<&ChildInput> = children_raw
-        .iter()
-        .filter(|c| placed_fields.contains(c.field.as_str()))
-        .collect();
-
-    let mut child_digests: Vec<ChildInterfaceDigest> = Vec::with_capacity(consumed_children.len());
-    let mut validated_children: HashMap<&str, ValidatedChild> = HashMap::new();
-
-    for child in &consumed_children {
-        match validate_checked_child(child, pdk, &pdk_rules_digest) {
-            Ok((top_cell, actual_digest, expected_cell_fp, child_iface)) => {
-                validated_children.insert(
-                    child.field.as_str(),
-                    ValidatedChild {
-                        top_cell,
-                        cell_fingerprint: expected_cell_fp,
-                        interface: child_iface,
-                    },
-                );
-                if checked_mode {
-                    entries.push(InterfaceCheckEntry {
-                        key: format!("child:{}", child.field),
-                        kind: EnumValue::from(
-                            InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
-                        ),
-                        status: EnumValue::from(
-                            InterfaceCheckStatus::INTERFACE_CHECK_STATUS_PASSED,
-                        ),
-                        occurrence_path: child.field.clone(),
-                        ..Default::default()
-                    });
-                }
-                child_digests.push(ChildInterfaceDigest {
-                    field: child.field.clone(),
-                    target_label: child.target_label.clone(),
-                    interface_digest: actual_digest,
-                    ..Default::default()
-                });
-            }
-            Err(err) => {
-                if checked_mode {
-                    children_ok = false;
-                    entries.push(InterfaceCheckEntry {
-                        key: format!("child:{}", child.field),
-                        kind: EnumValue::from(
-                            InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
-                        ),
-                        status: EnumValue::from(
-                            InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED,
-                        ),
-                        occurrence_path: child.field.clone(),
-                        diagnostics: vec![InterfaceDiagnostic {
-                            message: err,
-                            rule: "child_interface".to_string(),
-                            ..Default::default()
-                        }],
-                        ..Default::default()
-                    });
-                } else {
-                    return Err(err);
-                }
-            }
-        }
-    }
-
-    if checked_mode {
-        let mut missing_fields_reported: BTreeSet<&str> = BTreeSet::new();
-        for (&inst_name, &child_field) in &bound_field_by_inst {
-            if !supplied_fields.contains(child_field) {
-                children_ok = false;
-                if missing_fields_reported.insert(child_field) {
-                    entries.push(violated_entry(
-                        format!("child:missing:{child_field}"),
-                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
-                        "child_bindings",
-                        format!(
-                            "placed instance `{inst_name}` requires child field `{child_field}`, \
-                             which was not supplied as a checked child binding"
-                        ),
-                    ));
-                }
-                continue;
-            }
-            let Some(validated_child) = validated_children.get(child_field) else {
-                // Child validation already failed and recorded `child:<field>`.
-                continue;
-            };
-            let expected_top_cell = &validated_child.top_cell;
-            let expected_cell_fp = &validated_child.cell_fingerprint;
-            if let Some(&expected_mod) = module_inst_by_name.get(inst_name)
-                && expected_top_cell != expected_mod
-            {
-                children_ok = false;
-                entries.push(violated_entry(
-                    format!("child:module:{inst_name}"),
-                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
-                    "child_bindings",
-                    format!(
-                        "placed instance `{inst_name}` (module `{expected_mod}`) is bound to \
-                         child field `{child_field}` whose drawn top cell is `{expected_top_cell}`"
-                    ),
-                ));
-            }
-            if let Some(embedded) = placed_scan.instances.get(inst_name) {
-                if &embedded.cell_name != expected_top_cell {
-                    children_ok = false;
-                    entries.push(violated_entry(
-                        format!("child:embedded_cell:{inst_name}"),
-                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
-                        "child_embedded",
-                        format!(
-                            "placed instance `{inst_name}` embeds cell `{}` in drawn tree, but \
-                             validated child field `{child_field}` expects top cell \
-                             `{expected_top_cell}`",
-                            embedded.cell_name
-                        ),
-                    ));
-                }
-                if &embedded.cell_fingerprint != expected_cell_fp {
-                    children_ok = false;
-                    entries.push(violated_entry(
-                        format!("child:embedded_fingerprint:{inst_name}"),
-                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
-                        "child_embedded",
-                        format!(
-                            "placed instance `{inst_name}` embeds cell `{}` with fingerprint {}, \
-                             but validated child field `{child_field}` expects cell_fingerprint \
-                             {expected_cell_fp}",
-                            embedded.cell_name, embedded.cell_fingerprint
-                        ),
-                    ));
-                }
-            }
-        }
-    }
-
-    let mut open_pins: BTreeSet<(String, String)> = BTreeSet::new();
-    if let Some(b) = bindings.as_ref() {
-        for ib in &b.instances {
-            for open in &ib.open_pins {
-                open_pins.insert((ib.name.clone(), open.pin.clone()));
-            }
-        }
-    }
-
-    let identity = InterfaceIdentity {
-        target_label: target_label.to_string(),
-        pdk: pdk.to_string(),
-        pdk_rules_digest,
-        circuit_digest,
-        top_cell: tree.library().top.clone(),
-        cell_fingerprint: cell_fp,
-        declarations_digest,
-        child_interfaces: child_digests,
-        unchecked: !checked_mode,
-        bindings_digest: bindings_digest.clone(),
-        ..Default::default()
+    let summary = if passed {
+        "checked physical interface passed"
+    } else if inputs.checked {
+        "checked physical interface failed; inspect report entries"
+    } else {
+        "unmigrated legacy projection (unchecked)"
     };
 
-    let (candidate, passed, summary) = match authored {
-        AuthoredInput::Decoded(mut authored_iface) => {
-            let authored_iface = &mut *authored_iface;
-            let mut version_diags: Vec<InterfaceDiagnostic> = Vec::new();
-            if authored_iface.format_version == 0 {
-                authored_iface.format_version = FORMAT_VERSION;
-            } else if authored_iface.format_version != FORMAT_VERSION {
-                version_diags.push(InterfaceDiagnostic {
-                    message: format!(
-                        "unsupported authored physical interface format_version {} (expected \
-                         {FORMAT_VERSION})",
-                        authored_iface.format_version
-                    ),
-                    rule: "version".to_string(),
-                    ..Default::default()
-                });
-            }
-            if authored_iface.semantics_version == 0 {
-                authored_iface.semantics_version = SEMANTICS_VERSION;
-            } else if authored_iface.semantics_version != SEMANTICS_VERSION {
-                version_diags.push(InterfaceDiagnostic {
-                    message: format!(
-                        "unsupported authored physical interface semantics_version {} (expected \
-                         {SEMANTICS_VERSION})",
-                        authored_iface.semantics_version
-                    ),
-                    rule: "version".to_string(),
-                    ..Default::default()
-                });
-            }
-            let version_ok = version_diags.is_empty();
-            if !version_ok {
-                entries.push(InterfaceCheckEntry {
-                    key: "structure:version".to_string(),
-                    kind: EnumValue::from(
-                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                    ),
-                    status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
-                    diagnostics: version_diags,
-                    ..Default::default()
-                });
-            }
-
-            authored_iface.identity = MessageField::some(identity.clone());
-
-            let boundary_ok = check_and_fill_authored_boundary(
-                authored_iface,
-                bounds,
-                &expected_groups,
-                &expected_ports,
-                &mut entries,
-            );
-            let (mut candidate, normalize_ok) = match normalize(authored_iface) {
-                Ok(norm) => (norm, true),
-                Err(err) => {
-                    entries.push(violated_entry(
-                        "structure:normalize",
-                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                        "structure",
-                        err.to_string(),
-                    ));
-                    (authored_iface.clone(), false)
-                }
-            };
-            let structure_ok = if normalize_ok && version_ok {
-                match validate_structure(&candidate) {
-                    Ok(()) => true,
-                    Err(err) => {
-                        entries.push(violated_entry(
-                            "structure:validate",
-                            InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                            "structure",
-                            err.to_string(),
-                        ));
-                        false
-                    }
-                }
-            } else {
-                false
-            };
-            let placed_bound_field_by_inst: BTreeMap<&str, &str> = bound_field_by_inst
-                .iter()
-                .filter(|&(&inst, _)| placed_scan.instances.contains_key(inst))
-                .map(|(&inst, &field)| (inst, field))
-                .collect();
-            let whole_forward_violations = validate_whole_forwards(
-                &candidate,
-                &placed_scan,
-                &placed_bound_field_by_inst,
-                &validated_children,
-                Some(&inst_connections),
-                false,
-            );
-            let whole_forwards_ok = whole_forward_violations.is_empty();
-            for (port, msg) in whole_forward_violations {
-                let mut entry = violated_entry(
-                    format!("requirements:whole_forward:{port}"),
-                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT,
-                    "whole_forward",
-                    msg,
-                );
-                entry.port = port;
-                entries.push(entry);
-            }
-            if whole_forwards_ok && structure_ok {
-                resolve_whole_forward_connects(
-                    &mut candidate,
-                    &placed_bound_field_by_inst,
-                    &validated_children,
-                );
-            }
-            let ref_violations = validate_site_and_origin_references(
-                &candidate,
-                &valid_metals,
-                &placed_scan,
-                &placed_bound_field_by_inst,
-                &validated_children,
-                Some(&inst_connections),
-            );
-            let refs_ok = ref_violations.is_empty();
-            for (key, port, site_key, msg) in ref_violations {
-                let mut entry = violated_entry(
-                    key,
-                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                    "reference",
-                    msg,
-                );
-                entry.port = port;
-                entry.site_key = site_key;
-                entries.push(entry);
-            }
-            let SiteMetalCoverage {
-                violations: support_violations,
-                support_by_site,
-            } = validate_site_metal_coverage(
-                &candidate,
-                &tree,
-                &placed_scan,
-                &placed_bound_field_by_inst,
-                &validated_children,
-                Some(&inst_connections),
-            );
-            let support_ok = support_violations.is_empty();
-            for (key, port, site_key, msg) in support_violations {
-                let mut entry = violated_entry(
-                    key,
-                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                    "site_metal_support",
-                    msg,
-                );
-                entry.port = port;
-                entry.site_key = site_key;
-                entries.push(entry);
-            }
-            let guarantees_ok = check_local_guarantees(
-                &candidate,
-                &tree,
-                bounds,
-                &support_by_site,
-                &pdk_rules,
-                &mut entries,
-            );
-            let external_wiring_ok = if let Some(raw_db) = validated_raw_db.as_ref()
-                && children_ok
-                && bindings_ok
-                && drawing_bindings_ok
-                && version_ok
-                && boundary_ok
-                && normalize_ok
-                && structure_ok
-            {
-                run_external_wiring_gate(
-                    &mut candidate,
-                    &tree,
-                    &pdk_msg,
-                    raw_db,
-                    top_module,
-                    &open_pins,
-                    &placed_scan,
-                    &placed_bound_field_by_inst,
-                    &validated_children,
-                    &mut entries,
-                )
-            } else {
-                true
-            };
-            let ok = children_ok
-                && bindings_ok
-                && drawing_bindings_ok
-                && version_ok
-                && boundary_ok
-                && normalize_ok
-                && structure_ok
-                && whole_forwards_ok
-                && refs_ok
-                && support_ok
-                && guarantees_ok
-                && external_wiring_ok;
-            let summary = if ok {
-                "checked physical interface passed".to_string()
-            } else {
-                "checked physical interface failed; inspect report entries".to_string()
-            };
-            (candidate, ok, summary)
-        }
-        AuthoredInput::Undecodable { error, .. } => {
-            entries.push(violated_entry(
-                "structure:decode",
-                InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                "decode",
-                format!("failed to decode authored physical interface: {error}"),
-            ));
-            let mut undecodable_id = identity.clone();
-            undecodable_id.unchecked = true;
-            let base = PhysicalInterface {
-                format_version: FORMAT_VERSION,
-                semantics_version: SEMANTICS_VERSION,
-                identity: MessageField::some(undecodable_id),
-                outline: MessageField::some(proto_rect(bounds)),
-                port_groups: expected_groups,
-                ports: expected_ports,
-                ..Default::default()
-            };
-            let candidate = normalize(&base).unwrap_or(base);
-            (
-                candidate,
-                false,
-                "checked physical interface failed; inspect report entries".to_string(),
-            )
-        }
-        AuthoredInput::Absent => {
-            if checked_mode {
-                entries.push(violated_entry(
-                    "structure:authored",
-                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                    "authored",
-                    "checked physical interface requires --authored-interface".to_string(),
-                ));
-                let mut missing_id = identity.clone();
-                missing_id.unchecked = true;
-                let base = PhysicalInterface {
-                    format_version: FORMAT_VERSION,
-                    semantics_version: SEMANTICS_VERSION,
-                    identity: MessageField::some(missing_id),
-                    outline: MessageField::some(proto_rect(bounds)),
-                    port_groups: expected_groups,
-                    ports: expected_ports,
-                    ..Default::default()
-                };
-                let candidate = normalize(&base).unwrap_or(base);
-                (
-                    candidate,
-                    false,
-                    "checked physical interface failed; inspect report entries".to_string(),
-                )
-            } else {
-                let base = PhysicalInterface {
-                    format_version: FORMAT_VERSION,
-                    semantics_version: SEMANTICS_VERSION,
-                    identity: MessageField::some(identity.clone()),
-                    outline: MessageField::some(proto_rect(bounds)),
-                    port_groups: expected_groups,
-                    ports: expected_ports,
-                    ..Default::default()
-                };
-                let candidate = match normalize(&base) {
-                    Ok(norm) => norm,
-                    Err(err) => {
-                        entries.push(violated_entry(
-                            "structure:normalize",
-                            InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                            "structure",
-                            err.to_string(),
-                        ));
-                        base
-                    }
-                };
-                entries.push(InterfaceCheckEntry {
-                    key: format!("legacy:{}", tree.library().top),
-                    kind: EnumValue::from(
-                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                    ),
-                    status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_UNCHECKED),
-                    ..Default::default()
-                });
-                (
-                    candidate,
-                    false,
-                    "unmigrated legacy projection (unchecked)".to_string(),
-                )
-            }
-        }
-    };
-
-    let candidate_digest = interface_digest(&candidate);
     let report = InterfaceReport {
         format_version: FORMAT_VERSION,
         semantics_version: SEMANTICS_VERSION,
         identity: candidate.identity.clone(),
         passed,
-        checked: checked_mode,
-        summary,
-        entries,
-        candidate_digest,
-        bindings_digest,
+        checked: inputs.checked,
+        summary: summary.to_string(),
+        entries: findings.entries,
+        candidate_digest: interface_digest(&candidate),
+        bindings_digest: inputs.bindings_digest.clone(),
         ..Default::default()
     };
+    write_candidate_and_report(&inputs, &candidate, &report)?;
+    write_bound_drawing_bindings(&inputs, &candidate, raw_db.as_ref())
+}
 
-    write_bytes(candidate_path, &candidate.encode_to_vec())?;
-    write_bytes(report_path, &report.encode_to_vec())?;
-    if let Some(bound_path) = flags.get("--bound-drawing-bindings") {
-        if let Some(raw_db) = validated_raw_db.as_ref() {
-            let bound_db = if checked_mode {
-                bind_authored_sites_to_drawing_bindings(raw_db, &candidate, &tree)
-            } else {
-                raw_db.clone()
-            };
-            write_bytes(bound_path, &bound_db.encode_to_vec())?;
-        } else if let Some(raw_bytes) = raw_db_bytes_opt.as_ref() {
-            write_bytes(bound_path, raw_bytes)?;
+fn write_candidate_and_report(
+    inputs: &EmitInputs,
+    candidate: &PhysicalInterface,
+    report: &InterfaceReport,
+) -> Result<(), String> {
+    write_bytes(&inputs.candidate_path, &candidate.encode_to_vec())?;
+    write_bytes(&inputs.report_path, &report.encode_to_vec())
+}
+
+/// Emits an external GDS top cell's unchecked projection.
+fn emit_external_gds(inputs: &EmitInputs) -> Result<(), String> {
+    let (mut iface, mut report) =
+        project_external_gds(&inputs.tree, &inputs.target_label, &inputs.pdk_name)
+            .map_err(|e| e.to_string())?;
+    for id in [
+        iface.identity.as_option_mut(),
+        report.identity.as_option_mut(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        id.pdk_rules_digest = inputs.pdk_rules.digest.clone();
+        id.circuit_digest = inputs.circuit_digest.clone();
+        id.declarations_digest = inputs.declarations_digest.clone();
+        id.bindings_digest = inputs.bindings_digest.clone();
+    }
+    report.candidate_digest = interface_digest(&iface);
+    report.bindings_digest = inputs.bindings_digest.clone();
+    write_candidate_and_report(inputs, &iface, &report)
+}
+
+/// Validates the optional `--drawing-bindings` sidecar against the drawn cell
+/// tree without copying any drawing provenance into `PhysicalInterface`. One
+/// that doesn't fit fails a checked interface's report, and `emit` itself on an
+/// unchecked one.
+fn read_drawing_bindings(
+    inputs: &EmitInputs,
+    findings: &mut Findings,
+) -> Result<Option<RawDrawingBindings>, String> {
+    let Some(path) = inputs.arguments.optional("--drawing-bindings") else {
+        if inputs
+            .arguments
+            .optional("--bound-drawing-bindings")
+            .is_some()
+        {
+            return Err("--bound-drawing-bindings requires --drawing-bindings".to_string());
+        }
+        return Ok(None);
+    };
+    let bytes = read_bytes(path)?;
+    let validation = decoded::<DrawingBindings>(&bytes, path).and_then(|db| {
+        validate_drawing_bindings(&db, &inputs.tree)
+            .map(|()| db)
+            .map_err(|e| e.to_string())
+    });
+    let valid = match validation {
+        Ok(db) => Some(db),
+        Err(err) if inputs.checked => {
+            findings.violate_declaration(
+                "drawing_bindings:validate",
+                "drawing_bindings",
+                format!("drawing bindings validation failed: {err}"),
+            );
+            None
+        }
+        Err(err) => return Err(format!("--drawing-bindings: {err}")),
+    };
+    Ok(Some(RawDrawingBindings { bytes, valid }))
+}
+
+fn identity(
+    inputs: &EmitInputs,
+    parent: &Parent<'_>,
+    child_interfaces: Vec<ChildInterfaceDigest>,
+) -> InterfaceIdentity {
+    InterfaceIdentity {
+        target_label: inputs.target_label.clone(),
+        pdk: inputs.pdk_name.clone(),
+        pdk_rules_digest: inputs.pdk_rules.digest.clone(),
+        circuit_digest: inputs.circuit_digest.clone(),
+        top_cell: inputs.tree.library().top.clone(),
+        cell_fingerprint: parent.cell_fingerprint.clone(),
+        declarations_digest: inputs.declarations_digest.clone(),
+        child_interfaces,
+        unchecked: !inputs.checked,
+        bindings_digest: inputs.bindings_digest.clone(),
+        ..Default::default()
+    }
+}
+
+/// The candidate of the authored interface `authored`, with every check of it.
+fn checked_candidate(
+    authored: PhysicalInterface,
+    identity: &InterfaceIdentity,
+    block: &Block<'_>,
+    raw_db: Option<&DrawingBindings>,
+    findings: &mut Findings,
+) -> PhysicalInterface {
+    let Block {
+        inputs,
+        parent,
+        children,
+    } = *block;
+    let (mut candidate, structure_ok) = structured_candidate(authored, identity, parent, findings);
+    // The external wiring is checked where all that it rests on is sound.
+    let sound = findings.ok;
+
+    check_child_references(&mut candidate, structure_ok, block, findings);
+    let SiteMetalCoverage {
+        violations: support_violations,
+        support_by_site,
+    } = validate_site_metal_coverage(
+        &candidate,
+        &inputs.tree,
+        &parent.placed,
+        &children.field_by_instance,
+        &children.validated,
+        Some(&parent.circuit.connections),
+    );
+    violate_sites(findings, "site_metal_support", support_violations);
+    findings.check(|entries| {
+        check_local_guarantees(
+            &candidate,
+            &inputs.tree,
+            parent.bounds,
+            &support_by_site,
+            &inputs.pdk_rules,
+            entries,
+        )
+    });
+    if let Some(raw_db) = raw_db
+        && sound
+    {
+        findings.check(|entries| run_external_wiring_gate(&mut candidate, block, raw_db, entries));
+    }
+    candidate
+}
+
+/// `authored` with `identity`, the drawn outline and the circuit's groups where
+/// it leaves them out, normalized, and whether its structure is valid.
+fn structured_candidate(
+    mut authored: PhysicalInterface,
+    identity: &InterfaceIdentity,
+    parent: &Parent<'_>,
+    findings: &mut Findings,
+) -> (PhysicalInterface, bool) {
+    let unsupported = fill_versions(&mut authored);
+    let version_ok = unsupported.is_empty();
+    if !version_ok {
+        findings.violate(InterfaceCheckEntry {
+            key: "structure:version".to_string(),
+            kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION),
+            status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+            diagnostics: unsupported
+                .into_iter()
+                .map(|message| InterfaceDiagnostic {
+                    message,
+                    rule: "version".to_string(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        });
+    }
+
+    authored.identity = MessageField::some(identity.clone());
+    findings.check(|entries| {
+        check_and_fill_authored_boundary(
+            &mut authored,
+            parent.bounds,
+            &parent.groups,
+            &parent.ports,
+            entries,
+        )
+    });
+    let candidate = match normalize(&authored) {
+        Ok(norm) => norm,
+        Err(err) => {
+            findings.violate_declaration("structure:normalize", "structure", err.to_string());
+            return (authored, false);
+        }
+    };
+    if !version_ok {
+        return (candidate, false);
+    }
+    match validate_structure(&candidate) {
+        Ok(()) => (candidate, true),
+        Err(err) => {
+            findings.violate_declaration("structure:validate", "structure", err.to_string());
+            (candidate, false)
         }
     }
-    Ok(())
+}
+
+/// Checks what the candidate says of the placed children, its ports that forward
+/// a child's whole, and the origins of its sites and requirements, and fills in
+/// the `connect` choices that it inherits where the former and its structure are
+/// valid.
+fn check_child_references(
+    candidate: &mut PhysicalInterface,
+    structure_ok: bool,
+    block: &Block<'_>,
+    findings: &mut Findings,
+) {
+    let Block {
+        inputs,
+        parent,
+        children,
+    } = *block;
+    let whole_forward_violations = validate_whole_forwards(
+        candidate,
+        &parent.placed,
+        &children.field_by_instance,
+        &children.validated,
+        Some(&parent.circuit.connections),
+        false,
+    );
+    let whole_forwards_ok = whole_forward_violations.is_empty();
+    for (port, msg) in whole_forward_violations {
+        let mut entry = violated_entry(
+            format!("requirements:whole_forward:{port}"),
+            InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT,
+            "whole_forward",
+            msg,
+        );
+        entry.port = port;
+        findings.violate(entry);
+    }
+    if whole_forwards_ok && structure_ok {
+        resolve_whole_forward_connects(candidate, &children.field_by_instance, &children.validated);
+    }
+    let valid_metals: BTreeSet<&str> = inputs.pdk_rules.metals.iter().map(String::as_str).collect();
+    let ref_violations = validate_site_and_origin_references(
+        candidate,
+        &valid_metals,
+        &parent.placed,
+        &children.field_by_instance,
+        &children.validated,
+        Some(&parent.circuit.connections),
+    );
+    violate_sites(findings, "reference", ref_violations);
+}
+
+/// Fails the report with an entry for each of `violations`, by the rule `rule`.
+fn violate_sites(findings: &mut Findings, rule: &str, violations: Vec<SiteViolation>) {
+    for (key, port, site_key, msg) in violations {
+        let mut entry = violated_entry(
+            key,
+            InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+            rule,
+            msg,
+        );
+        entry.port = port;
+        entry.site_key = site_key;
+        findings.violate(entry);
+    }
 }
 
 /// Runs the external wiring component graph, attachment checks, `connect`
 /// policy coverage gate, `can_leave_open` derivation, and `no_connect()`
 /// enforcement, applying derived `can_leave_open` values to `candidate.ports`
 /// and appending deterministic entries to `entries`.
-#[allow(clippy::too_many_arguments)]
 fn run_external_wiring_gate(
     candidate: &mut PhysicalInterface,
-    tree: &Tree,
-    pdk: &Pdk,
+    block: &Block<'_>,
     raw_db: &DrawingBindings,
-    top_module: &Module,
-    open_pins: &BTreeSet<(String, String)>,
-    placed_scan: &PlacedChildInstances,
-    placed_bound_field_by_inst: &BTreeMap<&str, &str>,
-    validated_children: &HashMap<&str, ValidatedChild>,
     entries: &mut Vec<InterfaceCheckEntry>,
 ) -> bool {
+    let Block {
+        inputs,
+        parent,
+        children,
+    } = *block;
+    let mut open_pins: BTreeSet<(String, String)> = BTreeSet::new();
+    if let Some(b) = inputs.bindings.as_ref() {
+        for ib in &b.instances {
+            for open in &ib.open_pins {
+                open_pins.insert((ib.name.clone(), open.pin.clone()));
+            }
+        }
+    }
     let mut placed_children: Vec<PlacedChildInput<'_>> = Vec::new();
-    for (&inst_name, &child_field) in placed_bound_field_by_inst {
+    for (&inst_name, &child_field) in &children.field_by_instance {
         if let (Some(embedded), Some(validated)) = (
-            placed_scan.instances.get(inst_name),
-            validated_children.get(child_field),
+            parent.placed.instances.get(inst_name),
+            children.validated.get(child_field),
         ) {
             placed_children.push(PlacedChildInput {
                 instance: inst_name,
@@ -937,11 +573,11 @@ fn run_external_wiring_gate(
     }
     let result = check_external_wiring(&ExternalWiringInput {
         candidate,
-        tree,
-        pdk,
+        tree: &inputs.tree,
+        pdk: &inputs.pdk,
         drawing_bindings: raw_db,
-        top_module,
-        open_pins,
+        top_module: parent.module,
+        open_pins: &open_pins,
         placed_children: &placed_children,
     });
     for port in &mut candidate.ports {
@@ -951,4 +587,79 @@ fn run_external_wiring_gate(
     }
     entries.extend(result.entries);
     result.passed
+}
+
+/// The candidate of a checked interface whose authored one is missing or
+/// doesn't decode: what the drawing and the circuit give, marked unchecked.
+fn failed_candidate(
+    inputs: &EmitInputs,
+    parent: &Parent<'_>,
+    identity: &InterfaceIdentity,
+    findings: &mut Findings,
+) -> PhysicalInterface {
+    if let AuthoredInput::Undecodable { error, .. } = &inputs.authored {
+        findings.violate_declaration(
+            "structure:decode",
+            "decode",
+            format!("failed to decode authored physical interface: {error}"),
+        );
+    } else {
+        findings.violate_declaration(
+            "structure:authored",
+            "authored",
+            "checked physical interface requires --authored-interface".to_string(),
+        );
+    }
+    let base = parent.unchecked_interface(identity);
+    normalize(&base).unwrap_or(base)
+}
+
+/// The candidate of a block that is neither checked nor authored: what the
+/// drawing and the circuit give.
+fn legacy_candidate(
+    inputs: &EmitInputs,
+    parent: &Parent<'_>,
+    identity: &InterfaceIdentity,
+    findings: &mut Findings,
+) -> PhysicalInterface {
+    let base = parent.unchecked_interface(identity);
+    let candidate = match normalize(&base) {
+        Ok(norm) => norm,
+        Err(err) => {
+            findings.violate_declaration("structure:normalize", "structure", err.to_string());
+            base
+        }
+    };
+    findings.entries.push(InterfaceCheckEntry {
+        key: format!("legacy:{}", inputs.tree.library().top),
+        kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION),
+        status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_UNCHECKED),
+        ..Default::default()
+    });
+    candidate
+}
+
+/// Writes `--bound-drawing-bindings`, if asked for: the drawing bindings with
+/// the candidate's authored sites on a checked interface, and as given on an
+/// unchecked one or where they don't fit the drawn cell.
+fn write_bound_drawing_bindings(
+    inputs: &EmitInputs,
+    candidate: &PhysicalInterface,
+    raw_db: Option<&RawDrawingBindings>,
+) -> Result<(), String> {
+    let (Some(bound_path), Some(raw_db)) = (
+        inputs.arguments.optional("--bound-drawing-bindings"),
+        raw_db,
+    ) else {
+        return Ok(());
+    };
+    let Some(valid) = &raw_db.valid else {
+        return write_bytes(bound_path, &raw_db.bytes);
+    };
+    let bound_db = if inputs.checked {
+        bind_authored_sites_to_drawing_bindings(valid, candidate, &inputs.tree)
+    } else {
+        valid.clone()
+    };
+    write_bytes(bound_path, &bound_db.encode_to_vec())
 }

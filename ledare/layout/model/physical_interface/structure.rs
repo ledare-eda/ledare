@@ -11,7 +11,8 @@ use buffa::EnumValue;
 use circuit_rust_proto::ledare::port;
 use geometry::Rect;
 use physical_interface_rust_proto::ledare::{
-    Axis, ConnectForm, DesignatedConductor, PhysicalInterface, Site, guarantee, requirement,
+    Axis, ConnectForm, ConnectRequirement, DesignatedConductor, InterfaceIdentity, InterfacePort,
+    PhysicalInterface, Requirement, Site, WholeForwardRequirement, guarantee, requirement,
     requirement_origin,
 };
 
@@ -23,6 +24,29 @@ mod tests;
 
 /// Validates the structural invariants of a [`PhysicalInterface`].
 pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceError> {
+    let (identity, outline) = check_identity_and_outline(iface)?;
+    let checked = !identity.unchecked;
+    check_child_interfaces(identity)?;
+    let landmarks = check_landmarks(iface)?;
+    let port_sites = check_ports(iface, checked, outline)?;
+    check_guarantees(iface, &landmarks, &port_sites)?;
+    let port_policies = check_requirements(iface, &port_sites)?;
+    for port in &iface.ports {
+        check_policy_coverage(
+            &port.name,
+            &port_sites[port.name.as_str()],
+            port_policies.get(port.name.as_str()),
+            checked,
+        )?;
+    }
+    Ok(())
+}
+
+/// Checks the versions, that the identity names the block, and that the outline
+/// is not empty, and returns the latter two.
+fn check_identity_and_outline(
+    iface: &PhysicalInterface,
+) -> Result<(&InterfaceIdentity, Rect), InterfaceError> {
     if iface.format_version != FORMAT_VERSION {
         return Err(InterfaceError::UnsupportedFormatVersion {
             found: iface.format_version,
@@ -69,9 +93,13 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
             outline.x0, outline.y0, outline.x1, outline.y1
         )));
     }
-    let outline_rect = Rect::new(outline.x0, outline.y0, outline.x1, outline.y1);
+    let outline = Rect::new(outline.x0, outline.y0, outline.x1, outline.y1);
+    Ok((identity, outline))
+}
 
-    // Validate child interface digest entries.
+/// Checks that each entry of `identity.child_interfaces` is whole and the only
+/// one of its field.
+fn check_child_interfaces(identity: &InterfaceIdentity) -> Result<(), InterfaceError> {
     let mut child_fields = HashSet::new();
     for child in &identity.child_interfaces {
         if child.field.is_empty() {
@@ -92,8 +120,11 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
             )));
         }
     }
+    Ok(())
+}
 
-    // Validate landmarks.
+/// Checks the landmarks' names and axes, and returns each one's axis.
+fn check_landmarks(iface: &PhysicalInterface) -> Result<HashMap<&str, Axis>, InterfaceError> {
     let mut landmarks: HashMap<&str, Axis> = HashMap::new();
     for landmark in &iface.landmarks {
         if landmark.name.is_empty() {
@@ -114,20 +145,68 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
             )));
         }
     }
+    Ok(landmarks)
+}
 
-    // Validate ports and sites.
-    struct PortSites<'a> {
-        all: HashSet<&'a str>,
-        optional: HashSet<&'a str>,
-        active: HashSet<&'a str>,
-        site_count: usize,
+/// The site keys of a port.
+struct PortSites<'a> {
+    all: HashSet<&'a str>,
+    optional: HashSet<&'a str>,
+    active: HashSet<&'a str>,
+    site_count: usize,
+}
+
+/// The port groups as the ports give them: each a single run of ports.
+#[derive(Default)]
+struct GroupRuns<'a> {
+    /// Each group with its ports, in order.
+    seen: Vec<(String, Vec<String>)>,
+    closed: HashSet<&'a str>,
+    active: Option<&'a str>,
+}
+
+impl<'a> GroupRuns<'a> {
+    /// Adds the next port, refusing one that takes up a group that has ended.
+    fn add(&mut self, port: &'a InterfacePort) -> Result<(), InterfaceError> {
+        if port.group.is_empty() {
+            if let Some(prev) = self.active.take() {
+                self.closed.insert(prev);
+            }
+        } else {
+            let group = port.group.as_str();
+            if self.active != Some(group) {
+                if let Some(prev) = self.active.take() {
+                    self.closed.insert(prev);
+                }
+                if self.closed.contains(group) {
+                    return Err(InterfaceError::Malformed(format!(
+                        "port group `{group}` is not a single contiguous run in ports"
+                    )));
+                }
+                self.active = Some(group);
+                self.seen.push((group.to_string(), Vec::new()));
+            }
+            if let Some((_, members)) = self.seen.last_mut() {
+                members.push(port.name.clone());
+            }
+        }
+        Ok(())
     }
-    let mut port_sites: HashMap<&str, PortSites<'_>> = HashMap::new();
-    let mut sites_by_layer: HashMap<&str, Vec<(&str, &str, Region)>> = HashMap::new();
-    let mut port_groups_seen: Vec<(String, Vec<String>)> = Vec::new();
-    let mut closed_groups: HashSet<&str> = HashSet::new();
-    let mut active_group: Option<&str> = None;
+}
 
+/// The sites checked so far, as `(port, site key, region)` by layer.
+type SitesByLayer<'a> = HashMap<&'a str, Vec<(&'a str, &'a str, Region)>>;
+
+/// Checks the ports, their sites, and that `port_groups` are the runs of the
+/// ports' groups in schematic order. Returns each port's sites.
+fn check_ports(
+    iface: &PhysicalInterface,
+    checked: bool,
+    outline: Rect,
+) -> Result<HashMap<&str, PortSites<'_>>, InterfaceError> {
+    let mut port_sites: HashMap<&str, PortSites<'_>> = HashMap::new();
+    let mut sites_by_layer = SitesByLayer::new();
+    let mut groups = GroupRuns::default();
     for port in &iface.ports {
         if port.name.is_empty() {
             return Err(InterfaceError::Malformed(
@@ -140,111 +219,106 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
                 port.name
             )));
         }
-        if port.group.is_empty() {
-            if let Some(prev) = active_group.take() {
-                closed_groups.insert(prev);
-            }
-        } else {
-            let group = port.group.as_str();
-            if active_group != Some(group) {
-                if let Some(prev) = active_group.take() {
-                    closed_groups.insert(prev);
-                }
-                if closed_groups.contains(group) {
-                    return Err(InterfaceError::Malformed(format!(
-                        "port group `{group}` is not a single contiguous run in ports"
-                    )));
-                }
-                active_group = Some(group);
-                port_groups_seen.push((group.to_string(), Vec::new()));
-            }
-            if let Some((_, members)) = port_groups_seen.last_mut() {
-                members.push(port.name.clone());
-            }
-        }
-
-        let mut site_keys = HashSet::new();
-        let mut optional_sites = HashSet::new();
-        let mut active_sites = HashSet::new();
-        if port.single_unnamed_site {
-            if port.sites.len() != 1 || !port.sites[0].key.is_empty() {
-                return Err(InterfaceError::Malformed(format!(
-                    "port `{}` has single_unnamed_site=true but does not have exactly one site \
-                     with an empty key",
-                    port.name
-                )));
-            }
-        } else if !identity.unchecked && port.sites.is_empty() {
-            return Err(InterfaceError::Malformed(format!(
-                "port `{}` must export at least one physical site",
-                port.name
-            )));
-        }
-
-        for site in &port.sites {
-            if !port.single_unnamed_site && site.key.is_empty() {
-                return Err(InterfaceError::Malformed(format!(
-                    "port `{}` has single_unnamed_site=false but contains a site with an empty key",
-                    port.name
-                )));
-            }
-            if !site_keys.insert(site.key.as_str()) {
-                return Err(InterfaceError::Malformed(format!(
-                    "port `{}` defines duplicate site key `{}`",
-                    port.name, site.key
-                )));
-            }
-            if site.optional_site {
-                optional_sites.insert(site.key.as_str());
-            } else {
-                active_sites.insert(site.key.as_str());
-            }
-            let region = validate_site(&port.name, site, outline_rect, !identity.unchecked)?;
-            if !identity.unchecked {
-                let same_layer = sites_by_layer.entry(site.layer.as_str()).or_default();
-                for (prev_port, prev_key, prev_region) in same_layer.iter() {
-                    if prev_region.overlaps_interior(&region) {
-                        return Err(InterfaceError::Malformed(format!(
-                            "port `{prev_port}` site `{prev_key}` and port `{}` site `{}` have \
-                             intersecting interiors on layer `{}`",
-                            port.name, site.key, site.layer
-                        )));
-                    }
-                }
-                same_layer.push((port.name.as_str(), site.key.as_str(), region));
-            }
-        }
-        if !identity.unchecked && !port.sites.is_empty() && active_sites.is_empty() {
-            return Err(InterfaceError::Malformed(format!(
-                "port `{}` marks every site as optional_site",
-                port.name
-            )));
-        }
-        port_sites.insert(
-            port.name.as_str(),
-            PortSites {
-                all: site_keys,
-                optional: optional_sites,
-                active: active_sites,
-                site_count: port.sites.len(),
-            },
-        );
+        groups.add(port)?;
+        let sites = check_port_sites(port, checked, outline, &mut sites_by_layer)?;
+        port_sites.insert(port.name.as_str(), sites);
     }
 
-    // Validate port_groups match contiguous runs on ports in schematic order.
     let declared_groups: Vec<(String, Vec<String>)> = iface
         .port_groups
         .iter()
         .map(|g| (g.name.clone(), g.ports.clone()))
         .collect();
-    if declared_groups != port_groups_seen {
+    if declared_groups != groups.seen {
         return Err(InterfaceError::Malformed(
             "port_groups do not match the contiguous port group runs and order of ports"
                 .to_string(),
         ));
     }
+    Ok(port_sites)
+}
 
-    // Validate guarantees.
+/// Checks the sites of `port` and that, on a checked interface, their interiors
+/// are apart from each other's and from those of `sites_by_layer`, to which it
+/// adds them.
+fn check_port_sites<'a>(
+    port: &'a InterfacePort,
+    checked: bool,
+    outline: Rect,
+    sites_by_layer: &mut SitesByLayer<'a>,
+) -> Result<PortSites<'a>, InterfaceError> {
+    let mut site_keys = HashSet::new();
+    let mut optional_sites = HashSet::new();
+    let mut active_sites = HashSet::new();
+    if port.single_unnamed_site {
+        if port.sites.len() != 1 || !port.sites[0].key.is_empty() {
+            return Err(InterfaceError::Malformed(format!(
+                "port `{}` has single_unnamed_site=true but does not have exactly one site \
+                 with an empty key",
+                port.name
+            )));
+        }
+    } else if checked && port.sites.is_empty() {
+        return Err(InterfaceError::Malformed(format!(
+            "port `{}` must export at least one physical site",
+            port.name
+        )));
+    }
+
+    for site in &port.sites {
+        if !port.single_unnamed_site && site.key.is_empty() {
+            return Err(InterfaceError::Malformed(format!(
+                "port `{}` has single_unnamed_site=false but contains a site with an empty key",
+                port.name
+            )));
+        }
+        if !site_keys.insert(site.key.as_str()) {
+            return Err(InterfaceError::Malformed(format!(
+                "port `{}` defines duplicate site key `{}`",
+                port.name, site.key
+            )));
+        }
+        if site.optional_site {
+            optional_sites.insert(site.key.as_str());
+        } else {
+            active_sites.insert(site.key.as_str());
+        }
+        let region = validate_site(&port.name, site, outline, checked)?;
+        if checked {
+            let same_layer = sites_by_layer.entry(site.layer.as_str()).or_default();
+            for (prev_port, prev_key, prev_region) in same_layer.iter() {
+                if prev_region.overlaps_interior(&region) {
+                    return Err(InterfaceError::Malformed(format!(
+                        "port `{prev_port}` site `{prev_key}` and port `{}` site `{}` have \
+                         intersecting interiors on layer `{}`",
+                        port.name, site.key, site.layer
+                    )));
+                }
+            }
+            same_layer.push((port.name.as_str(), site.key.as_str(), region));
+        }
+    }
+    if checked && !port.sites.is_empty() && active_sites.is_empty() {
+        return Err(InterfaceError::Malformed(format!(
+            "port `{}` marks every site as optional_site",
+            port.name
+        )));
+    }
+    Ok(PortSites {
+        all: site_keys,
+        optional: optional_sites,
+        active: active_sites,
+        site_count: port.sites.len(),
+    })
+}
+
+/// Checks that each guarantee is given once, and of a landmark or site that the
+/// interface has.
+fn check_guarantees(
+    iface: &PhysicalInterface,
+    landmarks: &HashMap<&str, Axis>,
+    port_sites: &HashMap<&str, PortSites<'_>>,
+) -> Result<(), InterfaceError> {
     let mut seen_abutment_edges: HashSet<i32> = HashSet::new();
     let mut seen_published_positions: HashSet<&str> = HashSet::new();
     let mut seen_mating_offers: HashSet<(&str, &str, i32)> = HashSet::new();
@@ -332,18 +406,26 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
             }
         }
     }
+    Ok(())
+}
 
-    // Validate requirements, per-port policy coverage, and non-redundancy.
-    #[derive(Default)]
-    struct PortPolicy<'a> {
-        has_whole_forward: bool,
-        has_resolved_whole_forward: bool,
-        has_connect: bool,
-        covered_sites: HashSet<&'a str>,
-        choices: Vec<BTreeSet<&'a str>>,
-    }
+/// What the requirements on a port ask for together.
+#[derive(Default)]
+struct PortPolicy<'a> {
+    has_whole_forward: bool,
+    has_resolved_whole_forward: bool,
+    has_connect: bool,
+    covered_sites: HashSet<&'a str>,
+    choices: Vec<BTreeSet<&'a str>>,
+}
+
+/// Checks each requirement by itself, and returns what those on each port ask
+/// for together.
+fn check_requirements<'a>(
+    iface: &'a PhysicalInterface,
+    port_sites: &HashMap<&str, PortSites<'_>>,
+) -> Result<HashMap<&'a str, PortPolicy<'a>>, InterfaceError> {
     let mut port_policies: HashMap<&str, PortPolicy<'_>> = HashMap::new();
-
     for req in &iface.requirements {
         let Some(sites) = port_sites.get(req.port.as_str()) else {
             return Err(InterfaceError::Malformed(format!(
@@ -351,277 +433,30 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
                 req.port
             )));
         };
-        if let Some(origin) = req.origin.as_option() {
-            match &origin.source {
-                Some(requirement_origin::Source::Own(_)) => {}
-                Some(requirement_origin::Source::Child(child)) => {
-                    if child.instance.is_empty() || child.child_port.is_empty() {
-                        return Err(InterfaceError::Malformed(format!(
-                            "child requirement origin on port `{}` must name instance and \
-                             child_port",
-                            req.port
-                        )));
-                    }
-                }
-                None => {
-                    return Err(InterfaceError::Malformed(format!(
-                        "requirement on port `{}` has empty origin",
-                        req.port
-                    )));
-                }
-            }
-        }
+        check_requirement_origin(req)?;
         let policy = port_policies.entry(req.port.as_str()).or_default();
         match &req.kind {
             Some(requirement::Kind::Connect(connect)) => {
-                let form = match connect.form.as_known() {
-                    Some(
-                        f @ (ConnectForm::CONNECT_FORM_ANY_OF | ConnectForm::CONNECT_FORM_ALL_OF),
-                    ) => f,
-                    _ => {
-                        return Err(InterfaceError::Malformed(format!(
-                            "connect requirement on port `{}` has invalid form",
-                            req.port
-                        )));
-                    }
-                };
-                if connect.site_keys.is_empty() {
-                    return Err(InterfaceError::Malformed(format!(
-                        "connect requirement on port `{}` has no site_keys",
-                        req.port
-                    )));
-                }
+                let subject = format!("connect requirement on port `{}`", req.port);
+                policy.add_connect(connect, sites, &subject, &format!("{subject} has"))?;
                 policy.has_connect = true;
-                let mut seen_keys = HashSet::new();
-                for key in &connect.site_keys {
-                    if !sites.all.contains(key.as_str()) {
-                        return Err(InterfaceError::Malformed(format!(
-                            "connect requirement on port `{}` references unknown site `{key}`",
-                            req.port
-                        )));
-                    }
-                    if !seen_keys.insert(key.as_str()) {
-                        return Err(InterfaceError::Malformed(format!(
-                            "connect requirement on port `{}` lists duplicate site `{key}`",
-                            req.port
-                        )));
-                    }
-                    if sites.optional.contains(key.as_str()) {
-                        return Err(InterfaceError::Malformed(format!(
-                            "connect requirement on port `{}` references optional site `{key}`",
-                            req.port
-                        )));
-                    }
-                    policy.covered_sites.insert(key.as_str());
-                }
-                match form {
-                    ConnectForm::CONNECT_FORM_ALL_OF => {
-                        for key in &connect.site_keys {
-                            policy.choices.push(BTreeSet::from([key.as_str()]));
-                        }
-                    }
-                    ConnectForm::CONNECT_FORM_ANY_OF => {
-                        policy.choices.push(
-                            connect
-                                .site_keys
-                                .iter()
-                                .map(String::as_str)
-                                .collect::<BTreeSet<&str>>(),
-                        );
-                    }
-                    ConnectForm::CONNECT_FORM_UNSPECIFIED => unreachable!(),
-                }
             }
             Some(requirement::Kind::WholeForward(fwd)) => {
-                if fwd.instance.is_empty() || fwd.child_port.is_empty() {
-                    return Err(InterfaceError::Malformed(format!(
-                        "whole_forward requirement on port `{}` must name instance and child_port",
-                        req.port
-                    )));
-                }
-                if policy.has_whole_forward {
-                    return Err(InterfaceError::Malformed(format!(
-                        "port `{}` declares duplicate whole_forward requirements",
-                        req.port
-                    )));
-                }
-                if fwd.site_keys.is_empty() {
-                    return Err(InterfaceError::Malformed(format!(
-                        "whole_forward requirement on port `{}` has no site_keys",
-                        req.port
-                    )));
-                }
+                check_forwarded_keys(req, fwd, sites, policy.has_whole_forward)?;
                 policy.has_whole_forward = true;
-                let mut seen_keys = HashSet::new();
-                for key in &fwd.site_keys {
-                    if !sites.all.contains(key.as_str()) {
-                        return Err(InterfaceError::Malformed(format!(
-                            "whole_forward requirement on port `{}` references unknown site \
-                             `{key}`",
-                            req.port
-                        )));
-                    }
-                    if !seen_keys.insert(key.as_str()) {
-                        return Err(InterfaceError::Malformed(format!(
-                            "whole_forward requirement on port `{}` lists duplicate site `{key}`",
-                            req.port
-                        )));
-                    }
+                check_forwarded_origin(req, fwd)?;
+                if let Some(port) = iface.ports.iter().find(|p| p.name == req.port) {
+                    check_forwarded_sites(port, fwd)?;
                 }
-                if seen_keys != sites.all {
-                    let mut missing: Vec<&str> = sites
-                        .all
-                        .iter()
-                        .copied()
-                        .filter(|k| !seen_keys.contains(k))
-                        .collect();
-                    missing.sort_unstable();
-                    return Err(InterfaceError::Malformed(format!(
-                        "whole_forward requirement on port `{}` does not cover all sites of the \
-                         port (missing: {})",
-                        req.port,
-                        missing.join(", ")
-                    )));
-                }
-                if let Some(origin) = req.origin.as_option() {
-                    match &origin.source {
-                        Some(requirement_origin::Source::Child(child))
-                            if child.instance == fwd.instance
-                                && child.child_port == fwd.child_port => {}
-                        Some(requirement_origin::Source::Child(child)) => {
-                            return Err(InterfaceError::Malformed(format!(
-                                "whole_forward requirement on port `{}` forwards `{}.{}`, but \
-                                 origin names `{}.{}`",
-                                req.port,
-                                fwd.instance,
-                                fwd.child_port,
-                                child.instance,
-                                child.child_port
-                            )));
-                        }
-                        _ => {
-                            return Err(InterfaceError::Malformed(format!(
-                                "whole_forward requirement on port `{}` forwarding `{}.{}` cannot \
-                                 have a non-child origin",
-                                req.port, fwd.instance, fwd.child_port
-                            )));
-                        }
-                    }
-                }
-                if let Some(port_msg) = iface.ports.iter().find(|p| p.name == req.port) {
-                    let port_key_order: Vec<&str> =
-                        port_msg.sites.iter().map(|s| s.key.as_str()).collect();
-                    let fwd_key_order: Vec<&str> =
-                        fwd.site_keys.iter().map(String::as_str).collect();
-                    if fwd_key_order != port_key_order {
-                        return Err(InterfaceError::Malformed(format!(
-                            "whole_forward requirement on port `{}` lists site_keys \
-                             {fwd_key_order:?} out of port site declaration order \
-                             {port_key_order:?}",
-                            req.port
-                        )));
-                    }
-                    for site in &port_msg.sites {
-                        if site.origins.len() != 1 {
-                            return Err(InterfaceError::Malformed(format!(
-                                "site `{}` on whole_forward port `{}` (forwarding `{}.{}`) must \
-                                 declare exactly one direct SiteOrigin (`{}.{}` site `{}`), found \
-                                 {}",
-                                site.key,
-                                req.port,
-                                fwd.instance,
-                                fwd.child_port,
-                                fwd.instance,
-                                fwd.child_port,
-                                site.key,
-                                site.origins.len()
-                            )));
-                        }
-                        let origin = &site.origins[0];
-                        if origin.instance != fwd.instance
-                            || origin.port != fwd.child_port
-                            || origin.site_key != site.key
-                        {
-                            return Err(InterfaceError::Malformed(format!(
-                                "site `{}` on whole_forward port `{}` (forwarding `{}.{}`) has \
-                                 contradictory origin `{}.{}` site `{}`",
-                                site.key,
-                                req.port,
-                                fwd.instance,
-                                fwd.child_port,
-                                origin.instance,
-                                origin.port,
-                                origin.site_key
-                            )));
-                        }
-                    }
-                }
-                if !fwd.resolved_connects.is_empty() {
+                let subject = format!("whole_forward requirement on port `{}`", req.port);
+                for connect in &fwd.resolved_connects {
                     policy.has_resolved_whole_forward = true;
-                    for connect in &fwd.resolved_connects {
-                        let form = match connect.form.as_known() {
-                            Some(
-                                f @ (ConnectForm::CONNECT_FORM_ANY_OF
-                                | ConnectForm::CONNECT_FORM_ALL_OF),
-                            ) => f,
-                            _ => {
-                                return Err(InterfaceError::Malformed(format!(
-                                    "whole_forward requirement on port `{}` has resolved connect \
-                                     with invalid form",
-                                    req.port
-                                )));
-                            }
-                        };
-                        if connect.site_keys.is_empty() {
-                            return Err(InterfaceError::Malformed(format!(
-                                "whole_forward requirement on port `{}` has resolved connect with \
-                                 no site_keys",
-                                req.port
-                            )));
-                        }
-                        let mut seen_resolved = HashSet::new();
-                        for key in &connect.site_keys {
-                            if !sites.all.contains(key.as_str()) {
-                                return Err(InterfaceError::Malformed(format!(
-                                    "whole_forward requirement on port `{}` resolved connect \
-                                     references unknown site `{key}`",
-                                    req.port
-                                )));
-                            }
-                            if !seen_resolved.insert(key.as_str()) {
-                                return Err(InterfaceError::Malformed(format!(
-                                    "whole_forward requirement on port `{}` resolved connect \
-                                     lists duplicate site `{key}`",
-                                    req.port
-                                )));
-                            }
-                            if sites.optional.contains(key.as_str()) {
-                                return Err(InterfaceError::Malformed(format!(
-                                    "whole_forward requirement on port `{}` resolved connect \
-                                     references optional site `{key}`",
-                                    req.port
-                                )));
-                            }
-                            policy.covered_sites.insert(key.as_str());
-                        }
-                        match form {
-                            ConnectForm::CONNECT_FORM_ALL_OF => {
-                                for key in &connect.site_keys {
-                                    policy.choices.push(BTreeSet::from([key.as_str()]));
-                                }
-                            }
-                            ConnectForm::CONNECT_FORM_ANY_OF => {
-                                policy.choices.push(
-                                    connect
-                                        .site_keys
-                                        .iter()
-                                        .map(String::as_str)
-                                        .collect::<BTreeSet<&str>>(),
-                                );
-                            }
-                            ConnectForm::CONNECT_FORM_UNSPECIFIED => unreachable!(),
-                        }
-                    }
+                    policy.add_connect(
+                        connect,
+                        sites,
+                        &format!("{subject} resolved connect"),
+                        &format!("{subject} has resolved connect with"),
+                    )?;
                 }
             }
             None => {
@@ -632,65 +467,294 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
             }
         }
     }
+    Ok(port_policies)
+}
 
-    for port in &iface.ports {
-        let sites = &port_sites[port.name.as_str()];
-        let policy = port_policies.get(port.name.as_str());
-        if let Some(policy) = policy {
-            if policy.has_whole_forward && policy.has_connect {
-                return Err(InterfaceError::Malformed(format!(
-                    "port `{}` mixes whole_forward and explicit connect requirements",
-                    port.name
-                )));
-            }
-            for i in 0..policy.choices.len() {
-                for j in (i + 1)..policy.choices.len() {
-                    let a = &policy.choices[i];
-                    let b = &policy.choices[j];
-                    if a.is_subset(b) || b.is_subset(a) {
-                        let fmt_choice = |s: &BTreeSet<&str>| -> String {
-                            s.iter().copied().collect::<Vec<_>>().join(", ")
-                        };
-                        return Err(InterfaceError::Malformed(format!(
-                            "port `{}` has redundant connect choices [{}] and [{}]",
-                            port.name,
-                            fmt_choice(a),
-                            fmt_choice(b)
-                        )));
-                    }
+/// Checks that the origin of `req`, if it has one, names what it comes from.
+fn check_requirement_origin(req: &Requirement) -> Result<(), InterfaceError> {
+    if let Some(origin) = req.origin.as_option() {
+        match &origin.source {
+            Some(requirement_origin::Source::Own(_)) => {}
+            Some(requirement_origin::Source::Child(child)) => {
+                if child.instance.is_empty() || child.child_port.is_empty() {
+                    return Err(InterfaceError::Malformed(format!(
+                        "child requirement origin on port `{}` must name instance and \
+                         child_port",
+                        req.port
+                    )));
                 }
             }
+            None => {
+                return Err(InterfaceError::Malformed(format!(
+                    "requirement on port `{}` has empty origin",
+                    req.port
+                )));
+            }
         }
-        if !identity.unchecked && sites.site_count > 1 {
-            let has_whole_forward = policy.is_some_and(|p| p.has_whole_forward);
-            let has_resolved_wf = policy.is_some_and(|p| p.has_resolved_whole_forward);
-            if !has_whole_forward || has_resolved_wf {
-                let Some(policy) = policy.filter(|p| p.has_connect || p.has_resolved_whole_forward)
-                else {
+    }
+    Ok(())
+}
+
+impl<'a> PortPolicy<'a> {
+    /// Adds the choices of `connect`, which must name sites of its port that
+    /// aren't optional, each once. `subject` names it in messages, and `has`
+    /// starts the ones on what it has.
+    fn add_connect(
+        &mut self,
+        connect: &'a ConnectRequirement,
+        sites: &PortSites<'_>,
+        subject: &str,
+        has: &str,
+    ) -> Result<(), InterfaceError> {
+        let form = match connect.form.as_known() {
+            Some(f @ (ConnectForm::CONNECT_FORM_ANY_OF | ConnectForm::CONNECT_FORM_ALL_OF)) => f,
+            _ => {
+                return Err(InterfaceError::Malformed(format!("{has} invalid form")));
+            }
+        };
+        if connect.site_keys.is_empty() {
+            return Err(InterfaceError::Malformed(format!("{has} no site_keys")));
+        }
+        let mut seen_keys = HashSet::new();
+        for key in &connect.site_keys {
+            if !sites.all.contains(key.as_str()) {
+                return Err(InterfaceError::Malformed(format!(
+                    "{subject} references unknown site `{key}`"
+                )));
+            }
+            if !seen_keys.insert(key.as_str()) {
+                return Err(InterfaceError::Malformed(format!(
+                    "{subject} lists duplicate site `{key}`"
+                )));
+            }
+            if sites.optional.contains(key.as_str()) {
+                return Err(InterfaceError::Malformed(format!(
+                    "{subject} references optional site `{key}`"
+                )));
+            }
+            self.covered_sites.insert(key.as_str());
+        }
+        match form {
+            ConnectForm::CONNECT_FORM_ALL_OF => {
+                for key in &connect.site_keys {
+                    self.choices.push(BTreeSet::from([key.as_str()]));
+                }
+            }
+            ConnectForm::CONNECT_FORM_ANY_OF => {
+                self.choices.push(
+                    connect
+                        .site_keys
+                        .iter()
+                        .map(String::as_str)
+                        .collect::<BTreeSet<&str>>(),
+                );
+            }
+            ConnectForm::CONNECT_FORM_UNSPECIFIED => unreachable!(),
+        }
+        Ok(())
+    }
+}
+
+/// Checks that the whole forward `fwd` of `req` is its port's only one, names
+/// what it forwards, and lists every site of the port once.
+fn check_forwarded_keys(
+    req: &Requirement,
+    fwd: &WholeForwardRequirement,
+    sites: &PortSites<'_>,
+    already_forwarded: bool,
+) -> Result<(), InterfaceError> {
+    if fwd.instance.is_empty() || fwd.child_port.is_empty() {
+        return Err(InterfaceError::Malformed(format!(
+            "whole_forward requirement on port `{}` must name instance and child_port",
+            req.port
+        )));
+    }
+    if already_forwarded {
+        return Err(InterfaceError::Malformed(format!(
+            "port `{}` declares duplicate whole_forward requirements",
+            req.port
+        )));
+    }
+    if fwd.site_keys.is_empty() {
+        return Err(InterfaceError::Malformed(format!(
+            "whole_forward requirement on port `{}` has no site_keys",
+            req.port
+        )));
+    }
+    let mut seen_keys = HashSet::new();
+    for key in &fwd.site_keys {
+        if !sites.all.contains(key.as_str()) {
+            return Err(InterfaceError::Malformed(format!(
+                "whole_forward requirement on port `{}` references unknown site \
+                 `{key}`",
+                req.port
+            )));
+        }
+        if !seen_keys.insert(key.as_str()) {
+            return Err(InterfaceError::Malformed(format!(
+                "whole_forward requirement on port `{}` lists duplicate site `{key}`",
+                req.port
+            )));
+        }
+    }
+    if seen_keys != sites.all {
+        let mut missing: Vec<&str> = sites
+            .all
+            .iter()
+            .copied()
+            .filter(|k| !seen_keys.contains(k))
+            .collect();
+        missing.sort_unstable();
+        return Err(InterfaceError::Malformed(format!(
+            "whole_forward requirement on port `{}` does not cover all sites of the \
+             port (missing: {})",
+            req.port,
+            missing.join(", ")
+        )));
+    }
+    Ok(())
+}
+
+/// Checks that the origin of `req`, if it has one, is the child's port that
+/// `fwd` forwards.
+fn check_forwarded_origin(
+    req: &Requirement,
+    fwd: &WholeForwardRequirement,
+) -> Result<(), InterfaceError> {
+    if let Some(origin) = req.origin.as_option() {
+        match &origin.source {
+            Some(requirement_origin::Source::Child(child))
+                if child.instance == fwd.instance && child.child_port == fwd.child_port => {}
+            Some(requirement_origin::Source::Child(child)) => {
+                return Err(InterfaceError::Malformed(format!(
+                    "whole_forward requirement on port `{}` forwards `{}.{}`, but \
+                     origin names `{}.{}`",
+                    req.port, fwd.instance, fwd.child_port, child.instance, child.child_port
+                )));
+            }
+            _ => {
+                return Err(InterfaceError::Malformed(format!(
+                    "whole_forward requirement on port `{}` forwarding `{}.{}` cannot \
+                     have a non-child origin",
+                    req.port, fwd.instance, fwd.child_port
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Checks that `port` has its sites in the order that `fwd` lists them, each
+/// from the same site of the forwarded port alone.
+fn check_forwarded_sites(
+    port: &InterfacePort,
+    fwd: &WholeForwardRequirement,
+) -> Result<(), InterfaceError> {
+    let port_key_order: Vec<&str> = port.sites.iter().map(|s| s.key.as_str()).collect();
+    let fwd_key_order: Vec<&str> = fwd.site_keys.iter().map(String::as_str).collect();
+    if fwd_key_order != port_key_order {
+        return Err(InterfaceError::Malformed(format!(
+            "whole_forward requirement on port `{}` lists site_keys \
+             {fwd_key_order:?} out of port site declaration order \
+             {port_key_order:?}",
+            port.name
+        )));
+    }
+    for site in &port.sites {
+        if site.origins.len() != 1 {
+            return Err(InterfaceError::Malformed(format!(
+                "site `{}` on whole_forward port `{}` (forwarding `{}.{}`) must \
+                 declare exactly one direct SiteOrigin (`{}.{}` site `{}`), found \
+                 {}",
+                site.key,
+                port.name,
+                fwd.instance,
+                fwd.child_port,
+                fwd.instance,
+                fwd.child_port,
+                site.key,
+                site.origins.len()
+            )));
+        }
+        let origin = &site.origins[0];
+        if origin.instance != fwd.instance
+            || origin.port != fwd.child_port
+            || origin.site_key != site.key
+        {
+            return Err(InterfaceError::Malformed(format!(
+                "site `{}` on whole_forward port `{}` (forwarding `{}.{}`) has \
+                 contradictory origin `{}.{}` site `{}`",
+                site.key,
+                port.name,
+                fwd.instance,
+                fwd.child_port,
+                origin.instance,
+                origin.port,
+                origin.site_key
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Checks that the requirements on the port `port` don't repeat each other, and
+/// that on a checked interface they cover each of its active sites, if it has
+/// several.
+fn check_policy_coverage(
+    port: &str,
+    sites: &PortSites<'_>,
+    policy: Option<&PortPolicy<'_>>,
+    checked: bool,
+) -> Result<(), InterfaceError> {
+    if let Some(policy) = policy {
+        if policy.has_whole_forward && policy.has_connect {
+            return Err(InterfaceError::Malformed(format!(
+                "port `{port}` mixes whole_forward and explicit connect requirements"
+            )));
+        }
+        for i in 0..policy.choices.len() {
+            for j in (i + 1)..policy.choices.len() {
+                let a = &policy.choices[i];
+                let b = &policy.choices[j];
+                if a.is_subset(b) || b.is_subset(a) {
+                    let fmt_choice = |s: &BTreeSet<&str>| -> String {
+                        s.iter().copied().collect::<Vec<_>>().join(", ")
+                    };
                     return Err(InterfaceError::Malformed(format!(
-                        "multi-site port `{}` requires at least one connect requirement",
-                        port.name
-                    )));
-                };
-                let mut uncovered: Vec<&str> = sites
-                    .active
-                    .iter()
-                    .copied()
-                    .filter(|k| !policy.covered_sites.contains(k))
-                    .collect();
-                uncovered.sort_unstable();
-                if !uncovered.is_empty() {
-                    return Err(InterfaceError::Malformed(format!(
-                        "multi-site port `{}` leaves active site(s) uncovered by connect \
-                         requirements: {}",
-                        port.name,
-                        uncovered.join(", ")
+                        "port `{port}` has redundant connect choices [{}] and [{}]",
+                        fmt_choice(a),
+                        fmt_choice(b)
                     )));
                 }
             }
         }
     }
-
+    if checked && sites.site_count > 1 {
+        let has_whole_forward = policy.is_some_and(|p| p.has_whole_forward);
+        let has_resolved_wf = policy.is_some_and(|p| p.has_resolved_whole_forward);
+        if !has_whole_forward || has_resolved_wf {
+            let Some(policy) = policy.filter(|p| p.has_connect || p.has_resolved_whole_forward)
+            else {
+                return Err(InterfaceError::Malformed(format!(
+                    "multi-site port `{port}` requires at least one connect requirement"
+                )));
+            };
+            let mut uncovered: Vec<&str> = sites
+                .active
+                .iter()
+                .copied()
+                .filter(|k| !policy.covered_sites.contains(k))
+                .collect();
+            uncovered.sort_unstable();
+            if !uncovered.is_empty() {
+                return Err(InterfaceError::Malformed(format!(
+                    "multi-site port `{port}` leaves active site(s) uncovered by connect \
+                     requirements: {}",
+                    uncovered.join(", ")
+                )));
+            }
+        }
+    }
     Ok(())
 }
 

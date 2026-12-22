@@ -5,11 +5,11 @@
 //! groups that its interface must have, and whether the [`SchematicBindings`] and
 //! the authored declarations agree with it.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use buffa::MessageField;
 use cell_tree::Tree;
-use circuit_rust_proto::ledare::{Device, Module, Package, device, module};
+use circuit_rust_proto::ledare::{Device, Instance, Module, Package, device, module};
 use declarations_rust_proto::ledare::procedural::SchematicBindings;
 use geometry::Rect;
 use physical_interface::{Region, proto_rect};
@@ -95,6 +95,59 @@ pub(super) fn build_ports_and_groups(
     }
 
     Ok((port_groups, ports))
+}
+
+/// Each group's name and its ports' names, in order.
+pub(super) fn group_members(groups: &[PortGroup]) -> Vec<(&str, Vec<&str>)> {
+    groups
+        .iter()
+        .map(|g| {
+            (
+                g.name.as_str(),
+                g.ports.iter().map(String::as_str).collect(),
+            )
+        })
+        .collect()
+}
+
+/// The instances of a circuit's top module and what they connect.
+pub(super) struct CircuitInstances<'a> {
+    pub(super) all: &'a [Instance],
+    /// Each instance's module. Of instances with one name, the last counts.
+    pub(super) module_by_name: BTreeMap<&'a str, &'a str>,
+    /// The name of each instance that an earlier one has already, in the
+    /// circuit's order.
+    pub(super) duplicates: Vec<&'a str>,
+    /// The net on each `(instance, port)`.
+    pub(super) connections: HashMap<(&'a str, &'a str), &'a str>,
+}
+
+impl<'a> CircuitInstances<'a> {
+    pub(super) fn of(top_module: &'a Module) -> Self {
+        let mut out = CircuitInstances {
+            all: match &top_module.body {
+                Some(module::Body::Netlist(netlist)) => netlist.instances.as_slice(),
+                _ => &[],
+            },
+            module_by_name: BTreeMap::new(),
+            duplicates: Vec::new(),
+            connections: HashMap::new(),
+        };
+        for inst in out.all {
+            if out
+                .module_by_name
+                .insert(inst.name.as_str(), inst.module.as_str())
+                .is_some()
+            {
+                out.duplicates.push(inst.name.as_str());
+            }
+            for conn in &inst.connections {
+                out.connections
+                    .insert((inst.name.as_str(), conn.port.as_str()), conn.net.as_str());
+            }
+        }
+        out
+    }
 }
 
 fn record_device_nets<'a>(dev: &'a Device, net_pin_count: &mut HashMap<&'a str, usize>) {
@@ -384,30 +437,13 @@ pub(super) fn check_and_fill_authored_boundary(
 
     // 2. Ports & port_groups: populate only when authored omits them; otherwise
     // verify exact names, count, order, and port group membership.
-    let expected_group_tuples: Vec<(&str, Vec<&str>)> = expected_groups
-        .iter()
-        .map(|g| {
-            (
-                g.name.as_str(),
-                g.ports.iter().map(String::as_str).collect(),
-            )
-        })
-        .collect();
+    let expected_group_tuples = group_members(expected_groups);
 
     if authored.ports.is_empty() && expected_ports.is_empty() {
         if authored.port_groups.is_empty() {
             authored.port_groups = expected_groups.to_vec();
         } else {
-            let authored_group_tuples: Vec<(&str, Vec<&str>)> = authored
-                .port_groups
-                .iter()
-                .map(|g| {
-                    (
-                        g.name.as_str(),
-                        g.ports.iter().map(String::as_str).collect(),
-                    )
-                })
-                .collect();
+            let authored_group_tuples = group_members(&authored.port_groups);
             if authored_group_tuples != expected_group_tuples {
                 ok = false;
                 entries.push(violated_entry(
@@ -463,16 +499,7 @@ pub(super) fn check_and_fill_authored_boundary(
         if authored.port_groups.is_empty() {
             authored.port_groups = expected_groups.to_vec();
         } else {
-            let authored_group_tuples: Vec<(&str, Vec<&str>)> = authored
-                .port_groups
-                .iter()
-                .map(|g| {
-                    (
-                        g.name.as_str(),
-                        g.ports.iter().map(String::as_str).collect(),
-                    )
-                })
-                .collect();
+            let authored_group_tuples = group_members(&authored.port_groups);
             if authored_group_tuples != expected_group_tuples {
                 ok = false;
                 entries.push(violated_entry(

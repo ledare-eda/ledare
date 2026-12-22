@@ -26,13 +26,12 @@ use std::process::ExitCode;
 
 use buffa::Message;
 use cell_rust_proto::ledare::cell;
-use cell_tree::Tree;
 use physical_interface::drawing_bindings::merge_drawing_bindings_from_dirs;
 use physical_interface::validate_drawing_bindings;
 use physical_interface_rust_proto::ledare::DrawingBindings;
 
 use crate::emit::run_emit;
-use crate::inputs::{read_bytes, write_bytes};
+use crate::inputs::{decoded, read_bytes, read_tree, write_bytes};
 use crate::validate::run_validate;
 
 #[path = "physical_interface_tool/children.rs"]
@@ -43,6 +42,8 @@ mod circuit;
 mod declarations;
 #[path = "physical_interface_tool/emit.rs"]
 mod emit;
+#[path = "physical_interface_tool/emit_children.rs"]
+mod emit_children;
 #[path = "physical_interface_tool/entries.rs"]
 mod entries;
 #[path = "physical_interface_tool/guarantees.rs"]
@@ -93,8 +94,7 @@ fn run_merge_bindings(args: &[String]) -> Result<(), String> {
     let local_path = req("--local-bindings")?;
     let output_path = req("--output")?;
 
-    let cells_bytes = read_bytes(cells_path)?;
-    let tree = Tree::read(cells_bytes).map_err(|e| format!("{cells_path}: {e}"))?;
+    let tree = read_tree(cells_path)?;
     if tree.cells().is_empty() {
         return Err(format!("{cells_path}: drawn cell library has no top cell"));
     }
@@ -106,8 +106,7 @@ fn run_merge_bindings(args: &[String]) -> Result<(), String> {
     };
 
     let local_bytes = read_bytes(local_path)?;
-    let local = build_decode::decode::<DrawingBindings>(&local_bytes)
-        .map_err(|e| format!("{local_path}: {e}"))?;
+    let local = decoded::<DrawingBindings>(&local_bytes, local_path)?;
 
     if local.flattened_subcells.is_empty() {
         validate_drawing_bindings(&local, &tree)
