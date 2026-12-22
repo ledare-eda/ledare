@@ -32,7 +32,9 @@ pub(super) struct Occurrences<'a> {
 }
 
 impl<'a> Occurrences<'a> {
-    /// Finds them, and on a checked block checks the instances' names.
+    /// Finds them. On a checked block, checks the top cell and the instances'
+    /// names, and holds the bindings to the circuit and all three, circuit,
+    /// drawn cell and bindings, to the same instances.
     pub(super) fn find(
         inputs: &'a EmitInputs,
         parent: &Parent<'_>,
@@ -43,14 +45,14 @@ impl<'a> Occurrences<'a> {
         let mut out = Occurrences::default();
         match (inputs.checked, inputs.bindings.as_ref()) {
             (true, Some(b)) => {
-                check_unique_names(inputs, parent, findings);
+                check_top_cell_and_names(inputs, parent, findings);
                 findings.check(|entries| {
                     check_bindings_match_circuit(parent.module, &parent.groups, b, entries)
                 });
                 out.bind(b, inputs, parent, findings);
             }
             (true, None) => {
-                check_unique_names(inputs, parent, findings);
+                check_top_cell_and_names(inputs, parent, findings);
                 if !parent.circuit.all.is_empty()
                     || !placed.instances.is_empty()
                     || !placed.duplicates.is_empty()
@@ -172,7 +174,7 @@ impl<'a> Occurrences<'a> {
 
 /// Checks that the circuit's top module is the drawn top cell, and that neither
 /// has two instances of one name.
-fn check_unique_names(inputs: &EmitInputs, parent: &Parent<'_>, findings: &mut Findings) {
+fn check_top_cell_and_names(inputs: &EmitInputs, parent: &Parent<'_>, findings: &mut Findings) {
     let top = &inputs.tree.library().top;
     let module = &parent.module.name;
     if parent.package_top != top || module != top {
