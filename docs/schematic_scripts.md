@@ -370,10 +370,11 @@ diagram and an intent call it.
 - **A net's name with a dot is a pin's:** a part, `.` and a pin of it that is on
   the net and is the first of the net's pins in alphabetical order, as a drawing
   names an unlabelled net (`d = net("M1.d")` of M1's drain and M3's source
-  together). A dotted name of another pin, of no pin on the net (`"a.b"`) or of
-  two dots (`"a.b.c"`) is refused at the first pin on the net. An intent names a
-  net by that one name: another pin on it is refused with the name to write,
-  "`sensitive` names `M3.s`, which is on the net `M1.d`; write `M1.d`".
+  together). A dotted name of another pin, or of no pin on the net (`a.b`) is
+  refused at the first pin on the net, and one of two dots (`a.b.c`) at its
+  reference. An intent names a net by that one name: another pin on it is
+  refused with the name to write, "`sensitive` names `M3.s`, which is on the net
+  `M1.d`; write `M1.d`".
 
 A gate left open still fails the floating gates' check.
 

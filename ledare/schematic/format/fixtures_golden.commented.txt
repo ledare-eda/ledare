@@ -416,10 +416,10 @@ literals_of_the_wrong_kind.schi:19:23: `precise_match`'s `members` is a list of 
 literals_of_the_wrong_kind.schi:20:36: `precise_match`'s `members` takes a part, not a number: write `part("M1")`
         precise_match([part("M1"), 2]),
                                    ^
-literals_of_the_wrong_kind.schi:21:50: `precise_match`'s `electrical` is a list of string literals, `["common_centroid"]`
+literals_of_the_wrong_kind.schi:21:50: `precise_match`'s `electrical` is a list of string literals, each a group property's word
         precise_match([part("M1")], electrical = "wiring_drop_match"),
                                                  ^^^^^^^^^^^^^^^^^^^
-literals_of_the_wrong_kind.schi:22:47: `precise_match`'s `without` is a list of string literals, `["common_centroid"]`
+literals_of_the_wrong_kind.schi:22:47: `precise_match`'s `without` is a list of string literals, each a group property's word
         precise_match([part("M1")], without = None),
                                               ^^^^
 literals_of_the_wrong_kind.schi:23:19: `symmetric`'s `a` takes a part, not a name: write `part("M1")`
@@ -779,6 +779,95 @@ schematic(
         label(net("vss"), at = pin("M1.b")),
     ],
 )
+
+== references.schi
+references.schi:6:23: `at` takes a pin, not a string: write `pin("M1.g")`
+        inp("a", at = "M1.g"),
+                      ^^^^^^
+references.schi:7:35: `complement` takes a port, and `net("clkb")` is a net
+        clock("clk", complement = net("clkb")),
+                                  ^^^^^^^^^^^
+references.schi:8:36: `complement` takes a port, not a string: write `port("clk")`
+        clock("clkb", complement = "clk"),
+                                   ^^^^^
+references.schi:15:13: a key of `drawn`'s `pins` takes a port, not a string: write `port("a")`
+            "a": symbol_pin((-2, 0), "left"),
+            ^^^
+references.schi:16:13: a key of `drawn`'s `pins` takes a port, and `net("vdd")` is a net
+            net("vdd"): symbol_pin((0, -2), "up"),
+            ^^^^^^^^^^
+references.schi:17:26: `pin(...)` can't stand here: `drawn`'s `pins` values take `symbol_pin((x, y), "dir")`
+            port("vss"): pin((0, 2), "down"),
+                         ^^^^^^^^^^^^^^^^^^^
+references.schi:23:14: `wire`'s `net` takes a net, not a string: write `net("a")`
+        wire("a", [port("a"), pin("M1.g")]),
+             ^^^
+references.schi:24:14: `wire`'s `net` takes a net, and `pin("M1.d")` is a pin
+        wire(pin("M1.d"), ["M1.d", y(4), net("a")]),
+             ^^^^^^^^^^^
+references.schi:24:28: a wire step takes a pin, not a string: write `pin("M1.d")`
+        wire(pin("M1.d"), ["M1.d", y(4), net("a")]),
+                           ^^^^^^
+references.schi:24:42: `net(...)` can't stand here: a wire step is `pin("M1.d")`, `port("inp")`, `(x, y)`, `x(n)` or `y(n)`
+        wire(pin("M1.d"), ["M1.d", y(4), net("a")]),
+                                         ^^^^^^^^
+references.schi:25:25: `part(...)` can't stand here: a wire step is `pin("M1.d")`, `port("inp")`, `(x, y)`, `x(n)` or `y(n)`
+        wire(net("a"), [part("M1"), pin("X1/M1.g")]),
+                        ^^^^^^^^^^
+references.schi:25:37: `pin("X1/M1.g")` names no pin: `/` reaches inside a part, and what stands here is of the scope that the file describes
+        wire(net("a"), [part("M1"), pin("X1/M1.g")]),
+                                    ^^^^^^^^^^^^^^
+references.schi:26:14: `net` takes one name, by position
+        wire(net("a", "b"), [pin(name = "M1.g"), port()]),
+             ^^^^^^^^^^^^^
+references.schi:26:30: `pin` takes one name, by position
+        wire(net("a", "b"), [pin(name = "M1.g"), port()]),
+                             ^^^^^^^^^^^^^^^^^^
+references.schi:26:50: `port` takes one name, by position
+        wire(net("a", "b"), [pin(name = "M1.g"), port()]),
+                                                 ^^^^^^
+references.schi:29:15: `label`'s `net` takes a net, not a string: write `net("vdd")`
+        label("vdd", at = pin("M1.s")),
+              ^^^^^
+references.schi:30:32: `label`'s `at` takes a pin, not a string: write `pin("M1.b")`
+        label(net("vss"), at = "M1.b"),
+                               ^^^^^^
+references.schi:31:32: `label`'s `at` takes a pin, and `net("M1.b")` is a net
+        label(net("vss"), at = net("M1.b")),
+                               ^^^^^^^^^^^
+references.schi:34:19: `symmetric`'s `a` takes a part, not a string: write `part("M1")`
+        symmetric("M1", net("M2")),
+                  ^^^^
+references.schi:34:25: `symmetric`'s `b` takes a part, and `net("M2")` is a net
+        symmetric("M1", net("M2")),
+                        ^^^^^^^^^
+references.schi:35:24: `precise_match`'s `members` takes a part, not a string: write `part("M1")`
+        precise_match(["M1", pin("M2.d")]),
+                       ^^^^
+references.schi:35:30: `precise_match`'s `members` takes a part, and `pin("M2.d")` is a pin
+        precise_match(["M1", pin("M2.d")]),
+                             ^^^^^^^^^^^
+references.schi:36:19: `sensitive`'s `net` takes a net, not a string: write `net("a")`
+        sensitive("a"),
+                  ^^^
+references.schi:37:24: `aging_critical`'s `device` takes a part, and `pin("M1.d")` is a pin
+        aging_critical(pin("M1.d")),
+                       ^^^^^^^^^^^
+references.schi:38:24: `forward_biased`'s `junction` takes a pin, and `part("M1")` is a part
+        forward_biased(part("M1"), why = "a why"),
+                       ^^^^^^^^^^
+references.schi:39:43: `dummy_switch`'s `switch` takes a part, not a string: write `part("M1")`
+        dummy_switch(part("MD"), switch = "M1", node = pin("M1.d"), ratio = 1),
+                                          ^^^^
+references.schi:39:56: `dummy_switch`'s `node` takes a net, and `pin("M1.d")` is a pin
+        dummy_switch(part("MD"), switch = "M1", node = pin("M1.d"), ratio = 1),
+                                                       ^^^^^^^^^^^
+references.schi:40:36: `parasitic_symmetry`'s `nets` takes a net, not a string: write `net("a")`
+        parasitic_symmetry(nets = ["a"], exclude_capacitances = [("a", net("b"))]),
+                                   ^^^
+references.schi:40:67: `parasitic_symmetry`'s `exclude_capacitances` takes a net, not a string: write `net("a")`
+        parasitic_symmetry(nets = ["a"], exclude_capacitances = [("a", net("b"))]),
+                                                                  ^^^
 
 == schematic_keywords.schi
 schematic_keywords.schi:4:1: `schematic` takes `ports = `, which is left out

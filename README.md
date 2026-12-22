@@ -68,7 +68,7 @@ can reproduce across machines.
 
 *Interactive HTML schematic view of [`blocks/miller_ota`](blocks/miller_ota) on
 `sky130A`, inspecting a declared
-[`precise_match(["M1", "M2"])`](docs/intents.md#matching-helpers-and-overrides)
+[`precise_match([part("M1"), part("M2")])`](docs/intents.md#matching-helpers-and-overrides)
 intent alongside its rationale.*
 
 ## Layouts as constrained stick diagrams

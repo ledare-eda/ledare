@@ -299,6 +299,11 @@ fn symbol_words_refuse_invalid_arguments_in_host_words() {
             "`direction` is an int: a direction is \"left\", \"right\", \"up\" or \"down\"",
         ),
         (
+            "pin((0, 0), \"left\")",
+            "`pin` names a pin of a part, `pin(\"M1.d\")`: a drawn symbol's pin is \
+             `symbol_pin((x, y), \"left\")`",
+        ),
+        (
             "drawn(extra = 1)",
             "`drawn` takes no `extra`: its keywords are `box`, `pins` and `art`",
         ),

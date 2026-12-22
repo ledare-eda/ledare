@@ -604,6 +604,39 @@ fn the_formatter_reads_a_shape_without_binding_or_typing() {
 }
 
 #[test]
+fn the_formatter_refuses_a_reference_of_another_kind() {
+    // Printed, each would have become the kind that its argument takes.
+    let text = |wire: &str, label: &str, intent: &str| {
+        format!(
+            "schematic(ports = [inp(\"a\")], parts = {{}}, wires = [wire({wire})], labels = \
+             [label({label})], intents = [{intent}])\n"
+        )
+    };
+    let wire = "net(\"a\"), [port(\"a\"), pin(\"M1.g\")]";
+    let label = "net(\"vdd\"), at = pin(\"M1.s\")";
+    let intent = "sensitive(net(\"a\"))";
+    assert!(format(&text(wire, label, intent)).is_ok());
+    for (text, why) in [
+        (
+            text("port(\"a\"), [port(\"a\"), pin(\"M1.g\")]", label, intent),
+            "`wire`'s `net` takes a net, and `port(\"a\")` is a port",
+        ),
+        (
+            text(wire, "net(\"vdd\"), at = net(\"M1.s\")", intent),
+            "`label`'s `at` takes a pin, and `net(\"M1.s\")` is a net",
+        ),
+        (
+            text(wire, label, "sensitive(pin(\"M3.d\"))"),
+            "`sensitive`'s `net` takes a net, and `pin(\"M3.d\")` is a pin",
+        ),
+    ] {
+        let refused = format(&text).unwrap_err();
+        assert_eq!(refused.len(), 1, "{refused:?}");
+        assert_eq!(refused[0].message, why);
+    }
+}
+
+#[test]
 fn print_intent_prints_an_intent_as_its_file_does() {
     let intents = "        sensitive(net(\"a\"), doc = \"Its input, which a comparator reads.\"),\n        \
                    precise_match(\n            [part(\"M1\")],\n            when = spare,\n            \

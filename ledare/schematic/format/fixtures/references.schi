@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+schematic(
+    ports = [
+        inp("a", at = "M1.g"),
+        clock("clk", complement = net("clkb")),
+        clock("clkb", complement = "clk"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    symbol = drawn(
+        box = ((-2, -2), (2, 2)),
+        pins = {
+            "a": symbol_pin((-2, 0), "left"),
+            net("vdd"): symbol_pin((0, -2), "up"),
+            port("vss"): pin((0, 2), "down"),
+        },
+        art = "",
+    ),
+    parts = {"M1": nmos("core", size = p().input, at = (10, 10))},
+    wires = [
+        wire("a", [port("a"), pin("M1.g")]),
+        wire(pin("M1.d"), ["M1.d", y(4), net("a")]),
+        wire(net("a"), [part("M1"), pin("X1/M1.g")]),
+        wire(net("a", "b"), [pin(name = "M1.g"), port()]),
+    ],
+    labels = [
+        label("vdd", at = pin("M1.s")),
+        label(net("vss"), at = "M1.b"),
+        label(net("vss"), at = net("M1.b")),
+    ],
+    intents = [
+        symmetric("M1", net("M2")),
+        precise_match(["M1", pin("M2.d")]),
+        sensitive("a"),
+        aging_critical(pin("M1.d")),
+        forward_biased(part("M1"), why = "a why"),
+        dummy_switch(part("MD"), switch = "M1", node = pin("M1.d"), ratio = 1),
+        parasitic_symmetry(nets = ["a"], exclude_capacitances = [("a", net("b"))]),
+    ],
+)

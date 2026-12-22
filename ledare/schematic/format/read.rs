@@ -25,7 +25,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use circuit_references::PinForm;
+use circuit_references::{PinForm, TERMINAL};
 use circuit_rust_proto::ledare::port as circuit_port;
 use formulas::read::Host;
 use formulas::types::FormulaType;
@@ -716,7 +716,7 @@ impl<'t> Reader<'t> {
         let Py::List(list) = expr else {
             return self.fail(
                 span(expr.range()),
-                format!("{what} is a list of string literals, `[\"common_centroid\"]`"),
+                format!("{what} is a list of string literals, each a group property's word"),
             );
         };
         let mut names = Vec::new();
@@ -1321,7 +1321,12 @@ impl<'t> Reader<'t> {
                 let name = self.string(expr, "a wire step")?;
                 let wanted = Wanted {
                     what: "a wire step",
-                    kinds: &[Kind::Pin, Kind::Port],
+                    // A name of a dot is no schematic port's.
+                    kinds: if name.value.contains(TERMINAL) {
+                        &[Kind::Pin]
+                    } else {
+                        &[Kind::Pin, Kind::Port]
+                    },
                     reach: Reach::Local,
                 };
                 self.fail(name.range, wanted.refusal(Given::Str(&name.value)))
@@ -2205,7 +2210,7 @@ impl<'t> Reader<'t> {
         Some((kind, args))
     }
 
-    /// A list of pairs of nets, each `("a", "b")`, at `what`.
+    /// A list of pairs of nets, each `(net("a"), net("b"))`, at `what`.
     fn pairs(&mut self, expr: &Py, what: &str) -> Option<Vec<(Spanned<String>, Spanned<String>)>> {
         let refused = format!("{what} is a list of pairs of nets, each `(net(\"a\"), net(\"b\"))`");
         let Py::List(list) = expr else {

@@ -787,12 +787,13 @@ label or a script's net argument states it, is a letter or `_`, then letters,
 digits, `_`, `[` and `]`, or a pin's form, a part, `.` and a pin of it that is
 on the net and is the first of the net's pins in alphabetical order, by bytes
 (`wire(net("M1.d"), [pin("M3.s"), pin("M1.d")])`, the StrongARM's); a script's
-`no_connect()` meets it as it names its net, `XC.outn`. A dotted name of another
-pin on the net, of no pin on it (`a.b`) or of no pin's form (`a.b.c`,
-`bus[0].tap`) is refused (`schematic_words::dotted_net_problem`, which reads a
-pin's form by `circuit_references`), once the module's pins are on their nets,
-as a name connects the pins that state it and is then held to them: a drawing at
-the wire's or the label's statement, a script at the first pin on the net in the
+`no_connect()` meets it as it names its net, `XC.outn`. A name of no pin's form
+(`a.b.c`, `bus[0].tap`) is refused at its reference. A dotted name of another
+pin on the net or of no pin on it (`a.b`) is refused
+(`schematic_words::dotted_net_problem`, which reads a pin's form by
+`circuit_references`), once the module's pins are on their nets, as a name
+connects the pins that state it and is then held to them: a drawing at the
+wire's or the label's statement, a script at the first pin on the net in the
 order of the text. Where a net is asked for, another pin on it, a device's
 terminal or an instance's port by a pin's form, is refused with the name to
 write: a script's and a drawing's intents, "`sensitive` names `M3.s`, which is

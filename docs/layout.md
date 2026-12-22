@@ -2001,10 +2001,10 @@ net and its cathode the well's, a supply.
 ```
 
 among a drawn schematic's `parts`, with `wires` or `labels` connecting its anode
-`"D1.a"` and cathode `"D1.c"` (for example `label("vss", at = "D1.a")` and
-`label("g", at = "D1.c")`, [schematic_format.md](schematic_format.md)), or, in a
-script,
-`diode("D1", "ndiode", a = net("vss"), c = net("g"), w = 2000, l = 2000)`.
+`pin("D1.a")` and cathode `pin("D1.c")` (for example
+`label(net("vss"), at = pin("D1.a"))` and `label(net("g"), at = pin("D1.c"))`,
+[schematic_format.md](schematic_format.md)), or, in a script,
+`diode("D1", "ndiode", a = "vss", c = "g", w = 2000, l = 2000)`.
 
 - A row of a diode draws the diode's diffusion, its width along x and its length
   along y, in its implant, under the class's marker (GF180MCU's DIODE_MK,
@@ -3342,17 +3342,6 @@ See [writing_a_block.md](writing_a_block.md#looking-at-a-layout) for zooming in.
 
 ## Changing what layout code draws
 
-Golden files are opt-in on bazel build
-//blocks/strongarm:strongarm_sky130A_render
-
-# bazel-bin/blocks/strongarm/strongarm_sky130A.png
-
-````
-
-See [writing_a_block.md](writing_a_block.md#looking-at-a-layout) for zooming in.
-
-## Changing what layout code draws
-
 Golden files are opt-in on `ledare_block` and `ledare_variant`. Leave
 `layout_golden` unset to rely on `finish`, DRC, LVS, sign-off and post-layout
 specs without pinning geometry hashes. Set `layout_golden` when you want a
@@ -3374,13 +3363,7 @@ else to show which layouts it changes:
 ```sh
 touch my_blocks/ota/ota_layout_golden.txtpb
 bazel run //my_blocks/ota:ota_layout_golden -- --update
-````
-
-To include an SPDX notice in a layout golden, set touch
-my_blocks/ota/ota_layout_golden.txtpb bazel run
-//my_blocks/ota:ota_layout_golden -- --update
-
-````
+```
 
 To include an SPDX notice in a layout golden, set `golden_spdx` alongside
 `layout_golden` on `ledare_block` or `ledare_variant`, or on
@@ -3422,11 +3405,7 @@ change so that its diff shows which layouts changed:
 
 ```sh
 bazel run @ledare//ledare/layout:golden_update -- //my_blocks/...
-````
-
-bazel run @ledare//ledare/layout:golden_update -- //my_blocks/...
-
-````
+```
 
 `golden_update` ends by running `bazel run //:format -- <paths>` in the calling
 workspace so each updated golden is written in canonical checked-in form; the
@@ -3436,12 +3415,7 @@ target without running the bulk updater:
 
 ```sh
 bazel run //my_blocks/ota:ota_layout_golden -- --update
-````
-
-A single golden test run with bazel run //my_blocks/ota:ota_layout_golden --
---update
-
-````
+```
 
 A single golden test run with `--update` writes entries one per line without
 formatting, so format the file afterward (for example
@@ -3459,4 +3433,4 @@ bazel run //my_blocks/ota:ota_layout_golden -- --dump=/tmp/before
 # ... with the change:
 bazel run //my_blocks/ota:ota_layout_golden -- --dump=/tmp/after
 diff -r /tmp/before /tmp/after
-````
+```

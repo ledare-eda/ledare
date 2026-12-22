@@ -458,8 +458,8 @@ resistance: isense: resistance-critical (from ResistanceCritical)
 
 `forward_biased(pin("M1.d"), why = "a pad drives the output beyond the supplies")`
 states that the circuit may forward-bias a MOSFET's junction with its body, at
-its drain (`"d"`) or its source (`"s"`), with why, where the block's sources say
-so. The layout marks the junction's run of diffusion by the PDK's layer for it
+its drain or its source, `d` or `s`, with why, where the block's sources say so.
+The layout marks the junction's run of diffusion by the PDK's layer for it
 (GF180MCU's Latchup_MK) and refuses the device unless its row stands in a guard
 ring (`ring`, see layout.md), and on gf180mcuD in a second ring of the other
 region's taps around that, with the other polarity's diffusion near it close to

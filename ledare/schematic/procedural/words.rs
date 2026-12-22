@@ -1364,12 +1364,20 @@ fn reference_words(builder: &mut GlobalsBuilder) {
         reference_word(eval, Kind::Net, Reach::Local, name, kwargs)
     }
 
-    /// One pin of a part, `pin("M1.d")`.
+    /// One pin of a part, `pin("M1.d")`. A second argument is a drawn
+    /// symbol's pin's, whose word is another.
     fn pin<'v>(
         #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(require = pos)] direction: Option<Value<'v>>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
+        if direction.is_some() {
+            return Err(Call::new(eval).fail(
+                "`pin` names a pin of a part, `pin(\"M1.d\")`: a drawn symbol's pin is \
+                 `symbol_pin((x, y), \"left\")`",
+            ));
+        }
         reference_word(eval, Kind::Pin, Reach::Local, name, kwargs)
     }
 
