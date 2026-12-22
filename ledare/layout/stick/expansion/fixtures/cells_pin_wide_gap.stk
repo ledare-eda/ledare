@@ -20,7 +20,7 @@ layout(
                 strips := cells("X1", turned = {"X1": 90}),
             ],
             straps = [
-                strap("bias", b_left, [contacts(strips, "bias"), up], b_right, layer = "m3"),
+                strap("bias", b_left, [contacts(strips), up], b_right, layer = "m3"),
             ],
         ),
     ],

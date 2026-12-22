@@ -11,7 +11,7 @@ layout(
             ],
             rows = [
                 stages := cells("X1 X2"),
-                t_mid := track(wire("mid", contacts(stages, "mid"))),
+                t_mid := track(wire("mid", contacts(stages))),
                 comparator := cells("XC"),
                 arrays := cells(
                     "XP | XN",
@@ -20,8 +20,8 @@ layout(
                         t_vss := track(
                             w_vss := wire(
                                 "vss",
-                                contacts(left(arrays), "vss"),
-                                contacts(right(arrays), "vss"),
+                                contacts(left(arrays)),
+                                contacts(right(arrays)),
                                 to = ["left", "right"],
                             ),
                         ),

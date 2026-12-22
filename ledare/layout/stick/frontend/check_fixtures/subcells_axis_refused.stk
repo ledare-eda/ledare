@@ -28,11 +28,11 @@ def load():
                     right_end(top, row_m),
                 ],
                 rows = [
-                    top := rail("vdd", contacts(row_m, "vdd")),
+                    top := rail("vdd", contacts(row_m)),
                     row_m := row("M3 | M4", sd = "down"),
                     t := track(
-                        wire("outn", [contacts(row_m, "outn"), outn_col]),
-                        wire("outp", [contacts(row_m, "outp"), outp_col]),
+                        wire("outn", [contacts(row_m), outn_col]),
+                        wire("outp", [contacts(row_m), outp_col]),
                     ),
                 ],
             ),
@@ -59,10 +59,10 @@ def tail():
                     right_end(row_t, ground),
                 ],
                 rows = [
-                    t_tail := track(wire("tail", [contacts(row_t, "tail"), tail_col])),
+                    t_tail := track(wire("tail", [contacts(row_t), tail_col])),
                     row_t := row("M0", sd = "down"),
-                    t_bias := track(wire("bias", [gate(row_t, "bias"), bias_col])),
-                    ground := rail("vss", contacts(row_t, "vss")),
+                    t_bias := track(wire("bias", [gate(row_t), bias_col])),
+                    ground := rail("vss", contacts(row_t)),
                 ],
             ),
         ],

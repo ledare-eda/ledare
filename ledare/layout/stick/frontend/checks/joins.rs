@@ -433,7 +433,6 @@ impl<'a> Checker<'a> {
                                  columns after",
                             );
                         }
-                        self.join_net(&wire.net, &c.net, c.range);
                         if self.set(c.of, &c.net, false, c.pins.as_ref(), c.range) {
                             valid_contacts.push(c);
                         }
@@ -453,7 +452,6 @@ impl<'a> Checker<'a> {
                                  columns after",
                             );
                         }
-                        self.join_net(&wire.net, &g.net, g.range);
                         self.set(g.of, &g.net, true, None, g.range);
                         if self.feet(g.of.band, &g.net) {
                             self.feet_track(wire.track, g.of.band, &g.net, g.range);
@@ -496,7 +494,6 @@ impl<'a> Checker<'a> {
                             "a rail's `contacts` and `gate` are written first, then its columns",
                         );
                     }
-                    self.join_net(&rail.net, &c.net, c.range);
                     self.set(c.of, &c.net, false, None, c.range);
                     if self.feet(c.of.band, &c.net) {
                         self.feet_elsewhere(c.of.band, &c.net, "a rail", c.range);
@@ -511,7 +508,6 @@ impl<'a> Checker<'a> {
                             "a rail's `contacts` and `gate` are written first, then its columns",
                         );
                     }
-                    self.join_net(&rail.net, &g.net, g.range);
                     self.set(g.of, &g.net, true, None, g.range);
                     self.names_row(id, g.of.band, false, g.range);
                 }
@@ -757,7 +753,6 @@ impl<'a> Checker<'a> {
                     self.same_net(&strap.net, column, self.v.thing(*via).range, "a strap");
                 }
                 StrapJoin::Contacts(c) => {
-                    self.join_net(&strap.net, &c.net, c.range);
                     if self.set(c.of, &c.net, false, c.pins.as_ref(), c.range) {
                         valid_contacts.push(c);
                     }
@@ -766,7 +761,6 @@ impl<'a> Checker<'a> {
                     }
                 }
                 StrapJoin::Gate(g) => {
-                    self.join_net(&strap.net, &g.net, g.range);
                     self.set(g.of, &g.net, true, None, g.range);
                 }
             }
@@ -829,15 +823,6 @@ impl<'a> Checker<'a> {
                     "{} is on {theirs:?}, where {what} on {net:?} lists only columns of its own net",
                     self.name(column)
                 ),
-            );
-        }
-    }
-
-    fn join_net(&mut self, net: &str, theirs: &str, range: Span) {
-        if theirs != net {
-            self.fail(
-                range,
-                format!("this join is of {theirs:?}, where its wire, rail or strap is on {net:?}"),
             );
         }
     }

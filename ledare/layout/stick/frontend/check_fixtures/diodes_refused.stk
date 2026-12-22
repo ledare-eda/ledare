@@ -43,8 +43,8 @@ layout(
                 bottom := rail("vss", ring = opts_body),
             ],
             straps = [
-                strap("vss", contacts(opts, "vss")),
-                strap("h", contacts(opts, "h"), h_col),
+                strap("vss", contacts(opts)),
+                strap("h", contacts(opts), h_col),
             ],
         ),
     ],

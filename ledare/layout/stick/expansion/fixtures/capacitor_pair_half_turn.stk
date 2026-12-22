@@ -31,10 +31,10 @@ layout(
                 c2 := capacitors("C2", contacts = "left"),
             ],
             straps = [
-                strap("outp", p_col, contacts(c1, "outp"), layer = "m5"),
-                strap("vss", contacts(c1, "vss"), vss_right, layer = "m5"),
-                strap("vss", vss_left, contacts(c2, "vss"), layer = "m5"),
-                strap("outn", contacts(c2, "outn"), n_col, layer = "m5"),
+                strap("outp", p_col, contacts(c1), layer = "m5"),
+                strap("vss", contacts(c1), vss_right, layer = "m5"),
+                strap("vss", vss_left, contacts(c2), layer = "m5"),
+                strap("outn", contacts(c2), n_col, layer = "m5"),
             ],
             symmetry = [
                 half_turn(nets = schematic(), columns = {p_col: n_col, vss_left: vss_right}),

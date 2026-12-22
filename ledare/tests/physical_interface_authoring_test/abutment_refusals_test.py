@@ -271,7 +271,7 @@ class AbutmentRefusalsTest(unittest.TestCase):
             "                        t_vdd := track(\n"
             "                            wire(\n"
             '                                "vdd",\n'
-            '                                contacts(body, "vdd", continues = True),\n'
+            "                                contacts(body, continues = True),\n"
             '                                layer = "m1",\n'
             '                                to = ["left", "right"],\n'
             "                            ),\n"
@@ -309,7 +309,7 @@ class AbutmentRefusalsTest(unittest.TestCase):
             "                        t_vdd := track(\n"
             "                            wire(\n"
             '                                "vdd",\n'
-            '                                contacts(body, "vdd", continues = True),\n'
+            "                                contacts(body, continues = True),\n"
             '                                layer = "m1",\n'
             '                                to = ["left", "right"],\n'
             "                            ),\n"

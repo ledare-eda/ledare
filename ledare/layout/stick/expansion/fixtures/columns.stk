@@ -23,13 +23,13 @@ layout(
             ],
             rows = [
                 t_out := track(
-                    wire("outn", contacts(pair, "outn"), outn_col),
-                    wire("outp", contacts(pair, "outp"), outp_col, step),
+                    wire("outn", contacts(pair), outn_col),
+                    wire("outp", contacts(pair), outp_col, step),
                 ),
                 t_step := track(w_outp := wire("outp", outp_col, step, layer = "m4")),
                 pair := row("M1 M2", sd = "up"),
-                t_tail := track(wire("tail", contacts(pair, "tail"), tail_col)),
-                t_tail_m3 := track(wire("tail", contacts(tail, "tail"), tail_col, layer = "m3")),
+                t_tail := track(wire("tail", contacts(pair), tail_col)),
+                t_tail_m3 := track(wire("tail", contacts(tail), tail_col, layer = "m3")),
                 tail := row("M0", sd = "up"),
                 ground := rail("vss"),
             ],

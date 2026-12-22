@@ -14,8 +14,8 @@ layout(
                     "M0",
                     below = [
                         t := track(
-                            wire("inp", end(), gate(left(gates), "inp")),
-                            wire("inn", gate(right(gates), "inn"), b),
+                            wire("inp", end(), gate(left(gates))),
+                            wire("inn", gate(right(gates)), b),
                         ),
                     ],
                     sd = "up",

@@ -25,15 +25,15 @@ layout(
             ],
             rows = [
                 t_g := track(
-                    w_g1 := wire("g1", gate(nmos, "g1"), to = "left"),
-                    w_g2 := wire("g2", gate(nmos, "g2"), to = "right"),
+                    w_g1 := wire("g1", gate(nmos), to = "left"),
+                    w_g2 := wire("g2", gate(nmos), to = "right"),
                 ),
                 nmos := row("M1 ~ M2", sd = "down"),
                 t_d := track(
-                    w_d1 := wire("d1", contacts(nmos, "d1"), to = "left"),
-                    w_d2 := wire("d2", contacts(nmos, "d2"), to = "right"),
+                    w_d1 := wire("d1", contacts(nmos), to = "left"),
+                    w_d2 := wire("d2", contacts(nmos), to = "right"),
                 ),
-                vss := rail("vss", contacts(nmos, "vss")),
+                vss := rail("vss", contacts(nmos)),
             ],
         ),
     ],

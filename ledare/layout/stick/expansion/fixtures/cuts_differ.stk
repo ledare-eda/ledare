@@ -14,11 +14,7 @@ layout(
                 t_tail := track(
                     wire(
                         "tail",
-                        [
-                            contacts(pair, "tail"),
-                            contacts(tail, "tail", cuts = "one"),
-                            via(c, cuts = "two_x"),
-                        ],
+                        [contacts(pair), contacts(tail, cuts = "one"), via(c, cuts = "two_x")],
                     ),
                 ),
                 tail := row("M0", sd = "up"),

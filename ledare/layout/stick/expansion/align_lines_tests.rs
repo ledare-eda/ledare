@@ -34,7 +34,7 @@ fn column_joining_opposite_aligned_rails_merges_into_one_station() {
             rows = [
                 t_top := track(wire("vss", vss_c, to = "left")),
                 u1 := row("ME", sd = "down"),
-                g1 := rail("vss", contacts(u1, "vss"), contacts(l1, "vss"), v1 := via(vss_c)),
+                g1 := rail("vss", contacts(u1), contacts(l1), v1 := via(vss_c)),
                 l1 := row("MF", sd = "up"),
             ],
             symmetry = [s_left := mirror_y(nets = {"outp": "outn"})],
@@ -43,7 +43,7 @@ fn column_joining_opposite_aligned_rails_merges_into_one_station() {
             columns = [left_end(u2, g2, l2), right_end(u2, g2, l2)],
             rows = [
                 u2 := row("MC", sd = "down"),
-                g2 := rail("vss", contacts(u2, "vss"), contacts(l2, "vss"), v2 := via(vss_c)),
+                g2 := rail("vss", contacts(u2), contacts(l2), v2 := via(vss_c)),
                 l2 := row("MD", sd = "up"),
                 t_bot := track(wire("vss", vss_c, to = "right")),
             ],
@@ -192,14 +192,14 @@ fn column_joining_opposite_aligned_rails_merges_into_one_station() {
             ],
             rows = [
                 u1 := row("M0", sd = "down"),
-                g1 := rail("vss", contacts(u1, "vss")),
+                g1 := rail("vss", contacts(u1)),
             ],
         ),
         frame(
             columns = [left_end(u2, g2), right_end(u2, g2)],
             rows = [
                 u2 := row("M9", sd = "down"),
-                g2 := rail("vss", contacts(u2, "vss"), vss_c),
+                g2 := rail("vss", contacts(u2), vss_c),
             ],
         ),
     ],
@@ -228,14 +228,14 @@ fn column_joining_opposite_aligned_rails_merges_into_one_station() {
             ],
             rows = [
                 u1 := row("M0", sd = "down"),
-                g1 := rail("vss", contacts(u1, "vss"), vss_c),
+                g1 := rail("vss", contacts(u1), vss_c),
             ],
         ),
         frame(
             columns = [left_end(u2, g2), right_end(u2, g2)],
             rows = [
                 u2 := row("M9", sd = "down"),
-                g2 := rail("vss", contacts(u2, "vss")),
+                g2 := rail("vss", contacts(u2)),
             ],
         ),
     ],
@@ -266,14 +266,14 @@ fn column_joining_opposite_aligned_rails_merges_into_one_station() {
             ],
             rows = [
                 u1 := row("M0", sd = "down"),
-                g1 := rail("vss", contacts(u1, "vss"), vss_c),
+                g1 := rail("vss", contacts(u1), vss_c),
             ],
         ),
         frame(
             columns = [left_end(u2, g2), right_end(u2, g2)],
             rows = [
                 u2 := row("M9", sd = "down"),
-                g2 := rail("vss", contacts(u2, "vss"), vss_c),
+                g2 := rail("vss", contacts(u2), vss_c),
             ],
         ),
     ],
@@ -334,16 +334,16 @@ fn column_joining_opposite_aligned_rails_merges_into_one_station() {
                 side_m2 := column("tail", layer = "m2", to = "bottom"),
             ],
             rows = [
-                t_top := track(wire("tail", contacts(u1, "tail"), side_m2)),
+                t_top := track(wire("tail", contacts(u1), side_m2)),
                 u1 := row("M0", sd = "down"),
-                g1 := rail("vss", contacts(u1, "vss")),
+                g1 := rail("vss", contacts(u1)),
             ],
         ),
         frame(
             columns = [left_end(u2, g2), right_end(u2, g2)],
             rows = [
                 u2 := row("M9", sd = "down"),
-                g2 := rail("vss", contacts(u2, "vss"), vss_c),
+                g2 := rail("vss", contacts(u2), vss_c),
             ],
         ),
     ],
@@ -454,7 +454,7 @@ fn transitive_align_lines_through_non_rail_anchor_merges_aligned_rail_station() 
             rows = [
                 t_top := track(wire("vss", vss_c, to = "left")),
                 u1 := row("ME", sd = "down"),
-                g1 := rail("vss", contacts(u1, "vss"), contacts(l1, "vss"), v1 := via(vss_c)),
+                g1 := rail("vss", contacts(u1), contacts(l1), v1 := via(vss_c)),
                 l1 := row("MF", sd = "up"),
             ],
         ),
@@ -462,7 +462,7 @@ fn transitive_align_lines_through_non_rail_anchor_merges_aligned_rail_station() 
             columns = [left_end(u2, g2, l2), right_end(u2, g2, l2)],
             rows = [
                 u2 := row("MC", sd = "down"),
-                g2 := rail("vss", contacts(u2, "vss"), contacts(l2, "vss"), v2 := via(vss_c)),
+                g2 := rail("vss", contacts(u2), contacts(l2), v2 := via(vss_c)),
                 l2 := row("MD", sd = "up"),
                 t_bot := track(wire("vss", vss_c, to = "right")),
             ],
@@ -653,7 +653,7 @@ fn stick_align_lines_private_contact_set_lowers_structured_filter_and_disjoint_m
                     s1 := cells(
                         "X1",
                         above = [
-                            t_vdd := track(vdd_bus := wire("vdd", contacts(s1, "vdd"), vdd_l, vdd_r, layer = "m4")),
+                            t_vdd := track(vdd_bus := wire("vdd", contacts(s1), vdd_l, vdd_r, layer = "m4")),
                         ],
                     ),
                 ],
@@ -789,7 +789,7 @@ layout(
                     s1 := cells(
                         "X1",
                         above = [
-                            t1 := track(wire("vdd", contacts(s1, "vdd"), v_pos, v_mid, v_neg, layer = "m4")),
+                            t1 := track(wire("vdd", contacts(s1), v_pos, v_mid, v_neg, layer = "m4")),
                         ],
                     ),
                 ],
@@ -819,7 +819,7 @@ def cut_b():
                     s2 := cells(
                         "X2",
                         above = [
-                            t2 := track(wire("vdd", contacts(s2, "vdd"), v_pos, v_mid, v_neg, layer = "m4")),
+                            t2 := track(wire("vdd", contacts(s2), v_pos, v_mid, v_neg, layer = "m4")),
                         ],
                     ),
                 ],
@@ -1112,7 +1112,7 @@ layout(
             columns = [left_end(m1, r_tap), right_end(m1, r_tap)],
             rows = [
                 m1 := row("M0", sd = "down"),
-                r_tap := rail("vss", contacts(m1, "vss")),
+                r_tap := rail("vss", contacts(m1)),
             ],
         ),
     ],
@@ -1153,14 +1153,14 @@ layout(
             columns = [left_end(m1, r_tap1), right_end(m1, r_tap1)],
             rows = [
                 m1 := row("M0", sd = "down"),
-                r_tap1 := rail("vss", contacts(m1, "vss")),
+                r_tap1 := rail("vss", contacts(m1)),
             ],
         ),
         frame(
             columns = [left_end(m2, r_tap2), right_end(m2, r_tap2)],
             rows = [
                 m2 := row("M0", sd = "down"),
-                r_tap2 := rail("vss", contacts(m2, "vss")),
+                r_tap2 := rail("vss", contacts(m2)),
             ],
         ),
     ],

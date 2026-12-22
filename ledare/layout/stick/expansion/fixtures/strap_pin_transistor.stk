@@ -11,11 +11,11 @@ layout(
             ],
             rows = [
                 tail := row("M0", sd = "up"),
-                ground := rail("vss", contacts(tail, "vss")),
+                ground := rail("vss", contacts(tail)),
             ],
             straps = [
-                s_bias := strap("bias", gate(tail, "bias")),
-                s_tail := strap("tail", contacts(tail, "tail")),
+                s_bias := strap("bias", gate(tail)),
+                s_tail := strap("tail", contacts(tail)),
             ],
         ),
     ],

@@ -13,7 +13,7 @@ layout(
                 strips := cells("XV"),
             ],
             straps = [
-                strap("tail", [contacts(strips, "tail"), up], layer = "m3"),
+                strap("tail", [contacts(strips), up], layer = "m3"),
             ],
         ),
     ],

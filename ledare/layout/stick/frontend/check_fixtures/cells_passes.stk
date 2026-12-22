@@ -26,25 +26,25 @@ layout(
                         t_vdd := track(
                             w_vdd := wire(
                                 "vdd",
-                                contacts(stages, "vdd"),
+                                contacts(stages),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
                         ),
-                        t_mid := track(wire("mid", contacts(stages, "mid"), layer = "m4")),
+                        t_mid := track(wire("mid", contacts(stages), layer = "m4")),
                     ],
                     below = [
                         t_a := track(
-                            wire("a", a_col, contacts(stages, "a"), layer = "m4"),
-                            wire("y", contacts(stages, "y"), y_col, layer = "m4"),
+                            wire("a", a_col, contacts(stages), layer = "m4"),
+                            wire("y", contacts(stages), y_col, layer = "m4"),
                         ),
                     ],
                 ),
-                t_out := track(wire("outp", contacts(comparator, "outp"), layer = "m4")),
+                t_out := track(wire("outp", contacts(comparator), layer = "m4")),
                 comparator := cells("XC", turned = {"XC": 180}),
                 t_top := track(
-                    wire("topp", contacts(comparator, "topp"), contacts(left(arrays), "topp")),
-                    wire("topn", contacts(comparator, "topn"), contacts(right(arrays), "topn")),
+                    wire("topp", contacts(comparator), contacts(left(arrays))),
+                    wire("topn", contacts(comparator), contacts(right(arrays))),
                 ),
                 arrays := cells(
                     "XP | XN",
@@ -53,8 +53,8 @@ layout(
                         t_vss := track(
                             wire(
                                 "vss",
-                                [contacts(left(arrays), "vss"), vss_left],
-                                [contacts(right(arrays), "vss"), vss_right],
+                                [contacts(left(arrays)), vss_left],
+                                [contacts(right(arrays)), vss_right],
                                 layer = "m1",
                             ),
                         ),

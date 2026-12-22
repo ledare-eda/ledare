@@ -33,8 +33,8 @@ fn track_only_mirror_y_columns_without_row_axis_uses_free_about_fallback() {
             ],
             rows = [
                 upper := row(\"M1\", sd = \"down\"),
-                t_up := track(wire(\"outn\", contacts(upper, \"outn\"), on_c)),
-                t_dn := track(wire(\"outp\", contacts(lower, \"outp\"), op_c)),
+                t_up := track(wire(\"outn\", contacts(upper), on_c)),
+                t_dn := track(wire(\"outp\", contacts(lower), op_c)),
                 lower := row(\"M2\", sd = \"up\"),
                 ground := rail(\"vss\"),
             ],
@@ -191,7 +191,7 @@ fn half_turn_about_honors_keyed_and_site_filters() {
     // 1. Keyed `without = [site("XS.s", "left")]` excludes `XS.s.left` so `about`
     //    picks `XS.s.right` paired with `XU.s.right` (the inner mirrored pair).
     let exp = run_case(
-        r#"strap("vss", contacts(pair, "vss"), layer = "m4"),"#,
+        r#"strap("vss", contacts(pair), layer = "m4"),"#,
         r#"half_turn(
             about = [
                 contact_set(left(pair), "vss", without = [site("XS.s", "left")]),
@@ -213,7 +213,7 @@ fn half_turn_about_honors_keyed_and_site_filters() {
 
     // 2. Unknown site key in `half_turn(about=...)` is refused.
     let errs = run_case(
-        r#"strap("vss", contacts(pair, "vss"), layer = "m4"),"#,
+        r#"strap("vss", contacts(pair), layer = "m4"),"#,
         r#"half_turn(
             about = [
                 contact_set(left(pair), "vss", without = [site("XS.s", "bogus")]),
@@ -229,7 +229,7 @@ fn half_turn_about_honors_keyed_and_site_filters() {
 
     // 3. `only_sites = ["bus"]` in `half_turn(about=...)` selects the optional site.
     let exp_opt = run_case(
-        r#"strap("vss", contacts(pair, "vss", only_sites = ["bus"]), layer = "m4"),"#,
+        r#"strap("vss", contacts(pair, only_sites = ["bus"]), layer = "m4"),"#,
         r#"half_turn(
             about = [
                 contact_set(left(pair), "vss", only_sites = ["bus"]),
@@ -270,7 +270,7 @@ fn whole_row_optional_site_strap_pairs_and_establishes_centre() {
                 pair := cells("XS | XU", mirrored = ["XU"]),
             ],
             straps = [
-                strap("vss", contacts(pair, "vss", only_sites = ["bus"]), layer = "m4"),
+                strap("vss", contacts(pair, only_sites = ["bus"]), layer = "m4"),
             ],
             symmetry = [
                 mirror_x(),
@@ -409,8 +409,8 @@ fn mirror_y_optional_site_centre_ignores_unjoined_same_width_default_site() {
             straps = [
                 strap(
                     "vss",
-                    contacts(r_top, "vss", only_sites = ["bus"]),
-                    contacts(r_bot, "vss", only_sites = ["bus"]),
+                    contacts(r_top, only_sites = ["bus"]),
+                    contacts(r_bot, only_sites = ["bus"]),
                     layer = "m4",
                 ),
             ],

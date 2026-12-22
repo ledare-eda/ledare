@@ -11,11 +11,11 @@ layout(
                 right_end(top, load, pair, bottom),
             ],
             rows = [
-                top := rail("vdd", contacts(load, "vdd")),
+                top := rail("vdd", contacts(load)),
                 load := row("M3 | M4", sd = "down"),
                 t_out := track(
-                    wire("outn", [contacts(load, "outn"), contacts(pair, "outn"), outn_col]),
-                    wire("outp", [contacts(load, "outp"), contacts(pair, "outp"), outp_col]),
+                    wire("outn", [contacts(load), contacts(pair), outn_col]),
+                    wire("outp", [contacts(load), contacts(pair), outp_col]),
                 ),
                 pair := row("M1 | M2", sd = "up"),
                 bottom := rail("vss"),

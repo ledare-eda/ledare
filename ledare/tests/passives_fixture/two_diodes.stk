@@ -16,18 +16,13 @@ layout(
                         t_vss := track(
                             w_vss := wire(
                                 "vss",
-                                contacts(pair, "vss"),
+                                contacts(pair),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
                         ),
                         t_g := track(
-                            w_g := wire(
-                                "g",
-                                contacts(pair, "g"),
-                                layer = "m4",
-                                to = ["left", "right"],
-                            ),
+                            w_g := wire("g", contacts(pair), layer = "m4", to = ["left", "right"]),
                         ),
                     ],
                 ),

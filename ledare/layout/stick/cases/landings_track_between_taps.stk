@@ -17,21 +17,21 @@ layout(
                 top := rail("vss", v_col, w_col),
                 upper := row(
                     "M1 | M1",
-                    below = [t_x := track(wire("x", contacts(upper, "x")))],
+                    below = [t_x := track(wire("x", contacts(upper)))],
                     sd = "down",
                 ),
-                t_upper := track(wire("tail", l_col, contacts(upper, "tail"), r_col)),
+                t_upper := track(wire("tail", l_col, contacts(upper), r_col)),
                 tail := row(
                     "M5 M0 | M0 M5",
-                    below = [t_ibias := track(wire("ibias", contacts(tail, "ibias")))],
+                    below = [t_ibias := track(wire("ibias", contacts(tail)))],
                     sd = "down",
                 ),
-                t_tail := track(wire("tail", [contacts(tail, "tail"), l_col, r_col])),
-                taps := rail("vss", contacts(tail, "vss"), v_col, w_col),
+                t_tail := track(wire("tail", [contacts(tail), l_col, r_col])),
+                taps := rail("vss", contacts(tail), v_col, w_col),
             ],
             straps = [
-                s_x := strap("x", contacts(upper, "x"), gate(upper, "x")),
-                s_ibias := strap("ibias", contacts(tail, "ibias"), gate(tail, "ibias")),
+                s_x := strap("x", contacts(upper), gate(upper)),
+                s_ibias := strap("ibias", contacts(tail), gate(tail)),
             ],
             symmetry = [
                 mirror_x(columns = {l_col: r_col, v_col: w_col}),

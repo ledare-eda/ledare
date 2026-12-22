@@ -10,16 +10,16 @@ layout(
                 right_end(top, load, bottom),
             ],
             rows = [
-                top := rail("vdd", contacts(load, "vdd")),
+                top := rail("vdd", contacts(load)),
                 load := row("M3 | M4", sd = "up"),
                 t_g := track(
                     wire(
                         "outn",
-                        outer(gate(left(load), "outn"), -1),
-                        inner(gate(left(load), "outn", head_cuts = "one")),
+                        outer(gate(left(load)), -1),
+                        inner(gate(left(load), head_cuts = "one")),
                         outn_col,
-                        inner(gate(right(load), "outn")),
-                        outer(gate(right(load), "outn"), -1),
+                        inner(gate(right(load))),
+                        outer(gate(right(load)), -1),
                     ),
                 ),
                 bottom := rail("vss"),

@@ -5,8 +5,8 @@
 `contacts(...)` joins, reusing `tapping`'s two-cell row (`X1 X2` over
 `:drawn_tapped`):
 
-- splitting `contacts(stages, "d", without = ["X2.d"])` and
-  `contacts(stages, "d", only = ["X2.d"], cuts = "one")` draws 2 `via3` cuts on
+- splitting `contacts(stages, without = ["X2.d"])` and
+  `contacts(stages, only = ["X2.d"], cuts = "one")` draws 2 `via3` cuts on
   `X1.d` and 1 stated single cut on `X2.d` alone (`single_cuts` records only
   `t_d.d/stages.X2.d.via`);
 - `no_end_pads(at = [label])` on a filtered join releases only that pin's via
@@ -163,7 +163,7 @@ layout(
                         t_s := track(
                             w_s := wire(
                                 "s",
-                                contacts(stages, "s", continues = True),
+                                contacts(stages, continues = True),
                                 layer = "m1",
                                 to = ["left", "right"],
                             ),
@@ -171,8 +171,8 @@ layout(
                         t_d := track(
                             w_d := wire(
                                 "d",
-                                contacts(stages, "d", without = ["X2.d"]),
-                                contacts(stages, "d", only = ["X2.d"], cuts = "one"),
+                                contacts(stages, without = ["X2.d"]),
+                                contacts(stages, only = ["X2.d"], cuts = "one"),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
@@ -180,7 +180,7 @@ layout(
                         t_g := track(
                             w_g := wire(
                                 "g",
-                                contacts(stages, "g"),
+                                contacts(stages),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
@@ -223,9 +223,7 @@ layout(
         ]
         self.assertEqual(len(x1_joins), 1, choices)
         self.assertTrue(
-            x1_joins[0].startswith(
-                'contacts(stages, "d", without = ["X2.d"], cuts = "two_'
-            ),
+            x1_joins[0].startswith('contacts(stages, without = ["X2.d"], cuts = "two_'),
             x1_joins[0],
         )
 
@@ -268,7 +266,7 @@ layout(
                         t_s := track(
                             w_s := wire(
                                 "s",
-                                contacts(stages, "s", continues = True),
+                                contacts(stages, continues = True),
                                 layer = "m1",
                                 to = ["left", "right"],
                             ),
@@ -276,8 +274,8 @@ layout(
                         t_d := track(
                             w_d := wire(
                                 "d",
-                                contacts(stages, "d", without = ["X2.d"]),
-                                x2_d := contacts(stages, "d", only = ["X2.d"], cuts = "one"),
+                                contacts(stages, without = ["X2.d"]),
+                                x2_d := contacts(stages, only = ["X2.d"], cuts = "one"),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
@@ -285,7 +283,7 @@ layout(
                         t_g := track(
                             w_g := wire(
                                 "g",
-                                contacts(stages, "g"),
+                                contacts(stages),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
@@ -334,18 +332,18 @@ layout(
                     "X1 | X2",
                     mirrored = ["X1"],
                     turned = ["X1", "X2"],
-                    above = [t_ug := track(wire("g", contacts(upper, "g"), g_col, layer = "m4"))],
+                    above = [t_ug := track(wire("g", contacts(upper), g_col, layer = "m4"))],
                     below = [
                         t_ud := track(
                             w_ud := wire(
                                 "d",
-                                contacts(left(upper), "d", only = ["X1.d"]),
-                                contacts(right(upper), "d", only = ["X2.d"], cuts = "one"),
+                                contacts(left(upper), only = ["X1.d"]),
+                                contacts(right(upper), only = ["X2.d"], cuts = "one"),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
                         ),
-                        t_us := track(wire("s", contacts(upper, "s"), s_col)),
+                        t_us := track(wire("s", contacts(upper), s_col)),
                     ],
                 ),
                 t_s := track(w_s := wire("s", s_col, to = "left")),
@@ -353,10 +351,10 @@ layout(
                     "X3 | X4",
                     mirrored = ["X3"],
                     above = [
-                        t_ls := track(wire("s", contacts(lower, "s"), s_col)),
-                        t_ld := track(wire("d", contacts(lower, "d"), d_col, layer = "m4")),
+                        t_ls := track(wire("s", contacts(lower), s_col)),
+                        t_ld := track(wire("d", contacts(lower), d_col, layer = "m4")),
                     ],
-                    below = [t_lg := track(wire("g", contacts(lower, "g"), g_col, layer = "m4"))],
+                    below = [t_lg := track(wire("g", contacts(lower), g_col, layer = "m4"))],
                 ),
             ],
             symmetry = [

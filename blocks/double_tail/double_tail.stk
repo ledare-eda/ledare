@@ -47,56 +47,53 @@ layout(
                 w := column("vdd"),
             ],
             rows = [
-                vdd_top := rail("vdd", contacts(latch_p, "vdd")),
+                vdd_top := rail("vdd", contacts(latch_p)),
                 t_clkb := track(clkb := wire("clkb", k, l, layer = "m3")),
                 latch_p := row(
                     "MD11 M11 M9 | M10 M11 MD11" if dummies else "M11 M9 | M10 M11",
                     above = [
                         t_latch_p := track(
-                            wire("outp", o, contacts(latch_p, "outp")),
-                            wire("outn", contacts(latch_p, "outn"), q),
+                            wire("outp", o, contacts(latch_p)),
+                            wire("outn", contacts(latch_p), q),
                         ),
-                        t_tail2 := track(wire("tail2", contacts(latch_p, "tail2"))),
+                        t_tail2 := track(wire("tail2", contacts(latch_p))),
                     ],
                     sd = "up",
                 ),
                 t_gates := track(
-                    wire("clk", [gate(left(latch_p), "clk"), c], when = dummies),
-                    wire("clkb", [gate(left(latch_p), "clkb"), k]),
-                    wire("clkb", [gate(right(latch_p), "clkb"), l]),
-                    wire("clk", [gate(right(latch_p), "clk"), d], when = dummies),
+                    wire("clk", [gate(left(latch_p)), c], when = dummies),
+                    wire("clkb", [gate(left(latch_p)), k]),
+                    wire("clkb", [gate(right(latch_p)), l]),
+                    wire("clk", [gate(right(latch_p)), d], when = dummies),
                 ),
                 high := track(
                     wire("outp", o, t, end(), layer = "m4"),
-                    wire("outn", n, gate(latch_p, "outn")),
+                    wire("outn", n, gate(latch_p)),
                     wire("outn", n_high := via(n), u, q, layer = "m4"),
-                    wire("outp", gate(latch_p, "outp"), p),
+                    wire("outp", gate(latch_p), p),
                 ),
                 low := track(
                     wire("outp", o, t, p_low := via(p), layer = "m4"),
-                    wire("outn", gate(latch_n, "outn"), n),
-                    wire("outp", p, gate(latch_n, "outp")),
+                    wire("outn", gate(latch_n), n),
+                    wire("outp", p, gate(latch_n)),
                     wire("outn", end(), u, q, layer = "m4"),
                 ),
                 t_jogs := track(wire("clkb", k, e), wire("clkb", h, l), when = dummies),
-                t_feedback := track(
-                    wire("fn", f, gate(latch_n, "fn")),
-                    wire("fp", gate(latch_n, "fp"), g),
-                ),
+                t_feedback := track(wire("fn", f, gate(latch_n)), wire("fp", gate(latch_n), g)),
                 latch_n := row(
                     "M7 M5 | M6 M8",
                     below = [
                         t_latch_n := track(
-                            wire("outp", o, contacts(latch_n, "outp")),
-                            wire("outn", contacts(latch_n, "outn"), q),
+                            wire("outp", o, contacts(latch_n)),
+                            wire("outn", contacts(latch_n), q),
                         ),
                     ],
                     sd = "down",
                 ),
                 vss := rail(
                     "vss",
-                    contacts(latch_n, "vss"),
-                    contacts(input, "vss"),
+                    contacts(latch_n),
+                    contacts(input),
                     width = vss_width,
                     why = """
                         wider than the PDK's tap rail, so that the straps from the latch's and the
@@ -108,51 +105,44 @@ layout(
                     "M1 M0 | M0 M2",
                     above = [
                         t_input := track(
-                            wire("fn", f, contacts(input, "fn")),
-                            wire("fp", contacts(input, "fp"), g),
+                            wire("fn", f, contacts(input)),
+                            wire("fp", contacts(input), g),
                         ),
-                        t_tail1 := track(wire("tail1", contacts(input, "tail1"))),
+                        t_tail1 := track(wire("tail1", contacts(input))),
                     ],
                     sd = "up",
                 ),
                 t_inputs := track(
-                    inp := wire("inp", end(), gate(input, "inp")),
-                    inn := wire("inn", gate(input, "inn"), end()),
+                    inp := wire("inp", end(), gate(input)),
+                    inn := wire("inn", gate(input), end()),
                 ),
                 t_dummy_gates := track(
-                    wire("clkb", [gate(left(precharge), "clkb"), e]),
-                    wire("clkb", [gate(right(precharge), "clkb"), h]),
+                    wire("clkb", [gate(left(precharge)), e]),
+                    wire("clkb", [gate(right(precharge)), h]),
                     when = dummies,
                 ),
                 t_clk := track(
-                    clk_wire := wire(
-                        "clk",
-                        c,
-                        gate(input, "clk"),
-                        gate(precharge, "clk"),
-                        d,
-                        layer = "m4",
-                    ),
+                    clk_wire := wire("clk", c, gate(input), gate(precharge), d, layer = "m4"),
                     when = dummies,
                 ),
                 precharge := row(
                     "MD3 ~ M3 | M4 ~ MD4" if dummies else "M3 | M4",
                     below = [
                         t_precharge := track(
-                            wire("fn", f, contacts(precharge, "fn")),
-                            wire("fp", contacts(precharge, "fp"), g),
+                            wire("fn", f, contacts(precharge)),
+                            wire("fp", contacts(precharge), g),
                         ),
                     ],
                     sd = "down",
                 ),
-                vdd_bottom := rail("vdd", contacts(precharge, "vdd")),
+                vdd_bottom := rail("vdd", contacts(precharge)),
             ],
             straps = [
                 strap("vdd", v, vdd_top, layer = "m2"),
                 strap("vdd", vdd_top, w, layer = "m2"),
                 strap("vdd", v, vdd_bottom, layer = "m2"),
                 strap("vdd", vdd_bottom, w, layer = "m2"),
-                clk_strap := strap("clk", gate(input, "clk"), gate(precharge, "clk"), when = plain),
+                clk_strap := strap("clk", gate(input), gate(precharge), when = plain),
             ],
             symmetry = [
                 mirror_x(

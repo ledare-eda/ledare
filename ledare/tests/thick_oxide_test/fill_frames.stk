@@ -45,15 +45,15 @@ layout(
             rows = [
                 top1 := rail("vss", vss1_l, vss1_r),
                 t_gates1 := track(
-                    wire("inp1", [gate(pair1, "inp1"), inp1_pin]),
-                    wire("inn1", [gate(pair1, "inn1"), inn1_pin]),
+                    wire("inp1", [gate(pair1), inp1_pin]),
+                    wire("inn1", [gate(pair1), inn1_pin]),
                 ),
                 pair1 := row("MN1 | MN2", sd = "down"),
                 t_drains1 := track(
-                    wire("outn1", [contacts(pair1, "outn1"), outn1_pin]),
-                    wire("outp1", [contacts(pair1, "outp1"), outp1_pin]),
+                    wire("outn1", [contacts(pair1), outn1_pin]),
+                    wire("outp1", [contacts(pair1), outp1_pin]),
                 ),
-                ground1 := rail("vss", contacts(pair1, "vss"), vss1_l, vss1_r),
+                ground1 := rail("vss", contacts(pair1), vss1_l, vss1_r),
             ],
             symmetry = [
                 mirror_x(
@@ -76,15 +76,15 @@ layout(
             rows = [
                 top2 := rail("vss", vss2_l, vss2_r),
                 t_gates2 := track(
-                    wire("inp2", [gate(pair2, "inp2"), inp2_pin]),
-                    wire("inn2", [gate(pair2, "inn2"), inn2_pin]),
+                    wire("inp2", [gate(pair2), inp2_pin]),
+                    wire("inn2", [gate(pair2), inn2_pin]),
                 ),
                 pair2 := row("MN3 | MN4", sd = "down"),
                 t_drains2 := track(
-                    wire("outn2", [contacts(pair2, "outn2"), outn2_pin]),
-                    wire("outp2", [contacts(pair2, "outp2"), outp2_pin]),
+                    wire("outn2", [contacts(pair2), outn2_pin]),
+                    wire("outp2", [contacts(pair2), outp2_pin]),
                 ),
-                ground2 := rail("vss", contacts(pair2, "vss"), vss2_l, vss2_r),
+                ground2 := rail("vss", contacts(pair2), vss2_l, vss2_r),
             ],
             symmetry = [
                 mirror_x(
@@ -107,15 +107,15 @@ layout(
             rows = [
                 top3 := rail("vss", vss3_l, vss3_r),
                 t_gates3 := track(
-                    wire("inp3", [gate(pair3, "inp3"), inp3_pin]),
-                    wire("inn3", [gate(pair3, "inn3"), inn3_pin]),
+                    wire("inp3", [gate(pair3), inp3_pin]),
+                    wire("inn3", [gate(pair3), inn3_pin]),
                 ),
                 pair3 := row("MN5 | MN6", sd = "down"),
                 t_drains3 := track(
-                    wire("outn3", [contacts(pair3, "outn3"), outn3_pin]),
-                    wire("outp3", [contacts(pair3, "outp3"), outp3_pin]),
+                    wire("outn3", [contacts(pair3), outn3_pin]),
+                    wire("outp3", [contacts(pair3), outp3_pin]),
                 ),
-                ground3 := rail("vss", contacts(pair3, "vss"), vss3_l, vss3_r),
+                ground3 := rail("vss", contacts(pair3), vss3_l, vss3_r),
             ],
             symmetry = [
                 mirror_x(

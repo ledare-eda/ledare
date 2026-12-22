@@ -15,11 +15,11 @@ layout(
             rows = [
                 nmos := row(
                     "MNA | MNB",
-                    above = [t_g := track(wire("g", g_pin, gate(nmos, "g")))],
+                    above = [t_g := track(wire("g", g_pin, gate(nmos)))],
                     sd = "down",
                 ),
-                t_a := track(wire("MNA.d", a_col, contacts(nmos, "MNA.d"))),
-                taps := rail("vss", contacts(nmos, "vss"), vss_pin),
+                t_a := track(wire("MNA.d", a_col, contacts(nmos))),
+                taps := rail("vss", contacts(nmos), vss_pin),
             ],
         ),
     ],

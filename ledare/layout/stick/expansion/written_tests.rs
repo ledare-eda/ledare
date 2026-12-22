@@ -26,7 +26,7 @@ fn a_statement_is_the_layouts_and_a_cuts_where_no_via_stands_says_nothing() {
     let text = layout(
         "tail, ground",
         "                tail := row(\"M0\", sd = \"down\"),
-                ground := rail(\"vss\", contacts(tail, \"vss\", cuts = \"one\")),
+                ground := rail(\"vss\", contacts(tail, cuts = \"one\")),
 ",
     )
     .replace(
@@ -51,7 +51,7 @@ fn a_placed_blocks_group_named_by_its_members_paths_is_written_as_named() {
     let text = layout(
         "tail, ground",
         "                tail := row(\"M0\", sd = \"down\"),
-                ground := rail(\"vss\", contacts(tail, \"vss\")),
+                ground := rail(\"vss\", contacts(tail)),
 ",
     );
     let members = || vec!["XC/M1".to_string(), "XC/M2".to_string()];

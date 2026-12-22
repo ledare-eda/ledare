@@ -31,23 +31,23 @@ layout(
                         t_vdd := track(
                             w_vdd := wire(
                                 "vdd",
-                                contacts(stages, "vdd"),
+                                contacts(stages),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
                         ),
                         t_a := track(
-                            wire("al", al_col, contacts(stages, "al"), layer = "m4"),
-                            wire("ar", contacts(stages, "ar"), ar_col, layer = "m4"),
+                            wire("al", al_col, contacts(stages), layer = "m4"),
+                            wire("ar", contacts(stages), ar_col, layer = "m4"),
                         ),
                         t_y := track(
-                            wire("yl", yl_col, contacts(stages, "yl"), layer = "m4"),
-                            wire("yr", contacts(stages, "yr"), yr_col, layer = "m4"),
+                            wire("yl", yl_col, contacts(stages), layer = "m4"),
+                            wire("yr", contacts(stages), yr_col, layer = "m4"),
                         ),
                         t_vss := track(
                             w_vss := wire(
                                 "vss",
-                                contacts(stages, "vss"),
+                                contacts(stages),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),

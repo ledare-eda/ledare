@@ -1520,8 +1520,8 @@ impl<'a> Expander<'a> {
                 }
                 Some(whole.segments(pieces, false, axis))
             }
-            StrapExpanded::Diode { pieces, .. } => {
-                let pieces = pieces.clone();
+            StrapExpanded::Diode { links } => {
+                let pieces: Vec<String> = links.iter().map(|(p, ..)| p.clone()).collect();
                 if !self.claim_whole(whole, &pieces, &pieces, tracker) {
                     return None;
                 }
@@ -2066,25 +2066,21 @@ impl<'a> Expander<'a> {
                             port_name, run_id, &who, line, &made, first, last, range, tracker, out,
                         );
                     }
-                    StrapExpanded::Rows { links, .. } => {
+                    StrapExpanded::Rows { links } | StrapExpanded::Diode { links } => {
+                        let diode = matches!(expanded, StrapExpanded::Diode { .. });
                         let links = links.clone();
-                        let a_contacts = match self.resolve_rows_strap_endpoint(run_id, first) {
-                            Ok(c) => c,
-                            Err(msg) => {
-                                self.fail(first.range(), msg);
-                                return;
+                        let mut ends: Vec<BTreeSet<String>> = Vec::new();
+                        for end in [first, last] {
+                            match self.resolve_rows_strap_endpoint(run_id, end) {
+                                Ok(contacts) => ends.push(contacts.into_iter().collect()),
+                                Err(msg) => {
+                                    self.fail(end.range(), msg);
+                                    return;
+                                }
                             }
-                        };
-                        let b_contacts = match self.resolve_rows_strap_endpoint(run_id, last) {
-                            Ok(c) => c,
-                            Err(msg) => {
-                                self.fail(last.range(), msg);
-                                return;
-                            }
-                        };
-                        let a_set: BTreeSet<&str> = a_contacts.iter().map(String::as_str).collect();
-                        let b_set: BTreeSet<&str> = b_contacts.iter().map(String::as_str).collect();
-                        if !a_set.is_empty() && a_set == b_set {
+                        }
+                        let (a, b) = (&ends[0], &ends[1]);
+                        if !a.is_empty() && a == b {
                             self.fail(
                                 range,
                                 format!(
@@ -2094,84 +2090,79 @@ impl<'a> Expander<'a> {
                             );
                             return;
                         }
-                        let chains = rows_strap_chains(&links, run_members);
-                        let mut matched: Vec<Vec<String>> = Vec::new();
-                        for (contacts, pieces) in chains {
-                            for i in 0..contacts.len() {
-                                for j in (i + 1)..contacts.len() {
-                                    let ab =
-                                        a_set.contains(contacts[i]) && b_set.contains(contacts[j]);
-                                    let ba =
-                                        b_set.contains(contacts[i]) && a_set.contains(contacts[j]);
-                                    if ab || ba {
-                                        let sub: Vec<String> =
-                                            pieces[i..j].iter().map(|p| (*p).to_string()).collect();
-                                        if !matched.contains(&sub) {
-                                            matched.push(sub);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        match matched.as_slice() {
-                            [selected] => {
-                                let label = format!("between_joins({who}, ...)");
-                                if let Err(msg) =
-                                    tracker.claim_segments(port_name, &label, selected)
-                                {
-                                    self.fail(range, msg);
-                                    return;
-                                }
-                                if !tracker.suppress_exports {
-                                    self.export_straight_pieces(port_name, selected);
-                                }
-                                out.push(AuthoredAccessLeaf {
-                                    label,
-                                    start: range.start,
-                                    end: range.end,
-                                    kind: Some(authored_access_leaf::Kind::Segments(Box::new(
-                                        AuthoredSegments {
-                                            segments: selected.clone(),
-                                            expand_whole_run: false,
-                                            straight_orientation: EnumValue::from(
-                                                Axis::AXIS_VERTICAL,
-                                            ),
-                                            ..Default::default()
-                                        },
-                                    ))),
-                                    ..Default::default()
-                                });
-                            }
-                            [] => {
-                                self.fail(
-                                    range,
+                        let matched = if diode {
+                            diode_paths(&links, a, b)
+                        } else {
+                            rows_strap_paths(&links, run_members, a, b)
+                        };
+                        let [selected] = matched.as_slice() else {
+                            self.fail(
+                                range,
+                                if matched.is_empty() {
                                     format!(
-                                        "`between_joins` on {who} matched no facing pair or \
-                                         continuous vertical subrun between the two endpoints"
-                                    ),
-                                );
-                            }
-                            many => {
-                                let names: Vec<String> =
-                                    many.iter().map(|s| s.join("..")).collect();
-                                self.fail(
-                                    range,
+                                        "`between_joins` on {who} matched no {} between the two \
+                                         endpoints",
+                                        if diode {
+                                            "path"
+                                        } else {
+                                            "facing pair or continuous vertical subrun"
+                                        }
+                                    )
+                                } else {
+                                    let names: Vec<String> =
+                                        matched.iter().map(|s| s.join("..")).collect();
                                     format!(
                                         "`between_joins` on {who} is ambiguous across {} competing \
                                          subruns ({}): narrow the endpoints to select one subrun",
-                                        many.len(),
+                                        matched.len(),
                                         names.join(", ")
-                                    ),
-                                );
+                                    )
+                                },
+                            );
+                            return;
+                        };
+                        // A diode's path from a contact by the bus to a gate
+                        // strap turns, so it stands along no axis.
+                        let orientation = if diode {
+                            self.diode_path_axis(selected)
+                        } else {
+                            Axis::AXIS_VERTICAL
+                        };
+                        let label = format!("between_joins({who}, ...)");
+                        if let Err(msg) = tracker.claim_segments(port_name, &label, selected) {
+                            self.fail(range, msg);
+                            return;
+                        }
+                        if !tracker.suppress_exports {
+                            if orientation == Axis::AXIS_UNSPECIFIED {
+                                for piece in selected {
+                                    self.export(port_name, piece, false);
+                                }
+                            } else {
+                                self.export_straight_pieces(port_name, selected);
                             }
                         }
+                        out.push(AuthoredAccessLeaf {
+                            label,
+                            start: range.start,
+                            end: range.end,
+                            kind: Some(authored_access_leaf::Kind::Segments(Box::new(
+                                AuthoredSegments {
+                                    segments: selected.clone(),
+                                    expand_whole_run: false,
+                                    straight_orientation: EnumValue::from(orientation),
+                                    ..Default::default()
+                                },
+                            ))),
+                            ..Default::default()
+                        });
                     }
-                    _ => {
+                    StrapExpanded::LonePin { .. } => {
                         self.fail(
                             range,
                             format!(
-                                "`between_joins` does not support diode or lone-terminal strap \
-                                 {who}"
+                                "`between_joins` takes a piece between two joins, and the strap \
+                                 {who} has one terminal alone"
                             ),
                         );
                     }
@@ -3460,12 +3451,13 @@ impl<'a> Expander<'a> {
                     )),
                 }
             }
-            StrapExpanded::Diode { pieces } if pieces.len() == 1 => {
-                match self.single_segment_axis(pieces) {
+            StrapExpanded::Diode { links } if links.len() == 1 => {
+                let pieces = vec![links[0].0.clone()];
+                match self.single_segment_axis(&pieces) {
                     Axis::AXIS_UNSPECIFIED => Err(format!(
                         "`midline({who})` requires a straight conductor with a known orientation"
                     )),
-                    axis => Ok((pieces.clone(), false, axis)),
+                    axis => Ok((pieces, false, axis)),
                 }
             }
             _ => Err(format!(
@@ -3541,6 +3533,19 @@ impl<'a> Expander<'a> {
             axis,
             Some(term),
         ))
+    }
+
+    /// The axis of a diode strap's path `pieces`: its one piece's, or the
+    /// bus's where the path runs along it alone. None of a path that turns,
+    /// and none of two contacts' pieces to one gate strap, which stand side by
+    /// side.
+    fn diode_path_axis(&self, pieces: &[String]) -> Axis {
+        let along = |p: &String| self.single_segment_axis(std::slice::from_ref(p));
+        match pieces {
+            [only] => along(only),
+            _ if pieces.iter().all(|p| along(p) == Axis::AXIS_HORIZONTAL) => Axis::AXIS_HORIZONTAL,
+            _ => Axis::AXIS_UNSPECIFIED,
+        }
     }
 
     /// Orientation of a single-piece strap (`AXIS_HORIZONTAL` or `AXIS_VERTICAL`),
@@ -3724,6 +3729,72 @@ fn rows_strap_chains<'b>(
         }
     }
     chains
+}
+
+/// The subruns of a strap between rows, `links`, from a contact of `a` to one
+/// of `b`, each its pieces.
+fn rows_strap_paths(
+    links: &[(String, String, String)],
+    run_members: &BTreeMap<String, Vec<String>>,
+    a: &BTreeSet<String>,
+    b: &BTreeSet<String>,
+) -> Vec<Vec<String>> {
+    let mut paths: Vec<Vec<String>> = Vec::new();
+    for (contacts, pieces) in rows_strap_chains(links, run_members) {
+        for i in 0..contacts.len() {
+            for j in (i + 1)..contacts.len() {
+                let (low, high) = (contacts[i], contacts[j]);
+                if a.contains(low) && b.contains(high) || b.contains(low) && a.contains(high) {
+                    let path: Vec<String> = pieces[i..j].iter().map(|p| (*p).to_string()).collect();
+                    if !paths.contains(&path) {
+                        paths.push(path);
+                    }
+                }
+            }
+        }
+    }
+    paths
+}
+
+/// The paths of a diode strap, `links`, from a contact or gate strap of `a` to
+/// one of `b`, each its pieces in order. The strap is a tree, so each pair has
+/// one, whose side branches it leaves out.
+fn diode_paths(
+    links: &[(String, String, String)],
+    a: &BTreeSet<String>,
+    b: &BTreeSet<String>,
+) -> Vec<Vec<String>> {
+    fn walk(
+        links: &[(String, String, String)],
+        at: &str,
+        to: &BTreeSet<String>,
+        path: &mut Vec<String>,
+        paths: &mut Vec<Vec<String>>,
+    ) {
+        if !path.is_empty() && to.contains(at) {
+            paths.push(path.clone());
+        }
+        for (piece, u, v) in links {
+            let next = if at == u {
+                v
+            } else if at == v {
+                u
+            } else {
+                continue;
+            };
+            if path.last() == Some(piece) {
+                continue;
+            }
+            path.push(piece.clone());
+            walk(links, next, to, path, paths);
+            path.pop();
+        }
+    }
+    let mut paths = Vec::new();
+    for from in a {
+        walk(links, from, b, &mut Vec::new(), &mut paths);
+    }
+    paths
 }
 
 impl Expander<'_> {

@@ -788,7 +788,7 @@ lowering keeps their room (38 at the port), where the pictures left 26.
   `x`'s track over the ends of M3's gates, and the mirror's same metal was 85 %
   of its tolerance apart.
 - sky130A's input pair's dummies' gates are strapped to the well tap above them
-  by the rail's `gate(input, "vdd")`, the pictures' rail straps of gates.
+  by the `vdd` rail's `gate(input)`, the pictures' rail straps of gates.
 
 **The inputs' crossing, its outer tracks mirrored.** The crossing above the core
 is a half turn (`half_turn(..., within = [t3, t0])`), and on each of its outer

@@ -25,7 +25,7 @@ def load():
                     right_end(top, row_m),
                 ],
                 rows = [
-                    top := rail("vdd", contacts(row_m, "vdd")),
+                    top := rail("vdd", contacts(row_m)),
                     row_m := row("M3 | M4", sd = "down", when = doubled),
                 ],
             ),

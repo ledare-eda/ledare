@@ -222,15 +222,15 @@ gates in the channels between and beside its rows, and each output's column the
 gate of its load, a diode whose drain is strapped to its gate. The inputs'
 columns stand on the upper row's gates, over both rows' drains on the same x
 (and `inn`'s left one and `inp`'s right one over the lower row's gate there):
-each stands in brackets with its gate strap (`[gate(left(quad1), "inn"), inn]`),
-and passes the drains' vias, which it doesn't list. The outputs' columns that
-end at their crossing, `outp`'s on the left and `outn`'s on the right, stand
-beside the quad's rows rather than over them, so that no other net's conductor
-covers the quad's gates (see Matching). Above the supply's tap the two sides'
-columns join, each pair crossing the axis on four `m2` tracks of its own, as the
-rows engine crossed them (see "Nets that cross the axis cross on four m2 tracks"
-in [decisions/routing.md](../../docs/internal/decisions/routing.md)): the
-outputs on the four next to the tap's rail, the inputs on the four above them.
+each stands in brackets with its gate strap (`[gate(left(quad1)), inn]`), and
+passes the drains' vias, which it doesn't list. The outputs' columns that end at
+their crossing, `outp`'s on the left and `outn`'s on the right, stand beside the
+quad's rows rather than over them, so that no other net's conductor covers the
+quad's gates (see Matching). Above the supply's tap the two sides' columns join,
+each pair crossing the axis on four `m2` tracks of its own, as the rows engine
+crossed them (see "Nets that cross the axis cross on four m2 tracks" in
+[decisions/routing.md](../../docs/internal/decisions/routing.md)): the outputs
+on the four next to the tap's rail, the inputs on the four above them.
 
 Each port's pin is a strap over the cell's height, one column per net: the left
 one of `inn` and `outn`, the right one of `inp` and `outp`, mirror images;
@@ -240,8 +240,8 @@ rail: `vss`'s at ±5.72 µm, between the tail row's straps at ±3.04 and ±6.08 
 outermost straps at ±1.60 µm. The tail's columns, ±6.34 µm from the axis, join
 the quad's sources, collected above each of its rows, and land on the track
 below its row that collects the tail's drains, where they stand, in brackets
-with them (`[contacts(tail, "tail"), tail_left, tail_right]`): between its first
-and second drains and its fifth and sixth. The bias diode's drains collect on a
+with them (`[contacts(tail), tail_left, tail_right]`): between its first and
+second drains and its fifth and sixth. The bias diode's drains collect on a
 track below the tail's, which rises to `ibias`'s pin; the picture didn't strap
 them to their gate as its diode connection would read (`ibias.sd+g`), as it
 couldn't draw them beside the access to that gate (gap 18 of

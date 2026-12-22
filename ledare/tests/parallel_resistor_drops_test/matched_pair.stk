@@ -25,8 +25,8 @@ layout(
                 strips := resistors("R1 R2", body := rail("vss"), tap = "down"),
             ],
             straps = [
-                strap("a", a_col, contacts(strips, "a", cuts = landing_cuts), layer = "m2"),
-                strap("b", contacts(strips, "b", cuts = landing_cuts), b_col, layer = "m2"),
+                strap("a", a_col, contacts(strips, cuts = landing_cuts), layer = "m2"),
+                strap("b", contacts(strips, cuts = landing_cuts), b_col, layer = "m2"),
                 strap("vss", via(body, cuts = landing_cuts), vss_col, layer = "m2"),
             ],
         ),

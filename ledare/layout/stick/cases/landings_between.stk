@@ -26,14 +26,14 @@ layout(
             rows = [
                 tail := row(
                     "M5 M0 | M0 M5",
-                    above = [t_ibias := track(wire("ibias", end(), gate(tail, "ibias"), end()))],
-                    below = [t_tail := track(wire("tail", a_pin, contacts(tail, "tail"), b_pin))],
+                    above = [t_ibias := track(wire("ibias", end(), gate(tail), end()))],
+                    below = [t_tail := track(wire("tail", a_pin, contacts(tail), b_pin))],
                     sd = "down",
                 ),
-                taps := rail("vss", contacts(tail, "vss"), v_pin, w_pin),
+                taps := rail("vss", contacts(tail), v_pin, w_pin),
             ],
             straps = [
-                s_ibias := strap("ibias", contacts(tail, "ibias"), gate(tail, "ibias")),
+                s_ibias := strap("ibias", contacts(tail), gate(tail)),
             ],
             symmetry = [
                 mirror_x(columns = {a_pin: b_pin, v_pin: w_pin}),

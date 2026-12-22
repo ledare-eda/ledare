@@ -39,18 +39,13 @@ def leaf_cut():
                             t_vdd_tap := track(
                                 wire(
                                     "vdd",
-                                    contacts(r_xb1, "vdd", only_sites = ["right"]),
+                                    contacts(r_xb1, only_sites = ["right"]),
                                     layer = "m4",
                                     to = "right",
                                 ),
                             ),
                             t_yl := track(
-                                w_yl := wire(
-                                    "y_l",
-                                    contacts(r_xb1, "y_l"),
-                                    layer = "m4",
-                                    to = "right",
-                                ),
+                                w_yl := wire("y_l", contacts(r_xb1), layer = "m4", to = "right"),
                             ),
                         ],
                     ),
@@ -90,7 +85,7 @@ def mid_cut():
                         leaf_cut(),
                         below = [
                             t_vss_tap := track(
-                                wire("vss", contacts(r_in, "vss"), layer = "m4", to = "right"),
+                                wire("vss", contacts(r_in), layer = "m4", to = "right"),
                             ),
                         ],
                     ),
@@ -138,7 +133,7 @@ layout(
                         t_vdd_l := track(
                             wire(
                                 "vdd",
-                                contacts(r_mid, "vdd", only_sites = ["left"], cuts = vdd_left_cuts),
+                                contacts(r_mid, only_sites = ["left"], cuts = vdd_left_cuts),
                                 v_vdd_l := via(vdd_col),
                                 layer = "m4",
                                 to = "left",
@@ -149,7 +144,7 @@ layout(
                         t_vss_l := track(
                             wire(
                                 "vss",
-                                contacts(r_mid, "vss", only_sites = ["extra"]),
+                                contacts(r_mid, only_sites = ["extra"]),
                                 v_vss_l := via(vss_col),
                                 layer = "m4",
                             ),
@@ -171,8 +166,8 @@ layout(
                             wire(
                                 "vdd",
                                 v_vdd_r := via(vdd_col),
-                                contacts(r_xb2, "vdd", only_sites = ["left"]),
-                                contacts(r_xb2, "vdd", without_sites = ["left"]),
+                                contacts(r_xb2, only_sites = ["left"]),
+                                contacts(r_xb2, without_sites = ["left"]),
                                 layer = "m4",
                                 to = "right",
                             ),
@@ -183,7 +178,7 @@ layout(
                             wire(
                                 "vss",
                                 v_vss_r := via(vss_col),
-                                contacts(r_xb2, "vss", only = [site("XB2.vss", "right")]),
+                                contacts(r_xb2, only = [site("XB2.vss", "right")]),
                                 layer = "m4",
                                 to = "right",
                             ),

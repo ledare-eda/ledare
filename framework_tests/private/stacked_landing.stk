@@ -30,7 +30,7 @@ layout(
                         t_y := track(
                             y_run := wire(
                                 "y",
-                                contacts(stages, "y"),
+                                contacts(stages),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
@@ -38,7 +38,7 @@ layout(
                         t_vdd := track(
                             vdd_run := wire(
                                 "vdd",
-                                contacts(stages, "vdd"),
+                                contacts(stages),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
@@ -46,16 +46,16 @@ layout(
                         t_a := track(
                             a_run := wire(
                                 "a",
-                                contacts(stages, "a"),
+                                contacts(stages),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
                         ),
-                        t_mid := track(wire("mid", contacts(stages, "mid"), layer = "m4")),
+                        t_mid := track(wire("mid", contacts(stages), layer = "m4")),
                         t_vss := track(
                             vss_run := wire(
                                 "vss",
-                                contacts(stages, "vss"),
+                                contacts(stages),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),

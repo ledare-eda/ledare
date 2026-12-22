@@ -11,7 +11,7 @@ layout(
             rows = [
                 wide := cells(
                     "X5",
-                    above = [t_bias := track(wire("bias", contacts(wide, "bias"), layer = "m3"))],
+                    above = [t_bias := track(wire("bias", contacts(wide), layer = "m3"))],
                 ),
             ],
         ),

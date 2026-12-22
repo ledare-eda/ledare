@@ -22,9 +22,9 @@ layout(
             ],
             rows = [
                 pair := row("M1 M2", sd = "down"),
-                t1 := track(wire("tail", contacts(pair, "tail"), contacts(tail, "tail"))),
-                t2 := track(wire("tail", [contacts(pair, "tail"), placed], when = gf180)),
-                t3 := track(wire("tail", [contacts(pair, "tail"), above], when = gf180)),
+                t1 := track(wire("tail", contacts(pair), contacts(tail))),
+                t2 := track(wire("tail", [contacts(pair), placed], when = gf180)),
+                t3 := track(wire("tail", [contacts(pair), above], when = gf180)),
                 tail := row("M0", sd = "up"),
             ],
         ),

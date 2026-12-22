@@ -19,7 +19,7 @@ layout(
             rows = [
                 planks := cells(
                     "XK",
-                    above = [t := track(wire("bias", c, contacts(planks, "bias"), layer = "m4"))],
+                    above = [t := track(wire("bias", c, contacts(planks), layer = "m4"))],
                 ),
                 wide := cells("X5"),
             ],

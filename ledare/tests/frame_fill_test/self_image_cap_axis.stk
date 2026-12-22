@@ -28,29 +28,15 @@ layout(
                 vss_mos := column("vss"),
             ],
             rows = [
-                rail_u := rail("vss", contacts(upper, "vss"), v_ru := via(vss_mos)),
-                t_on := track(
-                    w_outn := wire(
-                        "outn",
-                        contacts(upper, "outn"),
-                        contacts(c1, "outn"),
-                        layer = top,
-                    ),
-                ),
+                rail_u := rail("vss", contacts(upper), v_ru := via(vss_mos)),
+                t_on := track(w_outn := wire("outn", contacts(upper), contacts(c1), layer = top)),
                 upper := row("M1", sd = "up"),
-                t_gp := track(w_inp := wire("inp", gate(upper, "inp"), to = "left")),
+                t_gp := track(w_inp := wire("inp", gate(upper), to = "left")),
                 ground := rail("vss", vss_mos),
-                t_gn := track(w_inn := wire("inn", gate(lower, "inn"), to = "left")),
+                t_gn := track(w_inn := wire("inn", gate(lower), to = "left")),
                 lower := row("M2", sd = "down"),
-                t_op := track(
-                    w_outp := wire(
-                        "outp",
-                        contacts(lower, "outp"),
-                        contacts(c2, "outp"),
-                        layer = top,
-                    ),
-                ),
-                rail_l := rail("vss", contacts(lower, "vss"), v_rl := via(vss_mos)),
+                t_op := track(w_outp := wire("outp", contacts(lower), contacts(c2), layer = top)),
+                rail_l := rail("vss", contacts(lower), v_rl := via(vss_mos)),
             ],
             symmetry = [
                 sym_mos := mirror_y(nets = schematic()),
@@ -71,10 +57,10 @@ layout(
                 t_vl := track(wire("vss", vm_bot := via(vss_mos), vss_col, layer = "m2")),
             ],
             straps = [
-                strap("vss", contacts(c1, "vss"), vss_col, layer = top),
-                strap("vss", contacts(c_mid, "vss"), vss_col, layer = top),
-                strap("vss", contacts(c2, "vss"), vss_col, layer = top),
-                strap("mid", mid_col, contacts(c_mid, "mid"), layer = top),
+                strap("vss", contacts(c1), vss_col, layer = top),
+                strap("vss", contacts(c_mid), vss_col, layer = top),
+                strap("vss", contacts(c2), vss_col, layer = top),
+                strap("mid", mid_col, contacts(c_mid), layer = top),
             ],
             symmetry = [
                 sym_caps := mirror_y(nets = schematic()),

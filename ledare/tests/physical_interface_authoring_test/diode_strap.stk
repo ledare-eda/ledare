@@ -20,10 +20,10 @@ layout(
             ],
             rows = [
                 bias := row("M1", sd = "down"),
-                vss := rail("vss", contacts(bias, "vss")),
+                vss := rail("vss", contacts(bias)),
             ],
             straps = [
-                bias_link := strap("ibias", contacts(bias, "ibias"), gate(bias, "ibias")),
+                bias_link := strap("ibias", contacts(bias), gate(bias)),
             ],
         ),
     ],

@@ -415,7 +415,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
                 side_m2 := column(\"outn\", layer = \"m2\", to = \"bottom\"),
             ],
             rows = [
-                t_top := track(wire(\"outn\", contacts(u1, \"outn\"), side_m2)),
+                t_top := track(wire(\"outn\", contacts(u1), side_m2)),
                 u1 := row(\"M1\", sd = \"up\"),
                 g1 := rail(\"vss\"),
             ],
@@ -478,7 +478,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
             ],
         ),
     ],
-    straps = [strap(\"vss\", g1, [contacts(u1, \"vss\"), vss_c], layer = \"m2\")],
+    straps = [strap(\"vss\", g1, [contacts(u1), vss_c], layer = \"m2\")],
     statements = [align_lines(midline(g1), midline(g2))],
 )
 ";
@@ -562,7 +562,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
             rows = [
                 u1 := row(\"M1\", sd = \"down\"),
                 t_top := track(
-                    wire(\"outn\", contacts(u1, \"outn\"), sig),
+                    wire(\"outn\", contacts(u1), sig),
                     wire(\"vss\", sh_l, sh_r_top, layer = \"m4\"),
                 ),
                 g1 := rail(\"vss\", sh_l, sh_r_mid),

@@ -3,76 +3,7 @@
 
 //! Tests of the refusal of image rows of unequal heights.
 
-use std::sync::Arc;
-
-use buffa::Message;
-use cell_rust_proto::ledare::Library;
-use circuit_rust_proto::ledare::Package;
-use expansion_rust_proto::ledare::stick::Expanded;
-use pdk_rust_proto::ledare::Pdk as PdkDescriptor;
-use placed_rust_proto::ledare::rows::Rows;
-use stick_frontend::{
-    DescriptorPool, DynamicMessage, Facts, Pdk, PdkLayers, Schema, evaluate, read, resolve,
-    switches,
-};
-
-use crate::expand::fixtures::{MESSAGE, closed, runfile};
-
-/// Expands `text` against `FIXTURE_CIRCUIT` after applying `edit_circuit` to
-/// the top module (for varying transistor widths), returning diagnostics with
-/// their spans so callers can check both wording and source location.
-fn expanded_with_circuit(
-    text: &str,
-    edit_circuit: impl FnOnce(&mut Package),
-) -> Result<(Expanded, Rows), Vec<stick_frontend::Diagnostic>> {
-    let pool = Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
-    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
-    let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
-    let mut package = Package::decode_from_slice(&runfile("FIXTURE_CIRCUIT")).unwrap();
-    edit_circuit(&mut package);
-    let circuit_bytes = package.encode_to_vec();
-    let facts = Facts::decode(&circuit_bytes, &runfile("FIXTURE_IMAGES"), layers)
-        .unwrap()
-        .without_port_pin_check();
-    let pdk = Pdk::new("gf180mcuD");
-    let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk))?;
-    let document = read(text, &schema)?;
-    let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
-    let values = evaluate(&document, &parameters, pdk.clone())?;
-    let switches = switches(&document, &parameters, pdk);
-    let variant = resolve(&document, &switches, &values, &facts)?;
-    let declarations = crate::declarations(&variant, "test.stk", text)?;
-    let rows = stick_expansion_testing::placed(
-        declarations,
-        &package,
-        &PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap(),
-        &Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap(),
-    )
-    .unwrap_or_else(|problems| panic!("rows failed to place: {problems}"));
-    let expanded = crate::expand_freeing(&variant, &rows, &facts, &crate::Free::Nothing)?;
-    Ok((expanded, rows))
-}
-
-fn set_mos_finger_width(package: &mut Package, device_name: &str, width_nm: i64) {
-    let module = package
-        .modules
-        .iter_mut()
-        .find(|m| m.name == package.top)
-        .expect("top module");
-    let Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) = module.body.as_mut()
-    else {
-        panic!("expected netlist module");
-    };
-    let dev = netlist
-        .devices
-        .iter_mut()
-        .find(|d| d.name == device_name)
-        .unwrap_or_else(|| panic!("missing device {device_name}"));
-    let Some(circuit_rust_proto::ledare::device::Kind::Mosfet(mos)) = dev.kind.as_mut() else {
-        panic!("{device_name} is not a MOSFET");
-    };
-    mos.finger_width_nm = width_nm;
-}
+use crate::expand::fixtures::{closed, expanded_with_circuit, set_mos_finger_width};
 
 #[test]
 fn mirror_y_refuses_unequal_image_rows_between_paired_bands() {
@@ -84,15 +15,15 @@ fn mirror_y_refuses_unequal_image_rows_between_paired_bands() {
                 right_end(vdd_p, outer_p, mid_p, inner_p, ax, inner_n, mid_n, outer_n, vdd_n),
             ],
             rows = [
-                vdd_p := rail("vdd", contacts(outer_p, "vdd")),
+                vdd_p := rail("vdd", contacts(outer_p)),
                 outer_p := row("M4", sd = "up"),
                 mid_p := row("ME", sd = "up"),
                 inner_p := row("M0", sd = "down"),
-                ax := rail("vss", contacts(inner_p, "vss"), contacts(inner_n, "vss")),
+                ax := rail("vss", contacts(inner_p), contacts(inner_n)),
                 inner_n := row("M0", sd = "up"),
                 mid_n := row("MF", sd = "down"),
                 outer_n := row("M3", sd = "down"),
-                vdd_n := rail("vdd", contacts(outer_n, "vdd")),
+                vdd_n := rail("vdd", contacts(outer_n)),
             ],
             symmetry = [
                 mirror_y(nets = {"outp": "outn"}),
@@ -157,17 +88,17 @@ fn mirror_y_reports_multiple_unequal_image_rows_and_even_bands_and_half_turn() {
                 right_end(vdd_p, outer_p, mid_p, bar_p, inner_p, ax, inner_n, bar_n, mid_n, outer_n, vdd_n),
             ],
             rows = [
-                vdd_p := rail("vdd", contacts(outer_p, "vdd")),
+                vdd_p := rail("vdd", contacts(outer_p)),
                 outer_p := row("M4", sd = "up"),
                 mid_p := row("ME", sd = "up"),
                 bar_p := rail("vss", width = 500),
                 inner_p := row("M0", sd = "down"),
-                ax := rail("vss", contacts(inner_p, "vss"), contacts(inner_n, "vss")),
+                ax := rail("vss", contacts(inner_p), contacts(inner_n)),
                 inner_n := row("M0", sd = "up"),
                 bar_n := rail("vss", width = 1100),
                 mid_n := row("MF", sd = "down"),
                 outer_n := row("M3", sd = "down"),
-                vdd_n := rail("vdd", contacts(outer_n, "vdd")),
+                vdd_n := rail("vdd", contacts(outer_n)),
             ],
             symmetry = [
                 mirror_y(nets = {"outp": "outn"}),
@@ -206,17 +137,17 @@ fn mirror_y_reports_multiple_unequal_image_rows_and_even_bands_and_half_turn() {
                 right_end(vdd_p, outer_p, mid_p, inner_p, xv_p, xv_n, inner_n, mid_n, outer_n, vdd_n),
             ],
             rows = [
-                vdd_p := rail("vdd", contacts(outer_p, "vdd")),
+                vdd_p := rail("vdd", contacts(outer_p)),
                 outer_p := row("M4", sd = "up"),
                 mid_p := row("ME", sd = "up"),
                 inner_p := row("M0", sd = "down"),
-                xv_p := rail("vss", contacts(inner_p, "vss")),
+                xv_p := rail("vss", contacts(inner_p)),
                 t_axis := track(wire("tail", tail_c, to = "right")),
-                xv_n := rail("vss", contacts(inner_n, "vss")),
+                xv_n := rail("vss", contacts(inner_n)),
                 inner_n := row("M0", sd = "up"),
                 mid_n := row("MF", sd = "down"),
                 outer_n := row("M3", sd = "down"),
-                vdd_n := rail("vdd", contacts(outer_n, "vdd")),
+                vdd_n := rail("vdd", contacts(outer_n)),
             ],
             symmetry = [
                 mirror_y(nets = {"outp": "outn"}, about = t_axis),
@@ -247,15 +178,15 @@ fn mirror_y_reports_multiple_unequal_image_rows_and_even_bands_and_half_turn() {
                 right_end(vdd_p, outer_p, mid_p, inner_p, ax, inner_n, mid_n, outer_n, vdd_n),
             ],
             rows = [
-                vdd_p := rail("vdd", contacts(outer_p, "vdd")),
+                vdd_p := rail("vdd", contacts(outer_p)),
                 outer_p := row("M4", sd = "up"),
                 mid_p := row("ME", sd = "up"),
                 inner_p := row("M0 | M0", sd = "down"),
-                ax := rail("vss", contacts(inner_p, "vss"), contacts(inner_n, "vss")),
+                ax := rail("vss", contacts(inner_p), contacts(inner_n)),
                 inner_n := row("M0 | M0", sd = "up"),
                 mid_n := row("MF", sd = "down"),
                 outer_n := row("M3", sd = "down"),
-                vdd_n := rail("vdd", contacts(outer_n, "vdd")),
+                vdd_n := rail("vdd", contacts(outer_n)),
             ],
             symmetry = [
                 half_turn(nets = {"outp": "outn"}),
@@ -307,19 +238,19 @@ fn mirror_y_reports_multiple_unequal_image_rows_and_even_bands_and_half_turn() {
                 right_end(vdd_p, outer_p, bar_p, mrail_p, mid_p, inner_p, ax, inner_n, mid_n, mrail_n, bar_n, outer_n, vdd_n),
             ],
             rows = [
-                vdd_p := rail("vdd", contacts(outer_p, "vdd")),
+                vdd_p := rail("vdd", contacts(outer_p)),
                 outer_p := row("M4", sd = "up"),
                 bar_p := rail("vss", width = 400),
                 mrail_p := rail("vss", vss_c),
                 mid_p := row("ME", sd = "up"),
                 inner_p := row("M0", sd = "down"),
-                ax := rail("vss", contacts(inner_p, "vss"), contacts(inner_n, "vss")),
+                ax := rail("vss", contacts(inner_p), contacts(inner_n)),
                 inner_n := row("M0", sd = "up"),
                 mid_n := row("MF", sd = "down"),
                 mrail_n := rail("vss", vss_c),
                 bar_n := rail("vss", width = 420),
                 outer_n := row("M3", sd = "down"),
-                vdd_n := rail("vdd", contacts(outer_n, "vdd")),
+                vdd_n := rail("vdd", contacts(outer_n)),
             ],
             symmetry = [
                 mirror_y(nets = {"outp": "outn"}),
@@ -364,8 +295,8 @@ fn mirror_y_image_height_check_has_no_false_positives() {
             rows = [
                 gnd := rail("vss"),
                 mid_p := row("ME", sd = "up"),
-                t_up := track(wire("bias", gate(mid_p, "bias"), b_c)),
-                t_dn := track(wire("bias", gate(mid_n, "bias"), b_c)),
+                t_up := track(wire("bias", gate(mid_p), b_c)),
+                t_dn := track(wire("bias", gate(mid_n), b_c)),
                 mid_n := row("MF", sd = "down"),
             ],
             symmetry = [
@@ -393,13 +324,13 @@ fn mirror_y_image_height_check_has_no_false_positives() {
                 right_end(vdd_p, outer_p, mid_p, ax, mid_n, outer_n, vdd_n),
             ],
             rows = [
-                vdd_p := rail("vdd", contacts(outer_p, "vdd")),
+                vdd_p := rail("vdd", contacts(outer_p)),
                 outer_p := row("M4", sd = "up"),
                 mid_p := row("ME", sd = "up"),
                 ax := rail("vss"),
                 mid_n := row("MF", sd = "down"),
                 outer_n := row("M3", sd = "down"),
-                vdd_n := rail("vdd", contacts(outer_n, "vdd")),
+                vdd_n := rail("vdd", contacts(outer_n)),
             ],
             symmetry = [
                 mirror_y(nets = {"outp": "outn"}),
@@ -427,11 +358,11 @@ fn mirror_y_image_height_check_has_no_false_positives() {
             ],
             rows = [
                 outer_p := row("ME", sd = "up"),
-                t_up := track(wire("bias", gate(outer_p, "bias"), b_c)),
+                t_up := track(wire("bias", gate(outer_p), b_c)),
                 inner_p := row("M0", sd = "down"),
-                ax := rail("vss", contacts(inner_p, "vss"), contacts(inner_n, "vss")),
+                ax := rail("vss", contacts(inner_p), contacts(inner_n)),
                 inner_n := row("M0", sd = "up"),
-                t_dn := track(wire("bias", gate(outer_n, "bias"), b_c)),
+                t_dn := track(wire("bias", gate(outer_n), b_c)),
                 outer_n := row("MF", sd = "down"),
             ],
             symmetry = [
@@ -461,13 +392,13 @@ fn mirror_y_image_height_check_has_no_false_positives() {
                 right_end(outer_p, inner_p, ax, inner_n, outer_n),
             ],
             rows = [
-                t_up := track(wire("outp", contacts(outer_p, "outp"), o_c)),
+                t_up := track(wire("outp", contacts(outer_p), o_c)),
                 outer_p := row("ME", sd = "up"),
                 inner_p := row("M0", sd = "down"),
-                ax := rail("vss", contacts(inner_p, "vss"), contacts(inner_n, "vss")),
+                ax := rail("vss", contacts(inner_p), contacts(inner_n)),
                 inner_n := row("M0", sd = "up"),
                 outer_n := row("MF", sd = "down"),
-                t_dn := track(wire("outn", contacts(outer_n, "outn"), n_c)),
+                t_dn := track(wire("outn", contacts(outer_n), n_c)),
             ],
             symmetry = [
                 mirror_y(nets = {"outp": "outn"}, columns = {o_c: n_c}),
@@ -504,11 +435,11 @@ fn mirror_y_image_height_check_has_no_false_positives() {
             ],
             rows = [
                 outer_p := row("ME", sd = "up"),
-                t_up := track(wire("bias", gate(outer_p, "bias"), b_c)),
+                t_up := track(wire("bias", gate(outer_p), b_c)),
                 inner_p := row("M0", sd = "down"),
-                ax := rail("vss", contacts(inner_p, "vss"), contacts(inner_n, "vss")),
+                ax := rail("vss", contacts(inner_p), contacts(inner_n)),
                 inner_n := row("M0", sd = "up"),
-                t_dn := track(wire("bias", gate(outer_n, "bias"), b_c)),
+                t_dn := track(wire("bias", gate(outer_n), b_c)),
                 outer_n := row("MF", sd = "up"),
             ],
             symmetry = [
@@ -544,18 +475,18 @@ fn mirror_y_image_height_check_has_no_false_positives() {
                 right_end(vdd_p, outer_p, mid_p, bar_p, inner_p, ax, inner_n, bar_n, mid_n, outer_n, vdd_n),
             ],
             rows = [
-                vdd_p := rail("vdd", contacts(outer_p, "vdd")),
+                vdd_p := rail("vdd", contacts(outer_p)),
                 outer_p := row("M4", sd = "up"),
                 mid_p := row("M9", sd = "up"),
-                take_bias := track(wire("bias", gate(mid_p, "bias", head_cuts = "one"))),
+                take_bias := track(wire("bias", gate(mid_p, head_cuts = "one"))),
                 bar_p := rail("vss", width = 710),
                 inner_p := row("M0", sd = "down"),
-                ax := rail("vss", contacts(inner_p, "vss"), contacts(inner_n, "vss")),
+                ax := rail("vss", contacts(inner_p), contacts(inner_n)),
                 inner_n := row("M0", sd = "up"),
                 bar_n := rail("vss", width = 500),
                 mid_n := row("MF", sd = "down"),
                 outer_n := row("M3", sd = "down"),
-                vdd_n := rail("vdd", contacts(outer_n, "vdd")),
+                vdd_n := rail("vdd", contacts(outer_n)),
             ],
             symmetry = [
                 mirror_y(nets = {"outp": "outn"}),
@@ -582,17 +513,17 @@ fn mirror_y_image_height_check_has_no_false_positives() {
                 right_end(vdd_p, outer_p, mid_p, bar_p, inner_p, ax, inner_n, bar_n, mid_n, outer_n, vdd_n),
             ],
             rows = [
-                vdd_p := rail("vdd", contacts(outer_p, "vdd")),
+                vdd_p := rail("vdd", contacts(outer_p)),
                 outer_p := row("M4", sd = "{outer_p_sd}"),
                 mid_p := rail("vss", width = 1100),
                 bar_p := rail("vss", width = 500),
                 inner_p := row("M0", sd = "down"),
-                ax := rail("vss", contacts(inner_p, "vss"), contacts(inner_n, "vss")),
+                ax := rail("vss", contacts(inner_p), contacts(inner_n)),
                 inner_n := row("M0", sd = "up"),
                 bar_n := rail("vss", width = 1100),
                 mid_n := rail("vss", width = 500),
                 outer_n := row("M3", sd = "down"),
-                vdd_n := rail("vdd", contacts(outer_n, "vdd")),
+                vdd_n := rail("vdd", contacts(outer_n)),
             ],
             symmetry = [
                 mirror_y(nets = {{"outp": "outn"}}),

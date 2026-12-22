@@ -13,42 +13,38 @@ layout(
                 t_alike := track(
                     wire(
                         "inp",
-                        outer(gate(left(pair), "inp"), -1),
-                        inner(gate(left(pair), "inp", cuts = "one")),
-                        inner(gate(right(pair), "inp", cuts = "one")),
-                        outer(gate(right(pair), "inp"), -1),
+                        outer(gate(left(pair)), -1),
+                        inner(gate(left(pair), cuts = "one")),
+                        inner(gate(right(pair), cuts = "one")),
+                        outer(gate(right(pair)), -1),
                     ),
                 ),
                 t_missing := track(
                     wire(
                         "outn",
-                        inner(contacts(left(pair), "outn", cuts = "one")),
-                        outer(contacts(left(pair), "outn"), -1),
+                        inner(contacts(left(pair), cuts = "one")),
+                        outer(contacts(left(pair)), -1),
                     ),
-                    wire(
-                        "outn",
-                        inner(contacts(right(pair), "outn")),
-                        outer(contacts(right(pair), "outn"), -1),
-                    ),
+                    wire("outn", inner(contacts(right(pair))), outer(contacts(right(pair)), -1)),
                 ),
                 t_unlike := track(
                     wire(
                         "tail",
-                        inner(contacts(left(pair), "tail", cuts = "one")),
-                        outer(contacts(left(pair), "tail"), -1),
+                        inner(contacts(left(pair), cuts = "one")),
+                        outer(contacts(left(pair)), -1),
                     ),
                     wire(
                         "tail",
-                        inner(contacts(right(pair), "tail"), -1),
-                        outer(contacts(right(pair), "tail", cuts = "one")),
+                        inner(contacts(right(pair)), -1),
+                        outer(contacts(right(pair), cuts = "one")),
                     ),
                 ),
                 t_whole := track(
-                    wire("outp", contacts(left(pair), "outp", cuts = "one")),
+                    wire("outp", contacts(left(pair), cuts = "one")),
                     wire(
                         "outp",
-                        inner(contacts(right(pair), "outp", cuts = "one")),
-                        outer(contacts(right(pair), "outp", cuts = "one"), -1),
+                        inner(contacts(right(pair), cuts = "one")),
+                        outer(contacts(right(pair), cuts = "one"), -1),
                     ),
                 ),
                 pair := row("M1 M2 | M2 M1", sd = "up"),

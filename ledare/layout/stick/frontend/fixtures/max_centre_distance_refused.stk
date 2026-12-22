@@ -11,7 +11,7 @@ layout(
                 right_end(pair),
             ],
             rows = [
-                t := track(wire("inp", [gate(pair, "inp"), a]), wire("inn", [gate(pair, "inn"), b])),
+                t := track(wire("inp", [gate(pair), a]), wire("inn", [gate(pair), b])),
                 pair := row("M1 M2", sd = "up"),
             ],
         ),

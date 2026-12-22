@@ -14,7 +14,7 @@ layout(
                 guard := diodes("D1", body := rail("vss")),
             ],
             straps = [
-                strap("g", [contacts(guard, "g"), g_pin]),
+                strap("g", [contacts(guard), g_pin]),
             ],
             symmetry = [
                 mirror_x(columns = {g_pin: g_pin}),

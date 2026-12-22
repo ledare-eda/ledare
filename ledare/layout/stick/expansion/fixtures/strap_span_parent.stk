@@ -22,9 +22,9 @@ layout(
                 x1 := cells("X1"),
             ],
             straps = [
-                strap("mid", c_mid, contacts(x1, "mid"), layer = "m4"),
-                strap("outp", c_outp, contacts(x1, "outp"), layer = "m2"),
-                strap("vss", contacts(x1, "vss"), c_vss, layer = "m3"),
+                strap("mid", c_mid, contacts(x1), layer = "m4"),
+                strap("outp", c_outp, contacts(x1), layer = "m2"),
+                strap("vss", contacts(x1), c_vss, layer = "m3"),
             ],
         ),
     ],

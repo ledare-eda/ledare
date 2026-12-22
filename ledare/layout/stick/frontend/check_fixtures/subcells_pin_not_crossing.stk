@@ -32,8 +32,8 @@ def divider():
                     chain := resistors("R1 R2", body := rail("vss"), tap = "down"),
                 ],
                 straps = [
-                    strap("outp", contacts(chain, "outp"), outp_col),
-                    s_mid := strap("mid", contacts(chain, "mid"), mid_col),
+                    strap("outp", contacts(chain), outp_col),
+                    s_mid := strap("mid", contacts(chain), mid_col),
                 ],
             ),
         ],

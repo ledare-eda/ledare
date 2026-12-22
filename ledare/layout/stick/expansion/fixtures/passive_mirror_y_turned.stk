@@ -30,8 +30,8 @@ layout(
                 ),
             ],
             straps = [
-                strap("mid", contacts(upper, "mid"), mid_col, layer = "m2"),
-                strap("mid", contacts(lower, "mid"), mid_col, layer = "m2"),
+                strap("mid", contacts(upper), mid_col, layer = "m2"),
+                strap("mid", contacts(lower), mid_col, layer = "m2"),
             ],
             symmetry = [
                 mirror_y(within = [upper, lower]),

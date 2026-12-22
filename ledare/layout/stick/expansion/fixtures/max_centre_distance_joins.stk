@@ -16,14 +16,10 @@ layout(
                 pair := row("M1 M2", sd = "down"),
                 low := row(
                     "MA MB",
-                    above = [
-                        t := track(
-                            wire("tail", contacts(pair, "tail"), tail_join := via(tail_col)),
-                        ),
-                    ],
+                    above = [t := track(wire("tail", contacts(pair), tail_join := via(tail_col)))],
                     sd = "down",
                 ),
-                ground := rail("vss", contacts(low, "vss"), ground_join := via(link)),
+                ground := rail("vss", contacts(low), ground_join := via(link)),
             ],
         ),
     ],

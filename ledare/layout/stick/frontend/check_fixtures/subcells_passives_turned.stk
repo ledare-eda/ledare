@@ -29,14 +29,9 @@ def network():
                     ),
                 ],
                 straps = [
-                    s_outp := strap(
-                        "outp",
-                        contacts(cc, "outp"),
-                        contacts(chain, "outp"),
-                        layer = "m5",
-                    ),
-                    strap("mid", contacts(chain, "mid"), mid_col),
-                    s_vss := strap("vss", contacts(cc, "vss")),
+                    s_outp := strap("outp", contacts(cc), contacts(chain), layer = "m5"),
+                    strap("mid", contacts(chain), mid_col),
+                    s_vss := strap("vss", contacts(cc)),
                 ],
             ),
         ],

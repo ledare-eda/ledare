@@ -24,10 +24,10 @@ layout(
                 vdd_col := column("vdd", min_width = 1000, to = ["top", "bottom"]),
             ],
             rows = [
-                vdd_rail := rail("vdd", contacts(p1, "vdd"), vdd_col),
-                t_d := track(wire("d", contacts(p1, "d"), d_col)),
+                vdd_rail := rail("vdd", contacts(p1), vdd_col),
+                t_d := track(wire("d", contacts(p1), d_col)),
                 p1 := row("MP1", sd = "up"),
-                t_g := track(wire("g", gate(p1, "g"), g_col)),
+                t_g := track(wire("g", gate(p1), g_col)),
             ],
         ),
     ],

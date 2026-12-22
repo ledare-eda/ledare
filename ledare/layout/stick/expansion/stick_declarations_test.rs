@@ -60,8 +60,8 @@ fn diagram(top: &str, load_extra: &str, load_note: &str, call: &str) -> String {
     let (ends, own_top, own_out, iface_ports) = if has_own {
         (
             "top_own, own, ",
-            "                top_own := rail(\"vdd\", contacts(own, \"vdd\"), when = not apart),\n",
-            "                t_out_own := track(\n                    w_outn_own := wire(\"outn\", contacts(own, \"outn\")),\n                    w_outp_own := wire(\"outp\", contacts(own, \"outp\")),\n                    when = not apart,\n                ),\n",
+            "                top_own := rail(\"vdd\", contacts(own), when = not apart),\n",
+            "                t_out_own := track(\n                    w_outn_own := wire(\"outn\", contacts(own)),\n                    w_outp_own := wire(\"outp\", contacts(own)),\n                    when = not apart,\n                ),\n",
             "            port(\"vdd\", contact_set(loads, \"vdd\"), when = apart),\n            port(\"outn\", contact_set(loads, \"outn\"), when = apart),\n            port(\"outp\", contact_set(loads, \"outp\"), when = apart),\n            port(\"vdd\", top_own, when = not apart),\n            port(\"outn\", w_outn_own, when = not apart),\n            port(\"outp\", w_outp_own, when = not apart),\n",
         )
     } else {
@@ -85,10 +85,10 @@ fn diagram(top: &str, load_extra: &str, load_note: &str, call: &str) -> String {
                     right_end(row_t, bottom),
                 ],
                 rows = [
-                    t_tail := track(wire(\"tail\", [contacts(row_t, \"tail\"), tail_col])),
+                    t_tail := track(wire(\"tail\", [contacts(row_t), tail_col])),
                     row_t := row(\"M0\", sd = \"up\"),
-                    t_bias := track(wire(\"bias\", [gate(row_t, \"bias\"), bias_col])),
-                    bottom := rail(\"vss\", contacts(row_t, \"vss\")),
+                    t_bias := track(wire(\"bias\", [gate(row_t), bias_col])),
+                    bottom := rail(\"vss\", contacts(row_t)),
                 ],
             ),
         ],
@@ -114,11 +114,11 @@ def load():
                     right_end(top, row_m),
                 ],
                 rows = [
-                    top := rail(\"vdd\", contacts(row_m, \"vdd\")),
+                    top := rail(\"vdd\", contacts(row_m)),
                     row_m := row(\"M3 | M4\", sd = \"down\"),
                     t := track(
-                        wire(\"outn\", [contacts(row_m, \"outn\"), outn_col]),
-                        wire(\"outp\", [contacts(row_m, \"outp\"), outp_col]),
+                        wire(\"outn\", [contacts(row_m), outn_col]),
+                        wire(\"outp\", [contacts(row_m), outp_col]),
                     ),
                 ],
             ),
@@ -143,11 +143,11 @@ layout(
             rows = [
 {own_top}                {call},
 {own_out}                sources := cells(tail_source()),
-                t_tail := track(wire(\"tail\", [contacts(sources, \"tail\"), contacts(pair, \"tail\")])),
+                t_tail := track(wire(\"tail\", [contacts(sources), contacts(pair)])),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 t_in := track(
-                    w_inp := wire(\"inp\", gate(left(pair), \"inp\"), to = \"left\"),
-                    w_inn := wire(\"inn\", gate(right(pair), \"inn\"), to = \"right\"),
+                    w_inp := wire(\"inp\", gate(left(pair)), to = \"left\"),
+                    w_inn := wire(\"inn\", gate(right(pair)), to = \"right\"),
                 ),
             ],
         ),
@@ -186,12 +186,12 @@ const PASSIVES: &str = "def network():
                 straps = [
                     s_outp := strap(
                         \"outp\",
-                        contacts(cc, \"outp\"),
-                        contacts(chain, \"outp\"),
+                        contacts(cc),
+                        contacts(chain),
                         layer = \"m5\",
                     ),
-                    strap(\"mid\", contacts(chain, \"mid\"), mid_col),
-                    s_vss := strap(\"vss\", contacts(cc, \"vss\")),
+                    strap(\"mid\", contacts(chain), mid_col),
+                    s_vss := strap(\"vss\", contacts(cc)),
                 ],
             ),
         ],
@@ -243,8 +243,8 @@ layout(
             rows = [
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 t_in := track(
-                    w_inp := wire(\"inp\", gate(left(pair), \"inp\"), to = \"left\"),
-                    w_inn := wire(\"inn\", gate(right(pair), \"inn\"), to = \"right\"),
+                    w_inp := wire(\"inp\", gate(left(pair)), to = \"left\"),
+                    w_inn := wire(\"inn\", gate(right(pair)), to = \"right\"),
                 ),
                 bottom := rail(\"vss\"),
             ],
@@ -255,11 +255,11 @@ layout(
                 right_end(top, load),
             ],
             rows = [
-                top := rail(\"vdd\", contacts(load, \"vdd\")),
+                top := rail(\"vdd\", contacts(load)),
                 load := row(\"M3 | M4\", sd = \"down\"),
                 t_out := track(
-                    w_outn := wire(\"outn\", contacts(load, \"outn\")),
-                    w_outp := wire(\"outp\", contacts(load, \"outp\")),
+                    w_outn := wire(\"outn\", contacts(load)),
+                    w_outp := wire(\"outp\", contacts(load)),
                 ),
             ],
         ),
@@ -471,13 +471,13 @@ layout(
             rows = [
                 top := rail(\"vdd\"),
                 t_in := track(
-                    w_inp := wire(\"inp\", gate(pair, \"inp\"), to = \"left\"),
-                    w_inn := wire(\"inn\", gate(pair, \"inn\"), to = \"right\"),
+                    w_inp := wire(\"inp\", gate(pair), to = \"left\"),
+                    w_inn := wire(\"inn\", gate(pair), to = \"right\"),
                 ),
                 pair := row(\"M1 M2\", sd = \"down\"),
-                t_outn := track(w_outn := wire(\"outn\", contacts(pair, \"outn\"))),
-                t_outp := track(w_outp := wire(\"outp\", contacts(pair, \"outp\"), layer = \"m3\")),
-                t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
+                t_outn := track(w_outn := wire(\"outn\", contacts(pair))),
+                t_outp := track(w_outp := wire(\"outp\", contacts(pair), layer = \"m3\")),
+                t_tail := track(wire(\"tail\", contacts(pair), contacts(tail))),
                 tail := row(\"M0\", sd = \"up\"),
                 ground := rail(\"vss\"),
             ],
@@ -626,8 +626,8 @@ layout(
     // drawings outside its cut, ...").
     let parent_only = base
         .replace(
-            "t_tail := track(wire(\"tail\", [contacts(sources,",
-            "t_joined := track(wire(\"tail\", [contacts(sources,",
+            "t_tail := track(wire(\"tail\", [contacts(sources),",
+            "t_joined := track(wire(\"tail\", [contacts(sources),",
         )
         .replace("\nlayout(\n    frames = [", "\nlayout(\n\n    frames = [");
     assert_ne!(parent_only, base);

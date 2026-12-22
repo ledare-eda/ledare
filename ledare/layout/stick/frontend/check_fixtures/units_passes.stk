@@ -26,14 +26,14 @@ layout(
             rows = [
                 cc := capacitor_units("CCa CCa | CCb CCb", legs = "down"),
                 feet := track(
-                    wire("outa", outa_col, contacts(cc, "outa"), layer = above_plate),
-                    wire("outb", contacts(cc, "outb"), outb_col, layer = above_plate),
+                    wire("outa", outa_col, contacts(cc), layer = above_plate),
+                    wire("outb", contacts(cc), outb_col, layer = above_plate),
                 ),
                 ground := rail("vss"),
             ],
             straps = [
-                strap("xa", xa_col, contacts(left(cc), "xa"), layer = above_plate),
-                strap("xb", contacts(right(cc), "xb"), xb_col, layer = above_plate),
+                strap("xa", xa_col, contacts(left(cc)), layer = above_plate),
+                strap("xb", contacts(right(cc)), xb_col, layer = above_plate),
             ],
             symmetry = [
                 mirror_x(nets = schematic(), columns = {xa_col: xb_col, outa_col: outb_col}),

@@ -2542,8 +2542,8 @@ fn diode_note(error: &Unproven, expanded: &Expanded) -> Option<String> {
         return Some(format!(
             "The strap joins `{row}`'s contacts and gate straps of {net:?} on the row's own metal. \
              Where that leaves no room beside another net's, join them by wires \
-             on tracks instead: `wire({net:?}, contacts({row}, {net:?}), c)` on a track on the \
-             side of `{row}` that its contacts escape to and `wire({net:?}, gate({row}, {net:?}), \
+             on tracks instead: `wire({net:?}, contacts({row}), c)` on a track on the \
+             side of `{row}` that its contacts escape to and `wire({net:?}, gate({row}), \
              c)` on one on the other side, with `c` a column of {net:?}."
         ));
     }
@@ -2582,8 +2582,8 @@ fn diode_note(error: &Unproven, expanded: &Expanded) -> Option<String> {
         "One is of `{row}`'s contacts of {net:?} and the other of its gate straps of {net:?}, \
          which wires on tracks join. Where each contact stands beside a gate strap, as a \
          diode's does, a strap may join them on the row's own metal instead: \
-         `strap({net:?}, contacts({row}, {net:?}), gate({row}, {net:?}))` among the frame's \
-         `straps`, without the wire's `gate({row}, {net:?})`."
+         `strap({net:?}, contacts({row}), gate({row}))` among the frame's \
+         `straps`, without the wire's `gate({row})`."
     ))
 }
 

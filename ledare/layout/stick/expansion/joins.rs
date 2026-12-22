@@ -447,10 +447,10 @@ impl<'a> Expander<'a> {
         }
         match strap_kind(self.variant, strap) {
             StrapKind::Diode => {
-                let pieces = self.diode(strap, &name);
+                let links = self.diode(strap, &name);
                 if let Some(id) = strap_id {
                     self.labelled_straps
-                        .insert(id, super::StrapExpanded::Diode { pieces });
+                        .insert(id, super::StrapExpanded::Diode { links });
                 }
             }
             StrapKind::Rows => {
@@ -961,9 +961,9 @@ impl<'a> Expander<'a> {
 
     /// A diode: each contact of the row joined on metal 1 to the gate strap
     /// beside it, or to a joint where none overlaps it, and the straps and
-    /// joints by one bus: the pieces made.
-    fn diode(&mut self, strap: &Strap, name: &str) -> Vec<String> {
-        let mut made: Vec<String> = Vec::new();
+    /// joints by one bus: the pieces made, each with the two nodes that it joins.
+    fn diode(&mut self, strap: &Strap, name: &str) -> Vec<(String, String, String)> {
+        let mut made: Vec<(String, String, String)> = Vec::new();
         let bands = self.strap_sets(strap);
         let Some((_, taken)) = bands.first() else {
             return made;
@@ -1041,7 +1041,7 @@ impl<'a> Expander<'a> {
             if let Some(width) = strap.width {
                 self.size_last(width);
             }
-            made.push(piece);
+            made.push((piece, contact.clone(), target));
         }
         points.sort();
         for pair in points.windows(2) {
@@ -1062,7 +1062,7 @@ impl<'a> Expander<'a> {
             if let Some(width) = strap.width {
                 self.size_last(width);
             }
-            made.push(piece);
+            made.push((piece, pair[0].1.clone(), pair[1].1.clone()));
         }
         made
     }

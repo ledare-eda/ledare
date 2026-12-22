@@ -17,24 +17,21 @@ layout(
                     wire(
                         "outn",
                         a,
-                        outer(contacts(left(pair), "outn"), -1),
-                        inner(contacts(left(pair), "outn", cuts = "one")),
+                        outer(contacts(left(pair)), -1),
+                        inner(contacts(left(pair), cuts = "one")),
                     ),
                     wire(
                         "outp",
-                        inner(outer(contacts(right(pair), "outp", cuts = "two_x"), n)),
-                        outer(outer(contacts(right(pair), "outp"), n), -1),
-                        inner(contacts(right(pair), "outp"), -n),
+                        inner(outer(contacts(right(pair), cuts = "two_x"), n)),
+                        outer(outer(contacts(right(pair)), n), -1),
+                        inner(contacts(right(pair)), -n),
                         b,
                     ),
                 ),
                 g := track(
                     wire(
                         "inp",
-                        [
-                            inner(gate(left(pair), "inp", cuts = "one")),
-                            outer(gate(left(pair), "inp"), -1),
-                        ],
+                        [inner(gate(left(pair), cuts = "one")), outer(gate(left(pair)), -1)],
                     ),
                 ),
                 pair := row("M1 M2 | M2 M1", sd = "up"),

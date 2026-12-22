@@ -189,9 +189,9 @@ impl Case {
     fn text(&self, item: &Item) -> String {
         let t = self.template();
         match item {
-            Item::Feet(row, None) => format!("contacts({}, \"{}\")", row.name(), t.net),
+            Item::Feet(row, None) => format!("contacts({})", row.name()),
             Item::Feet(row, Some(half)) => {
-                format!("contacts({half}({}), \"{}\")", row.name(), t.net)
+                format!("contacts({half}({}))", row.name())
             }
             Item::Column => t.column.to_string(),
             Item::Bracket(items) => format!(
@@ -286,15 +286,15 @@ layout(
             ],
             rows = [
                 upper := capacitor_units("{upper}", legs = "down"),
-                t_bd := track(wire("bd", contacts(upper, "bd"), bd_col, layer = above_plate)),
+                t_bd := track(wire("bd", contacts(upper), bd_col, layer = above_plate)),
                 t_b1 := track(wire("b1", {joins}, exit_col, layer = above_plate)),
-                t_b0 := track(wire("b0", contacts(lower, "b0"), b0_col, layer = above_plate)),
+                t_b0 := track(wire("b0", contacts(lower), b0_col, layer = above_plate)),
                 lower := capacitor_units("{lower}", legs = "up"),
                 tie := rail("vss", vss_col),
             ],
             straps = [
-                strap("top", top_col, contacts(upper, "top"), layer = above_plate),
-                strap("top", top_col, contacts(lower, "top"), layer = above_plate),
+                strap("top", top_col, contacts(upper), layer = above_plate),
+                strap("top", top_col, contacts(lower), layer = above_plate),
             ],
         ),
     ],
@@ -328,14 +328,14 @@ layout(
                 upper := capacitor_units("{upper}", legs = "down"),
                 t_bn := track(wire("bn", {joins}, exit_col, layer = above_plate)),
                 t_bp := track(
-                    wire("bp", contacts(upper, "bp"), contacts(lower, "bp"), bp_col, layer = above_plate),
+                    wire("bp", contacts(upper), contacts(lower), bp_col, layer = above_plate),
                 ),
                 lower := capacitor_units("{lower}", legs = "up"),
                 tie := rail("vss", vss_col),
             ],
             straps = [
-                strap("top", top_col, contacts(upper, "top"), layer = above_plate),
-                strap("top", top_col, contacts(lower, "top"), layer = above_plate),
+                strap("top", top_col, contacts(upper), layer = above_plate),
+                strap("top", top_col, contacts(lower), layer = above_plate),
             ],
         ),
     ],

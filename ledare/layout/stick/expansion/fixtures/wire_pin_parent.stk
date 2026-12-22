@@ -14,7 +14,7 @@ layout(
                 x1 := cells("X1"),
             ],
             straps = [
-                strap("vss", c_vss, contacts(x1, "vss"), layer = "m4"),
+                strap("vss", c_vss, contacts(x1), layer = "m4"),
             ],
         ),
     ],

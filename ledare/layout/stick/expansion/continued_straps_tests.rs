@@ -107,7 +107,7 @@ fn checked_upright_continuable_strap_emits_both_end_pins_and_refuses_perpendicul
         crate::expand_freeing(&variant, &rows, &facts, &crate::Free::Nothing).map_err(messages)
     };
 
-    // 1. Flush turned m1 rail continued above and below via `strap("vss", [contacts(stages, "vss", continues = True), up], layer = "m1")`
+    // 1. Flush turned m1 rail continued above and below via `strap("vss", [contacts(stages, continues = True), up], layer = "m1")`
     //    emits BOTH `.top_end` and `.bottom_end` with `Pin.continues = true` and `Segment.continues = false`!
     let flush_two_way = "layout(
     frames = [
@@ -124,8 +124,8 @@ fn checked_upright_continuable_strap_emits_both_end_pins_and_refuses_perpendicul
                 t := track(wire(\"mid\", c, layer = \"m1\", to = [\"right\"])),
             ],
             straps = [
-                strap(\"vss\", [contacts(upper, \"vss\", continues = True), up], layer = \"m1\"),
-                strap(\"vss\", [contacts(lower, \"vss\", continues = True), up], layer = \"m1\"),
+                strap(\"vss\", [contacts(upper, continues = True), up], layer = \"m1\"),
+                strap(\"vss\", [contacts(lower, continues = True), up], layer = \"m1\"),
             ],
         ),
     ],
@@ -206,7 +206,7 @@ fn checked_upright_continuable_strap_emits_both_end_pins_and_refuses_perpendicul
                     turned = {\"X2\": 90},
                     above = [
                         t := track(
-                            wire(\"vss\", [contacts(stages, \"vss\", continues = True), up], layer = \"m1\", to = [\"left\"]),
+                            wire(\"vss\", [contacts(stages, continues = True), up], layer = \"m1\", to = [\"left\"]),
                         ),
                     ],
                 ),
@@ -319,14 +319,14 @@ fn mirrored_axis_contacts_reject_conflicting_continues_in_either_join_order() {
 
     let make_doc = |layer: &str, left_cont: bool, right_cont: bool, to_edges: &str| {
         let left_join = if left_cont {
-            "contacts(left(stages), \"vss\", continues = True)"
+            "contacts(left(stages), continues = True)"
         } else {
-            "contacts(left(stages), \"vss\")"
+            "contacts(left(stages))"
         };
         let right_join = if right_cont {
-            "contacts(right(stages), \"vss\", continues = True)"
+            "contacts(right(stages), continues = True)"
         } else {
-            "contacts(right(stages), \"vss\")"
+            "contacts(right(stages))"
         };
         format!(
             "layout(
@@ -480,9 +480,9 @@ fn continued_vertical_strap_exports_individual_pieces_for_whole_and_between_join
             straps = [
                 s := strap(
                     \"vss\",
-                    contacts(r_top, \"vss\"{outer_flag}),
-                    contacts(r_mid, \"vss\"),
-                    contacts(r_bot, \"vss\"{outer_flag}),
+                    contacts(r_top{outer_flag}),
+                    contacts(r_mid),
+                    contacts(r_bot{outer_flag}),
                     layer = \"m1\",
                 ),
             ],
@@ -662,7 +662,7 @@ fn single_join_multi_contact_continued_strap_expands_while_lone_contact_refuses(
                 stages := cells({cells_spec:?}),
             ],
             straps = [
-                s := strap(\"vss\", contacts(stages, \"vss\", continues = True), layer = \"m1\"),
+                s := strap(\"vss\", contacts(stages, continues = True), layer = \"m1\"),
             ],
         ),
     ],
@@ -742,7 +742,7 @@ fn single_join_multi_contact_continued_strap_expands_while_lone_contact_refuses(
         crate::expand_freeing(&variant, &rows, &facts, &crate::Free::Nothing).map_err(messages)
     };
 
-    // Two side-by-side instances selected by one `contacts(stages, "vss", continues = True)`
+    // Two side-by-side instances selected by one `contacts(stages, continues = True)`
     // form a valid multi-contact continued horizontal strap, not a lone-terminal strap.
     let exp = run_strap_case("XS XV", "union(site(\"XS.s\"), s, site(\"XV.s\"))")
         .unwrap_or_else(|e| panic!("multi-contact continued strap must expand: {e:?}"));
@@ -767,7 +767,7 @@ fn single_join_multi_contact_continued_strap_expands_while_lone_contact_refuses(
         graph.segments
     );
 
-    // A single contact selected by `contacts(stages, "vss", continues = True)` is a genuine
+    // A single contact selected by `contacts(stages, continues = True)` is a genuine
     // lone-terminal strap and must still be refused.
     let err = run_strap_case("XS", "s")
         .expect_err("lone-terminal strap with continues = True must fail")
@@ -839,8 +839,8 @@ fn vertical_continued_strap_pairs_branched_sites_by_designated_strip() {
             straps = [
                 s := strap(
                     "vss",
-                    contacts(r_top, "vss", continues = True),
-                    contacts(r_bot, "vss", continues = True),
+                    contacts(r_top, continues = True),
+                    contacts(r_bot, continues = True),
                     layer = "m3",
                 ),
             ],

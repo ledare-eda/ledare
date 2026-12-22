@@ -22,7 +22,7 @@ layout(
                                 a,
                                 c,
                                 b,
-                                contacts(stages, "vss"),
+                                contacts(stages),
                                 layer = "m1",
                                 to = ["right"],
                             ),

@@ -49,18 +49,18 @@ def load():
                     vr := column("vss", min_width = pin_width, to = ["top", "bottom"]),
                 ],
                 rows = [
-                    ground := rail("vss", contacts(m, "vss"), vl, vr),
+                    ground := rail("vss", contacts(m), vl, vr),
                     m := row(
                         "M3 | M4",
                         above = [
                             t_out := track(
-                                wire("outn", n, contacts(m, "outn")),
-                                wire("outp", contacts(m, "outp"), p),
+                                wire("outn", n, contacts(m)),
+                                wire("outp", contacts(m), p),
                             ),
                         ],
                         sd = "up",
                     ),
-                    t_bias := track(wire("bias", gate(m, "bias"), b)),
+                    t_bias := track(wire("bias", gate(m), b)),
                 ],
                 symmetry = [
                     mirror_x(nets = {"outn": "outp"}, columns = {vl: vr, n: p, b: b}),
@@ -102,20 +102,20 @@ def pair():
                     vr := column("vss", min_width = pin_width, to = ["top", "bottom"]),
                 ],
                 rows = [
-                    ground := rail("vss", contacts(m, "vss"), vl, vr),
+                    ground := rail("vss", contacts(m), vl, vr),
                     m := row(
                         "M1 M0 | M0 M2",
                         above = [
                             t_out := track(
-                                wire("outn", n, contacts(m, "outn")),
-                                wire("outp", contacts(m, "outp"), p),
+                                wire("outn", n, contacts(m)),
+                                wire("outp", contacts(m), p),
                             ),
-                            t_tail := track(wire("tail", contacts(m, "tail"))),
+                            t_tail := track(wire("tail", contacts(m))),
                         ],
                         sd = "up",
                     ),
-                    t_in := track(wire("inp", i, gate(m, "inp")), wire("inn", gate(m, "inn"), j)),
-                    t_clk := track(wire("clk", gate(m, "clk"), c)),
+                    t_in := track(wire("inp", i, gate(m)), wire("inn", gate(m), j)),
+                    t_clk := track(wire("clk", gate(m), c)),
                 ],
                 symmetry = [
                     mirror_x(
@@ -157,20 +157,20 @@ layout(
                 loads := cells(
                     load(),
                     above = [
-                        t_lv := track(wire("vss", vl, contacts(loads, "vss"), vr, layer = "m4")),
+                        t_lv := track(wire("vss", vl, contacts(loads), vr, layer = "m4")),
                         t_lo := track(
-                            wire("outn", n, contacts(loads, "outn"), layer = "m4"),
-                            wire("outp", contacts(loads, "outp"), p, layer = "m4"),
+                            wire("outn", n, contacts(loads), layer = "m4"),
+                            wire("outp", contacts(loads), p, layer = "m4"),
                         ),
                     ],
                 ),
                 inputs := cells(
                     pair(),
                     above = [
-                        t_iv := track(wire("vss", vl, contacts(inputs, "vss"), vr, layer = "m4")),
+                        t_iv := track(wire("vss", vl, contacts(inputs), vr, layer = "m4")),
                         t_io := track(
-                            wire("outn", n, contacts(inputs, "outn"), layer = "m4"),
-                            wire("outp", contacts(inputs, "outp"), p, layer = "m4"),
+                            wire("outn", n, contacts(inputs), layer = "m4"),
+                            wire("outp", contacts(inputs), p, layer = "m4"),
                         ),
                     ],
                 ),

@@ -14,11 +14,11 @@ layout(
             ],
             rows = [
                 top := rail("vdd"),
-                t_out := track(wire("outn", contacts(load, "outn"), out_col)),
+                t_out := track(wire("outn", contacts(load), out_col)),
                 load := row("M3 M4", sd = "up"),
                 pair := row("M1 M2", sd = "up"),
                 tail := row("M0", sd = "down"),
-                t_tail := track(wire("tail", contacts(tail, "tail"), tail_col)),
+                t_tail := track(wire("tail", contacts(tail), tail_col)),
                 ground := rail("vss"),
             ],
             straps = [

@@ -23,7 +23,7 @@ layout(
                         t_bias := track(
                             w_bias := wire(
                                 "bias_node",
-                                contacts(x1, "bias_node"),
+                                contacts(x1),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
@@ -31,26 +31,16 @@ layout(
                         t_vss := track(
                             w_vss := wire(
                                 "vss",
-                                contacts(x1, "vss"),
+                                contacts(x1),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
                         ),
                         t_d := track(
-                            w_d := wire(
-                                "d",
-                                contacts(x1, "d"),
-                                layer = "m4",
-                                to = ["left", "right"],
-                            ),
+                            w_d := wire("d", contacts(x1), layer = "m4", to = ["left", "right"]),
                         ),
                         t_g := track(
-                            w_g := wire(
-                                "g",
-                                contacts(x1, "g"),
-                                layer = "m4",
-                                to = ["left", "right"],
-                            ),
+                            w_g := wire("g", contacts(x1), layer = "m4", to = ["left", "right"]),
                         ),
                     ],
                 ),

@@ -229,7 +229,7 @@ class UntakenCheckTest(unittest.TestCase):
             f"on x, which no wire, rail or strap takes, has m1 of {area} um^2 over it, "
             "under m1's least area, 0.2 um^2, and its region of diffusion holds none that "
             "keeps its space from the row's other m1: give it room, with wider fingers, "
-            'or take it by a wire of its own, `track(wire("x", contacts(nmos, "x")))`',
+            'or take it by a wire of its own, `track(wire("x", contacts(nmos)))`',
             str(refused.exception),
         )
 
@@ -258,7 +258,7 @@ class UntakenCheckTest(unittest.TestCase):
         # whole row's check finds: refused either way, with the way out.
         self.assertIn("give it room, with wider fingers", str(refused.exception))
         self.assertIn(
-            'or take it by a wire of its own, `track(wire("x", contacts(nmos, "x")))`',
+            'or take it by a wire of its own, `track(wire("x", contacts(nmos)))`',
             str(refused.exception),
         )
 

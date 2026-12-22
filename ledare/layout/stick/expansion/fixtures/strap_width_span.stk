@@ -15,12 +15,7 @@ layout(
                 chain := resistors("R1 R2", body := rail("vss"), tap = "down", turned = ["R2"]),
             ],
             straps = [
-                s_mid := strap(
-                    "mid",
-                    [contacts(chain, "mid"), a, b],
-                    layer = "m2",
-                    min_width = 1000,
-                ),
+                s_mid := strap("mid", [contacts(chain), a, b], layer = "m2", min_width = 1000),
             ],
         ),
     ],

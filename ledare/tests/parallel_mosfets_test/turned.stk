@@ -29,10 +29,10 @@ def pair():
                     y_col := column("y", min_width = pin_width, to = "bottom"),
                 ],
                 rows = [
-                    t_g := track(wire("g", gate(row_, "g"), g_col)),
+                    t_g := track(wire("g", gate(row_), g_col)),
                     row_ := row("MA MB", sd = "down"),
-                    t_y := track(wire("y", contacts(row_, "y"), y_col)),
-                    tap := rail("vss", contacts(row_, "vss"), vss_col),
+                    t_y := track(wire("y", contacts(row_), y_col)),
+                    tap := rail("vss", contacts(row_), vss_col),
                 ],
             ),
         ],
@@ -54,12 +54,10 @@ layout(
                     turned = {"pair": 90},
                     above = [
                         t_vss := track(
-                            w_vss := wire("vss", contacts(a, "vss"), layer = "m4", to = "right"),
+                            w_vss := wire("vss", contacts(a), layer = "m4", to = "right"),
                         ),
-                        t_g := track(w_g := wire("g", contacts(a, "g"), layer = "m4", to = "left")),
-                        t_y := track(
-                            w_y := wire("y", contacts(a, "y"), layer = "m4", to = "right"),
-                        ),
+                        t_g := track(w_g := wire("g", contacts(a), layer = "m4", to = "left")),
+                        t_y := track(w_y := wire("y", contacts(a), layer = "m4", to = "right")),
                     ],
                 ),
             ],

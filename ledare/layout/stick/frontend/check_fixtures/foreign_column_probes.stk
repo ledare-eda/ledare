@@ -10,7 +10,7 @@ layout(
             ],
             rows = [
                 t_left := track(
-                    wire("tail", contacts(tail, "tail"), drop_l := via(drop)),
+                    wire("tail", contacts(tail), drop_l := via(drop)),
                     wire("outn", nbr_f := via(nbr), to = "left"),
                 ),
                 tail := row("M0", sd = "up"),
@@ -33,10 +33,7 @@ layout(
                 sh_r := column("vss", to = "top"),
             ],
             rows = [
-                t_mid := track(
-                    wire("outn", nbr, contacts(pair, "outn")),
-                    wire("inn", agg, to = "right"),
-                ),
+                t_mid := track(wire("outn", nbr, contacts(pair)), wire("inn", agg, to = "right")),
                 pair := row("M1 | M2", sd = "up"),
                 t_local := track(wire("mid", local_v := via(disjoint_l), to = "right")),
                 mid_vss := rail("vss"),

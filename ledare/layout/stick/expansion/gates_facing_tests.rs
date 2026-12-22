@@ -23,7 +23,7 @@ fn expanded_on_edited_rows(
 /// Two rows' gate straps of "bias", `upper`'s over `lower`'s, on one wire
 /// between them, as gates_facing.stk writes them.
 const GATES_FACING: &str = "                upper := row(\"MA\", sd = \"up\"),
-                t_bias := track(wire(\"bias\", gate(upper, \"bias\"), gate(lower, \"bias\"))),
+                t_bias := track(wire(\"bias\", gate(upper), gate(lower))),
                 lower := row(\"M0\", sd = \"down\"),
                 ground := rail(\"vss\"),
 ";
@@ -32,7 +32,7 @@ const GATES_FACING: &str = "                upper := row(\"MA\", sd = \"up\"),
 /// differ, which name the joins' vias, so that the pair is joined on the
 /// wire's track, by two vias.
 const GATES_FACING_UNTAKEN: &str = "                upper := row(\"MA\", sd = \"up\"),
-                t_bias := track(wire(\"bias\", gate(upper, \"bias\", cuts = \"two_x\"), gate(lower, \"bias\", cuts = \"two_y\"))),
+                t_bias := track(wire(\"bias\", gate(upper, cuts = \"two_x\"), gate(lower, cuts = \"two_y\"))),
                 lower := row(\"M0\", sd = \"down\"),
                 ground := rail(\"vss\"),
 ";
@@ -269,7 +269,7 @@ fn a_pair_beside_a_column_lands_on_the_track_between_the_column_and_a_free_end()
     // The column written after both: the pair's vias land between a free
     // left end and the column's station, the run's one piece, whatever the
     // lowering chooses. No piece ends at either strap's via.
-    let text = gates_facing_with_a("gate(upper, \"bias\"), gate(lower, \"bias\"), a");
+    let text = gates_facing_with_a("gate(upper), gate(lower), a");
     let (found, _) = gates_facing_on(&text, 465, Some(230)).unwrap();
     closed(&found);
     let graph = found.graph.as_option().unwrap();
@@ -311,7 +311,7 @@ fn a_column_in_brackets_with_one_of_two_gate_straps_that_share_a_via_is_refused(
     // with `a` in brackets with the upper one's join and the lower one's
     // written after the brackets: the shared via is the lower one's stop
     // too, so `a` can't land on it and stand left of the lower one.
-    let text = gates_facing_with_a("[gate(upper, \"bias\"), a], gate(lower, \"bias\")");
+    let text = gates_facing_with_a("[gate(upper), a], gate(lower)");
     let refused = gates_facing_on(&text, 460, Some(690))
         .err()
         .unwrap_or_default();
@@ -321,7 +321,7 @@ fn a_column_in_brackets_with_one_of_two_gate_straps_that_share_a_via_is_refused(
                    the joins in the order that the rows place them";
     assert_eq!(refused, [message], "{refused:#?}");
     // In brackets with both, `a` lands on the via that they share.
-    let text = gates_facing_with_a("[gate(upper, \"bias\"), gate(lower, \"bias\"), a]");
+    let text = gates_facing_with_a("[gate(upper), gate(lower), a]");
     let (found, _) = gates_facing_on(&text, 460, Some(690)).unwrap();
     closed(&found);
     assert_eq!(landings(&found).len(), 1);

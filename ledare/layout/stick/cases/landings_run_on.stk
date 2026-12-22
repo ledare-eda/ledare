@@ -18,10 +18,10 @@ layout(
             ],
             rows = [
                 n1 := row("M0", sd = "down"),
-                g1 := rail("vss", contacts(n1, "vss")),
+                g1 := rail("vss", contacts(n1)),
             ],
             straps = [
-                s_a := strap("a", contacts(n1, "a"), gate(n1, "a")),
+                s_a := strap("a", contacts(n1), gate(n1)),
             ],
         ),
         frame(
@@ -34,10 +34,10 @@ layout(
             ],
             rows = [
                 n2 := row("M1 M2", sd = "down"),
-                g2 := rail("vss", contacts(n2, "vss"), u, v, w),
+                g2 := rail("vss", contacts(n2), u, v, w),
             ],
             straps = [
-                s_b := strap("b", contacts(n2, "b"), gate(n2, "b")),
+                s_b := strap("b", contacts(n2), gate(n2)),
             ],
         ),
         frame(
@@ -47,10 +47,10 @@ layout(
             ],
             rows = [
                 n3 := row("M3", sd = "down"),
-                g3 := rail("vss", contacts(n3, "vss")),
+                g3 := rail("vss", contacts(n3)),
             ],
             straps = [
-                s_c := strap("c", contacts(n3, "c"), gate(n3, "c")),
+                s_c := strap("c", contacts(n3), gate(n3)),
             ],
         ),
     ],

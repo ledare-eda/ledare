@@ -15,7 +15,7 @@ layout(
                 t_high := track(wire("outp", outp_col, end()), wire("outn", end(), outn_col)),
                 t_low := track(wire("outp", outp_col, end()), wire("outn", end(), outn_col)),
                 pair := row("M1 | M2", sd = "up"),
-                t_tail := track(wire("tail", [contacts(pair, "tail"), tail_col])),
+                t_tail := track(wire("tail", [contacts(pair), tail_col])),
                 ground := rail("vss"),
             ],
             symmetry = [

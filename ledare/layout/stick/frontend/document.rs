@@ -336,20 +336,30 @@ impl AccessExpr {
 }
 
 /// One endpoint of `between_joins(run, first, last)`: a labelled endpoint
-/// (column, track, rail, via, join), a `contact_set(...)`, or a `gate(...)`
-/// reference (without construction options like `cuts`).
+/// (column, track, rail, via, join), a `contact_set(...)` of a net of its own,
+/// or the run's own joins by `contacts(...)` or `gate(...)`, of the run's net
+/// and without construction options like `cuts`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum JoinEndpoint {
     /// Labelled thing or join stopping the run.
     Label(Ref<kinds::JoinEndpoint>),
     /// Contact set stopping the run.
     ContactSet(ContactSet),
-    /// Gate strap selection stopping the run.
+    /// `contacts(of)`: the run's joins with contacts stopping it.
+    Contacts {
+        /// Whose contacts.
+        of: ContactsOf,
+        /// Optional `inner`/`outer` part selectors.
+        parts: Vec<Part>,
+        /// `only = [...]` or `without = [...]`.
+        pins: Option<PinFilter>,
+        /// Call span.
+        range: Span,
+    },
+    /// `gate(of)`: the run's joins with gate straps stopping it.
     Gate {
         /// Target row or half-row.
         of: Of,
-        /// Gate net name.
-        net: Spanned<String>,
         /// Optional `inner`/`outer` part selectors.
         parts: Vec<Part>,
         /// Call span.
@@ -363,7 +373,7 @@ impl JoinEndpoint {
         match self {
             JoinEndpoint::Label(r) => r.range,
             JoinEndpoint::ContactSet(set) => set.range,
-            JoinEndpoint::Gate { range, .. } => *range,
+            JoinEndpoint::Contacts { range, .. } | JoinEndpoint::Gate { range, .. } => *range,
         }
     }
 }
@@ -824,9 +834,9 @@ pub enum RailJoin {
     Column(Ref<kinds::Column>),
     /// `via(column, ...)`.
     Via(Labelled<Via>),
-    /// `contacts(row, net)`: contacts strapped to the rail.
+    /// `contacts(row)`: contacts strapped to the rail.
     Contacts(Contacts<Of>),
-    /// `gate(row, net)`: gate straps strapped to the rail.
+    /// `gate(row)`: gate straps strapped to the rail.
     Gate(Gate),
 }
 
@@ -885,9 +895,9 @@ pub enum Join {
     Column(Ref<kinds::Column>),
     /// `via(column, ...)`.
     Via(Labelled<Via>),
-    /// `contacts(of, net)`.
+    /// `contacts(of)`.
     Contacts(Contacts),
-    /// `gate(of, net)`.
+    /// `gate(of)`.
     Gate(Gate),
     /// `end()`: the wire ends here at nothing.
     End(Span),
@@ -907,8 +917,8 @@ pub struct Via<K = kinds::Column> {
     pub range: Span,
 }
 
-/// `contacts(of, net)`: every contact of `net` in a row, a half or a passive
-/// row, optionally narrowed by `only`/`without` on a row of cells or a passive
+/// `contacts(of)`: every contact of its owner's net, the wire's, the rail's or
+/// the strap's, in a row, a half or a passive row, optionally narrowed by `only`/`without` on a row of cells or a passive
 /// row; or, as a wire's join, a part of a half's, `inner(contacts(...), n)`
 /// or `outer(...)`, the words nested.
 #[derive(Clone, Debug, PartialEq)]
@@ -918,8 +928,6 @@ pub struct Contacts<O = ContactsOf> {
     pub label: Option<Spanned<String>>,
     /// Whose contacts.
     pub of: O,
-    /// Their net.
-    pub net: Spanned<String>,
     /// The room for cuts at each.
     pub cuts: Option<Formula<Option<types::Cuts>>>,
     /// The parts taken of the set, innermost word first, each of what the
@@ -938,8 +946,8 @@ pub struct Contacts<O = ContactsOf> {
     pub range: Span,
 }
 
-/// `gate(of, net)`: one via on each gate strap of `net` in a row or a half;
-/// or, as a wire's join, a part of a half's, `inner(gate(...), n)` or
+/// `gate(of)`: one via on each gate strap of its owner's net, the wire's, the
+/// rail's or the strap's, in a row or a half; or, as a wire's join, a part of a half's, `inner(gate(...), n)` or
 /// `outer(...)`, the words nested.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Gate {
@@ -948,8 +956,6 @@ pub struct Gate {
     pub label: Option<Spanned<String>>,
     /// Whose gate straps.
     pub of: Of,
-    /// Their net.
-    pub net: Spanned<String>,
     /// The room for cuts at each.
     pub cuts: Option<Formula<Option<types::Cuts>>>,
     /// The cuts of each head that it lands on, `"one"`: the head holds one
@@ -1337,9 +1343,9 @@ pub enum StrapJoin {
     /// `via(column, ...)`, or unlabelled `via(rail, cuts = ...)`, the
     /// strap's landing on the rail.
     Via(Labelled<Via<kinds::ColumnOrRail>>),
-    /// `contacts(of, net)`.
+    /// `contacts(of)`.
     Contacts(Contacts),
-    /// `gate(of, net)`.
+    /// `gate(of)`.
     Gate(Gate),
 }
 

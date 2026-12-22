@@ -10,7 +10,7 @@ layout(
                 right_end(tail, ground),
             ],
             rows = [
-                t_left := track(wire("tail", contacts(tail, "tail"), drop_l := via(drop))),
+                t_left := track(wire("tail", contacts(tail), drop_l := via(drop))),
                 tail := row("M0", sd = "up"),
                 ground := rail("vss", pin_m4),
             ],
@@ -24,7 +24,7 @@ layout(
                 right_end(pair, mid_vss),
             ],
             rows = [
-                t_mid := track(wire("outn", nbr, contacts(pair, "outn"))),
+                t_mid := track(wire("outn", nbr, contacts(pair))),
                 pair := row("M1 M2", sd = "up"),
                 mid_vss := rail("vss"),
             ],

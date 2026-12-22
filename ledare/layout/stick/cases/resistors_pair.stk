@@ -26,21 +26,21 @@ layout(
             rows = [
                 loads := resistors("R1 | R2", body := rail("vss", vss_col), tap = "down"),
                 t_out := track(
-                    wire("outn", outn_pin, contacts(pair, "outn")),
-                    wire("outp", contacts(pair, "outp"), outp_pin),
+                    wire("outn", outn_pin, contacts(pair)),
+                    wire("outp", contacts(pair), outp_pin),
                 ),
-                t_tail := track(w_tail := wire("tail", contacts(pair, "tail"))),
+                t_tail := track(w_tail := wire("tail", contacts(pair))),
                 pair := row("M1 | M2", sd = "up"),
                 t_in := track(
-                    w_inp := wire("inp", gate(pair, "inp"), to = "left"),
-                    w_inn := wire("inn", gate(pair, "inn"), to = "right"),
+                    w_inp := wire("inp", gate(pair), to = "left"),
+                    w_inn := wire("inn", gate(pair), to = "right"),
                 ),
                 ground := rail("vss", vss_col),
             ],
             straps = [
-                strap("vdd", [contacts(loads, "vdd"), vdd_pin]),
-                strap("outn", outn_pin, contacts(loads, "outn")),
-                strap("outp", contacts(loads, "outp"), outp_pin),
+                strap("vdd", [contacts(loads), vdd_pin]),
+                strap("outn", outn_pin, contacts(loads)),
+                strap("outp", contacts(loads), outp_pin),
             ],
             symmetry = [
                 mirror_x(

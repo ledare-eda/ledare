@@ -14,13 +14,13 @@ layout(
                 t := track(
                     wire(
                         "outn",
-                        outer(contacts(left(pair), "outn"), -1),
-                        inner_outn := inner(contacts(left(pair), "outn")),
+                        outer(contacts(left(pair)), -1),
+                        inner_outn := inner(contacts(left(pair))),
                     ),
-                    wire("tail", tail_set := contacts(right(pair), "tail")),
+                    wire("tail", tail_set := contacts(right(pair))),
                 ),
                 pair := row("M1 M2 | M2 M1", sd = "up"),
-                t_gate := track(wire("inp", gates := gate(pair, "inp"), inp_via := via(a))),
+                t_gate := track(wire("inp", gates := gate(pair), inp_via := via(a))),
                 ground := rail("vss"),
             ],
             straps = [

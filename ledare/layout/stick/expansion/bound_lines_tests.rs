@@ -206,11 +206,11 @@ fn straight_diode_strap_preserves_orientation_and_midline_while_bent_is_rejected
                 p_vss := column("vss", layer = "m3", to = ["top", "bottom"]),
             ],
             rows = [
-                vdd_r := rail("vdd", contacts(load, "vdd")),
+                vdd_r := rail("vdd", contacts(load)),
                 load := row("M3", sd = "up"),
             ],
             straps = [
-                d_strap := strap("outn", contacts(load, "outn"), gate(load, "outn")),
+                d_strap := strap("outn", contacts(load), gate(load)),
             ],
         ),
     ],
@@ -324,10 +324,10 @@ fn axis_mirror_y_uses_subcell_twice_axis_y_instead_of_arbitrary_landmark() {
                     c2 := capacitors("C2", contacts = "right"),
                 ],
                 straps = [
-                    s_outp := strap("outp", contacts(c1, "outp"), layer = "m5"),
-                    s_outn := strap("outn", contacts(c2, "outn"), layer = "m5"),
-                    strap("vss", contacts(c1, "vss"), vss_col, layer = "m5"),
-                    strap("vss", contacts(c2, "vss"), vss_col, layer = "m5"),
+                    s_outp := strap("outp", contacts(c1), layer = "m5"),
+                    s_outn := strap("outn", contacts(c2), layer = "m5"),
+                    strap("vss", contacts(c1), vss_col, layer = "m5"),
+                    strap("vss", contacts(c2), vss_col, layer = "m5"),
                 ],
                 symmetry = [
                     mirror_y(nets = {"outn": "outp"}),
@@ -552,7 +552,7 @@ fn multi_piece_straight_vertical_strap_supports_subruns_vertical_axis_and_midlin
                 r_w := cells("XW"),
             ],
             straps = [
-                bridge := strap("vss", contacts(r_s, "vss"), contacts(r_v, "vss"), contacts(r_w, "vss"), layer = "m3"),
+                bridge := strap("vss", contacts(r_s), contacts(r_v), contacts(r_w), layer = "m3"),
             ],
         ),
     ],
@@ -848,11 +848,11 @@ fn stick_expansion_reaches_segment_alias_canonicalization_and_designated_u_site_
                 stages := cells(
                     "X1 X2",
                     above = [
-                        t_vdd := track(w_vdd := wire("vdd", contacts(stages, "vdd"), layer = "m1", to = ["left", "right"])),
-                        t_mid := track(wire("mid", contacts(stages, "mid"), col_mid, layer = "m4")),
+                        t_vdd := track(w_vdd := wire("vdd", contacts(stages), layer = "m1", to = ["left", "right"])),
+                        t_mid := track(wire("mid", contacts(stages), col_mid, layer = "m4")),
                     ],
                     below = [
-                        t_vss := track(w_vss := wire("vss", contacts(stages, "vss"), layer = "m1", to = ["left", "right"])),
+                        t_vss := track(w_vss := wire("vss", contacts(stages), layer = "m1", to = ["left", "right"])),
                     ],
                 ),
             ],

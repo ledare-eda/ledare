@@ -30,12 +30,12 @@ def tail():
                     t := row(
                         "M0",
                         above = [
-                            t_g := track(wire("bias", gate(t, "bias"), g_col)),
-                            t_d := track(wire("tail", contacts(t, "tail"), d_col)),
+                            t_g := track(wire("bias", gate(t), g_col)),
+                            t_d := track(wire("tail", contacts(t), d_col)),
                         ],
                         sd = "up",
                     ),
-                    ground := rail("vss", contacts(t, "vss"), s_col),
+                    ground := rail("vss", contacts(t), s_col),
                 ],
             ),
         ],

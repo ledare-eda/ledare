@@ -11,12 +11,12 @@ layout(
             ],
             rows = [
                 top := rail("vss"),
-                t_first := track(wire("outp", [contacts(first, "outp"), outp_col])),
+                t_first := track(wire("outp", [contacts(first), outp_col])),
                 first := row("MC", sd = "up"),
                 upper := row("MA MB MA", sd = "up"),
                 lower := row("MB", sd = "down"),
                 last := row("MC", sd = "down"),
-                t_last := track(wire("outp", [contacts(last, "outp"), outp_col])),
+                t_last := track(wire("outp", [contacts(last), outp_col])),
                 bottom := rail("vss"),
             ],
             symmetry = [

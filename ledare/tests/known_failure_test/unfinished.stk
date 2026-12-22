@@ -32,11 +32,11 @@ layout(
             rows = [
                 top := rail("b", b_col),
                 nmos := row("M1", sd = "down"),
-                t_d := track(w_d := wire("d", contacts(nmos, "d"), to = "right")),
-                ground := rail("b", contacts(nmos, "b"), b_col),
+                t_d := track(w_d := wire("d", contacts(nmos), to = "right")),
+                ground := rail("b", contacts(nmos), b_col),
             ],
             straps = [
-                strap("g", gate(nmos, "g"), g_run),
+                strap("g", gate(nmos), g_run),
             ],
         ),
     ],

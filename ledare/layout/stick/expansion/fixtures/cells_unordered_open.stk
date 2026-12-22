@@ -13,9 +13,7 @@ layout(
             rows = [
                 plugs := cells(
                     "X3",
-                    above = [
-                        t_vss := track(wire("vss", vss_left, contacts(plugs, "vss"), layer = "m4")),
-                    ],
+                    above = [t_vss := track(wire("vss", vss_left, contacts(plugs), layer = "m4"))],
                 ),
             ],
         ),

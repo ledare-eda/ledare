@@ -15,12 +15,12 @@ layout(
                 top := rail("vdd"),
                 load := row(
                     "M3 M4",
-                    above = [t_load := track(wire("outn", contacts(load, "outn"), out_col))],
+                    above = [t_load := track(wire("outn", contacts(load), out_col))],
                     sd = "up",
                 ),
                 pair := row(
                     "M1 M2",
-                    below = [t_pair := track(wire("tail", contacts(pair, "tail"), tail_col))],
+                    below = [t_pair := track(wire("tail", contacts(pair), tail_col))],
                     sd = "down",
                 ),
                 ground := rail("vss"),

@@ -14,11 +14,11 @@ layout(
             ],
             rows = [
                 load := row("M1 M2", sd = "down"),
-                t := track(w_vss := wire("vss", [contacts(load, "vss"), a, b], c)),
+                t := track(w_vss := wire("vss", [contacts(load), a, b], c)),
                 ground := rail("vss", c),
             ],
             straps = [
-                strap("x", contacts(load, "x"), gate(load, "x")),
+                strap("x", contacts(load), gate(load)),
             ],
         ),
     ],

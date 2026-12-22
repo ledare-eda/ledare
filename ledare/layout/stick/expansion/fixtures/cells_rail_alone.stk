@@ -11,7 +11,7 @@ layout(
             rows = [
                 stages := cells(
                     "X1",
-                    below = [t_vss := track(wire("vss", contacts(stages, "vss"), layer = "m1"))],
+                    below = [t_vss := track(wire("vss", contacts(stages), layer = "m1"))],
                 ),
             ],
         ),

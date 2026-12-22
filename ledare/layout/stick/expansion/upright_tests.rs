@@ -24,7 +24,7 @@ fn upright(column: &str, rows: &str) -> String {
 {rows}                stages := cells(\"X2\", turned = {{\"X2\": 90}}),
             ],
             straps = [
-                strap(\"vss\", [contacts(stages, \"vss\"), up], layer = \"m1\"),
+                strap(\"vss\", [contacts(stages), up], layer = \"m1\"),
             ],
         ),
     ],
@@ -130,7 +130,7 @@ fn upright_orders(column: &str) -> Vec<Vec<String>> {
                 t := track(wire(\"mid\", c, layer = \"m1\", to = [\"right\"])),
             ],
             straps = [
-                strap(\"vss\", [contacts(stages, \"vss\"), up], layer = \"m1\"),
+                strap(\"vss\", [contacts(stages), up], layer = \"m1\"),
             ],
         ),
     ],
@@ -194,8 +194,8 @@ fn a_column_continued_through_two_rails_is_ordered_by_each_of_its_runs() {
                 t := track(wire(\"mid\", c, layer = \"m1\", to = [\"right\"])),
             ],
             straps = [
-                strap(\"vss\", [contacts(upper, \"vss\"), up], layer = \"m1\"),
-                strap(\"vss\", [contacts(lower, \"vss\"), up], layer = \"m1\"),
+                strap(\"vss\", [contacts(upper), up], layer = \"m1\"),
+                strap(\"vss\", [contacts(lower), up], layer = \"m1\"),
             ],
         ),
     ],
@@ -322,25 +322,26 @@ fn a_column_on_an_upright_rail_pin_that_a_wire_crosses_continues_nothing() {
     // the cell's left edge, crosses the rail where the column stands on it:
     // the column stands on the pin, its pieces plain, as before.
     let found = expanded(
-        &upright("column(\"vss\", layer = \"m1\", to = [\"top\"])", "").replace(
-            "            straps = [
-                strap(\"vss\", [contacts(stages, \"vss\"), up], layer = \"m1\"),
+        &upright("column(\"vss\", layer = \"m1\", to = [\"top\"])", "")
+            .replace(
+                "            straps = [
+                strap(\"vss\", [contacts(stages), up], layer = \"m1\"),
             ],
 ",
-            "",
-        )
-        .replace(
-            "cells(\"X2\", turned = {\"X2\": 90})",
-            "cells(
+                "",
+            )
+            .replace(
+                "cells(\"X2\", turned = {\"X2\": 90})",
+                "cells(
                     \"X2\",
                     turned = {\"X2\": 90},
                     above = [
                         t := track(
-                            wire(\"vss\", [contacts(stages, \"vss\"), up], layer = \"m1\", to = [\"left\"]),
+                            wire(\"vss\", [contacts(stages), up], layer = \"m1\", to = [\"left\"]),
                         ),
                     ],
                 )",
-        ),
+            ),
     )
     .unwrap();
     closed(&found);

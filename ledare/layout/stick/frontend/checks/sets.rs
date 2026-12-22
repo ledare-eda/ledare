@@ -135,7 +135,7 @@ impl<'a> Checker<'a> {
                     range,
                     format!(
                         "{} is a row of cells, which has no gate straps: its instances' pins \
-                         are its contacts, `contacts(row, net)`",
+                         are its contacts, `contacts(row)`",
                         self.name(of.band)
                     ),
                 );

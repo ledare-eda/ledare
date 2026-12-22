@@ -13,7 +13,7 @@ layout(
                 stages := cells("X2", turned = {"X2": 90}),
             ],
             straps = [
-                strap("vss", [contacts(stages, "vss"), up], layer = "m1"),
+                strap("vss", [contacts(stages), up], layer = "m1"),
             ],
         ),
     ],

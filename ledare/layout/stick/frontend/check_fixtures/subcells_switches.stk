@@ -29,11 +29,11 @@ def load():
                     right_end(top, loads, missing),
                 ],
                 rows = [
-                    top := rail("vdd", contacts(loads, "vdd")),
+                    top := rail("vdd", contacts(loads)),
                     loads := row("M3 | M4", sd = "down", when = wide),
                     t := track(
-                        wire("outn", [contacts(loads, "outn"), outn_col]),
-                        wire("outp", [contacts(loads, "outp"), outp_col]),
+                        wire("outn", [contacts(loads), outn_col]),
+                        wire("outp", [contacts(loads), outp_col]),
                     ),
                     missing := row("M9", sd = "down", when = not wide),
                 ],

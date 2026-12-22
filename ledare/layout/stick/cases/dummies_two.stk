@@ -15,13 +15,13 @@ layout(
             rows = [
                 m1 := row(
                     "M1",
-                    above = [t_g := track(wire("g", g_pin, gate(m1, "g")))],
+                    above = [t_g := track(wire("g", g_pin, gate(m1)))],
                     sd = "down",
                     dummies = p().dummies,
                     butted = p().butted,
                 ),
-                t_a := track(wire("a", contacts(m1, "a"), a_pin)),
-                taps := rail("vss", contacts(m1, "vss"), vss_pin),
+                t_a := track(wire("a", contacts(m1), a_pin)),
+                taps := rail("vss", contacts(m1), vss_pin),
             ],
         ),
     ],

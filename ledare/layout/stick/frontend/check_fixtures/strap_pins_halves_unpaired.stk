@@ -17,8 +17,8 @@ layout(
                 bottom := rail("vss"),
             ],
             straps = [
-                s_r := strap("tail", contacts(pair, "tail"), tail_r),
-                strap("tail", tail_l, contacts(pair, "tail")),
+                s_r := strap("tail", contacts(pair), tail_r),
+                strap("tail", tail_l, contacts(pair)),
             ],
             symmetry = [
                 mirror_x(nets = schematic(), columns = {tail_l: tail_r}),

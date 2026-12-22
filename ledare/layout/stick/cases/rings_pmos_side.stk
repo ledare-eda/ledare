@@ -19,13 +19,9 @@ layout(
             ],
             rows = [
                 ringtop := rail("vdd", bulk_pin),
-                m1 := row(
-                    "M1",
-                    above = [t_g := track(wire("g", g_pin, gate(m1, "g")))],
-                    sd = "down",
-                ),
-                t_a := track(w_a := wire("a", contacts(m1, "a"), to = "right")),
-                bottom := rail("vdd", contacts(m1, "vdd"), ring = ringtop),
+                m1 := row("M1", above = [t_g := track(wire("g", g_pin, gate(m1)))], sd = "down"),
+                t_a := track(w_a := wire("a", contacts(m1), to = "right")),
+                bottom := rail("vdd", contacts(m1), ring = ringtop),
             ],
         ),
     ],

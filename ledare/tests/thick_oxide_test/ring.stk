@@ -24,11 +24,11 @@ layout(
             ],
             rows = [
                 top := rail("vss"),
-                t_g := track(w_g := wire("g", gate(nmos, "g"), to = "left")),
+                t_g := track(w_g := wire("g", gate(nmos), to = "left")),
                 nmos := row("M1", sd = "down"),
                 t_d := track(
-                    w_d := wire("d", contacts(nmos, "d"), to = "right"),
-                    w_sx := wire("sx", contacts(nmos, "sx"), to = "left"),
+                    w_d := wire("d", contacts(nmos), to = "right"),
+                    w_sx := wire("sx", contacts(nmos), to = "left"),
                 ),
                 vss := rail("vss", ring = top),
             ],

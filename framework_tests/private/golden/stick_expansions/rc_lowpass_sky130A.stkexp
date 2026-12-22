@@ -61,11 +61,11 @@ provenance:
   cap.C.b: rc_lowpass.stk:34:39: one of `cap`'s terminals of "vss"
   vss_pin@strap.vss.vss_pin-cap: rc_lowpass.stk:34:30: the via where `vss_pin` joins the strap strap.vss.vss_pin-cap
   cap.C.a: rc_lowpass.stk:35:30: one of `cap`'s terminals of "out"
-  out_pin@strap.out.cap-out_pin: rc_lowpass.stk:35:52: the via where `out_pin` joins the strap strap.out.cap-out_pin
+  out_pin@strap.out.cap-out_pin: rc_lowpass.stk:35:45: the via where `out_pin` joins the strap strap.out.cap-out_pin
   r.R.a: rc_lowpass.stk:36:37: one of `r`'s terminals of "in"
   in_pin@strap.in.in_pin-r: rc_lowpass.stk:36:29: the via where `in_pin` joins the strap strap.in.in_pin-r
   r.R.b: rc_lowpass.stk:37:30: one of `r`'s terminals of "out"
-  out_pin@strap.out.r-out_pin: rc_lowpass.stk:37:50: the via where `out_pin` joins the strap strap.out.r-out_pin
+  out_pin@strap.out.r-out_pin: rc_lowpass.stk:37:43: the via where `out_pin` joins the strap strap.out.r-out_pin
   vss_pin/cap-top: rc_lowpass.stk:23:17: a piece of `vss_pin`
   vss_pin/body-cap: rc_lowpass.stk:23:17: a piece of `vss_pin`
   vss_pin/bottom-body: rc_lowpass.stk:23:17: a piece of `vss_pin`

@@ -177,19 +177,7 @@ impl<'a> Checker<'a> {
                 }
             }
             JoinEndpoint::Gate { of, net, range, .. } => {
-                if net != run_net {
-                    self.fail(
-                        *range,
-                        format!(
-                            "this `gate` is on net {:?}, not {:?} like {}",
-                            net,
-                            run_net,
-                            self.name(run)
-                        ),
-                    );
-                } else {
-                    self.set(*of, net, true, None, *range);
-                }
+                self.set(*of, net, true, None, *range);
             }
         }
     }

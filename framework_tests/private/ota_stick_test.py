@@ -162,8 +162,8 @@ class OtaRowsTest(unittest.TestCase):
 
 # The inputs' wires, each a stub from its gate strap's via to a free end,
 # exported by its port entry in the interface.
-_INP = '                    inp := wire("inp", end(), gate(pair, "inp")),\n'
-_INN = '                    inn := wire("inn", gate(pair, "inn"), end()),\n'
+_INP = '                    inp := wire("inp", end(), gate(pair)),\n'
+_INN = '                    inn := wire("inn", gate(pair), end()),\n'
 _INP_PORT = '            port("inp", inp),\n'
 _INN_PORT = '            port("inn", inn),\n'
 

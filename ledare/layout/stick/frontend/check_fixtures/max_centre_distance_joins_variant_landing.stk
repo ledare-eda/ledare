@@ -14,7 +14,7 @@ layout(
                 right_end(pair, ground),
             ],
             rows = [
-                t := track(wire("tail", contacts(pair, "tail"), c_t := via(c))),
+                t := track(wire("tail", contacts(pair), c_t := via(c))),
                 pair := row("M1 M2", sd = "up"),
                 u := track(wire("vss", a, target := via(v)), when = not use_strap),
                 ground := rail("vss"),

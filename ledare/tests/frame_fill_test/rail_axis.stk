@@ -33,15 +33,15 @@ layout(
             ],
             rows = [
                 t_gates := track(
-                    wire("inp", [gate(pair, "inp"), inp_pin]),
-                    wire("inn", [gate(pair, "inn"), inn_pin]),
+                    wire("inp", [gate(pair), inp_pin]),
+                    wire("inn", [gate(pair), inn_pin]),
                 ),
                 pair := row("M1 | M2", sd = "down"),
                 t_drains := track(
-                    wire("outn", [contacts(pair, "outn"), outn_pin]),
-                    wire("outp", [contacts(pair, "outp"), outp_pin]),
+                    wire("outn", [contacts(pair), outn_pin]),
+                    wire("outp", [contacts(pair), outp_pin]),
                 ),
-                ground := rail("vss", contacts(pair, "vss")),
+                ground := rail("vss", contacts(pair)),
             ],
             symmetry = [
                 mirror_x(
@@ -58,15 +58,15 @@ layout(
                 right_end(upper, tie, lower),
             ],
             rows = [
-                t_bias1 := track(wire("bias1", [gate(upper, "bias1"), bias1_pin])),
+                t_bias1 := track(wire("bias1", [gate(upper), bias1_pin])),
                 upper := row("M5", sd = "down"),
-                tie := rail("vss", contacts(upper, "vss"), contacts(lower, "vss")),
+                tie := rail("vss", contacts(upper), contacts(lower)),
                 lower := row("M6", sd = "up"),
-                t_bias2 := track(wire("bias2", [gate(lower, "bias2"), bias2_pin])),
+                t_bias2 := track(wire("bias2", [gate(lower), bias2_pin])),
             ],
             straps = [
-                strap("bias1", contacts(upper, "bias1"), gate(upper, "bias1")),
-                strap("bias2", contacts(lower, "bias2"), gate(lower, "bias2")),
+                strap("bias1", contacts(upper), gate(upper)),
+                strap("bias2", contacts(lower), gate(lower)),
             ],
             symmetry = [
                 mirror_y(),

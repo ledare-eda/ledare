@@ -26,9 +26,9 @@ def chain():
                     ),
                 ],
                 straps = [
-                    s_outp := strap("outp", contacts(loads, "outp")),
-                    strap("mid", contacts(loads, "mid")),
-                    s_vss := strap("vss", contacts(loads, "vss")),
+                    s_outp := strap("outp", contacts(loads)),
+                    strap("mid", contacts(loads)),
+                    s_vss := strap("vss", contacts(loads)),
                 ],
             ),
         ],

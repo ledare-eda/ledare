@@ -13,14 +13,12 @@ layout(
             rows = [
                 upper := cells(
                     "XV",
-                    above = [t_up := track(wire("mid", [contacts(upper, "mid"), a], layer = "m4"))],
+                    above = [t_up := track(wire("mid", [contacts(upper), a], layer = "m4"))],
                 ),
                 lower := cells(
                     "XW",
                     turned = {"XW": 180},
-                    below = [
-                        t_low := track(wire("mid", [contacts(lower, "mid"), b], layer = "m4")),
-                    ],
+                    below = [t_low := track(wire("mid", [contacts(lower), b], layer = "m4"))],
                 ),
             ],
             symmetry = [

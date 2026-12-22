@@ -13,7 +13,7 @@ layout(
                 right_end(pair, ground),
             ],
             rows = [
-                t_vss := track(wire("vss", [contacts(right(pair), "vss"), c])),
+                t_vss := track(wire("vss", [contacts(right(pair)), c])),
                 pair := row("MA MB | MC MD", sd = "up"),
                 ground := rail("vss"),
             ],

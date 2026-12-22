@@ -33,15 +33,15 @@ def pair():
                     sub_on := column("outn", to = "bottom"),
                 ],
                 rows = [
-                    rail_u := rail("vss", contacts(upper, "vss"), vss_col),
-                    t_outp := track(wire("outp", contacts(upper, "outp"), sub_op)),
+                    rail_u := rail("vss", contacts(upper), vss_col),
+                    t_outp := track(wire("outp", contacts(upper), sub_op)),
                     upper := row("M1", sd = "up"),
-                    t_inp := track(w_inp := wire("inp", gate(upper, "inp"), to = "left")),
+                    t_inp := track(w_inp := wire("inp", gate(upper), to = "left")),
                     ground := rail("vss", vss_col),
-                    t_inn := track(w_inn := wire("inn", gate(lower, "inn"), to = "left")),
+                    t_inn := track(w_inn := wire("inn", gate(lower), to = "left")),
                     lower := row("M2", sd = "down"),
-                    t_outn := track(wire("outn", contacts(lower, "outn"), sub_on)),
-                    rail_l := rail("vss", contacts(lower, "vss"), vss_col),
+                    t_outn := track(wire("outn", contacts(lower), sub_on)),
+                    rail_l := rail("vss", contacts(lower), vss_col),
                 ],
                 symmetry = [
                     mirror_y(nets = schematic(), columns = {sub_op: sub_on}),
@@ -73,8 +73,8 @@ layout(
                 stage := cells(pair()),
             ],
             straps = [
-                strap("outp", [contacts(stage, "outp"), op_c], layer = "m3"),
-                strap("outn", [contacts(stage, "outn"), on_c], layer = "m3"),
+                strap("outp", [contacts(stage), op_c], layer = "m3"),
+                strap("outn", [contacts(stage), on_c], layer = "m3"),
             ],
             symmetry = [
                 mirror_y(nets = schematic(), columns = {op_c: on_c}),

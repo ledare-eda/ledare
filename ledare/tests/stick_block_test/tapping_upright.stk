@@ -28,14 +28,14 @@ layout(
                     turned = {"X1": 90},
                     above = [
                         t_1 := track(
-                            w_d := wire("d", contacts(r90, "d"), layer = "m4", to = ["left"]),
-                            w_g := wire("g", contacts(r90, "g"), layer = "m4", to = ["right"]),
+                            w_d := wire("d", contacts(r90), layer = "m4", to = ["left"]),
+                            w_g := wire("g", contacts(r90), layer = "m4", to = ["right"]),
                         ),
                     ],
                 ),
             ],
             straps = [
-                strap("s", [contacts(r90, "s", continues = True), s_col], layer = "m1"),
+                strap("s", [contacts(r90, continues = True), s_col], layer = "m1"),
             ],
         ),
     ],

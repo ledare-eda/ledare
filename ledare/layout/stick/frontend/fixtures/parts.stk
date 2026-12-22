@@ -14,8 +14,8 @@ layout(
             ],
             rows = [
                 t := track(
-                    wire("outn", [contacts(left(pair), "outn"), a]),
-                    wire("outp", [contacts(right(pair), "outp"), b]),
+                    wire("outn", [contacts(left(pair)), a]),
+                    wire("outp", [contacts(right(pair)), b]),
                 ),
                 pair := row("M1 M2 | M2 M1", sd = "up"),
             ],

@@ -27,25 +27,21 @@ layout(
                         t_vss := track(
                             w_vss := wire(
                                 "vss",
-                                contacts(cell, "vss"),
+                                contacts(cell),
                                 vss_col,
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
                         ),
-                        t_a := track(
-                            w_a := wire("a", contacts(cell, "a"), layer = "m4", to = "left"),
-                        ),
-                        t_b := track(
-                            w_b := wire("b", contacts(cell, "b"), layer = "m4", to = "right"),
-                        ),
+                        t_a := track(w_a := wire("a", contacts(cell), layer = "m4", to = "left")),
+                        t_b := track(w_b := wire("b", contacts(cell), layer = "m4", to = "right")),
                     ],
                 ),
                 r := resistors("R", body := rail("vss", vss_col), tap = "down"),
             ],
             straps = [
-                strap("c", contacts(r, "c"), c_pin),
-                strap("d", contacts(r, "d"), d_pin),
+                strap("c", contacts(r), c_pin),
+                strap("d", contacts(r), d_pin),
             ],
         ),
     ],

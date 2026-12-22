@@ -24,9 +24,9 @@ def tail_source():
                     right_end(row_t, bottom),
                 ],
                 rows = [
-                    t_tail := track(wire("tail", [contacts(row_t, "tail"), tail_col])),
+                    t_tail := track(wire("tail", [contacts(row_t), tail_col])),
                     row_t := row("M0", sd = "up"),
-                    bottom := rail("vss", contacts(row_t, "vss")),
+                    bottom := rail("vss", contacts(row_t)),
                 ],
             ),
         ],
@@ -42,7 +42,7 @@ layout(
             ],
             rows = [
                 sources := cells(tail_source()),
-                t_tail := track(wire("tail", [contacts(sources, "tail"), contacts(pair, "tail")])),
+                t_tail := track(wire("tail", [contacts(sources), contacts(pair)])),
                 pair := row("M1 | M2", sd = "up"),
             ],
         ),

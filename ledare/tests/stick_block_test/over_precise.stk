@@ -48,10 +48,7 @@ layout(
                 xp := cells(
                     "X1",
                     below = [
-                        t_g := track(
-                            wire("g", g_col, contacts(xp, "g"), layer = "m4"),
-                            when = crossed,
-                        ),
+                        t_g := track(wire("g", g_col, contacts(xp), layer = "m4"), when = crossed),
                     ],
                 ),
             ],

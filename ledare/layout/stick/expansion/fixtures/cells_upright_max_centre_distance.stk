@@ -15,7 +15,7 @@ layout(
                 t := track(wire("mid", c, layer = "m2", to = ["right"])),
             ],
             straps = [
-                strap("vss", [contacts(stages, "vss"), up], layer = "m1"),
+                strap("vss", [contacts(stages), up], layer = "m1"),
             ],
         ),
     ],

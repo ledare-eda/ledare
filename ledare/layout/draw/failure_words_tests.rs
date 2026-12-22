@@ -1911,7 +1911,7 @@ fn diode_note_names_the_diodes_other_form() {
             piece("ge", "gate", "gv", Direction::UP),
         ],
     );
-    let strap = "`strap(\"nb\", contacts(ln, \"nb\"), gate(ln, \"nb\"))`";
+    let strap = "`strap(\"nb\", contacts(ln), gate(ln))`";
     for (first, second) in [
         ("support of gate", "dv"),
         ("dv", "support of gate"),
@@ -1999,8 +1999,8 @@ fn diode_note_names_the_diodes_other_form() {
     ] {
         let words = said(&beside(first, "nb"), of, "diagram");
         assert!(
-            words.contains("`wire(\"nb\", contacts(ln, \"nb\"), c)`")
-                && words.contains("`wire(\"nb\", gate(ln, \"nb\"), c)`"),
+            words.contains("`wire(\"nb\", contacts(ln), c)`")
+                && words.contains("`wire(\"nb\", gate(ln), c)`"),
             "{first}: {words}"
         );
     }

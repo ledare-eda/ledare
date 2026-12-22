@@ -12,13 +12,13 @@ layout(
             rows = [
                 upper := row(
                     "M0 | M0",
-                    below = [t_x := track(wire("x", contacts(upper, "x")))],
+                    below = [t_x := track(wire("x", contacts(upper)))],
                     sd = "down",
                 ),
-                ground := rail("vss", contacts(upper, "vss")),
+                ground := rail("vss", contacts(upper)),
             ],
             straps = [
-                s_x := strap("x", contacts(upper, "x"), gate(upper, "x")),
+                s_x := strap("x", contacts(upper), gate(upper)),
             ],
         ),
         right := frame(
@@ -30,13 +30,13 @@ layout(
             rows = [
                 lower := row(
                     "M1 | M1",
-                    below = [t_y := track(wire("y", contacts(lower, "y")))],
+                    below = [t_y := track(wire("y", contacts(lower)))],
                     sd = "down",
                 ),
-                ground2 := rail("vss", contacts(lower, "vss"), v),
+                ground2 := rail("vss", contacts(lower), v),
             ],
             straps = [
-                s_y := strap("y", contacts(lower, "y"), gate(lower, "y")),
+                s_y := strap("y", contacts(lower), gate(lower)),
             ],
         ),
     ],

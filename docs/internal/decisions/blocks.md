@@ -3967,15 +3967,14 @@ with a dummy at each end of every row but the driver's, drawn, it is 531 µA, 5.
 % inside, every test passing after layout, in 2371 µm² from 2207, 7.4 % more.
 The pair's rows end on `tail`, so their dummies' gates go to `vdd`: straps to
 the well tap beside each row's gates, the upper row's above it and the lower's
-below it (its diagram's `gate(quad1, "vdd")` and `gate(quad2, "vdd")` on the
-rails; a single row's, `gate(input, "vdd")` on sky130A and a track of accesses
-on gf180mcuD, `t_vdd_input`, before the quads, below); the other rows end on
-their bulk. Both groups then meet the dummies rule on both PDKs. *Rejected:* two
-dummies (one passes, in less area; on gf180mcuD the pair's dummies' gates don't
-fit the picture's accesses); none (the specs fall short); the driver's dummies
-on gf180mcuD (tied to `vss` on `m1` round its row's ends, the lowering can't
-prove them apart from `y`'s `m1` run into RZ, and every test passes without
-them).
+below it (its diagram's `gate(quad1)` and `gate(quad2)` on the `vdd` rails; a
+single row's, `gate(input)` on sky130A and a track of accesses on gf180mcuD,
+`t_vdd_input`, before the quads, below); the other rows end on their bulk. Both
+groups then meet the dummies rule on both PDKs. *Rejected:* two dummies (one
+passes, in less area; on gf180mcuD the pair's dummies' gates don't fit the
+picture's accesses); none (the specs fall short); the driver's dummies on
+gf180mcuD (tied to `vss` on `m1` round its row's ends, the lowering can't prove
+them apart from `y`'s `m1` run into RZ, and every test passes without them).
 
 **The Miller OTA's input pair and mirror are quads, two rows each, at the
 precise level that they declare, met on both PDKs (2026-12-01).** The pair is

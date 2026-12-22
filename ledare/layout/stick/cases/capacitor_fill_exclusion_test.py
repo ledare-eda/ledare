@@ -144,26 +144,26 @@ layout(
             ],
             rows = [
                 c1 := capacitors("C1", contacts = "right"),
-                rail_u := rail("vdd", contacts(upper, "vdd"), vdd_col),
+                rail_u := rail("vdd", contacts(upper), vdd_col),
                 t_on := track(
-                    w_on := wire("outn", on_col, contacts(upper, "outn"), to = "left"),
+                    w_on := wire("outn", on_col, contacts(upper), to = "left"),
                 ),
                 upper := row("M1", sd = "up"),
                 ground := rail("vss", vss_col),
-                t_gn := track(w_gn := wire("inn", gate(lower, "inn"), to = "left")),
+                t_gn := track(w_gn := wire("inn", gate(lower), to = "left")),
                 lower := row("M2", sd = "down"),
                 t_op := track(
-                    w_op := wire("outp", op_col, contacts(lower, "outp"), to = "left"),
+                    w_op := wire("outp", op_col, contacts(lower), to = "left"),
                 ),
-                rail_l := rail("vdd", contacts(lower, "vdd"), vdd_col),
+                rail_l := rail("vdd", contacts(lower), vdd_col),
                 c2 := capacitors("C2", contacts = "right"),
             ],
             straps = [
-                strap("outn", contacts(upper, "outn"), gate(upper, "outn")),
-                strap("outn", on_col, contacts(c1, "outn"), layer = top),
-                strap("vss", contacts(c1, "vss"), vss_col, layer = top),
-                strap("outp", op_col, contacts(c2, "outp"), layer = top),
-                strap("vss", contacts(c2, "vss"), vss_col, layer = top),
+                strap("outn", contacts(upper), gate(upper)),
+                strap("outn", on_col, contacts(c1), layer = top),
+                strap("vss", contacts(c1), vss_col, layer = top),
+                strap("outp", op_col, contacts(c2), layer = top),
+                strap("vss", contacts(c2), vss_col, layer = top),
             ],
         ),
     ],
@@ -220,21 +220,21 @@ layout(
                 vdd_col := column("vdd"),
             ],
             rows = [
-                rail_u := rail("vdd", contacts(upper, "vdd"), vdd_col),
+                rail_u := rail("vdd", contacts(upper), vdd_col),
                 t_on := track(
-                    w_on := wire("outn", contacts(upper, "outn"), to = "left"),
+                    w_on := wire("outn", contacts(upper), to = "left"),
                 ),
                 upper := row("M1", sd = "up"),
                 ground := rail("vss", vss_col),
-                t_gn := track(w_gn := wire("inn", gate(lower, "inn"), to = "left")),
+                t_gn := track(w_gn := wire("inn", gate(lower), to = "left")),
                 lower := row("M2", sd = "down"),
                 t_op := track(
-                    w_op := wire("outp", contacts(lower, "outp"), to = "left"),
+                    w_op := wire("outp", contacts(lower), to = "left"),
                 ),
-                rail_l := rail("vdd", contacts(lower, "vdd"), vdd_col),
+                rail_l := rail("vdd", contacts(lower), vdd_col),
             ],
             straps = [
-                strap("outn", contacts(upper, "outn"), gate(upper, "outn")),
+                strap("outn", contacts(upper), gate(upper)),
             ],
         ),
         frame(
@@ -252,10 +252,10 @@ layout(
                 c2 := capacitors("C2", contacts = "right"),
             ],
             straps = [
-                strap("a1", a1_pin, contacts(c1, "a1"), layer = top),
-                strap("a2", a2_pin, contacts(c2, "a2"), layer = top),
-                strap("b1", contacts(c1, "b1"), b1_pin, layer = top),
-                strap("b2", contacts(c2, "b2"), b2_pin, layer = top),
+                strap("a1", a1_pin, contacts(c1), layer = top),
+                strap("a2", a2_pin, contacts(c2), layer = top),
+                strap("b1", contacts(c1), b1_pin, layer = top),
+                strap("b2", contacts(c2), b2_pin, layer = top),
             ],
         ),
     ],
@@ -311,26 +311,26 @@ layout(
             ],
             rows = [
                 c1 := capacitors("C1", contacts = "right"),
-                rail_u := rail("vss", contacts(upper, "vss"), vss_col),
+                rail_u := rail("vss", contacts(upper), vss_col),
                 t_on := track(
-                    w_on := wire("outn", on_col, contacts(upper, "outn"), to = "left"),
+                    w_on := wire("outn", on_col, contacts(upper), to = "left"),
                 ),
                 upper := row("M1", sd = "up"),
-                t_gp := track(w_gp := wire("inp", gate(upper, "inp"), to = "left")),
+                t_gp := track(w_gp := wire("inp", gate(upper), to = "left")),
                 ground := rail("vss", vss_col),
-                t_gn := track(w_gn := wire("inn", gate(lower, "inn"), to = "left")),
+                t_gn := track(w_gn := wire("inn", gate(lower), to = "left")),
                 lower := row("M2", sd = "down"),
                 t_op := track(
-                    w_op := wire("outp", op_col, contacts(lower, "outp"), to = "left"),
+                    w_op := wire("outp", op_col, contacts(lower), to = "left"),
                 ),
-                rail_l := rail("vss", contacts(lower, "vss"), vss_col),
+                rail_l := rail("vss", contacts(lower), vss_col),
                 c2 := capacitors("C2", contacts = "right"),
             ],
             straps = [
-                strap("outn", on_col, contacts(c1, "outn"), layer = top),
-                strap("vss", contacts(c1, "vss"), vss_col, layer = top),
-                strap("outp", op_col, contacts(c2, "outp"), layer = top),
-                strap("vss", contacts(c2, "vss"), vss_col, layer = top),
+                strap("outn", on_col, contacts(c1), layer = top),
+                strap("vss", contacts(c1), vss_col, layer = top),
+                strap("outp", op_col, contacts(c2), layer = top),
+                strap("vss", contacts(c2), vss_col, layer = top),
             ],
             symmetry = [
                 mirror_y(nets = schematic()),
@@ -400,10 +400,10 @@ def _diagram(with_rail: bool, exclude: bool, rail_gap_nm: int | None = None) -> 
         f"{rows}"
         "            ],\n"
         "            straps = [\n"
-        '                strap("a1", a1_pin, contacts(c1, "a1"), layer = top),\n'
-        '                strap("a2", a2_pin, contacts(c2, "a2"), layer = top),\n'
-        '                strap("b1", contacts(c1, "b1"), b1_pin, layer = top),\n'
-        '                strap("b2", contacts(c2, "b2"), b2_pin, layer = top),\n'
+        '                strap("a1", a1_pin, contacts(c1), layer = top),\n'
+        '                strap("a2", a2_pin, contacts(c2), layer = top),\n'
+        '                strap("b1", contacts(c1), b1_pin, layer = top),\n'
+        '                strap("b2", contacts(c2), b2_pin, layer = top),\n'
         "            ],\n"
         "        ),\n"
         "    ],\n"
@@ -437,9 +437,9 @@ def _over_diagram(excluded_rows: str) -> str:
         '                rz := resistors("RZ", body := rail("vss"), tap = "down", turned = ["RZ"]),\n'
         "            ],\n"
         "            straps = [\n"
-        '                strap("out", out_pin, contacts(cc, "out"), layer = top),\n'
-        '                strap("z", contacts(cc, "z"), contacts(rz, "z"), layer = top),\n'
-        '                strap("x", contacts(rz, "x"), x_pin),\n'
+        '                strap("out", out_pin, contacts(cc), layer = top),\n'
+        '                strap("z", contacts(cc), contacts(rz), layer = top),\n'
+        '                strap("x", contacts(rz), x_pin),\n'
         "            ],\n"
         "        ),\n"
         "    ],\n"

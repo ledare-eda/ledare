@@ -21,8 +21,8 @@ layout(
                 strips := cells("X7", mirrored = ["X7"]),
             ],
             straps = [
-                strap("outp", b_left, [contacts(strips, "outp"), col_l], layer = "m3"),
-                strap("outn", [contacts(strips, "outn"), col_r], b_right, layer = "m3"),
+                strap("outp", b_left, [contacts(strips), col_l], layer = "m3"),
+                strap("outn", [contacts(strips), col_r], b_right, layer = "m3"),
             ],
         ),
     ],

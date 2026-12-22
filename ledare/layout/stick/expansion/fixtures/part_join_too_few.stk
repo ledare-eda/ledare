@@ -12,8 +12,8 @@ layout(
                 t_vss := track(
                     wire(
                         "vss",
-                        inner(contacts(right(pair), "vss", cuts = "one"), 3),
-                        outer(contacts(right(pair), "vss"), -3),
+                        inner(contacts(right(pair), cuts = "one"), 3),
+                        outer(contacts(right(pair)), -3),
                     ),
                 ),
                 pair := row("MA MB | MC MD", sd = "up"),

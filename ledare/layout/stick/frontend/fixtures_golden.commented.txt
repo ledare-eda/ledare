@@ -103,7 +103,7 @@ cells_refused.stk:12:75: unknown keyword: `cells` has no `sd`
                 arrays := cells("XP | XN", mirrored = ["XP", "XN", "XP"], sd = "up"),
                                                                           ^^^^^^^^^
 cells_refused.stk:13:52: `chain` is a resistors, and this position takes a Row | Cells | CapacitorUnits
-                t := track(wire("x", contacts(left(chain), "x"))),
+                t := track(wire("x", contacts(left(chain)))),
                                                    ^^^^^
 
 == cells_statements.stk
@@ -132,8 +132,8 @@ cells_statements_refused.stk:26:9: `exclude_fill` takes `why = `, which is left 
         exclude_fill(arrays),
         ^^^^^^^^^^^^^^^^^^^^
 cells_statements_refused.stk:27:22: `exclude_fill`'s `rows` is a reference, a name: a thing is defined where it stands, and named everywhere else
-        exclude_fill(contacts(arrays, "vss"), why = "a row"),
-                     ^^^^^^^^^^^^^^^^^^^^^^^
+        exclude_fill(contacts(arrays), why = "a row"),
+                     ^^^^^^^^^^^^^^^^
 
 == comment.stk
 comment.stk:4:18: a comment: `#` lines belong at the top of a stick diagram; a note is a `why`, which stays with its entry, or a docstring, the file's or a subcell's
@@ -157,7 +157,7 @@ diodes_refused.stk:13:39: `track(...)` can't stand here: `diodes`' `body` takes 
                 other := diodes("D2", track()),
                                       ^^^^^^^
 diodes_refused.stk:14:52: `guard` is a diodes, and this position takes a Row | Cells | CapacitorUnits
-                t := track(wire("g", contacts(left(guard), "g"))),
+                t := track(wire("g", contacts(left(guard)))),
                                                    ^^^^^
 
 == ends_when.stk
@@ -243,19 +243,19 @@ layout(
                 top := rail("vss", vss_left, vss_right, contact_rows = 2, width = p().gap),
                 pair := row(
                     "M1 M2 | M2 M1",
-                    above = [t_out := track(wire("out", contacts(pair, "out"), end()))],
+                    above = [t_out := track(wire("out", contacts(pair), end()))],
                     sd = "up",
                     dummies = 1,
                     butted = False,
                 ),
                 t_inputs := track(
-                    wire("inp", [gate(left(pair), "inp"), inp]),
-                    wire("inn", inn, gate(right(pair), "inn")),
+                    wire("inp", [gate(left(pair)), inp]),
+                    wire("inn", inn, gate(right(pair))),
                 ),
                 t_tail := track(
                     tail_wire := wire(
                         "tail",
-                        [contacts(pair, "tail"), contacts(tail, "tail", cuts = "two_x"), tail_mid],
+                        [contacts(pair), contacts(tail, cuts = "two_x"), tail_mid],
                         tail_via := via(tail_left, cuts = "one"),
                         layer = "m2",
                         cuts = None,
@@ -268,7 +268,7 @@ layout(
                         t_bias := track(
                             wire(
                                 "bias",
-                                gate(tail, "bias", head_cuts = "one" if four else None),
+                                gate(tail, head_cuts = "one" if four else None),
                                 to = ["left", "right"],
                             ),
                         ),
@@ -277,21 +277,15 @@ layout(
                 ),
                 bottom := rail(
                     "vss",
-                    contacts(tail, "vss"),
+                    contacts(tail),
                     vss_left,
                     via(vss_right, cuts = "two_y"),
                     ring = top,
                 ),
             ],
             straps = [
-                strap(
-                    "tail",
-                    tail_mid,
-                    [contacts(tail, "tail"), tail_left],
-                    layer = "m3",
-                    cuts = "one",
-                ),
-                strap("bias", contacts(tail, "bias"), gate(tail, "bias"), when = not four),
+                strap("tail", tail_mid, [contacts(tail), tail_left], layer = "m3", cuts = "one"),
+                strap("bias", contacts(tail), gate(tail), when = not four),
             ],
             symmetry = [
                 mirror_x(
@@ -543,42 +537,42 @@ reads, and prints back to itself
 
 == head_cuts_refused.stk
 head_cuts_refused.stk:17:46: unknown keyword: `via` has no `head_cuts`, which states the cuts of the heads that a `gate` join lands on, so only a `gate` join takes it
-                    wire("inp", via(inp_col, head_cuts = "one"), gate(left(pair), "inp")),
+                    wire("inp", via(inp_col, head_cuts = "one"), gate(left(pair))),
                                              ^^^^^^^^^^^^^^^^^
-head_cuts_refused.stk:18:57: unknown keyword: `contacts` has no `head_cuts`, which states the cuts of the heads that a `gate` join lands on, so only a `gate` join takes it
-                    wire("outn", contacts(pair, "outn", head_cuts = "one"), outn_col),
-                                                        ^^^^^^^^^^^^^^^^^
-head_cuts_refused.stk:19:70: `gate`'s `head_cuts` is of type `HeadCuts?`, and this formula is of type `"two_x"`
-                    wire("inn", gate(right(pair), "inn", head_cuts = "two_x"), inn_col),
-                                                                     ^^^^^^^
-head_cuts_refused.stk:21:69: `gate`'s `head_cuts` is of type `HeadCuts?`, and this formula is of type `Int`
-                bottom := rail("vss", gate(pair, "inn", head_cuts = 1)),
-                                                                    ^
+head_cuts_refused.stk:18:49: unknown keyword: `contacts` has no `head_cuts`, which states the cuts of the heads that a `gate` join lands on, so only a `gate` join takes it
+                    wire("outn", contacts(pair, head_cuts = "one"), outn_col),
+                                                ^^^^^^^^^^^^^^^^^
+head_cuts_refused.stk:19:63: `gate`'s `head_cuts` is of type `HeadCuts?`, and this formula is of type `"two_x"`
+                    wire("inn", gate(right(pair), head_cuts = "two_x"), inn_col),
+                                                              ^^^^^^^
+head_cuts_refused.stk:21:62: `gate`'s `head_cuts` is of type `HeadCuts?`, and this formula is of type `Int`
+                bottom := rail("vss", gate(pair, head_cuts = 1)),
+                                                             ^
 
 == joins.stk
 joins.stk:15:44: brackets inside brackets among a wire's joins: there is one level
-                t := track(wire("a", [vss, [vss]], [end()], gate(nope(pair), "a"), contacts(pair, 1))),
+                t := track(wire("a", [vss, [vss]], [end()], gate(nope(pair)), contacts(pair, 1))),
                                            ^^^^^
 joins.stk:15:53: `end()` stands outside brackets, first or last among a wire's joins
-                t := track(wire("a", [vss, [vss]], [end()], gate(nope(pair), "a"), contacts(pair, 1))),
+                t := track(wire("a", [vss, [vss]], [end()], gate(nope(pair)), contacts(pair, 1))),
                                                     ^^^^^
 joins.stk:15:66: `gate`'s `of` is a row's name, `left(row)` or `right(row)`
-                t := track(wire("a", [vss, [vss]], [end()], gate(nope(pair), "a"), contacts(pair, 1))),
+                t := track(wire("a", [vss, [vss]], [end()], gate(nope(pair)), contacts(pair, 1))),
                                                                  ^^^^^^^^^^
-joins.stk:15:99: the net of `contacts` is a string literal, `"..."`
-                t := track(wire("a", [vss, [vss]], [end()], gate(nope(pair), "a"), contacts(pair, 1))),
-                                                                                                  ^
+joins.stk:15:94: `contacts` takes 1 positional argument: its net is that of its wire, rail or strap
+                t := track(wire("a", [vss, [vss]], [end()], gate(nope(pair)), contacts(pair, 1))),
+                                                                                             ^
 joins.stk:16:39: brackets among a rail's joins: the order of a rail's joins says nothing of where they stand
-                bottom := rail("vss", [vss], gate(pair, "vss"), end()),
+                bottom := rail("vss", [vss], gate(pair), end()),
                                       ^^^^^
-joins.stk:16:65: `end(...)` can't stand here: a rail's joins takes `via(...)`, `contacts(...)` or `gate(...)`
-                bottom := rail("vss", [vss], gate(pair, "vss"), end()),
-                                                                ^^^^^
+joins.stk:16:58: `end(...)` can't stand here: a rail's joins takes `via(...)`, `contacts(...)` or `gate(...)`
+                bottom := rail("vss", [vss], gate(pair), end()),
+                                                         ^^^^^
 joins.stk:19:30: `end(...)` can't stand here: a strap's joins takes `via(...)`, `contacts(...)` or `gate(...)`
-                strap("vss", end(), contacts(left(top), "vss")),
+                strap("vss", end(), contacts(left(top))),
                              ^^^^^
 joins.stk:19:51: `top` is a rail, and this position takes a Row | Cells | CapacitorUnits
-                strap("vss", end(), contacts(left(top), "vss")),
+                strap("vss", end(), contacts(left(top))),
                                                   ^^^
 
 == keyword_twice.stk
@@ -601,11 +595,11 @@ label_on_what_makes_no_thing.stk:10:17: `left_end(...)` makes no thing, so nothi
                 ends := left_end(top),
                 ^^^^
 label_on_what_makes_no_thing.stk:15:38: nothing names `j`: a join is labelled only where a statement names it
-                t := track(wire("a", j := contacts(pair, "a"), e := end())),
+                t := track(wire("a", j := contacts(pair), e := end())),
                                      ^
-label_on_what_makes_no_thing.stk:15:64: `end(...)` makes no thing, so nothing labels it
-                t := track(wire("a", j := contacts(pair, "a"), e := end())),
-                                                               ^
+label_on_what_makes_no_thing.stk:15:59: `end(...)` makes no thing, so nothing labels it
+                t := track(wire("a", j := contacts(pair), e := end())),
+                                                          ^
 label_on_what_makes_no_thing.stk:19:17: nothing names `s`: a strap is labelled only where a statement names it
                 s := strap("vss", top, vss),
                 ^
@@ -694,9 +688,9 @@ max_centre_distance_refused.stk:25:29: `max_centre_distance`'s `a` is a referenc
 reads, and prints back to itself
 
 == no_end_pads_at_refused.stk
-no_end_pads_at_refused.stk:13:68: nothing names `inp_via`: a via is labelled only where a statement names it
-                t := track(wire("inp", gates := gate(pair, "inp"), inp_via := via(a))),
-                                                                   ^^^^^^^
+no_end_pads_at_refused.stk:13:61: nothing names `inp_via`: a via is labelled only where a statement names it
+                t := track(wire("inp", gates := gate(pair), inp_via := via(a))),
+                                                            ^^^^^^^
 no_end_pads_at_refused.stk:19:43: `no_end_pads`' `at` is a list of labels of joins, `[a, b]`
         no_end_pads(layers = ["m2"], at = inp_via, why = "not a list"),
                                           ^^^^^^^
@@ -798,33 +792,33 @@ i = p().set_share.numerator
 reads, and prints back to itself
 
 == part_joins_refused.stk
-part_joins_refused.stk:14:43: `inner` takes a part of a half's contacts or gate straps, `contacts(left(row), net)` or `gate(right(row), net)`: a part is counted from the frame's axis, which a whole row's stand on both sides of
-                    wire("outn", a, inner(contacts(pair, "outn")), outer(gate(pair, "outn"), -1)),
-                                          ^^^^^^^^^^^^^^^^^^^^^^
-part_joins_refused.stk:14:74: `outer` takes a part of a half's contacts or gate straps, `contacts(left(row), net)` or `gate(right(row), net)`: a part is counted from the frame's axis, which a whole row's stand on both sides of
-                    wire("outn", a, inner(contacts(pair, "outn")), outer(gate(pair, "outn"), -1)),
-                                                                         ^^^^^^^^^^^^^^^^^^
+part_joins_refused.stk:14:43: `inner` takes a part of a half's contacts or gate straps, `contacts(left(row))` or `gate(right(row))`: a part is counted from the frame's axis, which a whole row's stand on both sides of
+                    wire("outn", a, inner(contacts(pair)), outer(gate(pair), -1)),
+                                          ^^^^^^^^^^^^^^
+part_joins_refused.stk:14:66: `outer` takes a part of a half's contacts or gate straps, `contacts(left(row))` or `gate(right(row))`: a part is counted from the frame's axis, which a whole row's stand on both sides of
+                    wire("outn", a, inner(contacts(pair)), outer(gate(pair), -1)),
+                                                                 ^^^^^^^^^^
 part_joins_refused.stk:15:34: nothing names `x`: a join is labelled only where a statement names it
-                    wire("outp", x := inner(contacts(left(pair), "outp")), outer(a, 2)),
+                    wire("outp", x := inner(contacts(left(pair))), outer(a, 2)),
                                  ^
-part_joins_refused.stk:15:82: `outer`'s `set` among a wire's joins is a join on a set, `contacts(of, net)` or `gate(of, net)`, or a part of one
-                    wire("outp", x := inner(contacts(left(pair), "outp")), outer(a, 2)),
-                                                                                 ^
-part_joins_refused.stk:16:40: `inner`'s `set` among a wire's joins is a join on a set, `contacts(of, net)` or `gate(of, net)`, or a part of one
-                    wire("tail", inner(contact_set(left(pair), "tail")), inner(contacts(left(pair), "tail"), "two")),
+part_joins_refused.stk:15:74: `outer`'s `set` among a wire's joins is a join on a set, `contacts(of)` or `gate(of)`, or a part of one
+                    wire("outp", x := inner(contacts(left(pair))), outer(a, 2)),
+                                                                         ^
+part_joins_refused.stk:16:40: `inner`'s `set` among a wire's joins is a join on a set, `contacts(of)` or `gate(of)`, or a part of one
+                    wire("tail", inner(contact_set(left(pair), "tail")), inner(contacts(left(pair)), "two")),
                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-part_joins_refused.stk:16:110: `inner`'s `n` is of type `Int`, and this formula is of type `"two"`
-                    wire("tail", inner(contact_set(left(pair), "tail")), inner(contacts(left(pair), "tail"), "two")),
-                                                                                                             ^^^^^
+part_joins_refused.stk:16:102: `inner`'s `n` is of type `Int`, and this formula is of type `"two"`
+                    wire("tail", inner(contact_set(left(pair), "tail")), inner(contacts(left(pair)), "two")),
+                                                                                                     ^^^^^
 part_joins_refused.stk:19:36: `inner` among a rail's joins: a part of a set is a wire's join, and a rail takes a set whole
-                vss := rail("vss", inner(contacts(left(pair), "vss"))),
-                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                vss := rail("vss", inner(contacts(left(pair)))),
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 part_joins_refused.stk:21:37: `inner` among a strap's joins: a part of a set is a wire's join, and a strap takes a set whole
-            straps = [strap("tail", inner(contacts(left(pair), "tail")), outer(contacts(left(pair), "tail"), -1))],
-                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-part_joins_refused.stk:21:74: `outer` among a strap's joins: a part of a set is a wire's join, and a strap takes a set whole
-            straps = [strap("tail", inner(contacts(left(pair), "tail")), outer(contacts(left(pair), "tail"), -1))],
-                                                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            straps = [strap("tail", inner(contacts(left(pair))), outer(contacts(left(pair)), -1))],
+                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+part_joins_refused.stk:21:66: `outer` among a strap's joins: a part of a set is a wire's join, and a strap takes a set whole
+            straps = [strap("tail", inner(contacts(left(pair))), outer(contacts(left(pair)), -1))],
+                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == parts.stk
 reads, and prints:
@@ -847,8 +841,8 @@ layout(
             ],
             rows = [
                 t := track(
-                    wire("outn", [contacts(left(pair), "outn"), a]),
-                    wire("outp", [contacts(right(pair), "outp"), b]),
+                    wire("outn", [contacts(left(pair)), a]),
+                    wire("outp", [contacts(right(pair)), b]),
                 ),
                 pair := row("M1 M2 | M2 M1", sd = "up"),
             ],
@@ -896,8 +890,8 @@ parts_refused.stk:25:17: `t` is a track, and this position takes a Column
         left_of(t, inner(contact_set(left(pair), "tail"))),
                 ^
 parts_refused.stk:26:20: `left_of`'s `b` is a reference, a name: a thing is defined where it stands, and named everywhere else
-        left_of(a, contacts(left(pair), "tail")),
-                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        left_of(a, contacts(left(pair))),
+                   ^^^^^^^^^^^^^^^^^^^^
 
 == pins_and_lists.stk
 pins_and_lists.stk:10:34: unknown keyword: `column` has no `pin`
@@ -1141,7 +1135,7 @@ subcell_calls.stk:47:44: `once` is a subcell: a formula names formulas, and a ro
                 e := cells(once(1), when = once),
                                            ^^^^
 subcell_calls.stk:50:37: `once` is a subcell, and this position takes a reference to a Row | Resistors | Capacitors | CapacitorUnits | Diodes | Cells: name the row of cells that calls it by its label
-                strap("y", contacts(once, "y")),
+                strap("y", contacts(once)),
                                     ^^^^
 
 == subcell_refused.stk
@@ -1226,7 +1220,7 @@ subcell_scopes.stk:25:21: `clash` is bound as a formula, and labels share one na
                     clash := rail("vss", c),
                     ^^^^^
 subcell_scopes.stk:29:41: `m_block` is bound nowhere: no label names a Row | Resistors | Capacitors | CapacitorUnits | Diodes | Cells
-                    strap("a", contacts(m_block, "a")),
+                    strap("a", contacts(m_block)),
                                         ^^^^^^^
 subcell_scopes.stk:44:17: `stage` is a subcell's name, and the block's labels share one namespace with its subcells and formulas
                 stage := cells(stage(), when = early),
@@ -1263,7 +1257,7 @@ def load():
                     right_end(top, row_m),
                 ],
                 rows = [
-                    top := rail("vdd", contacts(row_m, "vdd")),
+                    top := rail("vdd", contacts(row_m)),
                     row_m := row("M3 | M4", sd = "down", when = doubled),
                 ],
             ),

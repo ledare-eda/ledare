@@ -15,18 +15,14 @@ layout(
                 t_held := track(
                     wire(
                         "tail",
-                        [
-                            outer(contacts(left(pair), "tail")),
-                            inner(contacts(left(pair), "tail"), -1),
-                            held,
-                        ],
+                        [outer(contacts(left(pair))), inner(contacts(left(pair)), -1), held],
                     ),
                 ),
                 t_split := track(
                     wire(
                         "outp",
-                        [outer(contacts(left(pair), "outp")), split],
-                        inner(contacts(left(pair), "outp"), -1),
+                        [outer(contacts(left(pair))), split],
+                        inner(contacts(left(pair)), -1),
                     ),
                 ),
                 pair := row("M1 M2 | M2 M1", sd = "up"),

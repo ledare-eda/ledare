@@ -133,9 +133,9 @@ def _contacted(cell: Cell, net: str) -> bool:
 # The series pair's stub on x, on a track of its own, as the downstream
 # NAND drew it.
 _STUB = (
-    '                t_y := track(wire("y", contacts(nmos, "y"), y_pin)),\n',
-    '                t_x := track(wire("x", contacts(nmos, "x"))),\n'
-    '                t_y := track(wire("y", contacts(nmos, "y"), y_pin)),\n',
+    '                t_y := track(wire("y", contacts(nmos), y_pin)),\n',
+    '                t_x := track(wire("x", contacts(nmos))),\n'
+    '                t_y := track(wire("y", contacts(nmos), y_pin)),\n',
 )
 
 
@@ -170,7 +170,7 @@ class UncontactedRefusalsTest(unittest.TestCase):
         series = _case("series").case
         strap = (
             "            rows = [\n",
-            '            straps = [strap("x", contacts(nmos, "x"))],\n            rows = [\n',
+            '            straps = [strap("x", contacts(nmos))],\n            rows = [\n',
         )
         order = (
             "    frames = [\n",
@@ -372,7 +372,7 @@ class UncontactedRefusalsTest(unittest.TestCase):
             "                pair := cells(stack()),\n",
             "                pair := cells(\n"
             "                    stack(),\n"
-            '                    above = [t_x := track(wire("x", contacts(pair, "x"), layer = "m4"))],\n'
+            '                    above = [t_x := track(wire("x", contacts(pair), layer = "m4"))],\n'
             "                ),\n",
         )
         # The subcell exports no x: the front end refuses the block's join,
@@ -402,9 +402,9 @@ class UncontactedRefusalsTest(unittest.TestCase):
                 '                    x_col := column("x", min_width = pin_width, to = "top"),\n',
             ),
             (
-                '                    t_y := track(wire("y", contacts(nmos, "y"), y_col)),\n',
-                '                    t_y := track(wire("y", contacts(nmos, "y"), y_col)),\n'
-                '                    t_x := track(wire("x", contacts(nmos, "x"), x_col)),\n',
+                '                    t_y := track(wire("y", contacts(nmos), y_col)),\n',
+                '                    t_y := track(wire("y", contacts(nmos), y_col)),\n'
+                '                    t_x := track(wire("x", contacts(nmos), x_col)),\n',
             ),
         )
         column = (
@@ -417,7 +417,7 @@ class UncontactedRefusalsTest(unittest.TestCase):
             "                pair := cells(\n"
             "                    stack(),\n"
             "                    above = [\n"
-            '                        t_parent := track(wire("x", parent_x, contacts(pair, "x"), layer = "m4")),\n'
+            '                        t_parent := track(wire("x", parent_x, contacts(pair), layer = "m4")),\n'
             "                    ],\n"
             "                ),\n",
         )
@@ -477,7 +477,7 @@ class UncontactedRefusalsTest(unittest.TestCase):
                 "                pair := cells(\n"
                 "                    stack(),\n"
                 "                    above = [\n"
-                '                        t_parent := track(wire("x", parent_x, contacts(pair, "x"), layer = "m4")),\n'
+                '                        t_parent := track(wire("x", parent_x, contacts(pair), layer = "m4")),\n'
                 "                    ],\n"
                 "                ),\n",
             ),
@@ -534,9 +534,9 @@ class UncontactedRefusalsTest(unittest.TestCase):
         # The contacted control, the subcell's own wire joining its pin to
         # x's contact, which `.` keeps, draws.
         joined = (
-            '                    t_y := track(wire("y", contacts(nmos, "y"), y_col)),\n',
-            '                    t_y := track(wire("y", contacts(nmos, "y"), y_col)),\n'
-            '                    t_x := track(wire("x", contacts(nmos, "x"), x_col)),\n',
+            '                    t_y := track(wire("y", contacts(nmos), y_col)),\n',
+            '                    t_y := track(wire("y", contacts(nmos), y_col)),\n'
+            '                    t_x := track(wire("x", contacts(nmos), x_col)),\n',
         )
         controlled = _edited(cut, "cut_orphan_joined.stk", *orphan, joined, mark)
         self.assertTrue(_contacted(controlled.drawn(PDK).cell, "x"))

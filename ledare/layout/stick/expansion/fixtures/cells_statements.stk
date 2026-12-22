@@ -24,7 +24,7 @@ layout(
                     "X1 X2",
                     above = [
                         t_vdd := track(
-                            w_vdd := wire("vdd", contacts(stages, "vdd"), to = ["left", "right"]),
+                            w_vdd := wire("vdd", contacts(stages), to = ["left", "right"]),
                         ),
                     ],
                 ),

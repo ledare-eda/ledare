@@ -68,7 +68,7 @@ fn drains(wire: &str) -> String {
 
 /// The latch's form of a wire of the two rows' drains: a column, then both
 /// rows' contacts.
-const DRAINS: &str = "wire(\"tail\", c, contacts(upper, \"tail\"), contacts(lower, \"tail\"))";
+const DRAINS: &str = "wire(\"tail\", c, contacts(upper), contacts(lower))";
 
 /// The upper drain's contact and the lower one's, by their names in the
 /// placed rows.
@@ -210,8 +210,7 @@ fn a_one_sided_cuts_leaves_every_alternative_and_names_its_joins_slot() {
     // Two cuts along x on the upper join alone: a statement names its slot,
     // which leaves out no alternative that binds a via to each slot, and the
     // shared via of one takes it.
-    let wire =
-        "wire(\"tail\", c, contacts(upper, \"tail\", cuts = \"two_x\"), contacts(lower, \"tail\"))";
+    let wire = "wire(\"tail\", c, contacts(upper, cuts = \"two_x\"), contacts(lower))";
     let (found, _) =
         expanded_on_edited_facts(&drains(wire), |rows| moved(rows, 0, 300), |_| {}).unwrap();
     closed(&found);
@@ -244,7 +243,7 @@ fn alone(other: &str, statements: &str) -> String {
             ],
             rows = [
                 upper := row(\"M9\", sd = \"down\"),
-                t_tail := track(wire(\"tail\", contacts(upper, \"tail\"), contacts(lower, \"tail\"))),
+                t_tail := track(wire(\"tail\", contacts(upper), contacts(lower))),
 {other}                lower := row(\"M0\", sd = \"up\"),
                 ground := rail(\"vss\"),
             ],
@@ -327,8 +326,8 @@ fn an_order_of_the_wires_track_keeps_its_run() {
     // on its track, whose orders name it — including the pair's via slots
     // on m1 — within the envelope and beyond it, where the pair takes its
     // fallback's two vias on the run.
-    let m2 = "                t_vss := track(wire(\"vss\", contacts(upper, \"vss\"))),\n";
-    let m3 = "                t_vss := track(wire(\"vss\", contacts(upper, \"vss\"), layer = \"m3\")),\n";
+    let m2 = "                t_vss := track(wire(\"vss\", contacts(upper))),\n";
+    let m3 = "                t_vss := track(wire(\"vss\", contacts(upper), layer = \"m3\")),\n";
     let stated_m2 = "        above(t_tail, t_vss, layers = [\"m2\"]),\n";
     let stated_m1 = "        above(t_tail, t_vss, layers = [\"m1\"]),\n";
     let cases = [
@@ -432,7 +431,7 @@ fn a_pair_beside_a_pin_on_the_wires_own_metal_keeps_ordinary_vias() {
         }
     };
     let same_group = layout_with(
-        "wire(\"vss\", contacts(upper, \"vss\"), contacts(lower, \"vss\"), contacts(cap, \"vss\"))",
+        "wire(\"vss\", contacts(upper), contacts(lower), contacts(cap))",
         "",
     );
     let (found, _) = expanded_on_edited_facts(&same_group, edit_rows, |_| {})
@@ -462,7 +461,7 @@ fn a_pair_beside_a_pin_on_the_wires_own_metal_keeps_ordinary_vias() {
     }
 
     let separated = layout_with(
-        "wire(\"vss\", contacts(upper, \"vss\"), contacts(lower, \"vss\"), c, contacts(cap, \"vss\"))",
+        "wire(\"vss\", contacts(upper), contacts(lower), c, contacts(cap))",
         "                c := column(\"vss\", to = \"top\"),\n",
     );
     let (found, _) = expanded_on_edited_facts(&separated, edit_rows, |_| {})
@@ -509,7 +508,7 @@ const COLUMN: &str = "                c := column(\"tail\", to = \"top\"),\n";
 /// the gap that the drains' escapes cross, on `layer`.
 fn vss_track(layer: &str) -> String {
     format!(
-        "                t_vss := track(wire(\"vss\", contacts(upper, \"vss\"), layer = \"{layer}\")),\n"
+        "                t_vss := track(wire(\"vss\", contacts(upper), layer = \"{layer}\")),\n"
     )
 }
 
@@ -616,8 +615,8 @@ fn aligned_joins_whose_cuts_differ_open_with_a_via_each() {
     // can't be (the shared via's statements refused it): a site whose
     // slots each take their join's cuts, binding two vias, so that it
     // offers a via each alone.
-    let wire = "wire(\"tail\", c, contacts(upper, \"tail\", cuts = \"two_x\"), \
-                contacts(lower, \"tail\", cuts = \"two_y\"))";
+    let wire = "wire(\"tail\", c, contacts(upper, cuts = \"two_x\"), \
+                contacts(lower, cuts = \"two_y\"))";
     let found = aligned_at(&facing(COLUMN, &track(wire)), ONE, ONE, FAR);
     assert_eq!(sites(&found), [(SITE, "opposing_joins_on_track")]);
     assert_eq!(offered(site(&found)), ["two_vias"]);
@@ -641,7 +640,7 @@ fn a_crowded_wire_of_two_aligned_joins_alone_opens_whole() {
     // track whose wire is on metal 3, which orders nothing of metal 2's:
     // beside them, the construction whole, which may join them on metal 1
     // with no via; far from them, one plain via.
-    let wire = "wire(\"tail\", contacts(upper, \"tail\"), contacts(lower, \"tail\"))";
+    let wire = "wire(\"tail\", contacts(upper), contacts(lower))";
     let text = facing("", &format!("{}{}", track(wire), vss_track("m3")));
     let found = aligned_at(&text, ONE, ONE, NEAR);
     assert_eq!(sites(&found), [(SITE, "opposing_joins_direct")]);
@@ -658,9 +657,9 @@ fn several_joins_aligned_with_one_keep_its_plain_via() {
     // "tail" escaping down beside them: no pair of one to one, so both
     // share the upper source's via, as before; with M0's other source far
     // off, the first and M9's pair, and open.
-    let tracks = "                t_vss := track(wire(\"vss\", c, contacts(upper, \"vss\"), \
-                  contacts(lower, \"vss\"))),\n                \
-                  t_tail := track(wire(\"tail\", contacts(upper, \"tail\"), layer = \"m3\")),\n";
+    let tracks = "                t_vss := track(wire(\"vss\", c, contacts(upper), \
+                  contacts(lower))),\n                \
+                  t_tail := track(wire(\"tail\", contacts(upper), layer = \"m3\")),\n";
     let text = facing(
         "                c := column(\"vss\", to = \"top\"),\n",
         tracks,
@@ -717,10 +716,10 @@ const HALVES: &str = "layout(
             rows = [
                 roof := rail(\"vdd\"),
                 load := row(\"M3 | M4\", sd = \"down\"),
-                t_vdd := track(wire(\"vdd\", contacts(load, \"vdd\"), layer = \"m3\")),
+                t_vdd := track(wire(\"vdd\", contacts(load), layer = \"m3\")),
                 t_out := track(
-                    wire(\"outn\", contacts(left(load), \"outn\"), contacts(left(pair), \"outn\")),
-                    wire(\"outp\", contacts(right(load), \"outp\"), contacts(right(pair), \"outp\")),
+                    wire(\"outn\", contacts(left(load)), contacts(left(pair))),
+                    wire(\"outp\", contacts(right(load)), contacts(right(pair))),
                 ),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 ground := rail(\"vss\"),
@@ -781,9 +780,9 @@ fn a_mirror_x_opens_an_aligned_pair_with_its_crowded_image() {
 fn aligned_joins_no_end_pads_respects_effective_stack_layers() {
     let layout_with = |label_l: bool, stmts: &str| {
         let lower_join = if label_l {
-            "l := contacts(lower, \"tail\")"
+            "l := contacts(lower)"
         } else {
-            "contacts(lower, \"tail\")"
+            "contacts(lower)"
         };
         format!(
             "layout(
@@ -796,7 +795,7 @@ fn aligned_joins_no_end_pads_respects_effective_stack_layers() {
             ],
             rows = [
                 upper := row(\"M9\", sd = \"down\"),
-                t_tail := track(wire(\"tail\", c, u := contacts(upper, \"tail\"), {lower_join})),
+                t_tail := track(wire(\"tail\", c, u := contacts(upper), {lower_join})),
                 lower := row(\"M0\", sd = \"up\"),
                 ground := rail(\"vss\"),
             ],
@@ -889,15 +888,15 @@ fn aligned_axis_contact_checks_both_half_occurrences() {
     let axis_site = "t_tail.tail/pair.tail.sd.5-tail.tail.sd.1";
     for (wire, two_x) in [
         (
-            "wire(\"tail\", contacts(left(pair), \"tail\"), \
-             contacts(right(pair), \"tail\", cuts = \"two_x\"), \
-             contacts(tail, \"tail\", cuts = \"two_y\"))",
+            "wire(\"tail\", contacts(left(pair)), \
+             contacts(right(pair), cuts = \"two_x\"), \
+             contacts(tail, cuts = \"two_y\"))",
             format!("two cuts along x at [{axis_site}.upper_via, t_tail.tail/pair.tail.sd.6.via]"),
         ),
         (
-            "wire(\"tail\", contacts(right(pair), \"tail\"), \
-             contacts(left(pair), \"tail\", cuts = \"two_x\"), \
-             contacts(tail, \"tail\", cuts = \"two_y\"))",
+            "wire(\"tail\", contacts(right(pair)), \
+             contacts(left(pair), cuts = \"two_x\"), \
+             contacts(tail, cuts = \"two_y\"))",
             format!("two cuts along x at [t_tail.tail/pair.tail.sd.4.via, {axis_site}.upper_via]"),
         ),
     ] {
@@ -927,9 +926,9 @@ fn aligned_axis_contact_checks_both_half_occurrences() {
 
     // Same for no_end_pads naming only the second half occurrence of the axis
     // contact.
-    let wire = "wire(\"tail\", contacts(left(pair), \"tail\"), \
-                second := contacts(right(pair), \"tail\"), \
-                contacts(tail, \"tail\"))";
+    let wire = "wire(\"tail\", contacts(left(pair)), \
+                second := contacts(right(pair)), \
+                contacts(tail))";
     let (found, _) = expanded_on_edited_facts(
         &axis_layout(
             wire,
@@ -952,8 +951,8 @@ fn a_promoted_aligned_orbit_that_cannot_open_demotes_to_plain_vias() {
     // demotes both back to plain shared vias with no error.
     let text = HALVES
         .replace(
-            "wire(\"outp\", contacts(right(load), \"outp\")",
-            "w_outp := wire(\"outp\", contacts(right(load), \"outp\")",
+            "wire(\"outp\", contacts(right(load))",
+            "w_outp := wire(\"outp\", contacts(right(load))",
         )
         .replace(
             "    ],\n)\n",
@@ -988,11 +987,11 @@ fn a_promoted_aligned_orbit_that_cannot_open_demotes_to_plain_vias() {
 
 #[test]
 fn bracketed_opposing_pair_alone_reuses_free_ends_with_no_extra_junctions() {
-    // [contacts(upper, "tail"), contacts(lower, "tail"), c] at 300 nm offset:
+    // [contacts(upper), contacts(lower), c] at 300 nm offset:
     // opens an opposing_joins_on_track site; the column landing reuses the
     // run's free left/right junctions with zero extra anchor junctions and
     // keeps both overhang flags for m2 minimum area.
-    let wire = "wire(\"tail\", [contacts(upper, \"tail\"), contacts(lower, \"tail\"), c])";
+    let wire = "wire(\"tail\", [contacts(upper), contacts(lower), c])";
     let (found, _) =
         expanded_on_edited_facts(&drains(wire), |rows| moved(rows, 0, 300), |_| {}).unwrap();
     closed(&found);
@@ -1054,7 +1053,7 @@ fn interior_bracketed_opposing_pair_creates_anchor_junctions() {
                     wire(
                         \"tail\",
                         c_left,
-                        [contacts(upper, \"tail\"), contacts(lower, \"tail\"), c],
+                        [contacts(upper), contacts(lower), c],
                         c_right,
                     ),
                 ),
@@ -1125,7 +1124,7 @@ fn multi_column_bracket_shares_anchors_and_supports_pin_between() {
                 t_tail := track(
                     w_tail := wire(
                         \"tail\",
-                        [contacts(upper, \"tail\"), contacts(lower, \"tail\"), c, c2],
+                        [contacts(upper), contacts(lower), c, c2],
                     ),
                 ),
                 lower := row(\"M0\", sd = \"up\"),
@@ -1180,7 +1179,7 @@ fn multi_column_bracket_shares_anchors_and_supports_pin_between() {
 #[test]
 fn cross_bracket_aligned_and_distant_bracketed_pairs_stay_plain() {
     // Cross-bracket: column in brackets with upper join only -> stays plain vias.
-    let cross = "wire(\"tail\", [contacts(upper, \"tail\"), c], contacts(lower, \"tail\"))";
+    let cross = "wire(\"tail\", [contacts(upper), c], contacts(lower))";
     let (found, _) =
         expanded_on_edited_facts(&drains(cross), |rows| moved(rows, 0, 300), |_| {}).unwrap();
     closed(&found);
@@ -1189,7 +1188,7 @@ fn cross_bracket_aligned_and_distant_bracketed_pairs_stay_plain() {
     assert!(has_via(&found, &format!("t_tail.tail/{LOWER_D}.via")));
 
     // Aligned inside brackets (0 nm): shares one plain via, not promoted.
-    let same = "wire(\"tail\", [contacts(upper, \"tail\"), contacts(lower, \"tail\"), c])";
+    let same = "wire(\"tail\", [contacts(upper), contacts(lower), c])";
     let (found, _) =
         expanded_on_edited_facts(&drains(same), |rows| moved(rows, 0, 0), |_| {}).unwrap();
     closed(&found);
@@ -1230,10 +1229,10 @@ fn bracket_straddling_and_split_axis_occurrences_stay_plain() {
                 t_tail := track(
                     wire(
                         \"tail\",
-                        outer(contacts(left(pair), \"tail\")),
+                        outer(contacts(left(pair))),
                         [
-                            inner(contacts(left(pair), \"tail\"), -1),
-                            contacts(tail, \"tail\"),
+                            inner(contacts(left(pair)), -1),
+                            contacts(tail),
                             c,
                         ],
                     ),
@@ -1275,8 +1274,8 @@ fn bracket_straddling_and_split_axis_occurrences_stay_plain() {
                 t_tail := track(
                     wire(
                         \"tail\",
-                        [contacts(left(pair), \"tail\"), contacts(tail, \"tail\"), c],
-                        contacts(right(pair), \"tail\"),
+                        [contacts(left(pair)), contacts(tail), c],
+                        contacts(right(pair)),
                     ),
                 ),
                 tail := row(\"M0\", sd = \"up\"),

@@ -16,10 +16,10 @@ layout(
                 lone := cells("X7"),
             ],
             straps = [
-                strap("inp", ci, contacts(lone, "inp"), layer = "m4"),
-                strap("outp", co, contacts(lone, "outp"), layer = "m4"),
-                strap("outn", contacts(lone, "outn"), cn, layer = "m4"),
-                strap("inn", contacts(lone, "inn"), cq, layer = "m4"),
+                strap("inp", ci, contacts(lone), layer = "m4"),
+                strap("outp", co, contacts(lone), layer = "m4"),
+                strap("outn", contacts(lone), cn, layer = "m4"),
+                strap("inn", contacts(lone), cq, layer = "m4"),
             ],
             symmetry = [
                 mirror_x(nets = {"inp": "inn", "outp": "outn"}, columns = {ci: cq, co: cn}),

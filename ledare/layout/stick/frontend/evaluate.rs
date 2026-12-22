@@ -321,7 +321,9 @@ impl Walker<'_, '_> {
         match end {
             JoinEndpoint::Label(_) => {}
             JoinEndpoint::ContactSet(set) => self.contact_set(set),
-            JoinEndpoint::Gate { parts, .. } => self.parts(parts),
+            JoinEndpoint::Contacts { parts, .. } | JoinEndpoint::Gate { parts, .. } => {
+                self.parts(parts);
+            }
         }
     }
 

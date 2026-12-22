@@ -179,7 +179,7 @@ Each room of vias' cuts, order, side, gap between bands and gap between frames
 is the lowering's own record, with each name in it at its line and column, and
 each room and gap with what would state it as chosen (stick_format.md,
 [Stating a choice](stick_format.md#stating-a-choice)): the room's `cuts` on each
-of its vias' joins, written out (`gate(m1, "g", cuts = "two_y")`), and the gap's
+of its vias' joins, written out (`gate(m1, cuts = "two_y")`), and the gap's
 `exact_gap` (`exact_gap(ground, m1, 515)`), a frame without a label standing at
 its definition with `<label>` in its stead, to write once it is labelled there.
 Written back, they draw the same cell. Nothing writes them back but the
@@ -203,9 +203,9 @@ the programs', each at its line with carets under its place:
 
 ```text
 @ledare//ledare/tests/stick_block_test:drawn: its stick diagram fails in the variant:
-diagnostic.stk:15:55: `d_col` is on "d", where a wire on "g" lists only columns of its own net (in drawn on gf180mcuD)
-                t_g := track(wire("g", gate(m1, "g"), d_col, g_col)),
-                                                      ^^^^^
+diagnostic.stk:15:50: `d_col` is on "d", where a wire on "g" lists only columns of its own net (in drawn on gf180mcuD)
+                t_g := track(wire("g", gate(m1), d_col, g_col)),
+                                                 ^^^^^
 ```
 
 A failure of the lowering's that names the graph's things, a conflict, an
@@ -222,8 +222,8 @@ contradictory geometry constraints: these 4 can't all hold, as they add up to 0 
   ...
 Where the diagram writes them:
 conflict.stk:13:30: t_d.d/m1.d.sd.1-d_col: a piece of the wire of "d" on `t_d`
-                t_d := track(wire("d", contacts(m1, "d"), d_col)),
-                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                t_d := track(wire("d", contacts(m1), d_col)),
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ...
 More room between the rows would let them all hold, at the least these, which the diagram pins nearer: raise each, or remove it to let the lowering derive the gap:
 conflict.stk:20:9: exact_gap(ground, m1, 0): 515 nm at the least (placed 160)
@@ -702,9 +702,9 @@ a row on each side of the axis, under a `mirror_y`:
 rows = [
     ...
     upper := row("M1", sd = "up"),
-    t_in_a := track(wire("in", gate(upper, "in"), in_pin)),
+    t_in_a := track(wire("in", gate(upper), in_pin)),
     tie := rail("vss", vss_a, contact_rows = 2),
-    t_in_b := track(wire("in", gate(lower, "in"), in_pin)),
+    t_in_b := track(wire("in", gate(lower), in_pin)),
     lower := row("M1", sd = "down"),
     ...
 ],
@@ -779,8 +779,8 @@ conducts nothing, and its gate on the row's bulk, so that it stays off:
 - A row that ends on another net (an input pair's, on its tail; a load's, on an
   output) gets dummies whose sources and drains are on that net, joined to the
   end region on `m1`, and whose gates are a contact on the bulk, which the
-  routing joins to the bulk as it joins any gate (a diagram's join of the bulk's
-  gates in that row, `gate(row, "vss")`). The dummies then load the net with
+  routing joins to the bulk as it joins any gate (a diagram's join of that row's
+  gates on the bulk's rail, `gate(row)`). The dummies then load the net with
   their junctions and their gates' overlap.
 
 Placement flips a row's groups to share diffusion as often as it can (above); a
@@ -1975,8 +1975,8 @@ procedural layout (or
 `loads := resistors("R1 | R2", body := rail("vss"), tap = "down")` in a stick
 diagram), drawn as the device library draws them, centred on the axis and
 stacked among the other rows by the rules between their shapes and the drawing's
-clearance, which a lowering places again with them; a stick diagram names their
-terminals by net (`contacts(chain, "out")`, see
+clearance, which a lowering places again with them; a stick diagram joins their
+terminals by net (`contacts(chain)` in a strap on `out`, see
 [stick_format.md](stick_format.md#passive-rows), and
 [Rows of resistors and of a capacitor](#rows-of-resistors-and-of-a-capacitor)
 for the row). So is such a capacitor, a row of its own,
@@ -2731,7 +2731,7 @@ that drew it as the block's choices name it
 ```
 
 The block's choices give that via at its join, with the join written to state
-it, `contacts(x1, "g", cuts = "one")`. A via of a placed block's layout or of a
+it, `contacts(x1, cuts = "one")`. A via of a placed block's layout or of a
 subcell's drawing is named so, as its own drawing's choices name it, with that
 layout or subcell said apart, a subcell's choices under its def's name. A
 procedural layout's via is named in its parameters' `single_cuts` `at` instead,

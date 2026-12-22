@@ -11,7 +11,7 @@ layout(
             rows = [
                 supply := rail("vdd"),
                 upper := row("M3", sd = "up"),
-                t_outn := track(wire("outn", gate(upper, "outn"), contacts(lower, "outn"))),
+                t_outn := track(wire("outn", gate(upper), contacts(lower))),
                 lower := row("M1", sd = "up"),
                 ground := rail("vss"),
             ],
