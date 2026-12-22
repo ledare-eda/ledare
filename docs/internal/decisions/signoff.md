@@ -8526,7 +8526,7 @@ activity of a block with one would fail); a diode's whole current at its tap
 alone (the diffusion's contacts and metal carry it).
 
 **A block of blocks is measured flat, its children's wires carrying its
-currents, and every shortfall that it finds is its own, in a child's cell too.**
+currents, and a shortfall in a child's cell is its own unless it inherits it.**
 The check takes the cell with the cells placed in it, at every level, as one
 (`Flat`): every shape where it is in the cell (`Cell.flat`), on its net as the
 cell names it, a child's port by the net that its instance joins it to and its
@@ -8538,38 +8538,32 @@ it, "XX1.M1", where the activity's and the DC states' currents come from
 and activities drive the whole, and its children's wires carry the currents that
 it puts through them, which their own tests, at their own uses, don't: the
 buffer's first stage drives the second's input rather than the inverter's 10 fF.
-A cell drawn elsewhere, whose shapes the check doesn't know, fails it. Every
-wire and cut over its limit counts against the parent, which lists it in its
-exceptions file, wherever it lies, as decision 6 holds a listed shortfall to a
-bound that the block states (proposals/done/electromigration.md): the parent's
-test has no figure of the child's own to compare its own with, so a shortfall
-excused as the child's could grow past what the child's own test finds, unseen.
-The report says whose a wire is, for a reader: the instance one level down whose
-cell holds the judged finding (every shape crossed by every cross-section of an
-over-limit straight run, the judged cross-section of a non-over worst, or every
-cut of the judged cut array — `WireCurrent.instance`, with its net as that cell
-names it, `instance_net`), `judged_figure` when the judged figure name differs
-from the named place's `figure`, and on `LayerCurrent.over` only: the rectangles
-of the judged shapes or cuts (`local_shapes`) and the judged wire
-cross-section's exact span (`local_span`) in the holder's top-cell frame, plus,
-where that instance is a child placed at its parameters, the declared field's
-own target (`child`) and field name (`field`), and `inner` where the child's
-target lists that net and layer too (`--listed-child`, from the parent's
-LedareBlockInfo); it doesn't check that the cell placed is the one that the
-child's own test measures, which the matching test does. No child lists a
-shortfall today, so the reading changes no verdict. *Rejected:* a block of
-blocks reported as unchecked, as steps 2 to 5 did (its wires, which carry its
-children's currents, would go unchecked, and a block of blocks with a DC state
-could never pass: its opt-out is refused, and an exceptions file can't list what
-isn't measured); a shortfall in a child's cell the child's where its own target
-lists it within its `at_most` (a parent could drive a child's listed wire past
-the child's own figure, up to its bound, unseen, the growth that decision 6
-rejects); a shortfall the child's, as the matching test's rule reads it, only
-where the child's own test finds it by as much, its own figure no less than the
-parent's (it waited for the check's report to be a build output, which a
-parent's test could read, as it is since proposals/done/signoff.md's step 2c;
-step 1c records the provenance, atoms and components while verdict inheritance
-waits for step 4; framework_feedback.md); each child measured alone with the
+A cell drawn elsewhere, whose shapes the check doesn't know, fails it. A wire or
+cut over its limit counts against the parent, which lists it in its exceptions
+file, wherever it lies, as decision 6 holds a listed shortfall to a bound that
+the block states (proposals/done/electromigration.md), unless a directly placed
+tested child's own report measures the same one carrying no less ("Pool checks
+and electromigration inherit measured shortfalls of verified direct tested
+children ...", below). Comparing with the child's measurement keeps a shortfall
+from growing past what the child's own test finds, unseen. The report says whose
+a wire is, for a reader: the instance one level down whose cell holds the judged
+finding (every shape crossed by every cross-section of an over-limit straight
+run, the judged cross-section of a non-over worst, or every cut of the judged
+cut array — `WireCurrent.instance`, with its net as that cell names it,
+`instance_net`), `judged_figure` when the judged figure name differs from the
+named place's `figure`, and on `LayerCurrent.over` only: the rectangles of the
+judged shapes or cuts (`local_shapes`) and the judged wire cross-section's exact
+span (`local_span`) in the holder's top-cell frame, plus, where that instance is
+a child placed at its parameters, the declared field's own target (`child`) and
+field name (`field`). It doesn't check that the cell placed is the one that the
+child's own test measures; inheritance does, by the sign-off report's
+`tested_children`. *Rejected:* a block of blocks reported as unchecked, as steps
+2 to 5 did (its wires, which carry its children's currents, would go unchecked,
+and a block of blocks with a DC state could never pass: its opt-out is refused,
+and an exceptions file can't list what isn't measured); a shortfall in a child's
+cell the child's where its own target lists it within its `at_most` (a parent
+could drive a child's listed wire past the child's own figure, up to its bound,
+unseen, the growth that decision 6 rejects); each child measured alone with the
 currents that the parent puts through its ports (the parent's wires over and
 between its children would go unchecked, and a child's cell isn't a cell with
 pins where the parent joins it).
@@ -10928,9 +10922,10 @@ block without what it is of ("A guideline of the PDK's that only a limit of the
 block's spec can hold ..."), as no check of Ledare's runs there: its line would
 rate a limit of what the block doesn't have. A placed block's shortfall that its
 own block's test checks and lists is an issue of the parent's cell too: Not OK
-(or Not followed in Guidelines). For checks that inherit shortfalls from
-directly placed tested children (`redundant_cuts`, `well_bias`, and
-`matched_cuts`), the table names what the parent inherits per child with a
+(or Not followed in Guidelines). For every check that inherits shortfalls from
+directly placed tested children (the guide's
+[What a parent inherits from its children](../../writing_a_block.md#what-a-parent-inherits-from-its-children)
+names them), the table names what the parent inherits per child with a
 `Sentence.inherited` (`message Inherited`) sentence
 (`Inherits from [<child>](<rel_link>) (<instances>), as its own sign-off judges it/them: <n> finding(s)`)—without
 copying the child's reasons, rates the line by each inherited item's own basis

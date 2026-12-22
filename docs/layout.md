@@ -3144,12 +3144,13 @@ one with it whose spec declares no DC state and no activity, or that has no
 spec, names it there, with why, but needn't where the PDK answers the check's
 hazard unchecked, as the line is then the PDK's. A cell that places others is
 measured with the cells that it places, flat, its children's wires carrying its
-currents, and a shortfall in a child's cell is its own to list too
-([writing_a_block.md](writing_a_block.md#blocks-of-blocks)). Each worst
-cross-section names the drawn shapes that it crosses, and the state or activity
-and the condition at which it is worst, with the figure, and a layer over its
-limit counts its wires, each a straight run of metal however its shapes were
-drawn:
+currents ([Blocks of blocks](writing_a_block.md#blocks-of-blocks)). A shortfall
+in a child's cell is its own to list too, unless it inherits it from the child
+([What a parent inherits from its children](writing_a_block.md#what-a-parent-inherits-from-its-children)).
+Each worst cross-section names the drawn shapes that it crosses, and the state
+or activity and the condition at which it is worst, with the figure, and a layer
+over its limit counts its wires, each a straight run of metal however its shapes
+were drawn:
 
 ```text
   vdd: 0.521 mA at most

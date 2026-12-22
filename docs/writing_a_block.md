@@ -1830,10 +1830,12 @@ used past their validated range. The logic blocks give one in their exceptions
 files (for example, `blocks/inverter/inverter_exceptions.txtpb`).
 
 A parent can inherit the same overshoot from a directly placed, tested child
-when both use the same figures and the parent's measurements are no worse. The
-check compares duty as a fraction of each activity's period. The seconds in the
-report help interpret that fraction. Repeating a waveform over a longer period
-increases the seconds without increasing duty.
+when the parent's measurements are no worse and both state the same peak and
+duty for the class, or neither states a figure (see
+[What a parent inherits from its children](#what-a-parent-inherits-from-its-children)).
+The check compares duty as a fraction of each activity's period. The seconds in
+the report help interpret that fraction. Repeating a waveform over a longer
+period increases the seconds without increasing duty.
 
 When the check fails, it suggests entries for the parent's remaining findings.
 For reference it also prints the peak and duty that would cover all eligible
@@ -2047,20 +2049,13 @@ on an entry that no longer falls short, exceeds its `at_most` or names nothing
 that it measures, and keeps checking the rest; the DRC test also on a rule
 listed under another key than its own, which it names.
 
-For `redundant_cuts`, `well_bias`, and `matched_cuts`, a parent does not restate
-shortfalls that already belong to a directly placed, tested child: where the
-child's own sign-off measures the same finding in the child's cell under the
-same effective inputs at a value no better, the finding is inherited from the
-child, and listing it in the parent's exceptions file fails as stale, naming the
-child. A parent lists only what its own shapes, nets, or wiring add or make
-worse—for example, a child's device whose body port the parent connects to a
-non-supply net, or a parent-added via that drops a child's matched device
-enclosure below the child's own measurement. For `redundant_cuts`, an unstated
-single cut still fails at every level (listed or not), and on a mixed item that
-combines inherited child cuts with the parent's own cuts on the same net and
-layer, the parent pins only its own residual cut count. A child's cell placed
-inside an intermediate cell of the parent's own code is not a direct tested
-placement, so its shortfalls remain the parent's to list.
+A parent doesn't list a shortfall that it inherits from a directly placed,
+tested child, one that the child's own sign-off measures too, at a value no
+better than the parent's. An entry for it fails as stale, naming the child. The
+parent lists only what it adds or makes worse, such as a child's device whose
+body port it connects to a net that isn't a supply's.
+[What a parent inherits from its children](#what-a-parent-inherits-from-its-children)
+names every check that inherits and what must agree for each.
 
 A listing either accepts a trade-off or marks the block unfinished. A shortfall
 of `drc`, of `antenna`, of `tap_distance` (a foundry's rule, which GF180MCU's
@@ -2843,10 +2838,11 @@ children's cells, on its nets as the parent names them, a child's other nets by
 their path ("X1/mid"), with its own pins, where a parent joins it, and its
 states' and activities' currents through every device at every level, so that
 its children's wires carry what it puts through them, which their own tests
-don't measure. Every wire over its limit is the parent's, which lists it in its
-own exceptions file, in a child's cell too: the parent's test has no figure of
-the child's own to compare with. The report names the instance whose cell holds
-it, and the child whose own target lists it too.
+don't measure. The parent inherits a wire over its limit in a child's cell where
+the child's own test finds the same wire carrying no less, and lists every other
+in its own exceptions file (see
+[What a parent inherits from its children](#what-a-parent-inherits-from-its-children)).
+The report names the instance whose cell holds the wire.
 
 The schematic places the children that its BUILD's `children` names, each the
 built circuit of the child for its field, `instance(child("first"), at = ...)`,
@@ -2966,6 +2962,92 @@ layout(
 - `BUILD` depends on the other block's target (`//blocks/inverter`), which
   `children` adds to the parent's dependencies. An unfinished block can't be
   used this way.
+
+### What a parent inherits from its children
+
+A parent's sign-off measures its children's cells again, in the parent's
+circuit. The parent inherits a shortfall that a child's own sign-off measures
+too, and doesn't list it, where all of these hold:
+
+- **A directly placed, tested child.** The finding lies in the cell that the
+  layout of one of the parent's `children` drew, placed by the parent itself. A
+  child's cell inside an intermediate cell of the parent's own code doesn't
+  count.
+- **The same finding.** The child's report has the finding too, against the same
+  figure. The table below says what must match.
+- **The same effective inputs.** The parent and the child treat each estimate
+  that the finding rests on alike: both use the PDK package's figure, both
+  decline it, or both override it with the same figures. For `hot_carriers`,
+  `poly_currents` and `narrow_poly`, this holds for every estimate that the
+  check uses.
+- **No worse.** Every value that the table names is no worse in the parent than
+  in the child. The comparison is exact, without a tolerance.
+- **A valid child report.** The child doesn't leave the check unchecked, and the
+  check ran on it without an error.
+
+| Check | What must match | What must be no worse |
+| -- | -- | -- |
+| `redundant_cuts` | A stated single cut, at the same place and from the same statement |  |
+| `well_bias` | The device or second ring, on the same net inside the child |  |
+| `matched_cuts` | The device's cut and the metal around it | The enclosure |
+| `tap_contacts` | The region's devices and tap contacts | The tap contacts' area against the channels' |
+| `contact_coverage` | The run's shapes, contacts and channels | The distance or squares without a contact |
+| `routing_over_resistors` | The resistor's strips, with no crossing that the child lacks | The share of each strip covered |
+| `mos_capacitor_area` | The capacitors, with none that the child lacks | Their total gate area |
+| `speed_critical_fanout` | The net and the devices that it drives |  |
+| `electromigration` | The wire's cross-section or the cuts, on the same net and layer | The current and its ratio to the limit |
+| `voltages` | The device, the quantity and the nodes that cause it | The peak, its ratio to the figure and, over an activity, the fraction of a period past the figure |
+| `hot_carriers` | The device and the finding; `aging-critical` only where the child states it | The voltage and its ratio to the figure |
+| `resistor_currents`, `preferred_resistor_currents` | The resistor and its width | The current per µm and its ratio to the figure |
+| `poly_currents` | The run of poly, on the same net | The current per µm and its ratio to the figure |
+| `narrow_poly` | The run of poly, on the same net | The width, the drop and the ratio to the figure |
+| `high_voltage_wells` | The unmarked part of the well, on the same net | The voltage |
+| A package deck's guideline | A marker of the same shape at the same place, in a child whose fill the parent leaves whole |  |
+| `G13` | The same finding in the same cell, where every child placed that contains the cell has it and all are one target |  |
+
+For `voltages`, `hot_carriers`, the resistor current checks and
+`high_voltage_wells`, the amount past the figure after the simulation's
+tolerance must be no worse too.
+
+For `voltages`, an overshoot over an activity also needs the same
+`transient_figure` on both sides: the parent and the child state the same `peak`
+and `duty` for the device's class, or neither states one. If only one states a
+figure, or the figures differ, the parent inherits none of that class's
+overshoots over an activity from that child. So where a child states a transient
+figure, give the parent the same one unless you have a reason to judge the
+parent's transients differently. The duty is a fraction of the period, so
+activities of different lengths compare; the seconds past the figure aren't
+compared.
+
+These always stay the parent's:
+
+- an unstated single cut, which fails at every level, listed or not;
+- a body or ring on a net that reaches one of the child's ports, which the
+  parent feeds;
+- a transient held to a figure that an `estimate_override` gives, even where the
+  child gives the same one;
+- a class over its figure against the supply (`core: supply`), and a
+  forward-biased junction that must be stated but isn't;
+- findings of `DFM.2`, and of `DMF.5` at a cut that the block drew, that no
+  statement in the layout explains;
+- findings of any other check, such as `drc`, `tap_distance` and `diode_bias`.
+  `matching` decides whose a shortfall is by its own rule (see
+  [Checks](layout.md#checks)).
+
+The parent lists only what remains: what its own shapes, nets, wiring or
+stimulus add or make worse. Where one item holds both the child's findings and
+the parent's, as a net's cuts can, the parent's count or `at_most` covers its
+own part alone. `mos_capacitor_area` isn't split: its one item is the whole
+block's total, so a capacitor of the parent's own makes it the parent's. An
+entry for an item that is wholly inherited fails as stale, naming the child.
+Where the child measures the same finding at a better value, the parent's test
+shows the child's figure beside the parent's.
+
+Inheritance compares measurements and never reads the child's exceptions file,
+so the parent's verdict takes for granted that the child's own sign-off passes.
+The parent's test names each child that it inherits from, with the number of
+findings, and `:<name>_<pdk>_signoff_tree` tests the parent together with them
+(see [BUILD](#build)).
 
 ## Running
 
@@ -3216,38 +3298,39 @@ an item above its figure that meets it within the tolerance of the analysis that
 gave it says so; what the block lists comes with why and the bound that it
 accepts, a node and its cause where it lists the voltages' excursions so, and
 says so where listing it marks the block unfinished; what a parent inherits from
-directly placed tested children (`redundant_cuts`, `well_bias`, and
-`matched_cuts`) is named per child with its placed instances, count of inherited
-findings, and a link to the child's sign-off table without copying the child's
-reasons—and rates the parent's line by each inherited item's basis just as if
-the parent had listed it (`Not followed` for guidelines, `Not OK` for rules),
-while the table's introduction notes that inherited findings rest on the
-children's own sign-offs and the interactive sign-off view adds an `Inherited`
-legend entry; what a check left out comes with why (a layer that no source
-limits, a quantity that the PDK gives no figure for, a DC state or an activity
-that the spec refuses); and a hazard that the PDK answers unchecked has no line
-unless its test fails, as where the block lists it in its exceptions file: then
-it is Not OK (or Not followed in Guidelines). A check that fails says what fails
-it, as its test does. A block without a layout has a line that its layout's
-checks don't apply. A passing line gives no worst item's value, place, state or
-condition, so a change that moves a ratio by less than its second figure leaves
-the table as it was, unless the ratio sits at a rounding boundary. The Spec line
-says, after its rating, what its results rest on that the PDK doesn't publish,
-in the words of how far to trust it, "Spec: OK, with the PDK package's estimated
-resistor mismatch", or against the block's own figure, "with the block's own
-resistor mismatch, in place of the PDK package's estimate", or what a decline
-leaves out, "without the PDK package's estimated resistor mismatch", and in its
-result what each varies and in which tests, and the block's reason; then what
-each run's netlist rests on or leaves out: after layout, the extraction's
-estimate of the transistors' nrs and nrd, where it gives other squares than the
-wide-contact reading alone, with how many and the most that it adds to a
-terminal, "after layout, with Ledare's rough estimate of the diffusion's
-resistance where a source's or a drain's contacts don't span its width, in 6 of
-its 6 transistors, adding at most 4.0 mΩ a terminal", and the block's own fill,
-the PDK's generator's, as the descriptor names it, "and with its own fill, 196
-squares of SkyWater's Magic fill style, its coarser passes kept from the metals
-beside, Ledare's choice, extracted as floating metal and taken out exactly as
-the couplings that they add", and where the PDK asks for no exclusion, Ledare's
+directly placed tested children (see
+[What a parent inherits from its children](#what-a-parent-inherits-from-its-children))
+is named per child with its placed instances, count of inherited findings, and a
+link to the child's sign-off table without copying the child's reasons—and rates
+the parent's line by each inherited item's basis just as if the parent had
+listed it (`Not followed` for guidelines, `Not OK` for rules), while the table's
+introduction notes that inherited findings rest on the children's own sign-offs
+and the interactive sign-off view adds an `Inherited` legend entry; what a check
+left out comes with why (a layer that no source limits, a quantity that the PDK
+gives no figure for, a DC state or an activity that the spec refuses); and a
+hazard that the PDK answers unchecked has no line unless its test fails, as
+where the block lists it in its exceptions file: then it is Not OK (or Not
+followed in Guidelines). A check that fails says what fails it, as its test
+does. A block without a layout has a line that its layout's checks don't apply.
+A passing line gives no worst item's value, place, state or condition, so a
+change that moves a ratio by less than its second figure leaves the table as it
+was, unless the ratio sits at a rounding boundary. The Spec line says, after its
+rating, what its results rest on that the PDK doesn't publish, in the words of
+how far to trust it, "Spec: OK, with the PDK package's estimated resistor
+mismatch", or against the block's own figure, "with the block's own resistor
+mismatch, in place of the PDK package's estimate", or what a decline leaves out,
+"without the PDK package's estimated resistor mismatch", and in its result what
+each varies and in which tests, and the block's reason; then what each run's
+netlist rests on or leaves out: after layout, the extraction's estimate of the
+transistors' nrs and nrd, where it gives other squares than the wide-contact
+reading alone, with how many and the most that it adds to a terminal, "after
+layout, with Ledare's rough estimate of the diffusion's resistance where a
+source's or a drain's contacts don't span its width, in 6 of its 6 transistors,
+adding at most 4.0 mΩ a terminal", and the block's own fill, the PDK's
+generator's, as the descriptor names it, "and with its own fill, 196 squares of
+SkyWater's Magic fill style, its coarser passes kept from the metals beside,
+Ledare's choice, extracted as floating metal and taken out exactly as the
+couplings that they add", and where the PDK asks for no exclusion, Ledare's
 reading of the areas that the block states, "and its fill kept out of 1 stated
 area by SkyWater's waffle drops, Ledare's reading, as no rule of SkyWater's asks
 for them" ([layout.md](layout.md#fill)); and before layout, on a PDK whose
