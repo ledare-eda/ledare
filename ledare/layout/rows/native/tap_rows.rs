@@ -235,7 +235,7 @@ fn closing(tech: &Tech, row: mos::Row, found: &rings::Columns) -> Result<mos::Ro
 }
 
 /// Each guard ring's columns, by the ring's name.
-type ColumnsByRing = Vec<(String, rings::Columns)>;
+pub(super) type ColumnsByRing = Vec<(String, rings::Columns)>;
 
 /// `built` (bottom up, `cells` top down), with each guard ring's tap rows
 /// on its net spanning its columns, and where its columns stand, by its

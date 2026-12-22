@@ -9,12 +9,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use devices::{Rect, Shape};
 use placed::Gap;
+use tech::Tech;
 
+use super::prepare::PreparedFrame;
 use super::{Given, Native, Placing, refused};
 use crate::declarations::{Meet, instances_repr, located, meet_repr};
 use crate::instances::{self as cells, Named, Pairs};
-use crate::stacking;
-use crate::{Result, seams};
+use crate::{Result, seams, stacking};
 
 /// Refuse a meet whose rows, `rows`' (top to bottom), aren't neighbours,
 /// or stand across a gap that the layout doesn't pin (`stated`, top to
@@ -55,14 +56,18 @@ pub(super) fn neighbours(
     Ok(())
 }
 
+/// Of a row of cells, the pins of it that each meet joins, by the meet's
+/// index.
+pub(super) type MetPins = Vec<(usize, Vec<cells::PinAt>)>;
+
 /// Of each of `instance_rows`, the pins of it that each of `meets` joins,
 /// by the meet's index: its `a` pins or its `b` pins of `pairs`.
 pub(super) fn met_pins(
     meets: &[Meet],
     pairs: &[Pairs],
     instance_rows: &[Named<'_>],
-) -> Vec<Vec<(usize, Vec<cells::PinAt>)>> {
-    let mut found: Vec<Vec<(usize, Vec<cells::PinAt>)>> = vec![Vec::new(); instance_rows.len()];
+) -> Vec<MetPins> {
+    let mut found: Vec<MetPins> = vec![Vec::new(); instance_rows.len()];
     for (m, (meet, at)) in meets.iter().zip(pairs).enumerate() {
         for (pins, a) in [(&meet.a, true), (&meet.b, false)] {
             let k = instance_rows
@@ -76,162 +81,200 @@ pub(super) fn met_pins(
     found
 }
 
-/// Refuse a meet whose pairs of pins, `pairs`', don't touch once the rows
+/// Refuse a meet of the frame whose pairs of pins don't touch once the rows
 /// stand at `offsets` (bottom up), or whose net's metal within its pins
-/// (`met_pins`, by row of `instance_rows`, `rows`' rows of cells as placed
-/// across), merged on each layer alone, doesn't join on the layer where
-/// the rows meet, or leaves a gap under the layer's space between the two
+/// (`met_pins`, by row of the frame's rows of cells as placed across),
+/// merged on each layer alone, doesn't join on the layer where the rows
+/// meet, or leaves a gap under the layer's space between the two
 /// rows' metal, a notch, corner to corner too ([`cells::unjoined`]): the
 /// stacking keeps no space within the metal that a meet joins. Metal
 /// outside the pins keeps its space from the other row as any other does,
 /// and metal of two layers none.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn touching(
     given: &Given<'_>,
-    rows: &[Native],
-    meets: &[Meet],
-    pairs: &[Pairs],
-    instance_rows: &[Named<'_>],
-    met_pins: &[Vec<(usize, Vec<cells::PinAt>)>],
+    prepared: &PreparedFrame<'_>,
+    met_pins: &[MetPins],
     offsets: &[i64],
 ) -> Placing<()> {
-    // A row of cells as placed, its cells where they stand, and its index
-    // among `instance_rows`.
-    let standing = |name: &str| -> (cells::Drawn, usize) {
-        let k = rows
-            .iter()
-            .position(|r| r.name() == name)
-            .expect("a meet's row of cells");
-        let at = instance_rows
-            .iter()
-            .position(|r| r.name == name)
-            .expect("a row of cells");
-        let drawn = instance_rows[at]
-            .drawn
-            .moved(0, offsets[rows.len() - 1 - k]);
-        (drawn, at)
-    };
-    for (m, (meet, found)) in meets.iter().zip(pairs).enumerate() {
-        let code = located(&meet.source, &meet_repr(meet));
-        let row_pos = |name: &str| {
-            rows.iter()
-                .position(|r| r.name() == name)
-                .expect("a meet's row of cells")
+    for (m, (meet, pairs)) in prepared.meets.iter().zip(&prepared.pairs).enumerate() {
+        // A row of cells as placed, its cells where they stand, with its pins
+        // that this meet joins.
+        let standing = |name: &str| -> StandingRow {
+            let k = prepared.index_of(name);
+            let at = prepared
+                .instance_rows
+                .iter()
+                .position(|r| r.name == name)
+                .expect("a row of cells");
+            StandingRow {
+                drawn: prepared.instance_rows[at].drawn.moved(0, offsets[k]),
+                pins: met_pins[at]
+                    .iter()
+                    .filter(|(n, _)| *n == m)
+                    .cloned()
+                    .collect(),
+            }
         };
-        let a_is_upper = row_pos(&meet.a.row) < row_pos(&meet.b.row);
-        let ((a, ka), (b, kb)) = (standing(&meet.a.row), standing(&meet.b.row));
-        for (x, y) in found {
-            let (pa, pb) = (a.pin(*x), b.pin(*y));
-            if pa.checked_site || pb.checked_site {
-                let (upper_drawn, upper_at, lower_drawn, lower_at) = if a_is_upper {
-                    (&a, *x, &b, *y)
-                } else {
-                    (&b, *y, &a, *x)
-                };
-                let (up, lo) = (upper_drawn.pin(upper_at), lower_drawn.pin(lower_at));
-                let up_rect = if up.checked_site {
-                    up.site_designated_rect.unwrap_or(up.shape.rect)
-                } else {
-                    up.shape.rect
-                };
-                let lo_rect = if lo.checked_site {
-                    lo.site_designated_rect.unwrap_or(lo.shape.rect)
-                } else {
-                    lo.shape.rect
-                };
-                let occ = |d: &cells::Drawn, at: cells::PinAt| {
-                    let c = &d.cells[at.cell];
-                    let p = &c.pins[at.pin];
-                    if p.site_key.is_empty() {
-                        format!("{}.{}", c.instance, p.port)
-                    } else {
-                        format!("{}.{} (site {:?})", c.instance, p.port, p.site_key)
-                    }
-                };
-                let up_occ = occ(upper_drawn, upper_at);
-                let lo_occ = occ(lower_drawn, lower_at);
-                let min_width = given.tech.layer(&up.shape.layer)?.min_width_nm;
-                if up.shape.layer != lo.shape.layer {
-                    return refused(format!(
-                        "{code}: offered ends {up_occ} (bottom, layer {:?}, x=[{}, {}] at y={} \
-                         nm) and {lo_occ} (top, layer {:?}, x=[{}, {}] at y={} nm) are on \
-                         different layers (measured shared width: 0 nm)",
-                        up.shape.layer,
-                        up_rect.x0,
-                        up_rect.x1,
-                        up_rect.y0,
-                        lo.shape.layer,
-                        lo_rect.x0,
-                        lo_rect.x1,
-                        lo_rect.y1,
-                    ));
-                }
-                if up_rect.y0 != lo_rect.y1 {
-                    let gap = i128::from(up_rect.y0) - i128::from(lo_rect.y1);
-                    return refused(format!(
-                        "{code}: offered ends {up_occ} (bottom, layer {:?}, x=[{}, {}] at y={} \
-                         nm) and {lo_occ} (top, layer {:?}, x=[{}, {}] at y={} nm) do not meet at \
-                         zero gap (vertical offset {gap} nm, measured shared width: 0 nm, requires \
-                         at least {min_width} nm)",
-                        up.shape.layer,
-                        up_rect.x0,
-                        up_rect.x1,
-                        up_rect.y0,
-                        lo.shape.layer,
-                        lo_rect.x0,
-                        lo_rect.x1,
-                        lo_rect.y1,
-                    ));
-                }
-                let overlap = (i128::from(up_rect.x1.min(lo_rect.x1))
-                    - i128::from(up_rect.x0.max(lo_rect.x0)))
-                .max(0);
-                if overlap < i128::from(min_width) {
-                    return refused(format!(
-                        "{code}: offered ends {up_occ} (bottom, layer {:?}, x=[{}, {}] at y={} \
-                         nm) and {lo_occ} (top, layer {:?}, x=[{}, {}] at y={} nm) share only \
-                         {overlap} nm on the seam, under {}'s minimum width of {min_width} nm \
-                         (extra net metal cannot substitute for offered-end overlap)",
-                        up.shape.layer,
-                        up_rect.x0,
-                        up_rect.x1,
-                        up_rect.y0,
-                        lo.shape.layer,
-                        lo_rect.x0,
-                        lo_rect.x1,
-                        lo_rect.y1,
-                        up.shape.layer,
-                    ));
-                }
-                continue;
-            }
-            let (p, q) = (pa.shape.rect, pb.shape.rect);
-            if p.touches(&q) {
-                continue;
-            }
-            let (above, below) = if a.bbox()?.y0 >= b.bbox()?.y1 {
-                (a.bbox()?, b.bbox()?)
+        let standing = StandingMeet {
+            meet,
+            code: located(&meet.source, &meet_repr(meet)),
+            a_is_upper: prepared.index_of(&meet.a.row) > prepared.index_of(&meet.b.row),
+            a: standing(&meet.a.row),
+            b: standing(&meet.b.row),
+        };
+        for &(x, y) in pairs {
+            standing.check_pins(given.tech, x, y)?;
+        }
+        standing.check_metal(given, pairs)?;
+    }
+    Ok(())
+}
+
+/// A row of cells of a meet where it stands, and its pins that the meet
+/// joins, by the meet's index.
+struct StandingRow {
+    drawn: cells::Drawn,
+    pins: MetPins,
+}
+
+/// A meet where its rows stand: its code after its source, which its
+/// refusals follow, and its two rows, of which `a` stands above `b` where
+/// `a_is_upper`.
+struct StandingMeet<'m> {
+    meet: &'m Meet,
+    code: String,
+    a_is_upper: bool,
+    a: StandingRow,
+    b: StandingRow,
+}
+
+/// The metal that `pin` offers a meet: of a checked child's site, its
+/// designated conductor's strip where it has one, else the pin's shape.
+fn offered(pin: &cells::Pin) -> Rect {
+    match pin.site_designated_rect {
+        Some(strip) if pin.checked_site => strip,
+        _ => pin.shape.rect,
+    }
+}
+
+impl StandingMeet<'_> {
+    /// Refuse the meet where its pins `x` of its `a` row and `y` of its `b`
+    /// row don't touch, or where one is a checked child's site and their
+    /// offered ends don't meet ([`Self::check_ends`]).
+    fn check_pins(&self, tech: &Tech, x: cells::PinAt, y: cells::PinAt) -> Placing<()> {
+        let (a, b) = (&self.a.drawn, &self.b.drawn);
+        let (pa, pb) = (a.pin(x), b.pin(y));
+        if pa.checked_site || pb.checked_site {
+            return if self.a_is_upper {
+                self.check_ends(tech, (a, x), (b, y))
             } else {
-                (b.bbox()?, a.bbox()?)
+                self.check_ends(tech, (b, y), (a, x))
             };
-            let apart = above.y0 - below.y1;
-            let why = if apart > 0 {
-                format!(
-                    "rows {} and {} stand {apart} nm apart, as the gap stated between them or \
-                     the rules between their other shapes ask",
-                    meet.a.row, meet.b.row
-                )
+        }
+        if pa.shape.rect.touches(&pb.shape.rect) {
+            return Ok(());
+        }
+        let (above, below) = if a.bbox()?.y0 >= b.bbox()?.y1 {
+            (a.bbox()?, b.bbox()?)
+        } else {
+            (b.bbox()?, a.bbox()?)
+        };
+        let apart = above.y0 - below.y1;
+        let why = if apart > 0 {
+            format!(
+                "rows {} and {} stand {apart} nm apart, as the gap stated between them or \
+                 the rules between their other shapes ask",
+                self.meet.a.row, self.meet.b.row
+            )
+        } else {
+            "a pin doesn't reach the edge of its cell that faces the other row".to_string()
+        };
+        refused(format!(
+            "{}: {}'s pin of {} and {}'s of {} don't touch: {why}",
+            self.code,
+            a.cells[x.cell].instance,
+            self.meet.a.net,
+            b.cells[y.cell].instance,
+            self.meet.b.net
+        ))
+    }
+
+    /// Refuse the meet where the offered ends ([`offered`]) of `upper`, a pin
+    /// of its upper row, and `lower`, one of its lower row, stand on two
+    /// layers, don't meet at one height, or share less of the seam than their
+    /// layer's least width.
+    fn check_ends(
+        &self,
+        tech: &Tech,
+        upper: (&cells::Drawn, cells::PinAt),
+        lower: (&cells::Drawn, cells::PinAt),
+    ) -> Placing<()> {
+        let (up, lo) = (upper.0.pin(upper.1), lower.0.pin(lower.1));
+        let (up_rect, lo_rect) = (offered(up), offered(lo));
+        let occ = |(d, at): (&cells::Drawn, cells::PinAt)| {
+            let c = &d.cells[at.cell];
+            let p = &c.pins[at.pin];
+            if p.site_key.is_empty() {
+                format!("{}.{}", c.instance, p.port)
             } else {
-                "a pin doesn't reach the edge of its cell that faces the other row".to_string()
-            };
+                format!("{}.{} (site {:?})", c.instance, p.port, p.site_key)
+            }
+        };
+        let ends = || {
+            format!(
+                "{}: offered ends {} (bottom, layer {:?}, x=[{}, {}] at y={} nm) and {} (top, \
+                 layer {:?}, x=[{}, {}] at y={} nm)",
+                self.code,
+                occ(upper),
+                up.shape.layer,
+                up_rect.x0,
+                up_rect.x1,
+                up_rect.y0,
+                occ(lower),
+                lo.shape.layer,
+                lo_rect.x0,
+                lo_rect.x1,
+                lo_rect.y1,
+            )
+        };
+        let min_width = tech.layer(&up.shape.layer)?.min_width_nm;
+        if up.shape.layer != lo.shape.layer {
             return refused(format!(
-                "{code}: {}'s pin of {} and {}'s of {} don't touch: {why}",
-                a.cells[x.cell].instance, meet.a.net, b.cells[y.cell].instance, meet.b.net
+                "{} are on different layers (measured shared width: 0 nm)",
+                ends()
             ));
         }
-        let this = |pins: &[(usize, Vec<cells::PinAt>)]| -> Vec<(usize, Vec<cells::PinAt>)> {
-            pins.iter().filter(|(n, _)| *n == m).cloned().collect()
-        };
+        if up_rect.y0 != lo_rect.y1 {
+            let gap = i128::from(up_rect.y0) - i128::from(lo_rect.y1);
+            return refused(format!(
+                "{} do not meet at zero gap (vertical offset {gap} nm, measured shared width: 0 \
+                 nm, requires at least {min_width} nm)",
+                ends()
+            ));
+        }
+        let overlap = (i128::from(up_rect.x1.min(lo_rect.x1))
+            - i128::from(up_rect.x0.max(lo_rect.x0)))
+        .max(0);
+        if overlap < i128::from(min_width) {
+            return refused(format!(
+                "{} share only {overlap} nm on the seam, under {}'s minimum width of {min_width} \
+                 nm (extra net metal cannot substitute for offered-end overlap)",
+                ends(),
+                up.shape.layer,
+            ));
+        }
+        Ok(())
+    }
+
+    /// Refuse the meet where the metal of its pins, `pairs`, doesn't join
+    /// where its rows meet, or joins into metal that asks more than its
+    /// cells drew for ([`Self::check_joined`]).
+    fn check_metal(
+        &self,
+        given: &Given<'_>,
+        pairs: &[(cells::PinAt, cells::PinAt)],
+    ) -> Placing<()> {
+        let (a, b) = (&self.a.drawn, &self.b.drawn);
         // Each part keeps at least the space that the seam's table asks
         // between two shapes of its layer, as the stacking keeps the rest
         // of the two rows' shapes (`seams::clearance_above`).
@@ -241,84 +284,88 @@ pub(super) fn touching(
             .chain(&shapes_b)
             .map(|s| s.layer.as_str())
             .collect();
-        let seamed = |parts: Vec<cells::Part>| -> Result<Vec<cells::Part>> {
-            parts
-                .into_iter()
-                .map(|p| {
-                    let layer = p.shape.layer.as_str();
-                    let space = seams::space(given.tech, given.least, layer, layer, &present)?;
-                    Ok(cells::Part {
-                        space: p.space.max(space),
-                        ..p
-                    })
+        let seamed = |row: &StandingRow| -> Result<Vec<cells::Part>> {
+            (row.drawn
+                .parts(given.tech, given.least, &row.pins)?
+                .into_iter())
+            .map(|p| {
+                let layer = p.shape.layer.as_str();
+                let space = seams::space(given.tech, given.least, layer, layer, &present)?;
+                Ok(cells::Part {
+                    space: p.space.max(space),
+                    ..p
                 })
-                .collect()
+            })
+            .collect()
         };
-        let ours = seamed(a.parts(given.tech, given.least, &this(&met_pins[ka]))?)?;
-        let theirs = seamed(b.parts(given.tech, given.least, &this(&met_pins[kb]))?)?;
+        let ours = seamed(&self.a)?;
+        let theirs = seamed(&self.b)?;
         // Every layer of the meet's pins, backed by metal or not.
-        let layers: BTreeSet<String> = found
+        let layers: BTreeSet<String> = pairs
             .iter()
-            .flat_map(|(x, y)| [a.pin(*x).shape.layer.clone(), b.pin(*y).shape.layer.clone()])
+            .flat_map(|&(x, y)| [a.pin(x).shape.layer.clone(), b.pin(y).shape.layer.clone()])
             .collect();
-        let Some((layer, seam)) = cells::unjoined(given.tech, &ours, &theirs, &layers) else {
-            // What the meet joins, the metal of its pins, asks no more than
-            // its cells drew for; a piece that another meet of the rows
-            // joins is that meet's.
-            let shapes: Vec<&[Shape]> = a
-                .cells
-                .iter()
-                .chain(&b.cells)
-                .map(|c| c.shapes.as_slice())
-                .collect();
-            let pin_shapes: Vec<Shape> = found
-                .iter()
-                .flat_map(|(x, y)| {
-                    let pa = a.pin(*x);
-                    let pb = b.pin(*y);
-                    let mut sa = pa.shape.clone();
-                    if pa.checked_site
-                        && let Some(dr) = pa.site_designated_rect
-                    {
-                        sa.rect = dr;
-                    }
-                    let mut sb = pb.shape.clone();
-                    if pb.checked_site
-                        && let Some(dr) = pb.site_designated_rect
-                    {
-                        sb.rect = dr;
-                    }
-                    [sa, sb]
-                })
-                .collect();
-            let pins: Vec<(&str, Rect)> = pin_shapes
-                .iter()
-                .map(|s| (s.layer.as_str(), s.rect))
-                .collect();
-            let ours = stacking::joined_pieces(given.tech, given.least, &shapes)?
-                .into_iter()
-                .find(|j| j.holds_any(&pins));
-            if let Some(found) = ours {
-                let name = |k: usize| match a.cells.get(k) {
-                    Some(c) => c.instance.clone(),
-                    None => b.cells[k - a.cells.len()].instance.clone(),
-                };
-                return refused(format!(
-                    "{code}: where rows {} and {} meet, {}",
-                    meet.a.row,
-                    meet.b.row,
-                    joined_words(&found, &name)
-                ));
-            }
-            continue;
+        match cells::unjoined(given.tech, &ours, &theirs, &layers) {
+            Some((layer, seam)) => refused(self.unjoined_words(&layer, seam, &ours, &theirs)),
+            None => self.check_joined(given, pairs),
+        }
+    }
+
+    /// Refuse the meet where what it joins, the metal of its pins, `pairs`,
+    /// asks more than its cells drew for; a piece that another meet of the
+    /// rows joins is that meet's.
+    fn check_joined(
+        &self,
+        given: &Given<'_>,
+        pairs: &[(cells::PinAt, cells::PinAt)],
+    ) -> Placing<()> {
+        let (a, b) = (&self.a.drawn, &self.b.drawn);
+        let shapes: Vec<&[Shape]> = a
+            .cells
+            .iter()
+            .chain(&b.cells)
+            .map(|c| c.shapes.as_slice())
+            .collect();
+        let pins: Vec<(&str, Rect)> = pairs
+            .iter()
+            .flat_map(|&(x, y)| [a.pin(x), b.pin(y)])
+            .map(|p| (p.shape.layer.as_str(), offered(p)))
+            .collect();
+        let ours = stacking::joined_pieces(given.tech, given.least, &shapes)?
+            .into_iter()
+            .find(|j| j.holds_any(&pins));
+        let Some(found) = ours else {
+            return Ok(());
         };
+        let name = |k: usize| match a.cells.get(k) {
+            Some(c) => c.instance.clone(),
+            None => b.cells[k - a.cells.len()].instance.clone(),
+        };
+        refused(format!(
+            "{}: where rows {} and {} meet, {}",
+            self.code,
+            self.meet.a.row,
+            self.meet.b.row,
+            joined_words(&found, &name)
+        ))
+    }
+
+    /// The words that refuse the meet where its rows' metal on `layer`,
+    /// `ours` and `theirs`, doesn't join, `seam` how it stands there.
+    fn unjoined_words(
+        &self,
+        layer: &str,
+        seam: cells::Seam,
+        ours: &[cells::Part],
+        theirs: &[cells::Part],
+    ) -> String {
         let opening = format!(
-            "{code}: the metal of {} on {layer} at the pins of rows {} and {} doesn't join \
+            "{}: the metal of {} on {layer} at the pins of rows {} and {} doesn't join \
              where they meet",
-            meet.a.net, meet.a.row, meet.b.row
+            self.code, self.meet.a.net, self.meet.a.row, self.meet.b.row
         );
-        let (ra, rb) = (&meet.a.row, &meet.b.row);
-        return refused(match seam {
+        let (ra, rb) = (&self.meet.a.row, &self.meet.b.row);
+        match seam {
             cells::Seam::Gap {
                 first,
                 second,
@@ -346,7 +393,7 @@ pub(super) fn touching(
             ),
             _ => {
                 let drawn = |parts: &[cells::Part]| parts.iter().any(|p| p.shape.layer == layer);
-                match (drawn(&ours), drawn(&theirs)) {
+                match (drawn(ours), drawn(theirs)) {
                     (false, false) => format!(
                         "{opening}: neither row's cells draw metal of it at the pins there, \
                          and pins join only by their metal"
@@ -360,9 +407,8 @@ pub(super) fn touching(
                     (true, true) => format!("{opening}: none of {ra}'s there touches {rb}'s"),
                 }
             }
-        });
+        }
     }
-    Ok(())
 }
 
 /// The words that refuse metal joined across seams that stand closed,
@@ -396,25 +442,20 @@ fn joined_words(found: &stacking::Joined, name: &dyn Fn(usize) -> String) -> Str
 /// path of the placement missed stands, as three rows that two meets join,
 /// each two of whose plates join narrow and all three wide. A meet's join,
 /// which its author asks for, is refused at the first meet whose pins'
-/// metal, `pairs`' pins where the rows stand, is of the piece; an
+/// metal, where the rows stand, is of the piece; an
 /// abutment's, which the rows' placement falls back from wherever its
 /// gates find one, at the row of its first cell.
 pub(super) fn joined(
     given: &Given<'_>,
-    rows: &[Native],
-    meets: &[Meet],
-    pairs: &[Pairs],
-    instance_rows: &[Named<'_>],
+    prepared: &PreparedFrame<'_>,
     offsets: &[i64],
 ) -> Placing<()> {
+    let instance_rows = &prepared.instance_rows;
     // Each row of cells where it stands, by its name.
     let mut standing: BTreeMap<&str, cells::Drawn> = BTreeMap::new();
     for r in instance_rows {
-        let k = rows
-            .iter()
-            .position(|x| x.name() == r.name)
-            .expect("a row of cells");
-        standing.insert(&r.name, r.drawn.moved(0, offsets[rows.len() - 1 - k]));
+        let k = prepared.index_of(&r.name);
+        standing.insert(&r.name, r.drawn.moved(0, offsets[k]));
     }
     // Each cell where it stands, its row's index among `instance_rows` and
     // its instance.
@@ -431,7 +472,7 @@ pub(super) fn joined(
     };
     let name = |k: usize| names[k].1.clone();
     let words = joined_words(&found, &name);
-    for (meet, at) in meets.iter().zip(pairs) {
+    for (meet, at) in prepared.meets.iter().zip(&prepared.pairs) {
         let (a, b) = (
             &standing[meet.a.row.as_str()],
             &standing[meet.b.row.as_str()],

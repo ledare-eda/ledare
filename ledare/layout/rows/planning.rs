@@ -59,7 +59,8 @@ pub struct MosRow {
     /// shared region the row draws without a contact, sorted
     /// (`mos::RowOptions::uncontacted`): none where it draws every region
     /// contacted, as planning leaves it; the placement sets them where its
-    /// declarations name them (native.rs, `uncontacted_of`).
+    /// declarations name them (native/drawn_rows.rs,
+    /// `leave_uncontacted`).
     pub uncontacted: Vec<usize>,
 }
 

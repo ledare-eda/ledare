@@ -2821,13 +2821,13 @@ rules between its rows' shapes as between any two rows', and `met_no_cuts`,
 `neighbours`, the stacking's exception for a meet's pins and the drawing step's
 touch check on `Expanded.meets` read the meets alone, as the diagram's or the
 script's own wire joins a line-up's pins. A tap row in a frame of rows of cells
-and no transistors spans them where they stand once lined up (native.rs,
-`place`), and the frame's box covers a row lined up past the others. A stick
-diagram's `line_up` and a script's write it, the front end and the host refusing
-at the statement what they know of the schematic and the rows' list ("A row of
-cells has three statements of its own, ..."; "A script places its rows once,
-..."), and the placement the rest; the block fixtures `lined_up` of
-//ledare/tests/stick_block_test, a diagram, and of
+and no transistors spans them where they stand once lined up
+(native/drawn_rows.rs, `tap_span`), and the frame's box covers a row lined up
+past the others. A stick diagram's `line_up` and a script's write it, the front
+end and the host refusing at the statement what they know of the schematic and
+the rows' list ("A row of cells has three statements of its own, ..."; "A script
+places its rows once, ..."), and the placement the rest; the block fixtures
+`lined_up` of //ledare/tests/stick_block_test, a diagram, and of
 //ledare/tests/script_layout_test, a script of the same cell, line a narrow row
 up under a wide one's end across a gap that the lowering widens on gf180mcuD, so
 that the drawing places the rows again, lined up. Every path that rebuilds the

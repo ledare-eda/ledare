@@ -2179,21 +2179,21 @@ device (devices.rs's `Unit`, mos.rs's `Row::channels`), as the passive rows
 record their strips and plates (above). Every move of the rows moves it as it
 moves the rows' shapes: a row's shift, a mirrored row's halves, a turnover,
 frames side by side and a second placement (building.rs's `shifted` and
-`turned`, native.rs); the placement's result carries it (placement.proto's
-`Placed.finger_units`, as `Placed.fingers` counts the fingers already), and
-`finish` writes it in the cell (cell.proto's `Geometry.fingers`), in the cell's
-frame. Each flatten moves a subcell's record into its placer's frame, whatever
-the placement's turn and mirror, in Rust and in Python (finishing_records.rs's
-`units_moved`; subcells.py), and cell.py keeps it through a read and a write. A
-block that a cell places keeps its own record, as it keeps its dummies. The
-entries are those of the strips' and plates' record, a device by its name in the
-cell's module and a rectangle (cell.proto's `DeviceRect`, named for what both
-hold, as a channel is no passive's unit), in a field of their own. The record is
-no shape: the GDS, the circuit, LVS and the lowering's choices are as they were;
-the canonical cell sorts it by its bytes, and a golden's hash of what a drawing
-records holds it. Python's drawing of a row carries none, so a cell that Python
-builds by hand from rows records no finger, as a cell drawn before the record
-records none.
+`turned`, native/merged.rs); the placement's result carries it
+(placement.proto's `Placed.finger_units`, as `Placed.fingers` counts the fingers
+already), and `finish` writes it in the cell (cell.proto's `Geometry.fingers`),
+in the cell's frame. Each flatten moves a subcell's record into its placer's
+frame, whatever the placement's turn and mirror, in Rust and in Python
+(finishing_records.rs's `units_moved`; subcells.py), and cell.py keeps it
+through a read and a write. A block that a cell places keeps its own record, as
+it keeps its dummies. The entries are those of the strips' and plates' record, a
+device by its name in the cell's module and a rectangle (cell.proto's
+`DeviceRect`, named for what both hold, as a channel is no passive's unit), in a
+field of their own. The record is no shape: the GDS, the circuit, LVS and the
+lowering's choices are as they were; the canonical cell sorts it by its bytes,
+and a golden's hash of what a drawing records holds it. Python's drawing of a
+row carries none, so a cell that Python builds by hand from rows records no
+finger, as a cell drawn before the record records none.
 
 A dummy's finger is recorded with the empty name, as a size record names a
 dummy's cut (cell.proto's `SizedCut`): a dummy group's (`Group.dummy`), whether

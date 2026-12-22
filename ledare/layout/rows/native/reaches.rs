@@ -11,7 +11,10 @@ use placed::{Apart, Reach, StepReach, Stepped};
 use python_format::{format_g, true_divide};
 use tech::Tech;
 
-use super::{Given, raised};
+use super::mixed::{least_measured_mixed, mixed_wells};
+use super::prepare::PreparedFrame;
+use super::stacked::StackedRows;
+use super::{Given, TapDistance, cell_name, raised};
 use crate::Result;
 use crate::planning;
 use crate::stacking::{self, Setter, Stacked};
@@ -233,7 +236,7 @@ fn least_key(given: &Given<'_>, index: usize) -> (u64, u64) {
 /// ([`least_measured`]'s), the rows of frame `index` measured before not
 /// measured again ([`MEASURED`]); native.py's `_least_limits`.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn least_limits(
+fn least_limits(
     given: &Given<'_>,
     index: usize,
     planned: &[planning::Row],
@@ -375,6 +378,82 @@ pub(super) fn measures_at(
         });
     }
     Ok((reaches, stepped))
+}
+
+/// What a frame's rows of transistors and taps measure of their taps: the
+/// latch-up reaches and their limits' steps, with every gap at its least, and
+/// each row's tap distance where it stands, by its name.
+pub(super) struct Measured {
+    pub(super) reaches: Vec<Reach>,
+    pub(super) stepped: Vec<Stepped>,
+    pub(super) distances: Vec<(String, TapDistance)>,
+}
+
+/// The frame's measures, of its rows `stacked`, refused where a row stands
+/// further from its taps than the PDK allows.
+pub(super) fn measured_rows(
+    given: &Given<'_>,
+    prepared: &PreparedFrame<'_>,
+    stacked: &StackedRows<'_>,
+) -> Result<Measured> {
+    let tech = given.tech;
+    let StackedRows {
+        built,
+        placed,
+        cells: placed_cells,
+        offsets,
+        columns,
+        ..
+    } = stacked;
+    let PreparedFrame {
+        planned,
+        cells,
+        rising,
+        ..
+    } = prepared;
+    let drawing = match &stacked.plan {
+        Some(p) => {
+            let (wells, _) = mixed_wells(tech, p, cells, placed, columns)?;
+            row_taps::drawing_of(placed, wells.iter().map(|(s, _)| s.rect).collect())?
+        }
+        None => row_taps::drawing(tech, placed)?,
+    };
+    let held = row_taps::check_distances(tech, planned, placed_cells, &drawing, rising)?;
+    let names: Vec<String> = cells.iter().rev().map(|c| cell_name(c)).collect();
+    let (reaches, stepped) = match &stacked.plan {
+        Some(p) => least_measured_mixed(
+            given, p, planned, built, cells, columns, rising, &names, offsets, &held,
+        )?,
+        None => least_limits(
+            given,
+            prepared.index,
+            planned,
+            built,
+            &stacked.groups,
+            rising,
+            &names,
+            offsets,
+            &held,
+        )?,
+    };
+    let distances: Vec<(String, TapDistance)> = held
+        .iter()
+        .map(|h| {
+            (
+                names[h.row].clone(),
+                TapDistance {
+                    furthest: h.actual,
+                    limit: h.limit,
+                    taps: h.sides.iter().map(|&j| names[j].clone()).collect(),
+                },
+            )
+        })
+        .collect();
+    Ok(Measured {
+        reaches,
+        stepped,
+        distances,
+    })
 }
 
 /// The rows of transistors and taps of `placed`, their offsets of

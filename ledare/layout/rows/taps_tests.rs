@@ -74,7 +74,7 @@ fn placement(tech: &Tech, rows: &[CellRow], devices: &Devices, gaps: &[i64]) -> 
 /// How native placement holds `rows`, of transistors and taps alone, placed
 /// at `gaps` ([`check_distances`]), with the rows that it checks, bottom
 /// up, their drawing and the placement: the rows built again by the stages
-/// as rows/native.rs builds them, each tap row spanning the transistor
+/// as native/drawn_rows.rs builds them, each tap row spanning the transistor
 /// rows, and stacked where native placement placed them, whose shapes are
 /// its own, in order.
 struct Held3 {

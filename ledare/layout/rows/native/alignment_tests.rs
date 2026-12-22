@@ -6,8 +6,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
+use crate::Error;
 use crate::native::fixtures::{frame, geometry_of, given_changed, mos, tap};
-use crate::native::{place_frames, place_frames_linked};
+use crate::native::{Failure, place_frames, place_frames_linked};
 
 #[test]
 fn frames_align_at_subcell_axes_and_linked_spanning_trees_and_refuse_invalid() {
