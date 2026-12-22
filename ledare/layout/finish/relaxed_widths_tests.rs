@@ -767,7 +767,8 @@ fn a_mirror_pair_and_a_matched_line_beside_it_add_each_strip_once() {
     // a and c are mirror images, and b, on the axis, is matched with them:
     // one group, each line split once, not a twice, once with c and once
     // with b. The cell's relaxed strips, as the drawing program adds the
-    // pass's strips to it (draw/finishing_relaxed.rs), are six, each once.
+    // pass's strips to it (draw/finishing_relaxed/passes.rs), are six, each
+    // once.
     let routes = [
         ("a", r(-1080, -2000, -800, 2000)),
         ("b", r(-140, -2000, 140, 2000)),
@@ -1010,9 +1011,9 @@ fn a_line_without_room_widens_a_supported_stretch() {
 fn sky130a_has_no_width_figure() {
     // WideningTest.test_sky130a_has_no_width_figure: sky130A's rules give
     // no relaxed width, by which the drawing program's finishing runs no
-    // width pass (draw/finishing_relaxed.rs, where the descriptor gives no
-    // `relaxed_line_width_percent`), as the old relaxed_rules.py's `widen_lines`
-    // returned at once; the pass itself takes the figure as given.
+    // width pass (draw/finishing_relaxed/passes.rs, where the descriptor
+    // gives no `relaxed_line_width_percent`), as the old relaxed_rules.py's
+    // `widen_lines` returned at once; the pass itself takes the figure as given.
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
     let path = std::env::var("SKY130A").expect("the descriptor's rlocation path");
     let file = runfiles

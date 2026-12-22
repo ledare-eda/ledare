@@ -43,7 +43,7 @@ use tech::Tech;
 #[path = "relaxed_pads/rounds.rs"]
 mod rounds;
 
-use rounds::{RoundState, expand_mirrors, run_rounds};
+use rounds::{RoundState, Rounds};
 
 pub const ON_PIN: &str = "its net's pin, the metal that a parent lands on";
 pub const IMAGE_PAD_BLOCKED: &str = "its mirror image's pad has no room";
@@ -1324,6 +1324,14 @@ fn match_fills(
 /// line runs along y.
 type EndKey = (Kept, String, bool);
 
+fn end_key(cut: &Scoped, line: &Scoped) -> EndKey {
+    (
+        cut.shape.clone(),
+        line.shape.layer.clone(),
+        vertical(&line.shape),
+    )
+}
+
 /// A found landing: the cut, by its place, the cut, its line and its pad.
 type Found = (usize, Scoped, Scoped, Scoped);
 
@@ -1437,29 +1445,18 @@ struct Surviving {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn end_pads_core<E>(
-    tech: &Tech,
-    room_tech: &Tech,
-    room: &Room,
-    cuts: &mut Vec<Scoped>,
+fn end_pads_core<'a, E>(
+    tech: &'a Tech,
+    room_tech: &'a Tech,
+    room: &'a Room,
+    cuts: &'a mut Vec<Scoped>,
     obstacles: &[Scoped],
-    options: &Options<'_>,
-    candidates: &mut dyn Candidates<E>,
-    mut discover: Option<Discover<'_>>,
+    options: &'a Options<'a>,
+    candidates: &'a mut dyn Candidates<E>,
+    discover: Option<Discover<'a>>,
 ) -> Result<Vec<EndPad>, Stop<E>> {
     let images = options.images;
-    let mut ordered: Vec<usize> = (0..cuts.len()).collect();
-    ordered.sort_by(|&a, &b| key_order(&cuts[a].shape, &cuts[b].shape));
-    let mut cut_index: HashMap<(String, String, Rect), usize> = cuts
-        .iter()
-        .enumerate()
-        .map(|(i, c)| {
-            (
-                (c.shape.layer.clone(), c.shape.net.clone(), c.shape.rect),
-                i,
-            )
-        })
-        .collect();
+    let mut rounds = Rounds::of(tech, room_tech, room, options, cuts, candidates, discover);
     let mut state = RoundState {
         near: index_of(obstacles.iter().map(|o| &o.shape)),
         joined: joined_of(tech, obstacles.iter().map(|o| &o.shape)),
@@ -1469,48 +1466,28 @@ fn end_pads_core<E>(
         withdrawn_keys: HashSet::new(),
         replaced_pads: HashMap::new(),
     };
-    let key = |cut: &Scoped, line: &Scoped| -> EndKey {
-        (
-            cut.shape.clone(),
-            line.shape.layer.clone(),
-            vertical(&line.shape),
-        )
-    };
-    run_rounds(
-        tech,
-        room_tech,
-        room,
-        cuts,
-        &mut ordered,
-        &mut cut_index,
-        options,
-        candidates,
-        &mut discover,
-        &mut state,
-        false,
-        None,
-    )?;
+    rounds.run(&mut state, None)?;
     let mut withdrawn_keys = state.withdrawn_keys;
     let mut replaced_pads = state.replaced_pads;
     let before = state.decided.into_sorted();
     let had_pad: HashSet<EndKey> = before
         .iter()
         .filter(|o| o.pad.is_some())
-        .map(|o| key(&cuts[o.cut], &o.line))
+        .map(|o| end_key(&rounds.cuts[o.cut], &o.line))
         .collect();
     let mut outcomes = withdrawn_notches(
         tech,
         room_tech,
         room,
         before,
-        cuts,
+        rounds.cuts,
         obstacles,
         images,
         options.matched_groups,
     )?;
     for o in &outcomes {
         if o.pad.is_none() {
-            let k = key(&cuts[o.cut], &o.line);
+            let k = end_key(&rounds.cuts[o.cut], &o.line);
             if had_pad.contains(&k) {
                 withdrawn_keys.insert(k);
             }
@@ -1543,8 +1520,6 @@ fn end_pads_core<E>(
             .collect()
     };
     let mut seen_states: HashSet<RetryState> = HashSet::new();
-    let axes = stated_axes(&room.bbox, images);
-    let image_of = |net: &str| -> String { images.get(net).cloned().unwrap_or_else(|| net.into()) };
     let mut added_shapes = state.added_shapes;
     let mut pass = 0usize;
     loop {
@@ -1559,23 +1534,23 @@ fn end_pads_core<E>(
             room_tech,
             room,
             &outcomes,
-            cuts,
-            &ordered,
+            rounds.cuts,
+            &rounds.ordered,
             obstacles,
             &added_shapes,
             &withdrawn_keys,
             &replaced_pads,
-            candidates,
+            rounds.candidates,
         )?;
         if unjudged_cuts.is_empty() {
             return Ok(kept);
         }
         let repeated = !seen_states.insert((
-            cuts.len(),
+            rounds.cuts.len(),
             outcome_snapshot(&outcomes),
             unjudged_cuts.clone(),
         ));
-        if (repeated && !has_missing_end) || pass >= 4 + 4 * cuts.len().max(1) {
+        if (repeated && !has_missing_end) || pass >= 4 + 4 * rounds.cuts.len().max(1) {
             let Surviving {
                 kept: finalized, ..
             } = reconcile_surviving(
@@ -1583,13 +1558,13 @@ fn end_pads_core<E>(
                 room_tech,
                 room,
                 &outcomes,
-                cuts,
-                &ordered,
+                rounds.cuts,
+                &rounds.ordered,
                 obstacles,
                 &HashSet::new(),
                 &withdrawn_keys,
                 &replaced_pads,
-                candidates,
+                rounds.candidates,
             )?;
             return Ok(finalized);
         }
@@ -1598,8 +1573,8 @@ fn end_pads_core<E>(
         let mut drawn: HashSet<Kept> = HashSet::new();
         let mut decided = Decided::default();
         for outcome in &kept {
-            let cut = &cuts[outcome.cut];
-            decided.insert(key(cut, &outcome.line), outcome.clone());
+            let cut = &rounds.cuts[outcome.cut];
+            decided.insert(end_key(cut, &outcome.line), outcome.clone());
             let fills = outcome.fills.iter().cloned().map(Scoped::made);
             for shape in outcome.pad.iter().cloned().chain(fills) {
                 if drawn.insert(shape.shape.clone()) {
@@ -1607,9 +1582,7 @@ fn end_pads_core<E>(
                 }
             }
         }
-        let mut active = expand_mirrors(unjudged_cuts, cuts, &cut_index, &axes, &image_of)?;
-        active.sort_by(|&a, &b| key_order(&cuts[a].shape, &cuts[b].shape));
-        active.dedup();
+        let active = rounds.scheduled(unjudged_cuts)?;
         let mut retry = RoundState {
             near: surviving_near.expect("near built when unjudged_cuts is non-empty"),
             joined: surviving_joined,
@@ -1619,20 +1592,7 @@ fn end_pads_core<E>(
             withdrawn_keys,
             replaced_pads,
         };
-        run_rounds(
-            tech,
-            room_tech,
-            room,
-            cuts,
-            &mut ordered,
-            &mut cut_index,
-            options,
-            candidates,
-            &mut discover,
-            &mut retry,
-            true,
-            Some(active),
-        )?;
+        rounds.run(&mut retry, Some(active))?;
         withdrawn_keys = retry.withdrawn_keys;
         replaced_pads = retry.replaced_pads;
         added_shapes = retry.added_shapes;
@@ -1640,21 +1600,21 @@ fn end_pads_core<E>(
         let had_pad: HashSet<EndKey> = before
             .iter()
             .filter(|o| o.pad.is_some())
-            .map(|o| key(&cuts[o.cut], &o.line))
+            .map(|o| end_key(&rounds.cuts[o.cut], &o.line))
             .collect();
         outcomes = withdrawn_notches(
             tech,
             room_tech,
             room,
             before,
-            cuts,
+            rounds.cuts,
             obstacles,
             images,
             options.matched_groups,
         )?;
         for o in &outcomes {
             if o.pad.is_none() {
-                let k = key(&cuts[o.cut], &o.line);
+                let k = end_key(&rounds.cuts[o.cut], &o.line);
                 if had_pad.contains(&k) {
                     withdrawn_keys.insert(k);
                 }

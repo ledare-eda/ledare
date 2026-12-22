@@ -4,18 +4,21 @@
 //! The provenance of the shapes that the cell's rows and its other native
 //! drawing drew, before its subcells are flattened into it
 //! (`record_own_rows_and_instances`): each device's terminals with their
-//! logical endpoints, the native vias' stacks, and the wires, each with the row
-//! that owns it; and the cell's own placed blocks.
+//! logical endpoints (terminal_endpoints.rs), the native vias' stacks, and the
+//! wires, each with the row that owns it; and the cell's own placed blocks.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::ops::Range;
 
 use circuit_rust_proto::ledare::device;
+use connectivity::DeviceTerminalMatcher;
 use draw_inputs::Failure;
-use draw_rows::provenance::RowShapeKind;
+use draw_rows::provenance::{DrawingProvenance, RowShapeKind};
 use geometry::{Rect, Transform};
 use physical_interface_rust_proto::ledare::PlacedInstanceBinding;
 use rows::native::Native;
 
+use super::terminal_endpoints::{TerminalEndpointContext, terminal_endpoints};
 use crate::checks::RowsView;
 use crate::{Finishing, Stop, instances};
 
@@ -312,587 +315,143 @@ fn build_native_via_stacks(
     by_shape
 }
 
-/// Whether two rectangles overlap in interior area or share a positive-length
-/// edge (excluding corner-only contact).
-fn shares_edge_or_overlaps(a: &Rect, b: &Rect) -> bool {
-    if a.overlaps(b) {
-        return true;
-    }
-    let touch_x = (a.x1 == b.x0 || b.x1 == a.x0) && a.y0 < b.y1 && b.y0 < a.y1;
-    let touch_y = (a.y1 == b.y0 || b.y1 == a.y0) && a.x0 < b.x1 && b.x0 < a.x1;
-    touch_x || touch_y
-}
-
-/// Matches `fingers::is_beside`: whether diffusion `r` reaches `channel`'s
-/// `side` edge from outside along a positive-length stretch.
-fn is_beside_channel(channel: &Rect, side: fingers::Side, r: &Rect) -> bool {
-    match side {
-        fingers::Side::Left => {
-            r.y1.min(channel.y1) > r.y0.max(channel.y0) && r.x0 < channel.x0 && channel.x0 <= r.x1
-        }
-        fingers::Side::Right => {
-            r.y1.min(channel.y1) > r.y0.max(channel.y0) && r.x0 <= channel.x1 && channel.x1 < r.x1
-        }
-        fingers::Side::Bottom => {
-            r.x1.min(channel.x1) > r.x0.max(channel.x0) && r.y0 < channel.y0 && channel.y0 <= r.y1
-        }
-        fingers::Side::Top => {
-            r.x1.min(channel.x1) > r.x0.max(channel.x0) && r.y0 <= channel.y1 && channel.y1 < r.y1
-        }
-    }
-}
-
-/// Determines which axis the poly gate crosses `channel` along (`Y` means
-/// vertical gate with left/right diffusions; `X` means horizontal gate with
-/// bottom/top diffusions), as the fingers' recognition reads it.
-fn channel_gate_direction(
-    channel: &Rect,
-    polys: &[spacing::Shape<'_>],
-    diff_regions: &[spacing::Shape<'_>],
-) -> fingers::Direction {
-    let over: Vec<Rect> = polys
-        .iter()
-        .filter(|p| p.rect.overlaps(channel))
-        .map(|p| p.rect)
-        .collect();
-    if let Some(rect) = Rect::bounding(over) {
-        let mut crossing = Vec::new();
-        if rect.y0 < channel.y0
-            && rect.y1 > channel.y1
-            && rect.x0 <= channel.x0
-            && rect.x1 >= channel.x1
-        {
-            crossing.push(fingers::Direction::Y);
-        }
-        if rect.x0 < channel.x0
-            && rect.x1 > channel.x1
-            && rect.y0 <= channel.y0
-            && rect.y1 >= channel.y1
-        {
-            crossing.push(fingers::Direction::X);
-        }
-        if crossing.len() > 1 {
-            let has_side = |side: fingers::Side| {
-                diff_regions
-                    .iter()
-                    .any(|d| is_beside_channel(channel, side, &d.rect))
-            };
-            let ended: Vec<fingers::Direction> = crossing
-                .iter()
-                .copied()
-                .filter(|&dir| {
-                    let (first, second) = match dir {
-                        fingers::Direction::Y => (fingers::Side::Left, fingers::Side::Right),
-                        fingers::Direction::X => (fingers::Side::Bottom, fingers::Side::Top),
-                    };
-                    has_side(first) && has_side(second)
-                })
-                .collect();
-            if !ended.is_empty() {
-                crossing = ended;
-            }
-        }
-        if let Some(&dir) = crossing.first() {
-            return dir;
-        }
-    }
-    let has_lr = diff_regions.iter().any(|d| {
-        is_beside_channel(channel, fingers::Side::Left, &d.rect)
-            || is_beside_channel(channel, fingers::Side::Right, &d.rect)
-    });
-    if has_lr {
-        fingers::Direction::Y
-    } else {
-        fingers::Direction::X
-    }
-}
-
 /// Resolved row ownership for a native shape: keeps explicit user-declared row
 /// names (including a row literally named `"rows"`) distinct from the generic
 /// native-rows fallback.
 #[derive(Clone, Debug)]
-struct ShapeOwner {
-    name: String,
-    is_fallback: bool,
+pub(super) struct ShapeOwner {
+    pub(super) name: String,
+    pub(super) is_fallback: bool,
 }
 
-/// Groups physical shapes `(shape_idx, owner, is_fallback, net, rect)` into
-/// connected components under `shares_edge_or_overlaps` within each `net` and
-/// assigns each component a stable logical endpoint ID (`"<prefix>:<owner>:<net>"`
-/// or `"<prefix>:<owner>:<net>:<k>"` when multiple disconnected components share
-/// the same canonical owner and net).
-fn assign_connected_physical_endpoints(
-    prefix: &str,
-    items: &[(usize, String, bool, String, Rect)],
-) -> HashMap<usize, String> {
-    if items.is_empty() {
-        return HashMap::new();
-    }
-    let n = items.len();
-    let mut parent: Vec<usize> = (0..n).collect();
-    fn find(parent: &mut [usize], mut x: usize) -> usize {
-        while parent[x] != x {
-            parent[x] = parent[parent[x]];
-            x = parent[x];
-        }
-        x
-    }
-    for i in 0..n {
-        for j in (i + 1)..n {
-            if items[i].3 == items[j].3 && shares_edge_or_overlaps(&items[i].4, &items[j].4) {
-                let ra = find(&mut parent, i);
-                let rb = find(&mut parent, j);
-                if ra != rb {
-                    parent[rb] = ra;
-                }
-            }
-        }
-    }
-    let mut by_root: HashMap<usize, Vec<usize>> = HashMap::new();
-    for i in 0..n {
-        by_root.entry(find(&mut parent, i)).or_default().push(i);
-    }
-    // Group components by `(canonical_owner, net)` so disconnected components
-    // sharing the same owner get deterministic sorted `:0`, `:1`, ... suffixes.
-    type CompEntry = ((i64, i64, i64, i64), Vec<usize>);
-    let mut grouped: BTreeMap<(String, String), Vec<CompEntry>> = BTreeMap::new();
-    for members in by_root.into_values() {
-        let net = items[members[0]].3.clone();
-        let mut preferred_owner: Option<&str> = None;
-        let mut fallback_owner: Option<&str> = None;
-        let mut min_key = (i64::MAX, i64::MAX, i64::MAX, i64::MAX);
-        for &m in &members {
-            let (_, ref owner, is_fallback, _, r) = items[m];
-            min_key = min_key.min((r.y0, r.x0, r.y1, r.x1));
-            if !owner.is_empty() {
-                if !is_fallback {
-                    preferred_owner = match preferred_owner {
-                        Some(cur) if cur <= owner.as_str() => Some(cur),
-                        _ => Some(owner.as_str()),
-                    };
-                } else {
-                    fallback_owner.get_or_insert(owner.as_str());
-                }
-            }
-        }
-        let canon_owner = preferred_owner
-            .or(fallback_owner)
-            .unwrap_or("unowned")
-            .to_string();
-        grouped
-            .entry((canon_owner, net))
-            .or_default()
-            .push((min_key, members));
-    }
-    let mut result: HashMap<usize, String> = HashMap::with_capacity(n);
-    for ((canon_owner, net), mut comps) in grouped {
-        comps.sort_by_key(|(k, _)| *k);
-        let multiple = comps.len() > 1;
-        for (comp_idx, (_, members)) in comps.into_iter().enumerate() {
-            let label = if multiple {
-                format!("{prefix}:{canon_owner}:{net}:{comp_idx}")
-            } else {
-                format!("{prefix}:{canon_owner}:{net}")
-            };
-            for m in members {
-                result.insert(items[m].0, label.clone());
-            }
-        }
-    }
-    result
-}
+/// A shape of the cell's: its index, its layer, its net, its rectangle and
+/// its scope.
+pub(super) type OwnShape = (usize, String, String, Rect, String);
 
-/// Schematic & placed-row device metadata used to resolve logical endpoint
-/// identities (`"<device>.<terminal>"`, `"tap:..."`, `"dummy:..."`) for each
-/// `TerminalPiece` recorded in `record_native_shapes_provenance`.
-struct TerminalEndpointContext<'a> {
-    mosfets: Vec<(String, circuit_rust_proto::ledare::Mosfet)>,
-    resistors: HashMap<String, &'a circuit_rust_proto::ledare::PdkResistor>,
-    capacitors: HashMap<String, &'a circuit_rust_proto::ledare::PdkCapacitor>,
-    diodes: HashMap<String, &'a circuit_rust_proto::ledare::PdkDiode>,
-    passive_units: Vec<(String, Rect)>,
-    /// Placed row contacts carrying explicit `(device, terminal)`:
-    /// `(row_name, device, terminal, net, rect)`.
-    placed_contacts: Vec<(String, String, String, String, Rect)>,
-    /// The fingers that the layout's drawings drew, each its channel and its
-    /// device (`Finishing::drawn_fingers`).
-    fingers: Vec<(Rect, String)>,
-    /// Diode device names declared in each `Diodes` row.
-    diode_rows: HashMap<String, Vec<String>>,
-}
-
-/// Records provenance for a slice of unrecorded native/row shapes belonging to
-/// this cell before subcell flattening.
-#[allow(clippy::too_many_arguments)]
-fn record_native_shapes_provenance(
-    provenance: &mut draw_rows::provenance::DrawingProvenance,
-    tech: &tech::Tech,
-    shapes: &[(usize, String, String, Rect, String)],
-    recorded_contribs: &HashSet<u32>,
-    recorded_owners: &HashSet<u32>,
-    owner_for: impl Fn(usize) -> ShapeOwner,
-    excluded_rail_rects: &HashSet<(String, String, Rect)>,
-    endpoint_ctx: &TerminalEndpointContext<'_>,
-) -> Result<(), Stop> {
-    let spacing_shapes: Vec<spacing::Shape<'_>> = shapes
+/// `shapes` as the spacing and the fingers read them.
+pub(super) fn spacing_shapes(shapes: &[OwnShape]) -> Vec<spacing::Shape<'_>> {
+    shapes
         .iter()
         .map(|(_, layer, net, rect, _)| spacing::Shape {
             layer: layer.as_str(),
             rect: *rect,
             net: net.as_str(),
         })
-        .collect();
-    let matcher = connectivity::DeviceTerminalMatcher::new(&spacing_shapes, tech);
+        .collect()
+}
 
-    let mosfets_by_name: HashMap<&str, &circuit_rust_proto::ledare::Mosfet> = endpoint_ctx
-        .mosfets
-        .iter()
-        .map(|(n, m)| (n.as_str(), m))
-        .collect();
-    let mosfet_channels = fingers::channels(
-        &spacing_shapes,
-        &endpoint_ctx.fingers,
-        &endpoint_ctx.mosfets,
-    );
-    let poly_shapes: Vec<spacing::Shape<'_>> = spacing_shapes
-        .iter()
-        .filter(|s| s.layer == "poly" && !s.net.is_empty())
-        .copied()
-        .collect();
-    let diff_shapes: Vec<spacing::Shape<'_>> = spacing_shapes
-        .iter()
-        .filter(|s| s.layer == "diff" && !s.net.is_empty())
-        .copied()
-        .collect();
+/// The row that owns each of the cell's shapes, by its index: the one that
+/// the placement gives it, else "rows" of a shape among those that the rows
+/// drew (`native`), and none of another.
+struct Owners {
+    by_shape: HashMap<usize, String>,
+    native: Option<Range<usize>>,
+}
 
-    // First pass over terminal pieces to classify and identify physical-only
-    // groups (taps, dummy gates, dummy diffusions) so touching subdivisions of
-    // one physical tap or guard ring receive one shared logical endpoint.
-    let mut classified_terminals: Vec<(usize, connectivity::DeviceTerminalKind, String)> =
-        Vec::new();
-    let mut resolved_endpoints: HashMap<usize, Vec<String>> = HashMap::new();
-    let mut non_diode_taps: Vec<(usize, String, bool, String, Rect)> = Vec::new();
-    let mut dummy_gates: Vec<(usize, String, bool, String, Rect)> = Vec::new();
-    let mut dummy_diffs: Vec<(usize, String, bool, String, Rect)> = Vec::new();
-
-    for (idx, layer, net, rect, _) in shapes {
-        if net.is_empty() || tech.is_cut(layer) || !tech.is_conductor(layer) {
-            continue;
+impl Owners {
+    fn of(&self, idx: usize) -> ShapeOwner {
+        let in_native = self.native.as_ref().is_some_and(|r| r.contains(&idx));
+        match self.by_shape.get(&idx) {
+            Some(row_name) => ShapeOwner {
+                name: row_name.clone(),
+                is_fallback: false,
+            },
+            None => ShapeOwner {
+                name: if in_native {
+                    "rows".to_string()
+                } else {
+                    String::new()
+                },
+                is_fallback: true,
+            },
         }
-        let Some(term_kind) = matcher.terminal_kind(layer, rect) else {
-            continue;
-        };
-        let owner = owner_for(*idx);
-        classified_terminals.push((*idx, term_kind, owner.name.clone()));
-        let mut eps: Vec<String> = Vec::new();
-        match term_kind {
-            connectivity::DeviceTerminalKind::Gate => {
-                for (dev, ch) in &mosfet_channels {
-                    if ch.overlaps(rect)
-                        && mosfets_by_name
-                            .get(dev.as_str())
-                            .is_some_and(|m| m.g == *net)
-                    {
-                        eps.push(format!("{dev}.g"));
-                    }
-                }
-                if eps.is_empty() {
-                    dummy_gates.push((*idx, owner.name, owner.is_fallback, net.clone(), *rect));
-                }
+    }
+}
+
+/// The cell's own shapes before its subcells are flattened into it, with
+/// what their provenance is read of: the shapes whose contributions and whose
+/// owners are recorded already, by their indices; the row of each; and the
+/// rails' rectangles, by layer and net, which are no via's pads.
+struct OwnShapes<'a> {
+    tech: &'a tech::Tech,
+    shapes: Vec<OwnShape>,
+    recorded_contribs: HashSet<u32>,
+    recorded_owners: HashSet<u32>,
+    owners: Owners,
+    excluded_rail_rects: HashSet<(String, String, Rect)>,
+}
+
+impl OwnShapes<'_> {
+    /// Records in `provenance` each netted conductor and cut: a device's
+    /// terminal with its endpoints, as `devices` gives them, and each shape
+    /// that isn't recorded yet as a native via's cut or pad or as a wire.
+    fn record(
+        &self,
+        provenance: &mut DrawingProvenance,
+        devices: &TerminalEndpointContext<'_>,
+    ) -> Result<(), Stop> {
+        let tech = self.tech;
+        let matcher = DeviceTerminalMatcher::new(&spacing_shapes(&self.shapes), tech);
+        let mut endpoints = terminal_endpoints(tech, &matcher, &self.shapes, devices, |idx| {
+            self.owners.of(idx)
+        });
+        let native_vias = self.native_vias(&matcher);
+        for (idx, layer, net, rect, scope) in &self.shapes {
+            if net.is_empty() {
+                continue;
             }
-            connectivity::DeviceTerminalKind::Diff => {
-                for (dev, ch) in &mosfet_channels {
-                    if shares_edge_or_overlaps(ch, rect)
-                        && let Some(m) = mosfets_by_name.get(dev.as_str())
-                    {
-                        if m.d == *net && m.s == *net {
-                            // Tied drain and source: match `fingers::diffusions`
-                            // convention (source on the first end: Left for
-                            // vertical gates, Bottom for horizontal gates;
-                            // drain on the second end: Right / Top).
-                            let dir = channel_gate_direction(ch, &poly_shapes, &diff_shapes);
-                            let (first, second) = match dir {
-                                fingers::Direction::Y => {
-                                    (fingers::Side::Left, fingers::Side::Right)
-                                }
-                                fingers::Direction::X => {
-                                    (fingers::Side::Bottom, fingers::Side::Top)
-                                }
-                            };
-                            if is_beside_channel(ch, first, rect) {
-                                eps.push(format!("{dev}.s"));
-                            }
-                            if is_beside_channel(ch, second, rect) {
-                                eps.push(format!("{dev}.d"));
-                            }
-                        } else {
-                            if m.d == *net {
-                                eps.push(format!("{dev}.d"));
-                            }
-                            if m.s == *net {
-                                eps.push(format!("{dev}.s"));
-                            }
-                        }
-                    }
-                }
-                if eps.is_empty() {
-                    for (_, dev, term, c_net, c_rect) in &endpoint_ctx.placed_contacts {
-                        if endpoint_ctx.diodes.contains_key(dev)
-                            && c_net == net
-                            && c_rect.overlaps(rect)
-                        {
-                            eps.push(format!("{dev}.{term}"));
-                        }
-                    }
-                }
-                if eps.is_empty()
-                    && !owner.is_fallback
-                    && let Some(row_diodes) = endpoint_ctx.diode_rows.get(&owner.name)
-                {
-                    for dev in row_diodes {
-                        if let Some(d) = endpoint_ctx.diodes.get(dev) {
-                            if d.a == *net {
-                                eps.push(format!("{dev}.a"));
-                            }
-                            if d.c == *net {
-                                eps.push(format!("{dev}.c"));
-                            }
-                        }
-                    }
-                }
-                if eps.is_empty() && endpoint_ctx.diode_rows.is_empty() {
-                    let matching: Vec<String> = endpoint_ctx
-                        .diodes
-                        .iter()
-                        .flat_map(|(dev, d)| {
-                            let mut out = Vec::new();
-                            if d.a == *net {
-                                out.push(format!("{dev}.a"));
-                            }
-                            if d.c == *net {
-                                out.push(format!("{dev}.c"));
-                            }
-                            out
-                        })
-                        .collect();
-                    if matching.len() == 1 {
-                        eps.extend(matching);
-                    }
-                }
-                if eps.is_empty() {
-                    dummy_diffs.push((*idx, owner.name, owner.is_fallback, net.clone(), *rect));
-                }
+            let is_cut = tech.is_cut(layer);
+            let is_conductor = !is_cut && tech.is_conductor(layer);
+            if !is_cut && !is_conductor {
+                continue;
             }
-            connectivity::DeviceTerminalKind::ResistorHead => {
-                let mut contact_devices: HashSet<&str> = HashSet::new();
-                for (_, dev, term, c_net, c_rect) in &endpoint_ctx.placed_contacts {
-                    if endpoint_ctx.resistors.contains_key(dev)
-                        && c_net == net
-                        && c_rect.overlaps(rect)
-                    {
-                        contact_devices.insert(dev.as_str());
-                        eps.push(format!("{dev}.{term}"));
-                    }
-                }
-                for (dev, body_rect) in &endpoint_ctx.passive_units {
-                    if let Some(r) = endpoint_ctx.resistors.get(dev)
-                        && shares_edge_or_overlaps(body_rect, rect)
-                    {
-                        if r.a == *net && r.b != *net {
-                            eps.push(format!("{dev}.a"));
-                        } else if r.b == *net && r.a != *net {
-                            eps.push(format!("{dev}.b"));
-                        } else if r.a == *net && r.b == *net {
-                            if !contact_devices.contains(dev.as_str()) {
-                                eps.push(format!("{dev}.a"));
-                                eps.push(format!("{dev}.b"));
-                            }
-                        } else {
-                            eps.push(format!("{dev}:internal:{net}"));
-                        }
-                    }
-                }
-                if eps.is_empty() {
-                    for (dev, r) in &endpoint_ctx.resistors {
-                        if r.a == *net {
-                            eps.push(format!("{dev}.a"));
-                        }
-                        if r.b == *net {
-                            eps.push(format!("{dev}.b"));
-                        }
-                    }
-                }
-                if eps.is_empty() {
-                    let lbl = if owner.name.is_empty() {
-                        "unowned"
-                    } else {
-                        &owner.name
-                    };
-                    eps.push(format!("resistor_head:{lbl}:{net}"));
-                }
-            }
-            connectivity::DeviceTerminalKind::CapacitorTopPlate
-            | connectivity::DeviceTerminalKind::CapacitorBottomPlate => {
-                let is_top = matches!(
-                    term_kind,
-                    connectivity::DeviceTerminalKind::CapacitorTopPlate
+            let shape_index = u32::try_from(*idx)
+                .map_err(|_| Stop::Failed(Failure::Unread("shapes past u32".to_string())))?;
+            let owner = self.owners.of(*idx);
+            let need_contrib = !self.recorded_contribs.contains(&shape_index);
+            let need_owner = !self.recorded_owners.contains(&shape_index);
+
+            if is_conductor && let Some(term_kind) = matcher.terminal_kind(layer, rect) {
+                let endpoints = endpoints.remove(idx).unwrap_or_else(|| {
+                    vec![format!("{}:{}:{net}", term_kind.as_str(), owner.name)]
+                });
+                provenance.record_terminal_piece(
+                    shape_index,
+                    scope,
+                    &owner.name,
+                    owner.is_fallback,
+                    term_kind.as_str(),
+                    layer,
+                    net,
+                    rect,
+                    endpoints,
+                    need_contrib,
                 );
-                for (dev, plate_rect) in &endpoint_ctx.passive_units {
-                    if let Some(c) = endpoint_ctx.capacitors.get(dev)
-                        && plate_rect.overlaps(rect)
-                    {
-                        if is_top && c.a == *net {
-                            eps.push(format!("{dev}.a"));
-                        } else if !is_top && c.b == *net {
-                            eps.push(format!("{dev}.b"));
-                        } else if c.a == *net {
-                            eps.push(format!("{dev}.a"));
-                        } else if c.b == *net {
-                            eps.push(format!("{dev}.b"));
-                        }
-                    }
+                if need_owner {
+                    provenance.record_row_shape(
+                        shape_index,
+                        scope,
+                        &owner.name,
+                        layer,
+                        net,
+                        rect,
+                        RowShapeKind::Wire,
+                        "",
+                        false,
+                        true,
+                    );
                 }
-                if eps.is_empty() {
-                    for (_, dev, term, c_net, c_rect) in &endpoint_ctx.placed_contacts {
-                        if endpoint_ctx.capacitors.contains_key(dev)
-                            && c_net == net
-                            && c_rect.overlaps(rect)
-                        {
-                            eps.push(format!("{dev}.{term}"));
-                        }
-                    }
-                }
-                if eps.is_empty() {
-                    for (dev, c) in &endpoint_ctx.capacitors {
-                        if is_top && c.a == *net {
-                            eps.push(format!("{dev}.a"));
-                        } else if !is_top && c.b == *net {
-                            eps.push(format!("{dev}.b"));
-                        }
-                    }
-                }
-                if eps.is_empty() {
-                    let lbl = if owner.name.is_empty() {
-                        "unowned"
-                    } else {
-                        &owner.name
-                    };
-                    eps.push(format!("{}:{lbl}:{net}", term_kind.as_str()));
-                }
-            }
-            connectivity::DeviceTerminalKind::Tap => {
-                if !owner.is_fallback
-                    && let Some(row_diodes) = endpoint_ctx.diode_rows.get(&owner.name)
-                {
-                    for dev in row_diodes {
-                        if let Some(d) = endpoint_ctx.diodes.get(dev) {
-                            let inner_term = endpoint_ctx
-                                .placed_contacts
-                                .iter()
-                                .find(|(r, cd, _, _, _)| r == &owner.name && cd == dev)
-                                .map(|(_, _, t, _, _)| t.as_str());
-                            match inner_term {
-                                Some("a") if d.c == *net => eps.push(format!("{dev}.c")),
-                                Some("c") if d.a == *net => eps.push(format!("{dev}.a")),
-                                _ => {
-                                    if d.a == *net {
-                                        eps.push(format!("{dev}.a"));
-                                    }
-                                    if d.c == *net {
-                                        eps.push(format!("{dev}.c"));
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                if eps.is_empty() {
-                    non_diode_taps.push((*idx, owner.name, owner.is_fallback, net.clone(), *rect));
-                }
-            }
-        }
-        if !eps.is_empty() {
-            eps.sort();
-            eps.dedup();
-            resolved_endpoints.insert(*idx, eps);
-        }
-    }
-    for (idx, ep) in assign_connected_physical_endpoints("tap", &non_diode_taps) {
-        resolved_endpoints.insert(idx, vec![ep]);
-    }
-    for (idx, ep) in assign_connected_physical_endpoints("dummy:gate", &dummy_gates) {
-        resolved_endpoints.insert(idx, vec![ep]);
-    }
-    for (idx, ep) in assign_connected_physical_endpoints("dummy:diff", &dummy_diffs) {
-        resolved_endpoints.insert(idx, vec![ep]);
-    }
-    let _ = classified_terminals;
-
-    let mut tap_spans: HashSet<(String, String, i64, i64)> = HashSet::new();
-    let mut native_cuts: Vec<(usize, &str, &str, Rect, &str)> = Vec::new();
-    let mut native_conductors: Vec<(usize, &str, &str, Rect, &str)> = Vec::new();
-    for (idx, layer, net, rect, scope) in shapes {
-        if net.is_empty() {
-            continue;
-        }
-        if layer == "tap" {
-            tap_spans.insert((net.clone(), scope.clone(), rect.x0, rect.x1));
-            tap_spans.insert((net.clone(), scope.clone(), rect.y0, rect.y1));
-        }
-        let Ok(shape_index) = u32::try_from(*idx) else {
-            continue;
-        };
-        if recorded_contribs.contains(&shape_index) {
-            continue;
-        }
-        if tech.is_cut(layer) {
-            native_cuts.push((*idx, layer.as_str(), net.as_str(), *rect, scope.as_str()));
-        } else if tech.is_conductor(layer) && matcher.terminal_kind(layer, rect).is_none() {
-            native_conductors.push((*idx, layer.as_str(), net.as_str(), *rect, scope.as_str()));
-        }
-    }
-
-    let native_vias = build_native_via_stacks(
-        tech,
-        &native_cuts,
-        &native_conductors,
-        excluded_rail_rects,
-        &tap_spans,
-        &owner_for,
-    );
-
-    for (idx, layer, net, rect, scope) in shapes {
-        if net.is_empty() {
-            continue;
-        }
-        let is_cut = tech.is_cut(layer);
-        let is_conductor = !is_cut && tech.is_conductor(layer);
-        if !is_cut && !is_conductor {
-            continue;
-        }
-        let shape_index = u32::try_from(*idx)
-            .map_err(|_| Stop::Failed(Failure::Unread("shapes past u32".to_string())))?;
-        let owner = owner_for(*idx);
-        let need_contrib = !recorded_contribs.contains(&shape_index);
-        let need_owner = !recorded_owners.contains(&shape_index);
-
-        if is_conductor && let Some(term_kind) = matcher.terminal_kind(layer, rect) {
-            let endpoints = resolved_endpoints
-                .remove(idx)
-                .unwrap_or_else(|| vec![format!("{}:{}:{net}", term_kind.as_str(), owner.name)]);
-            provenance.record_terminal_piece(
-                shape_index,
-                scope,
-                &owner.name,
-                owner.is_fallback,
-                term_kind.as_str(),
-                layer,
-                net,
-                rect,
-                endpoints,
-                need_contrib,
-            );
-            if need_owner {
+            } else if need_contrib || need_owner {
+                let (row_kind, via_name) = if let Some((kind, name)) = native_vias.get(idx) {
+                    (*kind, name.clone())
+                } else if is_cut {
+                    (
+                        RowShapeKind::ViaCut,
+                        native_via_stack_name(scope, &owner.name, net, layer, 0),
+                    )
+                } else {
+                    (RowShapeKind::Wire, String::new())
+                };
                 provenance.record_row_shape(
                     shape_index,
                     scope,
@@ -900,38 +459,57 @@ fn record_native_shapes_provenance(
                     layer,
                     net,
                     rect,
-                    RowShapeKind::Wire,
-                    "",
-                    false,
-                    true,
+                    row_kind,
+                    &via_name,
+                    need_contrib,
+                    need_owner,
                 );
             }
-        } else if need_contrib || need_owner {
-            let (row_kind, via_name) = if let Some((kind, name)) = native_vias.get(idx) {
-                (*kind, name.clone())
-            } else if is_cut {
-                (
-                    RowShapeKind::ViaCut,
-                    native_via_stack_name(scope, &owner.name, net, layer, 0),
-                )
-            } else {
-                (RowShapeKind::Wire, String::new())
-            };
-            provenance.record_row_shape(
-                shape_index,
-                scope,
-                &owner.name,
-                layer,
-                net,
-                rect,
-                row_kind,
-                &via_name,
-                need_contrib,
-                need_owner,
-            );
         }
+        Ok(())
     }
-    Ok(())
+
+    /// The native cuts whose contributions aren't recorded yet and the pads
+    /// about them, by their indices, each with its stack's name
+    /// (`build_native_via_stacks`). A pad as wide or as high as a tap of its
+    /// net is the tap's rail, not a pad.
+    fn native_vias(
+        &self,
+        matcher: &DeviceTerminalMatcher,
+    ) -> HashMap<usize, (RowShapeKind, String)> {
+        let tech = self.tech;
+        let mut tap_spans: HashSet<(String, String, i64, i64)> = HashSet::new();
+        let mut native_cuts: Vec<(usize, &str, &str, Rect, &str)> = Vec::new();
+        let mut native_conductors: Vec<(usize, &str, &str, Rect, &str)> = Vec::new();
+        for (idx, layer, net, rect, scope) in &self.shapes {
+            if net.is_empty() {
+                continue;
+            }
+            if layer == "tap" {
+                tap_spans.insert((net.clone(), scope.clone(), rect.x0, rect.x1));
+                tap_spans.insert((net.clone(), scope.clone(), rect.y0, rect.y1));
+            }
+            let Ok(shape_index) = u32::try_from(*idx) else {
+                continue;
+            };
+            if self.recorded_contribs.contains(&shape_index) {
+                continue;
+            }
+            if tech.is_cut(layer) {
+                native_cuts.push((*idx, layer.as_str(), net.as_str(), *rect, scope.as_str()));
+            } else if tech.is_conductor(layer) && matcher.terminal_kind(layer, rect).is_none() {
+                native_conductors.push((*idx, layer.as_str(), net.as_str(), *rect, scope.as_str()));
+            }
+        }
+        build_native_via_stacks(
+            tech,
+            &native_cuts,
+            &native_conductors,
+            &self.excluded_rail_rects,
+            &tap_spans,
+            &|idx| self.owners.of(idx),
+        )
+    }
 }
 
 impl Finishing<'_, '_> {
@@ -1125,7 +703,7 @@ impl Finishing<'_, '_> {
             .map(|o| o.shape_index)
             .collect();
 
-        let own_shapes: Vec<(usize, String, String, Rect, String)> = self
+        let own_shapes: Vec<OwnShape> = self
             .drawing
             .cell
             .shapes
@@ -1142,32 +720,18 @@ impl Finishing<'_, '_> {
             })
             .collect();
 
-        record_native_shapes_provenance(
-            &mut self.drawing.provenance,
-            &self.inputs.tech,
-            &own_shapes,
-            &recorded_contribs,
-            &recorded_owners,
-            |idx| {
-                let in_native = native_range.as_ref().is_some_and(|r| r.contains(&idx));
-                match owner_by_shape.get(&idx) {
-                    Some(row_name) => ShapeOwner {
-                        name: row_name.clone(),
-                        is_fallback: false,
-                    },
-                    None => ShapeOwner {
-                        name: if in_native {
-                            "rows".to_string()
-                        } else {
-                            String::new()
-                        },
-                        is_fallback: true,
-                    },
-                }
+        OwnShapes {
+            tech: &self.inputs.tech,
+            shapes: own_shapes,
+            recorded_contribs,
+            recorded_owners,
+            owners: Owners {
+                by_shape: owner_by_shape,
+                native: native_range,
             },
-            &excluded_rail_rects,
-            &endpoint_ctx,
-        )?;
+            excluded_rail_rects,
+        }
+        .record(&mut self.drawing.provenance, &endpoint_ctx)?;
         self.drawing.provenance.resolve_finishing_origins();
 
         let direct_placements: Vec<(String, String, Transform)> = self

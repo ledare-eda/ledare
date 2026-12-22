@@ -402,7 +402,7 @@ rust_test(
 # The old relaxed_rules.py's width pass, G13's wider lines and why each line not
 # widened by the whole figure isn't, and G13's check of the finished cell
 # apart from it (`room_findings`), in the room (`relaxed_room`); the drawing
-# program's passes call it (draw/finishing_relaxed.rs).
+# program's passes call it (draw/finishing_relaxed/).
 rust_library(
     name = "relaxed_widths_rust",
     srcs = [
@@ -455,8 +455,9 @@ rust_test(
 # the end-pad guideline and the relaxed enclosures read, where another
 # drawing draws one, what stops a pad, and the same-net fill that closes the
 # notches that a pad leaves, in the room (`relaxed_room`); the drawing
-# program's passes call it (draw/finishing_relaxed.rs, including `COVERED`),
-# and the sign-off's records call its `draws_end` (signoff/records/records.rs).
+# program's passes call it (draw/finishing_relaxed/passes.rs, including
+# `COVERED`), and the sign-off's records call its `draws_end`
+# (signoff/records/records.rs).
 rust_library(
     name = "relaxed_fill_rust",
     srcs = [

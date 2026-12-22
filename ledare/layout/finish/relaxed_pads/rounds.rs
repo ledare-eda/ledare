@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The rounds in which the end pads are judged and drawn (`run_rounds`), each
-//! among what those before it drew.
+//! The rounds in which the end pads are judged and drawn (`Rounds::run`), each
+//! among what those before it drew: the landings to judge, a proposal of each
+//! group of them that mirroring joins, the proposals that contest each other's
+//! room, then the rest drawn, whose metal may leave further cuts to judge.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use geometry::Rect;
 use joined::Joined;
@@ -19,10 +21,10 @@ use tech::Tech;
 
 use super::{
     AMBIGUOUS_IMAGE, CHECKED_SITE, CORNER_NECK, Candidates, Decided, Discover, EndKey, EndPad,
-    Found, IMAGE_FILL, IMAGE_PAD_BLOCKED, IMAGE_STATED, Judge, LandingKey, Mirror, NO_IMAGE_PAD,
-    NOTCH, Nets, ON_PIN, Options, PARTNER_FILL_STATED, Proposal, SPACING, STATED_FILL, Scoped,
-    Stop, add_joined, checked_site_blocks, contested_pads, key_order, match_fills, mirror_groups,
-    stated, stated_axes, symmetric, vertical,
+    Found, IMAGE_FILL, IMAGE_PAD_BLOCKED, IMAGE_STATED, Judge, LandingKey, Mirror, MirrorGroup,
+    NO_IMAGE_PAD, NOTCH, Nets, ON_PIN, Options, PARTNER_FILL_STATED, Proposal, SPACING,
+    STATED_FILL, Scoped, Stop, add_joined, checked_site_blocks, contested_pads, end_key, key_order,
+    match_fills, mirror_groups, stated, stated_axes, symmetric, vertical,
 };
 
 /// Mutable state carried across rounds of `end_pads_core`.
@@ -56,6 +58,51 @@ impl RoundState {
             self.replaced_pads.insert(k.clone(), pad.clone());
         }
         self.decided.insert(k, outcome);
+    }
+
+    /// Records that the end at a found landing goes without its pad, and
+    /// why.
+    fn leave_bare(&mut self, (number, cut, line, pad): &Found, why: &str) {
+        self.record(
+            end_key(cut, line),
+            bare(*number, line, why),
+            Some(&pad.shape),
+        );
+    }
+
+    /// Records the outcome of each member of `proposal`: `left`, why the
+    /// proposal goes without; else the member's own why; else its pad, with
+    /// the proposal's fills.
+    fn settle(&mut self, proposal: &Proposal, left: Option<&str>) {
+        for (i, (number, cut, line, pad, why)) in proposal.members.iter().enumerate() {
+            let outcome = match left {
+                Some(STATED_FILL) if proposal.partnered.contains(&i) => {
+                    bare(*number, line, PARTNER_FILL_STATED)
+                }
+                Some(left) => bare(*number, line, left),
+                None if !why.is_empty() => bare(*number, line, why),
+                None => EndPad {
+                    cut: *number,
+                    line: line.clone(),
+                    pad: Some(pad.clone()),
+                    why: String::new(),
+                    fills: proposal.fills.clone(),
+                },
+            };
+            self.record(end_key(cut, line), outcome, Some(&pad.shape));
+        }
+    }
+}
+
+/// The outcome of the end of `line` at the cut `cut`, by its place, that
+/// goes without a pad, and why.
+fn bare(cut: usize, line: &Scoped, why: &str) -> EndPad {
+    EndPad {
+        cut,
+        line: line.clone(),
+        pad: None,
+        why: why.into(),
+        fills: Vec::new(),
     }
 }
 
@@ -130,97 +177,180 @@ impl EnrolledCutIndex {
     }
 }
 
-/// `cut_indices` together with any mirror-image cuts present in `cut_index`.
-pub(super) fn expand_mirrors(
-    cut_indices: Vec<usize>,
-    cuts: &[Scoped],
-    cut_index: &HashMap<(String, String, Rect), usize>,
-    axes: &[Mirror],
-    image_of: &dyn Fn(&str) -> String,
-) -> Result<Vec<usize>, Failure> {
-    let mut expanded = cut_indices;
-    if axes.is_empty() {
-        return Ok(expanded);
-    }
-    let mut i = 0;
-    while i < expanded.len() {
-        let cut = &cuts[expanded[i]].shape;
-        let image_net = image_of(&cut.net);
-        for &(axis, center) in axes {
-            let reflected = mirror(&cut.rect, axis, center)?;
-            let key = (cut.layer.clone(), image_net.clone(), reflected);
-            if let Some(&partner) = cut_index.get(&key)
-                && !expanded.contains(&partner)
-            {
-                expanded.push(partner);
-            }
-        }
-        i += 1;
-    }
-    Ok(expanded)
+/// A cut's key among the cuts: its layer, its net and its rectangle.
+type CutKey = (String, String, Rect);
+
+fn cut_key(cut: &Scoped) -> CutKey {
+    (
+        cut.shape.layer.clone(),
+        cut.shape.net.clone(),
+        cut.shape.rect,
+    )
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn run_rounds<E>(
-    tech: &Tech,
-    room_tech: &Tech,
-    room: &Room,
-    cuts: &mut Vec<Scoped>,
-    ordered: &mut Vec<usize>,
-    cut_index: &mut HashMap<(String, String, Rect), usize>,
-    options: &Options<'_>,
-    candidates: &mut dyn Candidates<E>,
-    discover: &mut Option<Discover<'_>>,
-    state: &mut RoundState,
-    is_retry: bool,
-    initial_active: Option<Vec<usize>>,
-) -> Result<(), Stop<E>> {
-    let images = options.images;
-    let judge = Judge { room_tech, room };
-    let key = |cut: &Scoped, line: &Scoped| -> EndKey {
-        (
-            cut.shape.clone(),
-            line.shape.layer.clone(),
-            vertical(&line.shape),
-        )
-    };
-    let axes = stated_axes(&room.bbox, images);
-    let image_of = |net: &str| -> String { images.get(net).cloned().unwrap_or_else(|| net.into()) };
-    let pad_of = |cut: usize, line: &Scoped, why: &str| EndPad {
-        cut,
-        line: line.clone(),
-        pad: None,
-        why: why.into(),
-        fills: Vec::new(),
-    };
-    let fill_stated =
-        |line: &Scoped, cut: &Scoped| stated(options.no_notch_fill, line, cut, options.cut_vias);
-    // Built lazily if a cascade runs past round 4 (or during post-withdrawal
-    // re-judging) so cuts affected locally or via component merges are
-    // scheduled without rescanning every enrolled cut.
-    let mut enrolled_index: Option<EnrolledCutIndex> = None;
-    let mut active_cuts = initial_active;
-    let mut round = 0usize;
-    loop {
-        if round >= 4 + 4 * cuts.len().max(1) {
-            break;
+/// Whether a pad of a group whose pads' blockers are `whys` has no room; one
+/// that the metal there already covers needs none.
+fn blocked(whys: &[String]) -> bool {
+    whys.iter().any(|w| !w.is_empty() && w != COVERED)
+}
+
+/// What the rounds of a call of the end pads read: the rules (`tech` of the
+/// landings and the pieces, `room_tech` of the room), the room, the options
+/// and the landings' reading; and its cuts, which grow as `discover` finds
+/// foreign ones that a pad or a fill reaches.
+pub(super) struct Rounds<'a, E> {
+    tech: &'a Tech,
+    room_tech: &'a Tech,
+    room: &'a Room,
+    options: &'a Options<'a>,
+    pub(super) candidates: &'a mut dyn Candidates<E>,
+    discover: Option<Discover<'a>>,
+    pub(super) cuts: &'a mut Vec<Scoped>,
+    /// The cuts' places in `key_order`'s order, and each cut's by its key,
+    /// the last's where several are alike.
+    pub(super) ordered: Vec<usize>,
+    cut_index: HashMap<CutKey, usize>,
+    axes: Vec<Mirror>,
+}
+
+impl<'a, E> Rounds<'a, E> {
+    pub(super) fn of(
+        tech: &'a Tech,
+        room_tech: &'a Tech,
+        room: &'a Room,
+        options: &'a Options<'a>,
+        cuts: &'a mut Vec<Scoped>,
+        candidates: &'a mut dyn Candidates<E>,
+        discover: Option<Discover<'a>>,
+    ) -> Rounds<'a, E> {
+        let mut ordered: Vec<usize> = (0..cuts.len()).collect();
+        ordered.sort_by(|&a, &b| key_order(&cuts[a].shape, &cuts[b].shape));
+        let cut_index = cuts
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (cut_key(c), i))
+            .collect();
+        Rounds {
+            tech,
+            room_tech,
+            room,
+            options,
+            candidates,
+            discover,
+            cuts,
+            ordered,
+            cut_index,
+            axes: stated_axes(&room.bbox, options.images),
         }
-        round += 1;
-        let scan: Vec<usize> = match &active_cuts {
-            Some(active) => active.clone(),
-            None => ordered.clone(),
-        };
+    }
+
+    /// Judges and draws round by round into `state` until a round draws
+    /// nothing or leaves no cut to judge again: every cut in each of the
+    /// first four rounds, then those that the round before affected. Of a
+    /// `retry`, the judging again after `withdrawn_notches`, only the cuts
+    /// that it gives, then the affected ones from the first round on.
+    pub(super) fn run(
+        &mut self,
+        state: &mut RoundState,
+        retry: Option<Vec<usize>>,
+    ) -> Result<(), Stop<E>> {
+        let is_retry = retry.is_some();
+        // Built lazily if a cascade runs past round 4 (or during post-withdrawal
+        // re-judging) so cuts affected locally or via component merges are
+        // scheduled without rescanning every enrolled cut.
+        let mut enrolled: Option<EnrolledCutIndex> = None;
+        let mut active_cuts = retry;
+        let mut round = 0usize;
+        while round < 4 + 4 * self.cuts.len().max(1) {
+            round += 1;
+            let late = round >= 4 || is_retry;
+            let scan = active_cuts.take().unwrap_or_else(|| self.ordered.clone());
+            let mut found = self.fresh_landings(state, &scan)?;
+            self.reopen_images(state, &mut found)?;
+            let mut proposals = self.proposals(state, &found)?;
+            let contested = self.contested(state, &mut proposals)?;
+            let Some(affected) = self.draw(state, &proposals, &contested, late, &mut enrolled)
+            else {
+                break;
+            };
+            if late {
+                if affected.is_empty() {
+                    break;
+                }
+                active_cuts = Some(self.scheduled(affected)?);
+            }
+        }
+        Ok(())
+    }
+
+    /// `net`'s mirror image, itself where it has none.
+    fn image_of(&self, net: &str) -> String {
+        self.options
+            .images
+            .get(net)
+            .cloned()
+            .unwrap_or_else(|| net.into())
+    }
+
+    /// Whether a statement keeps the notches of `line`'s pad at `cut`
+    /// unfilled.
+    fn fill_stated(&self, line: &Scoped, cut: &Scoped) -> bool {
+        stated(self.options.no_notch_fill, line, cut, self.options.cut_vias)
+    }
+
+    /// `cut_indices` together with any mirror-image cuts among the cuts, in
+    /// the order in which a round judges them.
+    pub(super) fn scheduled(&self, cut_indices: Vec<usize>) -> Result<Vec<usize>, Failure> {
+        let mut expanded = cut_indices;
+        let mut i = 0;
+        while i < expanded.len() {
+            let cut = &self.cuts[expanded[i]].shape;
+            let image_net = self.image_of(&cut.net);
+            for &(axis, center) in &self.axes {
+                let reflected = mirror(&cut.rect, axis, center)?;
+                let key = (cut.layer.clone(), image_net.clone(), reflected);
+                if let Some(&partner) = self.cut_index.get(&key)
+                    && !expanded.contains(&partner)
+                {
+                    expanded.push(partner);
+                }
+            }
+            i += 1;
+        }
+        expanded.sort_by(|&a, &b| key_order(&self.cuts[a].shape, &self.cuts[b].shape));
+        expanded.dedup();
+        Ok(expanded)
+    }
+
+    /// The landings at the cut `number` among its net's shapes as drawn so
+    /// far, by the view under the markers over the cut.
+    fn landings(
+        &mut self,
+        state: &RoundState,
+        number: usize,
+    ) -> Result<Vec<(Scoped, Scoped)>, Stop<E>> {
+        let cut = &self.cuts[number];
+        let shapes = state.by_net.get(&cut.shape.net);
+        let cut_view = relaxed_room::view_under(self.tech, &cut.shape.rect, &state.near)?;
+        let cut_tech = cut_view.as_ref().unwrap_or(self.tech);
+        self.candidates.read(cut_tech, number, cut, shapes)
+    }
+
+    /// The landings at the cuts `scan` that no round has decided, or whose
+    /// line has grown since; none of an end whose pad was withdrawn.
+    fn fresh_landings(
+        &mut self,
+        state: &RoundState,
+        scan: &[usize],
+    ) -> Result<Vec<Found>, Stop<E>> {
         let mut found: Vec<Found> = Vec::new();
-        for number in scan {
-            let cut = &cuts[number];
-            let shapes = state.by_net.get(&cut.shape.net);
-            let cut_view = relaxed_room::view_under(tech, &cut.shape.rect, &state.near)?;
-            let cut_tech = cut_view.as_ref().unwrap_or(tech);
-            for (line, pad) in candidates.read(cut_tech, number, cut, shapes)? {
-                let k = key(cut, &line);
+        for &number in scan {
+            for (line, pad) in self.landings(state, number)? {
+                let cut = &self.cuts[number];
+                let k = end_key(cut, &line);
                 let fresh = match state.decided.get(&k) {
                     None => true,
-                    Some(_) if is_retry && state.withdrawn_keys.contains(&k) => false,
+                    Some(_) if state.withdrawn_keys.contains(&k) => false,
                     Some(outcome) => outcome.line.shape != line.shape,
                 };
                 if fresh {
@@ -228,76 +358,77 @@ pub(super) fn run_rounds<E>(
                 }
             }
         }
-        // When a member of a mirror group becomes eligible in a later round or
-        // retry, reopen any mirror partner that previously received
-        // `NO_IMAGE_PAD` (and was not intentionally withdrawn) so the mirror
-        // group is judged together as a unit.
-        if !found.is_empty() && !axes.is_empty() {
-            let mut in_found: HashSet<EndKey> =
-                found.iter().map(|(_, c, l, _)| key(c, l)).collect();
-            let mut reopened_cuts: HashSet<usize> = HashSet::new();
-            let mut i = 0;
-            while i < found.len() {
-                let (c_layer, c_net, c_rect, l_layer, l_vert) = {
-                    let (_, c, l, _) = &found[i];
-                    (
-                        c.shape.layer.clone(),
-                        c.shape.net.clone(),
-                        c.shape.rect,
-                        l.shape.layer.clone(),
-                        vertical(&l.shape),
-                    )
+        Ok(found)
+    }
+
+    /// When a member of a mirror group becomes eligible in a later round or
+    /// retry, reopen any mirror partner that previously received
+    /// `NO_IMAGE_PAD` (and was not intentionally withdrawn) so the mirror
+    /// group is judged together as a unit.
+    fn reopen_images(&mut self, state: &RoundState, found: &mut Vec<Found>) -> Result<(), Stop<E>> {
+        if found.is_empty() || self.axes.is_empty() {
+            return Ok(());
+        }
+        let axes = self.axes.clone();
+        let unpaired = |k: &EndKey| {
+            state.decided.get(k).is_some_and(|o| {
+                o.pad.is_none() && matches!(o.why.as_str(), NO_IMAGE_PAD | AMBIGUOUS_IMAGE)
+            })
+        };
+        let mut in_found: HashSet<EndKey> =
+            found.iter().map(|(_, c, l, _)| end_key(c, l)).collect();
+        let mut reopened_cuts: HashSet<usize> = HashSet::new();
+        let mut i = 0;
+        while i < found.len() {
+            let (cut, line_layer, line_vertical) = {
+                let (_, c, l, _) = &found[i];
+                (c.shape.clone(), l.shape.layer.clone(), vertical(&l.shape))
+            };
+            let image_net = self.image_of(&cut.net);
+            for &(axis, center) in &axes {
+                let reflected = mirror(&cut.rect, axis, center)?;
+                let Some(&partner) =
+                    self.cut_index
+                        .get(&(cut.layer.clone(), image_net.clone(), reflected))
+                else {
+                    continue;
                 };
-                let image_net = image_of(&c_net);
-                for &(axis, center) in &axes {
-                    let reflected = mirror(&c_rect, axis, center)?;
-                    let Some(&partner_idx) =
-                        cut_index.get(&(c_layer.clone(), image_net.clone(), reflected))
-                    else {
-                        continue;
-                    };
-                    let partner_cut = &cuts[partner_idx];
-                    let partner_key = (partner_cut.shape.clone(), l_layer.clone(), l_vert);
-                    if in_found.contains(&partner_key)
-                        || state.withdrawn_keys.contains(&partner_key)
+                let partner_key = (
+                    self.cuts[partner].shape.clone(),
+                    line_layer.clone(),
+                    line_vertical,
+                );
+                if in_found.contains(&partner_key) || state.withdrawn_keys.contains(&partner_key) {
+                    continue;
+                }
+                if !unpaired(&partner_key) || !reopened_cuts.insert(partner) {
+                    continue;
+                }
+                let partner_cut = self.cuts[partner].clone();
+                for (line, pad) in self.landings(state, partner)? {
+                    let k = end_key(&partner_cut, &line);
+                    if !in_found.contains(&k) && !state.withdrawn_keys.contains(&k) && unpaired(&k)
                     {
-                        continue;
-                    }
-                    let reopen = state.decided.get(&partner_key).is_some_and(|o| {
-                        o.pad.is_none() && matches!(o.why.as_str(), NO_IMAGE_PAD | AMBIGUOUS_IMAGE)
-                    });
-                    if reopen && reopened_cuts.insert(partner_idx) {
-                        let shapes = state.by_net.get(&partner_cut.shape.net);
-                        let partner_view =
-                            relaxed_room::view_under(tech, &partner_cut.shape.rect, &state.near)?;
-                        let partner_tech = partner_view.as_ref().unwrap_or(tech);
-                        for (line, pad) in
-                            candidates.read(partner_tech, partner_idx, partner_cut, shapes)?
-                        {
-                            let k = key(partner_cut, &line);
-                            if !in_found.contains(&k)
-                                && !state.withdrawn_keys.contains(&k)
-                                && state.decided.get(&k).is_some_and(|o| {
-                                    o.pad.is_none()
-                                        && matches!(o.why.as_str(), NO_IMAGE_PAD | AMBIGUOUS_IMAGE)
-                                })
-                            {
-                                in_found.insert(k);
-                                found.push((partner_idx, partner_cut.clone(), line, pad));
-                            }
-                        }
+                        in_found.insert(k);
+                        found.push((partner, partner_cut.clone(), line, pad));
                     }
                 }
-                i += 1;
             }
-            if !reopened_cuts.is_empty() {
-                found.sort_by(|(_, ca, la, _), (_, cb, lb, _)| {
-                    key_order(&ca.shape, &cb.shape)
-                        .then_with(|| la.shape.layer.cmp(&lb.shape.layer))
-                        .then_with(|| vertical(&la.shape).cmp(&vertical(&lb.shape)))
-                });
-            }
+            i += 1;
         }
+        if !reopened_cuts.is_empty() {
+            found.sort_by(|(_, ca, la, _), (_, cb, lb, _)| {
+                key_order(&ca.shape, &cb.shape)
+                    .then_with(|| la.shape.layer.cmp(&lb.shape.layer))
+                    .then_with(|| vertical(&la.shape).cmp(&vertical(&lb.shape)))
+            });
+        }
+        Ok(())
+    }
+
+    /// The landings `found`, by their places, in the groups that mirroring
+    /// joins.
+    fn mirrored(&self, found: &[Found]) -> Result<Vec<MirrorGroup>, Failure> {
         let keys: Vec<LandingKey> = found
             .iter()
             .map(|(_, cut, line, pad)| {
@@ -310,14 +441,14 @@ pub(super) fn run_rounds<E>(
                 )
             })
             .collect();
-        let mut mirrored: Vec<Vec<(Mirror, LandingKey)>> = Vec::new();
-        for (_, cut, line, pad) in &found {
+        let mut images: Vec<Vec<(Mirror, LandingKey)>> = Vec::new();
+        for (_, cut, line, pad) in found {
             let mut each = Vec::new();
-            for &(axis, center) in &axes {
+            for &(axis, center) in &self.axes {
                 each.push((
                     (axis, center),
                     (
-                        image_of(&cut.shape.net),
+                        self.image_of(&cut.shape.net),
                         cut.shape.layer.clone(),
                         line.shape.layer.clone(),
                         mirror(&cut.shape.rect, axis, center)?,
@@ -325,303 +456,382 @@ pub(super) fn run_rounds<E>(
                     ),
                 ));
             }
-            mirrored.push(each);
+            images.push(each);
         }
+        Ok(mirror_groups(&keys, &images))
+    }
+
+    /// A proposal of each group of `found` that mirroring joins and that has
+    /// room among what is drawn so far, in the groups' order; the outcome of
+    /// each landing of the others recorded.
+    fn proposals(&self, state: &mut RoundState, found: &[Found]) -> Result<Vec<Proposal>, Failure> {
         let mut proposals: Vec<Proposal> = Vec::new();
-        for mirror_group in mirror_groups(&keys, &mirrored) {
-            let group: Vec<&Found> = mirror_group.numbers.iter().map(|&n| &found[n]).collect();
-            let (_, cut, line, _) = group[0];
-            if !mirror_group.closed {
-                for (n, c, l, p) in &group {
-                    state.record(key(c, l), pad_of(*n, l, AMBIGUOUS_IMAGE), Some(&p.shape));
-                }
-                continue;
-            }
-            if group.len() == 1 && image_of(&cut.shape.net) != cut.shape.net {
-                state.record(
-                    key(cut, line),
-                    pad_of(group[0].0, line, NO_IMAGE_PAD),
-                    Some(&group[0].3.shape),
-                );
-                continue;
-            }
-            let covered: Vec<bool> = group
-                .iter()
-                .map(|(_, c, l, _)| stated(options.no_end_pads, l, c, options.cut_vias))
-                .collect();
-            if covered.iter().any(|&c| c) {
-                // A member that a statement covers is its; a foreign one, a
-                // subcell's, that only its mirror image's statement keeps
-                // unpadded is kept by the mirror alone (`IMAGE_STATED`).
-                for ((n, c, l, p), own) in group.iter().zip(&covered) {
-                    let blocked = *own || (c.scope.is_empty() && l.scope.is_empty());
-                    let why = if blocked {
-                        options.stated_why
-                    } else {
-                        IMAGE_STATED
-                    };
-                    state.record(key(c, l), pad_of(*n, l, why), Some(&p.shape));
-                }
-                continue;
-            }
-            // A pad that the metal there already covers needs no drawing, and
-            // leaves its mirror image's to its own room.
-            let mut whys: Vec<String> = Vec::new();
-            for (_, c, l, p) in &group {
-                let mut w = relaxed_fill::pad_blocker_with_origin(
-                    room_tech,
-                    room,
-                    l.shape.rect,
-                    p.shape.metal(),
-                    &state.near,
-                )?;
-                if w.is_empty() && checked_site_blocks(room, &c.shape, &p.shape) {
-                    w = CHECKED_SITE.into();
-                }
-                whys.push(w);
-            }
-            let blocked = |whys: &[String]| whys.iter().any(|w| !w.is_empty() && w != COVERED);
-            if !blocked(&whys) {
-                // The group's pads keep their room from each other too.
-                for i in 0..group.len() {
-                    for j in 0..group.len() {
-                        if i == j || !whys[i].is_empty() {
-                            continue;
-                        }
-                        let (p, other) = (&group[i].3.shape, &group[j].3.shape);
-                        if p.net == other.net && narrow_corner(&p.rect, &other.rect) {
-                            whys[i] = CORNER_NECK.into();
-                            continue;
-                        }
-                        let why = relaxed_room::pair_blocker(
-                            room_tech,
-                            room,
-                            p.metal(),
-                            other.metal(),
-                            &state.near,
-                        )?;
-                        if !why.is_empty() && why != PLATE_SPACE && why != WIDE_STUB_SPACE {
-                            whys[i] = SPACING.into();
-                        }
-                    }
-                }
-            }
-            if blocked(&whys) {
-                for ((n, c, l, p), why) in group.iter().zip(&whys) {
-                    let why = if why.is_empty() {
-                        IMAGE_PAD_BLOCKED
-                    } else {
-                        why.as_str()
-                    };
-                    state.record(key(c, l), pad_of(*n, l, why), Some(&p.shape));
-                }
-                continue;
-            }
-            let mut proposal = Proposal {
-                members: group
-                    .iter()
-                    .zip(&whys)
-                    .map(|((n, c, l, p), why)| (*n, c.clone(), l.clone(), p.clone(), why.clone()))
-                    .collect(),
-                fills: Vec::new(),
-                axes: mirror_group.axes.clone(),
-                cluster: None,
-                partnered: BTreeSet::new(),
-            };
-            let drawn = proposal.drawn();
-            let (fills, why) = notch_fill(room_tech, room, &drawn, &state.near, &mut state.joined)?;
-            let mut why = if why.is_empty() {
-                why
-            } else {
-                format!("{NOTCH}{why}")
-            };
-            if why.is_empty()
-                && fills.iter().any(|f| {
-                    group
-                        .iter()
-                        .any(|(_, c, _, _)| checked_site_blocks(room, &c.shape, f))
-                })
+        for mirrored in self.mirrored(found)? {
+            let group: Vec<&Found> = mirrored.numbers.iter().map(|&n| &found[n]).collect();
+            if !self.left_unjudged(state, &mirrored, &group)
+                && let Some(proposal) = self.proposal(state, &mirrored, &group)?
             {
-                why = CHECKED_SITE.into();
+                proposals.push(proposal);
             }
-            if why.is_empty() && options.keep_pins {
-                let metals: Vec<Metal<'_>> = drawn.iter().chain(&fills).map(Kept::metal).collect();
-                if on_pin(room, &metals) {
-                    why = ON_PIN.into();
-                }
+        }
+        Ok(proposals)
+    }
+
+    /// Whether `group` goes without pads whatever its room, its outcomes
+    /// recorded: its images don't close under the mirrors, it lacks its one
+    /// landing's image, or a statement keeps a member unpadded.
+    fn left_unjudged(
+        &self,
+        state: &mut RoundState,
+        mirrored: &MirrorGroup,
+        group: &[&Found],
+    ) -> bool {
+        if !mirrored.closed {
+            for landing in group {
+                state.leave_bare(landing, AMBIGUOUS_IMAGE);
             }
-            if why.is_empty() && !fills.is_empty() {
-                let kept: Vec<bool> = group.iter().map(|(_, c, l, _)| fill_stated(l, c)).collect();
-                if kept.iter().any(|&k| k) {
-                    // A member that the statement covers is its; a foreign one
-                    // that only its image's statement keeps unfilled is kept
-                    // by its partner (`PARTNER_FILL_STATED`).
-                    for ((n, c, l, p), own) in group.iter().zip(&kept) {
-                        let held = *own || (c.scope.is_empty() && l.scope.is_empty());
-                        let why = if held {
-                            STATED_FILL
-                        } else {
-                            PARTNER_FILL_STATED
-                        };
-                        state.record(key(c, l), pad_of(*n, l, why), Some(&p.shape));
-                    }
+            return true;
+        }
+        let net = &group[0].1.shape.net;
+        if group.len() == 1 && self.image_of(net) != *net {
+            state.leave_bare(group[0], NO_IMAGE_PAD);
+            return true;
+        }
+        let covered: Vec<bool> = group
+            .iter()
+            .map(|(_, c, l, _)| stated(self.options.no_end_pads, l, c, self.options.cut_vias))
+            .collect();
+        if !covered.iter().any(|&c| c) {
+            return false;
+        }
+        // A member that a statement covers is its; a foreign one, a
+        // subcell's, that only its mirror image's statement keeps
+        // unpadded is kept by the mirror alone (`IMAGE_STATED`).
+        for (landing, own) in group.iter().zip(&covered) {
+            let (_, c, l, _) = landing;
+            let blocked = *own || (c.scope.is_empty() && l.scope.is_empty());
+            let why = if blocked {
+                self.options.stated_why
+            } else {
+                IMAGE_STATED
+            };
+            state.leave_bare(landing, why);
+        }
+        true
+    }
+
+    /// The proposal of `group`, with the fill that closes its notches; None,
+    /// its outcomes recorded, where a pad or the fill has no room.
+    fn proposal(
+        &self,
+        state: &mut RoundState,
+        mirrored: &MirrorGroup,
+        group: &[&Found],
+    ) -> Result<Option<Proposal>, Failure> {
+        let whys = self.pad_blockers(state, group)?;
+        if blocked(&whys) {
+            for (landing, why) in group.iter().zip(&whys) {
+                let why = if why.is_empty() {
+                    IMAGE_PAD_BLOCKED
+                } else {
+                    why.as_str()
+                };
+                state.leave_bare(landing, why);
+            }
+            return Ok(None);
+        }
+        let mut proposal = Proposal {
+            members: group
+                .iter()
+                .zip(&whys)
+                .map(|((n, c, l, p), why)| (*n, c.clone(), l.clone(), p.clone(), why.clone()))
+                .collect(),
+            fills: Vec::new(),
+            axes: mirrored.axes.clone(),
+            cluster: None,
+            partnered: BTreeSet::new(),
+        };
+        let drawn = proposal.drawn();
+        let (fills, mut why) = self.fills(state, group, &drawn)?;
+        if why.is_empty() && !fills.is_empty() {
+            if self.fill_left_out(state, group) {
+                return Ok(None);
+            }
+            if !symmetric(&fills, &proposal.axes)? {
+                why = IMAGE_FILL.into();
+            }
+        }
+        if why.is_empty() {
+            why = self.plate_or_stub(state, &drawn)?.into();
+        }
+        if !why.is_empty() {
+            for landing in group {
+                state.leave_bare(landing, &why);
+            }
+            return Ok(None);
+        }
+        proposal.fills = fills;
+        Ok(Some(proposal))
+    }
+
+    /// Why each pad of `group` isn't drawn: "" of one that has room,
+    /// `COVERED` of one that the metal there already covers, which needs no
+    /// drawing, and leaves its mirror image's to its own room.
+    fn pad_blockers(&self, state: &RoundState, group: &[&Found]) -> Result<Vec<String>, Failure> {
+        let (room_tech, room) = (self.room_tech, self.room);
+        let mut whys: Vec<String> = Vec::new();
+        for (_, c, l, p) in group {
+            let mut w = relaxed_fill::pad_blocker_with_origin(
+                room_tech,
+                room,
+                l.shape.rect,
+                p.shape.metal(),
+                &state.near,
+            )?;
+            if w.is_empty() && checked_site_blocks(room, &c.shape, &p.shape) {
+                w = CHECKED_SITE.into();
+            }
+            whys.push(w);
+        }
+        if blocked(&whys) {
+            return Ok(whys);
+        }
+        // The group's pads keep their room from each other too.
+        for i in 0..group.len() {
+            for j in 0..group.len() {
+                if i == j || !whys[i].is_empty() {
                     continue;
                 }
-                if !symmetric(&fills, &proposal.axes)? {
-                    why = IMAGE_FILL.into();
+                let (p, other) = (&group[i].3.shape, &group[j].3.shape);
+                if p.net == other.net && narrow_corner(&p.rect, &other.rect) {
+                    whys[i] = CORNER_NECK.into();
+                    continue;
+                }
+                let why = relaxed_room::pair_blocker(
+                    room_tech,
+                    room,
+                    p.metal(),
+                    other.metal(),
+                    &state.near,
+                )?;
+                if !why.is_empty() && why != PLATE_SPACE && why != WIDE_STUB_SPACE {
+                    whys[i] = SPACING.into();
                 }
             }
-            if why.is_empty() {
-                for p in &drawn {
-                    if near_plate(room_tech, room, &p.layer, &[p.rect], &state.near)? {
-                        why = PLATE_SPACE.into();
-                        break;
-                    }
-                }
-            }
-            if why.is_empty() {
-                for p in &drawn {
-                    if near_wide_stub(room_tech, room, p.metal(), &[p.rect], &state.near)? {
-                        why = WIDE_STUB_SPACE.into();
-                        break;
-                    }
-                }
-            }
-            if !why.is_empty() {
-                for (n, c, l, p) in &group {
-                    state.record(key(c, l), pad_of(*n, l, &why), Some(&p.shape));
-                }
-                continue;
-            }
-            proposal.fills = fills;
-            proposals.push(proposal);
         }
-        let mut contested = contested_pads(
-            &judge,
-            &mut proposals,
+        Ok(whys)
+    }
+
+    /// The fill that closes the notches that the pads `drawn` of `group`
+    /// would leave, and why it can't: a notch that it can't close, a checked
+    /// child's site, or, where the options keep pins, a pin of its net.
+    fn fills(
+        &self,
+        state: &mut RoundState,
+        group: &[&Found],
+        drawn: &[Kept],
+    ) -> Result<(Vec<Kept>, String), Failure> {
+        let (fills, why) = notch_fill(
+            self.room_tech,
+            self.room,
+            drawn,
             &state.near,
             &mut state.joined,
-            &fill_stated,
         )?;
-        if options.keep_pins {
+        if !why.is_empty() {
+            return Ok((fills, format!("{NOTCH}{why}")));
+        }
+        if fills.iter().any(|f| {
+            group
+                .iter()
+                .any(|(_, c, _, _)| checked_site_blocks(self.room, &c.shape, f))
+        }) {
+            return Ok((fills, CHECKED_SITE.into()));
+        }
+        if self.options.keep_pins {
+            let metals: Vec<Metal<'_>> = drawn.iter().chain(&fills).map(Kept::metal).collect();
+            if on_pin(self.room, &metals) {
+                return Ok((fills, ON_PIN.into()));
+            }
+        }
+        Ok((fills, String::new()))
+    }
+
+    /// Whether a statement keeps the notches of a pad of `group` unfilled,
+    /// so that the group goes without, its outcomes recorded.
+    fn fill_left_out(&self, state: &mut RoundState, group: &[&Found]) -> bool {
+        let kept: Vec<bool> = group
+            .iter()
+            .map(|(_, c, l, _)| self.fill_stated(l, c))
+            .collect();
+        if !kept.iter().any(|&k| k) {
+            return false;
+        }
+        // A member that the statement covers is its; a foreign one
+        // that only its image's statement keeps unfilled is kept
+        // by its partner (`PARTNER_FILL_STATED`).
+        for (landing, own) in group.iter().zip(&kept) {
+            let (_, c, l, _) = landing;
+            let held = *own || (c.scope.is_empty() && l.scope.is_empty());
+            let why = if held {
+                STATED_FILL
+            } else {
+                PARTNER_FILL_STATED
+            };
+            state.leave_bare(landing, why);
+        }
+        true
+    }
+
+    /// Why the pads `drawn` stand too near a MIM plate or, where none does,
+    /// a wide piece's stub; "" where none stands near either.
+    fn plate_or_stub(&self, state: &RoundState, drawn: &[Kept]) -> Result<&'static str, Failure> {
+        for p in drawn {
+            if near_plate(self.room_tech, self.room, &p.layer, &[p.rect], &state.near)? {
+                return Ok(PLATE_SPACE);
+            }
+        }
+        for p in drawn {
+            if near_wide_stub(self.room_tech, self.room, p.metal(), &[p.rect], &state.near)? {
+                return Ok(WIDE_STUB_SPACE);
+            }
+        }
+        Ok("")
+    }
+
+    /// The proposals, by their places, that go without, each with why: those
+    /// that contest each other's room, those whose cluster's fill meets a
+    /// pin where the options keep pins, and those that a matched group's
+    /// members don't take alike. Each of the rest takes its cluster's fill.
+    fn contested(
+        &self,
+        state: &mut RoundState,
+        proposals: &mut [Proposal],
+    ) -> Result<BTreeMap<usize, String>, Failure> {
+        let judge = Judge {
+            room_tech: self.room_tech,
+            room: self.room,
+        };
+        let mut contested = contested_pads(
+            &judge,
+            proposals,
+            &state.near,
+            &mut state.joined,
+            &|line, cut| self.fill_stated(line, cut),
+        )?;
+        if self.options.keep_pins {
             // A cluster's fill too keeps off its net's pins.
             for (number, proposal) in proposals.iter().enumerate() {
                 let metals: Vec<Metal<'_>> = proposal.fills.iter().map(Kept::metal).collect();
-                if !contested.contains_key(&number) && on_pin(room, &metals) {
+                if !contested.contains_key(&number) && on_pin(self.room, &metals) {
                     contested.insert(number, ON_PIN.into());
                 }
             }
         }
         match_fills(
-            &proposals,
+            proposals,
             &mut contested,
-            options.matched_groups,
-            options.match_pads,
+            self.options.matched_groups,
+            self.options.match_pads,
         );
+        Ok(contested)
+    }
+
+    /// Draws the pads and the fills of the `proposals` that aren't
+    /// `contested` and records every proposal's outcomes: the cuts that what
+    /// it drew affects, by their places (`draw_shape`), or None where it
+    /// drew nothing.
+    fn draw(
+        &mut self,
+        state: &mut RoundState,
+        proposals: &[Proposal],
+        contested: &BTreeMap<usize, String>,
+        late: bool,
+        enrolled: &mut Option<EnrolledCutIndex>,
+    ) -> Option<Vec<usize>> {
+        let cuts_before = self.cuts.len();
         let mut added = false;
-        let mut newly_ordered = false;
-        let mut next_affected: Vec<usize> = Vec::new();
+        let mut affected: Vec<usize> = Vec::new();
         // A cluster's fill is on each of its proposals, and drawn once.
         let mut filled: HashSet<Kept> = HashSet::new();
         for (number, proposal) in proposals.iter().enumerate() {
             let left = contested.get(&number);
-            for (i, (n, c, l, p, why)) in proposal.members.iter().enumerate() {
-                let outcome = match left {
-                    Some(left) => {
-                        let left = if left == STATED_FILL && proposal.partnered.contains(&i) {
-                            PARTNER_FILL_STATED
-                        } else {
-                            left.as_str()
-                        };
-                        pad_of(*n, l, left)
-                    }
-                    None if !why.is_empty() => pad_of(*n, l, why),
-                    None => EndPad {
-                        cut: *n,
-                        line: l.clone(),
-                        pad: Some(p.clone()),
-                        why: String::new(),
-                        fills: proposal.fills.clone(),
-                    },
-                };
-                state.record(key(c, l), outcome, Some(&p.shape));
+            state.settle(proposal, left.map(String::as_str));
+            if left.is_some() {
+                continue;
             }
-            if left.is_none() {
-                let fresh: Vec<Kept> = proposal
-                    .fills
-                    .iter()
-                    .filter(|f| !filled.contains(*f))
-                    .cloned()
-                    .collect();
-                filled.extend(fresh.iter().cloned());
-                for shape in proposal
-                    .pads()
-                    .into_iter()
-                    .chain(fresh.into_iter().map(Scoped::made))
-                {
-                    state.added_shapes.insert(shape.shape.clone());
-                    add_joined(tech, &mut state.joined, &shape.shape);
-                    state.near.add(shape.shape.clone());
-                    if let Some(discover) = discover.as_deref_mut() {
-                        for found_cut in discover(&shape.shape) {
-                            let cut_key = (
-                                found_cut.shape.layer.clone(),
-                                found_cut.shape.net.clone(),
-                                found_cut.shape.rect,
-                            );
-                            let idx = match cut_index.get(&cut_key) {
-                                Some(&idx) => idx,
-                                None => {
-                                    let idx = cuts.len();
-                                    if let Some(enrolled) = enrolled_index.as_mut() {
-                                        enrolled.insert(idx, &found_cut);
-                                    }
-                                    cuts.push(found_cut);
-                                    cut_index.insert(cut_key, idx);
-                                    ordered.push(idx);
-                                    newly_ordered = true;
-                                    idx
-                                }
-                            };
-                            next_affected.push(idx);
-                        }
-                    }
-                    let track_late = round >= 4 || is_retry;
-                    let shape_net = shape.shape.net.clone();
-                    let shape_rect = shape.shape.rect;
-                    let merged = state.by_net.push_checking_merge(shape, track_late);
-                    if track_late {
-                        let enrolled =
-                            enrolled_index.get_or_insert_with(|| EnrolledCutIndex::build(cuts));
-                        enrolled.within_window(&shape_net, &shape_rect, &mut next_affected);
-                        if let Some(merged_rects) = merged {
-                            enrolled.overlapping_any(
-                                &shape_net,
-                                &merged_rects,
-                                cuts,
-                                &mut next_affected,
-                            );
-                        }
-                    }
-                    added = true;
-                }
+            let fresh: Vec<Kept> = proposal
+                .fills
+                .iter()
+                .filter(|f| !filled.contains(*f))
+                .cloned()
+                .collect();
+            filled.extend(fresh.iter().cloned());
+            for shape in proposal
+                .pads()
+                .into_iter()
+                .chain(fresh.into_iter().map(Scoped::made))
+            {
+                self.draw_shape(state, shape, late, enrolled, &mut affected);
+                added = true;
             }
         }
-        if newly_ordered {
-            ordered.sort_by(|&a, &b| key_order(&cuts[a].shape, &cuts[b].shape));
+        if self.cuts.len() > cuts_before {
+            let cuts = &self.cuts;
+            self.ordered
+                .sort_by(|&a, &b| key_order(&cuts[a].shape, &cuts[b].shape));
         }
-        if !added {
-            break;
+        added.then_some(affected)
+    }
+
+    /// Draws a pad or a fill, and adds to `affected` the cuts that it
+    /// affects: the foreign ones that it reaches (`discover`) and, where
+    /// `late`, the enrolled ones near it and those on the pieces that it
+    /// joins.
+    fn draw_shape(
+        &mut self,
+        state: &mut RoundState,
+        shape: Scoped,
+        late: bool,
+        enrolled: &mut Option<EnrolledCutIndex>,
+        affected: &mut Vec<usize>,
+    ) {
+        state.added_shapes.insert(shape.shape.clone());
+        add_joined(self.tech, &mut state.joined, &shape.shape);
+        state.near.add(shape.shape.clone());
+        let found = self
+            .discover
+            .as_deref_mut()
+            .map_or_else(Vec::new, |discover| discover(&shape.shape));
+        for cut in found {
+            affected.push(self.enroll(cut, enrolled.as_mut()));
         }
-        if round >= 4 || is_retry {
-            if next_affected.is_empty() {
-                break;
+        let net = shape.shape.net.clone();
+        let rect = shape.shape.rect;
+        let merged = state.by_net.push_checking_merge(shape, late);
+        if late {
+            let enrolled = enrolled.get_or_insert_with(|| EnrolledCutIndex::build(self.cuts));
+            enrolled.within_window(&net, &rect, affected);
+            if let Some(merged_rects) = merged {
+                enrolled.overlapping_any(&net, &merged_rects, self.cuts, affected);
             }
-            let mut expanded = expand_mirrors(next_affected, cuts, cut_index, &axes, &image_of)?;
-            expanded.sort_by(|&a, &b| key_order(&cuts[a].shape, &cuts[b].shape));
-            expanded.dedup();
-            active_cuts = Some(expanded);
         }
     }
-    Ok(())
+
+    /// The place of `cut` among the cuts, added after them, unordered, where
+    /// none has its key.
+    fn enroll(&mut self, cut: Scoped, enrolled: Option<&mut EnrolledCutIndex>) -> usize {
+        let key = cut_key(&cut);
+        if let Some(&idx) = self.cut_index.get(&key) {
+            return idx;
+        }
+        let idx = self.cuts.len();
+        if let Some(enrolled) = enrolled {
+            enrolled.insert(idx, &cut);
+        }
+        self.cuts.push(cut);
+        self.cut_index.insert(key, idx);
+        self.ordered.push(idx);
+        idx
+    }
 }

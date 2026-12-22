@@ -150,7 +150,7 @@ INVENTORY: dict[str, InventoryEntry] = {
             }
         ),
     ),
-    "ledare/layout/draw/finishing_relaxed.rs": InventoryEntry(
+    "ledare/layout/draw/finishing_relaxed/given.rs": InventoryEntry(
         view="base view (metal relaxed spaces only)",
         reads=frozenset({("dynamic_space",)}),
     ),

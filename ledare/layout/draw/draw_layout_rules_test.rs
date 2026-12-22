@@ -1696,8 +1696,8 @@ fn g13_fills_the_notch_between_two_pads_unless_declined() {
 /// The probe row's gate of g, its free end's cap kept at the least by a
 /// `least_end_caps` statement of g, is a finding of G13's check of the
 /// finished cell, of the kind "end_cap", which the drawing program writes
-/// (draw/finishing_relaxed.rs), as the crate's finding carries no kind:
-/// The old relaxed_rules_test.py's
+/// (draw/finishing_relaxed/findings.rs), as the crate's finding carries no
+/// kind: The old relaxed_rules_test.py's
 /// `EndCapTest.test_a_decline_and_the_check_of_the_finished_cell` held it
 /// (commit 4083ff6ed). Unstated, the cap is lengthened, one more relaxed
 /// strip of poly, and nothing is found.

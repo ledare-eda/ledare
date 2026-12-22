@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The strips that finishing adds to the cell, each drawn with what it came
-//! from (`add_strip`): the shape that it widens, pads or fills beside, and that
-//! shape's owner in the drawing's provenance.
+//! The strips that G13's pads, fills and end caps add to the cell
+//! (`draw_strip`), each drawn with what it came from: the shape that it pads,
+//! fills beside or lengthens, and that shape's owner in the drawing's
+//! provenance.
 
 use cell_rust_proto::ledare::shape::Source;
 use draw_inputs::Failure;
@@ -13,6 +14,19 @@ use relaxed_room::Kept;
 
 use super::rect_message;
 use crate::{Finishing, Stop};
+
+/// A strip that a pass adds to the cell: its shape, what it is, and the
+/// pass's reason, which stands for its owner where none is found; the index
+/// of the shape that it was drawn for, where the cell drew that; and that
+/// shape's drawing's scope, for a strip on its net.
+pub(super) struct Strip<'a> {
+    pub(super) shape: &'a Kept,
+    pub(super) finishing: FinishingKind,
+    pub(super) contribution: ContributionKind,
+    pub(super) reason: &'static str,
+    pub(super) origin: Option<u32>,
+    pub(super) scope: &'a str,
+}
 
 impl Finishing<'_, '_> {
     /// Finds the cell-0 `Geometry.shapes` index matching `(layer, net, rect,
@@ -167,7 +181,7 @@ impl Finishing<'_, '_> {
     /// when its net matches `net` (avoiding cross-net attribution for
     /// mirror-partner notch fills), otherwise falling back to a touching cell-0
     /// shape on the strip's own `(layer, net)`.
-    pub(super) fn resolve_finishing_origin(
+    fn resolve_finishing_origin(
         &self,
         primary_origin: Option<u32>,
         layer: &str,
@@ -228,11 +242,38 @@ impl Finishing<'_, '_> {
         (default_owner.to_string(), None)
     }
 
+    /// `strip` drawn (`add_strip`), with the origin and the owner that the
+    /// cell's shapes give it (`resolve_finishing_origin`).
+    pub(super) fn draw_strip(&mut self, strip: &Strip<'_>) -> Result<(), Stop> {
+        let Kept {
+            layer, rect, net, ..
+        } = strip.shape;
+        let (origin, owner_id, origin_contrib_id) = self.resolve_finishing_origin(
+            strip.origin,
+            layer,
+            net,
+            rect,
+            strip.scope,
+            strip.reason,
+        );
+        self.add_strip(
+            layer,
+            rect,
+            net,
+            strip.finishing,
+            strip.contribution,
+            &owner_id,
+            strip.reason,
+            origin,
+            origin_contrib_id.as_deref(),
+        )
+    }
+
     /// `shape` drawn as Ledare's, a relaxed strip, as `_add_generated`
     /// draws it: refused in `generated_problem`'s words, and recorded in
     /// `DrawingProvenance` with its exact `shape_index`.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn add_strip(
+    fn add_strip(
         &mut self,
         layer: &str,
         rect: &Rect,

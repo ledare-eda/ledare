@@ -36,6 +36,8 @@ use crate::{Finishing, Stop, fingers_of, instances, intents};
 
 #[path = "finishing_records/native_shapes.rs"]
 mod native_shapes;
+#[path = "finishing_records/terminal_endpoints.rs"]
+mod terminal_endpoints;
 
 /// A rectangle as cell.proto holds it, an element of a list.
 fn rect_of(r: &Rect) -> cell_rust_proto::ledare::Rect {
