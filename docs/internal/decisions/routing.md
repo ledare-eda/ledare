@@ -5623,6 +5623,34 @@ pass only over the edges whose start moved since they were last relaxed (the
 passes stay as many, and in most of the checks that ran all of them on the
 folded cascode's draw, 79 % of the variables or more moved in every pass).
 
+**A conflict that says only that two pins of one placed child stand too near
+across for a straight run each says what to change, the child's pins and the
+tracks' order first and a step of one run last.** The lowering offers no jog of
+one pin's drop (proposals/done/lowering_construction_choices.md, "Left out"), as
+one that it took unasked would hide the better fix, so the refusal names the
+pins, how far apart they let the runs stand and what the runs' order asks, their
+landings with them, and points to the guide's example of a step that the author
+writes. The note (`failure_words::near_child_pins_note`) is one of the failure's
+notes, which the drawing adds as it words the failure (draw/lowering.rs,
+`failed`), for a diagram and a script each in its own words. Where the room of a
+landing's end pad asks the most, as it does of `sar_logic`'s two pins, the note
+says that `no_end_pads` releases it, since a straight run alone would need less.
+It reads that from the one mark that the lowering writes and the drawing reads
+(`conflicts::END_ROOM`), and all else from the conflict's rows, never their
+reasons: the two pins' windows, one order that names a run up or down at each on
+one layer, and points that share an x. Any other row, as a second distance, a
+binary or a stopped narrowing, leaves the conflict without it, as the remedy may
+be another; so do pins of two children, whose places their row sets, pins that
+stand the other way round from the order, and an order that names the landings
+and no run. It can't see whether the stepped pin's landing clears the other run,
+nor whether a landing's pad rather than the run sets the distance, which the
+conflict's rows don't say, so it gives what the runs need with their landings
+and says that a step helps only where the landing clears the other run.
+*Rejected:* a construction that jogs (above); a note on every conflict with a
+child's pins (it would point to a step where another row is what fails); the
+note's test by the reasons' words (they change, and a client's label may say
+anything).
+
 **A conflict's narrowing drops a drawing's frames, then its items, whole, where
 the rest still can't hold, before it drops rows; and a narrowing that stops says
 its rows by them, the frames and the items that it kept, each needed where its

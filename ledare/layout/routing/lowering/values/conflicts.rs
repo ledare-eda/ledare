@@ -37,6 +37,18 @@ pub const SITE: &str = "$site.";
 /// their cuts open, ..."). No graph object's name starts with `$`.
 pub const SITE_GEOMETRY: &str = "$site geometry";
 
+/// What the lowering writes in the reason of a relation that keeps the room of
+/// a via's end pad (graph_rows.rs's `end_room_words`), by which the drawing's
+/// words tell such a relation from one that keeps drawn shapes apart
+/// (`keeps_end_room`), so that the two can't differ.
+pub const END_ROOM: &str = ", keeping the room of ";
+
+/// Whether `row` keeps the room of a via's end pad, which a `no_end_pads`
+/// statement that its reason names would release.
+pub fn keeps_end_room(row: &Row) -> bool {
+    row.reason.contains(END_ROOM)
+}
+
 /// Prefix of a conflict row's source or name identifying a pinned gap between
 /// native rows or frames, matched against `Declarations` (`StatedGap.source`)
 /// in `failure_words` without carrying line numbers through the lowering's

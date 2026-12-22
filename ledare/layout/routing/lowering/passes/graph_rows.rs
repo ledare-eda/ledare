@@ -32,6 +32,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 pub mod bound_lines;
 
 use buffa::EnumValue;
+use conflicts::END_ROOM;
 use constraints::{CELL_BOX, Constraints};
 use exact::{Ordered, floor_div_wide};
 use geometry::{Rect, Side as Reaching, union_area};
@@ -2837,7 +2838,7 @@ fn order_differences_into(
 /// relaxed space's words name `least_spaces` (`spacings::DRAWN`).
 pub fn end_room_words(reason: &str, room: &Footprint) -> String {
     format!(
-        "{reason}, keeping the room of {}'s end pad on {}, which {} would release",
+        "{reason}{END_ROOM}{}'s end pad on {}, which {} would release",
         room.owner,
         room.layer,
         releasing(&room.net, &room.layer, &[&room.owner])

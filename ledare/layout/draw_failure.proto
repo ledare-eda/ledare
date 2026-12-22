@@ -53,12 +53,13 @@ message DrawFailure {
   // it (lowered.py's `_failed`), each part apart; unset of any other failure
   // (proposals/done/layout_in_rust.md, step 8's follow-ups, "The tests of the
   // Python drawing's own state"). The lowering's failure, as a result gives
-  // one: a conflict as the room's request asks of it, of no kind and no
-  // notes (`ConstraintError.of`), or on gaps that may widen led by what no
-  // gaps fix where its room says that none would do; the work limit met
-  // finding its room at once, where the gaps may widen, which the Python
-  // raised in the conflict's place; or any other failure of the lowering's
-  // as its result gave it.
+  // one: a conflict as the room's request asks of it, of no kind
+  // (`ConstraintError.of`) and no notes but the drawing's own of two pins of a
+  // placed child too near (failure_words.rs's `with_near_child_pins`), or on
+  // gaps that may widen led by what no gaps fix where its room says that none
+  // would do; the work limit met finding its room at once, where the gaps may
+  // widen, which the Python raised in the conflict's place; or any other
+  // failure of the lowering's as its result gave it.
   ledare.lowering.Failure lowering = 8;
   // The limits that the request that failed was solved at, as its result
   // names them (`Result.limits`): a build's, or those of the program's own

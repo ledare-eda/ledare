@@ -1371,6 +1371,33 @@ def layout():
     export("outp", side.counterpart(drain_column))
 ```
 
+### Stepping a run aside
+
+Two pins of a placed child stand where the child put them. Where they are too
+near across for a straight run up or down at each, the drawing is refused, and
+says how far apart the pins let the runs stand and what the runs need, with
+their landings. Moving the pins in the child, or reordering the tracks that the
+runs go to so that neither run passes the other pin, is often the better fix, as
+it leaves both runs straight. Where the distance is the room of a landing's end
+pad, the message says so, and a `no_end_pads` statement, with its reason,
+releases it ([Statements](#statements)). Where none of these suits, take one run
+a short way across first, on its own metal, from its landing to a `junction`,
+and run it on from there:
+
+```python
+[d] = contacts("core", "d")
+d_land = land("d_land", d, top = "m4")
+d_foot = junction("d_foot", layer = "m4")
+segment("d_step", d_land, d_foot, layer = "m4", direction = "left")
+d_edge = boundary("d_edge", layer = "m4", side = "top")
+d_run = segment("d_run", d_foot, d_edge, layer = "m4", direction = "up")
+```
+
+The script says which run steps and which way; the lowering finds how far. The
+step keeps the runs apart and leaves the landings where they are, so it helps
+only where the landing that it leaves clears the other run: step the run that
+would pass the other pin, not the one that starts beyond it.
+
 ## Holds
 
 A diagram's columns, rails and straps hold their places by where its text writes

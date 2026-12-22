@@ -358,6 +358,7 @@ fn lower_first(
                         first,
                         limits: outcome.limits.as_option(),
                         declared,
+                        rows: Some(&inputs.declarations),
                         flags,
                     };
                     Err(failed(*found, &asked, expanded, said))
@@ -372,6 +373,7 @@ fn lower_first(
                 first,
                 limits: outcome.limits.as_option(),
                 declared,
+                rows: Some(&inputs.declarations),
                 flags,
             };
             Err(failed(*found, &asked, expanded, said))
@@ -1671,13 +1673,16 @@ fn signal_name(number: i32) -> String {
 
 /// What a failed request of the lowering was asked with: the first request
 /// `first`, of whose lowering it is; the limits that it was solved at, as
-/// its result names them; the rows' declarations, whose gap statements say a
-/// conflict's room, where given; and the flags of the limits that the
-/// program was given, which a room's request is run with too.
+/// its result names them; `declared`, the rows' declarations whose gap
+/// statements say a conflict's room, a diagram's alone; `rows`, the same of a
+/// script too, whose rows of cells say which pins are a placed child's; and
+/// the flags of the limits that the program was given, which a room's request
+/// is run with too.
 struct Failing<'a> {
     first: &'a RequestMessage,
     limits: Option<&'a LimitsMessage>,
     declared: Option<&'a Declarations>,
+    rows: Option<&'a Declarations>,
     flags: &'a [OsString],
 }
 
@@ -1710,6 +1715,10 @@ fn failed(
         }
         let held = source.borrow();
         let text = held.as_deref().expect("the text, just read");
+        let noted = asked.rows.and_then(|rows| {
+            failure_words::with_near_child_pins(failure, expanded, rows, said.writer())
+        });
+        let failure = noted.as_ref().unwrap_or(failure);
         match failure_words::located_with(
             failure,
             expanded,
@@ -2151,6 +2160,7 @@ pub fn failed_of(
         first,
         limits: outcome.limits.as_option(),
         declared,
+        rows: declared,
         flags,
     };
     Ok(failed(*found, &asked, expanded, said))

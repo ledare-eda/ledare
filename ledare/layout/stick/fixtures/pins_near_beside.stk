@@ -1,0 +1,83 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A subcell, `half`, of two narrow transistors, whose drains' pins stand nearer each other than
+    two columns on m4 of the block's width may: `d`'s stands beside its pin, and its wire steps
+    across to it.
+"""
+
+width = 1600 if pdk() == "gf180mcuD" else 1000
+
+
+def half():
+    """M1 and M2 across a break, their gates, sources and drains."""
+    return layout(
+        interface = interface(
+            ports = [
+                port("d", edge_part(d_col, "top")),
+                port("e", edge_part(e_col, "top")),
+                port("g", edge_part(g_col, "bottom")),
+                port("h", edge_part(h_col, "bottom")),
+                port("s", ground),
+            ],
+        ),
+        frames = [
+            frame(
+                columns = [
+                    left_end(ground, m),
+                    d_col := column("d", min_width = 500, to = "top"),
+                    g_col := column("g", to = "bottom"),
+                    e_col := column("e", min_width = 500, to = "top"),
+                    h_col := column("h", to = "bottom"),
+                    right_end(ground, m),
+                ],
+                rows = [
+                    ground := rail("s", contacts(m, "s")),
+                    t_d := track(
+                        wire("d", [contacts(m, "d"), d_col]),
+                        wire("e", [contacts(m, "e"), e_col]),
+                    ),
+                    m := row("M1 / M2", sd = "up"),
+                    t_g := track(
+                        wire("g", [gate(m, "g"), g_col]),
+                        wire("h", [gate(m, "h"), h_col]),
+                    ),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    interface = interface(
+        ports = [
+            port("d", edge_part(d_col, "top")),
+            port("e", edge_part(e_col, "top")),
+            port("g", contact_set(y, "g")),
+            port("h", contact_set(y, "h")),
+            port("s", contact_set(y, "s")),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                d_col := column("d", layer = "m4", min_width = width, to = "top"),
+                left_end(y),
+                e_col := column("e", layer = "m4", min_width = width, to = "top"),
+                right_end(y),
+            ],
+            rows = [
+                y := cells(
+                    half(),
+                    above = [
+                        t_y := track(
+                            wire("d", d_col, contacts(y, "d"), layer = "m4"),
+                            wire("e", [contacts(y, "e"), e_col], layer = "m4"),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)

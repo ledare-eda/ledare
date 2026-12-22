@@ -129,6 +129,7 @@ rust_library(
         "//ledare/layout/routing/lowering/rules:spacings_rust",
         "//ledare/layout/routing/lowering/solve:constraints_rust",
         "//ledare/layout/routing/lowering/solve:metric_rust",
+        "//ledare/layout/routing/lowering/values:conflicts_rust",
         "//ledare/layout/routing/lowering/values:exact_rust",
         "//ledare/layout/routing/lowering/values:lowered_rows_rust",
         "//ledare/layout/routing/lowering/values:placing_rust",

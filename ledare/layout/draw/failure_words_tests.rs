@@ -1593,3 +1593,194 @@ fn facing_unpaired_note_distinguishes_column_placement_and_skips_scripts() {
         "{over_mid_said}"
     );
 }
+
+/// A script's child `half` in the row `core`, its pins `d` and `e` each landed
+/// by a via and run up on m4, and the conflict of the two runs, 1000 nm apart
+/// at most by the pins' windows where 1300 are asked, on the 5 nm grid.
+struct NearPins {
+    conflict: Conflict,
+    expanded: Expanded,
+    declared: Declarations,
+}
+
+impl NearPins {
+    fn new() -> NearPins {
+        use graph_rust_proto::ledare::routing::{Graph, Node, Pin, Segment};
+        use placement_rust_proto::ledare::rows::{
+            DeclaredFrame, Instances, Value, value::Value as V,
+        };
+        let pin = |net: &str| Node {
+            kind: Some(node::Kind::Pin(Box::new(Pin {
+                name: format!("p_{net}"),
+                source: format!("core.half.{net}"),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let run = |net: &str| Segment {
+            name: format!("{net}_run"),
+            layer: "m4".into(),
+            start: format!("{net}_land"),
+            end: format!("{net}_edge"),
+            direction: segment::Direction::UP.into(),
+            ..Default::default()
+        };
+        let mut expanded = Expanded::default();
+        *expanded.graph.get_or_insert_default() = Graph {
+            nodes: vec![pin("d"), pin("e")],
+            segments: vec![run("d"), run("e")],
+            ..Default::default()
+        };
+        let mut cells = Instances {
+            left: vec!["half".into()],
+            ..Default::default()
+        };
+        *cells.name.get_or_insert_default() = Value {
+            value: Some(V::Str("core".into())),
+            ..Default::default()
+        };
+        let declared = Declarations {
+            frames: vec![DeclaredFrame {
+                rows: vec![DeclaredRow {
+                    row: Some(declared_row::Row::Instances(Box::new(cells))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut order = Row::new(&[("e_land.x", 1), ("d_land.x", -1)], 260, None, "order");
+        order.names = vec!["d_run".into(), "e_run".into()];
+        let rows = vec![
+            Row::new(&[("p_d.x", 1), ("$frame.f", -1)], -40, None, "window"),
+            Row::new(&[("d_land.x", 1), ("p_d.x", -1)], 0, Some(0), "at"),
+            order,
+            Row::new(&[("e_land.x", 1), ("p_e.x", -1)], 0, Some(0), "at"),
+            Row::new(&[("$frame.f", 1), ("p_e.x", -1)], -160, None, "window"),
+        ];
+        let conflict = Conflict {
+            of: rows.len() as i64,
+            rows,
+            grid: 5,
+            factors: Some([1, 1, 1, -1, 1].map(BigInt::from).to_vec()),
+            stopped: String::new(),
+            off_grid: false,
+            chooses: false,
+            parts: Vec::new(),
+            sites: None,
+        };
+        NearPins {
+            conflict,
+            expanded,
+            declared,
+        }
+    }
+
+    fn note(&self, writer: &str) -> Option<String> {
+        near_child_pins_note(&self.conflict, &self.expanded, &self.declared, writer)
+    }
+
+    /// The case with one change, which its note must not survive.
+    fn silent(why: &str, change: impl FnOnce(&mut NearPins)) {
+        let mut case = NearPins::new();
+        change(&mut case);
+        assert_eq!(case.note("script"), None, "{why}");
+    }
+}
+
+#[test]
+fn two_pins_of_one_child_too_near_for_straight_runs_say_what_to_do() {
+    let case = NearPins::new();
+    let script = case.note("script").expect("a note");
+    assert!(
+        script.starts_with(
+            "The placed cell `half` lets its pins `d` and `e` stand at most 1 um apart across, \
+             and a straight run on m4 at each, with its landing, needs 1.3 um. Moving the pins "
+        ),
+        "{script}"
+    );
+    assert!(script.contains("procedural_layouts.md"), "{script}");
+    let diagram = case.note("diagram").expect("a note");
+    assert!(diagram.contains("stick_format.md"), "{diagram}");
+    // A row that the sum takes by its upper bound says the same.
+    let mut turned = NearPins::new();
+    let order = &mut turned.conflict.rows[2];
+    order.terms = vec![("d_land.x".into(), 1), ("e_land.x".into(), -1)];
+    (order.lower, order.upper) = (-1000, Some(-260));
+    turned.conflict.factors.as_mut().expect("factors")[2] = BigInt::from(-1);
+    assert_eq!(turned.note("script"), Some(script.clone()));
+    // An order that the room of a landing's end pad sets says what releases it.
+    let mut room = NearPins::new();
+    room.conflict.rows[2].reason = format!("order{}d_land's end pad", conflicts::END_ROOM);
+    let said = room.note("script").expect("a note");
+    assert!(
+        said.contains(
+            "with its landing and the room of an end pad, which the no_end_pads statement named \
+             above would release, needs 1.3 um."
+        ) && said.ends_with(
+            "which helps where that pin's landing, with that room, clears the other run."
+        ),
+        "{said}"
+    );
+    // It follows the failure's own notes.
+    let failure = Failure::Constraint(ConstraintFailure {
+        held: None,
+        conflict: Some(case.conflict.clone()),
+        reason: String::new(),
+        lead: Lead::Conflict,
+        notes: vec!["its own".into()],
+        orders: Vec::new(),
+        crossings: None,
+    });
+    let Some(Failure::Constraint(noted)) =
+        with_near_child_pins(&failure, &case.expanded, &case.declared, "script")
+    else {
+        panic!("a noted conflict");
+    };
+    assert_eq!(noted.notes, vec!["its own".to_string(), script]);
+}
+
+#[test]
+fn a_conflict_of_anything_else_has_no_note_of_near_pins() {
+    NearPins::silent("narrowing stopped", |c| c.conflict.stopped = "limit".into());
+    NearPins::silent("binaries among its rows", |c| c.conflict.chooses = true);
+    NearPins::silent("no sum", |c| c.conflict.factors = None);
+    NearPins::silent("a row counted twice", |c| {
+        c.conflict.factors.as_mut().expect("factors")[1] = BigInt::from(2);
+    });
+    NearPins::silent("a second distance", |c| {
+        let least = Row::new(&[("d_land.x", 1), ("p_d.x", -1)], 1, None, "length");
+        c.conflict.rows[1] = least;
+    });
+    NearPins::silent("across y", |c| {
+        c.conflict.rows[0].terms[0].0 = "p_d.y".into();
+    });
+    // The pins stand the other way round from the order.
+    NearPins::silent("ordered wrongly", |c| c.conflict.rows[4].lower = 60);
+    // Its order holds the landings alone, or runs of two layers, or across.
+    NearPins::silent("landings alone", |c| {
+        c.conflict.rows[2].names = vec!["d_land".into(), "e_land".into()];
+    });
+    NearPins::silent("two layers", |c| {
+        c.expanded.graph.get_or_insert_default().segments[1].layer = "m5".into();
+    });
+    NearPins::silent("a run across", |c| {
+        c.expanded.graph.get_or_insert_default().segments[0].direction =
+            segment::Direction::LEFT.into();
+    });
+    // Pins of two children, whose places the parent's row sets, or of a
+    // row that holds no children.
+    NearPins::silent("two children", |c| {
+        let Some(declared_row::Row::Instances(cells)) = &mut c.declared.frames[0].rows[0].row
+        else {
+            panic!("a row of cells");
+        };
+        cells.left.push("other".into());
+        let graph = c.expanded.graph.get_or_insert_default();
+        let Some(node::Kind::Pin(pin)) = &mut graph.nodes[1].kind else {
+            panic!("a pin");
+        };
+        pin.source = "core.other.e".into();
+    });
+    NearPins::silent("no row of cells", |c| c.declared.frames[0].rows.clear());
+}

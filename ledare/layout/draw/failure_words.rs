@@ -2259,6 +2259,165 @@ fn facing_unpaired_note(error: &Unproven, expanded: &Expanded) -> Option<String>
     ))
 }
 
+/// A placed child's pin that a node of the graph stands at: its row of cells,
+/// its instance there, and its port in the instance's words, `t0b` or `vss.2`.
+fn child_pin<'e>(
+    node: &str,
+    expanded: &'e Expanded,
+    declared: &Declarations,
+) -> Option<(String, String, &'e str)> {
+    let graph = expanded.graph.as_option()?;
+    let source = graph.nodes.iter().find_map(|n| match &n.kind {
+        Some(node::Kind::Pin(p)) if p.name == node => Some(p.source.as_str()),
+        _ => None,
+    })?;
+    let rows = declared.frames.iter().flat_map(|frame| &frame.rows);
+    rows.filter_map(|row| match &row.row {
+        Some(declared_row::Row::Instances(cells)) => Some((row_name(row), cells)),
+        _ => None,
+    })
+    .find_map(|(row, cells)| {
+        let right = cells.right.as_option().map(|right| right.names.as_slice());
+        let mut instances = cells.left.iter().chain(right.unwrap_or_default());
+        instances.find_map(|instance| {
+            let port = source.strip_prefix(&format!("{row}.{instance}."))?;
+            Some((row.to_string(), instance.clone(), port))
+        })
+    })
+}
+
+/// `failure` with the note of two pins of one placed child too near for a
+/// straight run each (`near_child_pins_note`) after its own notes, of the
+/// rows' declarations `declared`, a diagram's or a script's; None for a
+/// failure that has no such note.
+pub fn with_near_child_pins(
+    failure: &Failure,
+    expanded: &Expanded,
+    declared: &Declarations,
+    writer: &str,
+) -> Option<Failure> {
+    let Failure::Constraint(error) = failure else {
+        return None;
+    };
+    let conflict = error.conflict.as_ref().filter(|_| error.held.is_none())?;
+    let note = near_child_pins_note(conflict, expanded, declared, writer)?;
+    let mut noted = error.clone();
+    noted.notes.push(note);
+    Some(Failure::Constraint(noted))
+}
+
+/// The note of a conflict that says only that two pins of one placed child
+/// stand too near across for the straight runs up or down from them: which
+/// pins, how far apart they can stand and what the order of the runs asks,
+/// their landings with them, and the room of a landing's end pad where that
+/// asks the most; and what to do, the child's pins and the tracks' order
+/// first, as they may be the better fix, and a step of one run aside last.
+/// None for any other conflict, whose remedy it can't tell: it takes the two
+/// pins' windows, one order of a run at each, which alone asks for a distance,
+/// and nothing else but points that share an x.
+fn near_child_pins_note(
+    conflict: &Conflict,
+    expanded: &Expanded,
+    declared: &Declarations,
+    writer: &str,
+) -> Option<String> {
+    let factors = conflict.factors.as_ref()?;
+    if !conflict.stopped.is_empty() || conflict.chooses || conflict.sites.is_some() {
+        return None;
+    }
+    let one = BigInt::from(1);
+    // The pins whose windows bound them from below and from above, and the
+    // order's two points, left and right, with its row and its distance.
+    let (mut lowest, mut highest, mut order) = (None, None, None);
+    for (row, factor) in conflict.rows.iter().zip(factors) {
+        if *factor.magnitude() != *one.magnitude() {
+            return None;
+        }
+        // The row as the sum takes it: its terms at least `least`.
+        let (sign, least) = if factor.sign() == Sign::Plus {
+            (1, row.lower)
+        } else {
+            (-1, row.upper?.checked_neg()?)
+        };
+        let mut points: Vec<(&str, i64)> = Vec::new();
+        for (variable, k) in &row.terms {
+            match point_of(variable) {
+                (point, "x") => points.push((point, sign * k)),
+                (_, "") if variable.starts_with('$') => {}
+                _ => return None,
+            }
+        }
+        let twice = match points.as_slice() {
+            &[(pin, 1)] => lowest.replace(pin).is_some(),
+            &[(pin, -1)] => highest.replace(pin).is_some(),
+            &[(_, a), (_, b)] if a == -b && row.upper == Some(0) && row.lower == 0 => false,
+            &[(right, 1), (left, -1)] | &[(left, -1), (right, 1)] => {
+                order.replace((left, right, row, least)).is_some()
+            }
+            _ => return None,
+        };
+        if twice {
+            return None;
+        }
+    }
+    let (left, right, row, needs) = order?;
+    let (left_row, cell, left_port) = child_pin(lowest?, expanded, declared)?;
+    let (right_row, other, right_port) = child_pin(highest?, expanded, declared)?;
+    if (&left_row, &cell) != (&right_row, &other) {
+        return None;
+    }
+    // Each point's run up or down that the order names, on one layer.
+    let graph = expanded.graph.as_option()?;
+    let run = |point: &str| {
+        graph.segments.iter().find(|s| {
+            (s.start == point || s.end == point)
+                && row.names.contains(&s.name)
+                && matches!(
+                    s.direction.as_known(),
+                    Some(segment::Direction::UP | segment::Direction::DOWN)
+                )
+        })
+    };
+    let layer = &run(left)?.layer;
+    if *layer != run(right)?.layer {
+        return None;
+    }
+    let needs = BigInt::from(needs) * conflict.grid;
+    let apart = &needs - conflict.excess() * conflict.grid;
+    // Pins that stand the other way round are ordered wrongly, not too near.
+    if apart.sign() != Sign::Plus {
+        return None;
+    }
+    let step = if writer == "script" {
+        format!(
+            "take one run a short way across on {layer} from its pin before it runs up or down \
+             (procedural_layouts.md, \"Stepping a run aside\")"
+        )
+    } else {
+        "write one column beside its pin, not on it, so that its wire steps across to it \
+         (stick_format.md, \"Two pins too near for a column each\")"
+            .to_string()
+    };
+    // Where the room of an end pad sets the distance, a step leaves it too.
+    let (landing, clear) = if conflicts::keeps_end_room(row) {
+        (
+            "its landing and the room of an end pad, which the no_end_pads statement named above \
+             would release,",
+            "landing, with that room,",
+        )
+    } else {
+        ("its landing,", "own landing")
+    };
+    Some(format!(
+        "The placed cell `{cell}` lets its pins `{left_port}` and `{right_port}` stand at most \
+         {} um apart across, and a straight run on {layer} at each, with {landing} needs {} um. \
+         Moving the pins in the cell, or reordering the tracks that the runs go to, may be the \
+         better fix. Else {step}, which helps where that pin's {clear} clears the other run.",
+        um_big(&apart),
+        um_big(&needs),
+    ))
+}
+
 /// The names of the failure's records that `found` or `gap_decls` places,
 /// each once, in the order first named (`_named`).
 fn named(

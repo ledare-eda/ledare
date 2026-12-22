@@ -587,7 +587,12 @@ other constraints pin the points down: where two points an odd number of grid
 steps apart about a free centre aren't fixed, the metric solve's first solve
 runs out of time instead ("metric solve did not finish"). To resolve a conflict,
 change one of its constraints: an order (in a diagram, where an element is
-drawn), a path, a row gap or a size.
+drawn), a path, a row gap or a size. Where the lines say only that two pins of
+one placed child stand too near across for a straight run at each, a drawing
+says so after them, with what the runs and their landings need and what to
+change
+([Two pins too near for a column each](stick_format.md#two-pins-too-near-for-a-column-each),
+[Stepping a run aside](procedural_layouts.md#stepping-a-run-aside)).
 
 Lowering finds a conflict at no cost where only differences contradict, as a
 cycle of them; where a correspondence takes part, the metric solve narrows its
