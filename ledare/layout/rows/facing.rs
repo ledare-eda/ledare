@@ -285,7 +285,7 @@ impl From<tech::Error> for Error {
 /// do; a group's areas in two rows of a frame or more keep the other frame's
 /// fill exclusions its space across, whatever their heights
 /// ([`facing_bands`]). A statement's members stand in one frame, which the
-/// rows' placement holds (native.rs, `frames_placed`). And a row of
+/// rows' placement holds (native/frames.rs, `frames_placed`). And a row of
 /// transistors' or taps' implant and well stay out of a row of cells' box,
 /// which no rule spaces ([`facing_boxes`]).
 pub fn facing(

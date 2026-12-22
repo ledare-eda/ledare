@@ -5,9 +5,9 @@
 # proto-message: ledare.rows.Rows
 #
 # A row of cells as the rows' placement gives it to the lowering
-# (rows/native.rs's `instance_row`), written by hand: two cells 4 um square
-# side by side, X1 as drawn and X2 turned a quarter, counterclockwise. Each
-# has a vss pin on m1 that spans it edge to edge, a rail, 0.34 um across:
+# (rows/native/records.rs's `instance_row`), written by hand: two cells 4 um
+# square side by side, X1 as drawn and X2 turned a quarter, counterclockwise.
+# Each has a vss pin on m1 that spans it edge to edge, a rail, 0.34 um across:
 # X1's along its bottom, left to right, and X2's, turned, along its right
 # edge, bottom to top, which its contact says (`upright`), as the placement
 # knows from the turn; and a pin `a` on m2, a terminal. Each has a shape

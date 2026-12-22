@@ -1911,29 +1911,30 @@ their frame makes each other's images (rows.md, "A row's axis mirrors the
 schematic's pairs.") are held by the placement to be mirror images as drawn by
 their netted shapes, by layer and box, the one's turned top to bottom about the
 middle of their box, and across x about the axis under a `half_turn`, as the
-other's (native.rs's `check_images`, which refuses after the rows' sources and
-says on which layers they differ, as `check_mirrored` holds a row of resistors'
-halves): under `mirror_y` one side, or the other with a half turn, the exact
-image; under a `half_turn` the other side; rows of capacitor units with their
-legs on opposite sides, their places, sizes and turns alike; and rows of
-resistors without a `|` whose `tap` sides are opposite (`"down"` with `"up"`),
-where the paired row's strips, contacts and pads are drawn as the required image
-of its partner (`passives::resistors_as_image` and `resistor_image_partners`)
-while keeping its own terminal names, nets and `Sized` cut ownership so
-off-midpoint contact arrays (such as 1,005 nm wide `gf180mcuD` resistors turned
-90/270 under `half_turn`) mirror onto the PDK's grid, checked by their netted
-shapes together with their resistor `body` layer and same resistor cell, with
-counts, sizes, multipliers and turns matching (the user's decision of
-2026-12-02, proposals/done/capacitor_pairs.md, "The placement's mirror check",
-and proposals/done/frame_fill.md, step 8, where the exact image, marker and all,
-was rejected: a pair would write the other side and a half turn for no
-difference in any conductor). The nets are the rows' pairs' check's. A quarter
-turn stands the cuts above or below and the marker on a vertical edge, and swaps
-the width and the length that Magic reads, which the cell records and LVS and
-the extraction answer (layout_library.md, "A cell records each MIM capacitor and
-resistor that it turns a quarter, ..."). Stick's `capacitors` and a procedural
-layout's take `turned` as `rows/declarations.rs` defines it, which each front
-end checks with the rows' crate (`check_turned_capacitors`): `turned_rc_drawn`
+other's (native/images.rs's `check_images`, which refuses after the rows'
+sources and says on which layers they differ, as `check_mirrored` holds a row of
+resistors' halves): under `mirror_y` one side, or the other with a half turn,
+the exact image; under a `half_turn` the other side; rows of capacitor units
+with their legs on opposite sides, their places, sizes and turns alike; and rows
+of resistors without a `|` whose `tap` sides are opposite (`"down"` with
+`"up"`), where the paired row's strips, contacts and pads are drawn as the
+required image of its partner (`passives::resistors_as_image` and
+`resistor_image_partners`) while keeping its own terminal names, nets and
+`Sized` cut ownership so off-midpoint contact arrays (such as 1,005 nm wide
+`gf180mcuD` resistors turned 90/270 under `half_turn`) mirror onto the PDK's
+grid, checked by their netted shapes together with their resistor `body` layer
+and same resistor cell, with counts, sizes, multipliers and turns matching (the
+user's decision of 2026-12-02, proposals/done/capacitor_pairs.md, "The
+placement's mirror check", and proposals/done/frame_fill.md, step 8, where the
+exact image, marker and all, was rejected: a pair would write the other side and
+a half turn for no difference in any conductor). The nets are the rows' pairs'
+check's. A quarter turn stands the cuts above or below and the marker on a
+vertical edge, and swaps the width and the length that Magic reads, which the
+cell records and LVS and the extraction answer (layout_library.md, "A cell
+records each MIM capacitor and resistor that it turns a quarter, ..."). Stick's
+`capacitors` and a procedural layout's take `turned` as `rows/declarations.rs`
+defines it, which each front end checks with the rows' crate
+(`check_turned_capacitors`): `turned_rc_drawn`
 (ledare/tests/turned_passives_test), drawn by a diagram, and `turned_rc_script`,
 by a script, each hold a row turned 90 through DRC, LVS and post-layout
 simulation on both PDKs. The middle of its top plates' span stands at x = 0, on
@@ -2118,9 +2119,9 @@ one to the other (`stacking::beyond_passives`), as a row keeps a row of cells'
 rules from every row below from which one may leave it nearer than its neighbour
 (`faced`; "A row of cells stacks by the rules between its cells' shapes ..."):
 the fill exclusion's space waived where one `exclude_fill` names both rows, by
-each row's group (native.rs's `fill_groups`), which the stacking compares by
-pair, where it compared two neighbours across their gap before. Across a row of
-cells, `faced` keeps the rules between the two rows' shapes that face, the
+each row's group (native/fill.rs's `fill_groups`), which the stacking compares
+by pair, where it compared two neighbours across their gap before. Across a row
+of cells, `faced` keeps the rules between the two rows' shapes that face, the
 seam's table's DE.4 among them, and waives no passive row's group: two rows of a
 capacitor of one `exclude_fill` across a thin row of cells stand their NDMY 20
 µm apart on gf180mcuD. Not done: a waiver there is a waiver of a row of cells'
@@ -2130,11 +2131,11 @@ the cells' waiver checks against every marker that the placement knows
 ("At a seam between two cells, ..."); it would change what `faced` reads for
 every row of cells, and no layout asks for it. The latch-up's measure of the
 rows with every gap at its least places them by this rule too, the groups with
-it (native.rs's `least_measured`), which stood two neighbouring capacitor rows
-of one group 20 µm apart before, where the placement stands them as near as the
-plates' space allows. The bare `c1`, `tie`, `c2` draws through DRC and LVS on
-both PDKs, its NDMY 20 µm apart on gf180mcuD, and under one `exclude_fill` its
-bottom plates 1.2 µm apart on both, no gap stated
+it (native/reaches.rs's `least_measured`), which stood two neighbouring
+capacitor rows of one group 20 µm apart before, where the placement stands them
+as near as the plates' space allows. The bare `c1`, `tie`, `c2` draws through
+DRC and LVS on both PDKs, its NDMY 20 µm apart on gf180mcuD, and under one
+`exclude_fill` its bottom plates 1.2 µm apart on both, no gap stated
 (stick/cases/capacitor_fill_exclusion_test.py; rows/stacking_tests.rs and
 rows/units_tests.rs hold rows of a capacitor, of units and of resistors across a
 tie). Two rows of transistors or taps across a passive row keep their
@@ -2810,11 +2811,11 @@ without an axis, a mirrored row whole as `b`, a lone cell on its own axis moved
 off it, a set of no pins, a meet and a line-up or two line-ups that move one row
 or half by different amounts, naming both, a cycle through either word, a
 mirrored row's halves moved nearer than their boxes or the rules allow, and,
-frames side by side, rows of two frames (native.rs, `frames_placed`), whose
-places across are the frames' gaps' and alignment's. Unlike a meet's, its rows
-need be no neighbours, in either order, nor their gap pinned, nor its sets of
-like numbers of pins, nor a pair of pins on one layer, as it pairs none, and a
-set may stand in several statements. A meet's own rule and words are as they
+frames side by side, rows of two frames (native/frames.rs, `frames_placed`),
+whose places across are the frames' gaps' and alignment's. Unlike a meet's, its
+rows need be no neighbours, in either order, nor their gap pinned, nor its sets
+of like numbers of pins, nor a pair of pins on one layer, as it pairs none, and
+a set may stand in several statements. A meet's own rule and words are as they
 were. A line-up joins nothing and gets no exception: the stacking keeps the
 rules between its rows' shapes as between any two rows', and `met_no_cuts`,
 `neighbours`, the stacking's exception for a meet's pins and the drawing step's
@@ -3107,15 +3108,15 @@ turned a quarter with its own top.
 - A backstop over the final geometry: once the rows stand, the placement merges
   the metal of every row of cells' cells across every seam that stands closed,
   abutting or met, and refuses the placement where a merged piece asks more than
-  a piece of one of its cells' within it (`native::joined`), at the source of
-  the first meet whose pins' metal is of the piece, and otherwise naming the
-  cells, which abut where their merged metal needs more space (gf180mcuD: three
-  rows of m5 plates 11 um across and 3.5 tall, which two meets join, each two
-  plates 7 um tall, narrow, all three 10.5, wide, which no meet's own check
-  sees). A meet's own check, too, refuses only a piece that its pins' metal is
-  of, not one that another meet of its rows joins. The gates above fall back
-  wherever an abutment's join would ask more, so the backstop never refuses an
-  abutment that they placed; it holds every path, present or to come, to the
+  a piece of one of its cells' within it (`native::meets::joined`), at the
+  source of the first meet whose pins' metal is of the piece, and otherwise
+  naming the cells, which abut where their merged metal needs more space
+  (gf180mcuD: three rows of m5 plates 11 um across and 3.5 tall, which two meets
+  join, each two plates 7 um tall, narrow, all three 10.5, wide, which no meet's
+  own check sees). A meet's own check, too, refuses only a piece that its pins'
+  metal is of, not one that another meet of its rows joins. The gates above fall
+  back wherever an abutment's join would ask more, so the backstop never refuses
+  an abutment that they placed; it holds every path, present or to come, to the
   same rule.
 
 A cell's `abut` is its author's promise as layout_library.md's entry defines it:
@@ -3545,64 +3546,64 @@ across rows, whose gaps a lowering widens, as it widens a gap between frames,
 which widens a cluster that the gate passed into an array. An `exclude_fill`'s
 members stand in one frame, which the placement holds, and the boxes that its
 statement draws there keep the other frames' fill exclusions their space: one
-over a row's cells is a shape of the frame, owned by the row (rows/native.rs,
-`held_bridges`), and a group's areas in two rows or more are a band across,
-which the other frames' fill exclusions keep their space from whatever the rows'
-heights (rows/facing.rs, `facing_bands`), as what box a statement draws turns on
-gaps and heights that a lowering moves (layout_library.md, "Frames side by side
-keep each `exclude_fill`'s members in one frame, ..."). The placement keeps the
-cells' shapes beside the rows' own (`Placement.cell_shapes`, each with its
-marker's group), none of which the drawing step draws, as it places the cells,
-and writes each frame's rows of cells, its markers' groups and the boxes that it
-holds (placed.proto's `Frame.cells`, `fill_markers`, `bridges`), so that the
-lowering keeps what the placement and its replay keep; the lowering's request
-adds the cells' shapes to their frame's shapes (draw/lowering_request.rs). A
-frame of rows of cells aligns at a single-subcell row of cells whose subcell
-records a settled horizontal axis (not quarter-turned;
-proposals/done/frame_fill.md, step 11), at a tap row that it holds, a substrate
-tie spanning its cells, or at its top or bottom: a row of cells has no rail of
-its own. A meet joins two rows of one frame, placed with that frame's rows; one
-whose rows stand in two frames is refused, as are cells abutting across frames,
-which nothing states: each frame stands as far from the ones before it as the
-rules between their shapes ask, and an instance is placed once across the
-frames. *Rejected:* another name than proposals/done/composition.md's `frame`
-for the declaration, which its section 1 left open: `stack`, `column` and
-`group` were the rows engine's or are a picture's already, and `frame` clashed
-with no name that `layout.py` exported, as `capacitor` did in step 4, only with
-the rows engine's `frames.py`, whose frames were the same idea, stacks side by
-side, and which step 9 deleted; one frame through `place_frames` (it is
-`place_rows`); a default alignment; the gaps between frames as the rows engine's
-`Corridor` lanes, counted before the routing (the picture states what stands in
-a gap); alignment by the frames' drawn extents, routing included, as `Beside`
-aligned them (the routing comes after placement); named rows aligned at their
-envelopes (a resistor row's holds the implant, not the rail) or rows without a
-rail or single-row horizontal axis (nothing to align on — multi-subcell rows,
-unmirrored transistor rows, and paired passive rows without a middle rail or
-subcell; see "Frames side by side align at their horizontal (`mirror_y`) axes
-through one single-row anchor per frame: ..."), or the names in any order (each
-names one frame's row, left to right, as the gaps do); a rail drawn taller to
-meet another's middle (`rail_widths`, a number for one PDK's implant); frames
-apart by their envelopes' clearance alone (they would stand apart by their
-widest rows' wells wherever any of their rows face); refusing a frame that holds
-a row of cells, as before step 7 of proposals/done/frame_fill.md (a large layout
-of frames side by side couldn't be cut into subcells, each frame lowered apart
-with its own fill); a row of cells' cells' boxes in place of their shapes (a
-cell's empty margin would hold the frames apart); a spacing rule of the frames'
-own for cells' shapes (a second implementation of what the placement keeps
-between cells and rows); `spacing.clearance`'s rules alone between a cell's
-shape and another frame's (they read a wide metal by each rectangle's width and
-miss what the decks ask beyond the descriptor's figures, which the seam's table
-holds); `beside_cells` and the stacking called as they stand, for a frame's
-clearance (they give how far, not which pairs, and the lowering, which holds
-each pair apart at the heights that it solves, depends on the facing's crate
-alone); a row of cells' shapes merged per layer before they are measured to cost
-(the user's decision 14); the cells' waiver of two markers of one group across
-frames, with or without its check of the box, and a box over two rows held by
-one of them (layout_library.md, "Frames side by side keep each `exclude_fill`'s
-members in one frame, ..."); every layer of the two frames present in the seam's
-table (on gf180mcuD a resistor's marker in another row 100 um away held a pair
-of poly shapes 600 nm apart rather than 300 nm, which a pinned gap would
-inherit).
+over a row's cells is a shape of the frame, owned by the row
+(rows/native/frames.rs, `held_bridges`), and a group's areas in two rows or more
+are a band across, which the other frames' fill exclusions keep their space from
+whatever the rows' heights (rows/facing.rs, `facing_bands`), as what box a
+statement draws turns on gaps and heights that a lowering moves
+(layout_library.md, "Frames side by side keep each `exclude_fill`'s members in
+one frame, ..."). The placement keeps the cells' shapes beside the rows' own
+(`Placement.cell_shapes`, each with its marker's group), none of which the
+drawing step draws, as it places the cells, and writes each frame's rows of
+cells, its markers' groups and the boxes that it holds (placed.proto's
+`Frame.cells`, `fill_markers`, `bridges`), so that the lowering keeps what the
+placement and its replay keep; the lowering's request adds the cells' shapes to
+their frame's shapes (draw/lowering_request.rs). A frame of rows of cells aligns
+at a single-subcell row of cells whose subcell records a settled horizontal axis
+(not quarter-turned; proposals/done/frame_fill.md, step 11), at a tap row that
+it holds, a substrate tie spanning its cells, or at its top or bottom: a row of
+cells has no rail of its own. A meet joins two rows of one frame, placed with
+that frame's rows; one whose rows stand in two frames is refused, as are cells
+abutting across frames, which nothing states: each frame stands as far from the
+ones before it as the rules between their shapes ask, and an instance is placed
+once across the frames. *Rejected:* another name than
+proposals/done/composition.md's `frame` for the declaration, which its section 1
+left open: `stack`, `column` and `group` were the rows engine's or are a
+picture's already, and `frame` clashed with no name that `layout.py` exported,
+as `capacitor` did in step 4, only with the rows engine's `frames.py`, whose
+frames were the same idea, stacks side by side, and which step 9 deleted; one
+frame through `place_frames` (it is `place_rows`); a default alignment; the gaps
+between frames as the rows engine's `Corridor` lanes, counted before the routing
+(the picture states what stands in a gap); alignment by the frames' drawn
+extents, routing included, as `Beside` aligned them (the routing comes after
+placement); named rows aligned at their envelopes (a resistor row's holds the
+implant, not the rail) or rows without a rail or single-row horizontal axis
+(nothing to align on — multi-subcell rows, unmirrored transistor rows, and
+paired passive rows without a middle rail or subcell; see "Frames side by side
+align at their horizontal (`mirror_y`) axes through one single-row anchor per
+frame: ..."), or the names in any order (each names one frame's row, left to
+right, as the gaps do); a rail drawn taller to meet another's middle
+(`rail_widths`, a number for one PDK's implant); frames apart by their
+envelopes' clearance alone (they would stand apart by their widest rows' wells
+wherever any of their rows face); refusing a frame that holds a row of cells, as
+before step 7 of proposals/done/frame_fill.md (a large layout of frames side by
+side couldn't be cut into subcells, each frame lowered apart with its own fill);
+a row of cells' cells' boxes in place of their shapes (a cell's empty margin
+would hold the frames apart); a spacing rule of the frames' own for cells'
+shapes (a second implementation of what the placement keeps between cells and
+rows); `spacing.clearance`'s rules alone between a cell's shape and another
+frame's (they read a wide metal by each rectangle's width and miss what the
+decks ask beyond the descriptor's figures, which the seam's table holds);
+`beside_cells` and the stacking called as they stand, for a frame's clearance
+(they give how far, not which pairs, and the lowering, which holds each pair
+apart at the heights that it solves, depends on the facing's crate alone); a row
+of cells' shapes merged per layer before they are measured to cost (the user's
+decision 14); the cells' waiver of two markers of one group across frames, with
+or without its check of the box, and a box over two rows held by one of them
+(layout_library.md, "Frames side by side keep each `exclude_fill`'s members in
+one frame, ..."); every layer of the two frames present in the seam's table (on
+gf180mcuD a resistor's marker in another row 100 um away held a pair of poly
+shapes 600 nm apart rather than 300 nm, which a pinned gap would inherit).
 
 **A gap between native rows is pinned, or at least a value, which the lowering
 widens to the room that the routing needs, holding it equal to its images under
@@ -8155,17 +8156,17 @@ layout that states the side back with its gaps pinned give each shape one place,
 which the report gives and the statement reads. A row's own shapes, its
 devices', taps' and rails', move as one, up with the row and across with its
 frame. What the rows' placement draws again as it moves the rows apart and gives
-a row is a guard ring's (rows/native.rs's `placed_rings`): on each conductor
-layer, one piece of each of its columns for each row that it passes, at the
-column's left and right edges and from the row's bottom (in its bottom tap row,
-the ring's), whose top alone stretches to the next row's bottom, which the order
-leaves out, and which the placement lists in the same order wherever the rows
-stand; and its contacts, whose count grows with the columns, on the contact and
-mcon layers, which no via's pads keep a space from: a via joins metals, as the
-lowering refuses another, its pads stand on them and on the cuts between them,
-and neither PDK keeps a space between those and another layer. The shapes that
-no row draws stand where the request places them, but for the wells, the
-implants and a guard ring's taps, which the placement draws again, on layers
+a row is a guard ring's (rows/native/tap_rows.rs's `placed_rings`): on each
+conductor layer, one piece of each of its columns for each row that it passes,
+at the column's left and right edges and from the row's bottom (in its bottom
+tap row, the ring's), whose top alone stretches to the next row's bottom, which
+the order leaves out, and which the placement lists in the same order wherever
+the rows stand; and its contacts, whose count grows with the columns, on the
+contact and mcon layers, which no via's pads keep a space from: a via joins
+metals, as the lowering refuses another, its pads stand on them and on the cuts
+between them, and neither PDK keeps a space between those and another layer. The
+shapes that no row draws stand where the request places them, but for the wells,
+the implants and a guard ring's taps, which the placement draws again, on layers
 that no via's pads keep a space from either. It may be left out where the item
 holds one shape there; it is refused where the item holds several and it is left
 out, or past the last. A routed item's shapes on a layer, a node's or a run's
@@ -10442,23 +10443,24 @@ function that a row of cells places, ...", under Procedural layouts).
   `sd`, matching `dummies`/`butted`, matching slots, and paired terminal sets,
   leaving diffusion sharing and contact equivalence to authoritative
   verification on placed geometry via `DeclaredFrame.images` in
-  `rows/native.rs::check_transistor_images` for subcells only, never altering
-  flat layouts; non-subcell instance rows keep their vertical `|` rule); in
-  scripts (`plan.rs`), `mirror_y` (`!across`, never `half_turn`) passive row
-  pairs from single-frame `place_rows(..., images = ...)` intersected with
-  `circuit.pairs`; composed device-by-device across lone 0°/180° callees for
-  whole-owned pairs. Vertical pair membership is tracked separately and required
-  explicitly (with no empty-list fallback) in `Part.left_to_right_devices`
-  (sorted, requiring every own occurrence to mirror across `|` and every callee
-  drawing either member to stand alone, turned 0°/180°, with `axis` and both
-  members in its own `left_to_right_devices`), so a pair mirrored both ways
-  (such as `C1 | C2` over `C2 | C1` with `images`) keeps its parent's
-  left-to-right fill and `|` check while neither a script calling
-  `top_to_bottom(axis = top)` over unmirrored transistors, a wrapper placing a
-  rail-only `top_to_bottom` callee beside unmirrored transistors, a wrapper
-  borrowing an unpaired vertical axis (`M5 | M5`) beside unmirrored transistors,
-  nor a subcell combining `M0 | M0` with a top-to-bottom-only pair conflates
-  vertical and horizontal credit (proposals/done/frame_fill.md, step 9).
+  `rows/native/images.rs::check_transistor_images` for subcells only, never
+  altering flat layouts; non-subcell instance rows keep their vertical `|`
+  rule); in scripts (`plan.rs`), `mirror_y` (`!across`, never `half_turn`)
+  passive row pairs from single-frame `place_rows(..., images = ...)`
+  intersected with `circuit.pairs`; composed device-by-device across lone
+  0°/180° callees for whole-owned pairs. Vertical pair membership is tracked
+  separately and required explicitly (with no empty-list fallback) in
+  `Part.left_to_right_devices` (sorted, requiring every own occurrence to mirror
+  across `|` and every callee drawing either member to stand alone, turned
+  0°/180°, with `axis` and both members in its own `left_to_right_devices`), so
+  a pair mirrored both ways (such as `C1 | C2` over `C2 | C1` with `images`)
+  keeps its parent's left-to-right fill and `|` check while neither a script
+  calling `top_to_bottom(axis = top)` over unmirrored transistors, a wrapper
+  placing a rail-only `top_to_bottom` callee beside unmirrored transistors, a
+  wrapper borrowing an unpaired vertical axis (`M5 | M5`) beside unmirrored
+  transistors, nor a subcell combining `M0 | M0` with a top-to-bottom-only pair
+  conflates vertical and horizontal credit (proposals/done/frame_fill.md, step
+  9).
 - **Its level** is its depth in the call tree, 1 where the block's own layout
   calls it, which the variant's levels and the file's agree on, as each subcell
   is called once. The block bounds it, `ledare_block(subcell_depth = ...)`, as

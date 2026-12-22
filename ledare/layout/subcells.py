@@ -151,10 +151,10 @@ def drawings(cell: Cell) -> list[list[Shape]]:
 def _key(device: circuit_pb2.Device) -> bytes:
     """What makes two dummies one: their MOSFETs but their fingers, their
     nets, cell, class, polarity and size, as the rows gather them
-    (rows/native.rs, `gathered`), as protobuf writes a copy of the MOSFET
-    with its fingers cleared, which keeps what protobuf keeps of the rest,
-    an unknown field among it, as it reads it: made once a dummy, which the
-    extension's plan compares by its hash (`flatten::Dummies`)."""
+    (rows/native/transistor_rows.rs, `gathered`), as protobuf writes a copy of
+    the MOSFET with its fingers cleared, which keeps what protobuf keeps of the
+    rest, an unknown field among it, as it reads it: made once a dummy, which
+    the extension's plan compares by its hash (`flatten::Dummies`)."""
     key = circuit_pb2.Mosfet()
     key.CopyFrom(device.mosfet)
     key.ClearField("fingers")

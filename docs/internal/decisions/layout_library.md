@@ -2322,36 +2322,36 @@ names the piece's layer and box, its merged area against the limit and rule, the
 drawing's own statements whose boxes are in the piece (and the cell's own where
 unstated shapes of the cell's own reach beyond them), and each placed cell's
 shapes by its path; a cell drawn elsewhere has no shapes to read, so its
-exclusion is left to DRC at sign-off. The rows' placement (`rows/native.rs`,
-`check_fill_exclusion_limit`) also refuses an `exclude_fill` group early at
-initial placement (skipped during lowering's gap replay) whenever a sound lower
-bound on its merged fill exclusion already exceeds the limit — naming the
-statement via `FillGroup.source` — before lowering runs: for blocks-only groups,
-any bridge cluster formed by `placed::cell_rules::bridges` (unioned with
-connected fill-exclusion shapes) within a maximal contiguous run of
-non-transistor rows joined only by pinned gaps (including every single row of
-cells, whose cells' relative x-positions never change in lowering); and for
-groups naming passive rows (or legacy passive devices), the bounding box of
-their contributors within each maximal contiguous run of non-transistor rows
-whose consecutive gaps are either pinned or outside every `Rows.beyond` bound
-(unioned with connected fill-exclusion shapes of contributing cells), since
-lowering cannot shrink those gaps via gap trading (`row_gaps::floor`) and never
-shrinks non-transistor rows. Cross-row cell merges across free gaps, spans
-across tradable `Rows.beyond` or transistor-intervening gaps, gaps widened past
-the limit by lowering, and ungrouped exclusions remain `finish`'s job.
-*Rejected:* leaving out the deck's dummy rules, as the density rules are (a
-chip's fill would then put dummy diffusion under capacitors, depending on what
-is around them); NDMY only over capacitors large enough to fail alone (in a
-block, a smaller one can be part of an empty 20 µm square); leaving DE.3 to DRC
-alone (too late once a layout or a parent's bridging statement has grown past
-15,000 µm², and DRC reports no statement names or cell paths); leaving
-guaranteed DE.3 violations to `finish` alone (after a row of cells'
-`exclude_fill` pulls its cells closer, lowering either wastes solver time or
-fails with a misleading pin-alignment conflict before `finish` runs); refusing
-DE.3 at `exclude_fill`'s call before placement (Stick's front end and procedural
-`--plan` lack drawn cells/PDK data, and blocks-only statements draw no bridge
-where cells remain ≥ `space` apart); falling back to unwaived spacing in
-`waiver_holds` when a bridge would exceed DE.3 (silently turns `exclude_fill`
+exclusion is left to DRC at sign-off. The rows' placement
+(`rows/native/fill.rs`, `check_fill_exclusion_limit`) also refuses an
+`exclude_fill` group early at initial placement (skipped during lowering's gap
+replay) whenever a sound lower bound on its merged fill exclusion already
+exceeds the limit — naming the statement via `FillGroup.source` — before
+lowering runs: for blocks-only groups, any bridge cluster formed by
+`placed::cell_rules::bridges` (unioned with connected fill-exclusion shapes)
+within a maximal contiguous run of non-transistor rows joined only by pinned
+gaps (including every single row of cells, whose cells' relative x-positions
+never change in lowering); and for groups naming passive rows (or legacy passive
+devices), the bounding box of their contributors within each maximal contiguous
+run of non-transistor rows whose consecutive gaps are either pinned or outside
+every `Rows.beyond` bound (unioned with connected fill-exclusion shapes of
+contributing cells), since lowering cannot shrink those gaps via gap trading
+(`row_gaps::floor`) and never shrinks non-transistor rows. Cross-row cell merges
+across free gaps, spans across tradable `Rows.beyond` or transistor-intervening
+gaps, gaps widened past the limit by lowering, and ungrouped exclusions remain
+`finish`'s job. *Rejected:* leaving out the deck's dummy rules, as the density
+rules are (a chip's fill would then put dummy diffusion under capacitors,
+depending on what is around them); NDMY only over capacitors large enough to
+fail alone (in a block, a smaller one can be part of an empty 20 µm square);
+leaving DE.3 to DRC alone (too late once a layout or a parent's bridging
+statement has grown past 15,000 µm², and DRC reports no statement names or cell
+paths); leaving guaranteed DE.3 violations to `finish` alone (after a row of
+cells' `exclude_fill` pulls its cells closer, lowering either wastes solver time
+or fails with a misleading pin-alignment conflict before `finish` runs);
+refusing DE.3 at `exclude_fill`'s call before placement (Stick's front end and
+procedural `--plan` lack drawn cells/PDK data, and blocks-only statements draw
+no bridge where cells remain ≥ `space` apart); falling back to unwaived spacing
+in `waiver_holds` when a bridge would exceed DE.3 (silently turns `exclude_fill`
 into a no-op instead of refusing an impossible merge); special-casing
 `exclude_fill` provenance in lowering's conflict formatter (many other placement
 factors — cell widths, `abut`, metal/cut rules — shift rows' pins alike, and
@@ -2609,9 +2609,9 @@ hold whatever the gaps and heights keep the four agreed:
 
 - **A statement's members stand in one frame.** The rows' placement refuses one
   whose rows of cells' instances or passive rows stand in two frames or more
-  (rows/native.rs, `one_frame_each`), for a script and a diagram alike, before
-  it places a row: no box joins two frames, and one statement for each frame
-  draws what one over both would where they don't join.
+  (rows/native/frames.rs, `one_frame_each`), for a script and a diagram alike,
+  before it places a row: no box joins two frames, and one statement for each
+  frame draws what one over both would where they don't join.
 - **A box over one row's cells moves with that row.** A row's cells stand at one
   place among each other wherever the row moves, so the box that a group's
   statement draws over its areas in one row is a shape of the frame, owned by
@@ -2788,11 +2788,11 @@ the subcell's path, or its path and that of a subcell that it flattened in turn;
 already the block's. Its pins, image top to bottom and abutting edges, claims on
 its placer, are dropped. Its dummies are the cell's: each joins the cell's dummy
 of the same key, its fingers added, as one drawing's rows gather theirs
-(rows/native.rs, `gathered`), at any depth, as each level flattens the one
-below; one of a key that the cell has none of is renamed after the cell's own
-against the whole module. The key is the dummy's MOSFET but its fingers
-(subcells.py, `_key`, protobuf's writing of it): its four nets, its cell (the
-model), its class, its polarity, its finger's width and length, and its
+(rows/native/transistor_rows.rs, `gathered`), at any depth, as each level
+flattens the one below; one of a key that the cell has none of is renamed after
+the cell's own against the whole module. The key is the dummy's MOSFET but its
+fingers (subcells.py, `_key`, protobuf's writing of it): its four nets, its cell
+(the model), its class, its polarity, its finger's width and length, and its
 multiplier, which the rows' `gathered` doesn't compare as they make every dummy
 of multiplier 1. So the cell reports one dummy a key, which the fingers'
 recognition (fingers.rs) needs to tell their fingers apart, and which the

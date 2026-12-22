@@ -5,7 +5,7 @@
 # proto-message: ledare.Library
 #
 # A cell with an axis of its own, for the rows of cells' tests
-# (instances_tests.rs, native_tests.rs, place_rows_tests.rs,
+# (instances_tests.rs, native/*_tests.rs, place_rows_tests.rs,
 # instance_rows_test.py), drawn by hand as cells.txtpb's are, of
 # cells_circuit.txtpb's module latch, which declares a pair and so has its
 # axis at its x = 0; a test sets `pdk` to the PDK that it places on.

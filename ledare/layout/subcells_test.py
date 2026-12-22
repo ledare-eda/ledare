@@ -772,7 +772,7 @@ def _old_name(instance: Instance) -> str:
 def _old_dummy_key(mosfet: circuit_pb2.Mosfet) -> bytes:
     """What makes two dummies one: their MOSFETs but their fingers, their
     nets, cell, class, polarity and size, as the rows gather them
-    (rows/native.rs, `gathered`)."""
+    (rows/native/transistor_rows.rs, `gathered`)."""
     key = circuit_pb2.Mosfet()
     key.CopyFrom(mosfet)
     key.ClearField("fingers")

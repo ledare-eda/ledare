@@ -159,8 +159,8 @@ subcell may picture a top-to-bottom pair — of transistors (pre-checked in Stic
 for opposite `sd`, matching `dummies`/`butted`, matching pattern slots, and
 paired terminal sets, leaving diffusion sharing and contact equivalence to
 authoritative verification on placed `mos::Row` geometry via
-`DeclaredFrame.images` in `rows/native.rs::check_transistor_images` for subcells
-alone, never altering flat layouts — so syntactically different but
+`DeclaredFrame.images` in `rows/native/images.rs::check_transistor_images` for
+subcells alone, never altering flat layouts — so syntactically different but
 geometrically equivalent rows like `L1 . M1 . R1` over `L2 M2 R2` pass while
 geometrically differing rows like `L1 . M1 . R1` over `L2 / M2 / R2` are refused
 on placed geometry) or passive rows (capacitors, capacitor units, or resistors)
@@ -533,11 +533,11 @@ so a leg can't stand centred on the grid (proposals/done/capacitor_pairs.md,
 open question 2); a capacitor named in several places and several rows, its
 units together as many as its multiplier, in rows of units of one frame alone,
 which the placement checks against the rows that it takes (rows/units.rs,
-native.rs's `units_counted`; `place_frames` refuses any passive device in two
-frames); of a capacitor that the layout and its subcells draw in part, a
-script's or a diagram's, as many as its own count, the units that its part
-counts, or the block's multiplier, less those that the parts of the subcells
-that it places count, which the placement's request carries
+native/passive_rows.rs's `units_counted`; `place_frames` refuses any passive
+device in two frames); of a capacitor that the layout and its subcells draw in
+part, a script's or a diagram's, as many as its own count, the units that its
+part counts, or the block's multiplier, less those that the parts of the
+subcells that it places count, which the placement's request carries
 (`PlaceRequest.units`, `rows_inputs::own_units`), each frame's rows held to it
 where they draw some, as a capacitor's units stand in one frame, and a count
 that no frame's rows draw refused of the whole layout, the call tree holding the
@@ -993,16 +993,16 @@ rings surround).
   stop at the columns, flush, so that the ring's outline has no step in its
   diffusion or its metal, however far the block's other rows reach: their
   diffusion at the columns' taps' outer edges, their rails on to the columns'
-  conductors' (`native::closing`), and a column's conductors out to its
-  outermost shape where they stop short of it, as a wide tap's rail is narrower
-  than its tap (`rings::drawn`). Within the ring the columns shield what the tap
-  rows don't reach; a row outside it that reaches further keeps the DRC deck's
-  latch-up distances to its taps, as any row does. *Rejected:* the tap rows
-  spanning every row's extent, as tap rows outside a ring do ("Taps are rows."),
-  which ran them 4.145 um past the buck stage's ring on gf180mcuD, two U's of
-  COMP that SH.6 advises against; their diffusion on to the columns' outermost
-  shape, past their taps where a column's m1 overhangs its tap (10 nm on
-  gf180mcuD, 75 nm on sky130A), a notch in every ring's sides; a wide ring's
+  conductors' (`native::tap_rows::closing`), and a column's conductors out to
+  its outermost shape where they stop short of it, as a wide tap's rail is
+  narrower than its tap (`rings::drawn`). Within the ring the columns shield
+  what the tap rows don't reach; a row outside it that reaches further keeps the
+  DRC deck's latch-up distances to its taps, as any row does. *Rejected:* the
+  tap rows spanning every row's extent, as tap rows outside a ring do ("Taps are
+  rows."), which ran them 4.145 um past the buck stage's ring on gf180mcuD, two
+  U's of COMP that SH.6 advises against; their diffusion on to the columns'
+  outermost shape, past their taps where a column's m1 overhangs its tap (10 nm
+  on gf180mcuD, 75 nm on sky130A), a notch in every ring's sides; a wide ring's
   rails ending at its columns' narrower m1, where every tap row's rail runs its
   tap's length (`mos.tap_row`), for a column or a wire to join it anywhere.
 - **What placement draws.** Once the rows are stacked, each column runs from the
@@ -1037,10 +1037,10 @@ rings surround).
   cells (a ring around cells is later work: proposals/done/stick_hierarchy.md,
   "Later"), which the placement refuses where it stands among all the rows as
   declared, after its own source, so that one between an outer ring's tap and
-  its inner ring's is found too (rows/native.rs's `ringless`); in no other ring
-  (`checking::rings`), but for a ring around a ring ("A ring may surround one
-  ring of the other region's taps, ...", below). A butted row in it faces its
-  columns with its taps, of their implant and net, at the taps' space.
+  its inner ring's is found too (rows/native/prepare.rs's `ringless`); in no
+  other ring (`checking::rings`), but for a ring around a ring ("A ring may
+  surround one ring of the other region's taps, ...", below). A butted row in it
+  faces its columns with its taps, of their implant and net, at the taps' space.
 - **By PDK.** A ring is a statement of the rows' placement, as a tap's rows of
   contacts are (G17), so a block may state it by PDK: one diagram that serves
   both draws the ring's tap rows as before, one line each, and its columns are
@@ -1178,12 +1178,12 @@ n-well with a hole in it, and sky130A's deck holds "nwellHole" to a deep
 n-well's enclosure of 1.03 um: the probe's NMOS double ring, its rows alone,
 fell short of it once, the PMOS's, whose second ring of substrate taps needs no
 hole, passed. `ring` reads no PDK, so placement refuses it, at the second ring's
-tap's line, saying to leave the second ring out there (`native::holes`).
-ring_cases' fixtures cover the PMOS's double ring on sky130A, both on gf180mcuD.
-*Rejected:* a deep n-well under the annulus (the NMOS would stand in an isolated
-p-well, another device, which no rule asks for and the descriptor has none of);
-a ring broken where the hole would close (no ring, "A block states a guard ring
-around rows, ...").
+tap's line, saying to leave the second ring out there
+(`native::tap_rows::holes`). ring_cases' fixtures cover the PMOS's double ring
+on sky130A, both on gf180mcuD. *Rejected:* a deep n-well under the annulus (the
+NMOS would stand in an isolated p-well, another device, which no rule asks for
+and the descriptor has none of); a ring broken where the hole would close (no
+ring, "A block states a guard ring around rows, ...").
 
 **A gate's head holds two cuts at least, a second row of contacts below the
 first where its gates' span holds one, its straps' pads reaching down for two
@@ -1250,13 +1250,13 @@ so from the start. `place_rows` is given every name of the statements' `at`
 cut: a row whose pins name one is drawn again with those heads, each by its net
 and its place among the row's heads of that net, and a mirrored row's by each
 half that draws it, a head joined across the axis by both, as the rows name a
-row's pins only once it is drawn (native.rs, `named_heads`; building.rs,
-`build_mos_with`). The head is drawn as on a net stated whole: one cut where its
-gates' span holds one, and as many as fit along it where that is more, as
-gf180mcuD's heads over two gates of the crossings' quad hold two. The cell
-records each cut of the head, its contacts' and its stack's up to "m1", under
-the pin's name (`Geometry.named_cuts`, `NamedCut.head`), as the lowering records
-a named via's, so that the redundant cuts take its single cuts as the
+row's pins only once it is drawn (native/transistor_rows.rs, `named_heads`;
+building.rs, `build_mos_with`). The head is drawn as on a net stated whole: one
+cut where its gates' span holds one, and as many as fit along it where that is
+more, as gf180mcuD's heads over two gates of the crossings' quad hold two. The
+cell records each cut of the head, its contacts' and its stack's up to "m1",
+under the pin's name (`Geometry.named_cuts`, `NamedCut.head`), as the lowering
+records a named via's, so that the redundant cuts take its single cuts as the
 statement's, the item as any cut's, `clkb: contact`, which the exceptions file
 pins by exact count (signoff.md, "The redundant cuts hold every connection to
 two cuts ...").
@@ -1507,7 +1507,7 @@ block states its resistance-critical nets, ..."), which the rows' request gives
   double tail's latch fell 0.05 um short;
 - a tap row's rail on the net of a matched group's strap is no less tall than
   holds as many rows of a first via's cuts at the PDK's figure as of another
-  via's at the layers' own enclosure (`native::rail_width`,
+  via's at the layers' own enclosure (`native::tap_rows::rail_width`,
   `primitives.array_inset`), and no taller: 0.50 um on gf180mcuD where 0.38 um
   is the least that holds a via's pad, one row, and 1.02 um where a block states
   0.9 um (`tap(..., rail_width=...)`, the Miller OTA's), two rows, where a
@@ -1554,40 +1554,40 @@ which costs the voltage divider no area, and widen a cut's pad to hold one at
 the figure where it is narrower, as sky130A's li over a 0.19 um licon slot is,
 which held its mcons 10 nm inside; and a row of resistors draws a matched
 resistor's terminal's Metal1 as wide as two first vias side by side, each within
-it by the figure, 1.02 um on gf180mcuD, wider than the 1 um strip (native.rs,
-`resistor_row`; passives.py, `matched_heads`), as the divider leaves each head
-by two vias for its electromigration limits, which 0.93 um held only at Metal1's
-own enclosure; at no area. What the rows' change cost each gf180mcuD layout, and
-the placements that two blocks state for it, are proposals/done/signoff.md's
-step 8c and blocks.md's entries of the preamplifier and the StrongARM.
-*Rejected:* every cut by the descriptor's own enclosures (decision 15: 8 of 25
-layouts needed a picture edit, for every device's cuts, where only matched ones'
-resistance varying is mismatch); on sky130A, a matched strap's mcons on a pad
-past the diffusion's end, where its li could be wide, the strap narrow over the
-diffusion (a new drawing, whose pads would meet their neighbours' as the straps
-do, and which moves the mcons from the contacts that they serve); every region
-of a matched row at the matched length (above: the double tail's 26.9 %, for
-regions whose straps are unmatched); on sky130A, each matched region at least as
-long as its strap, which keeps the li off the gates (measured: the current
-mirror's layouts 10.1 % to 13.2 % larger than on main, the fast OTA's 14.5 % and
-the StrongARM's 18.0 %, 209.4 um², over its 193.75 um² ceiling, where letting
-the li reach over them cost those 2.6 % at most, and the four tracks' threshold
-scan, which the li over its gates was suspected of, failed so too); a matched
-strap drawn as wide as its first via's pad (more Metal1 along every strap, where
-the room is needed beside the via alone, and the pad encloses a via past the
-strap's ends, which a wider strap doesn't); one via per matched resistor's head
-(its electromigration limits need two) and wider strips (another resistance,
-which the divider's sweep chose); a rail as tall only where a via that the
-routing joins to a matched device lands on it (the rows don't know where the
-routing lands, and the rails that a matched net's routing doesn't land on cost a
-grid step or two of height, which a tap's `rail_width` can't lower past the
-pad); sources and drains alone, sparing the heads (cheaper, but CO.6iii holds
-every contact; signoff.md's entry gives its figures); the gate terminal's strap
-as wide as a matched head's pad (tried for the StrongARM's notch: the notch was
-another pad's); each head at a height of its own (heads of one row stand on one
-line, which the row's routing and its neighbours' heads read); the head's
-contacts inset so that its pad stays over the poly (fewer contacts for nothing
-that the spacing check doesn't keep).
+it by the figure, 1.02 um on gf180mcuD, wider than the 1 um strip
+(native/passive_rows.rs, `resistor_row`; passives.py, `matched_heads`), as the
+divider leaves each head by two vias for its electromigration limits, which 0.93
+um held only at Metal1's own enclosure; at no area. What the rows' change cost
+each gf180mcuD layout, and the placements that two blocks state for it, are
+proposals/done/signoff.md's step 8c and blocks.md's entries of the preamplifier
+and the StrongARM. *Rejected:* every cut by the descriptor's own enclosures
+(decision 15: 8 of 25 layouts needed a picture edit, for every device's cuts,
+where only matched ones' resistance varying is mismatch); on sky130A, a matched
+strap's mcons on a pad past the diffusion's end, where its li could be wide, the
+strap narrow over the diffusion (a new drawing, whose pads would meet their
+neighbours' as the straps do, and which moves the mcons from the contacts that
+they serve); every region of a matched row at the matched length (above: the
+double tail's 26.9 %, for regions whose straps are unmatched); on sky130A, each
+matched region at least as long as its strap, which keeps the li off the gates
+(measured: the current mirror's layouts 10.1 % to 13.2 % larger than on main,
+the fast OTA's 14.5 % and the StrongARM's 18.0 %, 209.4 um², over its 193.75 um²
+ceiling, where letting the li reach over them cost those 2.6 % at most, and the
+four tracks' threshold scan, which the li over its gates was suspected of,
+failed so too); a matched strap drawn as wide as its first via's pad (more
+Metal1 along every strap, where the room is needed beside the via alone, and the
+pad encloses a via past the strap's ends, which a wider strap doesn't); one via
+per matched resistor's head (its electromigration limits need two) and wider
+strips (another resistance, which the divider's sweep chose); a rail as tall
+only where a via that the routing joins to a matched device lands on it (the
+rows don't know where the routing lands, and the rails that a matched net's
+routing doesn't land on cost a grid step or two of height, which a tap's
+`rail_width` can't lower past the pad); sources and drains alone, sparing the
+heads (cheaper, but CO.6iii holds every contact; signoff.md's entry gives its
+figures); the gate terminal's strap as wide as a matched head's pad (tried for
+the StrongARM's notch: the notch was another pad's); each head at a height of
+its own (heads of one row stand on one line, which the row's routing and its
+neighbours' heads read); the head's contacts inset so that its pad stays over
+the poly (fewer contacts for nothing that the spacing check doesn't keep).
 
 **A row's taps hold it within its devices' tap distance by the module that the
 sign-off check holds a finished cell to: each point of its diffusion to the
@@ -1757,10 +1757,10 @@ by one outer row, and bounds between rows hold every contributor inside it
 wherever the lowering places the rows (step 3 of
 proposals/done/mosfet_classes.md).** Native placement assembles one rectangle of
 each marker over a run after the frame's wells, implants and rings
-(`native::assemble_marker_bands` for a single-class frame; `native::mixed_bands`
-for runs in a mixed frame). Its contributors are the run's shapes on the layers
-that its marker stands over, whether or not the marker changes a figure of
-theirs:
+(`native::marker_bands::assemble_marker_bands` for a single-class frame;
+`native::mixed::mixed_bands` for runs in a mixed frame). Its contributors are
+the run's shapes on the layers that its marker stands over, whether or not the
+marker changes a figure of theirs:
 
 - diffusion, with butted taps, and taps, a guard ring's tap columns and ring
   taps among them, by the diffusion enclosure (DV.6's 0.24 um);
@@ -2396,24 +2396,24 @@ neighbours alone. A row holds a handful, so no index of the grown pads is kept.
 The rows then hold the whole assembled row, both halves of a mirrored one, to
 the same spaces: each untaken net's m1 against every other net's at the drawn
 space and its own net's that it doesn't touch at the layer's space
-(rows/native.rs, `untaken_room`, through a spatial index), as a half's search
-can't see across its axis; and its pieces to the least area. A pad grows
-covering no gate, so no matched group's coverage and no `same_metal` statement
-changes, and within the row's extent. Beyond the row, nothing fixed stands
-nearer than before: the gaps between native rows are found of their shapes, each
-layer's space raised by the wide metal's among them by each shape's short side
-(rows/stacking.rs, `rules_gap` and `wide_space`), so other rows keep the rules
-from it; and the lowering's proof reads it as a shape drawn before the routing,
-against every route, at the wide metal's space too (routing.md, "An order keeps
-a shape's wide-metal space ..."). No m1 of a row of transistors is wide: its
-widest, a butted tap's on both PDKs, is 830 nm across on gf180mcuD and 620 nm on
-sky130A, under their wide widths of 10.005 um and 3 um, and a grown pad stays
-within its region, narrower still, so no wide metal's space stands beside a
-grown pad. A pad that no rectangle grows, or whose metal stands nearer the row's
-other metal than those spaces, is refused at the row's line, with its net and
-the ways out, wider fingers or routing of its own, in a diagram's words or a
-script's (`PlaceRequest.script`); `finish`'s check stays the backstop of what no
-row draws, a direct drawing's and a Python layout's.
+(rows/native/transistor_rows.rs, `untaken_room`, through a spatial index), as a
+half's search can't see across its axis; and its pieces to the least area. A pad
+grows covering no gate, so no matched group's coverage and no `same_metal`
+statement changes, and within the row's extent. Beyond the row, nothing fixed
+stands nearer than before: the gaps between native rows are found of their
+shapes, each layer's space raised by the wide metal's among them by each shape's
+short side (rows/stacking.rs, `rules_gap` and `wide_space`), so other rows keep
+the rules from it; and the lowering's proof reads it as a shape drawn before the
+routing, against every route, at the wide metal's space too (routing.md, "An
+order keeps a shape's wide-metal space ..."). No m1 of a row of transistors is
+wide: its widest, a butted tap's on both PDKs, is 830 nm across on gf180mcuD and
+620 nm on sky130A, under their wide widths of 10.005 um and 3 um, and a grown
+pad stays within its region, narrower still, so no wide metal's space stands
+beside a grown pad. A pad that no rectangle grows, or whose metal stands nearer
+the row's other metal than those spaces, is refused at the row's line, with its
+net and the ways out, wider fingers or routing of its own, in a diagram's words
+or a script's (`PlaceRequest.script`); `finish`'s check stays the backstop of
+what no row draws, a direct drawing's and a Python layout's.
 
 On gf180mcuD's 0.36 um fingers the pad of 0.26 by 0.34 um grows across to 0.43
 by 0.34 um, and on sky130A's 0.42 um along to 0.26 by 0.32 um. A pad grown
@@ -2667,7 +2667,7 @@ these hold:
    placement's request is of it, every frame's of a layout of frames side by
    side, a ring's among them, which is a third thing too, though the module
    holds it nowhere where the net is no device's bulk, as an outer ring's
-   (`uncontacted::untapped`, native.rs's `frames_placed`);
+   (`uncontacted::untapped`, native/frames.rs's `frames_placed`);
 3. the two MOSFETs are of one gate each in the whole layout, fingers times
    multiplier 1, so that the net stands in one region, and those terminals are
    the facing ends of the two groups that share it;

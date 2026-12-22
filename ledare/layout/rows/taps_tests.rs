@@ -269,7 +269,7 @@ fn equally_near_tap_rows_hold_a_row_by_the_lower() {
     // Where a row's two tap rows each hold it alone, as near, the lower
     // holds it (decisions/rows.md, "As a lowering spreads the rows, ...").
     // That its reach names the lower, "z", which names would order after
-    // the upper, "a", is rows/native_tests.rs's.
+    // the upper, "a", is rows/native/reaches_tests.rs's.
     let near = Furthest {
         distance: 3000.0,
         x: 0.0,

@@ -361,18 +361,24 @@ INVENTORY: dict[str, InventoryEntry] = {
         view="seam lookup (cells beside cells)",
         reads=frozenset({("dynamic_layer_dim",), ("dynamic_space",)}),
     ),
-    "ledare/layout/rows/native.rs": InventoryEntry(
+    "ledare/layout/rows/native/marker_bands.rs": InventoryEntry(
+        view="the frame's class view / marker band cap growth & min_width_nm",
+        reads=frozenset({("dynamic_layer_dim",), ("extension", "poly", "diff")}),
+    ),
+    "ledare/layout/rows/native/meets.rs": InventoryEntry(
+        view="the frame's class view (a met pin's metal's min_width_nm) / seam "
+        "lookup (rows of cells that meet)",
+        reads=frozenset({("dynamic_layer_dim",), ("dynamic_space",)}),
+    ),
+    "ledare/layout/rows/native/mixed.rs": InventoryEntry(
+        view="each connected well's figures, the largest of its rows' views, "
+        "else the base",
+        reads=frozenset({("enclosure", "nwell", "tap")}),
+    ),
+    "ledare/layout/rows/native/transistor_rows.rs": InventoryEntry(
         view="each row's view, under its markers (the frame's class view in a "
-        "frame of one class) / each connected well's figures, the largest of "
-        "its rows' views / seam lookup / marker band cap growth & min_width_nm",
-        reads=frozenset(
-            {
-                ("dynamic_layer_dim",),
-                ("dynamic_space",),
-                ("enclosure", "nwell", "tap"),
-                ("extension", "poly", "diff"),
-            }
-        ),
+        "frame of one class)",
+        reads=frozenset({("dynamic_space",)}),
     ),
     "ledare/layout/rows/rings.rs": InventoryEntry(
         view="the ring's class view; the n-well's figures between a column "

@@ -14,7 +14,7 @@
 //! are the clients' keys"): the rows' crate names a contact
 //! `{row}.{net}.{gate|sd}.{i}`, a passive device's terminal
 //! `{row}.{device}.{a|b}` and a cell's pin `{row}.{instance}.{port}[.{k}]`
-//! (rows/native.rs), none of which is read here. The one name that it
+//! (rows/native/records.rs), none of which is read here. The one name that it
 //! spells is a contact's support's, `native.{contact}`, which the rows'
 //! crate writes and the lowering reads by that spelling (`Contact::obstacle`
 //! in rows/native.rs and in routing/lowering/values/lowered_rows.rs).

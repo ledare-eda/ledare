@@ -74,7 +74,8 @@ impl Block {
 /// What the flattening records of a cell of a row: its blocks' matched
 /// groups, in the order that it reads them, their members' channels where
 /// it puts them, each member's row unnamed, as the row names it
-/// (`native::instance_row`); and the channels of each block, by its owner.
+/// (`native::records::instance_row`); and the channels of each block, by its
+/// owner.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Records {
     pub groups: Vec<MatchedGroup>,

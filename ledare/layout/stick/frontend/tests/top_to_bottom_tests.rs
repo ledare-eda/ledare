@@ -577,7 +577,8 @@ fn subcell_top_to_bottom_devices_defers_diffusion_to_geometry_excludes_instances
 
     // 1. Equivalent diffusion syntax (`L1 . M1 . R1` over `L2 M2 R2`):
     //    the front end does not reject on syntactic marks, leaving diffusion
-    //    sharing equivalence to placed geometry (`rows/native.rs::check_transistor_images`).
+    //    sharing equivalence to placed geometry
+    //    (`rows/native/images.rs::check_transistor_images`).
     let mut diff_facts = pair_facts();
     add_images(&mut diff_facts);
     let nmos = |d: &str, g: &str| {

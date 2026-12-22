@@ -6,8 +6,8 @@
     explicit contacted diffusion sharing (`L1 . M1 . R1`) and whose lower row writes the default
     space (`L2 M2 R2`), which produces identical reflected placed geometry for equal-width devices
     (proposals/done/frame_fill.md, step 9). The front end leaves diffusion-sharing equivalence to
-    placed geometry (`rows/native.rs::check_transistor_images`), so the subcell passes on both PDKs
-    beside the unmirrored bias frame.
+    placed geometry (`rows/native/images.rs::check_transistor_images`), so the subcell passes on
+    both PDKs beside the unmirrored bias frame.
 """
 
 

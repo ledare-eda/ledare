@@ -790,7 +790,7 @@ pub fn rows_held<'a>(
     }
     // A shape that a row owns whose top another row's offset stands by, a
     // guard ring's conductor piece, which reaches the next row's bottom as
-    // the placement draws it again (rows/native.rs's `placed_rings`).
+    // the placement draws it again (rows/native/tap_rows.rs's `placed_rings`).
     let mut shape_tops = Ordered::new();
     for p in placed.iter() {
         for (s, (_, (top, _))) in p.edges.iter() {

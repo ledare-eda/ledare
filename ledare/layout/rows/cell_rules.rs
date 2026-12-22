@@ -28,9 +28,10 @@
 //!   space from every other fill exclusion ([`crowded`]), where cells side
 //!   by side waive the space between two markers of one group, which the
 //!   layout merges (`instances::beside_cells`); frames side by side keep a
-//!   group's boxes, which they hold within each frame (`native::held_bridges`),
-//!   a group's areas in two rows as a band across (facing.rs, `facing_bands`),
-//!   and a statement's members in one frame (`native::one_frame_each`).
+//!   group's boxes, which they hold within each frame
+//!   (`native::frames::held_bridges`), a group's areas in two rows as a band
+//!   across (facing.rs, `facing_bands`), and a statement's members in one frame
+//!   (`native::frames::one_frame_each`).
 
 use geometry::Rect;
 use std::collections::{BTreeMap, BTreeSet};

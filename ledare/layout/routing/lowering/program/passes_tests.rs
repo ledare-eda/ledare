@@ -3306,7 +3306,7 @@ mod program_wiring {
     #[test]
     fn a_wire_passes_over_a_bound_that_stands_for_no_layer() {
         // On the descriptor of the routing's layers alone, a row of cells'
-        // bound stands for no layer (`no_layers`, rows/native_tests.rs's
+        // bound stands for no layer (`no_layers`, rows/native/records_tests.rs's
         // `a_bound_stands_for_no_layer_on_a_descriptor_of_the_routing_s_layers_alone`):
         // one under the wire, stated above it, keeps nothing from it, and
         // the wire draws across it, from p's via on its m1 pin to q's. The

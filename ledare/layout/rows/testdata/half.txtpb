@@ -6,7 +6,7 @@
 #
 # One of a pair of cells that a mirrored row of cells places, as the DAC
 # comparator's arrays, for the rows of cells' tests (instances_tests.rs,
-# native_tests.rs, place_rows_tests.rs, instance_rows_test.py), drawn by
+# native/*_tests.rs, place_rows_tests.rs, instance_rows_test.py), drawn by
 # hand as cells.txtpb's are, of cells_circuit.txtpb's module half; a test
 # sets `pdk` to the PDK that it places on.
 #
