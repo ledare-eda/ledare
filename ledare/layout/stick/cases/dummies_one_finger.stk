@@ -4,33 +4,36 @@
 layout(
     interface = interface(
         ports = [
-            port("vss", vss_pin),
-            port("b", b_pin),
-            port("c", c_pin),
-            port("y", y_pin),
+            expose(port("vss"), vss_pin),
+            expose(port("b"), b_pin),
+            expose(port("c"), c_pin),
+            expose(port("y"), y_pin),
         ],
     ),
     frames = [
         frame(
             columns = [
-                vss_pin := column("vss", to = "top"),
+                vss_pin := column(net("vss"), to = "top"),
                 left_end(m23, taps),
-                b_pin := column("b", to = "top"),
-                c_pin := column("c", to = "top"),
-                y_pin := column("y", to = "top"),
+                b_pin := column(net("b"), to = "top"),
+                c_pin := column(net("c"), to = "top"),
+                y_pin := column(net("y"), to = "top"),
                 right_end(m23, taps),
             ],
             rows = [
                 m23 := row(
                     "M2 M3",
                     above = [
-                        t_bc := track(wire("b", b_pin, gate(m23)), wire("c", gate(m23), c_pin)),
+                        t_bc := track(
+                            wire(net("b"), b_pin, gate(m23)),
+                            wire(net("c"), gate(m23), c_pin),
+                        ),
                     ],
                     sd = "down",
                     dummies = p().dummies,
                 ),
-                t_y := track(wire("y", contacts(m23), y_pin)),
-                taps := rail("vss", contacts(m23), vss_pin),
+                t_y := track(wire(net("y"), contacts(m23), y_pin)),
+                taps := rail(net("vss"), contacts(m23), vss_pin),
             ],
         ),
     ],

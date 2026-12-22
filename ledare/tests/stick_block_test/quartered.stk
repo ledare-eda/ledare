@@ -4,79 +4,79 @@
 layout(
     interface = interface(
         ports = [
-            port("d", sites = {"left": d_left, "right": d_right}),
-            port("g", sites = {"left": g_left, "right": g_right}),
-            port("s", s_col),
+            expose(port("d"), sites = {"left": d_left, "right": d_right}),
+            expose(port("g"), sites = {"left": g_left, "right": g_right}),
+            expose(port("s"), s_col),
         ],
         requires_from_parent = [
-            connect("d", any_of = ["left", "right"]),
-            connect("g", any_of = ["left", "right"]),
+            connect(port("d"), any_of = ["left", "right"]),
+            connect(port("g"), any_of = ["left", "right"]),
         ],
     ),
     frames = [
         frame(
             columns = [
-                d_left := column("d"),
-                g_left := column("g"),
+                d_left := column(net("d")),
+                g_left := column(net("g")),
                 left_end(r90, r270, m90, m270),
                 right_end(r90, r270, m90, m270),
-                s_col := column("s"),
-                d_right := column("d"),
-                g_right := column("g"),
+                s_col := column(net("s")),
+                d_right := column(net("d")),
+                g_right := column(net("g")),
             ],
             rows = [
-                t_d := track(wire("d", d_left, d_right, layer = "m4")),
-                r90 := cells(
-                    "X1",
-                    turned = {"X1": 90},
+                t_d := track(wire(net("d"), d_left, d_right, layer = "m4")),
+                r90 := cell(
+                    part("X1"),
+                    turned = 90,
                     above = [
-                        t_1s := track(wire("s", contacts(r90), s_col, layer = "m4")),
+                        t_1s := track(wire(net("s"), contacts(r90), s_col, layer = "m4")),
                         t_1 := track(
-                            wire("d", d_left, contacts(r90), layer = "m4"),
-                            wire("g", contacts(r90), g_right, layer = "m4"),
+                            wire(net("d"), d_left, contacts(r90), layer = "m4"),
+                            wire(net("g"), contacts(r90), g_right, layer = "m4"),
                         ),
                     ],
                 ),
-                r270 := cells(
-                    "X2",
-                    turned = {"X2": 270},
+                r270 := cell(
+                    part("X2"),
+                    turned = 270,
                     above = [
                         t_2 := track(
-                            wire("g", g_left, contacts(r270), layer = "m4"),
-                            wire("d", contacts(r270), d_right, layer = "m4"),
+                            wire(net("g"), g_left, contacts(r270), layer = "m4"),
+                            wire(net("d"), contacts(r270), d_right, layer = "m4"),
                         ),
-                        t_2s := track(wire("s", contacts(r270), s_col, layer = "m4")),
+                        t_2s := track(wire(net("s"), contacts(r270), s_col, layer = "m4")),
                     ],
                 ),
-                m90 := cells(
-                    "X3",
-                    mirrored = ["X3"],
-                    turned = {"X3": 90},
+                m90 := cell(
+                    part("X3"),
+                    mirrored = True,
+                    turned = 90,
                     above = [
                         t_3 := track(
-                            wire("d", d_left, contacts(m90), layer = "m4"),
-                            wire("g", contacts(m90), g_right, layer = "m4"),
+                            wire(net("d"), d_left, contacts(m90), layer = "m4"),
+                            wire(net("g"), contacts(m90), g_right, layer = "m4"),
                         ),
-                        t_3s := track(wire("s", contacts(m90), s_col, layer = "m4")),
+                        t_3s := track(wire(net("s"), contacts(m90), s_col, layer = "m4")),
                     ],
                 ),
-                m270 := cells(
-                    "X4",
-                    mirrored = ["X4"],
-                    turned = {"X4": 270},
+                m270 := cell(
+                    part("X4"),
+                    mirrored = True,
+                    turned = 270,
                     above = [
-                        t_4s := track(wire("s", contacts(m270), s_col, layer = "m4")),
+                        t_4s := track(wire(net("s"), contacts(m270), s_col, layer = "m4")),
                         t_4 := track(
-                            wire("g", g_left, contacts(m270), layer = "m4"),
-                            wire("d", contacts(m270), d_right, layer = "m4"),
+                            wire(net("g"), g_left, contacts(m270), layer = "m4"),
+                            wire(net("d"), contacts(m270), d_right, layer = "m4"),
                         ),
                     ],
                 ),
-                t_g := track(wire("g", g_left, g_right, layer = "m4")),
+                t_g := track(wire(net("g"), g_left, g_right, layer = "m4")),
             ],
         ),
     ],
     statements = [
-        single_cuts(["d", "g", "s"]),
+        single_cuts([net("d"), net("g"), net("s")]),
     ],
 )

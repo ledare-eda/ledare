@@ -4,29 +4,29 @@
 layout(
     interface = interface(
         ports = [
-            port("d", edge_part(d_col, "top")),
-            port("g", edge_part(g_col, "bottom")),
-            port("s", s_col),
+            expose(port("d"), edge_part(d_col, "top")),
+            expose(port("g"), edge_part(g_col, "bottom")),
+            expose(port("s"), s_col),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(s_rail, m1),
-                d_col := column("d", to = "top"),
-                g_col := column("g", to = "bottom"),
+                d_col := column(net("d"), to = "top"),
+                g_col := column(net("g"), to = "bottom"),
                 right_end(s_rail, m1),
-                s_col := column("s", to = ["top", "bottom"]),
+                s_col := column(net("s"), to = ["top", "bottom"]),
             ],
             rows = [
-                s_rail := rail("s", contacts(m1), s_col),
-                t_d := track(wire("d", contacts(m1), d_col)),
+                s_rail := rail(net("s"), contacts(m1), s_col),
+                t_d := track(wire(net("d"), contacts(m1), d_col)),
                 m1 := row("M1", sd = "up"),
-                t_g := track(wire("g", gate(m1), g_col)),
+                t_g := track(wire(net("g"), gate(m1), g_col)),
             ],
         ),
     ],
     statements = [
-        single_cuts(["s"]),
+        single_cuts([net("s")]),
     ],
 )

@@ -12,10 +12,10 @@ def core():
     return layout(
         interface = interface(
             ports = [
-                forward("X1.al"),
-                forward("X1.yr"),
-                forward("X1.vdd"),
-                forward("X1.vss"),
+                forward(pin("X1.al")),
+                forward(pin("X1.yr")),
+                forward(pin("X1.vdd")),
+                forward(pin("X1.vss")),
             ],
         ),
         frames = [
@@ -25,7 +25,7 @@ def core():
                     right_end(unit),
                 ],
                 rows = [
-                    unit := cells("X1"),
+                    unit := cell(part("X1")),
                 ],
             ),
         ],
@@ -35,10 +35,10 @@ def core():
 layout(
     interface = interface(
         ports = [
-            forward("X1.al"),
-            forward("X1.yr"),
-            forward("X1.vdd"),
-            forward("X1.vss"),
+            forward(pin("X1.al")),
+            forward(pin("X1.yr")),
+            forward(pin("X1.vdd")),
+            forward(pin("X1.vss")),
         ],
     ),
     frames = [
@@ -48,7 +48,7 @@ layout(
                 right_end(stage),
             ],
             rows = [
-                stage := cells(core()),
+                stage := cell(core()),
             ],
         ),
     ],

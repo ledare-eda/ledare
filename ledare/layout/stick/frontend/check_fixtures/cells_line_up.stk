@@ -9,17 +9,17 @@ layout(
                 right_end(arrays, stages, comparator),
             ],
             rows = [
-                arrays := cells("XP | XN", mirrored = ["XP"]),
+                arrays := cells("XP | XN", mirrored = [part("XP")]),
                 stages := cells("X1 X2"),
-                comparator := cells("XC"),
+                comparator := cell(part("XC")),
             ],
         ),
     ],
     statements = [
         exact_gap(stages, comparator, 0),
-        line_up(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
-        line_up(contact_set(comparator, "vss"), contact_set(right(arrays), "vss")),
-        line_up(contact_set(arrays, "vss"), contact_set(stages, "vss")),
-        meet(contact_set(stages, "vss"), contact_set(comparator, "vss")),
+        line_up(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp"))),
+        line_up(contact_set(comparator, net("vss")), contact_set(right(arrays), net("vss"))),
+        line_up(contact_set(arrays, net("vss")), contact_set(stages, net("vss"))),
+        meet(contact_set(stages, net("vss")), contact_set(comparator, net("vss"))),
     ],
 )

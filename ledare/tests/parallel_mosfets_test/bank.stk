@@ -11,32 +11,32 @@ pin_width = {"gf180mcuD": 600, "sky130A": 330}[pdk()]
 layout(
     interface = interface(
         ports = [
-            port("vss", vss_col),
-            port("g", g_col),
-            port("y", y_col),
-            port("z", z_col),
+            expose(port("vss"), vss_col),
+            expose(port("g"), g_col),
+            expose(port("y"), y_col),
+            expose(port("z"), z_col),
         ],
     ),
     frames = [
         frame(
             columns = [
-                z_col := column("z", min_width = pin_width, to = ["top", "bottom"]),
-                vss_col := column("vss", min_width = pin_width, to = ["top", "bottom"]),
+                z_col := column(net("z"), min_width = pin_width, to = ["top", "bottom"]),
+                vss_col := column(net("vss"), min_width = pin_width, to = ["top", "bottom"]),
                 left_end(ground, bank),
                 right_end(ground, bank),
-                g_col := column("g", min_width = pin_width, to = ["top", "bottom"]),
-                y_col := column("y", min_width = pin_width, to = ["top", "bottom"]),
+                g_col := column(net("g"), min_width = pin_width, to = ["top", "bottom"]),
+                y_col := column(net("y"), min_width = pin_width, to = ["top", "bottom"]),
             ],
             rows = [
-                ground := rail("vss", contacts(bank), vss_col),
-                t_y := track(wire("y", contacts(bank), y_col)),
-                t_z := track(wire("z", z_col, contacts(bank))),
+                ground := rail(net("vss"), contacts(bank), vss_col),
+                t_y := track(wire(net("y"), contacts(bank), y_col)),
+                t_z := track(wire(net("z"), z_col, contacts(bank))),
                 bank := row("M1 M3 M2", sd = "up"),
-                t_g := track(wire("g", gate(bank), g_col)),
+                t_g := track(wire(net("g"), gate(bank), g_col)),
             ],
         ),
     ],
     statements = [
-        same_metal(["M1", "M2", "M3"], coverage = "none"),
+        same_metal([part("M1"), part("M2"), part("M3")], coverage = "none"),
     ],
 )

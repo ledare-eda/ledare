@@ -19,16 +19,16 @@ const REFERENCES: &str = "layout(
         frame(
             columns = [
                 left_end(top, bottom),
-                a := column(\"vss\"),
-                b := column(\"vss\"),
+                a := column(net(\"vss\")),
+                b := column(net(\"vss\")),
                 right_end(top, bottom),
             ],
             rows = [
-                top := rail(\"vss\", a, b),
-                t1 := track(wire(\"vss\", a), wire(\"vss\", b)),
-                t2 := track(wire(\"vss\", a)),
-                t3 := track(wire(\"vss\", b)),
-                bottom := rail(\"vss\", a, b),
+                top := rail(net(\"vss\"), a, b),
+                t1 := track(wire(net(\"vss\"), a), wire(net(\"vss\"), b)),
+                t2 := track(wire(net(\"vss\"), a)),
+                t3 := track(wire(net(\"vss\"), b)),
+                bottom := rail(net(\"vss\"), a, b),
             ],
             symmetry = [
                 mirror_y(about = t2),
@@ -41,8 +41,8 @@ const REFERENCES: &str = "layout(
     ],
     interface = interface(
         ports = [
-            port(
-                \"vss\",
+            expose(
+                port(\"vss\"),
                 sites = {
                     \"a\": between_joins(a, t2, bottom),
                     \"b\": between_joins(b, t1, bottom),
@@ -50,7 +50,7 @@ const REFERENCES: &str = "layout(
             ),
         ],
         requires_from_parent = [
-            connect(\"vss\", all_sites = True),
+            connect(port(\"vss\"), all_sites = True),
         ],
     ),
 )
@@ -93,7 +93,9 @@ fn a_merge_renames_the_lower_track_where_its_references_keep_their_meaning() {
     assert!(text.contains("mirror_y(about = t1),"), "{text}");
     assert!(text.contains("mirror_y(within = [t1, t1]),"), "{text}");
     assert!(
-        text.contains("t1 := track(wire(\"vss\", a), wire(\"vss\", b), wire(\"vss\", a)),"),
+        text.contains(
+            "t1 := track(wire(net(\"vss\"), a), wire(net(\"vss\"), b), wire(net(\"vss\"), a)),"
+        ),
         "{text}"
     );
     assert!(!text.contains("t2"), "{text}");
@@ -103,8 +105,14 @@ fn a_merge_renames_the_lower_track_where_its_references_keep_their_meaning() {
 #[test]
 fn a_split_extends_a_within_and_an_order_and_moves_a_pin_to_the_new_track() {
     let text = edited(REFERENCES, "split t1 t0 --above --wires=2").unwrap();
-    assert!(text.contains("t0 := track(wire(\"vss\", b)),"), "{text}");
-    assert!(text.contains("t1 := track(wire(\"vss\", a)),"), "{text}");
+    assert!(
+        text.contains("t0 := track(wire(net(\"vss\"), b)),"),
+        "{text}"
+    );
+    assert!(
+        text.contains("t1 := track(wire(net(\"vss\"), a)),"),
+        "{text}"
+    );
     assert!(
         text.contains("\"b\": between_joins(b, t0, bottom)"),
         "{text}"
@@ -127,8 +135,8 @@ fn a_split_of_a_mirror_y_axis_is_refused() {
     assert_eq!(messages.len(), 1, "{messages:?}");
     let messages = edited(
         &REFERENCES.replace(
-            "t2 := track(wire(\"vss\", a)),",
-            "t2 := track(wire(\"vss\", a), wire(\"vss\", b)),",
+            "t2 := track(wire(net(\"vss\"), a)),",
+            "t2 := track(wire(net(\"vss\"), a), wire(net(\"vss\"), b)),",
         ),
         "split t2 t4 --below --wires=2",
     )
@@ -149,7 +157,7 @@ fn a_split_undoes_a_merge_and_a_move_back_undoes_a_move() {
     // both tracks.
     let text = REFERENCES
         .replace(
-            "    interface = interface(\n        ports = [\n            port(\n                \"vss\",\n                sites = {\n                    \"a\": between_joins(a, t2, bottom),\n                    \"b\": between_joins(b, t1, bottom),\n                },\n            ),\n        ],\n        requires_from_parent = [\n            connect(\"vss\", all_sites = True),\n        ],\n    ),\n",
+            "    interface = interface(\n        ports = [\n            expose(\n                port(\"vss\"),\n                sites = {\n                    \"a\": between_joins(a, t2, bottom),\n                    \"b\": between_joins(b, t1, bottom),\n                },\n            ),\n        ],\n        requires_from_parent = [\n            connect(port(\"vss\"), all_sites = True),\n        ],\n    ),\n",
             "",
         )
         .replace("                mirror_y(about = t2),\n", "")
@@ -184,15 +192,15 @@ fn a_track_edit_in_a_row_of_cells_keeps_its_list_and_the_rows_turns() {
             rows = [
                 stages := cells(
                     \"X1 | X2\",
-                    mirrored = [\"X1\"],
-                    turned = {\"X1\": 90, \"X2\": 270},
+                    mirrored = [part(\"X1\")],
+                    turned = {part(\"X1\"): 90, part(\"X2\"): 270},
                     above = [
-                        ua1 := track(wire(\"a\", contacts(stages))),
-                        ua2 := track(wire(\"y\", contacts(stages))),
+                        ua1 := track(wire(net(\"a\"), contacts(stages))),
+                        ua2 := track(wire(net(\"y\"), contacts(stages))),
                     ],
                     below = [
-                        ub1 := track(wire(\"vdd\", contacts(stages))),
-                        ub2 := track(wire(\"vss\", contacts(stages), layer = \"m3\")),
+                        ub1 := track(wire(net(\"vdd\"), contacts(stages))),
+                        ub2 := track(wire(net(\"vss\"), contacts(stages), layer = \"m3\")),
                     ],
                 ),
             ],
@@ -232,8 +240,8 @@ fn a_track_edit_in_a_row_of_cells_keeps_its_list_and_the_rows_turns() {
     assert_eq!(stages.thing.below[0].thing.wires.len(), 2, "{merged}");
     assert!(
         merged.contains(
-            "mirrored = [\"X1\"],
-                    turned = {\"X1\": 90, \"X2\": 270},"
+            "mirrored = [part(\"X1\")],
+                    turned = {part(\"X1\"): 90, part(\"X2\"): 270},"
         ),
         "{merged}"
     );

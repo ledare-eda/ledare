@@ -2,17 +2,17 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("bias", thru)]),
+    interface = interface(ports = [expose(port("bias"), thru)]),
     frames = [
         frame(
             columns = [
                 left_end(pair, tail),
-                thru := column("bias", to = ["top", "bottom"]),
+                thru := column(net("bias"), to = ["top", "bottom"]),
                 right_end(pair, tail),
             ],
             rows = [
                 pair := row("M1 M2", sd = "down"),
-                t1 := track(wire("tail", contacts(pair), contacts(tail))),
+                t1 := track(wire(net("tail"), contacts(pair), contacts(tail))),
                 tail := row("M0", sd = "up"),
             ],
         ),

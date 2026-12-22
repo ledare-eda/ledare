@@ -5,8 +5,8 @@ doubled = p().doubled
 layout(
     frames = [
         frame(
-            columns = [left_end(top), vss := column("vss", why = """the column of vss"""), right_end(top)],
-            rows = [top := rail("vss", vss, why = '''
+            columns = [left_end(top), vss := column(net("vss"), why = """the column of vss"""), right_end(top)],
+            rows = [top := rail(net("vss"), vss, why = '''
                 the rail of vss, along the top of the frame, which every column of vss joins and which the
                 frame's taps stand under
             ''')],

@@ -16,32 +16,32 @@ latched = p().latch_up != None
 layout(
     interface = interface(
         ports = [
-            port("g", edge_part(g_run, "top")),
-            port("d", w_d),
-            port("b", ground),
+            expose(port("g"), edge_part(g_run, "top")),
+            expose(port("d"), w_d),
+            expose(port("b"), ground),
         ],
     ),
     frames = [
         frame(
             columns = [
-                b_col := column("b", layer = "m1"),
+                b_col := column(net("b"), layer = "m1"),
                 left_end(top, nmos, ground),
                 right_end(top, nmos, ground),
-                g_run := column("g", layer = "m1", to = "top"),
+                g_run := column(net("g"), layer = "m1", to = "top"),
             ],
             rows = [
-                top := rail("b", b_col),
+                top := rail(net("b"), b_col),
                 nmos := row("M1", sd = "down"),
-                t_d := track(w_d := wire("d", contacts(nmos), to = "right")),
-                ground := rail("b", contacts(nmos), b_col),
+                t_d := track(w_d := wire(net("d"), contacts(nmos), to = "right")),
+                ground := rail(net("b"), contacts(nmos), b_col),
             ],
             straps = [
-                strap("g", gate(nmos), g_run),
+                strap(net("g"), gate(nmos), g_run),
             ],
         ),
     ],
     statements = [
-        single_cuts(["b", "d"]),
+        single_cuts([net("b"), net("d")]),
         exact_gap(top, nmos, p().antenna),
         exact_gap(nmos, ground, 3000 if latched else None),
     ],

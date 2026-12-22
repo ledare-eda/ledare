@@ -10,7 +10,7 @@ layout(
             ],
             rows = [
                 pair := row("M1 | M2", sd = "up"),
-                arrays := cells("XP | XN", mirrored = ["XP"]),
+                arrays := cells("XP | XN", mirrored = [part("XP")]),
             ],
             symmetry = [
                 mirror_x(nets = schematic("a")),
@@ -19,8 +19,8 @@ layout(
         ),
     ],
     statements = [
-        meet(inner(contact_set(left(pair), "topp")), contact_set(left(arrays), "topp")),
-        meet(arrays, contact_set(right(arrays), "topn")),
+        meet(inner(contact_set(left(pair), net("topp"))), contact_set(left(arrays), net("topp"))),
+        meet(arrays, contact_set(right(arrays), net("topn"))),
         pass_through(),
         pass_through(pair, arrays),
         exclude_fill(arrays),

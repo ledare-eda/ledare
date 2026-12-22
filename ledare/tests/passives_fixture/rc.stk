@@ -15,15 +15,21 @@ top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 
 layout(
-    interface = interface(ports = [port("a", a_col), port("b", b_col), port("vss", vss_col)]),
+    interface = interface(
+        ports = [
+            expose(port("a"), a_col),
+            expose(port("b"), b_col),
+            expose(port("vss"), vss_col),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(r, body),
                 right_end(r, body),
-                body_col := column("vss"),
+                body_col := column(net("vss")),
                 a_col := column(
-                    "a",
+                    net("a"),
                     min_width = pin_width,
                     to = ["top", "bottom"],
                     why = """
@@ -33,26 +39,26 @@ layout(
                         least
                     """,
                 ),
-                b_col := column("b", min_width = pin_width, to = ["top", "bottom"]),
+                b_col := column(net("b"), min_width = pin_width, to = ["top", "bottom"]),
             ],
             rows = [
-                t_vss := track(wire("vss", body_col, vss_top := via(vss_col))),
-                r := resistors("R", body := rail("vss", body_col), tap = "down"),
+                t_vss := track(wire(net("vss"), body_col, vss_top := via(vss_col))),
+                r := resistors("R", body := rail(net("vss"), body_col), tap = "down"),
             ],
             straps = [
-                strap("a", contacts(r), a_col),
-                strap("b", contacts(r), b_r := via(b_col)),
+                strap(net("a"), contacts(r), a_col),
+                strap(net("b"), contacts(r), b_r := via(b_col)),
             ],
         ),
         frame(
             columns = [
                 left_end(cap),
                 right_end(cap),
-                vss_col := column("vss", min_width = pin_width, to = ["top", "bottom"]),
+                vss_col := column(net("vss"), min_width = pin_width, to = ["top", "bottom"]),
             ],
             rows = [
                 t_wide := track(
-                    wire("b", b_wide := via(b_col), layer = "m4", to = "right"),
+                    wire(net("b"), b_wide := via(b_col), layer = "m4", to = "right"),
                     why = """
                         wide metal beyond capm on sky130A: b's m4, 4 um wide, from its column over
                         the capacitor to the cell's right edge, from which a parent's track over the
@@ -64,18 +70,18 @@ layout(
                 cap := capacitors("C", contacts = "right"),
             ],
             straps = [
-                strap("vss", contacts(cap), vss_cap := via(vss_col), layer = top),
+                strap(net("vss"), contacts(cap), vss_cap := via(vss_col), layer = top),
             ],
         ),
     ],
     align = "bottom",
     straps = [
-        strap("b", b_cap := via(b_col), contacts(cap), layer = top),
+        strap(net("b"), b_cap := via(b_col), contacts(cap), layer = top),
     ],
     statements = [
         above(b_cap, b_r),
         above(b_wide, b_r, when = sky130),
-        min_width(["b"], 4000 if sky130 else None, layers = ["m4"]),
+        min_width([net("b")], 4000 if sky130 else None, layers = ["m4"]),
         above(vss_top, vss_cap),
     ],
 )

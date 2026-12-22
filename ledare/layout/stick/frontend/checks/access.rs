@@ -17,7 +17,7 @@ use super::Checker;
 mod tests;
 
 impl<'a> Checker<'a> {
-    /// Check a `site("X1.vdd"[, "key"])` reference. When `expected_net` is
+    /// Check a `site(pin("X1.vdd")[, key = "left"])` reference. When `expected_net` is
     /// `Some`, verify that `X1.vdd` connects to that net in the schematic.
     pub(super) fn check_site_pin(
         &mut self,
@@ -87,7 +87,7 @@ impl<'a> Checker<'a> {
                     format!(
                         "{} cannot reach through private subcell `{sub}` placed in {row_name} to \
                          inner instance {:?}: address the private cut via `contact_set({row_name}, \
-                         {net:?}, ...)`{keys_hint}",
+                         net({net:?}), ...)`{keys_hint}",
                         pin.code(),
                         pin.device
                     ),

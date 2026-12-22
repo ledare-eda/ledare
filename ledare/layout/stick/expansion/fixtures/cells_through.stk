@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("vss", w_vss)]),
+    interface = interface(ports = [expose(port("vss"), w_vss)]),
     frames = [
         frame(
             columns = [
@@ -15,7 +15,7 @@ layout(
                     below = [
                         t_vss := track(
                             w_vss := wire(
-                                "vss",
+                                net("vss"),
                                 contacts(stages),
                                 layer = "m1",
                                 to = ["left", "right"],

@@ -33,14 +33,14 @@ fn designated_conductor_strip_sets_stick_midline_bound_line() {
     let diagram = r#"layout(
     interface = interface(
         ports = [
-            port("bias", p_bias),
-            port("inn", p_inn),
-            port("inp", p_inp),
-            port("mid", p_mid),
-            port("outn", p_outn),
-            port("outp", p_outp),
-            port("vdd", p_vdd),
-            port("vss", site("X3.vss")),
+            expose(port("bias"), p_bias),
+            expose(port("inn"), p_inn),
+            expose(port("inp"), p_inp),
+            expose(port("mid"), p_mid),
+            expose(port("outn"), p_outn),
+            expose(port("outp"), p_outp),
+            expose(port("vdd"), p_vdd),
+            expose(port("vss"), site(pin("X3.vss"))),
         ],
     ),
     frames = [
@@ -48,21 +48,21 @@ fn designated_conductor_strip_sets_stick_midline_bound_line() {
             columns = [
                 left_end(plug_row),
                 right_end(plug_row),
-                p_bias := column("bias", layer = "m3", to = ["top", "bottom"]),
-                p_inn := column("inn", layer = "m3", to = ["top", "bottom"]),
-                p_inp := column("inp", layer = "m3", to = ["top", "bottom"]),
-                p_mid := column("mid", layer = "m3", to = ["top", "bottom"]),
-                p_outn := column("outn", layer = "m3", to = ["top", "bottom"]),
-                p_outp := column("outp", layer = "m3", to = ["top", "bottom"]),
-                p_vdd := column("vdd", layer = "m3", to = ["top", "bottom"]),
+                p_bias := column(net("bias"), layer = "m3", to = ["top", "bottom"]),
+                p_inn := column(net("inn"), layer = "m3", to = ["top", "bottom"]),
+                p_inp := column(net("inp"), layer = "m3", to = ["top", "bottom"]),
+                p_mid := column(net("mid"), layer = "m3", to = ["top", "bottom"]),
+                p_outn := column(net("outn"), layer = "m3", to = ["top", "bottom"]),
+                p_outp := column(net("outp"), layer = "m3", to = ["top", "bottom"]),
+                p_vdd := column(net("vdd"), layer = "m3", to = ["top", "bottom"]),
             ],
             rows = [
-                plug_row := cells("X3"),
+                plug_row := cell(part("X3")),
             ],
         ),
     ],
     statements = [
-        line_at(midline(site("X3.vss")), x = 3955),
+        line_at(midline(site(pin("X3.vss"))), x = 3955),
     ],
 )
 "#;
@@ -182,14 +182,14 @@ fn straight_diode_strap_preserves_orientation_and_midline_while_bent_is_rejected
     let straight_diagram = r#"layout(
     interface = interface(
         ports = [
-            port("outn", d_strap),
-            port("bias", p_bias),
-            port("inn", p_inn),
-            port("inp", p_inp),
-            port("mid", p_mid),
-            port("outp", p_outp),
-            port("vdd", p_vdd),
-            port("vss", p_vss),
+            expose(port("outn"), d_strap),
+            expose(port("bias"), p_bias),
+            expose(port("inn"), p_inn),
+            expose(port("inp"), p_inp),
+            expose(port("mid"), p_mid),
+            expose(port("outp"), p_outp),
+            expose(port("vdd"), p_vdd),
+            expose(port("vss"), p_vss),
         ],
     ),
     frames = [
@@ -197,20 +197,20 @@ fn straight_diode_strap_preserves_orientation_and_midline_while_bent_is_rejected
             columns = [
                 left_end(vdd_r, load),
                 right_end(vdd_r, load),
-                p_bias := column("bias", layer = "m3", to = ["top", "bottom"]),
-                p_inn := column("inn", layer = "m3", to = ["top", "bottom"]),
-                p_inp := column("inp", layer = "m3", to = ["top", "bottom"]),
-                p_mid := column("mid", layer = "m3", to = ["top", "bottom"]),
-                p_outp := column("outp", layer = "m3", to = ["top", "bottom"]),
-                p_vdd := column("vdd", layer = "m3", to = ["top", "bottom"]),
-                p_vss := column("vss", layer = "m3", to = ["top", "bottom"]),
+                p_bias := column(net("bias"), layer = "m3", to = ["top", "bottom"]),
+                p_inn := column(net("inn"), layer = "m3", to = ["top", "bottom"]),
+                p_inp := column(net("inp"), layer = "m3", to = ["top", "bottom"]),
+                p_mid := column(net("mid"), layer = "m3", to = ["top", "bottom"]),
+                p_outp := column(net("outp"), layer = "m3", to = ["top", "bottom"]),
+                p_vdd := column(net("vdd"), layer = "m3", to = ["top", "bottom"]),
+                p_vss := column(net("vss"), layer = "m3", to = ["top", "bottom"]),
             ],
             rows = [
-                vdd_r := rail("vdd", contacts(load)),
+                vdd_r := rail(net("vdd"), contacts(load)),
                 load := row("M3", sd = "up"),
             ],
             straps = [
-                d_strap := strap("outn", contacts(load), gate(load)),
+                d_strap := strap(net("outn"), contacts(load), gate(load)),
             ],
         ),
     ],
@@ -317,28 +317,28 @@ fn axis_mirror_y_uses_subcell_twice_axis_y_instead_of_arbitrary_landmark() {
                 columns = [
                     left_end(c1, c2),
                     right_end(c1, c2),
-                    vss_col := column("vss", to = ["top", "bottom"]),
+                    vss_col := column(net("vss"), to = ["top", "bottom"]),
                 ],
                 rows = [
                     c1 := capacitors("C1", contacts = "right"),
                     c2 := capacitors("C2", contacts = "right"),
                 ],
                 straps = [
-                    s_outp := strap("outp", contacts(c1), layer = "m5"),
-                    s_outn := strap("outn", contacts(c2), layer = "m5"),
-                    strap("vss", contacts(c1), vss_col, layer = "m5"),
-                    strap("vss", contacts(c2), vss_col, layer = "m5"),
+                    s_outp := strap(net("outp"), contacts(c1), layer = "m5"),
+                    s_outn := strap(net("outn"), contacts(c2), layer = "m5"),
+                    strap(net("vss"), contacts(c1), vss_col, layer = "m5"),
+                    strap(net("vss"), contacts(c2), vss_col, layer = "m5"),
                 ],
                 symmetry = [
-                    mirror_y(nets = {"outn": "outp"}),
+                    mirror_y(nets = {net("outn"): net("outp")}),
                 ],
             ),
         ],
         interface = interface(
             ports = [
-                port("vss", vss_col),
-                port("outp", s_outp),
-                port("outn", s_outn),
+                expose(port("vss"), vss_col),
+                expose(port("outp"), s_outp),
+                expose(port("outn"), s_outn),
             ],
         ),
     )
@@ -346,14 +346,14 @@ fn axis_mirror_y_uses_subcell_twice_axis_y_instead_of_arbitrary_landmark() {
 layout(
     interface = interface(
         ports = [
-            port("bias", p_bias),
-            port("inn", p_inn),
-            port("inp", p_inp),
-            port("mid", p_mid),
-            port("outn", p_outn),
-            port("outp", p_outp),
-            port("vdd", p_vdd),
-            port("vss", p_vss),
+            expose(port("bias"), p_bias),
+            expose(port("inn"), p_inn),
+            expose(port("inp"), p_inp),
+            expose(port("mid"), p_mid),
+            expose(port("outn"), p_outn),
+            expose(port("outp"), p_outp),
+            expose(port("vdd"), p_vdd),
+            expose(port("vss"), p_vss),
         ],
         landmarks = {
             "stage_axis": axis(my),
@@ -366,7 +366,7 @@ layout(
                 right_end(stage),
             ],
             rows = [
-                stage := cells(stage_sub()),
+                stage := cell(stage_sub()),
             ],
             symmetry = [
                 my := mirror_y(axis = stage),
@@ -376,14 +376,14 @@ layout(
             columns = [
                 left_end(r1),
                 right_end(r1),
-                p_bias := column("bias", layer = "m3", to = ["top", "bottom"]),
-                p_inn := column("inn", layer = "m3", to = ["top", "bottom"]),
-                p_inp := column("inp", layer = "m3", to = ["top", "bottom"]),
-                p_mid := column("mid", layer = "m3", to = ["top", "bottom"]),
-                p_outn := column("outn", layer = "m3", to = ["top", "bottom"]),
-                p_outp := column("outp", layer = "m3", to = ["top", "bottom"]),
-                p_vdd := column("vdd", layer = "m3", to = ["top", "bottom"]),
-                p_vss := column("vss", layer = "m3", to = ["top", "bottom"]),
+                p_bias := column(net("bias"), layer = "m3", to = ["top", "bottom"]),
+                p_inn := column(net("inn"), layer = "m3", to = ["top", "bottom"]),
+                p_inp := column(net("inp"), layer = "m3", to = ["top", "bottom"]),
+                p_mid := column(net("mid"), layer = "m3", to = ["top", "bottom"]),
+                p_outn := column(net("outn"), layer = "m3", to = ["top", "bottom"]),
+                p_outp := column(net("outp"), layer = "m3", to = ["top", "bottom"]),
+                p_vdd := column(net("vdd"), layer = "m3", to = ["top", "bottom"]),
+                p_vss := column(net("vss"), layer = "m3", to = ["top", "bottom"]),
             ],
             rows = [
                 r1 := row("M0", sd = "up"),
@@ -523,14 +523,14 @@ fn multi_piece_straight_vertical_strap_supports_subruns_vertical_axis_and_midlin
             r#"layout(
     interface = interface(
         ports = [
-            port("bias", p_bias),
-            port("inn", p_inn),
-            port("inp", p_inp),
-            port("mid", p_mid),
-            port("outn", p_outn),
-            port("outp", p_outp),
-            port("vdd", p_vdd),
-            port("vss", {vss_expr}),
+            expose(port("bias"), p_bias),
+            expose(port("inn"), p_inn),
+            expose(port("inp"), p_inp),
+            expose(port("mid"), p_mid),
+            expose(port("outn"), p_outn),
+            expose(port("outp"), p_outp),
+            expose(port("vdd"), p_vdd),
+            expose(port("vss"), {vss_expr}),
         ],
 {landmarks}    ),
     frames = [
@@ -538,21 +538,21 @@ fn multi_piece_straight_vertical_strap_supports_subruns_vertical_axis_and_midlin
             columns = [
                 left_end(r_s, r_v, r_w),
                 right_end(r_s, r_v, r_w),
-                p_bias := column("bias", to = ["top", "bottom"]),
-                p_inn := column("inn", to = ["top", "bottom"]),
-                p_inp := column("inp", to = ["top", "bottom"]),
-                p_mid := column("mid", to = ["top", "bottom"]),
-                p_outn := column("outn", to = ["top", "bottom"]),
-                p_outp := column("outp", to = ["top", "bottom"]),
-                p_vdd := column("vdd", to = ["top", "bottom"]),
+                p_bias := column(net("bias"), to = ["top", "bottom"]),
+                p_inn := column(net("inn"), to = ["top", "bottom"]),
+                p_inp := column(net("inp"), to = ["top", "bottom"]),
+                p_mid := column(net("mid"), to = ["top", "bottom"]),
+                p_outn := column(net("outn"), to = ["top", "bottom"]),
+                p_outp := column(net("outp"), to = ["top", "bottom"]),
+                p_vdd := column(net("vdd"), to = ["top", "bottom"]),
             ],
             rows = [
-                r_s := cells("XS"),
-                r_v := cells("XV"),
-                r_w := cells("XW"),
+                r_s := cell(part("XS")),
+                r_v := cell(part("XV")),
+                r_w := cell(part("XW")),
             ],
             straps = [
-                bridge := strap("vss", contacts(r_s), contacts(r_v), contacts(r_w), layer = "m3"),
+                bridge := strap(net("vss"), contacts(r_s), contacts(r_v), contacts(r_w), layer = "m3"),
             ],
         ),
     ],
@@ -602,10 +602,10 @@ fn multi_piece_straight_vertical_strap_supports_subruns_vertical_axis_and_midlin
     assert_eq!(vss_exports.len(), 1);
     assert_eq!(vss_exports[0].parts.len(), 1);
 
-    // 2. `between_joins(bridge, contact_set(r_s, "vss"), contact_set(r_w, "vss"))` selects
+    // 2. `between_joins(bridge, contact_set(r_s, net("vss")), contact_set(r_w, net("vss")))` selects
     //    both chained vertical pieces across the intermediate row `r_v`.
     let subrun = expanded(&make_doc(
-        r#"between_joins(bridge, contact_set(r_s, "vss"), contact_set(r_w, "vss"))"#,
+        r#"between_joins(bridge, contact_set(r_s, net("vss")), contact_set(r_w, net("vss")))"#,
         false,
     ))
     .unwrap_or_else(|e| panic!("vertical strap multi-link between_joins must succeed: {e:?}"));
@@ -808,28 +808,28 @@ fn stick_expansion_reaches_segment_alias_canonicalization_and_designated_u_site_
         crate::expand_freeing(&variant, &rows, &facts, &crate::Free::Nothing).map_err(messages)
     };
 
-    // 1. `midline(site("X1.a"))` on the nonrectangular U-shaped site resolves to the
+    // 1. `midline(site(pin("X1.a")))` on the nonrectangular U-shaped site resolves to the
     //    designated left arm's centre x (NOT the U's bounding box), and moving
     //    `line_at(landmark("u_arm"), ...)` vs `statements` emits identical `BoundLine`s.
     let u_text = r#"layout(
     interface = interface(
         ports = [
-            port("bias", site("X1.a")),
-            port("inn", col_inn),
-            port("inp", col_inp),
-            port("outn", col_outn),
-            port("outp", col_outp),
-            port("mid", col_mid),
-            port("vdd", w_vdd),
-            port("vss", w_vss),
+            expose(port("bias"), site(pin("X1.a"))),
+            expose(port("inn"), col_inn),
+            expose(port("inp"), col_inp),
+            expose(port("outn"), col_outn),
+            expose(port("outp"), col_outp),
+            expose(port("mid"), col_mid),
+            expose(port("vdd"), w_vdd),
+            expose(port("vss"), w_vss),
         ],
         landmarks = {
-            "u_arm": midline(site("X1.a")),
+            "u_arm": midline(site(pin("X1.a"))),
             "vdd_line": midline(w_vdd),
         },
         guarantees = [
-            reaches("mid", to = "top"),
-            reaches("vdd", to = ["left", "right"]),
+            reaches(port("mid"), to = "top"),
+            reaches(port("vdd"), to = ["left", "right"]),
             line_at(landmark("u_arm"), x = 0),
         ],
     ),
@@ -837,22 +837,22 @@ fn stick_expansion_reaches_segment_alias_canonicalization_and_designated_u_site_
         frame(
             columns = [
                 left_end(stages),
-                col_inn := column("inn", to = ["top", "bottom"]),
-                col_inp := column("inp", to = ["top", "bottom"]),
-                col_outn := column("outn", to = ["top", "bottom"]),
-                col_outp := column("outp", to = ["top", "bottom"]),
-                col_mid := column("mid", to = "top"),
+                col_inn := column(net("inn"), to = ["top", "bottom"]),
+                col_inp := column(net("inp"), to = ["top", "bottom"]),
+                col_outn := column(net("outn"), to = ["top", "bottom"]),
+                col_outp := column(net("outp"), to = ["top", "bottom"]),
+                col_mid := column(net("mid"), to = "top"),
                 right_end(stages),
             ],
             rows = [
                 stages := cells(
                     "X1 X2",
                     above = [
-                        t_vdd := track(w_vdd := wire("vdd", contacts(stages), layer = "m1", to = ["left", "right"])),
-                        t_mid := track(wire("mid", contacts(stages), col_mid, layer = "m4")),
+                        t_vdd := track(w_vdd := wire(net("vdd"), contacts(stages), layer = "m1", to = ["left", "right"])),
+                        t_mid := track(wire(net("mid"), contacts(stages), col_mid, layer = "m4")),
                     ],
                     below = [
-                        t_vss := track(w_vss := wire("vss", contacts(stages), layer = "m1", to = ["left", "right"])),
+                        t_vss := track(w_vss := wire(net("vss"), contacts(stages), layer = "m1", to = ["left", "right"])),
                     ],
                 ),
             ],

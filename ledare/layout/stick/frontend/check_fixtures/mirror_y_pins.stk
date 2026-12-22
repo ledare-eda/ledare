@@ -2,20 +2,20 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("vss", b)]),
+    interface = interface(ports = [expose(port("vss"), b)]),
     frames = [
         frame(
             columns = [
                 left_end(top, bottom),
-                a := column("vss"),
-                b := column("vss", to = ["top", "bottom"]),
+                a := column(net("vss")),
+                b := column(net("vss"), to = ["top", "bottom"]),
                 right_end(top, bottom),
             ],
             rows = [
-                top := rail("vss"),
-                high := track(wire("vss", a, end())),
-                low := track(wire("vss", a, b)),
-                bottom := rail("vss"),
+                top := rail(net("vss")),
+                high := track(wire(net("vss"), a, end())),
+                low := track(wire(net("vss"), a, b)),
+                bottom := rail(net("vss")),
             ],
             symmetry = [
                 mirror_y(),

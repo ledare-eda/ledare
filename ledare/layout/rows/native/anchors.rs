@@ -266,7 +266,7 @@ impl AnchorFrame<'_> {
                 .any(|r| r.placements.iter().any(|p| p.name == instance));
             if exists {
                 return refused(format!(
-                    "{context}: landmark_of({}, {}) in frame {} requires a checked physical \
+                    "{context}: landmark_of(part({}), {}) in frame {} requires a checked physical \
                      interface on instance {}",
                     quoted(instance),
                     quoted(landmark),
@@ -297,7 +297,7 @@ impl AnchorFrame<'_> {
         };
         if lm.axis != Axis::AXIS_HORIZONTAL {
             return refused(format!(
-                "{context}: landmark_of({}, {}) in frame {} is vertical after placement and \
+                "{context}: landmark_of(part({}), {}) in frame {} is vertical after placement and \
                  cannot align frames horizontally",
                 quoted(instance),
                 quoted(landmark),
@@ -307,7 +307,11 @@ impl AnchorFrame<'_> {
         Ok(ResolvedAnchor::line(
             &row.name,
             i128::from(lm.coordinate_quarter_nm),
-            format!("landmark_of({}, {})", quoted(instance), quoted(landmark)),
+            format!(
+                "landmark_of(part({}), {})",
+                quoted(instance),
+                quoted(landmark)
+            ),
         ))
     }
 
@@ -362,9 +366,9 @@ impl AnchorFrame<'_> {
             }
             if !matching[0].site_key.is_empty() {
                 return refused(format!(
-                    "{context}: `site(\"{instance}.{port}\")` expects an unnamed site, but \
+                    "{context}: `site(pin(\"{instance}.{port}\"))` expects an unnamed site, but \
                      {instance}.{port} in frame {} has named site {}: write \
-                     `site(\"{instance}.{port}\", {})`",
+                     `site(pin(\"{instance}.{port}\"), key = {})`",
                     quoted(&frame.name),
                     quoted(&matching[0].site_key),
                     quoted(&matching[0].site_key),
@@ -397,7 +401,7 @@ impl AnchorFrame<'_> {
         let detail = if site.is_empty() {
             format!("midline({instance}.{port})")
         } else {
-            format!("midline(site(\"{instance}.{port}\", \"{site}\"))")
+            format!("midline(site(pin(\"{instance}.{port}\"), key = \"{site}\"))")
         };
         self.site_midline(&row.name, selected, &format!("{instance}.{port}"), detail)
     }

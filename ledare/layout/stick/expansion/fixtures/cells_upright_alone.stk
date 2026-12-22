@@ -6,14 +6,14 @@ layout(
         frame(
             columns = [
                 left_end(stages),
-                up := column("vss", layer = "m1"),
+                up := column(net("vss"), layer = "m1"),
                 right_end(stages),
             ],
             rows = [
-                stages := cells("X2", turned = {"X2": 90}),
+                stages := cell(part("X2"), turned = 90),
             ],
             straps = [
-                strap("vss", [contacts(stages), up], layer = "m1"),
+                strap(net("vss"), [contacts(stages), up], layer = "m1"),
             ],
         ),
     ],

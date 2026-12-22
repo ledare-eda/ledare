@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("vss", edge_part(pin_m4, "bottom"))]),
+    interface = interface(ports = [expose(port("vss"), edge_part(pin_m4, "bottom"))]),
     frames = [
         frame(
             columns = [
@@ -10,25 +10,25 @@ layout(
                 right_end(tail, ground),
             ],
             rows = [
-                t_left := track(wire("tail", contacts(tail), drop_l := via(drop))),
+                t_left := track(wire(net("tail"), contacts(tail), drop_l := via(drop))),
                 tail := row("M0", sd = "up"),
-                ground := rail("vss", pin_m4),
+                ground := rail(net("vss"), pin_m4),
             ],
         ),
         frame(
             columns = [
-                pin_m4 := column("vss", layer = "m4", to = "bottom"),
-                drop := column("tail"),
-                nbr := column("outn"),
+                pin_m4 := column(net("vss"), layer = "m4", to = "bottom"),
+                drop := column(net("tail")),
+                nbr := column(net("outn")),
                 left_end(pair, mid_vss),
-                own_m4 := column("vss", layer = "m4"),
-                inside := column("bias"),
+                own_m4 := column(net("vss"), layer = "m4"),
+                inside := column(net("bias")),
                 right_end(pair, mid_vss),
             ],
             rows = [
-                t_mid := track(wire("outn", nbr, contacts(pair))),
+                t_mid := track(wire(net("outn"), nbr, contacts(pair))),
                 pair := row("M1 | M2", sd = "up"),
-                mid_vss := rail("vss", own_m4),
+                mid_vss := rail(net("vss"), own_m4),
             ],
         ),
         frame(
@@ -37,10 +37,10 @@ layout(
                 right_end(load, roof),
             ],
             rows = [
-                t_right := track(wire("tail", drop_r := via(drop), to = "right")),
-                t_bias := track(wire("bias", inside, to = "right")),
+                t_right := track(wire(net("tail"), drop_r := via(drop), to = "right")),
+                t_bias := track(wire(net("bias"), inside, to = "right")),
                 load := row("M3 | M4", sd = "down"),
-                roof := rail("vdd"),
+                roof := rail(net("vdd")),
             ],
         ),
     ],

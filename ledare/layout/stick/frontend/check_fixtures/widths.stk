@@ -6,30 +6,30 @@ layout(
         frame(
             columns = [
                 left_end(top, load, pair, bottom),
-                outn_col := column("outn"),
-                outp_col := column("outp"),
+                outn_col := column(net("outn")),
+                outp_col := column(net("outp")),
                 right_end(top, load, pair, bottom),
             ],
             rows = [
-                top := rail("vdd", contacts(load)),
+                top := rail(net("vdd"), contacts(load)),
                 load := row("M3 | M4", sd = "down"),
                 t_out := track(
-                    wire("outn", [contacts(load), contacts(pair), outn_col]),
-                    wire("outp", [contacts(load), contacts(pair), outp_col]),
+                    wire(net("outn"), [contacts(load), contacts(pair), outn_col]),
+                    wire(net("outp"), [contacts(load), contacts(pair), outp_col]),
                 ),
                 pair := row("M1 | M2", sd = "up"),
-                bottom := rail("vss"),
+                bottom := rail(net("vss")),
             ],
             symmetry = [
-                mirror_x(nets = {"outn": "outp"}, columns = {outn_col: outp_col}),
+                mirror_x(nets = {net("outn"): net("outp")}, columns = {outn_col: outp_col}),
             ],
         ),
     ],
     statements = [
         min_width([], 500),
-        min_width(["outn"], 0, layers = ["m1", "m3"]),
-        min_width(["outn"], 500, layers = []),
-        min_width(["vdd"], 500),
-        min_width(["outp"], 700),
+        min_width([net("outn")], 0, layers = ["m1", "m3"]),
+        min_width([net("outn")], 500, layers = []),
+        min_width([net("vdd")], 500),
+        min_width([net("outp")], 700),
     ],
 )

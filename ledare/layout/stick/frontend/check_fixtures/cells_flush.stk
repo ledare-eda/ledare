@@ -6,27 +6,39 @@ layout(
         frame(
             columns = [
                 left_end(comparator, arrays),
-                vss_left := column("vss", centred_on = contact_set(left(arrays), "vss")),
-                vss_right := column("vss", centred_on = contact_set(right(arrays), "vss")),
+                vss_left := column(net("vss"), centred_on = contact_set(left(arrays), net("vss"))),
+                vss_right := column(
+                    net("vss"),
+                    centred_on = contact_set(right(arrays), net("vss")),
+                ),
                 right_end(comparator, arrays),
             ],
             rows = [
-                comparator := cells(
-                    "XC",
+                comparator := cell(
+                    part("XC"),
                     below = [
                         t_vss := track(
-                            wire("vss", vss_left, contacts(comparator), vss_right, layer = "m1"),
+                            wire(
+                                net("vss"),
+                                vss_left,
+                                contacts(comparator),
+                                vss_right,
+                                layer = "m1",
+                            ),
                         ),
                     ],
                 ),
-                arrays := cells("XP | XN", mirrored = ["XP"]),
+                arrays := cells("XP | XN", mirrored = [part("XP")]),
             ],
             straps = [
-                strap("vss", [contacts(left(arrays)), vss_left], layer = "m3"),
-                strap("vss", [contacts(right(arrays)), vss_right], layer = "m3"),
+                strap(net("vss"), [contacts(left(arrays)), vss_left], layer = "m3"),
+                strap(net("vss"), [contacts(right(arrays)), vss_right], layer = "m3"),
             ],
             symmetry = [
-                mirror_x(nets = {"topp": "topn", "bp0": "bn0"}, columns = {vss_left: vss_right}),
+                mirror_x(
+                    nets = {net("topp"): net("topn"), net("bp0"): net("bn0")},
+                    columns = {vss_left: vss_right},
+                ),
             ],
         ),
     ],

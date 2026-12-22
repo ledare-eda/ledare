@@ -5,9 +5,9 @@ SPDX-License-Identifier: Apache-2.0
 
 # Explicit references in Ledare's authored languages
 
-**In progress.** This changes the source languages. Schematics, benches and
-specs take references, and so do looks. Layouts still take strings. The same
-migration [renames five words](#five-words-to-rename) that readers
+**In progress.** This changes the source languages. Schematics, benches, specs,
+looks and stick diagrams take references. Layout scripts still take strings. The
+same migration [renames five words](#five-words-to-rename) that readers
 misunderstand. See the [order of work](#order-of-work) and the
 [appendix](#appendix) for worked examples.
 
@@ -208,7 +208,7 @@ order. A missing exposure and a misspelled logical port are different errors.
 
 | Condition | Example feedback |
 | -- | -- |
-| No port named `ipn` | `ipn` is unknown on this boundary. Did you mean `inp`? |
+| No port named `imp` | `imp` is unknown on this boundary. Did you mean `inp`? |
 | `inp` exists but no entry supplies it | Show its declaration and the active interface. Suggest `expose` or `forward` |
 | The column carries `inn` | Name the column, its net and the requested port `inp` |
 | A forward and an exposure both supply `inp` | Point to both producers, including a group member's origin |
@@ -1454,7 +1454,7 @@ full suite and merges them.
 | 2 | Names (done) | The [five renamed words](#five-words-to-rename), in both layout languages, messages and reports |
 | 2 | Joins (done) | `contacts` and `gate` take the net of their route in Stick |
 | 2 | Rows (done) | Rows and frames as values in layout scripts |
-| 2 | Stick | References, `expose`, `cell`, `key` and group guarantees |
+| 2 | Stick (done) | References, `expose`, `cell`, `key` and group guarantees |
 | 2 | Layout scripts | The same words, returned references and references as private subcell arguments |
 
 Names, joins and rows need no reference types, which keeps the last two changes

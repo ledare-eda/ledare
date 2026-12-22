@@ -10,7 +10,14 @@
 """
 
 layout(
-    interface = interface(ports = [port("g", w_g), port("b", w_b), port("a", w_a), port("s", w_s)]),
+    interface = interface(
+        ports = [
+            expose(port("g"), w_g),
+            expose(port("b"), w_b),
+            expose(port("a"), w_a),
+            expose(port("s"), w_s),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -18,25 +25,40 @@ layout(
                 right_end(x1),
             ],
             rows = [
-                x1 := cells(
-                    "X1",
+                x1 := cell(
+                    part("X1"),
                     above = [
                         t_g := track(
                             w_g := wire(
-                                "g",
+                                net("g"),
                                 contacts(x1, cuts = "one"),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
                         ),
                         t_b := track(
-                            w_b := wire("b", contacts(x1), layer = "m4", to = ["left", "right"]),
+                            w_b := wire(
+                                net("b"),
+                                contacts(x1),
+                                layer = "m4",
+                                to = ["left", "right"],
+                            ),
                         ),
                         t_a := track(
-                            w_a := wire("a", contacts(x1), layer = "m4", to = ["left", "right"]),
+                            w_a := wire(
+                                net("a"),
+                                contacts(x1),
+                                layer = "m4",
+                                to = ["left", "right"],
+                            ),
                         ),
                         t_s := track(
-                            w_s := wire("s", contacts(x1), layer = "m4", to = ["left", "right"]),
+                            w_s := wire(
+                                net("s"),
+                                contacts(x1),
+                                layer = "m4",
+                                to = ["left", "right"],
+                            ),
                         ),
                     ],
                 ),
@@ -45,7 +67,7 @@ layout(
     ],
     statements = [
         allow_unrelated_conductors(
-            ["X1/M1", "X1/M2"],
+            [part("X1/M1"), part("X1/M2")],
             why = "a test of what a parent adds: the wire of b across M1's gate",
         ),
     ],

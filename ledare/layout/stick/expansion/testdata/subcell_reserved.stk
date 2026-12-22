@@ -14,7 +14,7 @@
 def held():
     """X5, placed apart, its pins forwarded."""
     return layout(
-        interface = interface(ports = [port("bias", site("X5.p"))]),
+        interface = interface(ports = [expose(port("bias"), site(pin("X5.p")))]),
         frames = [
             frame(
                 columns = [
@@ -22,7 +22,7 @@ def held():
                     right_end(x5),
                 ],
                 rows = [
-                    x5 := cells("X5"),
+                    x5 := cell(part("X5")),
                 ],
             ),
         ],
@@ -35,19 +35,19 @@ layout(
             columns = [
                 left_end(planks, wide),
                 c := column(
-                    "bias",
-                    centred_on = contact_set(planks, "bias"),
+                    net("bias"),
+                    centred_on = contact_set(planks, net("bias")),
                     unordered = [wide],
                     to = "bottom",
                 ),
                 right_end(planks, wide),
             ],
             rows = [
-                planks := cells("XK"),
-                wide := cells(held()),
+                planks := cell(part("XK")),
+                wide := cell(held()),
             ],
             straps = [
-                strap("bias", [contacts(planks), c], layer = "m3"),
+                strap(net("bias"), [contacts(planks), c], layer = "m3"),
             ],
         ),
     ],

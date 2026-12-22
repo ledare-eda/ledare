@@ -177,10 +177,10 @@ The layout meets minimal on both PDKs, and of moderate's rules the current
 direction (half of each member's sources on the left), interdigitation
 (`M2 M1 M2` puts both centroids in the middle of the row) and the same metal on
 both PDKs, which the diagram states
-(`same_metal(["M1", "M2"], coverage = "equal")`): no metal over either member's
-gates on gf180mcuD, and on sky130A the rows' own li over 11.8 to 14.4 % of each.
-It falls short of two rules on both PDKs, and of the same wiring on sky130A,
-which `known_violation` in its exceptions file lists:
+(`same_metal([part("M1"), part("M2")], coverage = "equal")`): no metal over
+either member's gates on gf180mcuD, and on sky130A the rows' own li over 11.8 to
+14.4 % of each. It falls short of two rules on both PDKs, and of the same wiring
+on sky130A, which `known_violation` in its exceptions file lists:
 
 - **Dummies.** M2's two outer fingers end the row's diffusion. The rows can draw
   a dummy at each end (`row("M2 M1 M2", dummies=1)`; step 6 of
@@ -254,12 +254,12 @@ for four differences that the test pinned:
 - With dummies, their gates: the picture strapped them on m1 up to the tap row
   above, where a rail takes no gate straps; the diagram feeds them by an m2 wire
   over the row from `vss`'s column.
-- `same_metal(["M1", "M2"], coverage = "equal")`, which the picture didn't
-  state: its drawing kept the collector and the vias off the members' gates by
-  where it placed them. Without the statement the lowering packs the collector
-  against the row, its m1 and m2 pads over M2's gates, up to 0.864 % of their
-  area against the matching test's 1 %. With it the shares are equal, as before,
-  at a cost of 85 nm of height on sky130A and none on gf180mcuD.
+- `same_metal([part("M1"), part("M2")], coverage = "equal")`, which the picture
+  didn't state: its drawing kept the collector and the vias off the members'
+  gates by where it placed them. Without the statement the lowering packs the
+  collector against the row, its m1 and m2 pads over M2's gates, up to 0.864 %
+  of their area against the matching test's 1 %. With it the shares are equal,
+  as before, at a cost of 85 nm of height on sky130A and none on gf180mcuD.
 
 At the port its cells were smaller, as the lowering packs the output's channel
 tighter where the diagram binds less than the picture's drawing did, and its

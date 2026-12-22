@@ -7,20 +7,20 @@ layout(
     frames = [
         frame(
             columns = [
-                a := column("vss"),
+                a := column(net("vss")),
                 left_end(pair, ground),
-                c := column("tail", layer = "m3"),
-                v := column("vss", layer = "m3", when = not use_strap),
+                c := column(net("tail"), layer = "m3"),
+                v := column(net("vss"), layer = "m3", when = not use_strap),
                 right_end(pair, ground),
             ],
             rows = [
-                t := track(wire("tail", contacts(pair), c_t := via(c))),
+                t := track(wire(net("tail"), contacts(pair), c_t := via(c))),
                 pair := row("M1 M2", sd = "up"),
-                u := track(wire("vss", a, target := via(v)), when = not use_strap),
-                ground := rail("vss"),
+                u := track(wire(net("vss"), a, target := via(v)), when = not use_strap),
+                ground := rail(net("vss")),
             ],
             straps = [
-                strap("vss", a, target := via(ground), layer = "m2", when = use_strap),
+                strap(net("vss"), a, target := via(ground), layer = "m2", when = use_strap),
             ],
         ),
     ],

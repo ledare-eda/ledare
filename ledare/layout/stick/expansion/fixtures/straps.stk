@@ -2,27 +2,27 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("vss", edge_part(vss_col, "bottom"))]),
+    interface = interface(ports = [expose(port("vss"), edge_part(vss_col, "bottom"))]),
     frames = [
         frame(
             columns = [
                 left_end(top, load, pair, tail, ground),
                 right_end(top, load, pair, tail, ground),
-                shield := column("vss"),
-                vss_col := column("vss", to = "bottom"),
+                shield := column(net("vss")),
+                vss_col := column(net("vss"), to = "bottom"),
             ],
             rows = [
-                top := rail("vdd"),
+                top := rail(net("vdd")),
                 load := row("M3 M4", sd = "down"),
                 pair := row("M1 M2", sd = "up"),
                 tail := row("M0", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
             straps = [
-                strap("outn", contacts(load), gate(load)),
-                strap("outn", contacts(load), contacts(pair)),
-                strap("outp", contacts(load), contacts(pair)),
-                strap("vss", ground, shield, vss_col, layer = "m2"),
+                strap(net("outn"), contacts(load), gate(load)),
+                strap(net("outn"), contacts(load), contacts(pair)),
+                strap(net("outp"), contacts(load), contacts(pair)),
+                strap(net("vss"), ground, shield, vss_col, layer = "m2"),
             ],
         ),
     ],

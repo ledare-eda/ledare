@@ -6,15 +6,15 @@ layout(
         frame(
             columns = [
                 left_end(top, bottom),
-                a := column("vss"),
-                b := column("vss"),
+                a := column(net("vss")),
+                b := column(net("vss")),
                 right_end(top, bottom),
             ],
             rows = [
-                top := rail("vss", a, b),
-                t1 := track(wire("vss", a, b, layer = "m2")),
-                t2 := track(wire("vss", a, b, layer = "m3", to = "left")),
-                bottom := rail("vss", a, b),
+                top := rail(net("vss"), a, b),
+                t1 := track(wire(net("vss"), a, b, layer = "m2")),
+                t2 := track(wire(net("vss"), a, b, layer = "m3", to = "left")),
+                bottom := rail(net("vss"), a, b),
             ],
             symmetry = [
                 mirror_x(columns = {a: b}),

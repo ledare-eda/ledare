@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("vss", tie)]),
+    interface = interface(ports = [expose(port("vss"), tie)]),
     frames = [
         frame(
             columns = [
@@ -10,8 +10,8 @@ layout(
                 right_end(tie, well, loads),
             ],
             rows = [
-                tie := rail("vss"),
-                well := rail("vdd", contacts(loads)),
+                tie := rail(net("vss")),
+                well := rail(net("vdd"), contacts(loads)),
                 loads := row("M3 M4", sd = "up"),
             ],
         ),

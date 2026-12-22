@@ -4,28 +4,33 @@
 layout(
     interface = interface(
         ports = [
-            port("vss", edge_part(vss_col, "bottom")),
-            port("outp", s_outp),
-            port("mid", between_joins(s_mid, a, b)),
+            expose(port("vss"), edge_part(vss_col, "bottom")),
+            expose(port("outp"), s_outp),
+            expose(port("mid"), between_joins(s_mid, a, b)),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(chain, body),
-                a := column("mid", to = "bottom"),
-                b := column("mid", to = "bottom"),
+                a := column(net("mid"), to = "bottom"),
+                b := column(net("mid"), to = "bottom"),
                 right_end(chain, body),
-                vss_col := column("vss", min_width = 600, to = "bottom"),
+                vss_col := column(net("vss"), min_width = 600, to = "bottom"),
             ],
             rows = [
-                chain := resistors("R1 R2 R3", body := rail("vss"), tap = "down", turned = ["R1"]),
+                chain := resistors(
+                    "R1 R2 R3",
+                    body := rail(net("vss")),
+                    tap = "down",
+                    turned = [part("R1")],
+                ),
             ],
             straps = [
-                s_outp := strap("outp", contacts(chain)),
-                s_mid := strap("mid", [contacts(chain), a, b], layer = "m2", min_width = 3000),
-                strap("vss", contacts(chain), vss_col, layer = "m2"),
-                strap("vss", body, vss_col, layer = "m3"),
+                s_outp := strap(net("outp"), contacts(chain)),
+                s_mid := strap(net("mid"), [contacts(chain), a, b], layer = "m2", min_width = 3000),
+                strap(net("vss"), contacts(chain), vss_col, layer = "m2"),
+                strap(net("vss"), body, vss_col, layer = "m3"),
             ],
         ),
     ],

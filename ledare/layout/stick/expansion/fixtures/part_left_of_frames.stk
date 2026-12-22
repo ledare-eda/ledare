@@ -7,11 +7,11 @@ layout(
             columns = [
                 left_end(pair, ground),
                 right_end(pair, ground),
-                c := column("tail"),
+                c := column(net("tail")),
             ],
             rows = [
                 pair := row("M1 | M2", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
         frame(
@@ -20,14 +20,14 @@ layout(
                 right_end(tail, roof),
             ],
             rows = [
-                t_out := track(wire("tail", c, contacts(tail))),
+                t_out := track(wire(net("tail"), c, contacts(tail))),
                 tail := row("M0", sd = "up"),
-                roof := rail("vss"),
+                roof := rail(net("vss")),
             ],
         ),
     ],
     align = "bottom",
     statements = [
-        left_of(inner(contact_set(right(pair), "tail")), c),
+        left_of(inner(contact_set(right(pair), net("tail"))), c),
     ],
 )

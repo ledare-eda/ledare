@@ -6,20 +6,24 @@ layout(
         frame(
             columns = [
                 left_end(strips),
-                up_left := column("vss", centred_on = contact_set(left(strips), "vss"), to = "top"),
+                up_left := column(
+                    net("vss"),
+                    centred_on = contact_set(left(strips), net("vss")),
+                    to = "top",
+                ),
                 up_right := column(
-                    "vss",
-                    centred_on = contact_set(right(strips), "vss"),
+                    net("vss"),
+                    centred_on = contact_set(right(strips), net("vss")),
                     to = "top",
                 ),
                 right_end(strips),
             ],
             rows = [
-                strips := cells("XS | XU", mirrored = ["XS"]),
+                strips := cells("XS | XU", mirrored = [part("XS")]),
             ],
             straps = [
-                strap("vss", [contacts(left(strips)), up_left], layer = "m3"),
-                strap("vss", [contacts(right(strips)), up_right], layer = "m3"),
+                strap(net("vss"), [contacts(left(strips)), up_left], layer = "m3"),
+                strap(net("vss"), [contacts(right(strips)), up_right], layer = "m3"),
             ],
             symmetry = [
                 mirror_x(columns = {up_left: up_right}),

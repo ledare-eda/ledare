@@ -2,22 +2,22 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("tail", edge_part(w_tail, "right"))]),
+    interface = interface(ports = [expose(port("tail"), edge_part(w_tail, "right"))]),
     frames = [
         frame(
             columns = [
                 left_end(top, upper, lower, bottom),
-                tail_col := column("tail"),
+                tail_col := column(net("tail")),
                 right_end(top, upper, lower, bottom),
             ],
             rows = [
-                top := rail("vss"),
+                top := rail(net("vss")),
                 upper := row("M0", sd = "down"),
-                t_upper := track(wire("tail", [contacts(upper), tail_col])),
-                t_middle := track(w_tail := wire("tail", tail_col, to = "right")),
-                t_lower := track(wire("tail", [contacts(lower), tail_col])),
+                t_upper := track(wire(net("tail"), [contacts(upper), tail_col])),
+                t_middle := track(w_tail := wire(net("tail"), tail_col, to = "right")),
+                t_lower := track(wire(net("tail"), [contacts(lower), tail_col])),
                 lower := row("M0", sd = "up"),
-                bottom := rail("vss"),
+                bottom := rail(net("vss")),
             ],
             symmetry = [
                 mirror_y(about = t_middle),

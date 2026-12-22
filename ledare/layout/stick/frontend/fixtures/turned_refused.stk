@@ -11,12 +11,12 @@ layout(
             rows = [
                 chain := resistors(
                     "R1 R2",
-                    body := rail("vss"),
+                    body := rail(net("vss")),
                     tap = "down",
-                    turned = {"R1": 180, R2: 180, "R1": 90, "R2": "half", **more},
+                    turned = {part("R1"): 180, R2: 180, part("R1"): 90, part("R2"): "half", **more},
                 ),
-                listed := resistors("R3 R4", body2 := rail("vss"), tap = "down", turned = ["R4", "R3", "R4"]),
-                cap := capacitors("C1", contacts = "left", turned = {"C1": 180}),
+                listed := resistors("R3 R4", body2 := rail(net("vss")), tap = "down", turned = [part("R4"), part("R3"), part("R4")]),
+                cap := capacitors("C1", contacts = "left", turned = {part("C1"): 180}),
             ],
         ),
     ],

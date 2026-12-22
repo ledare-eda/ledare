@@ -28,16 +28,16 @@ fn mirror_y_unpaired_hint_filters_invalid_candidates() {
             columns = [
                 left_end(rail_u, upper, ground, lower, rail_l),
                 right_end(rail_u, upper, ground, lower, rail_l),
-                vss_c := column(\"vss\"),
+                vss_c := column(net(\"vss\")),
 {columns}            ],
             rows = [
-                rail_u := rail(\"vss\", vss_c),
-                t_up := track(wire(\"outn\", contacts(upper), {extra_up})),
+                rail_u := rail(net(\"vss\"), vss_c),
+                t_up := track(wire(net(\"outn\"), contacts(upper), {extra_up})),
                 upper := row(\"M1\", sd = \"up\"),
-                ground := rail(\"vss\", vss_c),
+                ground := rail(net(\"vss\"), vss_c),
                 lower := row(\"M2\", sd = \"down\"),
-                t_dn := track(wire(\"outp\", contacts(lower), {extra_dn})),
-                rail_l := rail(\"vss\", vss_c),
+                t_dn := track(wire(net(\"outp\"), contacts(lower), {extra_dn})),
+                rail_l := rail(net(\"vss\"), vss_c),
             ],
             symmetry = [
                 mirror_y(nets = schematic()),
@@ -51,8 +51,8 @@ fn mirror_y_unpaired_hint_filters_invalid_candidates() {
     };
     // Matching unpaired columns on partner nets get the hint.
     let ok = check_case(
-        "                on_c := column(\"outn\", to = \"top\"),
-                op_c := column(\"outp\", to = \"bottom\"),
+        "                on_c := column(net(\"outn\"), to = \"top\"),
+                op_c := column(net(\"outp\"), to = \"bottom\"),
 ",
         "on_c",
         "op_c",
@@ -69,8 +69,8 @@ fn mirror_y_unpaired_hint_filters_invalid_candidates() {
     );
     // Overlapping columns (forced apart) get no hint.
     let overlap = check_case(
-        "                on_c := column(\"outn\", to = [\"top\", \"bottom\"]),
-                op_c := column(\"outp\", to = [\"top\", \"bottom\"]),
+        "                on_c := column(net(\"outn\"), to = [\"top\", \"bottom\"]),
+                op_c := column(net(\"outp\"), to = [\"top\", \"bottom\"]),
 ",
         "on_c",
         "op_c",
@@ -82,8 +82,8 @@ fn mirror_y_unpaired_hint_filters_invalid_candidates() {
     );
     // Mismatched layers get no hint.
     let diff_layer = check_case(
-        "                on_c := column(\"outn\", layer = \"m3\", to = \"top\"),
-                op_c := column(\"outp\", layer = \"m4\", to = \"bottom\"),
+        "                on_c := column(net(\"outn\"), layer = \"m3\", to = \"top\"),
+                op_c := column(net(\"outp\"), layer = \"m4\", to = \"bottom\"),
 ",
         "on_c",
         "op_c",
@@ -95,8 +95,8 @@ fn mirror_y_unpaired_hint_filters_invalid_candidates() {
     );
     // Unmirrored directions (both `to = "top"`) get no hint.
     let same_dir = check_case(
-        "                on_c := column(\"outn\", to = \"top\"),
-                op_c := column(\"outp\", to = \"top\"),
+        "                on_c := column(net(\"outn\"), to = \"top\"),
+                op_c := column(net(\"outp\"), to = \"top\"),
 ",
         "on_c",
         "op_c",
@@ -118,19 +118,19 @@ fn mirror_y_allows_two_single_station_columns_on_one_cells_row() {
         frame(
             columns = [
                 left_end(stage),
-                a := column(\"topn\", layer = \"m3\"),
-                b := column(\"topp\", layer = \"m3\"),
+                a := column(net(\"topn\"), layer = \"m3\"),
+                b := column(net(\"topp\"), layer = \"m3\"),
                 right_end(stage),
             ],
             rows = [
-                stage := cells(\"XC\"),
+                stage := cell(part(\"XC\")),
             ],
             straps = [
-                strap(\"topn\", [contacts(stage), a], layer = \"m3\"),
-                strap(\"topp\", [contacts(stage), b], layer = \"m3\"),
+                strap(net(\"topn\"), [contacts(stage), a], layer = \"m3\"),
+                strap(net(\"topp\"), [contacts(stage), b], layer = \"m3\"),
             ],
             symmetry = [
-                mirror_y(nets = {\"topn\": \"topp\"}, columns = {a: b}),
+                mirror_y(nets = {net(\"topn\"): net(\"topp\")}, columns = {a: b}),
             ],
         ),
     ],
@@ -158,18 +158,18 @@ fn mirror_y_columns_left_of_absent_layer_is_accepted_and_shared_layer_refused() 
             columns = [
                 left_end(rail_u, upper, ground, lower, rail_l),
                 right_end(rail_u, upper, ground, lower, rail_l),
-                vss_c := column(\"vss\"),
-                on_c := column(\"outn\", to = \"top\"),
-                op_c := column(\"outp\", to = \"bottom\"),
+                vss_c := column(net(\"vss\")),
+                on_c := column(net(\"outn\"), to = \"top\"),
+                op_c := column(net(\"outp\"), to = \"bottom\"),
             ],
             rows = [
-                rail_u := rail(\"vss\", vss_c),
-                t_up := track(wire(\"outn\", contacts(upper), on_c)),
+                rail_u := rail(net(\"vss\"), vss_c),
+                t_up := track(wire(net(\"outn\"), contacts(upper), on_c)),
                 upper := row(\"M1\", sd = \"up\"),
-                ground := rail(\"vss\", vss_c),
+                ground := rail(net(\"vss\"), vss_c),
                 lower := row(\"M2\", sd = \"down\"),
-                t_dn := track(wire(\"outp\", contacts(lower), op_c)),
-                rail_l := rail(\"vss\", vss_c),
+                t_dn := track(wire(net(\"outp\"), contacts(lower), op_c)),
+                rail_l := rail(net(\"vss\"), vss_c),
             ],
             symmetry = [
                 mirror_y(nets = schematic(), columns = {{on_c: op_c}}),
@@ -212,20 +212,20 @@ fn mirror_y_columns_allows_ineffective_pair_despite_bound_order() {
     frames = [
         frame(
             columns = [
-                op_c := column(\"outp\", to = \"bottom\"),
+                op_c := column(net(\"outp\"), to = \"bottom\"),
                 left_end(rail_u, upper, ground, lower, rail_l),
                 right_end(rail_u, upper, ground, lower, rail_l),
-                vss_c := column(\"vss\"),
-                on_c := column(\"outn\", to = \"top\"),
+                vss_c := column(net(\"vss\")),
+                on_c := column(net(\"outn\"), to = \"top\"),
             ],
             rows = [
-                rail_u := rail(\"vss\", vss_c),
-                t_up := track(wire(\"outn\", contacts(upper), on_c)),
+                rail_u := rail(net(\"vss\"), vss_c),
+                t_up := track(wire(net(\"outn\"), contacts(upper), on_c)),
                 upper := row(\"M1\", sd = \"up\"),
-                ground := rail(\"vss\", vss_c),
+                ground := rail(net(\"vss\"), vss_c),
                 lower := row(\"M2\", sd = \"down\"),
-                t_dn := track(wire(\"outp\", op_c, contacts(lower))),
-                rail_l := rail(\"vss\", vss_c),
+                t_dn := track(wire(net(\"outp\"), op_c, contacts(lower))),
+                rail_l := rail(net(\"vss\"), vss_c),
             ],
             symmetry = [
                 mirror_y(
@@ -255,17 +255,17 @@ fn mirror_y_columns_refuses_transitive_and_multi_class_order_contradictions() {
             columns = [
                 left_end(upper, ground, lower),
                 right_end(upper, ground, lower),
-                vss_c := column(\"vss\"),
-                a := column(\"vss\"),
-                mid := column(\"vss\"),
-                c := column(\"vss\"),
+                vss_c := column(net(\"vss\")),
+                a := column(net(\"vss\")),
+                mid := column(net(\"vss\")),
+                c := column(net(\"vss\")),
             ],
             rows = [
                 upper := row(\"M1\", sd = \"up\"),
-                ta := track(wire(\"vss\", vss_c, a)),
-                tb := track(wire(\"vss\", vss_c, mid)),
-                tc := track(wire(\"vss\", vss_c, c)),
-                ground := rail(\"vss\", vss_c),
+                ta := track(wire(net(\"vss\"), vss_c, a)),
+                tb := track(wire(net(\"vss\"), vss_c, mid)),
+                tc := track(wire(net(\"vss\"), vss_c, c)),
+                ground := rail(net(\"vss\"), vss_c),
                 lower := row(\"M2\", sd = \"down\"),
             ],
             symmetry = [
@@ -292,19 +292,19 @@ fn mirror_y_columns_refuses_transitive_and_multi_class_order_contradictions() {
             columns = [
                 left_end(upper, ground, lower),
                 right_end(upper, ground, lower),
-                vss_c := column(\"vss\"),
-                a := column(\"vss\"),
-                b := column(\"vss\"),
-                c := column(\"vss\"),
-                d := column(\"vss\"),
+                vss_c := column(net(\"vss\")),
+                a := column(net(\"vss\")),
+                b := column(net(\"vss\")),
+                c := column(net(\"vss\")),
+                d := column(net(\"vss\")),
             ],
             rows = [
                 upper := row(\"M1\", sd = \"up\"),
-                ta := track(wire(\"vss\", vss_c, a)),
-                tb := track(wire(\"vss\", vss_c, b)),
-                tc := track(wire(\"vss\", vss_c, c)),
-                td := track(wire(\"vss\", vss_c, d)),
-                ground := rail(\"vss\", vss_c),
+                ta := track(wire(net(\"vss\"), vss_c, a)),
+                tb := track(wire(net(\"vss\"), vss_c, b)),
+                tc := track(wire(net(\"vss\"), vss_c, c)),
+                td := track(wire(net(\"vss\"), vss_c, d)),
+                ground := rail(net(\"vss\"), vss_c),
                 lower := row(\"M2\", sd = \"down\"),
             ],
             symmetry = [
@@ -341,16 +341,16 @@ fn mirror_y_hint_skips_width_unordered_cuts_and_no_end_pads_mismatches() {
             columns = [
                 left_end(rail_u, upper, ground, lower, rail_l),
                 right_end(rail_u, upper, ground, lower, rail_l),
-                vss_c := column(\"vss\"),
+                vss_c := column(net(\"vss\")),
 {columns}            ],
             rows = [
-                rail_u := rail(\"vss\", vss_c),
-                t_up := track(wire(\"outn\", contacts(upper), {up_join})),
+                rail_u := rail(net(\"vss\"), vss_c),
+                t_up := track(wire(net(\"outn\"), contacts(upper), {up_join})),
                 upper := row(\"M1\", sd = \"up\"),
-                ground := rail(\"vss\", vss_c),
+                ground := rail(net(\"vss\"), vss_c),
                 lower := row(\"M2\", sd = \"down\"),
-                t_dn := track(wire(\"outp\", contacts(lower), {dn_join})),
-                rail_l := rail(\"vss\", vss_c),
+                t_dn := track(wire(net(\"outp\"), contacts(lower), {dn_join})),
+                rail_l := rail(net(\"vss\"), vss_c),
             ],
             symmetry = [
                 mirror_y(nets = schematic()),
@@ -376,18 +376,18 @@ fn mirror_y_hint_skips_width_unordered_cuts_and_no_end_pads_mismatches() {
             columns = [
                 left_end(rail_u, upper, ground, lower, rail_l),
                 right_end(rail_u, upper, ground, lower, rail_l),
-                vss_c := column(\"vss\"),
-                on_c := column(\"outn\", to = \"top\"),
-                op_c := column(\"outp\", to = \"bottom\"),
+                vss_c := column(net(\"vss\")),
+                on_c := column(net(\"outn\"), to = \"top\"),
+                op_c := column(net(\"outp\"), to = \"bottom\"),
             ],
             rows = [
-                rail_u := rail(\"vss\", vss_c),
-                t_up := track(wire(\"outn\", contacts(upper), on_c)),
+                rail_u := rail(net(\"vss\"), vss_c),
+                t_up := track(wire(net(\"outn\"), contacts(upper), on_c)),
                 upper := row(\"M1\", sd = \"up\"),
-                ground := rail(\"vss\", vss_c),
+                ground := rail(net(\"vss\"), vss_c),
                 lower := row(\"M2\", sd = \"down\"),
-                t_dn := track(wire(\"outp\", contacts(lower), op_c)),
-                rail_l := rail(\"vss\", vss_c),
+                t_dn := track(wire(net(\"outp\"), contacts(lower), op_c)),
+                rail_l := rail(net(\"vss\"), vss_c),
             ],
             symmetry = [
                 mirror_y(nets = schematic()),
@@ -408,8 +408,8 @@ fn mirror_y_hint_skips_width_unordered_cuts_and_no_end_pads_mismatches() {
     );
     // Unequal column widths.
     check_no_hint(
-        "                on_c := column(\"outn\", min_width = 900, to = \"top\"),
-                op_c := column(\"outp\", to = \"bottom\"),
+        "                on_c := column(net(\"outn\"), min_width = 900, to = \"top\"),
+                op_c := column(net(\"outp\"), to = \"bottom\"),
 ",
         "on_c",
         "op_c",
@@ -417,8 +417,8 @@ fn mirror_y_hint_skips_width_unordered_cuts_and_no_end_pads_mismatches() {
     );
     // Unequal `unordered` on reached bands.
     check_no_hint(
-        "                on_c := column(\"outn\", unordered = [rail_u], to = \"top\"),
-                op_c := column(\"outp\", to = \"bottom\"),
+        "                on_c := column(net(\"outn\"), unordered = [rail_u], to = \"top\"),
+                op_c := column(net(\"outp\"), to = \"bottom\"),
 ",
         "on_c",
         "op_c",
@@ -426,8 +426,8 @@ fn mirror_y_hint_skips_width_unordered_cuts_and_no_end_pads_mismatches() {
     );
     // Unequal via `cuts`.
     check_no_hint(
-        "                on_c := column(\"outn\", to = \"top\"),
-                op_c := column(\"outp\", to = \"bottom\"),
+        "                on_c := column(net(\"outn\"), to = \"top\"),
+                op_c := column(net(\"outp\"), to = \"bottom\"),
 ",
         "via(on_c, cuts = \"two_y\")",
         "op_c",
@@ -441,15 +441,15 @@ fn mirror_y_hint_skips_width_unordered_cuts_and_no_end_pads_mismatches() {
             columns = [
                 left_end(upper, ground, lower),
                 right_end(upper, ground, lower),
-                vss_c := column(\"vss\"),
-                a_c := column(\"vss\"),
-                b_c := column(\"vss\"),
+                vss_c := column(net(\"vss\")),
+                a_c := column(net(\"vss\")),
+                b_c := column(net(\"vss\")),
             ],
             rows = [
                 upper := row(\"M1\", sd = \"up\"),
-                t_up := track(wire(\"vss\", vss_c, a_c)),
-                ground := rail(\"vss\", vss_c),
-                t_dn := track(wire(\"vss\", vss_c, b_c)),
+                t_up := track(wire(net(\"vss\"), vss_c, a_c)),
+                ground := rail(net(\"vss\"), vss_c),
+                t_dn := track(wire(net(\"vss\"), vss_c, b_c)),
                 lower := row(\"M2\", sd = \"down\"),
             ],
             symmetry = [
@@ -471,8 +471,8 @@ fn mirror_y_hint_skips_width_unordered_cuts_and_no_end_pads_mismatches() {
     );
     let no_end_pads_mismatch = no_end_pads_base
         .replace(
-            "t_up := track(wire(\"vss\", vss_c, a_c)),",
-            "t_up := track(wire(\"vss\", vss_c, a_v := via(a_c))),",
+            "t_up := track(wire(net(\"vss\"), vss_c, a_c)),",
+            "t_up := track(wire(net(\"vss\"), vss_c, a_v := via(a_c))),",
         )
         .replace(
             "    ],\n)\n",
@@ -497,21 +497,21 @@ fn mirror_y_columns_left_of_flush_cell_pins_and_split_columns_left_to_expansion(
         frame(
             columns = [
                 left_end(strips),
-                a := column(\"topn\", centred_on = contact_set(strips, \"topn\")),
-                b := column(\"topp\", centred_on = contact_set(strips, \"topp\")),
+                a := column(net(\"topn\"), centred_on = contact_set(strips, net(\"topn\"))),
+                b := column(net(\"topp\"), centred_on = contact_set(strips, net(\"topp\"))),
                 right_end(strips),
-                ae := column(\"topn\", to = \"bottom\"),
-                be := column(\"topp\", to = \"top\"),
+                ae := column(net(\"topn\"), to = \"bottom\"),
+                be := column(net(\"topp\"), to = \"top\"),
             ],
             rows = [
-                strips := cells(\"XC\"),
+                strips := cell(part(\"XC\")),
             ],
             straps = [
-                strap(\"topn\", [contacts(strips), a], ae, layer = \"m3\"),
-                strap(\"topp\", [contacts(strips), b], be, layer = \"m3\"),
+                strap(net(\"topn\"), [contacts(strips), a], ae, layer = \"m3\"),
+                strap(net(\"topp\"), [contacts(strips), b], be, layer = \"m3\"),
             ],
             symmetry = [
-                mirror_y(nets = {\"topn\": \"topp\"}, columns = {a: b}),
+                mirror_y(nets = {net(\"topn\"): net(\"topp\")}, columns = {a: b}),
             ],
         ),
     ],
@@ -530,22 +530,22 @@ fn mirror_y_columns_left_of_flush_cell_pins_and_split_columns_left_to_expansion(
         frame(
             columns = [
                 left_end(strips),
-                a := column(\"topn\", centred_on = contact_set(strips, \"topn\")),
-                b := column(\"topp\", centred_on = contact_set(strips, \"topp\")),
-                c := column(\"topn\", centred_on = contact_set(strips, \"topn\")),
+                a := column(net(\"topn\"), centred_on = contact_set(strips, net(\"topn\"))),
+                b := column(net(\"topp\"), centred_on = contact_set(strips, net(\"topp\"))),
+                c := column(net(\"topn\"), centred_on = contact_set(strips, net(\"topn\"))),
                 right_end(strips),
             ],
             rows = [
-                strips := cells(\"XC\"),
+                strips := cell(part(\"XC\")),
             ],
             straps = [
-                strap(\"topn\", [contacts(strips), a], layer = \"m3\"),
-                strap(\"topn\", [contacts(strips), c], layer = \"m3\"),
-                strap(\"topp\", [contacts(strips), b], layer = \"m3\"),
+                strap(net(\"topn\"), [contacts(strips), a], layer = \"m3\"),
+                strap(net(\"topn\"), [contacts(strips), c], layer = \"m3\"),
+                strap(net(\"topp\"), [contacts(strips), b], layer = \"m3\"),
             ],
             symmetry = [
-                mirror_y(nets = {\"topn\": \"topp\"}, columns = {a: b}),
-                mirror_y(nets = {\"topn\": \"topp\"}, columns = {b: c}),
+                mirror_y(nets = {net(\"topn\"): net(\"topp\")}, columns = {a: b}),
+                mirror_y(nets = {net(\"topn\"): net(\"topp\")}, columns = {b: c}),
             ],
         ),
     ],
@@ -565,22 +565,22 @@ fn mirror_y_columns_left_of_flush_cell_pins_and_split_columns_left_to_expansion(
         frame(
             columns = [
                 left_end(upper, lower),
-                up := column(\"vss\", layer = \"m1\", to = [\"top\", \"bottom\"]),
+                up := column(net(\"vss\"), layer = \"m1\", to = [\"top\", \"bottom\"]),
                 right_end(upper, lower),
-                a := column(\"vss\", layer = \"m3\"),
-                c := column(\"vss\", layer = \"m3\"),
+                a := column(net(\"vss\"), layer = \"m3\"),
+                c := column(net(\"vss\"), layer = \"m3\"),
             ],
             rows = [
-                ta := track(wire(\"vss\", a, to = \"right\")),
-                t_up := track(wire(\"vss\", up, to = \"right\")),
-                upper := cells(\"XP\", turned = {\"XP\": 90}),
-                lower := cells(\"XN\", turned = {\"XN\": 90}),
-                t_dn := track(wire(\"vss\", up, to = \"right\")),
-                tc := track(wire(\"vss\", c, to = \"right\")),
+                ta := track(wire(net(\"vss\"), a, to = \"right\")),
+                t_up := track(wire(net(\"vss\"), up, to = \"right\")),
+                upper := cell(part(\"XP\"), turned = 90),
+                lower := cell(part(\"XN\"), turned = 90),
+                t_dn := track(wire(net(\"vss\"), up, to = \"right\")),
+                tc := track(wire(net(\"vss\"), c, to = \"right\")),
             ],
             straps = [
-                strap(\"vss\", [contacts(upper), up], layer = \"m1\"),
-                strap(\"vss\", [contacts(lower), up], layer = \"m1\"),
+                strap(net(\"vss\"), [contacts(upper), up], layer = \"m1\"),
+                strap(net(\"vss\"), [contacts(lower), up], layer = \"m1\"),
             ],
             symmetry = [
                 mirror_y(columns = {up: a}, within = [ta, t_up]),
@@ -608,17 +608,17 @@ fn mirror_y_hint_skips_transitive_conflict_across_statements() {
             columns = [
                 left_end(upper, ground, lower),
                 right_end(upper, ground, lower),
-                vss_c := column(\"vss\"),
-                a := column(\"vss\"),
-                mid := column(\"vss\"),
-                c := column(\"vss\"),
+                vss_c := column(net(\"vss\")),
+                a := column(net(\"vss\")),
+                mid := column(net(\"vss\")),
+                c := column(net(\"vss\")),
             ],
             rows = [
                 upper := row(\"M1\", sd = \"up\"),
-                ta := track(wire(\"vss\", vss_c, a)),
-                tb := track(wire(\"vss\", vss_c, mid)),
-                tc := track(wire(\"vss\", vss_c, c)),
-                ground := rail(\"vss\", vss_c),
+                ta := track(wire(net(\"vss\"), vss_c, a)),
+                tb := track(wire(net(\"vss\"), vss_c, mid)),
+                tc := track(wire(net(\"vss\"), vss_c, c)),
+                ground := rail(net(\"vss\"), vss_c),
                 lower := row(\"M2\", sd = \"down\"),
             ],
             symmetry = [
@@ -671,23 +671,23 @@ fn mirror_y_hint_skips_pair_that_breaks_free_end_image_and_checks_multi_pair() {
             columns = [
                 left_end(rail_u, upper, ground, lower, rail_l),
                 right_end(rail_u, upper, ground, lower, rail_l),
-                vss_col := column(\"vss\"),
-                on_c := column(\"outn\", to = \"top\"),
-                bridge := column(\"outp\"),
-                op_c := column(\"outp\", to = \"bottom\"),
+                vss_col := column(net(\"vss\")),
+                on_c := column(net(\"outn\"), to = \"top\"),
+                bridge := column(net(\"outp\")),
+                op_c := column(net(\"outp\"), to = \"bottom\"),
             ],
             rows = [
-                rail_u := rail(\"vss\", vss_col),
+                rail_u := rail(net(\"vss\"), vss_col),
                 extra_top := track(),
-                t_outn := track(wire(\"outn\", contacts(upper), on_c)),
+                t_outn := track(wire(net(\"outn\"), contacts(upper), on_c)),
                 upper := row(\"M1\", sd = \"up\"),
-                t_inp := track(w_inp := wire(\"inp\", gate(upper), to = \"left\")),
-                ground := rail(\"vss\", vss_col),
-                t_inn := track(w_inn := wire(\"inn\", gate(lower), to = \"left\")),
+                t_inp := track(w_inp := wire(net(\"inp\"), gate(upper), to = \"left\")),
+                ground := rail(net(\"vss\"), vss_col),
+                t_inn := track(w_inn := wire(net(\"inn\"), gate(lower), to = \"left\")),
                 lower := row(\"M2\", sd = \"down\"),
-                t_outp := track(wire(\"outp\", contacts(lower), bridge, end())),
-                extra_bottom := track(wire(\"outp\", bridge, op_c, to = \"right\")),
-                rail_l := rail(\"vss\", vss_col),
+                t_outp := track(wire(net(\"outp\"), contacts(lower), bridge, end())),
+                extra_bottom := track(wire(net(\"outp\"), bridge, op_c, to = \"right\")),
+                rail_l := rail(net(\"vss\"), vss_col),
             ],
             symmetry = [
                 {sym},
@@ -695,15 +695,15 @@ fn mirror_y_hint_skips_pair_that_breaks_free_end_image_and_checks_multi_pair() {
         ),
     ],
     statements = [
-        spacing([\"outn\"], [\"vss\"], times = 30),
+        spacing([net(\"outn\")], [net(\"vss\")], times = 30),
     ],
     interface = interface(
         ports = [
-            port(\"outn\", edge_part(on_c, \"top\")),
-            port(\"outp\", edge_part(op_c, \"bottom\")),
-            port(\"inp\", w_inp),
-            port(\"inn\", w_inn),
-            port(\"vss\", ground),
+            expose(port(\"outn\"), edge_part(on_c, \"top\")),
+            expose(port(\"outp\"), edge_part(op_c, \"bottom\")),
+            expose(port(\"inp\"), w_inp),
+            expose(port(\"inn\"), w_inn),
+            expose(port(\"vss\"), ground),
         ],
     ),
 )
@@ -711,7 +711,7 @@ fn mirror_y_hint_skips_pair_that_breaks_free_end_image_and_checks_multi_pair() {
         )
     };
     let v = resolved_with(
-        &make_end("mirror_y(nets = {\"outn\": \"outp\", \"inp\": \"inn\"})"),
+        &make_end("mirror_y(nets = {net(\"outn\"): net(\"outp\"), net(\"inp\"): net(\"inn\")})"),
         &facts,
     )
     .unwrap();
@@ -722,7 +722,7 @@ fn mirror_y_hint_skips_pair_that_breaks_free_end_image_and_checks_multi_pair() {
     );
     let err = resolved_with(
         &make_end(
-            "mirror_y(nets = {\"outn\": \"outp\", \"inp\": \"inn\"}, columns = {on_c: op_c})",
+            "mirror_y(nets = {net(\"outn\"): net(\"outp\"), net(\"inp\"): net(\"inn\")}, columns = {on_c: op_c})",
         ),
         &facts,
     )
@@ -742,23 +742,23 @@ fn mirror_y_hint_skips_pair_that_breaks_free_end_image_and_checks_multi_pair() {
             columns = [
                 left_end(upper, lower),
                 right_end(upper, lower),
-                a := column(\"outn\"),
-                x_u := column(\"outn\", min_width = 900),
-                c := column(\"tail\"),
-                z_u := column(\"tail\", min_width = 900),
-                d := column(\"vss\"),
-                z_l := column(\"vss\"),
-                b := column(\"outp\"),
-                y_l := column(\"outp\"),
+                a := column(net(\"outn\")),
+                x_u := column(net(\"outn\"), min_width = 900),
+                c := column(net(\"tail\")),
+                z_u := column(net(\"tail\"), min_width = 900),
+                d := column(net(\"vss\")),
+                z_l := column(net(\"vss\")),
+                b := column(net(\"outp\")),
+                y_l := column(net(\"outp\")),
             ],
             rows = [
                 upper := row(\"M1\", sd = \"up\"),
-                ta := track(wire(\"outn\", a, x_u), wire(\"tail\", c, z_u)),
-                tb := track(wire(\"vss\", d, z_l), wire(\"outp\", b, y_l)),
+                ta := track(wire(net(\"outn\"), a, x_u), wire(net(\"tail\"), c, z_u)),
+                tb := track(wire(net(\"vss\"), d, z_l), wire(net(\"outp\"), b, y_l)),
                 lower := row(\"M2\", sd = \"down\"),
             ],
             symmetry = [
-                mirror_y(nets = {\"outn\": \"outp\", \"tail\": \"vss\"}, within = [ta, tb]),
+                mirror_y(nets = {net(\"outn\"): net(\"outp\"), net(\"tail\"): net(\"vss\")}, within = [ta, tb]),
             ],
         ),
     ],
@@ -784,32 +784,32 @@ fn mirror_y_hint_skips_pair_that_breaks_free_end_image_and_checks_multi_pair() {
             columns = [
                 left_end(upper, lower),
                 right_end(upper, lower),
-                vss_c := column(\"inp\"),
-                a := column(\"outn\"),
-                x_u := column(\"outn\", min_width = 900),
-                c := column(\"tail\"),
-                z_u := column(\"tail\", min_width = 900),
-                d := column(\"vss\"),
-                z_l := column(\"vss\"),
-                b := column(\"outp\"),
-                y_l := column(\"outp\"),
+                vss_c := column(net(\"inp\")),
+                a := column(net(\"outn\")),
+                x_u := column(net(\"outn\"), min_width = 900),
+                c := column(net(\"tail\")),
+                z_u := column(net(\"tail\"), min_width = 900),
+                d := column(net(\"vss\")),
+                z_l := column(net(\"vss\")),
+                b := column(net(\"outp\")),
+                y_l := column(net(\"outp\")),
             ],
             rows = [
                 upper := row(\"M1\", sd = \"up\"),
                 ta := track(
-                    wire(\"inp\", vss_c, to = \"left\"),
-                    wire(\"outn\", a, x_u),
-                    wire(\"tail\", c, z_u),
+                    wire(net(\"inp\"), vss_c, to = \"left\"),
+                    wire(net(\"outn\"), a, x_u),
+                    wire(net(\"tail\"), c, z_u),
                 ),
                 tb := track(
-                    wire(\"inp\", vss_c, to = \"left\"),
-                    wire(\"vss\", d, z_l),
-                    wire(\"outp\", b, y_l),
+                    wire(net(\"inp\"), vss_c, to = \"left\"),
+                    wire(net(\"vss\"), d, z_l),
+                    wire(net(\"outp\"), b, y_l),
                 ),
                 lower := row(\"M2\", sd = \"down\"),
             ],
             symmetry = [
-                mirror_y(nets = {\"outn\": \"outp\", \"tail\": \"vss\"}, within = [ta, tb]),
+                mirror_y(nets = {net(\"outn\"): net(\"outp\"), net(\"tail\"): net(\"vss\")}, within = [ta, tb]),
             ],
         ),
     ],
@@ -854,21 +854,21 @@ fn mirror_y_columns_and_left_of_defer_cells_pin_only_overlap_to_expansion() {
         frame(
             columns = [
                 left_end(stage),
-                a := column(\"outp\", layer = \"m4\", to = \"top\"),
-                b := column(\"outn\", layer = \"m4\", to = \"bottom\"),
+                a := column(net(\"outp\"), layer = \"m4\", to = \"top\"),
+                b := column(net(\"outn\"), layer = \"m4\", to = \"bottom\"),
                 right_end(stage),
             ],
             rows = [
-                t_up := track(wire(\"outp\", a, to = \"right\")),
-                stage := cells(\"XC\"),
-                t_dn := track(wire(\"outn\", b, to = \"right\")),
+                t_up := track(wire(net(\"outp\"), a, to = \"right\")),
+                stage := cell(part(\"XC\")),
+                t_dn := track(wire(net(\"outn\"), b, to = \"right\")),
             ],
             straps = [
-                strap(\"outp\", [contacts(stage), a], layer = \"m3\"),
-                strap(\"outn\", [contacts(stage), b], layer = \"m3\"),
+                strap(net(\"outp\"), [contacts(stage), a], layer = \"m3\"),
+                strap(net(\"outn\"), [contacts(stage), b], layer = \"m3\"),
             ],
             symmetry = [
-                mirror_y(nets = {\"outp\": \"outn\"}, columns = {a: b}),
+                mirror_y(nets = {net(\"outp\"): net(\"outn\")}, columns = {a: b}),
             ],
         ),
     ],
@@ -889,18 +889,18 @@ fn mirror_y_columns_and_left_of_defer_cells_pin_only_overlap_to_expansion() {
         frame(
             columns = [
                 left_end(stage),
-                a := column(\"outp\", layer = \"m4\", to = \"top\"),
-                b := column(\"outn\", layer = \"m4\", to = \"bottom\"),
+                a := column(net(\"outp\"), layer = \"m4\", to = \"top\"),
+                b := column(net(\"outn\"), layer = \"m4\", to = \"bottom\"),
                 right_end(stage),
             ],
             rows = [
-                t_up := track(wire(\"outp\", a, to = \"right\")),
-                stage := cells(\"XC\"),
-                t_dn := track(wire(\"outn\", b, to = \"right\")),
+                t_up := track(wire(net(\"outp\"), a, to = \"right\")),
+                stage := cell(part(\"XC\")),
+                t_dn := track(wire(net(\"outn\"), b, to = \"right\")),
             ],
             straps = [
-                strap(\"outp\", [contacts(stage), a], layer = \"m3\"),
-                strap(\"outn\", [contacts(stage), b], layer = \"m3\"),
+                strap(net(\"outp\"), [contacts(stage), a], layer = \"m3\"),
+                strap(net(\"outn\"), [contacts(stage), b], layer = \"m3\"),
             ],
         ),
     ],
@@ -920,21 +920,21 @@ fn mirror_y_columns_and_left_of_defer_cells_pin_only_overlap_to_expansion() {
         frame(
             columns = [
                 left_end(stage),
-                a := column(\"outp\", layer = \"m4\", to = \"top\"),
-                b := column(\"outn\", layer = \"m4\", to = \"bottom\"),
+                a := column(net(\"outp\"), layer = \"m4\", to = \"top\"),
+                b := column(net(\"outn\"), layer = \"m4\", to = \"bottom\"),
                 right_end(stage),
             ],
             rows = [
-                t_up := track(wire(\"outp\", a, to = \"right\")),
-                stage := cells(\"XC\"),
-                t_dn := track(wire(\"outp\", a, to = \"left\"), wire(\"outn\", b, to = \"right\")),
+                t_up := track(wire(net(\"outp\"), a, to = \"right\")),
+                stage := cell(part(\"XC\")),
+                t_dn := track(wire(net(\"outp\"), a, to = \"left\"), wire(net(\"outn\"), b, to = \"right\")),
             ],
             straps = [
-                strap(\"outp\", [contacts(stage), a], layer = \"m3\"),
-                strap(\"outn\", [contacts(stage), b], layer = \"m3\"),
+                strap(net(\"outp\"), [contacts(stage), a], layer = \"m3\"),
+                strap(net(\"outn\"), [contacts(stage), b], layer = \"m3\"),
             ],
             symmetry = [
-                mirror_y(nets = {\"outp\": \"outn\"}, columns = {a: b}),
+                mirror_y(nets = {net(\"outp\"): net(\"outn\")}, columns = {a: b}),
             ],
         ),
     ],
@@ -955,20 +955,20 @@ fn mirror_y_columns_and_left_of_defer_cells_pin_only_overlap_to_expansion() {
             columns = [
                 left_end(stage),
                 right_end(stage),
-                a := column(\"outp\", layer = \"m4\", to = \"top\"),
-                b := column(\"outn\", layer = \"m4\", to = \"bottom\"),
+                a := column(net(\"outp\"), layer = \"m4\", to = \"top\"),
+                b := column(net(\"outn\"), layer = \"m4\", to = \"bottom\"),
             ],
             rows = [
-                t_up := track(wire(\"outp\", a, to = \"right\")),
-                stage := cells(\"XC\"),
-                t_dn := track(wire(\"outn\", b, to = \"right\")),
+                t_up := track(wire(net(\"outp\"), a, to = \"right\")),
+                stage := cell(part(\"XC\")),
+                t_dn := track(wire(net(\"outn\"), b, to = \"right\")),
             ],
             straps = [
-                strap(\"outp\", contacts(stage), a, layer = \"m3\"),
-                strap(\"outn\", contacts(stage), b, layer = \"m3\"),
+                strap(net(\"outp\"), contacts(stage), a, layer = \"m3\"),
+                strap(net(\"outn\"), contacts(stage), b, layer = \"m3\"),
             ],
             symmetry = [
-                mirror_y(nets = {\"outp\": \"outn\"}, columns = {a: b}),
+                mirror_y(nets = {net(\"outp\"): net(\"outn\")}, columns = {a: b}),
             ],
         ),
     ],

@@ -11,7 +11,7 @@ layout(
             rows = [
                 upper := row("MC MD MC", sd = "up"),
                 lower := row("MD", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
     ],

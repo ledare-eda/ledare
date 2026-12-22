@@ -4,32 +4,37 @@
 layout(
     interface = interface(
         ports = [
-            port("a", contact_set(cell, "a")),
-            port("y", w_y),
-            port("vss", vss_down),
+            expose(port("a"), contact_set(cell, net("a"))),
+            expose(port("y"), w_y),
+            expose(port("vss"), vss_down),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(cell),
-                y_up := column("y", layer = "m3"),
+                y_up := column(net("y"), layer = "m3"),
                 right_end(cell),
-                vss_down := column("vss", layer = "m5", to = "bottom"),
+                vss_down := column(net("vss"), layer = "m5", to = "bottom"),
             ],
             rows = [
-                t_y := track(w_y := wire("y", y_up, layer = "m5", to = "right")),
-                cell := cells(
-                    "X1",
+                t_y := track(w_y := wire(net("y"), y_up, layer = "m5", to = "right")),
+                cell := cell(
+                    part("X1"),
                     below = [
                         t_vss := track(
-                            wire("vss", contacts(cell, continues = True), vss_down, layer = "m1"),
+                            wire(
+                                net("vss"),
+                                contacts(cell, continues = True),
+                                vss_down,
+                                layer = "m1",
+                            ),
                         ),
                     ],
                 ),
             ],
             straps = [
-                strap("y", [contacts(cell), y_up], layer = "m3"),
+                strap(net("y"), [contacts(cell), y_up], layer = "m3"),
             ],
         ),
     ],

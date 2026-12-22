@@ -7,13 +7,13 @@ layout(
         frame(
             columns = [
                 left_end(top),
-                vss := column("vss"),
+                vss := column(net("vss")),
                 right_end(top),
             ],
             rows = [
-                top := rail("vss", vss),
-                t := track(wire("vss", top)),
-                bottom := rail("vss", ring = vss),
+                top := rail(net("vss"), vss),
+                t := track(wire(net("vss"), top)),
+                bottom := rail(net("vss"), ring = vss),
             ],
         ),
     ],

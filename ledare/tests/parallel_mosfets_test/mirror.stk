@@ -11,30 +11,30 @@ pin_width = {"gf180mcuD": 600, "sky130A": 330}[pdk()]
 layout(
     interface = interface(
         ports = [
-            port("vss", vss_col),
-            port("g", g_col),
-            port("y", y_col),
-            port("z", z_col),
+            expose(port("vss"), vss_col),
+            expose(port("g"), g_col),
+            expose(port("y"), y_col),
+            expose(port("z"), z_col),
         ],
     ),
     frames = [
         frame(
             columns = [
-                vss_col := column("vss", min_width = pin_width, to = ["top", "bottom"]),
+                vss_col := column(net("vss"), min_width = pin_width, to = ["top", "bottom"]),
                 left_end(top, upper, lower, bottom),
-                y_col := column("y", min_width = pin_width, to = "top"),
-                z_col := column("z", min_width = pin_width, to = "bottom"),
+                y_col := column(net("y"), min_width = pin_width, to = "top"),
+                z_col := column(net("z"), min_width = pin_width, to = "bottom"),
                 right_end(top, upper, lower, bottom),
-                g_col := column("g", to = ["top", "bottom"]),
+                g_col := column(net("g"), to = ["top", "bottom"]),
             ],
             rows = [
-                top := rail("vss", contacts(upper), vss_col),
-                t_y := track(wire("y", contacts(upper), y_col)),
+                top := rail(net("vss"), contacts(upper), vss_col),
+                t_y := track(wire(net("y"), contacts(upper), y_col)),
                 upper := row("M1 M2", sd = "up"),
-                t_g := track(wire("g", gate(upper), gate(lower), g_col)),
+                t_g := track(wire(net("g"), gate(upper), gate(lower), g_col)),
                 lower := row("M3", sd = "down"),
-                t_z := track(wire("z", contacts(lower), z_col)),
-                bottom := rail("vss", contacts(lower), vss_col),
+                t_z := track(wire(net("z"), contacts(lower), z_col)),
+                bottom := rail(net("vss"), contacts(lower), vss_col),
             ],
         ),
     ],

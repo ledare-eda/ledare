@@ -4,22 +4,22 @@
 gf180 = pdk() == "gf180mcuD"
 
 layout(
-    interface = interface(ports = [port("outn", edge_part(c, "top"))]),
+    interface = interface(ports = [expose(port("outn"), edge_part(c, "top"))]),
     frames = [
         frame(
             columns = [
                 left_end(pair, ground, when = gf180),
-                a := column("outn", to = "top"),
+                a := column(net("outn"), to = "top"),
                 left_end(pair, ground, when = not gf180),
                 right_end(pair, ground, when = not gf180),
-                d := column("outn", to = "top"),
+                d := column(net("outn"), to = "top"),
                 right_end(pair, ground, when = gf180),
-                c := column("outn", to = "top"),
+                c := column(net("outn"), to = "top"),
             ],
             rows = [
                 pair := row("M1 M2", sd = "down"),
-                t := track(wire("outn", a, contacts(pair), d, c)),
-                ground := rail("vss"),
+                t := track(wire(net("outn"), a, contacts(pair), d, c)),
+                ground := rail(net("vss")),
             ],
         ),
     ],

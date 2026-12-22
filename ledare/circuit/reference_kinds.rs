@@ -334,6 +334,35 @@ impl Wanted<'_> {
     }
 }
 
+/// The name of `known` that `name`, which is none of them, may have been meant
+/// for: the nearest, within two insertions, removals or replacements of a
+/// character.
+pub fn nearest<'n>(name: &str, known: impl IntoIterator<Item = &'n str>) -> Option<&'n str> {
+    known
+        .into_iter()
+        .filter(|other| *other != name)
+        .map(|other| (edits(name, other), other))
+        .filter(|(distance, _)| *distance <= 2)
+        .min()
+        .map(|(_, other)| other)
+}
+
+/// The insertions, removals and replacements of a character that make `b` of
+/// `a`.
+fn edits(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut before: Vec<usize> = (0..=b.len()).collect();
+    for (i, of_a) in a.chars().enumerate() {
+        let mut row = vec![i + 1];
+        for (j, of_b) in b.iter().enumerate() {
+            let replaced = before[j] + usize::from(of_a != *of_b);
+            row.push(replaced.min(before[j + 1] + 1).min(row[j] + 1));
+        }
+        before = row;
+    }
+    before[b.len()]
+}
+
 /// `items` as alternatives: "a", "a or b", "a, b or c".
 fn alternatives(items: impl Iterator<Item = String>) -> String {
     let items: Vec<String> = items.collect();

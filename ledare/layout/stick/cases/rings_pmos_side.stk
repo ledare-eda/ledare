@@ -4,24 +4,28 @@
 layout(
     interface = interface(
         ports = [
-            port("vdd", bulk_pin),
-            port("g", g_pin),
-            port("a", edge_part(w_a, "right")),
+            expose(port("vdd"), bulk_pin),
+            expose(port("g"), g_pin),
+            expose(port("a"), edge_part(w_a, "right")),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(ringtop, m1, bottom),
-                bulk_pin := column("vdd", to = "top"),
-                g_pin := column("g", to = "top"),
+                bulk_pin := column(net("vdd"), to = "top"),
+                g_pin := column(net("g"), to = "top"),
                 right_end(ringtop, m1, bottom),
             ],
             rows = [
-                ringtop := rail("vdd", bulk_pin),
-                m1 := row("M1", above = [t_g := track(wire("g", g_pin, gate(m1)))], sd = "down"),
-                t_a := track(w_a := wire("a", contacts(m1), to = "right")),
-                bottom := rail("vdd", contacts(m1), ring = ringtop),
+                ringtop := rail(net("vdd"), bulk_pin),
+                m1 := row(
+                    "M1",
+                    above = [t_g := track(wire(net("g"), g_pin, gate(m1)))],
+                    sd = "down",
+                ),
+                t_a := track(w_a := wire(net("a"), contacts(m1), to = "right")),
+                bottom := rail(net("vdd"), contacts(m1), ring = ringtop),
             ],
         ),
     ],

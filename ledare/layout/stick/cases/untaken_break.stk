@@ -4,20 +4,20 @@
 layout(
     interface = interface(
         ports = [
-            port("vss", vss_pin),
-            port("a", a_pin),
-            port("b", b_pin),
-            port("c", c_pin),
+            expose(port("vss"), vss_pin),
+            expose(port("a"), a_pin),
+            expose(port("b"), b_pin),
+            expose(port("c"), c_pin),
         ],
     ),
     frames = [
         frame(
             columns = [
-                vss_pin := column("vss", to = "top"),
+                vss_pin := column(net("vss"), to = "top"),
                 left_end(nmos, taps),
-                a_pin := column("a", to = "top"),
-                b_pin := column("b", to = "top"),
-                c_pin := column("c", to = "top"),
+                a_pin := column(net("a"), to = "top"),
+                b_pin := column(net("b"), to = "top"),
+                c_pin := column(net("c"), to = "top"),
                 right_end(nmos, taps),
             ],
             rows = [
@@ -25,14 +25,14 @@ layout(
                     "MNA . MNB / MNC",
                     above = [
                         t_abc := track(
-                            wire("a", a_pin, gate(nmos)),
-                            wire("b", gate(nmos), b_pin),
-                            wire("c", gate(nmos), c_pin),
+                            wire(net("a"), a_pin, gate(nmos)),
+                            wire(net("b"), gate(nmos), b_pin),
+                            wire(net("c"), gate(nmos), c_pin),
                         ),
                     ],
                     sd = "down",
                 ),
-                taps := rail("vss", contacts(nmos), vss_pin),
+                taps := rail(net("vss"), contacts(nmos), vss_pin),
             ],
         ),
     ],

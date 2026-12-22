@@ -699,9 +699,9 @@ keeping `sky130A` unchanged at 1211 µm².
   `y`'s columns land in the channel's middle and leave it down through the lower
   row, over its contacts, to a link track below the pair; columns beside the
   mirror's rows carry them on. The pair states
-  `same_metal(["M1", "M2"], coverage = "equal")`: with two cuts at every via the
-  lowering otherwise stood `x`'s column over M1's gates in the lower row on
-  sky130A, 6.4 % of their area against M2's 1.2 %.
+  `same_metal([part("M1"), part("M2")], coverage = "equal")`: with two cuts at
+  every via the lowering otherwise stood `x`'s column over M1's gates in the
+  lower row on sky130A, 6.4 % of their area against M2's 1.2 %.
 - **The mirror** is `M3 | M4` over `M4 | M3`, two fingers a place sharing their
   drain, so that every finger has a gate on each side and the rows end on `vss`,
   where one finger a place ended a diffusion at every finger; a `vss` tap row
@@ -725,14 +725,14 @@ keeping `sky130A` unchanged at 1211 µm².
   two units of 16.4 × 11.51 µm in parallel (from 14.615 × 26 µm), 773.4 fF
   either way. A unit of SkyWater's MIM is at most 30 µm a side, so sky130A's CC
   is two (`cc_multiplier`), on one bottom plate, turned a quarter
-  (`turned = {"CC": 270}`) so that they stand one above the other and its bottom
-  plate's strip runs along its top. An `m4` strap from `out`'s column joins that
-  strip, where an `m4` track of the core joined the plate's strip on its left
-  before, and `y`'s lane down to RZ beside it is `m2`, as CC's plate on `m4` now
-  faces it. One unit of 12.655 × 30 µm, as long as the MIM allows, was the first
-  version, which left the core's height unused above it. CC's `m4` stands 1.11
-  µm below the cell's top edge on sky130A (1.09 µm before the quads) and 2.3 µm
-  on gf180mcuD, which keeps an `m4` lane there for a parent's trunk.
+  (`turned = {part("CC"): 270}`) so that they stand one above the other and its
+  bottom plate's strip runs along its top. An `m4` strap from `out`'s column
+  joins that strip, where an `m4` track of the core joined the plate's strip on
+  its left before, and `y`'s lane down to RZ beside it is `m2`, as CC's plate on
+  `m4` now faces it. One unit of 12.655 × 30 µm, as long as the MIM allows, was
+  the first version, which left the core's height unused above it. CC's `m4`
+  stands 1.11 µm below the cell's top edge on sky130A (1.09 µm before the quads)
+  and 2.3 µm on gf180mcuD, which keeps an `m4` lane there for a parent's trunk.
 - **sky130A's core PMOS hold V_GB to a figure of the block's own**, 2.45 V in
   place of Ledare's 1.95 V estimate, for `inn`'s excursion below `vss` while the
   stage slews (see [Sign-off](#sign-off)).
@@ -783,7 +783,8 @@ lowering keeps their room (38 at the port), where the pictures left 26.
   room within the rail.
 - `vdd`'s columns stand beyond the tail's ends on sky130A, as the rows place the
   tail narrower than the input pair.
-- On sky130A it states `same_metal(["M3", "M4"], coverage = "equal")`, which the
+- On sky130A it states
+  `same_metal([part("M3"), part("M4")], coverage = "equal")`, which the
   picture's drawing held without a statement. Without it the lowering stood
   `x`'s track over the ends of M3's gates, and the mirror's same metal was 85 %
   of its tolerance apart.
@@ -853,8 +854,8 @@ each placed about an axis of its own:
 - **The second stage**, in a well of its own: M7 in two rows with a well tap
   above, between and below them, then M6 between substrate taps.
 - **The compensation**: on gf180mcuD, CC over RZ turned over (`180°`); on
-  sky130A, the stick diagram lays RZ across (`turned = {"RZ": 90}`) under a
-  taller, narrower CC (`14.615 × 26 µm`), where the pictures drew a `19.5 µm`
+  sky130A, the stick diagram lays RZ across (`turned = {part("RZ"): 90}`) under
+  a taller, narrower CC (`14.615 × 26 µm`), where the pictures drew a `19.5 µm`
   square CC over RZ turned over. Both are centred on the compensation frame's
   axis, with CC's bottom plate's contacts on the left.
 

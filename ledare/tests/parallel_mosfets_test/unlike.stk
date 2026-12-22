@@ -4,30 +4,36 @@
 """M1, M2 and M3, each in an ordinary row of its own."""
 
 layout(
-    interface = interface(ports = [port("vss", vss_col), port("g", g_col), port("y", y_col)]),
+    interface = interface(
+        ports = [
+            expose(port("vss"), vss_col),
+            expose(port("g"), g_col),
+            expose(port("y"), y_col),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                vss_col := column("vss", min_width = 600, to = ["top", "bottom"]),
+                vss_col := column(net("vss"), min_width = 600, to = ["top", "bottom"]),
                 left_end(first, r1, second, r2, third, r3, fourth),
                 right_end(first, r1, second, r2, third, r3, fourth),
-                g_col := column("g", to = ["top", "bottom"]),
-                y_col := column("y", min_width = 600, to = ["top", "bottom"]),
+                g_col := column(net("g"), to = ["top", "bottom"]),
+                y_col := column(net("y"), min_width = 600, to = ["top", "bottom"]),
             ],
             rows = [
-                first := rail("vss", vss_col),
-                t_g1 := track(wire("g", gate(r1), g_col)),
+                first := rail(net("vss"), vss_col),
+                t_g1 := track(wire(net("g"), gate(r1), g_col)),
                 r1 := row("M1", sd = "down"),
-                t_y1 := track(wire("y", contacts(r1), y_col)),
-                second := rail("vss", contacts(r1), vss_col),
-                t_g2 := track(wire("g", gate(r2), g_col)),
+                t_y1 := track(wire(net("y"), contacts(r1), y_col)),
+                second := rail(net("vss"), contacts(r1), vss_col),
+                t_g2 := track(wire(net("g"), gate(r2), g_col)),
                 r2 := row("M2", sd = "down"),
-                t_y2 := track(wire("y", contacts(r2), y_col)),
-                third := rail("vss", contacts(r2), vss_col),
-                t_g3 := track(wire("g", gate(r3), g_col)),
+                t_y2 := track(wire(net("y"), contacts(r2), y_col)),
+                third := rail(net("vss"), contacts(r2), vss_col),
+                t_g3 := track(wire(net("g"), gate(r3), g_col)),
                 r3 := row("M3", sd = "down"),
-                t_y3 := track(wire("y", contacts(r3), y_col)),
-                fourth := rail("vss", contacts(r3), vss_col),
+                t_y3 := track(wire(net("y"), contacts(r3), y_col)),
+                fourth := rail(net("vss"), contacts(r3), vss_col),
             ],
         ),
     ],

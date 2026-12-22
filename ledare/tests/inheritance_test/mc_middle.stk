@@ -4,10 +4,10 @@
 layout(
     interface = interface(
         ports = [
-            port("d1", edge_part(w_d1, "left")),
-            port("d2", edge_part(w_d2, "right")),
-            port("s", w_s),
-            port("g", w_g),
+            expose(port("d1"), edge_part(w_d1, "left")),
+            expose(port("d2"), edge_part(w_d2, "right")),
+            expose(port("s"), w_s),
+            expose(port("g"), w_g),
         ],
     ),
     frames = [
@@ -17,16 +17,30 @@ layout(
                 right_end(x1),
             ],
             rows = [
-                x1 := cells(
-                    "X1",
+                x1 := cell(
+                    part("X1"),
                     above = [
-                        t_d1 := track(w_d1 := wire("d1", contacts(x1), layer = "m4", to = "left")),
-                        t_d2 := track(w_d2 := wire("d2", contacts(x1), layer = "m4", to = "right")),
+                        t_d1 := track(
+                            w_d1 := wire(net("d1"), contacts(x1), layer = "m4", to = "left"),
+                        ),
+                        t_d2 := track(
+                            w_d2 := wire(net("d2"), contacts(x1), layer = "m4", to = "right"),
+                        ),
                         t_s := track(
-                            w_s := wire("s", contacts(x1), layer = "m4", to = ["left", "right"]),
+                            w_s := wire(
+                                net("s"),
+                                contacts(x1),
+                                layer = "m4",
+                                to = ["left", "right"],
+                            ),
                         ),
                         t_g := track(
-                            w_g := wire("g", contacts(x1), layer = "m4", to = ["left", "right"]),
+                            w_g := wire(
+                                net("g"),
+                                contacts(x1),
+                                layer = "m4",
+                                to = ["left", "right"],
+                            ),
                         ),
                     ],
                 ),

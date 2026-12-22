@@ -63,6 +63,7 @@ rust_library(
     deps = [
         ":scene_rust_proto",
         ":symbol_rust_proto",
+        "//ledare/circuit:reference_kinds_rust",
         "//ledare/schematic/words:schematic_words",
         "@crates//:buffa",
         "@crates//:roxmltree",

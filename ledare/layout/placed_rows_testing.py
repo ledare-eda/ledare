@@ -123,7 +123,7 @@ def _write_variant(
 def frame_of(*rows: str, statements: Sequence[str] = ()) -> str:
     """A diagram of rows alone, one frame of `rows`, each a row's or a
     rail's binding as a diagram writes it (`nmos := row("MN", sd = "down")`,
-    `vss := rail("vss", contact_rows = 2)`), from the top down, with every
+    `vss := rail(net("vss"), contact_rows = 2)`), from the top down, with every
     row's ends, and the layout's `statements` (`exact_gap(nring, n, 2000)`)."""
     names = ", ".join(row.split(":=")[0].strip() for row in rows)
     listed = "".join(f"                {row},\n" for row in rows)
@@ -188,7 +188,7 @@ def picture(
     for k, (name, line) in enumerate(zip(names, lines, strict=True)):
         words = line.split()
         if words[0] == "tap":
-            options = [f'"{words[1]}"']
+            options = [f'net("{words[1]}")']
             if k in contact_rows:
                 options.append(f"contact_rows = {contact_rows[k]}")
             if k in tops:

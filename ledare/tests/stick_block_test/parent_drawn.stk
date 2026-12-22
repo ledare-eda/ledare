@@ -2,7 +2,13 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("d", w_d), port("s", w_s), port("g", w_g)]),
+    interface = interface(
+        ports = [
+            expose(port("d"), w_d),
+            expose(port("s"), w_s),
+            expose(port("g"), w_g),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -10,17 +16,32 @@ layout(
                 right_end(x1),
             ],
             rows = [
-                x1 := cells(
-                    "X1",
+                x1 := cell(
+                    part("X1"),
                     above = [
                         t_d := track(
-                            w_d := wire("d", contacts(x1), layer = "m4", to = ["left", "right"]),
+                            w_d := wire(
+                                net("d"),
+                                contacts(x1),
+                                layer = "m4",
+                                to = ["left", "right"],
+                            ),
                         ),
                         t_s := track(
-                            w_s := wire("s", contacts(x1), layer = "m4", to = ["left", "right"]),
+                            w_s := wire(
+                                net("s"),
+                                contacts(x1),
+                                layer = "m4",
+                                to = ["left", "right"],
+                            ),
                         ),
                         t_g := track(
-                            w_g := wire("g", contacts(x1), layer = "m4", to = ["left", "right"]),
+                            w_g := wire(
+                                net("g"),
+                                contacts(x1),
+                                layer = "m4",
+                                to = ["left", "right"],
+                            ),
                         ),
                     ],
                 ),
@@ -28,6 +49,6 @@ layout(
         ),
     ],
     statements = [
-        single_cuts(["d", "g", "s"]),
+        single_cuts([net("d"), net("g"), net("s")]),
     ],
 )

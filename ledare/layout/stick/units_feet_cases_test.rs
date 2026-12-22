@@ -255,7 +255,7 @@ impl Case {
         let t = self.template();
         let column = if self.lists_column() {
             format!(
-                "                {} := column(\"{}\", layer = \"m5\", unordered = [upper], to = \
+                "                {} := column(net(\"{}\"), layer = \"m5\", unordered = [upper], to = \
                  \"top\"),\n",
                 t.column, t.net
             )
@@ -263,7 +263,7 @@ impl Case {
             String::new()
         };
         let extra_port = if self.lists_column() {
-            format!("            port(\"{}\", {}),\n", t.net, t.column)
+            format!("            expose(port(\"{}\"), {}),\n", t.net, t.column)
         } else {
             String::new()
         };
@@ -276,35 +276,35 @@ layout(
     frames = [
         frame(
             columns = [
-                top_col := column("top", to = ["bottom", "top"]),
+                top_col := column(net("top"), to = ["bottom", "top"]),
                 left_end(upper, lower, tie),
 {column}                right_end(upper, lower, tie),
-                exit_col := column("b1", to = "top"),
-                bd_col := column("bd", to = ["bottom", "top"]),
-                b0_col := column("b0", to = ["bottom", "top"]),
-                vss_col := column("vss", to = ["bottom", "top"]),
+                exit_col := column(net("b1"), to = "top"),
+                bd_col := column(net("bd"), to = ["bottom", "top"]),
+                b0_col := column(net("b0"), to = ["bottom", "top"]),
+                vss_col := column(net("vss"), to = ["bottom", "top"]),
             ],
             rows = [
                 upper := capacitor_units("{upper}", legs = "down"),
-                t_bd := track(wire("bd", contacts(upper), bd_col, layer = above_plate)),
-                t_b1 := track(wire("b1", {joins}, exit_col, layer = above_plate)),
-                t_b0 := track(wire("b0", contacts(lower), b0_col, layer = above_plate)),
+                t_bd := track(wire(net("bd"), contacts(upper), bd_col, layer = above_plate)),
+                t_b1 := track(wire(net("b1"), {joins}, exit_col, layer = above_plate)),
+                t_b0 := track(wire(net("b0"), contacts(lower), b0_col, layer = above_plate)),
                 lower := capacitor_units("{lower}", legs = "up"),
-                tie := rail("vss", vss_col),
+                tie := rail(net("vss"), vss_col),
             ],
             straps = [
-                strap("top", top_col, contacts(upper), layer = above_plate),
-                strap("top", top_col, contacts(lower), layer = above_plate),
+                strap(net("top"), top_col, contacts(upper), layer = above_plate),
+                strap(net("top"), top_col, contacts(lower), layer = above_plate),
             ],
         ),
     ],
     statements = [exact_gap(upper, lower, p().channel)],
     interface = interface(
         ports = [
-            port("top", top_col),
-            port("bd", bd_col),
-            port("b0", b0_col),
-            port("vss", vss_col),
+            expose(port("top"), top_col),
+            expose(port("bd"), bd_col),
+            expose(port("b0"), b0_col),
+            expose(port("vss"), vss_col),
 {extra_port}        ],
     ),
 )
@@ -317,33 +317,33 @@ layout(
     frames = [
         frame(
             columns = [
-                top_col := column("top", to = ["bottom", "top"]),
+                top_col := column(net("top"), to = ["bottom", "top"]),
                 left_end(upper, lower, tie),
 {column}                right_end(upper, lower, tie),
-                exit_col := column("bn", to = "top"),
-                bp_col := column("bp", to = ["bottom", "top"]),
-                vss_col := column("vss", to = ["bottom", "top"]),
+                exit_col := column(net("bn"), to = "top"),
+                bp_col := column(net("bp"), to = ["bottom", "top"]),
+                vss_col := column(net("vss"), to = ["bottom", "top"]),
             ],
             rows = [
                 upper := capacitor_units("{upper}", legs = "down"),
-                t_bn := track(wire("bn", {joins}, exit_col, layer = above_plate)),
+                t_bn := track(wire(net("bn"), {joins}, exit_col, layer = above_plate)),
                 t_bp := track(
-                    wire("bp", contacts(upper), contacts(lower), bp_col, layer = above_plate),
+                    wire(net("bp"), contacts(upper), contacts(lower), bp_col, layer = above_plate),
                 ),
                 lower := capacitor_units("{lower}", legs = "up"),
-                tie := rail("vss", vss_col),
+                tie := rail(net("vss"), vss_col),
             ],
             straps = [
-                strap("top", top_col, contacts(upper), layer = above_plate),
-                strap("top", top_col, contacts(lower), layer = above_plate),
+                strap(net("top"), top_col, contacts(upper), layer = above_plate),
+                strap(net("top"), top_col, contacts(lower), layer = above_plate),
             ],
         ),
     ],
     interface = interface(
         ports = [
-            port("top", top_col),
-            port("bp", bp_col),
-            port("vss", vss_col),
+            expose(port("top"), top_col),
+            expose(port("bp"), bp_col),
+            expose(port("vss"), vss_col),
 {extra_port}        ],
     ),
 )

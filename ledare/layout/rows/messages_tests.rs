@@ -976,7 +976,7 @@ mod rows_of_cells {
         assert_eq!(
             problems.failure.as_option().map(|f| f.words.as_str()),
             Some(
-                "dac.stk:9: meet(contact_set(above, \"mid\"), contact_set(stages, \"mid\")): \
+                "dac.stk:9: meet(contact_set(above, net(\"mid\")), contact_set(stages, net(\"mid\"))): \
                  'above' is no row of cells of the frame: a meet joins cells' pins"
             )
         );
@@ -1106,7 +1106,7 @@ mod rows_of_cells {
         let words = problems.failure.as_option().map(|f| f.words.as_str());
         assert!(
             words.is_some_and(|w| w.starts_with(
-                "cells.stk:9: line_up(contact_set(upper, \"mid\"), contact_set(lower, \"mid\")): \
+                "cells.stk:9: line_up(contact_set(upper, net(\"mid\")), contact_set(lower, net(\"mid\"))): \
                  it lines up row 'upper' of frame 'left' with row 'lower' of frame 'right'"
             )),
             "{words:?}"

@@ -6,17 +6,17 @@ layout(
         frame(
             columns = [
                 left_end(pair, ground),
-                outn_col := column("outn", to = "top"),
+                outn_col := column(net("outn"), to = "top"),
                 right_end(pair, ground),
             ],
             rows = [
-                t_out := track(wire("outn", contacts(left(pair)), outn_col)),
+                t_out := track(wire(net("outn"), contacts(left(pair)), outn_col)),
                 pair := row("MA MB | MC MD", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
     ],
     statements = [
-        left_of(outn_col, inner(contact_set(left(pair), "outn"), 3)),
+        left_of(outn_col, inner(contact_set(left(pair), net("outn")), 3)),
     ],
 )

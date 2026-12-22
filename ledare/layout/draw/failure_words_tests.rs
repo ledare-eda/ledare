@@ -397,10 +397,11 @@ fn the_index_of_calls_closes_them_as_the_scan_does() {
 /// track `t` whose wire stops at `n1`; in `b`, a thing `o1`; and a strap of
 /// the layout's own that makes `strap.x/g`.
 fn two_frames() -> (Expanded, String) {
-    let text = "layout(\n    frames = [\n        frame(t := track(wire(\"x\", n1))),\n        \
+    let text =
+        "layout(\n    frames = [\n        frame(t := track(wire(net(\"x\"), n1))),\n        \
                 frame(\n            o1 := thing(),\n        ),\n    ],\n    straps = [\n        \
-                strap(\"vss\", g1, g2),\n    ],\n)\n"
-        .to_string();
+                strap(net(\"vss\"), g1, g2),\n    ],\n)\n"
+            .to_string();
     let at = |s: &str| text.find(s).expect("in the text") as u32;
     let origin = |name: &str, start: u32, end: u32| Origin {
         name: name.to_string(),
@@ -525,7 +526,7 @@ By the 3 items of the diagram that they are of, the most rows first:
   the entry at b.stk:5:13 of the frame `b`: 4 rows
 And 1 row of no item of the diagram's, as the rows' and the frames' offsets.
 Where the diagram writes them:
-b.stk:3:36: n1: what makes n1";
+b.stk:3:41: n1: what makes n1";
     assert!(said.starts_with(expected), "{said}");
     assert!(!said.contains("n1's row"), "{said}");
     // Where the narrowing's items' level ended, the items that it found,
@@ -1297,7 +1298,7 @@ fn room_describe_distinguishes_infeasible_from_already_holding() {
 
 #[test]
 fn located_formats_unanchored_box_dependent_unproven_and_work_limit() {
-    let text = "wire(\"x\", a, b)\n";
+    let text = "wire(net(\"x\"), a, b)\n";
     let expanded = Expanded {
         provenance: vec![
             Origin {
@@ -1911,7 +1912,7 @@ fn diode_note_names_the_diodes_other_form() {
             piece("ge", "gate", "gv", Direction::UP),
         ],
     );
-    let strap = "`strap(\"nb\", contacts(ln), gate(ln))`";
+    let strap = "`strap(net(\"nb\"), contacts(ln), gate(ln))`";
     for (first, second) in [
         ("support of gate", "dv"),
         ("dv", "support of gate"),
@@ -1999,15 +2000,15 @@ fn diode_note_names_the_diodes_other_form() {
     ] {
         let words = said(&beside(first, "nb"), of, "diagram");
         assert!(
-            words.contains("`wire(\"nb\", contacts(ln), c)`")
-                && words.contains("`wire(\"nb\", gate(ln), c)`"),
+            words.contains("`wire(net(\"nb\"), contacts(ln), c)`")
+                && words.contains("`wire(net(\"nb\"), gate(ln), c)`"),
             "{first}: {words}"
         );
     }
     // A pair that a strap joins already is told of no strap; one of the row's
     // that none joins is, whatever strap another has.
     let words = said(&corner("dv", "support of gate"), &straight, "diagram");
-    assert!(!words.contains("strap(\"nb\""), "{words}");
+    assert!(!words.contains("strap(net(\"nb\")"), "{words}");
     let mut two = straight.clone();
     two.provenance.push(support("drain2", "ln", false));
     two.provenance.push(support("gate2", "ln", true));
@@ -2020,7 +2021,7 @@ fn diode_note_names_the_diodes_other_form() {
         .push(piece("de2", "drain2", "dv2", Direction::DOWN));
     // Nor is one whose gate strap no wire joins, as one on a rail.
     let words = said(&corner("dv2", "support of gate2"), &two, "diagram");
-    assert!(!words.contains("strap(\"nb\""), "{words}");
+    assert!(!words.contains("strap(net(\"nb\")"), "{words}");
     let graph = two.graph.get_or_insert_default();
     graph.nodes.push(via("gv2"));
     graph

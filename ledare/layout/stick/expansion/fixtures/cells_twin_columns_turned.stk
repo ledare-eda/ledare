@@ -10,19 +10,19 @@ layout(
     frames = [
         frame(
             columns = [
-                b_left := column("outp", to = "top"),
+                b_left := column(net("outp"), to = "top"),
                 left_end(strips),
-                col_l := column("outp", centred_on = contact_set(strips, "outp")),
-                col_r := column("outn", centred_on = contact_set(strips, "outn")),
+                col_l := column(net("outp"), centred_on = contact_set(strips, net("outp"))),
+                col_r := column(net("outn"), centred_on = contact_set(strips, net("outn"))),
                 right_end(strips),
-                b_right := column("outn", to = "top"),
+                b_right := column(net("outn"), to = "top"),
             ],
             rows = [
-                strips := cells("X7", turned = {"X7": 270}),
+                strips := cell(part("X7"), turned = 270),
             ],
             straps = [
-                strap("outp", b_left, [contacts(strips), col_l], layer = "m3"),
-                strap("outn", [contacts(strips), col_r], b_right, layer = "m3"),
+                strap(net("outp"), b_left, [contacts(strips), col_l], layer = "m3"),
+                strap(net("outn"), [contacts(strips), col_r], b_right, layer = "m3"),
             ],
         ),
     ],

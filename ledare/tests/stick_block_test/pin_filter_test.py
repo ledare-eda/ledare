@@ -5,13 +5,13 @@
 `contacts(...)` joins, reusing `tapping`'s two-cell row (`X1 X2` over
 `:drawn_tapped`):
 
-- splitting `contacts(stages, without = ["X2.d"])` and
-  `contacts(stages, only = ["X2.d"], cuts = "one")` draws 2 `via3` cuts on
+- splitting `contacts(stages, without = [pin("X2.d")])` and
+  `contacts(stages, only = [pin("X2.d")], cuts = "one")` draws 2 `via3` cuts on
   `X1.d` and 1 stated single cut on `X2.d` alone (`single_cuts` records only
   `t_d.d/stages.X2.d.via`);
 - `no_end_pads(at = [label])` on a filtered join releases only that pin's via
   and draws cleanly;
-- on a mirrored row (`cells("X1 | X2", mirrored = ["X1"])` with `mirror_x()`),
+- on a mirrored row (`cells("X1 | X2", mirrored = [part("X1")])` with `mirror_x()`),
   stating `cuts = "one"` on only one side via `only = ["X2.d"]` passes the
   Stick front end and expansion and is refused by the lowering because the two
   mirrored vias disagree.
@@ -131,23 +131,23 @@ class PinFilterDrawTest(unittest.TestCase):
 layout(
     interface = interface(
         ports = [
-            port(
-                "s",
+            expose(
+                port("s"),
                 sites = {
                     "left": edge_part(w_s, "left"),
                     "mid": between_joins(
                         w_s,
-                        contact_set(stages, "s", only = ["X1.s"]),
-                        contact_set(stages, "s", only = ["X2.s"]),
+                        contact_set(stages, net("s"), only = [pin("X1.s")]),
+                        contact_set(stages, net("s"), only = [pin("X2.s")]),
                     ),
                     "right": edge_part(w_s, "right"),
                 },
             ),
-            port("d", w_d),
-            port("g", w_g),
+            expose(port("d"), w_d),
+            expose(port("g"), w_g),
         ],
         requires_from_parent = [
-            connect("s", any_of = ["left", "mid", "right"]),
+            connect(port("s"), any_of = ["left", "mid", "right"]),
         ],
     ),
     frames = [
@@ -162,7 +162,7 @@ layout(
                     above = [
                         t_s := track(
                             w_s := wire(
-                                "s",
+                                net("s"),
                                 contacts(stages, continues = True),
                                 layer = "m1",
                                 to = ["left", "right"],
@@ -170,16 +170,16 @@ layout(
                         ),
                         t_d := track(
                             w_d := wire(
-                                "d",
-                                contacts(stages, without = ["X2.d"]),
-                                contacts(stages, only = ["X2.d"], cuts = "one"),
+                                net("d"),
+                                contacts(stages, without = [pin("X2.d")]),
+                                contacts(stages, only = [pin("X2.d")], cuts = "one"),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
                         ),
                         t_g := track(
                             w_g := wire(
-                                "g",
+                                net("g"),
                                 contacts(stages),
                                 layer = "m4",
                                 to = ["left", "right"],
@@ -191,7 +191,7 @@ layout(
         ),
     ],
     statements = [
-        single_cuts(["g"]),
+        single_cuts([net("g")]),
     ],
 )
 """
@@ -223,7 +223,9 @@ layout(
         ]
         self.assertEqual(len(x1_joins), 1, choices)
         self.assertTrue(
-            x1_joins[0].startswith('contacts(stages, without = ["X2.d"], cuts = "two_'),
+            x1_joins[0].startswith(
+                'contacts(stages, without = [pin("X2.d")], cuts = "two_'
+            ),
             x1_joins[0],
         )
 
@@ -234,23 +236,23 @@ layout(
 layout(
     interface = interface(
         ports = [
-            port(
-                "s",
+            expose(
+                port("s"),
                 sites = {
                     "left": edge_part(w_s, "left"),
                     "mid": between_joins(
                         w_s,
-                        contact_set(stages, "s", only = ["X1.s"]),
-                        contact_set(stages, "s", only = ["X2.s"]),
+                        contact_set(stages, net("s"), only = [pin("X1.s")]),
+                        contact_set(stages, net("s"), only = [pin("X2.s")]),
                     ),
                     "right": edge_part(w_s, "right"),
                 },
             ),
-            port("d", w_d),
-            port("g", w_g),
+            expose(port("d"), w_d),
+            expose(port("g"), w_g),
         ],
         requires_from_parent = [
-            connect("s", any_of = ["left", "mid", "right"]),
+            connect(port("s"), any_of = ["left", "mid", "right"]),
         ],
     ),
     frames = [
@@ -265,7 +267,7 @@ layout(
                     above = [
                         t_s := track(
                             w_s := wire(
-                                "s",
+                                net("s"),
                                 contacts(stages, continues = True),
                                 layer = "m1",
                                 to = ["left", "right"],
@@ -273,16 +275,16 @@ layout(
                         ),
                         t_d := track(
                             w_d := wire(
-                                "d",
-                                contacts(stages, without = ["X2.d"]),
-                                x2_d := contacts(stages, only = ["X2.d"], cuts = "one"),
+                                net("d"),
+                                contacts(stages, without = [pin("X2.d")]),
+                                x2_d := contacts(stages, only = [pin("X2.d")], cuts = "one"),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
                         ),
                         t_g := track(
                             w_g := wire(
-                                "g",
+                                net("g"),
                                 contacts(stages),
                                 layer = "m4",
                                 to = ["left", "right"],
@@ -294,7 +296,7 @@ layout(
         ),
     ],
     statements = [
-        single_cuts(["g"]),
+        single_cuts([net("g")]),
         no_end_pads(at = [x2_d], why = "release only X2.d's via"),
     ],
 )
@@ -309,13 +311,13 @@ layout(
 layout(
     interface = interface(
         ports = [
-            port("s", sites = {"col": s_col, "left": edge_part(w_s, "left")}),
-            port("d", sites = {"col": d_col, "top": w_ud}),
-            port("g", g_col),
+            expose(port("s"), sites = {"col": s_col, "left": edge_part(w_s, "left")}),
+            expose(port("d"), sites = {"col": d_col, "top": w_ud}),
+            expose(port("g"), g_col),
         ],
         requires_from_parent = [
-            connect("s", any_of = ["col", "left"]),
-            connect("d", any_of = ["col", "top"]),
+            connect(port("s"), any_of = ["col", "left"]),
+            connect(port("d"), any_of = ["col", "top"]),
         ],
     ),
     frames = [
@@ -323,38 +325,38 @@ layout(
             columns = [
                 left_end(upper, lower),
                 right_end(upper, lower),
-                s_col := column("s"),
-                d_col := column("d", to = "bottom"),
-                g_col := column("g"),
+                s_col := column(net("s")),
+                d_col := column(net("d"), to = "bottom"),
+                g_col := column(net("g")),
             ],
             rows = [
                 upper := cells(
                     "X1 | X2",
-                    mirrored = ["X1"],
-                    turned = ["X1", "X2"],
-                    above = [t_ug := track(wire("g", contacts(upper), g_col, layer = "m4"))],
+                    mirrored = [part("X1")],
+                    turned = [part("X1"), part("X2")],
+                    above = [t_ug := track(wire(net("g"), contacts(upper), g_col, layer = "m4"))],
                     below = [
                         t_ud := track(
                             w_ud := wire(
-                                "d",
-                                contacts(left(upper), only = ["X1.d"]),
-                                contacts(right(upper), only = ["X2.d"], cuts = "one"),
+                                net("d"),
+                                contacts(left(upper), only = [pin("X1.d")]),
+                                contacts(right(upper), only = [pin("X2.d")], cuts = "one"),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
                         ),
-                        t_us := track(wire("s", contacts(upper), s_col)),
+                        t_us := track(wire(net("s"), contacts(upper), s_col)),
                     ],
                 ),
-                t_s := track(w_s := wire("s", s_col, to = "left")),
+                t_s := track(w_s := wire(net("s"), s_col, to = "left")),
                 lower := cells(
                     "X3 | X4",
-                    mirrored = ["X3"],
+                    mirrored = [part("X3")],
                     above = [
-                        t_ls := track(wire("s", contacts(lower), s_col)),
-                        t_ld := track(wire("d", contacts(lower), d_col, layer = "m4")),
+                        t_ls := track(wire(net("s"), contacts(lower), s_col)),
+                        t_ld := track(wire(net("d"), contacts(lower), d_col, layer = "m4")),
                     ],
-                    below = [t_lg := track(wire("g", contacts(lower), g_col, layer = "m4"))],
+                    below = [t_lg := track(wire(net("g"), contacts(lower), g_col, layer = "m4"))],
                 ),
             ],
             symmetry = [
@@ -363,7 +365,7 @@ layout(
         ),
     ],
     statements = [
-        single_cuts(["g"]),
+        single_cuts([net("g")]),
     ],
 )
 """

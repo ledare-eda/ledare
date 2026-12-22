@@ -151,7 +151,7 @@ fn the_words_of_a_piece_and_of_a_rows_contact() {
         "nand.stk:9: row(\"MNA MNB\", sd=\"down\", name=\"nmos\"): its contact nmos.sd.1 on x \
          is m1 at (-0.13, 0.12)-(0.13, 0.48) um of 0.0936 um^2, under m1's least area, 0.1444 \
          um^2, which DRC finds, as no wire, rail or strap takes it: take it by a wire, \
-         `track(wire(\"x\", contacts(nmos)))`, or join it to more of x's m1"
+         `track(wire(net(\"x\"), contacts(nmos)))`, or join it to more of x's m1"
     ); // A script's: its own words for taking the contact.
     let scripted = Contact {
         row: "nand.stk.star:9: row(\"MNA MNB\", sd=\"down\", name=\"nmos\")",

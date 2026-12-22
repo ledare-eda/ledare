@@ -4,27 +4,27 @@
 layout(
     interface = interface(
         ports = [
-            port("mid", edge_part(c_mid, "top")),
-            port("outp", edge_part(c_outp, "top")),
-            port("vss", edge_part(c_vss, "bottom")),
+            expose(port("mid"), edge_part(c_mid, "top")),
+            expose(port("outp"), edge_part(c_outp, "top")),
+            expose(port("vss"), edge_part(c_vss, "bottom")),
         ],
     ),
     frames = [
         frame(
             columns = [
-                c_mid := column("mid", layer = "m5", to = "top"),
-                c_outp := column("outp", to = "top"),
+                c_mid := column(net("mid"), layer = "m5", to = "top"),
+                c_outp := column(net("outp"), to = "top"),
                 left_end(x1),
                 right_end(x1),
-                c_vss := column("vss", layer = "m4", to = "bottom"),
+                c_vss := column(net("vss"), layer = "m4", to = "bottom"),
             ],
             rows = [
-                x1 := cells("X1"),
+                x1 := cell(part("X1")),
             ],
             straps = [
-                strap("mid", c_mid, contacts(x1), layer = "m4"),
-                strap("outp", c_outp, contacts(x1), layer = "m2"),
-                strap("vss", contacts(x1), c_vss, layer = "m3"),
+                strap(net("mid"), c_mid, contacts(x1), layer = "m4"),
+                strap(net("outp"), c_outp, contacts(x1), layer = "m2"),
+                strap(net("vss"), contacts(x1), c_vss, layer = "m3"),
             ],
         ),
     ],

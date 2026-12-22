@@ -2,19 +2,19 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("bias", w_bias)]),
+    interface = interface(ports = [expose(port("bias"), w_bias)]),
     frames = [
         frame(
             columns = [
                 left_end(pair, tail, ground),
-                bias_col := column("bias", to = "bottom"),
+                bias_col := column(net("bias"), to = "bottom"),
                 right_end(pair, tail, ground),
             ],
             rows = [
                 pair := row("M1 M2", sd = "down"),
                 tail := row("M0", sd = "up"),
-                t_bias := track(w_bias := wire("bias", [gate(tail), bias_col])),
-                ground := rail("vss"),
+                t_bias := track(w_bias := wire(net("bias"), [gate(tail), bias_col])),
+                ground := rail(net("vss")),
             ],
         ),
     ],

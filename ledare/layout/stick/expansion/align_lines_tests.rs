@@ -29,25 +29,25 @@ fn column_joining_opposite_aligned_rails_merges_into_one_station() {
             columns = [
                 left_end(u1, g1, l1),
                 right_end(u1, g1, l1),
-                vss_c := column("vss"),
+                vss_c := column(net("vss")),
             ],
             rows = [
-                t_top := track(wire("vss", vss_c, to = "left")),
+                t_top := track(wire(net("vss"), vss_c, to = "left")),
                 u1 := row("ME", sd = "down"),
-                g1 := rail("vss", contacts(u1), contacts(l1), v1 := via(vss_c)),
+                g1 := rail(net("vss"), contacts(u1), contacts(l1), v1 := via(vss_c)),
                 l1 := row("MF", sd = "up"),
             ],
-            symmetry = [s_left := mirror_y(nets = {"outp": "outn"})],
+            symmetry = [s_left := mirror_y(nets = {net("outp"): net("outn")})],
         ),
         frame(
             columns = [left_end(u2, g2, l2), right_end(u2, g2, l2)],
             rows = [
                 u2 := row("MC", sd = "down"),
-                g2 := rail("vss", contacts(u2), contacts(l2), v2 := via(vss_c)),
+                g2 := rail(net("vss"), contacts(u2), contacts(l2), v2 := via(vss_c)),
                 l2 := row("MD", sd = "up"),
-                t_bot := track(wire("vss", vss_c, to = "right")),
+                t_bot := track(wire(net("vss"), vss_c, to = "right")),
             ],
-            symmetry = [s_right := mirror_y(nets = {"outp": "outn"})],
+            symmetry = [s_right := mirror_y(nets = {net("outp"): net("outn")})],
         ),
     ],
     statements = [
@@ -56,7 +56,7 @@ fn column_joining_opposite_aligned_rails_merges_into_one_station() {
     ],
     interface = interface(
         ports = [
-            port("vss", between_joins(vss_c, t_top, g2)),
+            expose(port("vss"), between_joins(vss_c, t_top, g2)),
         ],
     ),
 )
@@ -188,22 +188,22 @@ fn column_joining_opposite_aligned_rails_merges_into_one_station() {
             columns = [
                 left_end(u1, g1),
                 right_end(u1, g1),
-                vss_c := column("vss", to = ["top", "bottom"]),
+                vss_c := column(net("vss"), to = ["top", "bottom"]),
             ],
             rows = [
                 u1 := row("M0", sd = "down"),
-                g1 := rail("vss", contacts(u1)),
+                g1 := rail(net("vss"), contacts(u1)),
             ],
         ),
         frame(
             columns = [left_end(u2, g2), right_end(u2, g2)],
             rows = [
                 u2 := row("M9", sd = "down"),
-                g2 := rail("vss", contacts(u2), vss_c),
+                g2 := rail(net("vss"), contacts(u2), vss_c),
             ],
         ),
     ],
-    straps = [strap("vss", g1, vss_c, layer = "m2")],
+    straps = [strap(net("vss"), g1, vss_c, layer = "m2")],
     statements = [align_lines(midline(g1), midline(g2))],
 )
 "#;
@@ -223,23 +223,23 @@ fn column_joining_opposite_aligned_rails_merges_into_one_station() {
         frame(
             columns = [
                 left_end(u1, g1),
-                vss_c := column("vss", to = ["top", "bottom"]),
+                vss_c := column(net("vss"), to = ["top", "bottom"]),
                 right_end(u1, g1),
             ],
             rows = [
                 u1 := row("M0", sd = "down"),
-                g1 := rail("vss", contacts(u1), vss_c),
+                g1 := rail(net("vss"), contacts(u1), vss_c),
             ],
         ),
         frame(
             columns = [left_end(u2, g2), right_end(u2, g2)],
             rows = [
                 u2 := row("M9", sd = "down"),
-                g2 := rail("vss", contacts(u2)),
+                g2 := rail(net("vss"), contacts(u2)),
             ],
         ),
     ],
-    straps = [strap("vss", vss_c, g2, layer = "m2")],
+    straps = [strap(net("vss"), vss_c, g2, layer = "m2")],
     statements = [align_lines(midline(g1), midline(g2))],
 )
 "#;
@@ -262,22 +262,22 @@ fn column_joining_opposite_aligned_rails_merges_into_one_station() {
             columns = [
                 left_end(u1, g1),
                 right_end(u1, g1),
-                vss_c := column("vss", to = ["top", "bottom"]),
+                vss_c := column(net("vss"), to = ["top", "bottom"]),
             ],
             rows = [
                 u1 := row("M0", sd = "down"),
-                g1 := rail("vss", contacts(u1), vss_c),
+                g1 := rail(net("vss"), contacts(u1), vss_c),
             ],
         ),
         frame(
             columns = [left_end(u2, g2), right_end(u2, g2)],
             rows = [
                 u2 := row("M9", sd = "down"),
-                g2 := rail("vss", contacts(u2), vss_c),
+                g2 := rail(net("vss"), contacts(u2), vss_c),
             ],
         ),
     ],
-    straps = [strap("vss", g1, g2, layer = "m4")],
+    straps = [strap(net("vss"), g1, g2, layer = "m4")],
 )
 "#;
     let found_ms = expanded(merged_under_strap).expect("merged station under strap expands");
@@ -330,24 +330,24 @@ fn column_joining_opposite_aligned_rails_merges_into_one_station() {
             columns = [
                 left_end(u1, g1),
                 right_end(u1, g1),
-                vss_c := column("vss", layer = "m3", to = ["top", "bottom"]),
-                side_m2 := column("tail", layer = "m2", to = "bottom"),
+                vss_c := column(net("vss"), layer = "m3", to = ["top", "bottom"]),
+                side_m2 := column(net("tail"), layer = "m2", to = "bottom"),
             ],
             rows = [
-                t_top := track(wire("tail", contacts(u1), side_m2)),
+                t_top := track(wire(net("tail"), contacts(u1), side_m2)),
                 u1 := row("M0", sd = "down"),
-                g1 := rail("vss", contacts(u1)),
+                g1 := rail(net("vss"), contacts(u1)),
             ],
         ),
         frame(
             columns = [left_end(u2, g2), right_end(u2, g2)],
             rows = [
                 u2 := row("M9", sd = "down"),
-                g2 := rail("vss", contacts(u2), vss_c),
+                g2 := rail(net("vss"), contacts(u2), vss_c),
             ],
         ),
     ],
-    straps = [strap("vss", g1, vss_c, layer = "m4")],
+    straps = [strap(net("vss"), g1, vss_c, layer = "m4")],
     statements = [align_lines(midline(g1), midline(g2))],
 )
 "#;
@@ -387,9 +387,9 @@ fn stick_align_lines_allows_midline_across_exact_gaps_and_rejects_free_gaps() {
                 right_end(vdd, loads, vss),
             ],
             rows = [
-                vdd := rail("vdd"),
+                vdd := rail(net("vdd")),
                 loads := row("M3", sd = "up"),
-                vss := rail("vss"),
+                vss := rail(net("vss")),
             ],
         ),
         frame(
@@ -399,7 +399,7 @@ fn stick_align_lines_allows_midline_across_exact_gaps_and_rejects_free_gaps() {
             ],
             rows = [
                 pair := row("M1", sd = "down"),
-                s := rail("vss"),
+                s := rail(net("vss")),
             ],
         ),
     ],
@@ -449,12 +449,12 @@ fn transitive_align_lines_through_non_rail_anchor_merges_aligned_rail_station() 
             columns = [
                 left_end(u1, g1, l1),
                 right_end(u1, g1, l1),
-                vss_c := column("vss"),
+                vss_c := column(net("vss")),
             ],
             rows = [
-                t_top := track(wire("vss", vss_c, to = "left")),
+                t_top := track(wire(net("vss"), vss_c, to = "left")),
                 u1 := row("ME", sd = "down"),
-                g1 := rail("vss", contacts(u1), contacts(l1), v1 := via(vss_c)),
+                g1 := rail(net("vss"), contacts(u1), contacts(l1), v1 := via(vss_c)),
                 l1 := row("MF", sd = "up"),
             ],
         ),
@@ -462,17 +462,17 @@ fn transitive_align_lines_through_non_rail_anchor_merges_aligned_rail_station() 
             columns = [left_end(u2, g2, l2), right_end(u2, g2, l2)],
             rows = [
                 u2 := row("MC", sd = "down"),
-                g2 := rail("vss", contacts(u2), contacts(l2), v2 := via(vss_c)),
+                g2 := rail(net("vss"), contacts(u2), contacts(l2), v2 := via(vss_c)),
                 l2 := row("MD", sd = "up"),
-                t_bot := track(wire("vss", vss_c, to = "right")),
+                t_bot := track(wire(net("vss"), vss_c, to = "right")),
             ],
         ),
         frame(
             columns = [left_end(g3, n3, g4), right_end(g3, n3, g4)],
             rows = [
-                g3 := rail("vdd"),
+                g3 := rail(net("vdd")),
                 n3 := row("M3", sd = "up"),
-                g4 := rail("vss"),
+                g4 := rail(net("vss")),
             ],
         ),
     ],
@@ -485,7 +485,7 @@ fn transitive_align_lines_through_non_rail_anchor_merges_aligned_rail_station() 
     ],
     interface = interface(
         ports = [
-            port("vss", between_joins(vss_c, t_top, g2)),
+            expose(port("vss"), between_joins(vss_c, t_top, g2)),
         ],
     ),
 )
@@ -536,25 +536,25 @@ fn align_lines_resolves_row_handle_landmark_of_and_refuses_multi_instance_row() 
         };
 
     // Row-handle `landmark_of(r_left, "mid")` resolves to singleton instance "XS",
-    // matching `landmark_of("XS", "mid")` in transitive `align_lines`.
+    // matching `landmark_of(part("XS"), "mid")` in transitive `align_lines`.
     let singleton_doc = r#"layout(
     frames = [
         frame(
             columns = [left_end(r_left), right_end(r_left)],
-            rows = [r_left := cells("XS")],
+            rows = [r_left := cell(part("XS"))],
         ),
         frame(
             columns = [left_end(r_right), right_end(r_right)],
-            rows = [r_right := cells("XU")],
+            rows = [r_right := cell(part("XU"))],
         ),
         frame(
             columns = [left_end(r_mid), right_end(r_mid)],
-            rows = [r_mid := rail("vss")],
+            rows = [r_mid := rail(net("vss"))],
         ),
     ],
     statements = [
         align_lines(landmark_of(r_left, "mid"), landmark_of(r_right, "mid")),
-        align_lines(landmark_of("XS", "mid"), midline(r_mid)),
+        align_lines(landmark_of(part("XS"), "mid"), midline(r_mid)),
     ],
 )
 "#;
@@ -578,7 +578,7 @@ fn align_lines_resolves_row_handle_landmark_of_and_refuses_multi_instance_row() 
         ),
         frame(
             columns = [left_end(r_mid), right_end(r_mid)],
-            rows = [r_mid := rail("vss")],
+            rows = [r_mid := rail(net("vss"))],
         ),
     ],
     statements = [
@@ -631,29 +631,29 @@ fn stick_align_lines_private_contact_set_lowers_structured_filter_and_disjoint_m
     return layout(
         interface = interface(
             ports = [
-                forward("X1.a"),
-                port("mid", site("X1.y")),
-                port(
-                    "vdd",
+                forward(pin("X1.a")),
+                expose(port("mid"), site(pin("X1.y"))),
+                expose(
+                    port("vdd"),
                     sites = {{"bus": vdd_bus, "left": vdd_l, "right": vdd_r}},
                     optional_sites = ["left", "right"],
                 ),
-                port("vss", site("X1.vss")),
+                expose(port("vss"), site(pin("X1.vss"))),
             ],
         ),
         frames = [
             frame(
                 columns = [
                     left_end(s1),
-                    vdd_l := column("vdd", layer = "m3", to = "top"),
-                    vdd_r := column("vdd", layer = "m3", to = "top"),
+                    vdd_l := column(net("vdd"), layer = "m3", to = "top"),
+                    vdd_r := column(net("vdd"), layer = "m3", to = "top"),
                     right_end(s1),
                 ],
                 rows = [
-                    s1 := cells(
-                        "X1",
+                    s1 := cell(
+                        part("X1"),
                         above = [
-                            t_vdd := track(vdd_bus := wire("vdd", contacts(s1), vdd_l, vdd_r, layer = "m4")),
+                            t_vdd := track(vdd_bus := wire(net("vdd"), contacts(s1), vdd_l, vdd_r, layer = "m4")),
                         ],
                     ),
                 ],
@@ -664,14 +664,14 @@ fn stick_align_lines_private_contact_set_lowers_structured_filter_and_disjoint_m
 layout(
     interface = interface(
         ports = [
-            forward("X1.a"),
-            port("mid", contact_set(r_mid, "mid")),
-            port("vdd", contact_set(r_mid, "vdd")),
-            port("vss", contact_set(r_mid, "vss")),
-            port("inn", p_inn),
-            port("inp", p_inp),
-            port("outn", p_outn),
-            port("outp", p_outp),
+            forward(pin("X1.a")),
+            expose(port("mid"), contact_set(r_mid, net("mid"))),
+            expose(port("vdd"), contact_set(r_mid, net("vdd"))),
+            expose(port("vss"), contact_set(r_mid, net("vss"))),
+            expose(port("inn"), p_inn),
+            expose(port("inp"), p_inp),
+            expose(port("outn"), p_outn),
+            expose(port("outp"), p_outp),
         ],
     ),
     frames = [
@@ -681,25 +681,25 @@ layout(
                 right_end(r_mid),
             ],
             rows = [
-                r_mid := cells(mid_sub()),
+                r_mid := cell(mid_sub()),
             ],
         ),
         frame(
             columns = [
                 left_end(r2),
                 right_end(r2),
-                p_inn := column("inn", layer = "m3", to = ["top", "bottom"]),
-                p_inp := column("inp", layer = "m3", to = ["top", "bottom"]),
-                p_outn := column("outn", layer = "m3", to = ["top", "bottom"]),
-                p_outp := column("outp", layer = "m3", to = ["top", "bottom"]),
+                p_inn := column(net("inn"), layer = "m3", to = ["top", "bottom"]),
+                p_inp := column(net("inp"), layer = "m3", to = ["top", "bottom"]),
+                p_outn := column(net("outn"), layer = "m3", to = ["top", "bottom"]),
+                p_outp := column(net("outp"), layer = "m3", to = ["top", "bottom"]),
             ],
             rows = [
-                r2 := cells("X2"),
+                r2 := cell(part("X2")),
             ],
         ),
     ],
     statements = [
-        align_lines(midline({cs_expr}), landmark_of("X2", "sig")),
+        align_lines(midline({cs_expr}), landmark_of(part("X2"), "sig")),
     ],
 )
 "#
@@ -716,7 +716,7 @@ layout(
         resolve(&doc, &sw, &values, &facts).unwrap_or_else(|e| panic!("resolve failed: {e:?}"))
     };
 
-    let v_default = parse_variant(&align_doc(r#"contact_set(r_mid, "vdd")"#));
+    let v_default = parse_variant(&align_doc(r#"contact_set(r_mid, net("vdd"))"#));
     let decl_default = crate::declarations::declarations(&v_default, "align_default.stk", "")
         .unwrap_or_else(|e| panic!("default contact_set align_lines must lower cleanly: {e:?}"));
     assert_eq!(decl_default.align_links.len(), 1);
@@ -737,7 +737,7 @@ layout(
     assert!(ps_default.filter.is_none());
 
     let v_without = parse_variant(&align_doc(
-        r#"contact_set(r_mid, "vdd", without_sites = ["left"])"#,
+        r#"contact_set(r_mid, net("vdd"), without_sites = ["left"])"#,
     ));
     let decl_without = crate::declarations::declarations(&v_without, "align_without.stk", "")
         .unwrap_or_else(|e| {
@@ -770,26 +770,26 @@ layout(
     return layout(
         interface = interface(
             ports = [
-                forward("X1.a"),
-                port("mid", site("X1.y")),
-                port("vdd", sites = {{"pos": v_pos, "mid": v_mid, "neg": v_neg}}),
-                port("vss", site("X1.vss")),
+                forward(pin("X1.a")),
+                expose(port("mid"), site(pin("X1.y"))),
+                expose(port("vdd"), sites = {{"pos": v_pos, "mid": v_mid, "neg": v_neg}}),
+                expose(port("vss"), site(pin("X1.vss"))),
             ],
         ),
         frames = [
             frame(
                 columns = [
                     left_end(s1),
-                    v_pos := column("vdd", layer = "m3", to = "bottom"),
-                    v_mid := column("vdd", layer = "m3", to = "bottom"),
-                    v_neg := column("vdd", layer = "m3", to = "bottom"),
+                    v_pos := column(net("vdd"), layer = "m3", to = "bottom"),
+                    v_mid := column(net("vdd"), layer = "m3", to = "bottom"),
+                    v_neg := column(net("vdd"), layer = "m3", to = "bottom"),
                     right_end(s1),
                 ],
                 rows = [
-                    s1 := cells(
-                        "X1",
+                    s1 := cell(
+                        part("X1"),
                         above = [
-                            t1 := track(wire("vdd", contacts(s1), v_pos, v_mid, v_neg, layer = "m4")),
+                            t1 := track(wire(net("vdd"), contacts(s1), v_pos, v_mid, v_neg, layer = "m4")),
                         ],
                     ),
                 ],
@@ -801,25 +801,25 @@ def cut_b():
     return layout(
         interface = interface(
             ports = [
-                port("mid", site("X2.a")),
-                port("vdd", sites = {{"pos": v_pos, "mid": v_mid, "neg": v_neg}}),
-                port("vss", site("X2.vss")),
+                expose(port("mid"), site(pin("X2.a"))),
+                expose(port("vdd"), sites = {{"pos": v_pos, "mid": v_mid, "neg": v_neg}}),
+                expose(port("vss"), site(pin("X2.vss"))),
             ],
         ),
         frames = [
             frame(
                 columns = [
                     left_end(s2),
-                    v_pos := column("vdd", layer = "m3", to = "top"),
-                    v_mid := column("vdd", layer = "m3", to = "top"),
-                    v_neg := column("vdd", layer = "m3", to = "top"),
+                    v_pos := column(net("vdd"), layer = "m3", to = "top"),
+                    v_mid := column(net("vdd"), layer = "m3", to = "top"),
+                    v_neg := column(net("vdd"), layer = "m3", to = "top"),
                     right_end(s2),
                 ],
                 rows = [
-                    s2 := cells(
-                        "X2",
+                    s2 := cell(
+                        part("X2"),
                         above = [
-                            t2 := track(wire("vdd", contacts(s2), v_pos, v_mid, v_neg, layer = "m4")),
+                            t2 := track(wire(net("vdd"), contacts(s2), v_pos, v_mid, v_neg, layer = "m4")),
                         ],
                     ),
                 ],
@@ -830,14 +830,14 @@ def cut_b():
 layout(
     interface = interface(
         ports = [
-            forward("X1.a"),
-            port("mid", contact_set(r_a, "mid")),
-            port("vdd", contact_set(r_a, "vdd", only_sites = ["pos"])),
-            port("vss", contact_set(r_a, "vss")),
-            port("inn", p_inn),
-            port("inp", p_inp),
-            port("outn", p_outn),
-            port("outp", p_outp),
+            forward(pin("X1.a")),
+            expose(port("mid"), contact_set(r_a, net("mid"))),
+            expose(port("vdd"), contact_set(r_a, net("vdd"), only_sites = ["pos"])),
+            expose(port("vss"), contact_set(r_a, net("vss"))),
+            expose(port("inn"), p_inn),
+            expose(port("inp"), p_inp),
+            expose(port("outn"), p_outn),
+            expose(port("outp"), p_outp),
         ],
     ),
     frames = [
@@ -845,14 +845,14 @@ layout(
             columns = [
                 left_end(r_a, r_b),
                 right_end(r_a, r_b),
-                p_inn := column("inn", layer = "m3", to = ["top", "bottom"]),
-                p_inp := column("inp", layer = "m3", to = ["top", "bottom"]),
-                p_outn := column("outn", layer = "m3", to = ["top", "bottom"]),
-                p_outp := column("outp", layer = "m3", to = ["top", "bottom"]),
+                p_inn := column(net("inn"), layer = "m3", to = ["top", "bottom"]),
+                p_inp := column(net("inp"), layer = "m3", to = ["top", "bottom"]),
+                p_outn := column(net("outn"), layer = "m3", to = ["top", "bottom"]),
+                p_outp := column(net("outp"), layer = "m3", to = ["top", "bottom"]),
             ],
             rows = [
-                r_a := cells(cut_a()),
-                r_b := cells(cut_b()),
+                r_a := cell(cut_a()),
+                r_b := cell(cut_b()),
             ],
         ),
     ],
@@ -1039,8 +1039,8 @@ layout(
     };
 
     let disjoint_variant = parse_variant(&meet_doc(
-        r#"        meet(contact_set(r_a, "vdd", only_sites = ["pos"]), contact_set(r_b, "vdd", only_sites = ["pos"])),
-        meet(contact_set(r_a, "vdd", only_sites = ["neg"]), contact_set(r_b, "vdd", only_sites = ["neg"])),
+        r#"        meet(contact_set(r_a, net("vdd"), only_sites = ["pos"]), contact_set(r_b, net("vdd"), only_sites = ["pos"])),
+        meet(contact_set(r_a, net("vdd"), only_sites = ["neg"]), contact_set(r_b, net("vdd"), only_sites = ["neg"])),
 "#,
     ));
     let expanded_ok = crate::expand_freeing(
@@ -1056,8 +1056,8 @@ layout(
     assert_eq!(expanded_ok.meets[1].a, vec!["r_a.cut_a.vdd.neg"]);
 
     let overlap_variant = parse_variant(&meet_doc(
-        r#"        meet(contact_set(r_a, "vdd", only_sites = ["pos", "mid"]), contact_set(r_b, "vdd", only_sites = ["pos", "mid"])),
-        meet(contact_set(r_a, "vdd", only_sites = ["mid", "neg"]), contact_set(r_b, "vdd", only_sites = ["mid", "neg"])),
+        r#"        meet(contact_set(r_a, net("vdd"), only_sites = ["pos", "mid"]), contact_set(r_b, net("vdd"), only_sites = ["pos", "mid"])),
+        meet(contact_set(r_a, net("vdd"), only_sites = ["mid", "neg"]), contact_set(r_b, net("vdd"), only_sites = ["mid", "neg"])),
 "#,
     ));
     let overlap_errs = crate::expand_freeing(
@@ -1105,19 +1105,19 @@ layout(
         frame(
             columns = [left_end(r_l), right_end(r_l)],
             rows = [
-                r_l := cells("XS | XV", mirrored = ["XV"]),
+                r_l := cells("XS | XV", mirrored = [part("XV")]),
             ],
         ),
         frame(
             columns = [left_end(m1, r_tap), right_end(m1, r_tap)],
             rows = [
                 m1 := row("M0", sd = "down"),
-                r_tap := rail("vss", contacts(m1)),
+                r_tap := rail(net("vss"), contacts(m1)),
             ],
         ),
     ],
     statements = [
-        align_lines(midline(inner(contact_set(left(r_l), "vss"), 99)), midline(r_tap)),
+        align_lines(midline(inner(contact_set(left(r_l), net("vss")), 99)), midline(r_tap)),
     ],
 )
 "#;
@@ -1146,27 +1146,27 @@ layout(
         frame(
             columns = [left_end(r_l), right_end(r_l)],
             rows = [
-                r_l := cells("XS | XV", mirrored = ["XV"]),
+                r_l := cells("XS | XV", mirrored = [part("XV")]),
             ],
         ),
         frame(
             columns = [left_end(m1, r_tap1), right_end(m1, r_tap1)],
             rows = [
                 m1 := row("M0", sd = "down"),
-                r_tap1 := rail("vss", contacts(m1)),
+                r_tap1 := rail(net("vss"), contacts(m1)),
             ],
         ),
         frame(
             columns = [left_end(m2, r_tap2), right_end(m2, r_tap2)],
             rows = [
                 m2 := row("M0", sd = "down"),
-                r_tap2 := rail("vss", contacts(m2)),
+                r_tap2 := rail(net("vss"), contacts(m2)),
             ],
         ),
     ],
     statements = [
-        align_lines(midline(inner(contact_set(left(r_l), "vss"))), midline(r_tap1)),
-        align_lines(midline(outer(contact_set(left(r_l), "vss"))), midline(r_tap2)),
+        align_lines(midline(inner(contact_set(left(r_l), net("vss")))), midline(r_tap1)),
+        align_lines(midline(outer(contact_set(left(r_l), net("vss")))), midline(r_tap2)),
     ],
 )
 "#;

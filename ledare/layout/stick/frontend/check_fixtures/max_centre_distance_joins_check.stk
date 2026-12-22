@@ -6,24 +6,24 @@ layout(
         frame(
             columns = [
                 left_end(pair, ground),
-                c := column("tail", layer = "m3"),
-                v := column("vss", layer = "m3"),
+                c := column(net("tail"), layer = "m3"),
+                v := column(net("vss"), layer = "m3"),
                 right_end(pair, ground),
             ],
             rows = [
                 pair := row("M1 M2", sd = "down"),
-                t := track(wire("tail", contacts(pair), c_t := via(c))),
-                ground := rail("vss", v_ground := via(v)),
+                t := track(wire(net("tail"), contacts(pair), c_t := via(c))),
+                ground := rail(net("vss"), v_ground := via(v)),
             ],
         ),
         frame(
             columns = [
                 left_end(roof, tail),
-                w := column("vss", layer = "m3"),
+                w := column(net("vss"), layer = "m3"),
                 right_end(roof, tail),
             ],
             rows = [
-                roof := rail("vss", w_roof := via(w)),
+                roof := rail(net("vss"), w_roof := via(w)),
                 tail := row("M0", sd = "up"),
             ],
         ),

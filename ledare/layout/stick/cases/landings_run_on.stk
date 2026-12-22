@@ -4,10 +4,10 @@
 layout(
     interface = interface(
         ports = [
-            port("vss", g1),
-            port("a", s_a),
-            port("b", s_b),
-            port("c", s_c),
+            expose(port("vss"), g1),
+            expose(port("a"), s_a),
+            expose(port("b"), s_b),
+            expose(port("c"), s_c),
         ],
     ),
     frames = [
@@ -18,26 +18,26 @@ layout(
             ],
             rows = [
                 n1 := row("M0", sd = "down"),
-                g1 := rail("vss", contacts(n1)),
+                g1 := rail(net("vss"), contacts(n1)),
             ],
             straps = [
-                s_a := strap("a", contacts(n1), gate(n1)),
+                s_a := strap(net("a"), contacts(n1), gate(n1)),
             ],
         ),
         frame(
             columns = [
-                u := column("vss", layer = "m2", to = "top"),
-                v := column("vss", layer = "m2", to = "top"),
+                u := column(net("vss"), layer = "m2", to = "top"),
+                v := column(net("vss"), layer = "m2", to = "top"),
                 left_end(n2, g2),
                 right_end(n2, g2),
-                w := column("vss", layer = "m2", to = "top"),
+                w := column(net("vss"), layer = "m2", to = "top"),
             ],
             rows = [
                 n2 := row("M1 M2", sd = "down"),
-                g2 := rail("vss", contacts(n2), u, v, w),
+                g2 := rail(net("vss"), contacts(n2), u, v, w),
             ],
             straps = [
-                s_b := strap("b", contacts(n2), gate(n2)),
+                s_b := strap(net("b"), contacts(n2), gate(n2)),
             ],
         ),
         frame(
@@ -47,15 +47,15 @@ layout(
             ],
             rows = [
                 n3 := row("M3", sd = "down"),
-                g3 := rail("vss", contacts(n3)),
+                g3 := rail(net("vss"), contacts(n3)),
             ],
             straps = [
-                s_c := strap("c", contacts(n3), gate(n3)),
+                s_c := strap(net("c"), contacts(n3), gate(n3)),
             ],
         ),
     ],
     straps = [
-        strap("vss", g1, g2, layer = "m2"),
-        strap("vss", g2, g3, layer = "m2"),
+        strap(net("vss"), g1, g2, layer = "m2"),
+        strap(net("vss"), g2, g3, layer = "m2"),
     ],
 )

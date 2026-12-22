@@ -15,25 +15,25 @@ def load():
     return layout(
         interface = interface(
             ports = [
-                port("outn", edge_part(outn_col, "top")),
-                port("outp", edge_part(outp_col, "top")),
-                port("vdd", top),
+                expose(port("outn"), edge_part(outn_col, "top")),
+                expose(port("outp"), edge_part(outp_col, "top")),
+                expose(port("vdd"), top),
             ],
         ),
         frames = [
             frame(
                 columns = [
                     left_end(top, loads, missing),
-                    outn_col := column("outn", to = "top"),
-                    outp_col := column("outp", to = "top"),
+                    outn_col := column(net("outn"), to = "top"),
+                    outp_col := column(net("outp"), to = "top"),
                     right_end(top, loads, missing),
                 ],
                 rows = [
-                    top := rail("vdd", contacts(loads)),
+                    top := rail(net("vdd"), contacts(loads)),
                     loads := row("M3 | M4", sd = "down", when = wide),
                     t := track(
-                        wire("outn", [contacts(loads), outn_col]),
-                        wire("outp", [contacts(loads), outp_col]),
+                        wire(net("outn"), [contacts(loads), outn_col]),
+                        wire(net("outp"), [contacts(loads), outp_col]),
                     ),
                     missing := row("M9", sd = "down", when = not wide),
                 ],
@@ -50,7 +50,7 @@ layout(
                 right_end(cells_row, pair, tail, missing),
             ],
             rows = [
-                cells_row := cells(load()),
+                cells_row := cell(load()),
                 pair := row("M1 | M2", sd = "up"),
                 tail := row("M0", sd = "up", when = not wide),
                 missing := row("M8", sd = "up", when = wide),

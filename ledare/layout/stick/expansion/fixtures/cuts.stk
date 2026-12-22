@@ -9,10 +9,10 @@ layout(
                 right_end(pair, ground),
             ],
             rows = [
-                t_inp := track(wire("inp", gate(pair, cuts = "two_x"))),
+                t_inp := track(wire(net("inp"), gate(pair, cuts = "two_x"))),
                 pair := row("M1 M2", sd = "down"),
-                t_tail := track(wire("tail", contacts(pair, cuts = "one"))),
-                ground := rail("vss"),
+                t_tail := track(wire(net("tail"), contacts(pair, cuts = "one"))),
+                ground := rail(net("vss")),
             ],
         ),
     ],

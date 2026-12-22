@@ -618,8 +618,8 @@ fn parse_pin_filter(
         let pin_ref = parse_pin_or_site_entry(call, keyword, *item)?;
         if !seen.insert(pin_ref.clone()) {
             return Err(call.fail(format!(
-                "`{keyword}` names {:?} twice: name each pin once",
-                pin_ref.written()
+                "`{keyword}` names {} twice: name each pin once",
+                pin_ref.code()
             )));
         }
         if !names.iter().any(|n| n == &pin_ref.device) {
@@ -650,30 +650,30 @@ fn parse_pin_filter(
                 }
             };
             return Err(call.fail(format!(
-                "`{keyword}` names {:?}, but `{}` is not in {whose}{hint}",
-                pin_ref.written(),
+                "`{keyword}` names {}, but `{}` is not in {whose}{hint}",
+                pin_ref.code(),
                 pin_ref.device
             )));
         }
         let Some(inst) = all.iter().find(|i| i.name == pin_ref.device) else {
             return Err(call.fail(format!(
-                "`{keyword}` names {:?}, but `{}` is no instance of the schematic",
-                pin_ref.written(),
+                "`{keyword}` names {}, but `{}` is no instance of the schematic",
+                pin_ref.code(),
                 pin_ref.device
             )));
         };
         let Some(conn) = inst.connections.iter().find(|c| c.port == pin_ref.terminal) else {
             return Err(call.fail(format!(
-                "`{keyword}` names {:?}, but `{}` has no port {:?}",
-                pin_ref.written(),
+                "`{keyword}` names {}, but `{}` has no port {:?}",
+                pin_ref.code(),
                 pin_ref.device,
                 pin_ref.terminal
             )));
         };
         if conn.net != net {
             return Err(call.fail(format!(
-                "`{keyword}` names {:?}, whose net is {:?}, not {net:?}",
-                pin_ref.written(),
+                "`{keyword}` names {}, whose net is {:?}, not {net:?}",
+                pin_ref.code(),
                 conn.net
             )));
         }

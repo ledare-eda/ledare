@@ -639,9 +639,9 @@ impl<'a> Expander<'a> {
                             MessageField::none()
                         };
                         let label = if resolved_site.is_empty() {
-                            format!("continuable({port:?})")
+                            format!("continuable(port({port:?}))")
                         } else {
-                            format!("continuable({port:?}, site = {resolved_site:?})")
+                            format!("continuable(port({port:?}), site = {resolved_site:?})")
                         };
                         authored.continuables.push(AuthoredContinuable {
                             port: port.clone(),
@@ -664,10 +664,10 @@ impl<'a> Expander<'a> {
                     } => {
                         let decl_label = match (from_group.as_deref(), site.as_deref()) {
                             (Some(group), _) => {
-                                format!("reaches_group({group:?}) (member {port:?})")
+                                format!("reaches(port_group({group:?})) (member {port:?})")
                             }
-                            (None, Some(k)) => format!("reaches({port:?}, site = {k:?})"),
-                            (None, None) => format!("reaches({port:?})"),
+                            (None, Some(k)) => format!("reaches(port({port:?}), site = {k:?})"),
+                            (None, None) => format!("reaches(port({port:?}))"),
                         };
                         let Some(ap) = authored.ports.iter().find(|p| p.name == *port) else {
                             self.fail(
@@ -724,10 +724,10 @@ impl<'a> Expander<'a> {
                                         self.fail(
                                             g.range,
                                             format!(
-                                                "`reaches_group({group:?})` member {port:?} has {} \
-                                                 sites ({}): `reaches_group` requires exactly one \
+                                                "`reaches(port_group({group:?}))` member {port:?} has {} \
+                                                 sites ({}): `reaches` requires exactly one \
                                                  site on each member port; declare individual \
-                                                 `reaches({port:?}, site = ..., to = ...)` \
+                                                 `reaches(port({port:?}), site = ..., to = ...)` \
                                                  guarantees instead",
                                                 ap.sites.len(),
                                                 keys.join(", ")
@@ -749,10 +749,12 @@ impl<'a> Expander<'a> {
                         };
                         let label = match (from_group.as_deref(), resolved_site.is_empty()) {
                             (Some(group), _) => {
-                                format!("reaches_group({group:?}) (member {port:?})")
+                                format!("reaches(port_group({group:?})) (member {port:?})")
                             }
-                            (None, true) => format!("reaches({port:?})"),
-                            (None, false) => format!("reaches({port:?}, site = {resolved_site:?})"),
+                            (None, true) => format!("reaches(port({port:?}))"),
+                            (None, false) => {
+                                format!("reaches(port({port:?}), site = {resolved_site:?})")
+                            }
                         };
                         let mut dup = false;
                         for &edge in to {
@@ -1053,14 +1055,14 @@ impl<'a> Expander<'a> {
                             let suggest = if let Some(group) = from_group {
                                 format!(
                                     "exclude rewritten member `{instance}.{child_port}` with \
-                                         `forward_group({instance:?}, {group:?}, without = \
-                                         [{child_port:?}])` and declare `port({:?}, \
-                                         contact_set({row_name}, {:?}, ...))`",
+                                         `forward_group(part({instance:?}), {group:?}, without = \
+                                         [{child_port:?}])` and declare `expose(port({:?}), \
+                                         contact_set({row_name}, net({:?}), ...))`",
                                     port.name, port.name
                                 )
                             } else {
                                 format!(
-                                    "use `port({:?}, contact_set({row_name}, {:?}, ...))` \
+                                    "use `expose(port({:?}), contact_set({row_name}, net({:?}), ...))` \
                                          instead",
                                     port.name, port.name
                                 )
@@ -1071,7 +1073,7 @@ impl<'a> Expander<'a> {
                                     "{source_desc} cannot whole-forward \
                                          `{instance}.{child_port}` through private subcell \
                                          `{sub}` placed in {row_name}: `{sub}` declares an \
-                                         explicit `port({:?}, ...)` (site keys: {keys}), which \
+                                         explicit `expose(port({:?}), ...)` (site keys: {keys}), which \
                                          breaks the whole-forward chain; {suggest}",
                                     port.name
                                 ),
@@ -1249,7 +1251,7 @@ impl<'a> Expander<'a> {
                     return;
                 }
                 let label = format!(
-                    "contact_set({}, {:?})",
+                    "contact_set({}, net({:?}))",
                     self.variant.name(set.of.band),
                     set.net
                 );
@@ -2717,7 +2719,7 @@ impl<'a> Expander<'a> {
                     format!(
                         "{} on port {port_name:?} cannot reach through private subcell `{sub}` \
                          placed in {row_name} to inner instance {:?}: address the private cut via \
-                         `contact_set({row_name}, {port_name:?}, ...)`{keys_hint}",
+                         `contact_set({row_name}, net({port_name:?}), ...)`{keys_hint}",
                         pin.code(),
                         pin.device
                     ),
@@ -3127,7 +3129,7 @@ impl<'a> Expander<'a> {
                         self.fail(
                             range,
                             format!(
-                                "`landmark_of({inst:?}, {landmark:?})` cannot reach through \
+                                "`landmark_of(part({inst:?}), {landmark:?})` cannot reach through \
                                  private subcell `{sub}` placed in {row_name} to inner instance \
                                  {inst:?}: use `landmark_of({row_name}, \"<landmark>\")`{lm_hint}"
                             ),
@@ -3136,7 +3138,7 @@ impl<'a> Expander<'a> {
                         self.fail(
                             range,
                             format!(
-                                "`landmark_of({inst:?}, {landmark:?})`: instance {inst:?} has no \
+                                "`landmark_of(part({inst:?}), {landmark:?})`: instance {inst:?} has no \
                                  checked physical interface as placed"
                             ),
                         );
@@ -3213,7 +3215,7 @@ impl<'a> Expander<'a> {
             self.fail(
                 range,
                 format!(
-                    "`landmark_of({inst_name:?}, {landmark:?})`: instance {inst_name:?} does not \
+                    "`landmark_of(part({inst_name:?}), {landmark:?})`: instance {inst_name:?} does not \
                      have a checked physical interface"
                 ),
             );
@@ -3233,7 +3235,7 @@ impl<'a> Expander<'a> {
             self.fail(
                 range,
                 format!(
-                    "`landmark_of({inst_name:?}, {landmark:?})`: unknown landmark {landmark:?} on \
+                    "`landmark_of(part({inst_name:?}), {landmark:?})`: unknown landmark {landmark:?} on \
                      instance {inst_name:?} (available landmarks: {avail_msg})"
                 ),
             );
@@ -3247,7 +3249,7 @@ impl<'a> Expander<'a> {
             lm.coordinate_quarter_nm,
             format!("{inst_name}.{landmark}"),
         );
-        let label = format!("landmark_of({inst_name:?}, {landmark:?})");
+        let label = format!("landmark_of(part({inst_name:?}), {landmark:?})");
         Some((
             AuthoredLineSource {
                 label,
@@ -3345,7 +3347,7 @@ impl<'a> Expander<'a> {
                 }
                 let row = self.row(set.of.band, set.range)?;
                 let label = format!(
-                    "contact_set({}, {:?})",
+                    "contact_set({}, net({:?}))",
                     self.variant.name(set.of.band),
                     set.net
                 );

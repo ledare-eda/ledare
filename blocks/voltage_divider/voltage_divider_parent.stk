@@ -6,37 +6,37 @@ two_below = p().bottom_units == 2
 layout(
     interface = interface(
         ports = [
-            port("vin", vin_run),
-            port("out", out_run),
-            port("vss", vss_run),
+            expose(port("vin"), vin_run),
+            expose(port("out"), out_run),
+            expose(port("vss"), vss_run),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(divider),
-                vin_up := column("vin"),
-                out_out := column("out"),
-                vss_up := column("vss"),
+                vin_up := column(net("vin")),
+                out_out := column(net("out")),
+                vss_up := column(net("vss")),
                 right_end(divider),
             ],
             rows = [
-                t_vin := track(vin_run := wire("vin", vin_up, layer = "m4", to = "left")),
-                t_vss := track(vss_run := wire("vss", vss_up, layer = "m4", to = "right")),
+                t_vin := track(vin_run := wire(net("vin"), vin_up, layer = "m4", to = "left")),
+                t_vss := track(vss_run := wire(net("vss"), vss_up, layer = "m4", to = "right")),
                 t_out_top := track(
-                    out_run := wire("out", out_out, layer = "m4", to = "right"),
+                    out_run := wire(net("out"), out_out, layer = "m4", to = "right"),
                     when = not two_below,
                 ),
-                divider := cells("X"),
+                divider := cell(part("X")),
                 t_out_bottom := track(
-                    out_run := wire("out", out_out, layer = "m4", to = "right"),
+                    out_run := wire(net("out"), out_out, layer = "m4", to = "right"),
                     when = two_below,
                 ),
             ],
             straps = [
-                strap("vin", [contacts(divider), vin_up], layer = "m3"),
-                strap("out", [contacts(divider), out_out], layer = "m3"),
-                strap("vss", [contacts(divider), vss_up], layer = "m3"),
+                strap(net("vin"), [contacts(divider), vin_up], layer = "m3"),
+                strap(net("out"), [contacts(divider), out_out], layer = "m3"),
+                strap(net("vss"), [contacts(divider), vss_up], layer = "m3"),
             ],
         ),
     ],

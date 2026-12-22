@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-mirrored = ["XP"] if p().doubled else []
+mirrored = [part("XP")] if p().doubled else []
 
 layout(
     frames = [
@@ -14,9 +14,9 @@ layout(
                 arrays := cells(
                     "XP | XN" if p().doubled else "XP XN",
                     mirrored = mirrored,
-                    turned = {"XP": 90 if p().doubled else 270, "XN": 180},
+                    turned = {part("XP"): 90 if p().doubled else 270, part("XN"): 180},
                 ),
-                again := cells("X1", turned = ["X1"] if p().doubled else None),
+                again := cell(part("X1"), turned = 180 if p().doubled else 0),
             ],
         ),
     ],

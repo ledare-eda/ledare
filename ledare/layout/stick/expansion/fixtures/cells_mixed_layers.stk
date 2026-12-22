@@ -13,13 +13,13 @@ layout(
         frame(
             columns = [
                 left_end(mixed),
-                c := column("bias", to = "bottom"),
+                c := column(net("bias"), to = "bottom"),
                 right_end(mixed),
             ],
             rows = [
                 mixed := cells(
                     "XK XV",
-                    above = [t := track(wire("bias", contacts(mixed), c, layer = "m4"))],
+                    above = [t := track(wire(net("bias"), contacts(mixed), c, layer = "m4"))],
                 ),
             ],
         ),

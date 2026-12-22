@@ -9,9 +9,9 @@ layout(
                 right_end(lt, n, lb),
             ],
             rows = [
-                lt := rail("vss"),
+                lt := rail(net("vss")),
                 n := row("MN", sd = "up"),
-                lb := rail("vss", ring = lt),
+                lb := rail(net("vss"), ring = lt),
             ],
         ),
         frame(
@@ -20,9 +20,9 @@ layout(
                 right_end(rt, p, rb),
             ],
             rows = [
-                rt := rail("vdd"),
+                rt := rail(net("vdd")),
                 p := row("MP", sd = "up"),
-                rb := rail("vdd", ring = rt),
+                rb := rail(net("vdd"), ring = rt),
             ],
         ),
     ],

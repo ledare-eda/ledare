@@ -7,22 +7,22 @@ layout(
             columns = [
                 left_end(upper, lower),
                 a := column(
-                    "outn",
-                    centred_on = inner(contact_set(left(upper), "outn"), 1),
+                    net("outn"),
+                    centred_on = inner(contact_set(left(upper), net("outn")), 1),
                     to = "top",
                 ),
                 b := column(
-                    "outn",
-                    centred_on = outer(contact_set(left(lower), "outn"), 1),
+                    net("outn"),
+                    centred_on = outer(contact_set(left(lower), net("outn")), 1),
                     to = "bottom",
                 ),
                 right_end(upper, lower),
             ],
             rows = [
-                t_up := track(wire("outn", [contacts(left(upper)), a])),
+                t_up := track(wire(net("outn"), [contacts(left(upper)), a])),
                 upper := row("M1 | M2", sd = "up"),
                 lower := row("M3 | M4", sd = "down"),
-                t_dn := track(wire("outn", [contacts(left(lower)), b])),
+                t_dn := track(wire(net("outn"), [contacts(left(lower)), b])),
             ],
             symmetry = [
                 mirror_y(columns = {a: b}),

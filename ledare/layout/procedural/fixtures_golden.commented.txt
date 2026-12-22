@@ -189,8 +189,8 @@ declarations:
     instances('XC', name='comparator') at cells_dac.stk.star:18
     instances('XP | XN', name='arrays', mirrored=('XP',)) at cells_dac.stk.star:19
     gaps 0
-  meet contact_set(comparator, "topp") above contact_set(left(arrays), "topp") at cells_dac.stk.star:20
-  meet contact_set(comparator, "topn") above contact_set(right(arrays), "topn") at cells_dac.stk.star:21
+  meet contact_set(comparator, net("topp")) above contact_set(left(arrays), net("topp")) at cells_dac.stk.star:20
+  meet contact_set(comparator, net("topn")) above contact_set(right(arrays), net("topn")) at cells_dac.stk.star:21
   fill group XP, XN
 rows' statements:
 rows:
@@ -225,8 +225,8 @@ correspondences:
     arrays.XP.vss ~ arrays.XN.vss
     vss_bottom ~ vss_side.vss_bottom
 meets:
-  meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")): comparator.XC.inp with arrays.XP.top, of "topp", at cells_dac.stk.star:20:5
-  meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")): comparator.XC.inn with arrays.XN.top, of "topn", at cells_dac.stk.star:21:5
+  meet(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp"))): comparator.XC.inp with arrays.XP.top, of "topp", at cells_dac.stk.star:20:5
+  meet(contact_set(comparator, net("topn")), contact_set(right(arrays), net("topn"))): comparator.XC.inn with arrays.XN.top, of "topn", at cells_dac.stk.star:21:5
 excluded from the fill:
   XP, XN: the arrays' areas, merged over the gap between them
 paired cell pins:
@@ -276,8 +276,8 @@ declarations:
     instances('XC', name='comparator') at cells_holds.stk.star:17
     instances('XP | XN', name='arrays', mirrored=('XP',)) at cells_holds.stk.star:18
     gaps 0
-  meet contact_set(comparator, "topp") above contact_set(left(arrays), "topp") at cells_holds.stk.star:19
-  meet contact_set(comparator, "topn") above contact_set(right(arrays), "topn") at cells_holds.stk.star:20
+  meet contact_set(comparator, net("topp")) above contact_set(left(arrays), net("topp")) at cells_holds.stk.star:19
+  meet contact_set(comparator, net("topn")) above contact_set(right(arrays), net("topn")) at cells_holds.stk.star:20
 rows' statements:
 rows:
   row "comparator" offset 1200 envelope -1500 1200 2000 3200
@@ -304,8 +304,8 @@ orders:
 withins:
   within("vdd_column", "row.comparator", points = True): vdd_column within row.comparator, by its points, labelled within("vdd_column", "row.comparator", points = True)
 meets:
-  meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")): comparator.XC.inp with arrays.XP.top, of "topp", at cells_holds.stk.star:19:5
-  meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")): comparator.XC.inn with arrays.XN.top, of "topn", at cells_holds.stk.star:20:5
+  meet(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp"))): comparator.XC.inp with arrays.XP.top, of "topp", at cells_holds.stk.star:19:5
+  meet(contact_set(comparator, net("topn")), contact_set(right(arrays), net("topn"))): comparator.XC.inn with arrays.XN.top, of "topn", at cells_holds.stk.star:20:5
 provenance:
   vdd_top: cells_holds.stk.star:26:11: the boundary `vdd_top` on m4, at the cell's top edge
   vdd_bottom: cells_holds.stk.star:27:14: the boundary `vdd_bottom` on m4, at the cell's bottom edge
@@ -331,7 +331,7 @@ declarations:
   frame ""
     instances('XC', name='comparator') at cells_line_up.stk.star:16
     instances('XP | XN', name='arrays', mirrored=('XP',)) at cells_line_up.stk.star:17
-  line_up contact_set(left(arrays), "topp") by contact_set(comparator, "topp") at cells_line_up.stk.star:18
+  line_up contact_set(left(arrays), net("topp")) by contact_set(comparator, net("topp")) at cells_line_up.stk.star:18
 rows' statements:
 rows:
   row "comparator" offset 1600 envelope -1500 1600 2000 3600
@@ -388,8 +388,8 @@ declarations:
     instances('XC', name='comparator') at cells_list.stk.star:20
     instances('XP | XN', name='arrays', mirrored=('XP',)) at cells_list.stk.star:21
     gaps 0
-  meet contact_set(comparator, "topp") above contact_set(left(arrays), "topp") at cells_list.stk.star:22
-  meet contact_set(comparator, "topn") above contact_set(right(arrays), "topn") at cells_list.stk.star:23
+  meet contact_set(comparator, net("topp")) above contact_set(left(arrays), net("topp")) at cells_list.stk.star:22
+  meet contact_set(comparator, net("topn")) above contact_set(right(arrays), net("topn")) at cells_list.stk.star:23
   fill group XP, XN
 rows' statements:
 rows:
@@ -424,8 +424,8 @@ correspondences:
     arrays.XP.vss ~ arrays.XN.vss
     vss_bottom ~ vss_side.vss_bottom
 meets:
-  meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")): comparator.XC.inp with arrays.XP.top, of "topp", at cells_list.stk.star:22:5
-  meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")): comparator.XC.inn with arrays.XN.top, of "topn", at cells_list.stk.star:23:5
+  meet(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp"))): comparator.XC.inp with arrays.XP.top, of "topp", at cells_list.stk.star:22:5
+  meet(contact_set(comparator, net("topn")), contact_set(right(arrays), net("topn"))): comparator.XC.inn with arrays.XN.top, of "topn", at cells_list.stk.star:23:5
 excluded from the fill:
   XP, XN: the arrays' areas, merged over the gap between them
 paired cell pins:
@@ -470,7 +470,7 @@ cells_meet_order.stk.star:10:5: `arrays` stands below `comparator` in `place_row
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_meet_twice.stk.star on sky130A
-cells_meet_twice.stk.star:11:5: contact_set(comparator, "topp") meets others already, at line 10: a set meets one other
+cells_meet_twice.stk.star:11:5: contact_set(comparator, net("topp")) meets others already, at line 10: a set meets one other
     meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

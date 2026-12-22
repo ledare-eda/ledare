@@ -4,32 +4,35 @@
 layout(
     interface = interface(
         ports = [
-            port("vss", vss_pin),
-            port("a", a_pin),
-            port("b", b_pin),
-            port("y", y_pin),
+            expose(port("vss"), vss_pin),
+            expose(port("a"), a_pin),
+            expose(port("b"), b_pin),
+            expose(port("y"), y_pin),
         ],
     ),
     frames = [
         frame(
             columns = [
-                vss_pin := column("vss", to = "top"),
+                vss_pin := column(net("vss"), to = "top"),
                 left_end(nmos, taps),
-                a_pin := column("a", to = "top"),
-                b_pin := column("b", to = "top"),
+                a_pin := column(net("a"), to = "top"),
+                b_pin := column(net("b"), to = "top"),
                 right_end(nmos, taps),
-                y_pin := column("y", to = "top"),
+                y_pin := column(net("y"), to = "top"),
             ],
             rows = [
                 nmos := row(
                     "MNA ~ MNB",
                     above = [
-                        t_ab := track(wire("a", a_pin, gate(nmos)), wire("b", gate(nmos), b_pin)),
+                        t_ab := track(
+                            wire(net("a"), a_pin, gate(nmos)),
+                            wire(net("b"), gate(nmos), b_pin),
+                        ),
                     ],
                     sd = "down",
                 ),
-                t_y := track(wire("y", contacts(nmos), y_pin)),
-                taps := rail("vss", contacts(nmos), vss_pin),
+                t_y := track(wire(net("y"), contacts(nmos), y_pin)),
+                taps := rail(net("vss"), contacts(nmos), vss_pin),
             ],
         ),
     ],

@@ -1521,11 +1521,11 @@ fn a_repeated_cell_s_size_cuts_and_vias_land_under_the_parent_s_nets() {
         format!(
             "its 2 single cuts on `g` of the layout of placed blocks X1 and X2, which no via of \
              the routing drew, where the routing's via `t_g.g/m2.1.via` drew another: state that \
-             `g` keeps single cuts in that drawing, by `single_cuts([\"g\"])` in its stick \
+             `g` keeps single cuts in that drawing, by `single_cuts([net(\"g\")])` in its stick \
              diagram, {partners}, which covers that via too, so that it takes no statement of its \
              own, as `single_cuts` refuses a net stated both whole and at its vias; {two_cuts}; \
              its 1 single cut on `clk` of the top cell's layout, which no via of the routing drew: \
-             state that `clk` keeps single cuts in that drawing, by `single_cuts([\"clk\"])` in \
+             state that `clk` keeps single cuts in that drawing, by `single_cuts([net(\"clk\")])` in \
              its stick diagram, {partners}; {two_cuts}"
         )
     );
@@ -1537,7 +1537,7 @@ fn a_repeated_cell_s_size_cuts_and_vias_land_under_the_parent_s_nets() {
             format!(
                 "its 1 single cut on `d` of placed block {block}'s layout, which no via of the \
                  routing drew: state that `d` keeps single cuts in that drawing, by \
-                 `single_cuts([\"d\"])` in its stick diagram, {partners}; {two_cuts}"
+                 `single_cuts([net(\"d\")])` in its stick diagram, {partners}; {two_cuts}"
             )
         );
     }
@@ -1679,7 +1679,7 @@ fn a_procedural_cell_s_advice_reaches_every_drawing() {
              its path, and the same on the join of each via's mirror image under the diagram's \
              symmetry statements, as Stick requires a via and its image to say the same; its 1 \
              single cut on `clk` of the top cell's layout, which no via of the routing drew: state \
-             that `clk` keeps single cuts in that drawing, by `single_cuts([\"clk\"])` in its \
+             that `clk` keeps single cuts in that drawing, by `single_cuts([net(\"clk\")])` in its \
              stick diagram, {partners}; {stick_two_cuts}"
         )
     );

@@ -9,8 +9,8 @@ layout(
                 right_end(comparator, arrays),
             ],
             rows = [
-                comparator := cells("XC"),
-                arrays := cells("XP | XN", mirrored = ["XP"]),
+                comparator := cell(part("XC")),
+                arrays := cells("XP | XN", mirrored = [part("XP")]),
             ],
         ),
         frame(
@@ -24,7 +24,7 @@ layout(
         ),
     ],
     statements = [
-        line_up(contact_set(arrays, "vss"), contact_set(comparator, "vss")),
-        line_up(contact_set(comparator, "vss"), contact_set(stages, "vss")),
+        line_up(contact_set(arrays, net("vss")), contact_set(comparator, net("vss"))),
+        line_up(contact_set(comparator, net("vss")), contact_set(stages, net("vss"))),
     ],
 )

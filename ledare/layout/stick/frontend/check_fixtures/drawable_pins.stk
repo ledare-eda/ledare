@@ -4,9 +4,12 @@
 layout(
     interface = interface(
         ports = [
-            port("tail", sites = {"flat": flat, "self": between_joins(self_pin, t_tail, t_tail)}),
-            port(
-                "vss",
+            expose(
+                port("tail"),
+                sites = {"flat": flat, "self": between_joins(self_pin, t_tail, t_tail)},
+            ),
+            expose(
+                port("vss"),
                 sites = {
                     "g": between_joins(ground, x, y),
                     "b": between_joins(bottom, z, w),
@@ -15,34 +18,34 @@ layout(
             ),
         ],
         requires_from_parent = [
-            connect("tail", all_sites = True),
-            connect("vss", all_sites = True),
+            connect(port("tail"), all_sites = True),
+            connect(port("vss"), all_sites = True),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(pair, tail, ground, bottom, floor),
-                flat := column("tail"),
-                x := column("vss"),
-                y := column("vss"),
+                flat := column(net("tail")),
+                x := column(net("vss")),
+                y := column(net("vss")),
                 right_end(pair, tail, ground, bottom, floor),
-                z := column("vss"),
-                w := column("vss"),
-                v := column("vss"),
-                self_pin := column("tail"),
+                z := column(net("vss")),
+                w := column(net("vss")),
+                v := column(net("vss")),
+                self_pin := column(net("tail")),
             ],
             rows = [
                 pair := row("M1 M2", sd = "down"),
-                t_tail := track(wire("tail", [contacts(pair), flat], self_pin)),
+                t_tail := track(wire(net("tail"), [contacts(pair), flat], self_pin)),
                 tail := row("M0", sd = "up"),
-                ground := rail("vss", x, y),
-                t_vss := track(wire("vss", x, y)),
-                bottom := rail("vss", z, w),
-                floor := rail("vss", z),
+                ground := rail(net("vss"), x, y),
+                t_vss := track(wire(net("vss"), x, y)),
+                bottom := rail(net("vss"), z, w),
+                floor := rail(net("vss"), z),
             ],
             straps = [
-                strap("vss", floor, v, layer = "m2"),
+                strap(net("vss"), floor, v, layer = "m2"),
             ],
         ),
     ],

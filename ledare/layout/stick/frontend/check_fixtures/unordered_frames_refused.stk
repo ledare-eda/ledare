@@ -6,11 +6,11 @@ layout(
         frame(
             columns = [
                 left_end(pair),
-                c := column("inp", unordered = [far], to = "bottom"),
+                c := column(net("inp"), unordered = [far], to = "bottom"),
                 right_end(pair),
             ],
             rows = [
-                t := track(wire("inp", [gate(pair), c])),
+                t := track(wire(net("inp"), [gate(pair), c])),
                 pair := row("M1 M2", sd = "up"),
             ],
         ),

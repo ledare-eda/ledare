@@ -11,59 +11,72 @@ landing_cuts = "two_x" if gf180 else None
 layout(
     interface = interface(
         ports = [
-            port("vin", vin_pin),
-            port("out", edge_part(out_pin, out_edge)),
-            port("vss", vss_pin),
+            expose(port("vin"), vin_pin),
+            expose(port("out"), edge_part(out_pin, out_edge)),
+            expose(port("vss"), vss_pin),
         ],
         guarantees = [
-            reaches("vin", to = ["top", "bottom"]),
-            reaches("out", to = out_edge),
-            reaches("vss", to = ["top", "bottom"]),
+            reaches(port("vin"), to = ["top", "bottom"]),
+            reaches(port("out"), to = out_edge),
+            reaches(port("vss"), to = ["top", "bottom"]),
         ],
     ),
     frames = [
         frame(
             columns = [
-                vin_pin := column("vin", to = ["top", "bottom"]),
+                vin_pin := column(net("vin"), to = ["top", "bottom"]),
                 left_end(chain, body),
-                out_pin := column("out", centred_on = contact_set(chain, "out"), to = out_edge),
+                out_pin := column(
+                    net("out"),
+                    centred_on = contact_set(chain, net("out")),
+                    to = out_edge,
+                ),
                 right_end(chain, body),
-                vss_pin := column("vss", to = ["top", "bottom"]),
+                vss_pin := column(net("vss"), to = ["top", "bottom"]),
             ],
             rows = [
                 chain := resistors(
                     "R0 R1 R2 R3" if two_below else "R0 R1 R2",
-                    body := rail("vss"),
+                    body := rail(net("vss")),
                     tap = "down",
-                    turned = ["R0", "R2"] if two_below else ["R1"],
+                    turned = [part("R0"), part("R2")] if two_below else [part("R1")],
                 ),
             ],
             straps = [
-                strap("vin", vin_pin, contacts(chain, cuts = landing_cuts), layer = end_layer),
-                strap("top1", contacts(chain, cuts = landing_cuts), layer = chain_layer),
-                strap("out", [contacts(chain, cuts = landing_cuts), out_pin], layer = chain_layer),
+                strap(net("vin"), vin_pin, contacts(chain, cuts = landing_cuts), layer = end_layer),
+                strap(net("top1"), contacts(chain, cuts = landing_cuts), layer = chain_layer),
                 strap(
-                    "bottom1",
+                    net("out"),
+                    [contacts(chain, cuts = landing_cuts), out_pin],
+                    layer = chain_layer,
+                ),
+                strap(
+                    net("bottom1"),
                     contacts(chain, cuts = landing_cuts),
                     layer = chain_layer,
                     when = two_below,
                 ),
-                strap("vss", contacts(chain, cuts = landing_cuts), vss_pin, layer = end_layer),
-                strap("vss", via(body, cuts = "two_x" if gf180 else None), vss_pin, layer = "m2"),
+                strap(net("vss"), contacts(chain, cuts = landing_cuts), vss_pin, layer = end_layer),
+                strap(
+                    net("vss"),
+                    via(body, cuts = "two_x" if gf180 else None),
+                    vss_pin,
+                    layer = "m2",
+                ),
             ],
         ),
     ],
     statements = [
         min_width(
             (
-                ["bottom1", "out", "top1", "vin", "vss"]
+                [net("bottom1"), net("out"), net("top1"), net("vin"), net("vss")]
                 if two_below
-                else ["out", "top1", "vin", "vss"]
+                else [net("out"), net("top1"), net("vin"), net("vss")]
             ),
             p().wire_width,
             when = gf180,
         ),
-        min_width(["out", "vin", "vss"], p().wire_width, when = not gf180),
+        min_width([net("out"), net("vin"), net("vss")], p().wire_width, when = not gf180),
         require(
             p().top_units == 2 and (p().bottom_units == 1 or two_below),
             why = """

@@ -11,8 +11,8 @@ layout(
                 right_end(top, bottom),
             ],
             rows = [
-                top := rail("vdd"),
-                bottom := rail("vss"),
+                top := rail(net("vdd")),
+                bottom := rail(net("vss")),
             ],
         ),
         second := frame(
@@ -21,7 +21,7 @@ layout(
                 right_end(ground2),
             ],
             rows = [
-                ground2 := rail("vss"),
+                ground2 := rail(net("vss")),
             ],
             when = gf180,
         ),
@@ -31,12 +31,12 @@ layout(
                 right_end(ground3),
             ],
             rows = [
-                ground3 := rail("vss"),
+                ground3 := rail(net("vss")),
             ],
         ),
     ],
     straps = [
-        strap("vss", ground2, ground3, layer = "m2"),
+        strap(net("vss"), ground2, ground3, layer = "m2"),
     ],
     statements = [
         least_gap(core, second, 100),

@@ -2622,7 +2622,7 @@ pub struct PortDecl {
     pub name: String,
     /// Single unnamed site or named sites table.
     pub body: PortBody,
-    /// Source span of the `port(...)` call.
+    /// Source span of the `expose(...)` call.
     pub range: Span,
 }
 
@@ -2632,19 +2632,19 @@ impl PortDecl {
     pub fn source_desc(&self) -> String {
         match &self.body {
             PortBody::Single(_) | PortBody::Sites { .. } => {
-                format!("`port({:?}, ...)`", self.name)
+                format!("`expose(port({:?}), ...)`", self.name)
             }
             PortBody::Forward {
                 instance,
                 child_port,
                 from_group: None,
-            } => format!("`forward(\"{instance}.{child_port}\")`"),
+            } => format!("`forward(pin(\"{instance}.{child_port}\"))`"),
             PortBody::Forward {
                 instance,
                 child_port,
                 from_group: Some(group),
             } => format!(
-                "`forward_group({instance:?}, {group:?})` (member `{instance}.{child_port}`)"
+                "`forward_group(part({instance:?}), {group:?})` (member `{instance}.{child_port}`)"
             ),
         }
     }
@@ -2653,9 +2653,10 @@ impl PortDecl {
 /// Resolved site body of a [`PortDecl`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PortBody {
-    /// Single unnamed site (`port("a", access)`).
+    /// Single unnamed site (`expose(port("a"), access)`).
     Single(AccessExpr),
-    /// Named sites table (`port("vdd", sites = {...}, optional_sites = [...])`).
+    /// Named sites table (`expose(port("vdd"), sites = {...},
+    /// optional_sites = [...])`).
     Sites {
         /// Declared sites in authored order.
         sites: Vec<SiteDecl>,
@@ -2664,8 +2665,8 @@ pub enum PortBody {
         /// Source span of the `sites` dictionary.
         range: Span,
     },
-    /// Whole-pin forward (`forward("X.pin")` or one expanded member of
-    /// `forward_group("X", "group")`).
+    /// Whole-pin forward (`forward(pin("X.p"))` or one expanded member of
+    /// `forward_group(part("X"), "group")`).
     Forward {
         /// Direct schematic instance name (`X`).
         instance: String,
@@ -2728,7 +2729,7 @@ pub enum AccessExpr {
         /// Call span.
         range: Span,
     },
-    /// Selected direct child site (`site("X1.vdd"[, "key"])`).
+    /// Selected direct child site (`site(pin("X1.vdd")[, key = "k"])`).
     Site {
         /// Child instance pin and optional site key.
         pin: PinEntry,
@@ -2818,7 +2819,7 @@ pub struct LandmarkDecl {
 pub enum MidlineSource {
     /// Resolved local wire, column, rail, or straight strap.
     Conductor(Id, Span),
-    /// Direct child site (`site("X1.y"[, "k"])`).
+    /// Direct child site (`site(pin("X1.y")[, key = "k"])`).
     Site {
         /// Child instance pin and optional site key.
         pin: PinEntry,
@@ -2950,7 +2951,7 @@ pub enum GuaranteeKind {
         to: Option<Edge>,
     },
     /// Mating offer (`reaches(port, *, to, site = None, along = None)` or expanded
-    /// member of `reaches_group(group, *, to)`).
+    /// member of `reaches(port_group(...), *, to)`).
     Reaches {
         /// Target local port name.
         port: String,
@@ -2960,7 +2961,7 @@ pub enum GuaranteeKind {
         site: Option<String>,
         /// Optional explicit straight source designating the strip.
         along: Option<Box<AccessExpr>>,
-        /// Originating local schematic port group name when expanded from `reaches_group`.
+        /// Originating local schematic port group name when expanded from one of a port group.
         from_group: Option<String>,
     },
 }
@@ -2993,13 +2994,21 @@ impl ConnectDecl {
         match &self.kind {
             ConnectKind::AllOf(sites) => {
                 let items: Vec<String> = sites.iter().map(|s| format!("{s:?}")).collect();
-                format!("connect({:?}, all_of = [{}])", self.port, items.join(", "))
+                format!(
+                    "connect(port({:?}), all_of = [{}])",
+                    self.port,
+                    items.join(", ")
+                )
             }
             ConnectKind::AnyOf(sites) => {
                 let items: Vec<String> = sites.iter().map(|s| format!("{s:?}")).collect();
-                format!("connect({:?}, any_of = [{}])", self.port, items.join(", "))
+                format!(
+                    "connect(port({:?}), any_of = [{}])",
+                    self.port,
+                    items.join(", ")
+                )
             }
-            ConnectKind::AllSites => format!("connect({:?}, all_sites = True)", self.port),
+            ConnectKind::AllSites => format!("connect(port({:?}), all_sites = True)", self.port),
         }
     }
 }

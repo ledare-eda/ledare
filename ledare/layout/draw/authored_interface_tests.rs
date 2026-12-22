@@ -400,7 +400,7 @@ fn directed_vertical_column_preserves_axis_across_400_1000_1200_and_undirected_o
                 name: "out".into(),
                 sites: vec![AuthoredSite {
                     leaves: vec![AuthoredAccessLeaf {
-                        label: "site(X1.out, main)".into(),
+                        label: "site(X1.out, key = main)".into(),
                         kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(cs.clone()))),
                         ..Default::default()
                     }],
@@ -1160,7 +1160,7 @@ fn private_subcell_interface_matches_part_ports_rejects_requires_and_preserves_d
                 sites: vec![AuthoredSite {
                     key: "main".into(),
                     leaves: vec![AuthoredAccessLeaf {
-                        label: "forward(\"XD.vss\")".into(),
+                        label: "forward(pin(\"XD.vss\"))".into(),
                         kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
                             AuthoredChildSite {
                                 contact: "s_row.inner.vss.main".into(),
@@ -1183,7 +1183,7 @@ fn private_subcell_interface_matches_part_ports_rejects_requires_and_preserves_d
                 sites: vec![AuthoredSite {
                     key: String::new(),
                     leaves: vec![AuthoredAccessLeaf {
-                        label: "contact_set(s_row, \"mid\")".into(),
+                        label: "contact_set(s_row, net(\"mid\"))".into(),
                         kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
                             AuthoredChildSite {
                                 contact: "s_row.inner.mid".into(),
@@ -1424,7 +1424,7 @@ fn whole_forward_preserves_unspecified_straight_orientation_with_designated_cond
                 sites: vec![AuthoredSite {
                     key: String::new(),
                     leaves: vec![AuthoredAccessLeaf {
-                        label: "forward(\"X1.d\")".into(),
+                        label: "forward(pin(\"X1.d\"))".into(),
                         kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
                             AuthoredChildSite {
                                 contact: "cut_row.cut.d".into(),
@@ -1444,10 +1444,10 @@ fn whole_forward_preserves_unspecified_straight_orientation_with_designated_cond
             landmarks: vec![AuthoredLandmark {
                 name: "d_mid".into(),
                 line: MessageField::some(AuthoredLine {
-                    label: "midline(contact_set(cut_row, \"d\"))".into(),
+                    label: "midline(contact_set(cut_row, net(\"d\")))".into(),
                     axis: EnumValue::from(expected_des_axis),
                     kind: Some(authored_line::Kind::Single(Box::new(AuthoredLineSource {
-                        label: "contact_set(cut_row, \"d\")".into(),
+                        label: "contact_set(cut_row, net(\"d\"))".into(),
                         kind: Some(authored_line_source::Kind::ChildSite(Box::new(
                             AuthoredChildSite {
                                 contact: "cut_row.cut.d".into(),
@@ -1792,7 +1792,7 @@ fn continuable_maximal_strip_union_via_split_narrowing_and_branch_widening() {
         ..Default::default()
     };
     let child_leaf = AuthoredAccessLeaf {
-        label: "site(\"XC.vdd\")".into(),
+        label: "site(pin(\"XC.vdd\"))".into(),
         kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
             AuthoredChildSite {
                 contact: "r0.XC.vdd".into(),
@@ -2330,7 +2330,7 @@ fn continuable_ambiguous_square_offset_runs_and_intact_forwarded_l() {
             name: "vdd".into(),
             sites: vec![AuthoredSite {
                 leaves: vec![AuthoredAccessLeaf {
-                    label: "site(\"X.vdd\")".into(),
+                    label: "site(pin(\"X.vdd\"))".into(),
                     kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
                         AuthoredChildSite {
                             contact: "r0.X.vdd".into(),
@@ -2422,7 +2422,7 @@ fn continuable_ambiguous_square_offset_runs_and_intact_forwarded_l() {
     //    Child L = [0, 1000] x [0, 400] (long horizontal arm) U [0, 200] x [400, 900] (short vertical stub).
     //    - Before burying: intact forward at wrapper outline [0, 1000] x [0, 1000] can offer `to = "right"`.
     //    - After burying right end (wrapper outline [0, 1400] x [0, 1000]): offering `to = "right"` fails!
-    //    - Restoring with union + real extension [1000, 1400] x [0, 400] + `along = site("XL.vdd")` succeeds!
+    //    - Restoring with union + real extension [1000, 1400] x [0, 400] + `along = site(pin("XL.vdd"))` succeeds!
     let l_reg =
         Region::from_rects([Rect::new(0, 0, 1000, 400), Rect::new(0, 400, 200, 900)]).unwrap();
     let l_rows = Rows {
@@ -2451,7 +2451,7 @@ fn continuable_ambiguous_square_offset_runs_and_intact_forwarded_l() {
         ..Default::default()
     };
     let xl_leaf = AuthoredAccessLeaf {
-        label: "site(\"XL.vdd\")".into(),
+        label: "site(pin(\"XL.vdd\"))".into(),
         kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
             AuthoredChildSite {
                 contact: "r0.XL.vdd".into(),
@@ -2515,7 +2515,7 @@ fn continuable_ambiguous_square_offset_runs_and_intact_forwarded_l() {
         "{err_buried}"
     );
 
-    // Restoring with union + real extension + `along = site("XL.vdd")`: succeeds with depth 1400!
+    // Restoring with union + real extension + `along = site(pin("XL.vdd"))`: succeeds with depth 1400!
     let ext_graph = Graph {
         segments: vec![seg_decl("ext", "m1", Direction::RIGHT)],
         ..Default::default()
@@ -2819,7 +2819,7 @@ fn continuable_along_rail_matches_exported_rail_extension_segments() {
             port: "vdd".into(),
             to_edges: vec!["left".into()],
             along: MessageField::some(along_rail.clone()),
-            label: "reaches(\"vdd\", to = \"left\", along = vdd)".into(),
+            label: "reaches(port(\"vdd\"), to = \"left\", along = vdd)".into(),
             ..Default::default()
         }],
         ..Default::default()
@@ -2888,7 +2888,7 @@ fn continuable_along_rail_matches_exported_rail_extension_segments() {
             port: "vdd".into(),
             to_edges: vec!["left".into()],
             along: MessageField::some(along_rail),
-            label: "reaches(\"vdd\", to = \"left\", along = vdd)".into(),
+            label: "reaches(port(\"vdd\"), to = \"left\", along = vdd)".into(),
             ..Default::default()
         }],
         ..Default::default()
@@ -3487,7 +3487,7 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
         reaches: vec![AuthoredReaches {
             port: "a".into(),
             to_edges: vec!["top".into()],
-            label: "reaches(\"a\")".into(),
+            label: "reaches(port(\"a\"))".into(),
             ..Default::default()
         }],
         ..Default::default()
@@ -3555,7 +3555,7 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
         reaches: vec![AuthoredReaches {
             port: "a".into(),
             to_edges: vec!["top".into()],
-            label: "reaches(\"a\")".into(),
+            label: "reaches(port(\"a\"))".into(),
             ..Default::default()
         }],
         ..Default::default()
@@ -3609,7 +3609,7 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
         ..Default::default()
     };
 
-    // Agreement: `continuable("vref", along = left_arm, to = "top")` + `reaches("vref", along = left_arm, to = ["top", "bottom"])`.
+    // Agreement: `continuable(port("vref"), along = left_arm, to = "top")` + `reaches(port("vref"), along = left_arm, to = ["top", "bottom"])`.
     let agreed = AuthoredInterface {
         explicit_interface: true,
         ports: vec![u_port.clone()],
@@ -3617,14 +3617,14 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
             port: "vref".into(),
             to_edge: "top".into(),
             along: MessageField::some(seg_leaf("left_arm", &["left_arm"], Axis::AXIS_VERTICAL)),
-            label: "continuable(\"vref\")".into(),
+            label: "continuable(port(\"vref\"))".into(),
             ..Default::default()
         }],
         reaches: vec![AuthoredReaches {
             port: "vref".into(),
             to_edges: vec!["top".into(), "bottom".into()],
             along: MessageField::some(seg_leaf("left_arm", &["left_arm"], Axis::AXIS_VERTICAL)),
-            label: "reaches(\"vref\")".into(),
+            label: "reaches(port(\"vref\"))".into(),
             ..Default::default()
         }],
         line_positions: vec![AuthoredLineAt {
@@ -3679,7 +3679,7 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
     let mut conflict = agreed.clone();
     conflict.reaches[0].along =
         MessageField::some(seg_leaf("right_arm", &["right_arm"], Axis::AXIS_VERTICAL));
-    conflict.reaches[0].label = "reaches(\"vref\", along = right_arm)".into();
+    conflict.reaches[0].label = "reaches(port(\"vref\"), along = right_arm)".into();
     let err = check_and_emit_with_rules(
         &conflict,
         &module_with_ports(&["vref"]),
@@ -3692,8 +3692,8 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
     )
     .expect_err("conflicting designations on two arms must fail");
     assert!(
-        err.contains("continuable(\"vref\")")
-            && err.contains("reaches(\"vref\", along = right_arm)"),
+        err.contains("continuable(port(\"vref\"))")
+            && err.contains("reaches(port(\"vref\"), along = right_arm)"),
         "{err}"
     );
 
@@ -3704,7 +3704,7 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
         port: "vref".into(),
         to_edges: vec!["top".into()],
         along: MessageField::some(seg_leaf("left_arm", &["left_arm"], Axis::AXIS_VERTICAL)),
-        label: "reaches_group(\"refs\") (member \"vref\")".into(),
+        label: "reaches(port_group(\"refs\")) (member \"vref\")".into(),
         ..Default::default()
     });
     let err = check_and_emit_with_rules(
@@ -3719,8 +3719,8 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
     )
     .expect_err("duplicate explicit reaches on same side must fail");
     assert!(
-        err.contains("reaches(\"vref\")")
-            && err.contains("reaches_group(\"refs\") (member \"vref\")"),
+        err.contains("reaches(port(\"vref\"))")
+            && err.contains("reaches(port_group(\"refs\")) (member \"vref\")"),
         "{err}"
     );
 
@@ -3816,7 +3816,7 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
         ..Default::default()
     };
     let child_leaf = AuthoredAccessLeaf {
-        label: "site(\"X1.vref\")".into(),
+        label: "site(pin(\"X1.vref\"))".into(),
         kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
             AuthoredChildSite {
                 contact: "r0.X1.vref".into(),
@@ -3865,12 +3865,12 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
         "intact forward must clear child mating_ends at wrapper boundary"
     );
 
-    // With wrapper `reaches("vref", to = "bottom")`: wrapper re-offers opposite end along same strip!
+    // With wrapper `reaches(port("vref"), to = "bottom")`: wrapper re-offers opposite end along same strip!
     let mut wrapper_reoffer = wrapper_plain;
     wrapper_reoffer.reaches.push(AuthoredReaches {
         port: "vref".into(),
         to_edges: vec!["bottom".into()],
-        label: "reaches(\"vref\")".into(),
+        label: "reaches(port(\"vref\"))".into(),
         ..Default::default()
     });
     let pi_w2 = check_and_emit_inner(
@@ -3903,7 +3903,7 @@ fn checked_abutment_policy_records_in_span_forwarded_instances_only() {
     let outline = Rect::new(0, 0, 2000, 2000);
     // Partial top column site from X1 at x = [200, 500], y = [1200, 2000], plus
     // a second child X2 at x = [1200, 1500], y = [1200, 2000] in a bridged union
-    // where only X1 is offered via `along = site("X1.a")`.
+    // where only X1 is offered via `along = site(pin("X1.a"))`.
     let rows = Rows {
         rows: vec![Row {
             name: "r0".into(),
@@ -3966,7 +3966,7 @@ fn checked_abutment_policy_records_in_span_forwarded_instances_only() {
         ..Default::default()
     };
     let x1_leaf = AuthoredAccessLeaf {
-        label: "site(\"X1.a\")".into(),
+        label: "site(pin(\"X1.a\"))".into(),
         kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
             AuthoredChildSite {
                 contact: "r0.X1.a".into(),
@@ -3979,7 +3979,7 @@ fn checked_abutment_policy_records_in_span_forwarded_instances_only() {
         ..Default::default()
     };
     let x2_leaf = AuthoredAccessLeaf {
-        label: "site(\"X2.a\")".into(),
+        label: "site(pin(\"X2.a\"))".into(),
         kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
             AuthoredChildSite {
                 contact: "r0.X2.a".into(),
@@ -4009,7 +4009,7 @@ fn checked_abutment_policy_records_in_span_forwarded_instances_only() {
             port: "a".into(),
             to_edges: vec!["top".into()],
             along: MessageField::some(x1_leaf),
-            label: "reaches(\"a\", to = \"top\", along = site(\"X1.a\"))".into(),
+            label: "reaches(port(\"a\"), to = \"top\", along = site(pin(\"X1.a\")))".into(),
             ..Default::default()
         }],
         ..Default::default()
@@ -4143,7 +4143,7 @@ fn checked_abutment_policy_excludes_continuations_of_forwarded_and_exported_sour
             name: "vdd".into(),
             sites: vec![AuthoredSite {
                 leaves: vec![AuthoredAccessLeaf {
-                    label: "site(\"X1.vdd\")".into(),
+                    label: "site(pin(\"X1.vdd\"))".into(),
                     kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
                         AuthoredChildSite {
                             contact: "body.X1.vdd".into(),

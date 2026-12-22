@@ -138,12 +138,12 @@ def _ringed(pdk: pdk_lib.Pdk, gap: int = 2000) -> tuple[Block, Cell]:
         "ringed.stk",
         pdk,
         placed_rows.frame_of(
-            'pring := rail("vdd")',
+            'pring := rail(net("vdd"))',
             'p := row("MP", sd = "up")',
-            'well := rail("vdd", ring = pring)',
-            'nring := rail("vss")',
+            'well := rail(net("vdd"), ring = pring)',
+            'nring := rail(net("vss"))',
             'n := row("MN", sd = "up")',
-            'bottom := rail("vss", ring = nring)',
+            'bottom := rail(net("vss"), ring = nring)',
             statements=[
                 f"exact_gap(nring, n, {gap})",
                 f"exact_gap(n, bottom, {gap})",
@@ -204,14 +204,14 @@ def _drawn(pdk: pdk_lib.Pdk, up: bool = True, gap: int = 0) -> tuple[Block, Cell
         "source_taps.stk",
         pdk,
         placed_rows.frame_of(
-            'power := rail("vdd")',
+            'power := rail(net("vdd"))',
             f'mp := row("MP", sd = "{sd}")',
-            'well := rail("vdd")',
-            'top := rail("vss")',
+            'well := rail(net("vdd"))',
+            'top := rail(net("vss"))',
             f'mn := row("MN", sd = "{other}")',
-            'middle := rail("vss")',
+            'middle := rail(net("vss"))',
             f'ms := row("MS", sd = "{sd}")',
-            'bottom := rail("vss")',
+            'bottom := rail(net("vss"))',
             statements=[f"exact_gap({a}, {b}, {g})" for a, b, g in apart]
             if gap
             else [],
@@ -260,7 +260,7 @@ def _wired(pdk: pdk_lib.Pdk, wide: bool = False) -> tuple[Block, Cell]:
         pdk,
         placed_rows.frame_of(
             'mg := row("MG", sd = "up")',
-            'tap := rail("vss")',
+            'tap := rail(net("vss"))',
             statements=["exact_gap(mg, tap, 2000)"],
         ),
     )
@@ -320,7 +320,7 @@ def _headed(
             "headed.stk",
             pdk,
             placed_rows.frame_of(
-                f'tap := rail("vss", contact_rows = {contact_rows})',
+                f'tap := rail(net("vss"), contact_rows = {contact_rows})',
                 'mh := row("MH", sd = "down")',
                 statements=stated,
             ),
@@ -379,11 +379,11 @@ def _framed(pdk: pdk_lib.Pdk, gap: int) -> tuple[Block, Cell]:
             "layout(\n    frames = [\n"
             "        frame(\n"
             "            columns = [left_end(ta, ra), right_end(ta, ra)],\n"
-            '            rows = [ta := rail("vss"), ra := row("MA", sd = "up")],\n'
+            '            rows = [ta := rail(net("vss")), ra := row("MA", sd = "up")],\n'
             "        ),\n"
             "        frame(\n"
             "            columns = [left_end(tb, rb), right_end(tb, rb)],\n"
-            '            rows = [tb := rail("vss"), rb := row("MB", sd = "down")],\n'
+            '            rows = [tb := rail(net("vss")), rb := row("MB", sd = "down")],\n'
             "        ),\n"
             "    ],\n"
             '    align = "top",\n'
@@ -426,7 +426,7 @@ def _butted(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:
         pdk,
         placed_rows.frame_of(
             'r := row("MS / MH", sd = "up", butted = True)',
-            'far := rail("vss")',
+            'far := rail(net("vss"))',
             statements=["exact_gap(r, far, 3000)"],
         ),
     )
@@ -474,12 +474,14 @@ def _placed(pdk: pdk_lib.Pdk, gap: int, butted: bool = False) -> tuple[Block, Ce
     child = inner.build(f"child_{butted}", [inout("dc"), inout("gc"), ground("vss")])
     if butted:
         text = placed_rows.frame_of(
-            'cfar := rail("vss")',
+            'cfar := rail(net("vss"))',
             'mc := row("MC", sd = "up", butted = True)',
             statements=["exact_gap(cfar, mc, 3000)"],
         )
     else:
-        text = placed_rows.frame_of('mc := row("MC", sd = "up")', 'ctap := rail("vss")')
+        text = placed_rows.frame_of(
+            'mc := row("MC", sd = "up")', 'ctap := rail(net("vss"))'
+        )
     above = placed_rows.rows(child, "child.stk", pdk, text)
     _recorded(above)
     above.cell.freeze()
@@ -509,7 +511,7 @@ def _placed(pdk: pdk_lib.Pdk, gap: int, butted: bool = False) -> tuple[Block, Ce
             pdk,
             placed_rows.frame_of(
                 'mh := row("MH", sd = "down")',
-                'far := rail("vss")',
+                'far := rail(net("vss"))',
                 statements=["exact_gap(mh, far, 3000)"],
             ),
         )
@@ -564,7 +566,7 @@ def _mixed(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:
         block,
         "mixed.stk",
         pdk,
-        placed_rows.frame_of('top := rail("vss")', 'r := row("MA MB", sd = "up")'),
+        placed_rows.frame_of('top := rail(net("vss"))', 'r := row("MA MB", sd = "up")'),
     )
     _recorded(placed)
     placed.cell.freeze()
@@ -595,7 +597,9 @@ def _gates(pdk: pdk_lib.Pdk, names: str, fingers: int) -> tuple[Block, Cell]:
         block,
         "gates.stk",
         pdk,
-        placed_rows.frame_of(f'r := row("{names}", sd = "up")', 'tap := rail("vss")'),
+        placed_rows.frame_of(
+            f'r := row("{names}", sd = "up")', 'tap := rail(net("vss"))'
+        ),
     )
     _recorded(placed)
     placed.cell.freeze()
@@ -622,7 +626,7 @@ def _far(pdk: pdk_lib.Pdk, block: Block) -> PlacedRows:
         block,
         "far.stk",
         pdk,
-        placed_rows.frame_of('far := rail("vss")', 'ms := row("MS", sd = "up")'),
+        placed_rows.frame_of('far := rail(net("vss"))', 'ms := row("MS", sd = "up")'),
     )
 
 
@@ -646,7 +650,7 @@ def _own(pdk: pdk_lib.Pdk, block: Block) -> PlacedRows:
         pdk,
         placed_rows.frame_of(
             'mn := row("MN", sd = "up")',
-            'own := rail("vss")',
+            'own := rail(net("vss"))',
             'ms := row("MS", sd = "up")',
         ),
     )
@@ -753,9 +757,9 @@ def _single(beside: bool) -> fixture_files.Case:
             "single_headed.stk",
             pdk,
             placed_rows.frame_of(
-                'tap := rail("vss")',
+                'tap := rail(net("vss"))',
                 'mh := row("MH", sd = "down")',
-                statements=['single_cuts(["g"])'],
+                statements=['single_cuts([net("g")])'],
             ),
         )
         _recorded(placed)

@@ -9,12 +9,12 @@ layout(
         frame(
             columns = [
                 left_end(top, when = wide),
-                vss := column("vss"),
+                vss := column(net("vss")),
                 left_end(top, when = not wide),
                 right_end(top, when = not broken),
             ],
             rows = [
-                top := rail("vss", vss),
+                top := rail(net("vss"), vss),
             ],
         ),
     ],

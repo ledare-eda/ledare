@@ -188,7 +188,7 @@ def _verdicts(rules: dict[str, reports_pb2.MatchingRule]) -> dict[str, bool]:
 # Pictures of the pair: rows from the top down, the pair's above the tail's
 # and the tap.
 _TAIL = 'tail := row("M0 | M0", sd = "down")'
-_TAP = 'vss := rail("vss")'
+_TAP = 'vss := rail(net("vss"))'
 
 
 def _quad(dummies: int = 0) -> tuple[str, ...]:
@@ -1658,9 +1658,9 @@ class ShapesTest(unittest.TestCase):
                     f"pair_{label}.stk",
                     pdk,
                     finish_placed.frame_of(
-                        't0 := rail("vss")',
+                        't0 := rail(net("vss"))',
                         f'r1 := row("MA ~ MR1", sd = "up"{butt})',
-                        't1 := rail("vss")',
+                        't1 := rail(net("vss"))',
                         f'r2 := row("MB ~ MR2", sd = "up"{butt})',
                     ),
                 )

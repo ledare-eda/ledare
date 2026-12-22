@@ -10,30 +10,30 @@
 layout(
     interface = interface(
         ports = [
-            port("outp", edge_part(outp_col, "top")),
-            port("outn", edge_part(outn_col, "top")),
+            expose(port("outp"), edge_part(outp_col, "top")),
+            expose(port("outn"), edge_part(outn_col, "top")),
         ],
     ),
     frames = [
         frame(
             columns = [
-                outp_col := column("outp", to = "top"),
+                outp_col := column(net("outp"), to = "top"),
                 left_end(pair, body),
                 right_end(pair, body),
-                outn_col := column("outn", to = "top"),
+                outn_col := column(net("outn"), to = "top"),
             ],
             rows = [
                 pair := resistors(
                     "R1 | R3",
-                    body := rail("vss"),
+                    body := rail(net("vss")),
                     tap = "down",
-                    turned = {"R1": 90, "R3": 270},
+                    turned = {part("R1"): 90, part("R3"): 270},
                 ),
             ],
             straps = [
-                strap("outp", outp_col, contacts(pair), layer = "m2"),
-                strap("mid", contacts(pair)),
-                strap("outn", contacts(pair), outn_col, layer = "m2"),
+                strap(net("outp"), outp_col, contacts(pair), layer = "m2"),
+                strap(net("mid"), contacts(pair)),
+                strap(net("outn"), contacts(pair), outn_col, layer = "m2"),
             ],
             symmetry = [
                 mirror_x(nets = schematic()),

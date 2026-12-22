@@ -4,9 +4,9 @@
 layout(
     interface = interface(
         ports = [
-            port("g", g_pin),
-            port("w", well_body),
-            port("vss", guard_body),
+            expose(port("g"), g_pin),
+            expose(port("w"), well_body),
+            expose(port("vss"), guard_body),
         ],
     ),
     frames = [
@@ -14,15 +14,15 @@ layout(
             columns = [
                 left_end(well, well_body, guard, guard_body),
                 right_end(well, well_body, guard, guard_body),
-                g_pin := column("g", to = "top"),
+                g_pin := column(net("g"), to = "top"),
             ],
             rows = [
-                well := diodes("D2", well_body := rail("w")),
-                guard := diodes("D1", guard_body := rail("vss")),
+                well := diodes("D2", well_body := rail(net("w"))),
+                guard := diodes("D1", guard_body := rail(net("vss"))),
             ],
             straps = [
-                strap("g", contacts(well), g_pin),
-                strap("g", contacts(guard), g_pin),
+                strap(net("g"), contacts(well), g_pin),
+                strap(net("g"), contacts(guard), g_pin),
             ],
         ),
     ],

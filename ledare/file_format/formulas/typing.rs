@@ -7,6 +7,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use reference_kinds::{Given, Kind, Reach, Reference, Wanted};
+
 use crate::diagnostic::Diagnostic;
 use crate::schema::{Reading, Schema};
 use crate::tree::{CompareOp, Expr, LogicOp, Node, Span, Spanned};
@@ -19,6 +21,16 @@ pub enum Strings {
     Any,
     /// One of these values.
     Of(&'static [&'static str]),
+}
+
+/// The references that a position takes: of one kind, as far as one may
+/// reach there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Names {
+    /// The kind of the circuit's objects that they identify.
+    pub kind: Kind,
+    /// How far each may reach.
+    pub reach: Reach,
 }
 
 /// What a formula position takes, by the kinds of values.
@@ -34,6 +46,10 @@ pub struct Expect {
     pub str: Option<Strings>,
     /// A list of a string type.
     pub list: Option<Strings>,
+    /// A reference.
+    pub reference: Option<Names>,
+    /// A list of references.
+    pub references: Option<Names>,
 }
 
 /// The strings that a formula of a string type may be.
@@ -77,6 +93,10 @@ pub struct Type {
     pub(crate) none: bool,
     pub(crate) str: Option<StrSet>,
     pub(crate) list: Option<StrSet>,
+    /// The references that it may be: literals all, as nothing computes one.
+    pub(crate) reference: Option<BTreeSet<Reference>>,
+    /// The members of the lists of references that it may be.
+    pub(crate) references: Option<BTreeSet<Reference>>,
 }
 
 impl Type {
@@ -116,12 +136,22 @@ impl Type {
                 (None, None) => None,
             }
         }
+        type Members = Option<BTreeSet<Reference>>;
+        fn both(a: &Members, b: &Members) -> Members {
+            match (a, b) {
+                (Some(a), Some(b)) => Some(a.union(b).cloned().collect()),
+                (Some(a), None) | (None, Some(a)) => Some(a.clone()),
+                (None, None) => None,
+            }
+        }
         Type {
             bool: self.bool || other.bool,
             int: self.int || other.int,
             none: self.none || other.none,
             str: either(&self.str, &other.str),
             list: either(&self.list, &other.list),
+            reference: both(&self.reference, &other.reference),
+            references: both(&self.references, &other.references),
         }
     }
 
@@ -135,10 +165,21 @@ impl Type {
 
     /// The kinds of values that it has, `None` aside.
     fn categories(&self) -> usize {
-        [self.bool, self.int, self.str.is_some(), self.list.is_some()]
-            .iter()
-            .filter(|set| **set)
-            .count()
+        [
+            self.bool,
+            self.int,
+            self.str.is_some(),
+            self.list.is_some(),
+            self.is_of_references(),
+        ]
+        .iter()
+        .filter(|set| **set)
+        .count()
+    }
+
+    /// Whether it may be a reference or a list of them.
+    fn is_of_references(&self) -> bool {
+        self.reference.is_some() || self.references.is_some()
     }
 
     /// Whether it is `Bool` and nothing else.
@@ -159,11 +200,35 @@ impl Type {
                 (Some(set), Some(strings)) => set.within(strings),
             }
         }
+        // An empty list is of no kind of member, so it is one of references
+        // too.
+        let list = (expect.references.is_some() && self.list == Some(StrSet::Of(BTreeSet::new())))
+            || strings(&self.list, expect.list);
         (!self.bool || expect.bool)
             && (!self.int || expect.int)
             && (!self.none || expect.none)
             && strings(&self.str, expect.str)
-            && strings(&self.list, expect.list)
+            && list
+            && self.misnamed(expect).is_none()
+    }
+
+    /// The first reference of the type's that a position of `expect` doesn't
+    /// take, and what the position takes there: of another kind, where it
+    /// takes none, or no name of its kind's form.
+    fn misnamed(&self, expect: &Expect) -> Option<(&Reference, Option<Names>)> {
+        let held = |names: Option<Names>, reference: &Reference| {
+            names.is_some_and(|names| {
+                names.kind == reference.kind
+                    && names.kind.check(&reference.name, names.reach).is_ok()
+            })
+        };
+        [
+            (&self.reference, expect.reference),
+            (&self.references, expect.references),
+        ]
+        .into_iter()
+        .flat_map(|(members, names)| members.iter().flatten().map(move |r| (r, names)))
+        .find(|(reference, names)| !held(*names, reference))
     }
 }
 
@@ -197,6 +262,16 @@ impl fmt::Display for Type {
         }
         if let Some(set) = &self.list {
             parts.push(format!("List[{}]", DisplayStrings(set)));
+        }
+        let kinds = |members: &BTreeSet<Reference>| {
+            let kinds: BTreeSet<&str> = members.iter().map(|r| r.kind.word()).collect();
+            kinds.into_iter().collect::<Vec<_>>().join(" | ")
+        };
+        if let Some(members) = &self.reference {
+            parts.push(kinds(members));
+        }
+        if let Some(members) = &self.references {
+            parts.push(format!("List[{}]", kinds(members)));
         }
         match (parts.len(), self.none) {
             (0, _) => f.write_str("None"),
@@ -262,6 +337,61 @@ impl Holds {
         self.keys
             .iter()
             .any(|key| matches!(key, Key::Parameter(at) if at == path))
+    }
+}
+
+/// Why `node`, of type `ty`, doesn't fit the position `what` of `expect`,
+/// where the position takes references or the formula gives one, and where
+/// the text says so: a string for a reference, a reference of another kind
+/// or no name of its kind's form.
+fn misfit(node: &Node, ty: &Type, expect: &Expect, what: &str) -> Option<(Span, String)> {
+    let member = format!("a member of {what}");
+    if let Some((reference, names)) = ty.misnamed(expect) {
+        let names = names?;
+        let of_list = ty.reference.is_none();
+        let kinds = [names.kind];
+        let wanted = Wanted {
+            what: if of_list { &member } else { what },
+            kinds: &kinds,
+            reach: names.reach,
+        };
+        let why = wanted.check(reference).err()?;
+        return Some((place(node, reference).unwrap_or(node.range), why));
+    }
+    // A string, or a list's, where a reference goes: the first is an example.
+    let strings = |set: &Option<StrSet>| match set {
+        Some(StrSet::Of(values)) => values.first().cloned(),
+        _ => None,
+    };
+    let (string, (names, what)) = match (expect.reference, expect.references) {
+        (Some(names), _) => (strings(&ty.str)?, (names, what)),
+        (_, Some(names)) => (strings(&ty.list)?, (names, member.as_str())),
+        _ => return None,
+    };
+    let kinds = [names.kind];
+    let wanted = Wanted {
+        what,
+        kinds: &kinds,
+        reach: names.reach,
+    };
+    Some((node.range, wanted.refusal(Given::Str(&string))))
+}
+
+/// Where `node` writes `reference` itself, not a formula that it names.
+fn place(node: &Node, reference: &Reference) -> Option<Span> {
+    match &node.expr {
+        Expr::Reference(written) => (written.reference() == *reference).then_some(written.range),
+        Expr::References(members) => members
+            .iter()
+            .find(|written| written.reference() == *reference)
+            .map(|written| written.range),
+        Expr::If { body, orelse, .. } => {
+            place(body, reference).or_else(|| place(orelse, reference))
+        }
+        Expr::Table { entries, .. } => entries
+            .iter()
+            .find_map(|(_, value)| place(value, reference)),
+        _ => None,
     }
 }
 
@@ -349,9 +479,21 @@ impl<'a> Typer<'a> {
     }
 
     /// Types `node`, the formula that `name` is bound to, which the formulas
-    /// typed after it may name.
+    /// typed after it may name. A formula names a list of references, which
+    /// is a selection, but no reference alone, which would be a second name
+    /// of what it refers to.
     pub fn bind(&mut self, name: &str, node: &Node) {
-        let ty = self.type_of(node);
+        let mut ty = self.type_of(node);
+        if let Some(reference) = ty.as_ref().and_then(|ty| ty.reference.as_ref()?.first()) {
+            self.diagnostics.push(Diagnostic::new(
+                node.range,
+                format!(
+                    "`{name}` names one reference: write it where it is used, `{reference}`; a \
+                     formula names a list of them, `[{reference}]`"
+                ),
+            ));
+            ty = None;
+        }
         self.formulas.insert(name.to_string(), ty);
     }
 
@@ -377,16 +519,20 @@ impl<'a> Typer<'a> {
         self.narrowed.extend(holds.keys.iter().cloned());
         let ty = self.type_of(node);
         self.narrowed.truncate(depth);
+        let expect = types::expect::<T>();
         if let Some(ty) = ty
-            && !ty.fits(&types::expect::<T>())
+            && !ty.fits(&expect)
         {
-            self.diagnostics.push(Diagnostic::new(
-                node.range,
-                format!(
-                    "{what} is of type `{}`, and this formula is of type `{ty}`",
-                    types::name::<T>()
-                ),
-            ));
+            let (range, message) = misfit(node, &ty, &expect, what).unwrap_or_else(|| {
+                (
+                    node.range,
+                    format!(
+                        "{what} is of type `{}`, and this formula is of type `{ty}`",
+                        types::name::<T>()
+                    ),
+                )
+            });
+            self.diagnostics.push(Diagnostic::new(range, message));
         }
     }
 
@@ -427,6 +573,14 @@ impl<'a> Typer<'a> {
                 list: Some(StrSet::Of(
                     values.iter().map(|value| value.value.clone()).collect(),
                 )),
+                ..Type::default()
+            }),
+            Expr::Reference(written) => Some(Type {
+                reference: Some(BTreeSet::from([written.reference()])),
+                ..Type::default()
+            }),
+            Expr::References(members) => Some(Type {
+                references: Some(members.iter().map(|w| w.reference()).collect()),
                 ..Type::default()
             }),
             // A name that isn't a formula bound above is the reader's diagnostic.
@@ -709,6 +863,18 @@ impl<'a> Typer<'a> {
         }
         let (left_type, right_type) = (self.type_of(left), self.type_of(right));
         let (left_type, right_type) = (left_type?, right_type?);
+        if let Some((side, _)) = [(left, &left_type), (right, &right_type)]
+            .into_iter()
+            .find(|(_, ty)| ty.is_of_references())
+        {
+            return self.error(
+                side,
+                format!(
+                    "`{}` compares no references, which a formula only chooses among",
+                    op.as_str()
+                ),
+            );
+        }
         if matches!(op, CompareOp::Eq | CompareOp::NotEq) {
             let fits = match (left_type == Type::none(), right_type == Type::none()) {
                 (true, true) => false,

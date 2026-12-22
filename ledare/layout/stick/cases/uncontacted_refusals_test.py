@@ -133,9 +133,9 @@ def _contacted(cell: Cell, net: str) -> bool:
 # The series pair's stub on x, on a track of its own, as the downstream
 # NAND drew it.
 _STUB = (
-    '                t_y := track(wire("y", contacts(nmos), y_pin)),\n',
-    '                t_x := track(wire("x", contacts(nmos))),\n'
-    '                t_y := track(wire("y", contacts(nmos), y_pin)),\n',
+    '                t_y := track(wire(net("y"), contacts(nmos), y_pin)),\n',
+    '                t_x := track(wire(net("x"), contacts(nmos))),\n'
+    '                t_y := track(wire(net("y"), contacts(nmos), y_pin)),\n',
 )
 
 
@@ -170,13 +170,13 @@ class UncontactedRefusalsTest(unittest.TestCase):
         series = _case("series").case
         strap = (
             "            rows = [\n",
-            '            straps = [strap("x", contacts(nmos))],\n            rows = [\n',
+            '            straps = [strap(net("x"), contacts(nmos))],\n            rows = [\n',
         )
         order = (
             "    frames = [\n",
-            '    statements = [left_of(a_pin, contact_set(nmos, "x"))],\n    frames = [\n',
+            '    statements = [left_of(a_pin, contact_set(nmos, net("x")))],\n    frames = [\n',
         )
-        statement = 'the statement left_of(a_pin, contact_set(nmos, "x"))'
+        statement = 'the statement left_of(a_pin, contact_set(nmos, net("x")))'
         for name, edit, by in (
             ("series_strap.stk", strap, "the strap"),
             ("series_order.stk", order, statement),
@@ -293,7 +293,7 @@ class UncontactedRefusalsTest(unittest.TestCase):
                     "        ),\n    ],\n)\n",
                     "        ),\n    ],\n"
                     "    statements = [\n"
-                    '        min_width(["a", "b"], 3000, layers = ["m2"]),\n'
+                    '        min_width([net("a"), net("b")], 3000, layers = ["m2"]),\n'
                     "    ],\n)\n",
                 ),
             )
@@ -310,7 +310,7 @@ class UncontactedRefusalsTest(unittest.TestCase):
                     "        ),\n    ],\n)\n",
                     "        ),\n    ],\n"
                     "    statements = [\n"
-                    '        min_width(["a", "b"], 3000, layers = ["m2"]),\n'
+                    '        min_width([net("a"), net("b")], 3000, layers = ["m2"]),\n'
                     "        exact_gap(pmos, nmos, 0),\n"
                     "    ],\n)\n",
                 ),
@@ -342,7 +342,7 @@ class UncontactedRefusalsTest(unittest.TestCase):
                     "        ),\n    ],\n)\n",
                     "        ),\n    ],\n"
                     "    statements = [\n"
-                    '        min_width(["a", "b"], 3000, layers = ["m2"]),\n'
+                    '        min_width([net("a"), net("b")], 3000, layers = ["m2"]),\n'
                     f"        exact_gap(pmos, nmos, {at_least}),\n"
                     "    ],\n)\n",
                 ),
@@ -369,10 +369,10 @@ class UncontactedRefusalsTest(unittest.TestCase):
         self.assertEqual(rows, [((), (0,))])
         self.assertFalse(_contacted(drawn.cell, "x"))
         wire = (
-            "                pair := cells(stack()),\n",
-            "                pair := cells(\n"
+            "                pair := cell(stack()),\n",
+            "                pair := cell(\n"
             "                    stack(),\n"
-            '                    above = [t_x := track(wire("x", contacts(pair), layer = "m4"))],\n'
+            '                    above = [t_x := track(wire(net("x"), contacts(pair), layer = "m4"))],\n'
             "                ),\n",
         )
         # The subcell exports no x: the front end refuses the block's join,
@@ -392,32 +392,32 @@ class UncontactedRefusalsTest(unittest.TestCase):
         # fixture), where naming the first such thing named the column.
         exports = (
             (
-                '                port("y", edge_part(y_col, "top")),\n',
-                '                port("y", edge_part(y_col, "top")),\n'
-                '                port("x", edge_part(x_col, "top")),\n',
+                '                expose(port("y"), edge_part(y_col, "top")),\n',
+                '                expose(port("y"), edge_part(y_col, "top")),\n'
+                '                expose(port("x"), edge_part(x_col, "top")),\n',
             ),
             (
-                '                    y_col := column("y", min_width = pin_width, to = "top"),\n',
-                '                    y_col := column("y", min_width = pin_width, to = "top"),\n'
-                '                    x_col := column("x", min_width = pin_width, to = "top"),\n',
+                '                    y_col := column(net("y"), min_width = pin_width, to = "top"),\n',
+                '                    y_col := column(net("y"), min_width = pin_width, to = "top"),\n'
+                '                    x_col := column(net("x"), min_width = pin_width, to = "top"),\n',
             ),
             (
-                '                    t_y := track(wire("y", contacts(nmos), y_col)),\n',
-                '                    t_y := track(wire("y", contacts(nmos), y_col)),\n'
-                '                    t_x := track(wire("x", contacts(nmos), x_col)),\n',
+                '                    t_y := track(wire(net("y"), contacts(nmos), y_col)),\n',
+                '                    t_y := track(wire(net("y"), contacts(nmos), y_col)),\n'
+                '                    t_x := track(wire(net("x"), contacts(nmos), x_col)),\n',
             ),
         )
         column = (
             "                left_end(pair),\n",
-            '                parent_x := column("x", to = "top", layer = "m3"),\n'
+            '                parent_x := column(net("x"), to = "top", layer = "m3"),\n'
             "                left_end(pair),\n",
         )
         joined = (
-            "                pair := cells(stack()),\n",
-            "                pair := cells(\n"
+            "                pair := cell(stack()),\n",
+            "                pair := cell(\n"
             "                    stack(),\n"
             "                    above = [\n"
-            '                        t_parent := track(wire("x", parent_x, contacts(pair), layer = "m4")),\n'
+            '                        t_parent := track(wire(net("x"), parent_x, contacts(pair), layer = "m4")),\n'
             "                    ],\n"
             "                ),\n",
         )
@@ -469,27 +469,27 @@ class UncontactedRefusalsTest(unittest.TestCase):
         orphan = (
             (
                 "                left_end(pair),\n",
-                '                parent_x := column("x", to = "top", layer = "m3"),\n'
+                '                parent_x := column(net("x"), to = "top", layer = "m3"),\n'
                 "                left_end(pair),\n",
             ),
             (
-                "                pair := cells(stack()),\n",
-                "                pair := cells(\n"
+                "                pair := cell(stack()),\n",
+                "                pair := cell(\n"
                 "                    stack(),\n"
                 "                    above = [\n"
-                '                        t_parent := track(wire("x", parent_x, contacts(pair), layer = "m4")),\n'
+                '                        t_parent := track(wire(net("x"), parent_x, contacts(pair), layer = "m4")),\n'
                 "                    ],\n"
                 "                ),\n",
             ),
             (
-                '                port("y", edge_part(y_col, "top")),\n',
-                '                port("y", edge_part(y_col, "top")),\n'
-                '                port("x", edge_part(x_col, "top")),\n',
+                '                expose(port("y"), edge_part(y_col, "top")),\n',
+                '                expose(port("y"), edge_part(y_col, "top")),\n'
+                '                expose(port("x"), edge_part(x_col, "top")),\n',
             ),
             (
-                '                    y_col := column("y", min_width = pin_width, to = "top"),\n',
-                '                    y_col := column("y", min_width = pin_width, to = "top"),\n'
-                '                    x_col := column("x", min_width = pin_width, to = ["bottom", "top"]),\n',
+                '                    y_col := column(net("y"), min_width = pin_width, to = "top"),\n',
+                '                    y_col := column(net("y"), min_width = pin_width, to = "top"),\n'
+                '                    x_col := column(net("x"), min_width = pin_width, to = ["bottom", "top"]),\n',
             ),
         )
         mark = ('"MNA MNB"', '"MNA . MNB"')
@@ -534,9 +534,9 @@ class UncontactedRefusalsTest(unittest.TestCase):
         # The contacted control, the subcell's own wire joining its pin to
         # x's contact, which `.` keeps, draws.
         joined = (
-            '                    t_y := track(wire("y", contacts(nmos), y_col)),\n',
-            '                    t_y := track(wire("y", contacts(nmos), y_col)),\n'
-            '                    t_x := track(wire("x", contacts(nmos), x_col)),\n',
+            '                    t_y := track(wire(net("y"), contacts(nmos), y_col)),\n',
+            '                    t_y := track(wire(net("y"), contacts(nmos), y_col)),\n'
+            '                    t_x := track(wire(net("x"), contacts(nmos), x_col)),\n',
         )
         controlled = _edited(cut, "cut_orphan_joined.stk", *orphan, joined, mark)
         self.assertTrue(_contacted(controlled.drawn(PDK).cell, "x"))

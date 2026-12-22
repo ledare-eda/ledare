@@ -322,18 +322,18 @@ def _flared_within_limit(name: str) -> Fixture:
         "flared_within_limit.stk",
         pdk,
         finish_placed.frame_of(
-            't0 := rail("vss")',
+            't0 := rail(net("vss"))',
             'r_355 := row("M355", sd = "up")',
             'r_step_ord := row("MB1 ~ MB2", sd = "down")',
-            't1 := rail("vss")',
+            't1 := rail(net("vss"))',
             'r_415 := row("M415", sd = "up", butted = True)',
-            't2 := rail("vss")',
+            't2 := rail(net("vss"))',
             'r_step_butt := row("MBB1 ~ MBB2", sd = "up", butted = True)',
-            't3 := rail("vss")',
+            't3 := rail(net("vss"))',
             'r_385_890 := row("M385 ~ M890", sd = "up", butted = True)',
-            't4 := rail("vss")',
+            't4 := rail(net("vss"))',
             'r_220_830 := row("M220 ~ M830", sd = "up", butted = True)',
-            't5 := rail("vss")',
+            't5 := rail(net("vss"))',
         ),
     )
     cell = _finish_flared(drawing)
@@ -372,9 +372,9 @@ def _flared_mixed_run_385_830(name: str) -> Fixture:
         "flared_mixed_run_385_830.stk",
         pdk,
         finish_placed.frame_of(
-            't0 := rail("vss")',
+            't0 := rail(net("vss"))',
             'mid := row("L0 L1 ~ L2 | R2 ~ R1 R0", sd = "up", butted = True)',
-            't1 := rail("vss")',
+            't1 := rail(net("vss"))',
         ),
     )
     cell = _finish_flared(drawing)
@@ -412,9 +412,9 @@ def _straight_420_830_butted(name: str) -> Fixture:
         "straight_420_830_butted.stk",
         pdk,
         finish_placed.frame_of(
-            't0 := rail("vss")',
+            't0 := rail(net("vss"))',
             'mid := row("M420 ~ M830", sd = "up", butted = True)',
-            't1 := rail("vss")',
+            't1 := rail(net("vss"))',
         ),
     )
     cell = _finish_flared(drawing)

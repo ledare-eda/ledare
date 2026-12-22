@@ -9,14 +9,14 @@ layout(
                 right_end(top, load),
             ],
             rows = [
-                top := rail("vdd", contacts(load)),
+                top := rail(net("vdd"), contacts(load)),
                 load := row("M3 M4", sd = "down"),
-                t_outn := track(wire("outn", contacts(load), gate(load))),
-                t_outp := track(wire("outp", contacts(load))),
+                t_outn := track(wire(net("outn"), contacts(load), gate(load))),
+                t_outp := track(wire(net("outp"), contacts(load))),
             ],
         ),
     ],
     statements = [
-        same_metal(["M3", "M4"], coverage = "equal"),
+        same_metal([part("M3"), part("M4")], coverage = "equal"),
     ],
 )

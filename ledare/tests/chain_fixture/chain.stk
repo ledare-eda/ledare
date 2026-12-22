@@ -4,23 +4,23 @@
 layout(
     interface = interface(
         ports = [
-            port("y", w_y),
-            port("a", w_a),
-            port(
-                "vss",
+            expose(port("y"), w_y),
+            expose(port("a"), w_a),
+            expose(
+                port("vss"),
                 sites = {
                     "left": edge_part(w_vss, "left"),
                     "mid": between_joins(
                         w_vss,
-                        contact_set(stages, "vss", only = ["X1.vss"]),
-                        contact_set(stages, "vss", only = ["X2.vss"]),
+                        contact_set(stages, net("vss"), only = [pin("X1.vss")]),
+                        contact_set(stages, net("vss"), only = [pin("X2.vss")]),
                     ),
                     "right": edge_part(w_vss, "right"),
                 },
             ),
         ],
         requires_from_parent = [
-            connect("vss", any_of = ["left", "mid", "right"]),
+            connect(port("vss"), any_of = ["left", "mid", "right"]),
         ],
     ),
     frames = [
@@ -32,18 +32,20 @@ layout(
             rows = [
                 stages := cells(
                     "X1 X2",
-                    mirrored = ["X2"],
+                    mirrored = [part("X2")],
                     above = [
                         t_y := track(
-                            w_y := wire("y", contacts(stages), layer = "m4", to = "right"),
+                            w_y := wire(net("y"), contacts(stages), layer = "m4", to = "right"),
                         ),
-                        t_mid := track(wire("mid", contacts(stages), layer = "m4")),
-                        t_a := track(w_a := wire("a", contacts(stages), layer = "m4", to = "left")),
+                        t_mid := track(wire(net("mid"), contacts(stages), layer = "m4")),
+                        t_a := track(
+                            w_a := wire(net("a"), contacts(stages), layer = "m4", to = "left"),
+                        ),
                     ],
                     below = [
                         t_vss := track(
                             w_vss := wire(
-                                "vss",
+                                net("vss"),
                                 contacts(stages, continues = True),
                                 layer = "m1",
                                 to = ["left", "right"],

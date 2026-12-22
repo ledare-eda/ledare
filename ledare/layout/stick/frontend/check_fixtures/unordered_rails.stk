@@ -4,39 +4,39 @@
 layout(
     interface = interface(
         ports = [
-            port("vdd", sites = {"c": c, "d": d}),
+            expose(port("vdd"), sites = {"c": c, "d": d}),
         ],
         requires_from_parent = [
-            connect("vdd", all_sites = True),
+            connect(port("vdd"), all_sites = True),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(top, bottom),
-                c := column("vdd", unordered = [bottom], to = ["top", "bottom"]),
+                c := column(net("vdd"), unordered = [bottom], to = ["top", "bottom"]),
                 right_end(top, bottom),
             ],
             rows = [
-                top := rail("vss"),
-                bottom := rail("vss"),
+                top := rail(net("vss")),
+                bottom := rail(net("vss")),
             ],
             straps = [
-                strap("vss", top, bottom, layer = "m2"),
+                strap(net("vss"), top, bottom, layer = "m2"),
             ],
         ),
         frame(
             columns = [
                 left_end(upper, lower),
-                d := column("vdd", to = ["top", "bottom"]),
+                d := column(net("vdd"), to = ["top", "bottom"]),
                 right_end(upper, lower),
             ],
             rows = [
-                upper := rail("vss"),
-                lower := rail("vss"),
+                upper := rail(net("vss")),
+                lower := rail(net("vss")),
             ],
             straps = [
-                strap("vss", upper, lower, layer = "m2"),
+                strap(net("vss"), upper, lower, layer = "m2"),
             ],
         ),
     ],

@@ -9,39 +9,41 @@
 layout(
     interface = interface(
         ports = [
-            port("d_shared", edge_part(d_shared_col, "top")),
-            port("d_only", edge_part(d_only_col, "top")),
-            port("g", edge_part(g_col, "bottom")),
-            port("vss", vss_col),
+            expose(port("d_shared"), edge_part(d_shared_col, "top")),
+            expose(port("d_only"), edge_part(d_only_col, "top")),
+            expose(port("g"), edge_part(g_col, "bottom")),
+            expose(port("vss"), vss_col),
         ],
     ),
     frames = [
         frame(
             columns = [
-                d_shared_col := column("d_shared", min_width = 1000, to = "top"),
+                d_shared_col := column(net("d_shared"), min_width = 1000, to = "top"),
                 left_end(row_x, vss_rail, m_own),
                 right_end(row_x, vss_rail, m_own),
-                d_only_col := column("d_only", min_width = 1000, to = "top"),
-                g_col := column("g", min_width = 1000, to = "bottom"),
-                vss_col := column("vss", min_width = 1000, to = ["top", "bottom"]),
+                d_only_col := column(net("d_only"), min_width = 1000, to = "top"),
+                g_col := column(net("g"), min_width = 1000, to = "bottom"),
+                vss_col := column(net("vss"), min_width = 1000, to = ["top", "bottom"]),
             ],
             rows = [
                 row_x := cells(
                     "X1 X2",
-                    mirrored = ["X1"],
+                    mirrored = [part("X1")],
                     above = [
                         t_ds := track(
-                            wire("d_shared", d_shared_col, contacts(row_x), layer = "m4"),
+                            wire(net("d_shared"), d_shared_col, contacts(row_x), layer = "m4"),
                         ),
-                        t_do := track(wire("d_only", contacts(row_x), d_only_col, layer = "m4")),
-                        t_xv := track(wire("vss", contacts(row_x), vss_col, layer = "m4")),
-                        t_xg := track(wire("g", contacts(row_x), g_col, layer = "m4")),
+                        t_do := track(
+                            wire(net("d_only"), contacts(row_x), d_only_col, layer = "m4"),
+                        ),
+                        t_xv := track(wire(net("vss"), contacts(row_x), vss_col, layer = "m4")),
+                        t_xg := track(wire(net("g"), contacts(row_x), g_col, layer = "m4")),
                     ],
                 ),
-                vss_rail := rail("vss", contacts(m_own), vss_col),
-                t_d := track(wire("d_shared", d_shared_col, contacts(m_own))),
+                vss_rail := rail(net("vss"), contacts(m_own), vss_col),
+                t_d := track(wire(net("d_shared"), d_shared_col, contacts(m_own))),
                 m_own := row("M_OWN", sd = "up"),
-                t_g := track(wire("g", gate(m_own), g_col)),
+                t_g := track(wire(net("g"), gate(m_own), g_col)),
             ],
         ),
     ],

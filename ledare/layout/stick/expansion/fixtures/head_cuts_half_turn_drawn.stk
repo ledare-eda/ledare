@@ -4,45 +4,45 @@
 layout(
     interface = interface(
         ports = [
-            port("vss", sites = {"left": vss_left, "right": vss_right}),
-            port(
-                "bias",
+            expose(port("vss"), sites = {"left": vss_left, "right": vss_right}),
+            expose(
+                port("bias"),
                 sites = {
                     "top": edge_part(bias_left, "top"),
                     "bottom": edge_part(bias_right, "bottom"),
                 },
             ),
-            port("outp", outp_col),
-            port("outn", outn_col),
+            expose(port("outp"), outp_col),
+            expose(port("outn"), outn_col),
         ],
         requires_from_parent = [
-            connect("vss", any_of = ["left", "right"]),
-            connect("bias", any_of = ["top", "bottom"]),
+            connect(port("vss"), any_of = ["left", "right"]),
+            connect(port("bias"), any_of = ["top", "bottom"]),
         ],
     ),
     frames = [
         frame(
             columns = [
-                vss_left := column("vss"),
-                bias_left := column("bias", to = "top"),
-                outp_col := column("outp"),
+                vss_left := column(net("vss")),
+                bias_left := column(net("bias"), to = "top"),
+                outp_col := column(net("outp")),
                 left_end(top, upper, lower, bottom),
                 right_end(top, upper, lower, bottom),
-                outn_col := column("outn"),
-                bias_right := column("bias", to = "bottom"),
-                vss_right := column("vss"),
+                outn_col := column(net("outn")),
+                bias_right := column(net("bias"), to = "bottom"),
+                vss_right := column(net("vss")),
             ],
             rows = [
-                top := rail("vss", contacts(upper), vss_left, vss_right),
+                top := rail(net("vss"), contacts(upper), vss_left, vss_right),
                 t_up := track(
-                    wire("outp", outp_col, contacts(upper)),
-                    wire("outn", contacts(upper), outn_col),
+                    wire(net("outp"), outp_col, contacts(upper)),
+                    wire(net("outn"), contacts(upper), outn_col),
                 ),
                 upper := row("MA ME MA | MB MF MB", sd = "up"),
-                t_off_up := track(wire("vss", vss_left, gate(upper), vss_right)),
+                t_off_up := track(wire(net("vss"), vss_left, gate(upper), vss_right)),
                 t_g := track(
                     wire(
-                        "bias",
+                        net("bias"),
                         bias_left,
                         outer(gate(left(upper), head_cuts = "one")),
                         inner(gate(left(upper)), -1),
@@ -55,21 +55,21 @@ layout(
                         bias_right,
                     ),
                 ),
-                t_off_down := track(wire("vss", vss_left, gate(lower), vss_right)),
+                t_off_down := track(wire(net("vss"), vss_left, gate(lower), vss_right)),
                 lower := row("MA ME MA | MB MF MB", sd = "down"),
                 t_down := track(
-                    wire("outp", outp_col, contacts(lower)),
-                    wire("outn", contacts(lower), outn_col),
+                    wire(net("outp"), outp_col, contacts(lower)),
+                    wire(net("outn"), contacts(lower), outn_col),
                 ),
-                bottom := rail("vss", contacts(lower), vss_left, vss_right),
+                bottom := rail(net("vss"), contacts(lower), vss_left, vss_right),
             ],
             symmetry = [
                 half_turn(
-                    nets = {"outp": "outn"},
+                    nets = {net("outp"): net("outn")},
                     columns = {vss_left: vss_right, bias_left: bias_right, outp_col: outn_col},
                     about = [
-                        outer(contact_set(left(upper), "outp")),
-                        outer(contact_set(right(lower), "outn")),
+                        outer(contact_set(left(upper), net("outp"))),
+                        outer(contact_set(right(lower), net("outn"))),
                     ],
                 ),
             ],

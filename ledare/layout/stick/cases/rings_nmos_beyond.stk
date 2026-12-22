@@ -4,30 +4,34 @@
 layout(
     interface = interface(
         ports = [
-            port("vss", bulk_pin),
-            port("g", g_pin),
-            port("a", edge_part(w_a, "right")),
+            expose(port("vss"), bulk_pin),
+            expose(port("g"), g_pin),
+            expose(port("a"), edge_part(w_a, "right")),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(ringtop, m1, bottom),
-                bulk_pin := column("vss", to = "top"),
-                g_col := column("g"),
-                g_pin := column("g", to = "bottom"),
+                bulk_pin := column(net("vss"), to = "top"),
+                g_col := column(net("g")),
+                g_pin := column(net("g"), to = "bottom"),
                 right_end(ringtop, m1, bottom),
-                a_down := column("a"),
+                a_down := column(net("a")),
             ],
             rows = [
-                ringtop := rail("vss", bulk_pin),
-                m1 := row("M1", above = [t_g := track(wire("g", gate(m1), g_col))], sd = "down"),
-                t_a := track(
-                    wire("a", contacts(m1), a_down),
-                    w_a := wire("a", a_down, layer = "m1", to = "right"),
+                ringtop := rail(net("vss"), bulk_pin),
+                m1 := row(
+                    "M1",
+                    above = [t_g := track(wire(net("g"), gate(m1), g_col))],
+                    sd = "down",
                 ),
-                t_g_out := track(wire("g", g_col, g_pin)),
-                bottom := rail("vss", contacts(m1), ring = ringtop),
+                t_a := track(
+                    wire(net("a"), contacts(m1), a_down),
+                    w_a := wire(net("a"), a_down, layer = "m1", to = "right"),
+                ),
+                t_g_out := track(wire(net("g"), g_col, g_pin)),
+                bottom := rail(net("vss"), contacts(m1), ring = ringtop),
             ],
         ),
     ],

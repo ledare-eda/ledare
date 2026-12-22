@@ -6,21 +6,21 @@ layout(
         frame(
             columns = [
                 left_end(pair, ground),
-                outn_col := column("outn", to = "bottom"),
+                outn_col := column(net("outn"), to = "bottom"),
                 left_end(tail),
-                bias_col := column("bias", layer = "m4", to = "top"),
+                bias_col := column(net("bias"), layer = "m4", to = "top"),
                 right_end(pair, tail, ground),
             ],
             rows = [
-                t_outn := track(wire("outn", outn_col, contacts(pair))),
+                t_outn := track(wire(net("outn"), outn_col, contacts(pair))),
                 pair := row("M1 M2", sd = "up"),
                 tail := row("M0", sd = "up"),
-                t_bias := track(wire("bias", [gate(tail), bias_col])),
-                ground := rail("vss"),
+                t_bias := track(wire(net("bias"), [gate(tail), bias_col])),
+                ground := rail(net("vss")),
             ],
         ),
     ],
     statements = [
-        min_width(["bias"], 5000, layers = ["m4"]),
+        min_width([net("bias")], 5000, layers = ["m4"]),
     ],
 )

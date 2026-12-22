@@ -189,10 +189,10 @@ class DiagramDrawerTest(unittest.TestCase):
             str(raised.exception),
             "//ledare/tests/stick_block_test:drawn: its stick diagram fails in the "
             "variant:\n"
-            'diagnostic.stk:25:50: `d_col` is on "d", where a wire on "g" lists '
+            'diagnostic.stk:25:55: `d_col` is on "d", where a wire on "g" lists '
             "only columns of its own net (in drawn on gf180mcuD)\n"
-            '                t_g := track(wire("g", gate(m1), d_col, g_col)),\n'
-            "                                                 ^^^^^",
+            '                t_g := track(wire(net("g"), gate(m1), d_col, g_col)),\n'
+            "                                                      ^^^^^",
         )
 
     def test_a_rail_on_no_net_of_the_schematic_is_refused_by_the_front_end(
@@ -209,11 +209,13 @@ class DiagramDrawerTest(unittest.TestCase):
         written, the diagram draws its tap on s on both."""
         both = ("gf180mcuD", "sky130A")
         text = _Files.fixtures["transistor"].read_text()
-        rail = 'ground := rail("s", contacts(m1), s_col),'
+        rail = 'ground := rail(net("s"), contacts(m1), s_col),'
         self.assertEqual(text.count(rail), 1)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "transistor.stk"
-            path.write_text(text.replace(rail, rail.replace('rail("s"', 'rail("sx"')))
+            path.write_text(
+                text.replace(rail, rail.replace('rail(net("s")', 'rail(net("sx")'))
+            )
             edited = diagram_drawer.DiagramLayout(
                 drawn,
                 diagram.Diagram(path, _Files.parameters, both, _BLOCK),
@@ -243,11 +245,11 @@ class DiagramDrawerTest(unittest.TestCase):
             str(raised.exception),
             "//ledare/tests/stick_block_test:drawn: Stick's expansion refuses its "
             "diagram on the rows placed:\n"
-            'refusal.stk:23:40: `m1`\'s contacts of "d" escape on m1 to a via up '
+            'refusal.stk:23:45: `m1`\'s contacts of "d" escape on m1 to a via up '
             "to the wire's layer, which m1 isn't above (in drawn on gf180mcuD)\n"
-            '                t_d := track(wire("d", contacts(m1), d_col, '
+            '                t_d := track(wire(net("d"), contacts(m1), d_col, '
             'layer = "m1")),\n'
-            "                                       ^^^^^^^^^^^^",
+            "                                            ^^^^^^^^^^^^",
         )
 
     def test_a_lowering_conflict_names_the_diagrams_places(self) -> None:
@@ -261,7 +263,7 @@ class DiagramDrawerTest(unittest.TestCase):
         for named in (
             "row.m1 (conflict.stk:24:17)",
             "t_d.d/m1.d.sd.1-d_col (conflict.stk:23:30)",
-            "t_d.d/m1.d.sd.1.via (conflict.stk:23:40)",
+            "t_d.d/m1.d.sd.1.via (conflict.stk:23:45)",
             # The tap's rail, which only the order completion names, at its
             # band's definition, as the provenance traces every rows' object.
             "native.ground.rail (conflict.stk:22:17)",
@@ -274,18 +276,18 @@ class DiagramDrawerTest(unittest.TestCase):
             "                ^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
             "conflict.stk:23:30: t_d.d/m1.d.sd.1-d_col: a piece of the wire of "
             '"d" on `t_d`\n'
-            '                t_d := track(wire("d", contacts(m1), d_col)),\n'
-            "                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
-            "conflict.stk:23:40: t_d.d/m1.d.sd.1.via: the via of the wire of "
+            '                t_d := track(wire(net("d"), contacts(m1), d_col)),\n'
+            "                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+            "conflict.stk:23:45: t_d.d/m1.d.sd.1.via: the via of the wire of "
             '"d" on `t_d` over one of `m1`\'s contacts of "d"\n'
-            '                t_d := track(wire("d", contacts(m1), d_col)),\n'
-            "                                       ^^^^^^^^^^^^\n",
+            '                t_d := track(wire(net("d"), contacts(m1), d_col)),\n'
+            "                                            ^^^^^^^^^^^^\n",
             said,
         )
         self.assertIn(
             "conflict.stk:22:17: native.ground.rail: the rail of `ground`, as the rows "
             "place it\n"
-            '                ground := rail("s", contacts(m1), s_col),\n',
+            '                ground := rail(net("s"), contacts(m1), s_col),\n',
             said,
         )
         # An `on m1` order against the rail separates only m1, at m1's relaxed
@@ -480,7 +482,7 @@ class DiagramDrawerTest(unittest.TestCase):
             at("nested", 1).draw(_DRAWN, _gf180())
         self.assertEqual(caught.exception.stage, "declarations")
         self.assertIn(
-            "nested.stk:27:32: `single()` is called from the subcell `held`, at "
+            "nested.stk:27:31: `single()` is called from the subcell `held`, at "
             "level 2 of the block's subcells, but the block's `subcell_depth` is "
             "1, the levels that its build draws: nesting 2 levels deep needs "
             "`subcell_depth = 2` on the block (`ledare_block`)",
@@ -1278,7 +1280,7 @@ class UntakenScriptTest(unittest.TestCase):
         beside = _Files.fixtures["pins_near_beside"]
         text = beside.read_text()
         column = (
-            '                d_col := column("d", layer = "m4", min_width = width, '
+            '                d_col := column(net("d"), layer = "m4", min_width = width, '
             'to = "top"),\n'
         )
         end = "                left_end(y),\n"
@@ -1921,29 +1923,29 @@ def layout():
         frames = [
             frame(
                 columns = [
-                    d_col := column("{d}", min_width = 700, to = "top", why = "fixed pin width"),
+                    d_col := column(net("{d}"), min_width = 700, to = "top", why = "fixed pin width"),
                     left_end(ground, m),
                     right_end(ground, m),
-                    g_col := column("{g}", min_width = 700, to = "top", why = "fixed pin width"),
-                    s_col := column("s", min_width = 700, to = "top", why = "fixed pin width"),
+                    g_col := column(net("{g}"), min_width = 700, to = "top", why = "fixed pin width"),
+                    s_col := column(net("s"), min_width = 700, to = "top", why = "fixed pin width"),
                 ],
                 rows = [
-                    ground := rail("s", contacts(m), s_col),
+                    ground := rail(net("s"), contacts(m), s_col),
                     m := row(
                         "{dev}",
-                        above = [t_d := track(wire("{d}", d_col, contacts(m)))],
+                        above = [t_d := track(wire(net("{d}"), d_col, contacts(m)))],
                         sd = "up",
                     ),
-                    t_g := track(w_g := wire("{g}", {g_join}, {c_join}, to = "right")),
+                    t_g := track(w_g := wire(net("{g}"), {g_join}, {c_join}, to = "right")),
                 ],
             ),
         ],
         statements = [{stmts}],
         interface = interface(
             ports = [
-                port("{d}", edge_part(d_col, "top")),
-                port("{g}", edge_part(w_g, "right")),
-                port("s", edge_part(s_col, "top")),
+                expose(port("{d}"), edge_part(d_col, "top")),
+                expose(port("{g}"), edge_part(w_g, "right")),
+                expose(port("s"), edge_part(s_col, "top")),
             ],
         ),
     )
@@ -1966,14 +1968,14 @@ def layout():
         frames = [
             frame(
                 columns = [left_end(inner), right_end(inner)],
-                rows = [inner := cells(left_half())],
+                rows = [inner := cell(left_half())],
             ),
         ],
         interface = interface(
             ports = [
-                port("d1", contact_set(inner, "d1")),
-                port("g1", contact_set(inner, "g1")),
-                port("s", contact_set(inner, "s")),
+                expose(port("d1"), contact_set(inner, net("d1"))),
+                expose(port("g1"), contact_set(inner, net("g1"))),
+                expose(port("s"), contact_set(inner, net("s"))),
             ],
         ),
     )
@@ -1983,14 +1985,14 @@ def outer_right():
         frames = [
             frame(
                 columns = [left_end(inner), right_end(inner)],
-                rows = [inner := cells(right_half())],
+                rows = [inner := cell(right_half())],
             ),
         ],
         interface = interface(
             ports = [
-                port("d2", contact_set(inner, "d2")),
-                port("g2", contact_set(inner, "g2")),
-                port("s", contact_set(inner, "s")),
+                expose(port("d2"), contact_set(inner, net("d2"))),
+                expose(port("g2"), contact_set(inner, net("g2"))),
+                expose(port("s"), contact_set(inner, net("s"))),
             ],
         ),
     )
@@ -2006,45 +2008,47 @@ layout(
         frame(
             columns = [
                 left_end(upper, lower),
-                s_col := column("s", layer = "m4", to = "top"),
+                s_col := column(net("s"), layer = "m4", to = "top"),
                 right_end(upper, lower),
             ],
             rows = [
-                upper := cells({top_left}),
-                lower := cells({top_right}),
+                upper := cell({top_left}),
+                lower := cell({top_right}),
             ],
             straps = [
-                strap("s", [contacts(upper), s_col], layer = "m4"),
-                strap("s", [contacts(lower), s_col], layer = "m4"),
+                strap(net("s"), [contacts(upper), s_col], layer = "m4"),
+                strap(net("s"), [contacts(lower), s_col], layer = "m4"),
             ],
             symmetry = [
-                mirror_y(nets = {{"g1": "g2", "d1": "d2"}}, within = [upper, lower]),
+                mirror_y(nets = {{net("g1"): net("g2"), net("d1"): net("d2")}}, within = [upper, lower]),
             ],
         ),
     ],
     interface = interface(
         ports = [
-            port("d1", contact_set(upper, "d1")),
-            port("g1", contact_set(upper, "g1")),
-            port("d2", contact_set(lower, "d2")),
-            port("g2", contact_set(lower, "g2")),
-            port("s", edge_part(s_col, "top")),
+            expose(port("d1"), contact_set(upper, net("d1"))),
+            expose(port("g1"), contact_set(upper, net("g1"))),
+            expose(port("d2"), contact_set(lower, net("d2"))),
+            expose(port("g2"), contact_set(lower, net("g2"))),
+            expose(port("s"), edge_part(s_col, "top")),
         ],
     ),
 )
 """
             )
 
-        # 1. Stick whole-net `single_cuts(["g1"])` mismatch vs alike.
+        # 1. Stick whole-net `single_cuts([net("g1")])` mismatch vs alike.
         with self.assertRaises(LayoutError) as raised:
-            draw_stick(stick_source(left_stmts='single_cuts(["g1"], why = "narrow")'))
+            draw_stick(
+                stick_source(left_stmts='single_cuts([net("g1")], why = "narrow")')
+            )
         said = str(raised.exception)
-        self.assertIn('`single_cuts(["g1"])`', said)
-        self.assertIn('add `single_cuts(["g2"])` to `right_half`', said)
+        self.assertIn('`single_cuts([net("g1")])`', said)
+        self.assertIn('add `single_cuts([net("g2")])` to `right_half`', said)
         draw_stick(
             stick_source(
-                left_stmts='single_cuts(["g1"], why = "narrow")',
-                right_stmts='single_cuts(["g2"], why = "narrow")',
+                left_stmts='single_cuts([net("g1")], why = "narrow")',
+                right_stmts='single_cuts([net("g2")], why = "narrow")',
             )
         )
 
@@ -2167,31 +2171,31 @@ layout(
     frames = [
         frame(
             columns = [
-                d_col := column("d", to = "top"),
+                d_col := column(net("d"), to = "top"),
                 left_end(ground, m1),
                 right_end(ground, m1),
-                g_col := column("g", to = "bottom"),
+                g_col := column(net("g"), to = "bottom"),
             ],
             rows = [
-                ground := rail("s", contacts(m1)),
+                ground := rail(net("s"), contacts(m1)),
                 m1 := row(
                     "M1",
-                    above = [t_d := track(wire("d", d_col, contacts(m1)))],
+                    above = [t_d := track(wire(net("d"), d_col, contacts(m1)))],
                     sd = "up",
                 ),
-                t_g := track(wire("g", gate(m1), g_col)),
+                t_g := track(wire(net("g"), gate(m1), g_col)),
             ],
         ),
     ],
     statements = [
-        min_width(["d"], 290, layers = ["m3"]),
+        min_width([net("d")], 290, layers = ["m3"]),
         {extra}
     ],
     interface = interface(
         ports = [
-            port("d", edge_part(d_col, "top")),
-            port("g", edge_part(g_col, "bottom")),
-            port("s", ground),
+            expose(port("d"), edge_part(d_col, "top")),
+            expose(port("g"), edge_part(g_col, "bottom")),
+            expose(port("s"), ground),
         ],
     ),
 )
@@ -2273,7 +2277,7 @@ layout(
         check_pair(
             draw_stick(""),
             draw_stick(
-                'no_widening(nets = ["d"], layers = ["m3"], why = "capacitance"),'
+                'no_widening(nets = [net("d")], layers = ["m3"], why = "capacitance"),'
             ),
         )
 
@@ -3069,12 +3073,12 @@ def _expansion_drawn(
 _DAC = """layout(
     interface = interface(
         ports = [
-            port("topp", site("XC.inp")),
-            port("topn", site("XC.inn")),
-            port("vdd", site("XC.vdd")),
-            port("vss", site("XC.vss")),
-            port("vss_XP", site("XP.vss")),
-            port("vss_XN", site("XN.vss")),
+            expose(port("topp"), site(pin("XC.inp"))),
+            expose(port("topn"), site(pin("XC.inn"))),
+            expose(port("vdd"), site(pin("XC.vdd"))),
+            expose(port("vss"), site(pin("XC.vss"))),
+            expose(port("vss_XP"), site(pin("XP.vss"))),
+            expose(port("vss_XN"), site(pin("XN.vss"))),
         ],
     ),
     frames = [
@@ -3084,25 +3088,25 @@ _DAC = """layout(
                 right_end(comparator, arrays),
             ],
             rows = [
-                comparator := cells("XC"),
-                arrays := cells("XP | XN", mirrored = ["XP"]),
+                comparator := cell(part("XC")),
+                arrays := cells("XP | XN", mirrored = [part("XP")]),
             ],
         ),
     ],
     statements = [
         exact_gap(comparator, arrays, 0),
-        meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
-        meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
+        meet(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp"))),
+        meet(contact_set(comparator, net("topn")), contact_set(right(arrays), net("topn"))),
     ],
 )
 """
 _DAC_SHARED_VSS = """layout(
     interface = interface(
         ports = [
-            port("topp", site("XC.inp")),
-            port("topn", site("XC.inn")),
-            port("vdd", site("XC.vdd")),
-            port("vss", site("XC.vss")),
+            expose(port("topp"), site(pin("XC.inp"))),
+            expose(port("topn"), site(pin("XC.inn"))),
+            expose(port("vdd"), site(pin("XC.vdd"))),
+            expose(port("vss"), site(pin("XC.vss"))),
         ],
     ),
     frames = [
@@ -3112,15 +3116,15 @@ _DAC_SHARED_VSS = """layout(
                 right_end(comparator, arrays),
             ],
             rows = [
-                comparator := cells("XC"),
-                arrays := cells("XP | XN", mirrored = ["XP"]),
+                comparator := cell(part("XC")),
+                arrays := cells("XP | XN", mirrored = [part("XP")]),
             ],
         ),
     ],
     statements = [
         exact_gap(comparator, arrays, 0),
-        meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
-        meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
+        meet(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp"))),
+        meet(contact_set(comparator, net("topn")), contact_set(right(arrays), net("topn"))),
     ],
 )
 """
@@ -3198,7 +3202,7 @@ class CellsDrawnTest(unittest.TestCase):
         block, libraries = _dac("gf180mcuD")
         expand = _with(
             _DAC_SHARED_VSS,
-            'meet(contact_set(comparator, "vss"), contact_set(left(arrays), "vss"))',
+            'meet(contact_set(comparator, net("vss")), contact_set(left(arrays), net("vss")))',
         )
 
         def own_meets(declared: Declarations) -> Declarations:
@@ -3226,7 +3230,7 @@ class CellsDrawnTest(unittest.TestCase):
         said = str(refused.exception)
         self.assertIn(
             f"diagram.stk:{_MEET_LINE}:9: "
-            'meet(contact_set(comparator, "vss"), contact_set(left(arrays), "vss"))',
+            'meet(contact_set(comparator, net("vss")), contact_set(left(arrays), net("vss")))',
             said,
         )
         self.assertIn("arrays.XP.vss touches no pin of the other set", said)
@@ -3285,7 +3289,7 @@ class CellsDrawnTest(unittest.TestCase):
         self.assertEqual(finished.exception.stage, DrawFailure.FINISH)
         with self.assertRaisesRegex(
             diagram_drawer.DrawingRefused,
-            r"dac: meets\.stk:32:9: meet\(.*\): its pins don't meet on 'topp' in "
+            r"dac: meets\.stk:39:9: meet\(.*\): its pins don't meet on 'topp' in "
             r"the drawn cell: arrays\.XN\.top is on 'topn'; comparator\.XC\.inp "
             r"touches no pin of the other set",
         ) as refused:

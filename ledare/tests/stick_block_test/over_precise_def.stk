@@ -16,30 +16,30 @@ def core():
     return layout(
         interface = interface(
             ports = [
-                port("a", a_col),
-                port("n", n_col),
-                forward("X1.d1"),
-                forward("X1.d2"),
-                forward("X1.g"),
-                forward("X1.s"),
+                expose(port("a"), a_col),
+                expose(port("n"), n_col),
+                forward(pin("X1.d1")),
+                forward(pin("X1.d2")),
+                forward(pin("X1.g")),
+                forward(pin("X1.s")),
             ],
         ),
         frames = [
             frame(
                 columns = [
                     left_end(xp),
-                    a_col := column("a", layer = "m4", to = ["top", "bottom"]),
-                    n_col := column("n", layer = "m4", to = ["top", "bottom"]),
+                    a_col := column(net("a"), layer = "m4", to = ["top", "bottom"]),
+                    n_col := column(net("n"), layer = "m4", to = ["top", "bottom"]),
                     right_end(xp),
                 ],
                 rows = [
-                    xp := cells("X1"),
+                    xp := cell(part("X1")),
                 ],
             ),
         ],
         statements = [
             allow_unrelated_conductors(
-                ["X1/M1", "X1/M2"],
+                [part("X1/M1"), part("X1/M2")],
                 why = "the subcell's column of n crosses the pair",
             ),
         ],
@@ -49,12 +49,12 @@ def core():
 layout(
     interface = interface(
         ports = [
-            port("a", contact_set(c, "a")),
-            port("n", contact_set(c, "n")),
-            forward("X1.d1"),
-            forward("X1.d2"),
-            forward("X1.g"),
-            forward("X1.s"),
+            expose(port("a"), contact_set(c, net("a"))),
+            expose(port("n"), contact_set(c, net("n"))),
+            forward(pin("X1.d1")),
+            forward(pin("X1.d2")),
+            forward(pin("X1.g")),
+            forward(pin("X1.s")),
         ],
     ),
     frames = [
@@ -64,7 +64,7 @@ layout(
                 right_end(c),
             ],
             rows = [
-                c := cells(core()),
+                c := cell(core()),
             ],
         ),
     ],

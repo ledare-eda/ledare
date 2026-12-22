@@ -9,9 +9,9 @@ layout(
                 right_end(power, a, ground),
             ],
             rows = [
-                power := rail("vss"),
+                power := rail(net("vss")),
                 a := row("MA MB", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
         second := frame(
@@ -20,9 +20,9 @@ layout(
                 right_end(power2, b, ground2),
             ],
             rows = [
-                power2 := rail("vss"),
+                power2 := rail(net("vss")),
                 b := row("MB", sd = "up"),
-                ground2 := rail("vss"),
+                ground2 := rail(net("vss")),
             ],
         ),
     ],

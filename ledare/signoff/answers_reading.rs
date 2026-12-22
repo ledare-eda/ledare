@@ -712,7 +712,7 @@ fn whole_words(
             quoted(&w.nets)
         )
     } else {
-        let listed: Vec<String> = w.nets.iter().map(|n| format!("\"{n}\"")).collect();
+        let listed: Vec<String> = w.nets.iter().map(|n| format!("net({n:?})")).collect();
         format!(
             "state that {} {keep} single cuts in that drawing, by `single_cuts([{}])` in its stick \
              diagram",

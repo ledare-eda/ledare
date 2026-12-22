@@ -160,7 +160,7 @@ class ExtractionDevicesTest(unittest.TestCase):
                 def mosfet(block: Block = block, bulk: str = bulk) -> Cell:
                     rows = placed_rows_testing.frame_of(
                         'm1 := row("M1", sd = "down")',
-                        f'tap_row := rail("{bulk}")',
+                        f'tap_row := rail(net("{bulk}"))',
                     )
                     placed = placed_rows_testing.stick_placed(
                         block,

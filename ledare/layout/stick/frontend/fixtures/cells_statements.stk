@@ -4,28 +4,31 @@
 layout(
     interface = interface(
         ports = [
-            port("vdd", w_vdd),
-            port("clk", contact_set(comparator, "clk")),
-            port("vss", contact_set(arrays, "vss")),
+            expose(port("vdd"), w_vdd),
+            expose(port("clk"), contact_set(comparator, net("clk"))),
+            expose(port("vss"), contact_set(arrays, net("vss"))),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(arrays),
-                vss_left := column("vss", centred_on = contact_set(left(arrays), "vss")),
+                vss_left := column(net("vss"), centred_on = contact_set(left(arrays), net("vss"))),
                 left_end(comparator),
                 right_end(comparator),
-                vss_right := column("vss", centred_on = contact_set(right(arrays), "vss")),
+                vss_right := column(
+                    net("vss"),
+                    centred_on = contact_set(right(arrays), net("vss")),
+                ),
                 right_end(arrays),
             ],
             rows = [
-                comparator := cells(
-                    "XC",
+                comparator := cell(
+                    part("XC"),
                     above = [
                         t_vdd := track(
                             w_vdd := wire(
-                                "vdd",
+                                net("vdd"),
                                 contacts(comparator),
                                 layer = "m1",
                                 to = ["left", "right"],
@@ -33,7 +36,7 @@ layout(
                         ),
                     ],
                 ),
-                arrays := cells("XP | XN", mirrored = ["XP"]),
+                arrays := cells("XP | XN", mirrored = [part("XP")]),
             ],
             symmetry = [
                 mirror_x(nets = schematic(), columns = {vss_left: vss_right}),
@@ -42,8 +45,8 @@ layout(
     ],
     statements = [
         exact_gap(comparator, arrays, 0),
-        meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
-        meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
+        meet(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp"))),
+        meet(contact_set(comparator, net("topn")), contact_set(right(arrays), net("topn"))),
         exclude_fill(arrays, why = "the arrays keep the fill out"),
     ],
 )

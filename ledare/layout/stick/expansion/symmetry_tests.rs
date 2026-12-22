@@ -17,10 +17,10 @@ fn unrouted_frame(symmetry: &str) -> String {
                 right_end(top, upper, lower, bottom),
             ],
             rows = [
-                top := rail(\"vss\"),
+                top := rail(net(\"vss\")),
                 upper := row(\"M0\", sd = \"up\"),
                 lower := row(\"M0\", sd = \"down\"),
-                bottom := rail(\"vss\"),
+                bottom := rail(net(\"vss\")),
             ],
             symmetry = [
 {symmetry}            ],
@@ -88,7 +88,7 @@ fn a_whole_frames_mirror_y_that_pairs_no_node_is_kept_as_it_marks_its_frames_fil
             ],
             rows = [
                 pair := row(\"M1 M2\", sd = \"up\"),
-                ground := rail(\"vss\"),
+                ground := rail(net(\"vss\")),
             ],
         ),
 ";

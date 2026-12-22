@@ -38,7 +38,7 @@ fn an_untaken_nets_metal_is_held_to_the_whole_rows_space_and_area() {
         "its contact on x, which no wire, rail or strap takes, has m1 that stands 0.2 um \
          from y's, under the space at which the rows draw it, 0.255 um, where its pad grew \
          to m1's least area: give it room, with wider fingers or apart from that metal, or \
-         take it by a wire of its own, `track(wire(\"x\", contacts(nmos)))`"
+         take it by a wire of its own, `track(wire(net(\"x\"), contacts(nmos)))`"
     );
     let drawn = room(vec![pad("x", -215), pad("y", 460)], false).expect("refused");
     assert!(drawn.contains("stands 0.245 um from y's"), "{drawn}");

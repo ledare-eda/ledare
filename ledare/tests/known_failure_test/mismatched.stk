@@ -4,34 +4,34 @@
 layout(
     interface = interface(
         ports = [
-            port("a", edge_part(a_col, "top")),
-            port("g", edge_part(g_col, "top")),
-            port("b", edge_part(b_col, "top")),
-            port("s", s_col),
+            expose(port("a"), edge_part(a_col, "top")),
+            expose(port("g"), edge_part(g_col, "top")),
+            expose(port("b"), edge_part(b_col, "top")),
+            expose(port("s"), s_col),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(pair, s_rail),
-                a_col := column("a", to = "top"),
-                g_col := column("g", to = "top"),
-                b_col := column("b", to = "top"),
+                a_col := column(net("a"), to = "top"),
+                g_col := column(net("g"), to = "top"),
+                b_col := column(net("b"), to = "top"),
                 right_end(pair, s_rail),
-                s_col := column("s", to = ["top", "bottom"]),
+                s_col := column(net("s"), to = ["top", "bottom"]),
             ],
             rows = [
-                t_g := track(wire("g", [gate(pair), g_col])),
+                t_g := track(wire(net("g"), [gate(pair), g_col])),
                 pair := row("M1 M2", sd = "down"),
                 t_drains := track(
-                    wire("a", [contacts(pair), a_col]),
-                    wire("b", [contacts(pair), b_col]),
+                    wire(net("a"), [contacts(pair), a_col]),
+                    wire(net("b"), [contacts(pair), b_col]),
                 ),
-                s_rail := rail("s", contacts(pair), s_col),
+                s_rail := rail(net("s"), contacts(pair), s_col),
             ],
         ),
     ],
     statements = [
-        single_cuts(["a", "b"]),
+        single_cuts([net("a"), net("b")]),
     ],
 )

@@ -8,17 +8,17 @@ layout(
         frame(
             columns = [
                 left_end(top, bottom),
-                a := column("vss"),
-                b := column("vss"),
+                a := column(net("vss")),
+                b := column(net("vss")),
                 right_end(top, bottom),
             ],
             rows = [
-                top := rail("vss", a, b),
-                axis := track(wire("vss", a, b), when = not gf),
-                target := track(wire("vss", a, b)),
-                axis := track(wire("vss", a, b), when = gf),
-                moving := track(wire("vss", a, b)),
-                bottom := rail("vss", a, b),
+                top := rail(net("vss"), a, b),
+                axis := track(wire(net("vss"), a, b), when = not gf),
+                target := track(wire(net("vss"), a, b)),
+                axis := track(wire(net("vss"), a, b), when = gf),
+                moving := track(wire(net("vss"), a, b)),
+                bottom := rail(net("vss"), a, b),
             ],
             symmetry = [
                 mirror_x(columns = {a: b}, within = [axis, bottom]),

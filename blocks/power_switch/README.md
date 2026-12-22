@@ -113,18 +113,19 @@ rails to `mid`'s. Above them, a row of the substrate's taps, `vss_tie`, ties the
 substrate to `vss`, its rail `vss`'s pin: `vss` is a ground port that no
 transistor's bulk is, so the rows place its rail as the substrate's tie
 (decisions/rows.md, "Taps are rows. ..."). The diagram states
-`min_width(["vdd", "vvdd"], p().wire_width, layers = ["m2", "m3"])` and the
-rail's `width = p().rail_width`, both from the parameters, 1.5 µm on both PDKs:
-where the wide wires meet, the column on a track and the column on the rail, the
-lowering draws arrays of cuts, 3 × 3 of `via2` on the tracks, and on the rail as
-many as its height holds, V's landing's pads on `m2` among what the width sizes;
-the drains' vias take two cuts each, along y, in their contacts' lanes, and W's
-landings two at each of their layers, as W, on `m4`, which the width leaves out,
-keeps its least. The rows' gaps are `auto`: the lowering widens them to the room
-that the wide tracks and the landing's pads beside them need. O is written in
-brackets with each row's `vvdd` contacts, so it lands where the lowering puts it
-among them: in the middle of the rows' right half, 4.36 µm right of the axis on
-gf180mcuD and 4.045 µm on sky130A, which feeds each track from both sides.
+`min_width([net("vdd"), net("vvdd")], p().wire_width, layers = ["m2", "m3"])`
+and the rail's `width = p().rail_width`, both from the parameters, 1.5 µm on
+both PDKs: where the wide wires meet, the column on a track and the column on
+the rail, the lowering draws arrays of cuts, 3 × 3 of `via2` on the tracks, and
+on the rail as many as its height holds, V's landing's pads on `m2` among what
+the width sizes; the drains' vias take two cuts each, along y, in their
+contacts' lanes, and W's landings two at each of their layers, as W, on `m4`,
+which the width leaves out, keeps its least. The rows' gaps are `auto`: the
+lowering widens them to the room that the wide tracks and the landing's pads
+beside them need. O is written in brackets with each row's `vvdd` contacts, so
+it lands where the lowering puts it among them: in the middle of the rows' right
+half, 4.36 µm right of the axis on gf180mcuD and 4.045 µm on sky130A, which
+feeds each track from both sides.
 
 The layout passes DRC and LVS on both PDKs.
 

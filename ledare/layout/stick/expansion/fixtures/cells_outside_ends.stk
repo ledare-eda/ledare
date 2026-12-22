@@ -2,29 +2,29 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("mid", mid_left)]),
+    interface = interface(ports = [expose(port("mid"), mid_left)]),
     frames = [
         frame(
             columns = [
-                mid_left := column("mid"),
+                mid_left := column(net("mid")),
                 left_end(upper, lower),
                 right_end(upper, lower),
-                mid_right := column("mid"),
+                mid_right := column(net("mid")),
             ],
             rows = [
-                upper := cells(
-                    "X1",
+                upper := cell(
+                    part("X1"),
                     above = [
                         t_up := track(
-                            wire("mid", mid_left, contacts(upper), mid_right, layer = "m4"),
+                            wire(net("mid"), mid_left, contacts(upper), mid_right, layer = "m4"),
                         ),
                     ],
                 ),
-                lower := cells(
-                    "X2",
+                lower := cell(
+                    part("X2"),
                     below = [
                         t_low := track(
-                            wire("mid", mid_left, contacts(lower), mid_right, layer = "m4"),
+                            wire(net("mid"), mid_left, contacts(lower), mid_right, layer = "m4"),
                         ),
                     ],
                 ),

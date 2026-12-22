@@ -4,12 +4,12 @@
 layout(
     interface = interface(
         ports = [
-            port("inp", contact_set(placed, "inp")),
-            port("inn", contact_set(placed, "inn")),
-            port("outn", contact_set(placed, "outn")),
-            port("outp", contact_set(placed, "outp")),
-            port("bias", contact_set(placed, "bias")),
-            port("vss", contact_set(placed, "vss")),
+            expose(port("inp"), contact_set(placed, net("inp"))),
+            expose(port("inn"), contact_set(placed, net("inn"))),
+            expose(port("outn"), contact_set(placed, net("outn"))),
+            expose(port("outp"), contact_set(placed, net("outp"))),
+            expose(port("bias"), contact_set(placed, net("bias"))),
+            expose(port("vss"), contact_set(placed, net("vss"))),
         ],
     ),
     frames = [
@@ -19,7 +19,7 @@ layout(
                 right_end(placed),
             ],
             rows = [
-                placed := cells("X1"),
+                placed := cell(part("X1")),
             ],
         ),
     ],

@@ -5,24 +5,27 @@ layout(
     frames = [
         frame(
             columns = [
-                ci := column("inp", layer = "m5", to = "top"),
-                co := column("outp", layer = "m5", to = "top"),
+                ci := column(net("inp"), layer = "m5", to = "top"),
+                co := column(net("outp"), layer = "m5", to = "top"),
                 left_end(lone),
                 right_end(lone),
-                cn := column("outn", layer = "m5", to = "top"),
-                cq := column("inn", layer = "m5", to = "top"),
+                cn := column(net("outn"), layer = "m5", to = "top"),
+                cq := column(net("inn"), layer = "m5", to = "top"),
             ],
             rows = [
-                lone := cells("X7"),
+                lone := cell(part("X7")),
             ],
             straps = [
-                strap("inp", ci, contacts(lone), layer = "m4"),
-                strap("outp", co, contacts(lone), layer = "m4"),
-                strap("outn", contacts(lone), cn, layer = "m4"),
-                strap("inn", contacts(lone), cq, layer = "m4"),
+                strap(net("inp"), ci, contacts(lone), layer = "m4"),
+                strap(net("outp"), co, contacts(lone), layer = "m4"),
+                strap(net("outn"), contacts(lone), cn, layer = "m4"),
+                strap(net("inn"), contacts(lone), cq, layer = "m4"),
             ],
             symmetry = [
-                mirror_x(nets = {"inp": "inn", "outp": "outn"}, columns = {ci: cq, co: cn}),
+                mirror_x(
+                    nets = {net("inp"): net("inn"), net("outp"): net("outn")},
+                    columns = {ci: cq, co: cn},
+                ),
             ],
         ),
     ],

@@ -13,9 +13,9 @@ def held():
     return layout(
         interface = interface(
             ports = [
-                port("d", contact_set(x, "d")),
-                port("g", contact_set(x, "g")),
-                port("s", contact_set(x, "s")),
+                expose(port("d"), contact_set(x, net("d"))),
+                expose(port("g"), contact_set(x, net("g"))),
+                expose(port("s"), contact_set(x, net("s"))),
             ],
         ),
         frames = [
@@ -25,7 +25,7 @@ def held():
                     right_end(x),
                 ],
                 rows = [
-                    x := cells(single(), mirrored = ["single"]),
+                    x := cell(single(), mirrored = True),
                 ],
             ),
         ],
@@ -37,30 +37,30 @@ def single():
     return layout(
         interface = interface(
             ports = [
-                port("d", edge_part(d_col, "top")),
-                port("g", edge_part(g_col, "bottom")),
-                port("s", s_col),
+                expose(port("d"), edge_part(d_col, "top")),
+                expose(port("g"), edge_part(g_col, "bottom")),
+                expose(port("s"), s_col),
             ],
         ),
         frames = [
             frame(
                 columns = [
                     left_end(ground, m1),
-                    d_col := column("d", to = "top"),
-                    g_col := column("g", to = "bottom"),
+                    d_col := column(net("d"), to = "top"),
+                    g_col := column(net("g"), to = "bottom"),
                     right_end(ground, m1),
-                    s_col := column("s", to = ["top", "bottom"]),
+                    s_col := column(net("s"), to = ["top", "bottom"]),
                 ],
                 rows = [
-                    ground := rail("s", contacts(m1), s_col),
-                    t_d := track(wire("d", contacts(m1), d_col)),
+                    ground := rail(net("s"), contacts(m1), s_col),
+                    t_d := track(wire(net("d"), contacts(m1), d_col)),
                     m1 := row("M1", sd = "up"),
-                    t_g := track(wire("g", gate(m1), g_col)),
+                    t_g := track(wire(net("g"), gate(m1), g_col)),
                 ],
             ),
         ],
         statements = [
-            single_cuts(["d", "s"]),
+            single_cuts([net("d"), net("s")]),
         ],
     )
 
@@ -68,9 +68,9 @@ def single():
 layout(
     interface = interface(
         ports = [
-            port("d", contact_set(y, "d")),
-            port("g", contact_set(y, "g")),
-            port("s", contact_set(y, "s")),
+            expose(port("d"), contact_set(y, net("d"))),
+            expose(port("g"), contact_set(y, net("g"))),
+            expose(port("s"), contact_set(y, net("s"))),
         ],
     ),
     frames = [
@@ -80,7 +80,7 @@ layout(
                 right_end(y),
             ],
             rows = [
-                y := cells(held(), turned = {"held": 90}),
+                y := cell(held(), turned = 90),
             ],
         ),
     ],

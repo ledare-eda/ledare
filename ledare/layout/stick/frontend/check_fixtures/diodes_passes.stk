@@ -4,29 +4,29 @@
 layout(
     interface = interface(
         ports = [
-            port("g", g_pin),
-            port("vss", sites = {"vss_pin": vss_pin, "upper_body": upper_body}),
-            port("w", w_pin),
+            expose(port("g"), g_pin),
+            expose(port("vss"), sites = {"vss_pin": vss_pin, "upper_body": upper_body}),
+            expose(port("w"), w_pin),
         ],
         requires_from_parent = [
-            connect("vss", all_sites = True),
+            connect(port("vss"), all_sites = True),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(upper, upper_body, lower, lower_body),
-                g_pin := column("g", to = "top"),
+                g_pin := column(net("g"), to = "top"),
                 right_end(upper, upper_body, lower, lower_body),
-                vss_pin := column("vss", to = "top"),
-                w_pin := column("w", to = "top"),
+                vss_pin := column(net("vss"), to = "top"),
+                w_pin := column(net("w"), to = "top"),
             ],
             rows = [
-                upper := diodes("D1", upper_body := rail("vss", vss_pin)),
-                lower := diodes("D2", lower_body := rail("w", w_pin)),
+                upper := diodes("D1", upper_body := rail(net("vss"), vss_pin)),
+                lower := diodes("D2", lower_body := rail(net("w"), w_pin)),
             ],
             straps = [
-                strap("g", [contacts(upper), g_pin, contacts(lower)]),
+                strap(net("g"), [contacts(upper), g_pin, contacts(lower)]),
             ],
         ),
     ],

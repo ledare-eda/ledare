@@ -6,12 +6,12 @@ layout(
         frame(
             columns = [
                 left_end(pair),
-                a := column("inp", to = "bottom"),
-                b := column("inn", to = "bottom"),
+                a := column(net("inp"), to = "bottom"),
+                b := column(net("inn"), to = "bottom"),
                 right_end(pair),
             ],
             rows = [
-                t := track(wire("inp", [gate(pair), a]), wire("inn", [gate(pair), b])),
+                t := track(wire(net("inp"), [gate(pair), a]), wire(net("inn"), [gate(pair), b])),
                 pair := row("M1 M2", sd = "up"),
             ],
         ),
@@ -22,6 +22,6 @@ layout(
         max_centre_distance(a, t, 1000),
         max_centre_distance(a, b, "far"),
         max_centre_distance(a, b, 1000, layers = ["m3"]),
-        max_centre_distance(column("inp"), b, 1000),
+        max_centre_distance(column(net("inp")), b, 1000),
     ],
 )

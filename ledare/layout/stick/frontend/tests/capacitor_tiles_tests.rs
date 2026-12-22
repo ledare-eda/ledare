@@ -78,7 +78,8 @@ fn tile(
     feet: &[&str],
     frames: usize,
 ) -> String {
-    let column = |net: &str| format!("{net}_col := column(\"{net}\", to = [\"bottom\", \"top\"])");
+    let column =
+        |net: &str| format!("{net}_col := column(net(\"{net}\"), to = [\"bottom\", \"top\"])");
     let (left, right) = match feet {
         [left] => (vec![*left], Vec::new()),
         [left, right] => (vec![*left], vec![*right]),
@@ -86,11 +87,11 @@ fn tile(
     };
     let joins: Vec<String> = (left
         .iter()
-        .map(|net| format!("wire(\"{net}\", {net}_col, contacts({row}), layer = \"m5\")")))
+        .map(|net| format!("wire(net(\"{net}\"), {net}_col, contacts({row}), layer = \"m5\")")))
     .chain(
         right
             .iter()
-            .map(|net| format!("wire(\"{net}\", contacts({row}), {net}_col, layer = \"m5\")")),
+            .map(|net| format!("wire(net(\"{net}\"), contacts({row}), {net}_col, layer = \"m5\")")),
     )
     .collect();
     let second = if frames == 2 {
@@ -100,7 +101,7 @@ fn tile(
                     right_end(low),
                 ],
                 rows = [
-                    low := rail(\"vss\"),
+                    low := rail(net(\"vss\")),
                 ],
             ),
 "
@@ -108,13 +109,16 @@ fn tile(
         ""
     };
     let mut ports = vec![
-        "                port(\"top\", sites = {\"l\": top_left, \"r\": top_right}),\n".to_string(),
+        "                expose(port(\"top\"), sites = {\"l\": top_left, \"r\": top_right}),\n"
+            .to_string(),
     ];
     for net in feet {
-        ports.push(format!("                port(\"{net}\", {net}_col),\n"));
+        ports.push(format!(
+            "                expose(port(\"{net}\"), {net}_col),\n"
+        ));
     }
     if frames == 2 {
-        ports.push("                port(\"vss\", low),\n".to_string());
+        ports.push("                expose(port(\"vss\"), low),\n".to_string());
     }
     format!(
         "def {name}():
@@ -122,17 +126,17 @@ fn tile(
         frames = [
             frame(
                 columns = [
-                    top_left := column(\"top\", to = [\"bottom\", \"top\"]),
+                    top_left := column(net(\"top\"), to = [\"bottom\", \"top\"]),
 {left_columns}                    left_end({row}),
                     right_end({row}),
-{right_columns}                    top_right := column(\"top\", to = [\"bottom\", \"top\"]),
+{right_columns}                    top_right := column(net(\"top\"), to = [\"bottom\", \"top\"]),
                 ],
                 rows = [
                     {row} := capacitor_units(\"{pattern}\", legs = \"down\"{keywords}),
                     feet := track({wires}),
                 ],
                 straps = [
-                    strap(\"top\", top_left, contacts({row}), top_right, layer = \"m5\"),
+                    strap(net(\"top\"), top_left, contacts({row}), top_right, layer = \"m5\"),
                 ],
             ),
 {second}        ],
@@ -165,7 +169,7 @@ fn tiled_block(defs: &str, subcells: &[(&str, &str)], rows: &[(&str, &str)]) -> 
     let labels: Vec<String> = (0..subcells.len()).map(|k| format!("p{k}")).collect();
     let cells: String = (subcells.iter().zip(&labels))
         .map(|((name, keywords), label)| {
-            format!("                {label} := cells({name}(){keywords}),\n")
+            format!("                {label} := cell({name}(){keywords}),\n")
         })
         .chain((rows.iter()).map(|(label, row)| format!("                {label} := {row},\n")))
         .collect();
@@ -183,13 +187,13 @@ fn tiled_block(defs: &str, subcells: &[(&str, &str)], rows: &[(&str, &str)]) -> 
                 right_end({bands}),
             ],
             rows = [
-{cells}                tie := rail(\"vss\"),
+{cells}                tie := rail(net(\"vss\")),
             ],
         ),
     ],
     interface = interface(
         ports = [
-            port(\"vss\", tie),
+            expose(port(\"vss\"), tie),
         ],
     ),
 )
@@ -244,16 +248,16 @@ fn a_tiles_part_counts_its_units_of_a_capacitor_that_it_draws_in_part() {
                     right_end(upper, lower),
                 ],
                 rows = [
-                    upper := cells(t0()),
-                    lower := cells(t1()),
+                    upper := cell(t0()),
+                    lower := cell(t1()),
                 ],
             ),
         ],
         interface = interface(
             ports = [
-                port(\"top\", sites = {\"u\": contact_set(upper, \"top\"), \"l\": contact_set(lower, \"top\")}),
-                port(\"bn\", sites = {\"u\": contact_set(upper, \"bn\"), \"l\": contact_set(lower, \"bn\")}),
-                port(\"bp\", sites = {\"u\": contact_set(upper, \"bp\"), \"l\": contact_set(lower, \"bp\")}),
+                expose(port(\"top\"), sites = {\"u\": contact_set(upper, net(\"top\")), \"l\": contact_set(lower, net(\"top\"))}),
+                expose(port(\"bn\"), sites = {\"u\": contact_set(upper, net(\"bn\")), \"l\": contact_set(lower, net(\"bn\"))}),
+                expose(port(\"bp\"), sites = {\"u\": contact_set(upper, net(\"bp\")), \"l\": contact_set(lower, net(\"bp\"))}),
             ],
         ),
     )
@@ -317,7 +321,11 @@ fn a_capacitor_that_tiles_draw_in_part_is_held_to_its_multiplier_and_its_turns()
     );
     // Units that aren't square, turned a quarter in one tile and not in the
     // other: refused at the later tile's row.
-    let defs = both("t0", "r0", ", turned = {\"C1\": 90, \"C2\": 90}") + &both("t1", "r1", "");
+    let defs = both(
+        "t0",
+        "r0",
+        ", turned = {part(\"C1\"): 90, part(\"C2\"): 90}",
+    ) + &both("t1", "r1", "");
     let turned = tiled_block(&defs, &[("t0", ""), ("t1", "")], &[]);
     let refused = resolved_with(&turned, &tiled_facts(false)).unwrap_err();
     assert!(
@@ -331,14 +339,21 @@ fn a_capacitor_that_tiles_draw_in_part_is_held_to_its_multiplier_and_its_turns()
     assert!(resolved_with(&turned, &tiled_facts(true)).is_ok());
     // Not square, turned a quarter in one tile and three quarters in the
     // other: alike, as LVS compares them.
-    let defs = both("t0", "r0", ", turned = {\"C1\": 90, \"C2\": 90}")
-        + &both("t1", "r1", ", turned = {\"C1\": 270, \"C2\": 270}");
+    let defs = both(
+        "t0",
+        "r0",
+        ", turned = {part(\"C1\"): 90, part(\"C2\"): 90}",
+    ) + &both(
+        "t1",
+        "r1",
+        ", turned = {part(\"C1\"): 270, part(\"C2\"): 270}",
+    );
     let alike = tiled_block(&defs, &[("t0", ""), ("t1", "")], &[]);
     assert!(resolved_with(&alike, &tiled_facts(false)).is_ok());
     // A tile that draws the pair, turned a quarter by its row of cells, is
     // refused for good, as the turn would lay its axis across the block's.
     let defs = both("t0", "r0", "") + &both("t1", "r1", "");
-    let quarter = tiled_block(&defs, &[("t0", ""), ("t1", ", turned = {\"t1\": 90}")], &[]);
+    let quarter = tiled_block(&defs, &[("t0", ""), ("t1", ", turned = 90")], &[]);
     let refused = resolved_with(&quarter, &tiled_facts(true)).unwrap_err();
     assert!(
         refused.iter().any(|m| m.starts_with(
@@ -396,22 +411,22 @@ fn a_subcell_pictures_rows_of_units_only_under_whole_frame_mirror_y() {
         frames = [
             frame(
                 columns = [
-                    top_col := column(\"top\", to = [\"bottom\", \"top\"]),
+                    top_col := column(net(\"top\"), to = [\"bottom\", \"top\"]),
                     left_end(upper, tie, lower),
                     right_end(upper, tie, lower),
-                    bn_col := column(\"bn\", to = [\"bottom\", \"top\"]),
-                    bp_col := column(\"bp\", to = [\"bottom\", \"top\"]),
+                    bn_col := column(net(\"bn\"), to = [\"bottom\", \"top\"]),
+                    bp_col := column(net(\"bp\"), to = [\"bottom\", \"top\"]),
                 ],
                 rows = [
-                    upper_feet := track(wire(\"bn\", contacts(upper), bn_col, layer = \"m5\")),
+                    upper_feet := track(wire(net(\"bn\"), contacts(upper), bn_col, layer = \"m5\")),
                     upper := capacitor_units(\"C1 C1\", legs = \"up\"),
-                    tie := rail(\"vss\"),
+                    tie := rail(net(\"vss\")),
                     lower := capacitor_units(\"C2 C2\", legs = \"down\"),
-                    lower_feet := track(wire(\"bp\", contacts(lower), bp_col, layer = \"m5\")),
+                    lower_feet := track(wire(net(\"bp\"), contacts(lower), bp_col, layer = \"m5\")),
                 ],
                 straps = [
-                    strap(\"top\", top_col, contacts(upper), layer = \"m5\"),
-                    strap(\"top\", top_col, contacts(lower), layer = \"m5\"),
+                    strap(net(\"top\"), top_col, contacts(upper), layer = \"m5\"),
+                    strap(net(\"top\"), top_col, contacts(lower), layer = \"m5\"),
                 ],
                 symmetry = [
                     mirror_y(nets = schematic()),
@@ -420,10 +435,10 @@ fn a_subcell_pictures_rows_of_units_only_under_whole_frame_mirror_y() {
         ],
         interface = interface(
             ports = [
-                port(\"top\", top_col),
-                port(\"bn\", bn_col),
-                port(\"bp\", bp_col),
-                port(\"vss\", tie),
+                expose(port(\"top\"), top_col),
+                expose(port(\"bn\"), bn_col),
+                expose(port(\"bp\"), bp_col),
+                expose(port(\"vss\"), tie),
             ],
         ),
     )
@@ -437,16 +452,16 @@ layout(
                 right_end(s),
             ],
             rows = [
-                s := cells(half()),
+                s := cell(half()),
             ],
         ),
     ],
     interface = interface(
         ports = [
-            port(\"top\", contact_set(s, \"top\")),
-            port(\"bn\", contact_set(s, \"bn\")),
-            port(\"bp\", contact_set(s, \"bp\")),
-            port(\"vss\", contact_set(s, \"vss\")),
+            expose(port(\"top\"), contact_set(s, net(\"top\"))),
+            expose(port(\"bn\"), contact_set(s, net(\"bn\"))),
+            expose(port(\"bp\"), contact_set(s, net(\"bp\"))),
+            expose(port(\"vss\"), contact_set(s, net(\"vss\"))),
         ],
     ),
 )
@@ -531,12 +546,12 @@ fn a_net_inside_a_capacitor_drawn_in_part_crosses_each_tiles_cut_and_not_its_pla
         );
     }
     // A tile that doesn't pin it is refused, naming the capacitor's count.
-    let unpinned = defs.replacen("                port(\"mid\", mid_col),\n", "", 1);
+    let unpinned = defs.replacen("                expose(port(\"mid\"), mid_col),\n", "", 1);
     let text = tiled_block(&unpinned, &[("t0", ""), ("t1", "")], &[]);
     let refused = resolved_with(&text, &split_facts()).unwrap_err();
     assert!(
         refused.iter().any(|m| m.contains(
-            "crossing net \"mid\" of this private subcell has no active `port(...)` or \
+            "crossing net \"mid\" of this private subcell has no active `expose(...)` or \
              `forward(...)` declaration in `interface`"
         )),
         "{refused:?}"
@@ -553,14 +568,14 @@ fn a_net_inside_a_capacitor_drawn_in_part_crosses_each_tiles_cut_and_not_its_pla
                     right_end(upper, lower),
                 ],
                 rows = [
-                    upper := cells(t0()),
-                    lower := cells(t1()),
+                    upper := cell(t0()),
+                    lower := cell(t1()),
                 ],
             ),
         ],
         interface = interface(
             ports = [
-                port(\"top\", sites = {\"u\": contact_set(upper, \"top\"), \"l\": contact_set(lower, \"top\")}),
+                expose(port(\"top\"), sites = {\"u\": contact_set(upper, net(\"top\")), \"l\": contact_set(lower, net(\"top\"))}),
             ],
         ),
     )

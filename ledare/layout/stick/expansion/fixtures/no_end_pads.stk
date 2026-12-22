@@ -10,17 +10,17 @@ layout(
             ],
             rows = [
                 pair := row("M1 M2", sd = "down"),
-                t_outn := track(wire("outn", contacts(pair))),
-                t_outp := track(wire("outp", contacts(pair), layer = "m3")),
-                t_tail := track(wire("tail", contacts(pair), contacts(tail))),
+                t_outn := track(wire(net("outn"), contacts(pair))),
+                t_outp := track(wire(net("outp"), contacts(pair), layer = "m3")),
+                t_tail := track(wire(net("tail"), contacts(pair), contacts(tail))),
                 tail := row("M0", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
     ],
     statements = [
         no_end_pads(
-            nets = ["tail"],
+            nets = [net("tail")],
             layers = ["m2"],
             why = "the tail's wire ends near the outputs' wires",
         ),

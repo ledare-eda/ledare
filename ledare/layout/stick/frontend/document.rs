@@ -68,7 +68,7 @@ impl Document {
 /// it, where a name of its own doesn't shadow them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Subcell {
-    /// Its name, which a row of cells' call, `cells(name())`, names.
+    /// Its name, which a row of cells' call, `cell(name())`, names.
     pub name: Spanned<String>,
     /// Its note: its docstring, its body's first statement.
     pub note: Option<Spanned<String>>,
@@ -179,15 +179,15 @@ pub struct Interface {
     pub range: Span,
 }
 
-/// One entry in `interface(ports = [...])`: `port(...)`, `forward(...)`, or
+/// One entry in `interface(ports = [...])`: `expose(...)`, `forward(...)`, or
 /// `forward_group(...)`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PortEntry {
-    /// Explicit `port(...)` declaration.
+    /// `expose(port("a"), ...)`: a port's own access.
     Port(PortDecl),
-    /// Whole-pin forward `forward("X.pin")`.
+    /// Whole-pin forward `forward(pin("X.p"))`.
     Forward(ForwardDecl),
-    /// Whole-group forward `forward_group("X", "group", without = [...])`.
+    /// Whole-group forward `forward_group(part("X"), "group", without = [...])`.
     ForwardGroup(ForwardGroupDecl),
 }
 
@@ -202,10 +202,10 @@ impl PortEntry {
     }
 }
 
-/// `forward("X.pin", *, when = True, why = "...")`.
+/// `forward(pin("X.p"), *, when = True, why = "...")`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ForwardDecl {
-    /// Raw `"instance.pin"` argument string with span.
+    /// The pin's name, `X.p`, at its reference.
     pub pin: Spanned<String>,
     /// Direct schematic instance name (`X`).
     pub instance: String,
@@ -217,7 +217,8 @@ pub struct ForwardDecl {
     pub range: Span,
 }
 
-/// `forward_group("X", "group", *, without = [...], when = True, why = "...")`.
+/// `forward_group(part("X"), "group", *, without = [...], when = True,
+/// why = "...")`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ForwardGroupDecl {
     /// Direct schematic instance name (`X`).
@@ -234,8 +235,8 @@ pub struct ForwardGroupDecl {
     pub range: Span,
 }
 
-/// `port(name, access, *, when = True)` or
-/// `port(name, *, sites, optional_sites = [], when = True)`.
+/// `expose(port, access, *, when = True)` or
+/// `expose(port, *, sites, optional_sites = [], when = True)`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PortDecl {
     /// Port name matching the schematic module's port.
@@ -244,16 +245,17 @@ pub struct PortDecl {
     pub body: PortBody,
     /// Conditional `when` guard and `why` note.
     pub entry: Entry,
-    /// The `port(...)` call span.
+    /// The `expose(...)` call span.
     pub range: Span,
 }
 
 /// The site specification of a [`PortDecl`].
 #[derive(Clone, Debug, PartialEq)]
 pub enum PortBody {
-    /// Single unnamed site: `port("a", access)`.
+    /// Single unnamed site: `expose(port("a"), access)`.
     Single(AccessExpr),
-    /// Named sites dictionary: `port("vdd", sites = {...}, optional_sites = [...])`.
+    /// Named sites dictionary: `expose(port("vdd"), sites = {...},
+    /// optional_sites = [...])`.
     Sites {
         /// Ordered `(site_key, access_expr)` entries from the literal dict.
         sites: Vec<(Spanned<String>, AccessExpr)>,
@@ -302,7 +304,8 @@ pub enum AccessExpr {
         /// Call span.
         range: Span,
     },
-    /// `site("X1.vdd")` or `site("X1.vdd", "top")`: direct child site selection.
+    /// `site(pin("X1.vdd"))` or `site(pin("X1.vdd"), key = "top")`: direct
+    /// child site selection.
     Site {
         /// Child instance pin and optional site key.
         pin: PinEntry,
@@ -384,7 +387,7 @@ impl JoinEndpoint {
 pub enum MidlineSource {
     /// Labelled wire, column, rail, or straight strap.
     Conductor(Ref<kinds::Conductor>),
-    /// Direct child site selection (`site("X1.y"[, "k"])`).
+    /// Direct child site selection (`site(pin("X1.y")[, key = "k"])`).
     Site {
         /// Child instance pin and optional site key.
         pin: PinEntry,
@@ -406,13 +409,13 @@ impl MidlineSource {
     }
 }
 
-/// Target of `landmark_of(target, name)`: a direct child instance string
-/// (`"XC"`) or a `cells` row handle (`kc`).
+/// Target of `landmark_of(target, name)`: a direct child (`part("XC")`) or a
+/// row of one cell (`kc`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum LandmarkTarget {
     /// Direct schematic child instance name.
     Instance(Spanned<String>),
-    /// Handle to a private `cells` row.
+    /// A row of one cell, by its label.
     Row(Ref<kinds::Cells>),
 }
 
@@ -455,7 +458,7 @@ pub enum LineExpr {
     },
     /// `landmark_of(target, "name")`: child block or private row landmark.
     LandmarkOf {
-        /// Direct child instance name or private cells row handle.
+        /// The direct child, or the row of one cell.
         target: LandmarkTarget,
         /// Public landmark name exported by the child.
         name: Spanned<String>,
@@ -551,7 +554,7 @@ pub enum GuaranteeKind {
         /// Optional straight conductor, piece, or placed site designating the strip.
         along: Option<Box<AccessExpr>>,
     },
-    /// `reaches_group(group, *, to)`.
+    /// `reaches(port_group("g"), *, to)`.
     ReachesGroup {
         /// Local schematic port group name.
         group: Spanned<String>,
@@ -703,12 +706,12 @@ pub struct Resistors {
 /// counterclockwise, as a list or a dict.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Turned {
-    /// `turned = ["R1"]`, a formula: each name a half turn, 180.
-    Halves(Formula<Option<types::List<types::Device>>>),
-    /// `turned = {"R1": 180}`, a literal dict: each name, a string, and its
-    /// turn, 90, 180 or 270, a formula.
+    /// `turned = [part("R1")]`, a formula: each part a half turn, 180.
+    Halves(Formula<Option<types::List<types::Part>>>),
+    /// `turned = {part("R1"): 180}`, a literal dict: each part, a reference,
+    /// and its turn, 90, 180 or 270, a formula.
     Angles {
-        /// Each name and its turn, in the order written.
+        /// Each part's name and its turn, in the order written.
         turns: Vec<(Spanned<String>, Formula<types::Int>)>,
         /// The dict.
         range: Span,
@@ -773,17 +776,13 @@ pub struct Diodes {
     pub range: Span,
 }
 
-/// `cells(...)`: a row of cells, the schematic's instances, each placed as
-/// the cell that its block's own target drew, or one subcell of the file.
+/// `cells(...)` or `cell(...)`: a row of cells, the schematic's instances,
+/// each placed as the cell that its block's own target drew, or one subcell
+/// of the file.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cells {
-    /// What the row places: the instances of a pattern, or a subcell.
+    /// What the row places, and how each lies.
     pub of: CellsOf,
-    /// The instances that it mirrors left to right, before it turns them,
-    /// or its subcell, by its name.
-    pub mirrored: Option<Formula<Option<types::List<types::Device>>>>,
-    /// The instances that it turns, or its subcell, by its name.
-    pub turned: Option<Turned>,
     /// Tracks that may lie over the row, above its middle, top to bottom.
     pub above: Vec<Labelled<Track>>,
     /// Tracks that may lie over the row, below its middle, top to bottom.
@@ -794,13 +793,48 @@ pub struct Cells {
     pub range: Span,
 }
 
-/// What a row of cells places.
+/// What a row of cells places, and how each lies.
 #[derive(Clone, Debug, PartialEq)]
 pub enum CellsOf {
-    /// The row's pattern: the instances, left to right, `|` the axis.
-    Pattern(Formula<types::Pattern>),
-    /// `name()`: the subcell `name`, alone in the row. The call is a
-    /// subcell's one place.
+    /// `cells(pattern, ...)`: the instances of a pattern.
+    Pattern {
+        /// The row's pattern: the instances, left to right, `|` the axis.
+        pattern: Formula<types::Pattern>,
+        /// The instances that it mirrors left to right, before it turns them.
+        mirrored: Option<Formula<Option<types::List<types::Part>>>>,
+        /// The instances that it turns.
+        turned: Option<Turned>,
+    },
+    /// `cell(child, ...)`: one child alone.
+    One {
+        /// The child.
+        child: Child,
+        /// Whether it is mirrored left to right, before it is turned.
+        mirrored: Option<Formula<Option<types::Bool>>>,
+        /// Its turn, counterclockwise: 0, 90, 180 or 270.
+        turned: Option<Formula<Option<types::Int>>>,
+    },
+}
+
+impl CellsOf {
+    /// The subcell that the row places, at its call.
+    pub fn subcell(&self) -> Option<&Spanned<String>> {
+        match self {
+            CellsOf::One {
+                child: Child::Subcell(name),
+                ..
+            } => Some(name),
+            _ => None,
+        }
+    }
+}
+
+/// The one child of a `cell(...)`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Child {
+    /// `part("XC")`: an instance of the schematic, by its name.
+    Part(Spanned<String>),
+    /// `name()`: the subcell `name`. The call is a subcell's one place.
     Subcell(Spanned<String>),
 }
 
@@ -1103,31 +1137,34 @@ impl PinFilterKind {
     }
 }
 
-/// One `"<device>.<terminal>"` or `site("<device>.<terminal>", "<key>")` entry
-/// in a pin filter or access expression, with its span in the source text.
+/// One `pin("<device>.<terminal>")` or
+/// `site(pin("<device>.<terminal>"), key = "<key>")` entry in a pin filter or
+/// access expression, with its span in the source text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PinEntry {
     /// The schematic instance or passive device name.
     pub device: String,
     /// The port or terminal name on `device`.
     pub terminal: String,
-    /// Optional site key (`site("X1.vdd", "top")`).
+    /// Optional site key (`site(pin("X1.vdd"), key = "top")`).
     pub site: Option<Spanned<String>>,
     /// The selector's span.
     pub range: Span,
 }
 
 impl PinEntry {
-    /// The written `"device.terminal"` spelling.
+    /// The pin's spelling, `device.terminal`.
     pub fn name(&self) -> String {
         format!("{}.{}", self.device, self.terminal)
     }
 
-    /// The canonical code spelling: `"X1.y"` or `site("X1.y", "top")`.
+    /// As the text writes it: `pin("X1.y")` or
+    /// `site(pin("X1.y"), key = "top")`.
     pub fn code(&self) -> String {
+        let pin = reference_kinds::Kind::Pin.written(&self.name());
         match &self.site {
-            None => format!("{:?}", self.name()),
-            Some(key) => format!("site({:?}, {:?})", self.name(), key.value),
+            None => pin,
+            Some(key) => format!("site({pin}, key = {:?})", key.value),
         }
     }
 }
@@ -1276,7 +1313,7 @@ impl PinFilter {
         }
     }
 
-    /// Canonical filter clause for diagnostics, e.g. `only = ["X3.y"]` or
+    /// Canonical filter clause for diagnostics, e.g. `only = [pin("X3.y")]` or
     /// `only_sites = ["top"]`.
     pub fn words(&self) -> String {
         let items: Vec<String> = if self.kind.is_site_list() {
@@ -1406,7 +1443,7 @@ pub enum SymmetryKind {
 /// A symmetry statement's `nets`: the pairs written, or the schematic's.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Nets {
-    /// `nets = {"a": "b"}`: partner nets, as written; none where `nets` is
+    /// `nets = {net("a"): net("b")}`: partner nets, as written; none where `nets` is
     /// left out.
     Pairs(Vec<(Spanned<String>, Spanned<String>)>),
     /// `nets = schematic()`: the nets' images that the schematic's pairs
@@ -1502,7 +1539,7 @@ pub enum StatementKind {
     /// `same_metal(devices, coverage = ...)`.
     SameMetal {
         /// The devices.
-        devices: Formula<types::List<types::Device>>,
+        devices: Formula<types::List<types::Member>>,
         /// `"none"` or `"equal"`.
         coverage: Formula<types::Coverage>,
     },
@@ -1525,7 +1562,7 @@ pub enum StatementKind {
     /// `allow_unrelated_conductors(devices, why = ...)`.
     AllowUnrelatedConductors {
         /// The devices.
-        devices: Formula<types::List<types::Device>>,
+        devices: Formula<types::List<types::Member>>,
     },
     /// `require(test, why = ...)`.
     Require {
@@ -1827,7 +1864,8 @@ pub mod kinds {
 /// `BoolOr<T>` and `T?`, which are the crate `formulas`', and the string
 /// types of Stick's own signatures.
 pub mod types {
-    use formulas::{Strings, Value, formula_type};
+    use formulas::{Names, Strings, Value, formula_type};
+    use reference_kinds::{Kind, Reach};
 
     pub use formulas::types::{Bool, BoolOr, BoolOrValue, FormulaType, Int, List, expect, name};
 
@@ -1865,11 +1903,24 @@ pub mod types {
     pub const HEAD_CUTS: &[&str] = &["one"];
 
     formula_type!(
-        /// A net of the block's schematic, checked in each variant.
-        Net, String, |v| string(v), |e| e.str = Some(Strings::Any));
+    /// A net of the block's schematic, checked in each variant.
+    Net, String, |v| string(v), |e| e.reference = Some(Names {
+        kind: Kind::Net,
+        reach: Reach::Local,
+    }));
     formula_type!(
-        /// A device of the schematic, checked in each variant.
-        Device, String, |v| string(v), |e| e.str = Some(Strings::Any));
+    /// A part of the schematic, checked in each variant.
+    Part, String, |v| string(v), |e| e.reference = Some(Names {
+        kind: Kind::Part,
+        reach: Reach::Local,
+    }));
+    formula_type!(
+    /// A part of the schematic or of a block placed in it, checked in
+    /// each variant.
+    Member, String, |v| string(v), |e| e.reference = Some(Names {
+        kind: Kind::Part,
+        reach: Reach::Inside,
+    }));
     formula_type!(
         /// A row's pattern, checked in each variant.
         Pattern, String, |v| string(v), |e| e.str = Some(Strings::Any));

@@ -1006,7 +1006,10 @@ pub fn run_a_spacing_and_a_width_lower_as_the_graph_holds_them() {
     for pdk in PDKS {
         let f = ok_lower("spacing", pdk, false);
         let labels: Vec<&str> = f.graph.spacings.iter().map(|s| s.label.as_str()).collect();
-        assert_eq!(labels, vec!["spacing([\"outn\"], [\"tail\"], times = 2)"]);
+        assert_eq!(
+            labels,
+            vec!["spacing([net(\"outn\")], [net(\"tail\")], times = 2)"]
+        );
         assert!(f.statements().contains(&Stated::Spaced(Spaced {
             a: vec!["outn".into()],
             b: vec!["tail".into()],

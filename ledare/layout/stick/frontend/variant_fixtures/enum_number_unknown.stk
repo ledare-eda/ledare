@@ -8,11 +8,11 @@ layout(
         frame(
             columns = [
                 left_end(top),
-                vss := column("vss", layer = layer),
+                vss := column(net("vss"), layer = layer),
                 right_end(top),
             ],
             rows = [
-                top := rail("vss", vss),
+                top := rail(net("vss"), vss),
             ],
         ),
     ],

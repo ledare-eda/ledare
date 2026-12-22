@@ -5,14 +5,24 @@ layout(
     frames = [
         frame(
             columns = [
-                left_end(stages, again, pair, arrays),
-                right_end(stages, again, pair, arrays),
+                left_end(stages, again, pair, arrays, lone, turned, twice),
+                right_end(stages, again, pair, arrays, lone, turned, twice),
             ],
             rows = [
-                stages := cells("X1 X2 X9 M1", mirrored = ["X3"], turned = {"X1": 45, "X4": 90}),
-                again := cells("X2", turned = ["X2", "X5"]),
+                stages := cells(
+                    "X1 X2 X9 M1",
+                    mirrored = [part("X3")],
+                    turned = {part("X1"): 45, part("X4"): 90},
+                ),
+                again := cells("X2 X9", turned = [part("X2"), part("X5")]),
                 pair := row("XC", sd = "up"),
-                arrays := cells("XP | XN | XC", mirrored = ["XP", "XP"] if p().doubled else []),
+                arrays := cells(
+                    "XP | XN | XC",
+                    mirrored = [part("XP"), part("XP")] if p().doubled else [],
+                ),
+                lone := cell(part("M1"), mirrored = True),
+                turned := cell(part("X8"), turned = 45),
+                twice := cell(part("X1"), turned = 180),
             ],
         ),
     ],

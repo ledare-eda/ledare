@@ -4,27 +4,31 @@
 gf180 = pdk() == "gf180mcuD"
 
 layout(
-    interface = interface(ports = [port("bias", twice)]),
+    interface = interface(ports = [expose(port("bias"), twice)]),
     frames = [
         frame(
             columns = [
                 left_end(pair, tail),
-                floating := column("bias", to = ["top", "bottom"]),
-                twice := column("bias", to = ["top", "top"]),
-                inner := column("tail", to = ["top", "bottom"]),
+                floating := column(net("bias"), to = ["top", "bottom"]),
+                twice := column(net("bias"), to = ["top", "top"]),
+                inner := column(net("tail"), to = ["top", "bottom"]),
                 placed := column(
-                    "tail",
-                    centred_on = contact_set(pair, "tail"),
+                    net("tail"),
+                    centred_on = contact_set(pair, net("tail")),
                     to = ["top", "bottom"],
                 ),
-                above := column("tail", centred_on = contact_set(pair, "tail"), to = "top"),
+                above := column(
+                    net("tail"),
+                    centred_on = contact_set(pair, net("tail")),
+                    to = "top",
+                ),
                 right_end(pair, tail),
             ],
             rows = [
                 pair := row("M1 M2", sd = "down"),
-                t1 := track(wire("tail", contacts(pair), contacts(tail))),
-                t2 := track(wire("tail", [contacts(pair), placed], when = gf180)),
-                t3 := track(wire("tail", [contacts(pair), above], when = gf180)),
+                t1 := track(wire(net("tail"), contacts(pair), contacts(tail))),
+                t2 := track(wire(net("tail"), [contacts(pair), placed], when = gf180)),
+                t3 := track(wire(net("tail"), [contacts(pair), above], when = gf180)),
                 tail := row("M0", sd = "up"),
             ],
         ),

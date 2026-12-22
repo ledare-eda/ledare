@@ -203,3 +203,21 @@ fn another_kind_is_refused_without_a_guess_at_its_name() {
         )
     );
 }
+
+#[test]
+fn the_nearest_name_is_within_two_edits() {
+    let ports = ["clk", "inn", "inp", "vdd", "y"];
+    assert_eq!(nearest("ipn", ports), Some("inn"));
+    assert_eq!(nearest("inpp", ports), Some("inp"));
+    assert_eq!(nearest("tail", ports), None);
+    assert_eq!(nearest("inp", ["inp"]), None);
+}
+
+#[test]
+fn edits_count_single_characters() {
+    assert_eq!(edits("top", "top"), 0);
+    assert_eq!(edits("tpo", "top"), 2);
+    assert_eq!(edits("vs", "vss"), 1);
+    assert_eq!(edits("", "ab"), 2);
+    assert_eq!(edits("µa", "a"), 1);
+}

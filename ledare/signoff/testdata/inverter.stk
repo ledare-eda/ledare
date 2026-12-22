@@ -6,42 +6,42 @@ gf180 = pdk() == "gf180mcuD"
 layout(
     interface = interface(
         ports = [
-            port("a", a_pin),
-            port("vdd", vdd_pin),
-            port("y", y_pin),
-            port("vss", vss_pin),
+            expose(port("a"), a_pin),
+            expose(port("vdd"), vdd_pin),
+            expose(port("y"), y_pin),
+            expose(port("vss"), vss_pin),
         ],
     ),
     frames = [
         frame(
             columns = [
-                a_pin := column("a", to = "top"),
-                vdd_pin := column("vdd", to = ["top", "bottom"]),
+                a_pin := column(net("a"), to = "top"),
+                vdd_pin := column(net("vdd"), to = ["top", "bottom"]),
                 left_end(vdd, pmos, nmos, vss),
-                y_pin := column("y", to = "top"),
+                y_pin := column(net("y"), to = "top"),
                 right_end(vdd, pmos, nmos, vss),
-                vss_pin := column("vss", to = ["top", "bottom"]),
+                vss_pin := column(net("vss"), to = ["top", "bottom"]),
             ],
             rows = [
-                vdd := rail("vdd", contacts(pmos), vdd_pin),
+                vdd := rail(net("vdd"), contacts(pmos), vdd_pin),
                 pmos := row(
                     "MP",
-                    below = [t_y_pmos := track(wire("y", [contacts(pmos), y_pin]))],
+                    below = [t_y_pmos := track(wire(net("y"), [contacts(pmos), y_pin]))],
                     sd = "up",
                 ),
-                t_a := track(wire("a", a_pin, gate(pmos), gate(nmos))),
+                t_a := track(wire(net("a"), a_pin, gate(pmos), gate(nmos))),
                 nmos := row(
                     "MN",
-                    below = [t_y_nmos := track(wire("y", [contacts(nmos), y_pin]))],
+                    below = [t_y_nmos := track(wire(net("y"), [contacts(nmos), y_pin]))],
                     sd = "down",
                 ),
-                vss := rail("vss", contacts(nmos), vss_pin),
+                vss := rail(net("vss"), contacts(nmos), vss_pin),
             ],
         ),
     ],
     statements = [
         single_cuts(
-            ["vdd"],
+            [net("vdd")],
             why = """
                 the supply's landing and the output's access on the PMOS stand too near for the
                 lowering to prove two cuts' pads apart on both: with vdd's one cut, y's vias hold

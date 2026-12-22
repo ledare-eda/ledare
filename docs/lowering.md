@@ -396,9 +396,9 @@ whatever the gaps, as no room narrows a gap below where it is placed; its rows
 name the distance and the gap's floor.
 
 A spacing keeps two sets of nets further apart than the rules do, a statement of
-the layout's, `spacing(["clk"], ["outp", "outn"], times = 2)`, or the graph's
-`Spacing`, named, `clock_apart`. This guide writes the layout's statements in
-Stick's syntax
+the layout's, `spacing([net("clk")], [net("outp"), net("outn")], times = 2)`, or
+the graph's `Spacing`, named, `clock_apart`. This guide writes the layout's
+statements in Stick's syntax
 ([stick_format.md, Other statements](stick_format.md#other-statements)), which a
 procedural layout shares for its words
 ([procedural_layouts.md, Statements](procedural_layouts.md#statements)); the
@@ -426,20 +426,21 @@ whether or not the rows are native, as it checks every stated `spacing(...)`
 (see [stick_format.md](stick_format.md#other-statements)).
 
 The same metal over a matched group's gates keeps everything that the lowering
-draws off them, `same_metal(["M1", "M2"], coverage = "none")`, or the graph's
-`SameMetal`, named, `pair_off`. A layout names its own devices by their names, a
-subcell's among them, and a placed block's group by its members' paths, its
-instances' names from the layout's cell joined by `/` and ending in the device,
-`same_metal(["X1/M1", "X1/M2"], coverage = "none")`, which the statements' check
-(`statements::stating`) holds to one group of a block that the schematic places
-that asks for it, and never both in one statement: a group is one module's. A
-subcell's own drawing may name its part of a group that other drawings draw too,
-at `"none"`, beside the block's statement of it whole; the lowering takes it
-from a request that says it draws a cut (`Circuit.cut`, which
-`draw_lowering::request::first` sets of a subcell's snapshot) and refuses it
-from any other. `finish` finds a placed member's gates where the rows' records
-put them (`draw/finishing_techniques.rs`'s `placed_gates`), and measures the
-group's whole finished coverage, the block's own metal among it:
+draws off them, `same_metal([part("M1"), part("M2")], coverage = "none")`, or
+the graph's `SameMetal`, named, `pair_off`. A layout names its own devices by
+their names, a subcell's among them, and a placed block's group by its members'
+paths, its instances' names from the layout's cell joined by `/` and ending in
+the device, `same_metal([part("X1/M1"), part("X1/M2")], coverage = "none")`,
+which the statements' check (`statements::stating`) holds to one group of a
+block that the schematic places that asks for it, and never both in one
+statement: a group is one module's. A subcell's own drawing may name its part of
+a group that other drawings draw too, at `"none"`, beside the block's statement
+of it whole; the lowering takes it from a request that says it draws a cut
+(`Circuit.cut`, which `draw_lowering::request::first` sets of a subcell's
+snapshot) and refuses it from any other. `finish` finds a placed member's gates
+where the rows' records put them (`draw/finishing_techniques.rs`'s
+`placed_gates`), and measures the group's whole finished coverage, the block's
+own metal among it:
 
 The members are one of the schematic's matched groups that asks for the same
 metal, and `coverage = "none"` is how it holds: no shape that the lowering
@@ -474,9 +475,10 @@ which checks the drawn cell, the rows' own metal, what is drawn after the
 routing and placed blocks' metal included
 (`techniques::matched_gates::covered_gates`).
 
-With `coverage = "equal"`, `same_metal(["MB3", "M0"], coverage = "equal")`, the
-lowering places what crosses the members' gates for each member's share of its
-gate area under each such conductor within 1 % of the others':
+With `coverage = "equal"`,
+`same_metal([part("MB3"), part("M0")], coverage = "equal")`, the lowering places
+what crosses the members' gates for each member's share of its gate area under
+each such conductor within 1 % of the others':
 
 A shape of a fixed width whose overlap with a row of the gates in y the
 differences fix, a column across the row or one that ends at a point in it, is
@@ -814,8 +816,9 @@ framework specimen, not a newly qualified block.
 
 A `min_width` statement sets the minimum width of a net's segments on each metal
 from `m2` up, for a path that carries current: the layout's statement
-`min_width(["vdd", "vvdd"], 1500)`, or
-`min_width(["out"], 900, layers = ["m2", "m3"])`, or the graph's `Width`, named:
+`min_width([net("vdd"), net("vvdd")], 1500)`, or
+`min_width([net("out")], 900, layers = ["m2", "m3"])`, or the graph's `Width`,
+named:
 
 It is a stated floor, which the lowering draws deterministically and never
 invents on its own: every segment of a named net on `m2` or above, or on the
@@ -979,7 +982,7 @@ an optional `why` is a diagram note, and sign-off reads the reason from the
 block's exceptions file:
 
 ```python
-single_cuts(["inn", "inp"])
+single_cuts([net("inn"), net("inp")])
 ```
 
 The lowering doesn't make room on those nets, the rows' heads on them hold one

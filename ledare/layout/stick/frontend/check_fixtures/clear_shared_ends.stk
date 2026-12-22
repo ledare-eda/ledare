@@ -9,7 +9,11 @@ layout(
                 right_end(pair, tail),
             ],
             rows = [
-                pair := row("M1 | M2", below = [t := track(wire("bias", gate(tail)))], sd = "up"),
+                pair := row(
+                    "M1 | M2",
+                    below = [t := track(wire(net("bias"), gate(tail)))],
+                    sd = "up",
+                ),
                 tail := row("M0", sd = "up"),
             ],
         ),

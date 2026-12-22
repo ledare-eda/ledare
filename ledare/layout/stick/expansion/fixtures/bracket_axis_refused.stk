@@ -13,13 +13,17 @@ layout(
         frame(
             columns = [
                 left_end(pair, ground),
-                c := column("vss", centred_on = inner(contact_set(left(pair), "vss")), to = "top"),
+                c := column(
+                    net("vss"),
+                    centred_on = inner(contact_set(left(pair), net("vss"))),
+                    to = "top",
+                ),
                 right_end(pair, ground),
             ],
             rows = [
-                t_vss := track(wire("vss", [contacts(left(pair)), c], contacts(right(pair)))),
+                t_vss := track(wire(net("vss"), [contacts(left(pair)), c], contacts(right(pair)))),
                 pair := row("MA MB | MC MD", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
     ],

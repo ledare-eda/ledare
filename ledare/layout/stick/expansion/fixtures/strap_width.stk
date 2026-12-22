@@ -7,17 +7,17 @@ layout(
             columns = [
                 left_end(top, load, ground),
                 right_end(top, load, ground),
-                va := column("vss"),
-                vb := column("vss"),
+                va := column(net("vss")),
+                vb := column(net("vss")),
             ],
             rows = [
-                top := rail("vdd"),
+                top := rail(net("vdd")),
                 load := row("M3 M4", sd = "down"),
-                t := track(wire("vss", va, vb, layer = "m2")),
-                ground := rail("vss"),
+                t := track(wire(net("vss"), va, vb, layer = "m2")),
+                ground := rail(net("vss")),
             ],
             straps = [
-                strap("vss", ground, va, vb, layer = "m2", min_width = 1000),
+                strap(net("vss"), ground, va, vb, layer = "m2", min_width = 1000),
             ],
         ),
     ],

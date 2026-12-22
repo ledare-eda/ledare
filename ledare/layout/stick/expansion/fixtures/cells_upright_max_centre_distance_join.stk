@@ -2,21 +2,21 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("vss", up)]),
+    interface = interface(ports = [expose(port("vss"), up)]),
     frames = [
         frame(
             columns = [
                 left_end(stages),
-                up := column("vss", layer = "m1", to = ["top", "bottom"]),
-                c := column("mid", layer = "m2", to = ["bottom"]),
+                up := column(net("vss"), layer = "m1", to = ["top", "bottom"]),
+                c := column(net("mid"), layer = "m2", to = ["bottom"]),
                 right_end(stages),
             ],
             rows = [
-                stages := cells("X2", turned = {"X2": 90}),
-                t := track(wire("mid", other := via(c), layer = "m2", to = ["right"])),
+                stages := cell(part("X2"), turned = 90),
+                t := track(wire(net("mid"), other := via(c), layer = "m2", to = ["right"])),
             ],
             straps = [
-                strap("vss", [contacts(stages), u := via(up)], layer = "m1"),
+                strap(net("vss"), [contacts(stages), u := via(up)], layer = "m1"),
             ],
         ),
     ],

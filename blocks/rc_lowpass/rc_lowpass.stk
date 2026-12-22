@@ -7,34 +7,39 @@ pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 layout(
     interface = interface(
         ports = [
-            port("in", in_pin),
-            port("out", out_pin),
-            port("vss", vss_pin),
+            expose(port("in"), in_pin),
+            expose(port("out"), out_pin),
+            expose(port("vss"), vss_pin),
         ],
         guarantees = [
-            reaches("in", to = ["top", "bottom"]),
-            reaches("out", to = ["top", "bottom"]),
-            reaches("vss", to = ["top", "bottom"]),
+            reaches(port("in"), to = ["top", "bottom"]),
+            reaches(port("out"), to = ["top", "bottom"]),
+            reaches(port("vss"), to = ["top", "bottom"]),
         ],
     ),
     frames = [
         frame(
             columns = [
-                vss_pin := column("vss", min_width = pin_width, to = ["top", "bottom"]),
-                in_pin := column("in", min_width = pin_width, to = ["top", "bottom"]),
+                vss_pin := column(net("vss"), min_width = pin_width, to = ["top", "bottom"]),
+                in_pin := column(net("in"), min_width = pin_width, to = ["top", "bottom"]),
                 left_end(cap, r, body),
                 right_end(cap, r, body),
-                out_pin := column("out", min_width = pin_width, to = ["top", "bottom"]),
+                out_pin := column(net("out"), min_width = pin_width, to = ["top", "bottom"]),
             ],
             rows = [
                 cap := capacitors("C", contacts = "left"),
-                r := resistors("R", body := rail("vss", vss_pin), tap = "down", turned = {"R": 90}),
+                r := resistors(
+                    "R",
+                    body := rail(net("vss"), vss_pin),
+                    tap = "down",
+                    turned = {part("R"): 90},
+                ),
             ],
             straps = [
-                strap("vss", vss_pin, contacts(cap), layer = top),
-                strap("out", contacts(cap), out_pin, layer = top),
-                strap("in", in_pin, contacts(r)),
-                strap("out", contacts(r), out_pin),
+                strap(net("vss"), vss_pin, contacts(cap), layer = top),
+                strap(net("out"), contacts(cap), out_pin, layer = top),
+                strap(net("in"), in_pin, contacts(r)),
+                strap(net("out"), contacts(r), out_pin),
             ],
         ),
     ],

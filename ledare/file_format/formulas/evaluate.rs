@@ -32,9 +32,10 @@ pub enum Value {
     Bool(bool),
     /// An integer: a length in nm, or a count.
     Int(i64),
-    /// A string: an enum's value in lower case, a PDK's name, a literal.
+    /// A string: an enum's value in lower case, a PDK's name, a literal, or
+    /// a reference's name.
     Str(String),
-    /// A list of strings.
+    /// A list of strings, or of references' names.
     List(Vec<String>),
     /// A message of the parameters that is set, which a formula only tests
     /// against `None`: `p().spare != None`. One that is unset is `None`.
@@ -369,6 +370,11 @@ impl<'a> Evaluator<'a> {
             Expr::None => literal(Value::None),
             Expr::List(values) => literal(Value::List(
                 values.iter().map(|value| value.value.clone()).collect(),
+            )),
+            // Its kind is its position's, which the typing held it to.
+            Expr::Reference(written) => literal(Value::Str(written.name.value.clone())),
+            Expr::References(values) => literal(Value::List(
+                values.iter().map(|w| w.name.value.clone()).collect(),
             )),
             Expr::Neg(operand) if matches!(operand.expr, Expr::Int(_)) => {
                 let value = self.int(operand)?;

@@ -14,29 +14,29 @@ def unit_a():
     return layout(
         interface = interface(
             ports = [
-                port("a", edge_part(a_col, "top")),
-                port("g", edge_part(g_col, "bottom")),
-                port("vss", bottom),
+                expose(port("a"), edge_part(a_col, "top")),
+                expose(port("g"), edge_part(g_col, "bottom")),
+                expose(port("vss"), bottom),
             ],
         ),
         frames = [
             frame(
                 columns = [
                     left_end(row_m, bottom),
-                    a_col := column("a", to = "top"),
-                    g_col := column("g", to = "bottom"),
+                    a_col := column(net("a"), to = "top"),
+                    g_col := column(net("g"), to = "bottom"),
                     right_end(row_m, bottom),
                 ],
                 rows = [
-                    t_a := track(wire("a", [contacts(row_m), a_col])),
+                    t_a := track(wire(net("a"), [contacts(row_m), a_col])),
                     row_m := row("M1", sd = "up"),
-                    t_g := track(wire("g", [gate(row_m), g_col])),
-                    bottom := rail("vss", contacts(row_m)),
+                    t_g := track(wire(net("g"), [gate(row_m), g_col])),
+                    bottom := rail(net("vss"), contacts(row_m)),
                 ],
             ),
         ],
         statements = [
-            same_metal(["M1"], coverage = "none"),
+            same_metal([part("M1")], coverage = "none"),
         ],
     )
 
@@ -46,29 +46,29 @@ def unit_b():
     return layout(
         interface = interface(
             ports = [
-                port("b", edge_part(b_col, "top")),
-                port("g", edge_part(g_col, "bottom")),
-                port("vss", bottom),
+                expose(port("b"), edge_part(b_col, "top")),
+                expose(port("g"), edge_part(g_col, "bottom")),
+                expose(port("vss"), bottom),
             ],
         ),
         frames = [
             frame(
                 columns = [
                     left_end(row_m, bottom),
-                    b_col := column("b", to = "top"),
-                    g_col := column("g", to = "bottom"),
+                    b_col := column(net("b"), to = "top"),
+                    g_col := column(net("g"), to = "bottom"),
                     right_end(row_m, bottom),
                 ],
                 rows = [
-                    t_b := track(wire("b", [contacts(row_m), b_col])),
+                    t_b := track(wire(net("b"), [contacts(row_m), b_col])),
                     row_m := row("M2", sd = "up"),
-                    t_g := track(wire("g", [gate(row_m), g_col])),
-                    bottom := rail("vss", contacts(row_m)),
+                    t_g := track(wire(net("g"), [gate(row_m), g_col])),
+                    bottom := rail(net("vss"), contacts(row_m)),
                 ],
             ),
         ],
         statements = [
-            same_metal(["M2"], coverage = "none"),
+            same_metal([part("M2")], coverage = "none"),
         ],
     )
 
@@ -76,30 +76,30 @@ def unit_b():
 layout(
     interface = interface(
         ports = [
-            port("c", edge_part(c_col, "top")),
-            port("g", edge_part(g_col, "bottom")),
-            port("vss", bottom),
+            expose(port("c"), edge_part(c_col, "top")),
+            expose(port("g"), edge_part(g_col, "bottom")),
+            expose(port("vss"), bottom),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(lefts, rights, row_m, bottom),
-                c_col := column("c", to = "top"),
-                g_col := column("g", to = "bottom"),
+                c_col := column(net("c"), to = "top"),
+                g_col := column(net("g"), to = "bottom"),
                 right_end(lefts, rights, row_m, bottom),
             ],
             rows = [
-                lefts := cells(unit_a()),
-                rights := cells(unit_b()),
-                t_c := track(wire("c", [contacts(row_m), c_col])),
+                lefts := cell(unit_a()),
+                rights := cell(unit_b()),
+                t_c := track(wire(net("c"), [contacts(row_m), c_col])),
                 row_m := row("M3", sd = "up"),
-                t_g := track(wire("g", [gate(row_m), g_col])),
-                bottom := rail("vss", contacts(row_m)),
+                t_g := track(wire(net("g"), [gate(row_m), g_col])),
+                bottom := rail(net("vss"), contacts(row_m)),
             ],
         ),
     ],
     statements = [
-        same_metal(["M1", "M2", "M3"], coverage = "none"),
+        same_metal([part("M1"), part("M2"), part("M3")], coverage = "none"),
     ],
 )

@@ -49,6 +49,8 @@ fn span(range: ruff_text_size::TextRange) -> Span {
 struct TestHost {
     diagnostics: Vec<Diagnostic>,
     names: Vec<String>,
+    /// Whether its formulas choose among references.
+    references: bool,
 }
 
 impl Host for TestHost {
@@ -78,6 +80,10 @@ impl Host for TestHost {
                 None
             }
         }
+    }
+
+    fn references(&self) -> bool {
+        self.references
     }
 
     fn call_refusal(&self, word: &str) -> String {
@@ -840,5 +846,140 @@ fn a_formatter_reads_a_references_shape_alone() {
     assert_eq!(
         referenced("net(\"a\", \"b\")", false),
         "`net` takes one name, by position"
+    );
+}
+
+formula_type!(
+    /// A net.
+    TestNet, String, |v| match v { Value::Str(s) => Some(s.clone()), _ => None },
+    |e| e.reference = Some(Names { kind: Kind::Net, reach: Reach::Local }));
+
+/// `text`, a formula at a position of type `T`, `` `nets` ``, of a front end
+/// whose formulas choose among references where `references`: its canonical
+/// text, or its diagnostics, each with the text that it is of. `bound` is a
+/// formula bound above to `named`.
+fn at_position<T: types::FormulaType>(
+    text: &str,
+    bound: Option<&str>,
+    references: bool,
+) -> Result<String, Vec<String>> {
+    let schema = schema();
+    let mut typer = Typer::new(&schema);
+    let mut host = TestHost {
+        references,
+        ..TestHost::default()
+    };
+    let read = |host: &mut TestHost, text: &str| {
+        let parsed = ruff_python_parser::parse_expression(text).expect("Python");
+        node(host, &parsed.syntax().body)
+    };
+    if let Some(bound) = bound {
+        let bound = read(&mut host, bound).expect("the formula bound above");
+        typer.bind("named", &bound);
+    }
+    let found = read(&mut host, text);
+    if let Some(found) = &found {
+        typer.position::<T>(found, "`nets`");
+    }
+    let diagnostics: Vec<String> = host
+        .diagnostics
+        .into_iter()
+        .chain(typer.take_diagnostics())
+        .map(|d| {
+            let of = &text[d.range.start as usize..d.range.end as usize];
+            format!("{of}: {}", d.message)
+        })
+        .collect();
+    if diagnostics.is_empty() {
+        Ok(print::text(&found.expect("a formula")))
+    } else {
+        Err(diagnostics)
+    }
+}
+
+#[test]
+fn a_formula_chooses_among_references_of_its_positions_kind() {
+    type Nets = types::List<TestNet>;
+    for text in [
+        "[net(\"inp\"), net(\"inn\")]",
+        "[net(\"a\")] if p().doubled else [net(\"b\"), net(\"c\")]",
+        "[] if p().doubled else [net(\"b\")]",
+        "{\"gf180mcuD\": [net(\"vss\")], \"sky130A\": [net(\"vdd\")]}[pdk()]",
+        "[net(\"M1.d\")]",
+        "[]",
+    ] {
+        assert_eq!(at_position::<Nets>(text, None, true).as_deref(), Ok(text));
+    }
+    for text in [
+        "net(\"vss\")",
+        "net(\"vss\") if p().doubled else net(\"vdd\")",
+    ] {
+        assert_eq!(
+            at_position::<TestNet>(text, None, true).as_deref(),
+            Ok(text)
+        );
+    }
+    let bound = Some("[net(\"a\")] if p().doubled else []");
+    assert_eq!(
+        at_position::<Nets>("named", bound, true).as_deref(),
+        Ok("named")
+    );
+}
+
+#[test]
+fn a_reference_that_its_position_doesnt_take_is_refused_at_its_place() {
+    type Nets = types::List<TestNet>;
+    for (text, said) in [
+        (
+            "[\"inp\"]",
+            "[\"inp\"]: a member of `nets` takes a net, not a string: write `net(\"inp\")`",
+        ),
+        // In a branch that the variant may not take.
+        (
+            "[net(\"a\")] if p().doubled else [part(\"M1\")]",
+            "part(\"M1\"): a member of `nets` takes a net, and `part(\"M1\")` is a part",
+        ),
+        (
+            "[net(\"a\")] if p().doubled else [\"b\"]",
+            "[net(\"a\")] if p().doubled else [\"b\"]: a member of `nets` takes a net, not a \
+             string: write `net(\"b\")`",
+        ),
+        (
+            "[net(\"X1/tail\")]",
+            "net(\"X1/tail\"): `net(\"X1/tail\")` names no net: `/` reaches inside a part, and \
+             what stands here is of the scope that the file describes",
+        ),
+        (
+            "[net(\"a\"), \"b\"]",
+            "\"b\": a list holds references alone or strings alone, and this is a string",
+        ),
+        (
+            "[net(\"a\") if p().doubled else net(\"b\")]",
+            "net(\"a\") if p().doubled else net(\"b\"): a list in a formula holds string \
+             literals or references: a list whose members differ by variant is `[...] if c else \
+             [...]`",
+        ),
+        (
+            "[net(p().crossing)]",
+            "p().crossing: `net`'s name is a string literal",
+        ),
+        (
+            "net(\"a\")",
+            "net(\"a\"): `nets` is of type `List[TestNet]`, and this formula is of type `net`",
+        ),
+        (
+            "[net(\"a\")] == [net(\"a\")]",
+            "[net(\"a\")]: `==` compares no references, which a formula only chooses among",
+        ),
+    ] {
+        assert_eq!(
+            at_position::<Nets>(text, None, true),
+            Err(vec![said.into()])
+        );
+    }
+    // A format whose formulas give none refuses the call.
+    assert_eq!(
+        at_position::<TestNet>("net(\"a\")", None, false),
+        Err(vec!["net(\"a\"): `net(...)` is no formula".into()])
     );
 }

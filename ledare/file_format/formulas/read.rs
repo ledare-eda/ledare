@@ -16,6 +16,7 @@ use ruff_python_ast::{BoolOp, CmpOp, Expr as Py, ExprCall, Number, Operator, Una
 use ruff_text_size::{Ranged, TextRange};
 
 use crate::diagnostic::Diagnostic;
+use crate::reference::{Shape, Written, malformed, shape};
 use crate::tree::{ArithOp, CompareOp, Expr, LogicOp, Node, Span, Spanned};
 use crate::typing::Type;
 use crate::when::{When, WhenTerm};
@@ -37,6 +38,13 @@ pub trait Host {
     /// The string literal `expr`, a diagnostic calls it `what`: its value, or
     /// `None` after a diagnostic of why it isn't one.
     fn string_literal(&mut self, expr: &Py, what: &str) -> Option<Spanned<String>>;
+
+    /// Whether the format's formulas choose among references to the
+    /// circuit's objects, `[net("a")] if c else [net("b")]`, which a call of
+    /// a reference's word then writes.
+    fn references(&self) -> bool {
+        false
+    }
 
     /// Why `word(...)`, a call of a word other than `p` and `pdk`, can't stand
     /// in a formula.
@@ -60,6 +68,37 @@ pub(crate) fn word(call: &ExprCall) -> Option<&str> {
     match &*call.func {
         Py::Name(name) => Some(name.id.as_str()),
         _ => None,
+    }
+}
+
+/// Whether `expr` calls a reference's word.
+fn is_reference(expr: &Py) -> bool {
+    matches!(shape(expr), Shape::Reference(..) | Shape::Malformed(_))
+}
+
+/// The reference that `expr`, a formula or a list's element, writes, of
+/// whatever kind: a [`Typer`](crate::Typer) holds it to the position's.
+fn reference(host: &mut impl Host, expr: &Py) -> Option<Written> {
+    let range = span(expr.range());
+    match shape(expr) {
+        Shape::Reference(kind, name) => {
+            let name = host.string_literal(name, &format!("`{}`'s name", kind.word()))?;
+            Some(Written { kind, name, range })
+        }
+        Shape::Malformed(kind) => fail(host, range, malformed(kind)),
+        Shape::Str => fail(
+            host,
+            range,
+            "a list holds references alone or strings alone, and this is a string",
+        ),
+        Shape::Other(other) => fail(
+            host,
+            range,
+            format!(
+                "a list in a formula holds literals, and this is {other}: a list whose members \
+                 differ by variant is `[...] if c else [...]`"
+            ),
+        ),
     }
 }
 
@@ -87,6 +126,13 @@ pub fn node(host: &mut impl Host, expr: &Py) -> Option<Node> {
             }
         },
         Py::StringLiteral(_) => Expr::Str(host.string_literal(expr, "a string")?.value),
+        Py::List(list) if host.references() && list.elts.iter().any(is_reference) => {
+            let mut written = Vec::new();
+            for element in &list.elts {
+                written.push(reference(host, element)?);
+            }
+            Expr::References(written)
+        }
         Py::List(list) => {
             let mut values = Vec::new();
             for element in &list.elts {
@@ -96,8 +142,15 @@ pub fn node(host: &mut impl Host, expr: &Py) -> Option<Node> {
                         return fail(
                             host,
                             span(other.range()),
-                            "a list in a formula holds string literals: a list whose members \
-                             differ by variant is `[...] if c else [...]`",
+                            format!(
+                                "a list in a formula holds {}: a list whose members differ by \
+                                 variant is `[...] if c else [...]`",
+                                if host.references() {
+                                    "string literals or references"
+                                } else {
+                                    "string literals"
+                                }
+                            ),
                         );
                     }
                 }
@@ -107,6 +160,9 @@ pub fn node(host: &mut impl Host, expr: &Py) -> Option<Node> {
         Py::Name(name) => {
             host.formula_name(name.id.as_str(), range);
             Expr::Name(name.id.to_string())
+        }
+        Py::Call(_) if host.references() && is_reference(expr) => {
+            Expr::Reference(reference(host, expr)?)
         }
         Py::Call(call) => match word(call) {
             Some("pdk") if call.arguments.is_empty() => Expr::Pdk,

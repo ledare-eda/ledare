@@ -4,8 +4,8 @@
 layout(
     interface = interface(
         ports = [
-            port(
-                "vss",
+            expose(
+                port("vss"),
                 sites = {
                     "left": between_joins(s_left, a, b),
                     "right": between_joins(s_right, c, d),
@@ -13,25 +13,25 @@ layout(
             ),
         ],
         requires_from_parent = [
-            connect("vss", all_sites = True),
+            connect(port("vss"), all_sites = True),
         ],
     ),
     frames = [
         frame(
             columns = [
-                a := column("vss"),
-                b := column("vss"),
+                a := column(net("vss")),
+                b := column(net("vss")),
                 left_end(ground),
                 right_end(ground),
-                c := column("vss"),
-                d := column("vss"),
+                c := column(net("vss")),
+                d := column(net("vss")),
             ],
             rows = [
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
             straps = [
-                s_left := strap("vss", a, b, ground, layer = "m2"),
-                s_right := strap("vss", ground, c, d, layer = "m2"),
+                s_left := strap(net("vss"), a, b, ground, layer = "m2"),
+                s_right := strap(net("vss"), ground, c, d, layer = "m2"),
             ],
             symmetry = [
                 mirror_x(columns = {a: d, b: c}),

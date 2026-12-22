@@ -785,7 +785,7 @@ pub(crate) fn called(layout: &doc::Layout, switches: &formulas::Switches) -> BTr
         }
         for entry in &frame.thing.rows {
             if let doc::RowsEntry::Cells(cells) = entry
-                && let doc::CellsOf::Subcell(name) = &cells.thing.of
+                && let Some(name) = cells.thing.of.subcell()
                 && switches.exists(cells.thing.entry.when.as_ref()) == Some(true)
             {
                 found.insert(name.value.clone());
@@ -822,14 +822,11 @@ pub(crate) fn active(document: &Document, switches: &Switches) -> BTreeSet<Strin
 }
 
 /// The calls that `layout` writes, each subcell's name at its call,
-/// whatever the variant: a row of cells' pattern, in a frame's rows.
+/// whatever the variant: a row of cells' child, in a frame's rows.
 fn calls(layout: &doc::Layout) -> impl Iterator<Item = &Spanned<String>> {
     layout.frames.iter().flat_map(|frame| {
         frame.thing.rows.iter().filter_map(|entry| match entry {
-            doc::RowsEntry::Cells(cells) => match &cells.thing.of {
-                doc::CellsOf::Subcell(name) => Some(name),
-                doc::CellsOf::Pattern(_) => None,
-            },
+            doc::RowsEntry::Cells(cells) => cells.thing.of.subcell(),
             _ => None,
         })
     })

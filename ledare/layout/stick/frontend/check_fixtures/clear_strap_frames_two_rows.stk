@@ -7,7 +7,7 @@ layout(
             columns = [
                 left_end(load, pair),
                 right_end(pair),
-                v := column("bias", layer = "m3", to = ["top", "bottom"]),
+                v := column(net("bias"), layer = "m3", to = ["top", "bottom"]),
                 right_end(load),
             ],
             rows = [
@@ -27,7 +27,7 @@ layout(
     ],
     align = "top",
     straps = [
-        strap("bias", v, gate(tail), layer = "m1"),
+        strap(net("bias"), v, gate(tail), layer = "m1"),
     ],
     statements = [
         keep_clear(load, through = pair),

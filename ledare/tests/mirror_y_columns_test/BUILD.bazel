@@ -16,7 +16,7 @@ package(
 # Drawn two-PDK fixture for `mirror_y(columns = {a: b})`
 # (docs/proposals/done/frame_fill.md, step 10): a differential pair mirrored
 # top to bottom whose drain columns `op_c` and `on_c` stand beside their drain
-# contacts with a one-sided `spacing(["outp"], ["vss"], times = 30)` and no
+# contacts with a one-sided `spacing([net("outp")], [net("vss")], times = 30)` and no
 # `max_centre_distance`.
 # `paired` writes `mirror_y(nets = schematic(), columns = {op_c: on_c})` and
 # passes DRC, LVS, extraction and the symmetry test on both PDKs with `outp`

@@ -293,8 +293,8 @@ pub fn run_a_lone_terminal_is_its_pin_only_where_its_metal_holds_a_vias_pad() {
          and `cc`'s terminals of \"vss\" are 330 by 5130 nm of m4, which holds no pad of a via \
          from the metal above, 1180 by 1180 nm: make the pin a piece of its own, a strap on a \
          layer above it to a column, or a pin column (in fixture on sky130A)\n\
-         \x20               s_vss := strap(\"vss\", contacts(cc)),\n\
-         \x20               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+         \x20               s_vss := strap(net(\"vss\"), contacts(cc)),\n\
+         \x20               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
     );
 }
 
@@ -427,11 +427,11 @@ pub fn run_a_wire_that_takes_one_terminal_alone_on_its_metal_is_refused() {
     assert_eq!(String::from_utf8_lossy(&ran.stderr), "");
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
-        "lone_terminal.stk:14:44: the wire of \"mid\" on `t_mid` takes one of `chain`'s \
+        "lone_terminal.stk:14:49: the wire of \"mid\" on `t_mid` takes one of `chain`'s \
          terminals of \"mid\" alone, on its own metal, m1, so it draws nothing beyond the \
          terminal (in fixture on gf180mcuD)\n\
-         \x20               t_mid := track(wire(\"mid\", contacts(chain), layer = \"m1\")),\n\
-         \x20                                          ^^^^^^^^^^^^^^^\n"
+         \x20               t_mid := track(wire(net(\"mid\"), contacts(chain), layer = \"m1\")),\n\
+         \x20                                               ^^^^^^^^^^^^^^^\n"
     );
 
     // The graph that it would make, the terminal's pin alone, which the
@@ -483,13 +483,13 @@ pub fn run_a_column_across_a_block_that_a_subcell_places_lowers_over_the_block()
         \x20                   right_end(r),\n\
         \x20               ],\n\
         \x20               rows = [\n\
-        \x20                   r := cells(held()),\n\
+        \x20                   r := cell(held()),\n\
         \x20               ],\n\
         \x20           ),\n\
         \x20       ],\n\
         \x20       interface = interface(\n\
         \x20           ports = [\n\
-        \x20               port(\"bias\", contact_set(r, \"bias\")),\n\
+        \x20               expose(port(\"bias\"), contact_set(r, net(\"bias\"))),\n\
         \x20           ],\n\
         \x20       ),\n\
         \x20   )\n\n\n";
@@ -502,7 +502,7 @@ pub fn run_a_column_across_a_block_that_a_subcell_places_lowers_over_the_block()
         (
             "held",
             "mirrored",
-            text.replace("cells(held())", r#"cells(held(), mirrored = ["held"])"#),
+            text.replace("cell(held())", r#"cell(held(), mirrored = True)"#),
             1,
             true,
             180,
@@ -510,7 +510,7 @@ pub fn run_a_column_across_a_block_that_a_subcell_places_lowers_over_the_block()
         (
             "held",
             "turned",
-            text.replace("cells(held())", r#"cells(held(), turned = {"held": 180})"#),
+            text.replace("cell(held())", r#"cell(held(), turned = 180)"#),
             1,
             false,
             180,
@@ -518,7 +518,7 @@ pub fn run_a_column_across_a_block_that_a_subcell_places_lowers_over_the_block()
         (
             "held",
             "quarter",
-            text.replace("cells(held())", r#"cells(held(), turned = {"held": 90})"#),
+            text.replace("cell(held())", r#"cell(held(), turned = 90)"#),
             1,
             false,
             90,
@@ -527,7 +527,7 @@ pub fn run_a_column_across_a_block_that_a_subcell_places_lowers_over_the_block()
             "wrap",
             "nested",
             text.replacen("\nlayout(\n", &format!("\n{outer}layout(\n"), 1)
-                .replace("wide := cells(held())", "wide := cells(wrap())"),
+                .replace("wide := cell(held())", "wide := cell(wrap())"),
             2,
             false,
             0,
@@ -626,7 +626,7 @@ pub fn run_a_column_across_a_subcells_empty_interior_lowers() {
         }),
         ..Default::default()
     };
-    let mirrored_text = text.replace("cells(held())", r#"cells(held(), mirrored = ["held"])"#);
+    let mirrored_text = text.replace("cell(held())", r#"cell(held(), mirrored = True)"#);
     for (mirrored, want_mirror, want_rotation, want_x, case_text) in [
         (false, false, 0i32, (15_000i64, 45_000i64), text.as_str()),
         (

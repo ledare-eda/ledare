@@ -56,23 +56,23 @@ fn reversed_left_of_on_foreign_vias_is_refused() {
             ],
             rows = [
                 t_top := track(
-                    wire(\"a\", cm_ccr_t := via(cm_ccr), to = \"left\"),
-                    wire(\"b\", {nb_t_j}, to = \"left\"),
+                    wire(net(\"a\"), cm_ccr_t := via(cm_ccr), to = \"left\"),
+                    wire(net(\"b\"), {nb_t_j}, to = \"left\"),
                 ),
-                r0 := rail(\"vss\"),
+                r0 := rail(net(\"vss\")),
             ],
         ),
         frame(
             columns = [
-                cm_ccr := column(\"a\"),
-                nb_cl := column(\"b\"),
+                cm_ccr := column(net(\"a\")),
+                nb_cl := column(net(\"b\")),
                 left_end(r1),
                 right_end(r1),
-                far_m4 := column(\"c\", layer = \"m4\"),
+                far_m4 := column(net(\"c\"), layer = \"m4\"),
             ],
             rows = [
-                t_mid := track(wire(\"b\", nb_cl, to = \"right\")),
-                r1 := rail(\"vss\"),
+                t_mid := track(wire(net(\"b\"), nb_cl, to = \"right\")),
+                r1 := rail(net(\"vss\")),
             ],
         ),
         frame(
@@ -81,10 +81,10 @@ fn reversed_left_of_on_foreign_vias_is_refused() {
                 right_end(r2),
             ],
             rows = [
-                r2 := rail(\"vss\"),
+                r2 := rail(net(\"vss\")),
                 t_bot := track(
-                    wire(\"a\", cm_ccr_b := via(cm_ccr), to = \"right\"),
-                    wire(\"c\", {far_j}, to = \"right\"),
+                    wire(net(\"a\"), cm_ccr_b := via(cm_ccr), to = \"right\"),
+                    wire(net(\"c\"), {far_j}, to = \"right\"),
                 ),
             ],
         ),
@@ -203,20 +203,20 @@ fn shared_cell_pin_reversed_explicit_chain_passes_frontend() {
     frames = [
         frame(
             columns = [
-                feed := column(\"bias\", to = \"top\"),
+                feed := column(net(\"bias\"), to = \"top\"),
                 left_end(strips),
-                up := column(\"bias\"),
-                middle := column(\"bias\"),
-                down := column(\"bias\", to = \"bottom\"),
+                up := column(net(\"bias\")),
+                middle := column(net(\"bias\")),
+                down := column(net(\"bias\"), to = \"bottom\"),
                 right_end(strips),
             ],
             rows = [
-                high := track(wire(\"bias\", feed, middle, layer = \"m3\")),
-                low := track(wire(\"bias\", feed, up, layer = \"m3\")),
-                strips := cells(\"XK\"),
+                high := track(wire(net(\"bias\"), feed, middle, layer = \"m3\")),
+                low := track(wire(net(\"bias\"), feed, up, layer = \"m3\")),
+                strips := cell(part(\"XK\")),
             ],
             straps = [
-                strap(\"bias\", [contacts(strips), up, down], layer = \"m3\"),
+                strap(net(\"bias\"), [contacts(strips), up, down], layer = \"m3\"),
             ],
         ),
     ],

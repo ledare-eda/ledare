@@ -1,0 +1,67 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+bias = net("bias")
+supplies = [net("vdd"), "vss"]
+mixed = [net("vdd"), part("M1")]
+masks = [part("XP")] if p().doubled else [net("vss")]
+
+
+def pair():
+    return layout(
+        frames = [
+            frame(
+                columns = [left_end(row_m), right_end(row_m)],
+                rows = [row_m := row("M1 | M2", sd = "up")],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(a, b, c, d, e, f, g),
+                vss := column("vss", centred_on = contact_set(a, "vss")),
+                wrong := column(pin("M1.d")),
+                bus := column(net("p\nq")),
+                inside := column(net("X1/tail")),
+                right_end(a, b, c, d, e, f, g),
+            ],
+            rows = [
+                a := cells("XC"),
+                b := cells(part("XC")),
+                c := cells(pair()),
+                d := cell("XC", mirrored = [part("XC")], turned = {part("XC"): 90}),
+                e := cell(pair),
+                f := cell(net("vss")),
+                g := cells(
+                    "XP | XN",
+                    mirrored = ["XP"],
+                    turned = {"XP": 90, pin("XN.a"): 90, part("X1/XN"): 90},
+                ),
+                t := track(
+                    w_inp := wire("inp", contacts(g, only = ["XP.a", site("XN.a", key = "left")])),
+                    w_inn := wire(
+                        net("inn"),
+                        contacts(g, only = [site(pin("XP.a"), "left"), site(pin("XN.a")), net("inn")]),
+                    ),
+                ),
+            ],
+            symmetry = [mirror_x(nets = {"inp": "inn", net("a"): pin("X1.b")})],
+        ),
+    ],
+    statements = [
+        spacing(["inp"], net("inn"), times = 2),
+        min_width([net("inp") if p().doubled else net("inn")], 400),
+        shield("bias", by = net("vss") if p().doubled else "vdd"),
+        single_cuts([net(p().label)]),
+        same_metal([part("X1/M1"), "M2"], coverage = "equal"),
+        require(net("a") == net("b"), why = "a comparison"),
+        allow_unrelated_conductors([pin("M1.d")], why = "a pin is no part"),
+        no_widening(nets = mixed, why = "two kinds in one list"),
+        no_end_pads(nets = masks, why = "two kinds in two branches"),
+        allow_min_space(nets = supplies, why = "a string among references"),
+    ],
+)

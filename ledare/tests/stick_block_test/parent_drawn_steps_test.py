@@ -312,7 +312,7 @@ class PlacedTest(unittest.TestCase):
         child_module = block.instance("X1").name
         expected_rows_error = (
             f"{_BLOCK}: the rows that its stick diagram declares can't be placed:\n"
-            f"{package.top}: parent_drawn.stk:13: instances('X1', name='x1'): "
+            f"{package.top}: parent_drawn.stk:19: instances('X1', name='x1'): "
             f"no cells are given of X1's module, {child_module}: a row of "
             "cells places a block as the cell that the block's own layout "
             "drew, given as data and found by its module's name; name the "
@@ -333,7 +333,7 @@ class PlacedTest(unittest.TestCase):
             "diagram, parent_drawn.stk (step draw): nothing that reads the layout "
             "can be built until it can.\n"
             f"{_BLOCK}: the rows that its stick diagram declares can't be placed:\n"
-            f"{package.top}: parent_drawn.stk:13: instances('X1', name='x1'): "
+            f"{package.top}: parent_drawn.stk:19: instances('X1', name='x1'): "
             f"X1: no cells of its module, {child_module}, are given. A "
             "layout places a block as the cell that the block's own layout "
             "drew, given to it as data, found by its module's name in a row "
@@ -513,13 +513,13 @@ class StatementsTest(unittest.TestCase):
         self.assertEqual((step, code), ("draw", 0), said)
 
     def test_forwarded_child_site_pins_the_childs_pin_as_the_port(self) -> None:
-        """With g exported via `contact_set(x1, "g")` instead of `w_g`: the
+        """With g exported via `contact_set(x1, net("g"))` instead of `w_g`: the
         parent's pins of g are a copy of each of its child's pins of g,
         where the rows placed them, and metal of g under each."""
         text = _located(ARGUMENTS.diagram).read_text()
         forwarded = text.replace(
-            'port("g", w_g)',
-            'port("g", contact_set(x1, "g"))',
+            'expose(port("g"), w_g)',
+            'expose(port("g"), contact_set(x1, net("g")))',
             1,
         ).replace("w_g := wire(", "wire(", 1)
         self.assertNotEqual(forwarded, text)
@@ -592,40 +592,40 @@ class StatementsTest(unittest.TestCase):
 _TWO_ROWS = """layout(
     interface = interface(
         ports = [
-            port("d", w_d),
-            port("g", w_g),
-            port("d2", w_d2),
-            port("g2", w_g2),
-            port("s", sites = {"x1": contact_set(x1, "s"), "x2": contact_set(x2, "s")}),
+            expose(port("d"), w_d),
+            expose(port("g"), w_g),
+            expose(port("d2"), w_d2),
+            expose(port("g2"), w_g2),
+            expose(port("s"), sites = {"x1": contact_set(x1, net("s")), "x2": contact_set(x2, net("s"))}),
         ],
         requires_from_parent = [
-            connect("s", any_of = ["x1", "x2"]),
+            connect(port("s"), any_of = ["x1", "x2"]),
         ],
     ),
     frames = [
         frame(
             columns = [
-                s_left := column("s", layer = "m5"),
+                s_left := column(net("s"), layer = "m5"),
                 left_end(x1, x2),
                 right_end(x1, x2),
-                s_right := column("s", layer = "m5"),
+                s_right := column(net("s"), layer = "m5"),
             ],
             rows = [
-                x1 := cells(
-                    "X1",
+                x1 := cell(
+                    part("X1"),
                     above = [
                         t_d := track(
                             w_d := wire(
-                                "d",
+                                net("d"),
                                 contacts(x1),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
                         ),
-                        t_s := track(wire("s", contacts(x1), s_right, layer = "m4")),
+                        t_s := track(wire(net("s"), contacts(x1), s_right, layer = "m4")),
                         t_g := track(
                             w_g := wire(
-                                "g",
+                                net("g"),
                                 contacts(x1),
                                 layer = "m4",
                                 to = ["left", "right"],
@@ -633,23 +633,23 @@ _TWO_ROWS = """layout(
                         ),
                     ],
                 ),
-                t_between := track(wire("s", s_left, s_right, layer = "m3")),
-                x2 := cells(
-                    "X2",
-                    mirrored = ["X2"],
+                t_between := track(wire(net("s"), s_left, s_right, layer = "m3")),
+                x2 := cell(
+                    part("X2"),
+                    mirrored = True,
                     above = [
                         t_d2 := track(
                             w_d2 := wire(
-                                "d2",
+                                net("d2"),
                                 contacts(x2),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
                         ),
-                        t_s2 := track(wire("s", contacts(x2), s_right, layer = "m4")),
+                        t_s2 := track(wire(net("s"), contacts(x2), s_right, layer = "m4")),
                         t_g2 := track(
                             w_g2 := wire(
-                                "g2",
+                                net("g2"),
                                 contacts(x2),
                                 layer = "m4",
                                 to = ["left", "right"],
@@ -661,7 +661,7 @@ _TWO_ROWS = """layout(
         ),
     ],
     statements = [
-        single_cuts(["d", "d2", "g", "g2", "s"]),
+        single_cuts([net("d"), net("d2"), net("g"), net("g2"), net("s")]),
     ],
 )
 """

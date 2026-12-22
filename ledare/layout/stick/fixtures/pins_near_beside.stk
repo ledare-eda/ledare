@@ -15,28 +15,34 @@ def half():
     return layout(
         interface = interface(
             ports = [
-                port("d", edge_part(d_col, "top")),
-                port("e", edge_part(e_col, "top")),
-                port("g", edge_part(g_col, "bottom")),
-                port("h", edge_part(h_col, "bottom")),
-                port("s", ground),
+                expose(port("d"), edge_part(d_col, "top")),
+                expose(port("e"), edge_part(e_col, "top")),
+                expose(port("g"), edge_part(g_col, "bottom")),
+                expose(port("h"), edge_part(h_col, "bottom")),
+                expose(port("s"), ground),
             ],
         ),
         frames = [
             frame(
                 columns = [
                     left_end(ground, m),
-                    d_col := column("d", min_width = 500, to = "top"),
-                    g_col := column("g", to = "bottom"),
-                    e_col := column("e", min_width = 500, to = "top"),
-                    h_col := column("h", to = "bottom"),
+                    d_col := column(net("d"), min_width = 500, to = "top"),
+                    g_col := column(net("g"), to = "bottom"),
+                    e_col := column(net("e"), min_width = 500, to = "top"),
+                    h_col := column(net("h"), to = "bottom"),
                     right_end(ground, m),
                 ],
                 rows = [
-                    ground := rail("s", contacts(m)),
-                    t_d := track(wire("d", [contacts(m), d_col]), wire("e", [contacts(m), e_col])),
+                    ground := rail(net("s"), contacts(m)),
+                    t_d := track(
+                        wire(net("d"), [contacts(m), d_col]),
+                        wire(net("e"), [contacts(m), e_col]),
+                    ),
                     m := row("M1 / M2", sd = "up"),
-                    t_g := track(wire("g", [gate(m), g_col]), wire("h", [gate(m), h_col])),
+                    t_g := track(
+                        wire(net("g"), [gate(m), g_col]),
+                        wire(net("h"), [gate(m), h_col]),
+                    ),
                 ],
             ),
         ],
@@ -46,28 +52,28 @@ def half():
 layout(
     interface = interface(
         ports = [
-            port("d", edge_part(d_col, "top")),
-            port("e", edge_part(e_col, "top")),
-            port("g", contact_set(y, "g")),
-            port("h", contact_set(y, "h")),
-            port("s", contact_set(y, "s")),
+            expose(port("d"), edge_part(d_col, "top")),
+            expose(port("e"), edge_part(e_col, "top")),
+            expose(port("g"), contact_set(y, net("g"))),
+            expose(port("h"), contact_set(y, net("h"))),
+            expose(port("s"), contact_set(y, net("s"))),
         ],
     ),
     frames = [
         frame(
             columns = [
-                d_col := column("d", layer = "m4", min_width = width, to = "top"),
+                d_col := column(net("d"), layer = "m4", min_width = width, to = "top"),
                 left_end(y),
-                e_col := column("e", layer = "m4", min_width = width, to = "top"),
+                e_col := column(net("e"), layer = "m4", min_width = width, to = "top"),
                 right_end(y),
             ],
             rows = [
-                y := cells(
+                y := cell(
                     half(),
                     above = [
                         t_y := track(
-                            wire("d", d_col, contacts(y), layer = "m4"),
-                            wire("e", [contacts(y), e_col], layer = "m4"),
+                            wire(net("d"), d_col, contacts(y), layer = "m4"),
+                            wire(net("e"), [contacts(y), e_col], layer = "m4"),
                         ),
                     ],
                 ),

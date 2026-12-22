@@ -356,7 +356,7 @@ fn repeated_connect_declarations_preserve_distinct_locations_and_partial_witness
         assert!(!entry.component_paths.is_empty());
         assert_eq!(
             entry.covering_requirements,
-            vec!["connect(\"vdd\", all_of = [\"Lleft\"])".to_string()]
+            vec!["connect(port(\"vdd\"), all_of = [\"Lleft\"])".to_string()]
         );
     }
 }
@@ -676,7 +676,7 @@ fn terminal_piece_diagnostics_resolve_row_named_and_device_named_owners_across_s
         assert_eq!(
             diag.declaring_location.as_option().map(|l| l.line),
             Some(121),
-            "{endpoint}: declaring_location must point to port(\"yl\", ...)"
+            "{endpoint}: declaring_location must point to expose(port(\"yl\"), ...)"
         );
         assert_eq!(
             diag.using_location.as_option().map(|l| l.line),

@@ -6,53 +6,53 @@ pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 layout(
     interface = interface(
         ports = [
-            port("al", site("XL.a")),
-            port("yl", site("XL.y", "right")),
-            port("yr", yr_pin),
-            port("vdd", site("XL.vdd")),
-            port("vss", site("XL.vss")),
+            expose(port("al"), site(pin("XL.a"))),
+            expose(port("yl"), site(pin("XL.y"), key = "right")),
+            expose(port("yr"), yr_pin),
+            expose(port("vdd"), site(pin("XL.vdd"))),
+            expose(port("vss"), site(pin("XL.vss"))),
         ],
     ),
     frames = [
         frame(
             columns = [
-                yl_col := column("yl", min_width = pin_width),
-                vdd_col := column("vdd", min_width = pin_width),
+                yl_col := column(net("yl"), min_width = pin_width),
+                vdd_col := column(net("vdd"), min_width = pin_width),
                 left_end(xl_row, vdd, pmos, nmos_top, vss, rows),
-                yr_pin := column("yr", min_width = pin_width, to = "bottom"),
+                yr_pin := column(net("yr"), min_width = pin_width, to = "bottom"),
                 right_end(xl_row, vdd, pmos, nmos_top, vss, rows),
-                vss_col := column("vss", min_width = pin_width),
+                vss_col := column(net("vss"), min_width = pin_width),
             ],
             rows = [
-                xl_row := cells(
-                    "XL",
+                xl_row := cell(
+                    part("XL"),
                     above = [
-                        t_vdd := track(wire("vdd", vdd_col, contacts(xl_row), layer = "m4")),
+                        t_vdd := track(wire(net("vdd"), vdd_col, contacts(xl_row), layer = "m4")),
                         t_yl_top := track(
                             wire(
-                                "yl",
+                                net("yl"),
                                 yl_col,
                                 contacts(xl_row, only_sites = ["left"]),
                                 layer = "m4",
                             ),
                         ),
-                        t_vss := track(wire("vss", contacts(xl_row), vss_col, layer = "m4")),
+                        t_vss := track(wire(net("vss"), contacts(xl_row), vss_col, layer = "m4")),
                     ],
                 ),
-                vdd := rail("vdd", contacts(pmos), vdd_col, to = ["left", "right"]),
+                vdd := rail(net("vdd"), contacts(pmos), vdd_col, to = ["left", "right"]),
                 pmos := row(
                     "MP",
-                    below = [t_yr_pmos := track(wire("yr", yr_pin, contacts(pmos)))],
+                    below = [t_yr_pmos := track(wire(net("yr"), yr_pin, contacts(pmos)))],
                     sd = "up",
                 ),
-                t_yl := track(wire("yl", yl_col, gate(pmos), gate(nmos_top))),
+                t_yl := track(wire(net("yl"), yl_col, gate(pmos), gate(nmos_top))),
                 nmos_top := row(
                     "MN",
-                    below = [t_yr_nmos_top := track(wire("yr", yr_pin, contacts(nmos_top)))],
+                    below = [t_yr_nmos_top := track(wire(net("yr"), yr_pin, contacts(nmos_top)))],
                     sd = "down",
                 ),
                 vss := rail(
-                    "vss",
+                    net("vss"),
                     contacts(nmos_top),
                     contacts(rows),
                     vss_col,
@@ -60,10 +60,10 @@ layout(
                 ),
                 rows := row(
                     "MN",
-                    above = [t_yr_rows := track(wire("yr", yr_pin, contacts(rows)))],
+                    above = [t_yr_rows := track(wire(net("yr"), yr_pin, contacts(rows)))],
                     sd = "up",
                 ),
-                t_yl_rows := track(wire("yl", yl_col, gate(rows))),
+                t_yl_rows := track(wire(net("yl"), yl_col, gate(rows))),
             ],
         ),
     ],

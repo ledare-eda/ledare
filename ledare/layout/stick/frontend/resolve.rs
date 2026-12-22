@@ -20,6 +20,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use formulas::{Diagnostic, Values};
+use reference_kinds::Kind as Circuit;
 use rows::declarations;
 use rows::text::Value;
 
@@ -610,7 +611,6 @@ fn built(
         rings: Vec::new(),
         bodies: BTreeMap::new(),
         placed: BTreeMap::new(),
-        placing: None,
         frame_exists: true,
         diagnostics: Vec::new(),
     };
@@ -670,9 +670,6 @@ struct Builder<'a> {
     /// The instances that the rows of cells built so far place, each with
     /// its row's pattern's place.
     placed: BTreeMap<String, Span>,
-    /// The subcell that the row of cells being built places, which its
-    /// `mirrored` and `turned` name as they would its instances.
-    placing: Option<String>,
     /// Whether the frame that the first pass is in exists: one that
     /// doesn't takes every entry of its lists with it.
     frame_exists: bool,
@@ -1150,15 +1147,7 @@ impl<'a> Builder<'a> {
 
     fn devices(&mut self, devices: Vec<String>, range: Span) -> Vec<String> {
         for device in &devices {
-            if let Some(subcell) = &self.placing {
-                if device != subcell {
-                    let message = format!(
-                        "{device:?} isn't the subcell that this row of cells places, \
-                         `{subcell}`, which it names alone"
-                    );
-                    self.fail(range, message);
-                }
-            } else if !self.facts.devices.contains_key(device) {
+            if !self.facts.devices.contains_key(device) {
                 self.fail(range, format!("{device:?} is no device of the schematic"));
             }
         }
@@ -1188,7 +1177,7 @@ impl<'a> Builder<'a> {
                     format!(
                         "{path:?} names a device of no block of the schematic's: a path names a \
                          placed block's device from one of the schematic's instances, as \
-                         \"XC/M1\""
+                         `part(\"XC/M1\")`"
                     ),
                 );
             }
@@ -1503,7 +1492,7 @@ impl<'a> Builder<'a> {
                         self.fail(
                             range,
                             format!(
-                                "`{word}`' `turned` names {name:?} twice: it turns each name once"
+                                "`{word}`' `turned` names {name:?} twice: it turns each part once"
                             ),
                         );
                         continue;
@@ -1529,19 +1518,113 @@ impl<'a> Builder<'a> {
         found
     }
 
-    /// A row of cells, `id`, in frame `index`: its pattern's words
-    /// instances of the schematic, each placed by no row of cells before
-    /// it; its own tracks; and the instances that it mirrors and turns,
-    /// its own, each once, as the rows' crate checks them
-    /// (`instances_mirrored`, `instances_turned`), a turn's angle at its
-    /// place.
+    /// A row of cells, `id`, in frame `index`: the instances of its pattern,
+    /// or its one child, each placed by no row of cells before it; its own
+    /// tracks; and how each instance lies.
     fn cells(&mut self, r: &doc::Cells, id: Id, index: usize) -> Cells {
-        let formula = match &r.of {
-            doc::CellsOf::Pattern(formula) => formula,
-            doc::CellsOf::Subcell(name) => return self.subcell_row(r, name, id, index),
+        let above = r
+            .above
+            .iter()
+            .filter_map(|t| self.track(t, index, Some((id, Side::Up))))
+            .collect();
+        let below = r
+            .below
+            .iter()
+            .filter_map(|t| self.track(t, index, Some((id, Side::Down))))
+            .collect();
+        let mut row = Cells {
+            pattern: Pattern {
+                text: String::new(),
+                left: Vec::new(),
+                right: None,
+            },
+            subcell: None,
+            exports: Vec::new(),
+            above,
+            below,
+            mirrored: Vec::new(),
+            turned: Vec::new(),
         };
-        let pattern = self.pattern(formula, DeviceKind::Instance);
-        let range = formula.node.range;
+        match &r.of {
+            doc::CellsOf::Pattern {
+                pattern,
+                mirrored,
+                turned,
+            } => {
+                row.pattern = self.pattern(pattern, DeviceKind::Instance);
+                self.place(&row.pattern, pattern.node.range);
+                let names: Vec<String> = row.pattern.devices().cloned().collect();
+                row.mirrored = self.mirrored(mirrored, &row.pattern, &names);
+                row.turned = self.cells_turned(turned, &row.pattern, &names);
+            }
+            doc::CellsOf::One {
+                child,
+                mirrored,
+                turned,
+            } => {
+                let name = match child {
+                    doc::Child::Part(name) => {
+                        row.pattern = self.instance(name);
+                        self.place(&row.pattern, name.range);
+                        name
+                    }
+                    doc::Child::Subcell(name) => {
+                        row.subcell = Some(name.value.clone());
+                        row.exports = self.exports.get(&name.value).cloned().unwrap_or_default();
+                        name
+                    }
+                };
+                if self.keyword(mirrored) == Some(true) {
+                    row.mirrored.push(name.value.clone());
+                }
+                if let Some(angle) = self.keyword(turned)
+                    && angle != 0
+                {
+                    match declarations::check_turn(&name.value, angle) {
+                        Ok(()) => row.turned.push((name.value.clone(), angle)),
+                        Err(_) => self.fail(
+                            turned.as_ref().map_or(r.range, |turned| turned.node.range),
+                            format!("`cell`'s `turned` is 0, 90, 180 or 270, not {angle}"),
+                        ),
+                    }
+                }
+            }
+        }
+        row
+    }
+
+    /// The pattern of a row of the instance `name` alone, refused where it is
+    /// no instance of the schematic.
+    fn instance(&mut self, name: &Spanned<String>) -> Pattern {
+        let written = Circuit::Part.written(&name.value);
+        match self.facts.devices.get(&name.value) {
+            None => self.fail(
+                name.range,
+                format!(
+                    "`cell({written})`: {:?} is no device of the schematic",
+                    name.value
+                ),
+            ),
+            Some(device) if device.kind != DeviceKind::Instance => self.fail(
+                name.range,
+                format!(
+                    "`cell({written})`: {:?} is {}, and a row of cells places instances of blocks",
+                    name.value,
+                    device.kind.what()
+                ),
+            ),
+            Some(_) => {}
+        }
+        Pattern {
+            text: name.value.clone(),
+            left: vec![name.value.clone()],
+            right: None,
+        }
+    }
+
+    /// Records the instances of `pattern`, a row of cells' at `range`, as
+    /// placed, refusing one that a row before it places.
+    fn place(&mut self, pattern: &Pattern, range: Span) {
         for name in pattern.devices() {
             if !matches!(
                 self.facts.devices.get(name.as_str()),
@@ -1563,125 +1646,67 @@ impl<'a> Builder<'a> {
                 self.placed.insert(name.clone(), range);
             }
         }
-        let above = r
-            .above
-            .iter()
-            .filter_map(|t| self.track(t, index, Some((id, Side::Up))))
-            .collect();
-        let below = r
-            .below
-            .iter()
-            .filter_map(|t| self.track(t, index, Some((id, Side::Down))))
-            .collect();
-        let names: Vec<String> = pattern.devices().cloned().collect();
+    }
+
+    /// The instances that `written`, the `mirrored` of a row of cells of
+    /// `pattern`, mirrors: `names`, the row's, each once, as the rows' crate
+    /// checks them (`instances_mirrored`).
+    fn mirrored(
+        &mut self,
+        written: &Option<doc::Formula<Option<types::List<types::Part>>>>,
+        pattern: &Pattern,
+        names: &[String],
+    ) -> Vec<String> {
         let mut mirrored: Vec<String> = Vec::new();
-        if let Some(formula) = &r.mirrored {
-            let range = formula.node.range;
-            let written = self.value(formula).flatten().unwrap_or_default();
-            for name in self.devices(written, range) {
-                // Only a computed list gets here with a name twice:
-                // reading refuses a literal one's at the repeat.
-                if mirrored.contains(&name) {
-                    self.fail(
-                        range,
-                        format!(
-                            "`cells`' `mirrored` names {name:?} twice: it mirrors each name once"
-                        ),
-                    );
-                    continue;
-                }
-                mirrored.push(name);
-            }
-            if let Err(wrong) = declarations::instances_mirrored(&names, &mirrored) {
+        let Some(formula) = written else {
+            return mirrored;
+        };
+        let range = formula.node.range;
+        let written = self.value(formula).flatten().unwrap_or_default();
+        for name in self.devices(written, range) {
+            // Only a computed list gets here with a name twice: reading
+            // refuses a literal one's at the repeat.
+            if mirrored.contains(&name) {
                 self.fail(
                     range,
-                    format!("a row of cells' pattern {:?}: {wrong}", pattern.text),
+                    format!("`cells`' `mirrored` names {name:?} twice: it mirrors each part once"),
                 );
+                continue;
             }
+            mirrored.push(name);
         }
+        if let Err(wrong) = declarations::instances_mirrored(names, &mirrored) {
+            self.fail(
+                range,
+                format!("a row of cells' pattern {:?}: {wrong}", pattern.text),
+            );
+        }
+        mirrored
+    }
+
+    /// The turns of `written`, the `turned` of a row of cells of `pattern`,
+    /// whose instances are `names`, as the rows' crate checks them
+    /// (`instances_turned`).
+    fn cells_turned(
+        &mut self,
+        written: &Option<doc::Turned>,
+        pattern: &Pattern,
+        names: &[String],
+    ) -> Turned {
         let turned: Turned = self
-            .turns(&r.turned, "cells")
+            .turns(written, "cells")
             .into_iter()
             .map(|(name, angle, _)| (name, angle))
             .collect();
         if let (Some(written), Err(wrong)) =
-            (&r.turned, declarations::instances_turned(&names, &turned))
+            (written, declarations::instances_turned(names, &turned))
         {
             self.fail(
                 written.range(),
                 format!("a row of cells' pattern {:?}: {wrong}", pattern.text),
             );
         }
-        Cells {
-            pattern,
-            subcell: None,
-            exports: Vec::new(),
-            above,
-            below,
-            mirrored,
-            turned,
-        }
-    }
-
-    /// A row of cells, `id`, in frame `index`, that places the subcell
-    /// `name` alone: its own tracks, and its `mirrored` and `turned`, which
-    /// name the subcell, each once.
-    fn subcell_row(
-        &mut self,
-        r: &doc::Cells,
-        name: &Spanned<String>,
-        id: Id,
-        index: usize,
-    ) -> Cells {
-        let above = r
-            .above
-            .iter()
-            .filter_map(|t| self.track(t, index, Some((id, Side::Up))))
-            .collect();
-        let below = r
-            .below
-            .iter()
-            .filter_map(|t| self.track(t, index, Some((id, Side::Down))))
-            .collect();
-        self.placing = Some(name.value.clone());
-        let mut mirrored: Vec<String> = Vec::new();
-        if let Some(formula) = &r.mirrored {
-            let range = formula.node.range;
-            let written = self.value(formula).flatten().unwrap_or_default();
-            for name in self.devices(written, range) {
-                // Only a computed list gets here with a name twice:
-                // reading refuses a literal one's at the repeat.
-                if mirrored.contains(&name) {
-                    self.fail(
-                        range,
-                        format!(
-                            "`cells`' `mirrored` names {name:?} twice: it mirrors each name once"
-                        ),
-                    );
-                    continue;
-                }
-                mirrored.push(name);
-            }
-        }
-        let turned: Turned = self
-            .turns(&r.turned, "cells")
-            .into_iter()
-            .map(|(name, angle, _)| (name, angle))
-            .collect();
-        self.placing = None;
-        Cells {
-            pattern: Pattern {
-                text: String::new(),
-                left: Vec::new(),
-                right: None,
-            },
-            subcell: Some(name.value.clone()),
-            exports: self.exports.get(&name.value).cloned().unwrap_or_default(),
-            above,
-            below,
-            mirrored,
-            turned,
-        }
+        turned
     }
 
     fn build(&mut self, layout: &doc::Layout) -> Variant {
@@ -1804,13 +1829,14 @@ impl<'a> Builder<'a> {
                     });
                 }
                 doc::PortEntry::Forward(fwd) => {
+                    let written = Circuit::Pin.written(&fwd.pin.value);
                     let Some(dev) = self.facts.devices.get(&fwd.instance) else {
                         self.fail(
                             fwd.pin.range,
                             format!(
-                                "`forward({:?})` names unknown instance {:?}: not a block \
+                                "`forward({written})` names unknown instance {:?}: not a block \
                                  instance of the schematic",
-                                fwd.pin.value, fwd.instance
+                                fwd.instance
                             ),
                         );
                         continue;
@@ -1819,8 +1845,7 @@ impl<'a> Builder<'a> {
                         self.fail(
                             fwd.pin.range,
                             format!(
-                                "`forward({:?})` names {:?}, which is {}, not a block instance",
-                                fwd.pin.value,
+                                "`forward({written})` names {:?}, which is {}, not a block instance",
                                 fwd.instance,
                                 dev.kind.what()
                             ),
@@ -1831,9 +1856,9 @@ impl<'a> Builder<'a> {
                         self.fail(
                             fwd.pin.range,
                             format!(
-                                "`forward({:?})` names unknown or unconnected port {:?} on \
+                                "`forward({written})` names unknown or unconnected port {:?} on \
                                  instance {:?}",
-                                fwd.pin.value, fwd.child_port, fwd.instance
+                                fwd.child_port, fwd.instance
                             ),
                         );
                         continue;
@@ -1849,13 +1874,18 @@ impl<'a> Builder<'a> {
                     });
                 }
                 doc::PortEntry::ForwardGroup(fg) => {
+                    let written = format!(
+                        "forward_group({}, {:?})",
+                        Circuit::Part.written(&fg.instance.value),
+                        fg.group.value
+                    );
                     let Some(dev) = self.facts.devices.get(&fg.instance.value) else {
                         self.fail(
                             fg.instance.range,
                             format!(
-                                "`forward_group({:?}, {:?})` names unknown instance {:?}: not a \
+                                "`{written}` names unknown instance {:?}: not a \
                                  block instance of the schematic",
-                                fg.instance.value, fg.group.value, fg.instance.value
+                                fg.instance.value
                             ),
                         );
                         continue;
@@ -1864,10 +1894,8 @@ impl<'a> Builder<'a> {
                         self.fail(
                             fg.instance.range,
                             format!(
-                                "`forward_group({:?}, {:?})` names {:?}, which is {}, not a block \
+                                "`{written}` names {:?}, which is {}, not a block \
                                  instance",
-                                fg.instance.value,
-                                fg.group.value,
                                 fg.instance.value,
                                 dev.kind.what()
                             ),
@@ -1880,13 +1908,7 @@ impl<'a> Builder<'a> {
                     {
                         Ok(members) => members,
                         Err(err) => {
-                            self.fail(
-                                fg.group.range,
-                                format!(
-                                    "`forward_group({:?}, {:?})`: {err}",
-                                    fg.instance.value, fg.group.value
-                                ),
-                            );
+                            self.fail(fg.group.range, format!("`{written}`: {err}"));
                             continue;
                         }
                     };
@@ -1898,10 +1920,8 @@ impl<'a> Builder<'a> {
                             self.fail(
                                 excl.range,
                                 format!(
-                                    "`forward_group({:?}, {:?})`'s `without` names {:?}, which is \
+                                    "`{written}`'s `without` names {:?}, which is \
                                      not a member of group {:?} (members: {})",
-                                    fg.instance.value,
-                                    fg.group.value,
                                     excl.value,
                                     fg.group.value,
                                     member_names
@@ -1929,10 +1949,10 @@ impl<'a> Builder<'a> {
                             self.fail(
                                 fg.range,
                                 format!(
-                                    "`forward_group({:?}, {:?})` cannot forward unconnected \
+                                    "`{written}` cannot forward unconnected \
                                      member `{}.{child_port}`: exclude it with \
                                      `without = [{child_port:?}]`",
-                                    fg.instance.value, fg.group.value, fg.instance.value
+                                    fg.instance.value
                                 ),
                             );
                             continue;
@@ -2020,6 +2040,7 @@ impl<'a> Builder<'a> {
                     site,
                     along,
                 } => {
+                    let written = Circuit::Port.written(&port.value);
                     let Some(raw_edges) = self.value(to) else {
                         continue;
                     };
@@ -2027,9 +2048,8 @@ impl<'a> Builder<'a> {
                         self.fail(
                             to.node.range,
                             format!(
-                                "`reaches({:?})`'s `to` must name at least one outline edge: \
-                                 \"left\", \"right\", \"top\", or \"bottom\"",
-                                port.value
+                                "`reaches({written})`'s `to` must name at least one outline edge: \
+                                 \"left\", \"right\", \"top\", or \"bottom\""
                             ),
                         );
                         continue;
@@ -2042,8 +2062,7 @@ impl<'a> Builder<'a> {
                                 self.fail(
                                     to.node.range,
                                     format!(
-                                        "`reaches({:?})`'s `to` names edge {word:?} more than once",
-                                        port.value
+                                        "`reaches({written})`'s `to` names edge {word:?} more than once"
                                     ),
                                 );
                                 dup_edge = true;
@@ -2074,14 +2093,14 @@ impl<'a> Builder<'a> {
                     });
                 }
                 doc::GuaranteeKind::ReachesGroup { group, to } => {
+                    let written = Circuit::PortGroup.written(&group.value);
                     if self.facts.cut {
                         self.fail(
                             g.range,
                             format!(
-                                "`reaches_group({:?})` cannot be used in a private subcell: \
+                                "`reaches({written})` cannot be used in a private subcell: \
                                  private subcells have no local schematic port groups; declare \
-                                 `reaches(...)` individually instead",
-                                group.value
+                                 `reaches(port(...), ...)` for each port instead"
                             ),
                         );
                         continue;
@@ -2093,9 +2112,8 @@ impl<'a> Builder<'a> {
                         self.fail(
                             to.node.range,
                             format!(
-                                "`reaches_group({:?})`'s `to` must name at least one outline \
-                                 edge: \"left\", \"right\", \"top\", or \"bottom\"",
-                                group.value
+                                "`reaches({written})`'s `to` must name at least one outline \
+                                 edge: \"left\", \"right\", \"top\", or \"bottom\""
                             ),
                         );
                         continue;
@@ -2108,9 +2126,8 @@ impl<'a> Builder<'a> {
                                 self.fail(
                                     to.node.range,
                                     format!(
-                                        "`reaches_group({:?})`'s `to` names edge {word:?} more \
-                                         than once",
-                                        group.value
+                                        "`reaches({written})`'s `to` names edge {word:?} more \
+                                         than once"
                                     ),
                                 );
                                 dup_edge = true;
@@ -2125,10 +2142,7 @@ impl<'a> Builder<'a> {
                     let members = match self.facts.port_group(&group.value) {
                         Ok(members) => members,
                         Err(err) => {
-                            self.fail(
-                                group.range,
-                                format!("`reaches_group({:?})`: {err}", group.value),
-                            );
+                            self.fail(group.range, format!("`reaches({written})`: {err}"));
                             continue;
                         }
                     };

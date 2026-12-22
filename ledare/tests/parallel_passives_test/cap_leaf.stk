@@ -12,32 +12,32 @@ pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 layout(
     interface = interface(
         ports = [
-            port("top", top_col),
-            port("b0", b0_col),
-            port("b1", b1_col),
-            port("vss", vss_col),
+            expose(port("top"), top_col),
+            expose(port("b0"), b0_col),
+            expose(port("b1"), b1_col),
+            expose(port("vss"), vss_col),
         ],
     ),
     frames = [
         frame(
             columns = [
-                top_col := column("top", min_width = pin_width, to = ["top", "bottom"]),
+                top_col := column(net("top"), min_width = pin_width, to = ["top", "bottom"]),
                 left_end(c0, tie, c1),
                 right_end(c0, tie, c1),
-                b0_col := column("b0", min_width = pin_width, to = ["top", "bottom"]),
-                b1_col := column("b1", min_width = pin_width, to = ["top", "bottom"]),
-                vss_col := column("vss", min_width = pin_width, to = ["top", "bottom"]),
+                b0_col := column(net("b0"), min_width = pin_width, to = ["top", "bottom"]),
+                b1_col := column(net("b1"), min_width = pin_width, to = ["top", "bottom"]),
+                vss_col := column(net("vss"), min_width = pin_width, to = ["top", "bottom"]),
             ],
             rows = [
                 c0 := capacitors("C0", contacts = "right"),
-                tie := rail("vss", vss_col),
+                tie := rail(net("vss"), vss_col),
                 c1 := capacitors("C1", contacts = "right"),
             ],
             straps = [
-                strap("top", top_col, contacts(c0), layer = top),
-                strap("top", top_col, contacts(c1), layer = top),
-                strap("b0", contacts(c0), b0_col, layer = top),
-                strap("b1", contacts(c1), b1_col, layer = top),
+                strap(net("top"), top_col, contacts(c0), layer = top),
+                strap(net("top"), top_col, contacts(c1), layer = top),
+                strap(net("b0"), contacts(c0), b0_col, layer = top),
+                strap(net("b1"), contacts(c1), b1_col, layer = top),
             ],
         ),
     ],

@@ -6,18 +6,18 @@ layout(
         frame(
             columns = [
                 left_end(top, first, upper, lower, last, bottom),
-                outp_col := column("outp"),
+                outp_col := column(net("outp")),
                 right_end(top, first, upper, lower, last, bottom),
             ],
             rows = [
-                top := rail("vss"),
-                t_first := track(wire("outp", [contacts(first), outp_col])),
+                top := rail(net("vss")),
+                t_first := track(wire(net("outp"), [contacts(first), outp_col])),
                 first := row("MC", sd = "up"),
                 upper := row("MA MB MA", sd = "up"),
                 lower := row("MB", sd = "down"),
                 last := row("MC", sd = "down"),
-                t_last := track(wire("outp", [contacts(last), outp_col])),
-                bottom := rail("vss"),
+                t_last := track(wire(net("outp"), [contacts(last), outp_col])),
+                bottom := rail(net("vss")),
             ],
             symmetry = [
                 mirror_y(),

@@ -540,10 +540,10 @@ fn contact_terminals<'v>(
                             .map(|k| format!(" with site keys {k}"))
                             .unwrap_or_default();
                     return Err(call.fail(format!(
-                        "`{keyword}` names {:?}, but instance {:?} is inside private subcell \
+                        "`{keyword}` names {}, but instance {:?} is inside private subcell \
                          `{sub_name}` placed in row `{sub_row}`: address that private cut via \
                          `only_sites`/`without_sites` on `{sub_row}`{keys_hint}",
-                        pin_ref.written(),
+                        pin_ref.code(),
                         pin_ref.device
                     )));
                 }

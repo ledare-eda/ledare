@@ -6,17 +6,17 @@ layout(
         frame(
             columns = [
                 left_end(top),
-                vss := column("vss"),
+                vss := column(net("vss")),
                 ends := left_end(top),
                 right_end(top),
             ],
             rows = [
-                top := rail("vss", vss),
-                t := track(wire("a", j := contacts(pair), e := end())),
+                top := rail(net("vss"), vss),
+                t := track(wire(net("a"), j := contacts(pair), e := end())),
                 pair := row("M1", sd = "up"),
             ],
             straps = [
-                s := strap("vss", top, vss),
+                s := strap(net("vss"), top, vss),
             ],
         ),
     ],

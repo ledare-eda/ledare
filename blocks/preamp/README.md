@@ -359,8 +359,8 @@ step 5). It states what the picture stated, its single cuts as its parameters
 stated them, and its refusal of other finger counts of the pair, and one
 statement more:
 
-- `min_width(["vss"], 310, layers = ["m3"])`, for `vss`'s landings on the ground
-  rail (see Electromigration).
+- `min_width([net("vss")], 310, layers = ["m3"])`, for `vss`'s landings on the
+  ground rail (see Electromigration).
 
 And it pairs what the picture's mirror image paired that the format's one
 `mirror_x` can't: the crossings' free ends with the other net's steps, by three
@@ -495,7 +495,7 @@ supply, with the inputs held apart; with them equal, each output carries half:
 So nothing is over its limit, and `known_violations` lists nothing, as on the
 picture's cell, whose figures these are to two places. `vss`'s strap is its
 column, which its diagram states 310 nm wide on `m3`
-(`min_width(["vss"], 310, layers = ["m3"])`): the lowering lands it on the
+(`min_width([net("vss")], 310, layers = ["m3"])`): the lowering lands it on the
 ground rail by two cuts side by side, the column over the inner one, so that the
 column alone carries the landing's current where it leaves the cuts' pad, 0.91
 of its limit at the least width, 0.28 µm, where the picture's column stood over

@@ -11,11 +11,15 @@ layout(
             rows = [
                 pair := resistors(
                     "R1 | R2",
-                    body1 := rail("vss"),
+                    body1 := rail(net("vss")),
                     tap = "down",
-                    turned = {"R1": 90, "R2": 45 if p().doubled else 360},
+                    turned = {part("R1"): 90, part("R2"): 45 if p().doubled else 360},
                 ),
-                cap := capacitors("C1", contacts = "left", turned = {"C1": 45, "C9": 90}),
+                cap := capacitors(
+                    "C1",
+                    contacts = "left",
+                    turned = {part("C1"): 45, part("C9"): 90},
+                ),
             ],
         ),
     ],

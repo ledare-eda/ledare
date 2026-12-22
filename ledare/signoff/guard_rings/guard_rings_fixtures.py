@@ -171,12 +171,12 @@ def _drawn(
         "guarded.stk",
         pdk,
         placed_rows.frame_of(
-            f'pring := rail("vdd", {taps})',
+            f'pring := rail(net("vdd"), {taps})',
             f'p := row("MP", sd = "{p_sd}")',
-            f'well := rail("vdd", {taps}, ring = pring)',
-            f'nring := rail("vss", {taps})',
+            f'well := rail(net("vdd"), {taps}, ring = pring)',
+            f'nring := rail(net("vss"), {taps})',
             f'n := row("MN", sd = "{n_sd}")',
-            f'bottom := rail("vss", {taps}, ring = nring)',
+            f'bottom := rail(net("vss"), {taps}, ring = nring)',
             statements=[f"exact_gap({a}, {b}, {g})" for a, b, g in apart]
             if gap
             else [],

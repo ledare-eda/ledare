@@ -26,7 +26,7 @@ fn a_statement_is_the_layouts_and_a_cuts_where_no_via_stands_says_nothing() {
     let text = layout(
         "tail, ground",
         "                tail := row(\"M0\", sd = \"down\"),
-                ground := rail(\"vss\", contacts(tail, cuts = \"one\")),
+                ground := rail(net(\"vss\"), contacts(tail, cuts = \"one\")),
 ",
     )
     .replace(
@@ -51,7 +51,7 @@ fn a_placed_blocks_group_named_by_its_members_paths_is_written_as_named() {
     let text = layout(
         "tail, ground",
         "                tail := row(\"M0\", sd = \"down\"),
-                ground := rail(\"vss\", contacts(tail)),
+                ground := rail(net(\"vss\"), contacts(tail)),
 ",
     );
     let members = || vec!["XC/M1".to_string(), "XC/M2".to_string()];
@@ -66,12 +66,12 @@ fn a_placed_blocks_group_named_by_its_members_paths_is_written_as_named() {
                     coverage: Coverage::None,
                 },
                 None,
-                "same_metal([\"XC/M1\", \"XC/M2\"], coverage = \"none\")",
+                "same_metal([part(\"XC/M1\"), part(\"XC/M2\")], coverage = \"none\")",
             ),
             (
                 StatementKind::AllowUnrelatedConductors { devices: members() },
                 Some("the parent's track crosses".to_string()),
-                "allow_unrelated_conductors([\"XC/M1\", \"XC/M2\"], why = \"...\")",
+                "allow_unrelated_conductors([part(\"XC/M1\"), part(\"XC/M2\")], why = \"...\")",
             ),
             (
                 StatementKind::SameMetal {
@@ -79,7 +79,7 @@ fn a_placed_blocks_group_named_by_its_members_paths_is_written_as_named() {
                     coverage: Coverage::Equal,
                 },
                 None,
-                "same_metal([\"XC/X3/M1\", \"XC/X3/M2\"], coverage = \"equal\")",
+                "same_metal([part(\"XC/X3/M1\"), part(\"XC/X3/M2\")], coverage = \"equal\")",
             ),
         ] {
             variant.statements.push(Statement {
@@ -152,7 +152,7 @@ fn exclude_fill_of_passive_rows_and_cells_writes_their_fill_exclusions() {
             ],
             rows = [
                 stages := cells(\"X1 X2\"),
-                chain := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\"),
+                chain := resistors(\"R1 R2\", body := rail(net(\"vss\")), tap = \"down\"),
                 cap := capacitors(\"C1\", contacts = \"left\"),
             ],
         ),
@@ -214,7 +214,7 @@ fn a_subcells_row_in_exclude_fill_keeps_mains_fill_exclusions() {
                 right_end(sub, stages),
             ],
             rows = [
-                sub := cells(\"X3\"),
+                sub := cell(part(\"X3\")),
                 stages := cells(\"X1 X2\"),
             ],
         ),
@@ -286,7 +286,7 @@ fn an_unexpected_row_kind_in_exclude_fill_fails_expansion() {
             ],
             rows = [
                 cap := capacitors(\"C1\", contacts = \"left\"),
-                ground := rail(\"vss\"),
+                ground := rail(net(\"vss\")),
             ],
         ),
     ],

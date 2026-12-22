@@ -9,12 +9,12 @@ layout(
                 right_end(upper, body1, pair, lower, body2),
             ],
             rows = [
-                upper := resistors("R1", body1 := rail("vss"), tap = "down"),
+                upper := resistors("R1", body1 := rail(net("vss")), tap = "down"),
                 pair := row("M1 | M2", sd = "up"),
-                lower := resistors("R2", body2 := rail("vss"), tap = "down"),
+                lower := resistors("R2", body2 := rail(net("vss")), tap = "down"),
             ],
             straps = [
-                strap("mid", contacts(upper), contacts(lower), layer = "m5"),
+                strap(net("mid"), contacts(upper), contacts(lower), layer = "m5"),
             ],
         ),
     ],

@@ -9,7 +9,7 @@ layout(
                 right_end(left_top, left_load),
             ],
             rows = [
-                left_top := rail("vdd"),
+                left_top := rail(net("vdd")),
                 left_load := row("M3", sd = "down"),
             ],
         ),
@@ -19,7 +19,7 @@ layout(
                 right_end(top, pair),
             ],
             rows = [
-                top := rail("vss"),
+                top := rail(net("vss")),
                 pair := row("M1 | M2", sd = "up"),
             ],
         ),
@@ -29,14 +29,14 @@ layout(
                 right_end(right_top, right_load),
             ],
             rows = [
-                right_top := rail("vdd"),
+                right_top := rail(net("vdd")),
                 right_load := row("M4", sd = "down"),
             ],
         ),
     ],
     align = "top",
     straps = [
-        strap("vdd", left_top, right_top, layer = "m5"),
+        strap(net("vdd"), left_top, right_top, layer = "m5"),
     ],
     statements = [
         keep_clear(top, through = pair),

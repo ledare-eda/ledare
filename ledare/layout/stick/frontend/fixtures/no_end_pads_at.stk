@@ -6,25 +6,25 @@ layout(
         frame(
             columns = [
                 left_end(pair, ground),
-                a := column("inp"),
+                a := column(net("inp")),
                 right_end(pair, ground),
-                b := column("vss"),
+                b := column(net("vss")),
             ],
             rows = [
                 t := track(
                     wire(
-                        "outn",
+                        net("outn"),
                         outer(contacts(left(pair)), -1),
                         inner_outn := inner(contacts(left(pair))),
                     ),
-                    wire("tail", tail_set := contacts(right(pair))),
+                    wire(net("tail"), tail_set := contacts(right(pair))),
                 ),
                 pair := row("M1 M2 | M2 M1", sd = "up"),
-                t_gate := track(wire("inp", gates := gate(pair), inp_via := via(a))),
-                ground := rail("vss"),
+                t_gate := track(wire(net("inp"), gates := gate(pair), inp_via := via(a))),
+                ground := rail(net("vss")),
             ],
             straps = [
-                strap("vss", ground, landing := via(b), layer = "m2"),
+                strap(net("vss"), ground, landing := via(b), layer = "m2"),
             ],
         ),
     ],

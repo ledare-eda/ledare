@@ -12,21 +12,21 @@ def tail_source():
     return layout(
         interface = interface(
             ports = [
-                port("tail", edge_part(tail_col, "top")),
-                port("vss", bottom),
+                expose(port("tail"), edge_part(tail_col, "top")),
+                expose(port("vss"), bottom),
             ],
         ),
         frames = [
             frame(
                 columns = [
                     left_end(row_t, bottom),
-                    tail_col := column("tail", to = "top"),
+                    tail_col := column(net("tail"), to = "top"),
                     right_end(row_t, bottom),
                 ],
                 rows = [
-                    t_tail := track(wire("tail", [contacts(row_t), tail_col])),
+                    t_tail := track(wire(net("tail"), [contacts(row_t), tail_col])),
                     row_t := row("M0", sd = "up"),
-                    bottom := rail("vss", contacts(row_t)),
+                    bottom := rail(net("vss"), contacts(row_t)),
                 ],
             ),
         ],
@@ -41,8 +41,8 @@ layout(
                 right_end(sources, pair),
             ],
             rows = [
-                sources := cells(tail_source()),
-                t_tail := track(wire("tail", [contacts(sources), contacts(pair)])),
+                sources := cell(tail_source()),
+                t_tail := track(wire(net("tail"), [contacts(sources), contacts(pair)])),
                 pair := row("M1 | M2", sd = "up"),
             ],
         ),

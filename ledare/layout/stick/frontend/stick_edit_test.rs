@@ -37,8 +37,8 @@ fn main() {
     let fixture = file("--fixture");
     let text = std::fs::read_to_string(&fixture).expect("the fixture");
     let moved = text.replace(
-        "                t_outn := track(wire(\"outn\", [contacts(pair), outn_col])),\n                t_outp := track(wire(\"outp\", [contacts(pair), outp_col])),\n",
-        "                t_outp := track(wire(\"outp\", [contacts(pair), outp_col])),\n                t_outn := track(wire(\"outn\", [contacts(pair), outn_col])),\n",
+        "                t_outn := track(wire(net(\"outn\"), [contacts(pair), outn_col])),\n                t_outp := track(wire(net(\"outp\"), [contacts(pair), outp_col])),\n",
+        "                t_outp := track(wire(net(\"outp\"), [contacts(pair), outp_col])),\n                t_outn := track(wire(net(\"outn\"), [contacts(pair), outn_col])),\n",
     );
     assert_ne!(moved, text, "the fixture's tracks t_outn and t_outp");
 
@@ -70,7 +70,7 @@ fn main() {
     let subcell = std::fs::read_to_string(file("--subcell_fixture")).expect("the fixture");
     let spelled = subcell
         .replace("def load():", "def ﬁx():")
-        .replace("cells(load())", "cells(ﬁx())");
+        .replace("cell(load())", "cell(ﬁx())");
     let written =
         std::path::Path::new(&std::env::var("TEST_TMPDIR").expect("TEST_TMPDIR")).join("fix.stk");
     std::fs::write(&written, &spelled).expect("the spelled fixture");

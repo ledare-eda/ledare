@@ -101,32 +101,32 @@ layout(
         frame(
             columns = [
                 left_end(pair, ground),
-                inp_col := column(\"inp\", to = \"bottom\"),
-                outn_col := column(\"outn\", to = \"top\"),
-                tail_col := column(\"tail\"),
-                bias_col := column(\"bias\", to = [\"top\", \"bottom\"]),
-                vdd_col := column(\"vdd\", to = [\"top\", \"bottom\"]),
-                outp_col := column(\"outp\", to = \"top\"),
-                inn_col := column(\"inn\", to = \"bottom\"),
+                inp_col := column(net(\"inp\"), to = \"bottom\"),
+                outn_col := column(net(\"outn\"), to = \"top\"),
+                tail_col := column(net(\"tail\")),
+                bias_col := column(net(\"bias\"), to = [\"top\", \"bottom\"]),
+                vdd_col := column(net(\"vdd\"), to = [\"top\", \"bottom\"]),
+                outp_col := column(net(\"outp\"), to = \"top\"),
+                inn_col := column(net(\"inn\"), to = \"bottom\"),
                 right_end(pair, ground),
             ],
             rows = [
-                t_in := track(wire(\"inp\", inp_col, end()), wire(\"inn\", end(), inn_col)),
+                t_in := track(wire(net(\"inp\"), inp_col, end()), wire(net(\"inn\"), end(), inn_col)),
                 t_out := track(
-                    wire(\"outn\", [contacts(pair), outn_col]),
-                    wire(\"outp\", [contacts(pair), outp_col]),
+                    wire(net(\"outn\"), [contacts(pair), outn_col]),
+                    wire(net(\"outp\"), [contacts(pair), outp_col]),
                 ),
-                t_tail := track(wire(\"tail\", [contacts(pair), tail_col])),
+                t_tail := track(wire(net(\"tail\"), [contacts(pair), tail_col])),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 t_gates := track(
-                    wire(\"inp\", [gate(pair), inp_col]),
-                    wire(\"inn\", [gate(pair), inn_col]),
+                    wire(net(\"inp\"), [gate(pair), inp_col]),
+                    wire(net(\"inn\"), [gate(pair), inn_col]),
                 ),
-                ground := rail(\"vss\"),
+                ground := rail(net(\"vss\")),
             ],
             symmetry = [
                 mirror_x(
-                    nets = {\"inp\": \"inn\", \"outp\": \"outn\"},
+                    nets = {net(\"inp\"): net(\"inn\"), net(\"outp\"): net(\"outn\")},
                     columns = {
                         inp_col: inn_col,
                         outn_col: outp_col,
@@ -138,13 +138,13 @@ layout(
     ],
     interface = interface(
         ports = [
-            port(\"inp\", edge_part(inp_col, \"bottom\")),
-            port(\"outn\", edge_part(outn_col, \"top\")),
-            port(\"bias\", bias_col),
-            port(\"vdd\", vdd_col),
-            port(\"outp\", edge_part(outp_col, \"top\")),
-            port(\"inn\", edge_part(inn_col, \"bottom\")),
-            port(\"vss\", ground),
+            expose(port(\"inp\"), edge_part(inp_col, \"bottom\")),
+            expose(port(\"outn\"), edge_part(outn_col, \"top\")),
+            expose(port(\"bias\"), bias_col),
+            expose(port(\"vdd\"), vdd_col),
+            expose(port(\"outp\"), edge_part(outp_col, \"top\")),
+            expose(port(\"inn\"), edge_part(inn_col, \"bottom\")),
+            expose(port(\"vss\"), ground),
         ],
     ),
 )
@@ -183,9 +183,9 @@ layout(
     assert_eq!(listed.status.code(), Some(0), "{out}");
     assert!(out.contains(heading), "{out}");
     for said in [
-        "listed_kinds.stk:16:52: the free end of a wire on \"inp\" on `t_in` is placed by no symmetry \
+        "listed_kinds.stk:16:57: the free end of a wire on \"inp\" on `t_in` is placed by no symmetry \
          statement: the statement at line 30 pairs it with free ends alone",
-        "listed_kinds.stk:16:72: the free end of a wire on \"inn\" on `t_in` is placed by no symmetry \
+        "listed_kinds.stk:16:82: the free end of a wire on \"inn\" on `t_in` is placed by no symmetry \
          statement: the statement at line 30 pairs it with free ends alone",
     ] {
         assert_eq!(out.matches(said).count(), 1, "{said}\n{out}");
@@ -214,7 +214,7 @@ layout(
     let fails = run(&runfiles, "order", true);
     let out = String::from_utf8_lossy(&fails.stdout);
     assert_eq!(fails.status.code(), Some(1), "{out}");
-    let diagnostic = "order.stk:24:62: `end()` is a wire's first join or its last \
+    let diagnostic = "order.stk:24:67: `end()` is a wire's first join or its last \
                       (in fixture on gf180mcuD, fixture on sky130A)";
     assert_eq!(out.matches(diagnostic).count(), 1, "{out}");
     assert!(out.ends_with("order.stk: 0 of 2 variants pass\n"), "{out}");

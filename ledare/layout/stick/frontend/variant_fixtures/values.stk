@@ -12,24 +12,24 @@ least_remainder = (-9223372036854775807 - 1) % -1
 fingers = p().unit.fingers * p().unit.multiplier
 
 layout(
-    interface = interface(ports = [port("out", edge_part(out, "top"))]),
+    interface = interface(ports = [expose(port("out"), edge_part(out, "top"))]),
     frames = [
         frame(
             columns = [
                 left_end(top),
-                vss := column("vss", layer = layer),
-                out := column("out", layer = crossing_layer, to = "top"),
+                vss := column(net("vss"), layer = layer),
+                out := column(net("out"), layer = crossing_layer, to = "top"),
                 right_end(top),
             ],
             rows = [
-                top := rail("vss", vss, width = p().width, cuts = None if gf180 else "one"),
+                top := rail(net("vss"), vss, width = p().width, cuts = None if gf180 else "one"),
             ],
         ),
     ],
     statements = [
-        min_width(["out"], p().width, when = wide),
-        min_width(["vss"], p().gap, layers = ["m2"] if gf180 else ["m2", "m3"]),
-        spacing(["out"], ["vss"], times = fingers),
+        min_width([net("out")], p().width, when = wide),
+        min_width([net("vss")], p().gap, layers = ["m2"] if gf180 else ["m2", "m3"]),
+        spacing([net("out")], [net("vss")], times = fingers),
         require(
             floor == -4 and remainder == 1 and negative_remainder == -1 and least_remainder == 0,
             why = "`//` and `%` round as Python's do",

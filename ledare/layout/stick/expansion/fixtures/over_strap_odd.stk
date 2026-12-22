@@ -6,15 +6,19 @@ layout(
         frame(
             columns = [
                 left_end(pair, ground),
-                c := column("tail", centred_on = contact_set(pair, "tail"), to = "bottom"),
+                c := column(
+                    net("tail"),
+                    centred_on = contact_set(pair, net("tail")),
+                    to = "bottom",
+                ),
                 right_end(pair, ground),
             ],
             rows = [
                 pair := row("M1 M2", sd = "down"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
             straps = [
-                strap("tail", [contacts(pair), c]),
+                strap(net("tail"), [contacts(pair), c]),
             ],
         ),
     ],

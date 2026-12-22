@@ -76,6 +76,8 @@ fn node(node: &mut Node) {
     match &mut node.expr {
         Expr::Bool(_) | Expr::Int(_) | Expr::Str(_) | Expr::None | Expr::Name(_) | Expr::Pdk => {}
         Expr::List(values) | Expr::Parameter(values) => values.iter_mut().for_each(spanned),
+        // No formula of a schematic's gives a reference (`Host::references`).
+        Expr::Reference(_) | Expr::References(_) => {}
         Expr::If { test, body, orelse } => {
             self::node(test);
             self::node(body);

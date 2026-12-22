@@ -11,7 +11,7 @@ layout(
             rows = [
                 pair := row("M1 | M2", sd = "up", dummies = p().dummies),
                 tail := row("M0 | M0", sd = "down", dummies = p().dummies),
-                vss := rail("vss"),
+                vss := rail(net("vss")),
             ],
         ),
     ],

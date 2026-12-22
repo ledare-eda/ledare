@@ -13,30 +13,30 @@ def pair():
     return layout(
         interface = interface(
             ports = [
-                port("inp", w_inp),
-                port("inn", w_inn),
-                port("outn", w_outn),
-                port("outp", w_outp),
-                port("vss", tie),
+                expose(port("inp"), w_inp),
+                expose(port("inn"), w_inn),
+                expose(port("outn"), w_outn),
+                expose(port("outp"), w_outp),
+                expose(port("vss"), tie),
             ],
         ),
         frames = [
             frame(
                 columns = [
-                    vss_a := column("vss"),
+                    vss_a := column(net("vss")),
                     left_end(top, upper, tie, lower, bottom),
                     right_end(top, upper, tie, lower, bottom),
                 ],
                 rows = [
-                    top := rail("vss", contacts(upper), vss_a),
-                    t_on := track(w_outn := wire("outn", contacts(upper), to = "left")),
+                    top := rail(net("vss"), contacts(upper), vss_a),
+                    t_on := track(w_outn := wire(net("outn"), contacts(upper), to = "left")),
                     upper := row("L1 . M1 . R1", sd = "up"),
-                    t_gp := track(w_inp := wire("inp", gate(upper), to = "left")),
-                    tie := rail("vss", vss_a, contact_rows = 2),
-                    t_gn := track(w_inn := wire("inn", gate(lower), to = "left")),
+                    t_gp := track(w_inp := wire(net("inp"), gate(upper), to = "left")),
+                    tie := rail(net("vss"), vss_a, contact_rows = 2),
+                    t_gn := track(w_inn := wire(net("inn"), gate(lower), to = "left")),
                     lower := row("L2 / M2 / R2", sd = "down"),
-                    t_op := track(w_outp := wire("outp", contacts(lower), to = "left")),
-                    bottom := rail("vss", contacts(lower), vss_a),
+                    t_op := track(w_outp := wire(net("outp"), contacts(lower), to = "left")),
+                    bottom := rail(net("vss"), contacts(lower), vss_a),
                 ],
                 symmetry = [
                     mirror_y(nets = schematic()),
@@ -53,12 +53,12 @@ def pair():
 layout(
     interface = interface(
         ports = [
-            port("inp", contact_set(stage, "inp")),
-            port("inn", contact_set(stage, "inn")),
-            port("outn", contact_set(stage, "outn")),
-            port("outp", contact_set(stage, "outp")),
-            port("bias", edge_part(bias_col, "top")),
-            port("vss", ground_c),
+            expose(port("inp"), contact_set(stage, net("inp"))),
+            expose(port("inn"), contact_set(stage, net("inn"))),
+            expose(port("outn"), contact_set(stage, net("outn"))),
+            expose(port("outp"), contact_set(stage, net("outp"))),
+            expose(port("bias"), edge_part(bias_col, "top")),
+            expose(port("vss"), ground_c),
         ],
     ),
     frames = [
@@ -68,7 +68,7 @@ layout(
                 right_end(stage),
             ],
             rows = [
-                stage := cells(pair()),
+                stage := cell(pair()),
             ],
             symmetry = [
                 mirror_y(axis = stage),
@@ -76,24 +76,24 @@ layout(
         ),
         bias := frame(
             columns = [
-                vss_b := column("vss", to = ["top", "bottom"]),
+                vss_b := column(net("vss"), to = ["top", "bottom"]),
                 left_end(bias_row, ground_c),
-                bias_col := column("bias", to = "top"),
+                bias_col := column(net("bias"), to = "top"),
                 right_end(bias_row, ground_c),
             ],
             rows = [
-                t_bias := track(wire("bias", [gate(bias_row), bias_col])),
+                t_bias := track(wire(net("bias"), [gate(bias_row), bias_col])),
                 bias_row := row("M5", sd = "down"),
-                ground_c := rail("vss", contacts(bias_row), vss_ground := via(vss_b)),
+                ground_c := rail(net("vss"), contacts(bias_row), vss_ground := via(vss_b)),
             ],
             straps = [
-                strap("bias", contacts(bias_row), gate(bias_row)),
+                strap(net("bias"), contacts(bias_row), gate(bias_row)),
             ],
         ),
     ],
     align = "bottom",
     straps = [
-        strap("vss", contacts(stage), vss_mid := via(vss_b), layer = "m2"),
+        strap(net("vss"), contacts(stage), vss_mid := via(vss_b), layer = "m2"),
     ],
     statements = [
         above(vss_mid, vss_ground),

@@ -182,7 +182,7 @@ class OtaLowOffsetRowsTest(unittest.TestCase):
 
 # x's column, the first right of the bias row's left end, which a test
 # below writes a column of vss beside.
-_X = '                X := column("x"),\n'
+_X = '                X := column(net("x")),\n'
 
 
 class OtaLowOffsetTechniquesTest(unittest.TestCase):
@@ -193,7 +193,8 @@ class OtaLowOffsetTechniquesTest(unittest.TestCase):
         # diagram before any row is declared.
         moved = _changed(
             _X,
-            _X + '                vss_col := column("vss", to = ["top", "bottom"]),\n',
+            _X
+            + '                vss_col := column(net("vss"), to = ["top", "bottom"]),\n',
         )
         with self.assertRaises(diagram.DiagramError) as raised:
             _layout(moved).draw(params("gf180mcuD"), pdk_testing.load("gf180mcuD"))

@@ -11,12 +11,25 @@ layout(
         frame(
             columns = [
                 left_end(pair),
-                a := column("inp", layer = "m3", min_width = 5000000000000000000, to = "bottom"),
-                b := column("inn", layer = "m3", min_width = 5000000000000000000, to = "bottom"),
+                a := column(
+                    net("inp"),
+                    layer = "m3",
+                    min_width = 5000000000000000000,
+                    to = "bottom",
+                ),
+                b := column(
+                    net("inn"),
+                    layer = "m3",
+                    min_width = 5000000000000000000,
+                    to = "bottom",
+                ),
                 right_end(pair),
             ],
             rows = [
-                t := track(wire("inp", [gate(left(pair)), a]), wire("inn", [gate(right(pair)), b])),
+                t := track(
+                    wire(net("inp"), [gate(left(pair)), a]),
+                    wire(net("inn"), [gate(right(pair)), b]),
+                ),
                 pair := row("M1 | M2", sd = "up"),
             ],
         ),

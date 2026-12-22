@@ -889,8 +889,8 @@ fn the_advice_says_each_edit() {
     drawn.edits = vec![edit];
     let report = report_of(vec![cut, drawn]);
     let stated = format!(
-        "state that `i1` and `i2` keep single cuts in that drawing, by `single_cuts([\"i1\", \
-         \"i2\"])` in its stick diagram, `i2` as `i1`'s mirror image under the schematic's \
+        "state that `i1` and `i2` keep single cuts in that drawing, by `single_cuts([net(\"i1\"), \
+         net(\"i2\")])` in its stick diagram, `i2` as `i1`'s mirror image under the schematic's \
          symmetry, as mirror images take their cuts alike, {PARTNERS}"
     );
     let dropped = "drop the `cuts = \"one\"` of its stated via `v3`, on its join or on the wire, \
@@ -1025,7 +1025,7 @@ fn the_advice_says_each_edit() {
         unstated_advice(&report.findings[0], &report),
         format!(
             "its 1 single cut on `clk` of the top cell's layout, which no via of the routing drew: \
-             state that `clk` keeps single cuts in that drawing, by `single_cuts([\"clk\"])` in \
+             state that `clk` keeps single cuts in that drawing, by `single_cuts([net(\"clk\")])` in \
              its stick diagram, {PARTNERS}; {TWO_CUTS}; the statement of single cuts at `x` names \
              a via whose net the cell records no cut of"
         )

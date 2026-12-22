@@ -19,7 +19,7 @@ def pair():
                 ],
                 rows = [
                     upper := capacitor_units("CCa CCb", legs = "up"),
-                    tie := rail("vss"),
+                    tie := rail(net("vss")),
                     lower := capacitor_units("CCb CCa", legs = "down"),
                 ],
                 symmetry = [
@@ -38,7 +38,7 @@ layout(
                 right_end(p, spare),
             ],
             rows = [
-                p := cells(pair()),
+                p := cell(pair()),
                 spare := capacitor_units("CS", legs = "down"),
             ],
         ),

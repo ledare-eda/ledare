@@ -7,17 +7,19 @@ layout(
             columns = [
                 left_end(stages),
                 up := column(
-                    "vss",
-                    centred_on = contact_set(stages, "vss"),
+                    net("vss"),
+                    centred_on = contact_set(stages, net("vss")),
                     layer = "m2",
                     to = "bottom",
                 ),
                 right_end(stages),
             ],
             rows = [
-                stages := cells(
-                    "X3",
-                    below = [t_vss := track(wire("vss", [contacts(stages), up], layer = "m1"))],
+                stages := cell(
+                    part("X3"),
+                    below = [
+                        t_vss := track(wire(net("vss"), [contacts(stages), up], layer = "m1")),
+                    ],
                 ),
             ],
         ),

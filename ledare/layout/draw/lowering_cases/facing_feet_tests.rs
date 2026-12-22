@@ -31,21 +31,21 @@ layout(
     frames = [
         frame(
             columns = [
-                top_col := column("top", to = ["bottom", "top"]),
+                top_col := column(net("top"), to = ["bottom", "top"]),
                 left_end(upper, lower, tie),
                 right_end(upper, lower, tie),
-                bot_col := column("bot", to = ["bottom", "top"]),
-                vss_col := column("vss", to = ["bottom", "top"]),
+                bot_col := column(net("bot"), to = ["bottom", "top"]),
+                vss_col := column(net("vss"), to = ["bottom", "top"]),
             ],
             rows = [
                 upper := capacitor_units("{upper}", legs = "down"),
-                t := track(wire("bot", {joins}, bot_col, layer = above_plate)),
+                t := track(wire(net("bot"), {joins}, bot_col, layer = above_plate)),
                 lower := capacitor_units("{lower}", legs = "up"),
-                tie := rail("vss", vss_col),
+                tie := rail(net("vss"), vss_col),
             ],
             straps = [
-                strap("top", top_col, contacts(upper), layer = above_plate),
-                strap("top", top_col, contacts(lower), layer = above_plate),
+                strap(net("top"), top_col, contacts(upper), layer = above_plate),
+                strap(net("top"), top_col, contacts(lower), layer = above_plate),
             ],
         ),
     ],
@@ -54,9 +54,9 @@ layout(
 {statements}    ],
     interface = interface(
         ports = [
-            port("top", top_col),
-            port("bot", bot_col),
-            port("vss", vss_col),
+            expose(port("top"), top_col),
+            expose(port("bot"), bot_col),
+            expose(port("vss"), vss_col),
         ],
     ),
 )
@@ -79,22 +79,22 @@ layout(
     frames = [
         frame(
             columns = [
-                vss_left := column("vss", to = ["bottom", "top"]),
-                top_left := column("top", to = ["bottom", "top"]),
-                low_left := column("top", to = ["bottom", "top"]),
-                bot_left := column("bot", to = ["bottom", "top"]),
+                vss_left := column(net("vss"), to = ["bottom", "top"]),
+                top_left := column(net("top"), to = ["bottom", "top"]),
+                low_left := column(net("top"), to = ["bottom", "top"]),
+                bot_left := column(net("bot"), to = ["bottom", "top"]),
                 left_end(upper, lower, tie),
                 right_end(upper, lower, tie),
-                bot_right := column("bot", to = ["bottom", "top"]),
-                low_right := column("top", to = ["bottom", "top"]),
-                top_right := column("top", to = ["bottom", "top"]),
-                vss_right := column("vss", to = ["bottom", "top"]),
+                bot_right := column(net("bot"), to = ["bottom", "top"]),
+                low_right := column(net("top"), to = ["bottom", "top"]),
+                top_right := column(net("top"), to = ["bottom", "top"]),
+                vss_right := column(net("vss"), to = ["bottom", "top"]),
             ],
             rows = [
                 upper := capacitor_units("{upper}", legs = "down"),
                 t := track(
                     wire(
-                        "bot",
+                        net("bot"),
                         bot_left,
                         contacts(left(upper)),
                         contacts(right(upper)),
@@ -105,11 +105,11 @@ layout(
                     ),
                 ),
                 lower := capacitor_units("{lower}", legs = "up"),
-                tie := rail("vss", vss_left, vss_right),
+                tie := rail(net("vss"), vss_left, vss_right),
             ],
             straps = [
-                strap("top", top_left, contacts(upper), top_right, layer = above_plate),
-                strap("top", low_left, contacts(lower), low_right, layer = above_plate),
+                strap(net("top"), top_left, contacts(upper), top_right, layer = above_plate),
+                strap(net("top"), low_left, contacts(lower), low_right, layer = above_plate),
             ],
             symmetry = [
                 mirror_x(
@@ -128,14 +128,14 @@ layout(
     ],
     interface = interface(
         ports = [
-            port("top", sites = {{"ul": top_left, "ll": low_left, "lr": low_right, "ur": top_right}}),
-            port("bot", sites = {{"l": bot_left, "r": bot_right}}),
-            port("vss", sites = {{"l": vss_left, "r": vss_right}}),
+            expose(port("top"), sites = {{"ul": top_left, "ll": low_left, "lr": low_right, "ur": top_right}}),
+            expose(port("bot"), sites = {{"l": bot_left, "r": bot_right}}),
+            expose(port("vss"), sites = {{"l": vss_left, "r": vss_right}}),
         ],
         requires_from_parent = [
-            connect("top", all_sites = True),
-            connect("bot", all_sites = True),
-            connect("vss", all_sites = True),
+            connect(port("top"), all_sites = True),
+            connect(port("bot"), all_sites = True),
+            connect(port("vss"), all_sites = True),
         ],
     ),
 )
@@ -434,27 +434,27 @@ layout(
     frames = [
         frame(
             columns = [
-                top_col := column("top", to = ["bottom", "top"]),
+                top_col := column(net("top"), to = ["bottom", "top"]),
                 left_end(upper, lower, tie),
-                bot_col := column("bot", layer = "m5", to = ["bottom", "top"]),
+                bot_col := column(net("bot"), layer = "m5", to = ["bottom", "top"]),
                 right_end(upper, lower, tie),
-                vss_col := column("vss", to = ["bottom", "top"]),
+                vss_col := column(net("vss"), to = ["bottom", "top"]),
             ],
             rows = [
                 upper := capacitor_units("C1 -", legs = "down"),
                 t := track(
                     wire(
-                        "bot",
+                        net("bot"),
                         [contacts(upper), contacts(lower), bot_col],
                         layer = "m4",
                     ),
                 ),
                 lower := capacitor_units("C2 -", legs = "up"),
-                tie := rail("vss", vss_col),
+                tie := rail(net("vss"), vss_col),
             ],
             straps = [
-                strap("top", top_col, contacts(upper), layer = "m4"),
-                strap("top", top_col, contacts(lower), layer = "m4"),
+                strap(net("top"), top_col, contacts(upper), layer = "m4"),
+                strap(net("top"), top_col, contacts(lower), layer = "m4"),
             ],
         ),
     ],
@@ -463,9 +463,9 @@ layout(
     ],
     interface = interface(
         ports = [
-            port("top", top_col),
-            port("bot", bot_col),
-            port("vss", vss_col),
+            expose(port("top"), top_col),
+            expose(port("bot"), bot_col),
+            expose(port("vss"), vss_col),
         ],
     ),
 )

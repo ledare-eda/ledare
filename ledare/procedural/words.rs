@@ -65,32 +65,12 @@ pub fn listed<S: AsRef<str>>(items: &[S]) -> String {
     }
 }
 
-/// The number of single-character edits that make `a` of `b`.
-fn edits(a: &str, b: &str) -> usize {
-    let b: Vec<char> = b.chars().collect();
-    let mut previous: Vec<usize> = (0..=b.len()).collect();
-    for (i, ca) in a.chars().enumerate() {
-        let mut current = vec![i + 1];
-        for (j, cb) in b.iter().enumerate() {
-            let substitution = previous[j] + usize::from(ca != *cb);
-            current.push(substitution.min(previous[j + 1] + 1).min(current[j] + 1));
-        }
-        previous = current;
-    }
-    previous[b.len()]
-}
-
 /// Of `names`, the one nearest `name` that isn't it, as a refusal names it:
 /// the fewest single-character edits from it, the first by name of those,
 /// where it is two edits or fewer. The schematic's host names a net so, the
 /// layout's a row or a rows' pin.
 pub fn nearest<'a>(name: &str, names: impl Iterator<Item = &'a str>) -> Option<&'a str> {
-    names
-        .filter(|other| *other != name)
-        .map(|other| (edits(name, other), other))
-        .filter(|(distance, _)| *distance <= 2)
-        .min()
-        .map(|(_, other)| other)
+    reference_kinds::nearest(name, names)
 }
 
 /// `value` as an error names it: None, a reference by its kind, `a net`, or

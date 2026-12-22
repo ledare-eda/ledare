@@ -157,7 +157,7 @@ def _drawn(
         "row_over_tap.stk",
         pdk,
         finish_placed.frame_of(
-            f'nmos := row("{rows}", sd = "down")', 'ground := rail("b")'
+            f'nmos := row("{rows}", sd = "down")', 'ground := rail(net("b"))'
         ),
         stated,
     )
@@ -246,7 +246,7 @@ def pair_cell(p: units_pb2.Length, pdk: Pdk, declined: bool = False) -> Cell:
         "pair.stk",
         pdk,
         finish_placed.frame_of(
-            'nmos := row("M1 M2", sd = "down")', 'ground := rail("b")'
+            'nmos := row("M1 M2", sd = "down")', 'ground := rail(net("b"))'
         ),
         stated,
     )
@@ -360,7 +360,7 @@ _CHAIN = """layout(
     frames = [
         frame(
             columns = [left_end(chain, body), right_end(chain, body)],
-            rows = [chain := resistors("R1 R2", body := rail("b"), tap = "down", turned = ["R2"])],
+            rows = [chain := resistors("R1 R2", body := rail(net("b")), tap = "down", turned = [part("R2")])],
         ),
     ],
 )
@@ -539,14 +539,14 @@ def _step_cell(
 
     butt = ", butted = True" if butted else ""
     rows_decl = [
-        'rail1 := rail("b")',
+        'rail1 := rail(net("b"))',
         f'r1 := row("MA ~ MB", sd = "up"{butt})',
-        'rail2 := rail("b")',
+        'rail2 := rail(net("b"))',
         f'r2 := row("MA2", sd = "up"{butt})',
     ]
     if match_wide:
         rows_decl += [
-            'rail3 := rail("b")',
+            'rail3 := rail(net("b"))',
             f'r3 := row("MB2", sd = "up"{butt})',
         ]
     drawing = finish_placed.rows(

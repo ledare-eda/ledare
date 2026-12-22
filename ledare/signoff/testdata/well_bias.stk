@@ -16,10 +16,10 @@ layout(
                 right_end(well, pmos, nmos, substrate),
             ],
             rows = [
-                well := rail("w"),
+                well := rail(net("w")),
                 pmos := row("M1", sd = "up"),
                 nmos := row("M2", sd = "down"),
-                substrate := rail("vdd"),
+                substrate := rail(net("vdd")),
             ],
         ),
         frame(
@@ -28,7 +28,7 @@ layout(
                 right_end(n_plus, n_body),
             ],
             rows = [
-                n_plus := diodes("D2", n_body := rail("vdd")),
+                n_plus := diodes("D2", n_body := rail(net("vdd"))),
             ],
         ),
         frame(
@@ -37,7 +37,7 @@ layout(
                 right_end(p_plus, p_body),
             ],
             rows = [
-                p_plus := diodes("D1", p_body := rail("vb")),
+                p_plus := diodes("D1", p_body := rail(net("vb"))),
             ],
         ),
     ],

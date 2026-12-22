@@ -6,13 +6,13 @@ layout(
         frame(
             columns = [
                 left_end(pair, ground),
-                c := column("vss", to = "top"),
+                c := column(net("vss"), to = "top"),
                 right_end(pair, ground),
             ],
             rows = [
                 t_vss := track(
                     wire(
-                        "vss",
+                        net("vss"),
                         [
                             outer(contacts(left(pair), cuts = "one")),
                             inner(contacts(left(pair)), -1),
@@ -23,7 +23,7 @@ layout(
                     ),
                 ),
                 pair := row("MA MB | MC MD", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
             symmetry = [
                 mirror_x(columns = {c: c}),

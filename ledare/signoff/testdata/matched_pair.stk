@@ -10,7 +10,7 @@ layout(
             ],
             rows = [
                 nmos := row("M1 M2", sd = "down"),
-                ground := rail("b"),
+                ground := rail(net("b")),
             ],
         ),
     ],

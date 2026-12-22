@@ -14,25 +14,25 @@ def load():
     return layout(
         interface = interface(
             ports = [
-                port("outn", edge_part(outn_col, "top")),
-                port("outp", edge_part(outp_col, "top")),
-                port("vdd", top),
+                expose(port("outn"), edge_part(outn_col, "top")),
+                expose(port("outp"), edge_part(outp_col, "top")),
+                expose(port("vdd"), top),
             ],
         ),
         frames = [
             frame(
                 columns = [
                     left_end(top, row_m),
-                    outn_col := column("outn", to = "top"),
-                    outp_col := column("outp", to = "top"),
+                    outn_col := column(net("outn"), to = "top"),
+                    outp_col := column(net("outp"), to = "top"),
                     right_end(top, row_m),
                 ],
                 rows = [
-                    top := rail("vdd", contacts(row_m)),
+                    top := rail(net("vdd"), contacts(row_m)),
                     row_m := row("M3 | M4", sd = "down"),
                     t := track(
-                        wire("outn", [contacts(row_m), outn_col]),
-                        wire("outp", [contacts(row_m), outp_col]),
+                        wire(net("outn"), [contacts(row_m), outn_col]),
+                        wire(net("outp"), [contacts(row_m), outp_col]),
                     ),
                 ],
             ),
@@ -45,24 +45,24 @@ def tail():
     return layout(
         interface = interface(
             ports = [
-                port("tail", edge_part(tail_col, "top")),
-                port("bias", edge_part(bias_col, "bottom")),
-                port("vss", ground),
+                expose(port("tail"), edge_part(tail_col, "top")),
+                expose(port("bias"), edge_part(bias_col, "bottom")),
+                expose(port("vss"), ground),
             ],
         ),
         frames = [
             frame(
                 columns = [
                     left_end(row_t, ground),
-                    tail_col := column("tail", to = "top"),
-                    bias_col := column("bias", to = "bottom"),
+                    tail_col := column(net("tail"), to = "top"),
+                    bias_col := column(net("bias"), to = "bottom"),
                     right_end(row_t, ground),
                 ],
                 rows = [
-                    t_tail := track(wire("tail", [contacts(row_t), tail_col])),
+                    t_tail := track(wire(net("tail"), [contacts(row_t), tail_col])),
                     row_t := row("M0", sd = "down"),
-                    t_bias := track(wire("bias", [gate(row_t), bias_col])),
-                    ground := rail("vss", contacts(row_t)),
+                    t_bias := track(wire(net("bias"), [gate(row_t), bias_col])),
+                    ground := rail(net("vss"), contacts(row_t)),
                 ],
             ),
         ],
@@ -77,7 +77,7 @@ layout(
                 right_end(loads),
             ],
             rows = [
-                loads := cells(load(), turned = {"load": 90}),
+                loads := cell(load(), turned = 90),
             ],
             symmetry = [
                 mirror_y(axis = loads),
@@ -89,8 +89,8 @@ layout(
                 right_end(tails, tie),
             ],
             rows = [
-                tails := cells(tail()),
-                tie := rail("vss"),
+                tails := cell(tail()),
+                tie := rail(net("vss")),
             ],
             symmetry = [
                 mirror_y(axis = tails),

@@ -9,9 +9,9 @@ layout(
                 right_end(stages),
             ],
             rows = [
-                stages := cells(
-                    "X1",
-                    below = [t_vss := track(wire("vss", contacts(stages), layer = "m1"))],
+                stages := cell(
+                    part("X1"),
+                    below = [t_vss := track(wire(net("vss"), contacts(stages), layer = "m1"))],
                 ),
             ],
         ),

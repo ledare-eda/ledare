@@ -7,15 +7,15 @@ layout(
             columns = [
                 left_end(pair, gates),
                 right_end(pair, gates),
-                b := column("inn", to = ["top", "bottom"]),
+                b := column(net("inn"), to = ["top", "bottom"]),
             ],
             rows = [
                 pair := row(
                     "M0",
                     below = [
                         t := track(
-                            wire("inp", end(), gate(left(gates))),
-                            wire("inn", gate(right(gates)), b),
+                            wire(net("inp"), end(), gate(left(gates))),
+                            wire(net("inn"), gate(right(gates)), b),
                         ),
                     ],
                     sd = "up",
@@ -23,7 +23,7 @@ layout(
                 gates := row("M1 | M2", sd = "up"),
             ],
             symmetry = [
-                mirror_x(nets = {"inp": "inn"}),
+                mirror_x(nets = {net("inp"): net("inn")}),
             ],
         ),
     ],

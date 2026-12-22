@@ -7,11 +7,11 @@ layout(
             columns = [
                 left_end(pair, ground),
                 right_end(pair, ground),
-                link := column("vss"),
+                link := column(net("vss")),
             ],
             rows = [
                 pair := row("M1 M2", sd = "up"),
-                ground := rail("vss", link),
+                ground := rail(net("vss"), link),
             ],
         ),
         frame(
@@ -20,7 +20,7 @@ layout(
                 right_end(roof, tail),
             ],
             rows = [
-                roof := rail("vss", link),
+                roof := rail(net("vss"), link),
                 tail := row("M0", sd = "down"),
             ],
         ),

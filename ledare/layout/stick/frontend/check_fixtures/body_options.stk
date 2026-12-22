@@ -9,18 +9,18 @@ layout(
                 right_end(top, one, body1, two, body2, bottom),
             ],
             rows = [
-                top := rail("vss"),
+                top := rail(net("vss")),
                 one := resistors(
                     "R1",
-                    body1 := rail("vss", width = p().width, ring = top),
+                    body1 := rail(net("vss"), width = p().width, ring = top),
                     tap = "down",
                 ),
                 two := resistors(
                     "R2",
-                    body2 := rail("vss", contact_rows = 2, width = 2000),
+                    body2 := rail(net("vss"), contact_rows = 2, width = 2000),
                     tap = "down",
                 ),
-                bottom := rail("vss", ring = body2),
+                bottom := rail(net("vss"), ring = body2),
             ],
         ),
     ],

@@ -27,19 +27,19 @@ fn print_reads_back_to_the_same_document() {
 
 #[test]
 fn print_writes_the_canonical_text() {
-    let text = "layout(frames=[frame(columns=[left_end(top), vss:=column('vss', \
-                to=['top','bottom']), right_end(top)], rows=[top:=rail('vss', via(vss))], \
+    let text = "layout(frames=[frame(columns=[left_end(top), vss:=column(net('vss'), \
+                to=['top','bottom']), right_end(top)], rows=[top:=rail(net('vss'), via(vss))], \
                 straps=[], symmetry=[mirror_x(columns={vss: vss})])])";
     let expected = "layout(
     frames = [
         frame(
             columns = [
                 left_end(top),
-                vss := column(\"vss\", to = [\"top\", \"bottom\"]),
+                vss := column(net(\"vss\"), to = [\"top\", \"bottom\"]),
                 right_end(top),
             ],
             rows = [
-                top := rail(\"vss\", vss),
+                top := rail(net(\"vss\"), vss),
             ],
             symmetry = [
                 mirror_x(columns = {vss: vss}),
@@ -102,17 +102,21 @@ fn print_round_trips_mirror_y_columns_and_omits_empty() {
             columns = [
                 left_end(upper, lower),
                 right_end(upper, lower),
-                a := column(\"outn\", to = \"top\"),
-                b := column(\"outp\", to = \"bottom\"),
+                a := column(net(\"outn\"), to = \"top\"),
+                b := column(net(\"outp\"), to = \"bottom\"),
             ],
             rows = [
-                t_up := track(wire(\"outn\", contacts(upper), a)),
+                t_up := track(wire(net(\"outn\"), contacts(upper), a)),
                 upper := row(\"M1\", sd = \"up\"),
                 lower := row(\"M2\", sd = \"down\"),
-                t_dn := track(wire(\"outp\", contacts(lower), b)),
+                t_dn := track(wire(net(\"outp\"), contacts(lower), b)),
             ],
             symmetry = [
-                mirror_y(nets = {\"outn\": \"outp\"}, columns = {a: b}, within = [t_up, t_dn]),
+                mirror_y(
+                    nets = {net(\"outn\"): net(\"outp\")},
+                    columns = {a: b},
+                    within = [t_up, t_dn],
+                ),
             ],
         ),
     ],
@@ -132,7 +136,8 @@ fn print_round_trips_mirror_y_columns_and_omits_empty() {
     let empty = with_columns.replace("columns = {a: b},", "columns = {},");
     let formatted = format(&empty).unwrap();
     assert!(
-        formatted.contains("mirror_y(nets = {\"outn\": \"outp\"}, within = [t_up, t_dn])"),
+        formatted
+            .contains("mirror_y(nets = {net(\"outn\"): net(\"outp\")}, within = [t_up, t_dn])"),
         "{formatted}"
     );
     assert!(!formatted.contains("columns = {"), "{formatted}");
@@ -149,8 +154,8 @@ fn file_of_whys(why: &str) -> String {
         "layout(
     frames = [
         frame(
-            columns = [left_end(top), vss := column(\"vss\"), right_end(top)],
-            rows = [top := rail(\"vss\", vss, why = {why})],
+            columns = [left_end(top), vss := column(net(\"vss\")), right_end(top)],
+            rows = [top := rail(net(\"vss\"), vss, why = {why})],
         ),
     ],
     statements = [
@@ -205,12 +210,12 @@ fn a_long_why_is_a_block_at_its_keyword_s_indent() {
         frame(
             columns = [
                 left_end(top),
-                vss := column(\"vss\"),
+                vss := column(net(\"vss\")),
                 right_end(top),
             ],
             rows = [
                 top := rail(
-                    \"vss\",
+                    net(\"vss\"),
                     vss,
                     why = \"\"\"
                         the ports' straps over the cell's height stand near the axis, over the

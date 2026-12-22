@@ -9,32 +9,32 @@
 layout(
     interface = interface(
         ports = [
-            forward("XC.clk"),
-            forward("XC.outn"),
-            forward("XC.outp"),
-            forward("XC.vdd"),
-            forward("XC.vss"),
+            forward(pin("XC.clk")),
+            forward(pin("XC.outn")),
+            forward(pin("XC.outp")),
+            forward(pin("XC.vdd")),
+            forward(pin("XC.vss")),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(comparator),
-                sl := column("vss", layer = "m3"),
-                clk_col := column("clk", layer = "m3"),
-                sr := column("vss", layer = "m3"),
+                sl := column(net("vss"), layer = "m3"),
+                clk_col := column(net("clk"), layer = "m3"),
+                sr := column(net("vss"), layer = "m3"),
                 right_end(comparator),
             ],
             rows = [
-                comparator := cells("XC"),
+                comparator := cell(part("XC")),
                 t := track(
-                    wire("vss", sl, contacts(comparator), sr),
-                    wire("clk", [contacts(comparator), clk_col]),
+                    wire(net("vss"), sl, contacts(comparator), sr),
+                    wire(net("clk"), [contacts(comparator), clk_col]),
                 ),
             ],
         ),
     ],
     statements = [
-        shield("clk", by = "vss"),
+        shield(net("clk"), by = net("vss")),
     ],
 )

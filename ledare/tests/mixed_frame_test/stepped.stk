@@ -10,15 +10,15 @@
 layout(
     interface = interface(
         ports = [
-            port("clkb1", w_clkb1),
-            port("clk1", w_clk1),
-            port("y1", w_y1),
-            port("a1", w_a1),
-            port("vss", vss),
-            port("a2", w_a2),
-            port("y2", w_y2),
-            port("clkb2", w_clkb2),
-            port("clk2", w_clk2),
+            expose(port("clkb1"), w_clkb1),
+            expose(port("clk1"), w_clk1),
+            expose(port("y1"), w_y1),
+            expose(port("a1"), w_a1),
+            expose(port("vss"), vss),
+            expose(port("a2"), w_a2),
+            expose(port("y2"), w_y2),
+            expose(port("clkb2"), w_clkb2),
+            expose(port("clk2"), w_clk2),
         ],
     ),
     frames = [
@@ -29,29 +29,29 @@ layout(
             ],
             rows = [
                 t_g1 := track(
-                    w_clkb1 := wire("clkb1", gate(thick), to = "left"),
-                    w_clk1 := wire("clk1", gate(thick), to = "right"),
+                    w_clkb1 := wire(net("clkb1"), gate(thick), to = "left"),
+                    w_clk1 := wire(net("clk1"), gate(thick), to = "right"),
                 ),
                 thick := row(
                     "TD1 ~ T1",
                     below = [
-                        t_y1 := track(w_y1 := wire("y1", contacts(thick), to = "left")),
-                        t_a1 := track(w_a1 := wire("a1", contacts(thick), to = "right")),
+                        t_y1 := track(w_y1 := wire(net("y1"), contacts(thick), to = "left")),
+                        t_a1 := track(w_a1 := wire(net("a1"), contacts(thick), to = "right")),
                     ],
                     sd = "down",
                 ),
-                vss := rail("vss"),
+                vss := rail(net("vss")),
                 core := row(
                     "MD1 ~ M1",
                     above = [
-                        t_a2 := track(w_a2 := wire("a2", contacts(core), to = "right")),
-                        t_y2 := track(w_y2 := wire("y2", contacts(core), to = "left")),
+                        t_a2 := track(w_a2 := wire(net("a2"), contacts(core), to = "right")),
+                        t_y2 := track(w_y2 := wire(net("y2"), contacts(core), to = "left")),
                     ],
                     sd = "up",
                 ),
                 t_g2 := track(
-                    w_clkb2 := wire("clkb2", gate(core), to = "left"),
-                    w_clk2 := wire("clk2", gate(core), to = "right"),
+                    w_clkb2 := wire(net("clkb2"), gate(core), to = "left"),
+                    w_clk2 := wire(net("clk2"), gate(core), to = "right"),
                 ),
             ],
         ),

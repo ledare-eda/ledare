@@ -2,7 +2,13 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("vss", ground), port("x", s_x), port("y", s_y)]),
+    interface = interface(
+        ports = [
+            expose(port("vss"), ground),
+            expose(port("x"), s_x),
+            expose(port("y"), s_y),
+        ],
+    ),
     frames = [
         left := frame(
             columns = [
@@ -12,36 +18,36 @@ layout(
             rows = [
                 upper := row(
                     "M0 | M0",
-                    below = [t_x := track(wire("x", contacts(upper)))],
+                    below = [t_x := track(wire(net("x"), contacts(upper)))],
                     sd = "down",
                 ),
-                ground := rail("vss", contacts(upper)),
+                ground := rail(net("vss"), contacts(upper)),
             ],
             straps = [
-                s_x := strap("x", contacts(upper), gate(upper)),
+                s_x := strap(net("x"), contacts(upper), gate(upper)),
             ],
         ),
         right := frame(
             columns = [
-                v := column("vss", layer = "m2", to = "top"),
+                v := column(net("vss"), layer = "m2", to = "top"),
                 left_end(lower, ground2),
                 right_end(lower, ground2),
             ],
             rows = [
                 lower := row(
                     "M1 | M1",
-                    below = [t_y := track(wire("y", contacts(lower)))],
+                    below = [t_y := track(wire(net("y"), contacts(lower)))],
                     sd = "down",
                 ),
-                ground2 := rail("vss", contacts(lower), v),
+                ground2 := rail(net("vss"), contacts(lower), v),
             ],
             straps = [
-                s_y := strap("y", contacts(lower), gate(lower)),
+                s_y := strap(net("y"), contacts(lower), gate(lower)),
             ],
         ),
     ],
     straps = [
-        strap("vss", ground, ground2, layer = "m3"),
+        strap(net("vss"), ground, ground2, layer = "m3"),
     ],
     statements = [
         least_gap(left, right, 10000),

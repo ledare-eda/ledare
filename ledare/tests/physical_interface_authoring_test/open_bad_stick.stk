@@ -4,13 +4,19 @@
 layout(
     interface = interface(
         ports = [
-            port("al", site("X1.al")),
-            port("yr", sites = {"left": site("X1.yr", "left"), "right": site("X1.yr", "right")}),
-            port("vdd", site("X1.vdd")),
-            port("vss", site("X1.vss")),
+            expose(port("al"), site(pin("X1.al"))),
+            expose(
+                port("yr"),
+                sites = {
+                    "left": site(pin("X1.yr"), key = "left"),
+                    "right": site(pin("X1.yr"), key = "right"),
+                },
+            ),
+            expose(port("vdd"), site(pin("X1.vdd"))),
+            expose(port("vss"), site(pin("X1.vss"))),
         ],
         requires_from_parent = [
-            connect("yr", all_of = ["left", "right"]),
+            connect(port("yr"), all_of = ["left", "right"]),
         ],
     ),
     frames = [
@@ -20,7 +26,7 @@ layout(
                 right_end(stage),
             ],
             rows = [
-                stage := cells("X1"),
+                stage := cell(part("X1")),
             ],
         ),
     ],

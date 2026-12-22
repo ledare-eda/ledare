@@ -9,11 +9,11 @@ layout(
                 right_end(top, upper, middle, lower, bottom),
             ],
             rows = [
-                top := rail("vss"),
+                top := rail(net("vss")),
                 upper := row("MA", sd = "up"),
                 middle := row("MB MB", sd = "up"),
                 lower := row("MA", sd = "up"),
-                bottom := rail("vss"),
+                bottom := rail(net("vss")),
             ],
             symmetry = [
                 mirror_y(),

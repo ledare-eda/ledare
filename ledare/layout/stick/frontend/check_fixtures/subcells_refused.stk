@@ -25,7 +25,7 @@ layout(
                 right_end(loads, tail),
             ],
             rows = [
-                loads := cells(load(), mirrored = ["other"], turned = ["load", "M0"]),
+                loads := cell(load(), mirrored = True, turned = 180),
                 tail := row("M0", sd = "up"),
             ],
         ),

@@ -710,7 +710,7 @@ impl Reading<'_> {
             format!("`{}`", ar.label)
         } else if !ar.from_group.is_empty() {
             format!(
-                "`reaches_group({:?})` (member {:?})",
+                "`reaches(port_group({:?}))` (member {:?})",
                 ar.from_group, ar.port
             )
         } else {

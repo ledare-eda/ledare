@@ -6,10 +6,10 @@ wider = p().second.wn + p().second.wp > p().first.wn + p().first.wp
 layout(
     interface = interface(
         ports = [
-            port("a", a_run),
-            port("y", y_run),
-            port("vdd", vdd_run),
-            port("vss", vss_run),
+            expose(port("a"), a_run),
+            expose(port("y"), y_run),
+            expose(port("vdd"), vdd_run),
+            expose(port("vss"), vss_run),
         ],
     ),
     frames = [
@@ -23,12 +23,12 @@ layout(
                     "X1 X2",
                     above = [
                         t_mid := track(
-                            wire("mid", contacts(stages), layer = "m4"),
+                            wire(net("mid"), contacts(stages), layer = "m4"),
                             when = not wider,
                         ),
                         t_y := track(
                             y_run := wire(
-                                "y",
+                                net("y"),
                                 contacts(stages),
                                 layer = "m4",
                                 to = ["left", "right"],
@@ -36,16 +36,19 @@ layout(
                         ),
                         t_vdd := track(
                             vdd_run := wire(
-                                "vdd",
+                                net("vdd"),
                                 contacts(stages),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
                         ),
-                        t_mid := track(wire("mid", contacts(stages), layer = "m4"), when = wider),
+                        t_mid := track(
+                            wire(net("mid"), contacts(stages), layer = "m4"),
+                            when = wider,
+                        ),
                         t_a := track(
                             a_run := wire(
-                                "a",
+                                net("a"),
                                 contacts(stages),
                                 layer = "m4",
                                 to = ["left", "right"],
@@ -53,7 +56,7 @@ layout(
                         ),
                         t_vss := track(
                             vss_run := wire(
-                                "vss",
+                                net("vss"),
                                 contacts(stages),
                                 layer = "m4",
                                 to = ["left", "right"],

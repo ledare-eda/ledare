@@ -12,24 +12,24 @@ def tail_source():
     return layout(
         interface = interface(
             ports = [
-                port("tail", edge_part(tail_col, "top")),
-                port("bias", edge_part(bias_col, "bottom")),
-                port("vss", bottom),
+                expose(port("tail"), edge_part(tail_col, "top")),
+                expose(port("bias"), edge_part(bias_col, "bottom")),
+                expose(port("vss"), bottom),
             ],
         ),
         frames = [
             frame(
                 columns = [
                     left_end(row_t, bottom),
-                    tail_col := column("tail", to = "top"),
-                    bias_col := column("bias", to = "bottom"),
+                    tail_col := column(net("tail"), to = "top"),
+                    bias_col := column(net("bias"), to = "bottom"),
                     right_end(row_t, bottom),
                 ],
                 rows = [
-                    t_tail := track(wire("tail", [contacts(row_t), tail_col])),
+                    t_tail := track(wire(net("tail"), [contacts(row_t), tail_col])),
                     row_t := row("M0", sd = "up"),
-                    t_bias := track(wire("bias", [gate(row_t), bias_col])),
-                    bottom := rail("vss", contacts(row_t)),
+                    t_bias := track(wire(net("bias"), [gate(row_t), bias_col])),
+                    bottom := rail(net("vss"), contacts(row_t)),
                 ],
             ),
         ],
@@ -39,35 +39,35 @@ def tail_source():
 layout(
     interface = interface(
         ports = [
-            port("inp", edge_part(inp_col, "bottom")),
-            port("outn", edge_part(outn_col, "top")),
-            port("outp", edge_part(outp_col, "top")),
-            port("inn", edge_part(inn_col, "bottom")),
-            port("bias", contact_set(sources, "bias")),
-            port("vss", contact_set(sources, "vss")),
+            expose(port("inp"), edge_part(inp_col, "bottom")),
+            expose(port("outn"), edge_part(outn_col, "top")),
+            expose(port("outp"), edge_part(outp_col, "top")),
+            expose(port("inn"), edge_part(inn_col, "bottom")),
+            expose(port("bias"), contact_set(sources, net("bias"))),
+            expose(port("vss"), contact_set(sources, net("vss"))),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(sources, pair),
-                inp_col := column("inp", to = "bottom"),
-                outn_col := column("outn", to = "top"),
-                outp_col := column("outp", to = "top"),
-                inn_col := column("inn", to = "bottom"),
+                inp_col := column(net("inp"), to = "bottom"),
+                outn_col := column(net("outn"), to = "top"),
+                outp_col := column(net("outp"), to = "top"),
+                inn_col := column(net("inn"), to = "bottom"),
                 right_end(sources, pair),
             ],
             rows = [
-                sources := cells(tail_source()),
+                sources := cell(tail_source()),
                 t_out := track(
-                    wire("outn", [contacts(pair), outn_col]),
-                    wire("outp", [contacts(pair), outp_col]),
+                    wire(net("outn"), [contacts(pair), outn_col]),
+                    wire(net("outp"), [contacts(pair), outp_col]),
                 ),
-                t_tail := track(wire("tail", [contacts(sources), contacts(pair)])),
+                t_tail := track(wire(net("tail"), [contacts(sources), contacts(pair)])),
                 pair := row("M1 | M2", sd = "up"),
                 t_in := track(
-                    wire("inp", [gate(left(pair)), inp_col]),
-                    wire("inn", [gate(right(pair)), inn_col]),
+                    wire(net("inp"), [gate(left(pair)), inp_col]),
+                    wire(net("inn"), [gate(right(pair)), inn_col]),
                 ),
             ],
         ),

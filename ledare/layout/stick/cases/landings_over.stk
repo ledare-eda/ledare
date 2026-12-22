@@ -2,31 +2,37 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("vss", taps), port("x", s_x), port("y", s_y)]),
+    interface = interface(
+        ports = [
+            expose(port("vss"), taps),
+            expose(port("x"), s_x),
+            expose(port("y"), s_y),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(upper, taps, lower),
-                t_col := column("vss"),
+                t_col := column(net("vss")),
                 right_end(upper, taps, lower),
             ],
             rows = [
                 upper := row(
                     "M0 | M0",
-                    below = [t_x := track(wire("x", contacts(upper)))],
+                    below = [t_x := track(wire(net("x"), contacts(upper)))],
                     sd = "down",
                 ),
-                taps := rail("vss", contacts(upper), t_col),
-                t_lower := track(wire("vss", [contacts(lower), t_col])),
+                taps := rail(net("vss"), contacts(upper), t_col),
+                t_lower := track(wire(net("vss"), [contacts(lower), t_col])),
                 lower := row(
                     "M1 | M1",
-                    above = [t_y := track(wire("y", contacts(lower)))],
+                    above = [t_y := track(wire(net("y"), contacts(lower)))],
                     sd = "up",
                 ),
             ],
             straps = [
-                s_x := strap("x", contacts(upper), gate(upper)),
-                s_y := strap("y", contacts(lower), gate(lower)),
+                s_x := strap(net("x"), contacts(upper), gate(upper)),
+                s_y := strap(net("y"), contacts(lower), gate(lower)),
             ],
         ),
     ],

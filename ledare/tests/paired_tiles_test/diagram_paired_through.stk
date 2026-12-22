@@ -17,24 +17,30 @@ above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 def t0():
     """One unit of C1 and one of C2, mirrored about the tile's axis, as `tile(0)` draws them."""
     return layout(
-        interface = interface(ports = [port("bn", bn_col), port("bp", bp_col), port("top", s_top)]),
+        interface = interface(
+            ports = [
+                expose(port("bn"), bn_col),
+                expose(port("bp"), bp_col),
+                expose(port("top"), s_top),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
-                    bn_col := column("bn", to = ["bottom", "top"]),
+                    bn_col := column(net("bn"), to = ["bottom", "top"]),
                     left_end(r0),
                     right_end(r0),
-                    bp_col := column("bp", to = ["bottom", "top"]),
+                    bp_col := column(net("bp"), to = ["bottom", "top"]),
                 ],
                 rows = [
                     r0 := capacitor_units("C1 | C2", legs = "down"),
                     feet := track(
-                        wire("bn", bn_col, contacts(r0), layer = above_plate),
-                        wire("bp", contacts(r0), bp_col, layer = above_plate),
+                        wire(net("bn"), bn_col, contacts(r0), layer = above_plate),
+                        wire(net("bp"), contacts(r0), bp_col, layer = above_plate),
                     ),
                 ],
                 straps = [
-                    s_top := strap("top", contacts(r0), layer = above_plate),
+                    s_top := strap(net("top"), contacts(r0), layer = above_plate),
                 ],
                 symmetry = [
                     mirror_x(nets = schematic(), columns = {bn_col: bp_col}),
@@ -53,24 +59,30 @@ def t0():
 def t1():
     """One unit of C1 and one of C2, mirrored about the tile's axis, as `tile(1)` draws them."""
     return layout(
-        interface = interface(ports = [port("bn", bn_col), port("bp", bp_col), port("top", s_top)]),
+        interface = interface(
+            ports = [
+                expose(port("bn"), bn_col),
+                expose(port("bp"), bp_col),
+                expose(port("top"), s_top),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
-                    bn_col := column("bn", to = ["bottom", "top"]),
+                    bn_col := column(net("bn"), to = ["bottom", "top"]),
                     left_end(r1),
                     right_end(r1),
-                    bp_col := column("bp", to = ["bottom", "top"]),
+                    bp_col := column(net("bp"), to = ["bottom", "top"]),
                 ],
                 rows = [
                     r1 := capacitor_units("C1 | C2", legs = "down"),
                     feet := track(
-                        wire("bn", bn_col, contacts(r1), layer = above_plate),
-                        wire("bp", contacts(r1), bp_col, layer = above_plate),
+                        wire(net("bn"), bn_col, contacts(r1), layer = above_plate),
+                        wire(net("bp"), contacts(r1), bp_col, layer = above_plate),
                     ),
                 ],
                 straps = [
-                    s_top := strap("top", contacts(r1), layer = above_plate),
+                    s_top := strap(net("top"), contacts(r1), layer = above_plate),
                 ],
                 symmetry = [
                     mirror_x(nets = schematic(), columns = {bn_col: bp_col}),
@@ -93,19 +105,25 @@ def tiles():
     return layout(
         interface = interface(
             ports = [
-                port(
-                    "bn",
-                    sites = {"upper": contact_set(upper, "bn"), "lower": contact_set(lower, "bn")},
-                ),
-                port(
-                    "bp",
-                    sites = {"upper": contact_set(upper, "bp"), "lower": contact_set(lower, "bp")},
-                ),
-                port(
-                    "top",
+                expose(
+                    port("bn"),
                     sites = {
-                        "upper": contact_set(upper, "top"),
-                        "lower": contact_set(lower, "top"),
+                        "upper": contact_set(upper, net("bn")),
+                        "lower": contact_set(lower, net("bn")),
+                    },
+                ),
+                expose(
+                    port("bp"),
+                    sites = {
+                        "upper": contact_set(upper, net("bp")),
+                        "lower": contact_set(lower, net("bp")),
+                    },
+                ),
+                expose(
+                    port("top"),
+                    sites = {
+                        "upper": contact_set(upper, net("top")),
+                        "lower": contact_set(lower, net("top")),
                     },
                 ),
             ],
@@ -114,22 +132,22 @@ def tiles():
             frame(
                 columns = [
                     left_end(upper, lower),
-                    bn_join := column("bn"),
-                    top_join := column("top", layer = above_plate),
-                    bp_join := column("bp"),
+                    bn_join := column(net("bn")),
+                    top_join := column(net("top"), layer = above_plate),
+                    bp_join := column(net("bp")),
                     right_end(upper, lower),
                 ],
                 rows = [
-                    upper := cells(t0()),
-                    lower := cells(t1()),
+                    upper := cell(t0()),
+                    lower := cell(t1()),
                 ],
                 straps = [
-                    strap("bn", [contacts(upper), bn_join], layer = "m3"),
-                    strap("top", [contacts(upper), top_join], layer = above_plate),
-                    strap("bp", [contacts(upper), bp_join], layer = "m3"),
-                    strap("bn", [contacts(lower), bn_join], layer = "m3"),
-                    strap("top", [contacts(lower), top_join], layer = above_plate),
-                    strap("bp", [contacts(lower), bp_join], layer = "m3"),
+                    strap(net("bn"), [contacts(upper), bn_join], layer = "m3"),
+                    strap(net("top"), [contacts(upper), top_join], layer = above_plate),
+                    strap(net("bp"), [contacts(upper), bp_join], layer = "m3"),
+                    strap(net("bn"), [contacts(lower), bn_join], layer = "m3"),
+                    strap(net("top"), [contacts(lower), top_join], layer = above_plate),
+                    strap(net("bp"), [contacts(lower), bp_join], layer = "m3"),
                 ],
                 symmetry = [
                     mirror_x(nets = schematic(), columns = {bn_join: bp_join, top_join: top_join}),
@@ -145,33 +163,33 @@ def tiles():
 layout(
     interface = interface(
         ports = [
-            port(
-                "bn",
+            expose(
+                port("bn"),
                 sites = {
-                    "upper": contact_set(col, "bn", only_sites = ["upper"]),
-                    "lower": contact_set(col, "bn", only_sites = ["lower"]),
+                    "upper": contact_set(col, net("bn"), only_sites = ["upper"]),
+                    "lower": contact_set(col, net("bn"), only_sites = ["lower"]),
                 },
             ),
-            port(
-                "bp",
+            expose(
+                port("bp"),
                 sites = {
-                    "upper": contact_set(col, "bp", only_sites = ["upper"]),
-                    "lower": contact_set(col, "bp", only_sites = ["lower"]),
+                    "upper": contact_set(col, net("bp"), only_sites = ["upper"]),
+                    "lower": contact_set(col, net("bp"), only_sites = ["lower"]),
                 },
             ),
-            port(
-                "top",
+            expose(
+                port("top"),
                 sites = {
-                    "upper": contact_set(col, "top", only_sites = ["upper"]),
-                    "lower": contact_set(col, "top", only_sites = ["lower"]),
+                    "upper": contact_set(col, net("top"), only_sites = ["upper"]),
+                    "lower": contact_set(col, net("top"), only_sites = ["lower"]),
                 },
             ),
-            port("vss", tie),
+            expose(port("vss"), tie),
         ],
         requires_from_parent = [
-            connect("bn", any_of = ["upper", "lower"]),
-            connect("bp", any_of = ["upper", "lower"]),
-            connect("top", any_of = ["upper", "lower"]),
+            connect(port("bn"), any_of = ["upper", "lower"]),
+            connect(port("bp"), any_of = ["upper", "lower"]),
+            connect(port("top"), any_of = ["upper", "lower"]),
         ],
     ),
     frames = [
@@ -181,8 +199,8 @@ layout(
                 right_end(col, tie),
             ],
             rows = [
-                col := cells(tiles()),
-                tie := rail("vss"),
+                col := cell(tiles()),
+                tie := rail(net("vss")),
             ],
         ),
     ],

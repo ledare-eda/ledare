@@ -294,7 +294,7 @@ class PairsTest(unittest.TestCase):
         diagram = placed_rows_testing.frame_of(
             'pair := row("M1 | M2", sd = "up")',
             'tail := row("M0 | M0", sd = "down")',
-            'ground := rail("vss")',
+            'ground := rail(net("vss"))',
         )
         descriptors = placed_rows_testing.runfile(_DESCRIPTORS)
         undeclared = _differential(pdk, load=False, pairs=False)

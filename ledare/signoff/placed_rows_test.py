@@ -67,11 +67,11 @@ class PlacedRowsTest(unittest.TestCase):
             "nested_rings.stk",
             pdk,
             placed_rows.frame_of(
-                'outer_top := rail("vdd")',
-                'inner_top := rail("vss")',
+                'outer_top := rail(net("vdd"))',
+                'inner_top := rail(net("vss"))',
                 'nmos := row("M1", sd = "down")',
-                'inner_bottom := rail("vss", ring = inner_top)',
-                'outer_bottom := rail("vdd", ring = outer_top)',
+                'inner_bottom := rail(net("vss"), ring = inner_top)',
+                'outer_bottom := rail(net("vdd"), ring = outer_top)',
             ),
         )
         self.assertEqual(len(placed.guard_rings), 2)
@@ -200,7 +200,7 @@ class PlacedRowsTest(unittest.TestCase):
             "    frames = [\n"
             "        frame(\n"
             "            columns = [left_end(s), right_end(s)],\n"
-            "            rows = [s := cells(sub())],\n"
+            "            rows = [s := cell(sub())],\n"
             "        ),\n"
             "    ],\n"
             ")\n"

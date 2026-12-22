@@ -9,8 +9,8 @@ layout(
                 right_end(arrays, chain, chain_body, cap, other),
             ],
             rows = [
-                arrays := cells("XP | XN", mirrored = ["XP"]),
-                chain := resistors("R1 R2", chain_body := rail("vss"), tap = "down"),
+                arrays := cells("XP | XN", mirrored = [part("XP")]),
+                chain := resistors("R1 R2", chain_body := rail(net("vss")), tap = "down"),
                 cap := capacitors("C1", contacts = "left"),
                 other := capacitors("C2", contacts = "right"),
             ],

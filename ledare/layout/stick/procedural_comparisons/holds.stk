@@ -6,24 +6,24 @@ layout(
         frame(
             columns = [
                 left_end(top, loads, pair, tail, ground),
-                outn_col := column("outn", to = "top"),
+                outn_col := column(net("outn"), to = "top"),
                 right_end(top, loads, pair, tail, ground),
-                vss_col := column("vss", to = "bottom"),
+                vss_col := column(net("vss"), to = "bottom"),
             ],
             rows = [
-                top := rail("vdd"),
+                top := rail(net("vdd")),
                 loads := row("M3 M4", sd = "down"),
-                t_out := track(wire("outn", contacts(pair), outn_col)),
+                t_out := track(wire(net("outn"), contacts(pair), outn_col)),
                 pair := row("M1 M2", sd = "up"),
                 tail := row("M0", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
             straps = [
-                strap("vss", ground, vss_col, layer = "m2"),
+                strap(net("vss"), ground, vss_col, layer = "m2"),
             ],
         ),
     ],
     statements = [
-        left_of(outn_col, contact_set(pair, "outp")),
+        left_of(outn_col, contact_set(pair, net("outp"))),
     ],
 )

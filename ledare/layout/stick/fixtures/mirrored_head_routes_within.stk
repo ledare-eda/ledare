@@ -4,36 +4,36 @@
 layout(
     interface = interface(
         ports = [
-            port(
-                "g",
+            expose(
+                port("g"),
                 sites = {"left": edge_part(g_left, "bottom"), "right": edge_part(g_col, "bottom")},
             ),
-            port("d", edge_part(d_col, "top")),
-            port("s", s_col),
+            expose(port("d"), edge_part(d_col, "top")),
+            expose(port("s"), s_col),
         ],
         requires_from_parent = [
-            connect("g", any_of = ["left", "right"]),
+            connect(port("g"), any_of = ["left", "right"]),
         ],
     ),
     frames = [
         frame(
             columns = [
-                g_left := column("g", to = "bottom"),
+                g_left := column(net("g"), to = "bottom"),
                 left_end(top, upper, lower, bottom),
-                d_col := column("d", to = "top"),
+                d_col := column(net("d"), to = "top"),
                 right_end(top, upper, lower, bottom),
-                g_col := column("g", to = "bottom"),
-                s_col := column("s", to = ["top", "bottom"]),
+                g_col := column(net("g"), to = "bottom"),
+                s_col := column(net("s"), to = ["top", "bottom"]),
             ],
             rows = [
-                top := rail("s", contacts(upper), s_col),
-                t_upper := track(wire("d", contacts(upper), d_col)),
+                top := rail(net("s"), contacts(upper), s_col),
+                t_upper := track(wire(net("d"), contacts(upper), d_col)),
                 upper := row("M1", sd = "up"),
-                t_upper_g := track(wire("g", gate(upper, head_cuts = "one"), g_col)),
-                t_lower_g := track(wire("g", g_left, gate(lower), g_col)),
+                t_upper_g := track(wire(net("g"), gate(upper, head_cuts = "one"), g_col)),
+                t_lower_g := track(wire(net("g"), g_left, gate(lower), g_col)),
                 lower := row("M2", sd = "down"),
-                t_lower := track(wire("d", contacts(lower), d_col)),
-                bottom := rail("s", contacts(lower), s_col),
+                t_lower := track(wire(net("d"), contacts(lower), d_col)),
+                bottom := rail(net("s"), contacts(lower), s_col),
             ],
             symmetry = [
                 mirror_y(within = [top, bottom]),
@@ -41,6 +41,6 @@ layout(
         ),
     ],
     statements = [
-        single_cuts(["d", "s"]),
+        single_cuts([net("d"), net("s")]),
     ],
 )

@@ -9,6 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use formulas::Diagnostic;
+use reference_kinds::{Kind as Circuit, nearest};
 
 use crate::document::Span;
 use crate::facts::Facts;
@@ -303,14 +304,14 @@ impl<'a> Checker<'a> {
                             iface.range,
                             format!(
                                 "crossing net {name:?} of this private subcell has no active \
-                                 `port(...)` or `forward(...)` declaration in `interface`"
+                                 `expose(...)` or `forward(...)` declaration in `interface`"
                             ),
                         );
                     } else {
                         self.fail(
                             iface.range,
                             format!(
-                                "schematic port {name:?} has no active `port(...)` or \
+                                "schematic port {name:?} has no active `expose(...)` or \
                                  `forward(...)` declaration in `interface`"
                             ),
                         );
@@ -319,6 +320,36 @@ impl<'a> Checker<'a> {
             }
         }
         declared
+    }
+
+    /// Why `name`, which a promise or a requirement names, is no port with
+    /// access: no port of the boundary, or one that no entry of `ports`
+    /// supplies.
+    fn unsupplied(&self, name: &str) -> String {
+        if self.facts.ports.contains_key(name) || !(self.facts.cut || self.facts.check_ports_pinned)
+        {
+            return "which has no active `expose(...)` or `forward(...)` declaration in \
+                    `interface`"
+                .to_string();
+        }
+        let near = self.nearest_port(name);
+        if self.facts.cut {
+            format!("which does not cross this private subcell's cut{near}")
+        } else {
+            format!(
+                "which is not a port of the schematic module {:?}{near}",
+                self.facts.module.name
+            )
+        }
+    }
+
+    /// The boundary's port that `name`, which is none, may have been meant
+    /// for, as a message ends.
+    fn nearest_port(&self, name: &str) -> String {
+        nearest(name, self.facts.ports.keys().map(String::as_str))
+            .map_or_else(String::new, |port| {
+                format!(": did you mean `{}`?", Circuit::Port.written(port))
+            })
     }
 
     /// Refuses `port`, which isn't one of the block's or doesn't cross the
@@ -335,8 +366,9 @@ impl<'a> Checker<'a> {
                     port.range,
                     format!(
                         "port {:?} in `interface` does not cross this private \
-                         subcell's cut",
-                        port.name
+                         subcell's cut{}",
+                        port.name,
+                        self.nearest_port(&port.name)
                     ),
                 );
             } else {
@@ -344,8 +376,10 @@ impl<'a> Checker<'a> {
                     port.range,
                     format!(
                         "port {:?} in `interface` is not a port of the schematic \
-                         module {:?}",
-                        port.name, self.facts.module.name
+                         module {:?}{}",
+                        port.name,
+                        self.facts.module.name,
+                        self.nearest_port(&port.name)
                     ),
                 );
             }
@@ -522,7 +556,7 @@ impl<'a> Checker<'a> {
             self.fail(
                 g.range,
                 format!(
-                    "`continuable({port:?})` passed an empty `site` key; omit `site` \
+                    "`continuable(port({port:?}))` passed an empty `site` key; omit `site` \
                      to select a port's sole site"
                 ),
             );
@@ -532,15 +566,15 @@ impl<'a> Checker<'a> {
             self.fail(
                 g.range,
                 format!(
-                    "`continuable({port:?})` references port {port:?}, which has no \
-                     active `port(...)` or `forward(...)` declaration in `interface`"
+                    "`continuable(port({port:?}))` references port {port:?}, {}",
+                    self.unsupplied(port)
                 ),
             );
             return;
         };
         let label = match site.as_deref() {
-            Some(key) => format!("`continuable({port:?}, site = {key:?})`"),
-            None => format!("`continuable({port:?})`"),
+            Some(key) => format!("`continuable(port({port:?}), site = {key:?})`"),
+            None => format!("`continuable(port({port:?}))`"),
         };
         let resolved_site = self.guaranteed_site(g.range, &label, port_decl, site.as_deref(), None);
         if let Some(resolved_key) = resolved_site {
@@ -566,7 +600,7 @@ impl<'a> Checker<'a> {
     }
 
     /// `reaches(port, to = [...], site = ..., along = ...)`, or one of
-    /// `reaches_group`'s: of a declared port, of one of its sites, to edges
+    /// a port group's: of a declared port, of one of its sites, to edges
     /// along one axis, which `made` holds no offer of.
     fn reaches(
         &mut self,
@@ -586,10 +620,10 @@ impl<'a> Checker<'a> {
         };
         let decl_label = match (from_group.as_deref(), site.as_deref()) {
             (Some(group), _) => {
-                format!("`reaches_group({group:?})` (member {port:?})")
+                format!("`reaches(port_group({group:?}))` (member {port:?})")
             }
-            (None, Some(k)) => format!("`reaches({port:?}, site = {k:?})`"),
-            (None, None) => format!("`reaches({port:?})`"),
+            (None, Some(k)) => format!("`reaches(port({port:?}), site = {k:?})`"),
+            (None, None) => format!("`reaches(port({port:?}))`"),
         };
         if let Some(key) = site.as_deref()
             && key.is_empty()
@@ -622,8 +656,8 @@ impl<'a> Checker<'a> {
             self.fail(
                 g.range,
                 format!(
-                    "{decl_label} references port {port:?}, which has no active \
-                     `port(...)` or `forward(...)` declaration in `interface`"
+                    "{decl_label} references port {port:?}, {}",
+                    self.unsupplied(port)
                 ),
             );
             return;
@@ -668,7 +702,7 @@ impl<'a> Checker<'a> {
     /// diagram's words: `site`, or the port's sole one where it names none,
     /// "" for a port of a single unnamed site; `Some(None)` where a
     /// forwarded port's isn't named. `None` where the port has no such site,
-    /// or several and none named, which is refused, in `reaches_group`'s
+    /// or several and none named, which is refused, in a port group's
     /// words where `group` made the guarantee.
     fn guaranteed_site(
         &mut self,
@@ -693,7 +727,7 @@ impl<'a> Checker<'a> {
                 }
                 return Some(Some(""));
             }
-            // Forwarded port site keys (and `reaches_group` single-site
+            // Forwarded port site keys (and a port group's single-site
             // requirement) are resolved against placed child interfaces during
             // expansion.
             PortBody::Forward { .. } => return Some(site),
@@ -723,10 +757,10 @@ impl<'a> Checker<'a> {
             self.fail(
                 range,
                 format!(
-                    "`reaches_group({group:?})` member {name:?} declares \
-                     {} sites ({}): `reaches_group` requires exactly one \
+                    "`reaches(port_group({group:?}))` member {name:?} declares \
+                     {} sites ({}): `reaches` requires exactly one \
                      site on each member port; declare individual \
-                     `reaches({name:?}, site = ..., to = ...)` guarantees \
+                     `reaches(port({name:?}), site = ..., to = ...)` guarantees \
                      instead",
                     sites.len(),
                     available()
@@ -801,9 +835,9 @@ impl<'a> Checker<'a> {
                 self.fail(
                     req.range,
                     format!(
-                        "`connect` names port {:?}, which has no active `port(...)` declaration \
-                         in `interface`",
-                        req.port
+                        "`connect` names port {:?}, {}",
+                        req.port,
+                        self.unsupplied(&req.port)
                     ),
                 );
                 continue;
@@ -929,12 +963,12 @@ impl<'a> Checker<'a> {
                 let suggest = if let Some(group) = from_group {
                     format!(
                         "exclude rewritten member `{instance}.{child_port}` with \
-                         `forward_group({instance:?}, {group:?}, without = [{child_port:?}])` and \
-                         declare `port({dest_net:?}, contact_set({row_name}, {dest_net:?}, ...))`"
+                         `forward_group(part({instance:?}), {group:?}, without = [{child_port:?}])` and \
+                         declare `expose(port({dest_net:?}), contact_set({row_name}, net({dest_net:?}), ...))`"
                     )
                 } else {
                     format!(
-                        "use `port({dest_net:?}, contact_set({row_name}, {dest_net:?}, ...))` \
+                        "use `expose(port({dest_net:?}), contact_set({row_name}, net({dest_net:?}), ...))` \
                          instead"
                     )
                 };
@@ -943,7 +977,7 @@ impl<'a> Checker<'a> {
                     format!(
                         "{source_desc} cannot whole-forward `{instance}.{child_port}` through \
                          private subcell `{sub}` placed in {row_name}: `{sub}` declares an \
-                         explicit `port({dest_net:?}, ...)` (site keys: {keys_desc}), which \
+                         explicit `expose(port({dest_net:?}), ...)` (site keys: {keys_desc}), which \
                          breaks the whole-forward chain; {suggest}"
                     ),
                 );

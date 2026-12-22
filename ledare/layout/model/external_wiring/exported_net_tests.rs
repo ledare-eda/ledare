@@ -984,7 +984,7 @@ fn passing_exported_net_preserves_distinct_per_choice_witnesses_and_declarations
         .expect("any_of(left, bus) entry");
     assert_eq!(
         bus_choice.covering_requirements,
-        vec!["connect(\"vdd\", all_of = [\"A\"])"]
+        vec!["connect(port(\"vdd\"), all_of = [\"A\"])"]
     );
     assert_eq!(bus_choice.component_paths.len(), 1);
     assert_eq!(
@@ -1001,7 +1001,7 @@ fn passing_exported_net_preserves_distinct_per_choice_witnesses_and_declarations
         .expect("any_of(left, right) entry");
     assert_eq!(
         right_choice.covering_requirements,
-        vec!["connect(\"vdd\", all_of = [\"B\"])"]
+        vec!["connect(port(\"vdd\"), all_of = [\"B\"])"]
     );
     assert_eq!(right_choice.component_paths.len(), 1);
     assert_eq!(
@@ -1122,7 +1122,7 @@ fn invalid_optional_export_preserves_valid_coverage_witnesses_and_blocks_invalid
     );
     assert_eq!(
         cov_a.covering_requirements,
-        vec!["connect(\"p\", all_of = [\"a\"])".to_string()]
+        vec!["connect(port(\"p\"), all_of = [\"a\"])".to_string()]
     );
     assert!(!cov_a.component_paths.is_empty());
 

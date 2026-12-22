@@ -6,7 +6,7 @@ wide = p().count * 500
 layout(
     interface = interface(
         ports = [
-            port("vss", s_vss),
+            expose(port("vss"), s_vss),
         ],
     ),
     frames = [
@@ -14,15 +14,15 @@ layout(
             columns = [
                 left_end(top),
                 right_end(top),
-                a := column("vss"),
-                b := column("vss"),
+                a := column(net("vss")),
+                b := column(net("vss")),
             ],
             rows = [
-                top := rail("vss"),
+                top := rail(net("vss")),
             ],
             straps = [
-                strap("vss", top, a, layer = "m2", min_width = 1000),
-                s_vss := strap("vss", [a, b], layer = "m2", min_width = wide),
+                strap(net("vss"), top, a, layer = "m2", min_width = 1000),
+                s_vss := strap(net("vss"), [a, b], layer = "m2", min_width = wide),
             ],
         ),
     ],

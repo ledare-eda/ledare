@@ -2,19 +2,19 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("vss", vss_col)]),
+    interface = interface(ports = [expose(port("vss"), vss_col)]),
     frames = [
         frame(
             columns = [
                 left_end(guard, guard_body),
                 right_end(guard, guard_body),
-                vss_col := column("vss", to = "top"),
+                vss_col := column(net("vss"), to = "top"),
             ],
             rows = [
-                guard := diodes("D1", guard_body := rail("vss")),
+                guard := diodes("D1", guard_body := rail(net("vss"))),
             ],
             straps = [
-                strap("vss", contacts(guard), vss_col),
+                strap(net("vss"), contacts(guard), vss_col),
             ],
         ),
     ],

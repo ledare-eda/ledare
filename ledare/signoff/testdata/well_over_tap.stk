@@ -10,7 +10,7 @@ layout(
             ],
             rows = [
                 pmos := row("MP", sd = "down"),
-                well := rail("w"),
+                well := rail(net("w")),
             ],
         ),
     ],

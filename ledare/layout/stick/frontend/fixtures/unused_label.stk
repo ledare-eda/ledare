@@ -6,12 +6,12 @@ layout(
         core := frame(
             columns = [
                 left_end(top),
-                vss := column("vss"),
+                vss := column(net("vss")),
                 right_end(top),
             ],
             rows = [
-                top := rail("vss", vss),
-                t := track(w := wire("vss", v := via(vss, cuts = "one"))),
+                top := rail(net("vss"), vss),
+                t := track(w := wire(net("vss"), v := via(vss, cuts = "one"))),
             ],
         ),
     ],

@@ -11,15 +11,20 @@ layout(
             rows = [
                 pair := row(
                     "M1 M2",
-                    above = [t_inputs := track(wire("inp", gate(pair)), wire("inn", gate(pair)))],
+                    above = [
+                        t_inputs := track(
+                            wire(net("inp"), gate(pair)),
+                            wire(net("inn"), gate(pair)),
+                        ),
+                    ],
                     sd = "down",
                 ),
                 tail := row(
                     "M0",
-                    below = [t_bias := track(wire("bias", gate(tail), layer = "m3"))],
+                    below = [t_bias := track(wire(net("bias"), gate(tail), layer = "m3"))],
                     sd = "up",
                 ),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
     ],

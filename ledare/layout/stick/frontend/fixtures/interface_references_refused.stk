@@ -1,0 +1,75 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+def exposes():
+    return layout(
+        interface = interface(
+            ports = [
+                port("inp", vss),
+                expose("inn", vss),
+                expose(net("vss"), vss),
+                forward("XP.top"),
+                forward(part("XP")),
+                forward(pin("XP")),
+                forward_group("XP", "bottoms"),
+                forward_group(port_group("bottoms"), "bottoms"),
+            ],
+        ),
+        frames = [
+            frame(
+                columns = [left_end(k), vss := column(net("vss")), right_end(k)],
+                rows = [k := cell(names())],
+            ),
+        ],
+    )
+
+
+def names():
+    return layout(
+        interface = interface(
+            ports = [],
+            landmarks = {
+                "a": landmark_of("XC", "signal"),
+                "b": landmark_of(net("vss"), "signal"),
+                "c": landmark_of(["XC"], "signal"),
+            },
+        ),
+        frames = [
+            frame(
+                columns = [left_end(k), vss := column(net("vss")), right_end(k)],
+                rows = [k := cell(promises())],
+            ),
+        ],
+    )
+
+
+def promises():
+    return layout(
+        interface = interface(
+            ports = [],
+            guarantees = [
+                reaches("inp", to = "bottom"),
+                reaches(net("inp"), to = "bottom"),
+                reaches(port_group("positive"), to = "bottom", site = "left"),
+                reaches_group("positive", to = "bottom"),
+                continuable("vss"),
+            ],
+            requires_from_parent = [connect("vss", all_sites = True)],
+        ),
+        frames = [
+            frame(
+                columns = [left_end(k), vss := column(net("vss")), right_end(k)],
+                rows = [k := cell(part("XC"))],
+            ),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [left_end(k), vss := column(net("vss")), right_end(k)],
+            rows = [k := cell(exposes())],
+        ),
+    ],
+)

@@ -41,17 +41,17 @@ fn block_ports_without_pins_are_refused_in_the_front_end() {
         frame(
             columns = [
                 left_end(pair, bottom),
-                inp_col := column(\"inp\", to = \"bottom\"),
-                inn_col := column(\"inn\", to = \"bottom\"),
+                inp_col := column(net(\"inp\"), to = \"bottom\"),
+                inn_col := column(net(\"inn\"), to = \"bottom\"),
                 right_end(pair, bottom),
             ],
             rows = [
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 t_in := track(
-                    wire(\"inp\", inp_col, gate(left(pair))),
-                    wire(\"inn\", gate(right(pair)), inn_col),
+                    wire(net(\"inp\"), inp_col, gate(left(pair))),
+                    wire(net(\"inn\"), gate(right(pair)), inn_col),
                 ),
-                bottom := rail(\"vss\"),
+                bottom := rail(net(\"vss\")),
             ],
         ),
     ],
@@ -72,33 +72,33 @@ fn block_ports_without_pins_are_refused_in_the_front_end() {
         frame(
             columns = [
                 left_end(pair, bottom),
-                inp_col := column(\"inp\", to = \"bottom\"),
-                outn_col := column(\"outn\", to = \"top\"),
-                outp_col := column(\"outp\", to = \"top\"),
-                inn_col := column(\"inn\", to = \"bottom\"),
+                inp_col := column(net(\"inp\"), to = \"bottom\"),
+                outn_col := column(net(\"outn\"), to = \"top\"),
+                outp_col := column(net(\"outp\"), to = \"top\"),
+                inn_col := column(net(\"inn\"), to = \"bottom\"),
                 right_end(pair, bottom),
             ],
             rows = [
                 t_out := track(
-                    wire(\"outn\", [contacts(pair), outn_col]),
-                    wire(\"outp\", [contacts(pair), outp_col]),
+                    wire(net(\"outn\"), [contacts(pair), outn_col]),
+                    wire(net(\"outp\"), [contacts(pair), outp_col]),
                 ),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 t_in := track(
-                    wire(\"inp\", inp_col, gate(left(pair))),
-                    wire(\"inn\", gate(right(pair)), inn_col),
+                    wire(net(\"inp\"), inp_col, gate(left(pair))),
+                    wire(net(\"inn\"), gate(right(pair)), inn_col),
                 ),
-                bottom := rail(\"vss\"),
+                bottom := rail(net(\"vss\")),
             ],
         ),
     ],
     interface = interface(
         ports = [
-            port(\"inp\", edge_part(inp_col, \"bottom\")),
-            port(\"outn\", edge_part(outn_col, \"top\")),
-            port(\"outp\", edge_part(outp_col, \"top\")),
-            port(\"inn\", edge_part(inn_col, \"bottom\")),
-            port(\"vss\", bottom),
+            expose(port(\"inp\"), edge_part(inp_col, \"bottom\")),
+            expose(port(\"outn\"), edge_part(outn_col, \"top\")),
+            expose(port(\"outp\"), edge_part(outp_col, \"top\")),
+            expose(port(\"inn\"), edge_part(inn_col, \"bottom\")),
+            expose(port(\"vss\"), bottom),
         ],
     ),
 )
@@ -113,13 +113,13 @@ fn block_ports_without_pins_are_refused_in_the_front_end() {
     // 3. Pinning the remaining port satisfies the check.
     let pinned_all = missing_one
         .replace(
-            "inn_col := column(\"inn\", to = \"bottom\"),",
-            "inn_col := column(\"inn\", to = \"bottom\"),\n                \
-             extra_col := column(\"extra\", to = [\"top\", \"bottom\"]),",
+            "inn_col := column(net(\"inn\"), to = \"bottom\"),",
+            "inn_col := column(net(\"inn\"), to = \"bottom\"),\n                \
+             extra_col := column(net(\"extra\"), to = [\"top\", \"bottom\"]),",
         )
         .replace(
-            "port(\"vss\", bottom),",
-            "port(\"vss\", bottom),\n            port(\"extra\", extra_col),",
+            "expose(port(\"vss\"), bottom),",
+            "expose(port(\"vss\"), bottom),\n            expose(port(\"extra\"), extra_col),",
         );
     assert!(resolved_with(&pinned_all, &facts).is_ok());
 
@@ -154,20 +154,20 @@ fn multi_site_diagram(sites_block: &str, optional: &str, requires_block: &str) -
         frame(
             columns = [
                 left_end(r_vdd),
-                c1 := column("vdd", to = ["top", "bottom"]),
-                c2 := column("vdd", to = ["top", "bottom"]),
-                c3 := column("vdd", to = ["top", "bottom"]),
+                c1 := column(net("vdd"), to = ["top", "bottom"]),
+                c2 := column(net("vdd"), to = ["top", "bottom"]),
+                c3 := column(net("vdd"), to = ["top", "bottom"]),
                 right_end(r_vdd),
             ],
             rows = [
-                r_vdd := rail("vdd", c1, c2, c3),
+                r_vdd := rail(net("vdd"), c1, c2, c3),
             ],
         ),
     ],
     interface = interface(
         ports = [
-            port(
-                "vdd",
+            expose(
+                port("vdd"),
                 sites = {{
 {sites_block}                }},
 {opt_line}            ),
@@ -187,10 +187,10 @@ fn static_policy_checks_accept_valid_forms_and_reject_invalid_ones() {
 
     // 1. Valid: `all_sites = True`, `all_of`, `any_of`, overlapping non-contained `(a,b)` + `(b,c)`.
     for valid_req in [
-        "            connect(\"vdd\", all_sites = True),\n",
-        "            connect(\"vdd\", all_of = [\"a\", \"b\", \"c\"]),\n",
-        "            connect(\"vdd\", any_of = [\"a\", \"b\", \"c\"]),\n",
-        "            connect(\"vdd\", any_of = [\"a\", \"b\"]),\n            connect(\"vdd\", any_of = [\"b\", \"c\"]),\n",
+        "            connect(port(\"vdd\"), all_sites = True),\n",
+        "            connect(port(\"vdd\"), all_of = [\"a\", \"b\", \"c\"]),\n",
+        "            connect(port(\"vdd\"), any_of = [\"a\", \"b\", \"c\"]),\n",
+        "            connect(port(\"vdd\"), any_of = [\"a\", \"b\"]),\n            connect(port(\"vdd\"), any_of = [\"b\", \"c\"]),\n",
     ] {
         let txt = multi_site_diagram(three_sites, "", valid_req);
         resolve_text(&txt, &facts)
@@ -201,9 +201,9 @@ fn static_policy_checks_accept_valid_forms_and_reject_invalid_ones() {
     let one_site = "                    \"only_s\": c1,\n";
     for valid_single in [
         "",
-        "            connect(\"vdd\", all_sites = True),\n",
-        "            connect(\"vdd\", all_of = [\"only_s\"]),\n",
-        "            connect(\"vdd\", any_of = [\"only_s\"]),\n",
+        "            connect(port(\"vdd\"), all_sites = True),\n",
+        "            connect(port(\"vdd\"), all_of = [\"only_s\"]),\n",
+        "            connect(port(\"vdd\"), any_of = [\"only_s\"]),\n",
     ] {
         let txt = multi_site_diagram(one_site, "", valid_single);
         resolve_text(&txt, &facts)
@@ -223,7 +223,7 @@ fn static_policy_checks_accept_valid_forms_and_reject_invalid_ones() {
     let uncovered_txt = multi_site_diagram(
         three_sites,
         "",
-        "            connect(\"vdd\", all_of = [\"a\"]),\n",
+        "            connect(port(\"vdd\"), all_of = [\"a\"]),\n",
     );
     let errs = resolve_text(&uncovered_txt, &facts).expect_err("uncovered sites must fail");
     let joined = errs.join("\n");
@@ -245,7 +245,7 @@ fn static_policy_checks_accept_valid_forms_and_reject_invalid_ones() {
     let opt_in_conn = multi_site_diagram(
         three_sites,
         "[\"c\"]",
-        "            connect(\"vdd\", all_of = [\"a\", \"b\", \"c\"]),\n",
+        "            connect(port(\"vdd\"), all_of = [\"a\", \"b\", \"c\"]),\n",
     );
     let errs = resolve_text(&opt_in_conn, &facts).expect_err("optional in connect must fail");
     assert!(errs.join("\n").contains("optional"), "{errs:?}");
@@ -254,7 +254,7 @@ fn static_policy_checks_accept_valid_forms_and_reject_invalid_ones() {
     let redundant = multi_site_diagram(
         three_sites,
         "",
-        "            connect(\"vdd\", any_of = [\"a\", \"b\"]),\n            connect(\"vdd\", any_of = [\"a\", \"b\", \"c\"]),\n",
+        "            connect(port(\"vdd\"), any_of = [\"a\", \"b\"]),\n            connect(port(\"vdd\"), any_of = [\"a\", \"b\", \"c\"]),\n",
     );
     let errs = resolve_text(&redundant, &facts).expect_err("subsumed choice must fail");
     let joined = errs.join("\n");
@@ -341,11 +341,11 @@ fn forward_forward_group_and_private_subcell_interface_static_checks_and_formatt
     return layout(
         interface = interface(
             ports = [
-                forward_group("XD", "bits", without = ["b2"]),
-                port("out_b2", b2_col),
-                port("internal_mid", mid_col),
-                forward("XD.vdd"),
-                port("vss", sites = {"main": vss_col, "aux": vss_aux}, optional_sites = ["aux"]),
+                forward_group(part("XD"), "bits", without = ["b2"]),
+                expose(port("out_b2"), b2_col),
+                expose(port("internal_mid"), mid_col),
+                forward(pin("XD.vdd")),
+                expose(port("vss"), sites = {"main": vss_col, "aux": vss_aux}, optional_sites = ["aux"]),
             ],
             landmarks = {"mid_line": midline(mid_col)},
         ),
@@ -353,19 +353,19 @@ fn forward_forward_group_and_private_subcell_interface_static_checks_and_formatt
             frame(
                 columns = [
                     left_end(r_xd),
-                    b2_col := column("out_b2", to = "top"),
-                    mid_col := column("internal_mid", to = "top"),
-                    vss_col := column("vss", to = "bottom"),
-                    vss_aux := column("vss", to = "top"),
+                    b2_col := column(net("out_b2"), to = "top"),
+                    mid_col := column(net("internal_mid"), to = "top"),
+                    vss_col := column(net("vss"), to = "bottom"),
+                    vss_aux := column(net("vss"), to = "top"),
                     right_end(r_xd),
                 ],
                 rows = [
-                    r_xd := cells(
-                        "XD",
+                    r_xd := cell(
+                        part("XD"),
                         above = [
-                            t_b2 := track(wire("out_b2", contacts(r_xd), b2_col, layer = "m4")),
-                            t_mid := track(wire("internal_mid", contacts(r_xd), mid_col, layer = "m4")),
-                            t_vss := track(wire("vss", contacts(r_xd), vss_col, vss_aux, layer = "m4")),
+                            t_b2 := track(wire(net("out_b2"), contacts(r_xd), b2_col, layer = "m4")),
+                            t_mid := track(wire(net("internal_mid"), contacts(r_xd), mid_col, layer = "m4")),
+                            t_vss := track(wire(net("vss"), contacts(r_xd), vss_col, vss_aux, layer = "m4")),
                         ],
                     ),
                 ],
@@ -377,11 +377,11 @@ def mid_sub():
     return layout(
         interface = interface(
             ports = [
-                forward_group("XD", "bits", without = ["b2"]),
-                port("out_b2", contact_set(r_in, "out_b2")),
-                port("internal_mid", contact_set(r_in, "internal_mid")),
-                forward("XD.vdd"),
-                port("vss", contact_set(r_in, "vss", only_sites = ["main"])),
+                forward_group(part("XD"), "bits", without = ["b2"]),
+                expose(port("out_b2"), contact_set(r_in, net("out_b2"))),
+                expose(port("internal_mid"), contact_set(r_in, net("internal_mid"))),
+                forward(pin("XD.vdd")),
+                expose(port("vss"), contact_set(r_in, net("vss"), only_sites = ["main"])),
             ],
             landmarks = {"mid_ref": landmark_of(r_in, "mid_line")},
         ),
@@ -392,11 +392,11 @@ def mid_sub():
                     right_end(r_in),
                 ],
                 rows = [
-                    r_in := cells(
+                    r_in := cell(
                         inner_sub(),
                         above = [
-                            t_vdd_tap := track(wire("vdd", contacts(r_in), layer = "m4", to = "left")),
-                            t_vss_tap := track(wire("vss", contacts(r_in, only_sites = ["main"]), layer = "m4", to = "left")),
+                            t_vdd_tap := track(wire(net("vdd"), contacts(r_in), layer = "m4", to = "left")),
+                            t_vss_tap := track(wire(net("vss"), contacts(r_in, only_sites = ["main"]), layer = "m4", to = "left")),
                         ],
                     ),
                 ],
@@ -407,10 +407,10 @@ def mid_sub():
 layout(
     interface = interface(
         ports = [
-            forward_group("XD", "bits", without = ["b2"]),
-            port("out_b2", contact_set(r_mid, "out_b2")),
-            forward("XD.vdd"),
-            port("vss", contact_set(r_mid, "vss")),
+            forward_group(part("XD"), "bits", without = ["b2"]),
+            expose(port("out_b2"), contact_set(r_mid, net("out_b2"))),
+            forward(pin("XD.vdd")),
+            expose(port("vss"), contact_set(r_mid, net("vss"))),
         ],
         landmarks = {"top_ref": landmark_of(r_mid, "mid_ref")},
     ),
@@ -421,11 +421,11 @@ layout(
                 right_end(r_mid, r_x2),
             ],
             rows = [
-                r_mid := cells(mid_sub()),
-                r_x2 := cells(
-                    "X2",
+                r_mid := cell(mid_sub()),
+                r_x2 := cell(
+                    part("X2"),
                     above = [
-                        t_x2_mid := track(wire("internal_mid", contacts(r_x2), layer = "m4")),
+                        t_x2_mid := track(wire(net("internal_mid"), contacts(r_x2), layer = "m4")),
                     ],
                 ),
             ],
@@ -435,8 +435,8 @@ layout(
 "#;
     let doc = read(nested_ok, &schema()).expect("nested_ok parses");
     let printed = print(&doc);
-    assert!(printed.contains("forward_group(\"XD\", \"bits\", without = [\"b2\"])"));
-    assert!(printed.contains("forward(\"XD.vdd\")"));
+    assert!(printed.contains("forward_group(part(\"XD\"), \"bits\", without = [\"b2\"])"));
+    assert!(printed.contains("forward(pin(\"XD.vdd\"))"));
     let doc2 = read(&printed, &schema()).expect("printed nested_ok parses back");
     assert_eq!(print(&doc2), printed);
 
@@ -484,7 +484,7 @@ layout(
     // 2. Private subcell rejects `requires_from_parent`.
     let bad_priv_req = nested_ok.replace(
         "landmarks = {\"mid_line\": midline(mid_col)},",
-        "landmarks = {\"mid_line\": midline(mid_col)},\n            requires_from_parent = [connect(\"vss\", all_sites = True)],",
+        "landmarks = {\"mid_line\": midline(mid_col)},\n            requires_from_parent = [connect(port(\"vss\"), all_sites = True)],",
     );
     let err = resolve_text(&bad_priv_req, &facts)
         .expect_err("private subcell requires_from_parent must fail")
@@ -501,12 +501,12 @@ layout(
         .join("\n");
     assert!(err.contains("every site as optional"), "{err}");
 
-    // 4. Broken forward chain: `forward_group("XD", "bits")` without excluding rewritten `b2`
-    //    fails naming intervening private subcell `inner_sub`, its explicit `port("out_b2", ...)`,
+    // 4. Broken forward chain: `forward_group(part("XD"), "bits")` without excluding rewritten `b2`
+    //    fails naming intervening private subcell `inner_sub`, its explicit `expose(port("out_b2"), ...)`,
     //    and suggesting `without = ["b2"]`.
     let broken_group = nested_ok.replace(
-        "forward_group(\"XD\", \"bits\", without = [\"b2\"]),\n                port(\"out_b2\", contact_set(r_in, \"out_b2\")),",
-        "forward_group(\"XD\", \"bits\"),",
+        "forward_group(part(\"XD\"), \"bits\", without = [\"b2\"]),\n                expose(port(\"out_b2\"), contact_set(r_in, net(\"out_b2\"))),",
+        "forward_group(part(\"XD\"), \"bits\"),",
     );
     let err = resolve_text(&broken_group, &facts)
         .expect_err("broken forward_group chain must fail")
@@ -518,11 +518,11 @@ layout(
         "{err}"
     );
 
-    // 5. Broken forward chain on single `forward("XD.vss")` fails naming intervening `inner_sub`,
+    // 5. Broken forward chain on single `forward(pin("XD.vss"))` fails naming intervening `inner_sub`,
     //    site keys `"main"`, `"aux"`, and suggesting `contact_set`.
     let broken_single = nested_ok.replace(
-        "port(\"vss\", contact_set(r_in, \"vss\", only_sites = [\"main\"])),",
-        "forward(\"XD.vss\"),",
+        "expose(port(\"vss\"), contact_set(r_in, net(\"vss\"), only_sites = [\"main\"])),",
+        "forward(pin(\"XD.vss\")),",
     );
     let err = resolve_text(&broken_single, &facts)
         .expect_err("broken single forward chain must fail")
@@ -535,11 +535,11 @@ layout(
         "{err}"
     );
 
-    // 6. Reaching through private subcell with `site("XD.vdd")` or `landmark_of("XD", ...)` is rejected
+    // 6. Reaching through private subcell with `site(pin("XD.vdd"))` or `landmark_of(part("XD"), ...)` is rejected
     //    naming intervening private subcell and row.
     let reach_site = nested_ok.replace(
-        "forward(\"XD.vdd\"),\n                port(\"vss\", contact_set(r_in, \"vss\", only_sites = [\"main\"])),",
-        "port(\"vdd\", site(\"XD.vdd\")),\n                port(\"vss\", contact_set(r_in, \"vss\", only_sites = [\"main\"])),",
+        "forward(pin(\"XD.vdd\")),\n                expose(port(\"vss\"), contact_set(r_in, net(\"vss\"), only_sites = [\"main\"])),",
+        "expose(port(\"vdd\"), site(pin(\"XD.vdd\"))),\n                expose(port(\"vss\"), contact_set(r_in, net(\"vss\"), only_sites = [\"main\"])),",
     );
     let err = resolve_text(&reach_site, &facts)
         .expect_err("site() reaching through private subcell must fail")
@@ -551,7 +551,7 @@ layout(
 
     let reach_lm = nested_ok.replace(
         "landmark_of(r_in, \"mid_line\")",
-        "landmark_of(\"XD\", \"mid_line\")",
+        "landmark_of(part(\"XD\"), \"mid_line\")",
     );
     let err = resolve_text(&reach_lm, &facts)
         .expect_err("landmark_of() reaching through private subcell must fail")
@@ -565,37 +565,37 @@ layout(
 
     // 7. Duplicate destinations name BOTH sources regardless of declaration order (group member vs explicit port).
     let dup_a = nested_ok.replace(
-        "forward_group(\"XD\", \"bits\", without = [\"b2\"]),\n            port(\"out_b2\", contact_set(r_mid, \"out_b2\")),",
-        "forward_group(\"XD\", \"bits\", without = [\"b2\"]),\n            port(\"out_b0\", contact_set(r_mid, \"out_b0\")),\n            port(\"out_b2\", contact_set(r_mid, \"out_b2\")),",
+        "forward_group(part(\"XD\"), \"bits\", without = [\"b2\"]),\n            expose(port(\"out_b2\"), contact_set(r_mid, net(\"out_b2\"))),",
+        "forward_group(part(\"XD\"), \"bits\", without = [\"b2\"]),\n            expose(port(\"out_b0\"), contact_set(r_mid, net(\"out_b0\"))),\n            expose(port(\"out_b2\"), contact_set(r_mid, net(\"out_b2\"))),",
     );
     let err_a = resolve_text(&dup_a, &facts)
         .expect_err("group then port duplicate must fail")
         .join("\n");
     assert!(
         err_a.contains("\"out_b0\"")
-            && err_a.contains("forward_group(\"XD\", \"bits\")")
-            && err_a.contains("port(\"out_b0\", ...)"),
+            && err_a.contains("forward_group(part(\"XD\"), \"bits\")")
+            && err_a.contains("expose(port(\"out_b0\"), ...)"),
         "{err_a}"
     );
 
     let dup_b = nested_ok.replace(
-        "forward_group(\"XD\", \"bits\", without = [\"b2\"]),\n            port(\"out_b2\", contact_set(r_mid, \"out_b2\")),",
-        "port(\"out_b0\", contact_set(r_mid, \"out_b0\")),\n            forward_group(\"XD\", \"bits\", without = [\"b2\"]),\n            port(\"out_b2\", contact_set(r_mid, \"out_b2\")),",
+        "forward_group(part(\"XD\"), \"bits\", without = [\"b2\"]),\n            expose(port(\"out_b2\"), contact_set(r_mid, net(\"out_b2\"))),",
+        "expose(port(\"out_b0\"), contact_set(r_mid, net(\"out_b0\"))),\n            forward_group(part(\"XD\"), \"bits\", without = [\"b2\"]),\n            expose(port(\"out_b2\"), contact_set(r_mid, net(\"out_b2\"))),",
     );
     let err_b = resolve_text(&dup_b, &facts)
         .expect_err("port then group duplicate must fail")
         .join("\n");
     assert!(
         err_b.contains("\"out_b0\"")
-            && err_b.contains("forward_group(\"XD\", \"bits\")")
-            && err_b.contains("port(\"out_b0\", ...)"),
+            && err_b.contains("forward_group(part(\"XD\"), \"bits\")")
+            && err_b.contains("expose(port(\"out_b0\"), ...)"),
         "{err_b}"
     );
 
-    // 8. Internal destination rejected (`forward("XD.mid")` at block scope targets `internal_mid`).
+    // 8. Internal destination rejected (`forward(pin("XD.mid"))` at block scope targets `internal_mid`).
     let internal_fwd = nested_ok.replace(
-        "forward(\"XD.vdd\"),\n            port(\"vss\", contact_set(r_mid, \"vss\")),",
-        "forward(\"XD.vdd\"),\n            forward(\"XD.mid\"),\n            port(\"vss\", contact_set(r_mid, \"vss\")),",
+        "forward(pin(\"XD.vdd\")),\n            expose(port(\"vss\"), contact_set(r_mid, net(\"vss\"))),",
+        "forward(pin(\"XD.vdd\")),\n            forward(pin(\"XD.mid\")),\n            expose(port(\"vss\"), contact_set(r_mid, net(\"vss\"))),",
     );
     let err = resolve_text(&internal_fwd, &facts)
         .expect_err("forwarding internal net must fail")
@@ -605,7 +605,7 @@ layout(
     // 9. Attaching local `connect(...)` to a forwarded port at block scope is rejected.
     let bad_connect = nested_ok.replace(
         "landmarks = {\"top_ref\": landmark_of(r_mid, \"mid_ref\")},",
-        "landmarks = {\"top_ref\": landmark_of(r_mid, \"mid_ref\")},\n        requires_from_parent = [connect(\"vdd\", all_sites = True)],",
+        "landmarks = {\"top_ref\": landmark_of(r_mid, \"mid_ref\")},\n        requires_from_parent = [connect(port(\"vdd\"), all_sites = True)],",
     );
     let err = resolve_text(&bad_connect, &facts)
         .expect_err("connect on forwarded port must fail")
@@ -627,7 +627,7 @@ layout(
 
     let bad_only = nested_ok.replace(
         "contacts(r_in, only_sites = [\"main\"])",
-        "contacts(r_in, only = [\"XD.vss\"])",
+        "contacts(r_in, only = [pin(\"XD.vss\")])",
     );
     let err = resolve_text(&bad_only, &facts)
         .expect_err("only on private subcell row must fail")
@@ -661,41 +661,41 @@ fn continuable_and_contacts_continues_parse_roundtrip_and_static_checks() {
 layout(
     interface = interface(
         ports = [
-            port("a", col_a),
-            port("y", sites = {"main": col_y, "opt": col_y_opt}, optional_sites = ["opt"]),
-            port("vdd", w_vdd),
-            port("vss", w_vss),
+            expose(port("a"), col_a),
+            expose(port("y"), sites = {"main": col_y, "opt": col_y_opt}, optional_sites = ["opt"]),
+            expose(port("vdd"), w_vdd),
+            expose(port("vss"), w_vss),
         ],
         requires_from_parent = [
-            connect("y", all_of = ["main"]),
+            connect(port("y"), all_of = ["main"]),
         ],
         guarantees = [
-            continuable("a", to = "top"),
-            continuable("y", site = "opt", along = col_y_opt, to = "bottom"),
-            continuable("vdd", along = w_vdd),
-            continuable("vdd", to = "left", when = never),
-            continuable("vss"),
+            continuable(port("a"), to = "top"),
+            continuable(port("y"), site = "opt", along = col_y_opt, to = "bottom"),
+            continuable(port("vdd"), along = w_vdd),
+            continuable(port("vdd"), to = "left", when = never),
+            continuable(port("vss")),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(stage),
-                col_a := column("a", to = "top"),
-                col_y := column("y", to = "top"),
-                col_y_opt := column("y", to = "bottom"),
+                col_a := column(net("a"), to = "top"),
+                col_y := column(net("y"), to = "top"),
+                col_y_opt := column(net("y"), to = "bottom"),
                 right_end(stage),
             ],
             rows = [
                 stage := cells(
                     "X1 X2",
                     above = [
-                        t_vdd := track(w_vdd := wire("vdd", contacts(stage, continues = True), layer = "m1", to = ["left", "right"])),
-                        t_a := track(wire("a", contacts(stage), col_a, layer = "m2")),
+                        t_vdd := track(w_vdd := wire(net("vdd"), contacts(stage, continues = True), layer = "m1", to = ["left", "right"])),
+                        t_a := track(wire(net("a"), contacts(stage), col_a, layer = "m2")),
                     ],
                     below = [
-                        t_y := track(wire("y", contacts(stage), col_y, col_y_opt, layer = "m2")),
-                        t_vss := track(w_vss := wire("vss", contacts(stage, continues = True), layer = "m1", to = ["left", "right"])),
+                        t_y := track(wire(net("y"), contacts(stage), col_y, col_y_opt, layer = "m2")),
+                        t_vss := track(w_vss := wire(net("vss"), contacts(stage, continues = True), layer = "m1", to = ["left", "right"])),
                     ],
                 ),
             ],
@@ -706,11 +706,13 @@ layout(
     let doc = read(valid, &schema()).expect("valid continuable diagram parses");
     let printed = print(&doc);
     assert!(
-        printed.contains("continuable(\"a\", to = \"top\")"),
+        printed.contains("continuable(port(\"a\"), to = \"top\")"),
         "{printed}"
     );
     assert!(
-        printed.contains("continuable(\"y\", site = \"opt\", along = col_y_opt, to = \"bottom\")"),
+        printed.contains(
+            "continuable(port(\"y\"), site = \"opt\", along = col_y_opt, to = \"bottom\")"
+        ),
         "{printed}"
     );
     assert!(
@@ -723,8 +725,8 @@ layout(
 
     // 2. Reject duplicate active `continuable` on same site (even on different axes).
     let dup = valid.replace("never = False\n\n", "").replace(
-        "continuable(\"vdd\", to = \"left\", when = never),",
-        "continuable(\"vdd\", to = \"top\"),",
+        "continuable(port(\"vdd\"), to = \"left\", when = never),",
+        "continuable(port(\"vdd\"), to = \"top\"),",
     );
     let err = resolve_text(&dup, &facts)
         .expect_err("duplicate active continuable must fail")
@@ -736,8 +738,8 @@ layout(
 
     // 3. Reject omitted `site` on multi-site port and unknown `site` key.
     let omit_multi = valid.replace(
-        "continuable(\"y\", site = \"opt\", along = col_y_opt, to = \"bottom\"),",
-        "continuable(\"y\", along = col_y_opt, to = \"bottom\"),",
+        "continuable(port(\"y\"), site = \"opt\", along = col_y_opt, to = \"bottom\"),",
+        "continuable(port(\"y\"), along = col_y_opt, to = \"bottom\"),",
     );
     let err = resolve_text(&omit_multi, &facts)
         .expect_err("omitting site on multi-site port must fail")
@@ -768,8 +770,8 @@ layout(
 
     // 5. Reject `continues = True` on `contact_set(...)`.
     let bad_cs = valid.replace(
-        "port(\"vdd\", w_vdd),",
-        "port(\"vdd\", contact_set(stage, \"vdd\", continues = True)),",
+        "expose(port(\"vdd\"), w_vdd),",
+        "expose(port(\"vdd\"), contact_set(stage, net(\"vdd\"), continues = True)),",
     );
     assert!(
         read(&bad_cs, &schema()).is_err(),
@@ -833,25 +835,25 @@ unset = None
 layout(
     interface = interface(
         ports = [
-            port("b0", col_b0),
-            port("b1", col_b1),
-            port("y", sites = {"main": col_y, "aux": col_y_aux}),
-            port("vdd", w_vdd),
-            port("vss", w_vss),
+            expose(port("b0"), col_b0),
+            expose(port("b1"), col_b1),
+            expose(port("y"), sites = {"main": col_y, "aux": col_y_aux}),
+            expose(port("vdd"), w_vdd),
+            expose(port("vss"), w_vss),
         ],
         landmarks = {
             "b0_x": midline(col_b0),
             "b1_x": midline(col_b1),
         },
         requires_from_parent = [
-            connect("y", all_sites = True),
+            connect(port("y"), all_sites = True),
         ],
         guarantees = [
             abut("top", "bottom", "left", "right"),
-            reaches_group("bits", to = "bottom"),
-            reaches("b0", to = "bottom", when = never),
-            reaches("y", site = "main", along = col_y, to = ["top", "bottom"]),
-            reaches("vdd", to = ["left", "right"]),
+            reaches(port_group("bits"), to = "bottom"),
+            reaches(port("b0"), to = "bottom", when = never),
+            reaches(port("y"), site = "main", along = col_y, to = ["top", "bottom"]),
+            reaches(port("vdd"), to = ["left", "right"]),
             line_at(landmark("b0_x"), x = unset),
             line_at(landmark("b0_x"), x = 0, when = never),
             line_at(landmark("b1_x"), x = 0),
@@ -861,23 +863,23 @@ layout(
         frame(
             columns = [
                 left_end(stage),
-                col_b0 := column("b0", to = "bottom"),
-                col_b1 := column("b1", to = "bottom"),
-                col_y := column("y", to = ["top", "bottom"]),
-                col_y_aux := column("y", to = "top"),
+                col_b0 := column(net("b0"), to = "bottom"),
+                col_b1 := column(net("b1"), to = "bottom"),
+                col_y := column(net("y"), to = ["top", "bottom"]),
+                col_y_aux := column(net("y"), to = "top"),
                 right_end(stage),
             ],
             rows = [
-                stage := cells(
-                    "X1",
+                stage := cell(
+                    part("X1"),
                     above = [
-                        t_vdd := track(w_vdd := wire("vdd", contacts(stage), layer = "m1", to = ["left", "right"])),
-                        t_b0 := track(wire("b0", contacts(stage), col_b0, layer = "m2")),
-                        t_b1 := track(wire("b1", contacts(stage), col_b1, layer = "m2")),
+                        t_vdd := track(w_vdd := wire(net("vdd"), contacts(stage), layer = "m1", to = ["left", "right"])),
+                        t_b0 := track(wire(net("b0"), contacts(stage), col_b0, layer = "m2")),
+                        t_b1 := track(wire(net("b1"), contacts(stage), col_b1, layer = "m2")),
                     ],
                     below = [
-                        t_y := track(wire("y", contacts(stage), col_y, col_y_aux, layer = "m2")),
-                        t_vss := track(w_vss := wire("vss", contacts(stage), layer = "m1", to = ["left", "right"])),
+                        t_y := track(wire(net("y"), contacts(stage), col_y, col_y_aux, layer = "m2")),
+                        t_vss := track(w_vss := wire(net("vss"), contacts(stage), layer = "m1", to = ["left", "right"])),
                     ],
                 ),
             ],
@@ -892,12 +894,13 @@ layout(
     let doc = read(valid, &schema()).expect("valid reaches diagram parses");
     let printed = print(&doc);
     assert!(
-        printed.contains("reaches_group(\"bits\", to = \"bottom\")"),
+        printed.contains("reaches(port_group(\"bits\"), to = \"bottom\")"),
         "{printed}"
     );
     assert!(
-        printed
-            .contains("reaches(\"y\", to = [\"top\", \"bottom\"], site = \"main\", along = col_y)"),
+        printed.contains(
+            "reaches(port(\"y\"), to = [\"top\", \"bottom\"], site = \"main\", along = col_y)"
+        ),
         "{printed}"
     );
     let doc2 = read(&printed, &schema()).expect("printed reaches diagram parses back");
@@ -906,7 +909,7 @@ layout(
     let resolved = resolve_text(valid, &facts)
         .unwrap_or_else(|e| panic!("valid reaches/reaches_group must resolve: {e:?}"));
     let iface = resolved.interface.as_ref().expect("interface");
-    // `reaches_group("bits", to = "bottom")` expanded in declaration order (`b0`, then `b1`).
+    // `reaches(port_group("bits"), to = "bottom")` expanded in declaration order (`b0`, then `b1`).
     let reaches_ports: Vec<(&str, Option<&str>)> = iface
         .guarantees
         .iter()
@@ -942,14 +945,14 @@ layout(
     // 2. Duplicate explicit `reaches` vs `reaches_group` on same `(port, site, side)` fails
     //    naming BOTH declarations!
     let dup_group = valid.replace(
-        "reaches(\"b0\", to = \"bottom\", when = never),",
-        "reaches(\"b0\", to = \"bottom\"),",
+        "reaches(port(\"b0\"), to = \"bottom\", when = never),",
+        "reaches(port(\"b0\"), to = \"bottom\"),",
     );
     let err = resolve_text(&dup_group, &facts)
         .expect_err("duplicate explicit reaches with reaches_group must fail")
         .join("\n");
     assert!(
-        err.contains("reaches_group(\"bits\")") && err.contains("reaches(\"b0\")"),
+        err.contains("reaches(port_group(\"bits\"))") && err.contains("reaches(port(\"b0\"))"),
         "{err}"
     );
 
@@ -985,14 +988,14 @@ layout(
         port_indices: vec![0, 2],
     });
     let multi_member = valid.replace(
-        "reaches_group(\"bits\", to = \"bottom\"),",
-        "reaches_group(\"bad_group\", to = \"bottom\"),",
+        "reaches(port_group(\"bits\"), to = \"bottom\"),",
+        "reaches(port_group(\"bad_group\"), to = \"bottom\"),",
     );
     let err = resolve_text(&multi_member, &multi_facts)
         .expect_err("reaches_group on multi-site member must fail")
         .join("\n");
     assert!(
-        err.contains("reaches_group(\"bad_group\")") && err.contains("\"y\""),
+        err.contains("reaches(port_group(\"bad_group\"))") && err.contains("\"y\""),
         "{err}"
     );
 
@@ -1030,13 +1033,13 @@ fn without_port_pin_check_allows_partial_block_interface_but_still_checks_subcel
     let text = r#"layout(
     interface = interface(
         ports = [
-            port("a", col_a),
+            expose(port("a"), col_a),
         ],
     ),
     frames = [
         frame(
             columns = [
-                col_a := column("a", to = ["top", "bottom"]),
+                col_a := column(net("a"), to = ["top", "bottom"]),
             ],
             rows = [],
         ),

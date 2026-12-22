@@ -6,17 +6,17 @@ layout(
         frame(
             columns = [
                 left_end(pair, ground),
-                inp_col := column("inp", to = "bottom"),
+                inp_col := column(net("inp"), to = "bottom"),
                 left_end(tail),
-                tail_col := column("tail", to = "bottom"),
+                tail_col := column(net("tail"), to = "bottom"),
                 right_end(pair, tail, ground),
             ],
             rows = [
                 pair := row("M1 M2 | M2 M1", sd = "down"),
-                t_tail := track(wire("tail", [contacts(pair), contacts(tail), tail_col])),
-                t_inp := track(wire("inp", [gate(left(pair)), inp_col])),
+                t_tail := track(wire(net("tail"), [contacts(pair), contacts(tail), tail_col])),
+                t_inp := track(wire(net("inp"), [gate(left(pair)), inp_col])),
                 tail := row("M0", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
     ],

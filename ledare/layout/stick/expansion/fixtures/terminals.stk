@@ -11,11 +11,11 @@ layout(
             rows = [
                 pair := row(
                     "M1 M2",
-                    above = [t_outp := track(wire("outp", contacts(pair), contacts(chain)))],
+                    above = [t_outp := track(wire(net("outp"), contacts(pair), contacts(chain)))],
                     sd = "up",
                 ),
                 tail := row("M0", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
         frame(
@@ -24,7 +24,7 @@ layout(
                 right_end(chain, body),
             ],
             rows = [
-                chain := resistors("R1", body := rail("vss"), tap = "down"),
+                chain := resistors("R1", body := rail(net("vss")), tap = "down"),
             ],
         ),
     ],

@@ -147,7 +147,9 @@ _STATEMENTS = "    statements = [\n"
 # between the clock's track and the outputs' gate accesses, left it 4.2 to
 # 4.5 aF of the clock's coupling into each output to take (the block's
 # README, "The clock and the outputs"): a spacing on a real diagram.
-_CLOCK_FROM_OUTPUTS = '        spacing(["clk"], ["outn", "outp"], times = 2),\n'
+_CLOCK_FROM_OUTPUTS = (
+    '        spacing([net("clk")], [net("outn"), net("outp")], times = 2),\n'
+)
 
 
 class StrongArmRowsTest(unittest.TestCase):

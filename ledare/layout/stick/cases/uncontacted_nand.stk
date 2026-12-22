@@ -10,11 +10,11 @@
 layout(
     interface = interface(
         ports = [
-            port("a", a_pin),
-            port("vdd", vdd_pin),
-            port("y", y_pin),
-            port("b", b_pin),
-            port("vss", vss_pin),
+            expose(port("a"), a_pin),
+            expose(port("vdd"), vdd_pin),
+            expose(port("y"), y_pin),
+            expose(port("b"), b_pin),
+            expose(port("vss"), vss_pin),
         ],
         guarantees = [
             abut("left", "right"),
@@ -23,31 +23,31 @@ layout(
     frames = [
         frame(
             columns = [
-                a_pin := column("a", to = ["top", "bottom"]),
+                a_pin := column(net("a"), to = ["top", "bottom"]),
                 left_end(vdd, pmos, nmos, vss),
-                vdd_pin := column("vdd", to = ["top", "bottom"]),
-                y_pin := column("y", to = ["top", "bottom"]),
+                vdd_pin := column(net("vdd"), to = ["top", "bottom"]),
+                y_pin := column(net("y"), to = ["top", "bottom"]),
                 right_end(vdd, pmos, nmos, vss),
-                b_pin := column("b", to = ["top", "bottom"]),
-                vss_pin := column("vss", to = ["top", "bottom"]),
+                b_pin := column(net("b"), to = ["top", "bottom"]),
+                vss_pin := column(net("vss"), to = ["top", "bottom"]),
             ],
             rows = [
-                vdd := rail("vdd", contacts(pmos), vdd_pin, to = ["left", "right"]),
+                vdd := rail(net("vdd"), contacts(pmos), vdd_pin, to = ["left", "right"]),
                 pmos := row(
                     "MPA MPB",
-                    below = [t_y_pmos := track(wire("y", [contacts(pmos), y_pin]))],
+                    below = [t_y_pmos := track(wire(net("y"), [contacts(pmos), y_pin]))],
                     sd = "up",
                 ),
                 t_ab := track(
-                    wire("a", a_pin, gate(pmos), gate(nmos)),
-                    wire("b", gate(pmos), gate(nmos), b_pin),
+                    wire(net("a"), a_pin, gate(pmos), gate(nmos)),
+                    wire(net("b"), gate(pmos), gate(nmos), b_pin),
                 ),
                 nmos := row(
                     "MNA MNB",
-                    below = [t_y_nmos := track(wire("y", [contacts(nmos), y_pin]))],
+                    below = [t_y_nmos := track(wire(net("y"), [contacts(nmos), y_pin]))],
                     sd = "down",
                 ),
-                vss := rail("vss", contacts(nmos), vss_pin, to = ["left", "right"]),
+                vss := rail(net("vss"), contacts(nmos), vss_pin, to = ["left", "right"]),
             ],
         ),
     ],

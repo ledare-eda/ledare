@@ -4,13 +4,13 @@
 layout(
     interface = interface(
         ports = [
-            port("a", site("X1.a")),
-            port("y", sites = {"left": site("X1.y"), "right": site("X2.y")}),
-            port("vdd", site("X1.vdd")),
-            port("vss", site("X1.vss")),
+            expose(port("a"), site(pin("X1.a"))),
+            expose(port("y"), sites = {"left": site(pin("X1.y")), "right": site(pin("X2.y"))}),
+            expose(port("vdd"), site(pin("X1.vdd"))),
+            expose(port("vss"), site(pin("X1.vss"))),
         ],
         requires_from_parent = [
-            connect("y", all_of = ["left", "right"]),
+            connect(port("y"), all_of = ["left", "right"]),
         ],
     ),
     frames = [
@@ -23,10 +23,10 @@ layout(
                 stages := cells(
                     "X1 X2",
                     above = [
-                        t_vdd := track(wire("vdd", contacts(stages), layer = "m4")),
-                        t_a := track(wire("a", contacts(stages), layer = "m4")),
-                        t_y := track(wire("y", contacts(stages), layer = "m4")),
-                        t_vss := track(wire("vss", contacts(stages), layer = "m4")),
+                        t_vdd := track(wire(net("vdd"), contacts(stages), layer = "m4")),
+                        t_a := track(wire(net("a"), contacts(stages), layer = "m4")),
+                        t_y := track(wire(net("y"), contacts(stages), layer = "m4")),
+                        t_vss := track(wire(net("vss"), contacts(stages), layer = "m4")),
                     ],
                 ),
             ],

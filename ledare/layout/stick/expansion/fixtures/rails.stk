@@ -4,33 +4,40 @@
 layout(
     interface = interface(
         ports = [
-            port(
-                "vss",
+            expose(
+                port("vss"),
                 sites = {"col": edge_part(far, "bottom"), "rail": edge_part(ground, "left")},
             ),
-            port("vdd", sites = {"col": vdd_col, "rail": run_at_end(top, "right")}),
+            expose(port("vdd"), sites = {"col": vdd_col, "rail": run_at_end(top, "right")}),
         ],
         requires_from_parent = [
-            connect("vss", any_of = ["col", "rail"]),
-            connect("vdd", any_of = ["col", "rail"]),
+            connect(port("vss"), any_of = ["col", "rail"]),
+            connect(port("vdd"), any_of = ["col", "rail"]),
         ],
     ),
     frames = [
         frame(
             columns = [
-                far := column("vss", to = "bottom"),
+                far := column(net("vss"), to = "bottom"),
                 left_end(top, load, pair, tail, ground),
-                vdd_col := column("vdd", to = "top"),
-                vss_in := column("vss", layer = "m2"),
+                vdd_col := column(net("vdd"), to = "top"),
+                vss_in := column(net("vss"), layer = "m2"),
                 right_end(top, load, pair, tail, ground),
-                near := column("vss"),
+                near := column(net("vss")),
             ],
             rows = [
-                top := rail("vdd", contacts(load), vdd_col, to = "right"),
+                top := rail(net("vdd"), contacts(load), vdd_col, to = "right"),
                 load := row("M3 M4", sd = "up"),
                 pair := row("M1 M2", sd = "up"),
                 tail := row("M0", sd = "down"),
-                ground := rail("vss", contacts(tail), far, vss_in, near, to = ["left", "right"]),
+                ground := rail(
+                    net("vss"),
+                    contacts(tail),
+                    far,
+                    vss_in,
+                    near,
+                    to = ["left", "right"],
+                ),
             ],
         ),
     ],

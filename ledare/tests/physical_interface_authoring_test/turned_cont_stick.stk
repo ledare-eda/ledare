@@ -6,36 +6,36 @@
 layout(
     interface = interface(
         ports = [
-            port("a", site("X1.a")),
-            port("y", site("X2.y")),
-            port("vdd", union(site("X1.vdd"), col_vdd, site("X2.vdd"))),
-            port("vss", union(site("X1.vss"), col_vss, site("X2.vss"))),
+            expose(port("a"), site(pin("X1.a"))),
+            expose(port("y"), site(pin("X2.y"))),
+            expose(port("vdd"), union(site(pin("X1.vdd")), col_vdd, site(pin("X2.vdd")))),
+            expose(port("vss"), union(site(pin("X1.vss")), col_vss, site(pin("X2.vss")))),
         ],
         guarantees = [
-            continuable("vdd"),
-            continuable("vss", along = site("X1.vss")),
-            continuable("a"),
-            continuable("y", to = "left"),
+            continuable(port("vdd")),
+            continuable(port("vss"), along = site(pin("X1.vss"))),
+            continuable(port("a")),
+            continuable(port("y"), to = "left"),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(upper, lower),
-                col_vdd := column("vdd", layer = "m1", to = ["top", "bottom"]),
-                col_vss := column("vss", layer = "m1", to = ["top", "bottom"]),
+                col_vdd := column(net("vdd"), layer = "m1", to = ["top", "bottom"]),
+                col_vss := column(net("vss"), layer = "m1", to = ["top", "bottom"]),
                 right_end(upper, lower),
             ],
             rows = [
-                upper := cells("X1", turned = {"X1": 90}),
-                lower := cells("X2", turned = {"X2": 90}),
+                upper := cell(part("X1"), turned = 90),
+                lower := cell(part("X2"), turned = 90),
             ],
             straps = [
-                strap("vdd", [contacts(upper, continues = True), col_vdd], layer = "m1"),
-                strap("vdd", [contacts(lower, continues = True), col_vdd], layer = "m1"),
-                strap("vss", [contacts(upper, continues = True), col_vss], layer = "m1"),
-                strap("vss", [contacts(lower, continues = True), col_vss], layer = "m1"),
-                strap("mid", contacts(upper), contacts(lower), layer = "m4"),
+                strap(net("vdd"), [contacts(upper, continues = True), col_vdd], layer = "m1"),
+                strap(net("vdd"), [contacts(lower, continues = True), col_vdd], layer = "m1"),
+                strap(net("vss"), [contacts(upper, continues = True), col_vss], layer = "m1"),
+                strap(net("vss"), [contacts(lower, continues = True), col_vss], layer = "m1"),
+                strap(net("mid"), contacts(upper), contacts(lower), layer = "m4"),
             ],
         ),
     ],

@@ -264,7 +264,7 @@ fn stick_whole_net_mismatch_and_alike() {
         panic!("expected Failure::Refused, got {err:?}");
     };
     assert!(msg.contains("top: `mirror_y` pairs"), "got: {msg}");
-    assert!(msg.contains("`single_cuts([\"g1\"])`"), "got: {msg}");
+    assert!(msg.contains("`single_cuts([net(\"g1\")])`"), "got: {msg}");
     assert!(
         msg.contains("has no statement of single cuts"),
         "got: {msg}"
@@ -272,11 +272,11 @@ fn stick_whole_net_mismatch_and_alike() {
     // Stick-specific copy-pasteable advice: sole net advises deleting the whole
     // statement (never leaving `single_cuts([])`).
     assert!(
-        msg.contains("add `single_cuts([\"g2\"])` to `half_b`"),
+        msg.contains("add `single_cuts([net(\"g2\")])` to `half_b`"),
         "got: {msg}"
     );
     assert!(
-        msg.contains("delete `single_cuts([\"g1\"])` from `half_a`"),
+        msg.contains("delete `single_cuts([net(\"g1\")])` from `half_a`"),
         "got: {msg}"
     );
 
@@ -292,7 +292,9 @@ fn stick_whole_net_mismatch_and_alike() {
         panic!("expected Failure::Refused");
     };
     assert!(
-        msg_multi.contains("remove \"g1\" from `single_cuts([\"g1\", \"bias\"])` in `half_a`"),
+        msg_multi.contains(
+            "remove `net(\"g1\")` from `single_cuts([net(\"g1\"), net(\"bias\")])` in `half_a`"
+        ),
         "got: {msg_multi}"
     );
 
@@ -590,7 +592,7 @@ fn mixed_whole_net_versus_named_item_is_refused_with_layout_syntax() {
     else {
         panic!("expected Refused");
     };
-    assert!(msg.contains("`single_cuts([\"g1\"])`"), "got: {msg}");
+    assert!(msg.contains("`single_cuts([net(\"g1\")])`"), "got: {msg}");
     assert!(
         msg.contains("state matching joins (`cuts = \"one\"` or `head_cuts = \"one\"`) on both"),
         "got: {msg}"
@@ -1188,7 +1190,7 @@ fn partial_whole_net_equal_scope_counts_different_layers_is_refused() {
 
     // Regression (Finding 3): neither side covers any cut-bearing scope—two
     // paired stick wrappers share an unstated `mcon` via, and left alone passes
-    // through a metal-only nested drawing carrying `single_cuts(["g1"])`. That
+    // through a metal-only nested drawing carrying `single_cuts([net("g1")])`. That
     // cut-free nested drawing must NOT make left `Partial` against right `None`.
     let mut stick_left_cut_free = simple_net_geo("g1", false);
     stick_left_cut_free
@@ -1388,7 +1390,7 @@ fn nested_subcell_depth_two_quotes_full_path_from_parameters_root() {
 #[test]
 fn sized_cuts_excluded_from_coverage_while_preserving_connectivity() {
     // Regression: two subcells expose mirrored `vss` pins and both state
-    // `single_cuts(["vss"])` in their own drawings; one also ties a nested
+    // `single_cuts([net("vss")])` in their own drawings; one also ties a nested
     // substrate tap whose contact stack is fixed by geometry (`sized_cuts`).
     // Sized cuts must stay in connectivity, be excluded from coverage
     // classification, and leave a sized-only scope counting as cut-free.
@@ -1444,7 +1446,7 @@ fn sized_cuts_excluded_from_coverage_while_preserving_connectivity() {
     };
 
     // 1. Exact probe (flattened `SubcellScope.sized_cuts`): both sides state
-    // `single_cuts(["vss"])`, left also ties a nested tap whose only cut is
+    // `single_cuts([net("vss")])`, left also ties a nested tap whose only cut is
     // geometry-forced -> both classify as `All` and pass.
     let left_stated_tap = make_side(true, true, false);
     let right_stated_plain = make_side(true, false, false);
@@ -1546,10 +1548,10 @@ fn sized_cuts_excluded_from_coverage_while_preserving_connectivity() {
     check_loaded("top", "", &pairings, &cells, &pins, &tech, &package, &top)
         .expect("nested child-block tap with only Geometry.sized_cuts must pass");
 
-    // 3. Variant where the side with the tap does NOT state `single_cuts(["vss"])`
+    // 3. Variant where the side with the tap does NOT state `single_cuts([net("vss")])`
     // while the other side DOES: left is `None` (its top drawing has no
     // statement) and right is `All` (its top drawing explicitly states
-    // `single_cuts(["vss"])`), so this MUST still be refused—both when the tap
+    // `single_cuts([net("vss")])`), so this MUST still be refused—both when the tap
     // has only sized cuts and when it has an extra unstated cut.
     for extra in [false, true] {
         let err = run_pair_check(
@@ -1564,14 +1566,14 @@ fn sized_cuts_excluded_from_coverage_while_preserving_connectivity() {
         let Failure::Refused(msg) = err else {
             panic!("expected Failure::Refused, got {err:?}");
         };
-        assert!(msg.contains("`single_cuts([\"vss\"])`"), "got: {msg}");
+        assert!(msg.contains("`single_cuts([net(\"vss\")])`"), "got: {msg}");
         assert!(
             msg.contains("has no statement of single cuts"),
             "got: {msg}"
         );
     }
 
-    // 4. Both sides state `single_cuts(["vss"])` in their own drawings, AND
+    // 4. Both sides state `single_cuts([net("vss")])` in their own drawings, AND
     // left's tap has an extra unstated non-sized `contact` reachable ONLY
     // through the sized `contact`: because sized cuts stay in connectivity,
     // that unstated cut is reached and makes left `Partial` vs right `All` ->
@@ -1593,9 +1595,9 @@ fn sized_cuts_excluded_from_coverage_while_preserving_connectivity() {
         "expected covered layer in Partial vs All refusal, got: {msg}"
     );
 
-    // 5. Neither top drawing states `single_cuts(["vss"])`, and left's nested
+    // 5. Neither top drawing states `single_cuts([net("vss")])`, and left's nested
     // tap scope (whose only cut on the component is in `sized_cuts`) carries
-    // `single_cuts(["vss"])` while right has no tap and no statement: because a
+    // `single_cuts([net("vss")])` while right has no tap and no statement: because a
     // sized-only nested scope counts as cut-free for classification (like a
     // metal-only nested scope), both classify as `None` and it is correct that
     // it passes.
@@ -1624,7 +1626,7 @@ fn checked_named_sites_are_compared_by_site_key_for_single_cuts() {
     let tech = sky130_tech();
     // Build two checked child blocks whose `vss` port exposes two named sites:
     // `"left"` (x = 0..400) and `"right"` (x = 1000..1400). `blk_a` states
-    // `single_cuts(["vss"])`, while `blk_b` does not.
+    // `single_cuts([net("vss")])`, while `blk_b` does not.
     let make_checked_geo = |stated: bool| {
         let mut geo = Geometry {
             pins: vec![

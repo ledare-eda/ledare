@@ -7,26 +7,32 @@
 """
 
 layout(
-    interface = interface(ports = [port("vss", vss_col), port("g", g_col), port("y", y_col)]),
+    interface = interface(
+        ports = [
+            expose(port("vss"), vss_col),
+            expose(port("g"), g_col),
+            expose(port("y"), y_col),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                vss_col := column("vss", to = ["top", "bottom"]),
+                vss_col := column(net("vss"), to = ["top", "bottom"]),
                 left_end(top, upper, middle, lower, bottom),
                 right_end(top, upper, middle, lower, bottom),
-                g_col := column("g", to = ["top", "bottom"]),
-                y_col := column("y", to = ["top", "bottom"]),
+                g_col := column(net("g"), to = ["top", "bottom"]),
+                y_col := column(net("y"), to = ["top", "bottom"]),
             ],
             rows = [
-                top := rail("vss", contacts(upper), vss_col),
-                t_y_upper := track(wire("y", contacts(upper), y_col)),
+                top := rail(net("vss"), contacts(upper), vss_col),
+                t_y_upper := track(wire(net("y"), contacts(upper), y_col)),
                 upper := row("MA", sd = "up"),
-                t_g_upper := track(wire("g", gate(upper), g_col)),
-                middle := rail("vss", vss_col),
-                t_g_lower := track(wire("g", gate(lower), g_col)),
+                t_g_upper := track(wire(net("g"), gate(upper), g_col)),
+                middle := rail(net("vss"), vss_col),
+                t_g_lower := track(wire(net("g"), gate(lower), g_col)),
                 lower := row("MB", sd = "down"),
-                t_y_lower := track(wire("y", contacts(lower), y_col)),
-                bottom := rail("vss", contacts(lower), vss_col),
+                t_y_lower := track(wire(net("y"), contacts(lower), y_col)),
+                bottom := rail(net("vss"), contacts(lower), vss_col),
             ],
             symmetry = [
                 mirror_y(),

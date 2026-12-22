@@ -14,41 +14,41 @@ def leaf_part():
     return layout(
         interface = interface(
             ports = [
-                port("a", edge_part(a_pin, "top")),
-                port("y", y_pin),
-                port("vdd", vdd),
-                port("vss", vss),
+                expose(port("a"), edge_part(a_pin, "top")),
+                expose(port("y"), y_pin),
+                expose(port("vdd"), vdd),
+                expose(port("vss"), vss),
             ],
             guarantees = [
                 abut("top"),
-                reaches("a", to = "top"),
-                reaches("y", to = "top"),
-                continuable("vdd"),
-                continuable("vss"),
+                reaches(port("a"), to = "top"),
+                reaches(port("y"), to = "top"),
+                continuable(port("vdd")),
+                continuable(port("vss")),
             ],
         ),
         frames = [
             frame(
                 columns = [
-                    a_pin := column("a", min_width = pin_width, to = ["top", "bottom"]),
+                    a_pin := column(net("a"), min_width = pin_width, to = ["top", "bottom"]),
                     left_end(vdd, pmos, nmos, vss),
-                    y_pin := column("y", min_width = pin_width, to = ["top", "bottom"]),
+                    y_pin := column(net("y"), min_width = pin_width, to = ["top", "bottom"]),
                     right_end(vdd, pmos, nmos, vss),
                 ],
                 rows = [
-                    vdd := rail("vdd", contacts(pmos), to = ["left", "right"]),
+                    vdd := rail(net("vdd"), contacts(pmos), to = ["left", "right"]),
                     pmos := row(
                         "MP",
-                        below = [t_y_pmos := track(wire("y", y_pin, contacts(pmos)))],
+                        below = [t_y_pmos := track(wire(net("y"), y_pin, contacts(pmos)))],
                         sd = "up",
                     ),
-                    t_a := track(wire("a", a_pin, gate(pmos), gate(nmos))),
+                    t_a := track(wire(net("a"), a_pin, gate(pmos), gate(nmos))),
                     nmos := row(
                         "MN",
-                        below = [t_y_nmos := track(wire("y", y_pin, contacts(nmos)))],
+                        below = [t_y_nmos := track(wire(net("y"), y_pin, contacts(nmos)))],
                         sd = "down",
                     ),
-                    vss := rail("vss", contacts(nmos), to = ["left", "right"]),
+                    vss := rail(net("vss"), contacts(nmos), to = ["left", "right"]),
                 ],
             ),
         ],
@@ -58,15 +58,15 @@ def leaf_part():
 layout(
     interface = interface(
         ports = [
-            port("a", contact_set(body, "a")),
-            port("y", contact_set(body, "y")),
-            port("vdd", contact_set(body, "vdd")),
-            port("vss", contact_set(body, "vss")),
+            expose(port("a"), contact_set(body, net("a"))),
+            expose(port("y"), contact_set(body, net("y"))),
+            expose(port("vdd"), contact_set(body, net("vdd"))),
+            expose(port("vss"), contact_set(body, net("vss"))),
         ],
         guarantees = [
             abut("top"),
-            reaches("a", to = "top"),
-            reaches("y", to = "top"),
+            reaches(port("a"), to = "top"),
+            reaches(port("y"), to = "top"),
         ],
     ),
     frames = [
@@ -76,7 +76,7 @@ layout(
                 right_end(body),
             ],
             rows = [
-                body := cells(leaf_part()),
+                body := cell(leaf_part()),
             ],
         ),
     ],

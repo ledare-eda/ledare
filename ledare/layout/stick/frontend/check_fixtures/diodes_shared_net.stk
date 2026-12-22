@@ -2,22 +2,28 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("g", g_col), port("vss", vss_col), port("w", well_body)]),
+    interface = interface(
+        ports = [
+            expose(port("g"), g_col),
+            expose(port("vss"), vss_col),
+            expose(port("w"), well_body),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(well, well_body, shared, shared_body),
-                g_col := column("g", to = ["top", "bottom"]),
+                g_col := column(net("g"), to = ["top", "bottom"]),
                 right_end(well, well_body, shared, shared_body),
-                vss_col := column("vss", to = ["top", "bottom"]),
+                vss_col := column(net("vss"), to = ["top", "bottom"]),
             ],
             rows = [
-                well := diodes("D2", well_body := rail("w")),
-                shared := diodes("D4", shared_body := rail("vss", vss_col)),
+                well := diodes("D2", well_body := rail(net("w"))),
+                shared := diodes("D4", shared_body := rail(net("vss"), vss_col)),
             ],
             straps = [
-                strap("g", [contacts(well), g_col]),
-                strap("vss", contacts(shared), vss_col),
+                strap(net("g"), [contacts(well), g_col]),
+                strap(net("vss"), contacts(shared), vss_col),
             ],
             symmetry = [
                 mirror_y(),

@@ -12,40 +12,40 @@
 layout(
     interface = interface(
         ports = [
-            port("inp", edge_part(inp_pin, "top")),
-            port("inn", edge_part(inn_pin, "top")),
-            port("outn", edge_part(outn_pin, "bottom")),
-            port("outp", edge_part(outp_pin, "bottom")),
-            port("bias1", edge_part(bias1_pin, "top")),
-            port("bias2", edge_part(bias2_pin, "bottom")),
-            port("vss", ground),
+            expose(port("inp"), edge_part(inp_pin, "top")),
+            expose(port("inn"), edge_part(inn_pin, "top")),
+            expose(port("outn"), edge_part(outn_pin, "bottom")),
+            expose(port("outp"), edge_part(outp_pin, "bottom")),
+            expose(port("bias1"), edge_part(bias1_pin, "top")),
+            expose(port("bias2"), edge_part(bias2_pin, "bottom")),
+            expose(port("vss"), ground),
         ],
     ),
     frames = [
         pair_frame := frame(
             columns = [
                 left_end(pair, ground),
-                inp_pin := column("inp", to = "top"),
-                outn_pin := column("outn", to = "bottom"),
-                outp_pin := column("outp", to = "bottom"),
-                inn_pin := column("inn", to = "top"),
+                inp_pin := column(net("inp"), to = "top"),
+                outn_pin := column(net("outn"), to = "bottom"),
+                outp_pin := column(net("outp"), to = "bottom"),
+                inn_pin := column(net("inn"), to = "top"),
                 right_end(pair, ground),
             ],
             rows = [
                 t_gates := track(
-                    wire("inp", [gate(pair), inp_pin]),
-                    wire("inn", [gate(pair), inn_pin]),
+                    wire(net("inp"), [gate(pair), inp_pin]),
+                    wire(net("inn"), [gate(pair), inn_pin]),
                 ),
                 pair := row("M1 | M2", sd = "down"),
                 t_drains := track(
-                    wire("outn", [contacts(pair), outn_pin]),
-                    wire("outp", [contacts(pair), outp_pin]),
+                    wire(net("outn"), [contacts(pair), outn_pin]),
+                    wire(net("outp"), [contacts(pair), outp_pin]),
                 ),
-                ground := rail("vss", contacts(pair)),
+                ground := rail(net("vss"), contacts(pair)),
             ],
             symmetry = [
                 mirror_x(
-                    nets = {"inp": "inn", "outn": "outp"},
+                    nets = {net("inp"): net("inn"), net("outn"): net("outp")},
                     columns = {inp_pin: inn_pin, outn_pin: outp_pin},
                 ),
             ],
@@ -53,20 +53,20 @@ layout(
         loads := frame(
             columns = [
                 left_end(upper, tie, lower),
-                bias1_pin := column("bias1", to = "top"),
-                bias2_pin := column("bias2", to = "bottom"),
+                bias1_pin := column(net("bias1"), to = "top"),
+                bias2_pin := column(net("bias2"), to = "bottom"),
                 right_end(upper, tie, lower),
             ],
             rows = [
-                t_bias1 := track(wire("bias1", [gate(upper), bias1_pin])),
+                t_bias1 := track(wire(net("bias1"), [gate(upper), bias1_pin])),
                 upper := row("M5", sd = "down"),
-                tie := rail("vss", contacts(upper), contacts(lower)),
+                tie := rail(net("vss"), contacts(upper), contacts(lower)),
                 lower := row("M6", sd = "up"),
-                t_bias2 := track(wire("bias2", [gate(lower), bias2_pin])),
+                t_bias2 := track(wire(net("bias2"), [gate(lower), bias2_pin])),
             ],
             straps = [
-                strap("bias1", contacts(upper), gate(upper)),
-                strap("bias2", contacts(lower), gate(lower)),
+                strap(net("bias1"), contacts(upper), gate(upper)),
+                strap(net("bias2"), contacts(lower), gate(lower)),
             ],
             symmetry = [
                 mirror_y(),
@@ -74,7 +74,7 @@ layout(
         ),
     ],
     straps = [
-        strap("vss", ground, tie, layer = "m2"),
+        strap(net("vss"), ground, tie, layer = "m2"),
     ],
     statements = [
         least_gap(pair_frame, loads, 6000),

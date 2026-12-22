@@ -4,11 +4,11 @@
 layout(
     interface = interface(
         ports = [
-            port("outn", s_outn),
-            port("outp", s_outp),
-            port("vss", between_joins(s_vss, vss_a, vss_b)),
-            port("vdd", s_vdd),
-            port("mid", s_mid),
+            expose(port("outn"), s_outn),
+            expose(port("outp"), s_outp),
+            expose(port("vss"), between_joins(s_vss, vss_a, vss_b)),
+            expose(port("vdd"), s_vdd),
+            expose(port("mid"), s_mid),
         ],
     ),
     frames = [
@@ -16,22 +16,22 @@ layout(
             columns = [
                 left_end(top, load, pair, tail, ground),
                 right_end(top, load, pair, tail, ground),
-                vss_a := column("vss"),
-                vss_b := column("vss"),
-                vdd_a := column("vdd"),
+                vss_a := column(net("vss")),
+                vss_b := column(net("vss")),
+                vdd_a := column(net("vdd")),
             ],
             rows = [
-                top := rail("vdd"),
+                top := rail(net("vdd")),
                 load := row("M3 M4", sd = "down"),
                 pair := row("M1 M2", sd = "up"),
                 tail := row("M0", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
             straps = [
-                s_outn := strap("outn", contacts(load), gate(load)),
-                s_outp := strap("outp", contacts(load), contacts(pair)),
-                s_vss := strap("vss", ground, vss_a, vss_b, layer = "m2"),
-                s_vdd := strap("vdd", top, vdd_a, layer = "m2"),
+                s_outn := strap(net("outn"), contacts(load), gate(load)),
+                s_outp := strap(net("outp"), contacts(load), contacts(pair)),
+                s_vss := strap(net("vss"), ground, vss_a, vss_b, layer = "m2"),
+                s_vdd := strap(net("vdd"), top, vdd_a, layer = "m2"),
             ],
         ),
         frame(
@@ -40,10 +40,10 @@ layout(
                 right_end(chain, body),
             ],
             rows = [
-                chain := resistors("R1", body := rail("vss"), tap = "down"),
+                chain := resistors("R1", body := rail(net("vss")), tap = "down"),
             ],
             straps = [
-                s_mid := strap("mid", contacts(chain)),
+                s_mid := strap(net("mid"), contacts(chain)),
             ],
         ),
     ],

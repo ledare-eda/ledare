@@ -31,8 +31,9 @@
 //!   [`Values`], each with its [`Source`]: a formula that fails there is its
 //!   diagnostic.
 //! - [`reference::reference`] reads a reference to a circuit's object,
-//!   `net("tail")`, at an argument that takes one, and [`tree`] holds none:
-//!   a front end's own tree does.
+//!   `net("tail")`, at an argument that takes one, which a front end's own
+//!   tree holds. [`tree`] holds those that a formula chooses among, in a
+//!   format that lets one ([`read::Host::references`]).
 //! - [`print`] writes a formula's canonical text.
 //! - A [`Diagnostic`] is a failure at a place in the text, in the variants
 //!   where it holds, which a front end renders.
@@ -57,5 +58,5 @@ pub use diagnostic::Diagnostic;
 pub use evaluate::{Evaluated, Evaluator, Mismatch, Source, Value, Values};
 pub use schema::{MessageSchema, Pdk, Reading, Schema};
 pub use tree::{ArithOp, Binding, CompareOp, Expr, Formula, LogicOp, Node, Span, Spanned};
-pub use typing::{Expect, Holds, Strings, Type, Typer};
+pub use typing::{Expect, Holds, Names, Strings, Type, Typer};
 pub use when::{Switches, When, WhenTerm};

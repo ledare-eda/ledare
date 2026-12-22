@@ -9,9 +9,9 @@ layout(
                 right_end(wide),
             ],
             rows = [
-                wide := cells(
-                    "X5",
-                    above = [t_bias := track(wire("bias", contacts(wide), layer = "m3"))],
+                wide := cell(
+                    part("X5"),
+                    above = [t_bias := track(wire(net("bias"), contacts(wide), layer = "m3"))],
                 ),
             ],
         ),

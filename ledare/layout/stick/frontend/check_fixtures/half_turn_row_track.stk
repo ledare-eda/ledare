@@ -12,13 +12,13 @@ layout(
         frame(
             columns = [
                 left_end(pair, ground),
-                tail_col := column("tail", to = "bottom"),
+                tail_col := column(net("tail"), to = "bottom"),
                 right_end(pair, ground),
             ],
             rows = [
                 pair := row("M1 | M2", sd = "down"),
-                t_tail := track(wire("tail", [contacts(pair), tail_col])),
-                ground := rail("vss"),
+                t_tail := track(wire(net("tail"), [contacts(pair), tail_col])),
+                ground := rail(net("vss")),
             ],
             symmetry = [
                 half_turn(columns = {tail_col: tail_col}, within = [pair, t_tail]),

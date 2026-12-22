@@ -229,6 +229,8 @@ fn pdk_in(node: &Node) -> Option<Span> {
         | Expr::Str(_)
         | Expr::None
         | Expr::List(_)
+        | Expr::Reference(_)
+        | Expr::References(_)
         | Expr::Name(_)
         | Expr::Parameter(_) => None,
         Expr::If { test, body, orelse } => pdk_in(test)

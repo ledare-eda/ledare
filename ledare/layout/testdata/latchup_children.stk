@@ -4,27 +4,27 @@
 layout(
     interface = interface(
         ports = [
-            port("g", contact_set(children, "g")),
-            port("a", contact_set(children, "a")),
-            port("y", contact_set(children, "y")),
-            port(
-                "vdd",
+            expose(port("g"), contact_set(children, net("g"))),
+            expose(port("a"), contact_set(children, net("a"))),
+            expose(port("y"), contact_set(children, net("y"))),
+            expose(
+                port("vdd"),
                 sites = {
-                    "x1": contact_set(children, "vdd", only = ["X1.vdd"]),
-                    "x2": contact_set(children, "vdd", only = ["X2.vdd"]),
+                    "x1": contact_set(children, net("vdd"), only = [pin("X1.vdd")]),
+                    "x2": contact_set(children, net("vdd"), only = [pin("X2.vdd")]),
                 },
             ),
-            port(
-                "vss",
+            expose(
+                port("vss"),
                 sites = {
-                    "x1": contact_set(children, "vss", only = ["X1.vss"]),
-                    "x2": contact_set(children, "vss", only = ["X2.vss"]),
+                    "x1": contact_set(children, net("vss"), only = [pin("X1.vss")]),
+                    "x2": contact_set(children, net("vss"), only = [pin("X2.vss")]),
                 },
             ),
         ],
         requires_from_parent = [
-            connect("vdd", all_sites = True),
-            connect("vss", all_sites = True),
+            connect(port("vdd"), all_sites = True),
+            connect(port("vss"), all_sites = True),
         ],
     ),
     frames = [

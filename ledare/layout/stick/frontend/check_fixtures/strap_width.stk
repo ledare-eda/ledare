@@ -10,20 +10,20 @@ layout(
     frames = [
         frame(
             columns = [
-                a := column("vss"),
-                b := column("vss"),
+                a := column(net("vss")),
+                b := column(net("vss")),
                 left_end(ground),
                 right_end(ground),
-                c := column("vss"),
-                d := column("vss"),
+                c := column(net("vss")),
+                d := column(net("vss")),
             ],
             rows = [
-                ground := rail("vss"),
-                t := track(wire("vss", b, c, layer = "m2")),
+                ground := rail(net("vss")),
+                t := track(wire(net("vss"), b, c, layer = "m2")),
             ],
             straps = [
-                strap("vss", a, b, ground, layer = "m2", min_width = 1000),
-                strap("vss", ground, c, d, layer = "m2", min_width = 1000),
+                strap(net("vss"), a, b, ground, layer = "m2", min_width = 1000),
+                strap(net("vss"), ground, c, d, layer = "m2", min_width = 1000),
             ],
             symmetry = [
                 mirror_x(columns = {a: d, b: c}),

@@ -13,4 +13,4 @@ def stage():
 wide = p().count > 2
 def second():
     return layout(frames = [frame(columns = [left_end(m), right_end(m)], rows = [m := row("M2", sd = "up")])])
-layout(frames = [frame(columns = [left_end(s, t), right_end(s, t)], rows = [s := cells(stage()), t := cells(second())])])
+layout(frames = [frame(columns = [left_end(s, t), right_end(s, t)], rows = [s := cell(stage()), t := cell(second())])])

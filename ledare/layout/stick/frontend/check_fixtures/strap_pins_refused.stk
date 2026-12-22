@@ -4,14 +4,14 @@
 layout(
     interface = interface(
         ports = [
-            port(
-                "vss",
+            expose(
+                port("vss"),
                 sites = {"c": c, "a": between_joins(s1, a, c), "b": between_joins(s2, a, a)},
             ),
-            port("outp", s3),
+            expose(port("outp"), s3),
         ],
         requires_from_parent = [
-            connect("vss", all_sites = True),
+            connect(port("vss"), all_sites = True),
         ],
     ),
     frames = [
@@ -19,17 +19,17 @@ layout(
             columns = [
                 left_end(chain, body),
                 right_end(chain, body),
-                a := column("vss"),
-                b := column("vss"),
-                c := column("vss", to = ["top", "bottom"]),
+                a := column(net("vss")),
+                b := column(net("vss")),
+                c := column(net("vss"), to = ["top", "bottom"]),
             ],
             rows = [
-                chain := resistors("R1", body := rail("vss"), tap = "down"),
+                chain := resistors("R1", body := rail(net("vss")), tap = "down"),
             ],
             straps = [
-                s1 := strap("vss", body, a, b, layer = "m2"),
-                s2 := strap("vss", body, a, b, layer = "m2"),
-                s3 := strap("outp", contacts(chain)),
+                s1 := strap(net("vss"), body, a, b, layer = "m2"),
+                s2 := strap(net("vss"), body, a, b, layer = "m2"),
+                s3 := strap(net("outp"), contacts(chain)),
             ],
         ),
     ],

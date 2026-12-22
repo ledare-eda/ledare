@@ -6,16 +6,16 @@ layout(
         frame(
             columns = [
                 left_end(pair),
-                a := column("inp", to = "bottom"),
-                b := column("inn", to = "bottom"),
-                w := column("inn", min_width = 500, to = "bottom"),
-                m := column("inn", layer = "m4", min_width = 20000, to = "bottom"),
+                a := column(net("inp"), to = "bottom"),
+                b := column(net("inn"), to = "bottom"),
+                w := column(net("inn"), min_width = 500, to = "bottom"),
+                m := column(net("inn"), layer = "m4", min_width = 20000, to = "bottom"),
                 right_end(pair),
             ],
             rows = [
                 t := track(
-                    wire("inp", [gate(left(pair)), a]),
-                    wire("inn", [gate(right(pair)), b], w, m),
+                    wire(net("inp"), [gate(left(pair)), a]),
+                    wire(net("inn"), [gate(right(pair)), b], w, m),
                 ),
                 pair := row("M1 | M2", sd = "up"),
             ],
@@ -23,11 +23,11 @@ layout(
         frame(
             columns = [
                 left_end(tail),
-                c := column("tail", to = "bottom"),
+                c := column(net("tail"), to = "bottom"),
                 right_end(tail),
             ],
             rows = [
-                t2 := track(wire("tail", [contacts(tail), c])),
+                t2 := track(wire(net("tail"), [contacts(tail), c])),
                 tail := row("M0", sd = "up"),
             ],
         ),

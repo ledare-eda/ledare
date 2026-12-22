@@ -4,15 +4,22 @@
 layout(
     interface = interface(
         ports = [
-            port("topp", sites = {"xc": site("XC.inp"), "xp": site("XP.top")}),
-            port("topn", sites = {"xc": site("XC.inn"), "xn": site("XN.top")}),
-            port("vdd", site("XC.vdd")),
-            port("vss", sites = {"xc": site("XC.vss"), "xp": site("XP.vss"), "xn": site("XN.vss")}),
+            expose(port("topp"), sites = {"xc": site(pin("XC.inp")), "xp": site(pin("XP.top"))}),
+            expose(port("topn"), sites = {"xc": site(pin("XC.inn")), "xn": site(pin("XN.top"))}),
+            expose(port("vdd"), site(pin("XC.vdd"))),
+            expose(
+                port("vss"),
+                sites = {
+                    "xc": site(pin("XC.vss")),
+                    "xp": site(pin("XP.vss")),
+                    "xn": site(pin("XN.vss")),
+                },
+            ),
         ],
         requires_from_parent = [
-            connect("topp", all_sites = True),
-            connect("topn", all_sites = True),
-            connect("vss", all_sites = True),
+            connect(port("topp"), all_sites = True),
+            connect(port("topn"), all_sites = True),
+            connect(port("vss"), all_sites = True),
         ],
     ),
     frames = [
@@ -22,14 +29,14 @@ layout(
                 right_end(comparator, arrays),
             ],
             rows = [
-                comparator := cells("XC"),
-                arrays := cells("XP | XN", mirrored = ["XP"]),
+                comparator := cell(part("XC")),
+                arrays := cells("XP | XN", mirrored = [part("XP")]),
             ],
         ),
     ],
     statements = [
         exact_gap(comparator, arrays, 0),
-        meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
-        meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
+        meet(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp"))),
+        meet(contact_set(comparator, net("topn")), contact_set(right(arrays), net("topn"))),
     ],
 )

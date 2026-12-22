@@ -484,7 +484,7 @@ def _pair_steered(name: str) -> Inputs:
         "pair.stk",
         pdk,
         text=placed_rows.frame_of(
-            'nmos := row("M1 M2", sd = "down")', 'ground := rail("vss")'
+            'nmos := row("M1 M2", sd = "down")', 'ground := rail(net("vss"))'
         ),
     )
     placed.cell.freeze()
@@ -836,9 +836,9 @@ def _flared_nfet(name: str) -> Fixture:
         pdk,
         finish_placed.frame_of(
             'r1 := row("M1", sd = "down")',
-            'rail1 := rail("vss")',
+            'rail1 := rail(net("vss"))',
             'r2 := row("M2", sd = "down", butted = True)',
-            'rail2 := rail("vss")',
+            'rail2 := rail(net("vss"))',
         ),
     )
     tech = Tech(pdk)

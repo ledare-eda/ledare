@@ -582,7 +582,9 @@ class RefusalsTest(unittest.TestCase):
         self.assertIsInstance(raised.exception.lowering, ConstraintError)
         message = str(raised.exception)
         # The width as the diagram writes it.
-        self.assertIn('2.4 um wide by min_width(["out", "vss"], p().width)', message)
+        self.assertIn(
+            '2.4 um wide by min_width([net("out"), net("vss")], p().width)', message
+        )
         self.assertIn("in a rail 0.38 um tall", message)
 
 

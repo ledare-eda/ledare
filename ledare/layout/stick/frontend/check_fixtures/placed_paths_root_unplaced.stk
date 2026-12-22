@@ -4,7 +4,13 @@
 """Statements by path, in a diagram without subcells, of a block that it doesn't place."""
 
 layout(
-    interface = interface(ports = [forward("XC.p"), forward("XC.n"), forward("XC.vss")]),
+    interface = interface(
+        ports = [
+            forward(pin("XC.p")),
+            forward(pin("XC.n")),
+            forward(pin("XC.vss")),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -12,12 +18,12 @@ layout(
                 right_end(c),
             ],
             rows = [
-                c := cells("XC"),
+                c := cell(part("XC")),
             ],
         ),
     ],
     statements = [
-        allow_unrelated_conductors(["XD/M1", "XD/M2"], why = "not placed here"),
-        same_metal(["XD/M1", "XD/M2"], coverage = "none"),
+        allow_unrelated_conductors([part("XD/M1"), part("XD/M2")], why = "not placed here"),
+        same_metal([part("XD/M1"), part("XD/M2")], coverage = "none"),
     ],
 )

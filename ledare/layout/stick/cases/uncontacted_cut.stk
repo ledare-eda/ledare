@@ -20,35 +20,35 @@ def stack():
     return layout(
         interface = interface(
             ports = [
-                port("vss", edge_part(vss_col, "bottom")),
-                port("a", edge_part(a_col, "top")),
-                port("b", edge_part(b_col, "top")),
-                port("y", edge_part(y_col, "top")),
+                expose(port("vss"), edge_part(vss_col, "bottom")),
+                expose(port("a"), edge_part(a_col, "top")),
+                expose(port("b"), edge_part(b_col, "top")),
+                expose(port("y"), edge_part(y_col, "top")),
             ],
         ),
         frames = [
             frame(
                 columns = [
-                    vss_col := column("vss", min_width = pin_width, to = "bottom"),
+                    vss_col := column(net("vss"), min_width = pin_width, to = "bottom"),
                     left_end(nmos, taps),
-                    a_col := column("a", min_width = pin_width, to = "top"),
-                    b_col := column("b", min_width = pin_width, to = "top"),
+                    a_col := column(net("a"), min_width = pin_width, to = "top"),
+                    b_col := column(net("b"), min_width = pin_width, to = "top"),
                     right_end(nmos, taps),
-                    y_col := column("y", min_width = pin_width, to = "top"),
+                    y_col := column(net("y"), min_width = pin_width, to = "top"),
                 ],
                 rows = [
                     nmos := row(
                         "MNA MNB",
                         above = [
                             t_ab := track(
-                                wire("a", a_col, gate(nmos)),
-                                wire("b", gate(nmos), b_col),
+                                wire(net("a"), a_col, gate(nmos)),
+                                wire(net("b"), gate(nmos), b_col),
                             ),
                         ],
                         sd = "down",
                     ),
-                    t_y := track(wire("y", contacts(nmos), y_col)),
-                    taps := rail("vss", contacts(nmos), vss_col),
+                    t_y := track(wire(net("y"), contacts(nmos), y_col)),
+                    taps := rail(net("vss"), contacts(nmos), vss_col),
                 ],
             ),
         ],
@@ -58,10 +58,10 @@ def stack():
 layout(
     interface = interface(
         ports = [
-            port("a", contact_set(pair, "a")),
-            port("b", contact_set(pair, "b")),
-            port("vss", contact_set(pair, "vss")),
-            port("y", contact_set(pair, "y")),
+            expose(port("a"), contact_set(pair, net("a"))),
+            expose(port("b"), contact_set(pair, net("b"))),
+            expose(port("vss"), contact_set(pair, net("vss"))),
+            expose(port("y"), contact_set(pair, net("y"))),
         ],
     ),
     frames = [
@@ -71,7 +71,7 @@ layout(
                 right_end(pair),
             ],
             rows = [
-                pair := cells(stack()),
+                pair := cell(stack()),
             ],
         ),
     ],

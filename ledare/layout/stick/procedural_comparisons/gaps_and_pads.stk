@@ -6,21 +6,21 @@ layout(
         frame(
             columns = [
                 left_end(top, loads, pair, tail, ground),
-                outn_col := column("outn", to = "top"),
-                bend := column("outp", layer = "m2"),
-                outp_col := column("outp", to = "top"),
+                outn_col := column(net("outn"), to = "top"),
+                bend := column(net("outp"), layer = "m2"),
+                outp_col := column(net("outp"), to = "top"),
                 right_end(top, loads, pair, tail, ground),
             ],
             rows = [
-                top := rail("vdd"),
+                top := rail(net("vdd")),
                 loads := row("M3 M4", sd = "down"),
                 t_out := track(
-                    wire("outn", contacts(pair), outn_end := via(outn_col)),
-                    wire("outp", contacts(pair), bend, outp_end := via(outp_col)),
+                    wire(net("outn"), contacts(pair), outn_end := via(outn_col)),
+                    wire(net("outp"), contacts(pair), bend, outp_end := via(outp_col)),
                 ),
                 pair := row("M1 M2", sd = "up"),
                 tail := row("M0", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
     ],

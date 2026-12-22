@@ -1756,15 +1756,15 @@ def _drawn_parameters(pdk: pdk_lib.Pdk) -> DrawnParameters:
 _DAC = """layout(
     interface = interface(
         ports = [
-            port("topp", sites = {"xc": site("XC.inp"), "xp": site("XP.top")}),
-            port("topn", sites = {"xc": site("XC.inn"), "xn": site("XN.top")}),
-            port("vdd", site("XC.vdd")),
-            port("vss", sites = {"xc": site("XC.vss"), "xp": site("XP.vss"), "xn": site("XN.vss")}),
+            expose(port("topp"), sites = {"xc": site(pin("XC.inp")), "xp": site(pin("XP.top"))}),
+            expose(port("topn"), sites = {"xc": site(pin("XC.inn")), "xn": site(pin("XN.top"))}),
+            expose(port("vdd"), site(pin("XC.vdd"))),
+            expose(port("vss"), sites = {"xc": site(pin("XC.vss")), "xp": site(pin("XP.vss")), "xn": site(pin("XN.vss"))}),
         ],
         requires_from_parent = [
-            connect("topp", all_sites = True),
-            connect("topn", all_sites = True),
-            connect("vss", all_sites = True),
+            connect(port("topp"), all_sites = True),
+            connect(port("topn"), all_sites = True),
+            connect(port("vss"), all_sites = True),
         ],
     ),
     frames = [
@@ -1774,15 +1774,15 @@ _DAC = """layout(
                 right_end(comparator, arrays),
             ],
             rows = [
-                comparator := cells("XC"),
-                arrays := cells("XP | XN", mirrored = ["XP"]),
+                comparator := cell(part("XC")),
+                arrays := cells("XP | XN", mirrored = [part("XP")]),
             ],
         ),
     ],
     statements = [
         exact_gap(comparator, arrays, 0),
-        meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
-        meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
+        meet(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp"))),
+        meet(contact_set(comparator, net("topn")), contact_set(right(arrays), net("topn"))),
     ],
 )
 """
@@ -2417,7 +2417,7 @@ class LoweringTest(_Expected):
 
         # The diagram stating nothing, so that the rows are placed on no
         # statement and the expansion's are the first that the check reads.
-        single = '        single_cuts(["d", "s"]),\n'
+        single = '        single_cuts([net("d"), net("s")]),\n'
         text = _fixture("transistor").read_text()
         self.assertIn(single, text)
         bare = text.replace(single, "")
@@ -4148,8 +4148,8 @@ class LoweringTest(_Expected):
             _fixture("transistor")
             .read_text()
             .replace(
-                '        single_cuts(["d", "s"]),\n',
-                '        single_cuts(["d", "s"]),\n'
+                '        single_cuts([net("d"), net("s")]),\n',
+                '        single_cuts([net("d"), net("s")]),\n'
                 '        allow_min_space(layers = ["poly"], why = "the rows\' least"),\n',
             )
         )
@@ -4541,7 +4541,7 @@ class SubcellDrawingTest(_Expected):
         # draws it.
         pdk = pdk_testing.load("gf180mcuD")
         with self.assertRaisesRegex(
-            LayoutError, r'schematic port "d" has no active `port\(\.\.\.\)`'
+            LayoutError, r'schematic port "d" has no active `expose\(\.\.\.\)`'
         ):
             _stated_drawer("cut", cut).draw(layout_test_pb2.Stated(), pdk)
         with_d = self.work / "cut_with_d.stk"
@@ -4549,14 +4549,14 @@ class SubcellDrawingTest(_Expected):
             _fixture("cut")
             .read_text(encoding="utf-8")
             .replace(
-                '            port("s", s_col),\n',
-                '            port("s", s_col),\n            port("d", d_col),\n',
+                '            expose(port("s"), s_col),\n',
+                '            expose(port("s"), s_col),\n            expose(port("d"), d_col),\n',
                 1,
             )
             .replace(
-                's_col := column("s", to = ["top", "bottom"]),',
-                's_col := column("s", to = ["top", "bottom"]),\n'
-                '                d_col := column("d", to = ["top", "bottom"]),',
+                's_col := column(net("s"), to = ["top", "bottom"]),',
+                's_col := column(net("s"), to = ["top", "bottom"]),\n'
+                '                d_col := column(net("d"), to = ["top", "bottom"]),',
                 1,
             ),
             encoding="utf-8",

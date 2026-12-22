@@ -9,11 +9,11 @@ layout(
                 right_end(upper, upper_body, lower_body, lower),
             ],
             rows = [
-                upper := resistors("R1", upper_body := rail("vss"), tap = "down"),
-                lower := resistors("R2", lower_body := rail("vss"), tap = "up"),
+                upper := resistors("R1", upper_body := rail(net("vss")), tap = "down"),
+                lower := resistors("R2", lower_body := rail(net("vss")), tap = "up"),
             ],
             straps = [
-                strap("mid", upper_mid := contacts(upper), contacts(lower), layer = "m2"),
+                strap(net("mid"), upper_mid := contacts(upper), contacts(lower), layer = "m2"),
             ],
             symmetry = [
                 mirror_y(within = [upper, lower]),

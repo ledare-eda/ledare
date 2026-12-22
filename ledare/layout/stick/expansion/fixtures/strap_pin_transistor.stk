@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("bias", s_bias), port("tail", s_tail)]),
+    interface = interface(ports = [expose(port("bias"), s_bias), expose(port("tail"), s_tail)]),
     frames = [
         frame(
             columns = [
@@ -11,11 +11,11 @@ layout(
             ],
             rows = [
                 tail := row("M0", sd = "up"),
-                ground := rail("vss", contacts(tail)),
+                ground := rail(net("vss"), contacts(tail)),
             ],
             straps = [
-                s_bias := strap("bias", gate(tail)),
-                s_tail := strap("tail", contacts(tail)),
+                s_bias := strap(net("bias"), gate(tail)),
+                s_tail := strap(net("tail"), contacts(tail)),
             ],
         ),
     ],

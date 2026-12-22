@@ -410,8 +410,8 @@ fn contact_set_only_and_without_filter_meet_and_line_up_and_canonicalize() {
     );
     assert_eq!(
         outputs.expanded.meets[0].name,
-        "meet(contact_set(comparator, \"topp\", only = [\"XC.inp\"]), \
-         contact_set(left(arrays), \"topp\", only = [\"XP.top\"]))"
+        "meet(contact_set(comparator, net(\"topp\"), only = [pin(\"XC.inp\")]), \
+         contact_set(left(arrays), net(\"topp\"), only = [pin(\"XP.top\")]))"
     );
     assert_eq!(outputs.expanded.meets[0].a, ["comparator.XC.inp"]);
     assert_eq!(outputs.expanded.meets[0].b, ["arrays.XP.top"]);
@@ -419,8 +419,8 @@ fn contact_set_only_and_without_filter_meet_and_line_up_and_canonicalize() {
     let described = crate::describe::describe(&outputs, "test.stk.star", &text);
     assert!(
         described.contains(
-            "meet contact_set(comparator, \"topp\", only = [\"XC.inp\"]) above \
-             contact_set(left(arrays), \"topp\", only = [\"XP.top\"])"
+            "meet contact_set(comparator, net(\"topp\"), only = [pin(\"XC.inp\")]) above \
+             contact_set(left(arrays), net(\"topp\"), only = [pin(\"XP.top\")])"
         ),
         "{described}"
     );
@@ -438,8 +438,8 @@ fn contact_set_only_and_without_filter_meet_and_line_up_and_canonicalize() {
     let described_line_up = crate::describe::describe(&lined, "test.stk.star", &line_up_text);
     assert!(
         described_line_up.contains(
-            "line_up contact_set(left(arrays), \"topp\", only = [\"XP.top\"]) by \
-             contact_set(comparator, \"topp\", only = [\"XC.inp\"])"
+            "line_up contact_set(left(arrays), net(\"topp\"), only = [pin(\"XP.top\")]) by \
+             contact_set(comparator, net(\"topp\"), only = [pin(\"XC.inp\")])"
         ),
         "{described_line_up}"
     );
@@ -454,8 +454,8 @@ fn contact_set_only_and_without_filter_meet_and_line_up_and_canonicalize() {
     let shown = dac_error(&without_text);
     assert!(
         shown.ends_with(
-            ": contact_set(arrays, \"vss\", only = [\"XN.vss\", \"XP.vss\"]) | \
-             contact_set(arrays, \"vss\", without = [\"XN.vss\"])"
+            ": contact_set(arrays, net(\"vss\"), only = [pin(\"XN.vss\"), pin(\"XP.vss\")]) | \
+             contact_set(arrays, net(\"vss\"), without = [pin(\"XN.vss\")])"
         ),
         "{shown}"
     );
@@ -483,7 +483,7 @@ fn contact_set_filters_refuse_invalid_forms_and_overlapping_meets() {
         ),
         (
             "contact_set(arrays, \"vss\", only = [\"XP.vss\", \"XP.vss\"])",
-            "`only` names \"XP.vss\" twice",
+            "`only` names pin(\"XP.vss\") twice",
         ),
         (
             "contact_set(left(arrays), \"vss\", only = [\"XN.vss\"])",

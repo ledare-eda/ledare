@@ -8,7 +8,7 @@ layout(
         frame(
             columns = [
                 left_end(top),
-                vss := column("""vss""", layer = k),
+                vss := column(net("""vss"""), layer = k),
                 right_end(top),
             ],
             rows = [

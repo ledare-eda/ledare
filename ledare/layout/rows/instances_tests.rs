@@ -1573,8 +1573,8 @@ fn a_meet_that_can_t_be_met_is_refused_after_its_source_and_its_code() {
             found => panic!("{found:?}"),
         }
     };
-    let opening = "cells.stk:9: meet(contact_set(comparator, \"topp\"), \
-                   contact_set(left(arrays), \"topp\")): ";
+    let opening = "cells.stk:9: meet(contact_set(comparator, net(\"topp\")), \
+                   contact_set(left(arrays), net(\"topp\"))): ";
     let [left, right] = dac_meets().try_into().expect("two meets");
     let on = |a: Pins, b: Pins| meet(a, b);
     for (meets, words) in [
@@ -1651,7 +1651,7 @@ fn a_meet_that_can_t_be_met_is_refused_after_its_source_and_its_code() {
     redrawn(&mut cells, "latch", "inn", None, Some((500, 800)));
     let found = refusal(&cells, &dac_meets());
     assert!(
-        found.starts_with("cells.stk:9: meet(contact_set(comparator, \"topn\")"),
+        found.starts_with("cells.stk:9: meet(contact_set(comparator, net(\"topn\"))"),
         "{found}"
     );
     assert!(
@@ -2402,7 +2402,7 @@ fn a_cycle_is_refused_at_a_statement_of_the_cycle_naming_its_rows_alone() {
     };
     assert!(
         found.starts_with(
-            "cells.stk:9: meet(contact_set(bottom, \"j\"), contact_set(middle, \"j\")): the \
+            "cells.stk:9: meet(contact_set(bottom, net(\"j\")), contact_set(middle, net(\"j\"))): the \
              meets and line_ups place rows bottom, middle each by another"
         ),
         "{found}"
@@ -2422,8 +2422,8 @@ fn a_line_up_that_can_t_be_placed_is_refused_after_its_source_saying_what_to_wri
         };
     let [left, right] = dac_line_ups().try_into().expect("two line-ups");
     let [met_left, _] = dac_meets().try_into().expect("two meets");
-    let left_code = "cells.stk:10: line_up(contact_set(comparator, \"topp\"), \
-                     contact_set(left(arrays), \"topp\"))";
+    let left_code = "cells.stk:10: line_up(contact_set(comparator, net(\"topp\")), \
+                     contact_set(left(arrays), net(\"topp\")))";
     for (line_ups, words) in [
         (
             vec![line_up(
@@ -2446,7 +2446,7 @@ fn a_line_up_that_can_t_be_placed_is_refused_after_its_source_saying_what_to_wri
                 pins("comparator", Half::Left, "topp"),
             )],
             "row comparator has no axis, and so no halves: name it whole, \
-             contact_set(comparator, \"topp\")"
+             contact_set(comparator, net(\"topp\"))"
                 .to_string(),
         ),
         (
@@ -2500,8 +2500,8 @@ fn a_line_up_that_can_t_be_placed_is_refused_after_its_source_saying_what_to_wri
     );
     assert!(
         found.starts_with(
-            "cells.stk:10: line_up(contact_set(left(arrays), \"topp\"), \
-             contact_set(comparator, \"topp\")): it would move XC, which stands with its own \
+            "cells.stk:10: line_up(contact_set(left(arrays), net(\"topp\")), \
+             contact_set(comparator, net(\"topp\"))): it would move XC, which stands with its own \
              axis on the frame's, "
         ),
         "{found}"
@@ -2527,8 +2527,8 @@ fn a_line_up_that_can_t_be_placed_is_refused_after_its_source_saying_what_to_wri
     );
     assert!(
         found.starts_with(
-            "cells.stk:10: line_up(contact_set(comparator, \"vss\"), \
-             contact_set(left(arrays), \"vss\")): it moves the pins of vss in the left half of \
+            "cells.stk:10: line_up(contact_set(comparator, net(\"vss\")), \
+             contact_set(left(arrays), net(\"vss\"))): it moves the pins of vss in the left half of \
              row arrays by "
         ),
         "{found}"
@@ -2551,8 +2551,8 @@ fn a_line_up_that_can_t_be_placed_is_refused_after_its_source_saying_what_to_wri
     assert!(found.starts_with("cells.stk:10: line_up("), "{found}");
     assert!(
         found.contains(
-            "where cells.stk:9: meet(contact_set(comparator, \"topp\"), \
-             contact_set(left(arrays), \"topp\")) moves them by"
+            "where cells.stk:9: meet(contact_set(comparator, net(\"topp\")), \
+             contact_set(left(arrays), net(\"topp\"))) moves them by"
         ),
         "{found}"
     );
@@ -2569,8 +2569,8 @@ fn a_line_up_that_can_t_be_placed_is_refused_after_its_source_saying_what_to_wri
     );
     assert_eq!(
         found,
-        "cells.stk:9: meet(contact_set(comparator, \"topp\"), contact_set(left(arrays), \
-         \"topp\")): the meets and line_ups place rows arrays, comparator each by another: each \
+        "cells.stk:9: meet(contact_set(comparator, net(\"topp\")), contact_set(left(arrays), \
+         net(\"topp\"))): the meets and line_ups place rows arrays, comparator each by another: each \
          moves its row b to its row a, which stands first, so leave one of these rows unmoved, \
          the b of none of them"
     );
@@ -2580,7 +2580,7 @@ fn a_line_up_that_can_t_be_placed_is_refused_after_its_source_saying_what_to_wri
     redrawn(&mut cells, "latch", "inn", None, Some((500, 800)));
     let found = refusal(&cells, &[], &dac_line_ups());
     assert!(
-        found.starts_with("cells.stk:10: line_up(contact_set(comparator, \"topn\")"),
+        found.starts_with("cells.stk:10: line_up(contact_set(comparator, net(\"topn\"))"),
         "{found}"
     );
     assert!(
@@ -4743,7 +4743,7 @@ fn filtered_pin_sets_narrow_line_up_and_meet_and_refuse_invalid_filters() {
             "vss",
             PinFilter::Only(vec![pin_ref("X1", "vss")])
         )),
-        "contact_set(cells, \"vss\", only = [\"X1.vss\"])"
+        "contact_set(cells, net(\"vss\"), only = [pin(\"X1.vss\")])"
     );
     assert_eq!(
         pins_repr(&filtered(
@@ -4752,12 +4752,12 @@ fn filtered_pin_sets_narrow_line_up_and_meet_and_refuse_invalid_filters() {
             "topp",
             PinFilter::Without(vec![pin_ref("XP", "top")])
         )),
-        "contact_set(left(arrays), \"topp\", without = [\"XP.top\"])"
+        "contact_set(left(arrays), net(\"topp\"), without = [pin(\"XP.top\")])"
     );
 
     // On `top`, row `upper` has `X1 X2` (both on `vss`) and row `lower` has
-    // `X3` (one pin on `vss`). Narrowing `upper` with `only = ["X1.vss"]`
-    // aligns `X3.vss` with `X1.vss`, whereas `without = ["X1.vss"]` aligns
+    // `X3` (one pin on `vss`). Narrowing `upper` with `only = [pin("X1.vss")]`
+    // aligns `X3.vss` with `X1.vss`, whereas `without = [pin("X1.vss")]` aligns
     // `X3.vss` with `X2.vss`.
     let modules = cell_modules();
     let instances = instances_of(&modules, "top");
@@ -4832,11 +4832,11 @@ fn filtered_pin_sets_narrow_line_up_and_meet_and_refuse_invalid_filters() {
         (PinFilter::Only(vec![]), "only names no pin"),
         (
             PinFilter::Only(vec![pin_ref("", "vss")]),
-            "each pin is \"instance.pin\"",
+            "a pin is its part, a dot and its name",
         ),
         (
             PinFilter::Only(vec![pin_ref("X1", "vss"), pin_ref("X1", "vss")]),
-            "names 'X1.vss' twice",
+            "names pin(\"X1.vss\") twice",
         ),
         (
             PinFilter::Only(vec![pin_ref("X3", "vss")]),

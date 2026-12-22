@@ -357,7 +357,7 @@ layout(
             rows = [
                 upper := row("{upper}", sd = "{upper_sd}"),
 {tracks}                lower := row("{lower}", sd = "{lower_sd}"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
 {symmetry}        ),
     ],

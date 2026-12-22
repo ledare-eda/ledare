@@ -4,10 +4,10 @@
 layout(
     interface = interface(
         ports = [
-            port("a", contact_set(x1, "a")),
-            port("y", contact_set(x1, "y")),
-            port("vdd", contact_set(x1, "vdd")),
-            port("vss", contact_set(x1, "vss")),
+            expose(port("a"), contact_set(x1, net("a"))),
+            expose(port("y"), contact_set(x1, net("y"))),
+            expose(port("vdd"), contact_set(x1, net("vdd"))),
+            expose(port("vss"), contact_set(x1, net("vss"))),
         ],
     ),
     frames = [
@@ -17,7 +17,7 @@ layout(
                 right_end(x1),
             ],
             rows = [
-                x1 := cells("X1"),
+                x1 := cell(part("X1")),
             ],
         ),
     ],

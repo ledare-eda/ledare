@@ -6,15 +6,15 @@ layout(
         frame(
             columns = [
                 left_end(pair),
-                a := column("inp", to = "bottom"),
-                a2 := column("inp", to = "bottom"),
-                b := column("inn", to = "bottom"),
+                a := column(net("inp"), to = "bottom"),
+                a2 := column(net("inp"), to = "bottom"),
+                b := column(net("inn"), to = "bottom"),
                 right_end(pair),
             ],
             rows = [
                 t := track(
-                    wire("inp", [gate(left(pair)), a], a2),
-                    wire("inn", [gate(right(pair)), b]),
+                    wire(net("inp"), [gate(left(pair)), a], a2),
+                    wire(net("inn"), [gate(right(pair)), b]),
                 ),
                 pair := row("M1 | M2", sd = "up"),
             ],

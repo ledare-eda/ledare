@@ -2,24 +2,27 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("outn", a)]),
+    interface = interface(ports = [expose(port("outn"), a)]),
     frames = [
         frame(
             columns = [
                 left_end(top, pair, bottom),
-                a := column("outn", to = "top"),
-                b := column("outp", to = "top"),
+                a := column(net("outn"), to = "top"),
+                b := column(net("outp"), to = "top"),
                 right_end(top, pair, bottom),
             ],
             rows = [
-                top := rail("vdd"),
-                t1 := track(wire("outn", [contacts(pair), a]), wire("outp", [contacts(pair), b])),
+                top := rail(net("vdd")),
+                t1 := track(
+                    wire(net("outn"), [contacts(pair), a]),
+                    wire(net("outp"), [contacts(pair), b]),
+                ),
                 pair := row("M1 | M2", sd = "up"),
-                t2 := track(wire("outn", a), wire("outp", b)),
-                bottom := rail("vss"),
+                t2 := track(wire(net("outn"), a), wire(net("outp"), b)),
+                bottom := rail(net("vss")),
             ],
             symmetry = [
-                mirror_x(nets = {"outn": "outp"}, columns = {a: b}),
+                mirror_x(nets = {net("outn"): net("outp")}, columns = {a: b}),
             ],
         ),
     ],

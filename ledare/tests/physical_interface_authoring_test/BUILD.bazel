@@ -269,7 +269,7 @@ ledare_block(
 )
 
 # Three-stop column fixtures exercising `between_joins(y_pin, t_y_pmos, t_y_nmos)`
-# and whole-column `port("y", y_pin)` for physical pin records, GDS labels, and
+# and whole-column `expose(port("y"), y_pin)` for physical pin records, GDS labels, and
 # single-site backings.
 ledare_block(
     name = "inv_three_stop_authored",
@@ -574,7 +574,7 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
-# Mating offers (`reaches`, `reaches_group`), checked four-sided abutment exemption,
+# Mating offers (`reaches` of a port and of a port group), checked four-sided abutment exemption,
 # `line_at` `statements` vs `guarantees` parity, and exact facing-end `meet` parents
 # in both Stick and Procedural on both gf180mcuD and sky130A.
 ledare_block(

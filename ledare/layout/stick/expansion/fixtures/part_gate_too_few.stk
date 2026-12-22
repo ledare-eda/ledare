@@ -9,9 +9,11 @@ layout(
                 right_end(pair, ground),
             ],
             rows = [
-                t_inp := track(wire("inp", inner(gate(left(pair))), outer(gate(left(pair)), -1))),
+                t_inp := track(
+                    wire(net("inp"), inner(gate(left(pair))), outer(gate(left(pair)), -1)),
+                ),
                 pair := row("M1 M2 | M2 M1", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
     ],

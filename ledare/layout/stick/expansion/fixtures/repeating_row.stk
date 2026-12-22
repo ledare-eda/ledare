@@ -6,15 +6,15 @@ layout(
         frame(
             columns = [
                 left_end(pair, ground),
-                outn_col := column("outn", to = "top"),
-                tail_col := column("tail", to = "bottom"),
+                outn_col := column(net("outn"), to = "top"),
+                tail_col := column(net("tail"), to = "bottom"),
                 right_end(pair, ground),
             ],
             rows = [
-                t_out := track(wire("outn", [contacts(pair), outn_col])),
+                t_out := track(wire(net("outn"), [contacts(pair), outn_col])),
                 pair := row("M1 M2 | M1 M2", sd = "up"),
-                t_tail := track(wire("tail", [contacts(pair), tail_col])),
-                ground := rail("vss"),
+                t_tail := track(wire(net("tail"), [contacts(pair), tail_col])),
+                ground := rail(net("vss")),
             ],
             symmetry = [
                 mirror_x(columns = {outn_col: outn_col, tail_col: tail_col}),

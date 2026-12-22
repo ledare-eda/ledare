@@ -42,17 +42,17 @@ fn diagram(rows: &str) -> String {
         frame(
             columns = [
                 left_end(top, bottom),
-                c1 := column(\"a\"),
-                c2 := column(\"a\"),
-                c3 := column(\"a\"),
-                c4 := column(\"a\"),
-                c5 := column(\"a\"),
-                c6 := column(\"a\"),
+                c1 := column(net(\"a\")),
+                c2 := column(net(\"a\")),
+                c3 := column(net(\"a\")),
+                c4 := column(net(\"a\")),
+                c5 := column(net(\"a\")),
+                c6 := column(net(\"a\")),
                 right_end(top, bottom),
             ],
             rows = [
-                top := rail(\"a\", c1, c2, c3, c4, c5, c6),
-{rows}                bottom := rail(\"a\", c1, c2, c3, c4, c5, c6),
+                top := rail(net(\"a\"), c1, c2, c3, c4, c5, c6),
+{rows}                bottom := rail(net(\"a\"), c1, c2, c3, c4, c5, c6),
             ],
         ),
     ],
@@ -93,15 +93,15 @@ fn fresh(base: &str) -> String {
 #[test]
 fn a_rows_own_tracks_go_with_the_channels_around_it() {
     let text = diagram(
-        "                t1 := track(wire(\"a\", c1, c2)),
-                t2 := track(wire(\"a\", c3, c4)),
+        "                t1 := track(wire(net(\"a\"), c1, c2)),
+                t2 := track(wire(net(\"a\"), c3, c4)),
                 pair := row(
                     \"M1 M2\",
-                    above = [ta := track(wire(\"a\", c1, c2))],
-                    below = [tb := track(wire(\"a\", c3, c4))],
+                    above = [ta := track(wire(net(\"a\"), c1, c2))],
+                    below = [tb := track(wire(net(\"a\"), c3, c4))],
                     sd = \"up\",
                 ),
-                t3 := track(wire(\"a\", c5, c6)),
+                t3 := track(wire(net(\"a\"), c5, c6)),
 ",
     )
     .replace("left_end(top, bottom)", "left_end(top, pair, bottom)")
@@ -142,15 +142,15 @@ fn a_row_of_cells_own_tracks_are_written_back_in_their_lists() {
     let text = diagram(
         "                stages := cells(
                     \"X1 X2\",
-                    mirrored = [\"X1\"],
-                    turned = {\"X2\": 90},
+                    mirrored = [part(\"X1\")],
+                    turned = {part(\"X2\"): 90},
                     above = [
-                        ua1 := track(wire(\"a\", c1, c2)),
-                        ua2 := track(wire(\"a\", c3, c4)),
+                        ua1 := track(wire(net(\"a\"), c1, c2)),
+                        ua2 := track(wire(net(\"a\"), c3, c4)),
                     ],
                     below = [
-                        ub1 := track(wire(\"a\", c1, c2)),
-                        ub2 := track(wire(\"a\", c5, c6)),
+                        ub1 := track(wire(net(\"a\"), c1, c2)),
+                        ub2 := track(wire(net(\"a\"), c5, c6)),
                     ],
                 ),
 ",
@@ -233,7 +233,9 @@ fn a_row_of_cells_own_tracks_are_written_back_in_their_lists() {
     assert_eq!(labels(&after.thing.above), ["ua2", "ua1"], "{printed}");
     assert_eq!(labels(&after.thing.below), ["ub2", "ub1"], "{printed}");
     assert!(
-        printed.contains("mirrored = [\"X1\"],\n                    turned = {\"X2\": 90},"),
+        printed.contains(
+            "mirrored = [part(\"X1\")],\n                    turned = {part(\"X2\"): 90},"
+        ),
         "{printed}"
     );
 }
@@ -333,9 +335,9 @@ fn a_track_on_both_sides_of_another_is_split() {
 #[test]
 fn a_freed_lowering_is_written_back_as_edits_that_apply() {
     let text = diagram(
-        "                t1 := track(wire(\"a\", c1, c2)),
-                t2 := track(wire(\"a\", c3, c4)),
-                t3 := track(wire(\"a\", c5, c6), wire(\"a\", c1, c2, layer = \"m4\")),
+        "                t1 := track(wire(net(\"a\"), c1, c2)),
+                t2 := track(wire(net(\"a\"), c3, c4)),
+                t3 := track(wire(net(\"a\"), c5, c6), wire(net(\"a\"), c1, c2, layer = \"m4\")),
 ",
     );
     let document = document(&text);
@@ -410,9 +412,9 @@ fn a_freed_lowering_is_written_back_as_edits_that_apply() {
     let printed = print(&edited);
     assert!(
         printed.contains(
-            "                t3 := track(wire(\"a\", c5, c6)),
-                t1 := track(wire(\"a\", c1, c2), wire(\"a\", c3, c4)),
-                t3_2 := track(wire(\"a\", c1, c2, layer = \"m4\")),
+            "                t3 := track(wire(net(\"a\"), c5, c6)),
+                t1 := track(wire(net(\"a\"), c1, c2), wire(net(\"a\"), c3, c4)),
+                t3_2 := track(wire(net(\"a\"), c1, c2, layer = \"m4\")),
 "
         ),
         "{printed}"
@@ -1023,10 +1025,10 @@ mod imaged {
         // images, and t2 and t3; swapping t1 and t2 needs t4 and t3 swapped
         // too, in the same sequence.
         let text = diagram(
-            "                t1 := track(wire(\"a\", c1, c2)),
-                t2 := track(wire(\"a\", c3, c4)),
-                t3 := track(wire(\"a\", c3, c4)),
-                t4 := track(wire(\"a\", c1, c2)),
+            "                t1 := track(wire(net(\"a\"), c1, c2)),
+                t2 := track(wire(net(\"a\"), c3, c4)),
+                t3 := track(wire(net(\"a\"), c3, c4)),
+                t4 := track(wire(net(\"a\"), c1, c2)),
 ",
         )
         .replace(
@@ -1095,10 +1097,10 @@ mod imaged {
     /// it: two lists of one channel.
     fn crossing() -> String {
         diagram(
-            "                t1 := track(wire(\"a\", c1, c2), wire(\"a\", c3, c4)),
+            "                t1 := track(wire(net(\"a\"), c1, c2), wire(net(\"a\"), c3, c4)),
                 pair := row(
                     \"M1 M2\",
-                    above = [ta := track(wire(\"a\", c5, c6))],
+                    above = [ta := track(wire(net(\"a\"), c5, c6))],
                     sd = \"up\",
                 ),
 ",

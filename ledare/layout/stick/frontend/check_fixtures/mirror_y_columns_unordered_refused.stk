@@ -7,14 +7,14 @@ layout(
             columns = [
                 left_end(upper, ground, lower),
                 right_end(upper, ground, lower),
-                on_c := column("outn", unordered = [upper], to = "top"),
-                op_c := column("outp", to = "bottom"),
+                on_c := column(net("outn"), unordered = [upper], to = "top"),
+                op_c := column(net("outp"), to = "bottom"),
             ],
             rows = [
                 upper := row("M1", sd = "down"),
-                t_up := track(wire("outn", contacts(upper), on_c)),
-                ground := rail("vss"),
-                t_dn := track(wire("outp", contacts(lower), op_c)),
+                t_up := track(wire(net("outn"), contacts(upper), on_c)),
+                ground := rail(net("vss")),
+                t_dn := track(wire(net("outp"), contacts(lower), op_c)),
                 lower := row("M2", sd = "up"),
             ],
             symmetry = [

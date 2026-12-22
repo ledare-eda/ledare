@@ -11,7 +11,7 @@ layout(
             rows = [
                 stages := cells(
                     "X1 X2",
-                    above = [t_mid := track(wire("mid", contacts(stages), layer = "m4"))],
+                    above = [t_mid := track(wire(net("mid"), contacts(stages), layer = "m4"))],
                 ),
             ],
             symmetry = [

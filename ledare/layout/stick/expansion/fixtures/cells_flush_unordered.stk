@@ -6,8 +6,8 @@ layout(
         frame(
             columns = [
                 up := column(
-                    "vss",
-                    centred_on = contact_set(strips, "vss"),
+                    net("vss"),
+                    centred_on = contact_set(strips, net("vss")),
                     unordered = [strips],
                     to = "top",
                 ),
@@ -15,10 +15,10 @@ layout(
                 right_end(strips),
             ],
             rows = [
-                strips := cells("XV"),
+                strips := cell(part("XV")),
             ],
             straps = [
-                strap("vss", [contacts(strips), up], layer = "m3"),
+                strap(net("vss"), [contacts(strips), up], layer = "m3"),
             ],
         ),
     ],

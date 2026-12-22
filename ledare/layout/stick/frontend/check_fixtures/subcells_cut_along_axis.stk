@@ -13,27 +13,27 @@ def left_half():
     return layout(
         interface = interface(
             ports = [
-                port("outn", edge_part(outn_col, "top")),
-                port("inp", edge_part(inp_col, "bottom")),
-                port("tail", edge_part(tail_col, "bottom")),
-                port("vss", bottom),
+                expose(port("outn"), edge_part(outn_col, "top")),
+                expose(port("inp"), edge_part(inp_col, "bottom")),
+                expose(port("tail"), edge_part(tail_col, "bottom")),
+                expose(port("vss"), bottom),
             ],
         ),
         frames = [
             frame(
                 columns = [
                     left_end(row_m, bottom),
-                    outn_col := column("outn", to = "top"),
-                    inp_col := column("inp", to = "bottom"),
-                    tail_col := column("tail", to = "bottom"),
+                    outn_col := column(net("outn"), to = "top"),
+                    inp_col := column(net("inp"), to = "bottom"),
+                    tail_col := column(net("tail"), to = "bottom"),
                     right_end(row_m, bottom),
                 ],
                 rows = [
-                    t_outn := track(wire("outn", [contacts(row_m), outn_col])),
+                    t_outn := track(wire(net("outn"), [contacts(row_m), outn_col])),
                     row_m := row("M1", sd = "up"),
-                    t_inp := track(wire("inp", [gate(row_m), inp_col])),
-                    t_tail := track(wire("tail", [contacts(row_m), tail_col])),
-                    bottom := rail("vss"),
+                    t_inp := track(wire(net("inp"), [gate(row_m), inp_col])),
+                    t_tail := track(wire(net("tail"), [contacts(row_m), tail_col])),
+                    bottom := rail(net("vss")),
                 ],
             ),
         ],
@@ -45,27 +45,27 @@ def right_half():
     return layout(
         interface = interface(
             ports = [
-                port("outp", edge_part(outp_col, "top")),
-                port("inn", edge_part(inn_col, "bottom")),
-                port("tail", edge_part(tail_col, "bottom")),
-                port("vss", bottom),
+                expose(port("outp"), edge_part(outp_col, "top")),
+                expose(port("inn"), edge_part(inn_col, "bottom")),
+                expose(port("tail"), edge_part(tail_col, "bottom")),
+                expose(port("vss"), bottom),
             ],
         ),
         frames = [
             frame(
                 columns = [
                     left_end(row_m, bottom),
-                    outp_col := column("outp", to = "top"),
-                    inn_col := column("inn", to = "bottom"),
-                    tail_col := column("tail", to = "bottom"),
+                    outp_col := column(net("outp"), to = "top"),
+                    inn_col := column(net("inn"), to = "bottom"),
+                    tail_col := column(net("tail"), to = "bottom"),
                     right_end(row_m, bottom),
                 ],
                 rows = [
-                    t_outp := track(wire("outp", [contacts(row_m), outp_col])),
+                    t_outp := track(wire(net("outp"), [contacts(row_m), outp_col])),
                     row_m := row("M2", sd = "up"),
-                    t_inn := track(wire("inn", [gate(row_m), inn_col])),
-                    t_tail := track(wire("tail", [contacts(row_m), tail_col])),
-                    bottom := rail("vss"),
+                    t_inn := track(wire(net("inn"), [gate(row_m), inn_col])),
+                    t_tail := track(wire(net("tail"), [contacts(row_m), tail_col])),
+                    bottom := rail(net("vss")),
                 ],
             ),
         ],
@@ -80,8 +80,8 @@ layout(
                 right_end(lefts, rights, tail),
             ],
             rows = [
-                lefts := cells(left_half()),
-                rights := cells(right_half()),
+                lefts := cell(left_half()),
+                rights := cell(right_half()),
                 tail := row("M0", sd = "up"),
             ],
         ),

@@ -47,7 +47,7 @@ fn width(line: &str) -> usize {
 }
 
 /// `node`'s lines at `indent`, after `prefix` and before `suffix`, on
-/// `page`: on one line where it fits, and else broken, a list one string a
+/// `page`: on one line where it fits, and else broken, a list one member a
 /// line, a table one entry a line, an `if` one part a line, and an `and` or
 /// an `or` one operand a line. Any other formula is never broken, and its
 /// line may be longer.
@@ -62,6 +62,14 @@ pub fn lines(node: &Node, page: Page, indent: &str, prefix: &str, suffix: &str) 
             let mut lines = vec![format!("{indent}{prefix}[")];
             for value in values {
                 lines.push(format!("{inner}{},", quote(&value.value)));
+            }
+            lines.push(format!("{indent}]{suffix}"));
+            lines
+        }
+        Expr::References(values) => {
+            let mut lines = vec![format!("{indent}{prefix}[")];
+            for value in values {
+                lines.push(format!("{inner}{},", value.reference()));
             }
             lines.push(format!("{indent}]{suffix}"));
             lines
@@ -153,6 +161,15 @@ fn formula(node: &Node, least: u8) -> String {
             values
                 .iter()
                 .map(|value| quote(&value.value))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        Expr::Reference(written) => written.reference().to_string(),
+        Expr::References(values) => format!(
+            "[{}]",
+            values
+                .iter()
+                .map(|value| value.reference().to_string())
                 .collect::<Vec<_>>()
                 .join(", ")
         ),

@@ -7,18 +7,18 @@ layout(
             columns = [
                 left_end(strips),
                 up := column(
-                    "vss",
-                    centred_on = contact_set(strips, "vss"),
+                    net("vss"),
+                    centred_on = contact_set(strips, net("vss")),
                     min_width = 600,
                     to = "top",
                 ),
                 right_end(strips),
             ],
             rows = [
-                strips := cells("XV"),
+                strips := cell(part("XV")),
             ],
             straps = [
-                strap("vss", [contacts(strips), up], layer = "m3"),
+                strap(net("vss"), [contacts(strips), up], layer = "m3"),
             ],
         ),
     ],

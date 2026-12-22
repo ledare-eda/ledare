@@ -6,10 +6,10 @@
 layout(
     interface = interface(
         ports = [
-            forward("X1.vss"),
-            forward("X1.d"),
-            forward("X1.g_cap"),
-            forward("X1.clk_in"),
+            forward(pin("X1.vss")),
+            forward(pin("X1.d")),
+            forward(pin("X1.g_cap")),
+            forward(pin("X1.clk_in")),
         ],
     ),
     frames = [
@@ -19,7 +19,7 @@ layout(
                 right_end(x1),
             ],
             rows = [
-                x1 := cells("X1", mirrored = ["X1"]),
+                x1 := cell(part("X1"), mirrored = True),
             ],
         ),
     ],

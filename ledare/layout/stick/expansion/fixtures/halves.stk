@@ -10,20 +10,20 @@ layout(
             ],
             rows = [
                 t_outp := track(
-                    wire("outp", contacts(left(pair))),
-                    wire("outp", contacts(right(pair)), layer = "m3"),
+                    wire(net("outp"), contacts(left(pair))),
+                    wire(net("outp"), contacts(right(pair)), layer = "m3"),
                 ),
                 t_inputs := track(
-                    wire("inp", gate(left(pair))),
-                    wire("inp", gate(right(pair))),
-                    wire("inn", gate(pair), layer = "m3"),
+                    wire(net("inp"), gate(left(pair))),
+                    wire(net("inp"), gate(right(pair))),
+                    wire(net("inn"), gate(pair), layer = "m3"),
                 ),
                 pair := row("M1 M2 | M2 M1", sd = "down"),
                 t_tail := track(
-                    wire("tail", contacts(left(pair))),
-                    wire("tail", contacts(right(pair)), layer = "m3"),
+                    wire(net("tail"), contacts(left(pair))),
+                    wire(net("tail"), contacts(right(pair)), layer = "m3"),
                 ),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
     ],

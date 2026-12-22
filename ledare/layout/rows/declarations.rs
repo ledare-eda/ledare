@@ -371,7 +371,7 @@ impl PinRef {
         }
     }
 
-    /// Constructs a keyed site reference `site("device.terminal", "key")`.
+    /// Constructs a keyed site, `site(pin("device.terminal"), key = "key")`.
     pub fn keyed(
         device: impl Into<String>,
         terminal: impl Into<String>,
@@ -389,21 +389,13 @@ impl PinRef {
         format!("{}.{}", self.device, self.terminal)
     }
 
-    /// Human-readable written form: `"X3.y"` for a bare pin, or
-    /// `site("X3.y", "top")` for a keyed site.
-    pub fn written(&self) -> String {
-        match &self.site {
-            None => self.pin_written(),
-            Some(key) => format!("site({}, {})", quote(&self.pin_written()), quote(key)),
-        }
-    }
-
-    /// Code literal form inside a filter list: `"X3.y"` for a bare pin, or
-    /// `site("X3.y", "top")` for a keyed site.
+    /// The reference that writes it in a filter list: `pin("X3.y")`, or
+    /// `site(pin("X3.y"), key = "top")` for a keyed site.
     pub fn code(&self) -> String {
+        let pin = format!("pin({})", quote(&self.pin_written()));
         match &self.site {
-            None => quote(&self.pin_written()),
-            Some(key) => format!("site({}, {})", quote(&self.pin_written()), quote(key)),
+            None => pin,
+            Some(key) => format!("site({pin}, key = {})", quote(key)),
         }
     }
 }
@@ -411,7 +403,7 @@ impl PinRef {
 /// Which pins or sites of a row or half on a net a `contact_set` or `contacts`
 /// selects (declarations.proto's `PinSet.filter`):
 /// - `Only(pins)`: union of listed bare pins (each denoting its default
-///   non-optional sites) and keyed `site(pin, key)` selectors.
+///   non-optional sites) and keyed `site(pin, key = key)` selectors.
 /// - `Without(pins)`: default non-optional sites minus the listed selectors.
 /// - `OnlySites(sites)`: expand each literal site key on every participating
 ///   pin of this net in the row/half.
@@ -466,9 +458,13 @@ impl PinFilter {
     /// Formats the filter entries for diagnostic display.
     pub fn display_items(&self) -> Vec<String> {
         match self {
-            PinFilter::Only(pins) | PinFilter::Without(pins) => {
-                pins.iter().map(PinRef::written).collect()
-            }
+            PinFilter::Only(pins) | PinFilter::Without(pins) => pins
+                .iter()
+                .map(|pin| match pin.site {
+                    None => pin.pin_written(),
+                    Some(_) => pin.code(),
+                })
+                .collect(),
             PinFilter::OnlySites(sites) | PinFilter::WithoutSites(sites) => {
                 sites.iter().map(|s| quote(s)).collect()
             }
@@ -515,7 +511,7 @@ pub trait FilterScope {
 /// physical order, enforcing every pin- and site-filter rule:
 /// - Default set omits `optional_site` contacts.
 /// - Bare `PinRef` denotes its pin's part of the default set.
-/// - Keyed `site(pin, key)` resolves against all sites (including optional),
+/// - Keyed `site(pin, key = key)` resolves against all sites (including optional),
 ///   rejecting stale keys even in `without`.
 /// - `only_sites` / `without_sites` expand each literal site key on every
 ///   participating pin on `net` (including pins tied together), rejecting
@@ -559,16 +555,6 @@ pub fn resolve_pin_site_filter(
         }
     };
     resolved.kept(&selected, allow_empty_filtered)
-}
-
-/// A pin as a filter's refusals show it: a bare pin quoted, a keyed site as
-/// it is written.
-fn shown(pin: &PinRef) -> String {
-    if pin.site.is_none() {
-        quoted(&pin.written())
-    } else {
-        pin.written()
-    }
 }
 
 /// A filter being resolved: the candidates on its net, by their positions
@@ -650,7 +636,7 @@ impl FilteredSites<'_> {
         let (candidates, keyword) = (self.candidates, self.keyword);
         if list.is_empty() {
             return Err(format!(
-                "{keyword} names no pin: give one or more as \"instance.pin\""
+                "{keyword} names no pin: give one or more as `pin(\"X1.y\")`"
             ));
         }
         let mut seen_refs: BTreeSet<(&str, &str, Option<&str>)> = BTreeSet::new();
@@ -669,7 +655,7 @@ impl FilteredSites<'_> {
                     let site_desc = if c.site_key.is_empty() {
                         format!("{}.{}", c.device, c.terminal)
                     } else {
-                        format!("site(\"{}.{}\", \"{}\")", c.device, c.terminal, c.site_key)
+                        PinRef::keyed(c.device, c.terminal, c.site_key).code()
                     };
                     return Err(format!(
                         "{keyword} selects {site_desc} more than once (via {prev} and {})",
@@ -693,8 +679,8 @@ impl FilteredSites<'_> {
         let (net, keyword, scope) = (self.net, self.keyword, self.scope);
         if pin_ref.device.is_empty() || pin_ref.terminal.is_empty() {
             return Err(format!(
-                "{keyword} names {}: each pin is \"instance.pin\"",
-                quoted(&pin_ref.written())
+                "{keyword} names {}: a pin is its part, a dot and its name, `pin(\"X1.y\")`",
+                pin_ref.code()
             ));
         }
         if !seen_refs.insert((
@@ -704,7 +690,7 @@ impl FilteredSites<'_> {
         )) {
             return Err(format!(
                 "{keyword} names {} twice: name each pin once",
-                shown(pin_ref)
+                pin_ref.code()
             ));
         }
         if !scope.has_device(&pin_ref.device) {
@@ -715,7 +701,7 @@ impl FilteredSites<'_> {
             };
             return Err(format!(
                 "{keyword} names {}, but {} is no {noun} of {}",
-                shown(pin_ref),
+                pin_ref.code(),
                 pin_ref.device,
                 scope.scope_name()
             ));
@@ -724,7 +710,7 @@ impl FilteredSites<'_> {
         if matching_nets.is_empty() {
             return Err(format!(
                 "{keyword} names {}, but {} has no pin {}",
-                shown(pin_ref),
+                pin_ref.code(),
                 pin_ref.device,
                 quoted(&pin_ref.terminal)
             ));
@@ -732,7 +718,7 @@ impl FilteredSites<'_> {
         if !matching_nets.contains(&net) {
             return Err(format!(
                 "{keyword} names {}, whose net is {}, not {}",
-                shown(pin_ref),
+                pin_ref.code(),
                 quoted(matching_nets[0]),
                 quoted(net)
             ));
@@ -756,7 +742,7 @@ impl FilteredSites<'_> {
             return Err(format!(
                 "{keyword} names {}, which has no default (non-optional) sites on \
                  net {}",
-                quoted(&pin_ref.written()),
+                pin_ref.code(),
                 quoted(net)
             ));
         }
@@ -775,14 +761,14 @@ impl FilteredSites<'_> {
         if key.is_empty() {
             return Err(format!(
                 "{keyword} names {} with an empty site key",
-                pin_ref.written()
+                pin_ref.code()
             ));
         }
         if scope.is_device_row() {
             return Err(format!(
                 "{keyword} names {}, but {} is a device row and schematic device \
                  terminals have no named sites",
-                pin_ref.written(),
+                pin_ref.code(),
                 scope.scope_name()
             ));
         }
@@ -793,7 +779,7 @@ impl FilteredSites<'_> {
             return Err(format!(
                 "{keyword} names {}, but instance {} port {} has no checked \
                  physical interface with named sites",
-                pin_ref.written(),
+                pin_ref.code(),
                 pin_ref.device,
                 quoted(&pin_ref.terminal)
             ));
@@ -805,7 +791,7 @@ impl FilteredSites<'_> {
             return Err(format!(
                 "{keyword} names {}, but instance {} port {} exposes a single \
                  unnamed site (available sites: none)",
-                pin_ref.written(),
+                pin_ref.code(),
                 pin_ref.device,
                 quoted(&pin_ref.terminal)
             ));
@@ -815,7 +801,7 @@ impl FilteredSites<'_> {
             return Err(format!(
                 "{keyword} names {}, but instance {} port {} has no site {} \
                  (available sites: {})",
-                pin_ref.written(),
+                pin_ref.code(),
                 pin_ref.device,
                 quoted(&pin_ref.terminal),
                 quote(key),
@@ -826,7 +812,7 @@ impl FilteredSites<'_> {
             return Err(format!(
                 "{keyword} names {}, but site {} of instance {} port {} is an \
                  optional site and is already excluded by default",
-                pin_ref.written(),
+                pin_ref.code(),
                 quote(key),
                 pin_ref.device,
                 quoted(&pin_ref.terminal)
@@ -983,8 +969,8 @@ pub struct RowImage {
 }
 
 /// A set of a meet's or a line-up's pins as the diagram writes it:
-/// `contact_set(left(arrays), "topp")` or
-/// `contact_set(cells, "fb", only = ["X3.y"])`.
+/// `contact_set(left(arrays), net("topp"))` or
+/// `contact_set(cells, net("fb"), only = [pin("X3.y")])`.
 pub fn pins_repr(pins: &Pins) -> String {
     let row = match pins.half {
         Half::Whole => pins.row.clone(),
@@ -1001,19 +987,19 @@ pub fn pins_repr(pins: &Pins) -> String {
             )
         }
     };
-    format!("contact_set({row}, {}{filter})", quote(&pins.net))
+    format!("contact_set({row}, net({}){filter})", quote(&pins.net))
 }
 
 /// A meet as the stick diagram that states it writes it, its rows by
-/// their names: `meet(contact_set(comparator, "topp"),
-/// contact_set(left(arrays), "topp"))`.
+/// their names: `meet(contact_set(comparator, net("topp")),
+/// contact_set(left(arrays), net("topp")))`.
 pub fn meet_repr(meet: &Meet) -> String {
     format!("meet({}, {})", pins_repr(&meet.a), pins_repr(&meet.b))
 }
 
 /// A line-up as the layout that states it writes it, its rows by their
-/// names: `line_up(contact_set(upper, "bot11"), contact_set(lower,
-/// "bot11"))`.
+/// names: `line_up(contact_set(upper, net("bot11")), contact_set(lower,
+/// net("bot11")))`.
 pub fn line_up_repr(line_up: &LineUp) -> String {
     format!(
         "line_up({}, {})",

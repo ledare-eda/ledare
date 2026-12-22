@@ -4,23 +4,23 @@
 layout(
     interface = interface(
         ports = [
-            port("al", site("XL.a")),
-            port("ar", site("XR.a")),
-            port("yl", site("XL.y")),
-            port("yr", site("XR.y")),
-            port(
-                "vdd",
+            expose(port("al"), site(pin("XL.a"))),
+            expose(port("ar"), site(pin("XR.a"))),
+            expose(port("yl"), site(pin("XL.y"))),
+            expose(port("yr"), site(pin("XR.y"))),
+            expose(
+                port("vdd"),
                 union(
                     edge_part(vdd_col, "top"),
                     between_joins(vdd_col, v_vdd_l, v_vdd_r),
                     edge_part(vdd_col, "bottom"),
                 ),
             ),
-            port("vss", run_at_end(vss_col, "top")),
+            expose(port("vss"), run_at_end(vss_col, "top")),
         ],
         landmarks = {
-            "left_mid": landmark_of("XL", "rails_mid"),
-            "right_mid": landmark_of("XR", "rails_mid"),
+            "left_mid": landmark_of(part("XL"), "rails_mid"),
+            "right_mid": landmark_of(part("XR"), "rails_mid"),
         },
     ),
     frames = [
@@ -28,16 +28,16 @@ layout(
             columns = [
                 left_end(left_buf),
                 right_end(left_buf),
-                vdd_col := column("vdd", to = ["top", "bottom"]),
-                vss_col := column("vss", to = ["top", "bottom"]),
+                vdd_col := column(net("vdd"), to = ["top", "bottom"]),
+                vss_col := column(net("vss"), to = ["top", "bottom"]),
             ],
             rows = [
-                left_buf := cells(
-                    "XL",
+                left_buf := cell(
+                    part("XL"),
                     above = [
                         t_vdd_l := track(
                             wire(
-                                "vdd",
+                                net("vdd"),
                                 contacts(left_buf, only_sites = ["left"]),
                                 contacts(left_buf, without_sites = ["left"]),
                                 v_vdd_l := via(vdd_col),
@@ -49,8 +49,8 @@ layout(
                     below = [
                         t_vss_l := track(
                             wire(
-                                "vss",
-                                contacts(left_buf, only = [site("XL.vss", "left")]),
+                                net("vss"),
+                                contacts(left_buf, only = [site(pin("XL.vss"), key = "left")]),
                                 v_vss_l := via(vss_col),
                                 layer = "m4",
                                 to = "left",
@@ -66,12 +66,12 @@ layout(
                 right_end(right_buf),
             ],
             rows = [
-                right_buf := cells(
-                    "XR",
+                right_buf := cell(
+                    part("XR"),
                     above = [
                         t_vdd_r := track(
                             wire(
-                                "vdd",
+                                net("vdd"),
                                 v_vdd_r := via(vdd_col),
                                 contacts(right_buf, only_sites = ["left"]),
                                 contacts(right_buf, without_sites = ["left"]),
@@ -83,9 +83,9 @@ layout(
                     below = [
                         t_vss_r := track(
                             wire(
-                                "vss",
+                                net("vss"),
                                 v_vss_r := via(vss_col),
-                                contacts(right_buf, only = [site("XR.vss", "right")]),
+                                contacts(right_buf, only = [site(pin("XR.vss"), key = "right")]),
                                 layer = "m4",
                                 to = "right",
                             ),
@@ -96,7 +96,7 @@ layout(
         ),
     ],
     statements = [
-        align_lines(landmark_of("XL", "rails_mid"), landmark_of("XR", "rails_mid")),
+        align_lines(landmark_of(part("XL"), "rails_mid"), landmark_of(part("XR"), "rails_mid")),
         above(v_vdd_l, v_vdd_r),
         above(v_vss_l, v_vss_r),
     ],

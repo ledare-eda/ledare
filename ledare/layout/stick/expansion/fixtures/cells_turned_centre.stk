@@ -6,25 +6,25 @@ layout(
         frame(
             columns = [
                 left_end(lone),
-                cl := column("bias", to = "top"),
-                cr := column("bias", to = "top"),
+                cl := column(net("bias"), to = "top"),
+                cr := column(net("bias"), to = "top"),
                 right_end(lone),
             ],
             rows = [
-                lone := cells(
-                    "X8",
-                    turned = {"X8": 90},
+                lone := cell(
+                    part("X8"),
+                    turned = 90,
                     above = [
                         t := track(
-                            wire("inp", contacts(lone), layer = "m4", to = ["left"]),
-                            wire("inn", contacts(lone), layer = "m4", to = ["right"]),
+                            wire(net("inp"), contacts(lone), layer = "m4", to = ["left"]),
+                            wire(net("inn"), contacts(lone), layer = "m4", to = ["right"]),
                         ),
-                        t_b := track(wire("bias", cl, cr)),
+                        t_b := track(wire(net("bias"), cl, cr)),
                     ],
                 ),
             ],
             symmetry = [
-                mirror_x(nets = {"inp": "inn"}, columns = {cl: cr}),
+                mirror_x(nets = {net("inp"): net("inn")}, columns = {cl: cr}),
             ],
         ),
     ],

@@ -9,9 +9,9 @@ layout(
                 right_end(pair, ground),
             ],
             rows = [
-                t_outp := track(wire("outp", contacts(pair), contacts(cc), layer = "m3")),
+                t_outp := track(wire(net("outp"), contacts(pair), contacts(cc), layer = "m3")),
                 pair := row("M1 M2", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
         frame(

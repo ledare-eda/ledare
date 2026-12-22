@@ -10,14 +10,14 @@
 pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 
 layout(
-    interface = interface(ports = [port("vss", vss_pin), port("g", g_pin)]),
+    interface = interface(ports = [expose(port("vss"), vss_pin), expose(port("g"), g_pin)]),
     frames = [
         frame(
             columns = [
                 left_end(guard, body),
                 right_end(guard, body),
                 vss_pin := column(
-                    "vss",
+                    net("vss"),
                     min_width = pin_width,
                     to = ["top", "bottom"],
                     why = """
@@ -27,13 +27,13 @@ layout(
                         least
                     """,
                 ),
-                g_pin := column("g", min_width = pin_width, to = ["top", "bottom"]),
+                g_pin := column(net("g"), min_width = pin_width, to = ["top", "bottom"]),
             ],
             rows = [
-                guard := diodes("D", body := rail("vss", vss_pin)),
+                guard := diodes("D", body := rail(net("vss"), vss_pin)),
             ],
             straps = [
-                strap("g", contacts(guard), g_pin),
+                strap(net("g"), contacts(guard), g_pin),
             ],
         ),
     ],

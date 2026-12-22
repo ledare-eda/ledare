@@ -9,10 +9,10 @@ layout(
                 right_end(top, pair, bottom),
             ],
             rows = [
-                top := rail("vdd"),
+                top := rail(net("vdd")),
                 t_alike := track(
                     wire(
-                        "inp",
+                        net("inp"),
                         outer(gate(left(pair)), -1),
                         inner(gate(left(pair), cuts = "one")),
                         inner(gate(right(pair), cuts = "one")),
@@ -21,34 +21,38 @@ layout(
                 ),
                 t_missing := track(
                     wire(
-                        "outn",
+                        net("outn"),
                         inner(contacts(left(pair), cuts = "one")),
                         outer(contacts(left(pair)), -1),
                     ),
-                    wire("outn", inner(contacts(right(pair))), outer(contacts(right(pair)), -1)),
+                    wire(
+                        net("outn"),
+                        inner(contacts(right(pair))),
+                        outer(contacts(right(pair)), -1),
+                    ),
                 ),
                 t_unlike := track(
                     wire(
-                        "tail",
+                        net("tail"),
                         inner(contacts(left(pair), cuts = "one")),
                         outer(contacts(left(pair)), -1),
                     ),
                     wire(
-                        "tail",
+                        net("tail"),
                         inner(contacts(right(pair)), -1),
                         outer(contacts(right(pair), cuts = "one")),
                     ),
                 ),
                 t_whole := track(
-                    wire("outp", contacts(left(pair), cuts = "one")),
+                    wire(net("outp"), contacts(left(pair), cuts = "one")),
                     wire(
-                        "outp",
+                        net("outp"),
                         inner(contacts(right(pair), cuts = "one")),
                         outer(contacts(right(pair), cuts = "one"), -1),
                     ),
                 ),
                 pair := row("M1 M2 | M2 M1", sd = "up"),
-                bottom := rail("vss"),
+                bottom := rail(net("vss")),
             ],
             symmetry = [
                 mirror_x(),

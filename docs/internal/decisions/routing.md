@@ -2053,7 +2053,7 @@ is stated).
 **A row of a diode is drawn as `passives::diode` draws one, a diode a row, its
 tap's rail the row's rail, the diode's terminal in the substrate or the well, so
 that a stick diagram and a script draw diodes.** It is Stick's
-`diodes("D1", body := rail("vss"))`, a script's `diodes("guard", "D1")` and
+`diodes("D1", body := rail(net("vss")))`, a script's `diodes("guard", "D1")` and
 declarations.proto's `Diodes`, which the rows' crate draws by `passives::diode`
 (layout_library.md, "A diode is drawn as the PDK's own generators draw it,
 ..."), as a row of resistors draws `passives::resistors`: the diffusion's middle
@@ -2697,7 +2697,7 @@ them by touching across a pinned gap, its exception from the rules its pins'
 conductors' metal alone, each pin's shapes and its net's metal merged with them
 on its layer; the placement refuses a meet that can't be met, or that it can't
 prove legal.** `Declarations.meets` holds a stick diagram's
-`meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))`
+`meet(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp")))`
 (proposals/done/stick_hierarchy.md, "The DAC comparator"), each set the pins of
 a row of cells, or of a mirrored row's half, on one of the layout's nets.
 rows/instances.rs's `met` places each row that meets move once the rows that its
@@ -2791,7 +2791,7 @@ diagonal gap, which the decks' Euclidean checks find).
 that the middle of its pins on its net stands at the middle of its `a` row's,
 and joins nothing: a meet's move without its touching, placed in one order with
 the meets.** `Declarations.line_ups` holds
-`line_up(contact_set(upper, "bot11"), contact_set(lower, "bot11"))`
+`line_up(contact_set(upper, net("bot11")), contact_set(lower, net("bot11")))`
 (proposals/done/line_up.md), each set the pins of a row of cells, or of a
 mirrored row's half, on one of the layout's nets, as a meet's. A set's middle is
 halfway between the middle of its leftmost pin and the middle of its rightmost,
@@ -7716,8 +7716,8 @@ such a pad as the array that the sized wires meeting it hold, as it does without
 carries nothing stands at its least on a metal that the width leaves out, while
 the net's sized column keeps its landing's arrays: the power switch's W, which
 joins the tap rows beyond its rows' gates, stands on `m4` at its least under
-`min_width(["vdd", "vvdd"], 1500, layers = ["m2", "m3"])`, which until then
-refused `m2`, where `vdd` has only pads, so that W was 1.5 µm wide for no
+`min_width([net("vdd"), net("vvdd")], 1500, layers = ["m2", "m3"])`, which until
+then refused `m2`, where `vdd` has only pads, so that W was 1.5 µm wide for no
 current and its cells 23 and 20 µm² larger on sky130A and gf180mcuD (commit
 2b321a94c's description and the switch's README give the figures; blocks.md,
 "Where one construction draws a block on both PDKs, its tap rows go on both,
@@ -8714,15 +8714,15 @@ what metal over a gate does to its channel's stress and hydrogen passivation.
   request's ports (a leaf's partial statement would pass for a cut's).
 - **A placed block's group, by its members' paths.** A parent states the same
   metal of a group of a block that it places, at any depth, by its members'
-  paths from its own cell, `same_metal(["X1/M1", "X1/M2"], ...)`, the matching
-  test's group "X1/M1+M2", as it waives one's keep-off; a child's own statement
-  binds no placer, as it is a technique of the child's drawing (the user's
-  decision 2 of 2026-11-22). A statement names one group whole, of the layout's
-  own devices by their names or of one placed block's by their paths, never
-  both, as groups are module-local. The statements' check holds the paths to one
-  group of a block that the schematic places that asks for the same metal, of
-  those that the rows of cells record (two MOSFET members or more), each a
-  MOSFET, by the lowering's own check of a statement's members
+  paths from its own cell, `same_metal([part("X1/M1"), part("X1/M2")], ...)`,
+  the matching test's group "X1/M1+M2", as it waives one's keep-off; a child's
+  own statement binds no placer, as it is a technique of the child's drawing
+  (the user's decision 2 of 2026-11-22). A statement names one group whole, of
+  the layout's own devices by their names or of one placed block's by their
+  paths, never both, as groups are module-local. The statements' check holds the
+  paths to one group of a block that the schematic places that asks for the same
+  metal, of those that the rows of cells record (two MOSFET members or more),
+  each a MOSFET, by the lowering's own check of a statement's members
   (`statements::matched_statement_problem`), over the groups of every block that
   the schematic places (`circuit::intents::placed_groups`), and the front end to
   one placed by a row of cells of the stating diagram or of one of its callees
@@ -9038,15 +9038,16 @@ C):
   (`Gate.filled`), as the reservation held it off there; with the reservation
   gone, that exemption went too.
 - **Each drawing's waiver covers its own routing.** A waiver names the group
-  whole by its members' paths, `allow_unrelated_conductors(["XC/M1", "XC/M2"])`,
-  as a leaf's names its members, and lifts only this drawing's keep-off; a
-  child's own waiver lifts only the child's ("Waivers of a matched group across
-  a cut"). `same_metal` by paths takes the record's gates; it measures the
-  finished group's whole coverage, every drawing's metal, the child's among it,
-  so the child's own metal over a gate is a conflict under `"none"` at once and
-  counts in `"equal"`'s shares. A statement's members are one group, the
-  layout's own by their names or one placed block's by their paths, never both,
-  which one function checks for the lowering and the statements' check
+  whole by its members' paths,
+  `allow_unrelated_conductors([part("XC/M1"), part("XC/M2")])`, as a leaf's
+  names its members, and lifts only this drawing's keep-off; a child's own
+  waiver lifts only the child's ("Waivers of a matched group across a cut").
+  `same_metal` by paths takes the record's gates; it measures the finished
+  group's whole coverage, every drawing's metal, the child's among it, so the
+  child's own metal over a gate is a conflict under `"none"` at once and counts
+  in `"equal"`'s shares. A statement's members are one group, the layout's own
+  by their names or one placed block's by their paths, never both, which one
+  function checks for the lowering and the statements' check
   (`statements::matched_statement_problem`).
 - **Metal drawn before the routing, invariant and movable.** A shape drawn
   before the routing moves with its row and frame, and a guard ring's piece's
@@ -9203,13 +9204,13 @@ It is one word with one meaning for every row kind, so that a row of cells
 ([proposals/done/stick_hierarchy.md](../../proposals/done/stick_hierarchy.md))
 takes the word and the evaluated type of a row of resistors (`variant::Turned`,
 each name and its angle, in the order written, each once). A list stays valid,
-`["R1"]` meaning `{"R1": 180}`, so that every diagram keeps its meaning, and the
-formatter keeps a list a list. A dict's keys are string literals, each once, as
-`nets`' are, and its values formulas; a list names each unit once too, and a
-name written twice is refused, never merged, so that what is declared is what is
-written. A row of resistors' quarter turn,
-`resistors("R1 | R2", body, tap = "down", turned = {"R1": 90, "R2": 270})` in a
-diagram, its script's
+`[part("R1")]` meaning `{part("R1"): 180}`, so that every diagram keeps its
+meaning, and the formatter keeps a list a list. A dict's keys are references,
+`part("R1")`, each once, as `nets`' are nets, and its values formulas; a list
+names each unit once too, and a part written twice is refused, never merged, so
+that what is declared is what is written. A row of resistors' quarter turn,
+`resistors("R1 | R2", body, tap = "down", turned = {part("R1"): 90, part("R2"): 270})`
+in a diagram, its script's
 `resistors("loads", "R1 | R2", tap = "down", turned = ...)` and Python's
 `resistors(..., tap="down", turned={"R1": 90, "R2": 270})`, lays each named unit
 across, its box, its ends at its left and its right (turned 90, terminal a at
@@ -9218,14 +9219,14 @@ drawing each unit in its own frame and turning it; a unit is turned or flipped,
 not both; a mirrored row's pair is both turned a quarter or neither, and the
 nets' check of a pair compares a turned pair's left end with its image's right
 end (rows/inputs.rs). A row of a capacitor's `turned`,
-`capacitors("CC", contacts = "left", turned = {"CC": 90})`, turns its capacitor
-("A row of a capacitor is drawn as `passives.capacitor` draws one, ..."). A
-diagram's and a script's turns reach the rows' declaration as Python's do, the
-expansion writing a row of resistors' half turns as its `flipped` and its
-quarter turns as its `turned`, and a strap or a wire lands on a turned unit's
-terminal where the placed row has it, at an end of a unit that lies across. Each
-front end checks the angles at their places and the row's turns whole at its
-`turned`, in the rows' crate's words (`resistors_turns`,
+`capacitors("CC", contacts = "left", turned = {part("CC"): 90})`, turns its
+capacitor ("A row of a capacitor is drawn as `passives.capacitor` draws one,
+..."). A diagram's and a script's turns reach the rows' declaration as Python's
+do, the expansion writing a row of resistors' half turns as its `flipped` and
+its quarter turns as its `turned`, and a strap or a wire lands on a turned
+unit's terminal where the placed row has it, at an end of a unit that lies
+across. Each front end checks the angles at their places and the row's turns
+whole at its `turned`, in the rows' crate's words (`resistors_turns`,
 `check_turned_resistors`, `check_turned_capacitors`): a name that isn't the
 row's, and a mirrored row's pair turned a quarter unalike. A capacitor's units
 that a row turns all turn alike, so a diagram can't turn a capacitor's units
@@ -9255,7 +9256,7 @@ that the schematic's connections give, and the front end checks it against the
 schematic alone.** It writes the rows' declaration `Instances` ("A row of cells
 places the schematic's instances as the cells that their blocks' own layouts
 drew, ..."), whose name is the crates', as their `CellRow` is a row of
-transistors or of taps; only Stick's word is `cells`
+transistors or of taps; only Stick's words are `cells` and `cell`
 (proposals/done/stick_hierarchy.md, "The words"). It shares `turned` with a row
 of resistors, in its forms and its evaluated type ("`turned` turns a row's units
 counterclockwise, ..."), and takes quarter turns, as a row of resistors and a
@@ -9286,15 +9287,29 @@ refuses where the drawn metal shares none. An expansion that lands a route on a
 pin above it must check widths on the placed pins' layers, which no stage after
 the front end checks today. *Rejected:* `row` for a row of cells (the schematic
 would decide which keywords it takes, "Each thing is defined in one place ...");
-overloading `contacts`'s net argument with `"X1.y"` instead of naming the net
-and optionally narrowing by `only`/`without` (a diagram joins nets, and the
-parent's net is what two pins of one share); the children's pins in the front
-end now (the cells as inputs to the front end's three programs and the editor's
-targets, for refusals that the placement and the expansion make anyway); a row
-of cells without tracks of its own, as a passive row (the buffer's tracks lie
-over its cells, where their pins are); `gate` on its pins (a cell has none of a
+naming a pin in place of `contacts`'s net instead of naming the net and
+optionally narrowing by `only`/`without` (a diagram joins nets, and the parent's
+net is what two pins of one share); the children's pins in the front end now
+(the cells as inputs to the front end's three programs and the editor's targets,
+for refusals that the placement and the expansion make anyway); a row of cells
+without tracks of its own, as a passive row (the buffer's tracks lie over its
+cells, where their pins are); `gate` on its pins (a cell has none of a
 transistor's gate straps); a cell's pin read as on m1, as a row's contact is (a
 `spacing` would be held or refused on layers that its net may not have).
+
+**One child alone in a row of cells is
+`cell(child, mirrored = ..., turned = ...)`, a part or a subcell's call, and
+`cells` takes a pattern.** With one cell in the row there is nothing to select,
+so `mirrored` is a `Bool` and `turned` an angle, 0 among them, so that a formula
+leaves the cell as it is in one variant. A subcell is no part of the circuit,
+and as a pattern's row it had to be selected by a string of its name, which no
+kind of reference fits. A literal pattern of one name is refused with the `cell`
+to write, as it reads as a row where one part is meant; a pattern that a formula
+chooses may hold one name, as the other variant's may hold more. Both words make
+a `Cells`, which every statement and join takes alike. *Rejected:* `cells` with
+a part or a call too (two ways to write one child, of which one selects by
+name); a kind of reference for subcells (a drawing's, not the circuit's, in the
+one place that calls it).
 
 **A row of cells has `line_up`, `meet`, and `exclude_fill` statements (the
 former `pass_through(row, ...)` statement is retired in favor of explicit
@@ -10333,7 +10348,7 @@ edits.
 
 **A subcell is a top-level `def name():` of its block's diagram, of no
 arguments, whose body is its docstring, its formulas, then `return layout(...)`,
-called exactly once as a row of cells' pattern, `cells(name())`, and read by
+called exactly once alone in a row of cells, `cell(name())`, and read by
 Python's function scope; the file's and a subcell's notes are their
 docstrings.** The user's decisions 05 and 18 to 23 of 2026-11-21
 ([proposals/done/stick_hierarchy.md](../../proposals/done/stick_hierarchy.md),
@@ -10358,12 +10373,12 @@ is Python's own way to write a scope, which every reader knows.
   and is refused at it, as the subcell's derived source, which prints its own
   formulas at its top, refuses it too, so that the whole file's reader and the
   derived source's never disagree on what a call names.
-- **The call is a subcell's one place:** a row of cells' whole pattern, its
-  `mirrored` and `turned` naming the subcell, which stands alone in its row.
-  Each subcell is called once, from the block's own `layout(...)` or another
-  def's; one called twice, or never, a call of no `def`, and a cycle are
-  refused, so the calls are a tree, whose levels the block's `subcell_depth`
-  bounds ("A subcell's part is a cut of its block's circuit, ...").
+- **The call is a subcell's one place:** the child of a `cell(...)`, where the
+  subcell stands alone in its row. Each subcell is called once, from the block's
+  own `layout(...)` or another def's; one called twice, or never, a call of no
+  `def`, and a cycle are refused, so the calls are a tree, whose levels the
+  block's `subcell_depth` bounds ("A subcell's part is a cut of its block's
+  circuit, ...").
 - **Each variant checks a subcell against its part,** a cut of the block's
   circuit, and the call tree whole ("A subcell's part is a cut of its block's
   circuit, ..."). A row of cells that calls one places no instance: its contacts
@@ -10747,6 +10762,38 @@ tree with each cut's pins empty (each port would be refused as unpinned); a
 cut's exports checked in the host's own code (a second copy of a rule, worded
 apart, which the crate holds); Stick's words in a script's refusals
 (`pass_through`, which a script hasn't).
+
+**A diagram names what its block's circuit names by a reference that says its
+kind, `net("tail")`, `pin("X1.y")`, `part("M1")`, `port("inp")` or
+`port_group("bits")`, at every use.** The kinds and the reason are the
+schematics' (schematics.md, "What a schematic names of its circuit is a
+reference that says its kind, ..."). A diagram's own names, of columns, rows and
+formulas, stay bare, so a column `inp` and `net("inp")` never read as one thing.
+A pattern stays a string, as a small language of its own, and so do layers,
+edges, site and landmark names. A path into a placed block, `part("X1/M1")`, is
+taken only by the statements of matched groups, which already named devices so.
+
+- **`expose(port("inp"), access)` gives a port its metal.** The schematic
+  declares the port, and the diagram says where a parent joins it. The entry's
+  word was `port`, which would have meant both "declare access" and "this names
+  a port", told apart by counting arguments.
+- **A site's name is a keyword, `site(pin("X3.vdd"), key = "left")`.** Most are
+  `left` or `right` and read as directions, which they aren't: a mirrored cell's
+  site `left` stands on the right. `edge_part(run, "left")` has the same shape
+  and does name an edge.
+- **`reaches(port_group("bits"), to = ...)` promises each member of a group,**
+  whose word was `reaches_group`: its argument says which it is of.
+- **A formula chooses among literal references and computes none.** The nets
+  that need a width and the units that turn differ between variants, so
+  `[...] if c else [...]` and a table choose among them, each held to its
+  position's kind in every branch. `net(p().name)` is refused, as no reader
+  could find the net by its name. A named formula may be a list of references, a
+  selection, and not one reference, a second name for what the circuit names
+  already.
+
+*Rejected:* references in the interface alone, where a port, a net and a pin
+meet (a reader would need to know which words take them); the string taken too
+(two spellings of everything).
 
 **A diagram's formulas are typed once, from its block's parameters' descriptors
 and PDKs, without any variant's values, and a test of `== None` narrows a
@@ -11306,7 +11353,7 @@ diagram's routine, each holding for one version of the lowering).
 solve, and its `why` says so.** The objective may come to place unstated what a
 statement places, so that the drawn cell is the same without it, while the
 statement still narrows the solve's search. The mirror bank's two contact
-orders, `left_of(outa_left, inner(contact_set(left(r3), "vss")))` and its
+orders, `left_of(outa_left, inner(contact_set(left(r3), net("vss"))))` and its
 mirror, hold the crossing's columns beside their own contacts, which the
 lowering has done unstated since its lengths became one level
 (proposals/done/lowering_objective.md, step 7). Without them the cell is byte
@@ -11559,11 +11606,11 @@ which ranks the rows' span above wire length, stood the output crossing's four
 m3 columns a contact pitch, 8.28 µm, from their own contacts, beside `vss`'s, to
 save 5 nm of row height, where the picture stood them beside their own; a probe
 that added the two orders that
-`left_of(outa_left, inner(contact_set(left(r3), "vss")))` and its mirror state
-now held all four within 515 nm of their contacts, the symmetry statements'
-correspondences carrying the bound to the other two, and orders on both sides of
-each column pushed them outward and failed gf180mcuD. Drawn with those two
-orders, the port passes the symmetry check on both PDKs
+`left_of(outa_left, inner(contact_set(left(r3), net("vss"))))` and its mirror
+state now held all four within 515 nm of their contacts, the symmetry
+statements' correspondences carrying the bound to the other two, and orders on
+both sides of each column pushed them outward and failed gf180mcuD. Drawn with
+those two orders, the port passes the symmetry check on both PDKs
 (proposals/done/stick_blocks.md, step 4). *Rejected:* a `beside` or `near`
 statement (the IR stated no distance then; it holds one now, "Two items of the
 graph are held at most a distance apart, across x or across y, by the IR's own
@@ -11856,14 +11903,14 @@ fixtures that the list let pass are refused: `clears.stk`'s `beside` column and
 its wire, and `clear_shared_ends.stk`'s wire (`clear_wire_unbound.stk`,
 `clear_free_end_plain_*.stk`). *Rejected:* the list's reading for a wire or a
 column that nothing involves, refusing only what stands within a row for certain
-(`wire("bias", a, b)` on a row's below-track, `a` and `b` written before the
-row's left end and running only to the bottom, passes it, though `columns` binds
-neither against the row, so that both may stand within its span; and a set of a
-band whose end one entry names with the row's may be the wider); reading a free
-end by the list, each where the list stands its image, refused within the row or
-across it from a join (an image column that `columns` doesn't bind may stand
-within the row, and a join whose side the shared ends leave unknown may too, so
-it accepts what the lowering may draw inside the row). Nor does it prove
+(`wire(net("bias"), a, b)` on a row's below-track, `a` and `b` written before
+the row's left end and running only to the bottom, passes it, though `columns`
+binds neither against the row, so that both may stand within its span; and a set
+of a band whose end one entry names with the row's may be the wider); reading a
+free end by the list, each where the list stands its image, refused within the
+row or across it from a join (an image column that `columns` doesn't bind may
+stand within the row, and a join whose side the shared ends leave unknown may
+too, so it accepts what the lowering may draw inside the row). Nor does it prove
 anything of the drawn cell, which `finish` checks only over the rows' diffusion.
 A wire's or a strap's extent keeps each of its joins' bounds, so that two that
 the order compares to no side are both kept: two stretches overlap where a bound
@@ -12210,7 +12257,7 @@ text's pieces don't join on their layers, which the lowering's proof holds apart
 as it holds two nets ("The lowering fills the gap between two shapes of one net
 that its proof takes as one conductor, ..."). `fd_ota`'s left-to-right draft met
 it (proposals/done/frame_fill.md, step 5): two frames' bottom rails joined by
-`strap("vss", ground_b, ground_o, layer = "m2")`, `ground_o` taken on to
+`strap(net("vss"), ground_b, ground_o, layer = "m2")`, `ground_o` taken on to
 `vss_ol`, on m2, in the gap, which no order could part. Both ways join one net:
 the text writes which line and which net a column joins, and how the column
 lands on that net's metal there is the lowering's choice among constructions
@@ -12385,13 +12432,13 @@ to the next column outside brackets, stand in one group with those in them, as
 placed, and its landing (`Via.on`) spanned the first and the last stop in its
 brackets, which the rows may place on either side of a stop written outside
 them: `placed_order`'s rows with
-`wire("tail", [contacts(tail), a], contacts(pair))` landed `a` on the via of
-`pair.tail.sd.5`, with `pair.tail.sd.4` left of it, and nothing refused it. Each
-such column is judged on its group's stops, each by the middle of its contact's
-window across, as the groups are (expansion/brackets.rs, `stand`): it may land
-on the stops in its brackets that stand strictly right of every stop written
-before the brackets and strictly left of every one written after, its landing
-narrowed to the leftmost and the rightmost of them; a column over a set
+`wire(net("tail"), [contacts(tail), a], contacts(pair))` landed `a` on the via
+of `pair.tail.sd.5`, with `pair.tail.sd.4` left of it, and nothing refused it.
+Each such column is judged on its group's stops, each by the middle of its
+contact's window across, as the groups are (expansion/brackets.rs, `stand`): it
+may land on the stops in its brackets that stand strictly right of every stop
+written before the brackets and strictly left of every one written after, its
+landing narrowed to the leftmost and the rightmost of them; a column over a set
 (`centred_on`) stands on its middle contact or between its middle two, each of
 which must stand there. The stops are the run's physical ones: a via that an
 aligned facing join shares (opposing.rs, `aligned`) is one stop, standing at the

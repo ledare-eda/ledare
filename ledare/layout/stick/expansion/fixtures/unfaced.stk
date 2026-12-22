@@ -11,10 +11,10 @@ layout(
             rows = [
                 pair := row("M1 M2", sd = "down"),
                 tail := row("M0", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
             straps = [
-                strap("tail", contacts(pair), contacts(tail)),
+                strap(net("tail"), contacts(pair), contacts(tail)),
             ],
         ),
     ],

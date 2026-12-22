@@ -6,34 +6,34 @@ doubled = p().doubled
 layout(
     interface = interface(
         ports = [
-            port("inp", edge_part(inp_col, "bottom")),
-            port("outn", edge_part(outn_col, "top")),
-            port("bias", edge_part(bias_col, "bottom")),
-            port("outp", edge_part(outp_col, "top")),
-            port("inn", edge_part(inn_col, "bottom")),
+            expose(port("inp"), edge_part(inp_col, "bottom")),
+            expose(port("outn"), edge_part(outn_col, "top")),
+            expose(port("bias"), edge_part(bias_col, "bottom")),
+            expose(port("outp"), edge_part(outp_col, "top")),
+            expose(port("inn"), edge_part(inn_col, "bottom")),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(top, load, pair, tail, bottom),
-                inp_col := column("inp", to = "bottom"),
-                outn_col := column("outn", to = "top"),
-                tail_col := column("tail"),
-                bias_col := column("bias", to = "bottom"),
-                outp_col := column("outp", to = "top"),
-                inn_col := column("inn", to = "bottom"),
+                inp_col := column(net("inp"), to = "bottom"),
+                outn_col := column(net("outn"), to = "top"),
+                tail_col := column(net("tail")),
+                bias_col := column(net("bias"), to = "bottom"),
+                outp_col := column(net("outp"), to = "top"),
+                inn_col := column(net("inn"), to = "bottom"),
                 right_end(top, load, pair, tail, bottom),
             ],
             rows = [
-                top := rail("vdd", contacts(load)),
+                top := rail(net("vdd"), contacts(load)),
                 load := row(
                     "M3 | M4",
                     below = [
-                        t_gate := track(wire("outn", [gate(load), outn_col])),
+                        t_gate := track(wire(net("outn"), [gate(load), outn_col])),
                         t_drains := track(
-                            wire("outn", [contacts(load), outn_col]),
-                            wire("outp", [contacts(load), outp_col]),
+                            wire(net("outn"), [contacts(load), outn_col]),
+                            wire(net("outp"), [contacts(load), outp_col]),
                             why = "the load's drains, beside its gates",
                             when = not doubled,
                         ),
@@ -41,26 +41,26 @@ layout(
                     sd = "down",
                 ),
                 t_outn := track(
-                    wire("outn", [contacts(pair), outn_col]),
+                    wire(net("outn"), [contacts(pair), outn_col]),
                     why = "the pair's drains of outn",
                 ),
                 t_outp := track(
-                    wire("outp", [contacts(pair), outp_col]),
+                    wire(net("outp"), [contacts(pair), outp_col]),
                     why = "the pair's drains of outp",
                 ),
                 pair := row("M1 | M2", sd = "up"),
-                t_inp := track(wire("inp", inp_col, gate(left(pair)))),
+                t_inp := track(wire(net("inp"), inp_col, gate(left(pair)))),
                 t_inn := track(
-                    wire("inn", gate(right(pair)), inn_col),
+                    wire(net("inn"), gate(right(pair)), inn_col),
                     why = "the inputs' gates, apart",
                 ),
                 t_tail := track(
-                    wire("tail", [contacts(pair), contacts(tail), tail_col]),
+                    wire(net("tail"), [contacts(pair), contacts(tail), tail_col]),
                     when = not doubled,
                 ),
                 tail := row("M0", sd = "up"),
-                t_bias := track(wire("bias", [gate(tail), bias_col])),
-                bottom := rail("vss", contacts(tail)),
+                t_bias := track(wire(net("bias"), [gate(tail), bias_col])),
+                bottom := rail(net("vss"), contacts(tail)),
             ],
         ),
     ],

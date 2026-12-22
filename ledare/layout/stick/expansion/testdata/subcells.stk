@@ -13,10 +13,10 @@ def first():
     return layout(
         interface = interface(
             ports = [
-                port("in", site("X1.a")),
-                port("mid", site("X1.y")),
-                port("vdd", site("X1.vdd")),
-                port("vss", site("X1.vss")),
+                expose(port("in"), site(pin("X1.a"))),
+                expose(port("mid"), site(pin("X1.y"))),
+                expose(port("vdd"), site(pin("X1.vdd"))),
+                expose(port("vss"), site(pin("X1.vss"))),
             ],
         ),
         frames = [
@@ -26,7 +26,7 @@ def first():
                     right_end(one),
                 ],
                 rows = [
-                    one := cells("X1"),
+                    one := cell(part("X1")),
                 ],
             ),
         ],
@@ -36,22 +36,40 @@ def first():
 layout(
     interface = interface(
         ports = [
-            port("in", sites = {"f": contact_set(f, "in"), "x3": site("X3.a"), "x4": site("X4.a")}),
-            port("out", sites = {"x2": site("X2.y"), "x3": site("X3.y"), "x4": site("X4.y")}),
-            port(
-                "vdd",
-                sites = {"f": contact_set(f, "vdd"), "x2": site("X2.vdd"), "x3": site("X3.vdd")},
+            expose(
+                port("in"),
+                sites = {
+                    "f": contact_set(f, net("in")),
+                    "x3": site(pin("X3.a")),
+                    "x4": site(pin("X4.a")),
+                },
             ),
-            port(
-                "vss",
-                sites = {"f": contact_set(f, "vss"), "x2": site("X2.vss"), "x3": site("X3.vss")},
+            expose(
+                port("out"),
+                sites = {"x2": site(pin("X2.y")), "x3": site(pin("X3.y")), "x4": site(pin("X4.y"))},
+            ),
+            expose(
+                port("vdd"),
+                sites = {
+                    "f": contact_set(f, net("vdd")),
+                    "x2": site(pin("X2.vdd")),
+                    "x3": site(pin("X3.vdd")),
+                },
+            ),
+            expose(
+                port("vss"),
+                sites = {
+                    "f": contact_set(f, net("vss")),
+                    "x2": site(pin("X2.vss")),
+                    "x3": site(pin("X3.vss")),
+                },
             ),
         ],
         requires_from_parent = [
-            connect("in", all_sites = True),
-            connect("out", all_sites = True),
-            connect("vdd", all_sites = True),
-            connect("vss", all_sites = True),
+            connect(port("in"), all_sites = True),
+            connect(port("out"), all_sites = True),
+            connect(port("vdd"), all_sites = True),
+            connect(port("vss"), all_sites = True),
         ],
     ),
     frames = [
@@ -61,7 +79,7 @@ layout(
                 right_end(f, rest),
             ],
             rows = [
-                f := cells(first()),
+                f := cell(first()),
                 rest := cells("X2 X3 X4"),
             ],
         ),

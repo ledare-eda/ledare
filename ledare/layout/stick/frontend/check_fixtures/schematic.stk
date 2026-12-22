@@ -6,20 +6,25 @@ layout(
         frame(
             columns = [
                 left_end(top, pair, loads, chain, body, cap),
-                elsewhere := column("nowhere"),
+                elsewhere := column(net("nowhere")),
                 right_end(top, pair, loads, chain, body, cap),
             ],
             rows = [
-                top := rail("vdd"),
+                top := rail(net("vdd")),
                 pair := row("M1 R1 | M2", sd = "up"),
                 loads := row("M3 | M4 | M9", sd = "down"),
-                chain := resistors("R1 M0", body := rail("vss"), tap = "down", turned = ["R9"]),
+                chain := resistors(
+                    "R1 M0",
+                    body := rail(net("vss")),
+                    tap = "down",
+                    turned = [part("R9")],
+                ),
                 cap := capacitors("C1 | C1", contacts = "right"),
             ],
         ),
     ],
     statements = [
-        same_metal(["M1", "Q7"], coverage = "none"),
-        spacing(["nowhere"], ["vss"], times = 2),
+        same_metal([part("M1"), part("Q7")], coverage = "none"),
+        spacing([net("nowhere")], [net("vss")], times = 2),
     ],
 )

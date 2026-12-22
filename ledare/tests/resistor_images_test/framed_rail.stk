@@ -12,35 +12,35 @@ top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 layout(
     interface = interface(
         ports = [
-            port("com", com_col),
-            port("vss", vss_col),
-            port("outn", s_outn),
-            port("outp", s_outp),
-            port("cb_b", cb_b_col),
-            port("cb_a", s_cb_a),
+            expose(port("com"), com_col),
+            expose(port("vss"), vss_col),
+            expose(port("outn"), s_outn),
+            expose(port("outp"), s_outp),
+            expose(port("cb_b"), cb_b_col),
+            expose(port("cb_a"), s_cb_a),
         ],
     ),
     frames = [
         res := frame(
             columns = [
-                com_col := column("com", to = ["top", "bottom"]),
+                com_col := column(net("com"), to = ["top", "bottom"]),
                 left_end(r1, b1, mid, b2, r2),
                 right_end(r1, b1, mid, b2, r2),
-                vss_col := column("vss", to = ["top", "bottom"]),
+                vss_col := column(net("vss"), to = ["top", "bottom"]),
             ],
             rows = [
-                r1 := resistors("R1", b1 := rail("vss"), tap = "down"),
-                mid := rail("vss"),
-                r2 := resistors("R2", b2 := rail("vss"), tap = "up", turned = ["R2"]),
+                r1 := resistors("R1", b1 := rail(net("vss")), tap = "down"),
+                mid := rail(net("vss")),
+                r2 := resistors("R2", b2 := rail(net("vss")), tap = "up", turned = [part("R2")]),
             ],
             straps = [
-                strap("com", com_col, contacts(r1)),
-                strap("com", com_col, contacts(r2)),
-                s_outn := strap("outn", contacts(r1)),
-                s_outp := strap("outp", contacts(r2)),
-                strap("vss", b1, vss_col, layer = "m2"),
-                strap("vss", mid, vss_col, layer = "m2"),
-                strap("vss", b2, vss_col, layer = "m2"),
+                strap(net("com"), com_col, contacts(r1)),
+                strap(net("com"), com_col, contacts(r2)),
+                s_outn := strap(net("outn"), contacts(r1)),
+                s_outp := strap(net("outp"), contacts(r2)),
+                strap(net("vss"), b1, vss_col, layer = "m2"),
+                strap(net("vss"), mid, vss_col, layer = "m2"),
+                strap(net("vss"), b2, vss_col, layer = "m2"),
             ],
             symmetry = [
                 mirror_y(nets = schematic()),
@@ -50,14 +50,14 @@ layout(
             columns = [
                 left_end(cb),
                 right_end(cb),
-                cb_b_col := column("cb_b", to = "bottom"),
+                cb_b_col := column(net("cb_b"), to = "bottom"),
             ],
             rows = [
                 cb := capacitors("CB", contacts = "right"),
             ],
             straps = [
-                s_cb_a := strap("cb_a", contacts(cb), layer = top),
-                strap("cb_b", contacts(cb), cb_b_col, layer = top),
+                s_cb_a := strap(net("cb_a"), contacts(cb), layer = top),
+                strap(net("cb_b"), contacts(cb), cb_b_col, layer = top),
             ],
         ),
     ],

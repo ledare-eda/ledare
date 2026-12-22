@@ -8,7 +8,7 @@
 """
 
 layout(
-    interface = interface(ports = [port("g", w_g), port("b", ground)]),
+    interface = interface(ports = [expose(port("g"), w_g), expose(port("b"), ground)]),
     frames = [
         frame(
             columns = [
@@ -16,13 +16,13 @@ layout(
                 right_end(nmos, ground),
             ],
             rows = [
-                t_g := track(w_g := wire("g", gate(nmos), to = "right")),
+                t_g := track(w_g := wire(net("g"), gate(nmos), to = "right")),
                 nmos := row("M1", sd = "down"),
-                ground := rail("b", contacts(nmos)),
+                ground := rail(net("b"), contacts(nmos)),
             ],
         ),
     ],
     statements = [
-        single_cuts(["b"]),
+        single_cuts([net("b")]),
     ],
 )

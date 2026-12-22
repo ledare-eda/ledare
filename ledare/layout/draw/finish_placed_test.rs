@@ -34,27 +34,27 @@ const ROUTED_DIAGRAM: &str = r#"layout(
         frame(
             columns = [
                 left_end(ground, m1),
-                d_col := column("d", to = "top"),
-                g_col := column("g", to = "bottom"),
+                d_col := column(net("d"), to = "top"),
+                g_col := column(net("g"), to = "bottom"),
                 right_end(ground, m1),
-                s_col := column("s", to = ["top", "bottom"]),
+                s_col := column(net("s"), to = ["top", "bottom"]),
             ],
             rows = [
-                ground := rail("s", contacts(m1), s_col),
-                t_d := track(wire("d", contacts(m1), d_col)),
+                ground := rail(net("s"), contacts(m1), s_col),
+                t_d := track(wire(net("d"), contacts(m1), d_col)),
                 m1 := row("M1", sd = "up"),
-                t_g := track(wire("g", gate(m1), g_col)),
+                t_g := track(wire(net("g"), gate(m1), g_col)),
             ],
         ),
     ],
     statements = [
-        single_cuts(["d", "s"]),
+        single_cuts([net("d"), net("s")]),
     ],
     interface = interface(
         ports = [
-            port("d", edge_part(d_col, "top")),
-            port("g", edge_part(g_col, "bottom")),
-            port("s", s_col),
+            expose(port("d"), edge_part(d_col, "top")),
+            expose(port("g"), edge_part(g_col, "bottom")),
+            expose(port("s"), s_col),
         ],
     ),
 )
@@ -68,11 +68,11 @@ const NESTED_RING_DIAGRAM: &str = r#"layout(
                 right_end(outer_top, inner_top, nmos, inner_bottom, outer_bottom),
             ],
             rows = [
-                outer_top := rail("vdd"),
-                inner_top := rail("vss"),
+                outer_top := rail(net("vdd")),
+                inner_top := rail(net("vss")),
                 nmos := row("M1", sd = "down"),
-                inner_bottom := rail("vss", ring = inner_top),
-                outer_bottom := rail("vdd", ring = outer_top),
+                inner_bottom := rail(net("vss"), ring = inner_top),
+                outer_bottom := rail(net("vdd"), ring = outer_top),
             ],
         ),
     ],

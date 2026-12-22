@@ -6,39 +6,39 @@ pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 layout(
     interface = interface(
         ports = [
-            port("a", a_pin),
-            port("y", y_pin),
-            port("vdd", vdd),
-            port("vss", vss_pin),
+            expose(port("a"), a_pin),
+            expose(port("y"), y_pin),
+            expose(port("vdd"), vdd),
+            expose(port("vss"), vss_pin),
         ],
         guarantees = [
             abut("left", "right"),
-            reaches("vdd", to = ["left", "right"]),
+            reaches(port("vdd"), to = ["left", "right"]),
         ],
     ),
     frames = [
         frame(
             columns = [
-                a_pin := column("a", min_width = pin_width, to = ["top", "bottom"]),
+                a_pin := column(net("a"), min_width = pin_width, to = ["top", "bottom"]),
                 left_end(vdd, pmos, nmos, vss),
-                y_pin := column("y", min_width = pin_width, to = "top"),
+                y_pin := column(net("y"), min_width = pin_width, to = "top"),
                 right_end(vdd, pmos, nmos, vss),
-                vss_pin := column("vss", min_width = pin_width, to = ["top", "bottom"]),
+                vss_pin := column(net("vss"), min_width = pin_width, to = ["top", "bottom"]),
             ],
             rows = [
-                vdd := rail("vdd", contacts(pmos), to = ["left", "right"]),
+                vdd := rail(net("vdd"), contacts(pmos), to = ["left", "right"]),
                 pmos := row(
                     "MP",
-                    below = [t_y_pmos := track(wire("y", y_pin, contacts(pmos)))],
+                    below = [t_y_pmos := track(wire(net("y"), y_pin, contacts(pmos)))],
                     sd = "up",
                 ),
-                t_a := track(wire("a", a_pin, gate(pmos), gate(nmos))),
+                t_a := track(wire(net("a"), a_pin, gate(pmos), gate(nmos))),
                 nmos := row(
                     "MN",
-                    below = [t_y_nmos := track(wire("y", y_pin, contacts(nmos)))],
+                    below = [t_y_nmos := track(wire(net("y"), y_pin, contacts(nmos)))],
                     sd = "down",
                 ),
-                vss := rail("vss", contacts(nmos), vss_pin, to = ["left", "right"]),
+                vss := rail(net("vss"), contacts(nmos), vss_pin, to = ["left", "right"]),
             ],
         ),
     ],

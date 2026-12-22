@@ -126,7 +126,15 @@ fn main() {
             .map_or(0, |i| i + 1);
         let label = text[label_start..at].to_string();
         let start = at + marker.len() - "wire(".len();
-        let end = start + text[start..].find(')').expect("the wire's end") + 1;
+        let mut depth = 0;
+        let end = start
+            + text[start..]
+                .find(|c: char| {
+                    depth += i32::from(c == '(') - i32::from(c == ')');
+                    c == ')' && depth == 0
+                })
+                .expect("the wire's end")
+            + 1;
         tracks.push((label, start as u32, end as u32));
         from = end;
     }
