@@ -107,3 +107,74 @@ def structural_cases(pdk, i):
             steering = dict(l = _nm([400, 450, 550, 600][i])),
         )
     return cases
+
+# Per-finger widths, capacitor widths and resistor lengths are in nm.
+# Differential rows give (width, fingers) for input, load and output driver,
+# followed by the compensation capacitor width and zero resistor length.
+_DIFFERENTIAL = {
+    "gf180mcuD": [
+        (2550, 8, 3550, 1, 5200, 8, 9450, 1860),
+        (3200, 8, 3850, 1, 5500, 8, 11300, 2280),
+    ],
+    "sky130A": [
+        (2450, 16, 2350, 4, 3750, 12, 12600, 2830),
+        (2700, 16, 1800, 4, 4650, 16, 17900, 2070),
+        (2850, 16, 2100, 4, 4120, 20, 18800, 2540),
+        (3250, 16, 1950, 4, 4850, 16, 15500, 2930),
+        (3600, 16, 2400, 4, 4550, 16, 17100, 3160),
+        (3350, 12, 2000, 4, 4250, 12, 15400, 2600),
+        (2500, 20, 1800, 4, 3550, 20, 19800, 2050),
+        (2900, 24, 2200, 4, 4950, 20, 15900, 3320),
+    ],
+}
+
+# Single-ended rows give (width, fingers) for input, load and bias.
+_SINGLE_ENDED = {
+    "gf180mcuD": [
+        (1800, 18, 2150, 12, 2250, 4),
+        (2250, 40, 1850, 24, 2550, 4),
+    ],
+    "sky130A": [
+        (1800, 14, 1950, 10, 2500, 2),
+        (1850, 16, 2250, 12, 2000, 4),
+        (2100, 20, 1600, 12, 2150, 2),
+        (1700, 28, 1850, 18, 2400, 4),
+        (2050, 32, 2200, 20, 2150, 4),
+        (2250, 40, 1750, 28, 1750, 6),
+        (2400, 44, 2400, 32, 1900, 6),
+        (1650, 56, 2100, 36, 2500, 8),
+    ],
+}
+
+def symmetry_cases(pdk, i):
+    """Return sizing_test arguments for the separate amplifier panel.
+
+    Args:
+      pdk: Process for both layouts.
+      i: Zero-based position, 0 to 7 on sky130A and 0 to 1 on gf180mcuD.
+
+    Returns:
+      Both parameter sets, including the cases where preserving more
+      terminals left the selection unchanged.
+    """
+    if pdk not in _DIFFERENTIAL or i not in range(len(_DIFFERENTIAL[pdk])):
+        fail("Unknown process or sweep index")
+    wi, ni, wl, nl, wd, nd, cc, rz = _DIFFERENTIAL[pdk][i]
+    differential = _case(
+        "fd_ota",
+        _AC + (["slewing"] if i in (0, 7) else []),
+        input = _fingers(ni, wi),
+        driver = _fingers(nd, wd),
+        cc_width = _nm(cc),
+        rz_length = _nm(rz),
+        **{"load": _fingers(nl, wl)}
+    )
+    wi, ni, wl, nl, wb, nb = _SINGLE_ENDED[pdk][i]
+    single = _case(
+        "ota",
+        ["noise", "frequency_response", "operating_point", "output_swing", "offset"],
+        input = _fingers(ni, wi),
+        bias = _fingers(nb, wb),
+        **{"load": _fingers(nl, wl)}
+    )
+    return {"diff": differential, "single": single}

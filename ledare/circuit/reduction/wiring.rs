@@ -61,6 +61,7 @@ pub enum Selection {
     /// Use the distributed fit with matched wires protected.
     Matched,
     /// Also eliminate fast interior nodes on otherwise unreduced wires.
+    /// May keep extra contacts on symmetric wires.
     Hybrid,
 }
 
@@ -280,7 +281,9 @@ impl Source<'_> {
 
     /// Choose an experimental sizing model without a per-block setting.
     /// Always keep every distinct contact of devices on shared matched
-    /// nets. Decline small reductions, which can slow a solve down.
+    /// nets. If the first fit saves enough, try keeping the contacts
+    /// on paired top-level wires at no increase in nodes or cards.
+    /// Decline small reductions, which can slow a solve down.
     /// This screen predicts cost, not electrical accuracy.
     ///
     /// # Errors
@@ -290,14 +293,18 @@ impl Source<'_> {
         let plan = self.plan(module, Guard::Matched)?;
         let n = plan.graph.len();
         let k = plan.cards.cards.len();
-        let enough = |cards: &Cards| {
-            let count = circuit_cards::nodes(module, cards).len();
-            worth_using(n, k, count, cards.cards.len())
-        };
+        let nodes = |cards: &Cards| circuit_cards::nodes(module, cards);
         // At least the schematic roots and all observed nodes must survive.
         if n >= 100 + plan.nets.len().max(self.observed.len()) {
             let matched = plan.fit(Method::Distributed)?;
-            if enough(&matched) {
+            let present = nodes(&matched);
+            if worth_using(n, k, present.len(), matched.cards.len()) {
+                if let Some(cards) = plan.with_symmetry(self.schematic, &matched, &present)? {
+                    return Ok(Sizing {
+                        cards,
+                        selection: Selection::Hybrid,
+                    });
+                }
                 return Ok(Sizing {
                     cards: matched,
                     selection: Selection::Matched,
@@ -306,7 +313,7 @@ impl Source<'_> {
             // On shared matched nets we may still eliminate wire interiors
             // while preserving DC exactly between all original contacts.
             let hybrid = plan.interior(&matched, Guard::None)?;
-            if enough(&hybrid) {
+            if worth_using(n, k, nodes(&hybrid).len(), hybrid.cards.len()) {
                 return Ok(Sizing {
                     cards: hybrid,
                     selection: Selection::Hybrid,
@@ -414,6 +421,66 @@ fn worth_using(n: usize, k: usize, nodes: usize, cards: usize) -> bool {
 }
 
 impl Plan<'_> {
+    // Try preserving the individual contacts on both members of each
+    // top-level net pair. The extra interior pass can pay for them, often
+    // on other wires. This consumes the plan so a failed alternative
+    // cannot change the guard used by the original fit.
+    fn with_symmetry(
+        mut self,
+        schematic: &Package,
+        base: &Cards,
+        present: &std::collections::HashSet<String>,
+    ) -> Result<Option<Cards>, String> {
+        let Some(module::Body::Netlist(netlist)) = schematic
+            .modules
+            .iter()
+            .find(|m| m.name == schematic.top)
+            .and_then(|m| m.body.as_ref())
+        else {
+            return Ok(None);
+        };
+        if !netlist.intents.iter().any(|i| {
+            matches!(
+                i.kind,
+                Some(intent::Kind::Symmetry(_) | intent::Kind::Mirrored(_))
+            )
+        }) {
+            return Ok(None);
+        }
+        let modules = circuit::modules::Modules::of(schematic);
+        let Ok(images) = circuit::symmetry::partial(&modules, &schematic.top) else {
+            // The mapping is optional. Do not guess missing pairs.
+            return Ok(None);
+        };
+        // A declared pair alone must not enable an extra pass over
+        // unrelated wires. Pay for a second fit only when the first
+        // actually removed a contact on one of the paired nets.
+        let mut lost_contact = false;
+        for (wire, image) in images {
+            if wire == image {
+                continue;
+            }
+            if let Some(nodes) = self.nets.get(wire.as_str())
+                && self.protected.insert(wire)
+            {
+                lost_contact |= nodes
+                    .iter()
+                    .any(|&n| self.pins.contains_key(n) && !present.contains(n));
+            }
+        }
+        if !lost_contact {
+            return Ok(None);
+        }
+        let held = self.fit(Method::Distributed)?;
+        // Interior preserves every remaining contact, including those
+        // on the protected wires. Their internal RC nodes may still go.
+        let candidate = self.interior(&held, Guard::None)?;
+        Ok((candidate.cards.len() <= base.cards.len()
+            && candidate != *base
+            && circuit_cards::nodes(self.module, &candidate).len() <= present.len())
+        .then_some(candidate))
+    }
+
     fn contract(&self, policy: Policy) -> Result<Cards, String> {
         let mut fixed = self.observed.clone();
         for (&root, nodes) in &self.nets {

@@ -42,6 +42,7 @@ rust_library(
     deps = [
         "//ledare:literals_rust",
         "//ledare/circuit:cards_rust",
+        "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:magic_netlist_rust",
         "//ledare/circuit:net_names_rust",
