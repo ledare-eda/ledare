@@ -7,6 +7,7 @@
 target: "bank"
 target: "classes"
 target: "halves"
+target: "mirror"
 target: "over_bank"
 target: "turned"
 target: "unlike"
@@ -46,6 +47,17 @@ guideline_decline {
        "their body by the tap rail beside it"
   item { name: "MA" }
   item { name: "MB" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "mirror"
+  why: "a fixture of transistors in parallel: each row's sources are tied to "
+       "their body by the tap rail beside it"
+  item { name: "M1" }
+  item { name: "M2" }
+  item { name: "M3" }
 }
 
 guideline_decline {

@@ -19,6 +19,7 @@ use extraction_rust_proto::ledare::Extraction;
 use geometry::Rect;
 use physical_interface_rust_proto::ledare::DrawingBindings;
 use placed_passives::Walk;
+use symmetry_report_rust_proto::ledare::SymmetryReport;
 
 /// A fixture on a PDK, and each finger that it draws of a schematic device:
 /// a point (nm) in its channel, in the top cell's frame, and the device by
@@ -29,7 +30,7 @@ type Case = (
     &'static [(i64, i64, &'static str)],
 );
 
-const CASES: [Case; 11] = [
+const CASES: [Case; 13] = [
     // MA's row above MB's, in a mirrored frame.
     (
         "halves",
@@ -149,6 +150,43 @@ const CASES: [Case; 11] = [
             (1475, 1190, "X1/M2"),
         ],
     ),
+    // M1 left of M2 in the upper row, and M3 in the lower.
+    (
+        "mirror",
+        "gf180mcuD",
+        &[
+            (-2000, 5875, "M1"),
+            (-1200, 5875, "M1"),
+            (-400, 5875, "M2"),
+            (400, 5875, "M2"),
+            (1200, 5875, "M2"),
+            (2000, 5875, "M2"),
+            (-2000, 2320, "M3"),
+            (-1200, 2320, "M3"),
+            (-400, 2320, "M3"),
+            (400, 2320, "M3"),
+            (1200, 2320, "M3"),
+            (2000, 2320, "M3"),
+        ],
+    ),
+    (
+        "mirror",
+        "sky130A",
+        &[
+            (-1450, 3545, "M1"),
+            (-870, 3545, "M1"),
+            (-290, 3545, "M2"),
+            (290, 3545, "M2"),
+            (870, 3545, "M2"),
+            (1450, 3545, "M2"),
+            (-1450, 1145, "M3"),
+            (-870, 1145, "M3"),
+            (-290, 1145, "M3"),
+            (290, 1145, "M3"),
+            (870, 1145, "M3"),
+            (1450, 1145, "M3"),
+        ],
+    ),
     // The core MC's row above the thick-oxide MT's.
     (
         "classes",
@@ -250,6 +288,35 @@ fn each_finger_is_of_the_device_whose_row_draws_it() {
                 "{at}: a unit of its own"
             );
         }
+    }
+}
+
+/// The symmetry test compares `mirror`'s group whole, though two of its
+/// members are in parallel: each member's drops on both nets, and the two's
+/// coupling as one element's with M3's, all within their limits.
+#[test]
+fn a_mirror_with_members_in_parallel_is_compared() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let report = SymmetryReport::decode_from_slice(&bytes(&format!(
+            "mirror_{pdk}_symmetry_report.binpb"
+        )))
+        .expect("the report decodes");
+        let [group] = &report.groups[..] else {
+            panic!("{pdk}: one group");
+        };
+        assert_eq!(group.not_checked, "", "{pdk}");
+        let compared: Vec<_> = (group.rules.iter())
+            .map(|r| (&*r.rule, &*r.not_checked, r.compared, r.shortfalls.len()))
+            .collect();
+        assert_eq!(
+            compared,
+            [
+                ("wiring_drop_match", "", 6, 0),
+                ("equal_coupling_per_unit", "", 2, 0)
+            ],
+            "{pdk}"
+        );
+        assert_eq!(group.rules[1].worst.member, "{M1+M2}", "{pdk}");
     }
 }
 

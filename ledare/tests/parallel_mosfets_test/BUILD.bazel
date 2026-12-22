@@ -19,7 +19,8 @@ package(
 # Fixtures of MOSFETs of one polarity in parallel, on one gate, source and
 # drain (docs/proposals/parallel_mosfets.md): each passes DRC, LVS,
 # extraction, sign-off and its spec after layout, and parallel_mosfets_test
-# holds whose each finger is at coordinates written in it.
+# holds whose each finger is at coordinates written in it, and what the
+# symmetry test compares of `mirror`.
 
 _PDKS = ("gf180mcuD", "sky130A")
 
@@ -92,6 +93,7 @@ ledare_exceptions(
         ":bank",
         ":classes",
         ":halves",
+        ":mirror",
         ":over_bank",
         ":turned",
         ":unlike",
@@ -104,6 +106,9 @@ _BLOCKS = {
     "bank": "bank_verification",
     # Two alike, a row each, in a mirrored frame, declared symmetric.
     "halves": "halves_verification",
+    # A mirror's outputs, of which two are in parallel, held to the same drops
+    # and coupling with no exceptions entry.
+    "mirror": "bank_verification",
     # Two alike in a subcell that stands mirrored and turned a quarter.
     "turned": "pulled_verification",
     # Three of unlike widths and lengths, a row each.
@@ -221,7 +226,11 @@ rust_test(
             "over_bank",
         ]
     ] + [
-        ":halves_%s_drawing_bindings" % pdk
+        ":" + file % pdk
+        for file in (
+            "halves_%s_drawing_bindings",
+            "mirror_%s_symmetry_report",
+        )
         for pdk in _PDKS
     ],
     edition = RUST_EDITION,
@@ -233,6 +242,7 @@ rust_test(
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:placed_passives_rust",
         "//ledare/signoff/cells:tree_fingers_rust",
+        "//ledare/signoff/symmetry:symmetry_report_rust_proto",
         "//ledare/spec/runner:dut_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
