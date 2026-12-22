@@ -5206,22 +5206,25 @@ exclude, or that don't apply to the side or the layers on which the placement
 puts the joins. Where a choice isn't worth its binaries, the expansion writes
 one plain construction and no site: a via each beyond a family's envelope, a
 stacked via that no wire is written to cross, or one shared via for two aligned
-joins that no trigger opens. The last is the one fit that it judges from a PDK
-figure, by the lowering's own rule of an escape's place ("Two rows' contacts, or
-two rows' gate straps, that face each other on one wire are joined as the
-construction catalogue offers, ..."). Its envelopes and triggers say only where
-to offer a choice; among the constructions offered, the lowering judges which
-fits and which is best. It applies to what Stick writes for a diagram; a script
-may still write a construction itself, as with `reach`. *Rejected:* the
-expansion choosing between a shared via, a reach and a via each by bounds
-derived from PDK figures, as it did for facing joins that don't align (each
-bound approximated the lowering's rules and failed at an edge that it left out,
-and each PDK added more of them); the same bounds as a table of data (the same
-approximation, stored elsewhere); trying one construction and lowering again
-with another on failure (several slow solves, no joint choice between
-neighbouring sites, and a failure with another cause retried in vain); words for
-the constructions in a diagram (offsets follow from device sizes and the PDK, so
-a diagram would need conditions on both).
+joins that no trigger opens. It does the same where no site can be made, as of a
+pair whose symmetry image is no pair (the families' entries say where). The
+shared via of two aligned contacts or gate straps is the one fit that it judges
+from a PDK figure, by the lowering's own rule of an escape's place ("Two rows'
+contacts, or two rows' gate straps, that face each other on one wire are joined
+as the construction catalogue offers, ..."); two capacitor units' feet share one
+where their windows overlap. Its envelopes and triggers say only where to offer
+a choice; among the constructions offered, the lowering judges which fits and
+which is best. It applies to what Stick writes for a diagram; a script may still
+write a construction itself, as with `reach`. *Rejected:* the expansion choosing
+between a shared via, a reach and a via each by bounds derived from PDK figures,
+as it did for facing joins that don't align (each bound approximated the
+lowering's rules and failed at an edge that it left out, and each PDK added more
+of them); the same bounds as a table of data (the same approximation, stored
+elsewhere); trying one construction and lowering again with another on failure
+(several slow solves, no joint choice between neighbouring sites, and a failure
+with another cause retried in vain); words for the constructions in a diagram
+(offsets follow from device sizes and the PDK, so a diagram would need
+conditions on both).
 
 **A graph's sites are places where the lowering chooses one of several
 constructions, each an alternative subgraph, which the rest of the graph and the

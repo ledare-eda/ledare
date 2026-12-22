@@ -1258,14 +1258,15 @@ a row and a track two metals above it.
   jogs on m5 by hand in its scripts, which measure the pins to choose which drop
   jogs and which way, by widths and spaces that the scripts state themselves
   (`control` jogs every pin too short to hold a drop, near another's or not);
-  `sar_logic` needs its own: with the jogs left out, the lowering refuses its
-  straight drops (2026-12-22, at the ADC's pin of Ledare, `5ecc22b17`), as the
-  pins of `t0b` and `up` in a bit slice let two stand at most 1.04 um apart and
-  the relaxed space and the end pads' room ask 1.17 um. A script can write a jog
-  (`junction` and `segment`), so a family waits for a second design that needs
-  one. It would be a family of one pin, a straight drop or a jog left or right,
-  and its harder part is when to offer it, so that a large parent doesn't open a
-  site at every pin.
+  with `sar_logic`'s jogs left out, the lowering refuses its straight drops as
+  the script states them (2026-12-22, on gf180mcuD, at the ADC's pin of Ledare,
+  `5ecc22b17`): the pins of `t0b` and `up` in a bit slice let two stand at most
+  1.04 um apart, and the relaxed space and the end pads' room ask 1.17 um.
+  Whether they draw with `no_end_pads` there wasn't tried. A script can write a
+  jog (`junction` and `segment`), so a family waits for a second design that
+  calls for one. It would be a family of one pin, a straight drop or a jog left
+  or right, and its harder part is when to offer it, so that a large parent
+  doesn't open a site at every pin.
 - **Local m1 jogs**, which step 5 lists, get no family of their own. A wire of
   two facing joins alone has them (`opposing_joins_direct`'s `jog_left` and
   `jog_right`), other facing pairs have the reaches, and no design met so far
