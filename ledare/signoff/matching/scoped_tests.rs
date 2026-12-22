@@ -840,9 +840,8 @@ fn a_parent_s_device_in_the_array_reopens_the_device_rules() {
 
 /// A parent's diffusion abutting M0's source joins its run: the pair's
 /// diffusion lengths, contact positions and end dummies are measured where
-/// the parent places it, on the parent read whole, its passives
-/// unrecognised, and the diffusion lengths fall short, the parent's. The
-/// reference agrees.
+/// the parent places it, on the parent read whole, and the diffusion
+/// lengths fall short, the parent's. The reference agrees.
 #[test]
 fn a_parent_s_diffusion_at_the_pair_reads_the_parent_whole() {
     let pdk = gf180_pdk();
@@ -876,6 +875,171 @@ fn a_parent_s_diffusion_at_the_pair_reads_the_parent_whole() {
     let lengths = rule_in(group_of(&found, "X1", &members), "equal_diffusion_lengths");
     assert!(!lengths.measured.passed && !lengths.inner, "{lengths:?}");
     assert_eq!((stats.reads, stats.fallbacks, stats.frames), (1, 1, 1));
+}
+
+/// The parent read whole for the pair's diffusion and contacts alone has no
+/// passives recognised and no wiring meshed: an array of MIM plates 1 mm
+/// from the pair, one of them on a net that no capacitor of its module
+/// has, changes nothing of the report, where the reference, which
+/// recognises every passive, refuses the array; beside a group of the
+/// parent's own, for which the parent's passives are recognised, the
+/// report refuses it too. With the array sound, the reference agrees.
+#[test]
+fn a_parent_read_whole_for_diffusion_recognises_no_passives() {
+    let pdk = gf180_pdk();
+    let cut = contact_cut_of(&pdk);
+    let (cell, module) = every_rule(&cut);
+    let report = |broken: bool, own_group: bool| {
+        let (mut array, mut array_module) = plates();
+        netlist_of(&mut array_module).intents.clear();
+        if broken {
+            for shape in &mut geometry_of(&mut array).shapes {
+                if shape.net == "b2" {
+                    shape.net = "b9".to_string();
+                }
+            }
+        }
+        let mut others = vec![(array, array_module)];
+        let mut placements = vec![placed("X2", "plates", 1_000_000, 0, 0, false)];
+        let mut instances = vec![instance_of("X2", "plates", &[])];
+        if own_group {
+            others.push(helper(&cut, false));
+            placements.push(placed("XU", "helper", 0, 50_000, 0, false));
+            instances.push(instance_of("XU", "helper", &[]));
+        }
+        let (tree, package) = around(
+            &cell,
+            &module,
+            &[],
+            vec![shape_msg("diff", "pd", -2_000, 0, 0, 1_000)],
+            Vec::new(),
+            others,
+            placements,
+            instances,
+        );
+        let children = ["pair", "plates"];
+        let (found, stats, again, whole) =
+            around_three_ways(&tree, &package, &pdk, &children, &["pair"]);
+        assert_eq!(found, again, "broken={broken} own_group={own_group}");
+        assert_eq!(
+            (stats.reads, stats.wholes, stats.networks, stats.fallbacks),
+            (1, 0, 0, 1),
+            "broken={broken} own_group={own_group}"
+        );
+        // The pair's cell alone is read by itself, never the array's.
+        assert_eq!(stats.canonical, ["pair"]);
+        (found, whole)
+    };
+    let (sound, whole) = report(false, false);
+    agree(&sound, &whole, "sound");
+    let lengths = rule_in(
+        group_of(sound.as_ref().unwrap(), "X1", &["M0", "M1"]),
+        "equal_diffusion_lengths",
+    );
+    assert!(!lengths.measured.passed && !lengths.inner, "{lengths:?}");
+
+    let (broken, whole) = report(true, false);
+    assert_eq!(broken, sound);
+    let refused = whole.unwrap().error;
+    assert!(refused.contains("X2 (plates)"), "{refused}");
+
+    let (beside, whole) = report(true, true);
+    assert_eq!(beside, whole);
+    assert_eq!(beside.unwrap().error, refused);
+}
+
+/// Four levels, the parent placing the tested `holder` turned a quarter at
+/// XH, `holder` a helper that no test checks at XU, and the helper the
+/// tested staggered array turned a quarter at XG, with a MIM plate of the
+/// parent's own against the array's edge, its centre outside the array: the
+/// plate reopens the array's compactness, which is measured again along the
+/// holder's axes, as the holder's own test measured it, two plates in a row
+/// 7 um apart and the holder's shortfall still, where the parent's axes and
+/// the array's own both see rows 1 um apart, which pass. Whether the parent
+/// also declares the array a child of its own changes nothing. The
+/// reference agrees.
+#[test]
+fn an_array_below_an_untested_helper_is_measured_again_along_the_block_s_axes() {
+    let pdk = gf180_pdk();
+    let (array, array_module) = plates();
+    let helper = cell_of(
+        "helper",
+        Vec::new(),
+        vec![placed("XG", "plates", 0, 0, 90, false)],
+        Vec::new(),
+    );
+    let holder = cell_of(
+        "holder",
+        Vec::new(),
+        vec![placed("XU", "helper", 0, 0, 0, false)],
+        Vec::new(),
+    );
+    // Along the holder's axes the array spans (-17 um, 0) to (0, 11 um), and
+    // the parent's plate (0, 6 um) to (4 um, 10 um).
+    let top = cell_of(
+        "top",
+        plate("ta", "tb", 90_000, 0, 4_000, 4_000),
+        vec![placed("XH", "holder", 100_000, 0, 90, false)],
+        Vec::new(),
+    );
+    let tree = tree_of(vec![array, helper, holder, top]);
+    let package = Package {
+        modules: vec![
+            array_module,
+            placing("helper", "XG", "plates"),
+            placing("holder", "XU", "helper"),
+            module_of(
+                "top",
+                &[],
+                vec![mim("CT", "ta", "tb", 4_000, 4_000, 1)],
+                vec![instance_of("XH", "holder", &[])],
+                Vec::new(),
+            ),
+        ],
+        top: "top".to_string(),
+        ..Default::default()
+    };
+    let members = ["C1", "C2"];
+    let mut reports = Vec::new();
+    for top_children in [&["holder"][..], &["holder", "plates"][..]] {
+        let case = format!("{top_children:?}");
+        let scope = scope_of(
+            &tree,
+            &[
+                ("top", Some("top"), top_children),
+                ("holder", Some("holder"), &["plates"]),
+                ("plates", Some("plates"), &[]),
+            ],
+        );
+        let own = evidence_of(&tree, &package, &pdk, None, &scope, "holder", Vec::new());
+        let theirs = evidence_rule(&own, "XU/XG", &members, "compact_placement");
+        assert_eq!((theirs.value, theirs.passed), (7.0, false), "{case}");
+        let (found, stats, again, whole) = three_ways(&tree, &package, &pdk, &scope, vec![own]);
+        assert_eq!(found, again, "{case}");
+        agree(&found, &whole, &case);
+        let found = found.unwrap();
+        assert!(
+            reopened(&found, "XH/XU/XG", &members, "compact_placement"),
+            "{case}"
+        );
+        let group = group_of(&found, "XH/XU/XG", &members);
+        let compact = rule_in(group, "compact_placement");
+        assert_eq!(
+            (
+                group.frame.as_str(),
+                compact.measured.value,
+                compact.measured.passed,
+                compact.inner,
+                compact.axes.as_str()
+            ),
+            ("XH", 7.0, false, true, "XH"),
+            "{case}"
+        );
+        assert_eq!((stats.frames, stats.wholes), (1, 0), "{case}");
+        assert_eq!(stats.canonical, ["holder"], "{case}");
+        reports.push(found);
+    }
+    assert_eq!(reports[0], reports[1]);
 }
 
 /// `bad`, a cell of one transistor whose channel's gate is no MOSFET's of

@@ -19,8 +19,8 @@ state what was built. #502 landed the whole stack:
 - **Step 2:** #504, #505 and #506.
 - **Step 3:** #507, #508 and #511 (the sweep test).
 - **Step 4:** #509, #510 and #512 to #517, with the reference evaluator and the
-  scaling tests. Its status note lists three tests asked for below that weren't
-  written.
+  scaling tests. Its status note names two tests added later and one asked for
+  below that is left out.
 - **Device recognition independent of matching groups:** #518 tests it, and #519
   has the sign-off check every recorded passive.
 
@@ -1242,12 +1242,12 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
      group of two; joined ports; an n-well at the reach; a device in an array
      and beyond it; abutting diffusion; a malformed block unread, read and
      beside a group of the parent's own; `ReportStats` (whole readings, frames,
-     cells read by themselves, placements, untouched, active fallbacks). Three
-     tests that this proposal asks for weren't written: the report's named error
-     for a frame past 64 bits; that an active fallback alone recognises no
-     passives; and the staggered array below an untested helper with something
-     near it, so that its compact placement is measured again rather than
-     inherited.
+     cells read by themselves, placements, untouched, active fallbacks). Two
+     tests were added on 2026-12-22: an active fallback alone recognises no
+     passives and meshes no wiring, and the staggered array below an untested
+     helper is measured again along the holder's axes, whether or not the parent
+     declares the array too. The report's named error for a frame past 64 bits
+     is left untested, as no layout comes near.
 
 ### Measurements on the implementation stack
 
