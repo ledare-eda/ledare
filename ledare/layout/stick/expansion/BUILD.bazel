@@ -139,6 +139,8 @@ rust_library(
         "lib.rs",
         "lines.rs",
         "opposing.rs",
+        "opposing/orbits.rs",
+        "opposing/sites.rs",
         "opposing_tests.rs",
         "orders.rs",
         "orders_tests.rs",
