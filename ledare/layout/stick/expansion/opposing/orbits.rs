@@ -367,9 +367,10 @@ impl<'o> Orbits<'o> {
             .collect()
     }
 
-    /// Whether `link` is one of a correspondence refused for the pairs that it
-    /// maps ([`Orbits::unlike`], [`Orbits::bridges_apart`]), which pairs none
-    /// of their fallbacks' vias.
+    /// Whether `link` pairs none of its fallbacks' vias: its correspondence is
+    /// refused for the pairs that it maps ([`Orbits::unlike`],
+    /// [`Orbits::bridges_apart`]), or it maps a `DIRECT` pair onto a join
+    /// without a via, which leaves nothing to pair and isn't refused.
     pub fn refuses(&self, link: &Link) -> bool {
         let direct = |i: usize| self.pairs[i].family == constructions::DIRECT;
         match (self.place(&link.a), self.place(&link.b)) {
