@@ -5202,18 +5202,26 @@ So Stick's expansion emits a site of the construction catalogue ("A graph's
 sites are places where the lowering chooses one of several constructions, ..."
 and "A site's writer instantiates it from the construction catalogue, ..."), and
 leaves out only the alternatives that design intent or the layout's statements
-exclude. The expansion may judge coarsely where to offer a choice, by an
-envelope or a crowding trigger, as that bounds the solve's binaries; it doesn't
-judge which construction fits. It applies to what Stick writes for a diagram; a
-script may still write a construction itself, as with `reach`. *Rejected:* the
-expansion choosing by bounds derived from PDK figures, as it did for facing
-joins (each bound approximated the lowering's rules and failed at an edge that
-it left out, and each PDK added more of them); the same bounds as a table of
-data (the same approximation, stored elsewhere); trying one construction and
-lowering again with another on failure (several slow solves, no joint choice
-between neighbouring sites, and a failure with another cause retried in vain);
-words for the constructions in a diagram (offsets follow from device sizes and
-the PDK, so a diagram would need conditions on both).
+exclude, or that don't apply to the side or the layers on which the placement
+puts the joins. Where a choice isn't worth its binaries, the expansion writes
+one plain construction and no site: a via each beyond a family's envelope, a
+stacked via that no wire is written to cross, or one shared via for two aligned
+joins that no trigger opens. The last is the one fit that it judges from a PDK
+figure, by the lowering's own rule of an escape's place ("Two rows' contacts, or
+two rows' gate straps, that face each other on one wire are joined as the
+construction catalogue offers, ..."). Its envelopes and triggers say only where
+to offer a choice; among the constructions offered, the lowering judges which
+fits and which is best. It applies to what Stick writes for a diagram; a script
+may still write a construction itself, as with `reach`. *Rejected:* the
+expansion choosing between a shared via, a reach and a via each by bounds
+derived from PDK figures, as it did for facing joins that don't align (each
+bound approximated the lowering's rules and failed at an edge that it left out,
+and each PDK added more of them); the same bounds as a table of data (the same
+approximation, stored elsewhere); trying one construction and lowering again
+with another on failure (several slow solves, no joint choice between
+neighbouring sites, and a failure with another cause retried in vain); words for
+the constructions in a diagram (offsets follow from device sizes and the PDK, so
+a diagram would need conditions on both).
 
 **A graph's sites are places where the lowering chooses one of several
 constructions, each an alternative subgraph, which the rest of the graph and the
@@ -5449,67 +5457,68 @@ the data constructions.txtpb, the crate `constructions`;
 §1 and §5) names each alternative's items by ids and the family's slots by `$`
 references, and declares its preference tier, the design intents that it
 requires (`SHARED_VIA_ALLOWED`, `REACH_FROM_UPPER_ALLOWED`,
-`REACH_FROM_LOWER_ALLOWED`), its coarse envelope (a pitch multiple that the
-writer turns into nm from the escape layer's pitch, so the crate reads no PDK)
-and its map onto itself under `MIRROR_X`, `MIRROR_Y` and `HALF_TURN`.
-`validate_family` refuses a family whose references dangle, whose junctions end
-fewer than two segments, whose segments and landings leave its pins and track
-apart, or whose symmetry isn't a bijection that is its own inverse node for node
-and moves every segment, landing, access, binding, intent and cover as the
-transform moves the plane; the structural tests also move each alternative's
-witness points and covers and check the image's. `site` instantiates a family
-for the intents allowed and the statements' demands on the via slots (a
-statement naming one drops alternatives that bind none, conflicting ones drop
-those that bind both to one via), `images`/`self_image` state the sites'
-`SiteImage`s from the table, and `fallback` gives the plain construction beyond
-the envelope: the alternative named for an upper pin left of the lower one, its
-`MIRROR_X` image for the other way, a via bound to one slot named as the slot.
-`opposing_joins_direct`'s bridges carry no `NativeAccess`: an access holds its
-landing in its lane, where the lowering lets no wire stand past its end, and the
-bridges need their overhang for the least area of a short run. A family along
-one line, `rail_end_strap_join`, has no pins and no envelope, as its writer
-opens it wherever its own rule finds one: its node slots, which a segment may
-end at and a via stand at (`ConstructionVia.at`), and its via slots stay
-themselves under every transform, and `validate_family` holds each alternative
-to join its track's two ends and each node slot that it names to another slot.
-Its writer binds what the symbols can't say: the widths of a layer slot's
-segments, the alternatives that the placement leaves out (which side of a rail's
-end, which of two layers is the lower) and nodes that are the alternatives' own,
-a rail's end's pin; `chained` instantiates it once for each of several columns
-along the line as one site, and `chained_images` states its images instance by
-instance. Where the columns stand either side of the family's own asymmetry,
-`chained_taking` has each instance of each of the site's alternatives take the
-family's alternative that a `Taking` names, and `chained_image_taking` maps each
-alternative onto the one in which each instance takes the image of what its
-counterpart takes; `chained` and `chained_images` are the takings in which every
-instance takes one alternative (`uniformly`) ("A strap that lands on a rail's
-end, where the rail's metal 1 is taken on beyond that end to a column that the
-strap doesn't list, standing under the strap's run, ..."). The joint-
-enumeration oracle (program/catalogue_oracle_tests.rs) sits in the lowering's
-last directory, and each PDK's `construction_qualification_test` (the drawing's
-lowering cases, construction_qualification_test.bzl) lowers through the
-production `lower` program, one request per placement, because the drawing may
-run the lowering's program but link none of its crates (directories.bzl), as the
-runfiles give it, its requests unrecorded. The qualification resolves the sites'
-slots in the drawing's statements of cuts before `finish`, as the drawing of a
-graph of sites must once Stick emits them (step 4); it counts as answered, not
-as a dead zone, a clean conflict where conflicting cuts leave two vias that
-don't fit, before any offset draws, and one that names a neighbour's wire whose
-escape or via stands in a join's own lane; every other failure is a dead zone.
-The grid covers `opposing_joins_on_track` and `opposing_joins_direct`, whose
-choice it was built to prove. The later families, `facing_feet_on_track`,
-`stepped_via_stack` and `rail_end_strap_join`, rest on the structural tests, the
-oracle and drawn cases checked by DRC on both PDKs, which the user judged enough
-(2026-12-22). *Rejected:* PDK thresholds or selection formulas in the catalogue
-or in `pdks/<pdk>/<pdk>.txtpb` (the drift that the catalogue removes);
-hand-written sites in the oracle (they test the oracle, not the catalogue);
-widening the lowering's crates' visibility to the drawing for an in-process
-qualification (breaks the directory order for a test's speed); the cases'
-`wire_checked` stand-in for each of the qualification's lowerings (a script
-written afresh for each, whose first run on macOS took 0.1–0.4 s, five to eight
-times the lowering; the other cases hold the requests to their encoding); one
-fallback per orientation in the catalogue (the `MIRROR_X` table already says
-it).
+`REACH_FROM_LOWER_ALLOWED`, `STEP_ALLOWED`), its coarse envelope (a pitch
+multiple that the writer turns into nm from the escape layer's pitch, so the
+crate reads no PDK) and its map onto itself under `MIRROR_X`, `MIRROR_Y` and
+`HALF_TURN`. `validate_family` refuses a family whose references dangle, whose
+junctions end fewer than two segments, whose segments and landings leave its
+pins and track apart, or whose symmetry isn't a bijection that is its own
+inverse node for node and moves every segment, landing, access, binding, intent
+and cover as the transform moves the plane; the structural tests also move each
+alternative's witness points and covers and check the image's. `site`
+instantiates a family for the intents allowed and the statements' demands on the
+via slots (a statement naming one drops alternatives that bind none, conflicting
+ones drop those that bind both to one via), `images`/`self_image` state the
+sites' `SiteImage`s from the table, and `fallback` gives the plain construction
+beyond the envelope: the alternative named for an upper pin left of the lower
+one, its `MIRROR_X` image for the other way, a via bound to one slot named as
+the slot. `opposing_joins_direct`'s bridges carry no `NativeAccess`: an access
+holds its landing in its lane, where the lowering lets no wire stand past its
+end, and the bridges need their overhang for the least area of a short run. A
+family along one line, `rail_end_strap_join`, has no pins and no envelope, as
+its writer opens it wherever its own rule finds one: its node slots, which a
+segment may end at and a via stand at (`ConstructionVia.at`), and its via slots
+stay themselves under every transform, and `validate_family` holds each
+alternative to join its track's two ends and each node slot that it names to
+another slot. Its writer binds what the symbols can't say: the widths of a layer
+slot's segments, the alternatives that the placement leaves out (which side of a
+rail's end, which of two layers is the lower) and nodes that are the
+alternatives' own, a rail's end's pin; `chained` instantiates it once for each
+of several columns along the line as one site, and `chained_images` states its
+images instance by instance. Where the columns stand either side of the family's
+own asymmetry, `chained_taking` has each instance of each of the site's
+alternatives take the family's alternative that a `Taking` names, and
+`chained_image_taking` maps each alternative onto the one in which each instance
+takes the image of what its counterpart takes; `chained` and `chained_images`
+are the takings in which every instance takes one alternative (`uniformly`) ("A
+strap that lands on a rail's end, where the rail's metal 1 is taken on beyond
+that end to a column that the strap doesn't list, standing under the strap's
+run, ..."). The joint-enumeration oracle (program/catalogue_oracle_tests.rs)
+sits in the lowering's last directory, and each PDK's
+`construction_qualification_test` (the drawing's lowering cases,
+construction_qualification_test.bzl) lowers through the production `lower`
+program, one request per placement, because the drawing may run the lowering's
+program but link none of its crates (directories.bzl), as the runfiles give it,
+its requests unrecorded. The qualification resolves the sites' slots in the
+drawing's statements of cuts before `finish`, as the drawing of a graph of sites
+must; it counts as answered, not as a dead zone, a clean conflict where
+conflicting cuts leave two vias that don't fit, before any offset draws, and one
+that names a neighbour's wire whose escape or via stands in a join's own lane;
+every other failure is a dead zone. The grid covers `opposing_joins_on_track`
+and `opposing_joins_direct`, whose choice it was built to prove. The later
+families, `facing_feet_on_track`, `stepped_via_stack` and `rail_end_strap_join`,
+rest on the structural tests, the oracle and drawn cases checked by DRC on both
+PDKs, which the user judged enough (2026-12-22). *Rejected:* PDK thresholds or
+selection formulas in the catalogue or in `pdks/<pdk>/<pdk>.txtpb` (the drift
+that the catalogue removes); hand-written sites in the oracle (they test the
+oracle, not the catalogue); widening the lowering's crates' visibility to the
+drawing for an in-process qualification (breaks the directory order for a test's
+speed); the cases' `wire_checked` stand-in for each of the qualification's
+lowerings (a script written afresh for each, whose first run on macOS took
+0.1–0.4 s, five to eight times the lowering; the other cases hold the requests
+to their encoding); completeness proved against a separate SMT model (it would
+drift from what the proofs, the fills and the DRC enforce); one fallback per
+orientation in the catalogue (the `MIRROR_X` table already says it).
 
 **An infeasible lowering reports a conflict: constraints that can't all hold,
 each of them needed.** Listing every row of the solve, as it did, is useless for
@@ -12538,12 +12547,15 @@ stated two ways) or may not fit (a neighbour's escape near), and no block's
 aligned pair meets one (2026-12-11: no block's expansion or layout golden
 moved). The crowding figure, twice the escapes' pitch, is the expansion's
 judgement of where to offer the choice, not of what fits, which stays the
-lowering's: a pair that opens may still take `aligned`. Rows place a
-transistor's contact or gate strap one escape wide across, so two aligned
-windows of today's rows are one window, and a via each of an opened pair whose
-`cuts` differ finds no room (the qualification's conflicting cuts, under 775 nm
-on gf180mcuD and 555 nm on sky130A), which the lowering's conflict names; a
-crowded wire of the two alone draws on metal 1 (`opposing_joins_tests.rs`).
+lowering's: a pair that opens may still take `aligned`. The tiers of
+`opposing_joins_on_track`, which decide only where every other term ties, prefer
+`aligned`, one symmetric via with no stub, then a via each, which keeps metal 1
+clear and halves each via's current, then a reach, whose stub is asymmetric.
+Rows place a transistor's contact or gate strap one escape wide across, so two
+aligned windows of today's rows are one window, and a via each of an opened pair
+whose `cuts` differ finds no room (the qualification's conflicting cuts, under
+775 nm on gf180mcuD and 555 nm on sky130A), which the lowering's conflict names;
+a crowded wire of the two alone draws on metal 1 (`opposing_joins_tests.rs`).
 *Rejected* for the triggers: opening every aligned pair of a block whose pairs
 any trigger opens (the same churn and binaries); a symmetry partner left plain
 where its image opens (a `DIRECT` site's image a plain via is refused, an

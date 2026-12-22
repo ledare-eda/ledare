@@ -6,15 +6,16 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: declarative construction catalogues chosen by the lowering
 
 Status: done on 2026-12-22 (proposed on 2026-12-07, decided on 2026-12-08).
-Steps 1 to 4 and step 5's families are built and merged on main, and the durable
+Steps 1 to 4 and step 5's families are built and merged on main, and the main
 decisions are recorded in
 [decisions/routing.md](../../internal/decisions/routing.md), the principle below
 as "Where a routing topology is a design choice, the layout states it; ...". No
-result of step 0, a throwaway prototype, was recorded. Two things are left out
-or for later ([Left for later](#left-for-later)): the full grid of qualification
-covers two rows' facing joins alone, and no family makes a jog of one pin's
-drop. The sections below keep the proposal's text as written before and during
-the work, its citations of the code as they stood then.
+result of step 0, a throwaway prototype, was recorded. Three things are left out
+or for later ([Left for later](#left-for-later)): a jog of one pin's drop, local
+m1 jogs as a family of their own, and the full grid of qualification for
+families other than two rows' facing joins. The sections below keep the
+proposal's text as written before and during the work, its citations of the code
+as they stood then.
 
 Built across these pull requests, in step order:
 
@@ -1255,12 +1256,13 @@ a row and a track two metals above it.
   for a straight drop each, one drop could step aside on its own metal first.
   The downstream SAR ADC's logic (`sar_logic` and its `control`) writes such
   jogs on m5 by hand in its scripts, which measure the pins to choose which drop
-  jogs and which way, by a pitch that the scripts state themselves; whether the
-  lowering would draw the straight drops wasn't tried. A script can write a jog
-  (`junction` and `segment`), so a family waits for a second design that needs
-  one. It would be a family of one pin, a straight drop or a jog left or right,
-  and its harder part is when to offer it, so that a large parent doesn't open a
-  site at every pin.
+  jogs and which way, by widths and spaces that the scripts state themselves
+  (`control` jogs every pin too short to hold a drop, near another's or not);
+  whether the lowering would draw the straight drops wasn't tried. A script can
+  write a jog (`junction` and `segment`), so a family waits for a second design
+  that needs one. It would be a family of one pin, a straight drop or a jog left
+  or right, and its harder part is when to offer it, so that a large parent
+  doesn't open a site at every pin.
 - **Local m1 jogs**, which step 5 lists, get no family of their own. A wire of
   two facing joins alone has them (`opposing_joins_direct`'s `jog_left` and
   `jog_right`), other facing pairs have the reaches, and no design met so far
