@@ -180,7 +180,7 @@ pub(super) struct TouchingState {
 
 /// Cartesian product of `groups`, returning `Err(count)` when the total number
 /// of combinations exceeds `limit`.
-pub(super) fn cartesian_product<T: Clone>(
+pub(crate) fn cartesian_product<T: Clone>(
     groups: &[Vec<T>],
     limit: usize,
 ) -> Result<Vec<Vec<T>>, usize> {

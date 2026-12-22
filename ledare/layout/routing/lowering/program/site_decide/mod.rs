@@ -54,6 +54,7 @@ use crate::{Discovery, Error, How};
 
 pub use bound_lines::is_pending_site_correspondence;
 pub use choices::merge_coupled_choices;
+pub(crate) use guards::cartesian_product;
 pub use joins::canonicalize_merged_runs;
 pub use project::Projected;
 

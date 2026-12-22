@@ -26,8 +26,8 @@ use super::reconcile::Reconciled;
 use super::{Context, State};
 use crate::site_locals::{BaseOrder, Local, Uncond};
 use crate::site_orders::{
-    Boxed, CrossClusters, Inactive, Ordering, Side, Spacing, Taken, cross_clusters, cross_held,
-    cross_orbit_relations, offered_held, precompute_boxes,
+    Among, Boxed, CrossClusters, Inactive, Ordering, Probes, Side, Spacing, Taken, cross_clusters,
+    cross_held, cross_orbit_relations, offered_held, precompute_boxes,
 };
 use crate::site_symmetry::both;
 use crate::{Error, Orders};
@@ -909,18 +909,22 @@ pub(super) fn apply_orders_and_cross_separations<S: Solver + Clone>(
         );
     }
     let cross_cl = cross_clusters(
-        ctx.given.tech,
+        &Among {
+            tech: ctx.given.tech,
+            rows_at: &ctx.held_rows.rows_at,
+            base_footprints: &state.found.footprints,
+            base_before: &base_before_cuts,
+            base_clusters: &orders.clustered,
+            locals: ctx.locals,
+            live: ctx.live,
+            all_choices: &all_choices_for_clusters,
+        },
         &mut state.found.constraints,
-        uncond_clusters,
-        &ctx.held_rows.rows_at,
-        &state.found.footprints,
-        &base_before_cuts,
-        &orders.clustered,
-        ctx.locals,
-        ctx.live,
-        &mut keep_off.probes,
-        &keep_off.probe_of,
-        &all_choices_for_clusters,
+        &mut Probes {
+            uncond: uncond_clusters,
+            each: &mut keep_off.probes,
+            probe_of: &keep_off.probe_of,
+        },
         &mut state.ordering,
     )?;
     apply_cross_orbit_separations(ctx, state, keep_off, joins, cross_runs, &cross_cl)?;
