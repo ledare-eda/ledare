@@ -1,0 +1,531 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Choose the wiring of a flat, LVS-checked module for simulation.
+//!
+//! Use the original PDK devices and annotation. No bench or simulated
+//! values enter the choice. Never change the extraction itself.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use circuit_rust_proto::ledare::{Cards, Module, cards::card::Element, device, module};
+use compile_rust_proto::ledare::sim::Annotated;
+use pdk_rust_proto::ledare::Pdk;
+use rc_reduction::wiring::{Preserve, Selection, Source, plates};
+
+/// How much wiring detail the caller is prepared to trade for speed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Level {
+    /// Protect shared matched contacts and keep smaller extractions.
+    Default,
+    /// Also consider smaller models that can move sensitive contacts.
+    Aggressive,
+}
+
+/// A replacement for the cards of one module, if worthwhile.
+pub struct Trial {
+    /// Effective level and fitted cards, or None for the full extraction.
+    pub replacement: Option<(Level, Cards)>,
+    /// What was requested and what will actually be simulated.
+    pub note: String,
+}
+
+struct Model {
+    level: Level,
+    cards: Cards,
+    method: &'static str,
+}
+
+fn taps(a: &Annotated) -> impl Iterator<Item = String> + '_ {
+    a.pins
+        .iter()
+        .flat_map(|p| &p.points)
+        .flat_map(|p| &p.nodes)
+        .map(|p| p.node.clone())
+}
+
+/// The capacitor-only case is separate because the port loss model
+/// needs to account for every physical capacitor unit.
+pub enum Array {
+    /// Another kind of circuit. Try the general wiring fits.
+    Other,
+    /// An array, but the model was inapplicable or not worth using.
+    Full,
+    /// Passive wiring for the original units and its loss estimates.
+    Reduced(plates::Model),
+}
+
+/// Try the array method without modifying the input. The private AC
+/// comparison also reads the model's estimates before simulation.
+///
+/// # Errors
+/// Inconsistent device, schematic, class or extraction data.
+pub fn array(module: &Module, a: &Annotated, pdk: &Pdk) -> Result<Array, String> {
+    let Some(schematic) = a.schematic.as_option() else {
+        return Ok(Array::Full);
+    };
+    // A resistor can vary. A fixed capacitor can lack a unit entry.
+    if !a.places.places.is_empty()
+        || !schematic.modules.iter().all(|m| {
+            let Some(module::Body::Netlist(b)) = &m.body else {
+                return false;
+            };
+            b.devices
+                .iter()
+                .all(|d| matches!(&d.kind, Some(device::Kind::PdkCapacitor(_))))
+        })
+    {
+        return Ok(Array::Other);
+    }
+    let units: BTreeMap<_, _> = a
+        .units
+        .units
+        .iter()
+        .map(|u| (u.instance.clone(), u.device.clone()))
+        .collect();
+    if units.len() != a.units.units.len() {
+        return Err("a passive unit occurs more than once".into());
+    }
+    let cards = circuit_cards::body(module).ok_or("missing extracted cards")?;
+    if units.is_empty()
+        || cards
+            .cards
+            .iter()
+            .any(|c| matches!(&c.element, Some(Element::Device(_))) && !units.contains_key(&c.name))
+    {
+        return Ok(Array::Full);
+    }
+    let mut used = BTreeSet::new();
+    for m in &schematic.modules {
+        if let Some(module::Body::Netlist(b)) = &m.body {
+            for d in &b.devices {
+                if let Some(device::Kind::PdkCapacitor(cap)) = &d.kind {
+                    used.insert(cap.device_class.as_str());
+                }
+            }
+        }
+    }
+    let classes = capacitor_classes(pdk, &used)?;
+    let source = Source {
+        schematic,
+        fingers: &BTreeMap::new(),
+        observed: &taps(a).collect(),
+    };
+    Ok(match source.plates(module, &units, &classes)? {
+        None => Array::Full,
+        Some(m) => Array::Reduced(m),
+    })
+}
+
+fn select(
+    module: &Module,
+    a: &Annotated,
+    pdk: &Pdk,
+    level: Level,
+    held: &BTreeSet<String>,
+) -> Result<Option<Model>, String> {
+    let Some(schematic) = a.schematic.as_option() else {
+        return Ok(None);
+    };
+    let fingers: BTreeMap<_, _> = a
+        .places
+        .places
+        .iter()
+        .map(|p| (p.instance.clone(), p.device.clone()))
+        .collect();
+    if fingers.len() != a.places.places.len() {
+        return Err("a finger occurs more than once in the placed devices".into());
+    }
+    if held.is_empty() {
+        match array(module, a, pdk)? {
+            Array::Reduced(m) => {
+                return Ok(Some(Model {
+                    cards: m.cards,
+                    method: "capacitor plates",
+                    level: Level::Default,
+                }));
+            }
+            Array::Full => return Ok(None),
+            Array::Other => {}
+        }
+    }
+    let observed = taps(a).chain(held.iter().cloned()).collect();
+    let source = Source {
+        schematic,
+        fingers: &fingers,
+        observed: &observed,
+    };
+
+    let trial = match (level, held.is_empty()) {
+        (Level::Default, true) => source.sizing_with_logic(module)?,
+        (Level::Default, false) => source.sizing(module)?,
+        (Level::Aggressive, true) => source.aggressive(module, Preserve::Taps)?,
+        (Level::Aggressive, false) => source.aggressive(module, Preserve::Wires)?,
+    };
+    let method = match trial.selection {
+        Selection::Full => return Ok(None),
+        Selection::Matched | Selection::CompactMatched => "distributed contacts",
+        Selection::Hybrid => "contacts and wire interiors",
+        Selection::Logic => "logic wiring",
+        Selection::Local => "nearby contacts",
+        Selection::Sparse => "terminal impedances",
+    };
+    Ok(Some(Model {
+        level: if matches!(
+            trial.selection,
+            Selection::Local | Selection::Sparse | Selection::CompactMatched
+        ) {
+            Level::Aggressive
+        } else {
+            Level::Default
+        },
+        cards: trial.cards,
+        method,
+    }))
+}
+
+// Treat the model as a candidate. In particular a simulator pin lookup
+// maps the name of a finger contact back to the original schematic net.
+// Preserving resistive connectivity alone is insufficient for this.
+fn preserves(
+    annotation: &Annotated,
+    held: &BTreeSet<String>,
+    original: &Cards,
+    model: &Cards,
+    before: &std::collections::HashSet<String>,
+    after: &std::collections::HashSet<String>,
+) -> Result<bool, String> {
+    let Some(schematic) = annotation.schematic.as_option() else {
+        return Ok(false);
+    };
+    let roots = net_names::flat_nets(schematic).map_err(|e| e.words)?;
+    if roots
+        .iter()
+        .any(|n| before.contains(n) && !after.contains(n))
+        || taps(annotation).any(|n| !after.contains(&n))
+        || !held.iter().all(|n| after.contains(n))
+    {
+        return Ok(false);
+    }
+    fn devices(cards: &Cards) -> impl Iterator<Item = &circuit_rust_proto::ledare::cards::Card> {
+        cards
+            .cards
+            .iter()
+            .filter(|c| matches!(c.element, Some(Element::Device(_))))
+    }
+    let mut rewritten = devices(model);
+    for card in devices(original) {
+        let Some(next) = rewritten.next() else {
+            return Ok(false);
+        };
+        let mut expected = card.clone();
+        let Some(Element::Device(d)) = &mut expected.element else {
+            unreachable!()
+        };
+        let pins = circuit_cards::nets(next);
+        if d.nets.len() != pins.len() {
+            return Ok(false);
+        }
+        for (old, new) in d.nets.iter_mut().zip(pins) {
+            if old != new {
+                if net_names::net(old, &roots) != net_names::net(new, &roots) {
+                    return Ok(false);
+                }
+                old.clone_from(new);
+            }
+        }
+        if &expected != next {
+            return Ok(false);
+        }
+    }
+    Ok(rewritten.next().is_none())
+}
+
+/// Select a passive wiring model for an extraction. `held` contains every
+/// node of any complete wiring components that the caller must preserve.
+///
+/// # Errors
+/// Inconsistent device, schematic or extraction data. When the input is
+/// valid but a fit is unsuitable, keep the full extraction.
+pub fn reduce(
+    module: &Module,
+    annotation: Option<&Annotated>,
+    pdk: &Pdk,
+    level: Level,
+    held: &BTreeSet<String>,
+) -> Result<Trial, String> {
+    let cards = circuit_cards::body(module).ok_or("expected an extracted module of cards")?;
+    let request = match level {
+        Level::Default => "reduced",
+        Level::Aggressive => "aggressively_reduced",
+    };
+    let before = circuit_cards::nodes(module, cards);
+    let old = before.len();
+    let count = cards.cards.len();
+    let full = |why: &str| Trial {
+        replacement: None,
+        note: format!(
+            "Requested {request}. Kept the full extraction ({old} nodes, {count} cards).{why}"
+        ),
+    };
+    let Some(a) = annotation else {
+        return Ok(full(""));
+    };
+    let Some(model) = select(module, a, pdk, level, held)? else {
+        return Ok(full(""));
+    };
+    let nodes = circuit_cards::nodes(module, &model.cards);
+    if !preserves(a, held, cards, &model.cards, &before, &nodes)? {
+        return Ok(full(
+            " The candidate did not preserve all required nets, pins and devices.",
+        ));
+    }
+    let new = nodes.len();
+    let after = model.cards.cards.len();
+    let fallback = if level != model.level {
+        " Used the default reduction."
+    } else {
+        ""
+    };
+    let note = format!(
+        "Requested {request}.{fallback} Reduced {} from {old} nodes and {count} cards to {new} nodes and {after} cards. Results are approximate. LVS covers the original layout.",
+        model.method
+    );
+    Ok(Trial {
+        replacement: Some((model.level, model.cards)),
+        note,
+    })
+}
+
+fn capacitor_classes(
+    pdk: &Pdk,
+    used: &BTreeSet<&str>,
+) -> Result<BTreeMap<String, plates::Class>, String> {
+    let mut classes = BTreeMap::new();
+    for c in &pdk.capacitor_classes {
+        if !used.contains(c.name.as_str()) {
+            continue;
+        }
+        let density = quantity::value_in(&c.density, "F/m^2")
+            .map_err(|e| format!("density of {}: {e}", c.name))?;
+        classes.insert(
+            c.name.clone(),
+            plates::Class {
+                cell: c.cell.clone(),
+                extracted_cell: c.extracted_cell.clone(),
+                density,
+            },
+        );
+    }
+    Ok(classes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use circuit_rust_proto::ledare::{Netlist, Port, cards};
+    use compile_rust_proto::ledare::sim::{NodeWeight, PinPoint, PlacedPin};
+    use pdk_rust_proto::ledare::CapacitorClass;
+
+    fn cards(gate: &str) -> Cards {
+        Cards {
+            cards: vec![cards::Card {
+                name: "X0".into(),
+                element: Some(Element::from(cards::Device {
+                    cell: "fet".into(),
+                    nets: ["y", gate, "vss", "vss"].map(String::from).to_vec(),
+                    ..Default::default()
+                })),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn recognize_the_same_gate_and_preserve_every_anchor() {
+        let mut a = Annotated::default();
+        let package = a.schematic.get_or_insert_default();
+        package.top = "dut".into();
+        package.modules.push(Module {
+            name: "dut".into(),
+            ports: ["a", "y", "vss"]
+                .map(|name| Port {
+                    name: name.into(),
+                    ..Default::default()
+                })
+                .to_vec(),
+            body: Some(module::Body::from(Netlist {
+                nets: ["a", "vss", "y"].map(String::from).to_vec(),
+                ..Default::default()
+            })),
+            ..Default::default()
+        });
+        a.pins.push(PlacedPin {
+            points: vec![PinPoint {
+                nodes: vec![NodeWeight {
+                    node: "a.t1".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let held = BTreeSet::from(["y.t1".to_string()]);
+        let before = std::collections::HashSet::from(
+            ["a", "a.t1", "a.t2", "y", "y.t1", "vss"].map(String::from),
+        );
+        let mut after = before.clone();
+        after.remove("a.t2");
+        after.insert("a.z1".into());
+        let original = cards("a.t2");
+        let ok = |model: &Cards, nodes: &std::collections::HashSet<String>| {
+            preserves(&a, &held, &original, model, &before, nodes).unwrap()
+        };
+        assert!(ok(&cards("a.z1"), &after));
+        for wrong in ["y.t1", "a.rc1", "a.z1_"] {
+            let mut attempted = after.clone();
+            attempted.insert(wrong.into());
+            assert!(!ok(&cards(wrong), &attempted));
+        }
+        let mut changed = cards("a.z1");
+        changed.cards[0].name = "X1".into();
+        assert!(!ok(&changed, &after));
+        assert!(!ok(&Cards::default(), &after));
+        for n in ["a", "y.t1", "a.t1"] {
+            let mut missing = after.clone();
+            missing.remove(n);
+            assert!(!ok(&cards("a.z1"), &missing), "{n}");
+        }
+    }
+
+    #[test]
+    fn read_density_only_for_used_classes() {
+        let pdk = Pdk {
+            capacitor_classes: vec![CapacitorClass {
+                name: "unused".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        assert!(
+            capacitor_classes(&pdk, &BTreeSet::new())
+                .unwrap()
+                .is_empty()
+        );
+        assert!(capacitor_classes(&pdk, &BTreeSet::from(["unused"])).is_err());
+    }
+    #[test]
+    fn report_the_actual_fit_or_the_unchanged_extraction() {
+        use circuit_rust_proto::ledare::{Device, Mosfet};
+        use compile_rust_proto::ledare::sim::{Place, Unit};
+        let pdk = Pdk::default();
+        let mut a = Annotated::default();
+        let pkg = a.schematic.get_or_insert_default();
+        pkg.top = "dut".into();
+        pkg.modules.push(Module {
+            name: "dut".into(),
+            body: Some(module::Body::from(Netlist {
+                nets: ["a", "vss", "y"].map(String::from).to_vec(),
+                devices: vec![Device {
+                    name: "M".into(),
+                    kind: Some(device::Kind::from(Mosfet {
+                        d: "y".into(),
+                        g: "a".into(),
+                        s: "vss".into(),
+                        b: "vss".into(),
+                        cell: "fet".into(),
+                        finger_width_nm: 1000,
+                        length_nm: 150,
+                        multiplier: 1,
+                        fingers: 1,
+                        ..Default::default()
+                    })),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })),
+            ..Default::default()
+        });
+        let finger = Place {
+            instance: "X0".into(),
+            device: "M".into(),
+            ..Default::default()
+        };
+        a.places.get_or_insert_default().places.push(finger.clone());
+        let mut body = cards("a.t128");
+        let mut node = String::from("a");
+        for i in 1..=128 {
+            let next = format!("a.t{i}");
+            body.cards.push(cards::Card {
+                name: format!("R{i}"),
+                element: Some(Element::Resistor(Box::new(cards::Ideal {
+                    nets: vec![node, next.clone()],
+                    value: "1".into(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            });
+            node = next;
+        }
+        let m = Module {
+            name: "dut_extracted".into(),
+            body: Some(module::Body::from(body)),
+            ..Default::default()
+        };
+        let none = BTreeSet::new();
+        let go = |a: &Annotated, held: &BTreeSet<String>| {
+            reduce(&m, Some(a), &pdk, Level::Aggressive, held)
+        };
+        let trial = go(&a, &none).unwrap();
+        assert_eq!(trial.replacement.unwrap().0, Level::Default);
+        assert!(trial.note.contains("Used the default reduction."));
+        let held = circuit_cards::nodes(&m, circuit_cards::body(&m).unwrap())
+            .into_iter()
+            .collect();
+        let full = go(&a, &held).unwrap();
+        assert!(full.replacement.is_none());
+        assert!(full.note.contains("Kept the full extraction"));
+        a.places.get_or_insert_default().places.push(finger);
+        assert!(
+            go(&a, &none)
+                .err()
+                .unwrap()
+                .contains("finger occurs more than once")
+        );
+
+        // An internal measurement must bypass the capacitor-only method.
+        // Duplicate records make it observable whether we entered that method.
+        let mut passive = Annotated::default();
+        let pkg = passive.schematic.get_or_insert_default();
+        pkg.top = "dut".into();
+        pkg.modules.push(Module {
+            name: "dut".into(),
+            body: Some(module::Body::from(Netlist::default())),
+            ..Default::default()
+        });
+        passive.units.get_or_insert_default().units = vec![Unit::default(); 2];
+        let empty = Module {
+            body: Some(module::Body::from(Cards::default())),
+            ports: vec![Port {
+                name: "p".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let try_fit =
+            |held: &BTreeSet<String>| reduce(&empty, Some(&passive), &pdk, Level::Default, held);
+        assert!(
+            try_fit(&none)
+                .err()
+                .unwrap()
+                .contains("unit occurs more than once")
+        );
+        assert!(
+            try_fit(&BTreeSet::from(["p".into()]))
+                .unwrap()
+                .replacement
+                .is_none()
+        );
+    }
+}

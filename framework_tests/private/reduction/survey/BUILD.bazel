@@ -77,11 +77,12 @@ first_stages(
     tags = ["manual"],
 )
 
-# The eight default methods on 61 first fixtures took 4.7 s on one CPU.
-# Small allows four times that even at twice the standalone duration.
+# The previous survey took 4.7 s for 61 first fixtures. The reruns with
+# shuffled names repeat up to four additional models on each. Allow the
+# full method list and time sharing with other layout and simulation tests.
 rust_test(
     name = "survey_test",
-    size = "small",
+    size = "medium",
     srcs = ["survey_test.rs"],
     args = ["$(rlocationpaths :stages)"],
     data = [":stages"],
@@ -94,6 +95,7 @@ rust_test(
         "//ledare/circuit:cards_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:magic_netlist_rust",
+        "//ledare/circuit:net_names_rust",
         "//ledare/sim:simulations_rust_proto",
         "@rules_rust//rust/runfiles",
     ],

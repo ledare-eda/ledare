@@ -55,7 +55,7 @@ impl Source<'_> {
         if !self.fingers.is_empty() || units.is_empty() {
             return Ok(None);
         }
-        let plan = self.plan(module, Guard::None)?;
+        let (plan, anchors) = self.unordered(module, Guard::None)?;
         let n = plan.graph.len();
         let k = plan.nets.len();
         if !(2..=24).contains(&k)
@@ -73,12 +73,20 @@ impl Source<'_> {
         {
             return Ok(None);
         }
+        let plan = plan.ordered(anchors);
+        // Both the charge calibration and its fallback select a model
+        // for the whole array. Never break ties by choosing one plate.
+        if !plan.order.families.is_empty() || !plan.order.between.is_empty() {
+            return Ok(None);
+        }
         let Some(charges) = charges(self, &plan, units, classes)? else {
             return Ok(None);
         };
         let wires: Vec<_> = plan
-            .nets
-            .values()
+            .order
+            .wires
+            .iter()
+            .map(|&root| &plan.nets[root])
             .zip(charges)
             .map(|(nodes, charge)| flow::Wire {
                 edges: plan.edges(nodes),
@@ -95,7 +103,13 @@ impl Source<'_> {
                 continue;
             };
             let mut rewrite = emit::Rewrite::default();
-            for (nodes, fit) in plan.nets.values().zip(candidate.fits) {
+            for (nodes, fit) in plan
+                .order
+                .wires
+                .iter()
+                .map(|&root| &plan.nets[root])
+                .zip(candidate.fits)
+            {
                 rewrite.insert(nodes, fit);
             }
             let cards = rewrite.finish(plan.cards)?;
@@ -152,10 +166,16 @@ fn charges(
         }
         remaining.insert(&d.path, (cap.multiplier, &d.device.nets, cell, value));
     }
-    let names: Vec<_> = plan.nets.keys().copied().collect();
+    let names = &plan.order.wires;
     let mut index = BTreeMap::new();
     let mut q = Vec::new();
-    for (wire, nodes) in plan.nets.values().enumerate() {
+    for (wire, nodes) in plan
+        .order
+        .wires
+        .iter()
+        .map(|&root| &plan.nets[root])
+        .enumerate()
+    {
         for (i, &node) in nodes.iter().enumerate() {
             index.insert(node, (wire, i));
         }

@@ -51,32 +51,6 @@ impl Mesh {
         Self { rows, queue }
     }
 
-    /// Pull simple chains from the schematic root to a fixed contact
-    /// out of the degree queue. Visit each from the root, so a delay
-    /// cutoff cannot pick opposite ends of two identical chains just
-    /// because their internal nodes sort in opposite orders.
-    pub(super) fn take_branches(&mut self, fixed: &[bool]) -> Vec<usize> {
-        assert_eq!(fixed.first(), Some(&true));
-        let mut order = Vec::new();
-        for &start in self.rows[0].keys() {
-            let at = order.len();
-            let (mut last, mut i) = (0, start);
-            while !fixed[i] && self.rows[i].len() == 2 {
-                order.push(i);
-                let next = self.rows[i].keys().copied().find(|&j| j != last).unwrap();
-                (last, i) = (i, next);
-            }
-            if i == 0 || !fixed[i] {
-                // A loop back to the root, a stub or part of a larger mesh.
-                order.truncate(at);
-            }
-        }
-        for &i in &order {
-            self.queue.remove(&(2, i));
-        }
-        order
-    }
-
     /// The caller can stop at a fill limit or reject a pivot. A
     /// rejected node stays in the network, out of the queue.
     pub(super) fn pop(&mut self) -> Option<(usize, usize)> {

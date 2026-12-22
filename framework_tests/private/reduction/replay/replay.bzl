@@ -43,16 +43,19 @@ _stage = rule(
     },
 )
 
-def sizing_runner(name, plan = None):
+def sizing_runner(name, plan = None, aggressive = False):
     """Build the private DUT adapter, optionally with a schematic stage.
 
     Args:
       name: The executable target.
       plan: Optional schematic stage supplying the observation paths.
+      aggressive: Also try coarser fits.
     """
     program = "//ledare/spec/dut:block_under_test"
     source = "//framework_tests/private/reduction/replay:sizing.rs"
     env = {"ORIGINAL_DUT": "$(rlocationpath %s)" % program}
+    if aggressive:
+        env["AGGRESSIVE"] = "1"
     if plan:
         env["SCHEMATIC_PLAN"] = "$(rlocationpath %s)" % plan
     rust_binary(
@@ -76,8 +79,10 @@ def sizing_runner(name, plan = None):
         ],
     )
 
-def sizing_test(name, block, pdk, parameters, tests, verification = None, observations = False):
+def sizing_test(name, block, pdk, parameters, tests, verification = None, observations = False, aggressive = False):
     """Compare every reading, with independent planning, solving and checks.
+
+    Build just the <name>_candidate report for a single approximate run.
 
     Args:
       name: Test name. Also used as a prefix for the private targets.
@@ -88,6 +93,7 @@ def sizing_test(name, block, pdk, parameters, tests, verification = None, observ
       verification: Optional sweep verification override.
       observations: Protect and check voltage probes and loop breaks.
         Other internal observations are unsupported.
+      aggressive: Also try coarser fits in the candidate.
     """
     if not tests:
         fail("Select the spec tests to compare")
@@ -103,7 +109,7 @@ def sizing_test(name, block, pdk, parameters, tests, verification = None, observ
     variant = ":" + sweep + "_size"
     prefix = variant + "_" + pdk
     reduced = name + "_reduced_pool"
-    dut = "//framework_tests/private/reduction/replay:sizing"
+    dut = "//framework_tests/private/reduction/replay:" + ("aggressive" if aggressive else "sizing")
     if observations:
         # A schematic stage supplies paths without a second layout or
         # extraction in the tool configuration.
@@ -115,7 +121,7 @@ def sizing_test(name, block, pdk, parameters, tests, verification = None, observ
             testonly = True,
             tags = ["manual", "no-typecheck"],
         )
-        sizing_runner(name = name + "_observed", plan = ":" + stage)
+        sizing_runner(name = name + "_observed", plan = ":" + stage, aggressive = aggressive)
         dut = ":" + name + "_observed"
     spec_pool(
         name = reduced,

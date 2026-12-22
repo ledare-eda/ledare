@@ -1,55 +1,39 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Apply the sizing model to the copy used by a private spec pool.
+//! Try the same wiring selection as a reduced child on a standalone
+//! block under test. Only the private sizing experiment calls this.
 
-use dut_rust_proto::ledare::dut::BlockUnderTest;
 use std::collections::BTreeSet;
 
-use reduction_experiment::{Method, apply, apply_observed};
-use simulations_rust_proto::ledare::sim::StageSimulations;
+use circuit_rust_proto::ledare::module;
+use dut_rust_proto::ledare::dut::BlockUnderTest;
+pub use reduction_model::Level;
 
-/// Reduce the copied extraction. A pool with coupling tests also needs
-/// its layout coupling table from precisely these cards.
-pub fn reduce(block: &mut BlockUnderTest, coupling: bool) {
-    reduce_holding(block, coupling, &BTreeSet::new());
-}
-
-/// Keep every node on the resolved measurement wires. Only the general
-/// wiring experiment supports this constraint.
-pub fn reduce_holding(block: &mut BlockUnderTest, coupling: bool, held: &BTreeSet<String>) {
-    // The paired test checks the plans for observations in rewritten modules.
-    let mut stage = StageSimulations::default();
-    stage.fixtures.push(block.dut.as_option().unwrap().clone());
-    let old = apply(&mut stage, Method::Full);
-    let sizing = if held.is_empty() {
-        match array_model::apply(&mut stage.fixtures[0], &block.pdk) {
-            array_model::Trial::Wiring => Method::Automatic,
-            // Full counts the current cards without further changes.
-            array_model::Trial::Full | array_model::Trial::Reduced { .. } => Method::Full,
-        }
-    } else {
-        Method::Automatic
-    };
-    let new = apply_observed(&mut stage, sizing, held);
-    *block.dut.get_or_insert_default() = stage.fixtures.pop().unwrap();
-    // A spec can read layout().coupling alongside its simulations.
-    // Recompute the table from the same cards the trial will simulate.
-    if coupling {
-        block.coupling = dut_records::coupling::wiring_coupling(
-            &block.dut.testbench,
-            block.schematic.as_option(),
-        )
-        .unwrap();
+/// Use the original coupling test inputs only when the pool cannot read
+/// the table. Otherwise rebuild it from the candidate's actual cards.
+pub fn reduce(block: &mut BlockUnderTest, coupling: bool, level: Level, held: &BTreeSet<String>) {
+    let fixture = block.dut.as_option_mut().unwrap();
+    let package = fixture.testbench.as_option_mut().unwrap();
+    let mut list = package
+        .modules
+        .iter_mut()
+        .filter(|m| matches!(m.body, Some(module::Body::Cards(_))));
+    let dut = list.next().expect("expected an extraction");
+    assert!(list.next().is_none());
+    assert_eq!(dut.name, package.top);
+    let annotation = fixture.annotated.iter().find(|a| a.module == dut.name);
+    let trial = reduction_model::reduce(dut, annotation, &block.pdk, level, held).unwrap();
+    if let Some((_, cards)) = trial.replacement {
+        dut.body = Some(module::Body::Cards(Box::new(cards)));
     }
-    let status = if new.cards == old.cards {
-        " Kept the full extraction."
-    } else {
-        ""
-    };
-    let note = format!(
-        "RC sizing experiment {} nodes/{} cards to {} nodes/{} cards.{status} Keep the original extraction for sign-off.",
-        old.nodes, old.cards, new.nodes, new.cards
-    );
-    block.report.get_or_insert_default().resting.push(note);
+    if coupling {
+        block.coupling =
+            dut_records::coupling::wiring_coupling(&fixture.testbench, block.schematic.as_option())
+                .unwrap();
+    }
+    block.report.get_or_insert_default().resting.push(format!(
+        "RC sizing experiment {} Keep the original extraction for sign-off.",
+        trial.note
+    ));
 }

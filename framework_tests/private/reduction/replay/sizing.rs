@@ -38,16 +38,21 @@ fn main() {
     let mut block: BlockUnderTest = build_decode::decode(&fs::read(out).unwrap()).unwrap();
 
     let coupling = !args.iter().any(|a| a == "--no-coupling");
+    let level = if option_env!("AGGRESSIVE").is_some() {
+        trial::Level::Aggressive
+    } else {
+        trial::Level::Default
+    };
     if let Some(name) = option_env!("SCHEMATIC_PLAN") {
         let schematic = plan(runfiles::rlocation!(files, name).unwrap());
         let before = observations::locate(&schematic, block.dut.as_option());
-        trial::reduce_holding(&mut block, coupling, &before.nodes);
+        trial::reduce(&mut block, coupling, level, &before.nodes);
         assert_eq!(
             before,
             observations::locate(&schematic, block.dut.as_option())
         );
     } else {
-        trial::reduce(&mut block, coupling);
+        trial::reduce(&mut block, coupling, level, &Default::default());
     }
     fs::write(out, block.encode_to_vec()).unwrap();
 }
