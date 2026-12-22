@@ -2023,8 +2023,8 @@ A `doc`, wherever it stands, and a reason, `no_dc_state`, `no_activity` and
 `no_steering`, is prose, which the printer writes as a `"""` block, wrapped at
 its words, where it doesn't fit on its line, as `doc = "...",` would stand past
 100 columns, or holds a paragraph break; else as a `"..."` string. Nothing else
-is prose: a name, a net, a label and a unit are `"..."` strings. The OTA's
-transfer curve's doc:
+is prose: a name, a reference's name, a label and a unit are `"..."` strings.
+The OTA's transfer curve's doc:
 
 ```python
             step = q("0.0001 V"),

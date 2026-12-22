@@ -2610,31 +2610,32 @@ checker holds to the block under test's element and the type's program to the
 testbench, and the net inside the simulation saves, as an extracted block keeps
 its schematic's names. `Fixture.probe` looks up the pre-resolved net in
 `FixtureView.probes`, which the runner builds with
-`spec_decode::lookup::fixture_view`: of a path whose last part is an identifier,
-by the probe walk of ledare/sim/compile/probed.rs, the path's parts joined by a
-slash, the last the net, so that `DUT/X1/mid` is X1's net `mid`, and in an
-extracted block's SPICE text, on the fixture's PDK, the net that the schematic's
-path names (proposals/done/looks.md, step 1, where the path was dotted,
-`DUT.tail`), which a type saves (`Simulation.probes`); and of a path whose last
-part is a pin's form, `DUT/R1.b` or `DUT/X1.out`, a device's terminal or an
-instance's pin, whose voltage its simulations read where it is named, the view
-marking it a reading (`FixtureView.Probe.reading`), which the runner walks by
-the reading's walk before any type runs (`reading_probe`, lookup.rs, of the
-PDK's diodes' sides in planning, and of the framework's Python `fixture_view`,
-decode.py, by `fixture_view_of`, of the PDK that it is given, as `testing` and
-`measured` give it theirs, so that a unit test's view refuses a diode's other
-side as the planning does) and the type's program carries among its simulation's
-readings (`Simulation.readings`; netlists_and_simulation.md, "A voltage at a
-device's terminal or an instance's pin is a reading of weighted nodes, ..."), so
-that `DUT/R1.b` is R1's terminal `b`, whatever net a schematic names `R1.b`
-(proposals/done/names_and_terminals.md, step 5, "Only what an author writes is
-read so"). A type gives its figure by its path inside its instance, `tail` of
-`DUT/tail`, `R1.b` of `DUT/R1.b` and `X1/mid` of `DUT/X1/mid`
-(`ProbedNet.name`), beside the nets' figures of its kind, as OperatingPoint's
-voltages and InputRecovery's `least` and `greatest`, so that a figure keeps the
-name that a bench gave it, the same before layout and after it, two of one name
-refused; the checker keys it alike, of the path alone, after its first slash. A
-terminal, the fourth role, came with a loop broken inside a block
+`spec_decode::lookup::fixture_view`: of a net's path, by the probe walk of
+ledare/sim/compile/probed.rs, the path's parts joined by a slash, the last the
+net, so that `DUT/X1/mid` is X1's net `mid`, and in an extracted block's SPICE
+text, on the fixture's PDK, the net that the schematic's path names
+(proposals/done/looks.md, step 1, where the path was dotted, `DUT.tail`), which
+a type saves (`Simulation.probes`); and of a pin's path, `DUT/R1.b` or
+`DUT/X1.out`, which the planner tells by the bench's `pin(...)` and the
+framework's Python, which is given paths alone, by the fixture's circuit
+(`sim_compile_reading::names_pin`), whose voltage its simulations read where it
+is named, the view marking it a reading (`FixtureView.Probe.reading`), which the
+runner walks by the reading's walk before any type runs (`reading_probe`,
+lookup.rs, of the PDK's diodes' sides in planning, and of the framework's Python
+`fixture_view`, decode.py, by `fixture_view_of`, of the PDK that it is given, as
+`testing` and `measured` give it theirs, so that a unit test's view refuses a
+diode's other side as the planning does) and the type's program carries among
+its simulation's readings (`Simulation.readings`; netlists_and_simulation.md, "A
+voltage at a device's terminal or an instance's pin is a reading of weighted
+nodes, ..."), so that `DUT/R1.b` is R1's terminal `b`, whatever net a schematic
+names `R1.b` (proposals/done/names_and_terminals.md, step 5, "Only what an
+author writes is read so"). A type gives its figure by its path inside its
+instance, `tail` of `DUT/tail`, `R1.b` of `DUT/R1.b` and `X1/mid` of
+`DUT/X1/mid` (`ProbedNet.name`), beside the nets' figures of its kind, as
+OperatingPoint's voltages and InputRecovery's `least` and `greatest`, so that a
+figure keeps the name that a bench gave it, the same before layout and after it,
+two of one name refused; the checker keys it alike, of the path alone, after its
+first slash. A terminal, the fourth role, came with a loop broken inside a block
 (proposals/done/loops_inside_blocks.md, step 1): written as a device's terminal
 is in a path, the instances that hold the device joined by a slash and the
 terminal as a pin is written, `DUT/M11.g` and `DUT/X1/M3.g`, as
@@ -4255,47 +4256,47 @@ and a test's, a measure's and an expectation's are the report's. An instance's
 type's parameters stand in the model's order, as the formatter knows no type's
 fields, and what says nothing is left out, an empty dict or list,
 `typical = False`, a `testbench(...)` of no parameter, as Stick leaves out a
-`None`, and an activity's one steered port is a string, as a DC state's is.
-Whatever reads prints as what reads: each guard of the reader holds the
-canonical text too. The guards before parsing bound the parser on the text as
-written: its length, the brackets that it nests and the tokens charged to an
-expression and the brackets around it, which its tokens show, a bracket inside a
-string none. Canonicalization nests no deeper, as it removes the parentheses
-that a tree doesn't need and adds no bracket, but it can charge more: a pair of
-parentheses that it leaves out closed its operators' charge as written,
-`(+++++q("1 V"))` repeated. So the reader charges each expression's canonical
-text too, alone and among the brackets that the printer writes around it, an
-expectation's value among five, an activity's stop among three, and a formula's
-after its binding's `=` and in the parentheses that break it, and the canonical
-file whole, refusing at the expression what is past `MOST_OPERATORS`; and its
-guards of length bound the canonical text, the model's: an expression's 1000
-bytes on one line, which `1e15`, printed `1000000000000000.0`, grows towards,
-and a file's 256 KiB, whose prose blocks indent each of their lines, besides its
-256 KiB as written. The checker holds a model to the same. The reader refuses
-what the printer's layout can't write, at its place, so that every expression
-that reads prints as its tree and none as written. And `format` reads its
-canonical text back before giving it, and refuses it, as a fault of the
-printer's, where it doesn't read or reads to another model, so that `//:format`
-never writes a file that means another or nothing. The block's test holds its
-files canonical, where Stick leaves that to `//:format.check`, because a GUI's
-edit of a model must read back as the text that it printed, and a test of the
-block's reads its files already. *Rejected:* the charge and the length of an
-expression or a file as written alone (its parentheses and spacing would decide,
-and a text that reads could print as one past them, `(+++++q("1 V"))` or `1e15`
-repeated, which the printer's output must never be); guards that a text and its
-canonical text meet exactly (no guard before parsing is the model's, which
-parsing builds, and none of them may admit what Ruff's parser would recurse on
-deeply); an expression printed as written (two texts of one tree would both be
-canonical, and a GUI's would keep its spacing); printed from the evaluator's
-tree (it drops a literal's form: `pi()` is its digits, `q("1e9 H")` a value and
-a unit, and a statistic its call's text); dicts sorted, as Stick's tables (the
-model's order means something); a test's `expect` always broken (a test of one
-expectation, as the OTA's area test, reads on one line, as its measures do, and
-each place in a spec below it would move); the check in the runner's and
-`spec_data`'s rules (a file's layout would fail every action that reads it,
-whose outputs don't depend on it); Ruff's formatter (PEP 8's `typical=True`,
-which isn't the format's, and the specs alone, by linguist's list, which
-tools/format/ruff_format.py leaves to `spec_fmt`).
+`None`, and an activity's one steered port is written alone, as a DC state's is,
+and not as a list of one. Whatever reads prints as what reads: each guard of the
+reader holds the canonical text too. The guards before parsing bound the parser
+on the text as written: its length, the brackets that it nests and the tokens
+charged to an expression and the brackets around it, which its tokens show, a
+bracket inside a string none. Canonicalization nests no deeper, as it removes
+the parentheses that a tree doesn't need and adds no bracket, but it can charge
+more: a pair of parentheses that it leaves out closed its operators' charge as
+written, `(+++++q("1 V"))` repeated. So the reader charges each expression's
+canonical text too, alone and among the brackets that the printer writes around
+it, an expectation's value among five, an activity's stop among three, and a
+formula's after its binding's `=` and in the parentheses that break it, and the
+canonical file whole, refusing at the expression what is past `MOST_OPERATORS`;
+and its guards of length bound the canonical text, the model's: an expression's
+1000 bytes on one line, which `1e15`, printed `1000000000000000.0`, grows
+towards, and a file's 256 KiB, whose prose blocks indent each of their lines,
+besides its 256 KiB as written. The checker holds a model to the same. The
+reader refuses what the printer's layout can't write, at its place, so that
+every expression that reads prints as its tree and none as written. And `format`
+reads its canonical text back before giving it, and refuses it, as a fault of
+the printer's, where it doesn't read or reads to another model, so that
+`//:format` never writes a file that means another or nothing. The block's test
+holds its files canonical, where Stick leaves that to `//:format.check`, because
+a GUI's edit of a model must read back as the text that it printed, and a test
+of the block's reads its files already. *Rejected:* the charge and the length of
+an expression or a file as written alone (its parentheses and spacing would
+decide, and a text that reads could print as one past them, `(+++++q("1 V"))` or
+`1e15` repeated, which the printer's output must never be); guards that a text
+and its canonical text meet exactly (no guard before parsing is the model's,
+which parsing builds, and none of them may admit what Ruff's parser would
+recurse on deeply); an expression printed as written (two texts of one tree
+would both be canonical, and a GUI's would keep its spacing); printed from the
+evaluator's tree (it drops a literal's form: `pi()` is its digits, `q("1e9 H")`
+a value and a unit, and a statistic its call's text); dicts sorted, as Stick's
+tables (the model's order means something); a test's `expect` always broken (a
+test of one expectation, as the OTA's area test, reads on one line, as its
+measures do, and each place in a spec below it would move); the check in the
+runner's and `spec_data`'s rules (a file's layout would fail every action that
+reads it, whose outputs don't depend on it); Ruff's formatter (PEP 8's
+`typical=True`, which isn't the format's, and the specs alone, by linguist's
+list, which tools/format/ruff_format.py leaves to `spec_fmt`).
 
 **A long prose string is printed as a `"""` block, wrapped at its words to the
 lines' width, but only where that is lossless, and otherwise stays one `"..."`
@@ -4437,7 +4438,7 @@ quantity of `1`, which the type rounds (the type, not the checker, would refuse
 a fraction, at run, without the file's place); a type's description refused for
 a parameter that a bench can't set (Python callers set every kind, and a bench
 leaves the field at its default); lists of bools and strings, which no type has
-asked for, and a list of strings is a repeated role's.
+asked for.
 
 A list of the block's read whole is a path of `p()` or `r()` alone, written as
 the argument's one expression, which ends at a list of quantities, exact lengths
@@ -6122,8 +6123,8 @@ model reaches them the same. *Rejected:* `driver(child = part("X1"))`,
 `driver()` the block itself (a driver of nothing written reads as one of no
 gate, and every bench with a driver would change); keeping `dut("X1")` (the
 word's two readings and their two refusals); the child on `Dut`, written as a
-keyword there, `dut(child = "X1")` (still a form of `dut` that only a driver may
-take).
+keyword there, `dut(child = part("X1"))` (still a form of `dut` that only a
+driver may take).
 
 **A source states its AC drive's phase as `ac_phase`, an angle, beside its
 magnitude, `ac`, which the runner gives circuit.proto's `ac_phase_degrees` in
@@ -6302,32 +6303,32 @@ inventory needs, beside what the OTA does: lists of expressions and repeated
 parameter fields, for the comparators' sequences of inputs; activities whose
 stimuli a type gives, as a source role that the type drives; and selection by
 the condition, for the current DAC's tables of cases, which its index, an axis
-of the block's own, chooses (above). A list of strings is a list of references,
-a repeated role's, and stays one, so a list of values is a list of expressions,
-`[q("1 mV"), q("-1 mV")]`, never a list of strings that a type reads as numbers;
-an `Expression` is its text, which may come to write a list or a table as the
-evaluator gains them, so no field is shaped on the premise that each is one
-scalar. When a word is renamed so a later design's vocabulary reads cleanly (as
-`every` became `worst` in proposals/done/spec_reductions.md, step 1), the old
-word is simply gone, with no refusal of its own, by the lead's decision of
-2026-12-08, as a word that the reading test renames later would be (Deferred,
-"The reading test's designer half"), while the model's and report's proto field
-names (`Expectation.every`, `Measurement.every`) stay. So too a probe's path
-written with dots, `DUT.tail`, which became `DUT/tail` (proposals/done/looks.md,
-step 1): it holds no slash, so it gets the error that a probe without a path
-gets, which shows the form to write. Reductions across a collection are a closed
-table (`sum`, `greatest`, `least`, `peak_to_peak`;
-proposals/done/spec_reductions.md, step 3; `greatest_to_least_ratio`,
-proposals/done/decibels_and_ratios.md, step 6; "A spec reduces a figure along
-four kinds of axis, ...") rather than ad-hoc per-block words, each standing as
-an expectation's or derived value's whole value (step 4) and refused inside
-arithmetic, another reduction, a statistic, a limit or a formula; over a test's
-conditions, `greatest`, `least`, `peak_to_peak` and `greatest_to_least_ratio`
-take `over` and `per` (step 5), and a spec's formula may be a list of axes'
-names, which those two alone read ("A reduction over a test's conditions is
-`greatest(...)`, ..."). *Rejected:* a renamed word's old one refused in words
-that name the new one (an arm of the reader for each word renamed, kept for
-good, where the format's error of an unknown word refuses it already).
+of the block's own, chooses (above). A repeated role is a list of references,
+and a list of values is a list of expressions, `[q("1 mV"), q("-1 mV")]`, never
+a list of strings that a type reads as numbers; an `Expression` is its text,
+which may come to write a list or a table as the evaluator gains them, so no
+field is shaped on the premise that each is one scalar. When a word is renamed
+so a later design's vocabulary reads cleanly (as `every` became `worst` in
+proposals/done/spec_reductions.md, step 1), the old word is simply gone, with no
+refusal of its own, by the lead's decision of 2026-12-08, as a word that the
+reading test renames later would be (Deferred, "The reading test's designer
+half"), while the model's and report's proto field names (`Expectation.every`,
+`Measurement.every`) stay. So too a probe's path written with dots, `DUT.tail`,
+which became `DUT/tail` (proposals/done/looks.md, step 1): it holds no slash, so
+it gets the error that a probe without a path gets, which shows the form to
+write. Reductions across a collection are a closed table (`sum`, `greatest`,
+`least`, `peak_to_peak`; proposals/done/spec_reductions.md, step 3;
+`greatest_to_least_ratio`, proposals/done/decibels_and_ratios.md, step 6; "A
+spec reduces a figure along four kinds of axis, ...") rather than ad-hoc
+per-block words, each standing as an expectation's or derived value's whole
+value (step 4) and refused inside arithmetic, another reduction, a statistic, a
+limit or a formula; over a test's conditions, `greatest`, `least`,
+`peak_to_peak` and `greatest_to_least_ratio` take `over` and `per` (step 5), and
+a spec's formula may be a list of axes' names, which those two alone read ("A
+reduction over a test's conditions is `greatest(...)`, ..."). *Rejected:* a
+renamed word's old one refused in words that name the new one (an arm of the
+reader for each word renamed, kept for good, where the format's error of an
+unknown word refuses it already).
 
 **A look is a third kind of file of the format's, `<name>.look`, which says
 which simulations of a block it reads and which columns of their waveforms: its
