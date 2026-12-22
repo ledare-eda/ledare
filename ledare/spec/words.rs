@@ -23,7 +23,7 @@ use pdk_rust_proto::ledare::voltage_figures;
 use python_format::{format_g, format_general, format_percent, signed, splitlines};
 use spec_report_rust_proto::ledare::spec_report::Netlist;
 use spec_report_rust_proto::ledare::{
-    ChosenMismatch, ExpectationSummary, SpecReport, SupplyCap, TestError,
+    ChosenMismatch, ExpectationSummary, SpecReport, SupplyCap, TestError, pex,
 };
 
 /// The key of the spec after layout in an exceptions file's `known_violation`.
@@ -1012,6 +1012,33 @@ pub fn describe_left_to_layout(report: &SpecReport) -> Vec<String> {
         .collect()
 }
 
+/// The words for a reduction to `level`, or None of the full extraction.
+fn reduction(level: buffa::EnumValue<pex::Level>) -> Option<&'static str> {
+    match level.as_known() {
+        Some(pex::Level::REDUCED) => Some("reduced"),
+        Some(pex::Level::AGGRESSIVELY_REDUCED) => Some("aggressively reduced"),
+        Some(pex::Level::FULL | pex::Level::LEVEL_UNSPECIFIED) | None => None,
+    }
+}
+
+/// What `report`'s simulations had of the block's extracted wiring, where
+/// the target's `pex` states a reduction: how far it went, or that the full
+/// extraction stayed.
+pub fn describe_pex(report: &SpecReport) -> Option<String> {
+    let pex = report.pex.as_option()?;
+    let stated = reduction(pex.stated)?.replace(' ', "_");
+    Some(match reduction(pex.used) {
+        Some(used) => format!(
+            "An approximation of the layout: its extracted wiring {used}, by `pex = \"{stated}\"`, \
+             from {} nodes to {}",
+            pex.extracted_nodes, pex.simulated_nodes
+        ),
+        None => {
+            format!("The full extraction: `pex = \"{stated}\"` found no smaller wiring worth using")
+        }
+    })
+}
+
 /// Each test of `report` whose post-layout check ran a stated subset of its
 /// pre-layout conditions or fewer Monte Carlo samples, a line each, with
 /// the counts and the spec's stated reason (`why`).
@@ -1256,7 +1283,8 @@ pub fn problems(
 
 /// The lines that the spec test prints of `report`, each as it is made,
 /// to `out`, so that a line made before one that fails is printed: its
-/// block, PDK and module, and whether after layout; the cap on its
+/// block, PDK and module, and whether after layout; what it simulates of the
+/// extracted wiring, where that is reduced (`describe_pex`); the cap on its
 /// supplies, the mismatches and the stress of Ledare's choosing that it
 /// rests on; each expectation's worst, with its limit and margin, and why
 /// the target accepts its shortfall, where `listed` says; each test that it
@@ -1281,6 +1309,9 @@ pub fn print_summary(
         for line in &report.resting {
             out(format!("  {line}"));
         }
+    }
+    if let Some(wiring) = describe_pex(report) {
+        out(format!("  {wiring}"));
     }
     if let Some(capped) = describe_supply_cap(report)? {
         out(format!("  {capped}"));

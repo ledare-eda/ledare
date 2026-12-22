@@ -12,7 +12,7 @@
 //! evaluated there and its fixture built there, each fixture once among its
 //! type's requests, by its testbench's name, which its content names.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use buffa::MessageField;
@@ -429,6 +429,24 @@ pub struct Own {
 /// instances' parts that are the look's (`Own`). A check's plan keeps every
 /// sample, saves nothing and reads its bench alone.
 pub fn plan_kept(check: &Check, own: &Own) -> Result<BTreeMap<String, PlannedType>, Vec<String>> {
+    planned(check, own).map(|(planned, _)| planned)
+}
+
+/// The nets that the loop breaks of `check`'s tests cut in modules extracted
+/// from a layout, by module, each as the flat schematic names it
+/// (`sim_compile_cut::Cut::net`): what [`plan_kept`] finds on the way, or why
+/// it can't plan them. A reduction of the wiring keeps these nets' wires
+/// whole, so that a break finds the cut that the extraction has.
+pub fn broken_nets(check: &Check, own: &Own) -> Result<BrokenNets, Vec<String>> {
+    planned(check, own).map(|(_, broken)| broken)
+}
+
+/// Nets by the name of the extracted module that they are of.
+pub type BrokenNets = BTreeMap<String, BTreeSet<String>>;
+
+type Planned = (BTreeMap<String, PlannedType>, BrokenNets);
+
+fn planned(check: &Check, own: &Own) -> Result<Planned, Vec<String>> {
     // Each file's formulas, each converted or expanded once.
     let bench_formulas =
         Formulas::of(&check.bench.formulas, check.bench_file).map_err(|why| vec![why])?;
@@ -457,6 +475,7 @@ pub fn plan_kept(check: &Check, own: &Own) -> Result<BTreeMap<String, PlannedTyp
             })
             .collect(),
         lookups: LookupCache::new(),
+        broken: BrokenNets::new(),
         errors: Vec::new(),
         own,
     };
@@ -520,7 +539,7 @@ pub fn plan_kept(check: &Check, own: &Own) -> Result<BTreeMap<String, PlannedTyp
         }
     }
     if planner.errors.is_empty() {
-        Ok(planner.planned)
+        Ok((planner.planned, planner.broken))
     } else {
         planner.errors.dedup();
         Err(planner.errors)
@@ -537,6 +556,8 @@ struct Planner<'c> {
     planned: BTreeMap<String, PlannedType>,
     /// Memoized probe resolution across calls that share a fixture.
     lookups: LookupCache,
+    /// The nets that the breaks planned so far cut ([`broken_nets`]).
+    broken: BrokenNets,
     errors: Vec<String>,
     /// What a pool of a look's own plans beside (`plan_kept`).
     own: &'c Own,
@@ -696,7 +717,9 @@ impl Planner<'_> {
         // A terminal's own walk, before any type runs, through the
         // schematic of an extracted block (ledare/sim/compile/terminal.rs).
         for terminal in &terminals {
-            resolved_terminal(&testbench, terminal)?;
+            if let Some((module, net)) = resolved_terminal(&testbench, terminal)? {
+                self.broken.entry(module).or_default().insert(net);
+            }
         }
         // A look's meter's, before any type runs, by the walk that a
         // break's shares, with the meter's rules: what it refuses after
@@ -834,12 +857,6 @@ struct Bound {
     terminals: Vec<String>,
 }
 
-/// The terminal `path` that a `ledare.Terminal` role binds, found in
-/// `fixture`'s testbench by the terminal walk, an extracted block's devices
-/// through its source schematic (`Annotated.schematic`), and there, the cut
-/// at which a break splits its net, of the fingers that the block's places
-/// name (ledare/sim/compile/cut.rs); or why it names none, or there is none,
-/// which is the call's error, before any type runs.
 /// That `path`, a terminal that a look meters, names one of `fixture`'s by
 /// the walk that a break's shares, with the meter's rules
 /// (`sim_compile_terminal::metered_with`), through the schematic of an
@@ -859,7 +876,18 @@ fn resolved_meter(fixture: &compile::Fixture, path: &str) -> Result<(), String> 
     Ok(())
 }
 
-fn resolved_terminal(fixture: &compile::Fixture, path: &str) -> Result<(), String> {
+/// The terminal `path` that a `ledare.Terminal` role binds, found in
+/// `fixture`'s testbench by the terminal walk, an extracted block's devices
+/// through its source schematic (`Annotated.schematic`), and there, the cut
+/// at which a break splits its net, of the fingers that the block's places
+/// name (ledare/sim/compile/cut.rs); or why it names none, or there is none,
+/// which is the call's error, before any type runs. Gives the extracted
+/// module and the net that the cut is of; nothing for a device of a
+/// schematic, whose break needs no cut.
+fn resolved_terminal(
+    fixture: &compile::Fixture,
+    path: &str,
+) -> Result<Option<(String, String)>, String> {
     let package = fixture
         .testbench
         .as_option()
@@ -874,7 +902,7 @@ fn resolved_terminal(fixture: &compile::Fixture, path: &str) -> Result<(), Strin
         annotated(module).and_then(|annotated| annotated.schematic.as_option())
     })?;
     let Some(extracted) = &found.extracted else {
-        return Ok(());
+        return Ok(None);
     };
     let module = package
         .modules
@@ -893,7 +921,7 @@ fn resolved_terminal(fixture: &compile::Fixture, path: &str) -> Result<(), Strin
                 .map(|place| (place.instance.as_str(), place.device.as_str()))
                 .collect()
         });
-    sim_compile_cut::cut(
+    let cut = sim_compile_cut::cut(
         module,
         schematic,
         places.as_deref(),
@@ -901,7 +929,7 @@ fn resolved_terminal(fixture: &compile::Fixture, path: &str) -> Result<(), Strin
         found.pin,
     )
     .map_err(|refusal| format!("terminal {}: {refusal}", ledare_literals::quoted(path)))?;
-    Ok(())
+    Ok(Some((module.name.clone(), cut.net)))
 }
 
 /// `instance`'s parameters, a message of `measurement`'s parameters

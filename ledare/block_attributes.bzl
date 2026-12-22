@@ -182,6 +182,43 @@ def layout_golden_problem(name, has_layout, layout_golden, golden_spdx, here, va
 
 # The forms that `ledare_variant`'s `child_forms` names; "reduced" is reserved
 # and refused until implemented (proposals/done/child_forms.md).
+PEX_LEVELS = ("full", "reduced", "aggressively_reduced", "none")
+
+def pex_problem(name, has_layout, pex):
+    """What is wrong with a target's `pex` when its BUILD file loads.
+
+    Args:
+      name: The block's, the variant's or the sweep's name.
+      has_layout: Whether it has a layout.
+      pex: Its `pex`, empty or None where it states none.
+
+    Returns:
+      The problem, a sentence that names the attribute and the target, or
+      None where it states none or a level that it can have.
+    """
+    if not pex:
+        return None
+    if pex not in PEX_LEVELS:
+        return "pex: %s states %r, which isn't one of %s" % (name, pex, ", ".join(["%r" % level for level in PEX_LEVELS]))
+    if not has_layout and pex != "none":
+        return "pex: %s states %r, but it has no layout to extract: without one, its simulations have no extracted wiring, `pex = \"none\"`, the default" % (name, pex)
+    if has_layout and pex == "none":
+        return "pex: %s has a layout, whose check after layout simulates its extraction: state %r, %r or %r, or `layout = False` to draw none" % ((name,) + PEX_LEVELS[:3])
+    return None
+
+def pex_of(has_layout, pex):
+    """How much of the extracted wiring a target's simulations have.
+
+    Args:
+      has_layout: Whether it has a layout.
+      pex: Its `pex`, which `pex_problem` accepts.
+
+    Returns:
+      One of `PEX_LEVELS`: what it states, or by default the whole of it of
+      a target with a layout, and none of one without.
+    """
+    return pex or ("full" if has_layout else "none")
+
 CHILD_FORMS = ("extracted", "reduced", "schematic")
 
 def child_forms_problem(name, has_layout, child_forms):

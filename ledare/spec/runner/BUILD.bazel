@@ -412,6 +412,7 @@ rust_binary(
     srcs = ["main.rs"],
     edition = RUST_EDITION,
     deps = [
+        ":dut_rust_proto",
         ":look_paths",
         ":lowered",
         ":preparation_rust_proto",

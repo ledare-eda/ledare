@@ -2264,6 +2264,51 @@ fn the_readers_file_of_arguments() {
 }
 
 #[test]
+fn sweep_table_says_which_variants_have_reduced_wiring() {
+    use buffa::MessageField;
+    use spec_report_rust_proto::ledare::{Pex, pex::Level};
+
+    let variant = |name: &str, used: Option<Level>| VariantReport {
+        name: name.to_owned(),
+        schematic: MessageField::some(SpecReport::default()),
+        extracted: MessageField::some(SpecReport {
+            pex: used.map_or_else(MessageField::none, |used| {
+                MessageField::some(Pex {
+                    stated: Level::REDUCED.into(),
+                    used: used.into(),
+                    extracted_nodes: 729,
+                    simulated_nodes: 35,
+                    ..Default::default()
+                })
+            }),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let rendered = |variants: Vec<VariantReport>| {
+        table(
+            &SweepReport {
+                block: "//b:block".to_owned(),
+                pdk: "sky130A".to_owned(),
+                variants,
+                ..Default::default()
+            },
+            true,
+        )
+    };
+    let reduced = rendered(vec![
+        variant("wide", Some(Level::REDUCED)),
+        variant("tiny", Some(Level::FULL)),
+    ]);
+    assert!(
+        reduced.contains("`pex`: wide from 729 nodes to 35, tiny its full extraction."),
+        "{reduced}"
+    );
+    let full = rendered(vec![variant("wide", None)]);
+    assert!(!full.contains("pex"), "{full}");
+}
+
+#[test]
 fn sweep_table_lists_postlayout_subsets_once() {
     use buffa::MessageField;
     use spec_report_rust_proto::ledare::{ExpectationSummary, PostlayoutSubset};

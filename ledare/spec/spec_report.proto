@@ -124,6 +124,36 @@ message SpecReport {
   // in `.spec`), in test name order. Empty for schematic checks and for
   // post-layout checks that ran every condition and sample in full.
   repeated PostlayoutSubset postlayout_subsets = 15;
+
+  // Of an EXTRACTED check of a target whose `pex` states a reduction, what
+  // its simulations had of the extracted wiring, as `reduce` recorded it;
+  // unset where they had all of it by the target's `pex`, the default.
+  Pex pex = 16;
+}
+
+// How much of a block's extracted wiring its simulations had.
+message Pex {
+  enum Level {
+    LEVEL_UNSPECIFIED = 0;
+    // The whole extraction.
+    FULL = 1;
+    // Smaller passive circuits in place of parts of the wiring, which keep
+    // the contacts that matching depends on.
+    REDUCED = 2;
+    // Coarser ones, which can move those contacts too.
+    AGGRESSIVELY_REDUCED = 3;
+  }
+  // The level that the target states.
+  Level stated = 1;
+  // The level simulated: less of a reduction than stated, or none, where a
+  // smaller model wasn't worth using.
+  Level used = 2;
+  // The size of the extracted netlist and of the simulated one, which are
+  // the same where `used` is FULL.
+  uint32 extracted_nodes = 3;
+  uint32 extracted_cards = 4;
+  uint32 simulated_nodes = 5;
+  uint32 simulated_cards = 6;
 }
 
 // A test whose check after layout ran a stated subset of its pre-layout

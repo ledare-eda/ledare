@@ -302,6 +302,45 @@ rust_test(
     edition = RUST_EDITION,
 )
 
+# Gives a block under test the wiring that its target's `pex` states.
+rust_binary(
+    name = "reduce",
+    srcs = [
+        "reduce.rs",
+        "reduce_tests.rs",
+    ],
+    crate_root = "reduce.rs",
+    edition = RUST_EDITION,
+    deps = [
+        ":records_rust",
+        ":reduction_model",
+        "//ledare:build_decode_rust",
+        "//ledare/circuit:cards_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/params:cli_rust",
+        "//ledare/spec:spec_report_rust_proto",
+        "//ledare/spec/runner:dut_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "reduce_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":reduce",
+    edition = RUST_EDITION,
+    deps = ["//ledare/sim/compile:compile_rust_proto"],
+)
+
+no_judging_test(
+    name = "reduce_judging_imports_test",
+    size = "small",
+    actions = [":reduce"],
+)
+
 # Splices stated extracted children's `BlockUnderTest` circuits into a
 # layoutless variant's schematic `BlockUnderTest` (proposals/done/child_forms.md,
 # "The splice").

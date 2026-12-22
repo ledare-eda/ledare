@@ -45,6 +45,13 @@
 //! forms, of the pool on the schematic too, which the look's check plans of
 //! a look after layout: either lets a query read an extracted net.
 //!
+//!     spec_runner breaks <as plan, without --requests, --inputs, --checked>
+//!         --out=<path>
+//!
+//! plans the same calls, and writes the nets that their loop breaks cut in
+//! the block extracted from its layout, a binary `BrokenNets`, which a
+//! reduction of the block's wiring keeps whole (`//ledare/spec/dut:reduce`).
+//!
 //!     spec_runner advance --previous=<plan> --first=<name>=<requests>...
 //!         --first-inputs=<name>=<compile_inputs>...
 //!         [--compiled=<index>]... [--simulations=<simulations>]...
@@ -122,6 +129,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use buffa::Message;
+use dut_rust_proto::ledare::dut::{BrokenNet, BrokenNets};
 use preparation_rust_proto::ledare::spec::Preparation;
 use spec_format::model::query;
 use spec_format::{At, Diagnostic, File, MeasurementType, Sources, check_look, read_look};
@@ -130,7 +138,7 @@ use spec_lowered::Lowered;
 use spec_runner::encode::{calls_bytes, encoded};
 use spec_runner::figures::{ExpectedResults, Extracted};
 use spec_runner::load::{Block, Loaded, Text, loaded};
-use spec_runner::plan::{Check, Own, plan_kept, validate_block_pdks};
+use spec_runner::plan::{Check, Own, broken_nets, plan_kept, validate_block_pdks};
 use spec_runner::protocol;
 use spec_runner::report::{Shard, report};
 use spec_runner::rounds::{First, advances, collected, extractions, gathered};
@@ -398,16 +406,54 @@ const DEFER_LAYOUT: &str = "--defer-layout";
 const LOOK_POSTLAYOUT: &str = "--look-postlayout";
 const LOOK_SPLICED: &str = "--look-spliced";
 
+/// The flags that say what `plan` plans, which `breaks` takes too.
+const PLANNED: [&str; 12] = [
+    "--bench",
+    "--spec",
+    "--descriptors",
+    "--parameters-type",
+    "--requirements-type",
+    "--block",
+    "--block-pdk",
+    "--stages",
+    "--unsimulated",
+    "--test",
+    "--type",
+    "--look",
+];
+
+/// The switches that say what `plan` plans, which `breaks` takes too.
+const PLANNED_SWITCHES: [&str; 3] = [DEFER_LAYOUT, LOOK_POSTLAYOUT, LOOK_SPLICED];
+
+/// `breaks`: the nets that the first round's loop breaks cut in the block
+/// extracted from its layout, which a reduction of its wiring keeps whole.
+fn breaks_command(flags: &Flags) -> Result<(), Vec<String>> {
+    let one = |why: String| vec![why];
+    let found = checked_plan(flags, broken_nets)?;
+    let nets = found
+        .into_iter()
+        .flat_map(|(module, nets)| {
+            nets.into_iter().map(move |net| BrokenNet {
+                module: module.clone(),
+                net,
+                ..Default::default()
+            })
+        })
+        .collect();
+    let message = BrokenNets {
+        nets,
+        ..Default::default()
+    };
+    write(
+        flags.one("--out").map_err(one)?,
+        &encoded("the broken nets", &message).map_err(one)?,
+    )
+    .map_err(one)
+}
+
 /// `plan`: the first round's calls.
 fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
     let one = |why: String| vec![why];
-    let stages: u32 = flags
-        .one("--stages")
-        .map_err(one)?
-        .parse()
-        .ok()
-        .filter(|&stages| stages > 0)
-        .ok_or_else(|| one("--stages is a positive number of stages".to_string()))?;
     let described = flags.named("--type").map_err(one)?;
     let requested = flags.named("--requests").map_err(one)?;
     if described.keys().ne(requested.keys()) {
@@ -428,6 +474,36 @@ fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
             "--checked marks the plan of a spec that measures nothing: give it where no --type is, and only there".to_string(),
         ));
     }
+    for (name, planned_type) in checked_plan(flags, plan_kept)? {
+        let requests = calls_bytes(&name, &planned_type.requests).map_err(one)?;
+        write(&requested[&name], &requests).map_err(one)?;
+        let compile_inputs = encoded(
+            &format!("{name}'s compile inputs"),
+            &planned_type.compile_inputs,
+        )
+        .map_err(one)?;
+        write(&inputs[&name], &compile_inputs).map_err(one)?;
+    }
+    if let Some(path) = checked {
+        write(path, &[]).map_err(one)?;
+    }
+    Ok(())
+}
+
+/// What `made` makes of the check that `flags` name, read and checked, of
+/// the spec's tests or of a look's queries (`plan`, `breaks`).
+fn checked_plan<T>(
+    flags: &Flags,
+    made: impl FnOnce(&Check, &Own) -> Result<T, Vec<String>>,
+) -> Result<T, Vec<String>> {
+    let one = |why: String| vec![why];
+    let stages: u32 = flags
+        .one("--stages")
+        .map_err(one)?
+        .parse()
+        .ok()
+        .filter(|&stages| stages > 0)
+        .ok_or_else(|| one("--stages is a positive number of stages".to_string()))?;
     let mut loaded = read_checked(flags)?;
     // A pool of a look's own plans the look's queries that simulate, in
     // place of the spec's tests, and takes none of a check's filters.
@@ -491,7 +567,7 @@ fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
             Own::default(),
         ),
     };
-    let planned = plan_kept(
+    made(
         &Check {
             bench,
             spec,
@@ -506,21 +582,7 @@ fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
             defers_layout: flags.switch(DEFER_LAYOUT),
         },
         &own,
-    )?;
-    for (name, planned_type) in planned {
-        let requests = calls_bytes(&name, &planned_type.requests).map_err(one)?;
-        write(&requested[&name], &requests).map_err(one)?;
-        let compile_inputs = encoded(
-            &format!("{name}'s compile inputs"),
-            &planned_type.compile_inputs,
-        )
-        .map_err(one)?;
-        write(&inputs[&name], &compile_inputs).map_err(one)?;
-    }
-    if let Some(path) = checked {
-        write(path, &[]).map_err(one)?;
-    }
-    Ok(())
+    )
 }
 
 /// The first round's calls (`--first`) and compile inputs (`--first-inputs`),
@@ -724,7 +786,8 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
     let one = |why: String| vec![why];
     let Some((command, rest)) = arguments.split_first() else {
         return Err(one(
-            "a command is required: plan, advance, gather, extract, collect or report".to_string(),
+            "a command is required: plan, breaks, advance, gather, extract, collect or report"
+                .to_string(),
         ));
     };
     let pools = [
@@ -736,30 +799,17 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
         "--requests",
     ];
     match command.as_str() {
-        "plan" => plan_command(
-            &Flags::parse(
-                rest,
-                &[
-                    "--bench",
-                    "--spec",
-                    "--descriptors",
-                    "--parameters-type",
-                    "--requirements-type",
-                    "--block",
-                    "--block-pdk",
-                    "--stages",
-                    "--unsimulated",
-                    "--test",
-                    "--type",
-                    "--requests",
-                    "--inputs",
-                    "--checked",
-                    "--look",
-                ],
-                &[DEFER_LAYOUT, LOOK_POSTLAYOUT, LOOK_SPLICED],
-            )
-            .map_err(one)?,
-        ),
+        "plan" => {
+            let valued: Vec<&str> = PLANNED
+                .into_iter()
+                .chain(["--requests", "--inputs", "--checked"])
+                .collect();
+            plan_command(&Flags::parse(rest, &valued, &PLANNED_SWITCHES).map_err(one)?)
+        }
+        "breaks" => {
+            let valued: Vec<&str> = PLANNED.into_iter().chain(["--out"]).collect();
+            breaks_command(&Flags::parse(rest, &valued, &PLANNED_SWITCHES).map_err(one)?)
+        }
         "advance" => {
             let valued: Vec<&str> = pools
                 .iter()
@@ -825,7 +875,7 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
             .map_err(one)?,
         ),
         _ => Err(one(format!(
-            "no command {command:?}: the runner's commands are plan, advance, gather, extract, collect and report"
+            "no command {command:?}: the runner's commands are plan, breaks, advance, gather, extract, collect and report"
         ))),
     }
 }

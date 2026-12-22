@@ -97,6 +97,8 @@ def _column(report: spec_report_pb2.SpecReport) -> str:
     if report.netlist == spec_report_pb2.SpecReport.EXTRACTED:
         if not _verified(report):
             return f"{report.pdk} post-layout, **UNVERIFIED**"
+        if report.HasField("pex") and report.pex.used != spec_report_pb2.Pex.FULL:
+            return f"{report.pdk} post-layout, **reduced wiring**"
         return f"{report.pdk} post-layout"
     return report.pdk
 

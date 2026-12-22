@@ -4,7 +4,7 @@
 //! The runner's tests, on a block and a measurement type of their own
 //! (runner_test.proto).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use buffa::{Message, MessageField};
@@ -30,7 +30,9 @@ use spec_format::{
 use crate::BlockUnderTest;
 use crate::compile;
 use crate::conditions::{Condition, gradients, monte_carlo, overridden, resolve, supply_cap};
-use crate::plan::{Check, Own, PlannedType, checked, needs_layout, plan, plan_kept, simulated};
+use crate::plan::{
+    Check, Own, PlannedType, broken_nets, checked, needs_layout, plan, plan_kept, simulated,
+};
 use crate::scope::{Messages, Scope, evaluated};
 use crate::testbench::{GROUND, built, module_hash, problems};
 
@@ -3752,6 +3754,15 @@ fn planned_probe(block: &BlockUnderTest, probe: &str) -> Vec<String> {
 /// What planning a measurement of `block` with `argument` gives: its errors,
 /// none where it plans.
 fn planned_naming(block: &BlockUnderTest, argument: &str) -> Vec<String> {
+    match with_naming(block, argument, plan) {
+        Ok(_) => Vec::new(),
+        Err(errors) => errors,
+    }
+}
+
+/// What `made` makes of the check of a measurement of `block` with
+/// `argument`.
+fn with_naming<T>(block: &BlockUnderTest, argument: &str, made: impl FnOnce(&Check) -> T) -> T {
     let types = [probe(false)];
     let given = BENCH.split("measurements = {").next().unwrap().to_string()
         + &format!(
@@ -3773,7 +3784,7 @@ fn planned_naming(block: &BlockUnderTest, argument: &str) -> Vec<String> {
     let msgs = messages(&pool_desc);
     let bench = read_bench(&given).expect("the bench reads");
     let spec = read_spec(&tested).expect("the spec reads");
-    match plan(&Check {
+    made(&Check {
         bench: &bench,
         spec: &spec,
         bench_file: "test.bench",
@@ -3785,10 +3796,7 @@ fn planned_naming(block: &BlockUnderTest, argument: &str) -> Vec<String> {
         stages: 1,
         unsimulated: &[],
         defers_layout: false,
-    }) {
-        Ok(_) => Vec::new(),
-        Err(errors) => errors,
-    }
+    })
 }
 
 #[test]
@@ -3922,6 +3930,22 @@ fn plan_resolves_a_terminal_of_an_extracted_block_through_its_schematic() {
         planned_terminal(&extracted, "DUT/M1.g"),
         Vec::<String>::new()
     );
+    // Which net the break cuts, by its module, for a reduction of the wiring
+    // to keep whole; none of a schematic, whose breaks need no cut.
+    let broken = |block: &BlockUnderTest| {
+        with_naming(block, "terminals = [pin(\"DUT/M1.g\")]", |check| {
+            broken_nets(check, &Own::default())
+        })
+        .expect("plans")
+    };
+    assert_eq!(
+        broken(&extracted),
+        BTreeMap::from([(
+            "amp_0123456789ab".to_string(),
+            BTreeSet::from(["inp".to_string()])
+        )])
+    );
+    assert_eq!(broken(&block_with_mosfet()), BTreeMap::new());
     // Its drain shares `out`, the port's node: a port is no device, and the
     // cut splits that node.
     assert_eq!(

@@ -226,6 +226,10 @@ that `ledare_values` wrote, with a parent's children's filled in. Keyed in the
 order of `processes`.""",
         "pdks": """Dict from each of the block's processes (short PDK name) to
 its `PdkInfo` (ledare/pdk.bzl), forwarded from its facts (`name_facts`).""",
+        "pex": """How much of its extracted wiring the simulations of its
+spec check after layout have, its `pex` or the default (`pex_of` in
+ledare/block_attributes.bzl): "full", "reduced" or "aggressively_reduced",
+or "none" of a target without a layout.""",
         "process": """The compiled binary `ledare.spec.ProcessGradients`
 File (`.binpb`) of the gradients across the die that every spec assumes
 (its verification's `process`), or None. A variant's is its block's, or
@@ -340,7 +344,8 @@ own (`info.carries_forms`).""",
 `LedareBlockUnderTestFilesInfo`.""",
         "extracted": """Dict from each process in `processes` on which this
 target has a post-layout spec check (both a spec and a layout) to the File of
-that check's `BlockUnderTest` (`RunnerPoolInfo.block_under_test` of
+that check's `BlockUnderTest` of the full extraction, before a reduction by its
+`pex` (`RunnerPoolInfo.unspliced_block_under_test` of
 `name_<pdk>_postlayout_simulations`), in `processes` order; empty for a target
 without a layout or without a spec.""",
         "has_layout": "Whether this target has a layout (`bool(info.layout)`).",

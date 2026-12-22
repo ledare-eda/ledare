@@ -1,0 +1,211 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+use circuit_rust_proto::ledare::{Device, Module, Mosfet, Netlist, Package, cards, device};
+use compile_rust_proto::ledare::sim::{Annotated, Fixture, Place};
+use dut_rust_proto::ledare::dut::BrokenNet;
+use spec_report_rust_proto::ledare::SpecReport;
+
+use super::*;
+
+const TOP: &str = "amp_extracted";
+
+/// A block extracted from its layout: one transistor whose gate and drain
+/// are each at the end of a wire of `links` resistors.
+fn block(links: usize) -> BlockUnderTest {
+    let mut body = vec![cards::Card {
+        name: "X0".into(),
+        element: Some(Element::from(cards::Device {
+            cell: "fet".into(),
+            nets: vec![
+                format!("y.t{links}"),
+                format!("a.t{links}"),
+                "vss".into(),
+                "vss".into(),
+            ],
+            ..Default::default()
+        })),
+        ..Default::default()
+    }];
+    for net in ["a", "y"] {
+        let mut node = net.to_string();
+        for i in 1..=links {
+            let next = format!("{net}.t{i}");
+            body.push(cards::Card {
+                name: format!("R{net}{i}"),
+                element: Some(Element::Resistor(Box::new(cards::Ideal {
+                    nets: vec![node, next.clone()],
+                    value: "1".into(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            });
+            node = next;
+        }
+    }
+    let schematic = Package {
+        top: "amp".into(),
+        modules: vec![Module {
+            name: "amp".into(),
+            body: Some(module::Body::from(Netlist {
+                nets: ["a", "vss", "y"].map(String::from).to_vec(),
+                devices: vec![Device {
+                    name: "M1".into(),
+                    kind: Some(device::Kind::from(Mosfet {
+                        d: "y".into(),
+                        g: "a".into(),
+                        s: "vss".into(),
+                        b: "vss".into(),
+                        cell: "fet".into(),
+                        finger_width_nm: 1000,
+                        length_nm: 150,
+                        multiplier: 1,
+                        fingers: 1,
+                        ..Default::default()
+                    })),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut annotated = Annotated {
+        module: TOP.into(),
+        schematic: MessageField::some(schematic),
+        ..Default::default()
+    };
+    annotated.places.get_or_insert_default().places.push(Place {
+        instance: "X0".into(),
+        device: "M1".into(),
+        ..Default::default()
+    });
+    BlockUnderTest {
+        dut: MessageField::some(Fixture {
+            testbench: MessageField::some(Package {
+                top: TOP.into(),
+                modules: vec![Module {
+                    name: TOP.into(),
+                    body: Some(module::Body::from(Cards {
+                        cards: body,
+                        ..Default::default()
+                    })),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            annotated: vec![annotated],
+            ..Default::default()
+        }),
+        report: MessageField::some(SpecReport {
+            block: "//amp:amp".into(),
+            netlist: spec_report::Netlist::EXTRACTED.into(),
+            resting: vec!["with what it rested on".into()],
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+fn nodes(block: &BlockUnderTest) -> BTreeSet<String> {
+    let top = &block.dut.testbench.modules[0];
+    circuit_cards::nodes(top, circuit_cards::body(top).unwrap())
+        .into_iter()
+        .collect()
+}
+
+fn broken(module: &str, net: &str) -> BrokenNets {
+    BrokenNets {
+        nets: vec![BrokenNet {
+            module: module.into(),
+            net: net.into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_reduction_is_recorded_and_rested_on() {
+    let mut reduced = block(150);
+    let before = nodes(&reduced).len();
+    reduce(&mut reduced, &BrokenNets::default(), Level::Default).unwrap();
+    let after = nodes(&reduced).len();
+    assert!(after < before);
+    let pex = &reduced.report.pex;
+    assert_eq!(pex.stated, pex::Level::REDUCED);
+    assert_eq!(pex.used, pex::Level::REDUCED);
+    assert_eq!(
+        (pex.extracted_nodes, pex.simulated_nodes),
+        (before as u32, after as u32)
+    );
+    assert!(pex.simulated_cards < pex.extracted_cards);
+    assert_eq!(
+        reduced.report.resting,
+        [
+            "with what it rested on".to_string(),
+            format!("with its extracted wiring reduced, from {before} nodes to {after}"),
+        ]
+    );
+}
+
+#[test]
+fn a_small_block_keeps_its_extraction_and_says_so() {
+    let mut small = block(3);
+    let full = small.clone();
+    reduce(&mut small, &BrokenNets::default(), Level::Default).unwrap();
+    assert_eq!(small.dut, full.dut);
+    assert_eq!(small.report.resting, full.report.resting);
+    let pex = &small.report.pex;
+    assert_eq!(pex.stated, pex::Level::REDUCED);
+    assert_eq!(pex.used, pex::Level::FULL);
+    assert_eq!(pex.extracted_nodes, pex.simulated_nodes);
+    assert_eq!(pex.extracted_cards, pex.simulated_cards);
+}
+
+#[test]
+fn a_broken_nets_wire_stays_whole() {
+    for level in [Level::Default, Level::Aggressive] {
+        let mut held = block(150);
+        let of = |block: &BlockUnderTest, net: &str| {
+            let stem = format!("{net}.");
+            nodes(block)
+                .into_iter()
+                .filter(|node| node == net || node.starts_with(&stem))
+                .collect::<Vec<_>>()
+        };
+        let (gate, drain) = (of(&held, "a"), of(&held, "y"));
+        reduce(&mut held, &broken(TOP, "a"), level).unwrap();
+        assert_eq!(of(&held, "a"), gate, "{level:?}");
+        assert!(of(&held, "y").len() < drain.len(), "{level:?}");
+    }
+}
+
+#[test]
+fn a_block_without_extracted_wiring_is_refused() {
+    let mut schematic = block(3);
+    schematic.report.get_or_insert_default().netlist = spec_report::Netlist::SCHEMATIC.into();
+    let why = reduce(&mut schematic, &BrokenNets::default(), Level::Default).unwrap_err();
+    assert!(why.contains("extracted from its layout"), "{why}");
+    let why = reduce(&mut block(3), &broken("other", "a"), Level::Default).unwrap_err();
+    assert!(why.contains("a loop breaks in other"), "{why}");
+}
+
+#[test]
+fn arguments_name_each_file_and_a_level_once() {
+    let parsed = |args: &[&str]| parse_args(args.iter().map(ToString::to_string));
+    let given = ["--block=b", "--breaks=n", "--level=reduced", "--out=o"];
+    assert_eq!(parsed(&given).unwrap().level, Level::Default);
+    assert!(parsed(&given[..3]).unwrap_err().contains("--out"));
+    for (extra, why) in [
+        ("--level=reduced", "given twice"),
+        ("--other=x", "unknown argument"),
+    ] {
+        let mut wrong = given.to_vec();
+        wrong.push(extra);
+        assert!(parsed(&wrong).unwrap_err().contains(why));
+    }
+    let why = parsed(&["--block=b", "--breaks=n", "--level=full", "--out=o"]).unwrap_err();
+    assert!(why.contains("\"full\""), "{why}");
+}

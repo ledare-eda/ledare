@@ -28,7 +28,7 @@ use buffa::Message;
 use python_format::{format_fixed, format_general, is_space, splitlines};
 use reading::words;
 use shortfalls_rust_proto::ledare::Shortfalls;
-use spec_report_rust_proto::ledare::SpecReport;
+use spec_report_rust_proto::ledare::{SpecReport, pex};
 use sweep_rust_proto::ledare::{SweepReport, VariantReport};
 
 /// The test of a spec report's error that says that the report failed to
@@ -900,6 +900,31 @@ pub fn table(
              value, and '!n': fails at n groups.",
         );
     }
+    // How much of its extracted wiring each variant simulated, where the
+    // sweep's `pex` states a reduction.
+    let wiring: Vec<String> = report
+        .variants
+        .iter()
+        .filter_map(|variant| {
+            let pex = variant.extracted.pex.as_option()?;
+            Some(if pex.used == pex::Level::FULL {
+                format!("{} its full extraction", variant.name)
+            } else {
+                format!(
+                    "{} from {} nodes to {}",
+                    variant.name, pex.extracted_nodes, pex.simulated_nodes
+                )
+            })
+        })
+        .collect();
+    let wiring = (!wiring.is_empty()).then(|| {
+        format!(
+            "The post-layout values are approximations, with the extracted wiring reduced by the \
+             sweep's `pex`: {}. Confirm a variant in a sweep that states none, whose simulations \
+             have the full extraction.",
+            wiring.join(", ")
+        )
+    });
     let fault = |fault: words::Fault| Error(format!("{fault:?}"));
     // Each variant's cap, of its checks before and after layout merged, so
     // that a test that only the check after layout runs, as it needs the
@@ -991,8 +1016,9 @@ pub fn table(
     }
     lines.push(String::new());
     lines.push(legend);
-    for found in capped
+    for found in wiring
         .into_iter()
+        .chain(capped)
         .chain(chosen)
         .chain(subsets)
         .chain(estimated)

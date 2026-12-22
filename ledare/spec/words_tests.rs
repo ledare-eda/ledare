@@ -1065,6 +1065,41 @@ fn print_summary_includes_resting_lines_only_when_child_forms_present() {
 }
 
 #[test]
+fn a_reduction_of_the_extracted_wiring_is_described_and_printed() {
+    use spec_report_rust_proto::ledare::{Pex, pex::Level};
+
+    let mut rep = report(Netlist::EXTRACTED);
+    rep.errors.clear();
+    assert_eq!(describe_pex(&rep), None);
+    let mut said = |stated: Level, used: Level| {
+        rep.pex = MessageField::some(Pex {
+            stated: stated.into(),
+            used: used.into(),
+            extracted_nodes: 729,
+            simulated_nodes: 35,
+            ..Default::default()
+        });
+        describe_pex(&rep).unwrap()
+    };
+    assert_eq!(
+        said(Level::REDUCED, Level::FULL),
+        "The full extraction: `pex = \"reduced\"` found no smaller wiring worth using"
+    );
+    let reduced = said(Level::AGGRESSIVELY_REDUCED, Level::REDUCED);
+    assert_eq!(
+        reduced,
+        "An approximation of the layout: its extracted wiring reduced, by \
+         `pex = \"aggressively_reduced\"`, from 729 nodes to 35"
+    );
+    let mut lines = Vec::new();
+    print_summary(&rep, &Listed::new(), &HashMap::new(), &mut |line| {
+        lines.push(line)
+    })
+    .unwrap();
+    assert_eq!(lines[1], format!("  {reduced}"));
+}
+
+#[test]
 fn postlayout_subsets_are_described_and_printed() {
     use spec_report_rust_proto::ledare::{PostlayoutSubset, SampleSubset};
 

@@ -1,0 +1,75 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare/sweep:sweep.bzl", "ledare_sweep")
+load("//LICENSES:lint.bzl", "license_check")
+
+# A real block whose simulations after layout have reduced wiring (`pex`):
+# the power switch, whose supply and output are long wires under many fingers
+# and whose simulations are short.
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//visibility:private"],
+)
+
+_PDKS = [
+    "gf180mcuD",
+    "sky130A",
+]
+
+# The switch at its own parameters, as the block is but for its wiring.
+[
+    ledare_sweep(
+        name = "switch_" + pdk,
+        block = "//blocks/power_switch",
+        pdk = pdk,
+        pex = "reduced",
+        variants = {"base": json.encode({})},
+    )
+    for pdk in _PDKS
+]
+
+# What a parent that simulates the variant as extracted takes of it.
+[
+    filegroup(
+        name = "switch_%s_extracted" % pdk,
+        testonly = True,
+        srcs = [":switch_%s_base_block_under_test_files" % pdk],
+        output_group = "extracted",
+        tags = ["manual"],
+    )
+    for pdk in _PDKS
+]
+
+# Its report beside the block's own, of the full extraction. Small: it reads
+# the two. The sweep's layout is the block's and takes seconds.
+[
+    py_test(
+        name = "pex_test_" + pdk,
+        size = "small",
+        srcs = ["pex_test.py"],
+        args = [
+            "$(rlocationpath //blocks/power_switch:power_switch_%s_postlayout_report)" % pdk,
+            "$(rlocationpath :switch_%s_base_%s_postlayout_report)" % (pdk, pdk),
+            "$(rlocationpath :switch_%s_extracted)" % pdk,
+        ],
+        data = [
+            ":switch_%s_extracted" % pdk,
+            ":switch_%s_base_%s_postlayout_report" % (pdk, pdk),
+            "//blocks/power_switch:power_switch_%s_postlayout_report" % pdk,
+        ],
+        main = "pex_test.py",
+        python_version = PYTHON_VERSION,
+        deps = [
+            "//ledare/spec:spec_report_py_pb2",
+            "//ledare/spec/dut:dut_py_pb2",
+            "//third_party/python:protobuf",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in _PDKS
+]
+
+license_check(name = "license_query")
