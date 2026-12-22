@@ -1336,9 +1336,9 @@ picture.
 
 ## Proposed build boundary
 
-Follow [hierarchical matching](hierarchical_matching.md) in keeping interface,
-evidence and judgment separate. The build remains bottom up. A change to a
-parent never asks its children to redraw.
+Follow [hierarchical matching](done/hierarchical_matching.md) in keeping
+interface, evidence and judgment separate. The build remains bottom up. A change
+to a parent never asks its children to redraw.
 
 1. Resolve the authored declarations per variant and PDK. Keep public names,
    local support handles, locations and policy in typed data. Keep child

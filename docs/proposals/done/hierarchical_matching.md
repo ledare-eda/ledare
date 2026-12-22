@@ -5,12 +5,22 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: hierarchical matching checks and interference-scoped measurement
 
-Status: proposed on 2026-12-15 (based on `main` at `7be21b111`), and revised
-after Astra's reviews of `dde81f21c` (round 1), `d8489738b` (round 2), and
-`425b0ac2d` (round 3). The 2026-12-17 revision resolves the four policy
-questions. The implementation stack includes all four steps, the reference
-evaluator and the scaling tests. Independent passive recognition in sign-off is
-being checked separately.
+Status: implemented on 2026-12-17 (proposed on 2026-12-15 in #488, based on
+`main` at `7be21b111`, and revised after Astra's reviews of `dde81f21c` (round
+1), `d8489738b` (round 2), and `425b0ac2d` (round 3); the 2026-12-17 revision
+resolves the four policy questions). The text below is the proposal as approved,
+so "today" and [Where the code stands](#where-the-code-stands) describe `main`
+before the work. The status notes under [Steps](#steps) and the decisions
+recorded in
+[decisions/signoff.md](../../internal/decisions/signoff.md#the-matching-test)
+state what was built. #502 landed the whole stack:
+
+- **Step 1:** #502's own first commit and #503.
+- **Step 2:** #504, #505 and #506.
+- **Step 3:** #507 and #508.
+- **Step 4:** #509 to #517, with the reference evaluator and the scaling tests.
+- **Device recognition independent of matching groups:** #518 tests it, and #519
+  has the sign-off check every recorded passive.
 
 ## What changes for a block author
 
@@ -55,7 +65,7 @@ A downstream 12-bit SAR ADC project filed a bug report against a layout probe of
 its converter top level (`//blocks/sar_adc/probe`, placing `cdac`, `dac_driver`,
 and `sampler` and declaring no matched groups of its own): at Ledare `35571c24d`
 (before PR #78's matching solver/cache fixes and PRs #94–#173's
-[scalable sign-off mesh](done/scalable_signoff_mesh.md)),
+[scalable sign-off mesh](scalable_signoff_mesh.md)),
 `probe_gf180mcuD_matching_report` ran for **2,131 s** and peaked at **18.8 GB**
 RSS. The specific pre-quadtree blow-up on the 1,024-unit MIM array itself was
 resolved by PR #78 and the quadtree mesh (`cdac_gf180mcuD_matching_report`
@@ -104,7 +114,7 @@ independently shippable steps:
 3. **Scope `equal_wiring` to own and untested/parent-owned groups, and fix the
    pinless-port `others` bug.** Verified tested direct children inherit
    `equal_wiring` from their own baseline—matching
-   [symmetry and drops](../internal/decisions/signoff.md#the-symmetry-test),
+   [symmetry and drops](../../internal/decisions/signoff.md#the-symmetry-test),
    which already check only the block's own groups. For untested / parent-owned
    subcells where `equal_wiring` still runs flat on placed groups, when a
    group's shared net is a **port** of its own module and has no top-level pin
@@ -150,16 +160,16 @@ what `H`'s own `<child>_<pdk>_matching` test already checks. Looking across all
 | **MOSFET active-overlap-only (3)** | `equal_diffusion_lengths`, `same_contact_positions`, and MOSFET `end_dummies` | **Only on active overlap/abutment or port aliasing** (`diff`, `poly`, or diffusion contacts touching/overlapping `H`'s bbox, or port aliasing merging touching diffusion components). |
 | **Wiring (1)** | `equal_wiring` | **Broken / ill-scoped flat across hierarchy** (details below). |
 
-Historically, [proposals/done/matching.md](done/matching.md) originally proposed
+Historically, [proposals/done/matching.md](matching.md) originally proposed
 measuring placed blocks *only* by the rules their surroundings can change. That
 choice was rejected in
-[decisions/signoff.md](../internal/decisions/signoff.md#the-matching-test) for
-one specific reason: a cell placed at sizes that no test of its own checks (a
-parent-owned unit cell or an untested variant) can fall short of any rule. Once
-`--tested` and `untested` enforcement were added, `matching_report` already knew
-which level-1 cells are verified tested children (`own` in `report.rs:1172`) vs.
-untested cells. Keeping full flat re-measurement on verified tested children was
-a carryover from before `--tested` existed.
+[decisions/signoff.md](../../internal/decisions/signoff.md#the-matching-test)
+for one specific reason: a cell placed at sizes that no test of its own checks
+(a parent-owned unit cell or an untested variant) can fall short of any rule.
+Once `--tested` and `untested` enforcement were added, `matching_report` already
+knew which level-1 cells are verified tested children (`own` in
+`report.rs:1172`) vs. untested cells. Keeping full flat re-measurement on
+verified tested children was a carryover from before `--tested` existed.
 
 ### 2. Four specific failures of flat `equal_wiring` on verified tested children
 
@@ -173,7 +183,7 @@ children causes four concrete failures:
    `node = if has_pins { pins } else { others }`, where `others` is **every
    non-member, non-body terminal on the flat net, plus members' own other live
    terminals**
-   ([decisions/signoff.md](../internal/decisions/signoff.md#the-matching-test)).
+   ([decisions/signoff.md](../../internal/decisions/signoff.md#the-matching-test)).
 
    - In `cdac` alone, `top` is a port (`has_pins == true`), so `C2..C11` is
      measured to `cdac`'s `top` pin (11.6% spread, accepted in `cdac`'s
@@ -197,7 +207,7 @@ children causes four concrete failures:
    power grids**—joining `XDAC`, `XDRV`, `XSH`, `XCMP`, and all of digital
    `XSAR`—even though `sar_adc` declares zero matched groups of its own and no
    electromigration activity. This contradicts the stated cost model of matching
-   ([layout.md](../layout.md#checks): *"takes about a second however long the
+   ([layout.md](../../layout.md#checks): *"takes about a second however long the
    layout takes to draw"*).
 
 3. **Child-internal nets and single-pin series-resistance distortion:**
@@ -218,7 +228,7 @@ children causes four concrete failures:
 4. **Asymmetry with `symmetry` and `drops`:** Ledare's electrical matching
    checks (`equal_coupling_per_unit` and `wiring_drop_match`) already check only
    the block's own groups and never re-check placed children's groups
-   ([decisions/signoff.md](../internal/decisions/signoff.md#the-symmetry-test)).
+   ([decisions/signoff.md](../../internal/decisions/signoff.md#the-symmetry-test)).
 
 **Trade-off acknowledged:** Skipping `equal_wiring` on verified tested direct
 children means a parent that asymmetrically taps a **multi-pin or long
@@ -505,7 +515,7 @@ a 7 µm in-row gap after a 90° turn).
 To eliminate cross-level frame drift cleanly—including across untested
 intermediate helper cells—every group obeys one recursive invariant matching the
 existing one-level ownership rule
-([decisions/signoff.md](../internal/decisions/signoff.md#the-matching-test)):
+([decisions/signoff.md](../../internal/decisions/signoff.md#the-matching-test)):
 
 - **Canonical frame.** For own groups and groups under an unverified direct
   placement, record the current cell (empty path). For a verified direct
@@ -574,7 +584,7 @@ bboxes):
     overrides).
   - *Child-frame `detail` wording (intentional change):* Inherited intrinsic
     rules keep the child's own `detail` text in the canonical frame (consistent
-    with [inherited_shortfalls.md](done/inherited_shortfalls.md)). A 90°-rotated
+    with [inherited_shortfalls.md](inherited_shortfalls.md)). A 90°-rotated
     tested child's raw `gate_direction` evidence keeps `"every gate along y"`.
     For instance `X1`, the parent emits `"every gate along y (axes of X1)"` in
     `MatchingRule.detail`. Both `docs/layout.md:99-104` and
@@ -1046,6 +1056,14 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
      indexed `Measured` bit-identical to linear reference scans across all rules
      and existing blocks; benchmark `matching_report` on a multi-group MOSFET +
      1,024-unit MIM fixture.
+   - *Status (2026-12-17):* done. The crate `static_bvh` holds `StaticBvh` and
+     the lazy `LazyRectBvh`, which electromigration's drawn layers and
+     `Measured`'s lists share, and `inlets_holding_with_fingers` takes the
+     fingers that `matching_cell` already recognised. Tests hold linear, indexed
+     and amortized scans to the same results on seeded cells. All 483 reports
+     were byte-identical. The benchmark took 0.13 s against 0.14 s at its
+     default size, and 2.29 s against 3.66 s at 256 matched pairs and 64,000
+     unmatched transistors.
 
 2. **Step 2 — Scoped identities and matching evidence.**
 
@@ -1056,9 +1074,9 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
      with renamed nets and local device names.
    - Update provider fixtures, cross-repository and variant analysis tests.
      Check existing report goldens before any intentional semantic changes.
-   - *Status (2026-12-17):* the scoped tested indices (`matching_index.proto`,
-     `matching_scope.rs`), their graph's validation and coverage digest,
-     `--self-index` and `--tested-index`, and the matching-only
+   - *Status (2026-12-17):* done. The scoped tested indices
+     (`matching_index.proto`, `matching_scope.rs`), their graph's validation and
+     coverage digest, `--self-index` and `--tested-index`, and the matching-only
      `<name>_<pdk>_matching_evidence` provider and its forwarding have landed,
      feeding the current check the tested set that `--tested` gave. So has
      producing evidence: `matching_evidence.proto` (`MatchingEvidence`, format
@@ -1082,8 +1100,7 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
      (`--tested`: the flat set), once per cell and coverage. All 483 reports and
      their evidence were unchanged, and the 128 that read children's evidence
      were the same made again (decisions/signoff.md, "A parent compares a placed
-     block's groups with the block's own matching evidence, ..."). Step 2 is
-     done; next is step 3.
+     block's groups with the block's own matching evidence, ...").
    - *Verification:* Differential parity tests asserting identical
      `MatchingReport`s between imported and reconstructed evidence under
      equivalent coverage across passing, inner, parent-worsened, multi-level
@@ -1142,10 +1159,7 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
      three levels, each turned, renaming `s` to `hs` and `ps`; sweep points
      inheriting their own child variants and counted as counts.rs counts; a cell
      drawn elsewhere refused only where the parent meshes; work counts
-     (`ReportStats::networks`) throughout. Next is step 4: add the remaining
-     classes to `reuse::of` (intrinsic, the surroundings predicates and MOSFET
-     active fallback, with the device kind), the bottom-up `CellSummary` and
-     level-1 placement BVH, and frame labels at report emission beside `shown`.
+     (`ReportStats::networks`) throughout.
 
 4. **Step 4 — Intrinsic-rule inheritance and interference-scoped canonical-frame
    evaluation.**
@@ -1175,8 +1189,8 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
      canonical geometry reads when untouched and one—only the crossed MIM
      array—when crossed), `< 256 MiB` peak RSS, and a reported wall-time
      benchmark (avoiding flaky wall-time assertions under concurrent CI runs).
-   - *Status (2026-12-17):* the in-memory bounds, the top's trees, the trigger
-     facts and the queries around a placement have landed as the crate
+   - *Status (2026-12-17):* done. The in-memory bounds, the top's trees, the
+     trigger facts and the queries around a placement have landed as the crate
      `matching_surroundings`. So has the reference evaluator, the report's only
      evaluation until the next part: reuse.rs's `Reuse` classifies each rule by
      device kind (`Inherited`, the eight intrinsic rules and the same wiring;
@@ -1325,8 +1339,9 @@ regression gates and record time and memory separately.
 ## What it changes of the decisions
 
 Updates three entries in
-[docs/internal/decisions/signoff.md](../internal/decisions/signoff.md) (and the
-matching and `turned_checks` sections in [docs/layout.md](../layout.md#checks)):
+[docs/internal/decisions/signoff.md](../../internal/decisions/signoff.md) (and
+the matching and `turned_checks` sections in
+[docs/layout.md](../../layout.md#checks)):
 
 - ***"A placed block's groups are measured in the parent, and a shortfall is the
   block's only where the block's own test checks the cell placed"***:
@@ -1371,11 +1386,11 @@ matching and `turned_checks` sections in [docs/layout.md](../layout.md#checks)):
   Rejected: `ledare/signoff/table/matching.rs` needs `inner` rules to emit
   `inner_notes` and keep the parent's Matching / Matching guidance lines rated
   `Not OK` / `Not followed` over inherited child shortfalls (matching the rating
-  rule in [inherited_shortfalls.md](done/inherited_shortfalls.md)),
-  `view/signoff/` uses `MatchingGroup.members` to place child groups, and
-  `matching_reading.rs` needs the group present to tell users *"list it in X1,
-  not here"* rather than *"no such group"*. Inheriting from `--child-evidence`
-  preserves all of that at near-zero runtime cost.
+  rule in [inherited_shortfalls.md](inherited_shortfalls.md)), `view/signoff/`
+  uses `MatchingGroup.members` to place child groups, and `matching_reading.rs`
+  needs the group present to tell users *"list it in X1, not here"* rather than
+  *"no such group"*. Inheriting from `--child-evidence` preserves all of that at
+  near-zero runtime cost.
 
 - **Boundary-only `equal_wiring` on tested children's pins.** Grounding a
   child's own network only where parent metal touches its pins avoids meshing
@@ -1410,5 +1425,5 @@ matching and `turned_checks` sections in [docs/layout.md](../layout.md#checks)):
 - **Macromodeling `em_network` for hierarchical `equal_wiring`.** Deferred (and
   unnecessary for `matching_report` once verified tested children inherit
   `equal_wiring`; hierarchical macromodeling remains tracked in
-  [scalable_signoff_mesh.md](done/scalable_signoff_mesh.md) for chip-scale
+  [scalable_signoff_mesh.md](scalable_signoff_mesh.md) for chip-scale
   electromigration).

@@ -32,7 +32,7 @@ const TOP_CELL_LIMIT: usize = 250_000;
 const TOTAL_CELL_LIMIT: usize = 500_000;
 const PEAK_RSS_LIMIT_BYTES: u64 = 1 << 30; // 1 GiB
 /// The parent of tested blocks given their evidence
-/// (proposals/hierarchical_matching.md, step 4).
+/// (proposals/done/hierarchical_matching.md, step 4).
 const PARENT_PEAK_RSS_LIMIT_BYTES: u64 = 256 << 20; // 256 MiB
 
 fn runfile(var: &str) -> PathBuf {
@@ -557,7 +557,7 @@ fn decoded_report(bytes: &[u8]) -> MatchingReport {
 }
 
 /// `matching_report`'s benchmark of a hierarchy
-/// (proposals/hierarchical_matching.md, step 4): a parent of no group of
+/// (proposals/done/hierarchical_matching.md, step 4): a parent of no group of
 /// its own places the 1,024-unit MIM array, whose group asks the unrelated
 /// conductors, a block of 2,000 unmatched transistors and a block of
 /// matched pairs that shares the parent's `vss` with it. Each child's

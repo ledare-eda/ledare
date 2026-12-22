@@ -1447,7 +1447,7 @@ pub fn measurement<'f>(
 }
 
 /// What `measurement` measures as the reference evaluator measures it,
-/// which tests hold the report to (proposals/hierarchical_matching.md,
+/// which tests hold the report to (proposals/done/hierarchical_matching.md,
 /// "Verification"): the cell read whole wherever a group is checked, and
 /// every rule of a verified placement's groups that its surroundings can
 /// change measured again on that reading, whatever reaches it; a child's

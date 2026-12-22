@@ -3,7 +3,7 @@
 
 //! A verified placement that its parent's shapes reach in several ways at
 //! once, and a parent's dummies inside its array
-//! (proposals/hierarchical_matching.md, "Verification"): what each rule of
+//! (proposals/done/hierarchical_matching.md, "Verification"): what each rule of
 //! its groups is, measured again or inherited, and whose shortfall it is,
 //! as the report measures every verified placement now, so that a report
 //! that measures again only what the trigger facts reopen keeps these

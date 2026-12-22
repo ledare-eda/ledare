@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The contracts of a verified placement's rules that the proposal's
-//! Verification section names (proposals/hierarchical_matching.md): an
+//! Verification section names (proposals/done/hierarchical_matching.md): an
 //! inherited non-minimum size taken with the parent's own estimates, and a
 //! transistor group's rules of its diffusion and contacts measured where the
 //! parent places it, whether the parent continues its diffusion beyond its

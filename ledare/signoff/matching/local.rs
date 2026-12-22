@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! A cell's devices read by themselves, in the cell's own coordinates
-//! (proposals/hierarchical_matching.md, step 4): what a parent's report reads
+//! (proposals/done/hierarchical_matching.md, step 4): what a parent's report reads
 //! of a placed block whose surroundings reach a rule of its groups, instead
 //! of reading the parent whole. Each finger and unit is recognised as the
 //! parent's reading recognises it, from its own cell's shapes and module,

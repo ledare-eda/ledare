@@ -6,7 +6,7 @@
 //! the rules that its surroundings change measured again along the axes of
 //! the cell that the block's own measurement measured them along, and a
 //! transistor group's rules of its diffusion and contacts where the parent
-//! places it (proposals/hierarchical_matching.md, step 4).
+//! places it (proposals/done/hierarchical_matching.md, step 4).
 
 use cell_rust_proto::ledare::Placement;
 use circuit_rust_proto::ledare::{Intent, MatchGroup, PdkCapacitor, match_group};
