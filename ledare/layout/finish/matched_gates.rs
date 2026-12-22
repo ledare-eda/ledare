@@ -134,7 +134,7 @@ fn count(device: &Mosfet) -> i128 {
 }
 
 /// The gates of a placed block's member, by its path, where the layout puts
-/// them, and how many fingers it has (`placed_gates.placed_groups`).
+/// them, and how many fingers it has, as the rows' records give them.
 pub type Placed = (String, (Vec<Rect>, i64));
 
 /// How the metal over matched devices' gates breaks `statements`: for coverage
@@ -149,7 +149,7 @@ pub type Placed = (String, (Vec<Rect>, i64));
 /// of the layout's own, the cell's and its subcells', whose rows drew the
 /// fingers `record`; one of a placed block's,
 /// named by its path ("XC/M1"), has them in `placed`, with its fingers, where
-/// the layout puts them (`placed_gates.placed_groups`).
+/// the rows' records put them.
 ///
 /// By coverage "equal", the members' shares unalike are the problem.
 /// `checked(k)` raises where statement `k` fails its own check, as the Python's

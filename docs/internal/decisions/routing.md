@@ -8667,22 +8667,19 @@ what metal over a gate does to its channel's stress and hydrogen passivation.
   (`Checker::placed_group`, `parts::unplaced_paths`); the expansion writes the
   paths as written. `finish` finds the members' gates where the rows' records
   put them (`Rows.matched_groups`, "A row of cells records the matched groups of
-  the blocks that it places, ..."), or, of a block that a test places by
-  `Cell.place`, which no row records, in the block's own cell, by the records'
-  rule (placed_gates.py), and G13 keeps off them as off the layout's own, and
-  off every group, the layout's own or a placed block's, that asks for no
-  unrelated conductors, of other nets than each member's own, but one that the
-  layout's own waiver names whole, as its lowering keeps nothing of its own
+  the blocks that it places, ..."), and G13 keeps off them as off the layout's
+  own, and off every group, the layout's own or a placed block's, that asks for
+  no unrelated conductors, of other nets than each member's own, but one that
+  the layout's own waiver names whole, as its lowering keeps nothing of its own
   routing off that group either (layout_library.md, "A finished cell draws G13's
-  wider metal lines ..."). A member whose gates neither a record nor its cell
-  gives, as a block drawn elsewhere, `finish` refuses, as nothing would measure
-  the metal over it. *Rejected:* inheriting a child's own statement (it would
-  need a record of the child's statements, moving the records golden of every
-  block that states one, and no placer could opt out); every placed group that
-  asks for the same metal held by default at `"equal"` (it would change every
-  parent's solve, and refuse drawings that no one asked to hold); a member named
-  by the child's own name in the parent's statement (two placed blocks of one
-  module would share it).
+  wider metal lines ..."). A member whose gates no record gives, as a block
+  drawn elsewhere, `finish` refuses, as nothing would measure the metal over it.
+  *Rejected:* inheriting a child's own statement (it would need a record of the
+  child's statements, moving the records golden of every block that states one,
+  and no placer could opt out); every placed group that asks for the same metal
+  held by default at `"equal"` (it would change every parent's solve, and refuse
+  drawings that no one asked to hold); a member named by the child's own name in
+  the parent's statement (two placed blocks of one module would share it).
 - **What metal counts.** What the matching test's same metal reads, so that a
   statement held is one that it passes: every conductor that it reads over a
   gate (`li`, the metals and a MIM capacitor's top plate,

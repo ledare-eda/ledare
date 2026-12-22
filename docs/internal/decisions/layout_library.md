@@ -66,22 +66,22 @@ whose logic is the crate `geometry`'s alone ("A value type's data may be in both
 languages, ..."). Then `Instance`, a cell placed in another, the extension's
 object: its name, cell and transform its Rust's, each exactly of its type, a
 str, cell.py's `Cell` and a `Transform`, made and set so, each refused otherwise
-with a TypeError that names its type, so that the walk of placed blocks
-(`placed_gates`) reads them without a call of Python's; its moves calling its
-parent's `_check_open` and the transform's own `moved` and constructor, as the
-Python did, so that they refuse in the same order and words; an object of its
-own, compared and hashed by its identity, that can't be subclassed, pickled,
-copied shallowly or weakly referenced; deep-copied as `copy.deepcopy` copied its
-fields, the copy standing for it in the memo before they are copied, so that
-`Layout._fork`'s copy held one copy of each instance whichever of its cell and a
-list of it the copy reaches first; found by the collector through its cells
-(`__traverse__`); and read by `layout_state` by its fields. Then `Cell`, whose
-geometry is the extension's, `CellBase`, of which cell.py's `Cell` is made: its
-name, whether it is finished, and its shapes, instances and pins, each a list of
-its own kind (`Shapes`, `Instances`, `Pins`) that holds the extension's objects
-themselves, so that an item is the same object whenever it is read, and was
-through `Layout._fork`'s copy; the cell holds each list as it held a list, given
-as it is, live, so that a name for it sees the cell's changes, and set anew by
+with a TypeError that names its type, so that a walk of placed blocks reads them
+without a call of Python's; its moves calling its parent's `_check_open` and the
+transform's own `moved` and constructor, as the Python did, so that they refuse
+in the same order and words; an object of its own, compared and hashed by its
+identity, that can't be subclassed, pickled, copied shallowly or weakly
+referenced; deep-copied as `copy.deepcopy` copied its fields, the copy standing
+for it in the memo before they are copied, so that `Layout._fork`'s copy held
+one copy of each instance whichever of its cell and a list of it the copy
+reaches first; found by the collector through its cells (`__traverse__`); and
+read by `layout_state` by its fields. Then `Cell`, whose geometry is the
+extension's, `CellBase`, of which cell.py's `Cell` is made: its name, whether it
+is finished, and its shapes, instances and pins, each a list of its own kind
+(`Shapes`, `Instances`, `Pins`) that holds the extension's objects themselves,
+so that an item is the same object whenever it is read, and was through
+`Layout._fork`'s copy; the cell holds each list as it held a list, given as it
+is, live, so that a name for it sees the cell's changes, and set anew by
 assigning a list or a tuple, read into a new one, or a list of the kind, shared;
 each list has of a list's operations those that the layout's code uses, refusing
 in a list's words, lacks the rest, and is iterated as a list is, live, by
@@ -260,26 +260,23 @@ Python compared every pair; then the same metal over matched gates, the dummy
 switches and the guard rings, which read them so too, by the crate `meeting`'s
 sweep through the crate's `index::near` wrapper, compare names as Python's strs,
 valid Unicode or not, and give back the very objects that the Python gave. Then
-the placed blocks' matched groups (the crate `placed_gates`), whose walk reads
-Python's cells and the schematic's blocks through a trait, each when the Python
-read it, as the statements' check reads statements (`statements::Given`), until
-`Cell` moves to Rust. Then the fill's exclusion (the crate `fill_exclusion`,
-`unexcluded`, `over_reserved`, `bridges`, `crowded` and `reaching_fill`, and
-until proposals/done/fill_under_parents.md's step 3 `open_over_blocks`), given
-what it reads of the cell, its blocks and the rules as plain data, and naming
-what the Python named, in its order: what reads a block's statement
-(`FillExclusion`, `written_problem`) or the cell (`bottom_plates`, through
-passive_shapes.py, and `stated_areas`, through `Cell.flat`) stays Python, until
-the port reaches what it reads. Then the forward-biased junctions' marks, guard
-rings and tap distances (the crate `latchup`), which orders its sets of
-rectangles deterministically by `(y0, x0, y1, x1)` (lower left corner first,
-then upper right), and in `near_taps` judges a diffusion run whose rectangles'
-midpoints fall on both sides of an n-well edge as both polarities, each side's
-rectangles against its own region's taps, whatever their order (signoff.md, "A
-run of diffusion on both sides of an n-well's edge ..."). Then the intervening
-rows (the crate `intervening_rows`), of the cell's flat shapes and the
-descriptor's figures, which the Python reads from its message as it did, its
-regions, boundaries, separations and words the Python's to the bit: a boundary's
+the fill's exclusion (the crate `fill_exclusion`, `unexcluded`, `over_reserved`,
+`bridges`, `crowded` and `reaching_fill`, and until
+proposals/done/fill_under_parents.md's step 3 `open_over_blocks`), given what it
+reads of the cell, its blocks and the rules as plain data, and naming what the
+Python named, in its order: what reads a block's statement (`FillExclusion`,
+`written_problem`) or the cell (`bottom_plates`, through passive_shapes.py, and
+`stated_areas`, through `Cell.flat`) stays Python, until the port reaches what
+it reads. Then the forward-biased junctions' marks, guard rings and tap
+distances (the crate `latchup`), which orders its sets of rectangles
+deterministically by `(y0, x0, y1, x1)` (lower left corner first, then upper
+right), and in `near_taps` judges a diffusion run whose rectangles' midpoints
+fall on both sides of an n-well edge as both polarities, each side's rectangles
+against its own region's taps, whatever their order (signoff.md, "A run of
+diffusion on both sides of an n-well's edge ..."). Then the intervening rows
+(the crate `intervening_rows`), of the cell's flat shapes and the descriptor's
+figures, which the Python reads from its message as it did, its regions,
+boundaries, separations and words the Python's to the bit: a boundary's
 midpoints Python's floats, compared with ints exactly, a separation the portable
 `hypot` (`//third_party/cpython:portable_hypot`, CPython 3.12's algorithm kept
 for cross-platform bit-exactness across Linux and macOS, which sign-off and the
@@ -2110,17 +2107,17 @@ stands, by its serial and by its path, the last of a path's, those drawn
 elsewhere among them. Where any placement passed 64 bits, every lookup of where
 one stands is refused the overflow, and a reader that looks none up is refused
 nothing. A lookup gives where the placement itself stands (`Walk::transform`)
-or, for a reader that keys placements by their paths as passive_units.py's
-`_placements` did, where its path's last placement stands (`Walk::at_path`);
-which a reader looks up, and for which placements, is its own rule, stated with
-it below. The record is no shape: the GDS and every check's geometry are as they
-were; the canonical cell sorts it by its bytes, and a golden's hash of what a
-drawing records holds it. Python's `Drawing` carries none, so a cell that Python
-builds by hand from the devices' drawings (sign-off's fixtures) records no unit,
-as a cell drawn before the record records none. A post-layout reader gives an
-extracted passive's card its device by the unit that holds the card's point, and
-a card that no unit holds no device by its place (spec/dut/places/places.rs's
-`place_cards`, compile.proto's `Pool.placed`;
+or, for a reader that keys placements by their paths as cell.py's
+`Cell.placements` does, where its path's last placement stands
+(`Walk::at_path`); which a reader looks up, and for which placements, is its own
+rule, stated with it below. The record is no shape: the GDS and every check's
+geometry are as they were; the canonical cell sorts it by its bytes, and a
+golden's hash of what a drawing records holds it. Python's `Drawing` carries
+none, so a cell that Python builds by hand from the devices' drawings
+(sign-off's fixtures) records no unit, as a cell drawn before the record records
+none. A post-layout reader gives an extracted passive's card its device by the
+unit that holds the card's point, and a card that no unit holds no device by its
+place (spec/dut/places/places.rs's `place_cards`, compile.proto's `Pool.placed`;
 proposals/done/names_and_terminals.md, "Whose card a passive's is"). The units
 and the lookup are the model's (model/placed_passives.rs's `Drawn`): the walk's
 units, each moved by its own placement, looked up for every placement, one whose
