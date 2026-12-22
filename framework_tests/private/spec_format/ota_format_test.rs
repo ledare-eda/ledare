@@ -306,42 +306,42 @@ fn wrong_variants_are_refused_at_their_places() {
         ),
         (
             Bench,
-            "follower,\n            inp = \"inp\",",
-            "follower,\n            inp = \"VIN\",",
+            "follower,\n            inp = net(\"inp\"),",
+            "follower,\n            inp = net(\"VIN\"),",
             &[
-                "ota.bench:121:19: VIN is a voltage source of follower, where inp binds a net of the fixture, by its name: its nets are ibias, inn, inp, out, vdd and vss",
+                "ota.bench:121:19: VIN is a voltage source of follower, where inp binds a net of the fixture: its nets are ibias, inn, inp, out, vdd and vss",
             ],
         ),
         (
             Bench,
-            "held = \"out\",\n            doc = \"\"\"\n                The follower's",
-            "held = \"outp\",\n            doc = \"\"\"\n                The follower's",
+            "held = net(\"out\"),\n            doc = \"\"\"\n                The follower's",
+            "held = net(\"outp\"),\n            doc = \"\"\"\n                The follower's",
             &[
-                "ota.bench:122:20: follower has no net outp, where held binds a net of the fixture, by its name: its nets are ibias, inn, inp, out, vdd and vss",
+                "ota.bench:122:20: follower has no net outp, where held binds a net of the fixture: its nets are ibias, inn, inp, out, vdd and vss",
             ],
         ),
         (
             Bench,
-            "output = \"out\",\n            source = \"VIN\",\n            start",
-            "output = \"out\",\n            source = \"CL\",\n            start",
+            "output = net(\"out\"),\n            source = source(\"VIN\"),\n            start",
+            "output = net(\"out\"),\n            source = source(\"CL\"),\n            start",
             &[
-                "ota.bench:147:22: CL is a capacitor of follower, where source binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are",
+                "ota.bench:147:22: CL is a capacitor of follower, where source binds a voltage source of the fixture: of its elements, VDD and VIN are",
             ],
         ),
         (
             Bench,
-            "currents = [\"VDD\"]",
-            "currents = [\"VDD\", \"LF\"]",
+            "currents = [source(\"VDD\")]",
+            "currents = [source(\"VDD\"), source(\"LF\")]",
             &[
-                "ota.bench:141:32: LF is an inductor of follower, where currents binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are",
+                "ota.bench:141:40: LF is an inductor of follower, where currents binds a voltage source of the fixture: of its elements, VDD and VIN are",
             ],
         ),
         (
             Bench,
-            "inp = \"inp\",\n            held = \"out\",\n            doc = \"\"\"\n                The follower's",
-            "inp = \"inp\",\n            doc = \"\"\"\n                The follower's",
+            "inp = net(\"inp\"),\n            held = net(\"out\"),\n            doc = \"\"\"\n                The follower's",
+            "inp = net(\"inp\"),\n            doc = \"\"\"\n                The follower's",
             &[
-                "ota.bench:119:9: amplifier_offset needs held, a net of the fixture, by its name: give held = ...",
+                "ota.bench:119:9: amplifier_offset needs held, a net of the fixture: give held = ...",
             ],
         ),
         (
@@ -380,8 +380,8 @@ fn wrong_variants_are_refused_at_their_places() {
         ),
         (
             Bench,
-            "ground = \"vss\"",
-            "ground = \"gnd\"",
+            "ground = net(\"vss\")",
+            "ground = net(\"gnd\")",
             &[
                 "ota.bench:7:14: fixture follower has no net gnd: ground is one of its nets, ibias, inn, inp, out, vdd and vss",
             ],
@@ -426,8 +426,8 @@ fn wrong_variants_are_refused_at_their_places() {
         ),
         (
             Bench,
-            "wire(\"inp\", [\"VIN.p\", \"DUT.inp\"]),",
-            "wire(\"inp\", [\"VIN.x\", \"DUT.inp\"]),",
+            "wire(net(\"inp\"), [pin(\"VIN.p\"), pin(\"DUT.inp\")]),",
+            "wire(net(\"inp\"), [pin(\"VIN.x\"), pin(\"DUT.inp\")]),",
             &[
                 "ota.bench:12:9: pin `p` of `VIN` is on no net: connect it with a wire, a label, or a port flag",
                 "ota.bench:18:9: wire for net `inp` names `VIN.x`, but `VIN` has no pin `x` (its pins are `p`, `n`)",
@@ -444,8 +444,8 @@ fn wrong_variants_are_refused_at_their_places() {
         // measurement type measures one thing of one kind of fixture; ...").
         (
             Bench,
-            "\"loop\": loop_gain(\n            in_use,\n            output = \"out\",\n            source = \"VIN\",\n",
-            "\"loop\": open_loop_response(\n            in_use,\n            output = \"out\",\n            source = \"VIN\",\n            closed = True,\n",
+            "\"loop\": loop_gain(\n            in_use,\n            output = net(\"out\"),\n            source = source(\"VIN\"),\n",
+            "\"loop\": open_loop_response(\n            in_use,\n            output = net(\"out\"),\n            source = source(\"VIN\"),\n            closed = True,\n",
             &[
                 "ota.bench:157:13: open_loop_response has no parameter closed: its parameters are output, source, start, stop and per_decade",
             ],
@@ -546,7 +546,7 @@ fn wrong_variants_are_refused_at_their_places() {
         (
             Spec,
             "bench().follower,\n            typical = True,",
-            "bench().follower,\n            steered = \"inp\",",
+            "bench().follower,\n            steered = port(\"inp\"),",
             &[
                 "spec:8:9: exactly one DC state is typical = True: the one at which the block typically runs, where the symmetry test takes the drops",
                 "spec:20:19: a state or an activity is steered, so the spec doesn't say why its use holds no input above the other: leave out no_steering",

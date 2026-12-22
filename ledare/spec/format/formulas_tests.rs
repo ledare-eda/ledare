@@ -136,7 +136,7 @@ fn the_top_binds_formulas_then_fixtures_then_one_call() {
         diagnostics(
             BENCH,
             &spec_of(
-                "x = fixture(ground = \"vss\", elements = {\"DUT\": dut(at = (0, 0))})\n",
+                "x = fixture(ground = net(\"vss\"), elements = {\"DUT\": dut(at = (0, 0))})\n",
                 &[]
             )
         ),

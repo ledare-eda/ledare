@@ -136,15 +136,21 @@ fn the_bench_and_the_spec_check() {
 #[test]
 fn the_differential_response_reads_a_pair_of_outputs_and_of_sources() {
     assert_eq!(
-        bench_with("positive_output = \"outp\",", "positive_output = \"VINP\","),
+        bench_with(
+            "positive_output = net(\"outp\"),",
+            "positive_output = net(\"VINP\"),"
+        ),
         [
-            "preamp.bench:68:31: VINP is a voltage source of inputs, where positive_output binds a net of the fixture, by its name: its nets are ibias, inn, inp, outn, outp, vdd and vss"
+            "preamp.bench:68:31: VINP is a voltage source of inputs, where positive_output binds a net of the fixture: its nets are ibias, inn, inp, outn, outp, vdd and vss"
         ]
     );
     assert_eq!(
-        bench_with("negative_source = \"VINN\",", "negative_source = \"outn\","),
+        bench_with(
+            "negative_source = source(\"VINN\"),",
+            "negative_source = source(\"outn\"),"
+        ),
         [
-            "preamp.bench:71:31: outn is a net of inputs, where negative_source binds a voltage source of the fixture, by its element's name: of its elements, VDD, VINN and VINP are"
+            "preamp.bench:71:31: outn is a net of inputs, where negative_source binds a voltage source of the fixture: of its elements, VDD, VINN and VINP are"
         ]
     );
 }

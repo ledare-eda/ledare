@@ -34,7 +34,7 @@ spec(
             step = phase * (1 / 200),
             max_step = phase * (1 / 200),
             period = 2 * phase,
-            steered = ["inp", "inn"],
+            steered = [port("inp"), port("inn")],
             doc = """
                 The stage stepping across its output's range every phase, up and down in turn, as
                 the slewing test steps it, without pause: two periods of two phases, the first from

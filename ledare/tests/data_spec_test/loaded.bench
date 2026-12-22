@@ -5,23 +5,23 @@ half = condition().vdd / 2
 edge = q("20e-12 s")
 
 midway = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (18, 10)),
         "VDD": vsource(condition().vdd, at = (4, 6)),
         "VA": vsource(half, at = (4, 16)),
     },
     wires = [
-        wire("a", ["VA.p", "DUT.a"]),
+        wire(net("a"), [pin("VA.p"), pin("DUT.a")]),
     ],
     labels = [
-        label("a", at = (10, 10), side = "top"),
-        label("y", at = "DUT.y", side = "right"),
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VA.n"),
-        label("vss", at = "DUT.vss"),
+        label(net("a"), at = (10, 10), side = "top"),
+        label(net("y"), at = pin("DUT.y"), side = "right"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VA.n")),
+        label(net("vss"), at = pin("DUT.vss")),
     ],
     doc = """
         Its input at half the supply, the formula half, each element in the order in which `_midway`
@@ -31,29 +31,29 @@ midway = fixture(
 
 held = fixture(
     parameters = [level := parameter("V")],
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (18, 10)),
         "VDD": vsource(condition().vdd, at = (4, 6)),
         "VA": vsource(level, at = (4, 16)),
     },
     wires = [
-        wire("a", ["VA.p", "DUT.a"]),
+        wire(net("a"), [pin("VA.p"), pin("DUT.a")]),
     ],
     labels = [
-        label("a", at = (10, 10), side = "top"),
-        label("y", at = "DUT.y", side = "right"),
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VA.n"),
-        label("vss", at = "DUT.vss"),
+        label(net("a"), at = (10, 10), side = "top"),
+        label(net("y"), at = pin("DUT.y"), side = "right"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VA.n")),
+        label(net("vss"), at = pin("DUT.vss")),
     ],
     doc = "Its input at `level`.",
 )
 
 pulsed = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (18, 10)),
         "VDD": vsource(condition().vdd, at = (4, 6)),
@@ -72,16 +72,16 @@ pulsed = fixture(
         ),
     },
     wires = [
-        wire("a", ["VA.p", "DUT.a"]),
+        wire(net("a"), [pin("VA.p"), pin("DUT.a")]),
     ],
     labels = [
-        label("a", at = (10, 10), side = "top"),
-        label("y", at = "DUT.y", side = "right"),
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VA.n"),
-        label("vss", at = "DUT.vss"),
+        label(net("a"), at = (10, 10), side = "top"),
+        label(net("y"), at = pin("DUT.y"), side = "right"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VA.n")),
+        label(net("vss"), at = pin("DUT.vss")),
     ],
     doc = """
         Its input pulsed from ground to the supply every 10 ns, a quarter into each period, its
@@ -90,7 +90,7 @@ pulsed = fixture(
 )
 
 stepped = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (18, 10)),
         "VDD": vsource(condition().vdd, at = (4, 6)),
@@ -107,16 +107,16 @@ stepped = fixture(
         ),
     },
     wires = [
-        wire("a", ["VA.p", "DUT.a"]),
+        wire(net("a"), [pin("VA.p"), pin("DUT.a")]),
     ],
     labels = [
-        label("a", at = (10, 10), side = "top"),
-        label("y", at = "DUT.y", side = "right"),
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VA.n"),
-        label("vss", at = "DUT.vss"),
+        label(net("a"), at = (10, 10), side = "top"),
+        label(net("y"), at = pin("DUT.y"), side = "right"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VA.n")),
+        label(net("vss"), at = pin("DUT.vss")),
     ],
     doc = """
         Its input stepped from ground to the supply at 2.5 ns, over the formula edge, a piecewise
@@ -125,7 +125,7 @@ stepped = fixture(
 )
 
 driven = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (32, 12)),
         "XDRIVER": driver(dut(), at = (18, 12)),
@@ -145,26 +145,26 @@ driven = fixture(
         ),
     },
     wires = [
-        wire("asource", ["VA.p", "XDRIVER.a"]),
-        wire("a", ["XDRIVER.y", "DUT.a"]),
+        wire(net("asource"), [pin("VA.p"), pin("XDRIVER.a")]),
+        wire(net("a"), [pin("XDRIVER.y"), pin("DUT.a")]),
     ],
     labels = [
-        label("asource", at = (10, 12), side = "top"),
-        label("a", at = (25, 12), side = "top"),
-        label("y", at = "DUT.y", side = "right"),
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "XDRIVER.vdd"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VA.n"),
-        label("vss", at = "XDRIVER.vss"),
-        label("vss", at = "DUT.vss"),
+        label(net("asource"), at = (10, 12), side = "top"),
+        label(net("a"), at = (25, 12), side = "top"),
+        label(net("y"), at = pin("DUT.y"), side = "right"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("XDRIVER.vdd")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VA.n")),
+        label(net("vss"), at = pin("XDRIVER.vss")),
+        label(net("vss"), at = pin("DUT.vss")),
     ],
     doc = "Its input driven by copies of itself, which the pulse drives.",
 )
 
 bench(
     measurements = {
-        "supply": operating_point(midway, currents = ["VDD"]),
+        "supply": operating_point(midway, currents = [source("VDD")]),
     },
 )

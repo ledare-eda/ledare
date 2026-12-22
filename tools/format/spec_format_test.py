@@ -14,23 +14,23 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-_BENCH = """x=fixture(ground='vss',labels=[label('vss',at='DUT.vss')],elements={"DUT":dut(at=(10,10))})
-bench(measurements={"m":operating_point(x,currents=['VDD'])})
+_BENCH = """x=fixture(ground=net('vss'),labels=[label(net('vss'),at=pin('DUT.vss'))],elements={"DUT":dut(at=(10,10))})
+bench(measurements={"m":operating_point(x,currents=[source('VDD')])})
 """
 
 _BENCH_FORMATTED = """x = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (10, 10)),
     },
     labels = [
-        label("vss", at = "DUT.vss"),
+        label(net("vss"), at = pin("DUT.vss")),
     ],
 )
 
 bench(
     measurements = {
-        "m": operating_point(x, currents = ["VDD"]),
+        "m": operating_point(x, currents = [source("VDD")]),
     },
 )
 """

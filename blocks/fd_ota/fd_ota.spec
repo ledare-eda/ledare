@@ -44,7 +44,7 @@ spec(
             step = phase * (1 / 200),
             max_step = phase * (1 / 200),
             period = 2 * phase,
-            steered = ["inp", "inn"],
+            steered = [port("inp"), port("inn")],
             doc = """
                 The stage stepping every phase from the reset to the full scale's end and back,
                 without pause, as its use steps it at most: two periods of two phases, the first

@@ -373,15 +373,15 @@ without changing the testbench or `SessionRequest` formats (verified on
 [ngspice decisions](../../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator),
 "Mismatch is dealt by device: ..."). *Why:* an extracted block driven by copies
 of itself (`driver(dut())`) or placed more than once in a parent schematic
-(`driver(dut(), child = "X1")` or spliced extracted children) needs independent
-per-instance mismatch draws written directly on each copy's device cards, and
-retaining the replaced module's original `stress_scale` key beside the copies'
-would trip the orphan-scale guard. *Rejected:* continuing to refuse multi-placed
-modules of cards under Monte Carlo (blocks post-layout benches using
-`driver(dut())` and spliced parents with repeated extracted children); passing
-every dealt parameter through `.subckt` ports instead of cloning the subcircuit
-(changes `.subckt` interfaces and single-placed decks, and grows port lists with
-every finger); copying `stress_scales` onto clones while relaxing the
+(`driver(dut(), child = part("X1"))` or spliced extracted children) needs
+independent per-instance mismatch draws written directly on each copy's device
+cards, and retaining the replaced module's original `stress_scale` key beside
+the copies' would trip the orphan-scale guard. *Rejected:* continuing to refuse
+multi-placed modules of cards under Monte Carlo (blocks post-layout benches
+using `driver(dut())` and spliced parents with repeated extracted children);
+passing every dealt parameter through `.subckt` ports instead of cloning the
+subcircuit (changes `.subckt` interfaces and single-placed decks, and grows port
+lists with every finger); copying `stress_scales` onto clones while relaxing the
 orphan-scale check (would hide misspelled or stale scale keys).
 
 ## The simulator

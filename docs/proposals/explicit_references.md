@@ -5,11 +5,11 @@ SPDX-License-Identifier: Apache-2.0
 
 # Explicit references in Ledare's authored languages
 
-**In progress.** This changes the source languages. Schematics take references.
-Benches, specs, looks and layouts still take strings. The same migration
-[renames five words](#five-words-to-rename) that readers misunderstand. See the
-[order of work](#order-of-work) and the [appendix](#appendix) for worked
-examples.
+**In progress.** This changes the source languages. Schematics, benches and
+specs take references. Looks' columns and masks and layouts still take strings.
+The same migration [renames five words](#five-words-to-rename) that readers
+misunderstand. See the [order of work](#order-of-work) and the
+[appendix](#appendix) for worked examples.
 
 People review Ledare's files without knowing the languages by heart. A string in
 a layout can name a net, a pin, a part, a port, a port group, a row, a site or a
@@ -1445,7 +1445,7 @@ full suite and merges them.
 | -- | -- | -- |
 | 1 | Vocabulary (done) | The kinds, spelling checks and wrong-kind messages. Reference values for scripts, with the refused comparisons |
 | 1 | Schematics (done) | Drawn schematics and schematic scripts |
-| 1 | Benches and specs | Fixtures, roles, drivers, steering and grouped sources |
+| 1 | Benches and specs (done) | Fixtures, roles, drivers, steering and grouped sources |
 | 1 | Looks | Kinds through planning, tables and captures, with `extracted_net` |
 | 2 | Names | The [five renamed words](#five-words-to-rename), in both layout languages, messages and reports |
 | 2 | Joins | `contacts` and `gate` take the net of their route in Stick |

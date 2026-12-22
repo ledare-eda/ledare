@@ -6,7 +6,7 @@ spec(
         "balanced": dc_state(bench().held, typical = True),
         "held_high": dc_state(
             bench().held,
-            steered = "tail",
+            steered = port("tail"),
             doc = "A port that no pair maps to another input, which the check refuses.",
         ),
     },

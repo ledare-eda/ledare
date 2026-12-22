@@ -700,9 +700,9 @@ number `0.95`), without a number, or side by side with another, `q` of anything
 else, and a bare string are refused, and an unknown unit at its place in the
 string, or at the string where an escape hides that. A bench's call mixes
 expressions with names of nets, which are plain strings,
-`amplifier_offset(follower, inp = "inp", span = q("0.2 V"))`, so `q` keeps the
-two apart where a reader sees them. *Rejected:* a parser of expressions in the
-crate (each format would have two parsers, its own and the crate's, for one
+`amplifier_offset(follower, inp = net("inp"), span = q("0.2 V"))`, so `q` keeps
+the two apart where a reader sees them. *Rejected:* a parser of expressions in
+the crate (each format would have two parsers, its own and the crate's, for one
 text, and the crate's errors couldn't name the file's locations); arithmetic
 carried by Python quantity objects (the user's decision of 2026-11-16;
 proposals/done/units.md, "Expectations"); units checked as evaluation goes (an
@@ -4349,6 +4349,24 @@ as it is read, and the formatter would change a model); refusing a model's
 string with stray whitespace (a GUI's edit would fail for a trailing space, and
 a file's `"..."` string, which says each character exactly, would not format).
 
+**A bench and a spec say what kind of thing each name is of, and a probe keeps
+its kind to the simulation.** A fixture's nets and pins, a driver's child, a
+steered port and each role of a measurement take references, `net("out")`,
+`pin("DUT/M1.g")`, `source("VDD")` (schematics.md, "What a schematic names of
+its circuit is a reference that says its kind, ..."). The reader holds each to
+its name's form, and the checker, which knows the type, to its role's kinds
+(`Role::kinds`), so that a string or another kind is refused with what to write
+before what it names is looked up. The model's `Reference` carries the kind. The
+planner reads a `pin` at its terminal and saves a `net`, by the kind and never
+by the spelling, and refuses a `net` whose path the schematic gives a terminal
+or a pin, since the reading there is the pin's. A type's program is given paths
+alone, as before, so the view that its Python builds tells the two apart by the
+fixture's circuit (`sim_compile_reading::names_pin`). `terminal = "p"` of
+`sources_for` and a driver's `input = "a"` stay strings: each picks an end of
+what stands beside it. *Rejected:* the kind told from a dot in the path (`M1.d`
+is a net's name too, and a misspelt pin was planned as a net to save); a role's
+own word at each binding, `voltage_source("VDD")` (a second name for each kind).
+
 **A role is a field of a type's parameters whose message the checker recognizes
 by its full name, `ledare.Net`, a named net of the fixture (declared by a `wire`
 or `label`), `ledare.Source`, a voltage source of the fixture, and
@@ -4358,8 +4376,8 @@ a terminal's or a pin's voltage read where it is named
 (proposals/done/names_and_terminals.md, Decided 13), in `ROLES` (roles.rs), the
 one place that says what each binds to; the measurement API defines the
 messages, in `ledare/spec/measurements`, and a type's parameters import them.**
-An instance binds a singular role by a string and a repeated one by a list of
-strings, and every singular role is required. A type's description, which
+An instance binds a singular role by a reference and a repeated one by a list of
+them, and every singular role is required. A type's description, which
 `ledare_measurement` makes, names its roles too, each with its field, its
 reference and whether it is repeated, and the schema refuses a description whose
 roles aren't its parameters' role fields. The format's tests and the OTA's read
@@ -4388,16 +4406,16 @@ own map of messages to none, which the run then refused).
 
 **A type's repeated quantity or number parameter is a list of expressions,
 `samples = [r().max_settling_time]`, each typed in the field's dimension, as a
-repeated role is a list of names, `currents = ["VDD"]`, and a type's singular
-quantity one expression; a repeated quantity or number is also a list of the
-block's figures read whole, `plates = r().plates`, `codes = r().codes`.** The
-current DAC's CodeTransition reads its error at the times that its parameters
-list, one in its spec and three in its characterization
-(blocks/current_dac/characterize.py), and the mirror bank's step reads its
-settling in two bands. A list of strings is a role's, a list of other
-expressions a repeated quantity's, and a list of both is refused, as a list's
-elements are of one kind; an empty list reads as a role's of none, which a
-repeated quantity takes as none. The model holds it as an argument's
+repeated role is a list of references, `currents = [source("VDD")]`, and a
+type's singular quantity one expression; a repeated quantity or number is also a
+list of the block's figures read whole, `plates = r().plates`,
+`codes = r().codes`.** The current DAC's CodeTransition reads its error at the
+times that its parameters list, one in its spec and three in its
+characterization (blocks/current_dac/characterize.py), and the mirror bank's
+step reads its settling in two bands. A list of references is a role's, a list
+of other expressions a repeated quantity's, and a list of both is refused, as a
+list's elements are of one kind; an empty list reads as a role's of none, which
+a repeated quantity takes as none. The model holds it as an argument's
 `Expressions` (format.proto), which the printer writes as a list; the structure
 refuses one of no expressions, which would print as `[]` and read back as
 `References` of no names, the empty list's one form, so that a model reads back
@@ -5980,17 +5998,17 @@ directions and roles, which the runner's schema carries of the block's circuit
 (`Schema::with_port_kinds`), as a gate of those names whose `a` is its output
 would chain backwards; and the runner's builder refuses the same. A driver's
 gate may be a child of the block under test, by its instance's name,
-`driver(dut(), child = "X1", at = (x, y))` ("A driver names its gate's child as
-`child`, ..."), as the buffer's chains its first stage, built at the buffer's
-port: the checker refuses a child that the block doesn't place, and holds one to
-a logic gate's interface, where the schema carries the block's children with
-their ports (`Schema::with_children`), as the runner's does of the block's
-circuit, but of an extracted block, whose SPICE text names no children and whose
-activities are its schematic's; the runner chains the child's module, refusing a
-child that the block doesn't place; and a spec of data's hooks place the child
-at each copy by its module, the first by its name of children of one module,
-which are one circuit, as a sweep's variant of the buffer whose stages are alike
-makes them. A fixture connects the driver's pins (its gate's ports, an
+`driver(dut(), child = part("X1"), at = (x, y))` ("A driver names its gate's
+child as `child`, ..."), as the buffer's chains its first stage, built at the
+buffer's port: the checker refuses a child that the block doesn't place, and
+holds one to a logic gate's interface, where the schema carries the block's
+children with their ports (`Schema::with_children`), as the runner's does of the
+block's circuit, but of an extracted block, whose SPICE text names no children
+and whose activities are its schematic's; the runner chains the child's module,
+refusing a child that the block doesn't place; and a spec of data's hooks place
+the child at each copy by its module, the first by its name of children of one
+module, which are one circuit, as a sweep's variant of the buffer whose stages
+are alike makes them. A fixture connects the driver's pins (its gate's ports, an
 inverter's `a`, `y`, `vdd`, `vss`) to nets with `wires` and `labels`, so the
 bench's source drives the chain's input on the net `insource`, which the Python
 benches named `in_source` until the inverter's port. *Rejected:* a bench's own
@@ -6021,49 +6039,50 @@ their order, then `y`, `vdd` and `vss` (`spec_format::driver_pins`): the chained
 input the first copy's, `y` the last one's, and each other input every copy's,
 on the chain's port of its name. So the fixture states where an input is held
 once, for the block and for the copies that drive it, a wire or a label as any
-pin's, `wire("held", ["VHELD.p", "XDRIVER.b"])` and
-`label("held", at = "DUT.b")`, on a source or a rail; a copies' input left open
-is a pin on no net, which the fixture's check refuses, as the block's would be;
-and `XDRIVER.b` is the copies' `b`, where pins of the driver's own, `a` and `y`
-whatever the gate, would have fed the source's edge at `a` into the copies' `b`.
-The checker and the runner hold a driver alike (`spec_format::chained_input`): a
-gate's ports are an output `y`, a supply `vdd`, a ground `vss` and inputs, every
-other port, each by its direction and role where the schema carries them; the
-named input is one of them; and a gate of several that names none is refused
-with what to write, `input = "a"`. A gate of one input may name it, to the same
-chain. An inverter's chain has the ports, the nets and the instances that it
-had, byte for byte, so its module's name and its testbench are unchanged
-(runner_test, `an_inverters_chain_is_the_module_that_it_was`;
-`//ledare/spec:data_spec_test`). A fixture's picture draws the driver as a
-triangle of its gate's inputs ("A fixture's picture uses `.schi`'s grid, ...").
-In the fixture's connectivity and the hooks' stripping of its geometry, where
-the caller has no circuit of the gate, the spec's hooks, or the checker of a
-child whose ports its schema lacks, or the gate's ports aren't a gate's, which
-the driver's own check refuses, the driver's pins are those that the fixture's
-wires and labels name of it (`element_pins`), so that one fault is one message;
-a picture, which draws the gate's pins, holds the gate as the checker and the
-runner do, by its ports' directions and roles where its circuit states them
-(`chained_input`), and refuses what they refuse rather than draw it. The runner
-builds each driver's chain before it resolves the fixture's nets, so that a gate
-of several inputs that names none is refused with what to write there too,
-rather than as the pins that the fixture leaves open; and it names the nets
-between the copies apart from the gate's ports as SPICE reads them, whatever
-their case. `//ledare/tests/gate_driver_test` simulates a NAND2 driven through
-each input, which times its delays only where the chain passes the source's
-edge; measured on the downstream NAND2 and NOR2 on gf180mcuD, at their worst
-corners (a probe, outside git): the NAND2's output forward-biases its PMOS's
-drain junction by 0.197 V from the bench's 20 ps edges, 0.096 V from the 100 ps
-ramp and 0.069 V from four copies, against a figure of 0.1 V; the NOR2's series
-node by 0.57 V, 0.24 V and 0.15 V; and the copies kick the block's own input
-past the supply, by 0.10 V and 0.19 V, which an ideal source, a ramp's too,
-holds at the rails. A gate whose output no one input drives combinationally, a
-flip-flop's clock, has no chain of its copies; its activity keeps the bench's
-edges until a decision says what drives it. *Rejected:* the held inputs as the
-driver's keywords, `high = ["b"]` and `low = ["b"]`, on the chain's own rails,
-its pins `a`, `y`, `vdd` and `vss` whatever the gate, as this change first had
-it (where an input is held would be written twice, a keyword for the copies and
-a wire for the block, which nothing holds alike; the chained input would be the
-one left unnamed; and the pin `a` would feed whichever input that is);
+pin's, `wire(net("held"), [pin("VHELD.p"), pin("XDRIVER.b")])` and
+`label(net("held"), at = pin("DUT.b"))`, on a source or a rail; a copies' input
+left open is a pin on no net, which the fixture's check refuses, as the block's
+would be; and `XDRIVER.b` is the copies' `b`, where pins of the driver's own,
+`a` and `y` whatever the gate, would have fed the source's edge at `a` into the
+copies' `b`. The checker and the runner hold a driver alike
+(`spec_format::chained_input`): a gate's ports are an output `y`, a supply
+`vdd`, a ground `vss` and inputs, every other port, each by its direction and
+role where the schema carries them; the named input is one of them; and a gate
+of several that names none is refused with what to write, `input = "a"`. A gate
+of one input may name it, to the same chain. An inverter's chain has the ports,
+the nets and the instances that it had, byte for byte, so its module's name and
+its testbench are unchanged (runner_test,
+`an_inverters_chain_is_the_module_that_it_was`; `//ledare/spec:data_spec_test`).
+A fixture's picture draws the driver as a triangle of its gate's inputs ("A
+fixture's picture uses `.schi`'s grid, ..."). In the fixture's connectivity and
+the hooks' stripping of its geometry, where the caller has no circuit of the
+gate, the spec's hooks, or the checker of a child whose ports its schema lacks,
+or the gate's ports aren't a gate's, which the driver's own check refuses, the
+driver's pins are those that the fixture's wires and labels name of it
+(`element_pins`), so that one fault is one message; a picture, which draws the
+gate's pins, holds the gate as the checker and the runner do, by its ports'
+directions and roles where its circuit states them (`chained_input`), and
+refuses what they refuse rather than draw it. The runner builds each driver's
+chain before it resolves the fixture's nets, so that a gate of several inputs
+that names none is refused with what to write there too, rather than as the pins
+that the fixture leaves open; and it names the nets between the copies apart
+from the gate's ports as SPICE reads them, whatever their case.
+`//ledare/tests/gate_driver_test` simulates a NAND2 driven through each input,
+which times its delays only where the chain passes the source's edge; measured
+on the downstream NAND2 and NOR2 on gf180mcuD, at their worst corners (a probe,
+outside git): the NAND2's output forward-biases its PMOS's drain junction by
+0.197 V from the bench's 20 ps edges, 0.096 V from the 100 ps ramp and 0.069 V
+from four copies, against a figure of 0.1 V; the NOR2's series node by 0.57 V,
+0.24 V and 0.15 V; and the copies kick the block's own input past the supply, by
+0.10 V and 0.19 V, which an ideal source, a ramp's too, holds at the rails. A
+gate whose output no one input drives combinationally, a flip-flop's clock, has
+no chain of its copies; its activity keeps the bench's edges until a decision
+says what drives it. *Rejected:* the held inputs as the driver's keywords,
+`high = ["b"]` and `low = ["b"]`, on the chain's own rails, its pins `a`, `y`,
+`vdd` and `vss` whatever the gate, as this change first had it (where an input
+is held would be written twice, a keyword for the copies and a wire for the
+block, which nothing holds alike; the chained input would be the one left
+unnamed; and the pin `a` would feed whichever input that is);
 `held = {"b": "vdd"}` (the same, and a dict of strings that name pins as
 values); the levels inferred from the gate (no port states which level enables
 it); the gate's output and rails found by their ports' kinds, of any name (a
@@ -6076,19 +6095,20 @@ block's activity drives its input from gates, ..."); a ramp on the ideal source
 (rejected there, a figure of the bench's that still holds its node at the
 rails).
 
-**A driver names its gate's child as `child`, `driver(dut(), child = "X1")`, and
-`dut()` names the block under test alone and takes no argument, which the reader
-refuses with what to write, `dut("X1")` the driver's former spelling (decided by
-the user, 2026-12-06).** `dut()` placed the block under test, but in a driver's
-gate `dut("X1")` named a child of it, a form that no element could take: the
-reader carried a refusal of `"DUT": dut("X1")`, and the checker another of the
-model edited as a proto, because the one word read two ways. As a keyword the
-child stands beside `input`, `driver(dut(), child = "X1", input = "a")`, an AND2
-of a NAND2 and an inverter chaining its first stage's copies; the model holds it
-on the driver, `Driver.child`, a reference with its place, so that a child that
-the block doesn't place is refused there, and an empty one too, by the reader,
-the checker and a picture there, and by the runner, whose errors name the file,
-the fixture and the element, alike (`spec_format::driver_child`), which would
+**A driver names its gate's child as `child`,
+`driver(dut(), child = part("X1"))`, and `dut()` names the block under test
+alone and takes no argument, which the reader refuses with what to write,
+`dut("X1")` the driver's former spelling (decided by the user, 2026-12-06).**
+`dut()` placed the block under test, but in a driver's gate `dut("X1")` named a
+child of it, a form that no element could take: the reader carried a refusal of
+`"DUT": dut("X1")`, and the checker another of the model edited as a proto,
+because the one word read two ways. As a keyword the child stands beside
+`input`, `driver(dut(), child = part("X1"), input = "a")`, an AND2 of a NAND2
+and an inverter chaining its first stage's copies; the model holds it on the
+driver, `Driver.child`, a reference with its place, so that a child that the
+block doesn't place is refused there, and an empty one too, by the reader, the
+checker and a picture there, and by the runner, whose errors name the file, the
+fixture and the element, alike (`spec_format::driver_child`), which would
 otherwise read as the block itself and chain its copies in the child's place;
 `dut(1)` is refused as an argument, with no child's name to suggest; and `Dut`
 holds nothing, its field 1 reserved, so that no model states a child where no
@@ -6096,11 +6116,12 @@ driver reads one. `driver(dut())`, every driver of the block itself, the
 inverter's and the downstream library's, reads as it did; the buffer's bench and
 the runner's fixture of a child, `//ledare/tests/data_spec_test`, are the two
 that chained a child, and their chains and testbenches are unchanged, as the
-model reaches them the same. *Rejected:* `driver(child = "X1")`, `driver()` the
-block itself (a driver of nothing written reads as one of no gate, and every
-bench with a driver would change); keeping `dut("X1")` (the word's two readings
-and their two refusals); the child on `Dut`, written as a keyword there,
-`dut(child = "X1")` (still a form of `dut` that only a driver may take).
+model reaches them the same. *Rejected:* `driver(child = part("X1"))`,
+`driver()` the block itself (a driver of nothing written reads as one of no
+gate, and every bench with a driver would change); keeping `dut("X1")` (the
+word's two readings and their two refusals); the child on `Dut`, written as a
+keyword there, `dut(child = "X1")` (still a form of `dut` that only a driver may
+take).
 
 **A source states its AC drive's phase as `ac_phase`, an angle, beside its
 magnitude, `ac`, which the runner gives circuit.proto's `ac_phase_degrees` in
@@ -11637,30 +11658,30 @@ gates, and the gate that it drives kicks it back; and its edge is one that the
 bench picks. A use drives a logic input from a gate, but none states which. So
 the inverter's and the buffer's activities place a chain of `COPIES` copies of
 the inverter that their input drives (`driver(dut())` and
-`driver(dut(), child = "X1")`, "A logic block's driver is an element of its
-fixture, ...": the inverter itself, the buffer's first stage), the first taking
-the bench's 20 ps edges and the last driving the input, so that the block sees
-the edge of a gate that gates drive (proposals/done/signoff.md, step 7). A copy
-is a fanout of one, the sharpest edge that a gate like the input's gives; the
-chain is the block's own code, or its child's, so that it adds no dependency.
-Four copies, the fewest after which one more moves what the block sees by less
-than the transient's tolerance, and an even number, so that the input rises when
-the source does: the inverter's README measures one to six ("Electromigration"),
-every length with as many items over their figures. The tests keep their ideal
-edges, as their limits are stated from them ("the delay from a 20 ps input
-edge"), and the comparators' clocks keep theirs, 2 % of a period: no use states
-what drives them, their use's SAR logic is no block, and the buffer, the one
-block here that cycles at their clock's rate, would make each comparator's
-parameters hold a buffer's, as a child that only its activities' testbenches
-place, and every one of its actions depend on the buffer's code. *Rejected:* a
-rise time for the ideal source (a figure that the bench picks by hand, and an
-ideal ramp holds its node at the rails still); fewer copies (the result moves
-with their number, two the furthest); the use's own driver, which only
-inverter_x3's use names, the buffer's first stage, and which its spec, the
-inverter's, can't place (a variant names no children of its own); the tests'
-benches driven alike (their limits and the qualification tables would move with
-a stimulus that their requirements don't state); the comparators' clocks driven
-by the buffer, as a child (above).
+`driver(dut(), child = part("X1"))`, "A logic block's driver is an element of
+its fixture, ...": the inverter itself, the buffer's first stage), the first
+taking the bench's 20 ps edges and the last driving the input, so that the block
+sees the edge of a gate that gates drive (proposals/done/signoff.md, step 7). A
+copy is a fanout of one, the sharpest edge that a gate like the input's gives;
+the chain is the block's own code, or its child's, so that it adds no
+dependency. Four copies, the fewest after which one more moves what the block
+sees by less than the transient's tolerance, and an even number, so that the
+input rises when the source does: the inverter's README measures one to six
+("Electromigration"), every length with as many items over their figures. The
+tests keep their ideal edges, as their limits are stated from them ("the delay
+from a 20 ps input edge"), and the comparators' clocks keep theirs, 2 % of a
+period: no use states what drives them, their use's SAR logic is no block, and
+the buffer, the one block here that cycles at their clock's rate, would make
+each comparator's parameters hold a buffer's, as a child that only its
+activities' testbenches place, and every one of its actions depend on the
+buffer's code. *Rejected:* a rise time for the ideal source (a figure that the
+bench picks by hand, and an ideal ramp holds its node at the rails still); fewer
+copies (the result moves with their number, two the furthest); the use's own
+driver, which only inverter_x3's use names, the buffer's first stage, and which
+its spec, the inverter's, can't place (a variant names no children of its own);
+the tests' benches driven alike (their limits and the qualification tables would
+move with a stimulus that their requirements don't state); the comparators'
+clocks driven by the buffer, as a child (above).
 
 **A block with a differential pair at its inputs declares its steered states,
 the hooks that hold each input above the other, or says why its use holds

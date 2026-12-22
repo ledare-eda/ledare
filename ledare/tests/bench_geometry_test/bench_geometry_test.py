@@ -137,6 +137,10 @@ _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 #   retired from `ledare/parameters.proto`: the hooks' spec keeps the spec's
 #   descriptors (`DataSpec.descriptors`), which include `parameters.proto`. The
 #   manifest and the planned operating_point requests kept their bytes.
+# - `_EXPECTED_HOOKS_SPEC_SHA256` was recorded again when benches and specs
+#   came to say what kind of thing each name is of, `net("vss")`
+#   (docs/proposals/explicit_references.md): the hooks' spec keeps their texts.
+#   The manifest and the planned operating_point requests kept their bytes.
 _EXPECTED_MANIFEST_SHA256 = (
     "e4ad2fff9c69b0139fa97f91fc82b3b68f7d2b809beaf5b832c272b5361da171"
 )
@@ -144,7 +148,7 @@ _EXPECTED_OPERATING_POINT_REQUESTS_SHA256 = (
     "7bfa0dc5d2a7edbc021fbc48c7c698222ae604229d67643e97deef2a5141a1c9"
 )
 _EXPECTED_HOOKS_SPEC_SHA256 = (
-    "0116c68954fd720fc2703e1e9b6a110f15e1b84f5f861a84c5cb37e712d82021"
+    "4e4b4a7ee64cdab911f1a26eac21de82f07ebb1de1f18a60adbdbd686f81e09e"
 )
 
 
@@ -368,8 +372,8 @@ def _test_hooks_invariance(args: argparse.Namespace, rf: Runfiles, tmp: Path) ->
         .replace("y(12)", "x(14), y(16)")
         .replace('side = "right"', 'side = "bottom"')
         .replace(
-            '        label("vdd", at = "VDD.p"),\n        label("vdd", at = "DUT.vdd"),',
-            '        label("vdd", at = "DUT.vdd"),\n        label("vdd", at = "VDD.p"),',
+            '        label(net("vdd"), at = pin("VDD.p")),\n        label(net("vdd"), at = pin("DUT.vdd")),',
+            '        label(net("vdd"), at = pin("DUT.vdd")),\n        label(net("vdd"), at = pin("VDD.p")),',
         )
     )
     assert moved_bench != base_data.bench
@@ -379,8 +383,12 @@ def _test_hooks_invariance(args: argparse.Namespace, rf: Runfiles, tmp: Path) ->
     )
 
     # Changing actual connectivity must change hooks_spec output.
-    rewired_bench = base_data.bench.replace('wire("asource",', 'wire("drive_in",')
-    rewired_bench = rewired_bench.replace('label("asource",', 'label("drive_in",')
+    rewired_bench = base_data.bench.replace(
+        'wire(net("asource"),', 'wire(net("drive_in"),'
+    )
+    rewired_bench = rewired_bench.replace(
+        'label(net("asource"),', 'label(net("drive_in"),'
+    )
     rewired_hooks = run_hooks(rewired_bench, "rewired")
     assert rewired_hooks != baseline, "hooks_spec failed to detect connectivity change"
 
@@ -400,8 +408,8 @@ def _test_legacy_ascii_refused(
     op_desc = _rlocation(rf, args.operating_point_desc)
 
     legacy = geom_bench.read_text().replace(
-        '    ground = "vss",\n',
-        '    drawing = "",\n    ground = "vss",\n',
+        '    ground = net("vss"),\n',
+        '    drawing = "",\n    ground = net("vss"),\n',
         1,
     )
     assert 'drawing = ""' in legacy
@@ -497,7 +505,8 @@ def _test_cli_tools(args: argparse.Namespace, rf: Runfiles, tmp: Path) -> None:
     broken_wire = tmp / "broken_wire.bench"
     broken_wire.write_text(
         geom_bench.read_text().replace(
-            'wire("y", ["DUT.y", "LF.a"])', 'wire("y", ["DUT.y", y(99), "LF.a"])'
+            'wire(net("y"), [pin("DUT.y"), pin("LF.a")])',
+            'wire(net("y"), [pin("DUT.y"), y(99), pin("LF.a")])',
         )
     )
     places_broken = _run(
@@ -527,7 +536,7 @@ def _test_cli_tools(args: argparse.Namespace, rf: Runfiles, tmp: Path) -> None:
     shifted.write_text(shifted_text)
     assert '"DUT": dut(at = (22, 12))' in shifted_text
     assert '"CL": capacitor(q("10 fF"), at = (52, 18))' in shifted_text
-    assert 'label("out", at = (52, 12), side = "right")' in shifted_text
+    assert 'label(net("out"), at = (52, 12), side = "right")' in shifted_text
     # `driven` fixture was not selected so its DUT stayed at (32, 12).
     assert '"DUT": dut(at = (32, 12))' in shifted_text
     fmt_shifted = _run(
@@ -615,8 +624,8 @@ def _test_cli_tools(args: argparse.Namespace, rf: Runfiles, tmp: Path) -> None:
     clash_bench = tmp / "clash.bench"
     clash_bench.write_text(
         geom_bench.read_text().replace(
-            'label("vdd", at = "DUT.vdd")',
-            'label("VDD", at = "DUT.vdd")',
+            'label(net("vdd"), at = pin("DUT.vdd"))',
+            'label(net("VDD"), at = pin("DUT.vdd"))',
             1,
         )
     )

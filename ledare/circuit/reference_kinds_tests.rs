@@ -25,6 +25,10 @@ fn a_reference_is_written_as_its_author_writes_it() {
         reference(Kind::Net, "a\"\\\n").to_string(),
         "net(\"a\\\"\\\\\\n\")"
     );
+    assert_eq!(
+        reference(Kind::Net, "a\t\u{7}").to_string(),
+        "net(\"a\\t\\u0007\")"
+    );
 }
 
 #[test]

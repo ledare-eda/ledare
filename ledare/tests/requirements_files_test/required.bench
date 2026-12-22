@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 leveled = fixture(
-    ground = "gnd",
+    ground = net("gnd"),
     elements = {
         "DUT": dut(at = (16, 8)),
         "LEVEL": vsource(
@@ -13,14 +13,14 @@ leveled = fixture(
         "VY": vsource(q("0 V"), at = (26, 12), doc = "The output held at ground."),
     },
     wires = [
-        wire("a", ["LEVEL.p", "DUT.a"]),
-        wire("y", ["DUT.y", "VY.p"]),
+        wire(net("a"), [pin("LEVEL.p"), pin("DUT.a")]),
+        wire(net("y"), [pin("DUT.y"), pin("VY.p")]),
     ],
     labels = [
-        label("a", at = (9, 8), side = "top"),
-        label("y", at = (22, 8), side = "top"),
-        label("gnd", at = "LEVEL.n"),
-        label("gnd", at = "VY.n"),
+        label(net("a"), at = (9, 8), side = "top"),
+        label(net("y"), at = (22, 8), side = "top"),
+        label(net("gnd"), at = pin("LEVEL.n")),
+        label(net("gnd"), at = pin("VY.n")),
     ],
     doc = "The block's input driven to its use's level, its output held at ground.",
 )
@@ -29,7 +29,7 @@ bench(
     measurements = {
         "level": operating_point(
             leveled,
-            voltages = ["a"],
+            voltages = [net("a")],
             doc = "The level that LEVEL drives, which the requirements give its declaration.",
         ),
     },

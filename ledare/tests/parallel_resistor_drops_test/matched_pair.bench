@@ -2,17 +2,17 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 biased = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (16, 12)),
         "VA": vsource(q("0.1 V"), at = (4, 14)),
     },
     labels = [
-        label("a", at = "VA.p"),
-        label("a", at = "DUT.a"),
-        label("vss", at = "VA.n"),
-        label("vss", at = "DUT.b"),
-        label("vss", at = "DUT.vss"),
+        label(net("a"), at = pin("VA.p")),
+        label(net("a"), at = pin("DUT.a")),
+        label(net("vss"), at = pin("VA.n")),
+        label(net("vss"), at = pin("DUT.b")),
+        label(net("vss"), at = pin("DUT.vss")),
     ],
     doc = "The pair 0.1 V across, from a to b on the ground, each half carrying its own current.",
 )
@@ -21,7 +21,7 @@ bench(
     measurements = {
         "op": operating_point(
             biased,
-            currents = ["VA"],
+            currents = [source("VA")],
             doc = "The DC current that the pair draws.",
         ),
     },

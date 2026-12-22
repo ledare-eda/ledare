@@ -5,7 +5,7 @@ period = q("2e-9 s")
 edge = 0.01 * period
 
 kicked = fixture(
-    ground = "b",
+    ground = net("b"),
     elements = {
         "DUT": dut(at = (16, 8)),
         "VG": vsource(
@@ -23,12 +23,12 @@ kicked = fixture(
         ),
     },
     wires = [
-        wire("g", ["VG.p", "DUT.g"]),
+        wire(net("g"), [pin("VG.p"), pin("DUT.g")]),
     ],
     labels = [
-        label("g", at = (9, 8), side = "top"),
-        label("b", at = "VG.n"),
-        label("b", at = "DUT.b"),
+        label(net("g"), at = (9, 8), side = "top"),
+        label(net("b"), at = pin("VG.n")),
+        label(net("b"), at = pin("DUT.b")),
     ],
     doc = """
         The gate driven from 0 to 0.1 V past the condition's supply for a fifth of each period of 2

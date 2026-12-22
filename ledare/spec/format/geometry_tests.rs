@@ -15,7 +15,7 @@ use crate::{
 };
 
 const GEOM_BENCH: &str = r#"buffer = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (16, 10)),
         "VDD": vsource(condition().vdd, at = (6, 4)),
@@ -23,17 +23,17 @@ const GEOM_BENCH: &str = r#"buffer = fixture(
         "CL": capacitor(r().load, at = (28, 14)),
     },
     wires = [
-        wire("inp", ["VIN.p", "DUT.inp"]),
-        wire("out", ["DUT.out", "CL.a"]),
+        wire(net("inp"), [pin("VIN.p"), pin("DUT.inp")]),
+        wire(net("out"), [pin("DUT.out"), pin("CL.a")]),
     ],
     labels = [
-        label("out", at = (28, 10), side = "right"),
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "DUT.vss"),
-        label("vss", at = "CL.b"),
+        label(net("out"), at = (28, 10), side = "right"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = pin("CL.b")),
     ],
 )
 
@@ -83,14 +83,14 @@ fn geometry_fixture_reads_prints_canonically_and_round_trips() {
     // Untidy keyword ordering, flip, turn, point label with side, and docs all
     // normalize canonically.
     let untidy = r#"f = fixture(
-    labels = [label("out", at = (28, 10), side = "right", doc = "Output node."), label("vss", at = "VDD.n")],
-    wires = [wire("out", ["DUT.out", (28, 10), "CL.a"], doc = "Output wire.")],
+    labels = [label(net("out"), at = (28, 10), side = "right", doc = "Output node."), label(net("vss"), at = pin("VDD.n"))],
+    wires = [wire(net("out"), [pin("DUT.out"), (28, 10), pin("CL.a")], doc = "Output wire.")],
     elements = {
         "DUT": dut(turn = 180, flip = True, at = (16, 10), doc = "Device."),
         "VDD": vsource(q("1 V"), at = (0, 0), ac = q("1 V")),
         "CL": capacitor(q("1 pF"), turn = 90, at = (28, 14)),
     },
-    ground = "vss",
+    ground = net("vss"),
     parameters = [level := parameter("V")],
 )
 bench(measurements = {})
@@ -113,7 +113,7 @@ bench(measurements = {})
     // Explicit placement defaults (`flip = False`, `turn = 0`) are accepted on
     // geometry elements and omitted by canonical formatting.
     let explicit_defaults = r#"f = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (16, 10), flip = False, turn = 0),
     },
@@ -140,8 +140,8 @@ bench(measurements = {})
 fn legacy_drawing_and_invalid_geometry_syntax_are_refused() {
     // Legacy `drawing = ...` on a geometry fixture is refused as an unknown keyword of `fixture`.
     let legacy_drawing = GEOM_BENCH.replacen(
-        "    ground = \"vss\",\n",
-        "    drawing = \"\",\n    ground = \"vss\",\n",
+        "    ground = net(\"vss\"),\n",
+        "    drawing = \"\",\n    ground = net(\"vss\"),\n",
         1,
     );
     let errs = render_errors(&legacy_drawing, read_bench(&legacy_drawing).unwrap_err());
@@ -153,7 +153,7 @@ fn legacy_drawing_and_invalid_geometry_syntax_are_refused() {
     );
 
     // Empty fixture (no elements).
-    let empty = r#"f = fixture(ground = "vss", elements = {})
+    let empty = r#"f = fixture(ground = net("vss"), elements = {})
 bench(measurements = {})
 "#;
     let errs = render_errors(empty, read_bench(empty).unwrap_err());
@@ -165,7 +165,7 @@ bench(measurements = {})
 
     // Missing `at` on one element in geometry fixture.
     let missing_at = r#"f = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (10, 10)),
         "VDD": vsource(q("1 V")),
@@ -194,7 +194,7 @@ bench(measurements = {})
         ),
     ] {
         let src = format!(
-            "f = fixture(ground = \"vss\", elements = {{\"X\": {bad}}})\nbench(measurements = {{}})\n"
+            "f = fixture(ground = net(\"vss\"), elements = {{\"X\": {bad}}})\nbench(measurements = {{}})\n"
         );
         let errs = render_errors(&src, read_bench(&src).unwrap_err());
         assert!(
@@ -206,24 +206,24 @@ bench(measurements = {})
     // Refused port(...) wire step, `when` on wire/label, invalid side.
     for (bad_extra, needle) in [
         (
-            r#"wires = [wire("a", [port("a"), "DUT.a"])],"#,
+            r#"wires = [wire(net("a"), [port("a"), pin("DUT.a")])],"#,
             "has no ports",
         ),
         (
-            r#"wires = [wire("a", ["DUT.a", x(4)], when = x)],"#,
+            r#"wires = [wire(net("a"), [pin("DUT.a"), x(4)], when = x)],"#,
             "takes no when",
         ),
         (
-            r#"labels = [label("a", at = "DUT.a", when = x)],"#,
+            r#"labels = [label(net("a"), at = pin("DUT.a"), when = x)],"#,
             "takes no when",
         ),
         (
-            r#"labels = [label("a", at = (4, 4), side = "up")],"#,
+            r#"labels = [label(net("a"), at = (4, 4), side = "up")],"#,
             "\"top\", \"bottom\", \"left\" or \"right\"",
         ),
     ] {
         let src = format!(
-            "f = fixture(ground = \"vss\", elements = {{\"DUT\": dut(at = (10, 10))}}, {bad_extra})\nbench(measurements = {{}})\n"
+            "f = fixture(ground = net(\"vss\"), elements = {{\"DUT\": dut(at = (10, 10))}}, {bad_extra})\nbench(measurements = {{}})\n"
         );
         let errs = render_errors(&src, read_bench(&src).unwrap_err());
         assert!(
@@ -330,8 +330,8 @@ fn checker_validates_geometry_connectivity_and_spice_ground() {
 
     // `side` on a ground label is refused by checker.
     let bad_side = GEOM_BENCH.replace(
-        "label(\"vss\", at = \"CL.b\"),",
-        "label(\"vss\", at = \"CL.b\", side = \"right\"),",
+        "label(net(\"vss\"), at = pin(\"CL.b\")),",
+        "label(net(\"vss\"), at = pin(\"CL.b\"), side = \"right\"),",
     );
     let bench = read_bench(&bad_side).expect("reads");
     let errs = render_errors(&bad_side, check_bench(&bench, &schema));
@@ -343,8 +343,8 @@ fn checker_validates_geometry_connectivity_and_spice_ground() {
     // Pinless floating wire is refused by check_bench, resolve_geometry_fixture,
     // strip_fixture_geometry, and fixture_scene.
     let pinless_wire = GEOM_BENCH.replace(
-        "wire(\"out\", [\"DUT.out\", \"CL.a\"]),",
-        "wire(\"out\", [\"DUT.out\", \"CL.a\"]),\n        wire(\"spare\", [(0, 22), (4, 22)]),",
+        "wire(net(\"out\"), [pin(\"DUT.out\"), pin(\"CL.a\")]),",
+        "wire(net(\"out\"), [pin(\"DUT.out\"), pin(\"CL.a\")]),\n        wire(net(\"spare\"), [(0, 22), (4, 22)]),",
     );
     let mut bench = read_bench(&pinless_wire).expect("reads");
     let errs = render_errors(&pinless_wire, check_bench(&bench, &schema));
@@ -371,8 +371,8 @@ fn checker_validates_geometry_connectivity_and_spice_ground() {
 
     // Closed loop of pinless wires (no loose ends) is also refused by fixture_scene.
     let pinless_loop = GEOM_BENCH.replace(
-        "wire(\"out\", [\"DUT.out\", \"CL.a\"]),",
-        "wire(\"out\", [\"DUT.out\", \"CL.a\"]),\n        wire(\"spare\", [(0, 24), (2, 24)]),\n        wire(\"spare\", [(2, 24), (2, 26)]),\n        wire(\"spare\", [(2, 26), (0, 26)]),\n        wire(\"spare\", [(0, 26), (0, 24)]),",
+        "wire(net(\"out\"), [pin(\"DUT.out\"), pin(\"CL.a\")]),",
+        "wire(net(\"out\"), [pin(\"DUT.out\"), pin(\"CL.a\")]),\n        wire(net(\"spare\"), [(0, 24), (2, 24)]),\n        wire(net(\"spare\"), [(2, 24), (2, 26)]),\n        wire(net(\"spare\"), [(2, 26), (0, 26)]),\n        wire(net(\"spare\"), [(0, 26), (0, 24)]),",
     );
     let bench = read_bench(&pinless_loop).expect("reads");
     let pkg = buffer_package();
@@ -387,8 +387,8 @@ fn checker_validates_geometry_connectivity_and_spice_ground() {
 
     // Wire-only `"gnd"` (no pins attached) cannot bypass the reserved SPICE ground check.
     let wire_only_gnd = GEOM_BENCH.replace(
-        "wire(\"out\", [\"DUT.out\", \"CL.a\"]),",
-        "wire(\"out\", [\"DUT.out\", \"CL.a\"]),\n        wire(\"gnd\", [(0, 22), (4, 22)]),",
+        "wire(net(\"out\"), [pin(\"DUT.out\"), pin(\"CL.a\")]),",
+        "wire(net(\"out\"), [pin(\"DUT.out\"), pin(\"CL.a\")]),\n        wire(net(\"gnd\"), [(0, 22), (4, 22)]),",
     );
     let bench = read_bench(&wire_only_gnd).expect("reads");
     let errs = render_errors(&wire_only_gnd, check_bench(&bench, &schema));
@@ -404,8 +404,8 @@ fn checker_validates_geometry_connectivity_and_spice_ground() {
 
     // Case-only net collision (`vdd` vs `VDD`) is refused at the conflicting label/wire.
     let case_clash = GEOM_BENCH.replace(
-        "label(\"vdd\", at = \"DUT.vdd\"),",
-        "label(\"VDD\", at = \"DUT.vdd\"),",
+        "label(net(\"vdd\"), at = pin(\"DUT.vdd\")),",
+        "label(net(\"VDD\"), at = pin(\"DUT.vdd\")),",
     );
     let mut bench = read_bench(&case_clash).expect("reads");
     let errs = render_errors(&case_clash, check_bench(&bench, &schema));
@@ -434,7 +434,7 @@ fn checker_validates_geometry_connectivity_and_spice_ground() {
 #[test]
 fn label_side_none_reads_validates_and_formats_as_omitted_default() {
     let bench_text = r#"op = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (18, 12)),
         "VDD": vsource(q("1.8 V"), at = (4, 6)),
@@ -442,17 +442,17 @@ fn label_side_none_reads_validates_and_formats_as_omitted_default() {
         "CL": capacitor(q("10 fF"), at = (32, 18)),
     },
     wires = [
-        wire("inp", ["VIN.p", "DUT.inp"]),
-        wire("out", ["DUT.out", "CL.a"]),
+        wire(net("inp"), [pin("VIN.p"), pin("DUT.inp")]),
+        wire(net("out"), [pin("DUT.out"), pin("CL.a")]),
     ],
     labels = [
-        label("out", at = (32, 12), side = None),
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n", side = None),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "DUT.vss"),
-        label("vss", at = "CL.b"),
+        label(net("out"), at = (32, 12), side = None),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n"), side = None),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = pin("CL.b")),
     ],
 )
 
@@ -465,11 +465,11 @@ bench(measurements = {})
 
     let formatted = print_bench(&bench);
     assert!(
-        formatted.contains("label(\"out\", at = (32, 12)),"),
+        formatted.contains("label(net(\"out\"), at = (32, 12)),"),
         "expected canonical format to omit default side = None:\n{formatted}"
     );
     assert!(
-        formatted.contains("label(\"vss\", at = \"VDD.n\"),"),
+        formatted.contains("label(net(\"vss\"), at = pin(\"VDD.n\")),"),
         "expected canonical format to omit ground side = None:\n{formatted}"
     );
     assert!(
@@ -555,7 +555,7 @@ fn a_picture_draws_a_driver_of_its_gates_inputs_and_refuses_what_the_checker_ref
     // inputs, which the picture refuses as the checker and the runner do,
     // rather than draw b as an input.
     let text = r#"driven = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "VDD": vsource(q("1 V"), at = (4, 4)),
         "VIN": vsource(q("0 V"), at = (4, 14)),
@@ -563,20 +563,20 @@ fn a_picture_draws_a_driver_of_its_gates_inputs_and_refuses_what_the_checker_ref
         "DUT": dut(at = (28, 10)),
     },
     wires = [
-        wire("src", ["VIN.p", "XDRIVER.a"]),
-        wire("a", ["XDRIVER.y", x(22), "DUT.a"]),
+        wire(net("src"), [pin("VIN.p"), pin("XDRIVER.a")]),
+        wire(net("a"), [pin("XDRIVER.y"), x(22), pin("DUT.a")]),
     ],
     labels = [
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "XDRIVER.vdd"),
-        label("vdd", at = "XDRIVER.b"),
-        label("vdd", at = "DUT.vdd"),
-        label("vdd", at = "DUT.b"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "XDRIVER.vss"),
-        label("vss", at = "DUT.vss"),
-        label("y", at = "DUT.y"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("XDRIVER.vdd")),
+        label(net("vdd"), at = pin("XDRIVER.b")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vdd"), at = pin("DUT.b")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("XDRIVER.vss")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("y"), at = pin("DUT.y")),
     ],
 )
 
@@ -656,9 +656,15 @@ bench(
     parent.top = top.name.clone();
     parent.modules.push(top);
     let child_text = text
-        .replace("driver(dut(), input", "driver(dut(), child = \"X1\", input")
-        .replace("        label(\"vdd\", at = \"XDRIVER.b\"),\n", "")
-        .replace("        label(\"vdd\", at = \"DUT.b\"),\n", "");
+        .replace(
+            "driver(dut(), input",
+            "driver(dut(), child = part(\"X1\"), input",
+        )
+        .replace(
+            "        label(net(\"vdd\"), at = pin(\"XDRIVER.b\")),\n",
+            "",
+        )
+        .replace("        label(net(\"vdd\"), at = pin(\"DUT.b\")),\n", "");
     let child_bench = read_bench(&child_text).expect("reads");
     let refused = render_errors(
         &child_text,
@@ -676,7 +682,7 @@ bench(
     // A child that the block doesn't place, and an empty one of a model
     // edited as a proto, which would read as the block itself, are refused
     // at the child's name, as the checker refuses them.
-    let unplaced = child_text.replace("child = \"X1\"", "child = \"X9\"");
+    let unplaced = child_text.replace("child = part(\"X1\")", "child = part(\"X9\")");
     let mut empty = child_bench.clone();
     if let Some(crate::model::element::Kind::Driver(driver)) =
         &mut empty.fixtures[0].elements[2].kind
@@ -693,7 +699,7 @@ bench(
         (
             empty,
             &child_text,
-            "bench:6:42: XDRIVER's child, a child of the block under test, is empty: name one by its instance's name, as child = \"X1\", or leave it out for the block itself",
+            "bench:6:42: XDRIVER's child, a child of the block under test, is empty: name one, as child = part(\"X1\"), or leave it out for the block itself",
         ),
     ] {
         let refused = render_errors(
@@ -716,7 +722,7 @@ bench(
 /// `buffered`, the block under test follows it, and the vccs drives
 /// `summed` from its output.
 const CONTROLLED_BENCH: &str = r#"sampled = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (60, 12)),
         "SW": switch(
@@ -730,22 +736,22 @@ const CONTROLLED_BENCH: &str = r#"sampled = fixture(
         "GSUM": vccs(q("1 mS"), at = (42, 12)),
     },
     labels = [
-        label("in", at = "SW.a"),
-        label("held", at = "SW.b"),
-        label("clock", at = "SW.cp"),
-        label("vss", at = "SW.cn"),
-        label("buffered", at = "EBUF.p"),
-        label("vss", at = "EBUF.n"),
-        label("held", at = "EBUF.cp"),
-        label("vss", at = "EBUF.cn"),
-        label("summed", at = "GSUM.p"),
-        label("vss", at = "GSUM.n"),
-        label("out", at = "GSUM.cp"),
-        label("vss", at = "GSUM.cn"),
-        label("buffered", at = "DUT.inp"),
-        label("out", at = "DUT.out"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "DUT.vss"),
+        label(net("in"), at = pin("SW.a")),
+        label(net("held"), at = pin("SW.b")),
+        label(net("clock"), at = pin("SW.cp")),
+        label(net("vss"), at = pin("SW.cn")),
+        label(net("buffered"), at = pin("EBUF.p")),
+        label(net("vss"), at = pin("EBUF.n")),
+        label(net("held"), at = pin("EBUF.cp")),
+        label(net("vss"), at = pin("EBUF.cn")),
+        label(net("summed"), at = pin("GSUM.p")),
+        label(net("vss"), at = pin("GSUM.n")),
+        label(net("out"), at = pin("GSUM.cp")),
+        label(net("vss"), at = pin("GSUM.cn")),
+        label(net("buffered"), at = pin("DUT.inp")),
+        label(net("out"), at = pin("DUT.out")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("DUT.vss")),
     ],
 )
 

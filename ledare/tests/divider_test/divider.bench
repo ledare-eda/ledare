@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 stepped = fixture(
-    ground = "b",
+    ground = net("b"),
     elements = {
         "DUT": dut(at = (6, 10)),
         "VA": vsource(
@@ -22,14 +22,14 @@ stepped = fixture(
         "CM": capacitor(q("1 pF"), at = (24, 18)),
     },
     wires = [
-        wire("a", ["DUT.a", "VA.p"]),
+        wire(net("a"), [pin("DUT.a"), pin("VA.p")]),
     ],
     labels = [
-        label("m", at = "DUT.m"),
-        label("m", at = "CM.a"),
-        label("b", at = "DUT.b"),
-        label("b", at = "VA.n"),
-        label("b", at = "CM.b"),
+        label(net("m"), at = pin("DUT.m")),
+        label(net("m"), at = pin("CM.a")),
+        label(net("b"), at = pin("DUT.b")),
+        label(net("b"), at = pin("VA.n")),
+        label(net("b"), at = pin("CM.b")),
     ],
     doc = """
         The divider stepped from a, its middle m loaded by 1 pF: m settles towards half the step,
@@ -42,8 +42,8 @@ bench(
     measurements = {
         "delay": propagation_delay(
             stepped,
-            input = "a",
-            output = "m",
+            input = net("a"),
+            output = net("m"),
             level = q("0.25 V"),
             step = q("1e-10 s"),
             stop = q("4e-8 s"),

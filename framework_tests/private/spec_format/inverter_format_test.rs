@@ -174,9 +174,9 @@ fn the_activity_s_driver_chains_copies_of_the_block() {
 #[test]
 fn the_transfer_curve_sweeps_a_source() {
     assert_eq!(
-        bench_with("source = \"VIN\",", "source = \"in\","),
+        bench_with("source = source(\"VIN\"),", "source = source(\"in\"),"),
         [
-            "inverter.bench:138:22: in is a net of transfer, where source binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are"
+            "inverter.bench:138:22: in is a net of transfer, where source binds a voltage source of the fixture: of its elements, VDD and VIN are"
         ]
     );
 }
@@ -185,8 +185,8 @@ fn the_transfer_curve_sweeps_a_source() {
 fn a_wire_pin_must_exist_on_its_element() {
     assert_eq!(
         bench_with(
-            "wire(\"in\", [\"VIN.p\", \"DUT.a\"]),",
-            "wire(\"in\", [\"VIN.x\", \"DUT.a\"]),",
+            "wire(net(\"in\"), [pin(\"VIN.p\"), pin(\"DUT.a\")]),",
+            "wire(net(\"in\"), [pin(\"VIN.x\"), pin(\"DUT.a\")]),",
         ),
         [
             "inverter.bench:11:9: pin `p` of `VIN` is on no net: connect it with a wire, a label, or a port flag",

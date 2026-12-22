@@ -21,6 +21,9 @@
 use std::collections::BTreeSet;
 
 use buffa::{EnumValue, MessageField};
+use circuit_references::PinForm;
+use formulas::reference::{Shape, malformed, shape};
+use reference_kinds::{Given, Kind, Reach, Reference as Named, Wanted};
 use ruff_python_ast::token::TokenKind;
 use ruff_python_ast::{
     Expr as Py, ExprCall, ModModule, Number, PySourceType, Stmt, StmtAssign, StringFlags, UnaryOp,
@@ -46,7 +49,8 @@ use crate::names::{self, Key};
 use crate::print;
 use crate::prose;
 use crate::ratios::GREATEST_TO_LEAST_RATIO;
-use crate::roles::{EMPTY_CHILD, ElementKind};
+use crate::references;
+use crate::roles::ElementKind;
 use crate::transient::{self, PULSE_TIMES};
 
 /// A look file's reading, which reads with this module's reader
@@ -809,6 +813,48 @@ impl<'t> Reader<'t> {
         })
     }
 
+    /// `expr` as a reference of one of `kinds`, `net("out")`, at the argument
+    /// `what`, which may reach as far as `reach`, at its whole call.
+    fn referred(
+        &mut self,
+        expr: &Py,
+        what: &str,
+        kinds: &[Kind],
+        reach: Reach,
+    ) -> Option<Reference> {
+        let wanted = Wanted { what, kinds, reach };
+        let (kind, argument) = match shape(expr) {
+            Shape::Reference(kind, argument) => (kind, argument),
+            Shape::Malformed(kind) => return self.fail(expr.range(), malformed(kind)),
+            Shape::Str => {
+                let (name, range) = self.string(expr, what)?;
+                return self.fail(range, wanted.refusal(Given::Str(&name)));
+            }
+            Shape::Other(other) => {
+                return self.fail(expr.range(), wanted.refusal(Given::Other(other)));
+            }
+        };
+        let (name, _) = self.string(argument, &format!("{}'s name", kind.word()))?;
+        let given = Named {
+            kind,
+            name: name.clone(),
+        };
+        if let Err(why) = wanted.check(&given) {
+            return self.fail(expr.range(), why);
+        }
+        Some(Reference {
+            name,
+            place: self.place(expr.range()).into(),
+            kind: references::held(kind),
+            ..Default::default()
+        })
+    }
+
+    /// `expr` as a reference of `kind` in the scope that the file describes.
+    fn local(&mut self, expr: &Py, what: &str, kind: Kind) -> Option<Reference> {
+        self.referred(expr, what, &[kind], Reach::Local)
+    }
+
     fn reason(&mut self, expr: &Py, what: &str) -> Option<Reason> {
         let (why, range) = self.prose(expr, what)?;
         if why.trim().is_empty() {
@@ -1055,7 +1101,7 @@ impl<'t> Reader<'t> {
             ],
         );
         let bound = self.bind(call, &FIXTURE)?;
-        let ground = self.reference(bound.keyword("ground")?, "ground, a net of the fixture,");
+        let ground = self.local(bound.keyword("ground")?, "ground", Kind::Net);
         let elements_read = self.elements(bound.keyword("elements")?);
         let parameters = match bound.keyword("parameters") {
             Some(parameters) => self.fixture_parameters(parameters),
@@ -1164,31 +1210,14 @@ impl<'t> Reader<'t> {
         }
     }
 
-    /// A pin reference `"Elem.pin"` inside a geometry fixture's wire or label.
+    /// A pin of an element, `pin("DUT.inp")`, inside a fixture's wire or label.
     fn pin_ref(&mut self, expr: &Py, what: &str) -> Option<PinRef> {
-        let (text, range) = self.string(expr, what)?;
-        let Some((part, pin)) = text.split_once('.') else {
-            return self.fail(
-                range,
-                format!(
-                    "{what} is a pin reference \"Elem.pin\", got {}",
-                    print::quote(&text)
-                ),
-            );
-        };
-        if part.is_empty() || pin.is_empty() {
-            return self.fail(
-                range,
-                format!(
-                    "{what} is a pin reference \"Elem.pin\", got {}",
-                    print::quote(&text)
-                ),
-            );
-        }
+        let read = self.local(expr, what, Kind::Pin)?;
+        let PinForm { part, pin } = PinForm::split(&read.name).expect("a pin's form is held");
         Some(PinRef {
             part: part.to_string(),
             pin: pin.to_string(),
-            place: self.place(range).into(),
+            place: self.place(expr.range()).into(),
             ..Default::default()
         })
     }
@@ -1222,7 +1251,7 @@ impl<'t> Reader<'t> {
         let Py::List(list) = expr else {
             return self.fail(
                 expr.range(),
-                "wires is a list of wire(\"net\", [...]) statements",
+                "wires is a list of wire(net(\"out\"), [...]) statements",
             );
         };
         let mut wires = Vec::with_capacity(list.elts.len());
@@ -1251,7 +1280,7 @@ impl<'t> Reader<'t> {
             );
         }
         let bound = self.bind(call, &WIRE)?;
-        let net = self.string(bound.positional[0], "wire's net");
+        let net = self.local(bound.positional[0], "wire's net", Kind::Net);
         let steps = match bound.positional[1] {
             Py::List(list) => {
                 let mut steps = Vec::with_capacity(list.elts.len());
@@ -1266,11 +1295,11 @@ impl<'t> Reader<'t> {
             }
             other => self.fail(
                 other.range(),
-                "wire's steps is a list of pin references, points and tracks, [...]",
+                "wire's steps is a list of pins, points and tracks, [...]",
             ),
         };
         Some(Wire {
-            net: net?.0,
+            net: net?.name,
             place: self.place(call.range()).into(),
             steps: steps?,
             doc: bound.doc,
@@ -1304,16 +1333,19 @@ impl<'t> Reader<'t> {
                         let v = self.nonneg_i32(bound.positional[0], "y(...)'s coordinate")?;
                         wire_step::Kind::TrackY(v)
                     }
+                    Some("pin") => {
+                        wire_step::Kind::Pin(Box::new(self.pin_ref(expr, "a wire step")?))
+                    }
                     Some("port") => {
                         return self.fail(
                             call.range(),
-                            "a fixture has no ports, so wire steps take no port(...): connect element pins (\"DUT.inp\"), points ((x, y)), and tracks (x(n), y(n))",
+                            "a fixture has no ports, so wire steps take no port(...): connect element pins (pin(\"DUT.inp\")), points ((x, y)), and tracks (x(n), y(n))",
                         );
                     }
                     _ => {
                         return self.fail(
                             call.range(),
-                            "a wire step is a pin reference \"Elem.pin\", a point (x, y), or a track x(n) or y(n)",
+                            "a wire step is a pin, pin(\"DUT.inp\"), a point (x, y), or a track x(n) or y(n)",
                         );
                     }
                 }
@@ -1321,7 +1353,7 @@ impl<'t> Reader<'t> {
             other => {
                 return self.fail(
                     other.range(),
-                    "a wire step is a pin reference \"Elem.pin\", a point (x, y), or a track x(n) or y(n)",
+                    "a wire step is a pin, pin(\"DUT.inp\"), a point (x, y), or a track x(n) or y(n)",
                 );
             }
         };
@@ -1336,7 +1368,7 @@ impl<'t> Reader<'t> {
         let Py::List(list) = expr else {
             return self.fail(
                 expr.range(),
-                "labels is a list of label(\"net\", at = ...) statements",
+                "labels is a list of label(net(\"out\"), at = ...) statements",
             );
         };
         let mut labels = Vec::with_capacity(list.elts.len());
@@ -1365,10 +1397,10 @@ impl<'t> Reader<'t> {
             );
         }
         let bound = self.bind(call, &LABEL)?;
-        let net = self.string(bound.positional[0], "label's net");
+        let net = self.local(bound.positional[0], "label's net", Kind::Net);
         let at_expr = bound.keyword("at")?;
         let at = match at_expr {
-            Py::StringLiteral(_) => self
+            Py::StringLiteral(_) | Py::Call(_) => self
                 .pin_ref(at_expr, "label's at")
                 .map(|p| label::At::Pin(Box::new(p))),
             Py::Tuple(_) => self
@@ -1376,9 +1408,12 @@ impl<'t> Reader<'t> {
                 .map(|pt| label::At::Point(Box::new(pt))),
             Py::List(_) => self.fail(
                 at_expr.range(),
-                "label's at is \"Elem.pin\" or a tuple (x, y), not a list [x, y]",
+                "label's at is a pin, pin(\"DUT.vdd\"), or a tuple (x, y), not a list [x, y]",
             ),
-            other => self.fail(other.range(), "label's at is \"Elem.pin\" or (x, y)"),
+            other => self.fail(
+                other.range(),
+                "label's at is a pin, pin(\"DUT.vdd\"), or (x, y)",
+            ),
         };
         let side = match bound.keyword("side") {
             None | Some(Py::NoneLiteral(_)) => Some((
@@ -1406,7 +1441,7 @@ impl<'t> Reader<'t> {
         };
         let (side, side_place) = side?;
         Some(Label {
-            net: net?.0,
+            net: net?.name,
             place: self.place(call.range()).into(),
             at: Some(at?),
             side,
@@ -1618,7 +1653,7 @@ impl<'t> Reader<'t> {
             }
             Py::StringLiteral(literal) => format!(
                 "dut() is the block under test and names no child: a driver of its child names it, driver(dut(), child = {})",
-                crate::print::quote(literal.value.to_str())
+                Kind::Part.written(literal.value.to_str())
             ),
             _ => "dut() is the block under test and takes no argument".to_string(),
         };
@@ -1627,8 +1662,8 @@ impl<'t> Reader<'t> {
     }
 
     /// A driver, whose copies of its gate drive the element `name`'s
-    /// output: the block under test, `dut()`, or a child of it by its
-    /// instance's name, `child = "X1"`; and the input of the gate that its
+    /// output: the block under test, `dut()`, or a child of it,
+    /// `child = part("X1")`; and the input of the gate that its
     /// copies chain, `input = "a"`, where it names one.
     fn gate(&mut self, driver: &Bound, name: &str) -> Option<Driver> {
         const GATE: Signature = signature(0, 0, &[]);
@@ -1638,18 +1673,7 @@ impl<'t> Reader<'t> {
         }
         self.bind(call, &GATE)?;
         let child = match driver.keyword("child") {
-            Some(child) => {
-                let (name, range) =
-                    self.string(child, "child, a child of the block under test,")?;
-                if name.is_empty() {
-                    return self.fail(range, EMPTY_CHILD);
-                }
-                Some(Reference {
-                    name,
-                    place: self.place(range).into(),
-                    ..Default::default()
-                })
-            }
+            Some(child) => Some(self.local(child, "child", Kind::Part)?),
             None => None,
         };
         let input = match driver.keyword("input") {
@@ -1853,7 +1877,7 @@ impl<'t> Reader<'t> {
 
     fn instance(&mut self, name: String, range: TextRange, expr: &Py) -> Option<Instance> {
         let form = format!(
-            "measurement {name} is an instance of a type, as amplifier_offset(follower, inp = \"inp\", ...)"
+            "measurement {name} is an instance of a type, as amplifier_offset(follower, inp = net(\"inp\"), ...)"
         );
         let Py::Call(call) = expr else {
             return self.fail(expr.range(), form);
@@ -2028,21 +2052,25 @@ impl<'t> Reader<'t> {
         }
     }
 
-    /// A type's parameter: a string, a list of strings, a bool, an
-    /// expression or a list of expressions, a repeated quantity's or
-    /// number's; `[]` reads as a list of no strings, which a repeated
-    /// quantity or number takes as none.
+    /// A type's parameter: a reference, `net("out")`, or a list of them, a
+    /// string, a bool, an expression or a list of expressions, a repeated
+    /// quantity's or number's; `[]` reads as a list of no references, which a
+    /// repeated quantity or number takes as none. A string or a list of them
+    /// reads where a role takes a reference, as the checker, which knows the
+    /// role, says what to write.
     fn argument(&mut self, name: &str, range: TextRange, expr: &Py) -> Option<Argument> {
         let value = match expr {
             Py::StringLiteral(_) => {
                 argument::Value::Reference(Box::new(self.reference(expr, name)?))
             }
+            _ if refers(expr) => argument::Value::Reference(Box::new(self.referred(
+                expr,
+                name,
+                &Kind::ALL,
+                Reach::Inside,
+            )?)),
             Py::List(list)
-                if !list.elts.is_empty()
-                    && list
-                        .elts
-                        .iter()
-                        .all(|item| !matches!(item, Py::StringLiteral(_))) =>
+                if !list.elts.is_empty() && list.elts.iter().all(|item| !names_one(item)) =>
             {
                 let mut values = Vec::new();
                 let mut ok = true;
@@ -2061,16 +2089,11 @@ impl<'t> Reader<'t> {
                     ..Default::default()
                 }))
             }
-            Py::List(list)
-                if list
-                    .elts
-                    .iter()
-                    .any(|item| !matches!(item, Py::StringLiteral(_))) =>
-            {
+            Py::List(list) if list.elts.iter().any(|item| !names_one(item)) => {
                 return self.fail(
                     list.range,
                     format!(
-                        "{name} is a list of names, strings, as [\"VDD\"], or of expressions, as [q(\"1 ns\")], not of both"
+                        "{name} is a list of references, as [source(\"VDD\")], or of expressions, as [q(\"1 ns\")], not of both"
                     ),
                 );
             }
@@ -2078,7 +2101,13 @@ impl<'t> Reader<'t> {
                 let mut names = Vec::new();
                 let mut ok = true;
                 for item in &list.elts {
-                    match self.reference(item, &format!("each of {name}")) {
+                    let each = format!("each of {name}");
+                    let read = if refers(item) {
+                        self.referred(item, &each, &Kind::ALL, Reach::Inside)
+                    } else {
+                        self.reference(item, &each)
+                    };
+                    match read {
                         Some(reference) => names.push(reference),
                         None => ok = false,
                     }
@@ -2106,19 +2135,24 @@ impl<'t> Reader<'t> {
         })
     }
 
-    /// `sources_for("group", ["S0", "S1", ...], terminal = "p" | "n")`: a
+    /// `sources_for(dut_port_group("group"), [source("S0"), ...], terminal =
+    /// "p" | "n")`: a
     /// repeated source role checked against a DUT port group's order.
     fn sources_for(&mut self, call: &ExprCall, name: &str) -> Option<SourcesFor> {
         const SOURCES_FOR: Signature = signature(2, 2, &[("terminal", true)]);
         let bound = self.bind(call, &SOURCES_FOR)?;
-        let group = self.reference(bound.positional[0], "a port group");
+        let group = self.local(
+            bound.positional[0],
+            "sources_for's first argument",
+            Kind::DutPortGroup,
+        );
         let sources_expr = bound.positional[1];
         let sources = match sources_expr {
             Py::List(list) => {
                 let mut names = Vec::new();
                 let mut ok = true;
                 for item in &list.elts {
-                    match self.reference(item, &format!("each source of {name}")) {
+                    match self.local(item, &format!("each source of {name}"), Kind::Source) {
                         Some(reference) => names.push(reference),
                         None => ok = false,
                     }
@@ -2127,7 +2161,7 @@ impl<'t> Reader<'t> {
             }
             other => self.fail(
                 other.range(),
-                "sources_for's second argument is a list of source names, as [\"VB0\", \"VB1\"]",
+                "sources_for's second argument is a list of sources, as [source(\"VB0\"), source(\"VB1\")]",
             ),
         };
         let terminal = self.reference(bound.keyword("terminal")?, "terminal");
@@ -2251,7 +2285,7 @@ impl<'t> Reader<'t> {
                     None => Some(false),
                 };
                 let steered = match bound.keyword("steered") {
-                    Some(steered) => Some(self.reference(steered, "steered, an input port,")?),
+                    Some(steered) => Some(self.local(steered, "steered", Kind::Port)?),
                     None => None,
                 };
                 Some(DcState {
@@ -2303,12 +2337,12 @@ impl<'t> Reader<'t> {
                     Some(Py::List(list)) => {
                         let mut names = Vec::new();
                         for item in &list.elts {
-                            names.push(self.reference(item, "each of steered, an input port,")?);
+                            names.push(self.local(item, "each of steered", Kind::Port)?);
                         }
                         names
                     }
                     Some(one) => {
-                        vec![self.reference(one, "steered, an input port or a list of them,")?]
+                        vec![self.local(one, "steered", Kind::Port)?]
                     }
                     None => Vec::new(),
                 };
@@ -3649,6 +3683,16 @@ fn is_conditions(value: &Py, conditions: &[String]) -> bool {
 }
 
 /// The word that `call` calls, where it is a name.
+/// Whether `expr` is a kind's word's call, `net(...)`, whatever it is around.
+fn refers(expr: &Py) -> bool {
+    matches!(shape(expr), Shape::Reference(..) | Shape::Malformed(_))
+}
+
+/// Whether `expr` names something, by a reference or by a string.
+fn names_one(expr: &Py) -> bool {
+    refers(expr) || matches!(expr, Py::StringLiteral(_))
+}
+
 fn word_of(call: &ExprCall) -> Option<&str> {
     match &*call.func {
         Py::Name(name) => Some(name.id.as_str()),

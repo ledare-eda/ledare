@@ -146,7 +146,7 @@ fn the_gates_pulse_is_of_times_in_s() {
 
 #[test]
 fn the_energy_is_of_a_voltage_source_of_its_fixture() {
-    let refused = bench_with("source = \"VSLEEP\",", "source = \"LOAD\",");
+    let refused = bench_with("source = source(\"VSLEEP\"),", "source = source(\"LOAD\"),");
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert!(
         refused[0].contains("LOAD is a resistor of gate_cycle"),
@@ -174,8 +174,8 @@ fn a_supplys_wiring_is_held_by_a_drop() {
 fn a_wire_pin_must_exist_on_its_element() {
     assert_eq!(
         bench_with(
-            "wire(\"sleep\", [\"VSLEEP.p\", \"DUT.sleep\"]),",
-            "wire(\"sleep\", [\"VSLEEP.x\", \"DUT.sleep\"]),",
+            "wire(net(\"sleep\"), [pin(\"VSLEEP.p\"), pin(\"DUT.sleep\")]),",
+            "wire(net(\"sleep\"), [pin(\"VSLEEP.x\"), pin(\"DUT.sleep\")]),",
         ),
         [
             "power_switch.bench:15:9: pin `p` of `VSLEEP` is on no net: connect it with a wire, a label, or a port flag",

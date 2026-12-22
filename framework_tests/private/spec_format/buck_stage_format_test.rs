@@ -135,11 +135,11 @@ fn the_bench_and_the_spec_check() {
 
 #[test]
 fn the_inductors_meter_is_a_voltage_source_of_the_converter() {
-    let refused = bench_with("meter = \"VL\",", "meter = \"L\",");
+    let refused = bench_with("meter = source(\"VL\"),", "meter = source(\"L\"),");
     assert_eq!(
         refused,
         [
-            "buck_stage.bench:147:21: L is an inductor of converter, where meter binds a voltage source of the fixture, by its element's name: of its elements, VDD, VL, VNG and VPG are"
+            "buck_stage.bench:147:21: L is an inductor of converter, where meter binds a voltage source of the fixture: of its elements, VDD, VL, VNG and VPG are"
         ]
     );
 }

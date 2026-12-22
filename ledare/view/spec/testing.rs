@@ -30,7 +30,7 @@ pub(crate) const BENCH: &str = r#"
 half_supply = condition().vdd / 2
 
 follower = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (16, 10)),
         "VDD": vsource(condition().vdd, at = (6, 4)),
@@ -38,38 +38,38 @@ follower = fixture(
         "CL": capacitor(r().load, at = (28, 14)),
     },
     wires = [
-        wire("inp", ["VIN.p", "DUT.inp"]),
-        wire("out", ["DUT.out", "CL.a"]),
+        wire(net("inp"), [pin("VIN.p"), pin("DUT.inp")]),
+        wire(net("out"), [pin("DUT.out"), pin("CL.a")]),
     ],
     labels = [
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "DUT.vss"),
-        label("vss", at = "CL.b"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = pin("CL.b")),
     ],
     doc = "The block as a follower.",
 )
 
 open = fixture(
     parameters = [level := parameter("V")],
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (16, 10)),
         "VDD": vsource(condition().vdd, at = (6, 4)),
         "VIN": vsource(level, at = (6, 14)),
     },
     wires = [
-        wire("inp", ["VIN.p", "DUT.inp"]),
+        wire(net("inp"), [pin("VIN.p"), pin("DUT.inp")]),
     ],
     labels = [
-        label("out", at = "DUT.out"),
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "DUT.vss"),
+        label(net("out"), at = pin("DUT.out")),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("DUT.vss")),
     ],
 )
 
@@ -77,19 +77,19 @@ bench(
     measurements = {
         "gain": probe(
             follower,
-            output = "out",
-            source = "VIN",
+            output = net("out"),
+            source = source("VIN"),
             start = q("1 kHz"),
             doc = "The gain at the output.",
         ),
         "open_gain": probe(
             testbench(open, level = half_supply),
-            output = "out",
-            source = "VIN",
+            output = net("out"),
+            source = source("VIN"),
             start = q("1 kHz"),
             at = pvt(corner = "ss", temperature = 27, supply = 1.0),
         ),
-        "unread": probe(follower, output = "out", source = "VIN", start = q("10 Hz")),
+        "unread": probe(follower, output = net("out"), source = source("VIN"), start = q("10 Hz")),
     },
 )
 "#;

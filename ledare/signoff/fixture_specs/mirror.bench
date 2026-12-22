@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 fed = fixture(
-    ground = "gnd",
+    ground = net("gnd"),
     elements = {
         "VDD": vsource(condition().vdd, at = (4, 6)),
         "IIN": isource(q("10e-6 A"), at = (12, 4)),
@@ -10,15 +10,15 @@ fed = fixture(
         "DUT": dut(at = (20, 10)),
     },
     labels = [
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "IIN.p"),
-        label("iin", at = "IIN.n", side = "right"),
-        label("iin", at = "DUT.iin", side = "left"),
-        label("iout", at = "VOUT.p", side = "top"),
-        label("iout", at = "DUT.iout", side = "right"),
-        label("gnd", at = "VDD.n"),
-        label("gnd", at = "VOUT.n"),
-        label("gnd", at = "DUT.vss"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("IIN.p")),
+        label(net("iin"), at = pin("IIN.n"), side = "right"),
+        label(net("iin"), at = pin("DUT.iin"), side = "left"),
+        label(net("iout"), at = pin("VOUT.p"), side = "top"),
+        label(net("iout"), at = pin("DUT.iout"), side = "right"),
+        label(net("gnd"), at = pin("VDD.n")),
+        label(net("gnd"), at = pin("VOUT.n")),
+        label(net("gnd"), at = pin("DUT.vss")),
     ],
     doc = "A current mirror at 10 uA into its diode's input, its output at half the supply.",
 )
