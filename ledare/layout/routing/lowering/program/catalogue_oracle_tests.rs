@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The construction catalogue's joint-enumeration oracle
-//! (proposals/lowering_construction_choices.md, §5, layer 2): small
+//! (proposals/done/lowering_construction_choices.md, §5, layer 2): small
 //! requests whose sites the catalogue instantiates (`constructions::site`,
 //! `images`, `self_image`), never written by hand, each on both PDKs, each
 //! lowered jointly (`passes::first`) and checked against an oracle that

@@ -9,7 +9,7 @@ Internal API contract, solver structure, and explicit scope boundaries for
 lowering routing graphs that carry construction choices (`Graph.sites`). For the
 plain-graph lowering pipeline see [lowering.md](lowering.md); for the design
 rationale see
-[lowering_construction_choices.md](../proposals/lowering_construction_choices.md).
+[lowering_construction_choices.md](../proposals/done/lowering_construction_choices.md).
 
 ## Pipeline overview
 

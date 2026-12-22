@@ -18,7 +18,7 @@ another row shares"; fixture_goldens.py's `UNCONTACTED`, uncontacted.py):
 - two rows' gate straps on one wire, a NAND's, whose row's region without a
   contact stands its gates off the other row's: on sky130A they still align
   on one via; on gf180mcuD each pair is a site of the construction
-  catalogue's (proposals/lowering_construction_choices.md, step 4a), the
+  catalogue's (proposals/done/lowering_construction_choices.md, step 4a), the
   lowering choosing the PMOS strap's via, which the NMOS strap reaches; it
   passes DRC on both, and its rows stand as near as marked, drawn with the
   contact;

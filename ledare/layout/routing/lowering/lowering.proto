@@ -582,7 +582,7 @@ message Conflict {
   SiteConflict sites = 9;
 }
 
-// The sites that a conflict implicates (proposals/lowering_construction_
+// The sites that a conflict implicates (proposals/done/lowering_construction_
 // choices.md, section 4): of one site, `site`, each of its alternatives and why
 // it fails alone; else, of several sites that interact, or of one whose
 // alternatives the lowering couldn't tell apart within its diagnostic budget,

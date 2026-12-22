@@ -4,7 +4,7 @@
 //! Tests of a gate strap's join to a wire on m3 that another net's wire on
 //! m1 crosses between the strap's row and the wire's track, which the
 //! expansion makes a construction of the catalogue's `stepped_via_stack`
-//! (stick/expansion/stepped.rs; proposals/lowering_construction_choices.md,
+//! (stick/expansion/stepped.rs; proposals/done/lowering_construction_choices.md,
 //! "Step 5, family 5a"), each diagram placed on real rows, expanded,
 //! lowered through production `draw_lowering`, finished and checked by the
 //! repository's DRC on each PDK. Held between by `above`, the strap's

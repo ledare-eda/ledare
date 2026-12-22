@@ -23,7 +23,7 @@ pub const CENTRE: &str = "$centre.";
 pub const CHOICE: &str = "$choice.";
 
 /// The prefix of a construction site's binaries, one for each of its
-/// alternatives (`SITE`; proposals/lowering_construction_choices.md,
+/// alternatives (`SITE`; proposals/done/lowering_construction_choices.md,
 /// "Conditional encoding: ..."), which enforce the rows of their
 /// alternatives ([`Row::enforcement`]).
 pub const SITE: &str = "$site.";
@@ -304,7 +304,7 @@ pub struct Conflict {
 }
 
 /// The sites of a graph that a conflict implicates (lowering.proto's
-/// `SiteConflict`; proposals/lowering_construction_choices.md, §4): of one
+/// `SiteConflict`; proposals/done/lowering_construction_choices.md, §4): of one
 /// site (`site`), each of its alternatives and why it fails alone; else, of
 /// several that interact, or one whose alternatives the lowering couldn't
 /// tell apart within its budget, their names alone, `site` empty and no

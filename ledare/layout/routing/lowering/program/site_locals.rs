@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! An orbit's alternative's own model (`Local`;
-//! proposals/lowering_construction_choices.md, §2, "Sound pre-solve pruning
+//! proposals/done/lowering_construction_choices.md, §2, "Sound pre-solve pruning
 //! and exact CP-SAT enforcement"): the graph that the alternative's choice
 //! makes of the graph without sites (`sites::materialized`), read and
 //! assembled once by the passes that assemble any graph (`reading`,

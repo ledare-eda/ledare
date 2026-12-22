@@ -3,7 +3,7 @@
 
 //! Tests of two rows' gate straps of one wire that the expansion makes a
 //! construction of the catalogue's (stick/expansion/opposing.rs;
-//! proposals/lowering_construction_choices.md, step 4), each diagram placed
+//! proposals/done/lowering_construction_choices.md, step 4), each diagram placed
 //! on real rows, expanded, lowered through production `draw_lowering`, and
 //! finished: its connectivity and its statements' checks. The latch's wire
 //! at offsets under what two vias need, past it and past the family's

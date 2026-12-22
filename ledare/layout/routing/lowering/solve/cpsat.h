@@ -81,10 +81,11 @@ struct Rows {
   // Each column's bounds, kNoLower or kNoUpper where it has none.
   absl::Span<const int64_t> column_lower;
   absl::Span<const int64_t> column_upper;
-  // Each row's enforcement literal (proposals/lowering_construction_choices.md,
-  // "Conditional encoding: ..."): both empty where no row has one, a plain
-  // model, which every call solves as it did before rows had them; else one
-  // of each per row. `enforcement_column[r]` is -1 where row r always holds,
+  // Each row's enforcement literal
+  // (proposals/done/lowering_construction_choices.md, "Conditional encoding:
+  // ..."): both empty where no row has one, a plain model, which every call
+  // solves as it did before rows had them; else one of each per row.
+  // `enforcement_column[r]` is -1 where row r always holds,
   // `enforcement_negated[r]` then 0; else the column, whose own bounds lie
   // within [0, 1], whose value enforces the row: 1, or 0 where
   // `enforcement_negated[r]` is 1. A row that its literal doesn't enforce

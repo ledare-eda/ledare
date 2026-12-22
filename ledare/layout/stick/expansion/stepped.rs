@@ -3,7 +3,7 @@
 
 //! A join's via stack two metals or more tall, from a row's contact or gate
 //! strap up to its wire's track, joined as the construction catalogue's
-//! `stepped_via_stack` offers (routing/constructions.rs; proposals/
+//! `stepped_via_stack` offers (routing/constructions.rs; proposals/done/
 //! lowering_construction_choices.md, "Step 5, family 5a"; decisions/
 //! routing.md, "A join's escape up to a track two metals or more above its
 //! contact stacks its vias, but where another net's wire on the contact's

@@ -1196,7 +1196,7 @@ py_test(
 )
 
 # The construction catalogue's finite-grid qualification on sky130A
-# (proposals/lowering_construction_choices.md, §5, layer 3, and "Step 3's
+# (proposals/done/lowering_construction_choices.md, §5, layer 3, and "Step 3's
 # qualification"): every 5 nm of rows' joins across a channel, 401 offsets of
 # each of 40 configurations, 16,040 placements, each lowered by the `lower`
 # program, proved and finished, and DRC checked where the chosen construction

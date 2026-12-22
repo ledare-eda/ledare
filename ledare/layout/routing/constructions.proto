@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The construction catalogue (proposals/lowering_construction_choices.md,
+// The construction catalogue (proposals/done/lowering_construction_choices.md,
 // §1): each family a finite list of named constructions of one piece of
 // routing, written symbolically, which a writer of a graph instantiates
 // into a site (graph.proto's `Site`) for the lowering to choose among.

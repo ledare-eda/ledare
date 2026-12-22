@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Tests of first requests whose graphs have construction sites
-//! (proposals/lowering_construction_choices.md, step 2): opposing joins on
+//! (proposals/done/lowering_construction_choices.md, step 2): opposing joins on
 //! a track, of rows' pins facing each other across a wire, each case on
 //! both PDKs. Each checks what the joint solve chose against an oracle that
 //! lowers every choice of alternatives alone (`oracle`): the joint solve's
@@ -3878,7 +3878,7 @@ fn many_orbits_coupled_to_one_collector_base_via_scale_linearly() {
 }
 
 /// Open-site rooms and the failure of a graph of sites said alternative by
-/// alternative (proposals/lowering_construction_choices.md, step 2b-2): the
+/// alternative (proposals/done/lowering_construction_choices.md, step 2b-2): the
 /// track between two rows pinned 400 nm apart (`rooms::track_request`) as
 /// the alternatives of a site, each a track of its own width through a
 /// junction that the rows' order holds between them by the site's slot.
@@ -5032,7 +5032,7 @@ mod open_sites {
 }
 
 /// The lowering's dead zones that Step 3's qualification found
-/// (proposals/lowering_construction_choices.md, "Step 3's qualification";
+/// (proposals/done/lowering_construction_choices.md, "Step 3's qualification";
 /// the draw crate's `construction_qualification.rs`), each at an offset
 /// that its run failed at: rows' gate straps of g facing each other across
 /// a channel, joined by `opposing_joins_on_track` as the catalogue writes

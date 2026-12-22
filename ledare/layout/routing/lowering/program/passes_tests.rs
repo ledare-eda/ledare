@@ -13695,7 +13695,7 @@ mod over_cells {
 }
 
 /// The lowering's generalized primitives end to end
-/// (proposals/lowering_construction_choices.md, step 1): a wire's far end
+/// (proposals/done/lowering_construction_choices.md, step 1): a wire's far end
 /// past a free end of its run, a landing on its via's top, and a copper
 /// group, each drawn, its refusals in the request's words, and the graph
 /// that states none of them drawn as before.

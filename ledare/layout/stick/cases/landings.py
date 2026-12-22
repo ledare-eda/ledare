@@ -22,7 +22,7 @@ the same names, so that the cells are named alike:
   of diodes whose rails two straps on m2 join end to end, the middle one's
   taken on beyond each end to columns on m2 that neither strap lists, which
   the front end refused before the lowering could join them on the straps
-  (proposals/lowering_construction_choices.md, step 5, family 4);
+  (proposals/done/lowering_construction_choices.md, step 5, family 4);
 - `landing_near` (`near`): as `over`, the upper row's contacts on vss
   either side, so that each strap's foot stands within m1's spacing of
   the landing's pad without touching it;

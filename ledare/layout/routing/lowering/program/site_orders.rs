@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The orders that the sites' alternatives' shapes take in the one solve
-//! (proposals/lowering_construction_choices.md, §2, "Exact gating and sound
+//! (proposals/done/lowering_construction_choices.md, §2, "Exact gating and sound
 //! slacks on dense `open_orders` clearances"): of each pair that an
 //! alternative's completion offers (`site_locals`, `offered_pairs`), the
 //! relations that its own frozen differences leave it; one exactly where

@@ -4,7 +4,7 @@
 # proto-file: ledare/layout/routing/constructions.proto
 # proto-message: ledare.routing.ConstructionCatalogue
 #
-# The construction catalogue (proposals/lowering_construction_choices.md,
+# The construction catalogue (proposals/done/lowering_construction_choices.md,
 # §1): no PDK figure, no rule of when to take an alternative, which the
 # lowering solves. constructions.rs reads and checks it.
 

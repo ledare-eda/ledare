@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The construction catalogue (proposals/lowering_construction_choices.md,
+//! The construction catalogue (proposals/done/lowering_construction_choices.md,
 //! §1; constructions.proto), read from constructions.txtpb as the build
 //! compiled it, checked whole (`validate_catalogue`) and instantiated into
 //! the graph's sites (`site`), their images under the graph's

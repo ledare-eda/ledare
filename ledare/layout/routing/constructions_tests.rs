@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The catalogue's structural proofs (proposals/lowering_construction_
+//! The catalogue's structural proofs (proposals/done/lowering_construction_
 //! choices.md, §5, layer 1): the shipped catalogue checked whole, each kind
 //! of malformed family refused, every symmetry its own inverse and moving
 //! each alternative's concrete points as its transform moves the plane, and

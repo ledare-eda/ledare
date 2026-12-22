@@ -73,7 +73,7 @@ pub fn run_facing_contacts_lower_on_their_shared_vias() {
 pub fn run_contacts_too_near_for_a_via_each_on_one_track_reach_unless_excepted() {
     // The tail's one drain stands next to the pair's middle source, too
     // near across for a via each and not aligned for one that both share:
-    // one construction of the catalogue's (proposals/
+    // one construction of the catalogue's (proposals/done/
     // lowering_construction_choices.md, step 4). Where M1 and M2 are a
     // matched group, whose enclosures a statement waives so that they stand
     // as placed without it, the pair's source, the upper join, is excepted:
@@ -1141,7 +1141,7 @@ pub fn run_gate_straps_placed_to_overlap_too_little_reach_one_via() {
     // escape wide, 90 nm apart across, overlapping by 140 nm: one via can't
     // stand on both, which the lowering found contradictory where any
     // overlap took them as facing, and two can't stand that near. The two
-    // are one construction of the catalogue's (proposals/
+    // are one construction of the catalogue's (proposals/done/
     // lowering_construction_choices.md, step 4), the wire of the two joins
     // alone the whole connection, which the lowering draws by the
     // alternative that it chooses.

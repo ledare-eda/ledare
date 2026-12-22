@@ -951,7 +951,7 @@ pub fn kept_off<S: Solver + Clone>(
 }
 
 /// A footprint of a site's alternative's (`GuardedFootprint`;
-/// proposals/lowering_construction_choices.md, "Sound pre-solve pruning +
+/// proposals/done/lowering_construction_choices.md, "Sound pre-solve pruning +
 /// exact CP-SAT enforcement"), drawn only where `guard`, its alternative's
 /// binary, is 1: its site, by name, and its alternative's own differences
 /// (`context`, its place among `Guarded::probes`), the graph's without

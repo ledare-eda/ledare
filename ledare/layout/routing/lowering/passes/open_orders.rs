@@ -2047,7 +2047,7 @@ pub type Offered = Vec<(SpatialOrder, Vec<Wide>)>;
 /// shapes, among themselves and with the graph's, which the proof holds
 /// apart and the alternative's own differences, `constraints`, the graph's
 /// without sites with the alternative's, prove apart on none of their sides
-/// (proposals/lowering_construction_choices.md, "Sound pre-solve pruning +
+/// (proposals/done/lowering_construction_choices.md, "Sound pre-solve pruning +
 /// exact CP-SAT enforcement"). The graph's orders, every one, keep apart
 /// those that they name, as a stated order is held whichever side the
 /// completion would offer. A pair of one relation is a list of one.

@@ -2831,7 +2831,7 @@ row's, two straps of one gate that one wire takes may stand too near for a via
 each and not aligned for one, which the lowering joins as the construction
 catalogue offers (routing.md, "Two rows' contacts, or two rows' gate straps,
 ..."), one via that the other strap's escape reaches along the track among them;
-until step 4 of proposals/lowering_construction_choices.md the expansion's
+until step 4 of proposals/done/lowering_construction_choices.md the expansion's
 refusals of such pairs added each region without a contact in either strap's row
 and the `.` that draws the row with its contacts and its gates where they were
 (rows/uncontacted.rs's `gates_moved`), which the lowering now has no need of.

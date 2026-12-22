@@ -3,7 +3,7 @@
 
 //! Two rows' gate straps of "g" on one wire that Stick's expansion joins as
 //! the construction catalogue offers (opposing_joins_tests.rs;
-//! proposals/lowering_construction_choices.md, step 4): diagrams of NMOS
+//! proposals/done/lowering_construction_choices.md, step 4): diagrams of NMOS
 //! rows of `block`'s devices, each row a spacer beside a gate's device,
 //! whose lengths place two rows' straps apart across, placed by the
 //! production placement, expanded by `stick_expand` and lowered through
