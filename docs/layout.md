@@ -189,8 +189,9 @@ leaves it less to search; an order or a side has no statement.
 `cuts = "one"` on a join), not in the parameters, which the actions refuse for a
 block on a diagram: their reasons are its exceptions file's `redundant_cuts`
 entries, which the sign-off table gives, as the diagram's statement gives none.
-A parent of the block lists them too, in its own exceptions file, as its cells
-hold them.
+A parent that places the block directly inherits them and lists only the single
+cuts that it adds
+([What a parent inherits from its children](writing_a_block.md#what-a-parent-inherits-from-its-children)).
 
 **What fails** is reported at the diagram's places, and fails the action, so
 nothing that reads the layout builds. The spec check before layout reads none of

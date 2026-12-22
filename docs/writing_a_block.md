@@ -3015,9 +3015,11 @@ and `duty` for the device's class, or neither states one. If only one states a
 figure, or the figures differ, the parent inherits none of that class's
 overshoots over an activity from that child. So where a child states a transient
 figure, give the parent the same one unless you have a reason to judge the
-parent's transients differently. The duty is a fraction of the period, so
-activities of different lengths compare; the seconds past the figure aren't
-compared.
+parent's transients differently. The parent needs one only where its own
+activities put a device of the class over its DC figure: a figure that holds
+nothing, or that nothing it holds meets, fails the test. The duty is a fraction
+of the period, so activities of different lengths compare; the seconds past the
+figure aren't compared.
 
 These always stay the parent's:
 
@@ -3030,18 +3032,24 @@ These always stay the parent's:
   forward-biased junction that must be stated but isn't;
 - findings of `DFM.2`, and of `DMF.5` at a cut that the block drew, that no
   statement in the layout explains;
-- findings of any other check, such as `drc`, `tap_distance` and `diode_bias`.
-  `matching` decides whose a shortfall is by its own rule (see
-  [Checks](layout.md#checks)).
+- findings of any other check that reads the children's cells or circuits, such
+  as `drc`, `tap_distance` and `diode_bias`. `butted_taps`,
+  `source_tap_distance`, `u_shaped_diffusion` and `guard_rings` read the block's
+  own drawing alone, so a child's finding never appears in the parent, which
+  lists nothing for it. `matching` decides whose a shortfall is by its own rule
+  (see [Checks](layout.md#checks)).
 
 The parent lists only what remains: what its own shapes, nets, wiring or
 stimulus add or make worse. Where one item holds both the child's findings and
 the parent's, as a net's cuts can, the parent's count or `at_most` covers its
-own part alone. `mos_capacitor_area` isn't split: its one item is the whole
-block's total, so a capacitor of the parent's own makes it the parent's. An
-entry for an item that is wholly inherited fails as stale, naming the child.
-Where the child measures the same finding at a better value, the parent's test
-shows the child's figure beside the parent's.
+own part alone. Items of `tap_contacts`, `routing_over_resistors`,
+`mos_capacitor_area` and `speed_critical_fanout` aren't split: each is inherited
+whole or is wholly the parent's, whose `at_most` then covers all of it. So the
+parent lists `substrate` where that region also holds devices or taps of its own
+or of another child, and `MOS capacitors` where the capacitors aren't all in one
+placed child. An entry for an item that is wholly inherited fails as stale,
+naming the child. Where the child measures the same finding at a better value,
+the parent's test shows the child's figure beside the parent's.
 
 Inheritance compares measurements and never reads the child's exceptions file,
 so the parent's verdict takes for granted that the child's own sign-off passes.

@@ -272,35 +272,35 @@ of the build: which cells blocks' own tests check and whose code each module is
 (the matching action's tested indices, `--self-index` and `--tested-index`, and
 `--other` of its origins' action), and a parent's children (the electromigration
 action's `--child`, by which it names the child whose cell holds a wire over its
-limit, `WireCurrent.child`, which the test marks `inner` where that child lists
-it). What a block takes of Ledare's estimates of a model's data, or of a figure
-that planning reads, is no check's listing (blocks.md, "A block declines one of
-Ledare's estimates ..."), and reaches the spec checks' planning and reports, as
-`unsimulated`'s kinds do (below), or, of a column of the electromigration limits
-above the PDK's hottest, which the pool's planning reads, that planning and the
-actions of the checks that read the pool, which find the use's temperature
-covered by it: the names that it declines and the figures that it gives in their
-place, its extraction's file of them per process and kind (`TakenEstimates`,
-`--taken-estimates`), which holds nothing else, as the samples must deal them
-so, or the pool's conditions and the check's limits follow them; their reasons
-reach the tests, the tables and `name_<pdk>_signoff_data` alone, from files of
-the extraction's own (`EstimateReasons`, `--estimates`), so that an edit of a
-reason changes no byte of what an action reads (proposals/done/estimates.md, "A
-model's data" and "A check's figure"; proposals/done/symbolic_block_macros.md,
-"Exceptions"). What a block takes of Ledare's estimates of a check's figure is a
-listing as any other: the names, the reasons and the block's own figures reach
-the check's test, the table and `name_<pdk>_signoff_data` alone (`--estimates`,
-its extraction's file of what the check reads), as the action measured against
-every estimate and its report keeps each item's value where an estimate holds
-it, so that a decline or an override reruns no check (pdks_and_tools.md, "A
-check's figure that the PDK leaves out is filled from Ledare's estimate ..."). A
-block's own figure for its devices' transients reaches the block's sweep too,
-never a check's action ("A block may hold its devices' transients to a figure of
-its own, ..."; specs.md, "A sweep has two sign-off columns, ..."). For checks
-that support parent-child inheritance (`redundant_cuts`, `well_bias`,
-`matched_cuts`, `tap_contacts`, `contact_coverage`, `routing_over_resistors`,
-`mos_capacitor_area`, and `speed_critical_fanout` from steps 2–3, plus the eight
-pool checks `electromigration`, `voltages`, `hot_carriers`, `resistor_currents`,
+limit, `WireCurrent.child`). What a block takes of Ledare's estimates of a
+model's data, or of a figure that planning reads, is no check's listing
+(blocks.md, "A block declines one of Ledare's estimates ..."), and reaches the
+spec checks' planning and reports, as `unsimulated`'s kinds do (below), or, of a
+column of the electromigration limits above the PDK's hottest, which the pool's
+planning reads, that planning and the actions of the checks that read the pool,
+which find the use's temperature covered by it: the names that it declines and
+the figures that it gives in their place, its extraction's file of them per
+process and kind (`TakenEstimates`, `--taken-estimates`), which holds nothing
+else, as the samples must deal them so, or the pool's conditions and the check's
+limits follow them; their reasons reach the tests, the tables and
+`name_<pdk>_signoff_data` alone, from files of the extraction's own
+(`EstimateReasons`, `--estimates`), so that an edit of a reason changes no byte
+of what an action reads (proposals/done/estimates.md, "A model's data" and "A
+check's figure"; proposals/done/symbolic_block_macros.md, "Exceptions"). What a
+block takes of Ledare's estimates of a check's figure is a listing as any other:
+the names, the reasons and the block's own figures reach the check's test, the
+table and `name_<pdk>_signoff_data` alone (`--estimates`, its extraction's file
+of what the check reads), as the action measured against every estimate and its
+report keeps each item's value where an estimate holds it, so that a decline or
+an override reruns no check (pdks_and_tools.md, "A check's figure that the PDK
+leaves out is filled from Ledare's estimate ..."). A block's own figure for its
+devices' transients reaches the block's sweep too, never a check's action ("A
+block may hold its devices' transients to a figure of its own, ..."; specs.md,
+"A sweep has two sign-off columns, ..."). For checks that support parent-child
+inheritance (`redundant_cuts`, `well_bias`, `matched_cuts`, `tap_contacts`,
+`contact_coverage`, `routing_over_resistors`, `mos_capacitor_area`, and
+`speed_critical_fanout` from steps 2–3, plus the eight pool checks
+`electromigration`, `voltages`, `hot_carriers`, `resistor_currents`,
 `preferred_resistor_currents`, `poly_currents`, `narrow_poly`, and
 `high_voltage_wells` from step 4 of proposals/done/inherited_shortfalls.md),
 each laid-out target's `<name>_<pdk>_child_baselines` delivers its children's
@@ -1844,10 +1844,10 @@ an item's `target` narrows its entry's).
   (`drops`, `matching`, `postlayout`, `symmetry`) and each check's item-form
   validator in `ledare/exceptions/` (which `//ledare/exceptions:exceptions_test`
   holds in parity with the real PDKs' lists and invariants). Each test reads its
-  checks' extracted binary files via `--listed=<check>|<rlocation>`, a parent's
-  pool tests read their children's via
-  `--listed-child=<target>|<check>|<rlocation>`, and DRC and the sign-off table
-  read deck declines via `--listed-guidelines=<rlocation>`, from
+  checks' extracted binary files via `--listed=<check>|<rlocation>`, the
+  children test reads each child's electromigration opt-out via
+  `--listed-child=<target>|electromigration|<rlocation>`, and DRC and the
+  sign-off table read deck declines via `--listed-guidelines=<rlocation>`, from
   `LedareBlockInfo`'s `exceptions`, `guideline_files`,
   `electromigration_opt_out` and `children` structs. The judges' crate `listing`
   (`ledare/listing.rs`) parses them into entries, each its `why` and `at_most`,
