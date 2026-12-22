@@ -21,6 +21,10 @@ use prose_blocks::{Lines, wrap_safe};
 
 use crate::document::*;
 
+#[cfg(test)]
+#[path = "print_tests.rs"]
+mod tests;
+
 /// The lines' width, in characters, that a call, list or dict is broken to
 /// fit, and a `why`'s block is wrapped to. Any other string is never broken,
 /// nor a `why` that no block writes exactly, and a line may be longer for it.

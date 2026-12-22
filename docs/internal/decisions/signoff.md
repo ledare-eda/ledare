@@ -12294,16 +12294,16 @@ reads the cell flat:
   no statement of two cuts, so the advice can't name each); of a stick
   diagram's, that the nets' partners under its symmetry statements (`mirror_x`,
   `mirror_y`, `half_turn`) go into `single_cuts` too, as Stick refuses a net
-  there whose partner keeps two cuts (stick/frontend/checks.rs), a rule of the
-  diagram's frames apart from the schematic's pairs that `Layout.state` holds
-  and the advice closes over; of a dropped `cuts`, that it may be a wire's,
-  rail's or strap's that the join inherits (a rail's bare landing takes its
-  strap's, stick/frontend/resolve.rs), which the cell doesn't tell; and of every
-  via stated alone, that its mirror images are stated with it, at their joins or
-  in `at`, as Stick requires a via and its image to say the same and the
-  lowering refuses a via named without the mirror images that it takes alike
-  (rules/via_choices.rs), which a parent's extra cut can keep out of the flat
-  findings.
+  there whose partner keeps two cuts (stick/frontend/checks/statements.rs), a
+  rule of the diagram's frames apart from the schematic's pairs that
+  `Layout.state` holds and the advice closes over; of a dropped `cuts`, that it
+  may be a wire's, rail's or strap's that the join inherits (a rail's bare
+  landing takes its strap's, stick/frontend/resolve.rs), which the cell doesn't
+  tell; and of every via stated alone, that its mirror images are stated with
+  it, at their joins or in `at`, as Stick requires a via and its image to say
+  the same and the lowering refuses a via named without the mirror images that
+  it takes alike (rules/via_choices.rs), which a parent's extra cut can keep out
+  of the flat findings.
 - the test (signoff/cells' advice_validation_tests.rs) applies the edits of each
   scenario that review raised, a renamed child net, across cut layers, existing
   statements of vias, a head stated beside a via, a procedural layout across

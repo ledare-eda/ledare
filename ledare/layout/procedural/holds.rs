@@ -209,7 +209,7 @@ fn joined(recorder: &Recorder, gaps: &[(String, String)]) -> Vec<(String, String
 /// one at another width, or one that isn't pinned wider than it, as no gap
 /// can move to meet the pinned one, as Stick's expansion refuses the gaps
 /// that a diagram's symmetry statements keep each other's images
-/// (expansion/symmetry.rs, `check_pinned`): of a free gap between the two
+/// (expansion/symmetry/image_gaps.rs, `check_pinned`): of a free gap between the two
 /// rows of a bound that a passive row keeps beyond its neighbour, its least
 /// width after the lowering's discovery (`row_gaps::floor`), not as placed;
 /// and where the set holds every gap between a bound's two rows at its

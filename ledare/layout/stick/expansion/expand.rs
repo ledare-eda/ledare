@@ -142,12 +142,16 @@ use crate::lines::Lines;
 
 #[path = "brackets.rs"]
 mod brackets;
+#[path = "classes.rs"]
+mod classes;
 #[path = "feet.rs"]
 mod feet;
 #[path = "interface.rs"]
 mod interface;
 #[path = "joins.rs"]
 mod joins;
+#[path = "left_of_conflicts.rs"]
+mod left_of_conflicts;
 #[path = "opposing.rs"]
 mod opposing;
 #[path = "orders.rs"]
@@ -166,6 +170,8 @@ mod symmetry;
 mod upright;
 #[path = "written.rs"]
 mod written;
+#[path = "x_equalities.rs"]
+mod x_equalities;
 
 use stations::Station;
 
@@ -1866,9 +1872,41 @@ impl<'a> Expander<'a> {
 }
 
 #[cfg(test)]
-#[path = "expand_tests.rs"]
-mod tests;
+#[path = "align_lines_tests.rs"]
+mod align_lines_tests;
+
+#[cfg(test)]
+#[path = "bound_lines_tests.rs"]
+mod bound_lines_tests;
 
 #[cfg(test)]
 #[path = "brackets_tests.rs"]
 mod brackets_tests;
+
+#[cfg(test)]
+#[path = "columns_on_cells_pins_tests.rs"]
+mod columns_on_cells_pins_tests;
+
+#[cfg(test)]
+#[path = "continued_straps_tests.rs"]
+mod continued_straps_tests;
+
+#[cfg(test)]
+#[path = "expand_fixtures.rs"]
+mod fixtures;
+
+#[cfg(test)]
+#[path = "expand_tests.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "gates_facing_tests.rs"]
+mod gates_facing_tests;
+
+#[cfg(test)]
+#[path = "pin_filters_tests.rs"]
+mod pin_filters_tests;
+
+#[cfg(test)]
+#[path = "rows_of_cells_tests.rs"]
+mod rows_of_cells_tests;

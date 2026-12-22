@@ -40,7 +40,8 @@ from ledare.signoff import finish_placed, placed_rows, report_pb2
 from ledare.toolbox.signoff.program import measuring
 
 # Why the gaps are alike, as Stick's expansion states it of a diagram's
-# symmetry statements (ledare/layout/stick/expansion/symmetry.rs).
+# symmetry statements
+# (ledare/layout/stick/expansion/symmetry/image_gaps.rs).
 WHY = "the diagram's symmetry statements keep the gaps each other's images"
 
 

@@ -1,0 +1,519 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Tests of what `resolve` judges of the symmetry statements: their points'
+//! images, their lines and their centres.
+
+use crate::tests::fixtures::{
+    cells_facts, cells_resolved, id, labelled_id, pair_facts, schema, schematic, unset,
+};
+use crate::*;
+
+/// The symmetry statements of `text`'s one frame, resolved on gf180mcuD,
+/// and the variant.
+fn symmetry_of(text: &str) -> (Variant, Vec<variant::Symmetry>) {
+    let document = read(text, &schema()).unwrap();
+    let pdk = Pdk::new("gf180mcuD");
+    let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
+    let switches = switches(&document, &unset(), pdk);
+    let variant = resolve(&document, &switches, &values, &pair_facts()).unwrap();
+    let statements = variant.frame(variant.frames[0]).symmetry.clone();
+    (variant, statements)
+}
+
+/// A frame of the pair, its outputs taken above it and the crossing of two
+/// tracks above those, with `symmetry`.
+fn pair_frame(symmetry: &str) -> String {
+    format!(
+        "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                outn_col := column(\"outn\", to = \"top\"),
+                outp_col := column(\"outp\", to = \"top\"),
+                right_end(pair, ground),
+            ],
+            rows = [
+                t_high := track(wire(\"outn\", outn_col, end()), wire(\"outp\", end(), outp_col)),
+                t_low := track(wire(\"outn\", outn_col, end()), wire(\"outp\", end(), outp_col)),
+                t_out := track(
+                    wire(\"outn\", [contacts(left(pair), \"outn\"), outn_col]),
+                    wire(\"outp\", [contacts(right(pair), \"outp\"), outp_col]),
+                ),
+                pair := row(\"M1 | M2\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+            symmetry = [
+{symmetry}            ],
+        ),
+    ],
+)
+"
+    )
+}
+
+/// Empty brackets among a strap's joins count as none: written after a
+/// strap's bracketed joins, they leave its images as they are, as they
+/// stand nowhere for the bracket to leave toward.
+#[test]
+fn empty_brackets_after_a_straps_bracket_leave_its_images() {
+    use variant::{Half, Line, Place, Point, Set};
+    let frame = |extra: &str| {
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                outn_col := column(\"outn\", to = \"top\"),
+                outp_col := column(\"outp\", to = \"top\"),
+                right_end(pair, ground),
+            ],
+            rows = [
+                pair := row(\"M1 | M2\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+            straps = [
+                strap(\"outn\", [contacts(left(pair), \"outn\"), outn_col]{extra}, layer = \"m1\"),
+                strap(\"outp\", [contacts(right(pair), \"outp\"), outp_col], layer = \"m1\"),
+            ],
+            symmetry = [mirror_x(nets = {{\"outn\": \"outp\"}}, columns = {{outn_col: outp_col}})],
+        ),
+    ],
+)
+"
+        )
+    };
+    let (v, plain) = symmetry_of(&frame(""));
+    let (_, bracketed) = symmetry_of(&frame(", []"));
+    let set = |half, net: &str| Set {
+        of: variant::Of {
+            band: id(&v, "pair"),
+            half: Some(half),
+        },
+        net: net.to_string(),
+        gate: false,
+    };
+    let on = |set: Set| Point {
+        line: Line::Line(id(&v, "pair")),
+        place: Place::Set(set),
+    };
+    let joins = (on(set(Half::Left, "outn")), on(set(Half::Right, "outp")));
+    assert!(
+        plain[0].judged.images.contains(&joins),
+        "{:?}",
+        plain[0].judged.images
+    );
+    assert_eq!(plain[0].judged.images, bracketed[0].judged.images);
+}
+
+#[test]
+fn a_statements_images_its_lines_and_its_centre_are_judged() {
+    use variant::{Half, Line, Of, Place, Point, Set};
+    let (v, found) = symmetry_of(&pair_frame(
+        "                mirror_x(nets = {\"outn\": \"outp\"}, columns = {outn_col: outp_col}),\n",
+    ));
+    let [s] = &found[..] else { panic!("{found:?}") };
+    assert_eq!(
+        s.text,
+        "mirror_x(nets = {\"outn\": \"outp\"}, columns = {outn_col: outp_col})"
+    );
+    let set = |half, net: &str| Set {
+        of: Of {
+            band: id(&v, "pair"),
+            half: Some(half),
+        },
+        net: net.to_string(),
+        gate: false,
+    };
+    let on = |line: &str, set: Set| Point {
+        line: Line::Line(id(&v, line)),
+        place: Place::Set(set),
+    };
+    // A wire's join and its image, once.
+    let joins = (
+        on("t_out", set(Half::Left, "outn")),
+        on("t_out", set(Half::Right, "outp")),
+    );
+    assert_eq!(
+        s.judged.images.iter().filter(|&p| *p == joins).count(),
+        1,
+        "{:?}",
+        s.judged.images
+    );
+    assert!(
+        !s.judged
+            .images
+            .iter()
+            .any(|(a, b)| *a == joins.1 && *b == joins.0)
+    );
+    // Each line is its own image under mirror_x.
+    assert!(s.judged.lines.iter().all(|(a, b)| a == b));
+    assert!(!s.judged.free);
+    // Its centre: its first set and its image.
+    let centre = &s.judged.centres[0];
+    assert_eq!(
+        (&centre.a, &centre.b),
+        (&set(Half::Left, "outn"), &set(Half::Right, "outp"))
+    );
+}
+
+#[test]
+fn a_turn_over_tracks_alone_has_its_centre_free_across_them() {
+    use variant::{Half, Of, Set};
+    let (v, found) = symmetry_of(&pair_frame(
+        "                half_turn(
+                    nets = {\"outn\": \"outp\"},
+                    columns = {outn_col: outp_col},
+                    within = [t_high, t_low],
+                ),\n",
+    ));
+    let [s] = &found[..] else { panic!("{found:?}") };
+    assert!(s.judged.free);
+    assert_eq!(s.judged.lines, [(id(&v, "t_high"), id(&v, "t_low"))]);
+    // Its points hold no set, so its centre across the columns is a set of
+    // a half of its frame's rows and the other half's of the partner net.
+    let set = |half, net: &str| Set {
+        of: Of {
+            band: id(&v, "pair"),
+            half: Some(half),
+        },
+        net: net.to_string(),
+        gate: false,
+    };
+    assert!(
+        s.judged
+            .centres
+            .iter()
+            .any(|c| c.a == set(Half::Left, "outn") && c.b == set(Half::Right, "outp"))
+    );
+}
+
+/// A `mirror_x` whose points hold no set, its columns' joins alone, takes
+/// its centre across the columns from a lone cell too, a row of cells
+/// without halves: each pin set of the cell and the partner net's, which
+/// the expansion takes where two of their pins stand at each other's mirror
+/// places (proposals/done/stick_hierarchy.md, "Symmetry over cells"), with the
+/// sets that are their own images after them.
+#[test]
+fn a_mirror_x_takes_its_centre_from_a_lone_cells_pins_where_nothing_else_gives_it() {
+    use variant::{Def, Of, Set};
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(comparator),
+                ca := column(\"clk\", to = \"top\"),
+                cb := column(\"clk\", to = \"top\"),
+                right_end(comparator),
+            ],
+            rows = [
+                comparator := cells(\"XC\", above = [t := track(wire(\"clk\", ca, cb))]),
+            ],
+            symmetry = [mirror_x(nets = {\"topp\": \"topn\"}, columns = {ca: cb})],
+        ),
+    ],
+)
+";
+    let variant = cells_resolved(text).unwrap();
+    let Def::Frame(frame) = &variant.thing(variant.frames[0]).def else {
+        panic!("a frame");
+    };
+    let comparator = labelled_id(&variant, "comparator");
+    let set = |net: &str| Set {
+        of: Of {
+            band: comparator,
+            half: None,
+        },
+        net: net.to_string(),
+        gate: false,
+    };
+    let centres = &frame.symmetry[0].judged.centres;
+    // A pair either way round, as the front end lists it once.
+    let at = |a: &str, b: &str| {
+        centres
+            .iter()
+            .position(|c| (c.a == set(a) && c.b == set(b)) || (c.a == set(b) && c.b == set(a)))
+    };
+    let (Some(paired), Some(own)) = (at("topp", "topn"), at("clk", "clk")) else {
+        panic!("the lone cell's pins of topp and topn, and clk's, give centres: {centres:?}");
+    };
+    assert!(paired < own, "{centres:?}");
+}
+
+/// A `mirror_x` over a row of cells' track alone, whose points hold no
+/// set, takes its centre from a lone cell, a row of one instance, which the
+/// rows' placement stands with its own axis on the frame's, so that two of
+/// its pins may stand at mirror places; not from a row of several cells
+/// without `|`, which its placement doesn't mirror about the frame's axis.
+#[test]
+fn a_track_alones_centre_is_a_lone_cells_not_a_row_of_several_without_halves() {
+    let centres = |pattern: &str| {
+        let text = format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(arrays),
+                ca := column(\"vss\", to = \"top\"),
+                cb := column(\"vss\", to = \"top\"),
+                right_end(arrays),
+            ],
+            rows = [
+                arrays := cells(\"{pattern}\", above = [t := track(wire(\"vss\", ca, cb))]),
+            ],
+            symmetry = [mirror_x(nets = {{\"topp\": \"topn\"}}, columns = {{ca: cb}}, within = [t, t])],
+        ),
+    ],
+)
+"
+        );
+        let variant = cells_resolved(&text).unwrap();
+        let variant::Def::Frame(frame) = &variant.thing(variant.frames[0]).def else {
+            panic!("a frame");
+        };
+        frame.symmetry[0].judged.centres.clone()
+    };
+    let lone = centres("XP");
+    assert!(!lone.is_empty(), "{lone:?}");
+    let several = centres("XP XN");
+    assert!(several.is_empty(), "{several:?}");
+}
+
+/// A `mirror_x` over a track alone takes its centre from a subcell's row as
+/// from a lone cell's: two of the subcell's pins, of a net and its partner,
+/// which the row's pattern of instances, empty, wouldn't give.
+#[test]
+fn a_track_alones_centre_is_a_subcells_pins_as_a_lone_cells() {
+    let text = "\
+def comparator():
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(cmp),
+                    tp := column(\"topp\", to = \"top\"),
+                    tn := column(\"topn\", to = \"top\"),
+                    right_end(cmp),
+                ],
+                rows = [
+                    cmp := cells(
+                        \"XC\",
+                        above = [
+                            t := track(
+                                wire(\"topp\", contacts(cmp, \"topp\"), tp),
+                                wire(\"topn\", contacts(cmp, \"topn\"), tn),
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+        interface = interface(
+            ports = [
+                port(\"topp\", edge_part(tp, \"top\")),
+                port(\"topn\", edge_part(tn, \"top\")),
+                forward(\"XC.clk\"),
+                forward(\"XC.outn\"),
+                forward(\"XC.outp\"),
+                forward(\"XC.vdd\"),
+                forward(\"XC.vss\"),
+            ],
+        ),
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(row_c),
+                ca := column(\"vss\", to = \"top\"),
+                cb := column(\"vss\", to = \"top\"),
+                right_end(row_c),
+            ],
+            rows = [
+                row_c := cells(comparator(), above = [t := track(wire(\"vss\", ca, cb))]),
+            ],
+            symmetry = [mirror_x(nets = {\"topp\": \"topn\"}, columns = {ca: cb}, within = [t, t])],
+        ),
+    ],
+)
+";
+    // A diagram with subcells draws its block whole: the comparator alone,
+    // its inputs, which it pins, the block's ports.
+    let mut facts = cells_facts();
+    facts.devices.retain(|name, _| name == "XC");
+    for port in ["topp", "topn"] {
+        facts.ports.insert(
+            port.to_string(),
+            crate::facts::Port {
+                role: crate::facts::Role::Signal,
+            },
+        );
+    }
+    let messages = |d: Vec<Diagnostic>| d.into_iter().map(|d| d.message).collect::<Vec<_>>();
+    let document = read(text, &schema()).unwrap();
+    let pdk = Pdk::new("sky130A");
+    let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
+    let switches = switches(&document, &unset(), pdk);
+    let variant = resolve(&document, &switches, &values, &facts)
+        .map_err(messages)
+        .unwrap();
+    let variant::Def::Frame(frame) = &variant.thing(variant.frames[0]).def else {
+        panic!("a frame");
+    };
+    let row = labelled_id(&variant, "row_c");
+    let set = |net: &str| variant::Set {
+        of: variant::Of {
+            band: row,
+            half: None,
+        },
+        net: net.to_string(),
+        gate: false,
+    };
+    let centres = &frame.symmetry[0].judged.centres;
+    assert!(
+        centres
+            .iter()
+            .any(|c| (c.a == set("topp") && c.b == set("topn"))
+                || (c.a == set("topn") && c.b == set("topp"))),
+        "the subcell's pins of topp and topn give a centre: {centres:?}"
+    );
+}
+
+/// A symmetry statement's images of its points (`Judged::images`).
+type Images = Vec<(variant::Point, variant::Point)>;
+
+/// Two mirrored rows of cells, `upper` and `lower`, each a pin of p and of
+/// n in each half, joined by a strap of p on `p_layer` and its image, a
+/// strap of n on `n_layer` that names each row's halves in the opposite
+/// order: the `mirror_x`'s images, resolved, or what refuses it.
+fn strap_rows_images(p_layer: &str, n_layer: &str) -> Result<(Variant, Images), Vec<Diagnostic>> {
+    let instance = || Device {
+        kind: DeviceKind::Instance,
+        terminals: [("a", "p"), ("b", "n")]
+            .map(|(t, n)| (t.to_string(), n.to_string()))
+            .into(),
+    };
+    let metals: Vec<String> = ["m1", "m2", "m3", "m4"].map(String::from).to_vec();
+    let mut facts = Facts {
+        module: schematic(&["n", "p"]),
+        devices: ["X1", "X2", "X3", "X4"]
+            .map(|name| (name.to_string(), instance()))
+            .into(),
+        ports: Default::default(),
+        groups: Vec::new(),
+        resistance_critical: Default::default(),
+        placed: Vec::new(),
+        pairs: Vec::new(),
+        images: [("n", "p"), ("p", "n")]
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .into(),
+        pdk: PdkLayers::default(),
+        cut: false,
+        diode_bodies: Default::default(),
+        units: Default::default(),
+        unit_sizes: Default::default(),
+        capacitors: Default::default(),
+        port_groups: Default::default(),
+        instance_port_groups: Default::default(),
+        check_ports_pinned: false,
+    };
+    facts.pdk.layers = metals.iter().cloned().collect();
+    facts.pdk.metals = metals;
+    let text = format!(
+        "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower),
+                right_end(upper, lower),
+            ],
+            rows = [
+                upper := cells(\"X1 | X2\"),
+                lower := cells(\"X3 | X4\"),
+            ],
+            straps = [
+                strap(
+                    \"p\",
+                    contacts(left(upper), \"p\"),
+                    contacts(right(upper), \"p\"),
+                    contacts(left(lower), \"p\"),
+                    contacts(right(lower), \"p\"),
+                    layer = \"{p_layer}\",
+                ),
+                strap(
+                    \"n\",
+                    contacts(right(upper), \"n\"),
+                    contacts(left(upper), \"n\"),
+                    contacts(right(lower), \"n\"),
+                    contacts(left(lower), \"n\"),
+                    layer = \"{n_layer}\",
+                ),
+            ],
+            symmetry = [mirror_x(nets = {{\"p\": \"n\"}})],
+        ),
+    ],
+)
+"
+    );
+    let document = read(&text, &schema()).unwrap();
+    let pdk = Pdk::new("sky130A");
+    let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
+    let switches = switches(&document, &unset(), pdk);
+    let variant = resolve(&document, &switches, &values, &facts)?;
+    let images = variant.frame(variant.frames[0]).symmetry[0]
+        .judged
+        .images
+        .clone();
+    Ok((variant, images))
+}
+
+/// A strap between rows holds its layer at every set that it lands on,
+/// each row's halves named in either order: a strap of p on m3 and its
+/// image, a strap of n on m4 that names the halves the other way round,
+/// pair none of their sets, as their vias differ, so that the `mirror_x`,
+/// which would hold nothing, is refused; on one layer, each set with its
+/// image.
+#[test]
+fn a_strap_between_rows_holds_its_layer_at_each_set_that_it_lands_on() {
+    use variant::{Half, Line, Of, Place, Point, Set};
+    let pair = |v: &Variant, row: &str, half: Half| {
+        let on = |half: Half, net: &str| {
+            let band = labelled_id(v, row);
+            Point {
+                line: Line::Line(band),
+                place: Place::Set(Set {
+                    of: Of {
+                        band,
+                        half: Some(half),
+                    },
+                    net: net.to_string(),
+                    gate: false,
+                }),
+            }
+        };
+        let (a, b) = (on(half, "p"), on(half.other(), "n"));
+        if a <= b { (a, b) } else { (b, a) }
+    };
+    let (v, alike) = strap_rows_images("m3", "m3").unwrap();
+    for row in ["upper", "lower"] {
+        for half in [Half::Left, Half::Right] {
+            assert!(
+                alike.contains(&pair(&v, row, half)),
+                "{row} {half:?}: {alike:?}"
+            );
+        }
+    }
+    let Err(refused) = strap_rows_images("m3", "m4") else {
+        panic!("a mirror_x that pairs none of its points resolved");
+    };
+    assert!(
+        refused.iter().any(|d| d
+            .message
+            .starts_with("this mirror_x pairs none of the 8 points")),
+        "{refused:?}"
+    );
+}

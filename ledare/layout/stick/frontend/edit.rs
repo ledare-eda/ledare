@@ -37,6 +37,10 @@ use crate::report::VariantFacts;
 use crate::resolve::{self, build, resolve};
 use crate::variant::{Id, Listed, Unpaired, Variant};
 
+#[cfg(test)]
+#[path = "edit_tests.rs"]
+mod tests;
+
 /// One of two neighbouring tracks: the upper or the lower.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Which {
@@ -1991,34 +1995,4 @@ fn split(
     list.splice(spot.at..=spot.at, pair);
     set_tracks(&mut after, spot.list, list);
     Ok(after)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_point_is_known_by_what_made_it_not_by_its_words() {
-        let (t1_a, t2_a) = (Span::new(10, 11), Span::new(20, 21));
-        // Before a merge of `t1` and `t2`, `t2`'s join at `a` has no image.
-        let before = [(t2_a, "\"vss\" at `a` on `t2`".to_string())];
-        let aliases = [("t2".to_string(), "t1".to_string())];
-        // After it, in a text whose ranges are 100 on, `t2`'s join is paired
-        // and `t1`'s isn't: the same words, as `t2` reads as `t1`.
-        let origin = BTreeMap::from([(Span::new(110, 111), t1_a), (Span::new(120, 121), t2_a)]);
-        let after = [(Span::new(110, 111), "\"vss\" at `a` on `t1`".to_string())];
-        assert_eq!(
-            newly_unpaired(&before, &after, &origin, &aliases),
-            after.to_vec()
-        );
-        // Where it is `t2`'s join that still has none, nothing is new.
-        let after = [(Span::new(120, 121), "\"vss\" at `a` on `t1`".to_string())];
-        assert!(newly_unpaired(&before, &after, &origin, &aliases).is_empty());
-        // A point that no range of the given text made is new.
-        let after = [(Span::new(130, 131), "\"vss\" at `b` on `t1`".to_string())];
-        assert_eq!(
-            newly_unpaired(&before, &after, &origin, &aliases),
-            after.to_vec()
-        );
-    }
 }

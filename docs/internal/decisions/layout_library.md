@@ -4101,22 +4101,23 @@ where no height can stand on it (by the front end and the script's host where
 they see the turn, and by the drawing where it places the cell); a subcell whose
 own layout declares no top-to-bottom axis (a wrapper without its own whole-frame
 `mirror_y` or `top_to_bottom(axis = ...)`, refused at Stick's front end in
-`frontend/checks.rs::axis_cells` and at the procedural host in
+`frontend/checks/symmetries.rs::axis_cells` and at the procedural host in
 `procedural/frames.rs::check` before drawing); a subcell whose cell records no
 height, quoting why; a row that places no subcell alone; and, by the front end,
 `axis` on a statement with `within`, which asks nothing of the fill, in a
 block's own layout of one frame, whose fill reads no source, on a row of another
 frame, and on a row that the statement's lines don't make their own image, the
 middle band of an odd number, as the subcell's axis then stands off the frame's
-(frontend/checks.rs's `axis_cells`). *Rejected,* of the four options drawn for
-the user (the user's decision 15): the parent pairing the subcell's pins (a
-subcell's pins say nothing of its insides, which its fill covers); cutting the
-subcell in two about a rail (a cut the circuit doesn't ask for, to carry a
-height); and leaving the strip unmirrored (the case that the proposal fixes).
-Also rejected: the parent taking a subcell's recorded height unasked, as it
-takes a rail on its axis (which subcell holds the frame's axis is the author's
-to say, as a script names its rail); the subcell's box's middle, as its own
-fill's mirror stands (a guess, which an asymmetric box moves off its wiring).
+(frontend/checks/symmetries.rs's `axis_cells`). *Rejected,* of the four options
+drawn for the user (the user's decision 15): the parent pairing the subcell's
+pins (a subcell's pins say nothing of its insides, which its fill covers);
+cutting the subcell in two about a rail (a cut the circuit doesn't ask for, to
+carry a height); and leaving the strip unmirrored (the case that the proposal
+fixes). Also rejected: the parent taking a subcell's recorded height unasked, as
+it takes a rail on its axis (which subcell holds the frame's axis is the
+author's to say, as a script names its rail); the subcell's box's middle, as its
+own fill's mirror stands (a guess, which an asymmetric box moves off its
+wiring).
 
 **Physical block interfaces separate the deterministic public contract
 (`PhysicalInterface`), private drawing provenance (`DrawingBindings`), and
@@ -4269,12 +4270,12 @@ and its sibling producer expectation `<name>_<pdk>_interface_identity.binpb`.
 Every checked site carries a non-empty canonical `CanonicalRegion` consumed
 directly across placement, lowering, finishing, and authoring without silent
 bounding-box fallback, and Stick symmetry resolution shares one exact-region
-`SymmetrySiteTable` (`ledare/layout/stick/expansion/symmetry.rs`). Unchecked
-projections remain solely for `ExternalGds` (which `validate_for_publication`
-and `validate_child_interface` unconditionally refuse) and synthetic unit-test /
-in-process size-variant redrawing of mutated child subtrees. Neither `emit`,
-`validate`, nor in-process child loaders ever self-derive child expectations
-from a supplied child interface.
+`SymmetrySiteTable` (`ledare/layout/stick/expansion/symmetry/sites.rs`).
+Unchecked projections remain solely for `ExternalGds` (which
+`validate_for_publication` and `validate_child_interface` unconditionally
+refuse) and synthetic unit-test / in-process size-variant redrawing of mutated
+child subtrees. Neither `emit`, `validate`, nor in-process child loaders ever
+self-derive child expectations from a supplied child interface.
 
 Neither layout actions nor `physical_interface_tool` depend on any child's
 matching judgment, bench, simulation, LVS, extraction, or sign-off targets.
@@ -4421,10 +4422,10 @@ support unconditionally, preserves per-choice witnesses and accurate
 disconnected-branch counterexamples strictly inside `InterfaceReport`, and
 separates `row` and `device` diagnostic handle namespaces in
 `DrawingBindings.source_handles`.** Compositional external wiring
-(`ledare/layout/model/external_wiring.rs`) builds one per-net external graph
-from pre-finishing parent metal, terminals, cuts, and exact placed child-site
-regions (excluding direct child interiors, forwarded pin copies, and finishing
-additions):
+(`ledare/layout/model/external_wiring.rs` and its pieces in `external_wiring/`)
+builds one per-net external graph from pre-finishing parent metal, terminals,
+cuts, and exact placed child-site regions (excluding direct child interiors,
+forwarded pin copies, and finishing additions):
 
 - **Stratified private-site via landing evaluation and verified-only
   connectivity.** First-pass via resolution admits ordinary single-site
