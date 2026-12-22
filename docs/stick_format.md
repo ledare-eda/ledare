@@ -2086,6 +2086,23 @@ says:
 - in a strap between things side by side, the columns written before a rail
   stand left of its `left_end`, and those after it right of its `right_end`.
 
+#### Two pins too near for a column each
+
+Two pins of a placed child stand where the child put them. Where they are too
+near across for a column on each, the drawing is refused, and says how far apart
+the pins let the columns stand and what the columns need. Moving the pins in the
+child, or reordering the tracks that the columns go to so that neither column
+passes the other pin, is often the better fix. Where neither suits, write one
+column beside its pin rather than on it, and its wire steps across to it:
+
+| Written | Says |
+| -- | -- |
+| `wire("d", [contacts(y, "d"), d_col], layer = "m4")` | `d_col` stands on `y`'s pin of `d`. |
+| `wire("d", d_col, contacts(y, "d"), layer = "m4")` | `d_col` stands left of the pin, as far as the lowering needs. |
+
+The step keeps the columns apart and leaves the via on the pin where it is, so
+it helps only where that via clears the other column.
+
 ### Columns
 
 The list `columns` is read left to right.

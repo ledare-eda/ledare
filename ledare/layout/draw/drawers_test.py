@@ -1196,6 +1196,97 @@ class UntakenScriptTest(unittest.TestCase):
                     [r.area for r in metal].count(_BARE_PAD[name]), 2, metal
                 )
 
+    # What two straight runs from `half`'s two pins lack, on each PDK, in the
+    # words of the conflict's note.
+    _NEAR = {
+        "gf180mcuD": ("1.66", "1.91"),
+        "sky130A": ("1.13", "1.3"),
+    }
+
+    def _assert_near(self, pdk: str, said: str, step: str) -> None:
+        """`said` notes once that `half` puts d's and e's pins too near, its
+        remedies ending with `step`, before the places."""
+        apart, needs = self._NEAR[pdk]
+        note = (
+            f"The placed cell `half` lets its pins `d` and `e` stand at most {apart} um "
+            f"apart across, and a straight run on m4 at each needs {needs} um. Moving the "
+            "pins in the cell, or reordering the tracks that the runs go to, may be the "
+            f"better fix. Else {step}, which helps where that pin's own landing clears the "
+            "other run.\nWhere the "
+        )
+        self.assertEqual(said.count(note), 1, said)
+
+    def test_a_script_steps_a_run_aside_from_a_pin_too_near_another(self) -> None:
+        # The guide's example ("Stepping a run aside"): as written it draws, and
+        # with a straight run at each pin the refusal says what they lack.
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdk_testing.load(name)
+                _script_on_both("pins_near_stepped", scripts.cut_untaken).drawn(
+                    Stated(), pdk
+                )
+                straight = _edited_script(
+                    "pins_near_stepped",
+                    scripts.cut_untaken,
+                    ('    d_foot = junction("d_foot", layer = "m4")\n', ""),
+                    (
+                        '    segment("d_step", d_land, d_foot, layer = "m4", '
+                        'direction = "left")\n',
+                        "",
+                    ),
+                    ('"d_run", d_foot,', '"d_run", d_land,'),
+                )
+                with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
+                    straight.drawn(Stated(), pdk)
+                self._assert_near(
+                    name,
+                    str(raised.exception),
+                    "take one run a short way across on m4 from its pin before it runs up "
+                    'or down (procedural_layouts.md, "Stepping a run aside")',
+                )
+
+    def test_a_diagram_stands_a_column_beside_a_pin_too_near_another(self) -> None:
+        # The same of a diagram ("Two pins too near for a column each"): the
+        # column beside its pin draws, and one on each pin is refused.
+        both = ("gf180mcuD", "sky130A")
+        beside = _Files.fixtures["pins_near_beside"]
+        text = beside.read_text()
+        column = (
+            '                d_col := column("d", layer = "m4", min_width = width, '
+            'to = "top"),\n'
+        )
+        end = "                left_end(y),\n"
+        for old, new in (
+            (column + end, end + column),
+            ('d_col, contacts(y, "d")', '[contacts(y, "d"), d_col]'),
+        ):
+            self.assertEqual(text.count(old), 1, old)
+            text = text.replace(old, new)
+
+        def layout(path: Path) -> diagram_drawer.DiagramLayout:
+            return diagram_drawer.DiagramLayout(
+                scripts.cut_untaken,
+                diagram.Diagram(path, _Files.stated, both, scripts.BLOCK),
+                _Files.programs,
+            )
+
+        with tempfile.TemporaryDirectory() as directory:
+            on = Path(directory) / "pins_near_on.stk"
+            on.write_text(text)
+            for name in both:
+                with self.subTest(pdk=name):
+                    pdk = pdk_testing.load(name)
+                    layout(beside).drawn(Stated(), pdk)
+                    with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
+                        layout(on).drawn(Stated(), pdk)
+                    self._assert_near(
+                        name,
+                        str(raised.exception),
+                        "write one column beside its pin, not on it, so that its wire "
+                        'steps across to it (stick_format.md, "Two pins too near for a '
+                        'column each")',
+                    )
+
     def test_a_scripts_refusal_says_how_a_script_takes_the_contact(self) -> None:
         # m1's least area raised past what d's region holds on gf180mcuD.
         descriptor = pdk_pb2.Pdk()
