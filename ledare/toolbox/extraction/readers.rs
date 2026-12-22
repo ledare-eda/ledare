@@ -353,10 +353,13 @@ pub fn bare(word: &str) -> &str {
 /// resistance, parsed, before its nets are named, each by its name with a
 /// point of its channel, in nm, sorted (extraction.py's `_points`): from the
 /// `device` lines of the cell's .res.ext file, `res_ext`, each of its model,
-/// its point in Magic's units (`um_per_unit`) and its substrate, gate and
-/// other terminals; a transistor of the netlist is the device of its model
-/// on the same nodes, and devices on the same nodes, which are in parallel,
-/// are paired in the order of their names and points.
+/// its point in Magic's units (`um_per_unit`), its substrate, gate and other
+/// terminals, and its width and length, which Magic writes after its
+/// terminals' names (`channel_size`); a transistor of the netlist is the
+/// device of its model on the same nodes, of the width and the length that
+/// its card gives in `cards`' unit of length, and those that share all of
+/// these, which are in parallel and alike, are paired in the order of their
+/// names and points.
 ///
 /// # Errors
 ///
@@ -366,8 +369,10 @@ pub fn points(
     spice: &Spice,
     res_ext: &str,
     um_per_unit: f64,
+    cards: &CardFormat,
 ) -> Result<Vec<(String, i64, i64)>, Raised> {
-    type Key = (String, String, String, BTreeSet<String>);
+    type Size = Option<(i64, i64)>;
+    type Key = (String, String, String, BTreeSet<String>, Size);
     let mut by_nodes: HashMap<Key, Vec<(i64, i64)>> = HashMap::new();
     for line in python_format::splitlines(res_ext) {
         let found = words(line);
@@ -384,6 +389,7 @@ pub fn points(
             gate.to_string(),
             substrate.to_string(),
             [one.to_string(), other.to_string()].into(),
+            channel_size(&found, um_per_unit)?,
         );
         by_nodes.entry(key).or_default().push(point);
     }
@@ -396,7 +402,16 @@ pub fn points(
             continue;
         }
         let [d, g, s, b] = [0, 1, 2, 3].map(|k| bare(nodes[k]).to_string());
-        let key = (Card::value(card)?.to_string(), g, b, [d, s].into());
+        let parameters = card.parameters();
+        let size = |name: &str| -> Result<Option<i64>, Raised> {
+            (parameters.iter())
+                .find(|(known, _)| known.eq_ignore_ascii_case(name))
+                .and_then(|(_, value)| circuit_cards::number(value, 0).ok())
+                .map(|number| round(number * cards.length_unit_m * 1e9))
+                .transpose()
+        };
+        let size = size("w")?.zip(size("l")?);
+        let key = (Card::value(card)?.to_string(), g, b, [d, s].into(), size);
         let name = Card::name(card)?.to_string();
         match at.get(&key) {
             Some(&k) => by_device[k].1.push(name),
@@ -420,6 +435,24 @@ pub fn points(
     }
     found.sort();
     Ok(found)
+}
+
+/// The width and the length, in nm, of the transistor whose `device` line of
+/// a .res.ext file is `found`, its words: Magic writes no `w` or `l` of a
+/// `msubckt` there, as it does in the .ext file, but after the gate's name
+/// twice the length, the edges that the gate's terminal has of the channel,
+/// and after the source's its width (`resis/ResPrint.c`, `ResPrintExtDev`),
+/// each in its units (`um_per_unit`), whichever way the gate runs; None of a
+/// line that doesn't give them.
+fn channel_size(found: &[&str], um_per_unit: f64) -> Result<Option<(i64, i64)>, Raised> {
+    // The words before the substrate's name, and then each terminal's name,
+    // number and attribute, the substrate's name alone.
+    let given = |at: usize| found.get(at).and_then(|word| word.parse::<i64>().ok());
+    let (Some(twice), Some(width)) = (given(9), given(12)) else {
+        return Ok(None);
+    };
+    let nm = |units: f64| round(units * um_per_unit * 1000.0);
+    Ok(Some((nm(width as f64)?, nm(twice as f64 / 2.0)?)))
 }
 
 /// The cells of `pdk`'s MIM capacitors, as Magic extracts them or as the
