@@ -6,7 +6,7 @@ look(
         "tail": query(
             simulate = [bench().decisions],
             conditions = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
-            columns = [v("clk"), v("outp"), v("outn"), v("DUT/tail")],
+            columns = [v(net("clk")), v(net("outp")), v(net("outn")), v(net("DUT/tail"))],
             doc = """
                 What the tail did in the decisions at ss, 125 degC and a common mode of 0.8 of the
                 supply. The decisions' type doesn't probe it, so the look saves it.

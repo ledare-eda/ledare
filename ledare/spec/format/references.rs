@@ -62,6 +62,11 @@ pub(crate) fn bound_by(role: &Role, field: &str, reference: &Reference) -> Resul
             Binds::Probe | Binds::Terminal => Reach::Inside,
         },
     };
+    held_to(&wanted, reference)
+}
+
+/// Holds `reference` to what `wanted` takes, as the reader holds a file's.
+pub(crate) fn held_to(wanted: &Wanted, reference: &Reference) -> Result<(), String> {
     match kind(reference) {
         None => Err(wanted.refusal(Given::Str(&reference.name))),
         Some(kind) => wanted.check(&Named {

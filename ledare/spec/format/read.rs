@@ -58,12 +58,9 @@ use crate::transient::{self, PULSE_TIMES};
 #[path = "look_read.rs"]
 mod look_read;
 
-/// The form of a mask's path, which the look's tests hold its refusals to.
-#[cfg(test)]
-pub(crate) use look_read::MASK_PATH;
 pub use look_read::read_look;
 pub(crate) use look_read::{
-    UNLABELLED, WITHOUT_NONE, mask_listed_refusal, mask_path_refusal, named_refusal, simulated_name,
+    MASKED, UNLABELLED, WITHOUT_NONE, mask_listed_refusal, named_refusal, simulated_name,
 };
 
 /// The largest file that reading takes, in bytes, as it is written, which

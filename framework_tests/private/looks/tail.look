@@ -8,7 +8,7 @@ look(
         "tail": query(
             simulate = [bench().decisions],
             conditions = slow,
-            columns = [v("clk"), v("outp"), v("outn"), v("DUT/tail")],
+            columns = [v(net("clk")), v(net("outp")), v(net("outn")), v(net("DUT/tail"))],
             doc = """
                 What the tail did at ss, 125 degC and a common mode of 0.8 of the supply, in a pool
                 of the look's own: the decisions' type doesn't probe it, so the look saves it, and
@@ -18,7 +18,7 @@ look(
         "drop": query(
             simulate = [bench().decisions],
             conditions = slow,
-            columns = [drop := v("outp") - v("DUT/tail")],
+            columns = [drop := v(net("outp")) - v(net("DUT/tail"))],
             doc = """
                 How far the tail sits below an output, a column computed of the tail, which the look
                 saves for it as for a bare term: the session of tail's query.
@@ -27,7 +27,7 @@ look(
         "checked": query(
             test = "decisions",
             where = slow,
-            columns = [v("clk"), v("outp"), v("outn")],
+            columns = [v(net("clk")), v(net("outp")), v(net("outn"))],
             doc = "The same call as the check simulated it, without the save.",
         ),
     },

@@ -9,7 +9,8 @@
 //!         --descriptors=<FileDescriptorSet> --parameters-type=<full name>
 //!         --requirements-type=<full name> --block=<BlockUnderTest>
 //!         --stages=<n> [--unsimulated=<kind>]... [--defer-layout]
-//!         [--test=test_<name>]... [--look=<name.look>]
+//!         [--test=test_<name>]...
+//!         [--look=<name.look> [--look-postlayout] [--look-spliced]]
 //!         (--type=<name>=<description>... --requests=<name>=<path>...
 //!          --inputs=<name>=<path>...
 //!          | --checked=<path>)
@@ -39,6 +40,10 @@
 //! spec's, of a query that states `seeds` only the samples that they keep,
 //! each by its place in the whole population (`plan::plan_kept`). The lowered tests are never read or checked as a spec's. It takes
 //! none of a check's filters, `--test`, `--unsimulated` and `--defer-layout`.
+//! `--look-postlayout` says that the look's target reads the extracted
+//! netlist, and `--look-spliced` that its block's pools splice its children's
+//! forms, of the pool on the schematic too, which the look's check plans of
+//! a look after layout: either lets a query read an extracted net.
 //!
 //!     spec_runner advance --previous=<plan> --first=<name>=<requests>...
 //!         --first-inputs=<name>=<compile_inputs>...
@@ -119,12 +124,13 @@ use std::process::ExitCode;
 use buffa::Message;
 use preparation_rust_proto::ledare::spec::Preparation;
 use spec_format::model::query;
-use spec_format::{Diagnostic, File, MeasurementType, Sources, read_look};
+use spec_format::{At, Diagnostic, File, MeasurementType, Sources, check_look, read_look};
+use spec_look_paths::{schematic_of, walked};
 use spec_lowered::Lowered;
 use spec_runner::encode::{calls_bytes, encoded};
 use spec_runner::figures::{ExpectedResults, Extracted};
 use spec_runner::load::{Block, Loaded, Text, loaded};
-use spec_runner::plan::{Check, Own, is_extracted, plan_kept, validate_block_pdks};
+use spec_runner::plan::{Check, Own, plan_kept, validate_block_pdks};
 use spec_runner::protocol;
 use spec_runner::report::{Shard, report};
 use spec_runner::rounds::{First, advances, collected, extractions, gathered};
@@ -303,12 +309,20 @@ fn selected(loaded: &mut Loaded, flags: &Flags) -> Result<(), String> {
 /// axes that they read, and each of its queries that simulates lowered to a
 /// test with no expectations (`spec_lowered`), beside the look's formulas
 /// and the seeds that each keeps;
-/// or every diagnostic, each at its place in its file. The sources that the
-/// check holds are what the look reads, of a pool of its own, of the
-/// extracted netlist where the block under test is: the look's target's are
-/// its own check's to hold (`<name>_check`), so that the pool's planning
-/// reads nothing of them.
-fn lowered_look(loaded: &Loaded, path: &str) -> Result<Lowered, Vec<String>> {
+/// or every diagnostic, each at its place in its file. Its paths inside the
+/// block are walked on the block's schematic, as its check walks them
+/// (`spec_look_paths`), before a net's and a pin's are planned apart. The
+/// sources that the check holds are what the look reads, of a pool of its
+/// own: which pools the look's target states are its own check's to hold
+/// (`<name>_check`), but whether it reads an extracted circuit, by
+/// `postlayout` or `spliced`, the target says, as the block under test here
+/// may be the schematic of a look after layout.
+fn lowered_look(
+    loaded: &Loaded,
+    path: &str,
+    postlayout: bool,
+    spliced: bool,
+) -> Result<Lowered, Vec<String>> {
     let one = |why: String| vec![why];
     let look_text = text(path).map_err(one)?;
     let bench_text = text(&loaded.bench_file).map_err(one)?;
@@ -335,35 +349,14 @@ fn lowered_look(loaded: &Loaded, path: &str) -> Result<Lowered, Vec<String>> {
         spec: reads(true),
         electromigration: reads(false),
         plans: true,
-        postlayout: is_extracted(&loaded.block),
+        postlayout,
+        spliced,
     };
-    // A pin's form told from a net's path by the block's schematic, as the
-    // look's program tells it (ledare/spec/look, `pins_of`): an extracted
-    // block's node of a pin's form that the schematic names nothing by is a
-    // net's.
-    let schematic = loaded.block.schematic.as_option().or_else(|| {
-        loaded
-            .block
-            .dut
-            .as_option()
-            .and_then(|dut| dut.testbench.as_option())
-    });
-    let inside = schematic.map(sim_compile_reading::PinsInside::new);
-    let checked = spec_format::check_look_with(
-        &look,
-        &loaded.bench,
-        &loaded.spec,
-        &loaded.schema,
-        sources,
-        &|path: &str| match &inside {
-            Some(inside) => inside.names(path),
-            None => spec_format::pin_form(path),
-        },
-    );
+    let checked = check_look(&look, &loaded.bench, &loaded.spec, &loaded.schema, sources);
     if !checked.diagnostics.is_empty() {
         return Err(render(&checked.diagnostics));
     }
-    spec_lowered::lowered(&look, &loaded.bench).map_err(|refused| {
+    let refusals = |refused: Vec<(Option<At>, String)>| {
         let diagnostics: Vec<Diagnostic> = refused
             .into_iter()
             .map(|(at, message)| Diagnostic {
@@ -373,7 +366,16 @@ fn lowered_look(loaded: &Loaded, path: &str) -> Result<Lowered, Vec<String>> {
             })
             .collect();
         render(&diagnostics)
-    })
+    };
+    let schematic = schematic_of(&loaded.block)
+        .ok_or_else(|| one("the block under test has no schematic".to_string()))?;
+    let pdk = (loaded.block.pdk.as_option())
+        .ok_or_else(|| one("the block under test names no PDK".to_string()))?;
+    let walk = walked(&checked.inside, schematic, pdk, sources.extracted());
+    if !walk.faults.is_empty() {
+        return Err(refusals(walk.faults));
+    }
+    spec_lowered::lowered(&look, &loaded.bench).map_err(refusals)
 }
 
 /// The kinds of simulation that the target's checks leave out.
@@ -389,6 +391,12 @@ fn unsimulated(flags: &Flags) -> Vec<String> {
 /// leaves the tests that need the drawn layout to the check after layout
 /// (`plan::needs_layout`), as the rules give it (ledare/spec/simulation.bzl).
 const DEFER_LAYOUT: &str = "--defer-layout";
+
+/// The switches of a look's own pool, of what its target reads
+/// (ledare/look.bzl): the extracted netlist, and a netlist that its
+/// children's forms are spliced into.
+const LOOK_POSTLAYOUT: &str = "--look-postlayout";
+const LOOK_SPLICED: &str = "--look-spliced";
 
 /// `plan`: the first round's calls.
 fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
@@ -434,9 +442,20 @@ fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
                     "--look plans a pool of the look's own, which takes none of a check's filters: give no --test, --unsimulated or --defer-layout".to_string(),
                 ));
             }
-            Some((lowered_look(&loaded, path)?, path))
+            let found = lowered_look(
+                &loaded,
+                path,
+                flags.switch(LOOK_POSTLAYOUT),
+                flags.switch(LOOK_SPLICED),
+            )?;
+            Some((found, path))
         }
         None => {
+            if flags.switch(LOOK_POSTLAYOUT) || flags.switch(LOOK_SPLICED) {
+                return Err(one(format!(
+                    "{LOOK_POSTLAYOUT} and {LOOK_SPLICED} say what a look's target reads: give them with --look"
+                )));
+            }
             selected(&mut loaded, flags).map_err(one)?;
             None
         }
@@ -449,7 +468,7 @@ fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
     validate_block_pdks(&loaded.spec, &block_pdks)?;
     // A look's queries' tests, each of the samples that its seeds keep, each
     // call saving the nets, metering the terminals and reading the voltages
-    // at the pins' forms that its query's columns read, and each measure
+    // at the pins that its query's columns read, and each measure
     // of an instance that the look alters or writes whole of the bench held
     // in memory beside the bench's own.
     let held;
@@ -737,7 +756,7 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
                     "--checked",
                     "--look",
                 ],
-                &[DEFER_LAYOUT],
+                &[DEFER_LAYOUT, LOOK_POSTLAYOUT, LOOK_SPLICED],
             )
             .map_err(one)?,
         ),
@@ -834,7 +853,7 @@ mod tests {
     use buffa_descriptor::reflect::{
         DynamicMessage, MapKey, MapValue, ReflectMessageMut, Value as Field,
     };
-    use circuit_rust_proto::ledare::{Module, Package, Port, module, port};
+    use circuit_rust_proto::ledare::{Module, Netlist, Package, Port, module, port};
     use pdk_rust_proto::ledare::{DeviceClass, Pdk};
     use preparation_rust_proto::ledare::spec::Preparation;
     use quantity_rust_proto::ledare::Quantity;
@@ -842,7 +861,7 @@ mod tests {
     use spec_report_rust_proto::ledare::SpecReport;
     use spec_runner::{BlockUnderTest, compile, protocol};
 
-    use super::{run, write_calls};
+    use super::{LOOK_POSTLAYOUT, LOOK_SPLICED, run, write_calls};
 
     /// `write_calls` encodes each requested type's calls, writes an empty file
     /// for a requested type with no calls, and refuses an unrequested type.
@@ -1071,7 +1090,10 @@ bench(
                     make_port("vdd", port::Direction::INOUT, port::Role::SUPPLY),
                     make_port("vss", port::Direction::INOUT, port::Role::GROUND),
                 ],
-                body: Some(module::Body::Netlist(Box::default())),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: ["mid", "out", "vdd", "vss"].map(String::from).to_vec(),
+                    ..Default::default()
+                }))),
                 ..Default::default()
             }],
             ..Default::default()
@@ -1290,11 +1312,11 @@ bench(
         let look = r#"
 look(
     queries = {
-        "read": query(test = "good", columns = [v("out")]),
+        "read": query(test = "good", columns = [v(net("out"))]),
         "warm": query(
             simulate = [bench().gain, spread := monte_carlo(bench().gain, samples = 2)],
             conditions = temperatures(-40, 125),
-            columns = [v("out")],
+            columns = [v(net("out"))],
         ),
         "nominal": query(simulate = [bench().gain]),
         "kept": query(
@@ -1305,7 +1327,7 @@ look(
         "low": query(simulate = [low := altered(bench().gain, output = net("vdd"))]),
         "whole": query(
             simulate = [own := probe(bench().follower, output = net("vdd"))],
-            columns = [v("DUT/mid"), v("out")],
+            columns = [v(net("DUT/mid")), v(net("out"))],
         ),
     },
 )
@@ -1346,6 +1368,58 @@ look(
             })
             .collect();
         assert_eq!(saves, [("whole/0/own/0", vec!["DUT/mid"])]);
+        let _ = std::fs::remove_dir_all(&written.dir);
+    }
+
+    /// A look after layout plans on the schematic too, for its check, and says
+    /// so, as the circuit there doesn't: a net that only the extracted circuit
+    /// names is saved in that round, by the kind that the look writes and
+    /// never by the path's form, and refused of a look before layout. The
+    /// block's paths are walked on its schematic in either.
+    #[test]
+    fn plan_of_a_look_reads_an_extracted_net_where_its_target_reads_one() {
+        let written = written("look_extracted", SPEC);
+        let look = |column: &str| {
+            format!(
+                "look(queries = {{\"q\": query(simulate = [bench().gain], columns = [{column}])}})"
+            )
+        };
+        let node = look("v(extracted_net(\"DUT/XX1.mid\"))");
+        for switch in [LOOK_POSTLAYOUT, LOOK_SPLICED] {
+            planned_look(&written, &node, &[switch]).expect("plans");
+            let bytes = std::fs::read(written.dir.join("inputs.binpb")).expect("inputs");
+            let inputs = protocol::CompileInputs::decode_from_slice(&bytes).expect("decode");
+            assert_eq!(inputs.calls[0].saves, ["DUT/XX1.mid"]);
+            assert!(inputs.calls[0].readings.is_empty());
+        }
+        let refused = planned_look(&written, &node, &[]).expect_err("refused");
+        assert!(
+            refused.contains("own.look:1:")
+                && refused.contains("names a net of an extracted circuit, and the look reads none"),
+            "{refused}"
+        );
+        for (column, why) in [
+            ("v(extracted_net(\"DUT/mid\"))", "write v(net(\"DUT/mid\"))"),
+            (
+                "v(pin(\"DUT/XX1.mid\"))",
+                "v(pin(\"DUT/XX1.mid\")) names nothing of the block's schematic",
+            ),
+        ] {
+            let refused =
+                planned_look(&written, &look(column), &[LOOK_POSTLAYOUT]).expect_err("refused");
+            assert!(refused.contains(why), "{refused}");
+        }
+        // A check's pool, of no look, takes neither switch.
+        let mut check = vec!["plan".to_string()];
+        check.extend(written.arguments());
+        check.extend([
+            "--stages=1".to_string(),
+            format!("--requests=probe={}", written.dir.join("r.binpb").display()),
+            format!("--inputs=probe={}", written.dir.join("i.binpb").display()),
+            LOOK_SPLICED.to_string(),
+        ]);
+        let refused = run(&check).expect_err("refused").join("\n");
+        assert!(refused.contains("give them with --look"), "{refused}");
         let _ = std::fs::remove_dir_all(&written.dir);
     }
 

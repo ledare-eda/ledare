@@ -9,14 +9,13 @@
 //! a look's alone stands here, and a look's words are refused in a bench
 //! and a spec as any word that their files lack.
 
-use circuit_names::is_name;
-use circuit_references::{INSIDE, Leaf, Reference as Path};
-use ledare_literals::quoted;
+use circuit_references::INSIDE;
+use reference_kinds::{Kind, Reach, Wanted};
 use ruff_python_ast::{Expr as Py, ExprCall, Number};
 use ruff_text_size::{Ranged, TextRange};
 
 use super::{Reader, Signature, signature, word_of};
-use crate::columns::{bare, term_name};
+use crate::columns::bare;
 use crate::diagnostic::{Diagnostic, File};
 use crate::expression;
 use crate::model::{
@@ -62,43 +61,22 @@ pub(crate) const BOTH_MASKS: &str = "monte_carlo states only or without, not bot
 /// `without = []`, in its words.
 pub(crate) const WITHOUT_NONE: &str = "without = [] leaves out no device, as leaving it out does: leave it out, or write only = [] for samples in which no device draws";
 
-/// The form of a path of `only` or `without`, as a refusal shows it.
-pub(crate) const MASK_PATH: &str = "a path of only or without is the instances that hold what it names, outermost first, each followed by /, then a device's or an instance's name: DUT/MFP, DUT/XC, DUT/XC/MFP";
+/// What `only` and `without` list: the devices themselves, and the instances
+/// that hold them, by their paths.
+pub(crate) const MASKED: Wanted = Wanted {
+    what: "each of a mask",
+    kinds: &[Kind::Part],
+    reach: Reach::Inside,
+};
 
 /// What `word`, `only` or `without`, lists, as its refusal of another
 /// value says.
 fn mask_list(word: &str) -> String {
     if word == "only" {
-        "only lists the paths of the devices that draw mismatch, as only = [\"DUT/MFN\", \"DUT/MFP\"], or none, only = []".to_string()
+        "only lists the paths of the devices that draw mismatch, as only = [part(\"DUT/MFN\"), part(\"DUT/MFP\")], or none, only = []".to_string()
     } else {
-        "without lists the paths of the devices that draw no mismatch, as without = [\"DUT/XC\"]"
+        "without lists the paths of the devices that draw no mismatch, as without = [part(\"DUT/XC\")]"
             .to_string()
-    }
-}
-
-/// Why `path`, a path of `only` or `without`, names no device or instance
-/// by its form, as the compiler holds a mask's paths
-/// (ledare/toolbox/ngspice/compile/mask.rs): a reference
-/// (`circuit_references`) whose leaf is a device's or an instance's name,
-/// not a pin's form, which names a terminal, nor a group's, whose members
-/// are paths of their own; none where it does.
-pub(crate) fn mask_path_refusal(path: &str) -> Option<String> {
-    match Path::parse(path) {
-        Err(refusal) => Some(format!("a path of only or without {refusal}")),
-        Ok((_, Leaf::Identifier(name))) if is_name(name) => None,
-        Ok((_, Leaf::Identifier(name))) => Some(format!(
-            "{} ends in a net's name, {name}, which is no device's or instance's: {MASK_PATH}",
-            quoted(path)
-        )),
-        Ok((_, Leaf::Pin(pin))) => Some(format!(
-            "{} is a pin's form, {pin}, which names a terminal, not a device or an instance: {MASK_PATH}",
-            quoted(path)
-        )),
-        Ok((_, Leaf::Group(members))) => Some(format!(
-            "{} is a group's form, {}, whose members only and without list as paths of their own: {MASK_PATH}",
-            quoted(path),
-            members.join("+")
-        )),
     }
 }
 
@@ -113,7 +91,7 @@ pub(crate) fn mask_listed_refusal(word: &str, path: &str, listed: &[&str]) -> Op
     };
     listed.iter().find_map(|&seen| {
         if seen == path {
-            Some(names::twice(word, &quoted(path)))
+            Some(names::twice(word, &Kind::Part.written(path)))
         } else if under(path, seen) || under(seen, path) {
             let (outer, inner) = if under(path, seen) {
                 (seen, path)
@@ -122,9 +100,9 @@ pub(crate) fn mask_listed_refusal(word: &str, path: &str, listed: &[&str]) -> Op
             };
             Some(format!(
                 "{word} lists {} and {}, which is under it: {} takes every device under it",
-                quoted(outer),
-                quoted(inner),
-                quoted(outer)
+                Kind::Part.written(outer),
+                Kind::Part.written(inner),
+                Kind::Part.written(outer)
             ))
         } else {
             None
@@ -134,7 +112,7 @@ pub(crate) fn mask_listed_refusal(word: &str, path: &str, listed: &[&str]) -> Op
 
 /// A computed column without a label, in its words: a bare term is named
 /// by its vector, and a computed column by its label.
-pub(crate) const UNLABELLED: &str = "a computed column is labelled with its name, as vod := v(\"outp\") - v(\"outn\"): a bare term, as v(\"outp\"), is named by its vector";
+pub(crate) const UNLABELLED: &str = "a computed column is labelled with its name, as vod := v(net(\"outp\")) - v(net(\"outn\")): a bare term, as v(net(\"outp\")), is named by its vector";
 
 impl Reader<'_> {
     /// A look file: its formulas, each bound to its name at the top, and
@@ -322,14 +300,14 @@ impl Reader<'_> {
         }
     }
 
-    /// A query's columns, `[v("clk"), vod := v("outp") - v("outn")]`: each
+    /// A query's columns, `[v(net("clk")), vod := v(net("outp")) - v(net("outn"))]`: each
     /// a bare term, named by the vector that it names, or labelled with its
     /// name, each name once; none of `[]`, as of no `columns`.
     fn columns(&mut self, expr: &Py) -> Option<Vec<Column>> {
         let Py::List(list) = expr else {
             return self.fail(
                 expr.range(),
-                "columns is a list of terms and labelled expressions, as [v(\"outp\"), vod := v(\"outp\") - v(\"outn\")]",
+                "columns is a list of terms and labelled expressions, as [v(net(\"outp\")), vod := v(net(\"outp\")) - v(net(\"outn\"))]",
             );
         };
         let mut columns = Vec::new();
@@ -364,7 +342,7 @@ impl Reader<'_> {
             // label, and two columns of one name are one.
             let name = match (&label, bare(&value)) {
                 (Some((id, _)), _) => id.clone(),
-                (None, Some(term)) => term_name(&term),
+                (None, Some(vector)) => vector.written(),
                 (None, None) => {
                     self.error(item.range(), UNLABELLED);
                     ok = false;
@@ -497,10 +475,9 @@ impl Reader<'_> {
         ok.then_some(found)
     }
 
-    /// A Monte Carlo population's `only` or `without`, `word`, the paths of
-    /// `expr`, each a string of a reference from the testbench to an
-    /// instance or a device (`mask_path_refusal`), each once and none under
-    /// another, sorted; `only = []` and no `without = []`, which says what
+    /// A Monte Carlo population's `only` or `without`, `word`, the parts of
+    /// `expr`, each an instance or a device by its path from the testbench
+    /// (`MASKED`), each once and none under another, sorted; `only = []` and no `without = []`, which says what
     /// leaving it out says.
     fn mask(&mut self, word: &str, expr: &Py) -> Option<References> {
         let Py::List(list) = expr else {
@@ -512,14 +489,13 @@ impl Reader<'_> {
         let mut names: Vec<Reference> = Vec::new();
         let mut ok = true;
         for item in &list.elts {
-            let Some(path) = self.reference(item, &format!("a path of {word}")) else {
+            let what = format!("each of {word}");
+            let Some(path) = self.referred(item, &what, MASKED.kinds, MASKED.reach) else {
                 ok = false;
                 continue;
             };
             let listed: Vec<&str> = names.iter().map(|seen| seen.name.as_str()).collect();
-            if let Some(why) = mask_path_refusal(&path.name)
-                .or_else(|| mask_listed_refusal(word, &path.name, &listed))
-            {
+            if let Some(why) = mask_listed_refusal(word, &path.name, &listed) {
                 self.error(item.range(), why);
                 ok = false;
                 continue;

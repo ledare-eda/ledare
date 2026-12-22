@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-t = v("out") / v("inp")
+t = v(net("out")) / v(net("inp"))
 
 look(
     queries = {
@@ -10,7 +10,7 @@ look(
             where = corners("tt") * temperatures(27),
             measure = "loop",
             columns = [
-                v("out"),
+                v(net("out")),
                 loop_gain := t / (q("1 V/V") - t),
                 magnitude := abs(loop_gain),
                 gain_db := amplitude_db(abs(loop_gain)),

@@ -15,7 +15,7 @@ from collections.abc import Collection, Sequence
 
 from ledare import units
 from ledare.layout import subcells
-from ledare.layout.cell import Cell, PassiveUnitRecord, Shape
+from ledare.layout.cell import Cell, DeviceRectRecord, Shape
 from ledare.layout.devices import passives
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.rows import inputs as rows_inputs
@@ -916,12 +916,12 @@ class CapacitorsTest(unittest.TestCase):
                     bottom = "b6" if name == "C6" else "b7"
                     cell.add("capm", plate, "top")
                     cell.add("m4", Rect(x - 600, y - 600, x + 10600, y + 10600), bottom)
-                    records.append(PassiveUnitRecord(name, plate))
+                    records.append(DeviceRectRecord(name, plate))
             cell.add("capm", cx, "top")
             cell.add(
                 "m4", Rect(cx.x0 - 100, cx.y0 - 100, cx.x1 + 100, cx.y1 + 100), "b7"
             )
-            records.append(PassiveUnitRecord("CX", cx))
+            records.append(DeviceRectRecord("CX", cx))
             if recorded:
                 cell.passives = records
             cell.freeze()

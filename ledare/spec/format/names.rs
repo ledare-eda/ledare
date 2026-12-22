@@ -471,7 +471,7 @@ pub const PARAMETER_EXAMPLE: &str = "common_mode := parameter(\"V\")";
 /// look").
 pub fn masked_in_a_spec(word: &str) -> String {
     format!(
-        "monte_carlo has no keyword {word} in a spec, whose samples vary every device, as the block's use does: a look's query that simulates says which devices vary, as monte_carlo(bench().offset, samples = 30, {word} = [\"DUT/M1\"])"
+        "monte_carlo has no keyword {word} in a spec, whose samples vary every device, as the block's use does: a look's query that simulates says which devices vary, as monte_carlo(bench().offset, samples = 30, {word} = [part(\"DUT/M1\")])"
     )
 }
 

@@ -10,10 +10,10 @@
 //! look <command> --look=PATH --bench=PATH --spec=PATH --descriptors=PATH
 //!     --parameters-type=NAME --requirements-type=NAME --block=PATH
 //!     [--type=NAME=PATH ...] [--reads=spec] [--reads=electromigration]
-//!     [--plans] [--postlayout] [--test=test_<name> ...]
+//!     [--plans] [--postlayout] [--spliced] [--test=test_<name> ...]
 //!     [--unsimulated=<kind> ...] [--defer-layout] [--layout] ...
-//! look check ... [--spliced] [--first-simulations=PATH]
-//!     [--own-first-simulations=PATH] --out=PATH
+//! look check ... [--first-simulations=PATH] [--own-first-simulations=PATH]
+//!     --out=PATH
 //! look plan ... [--first-simulations=PATH] [--own-first-simulations=PATH
 //!     --own-first-compiled=PATH --check-first-compiled=PATH]
 //!     [--electromigration-entries=PATH
@@ -32,12 +32,15 @@
 //! names, which runs the tests that `--test`, `--unsimulated` and
 //! `--defer-layout` select, as they select the runner's, where `--layout`
 //! says that the block has a layout (`spec_look::Pool`), and each chooses
-//! their tests and their calls alike (`spec_look::chosen`, calls.rs):
+//! their tests and their calls alike (`spec_look::chosen`, calls.rs).
+//! `--spliced` says that the block's pools splice its children's forms into
+//! its netlist, some of which may be extracted. Each holds the paths inside
+//! the block to its schematic (`spec_look_paths`):
 //!
 //! - `check`, which a look's `<name>_check` runs (ledare/look.bzl), checks
 //!   the look against the bench, the spec and the block under test of the
 //!   block's spec pool before layout, before its children's forms are
-//!   spliced into it, which `--spliced` says its pool does, and, given the
+//!   spliced into it, and, given the
 //!   first planning round of that pool, its stage 0's simulations, holds
 //!   each test's query's terms and window to them, and given the look's own
 //!   pool's on the schematic (`--own-first-simulations`), each query's that
@@ -77,7 +80,7 @@ use spec_format::{MeasurementType, Sources};
 use spec_look::tables::Given;
 use spec_look::{ElectromigrationFiles, PoolFiles};
 
-const USAGE: &str = "usage: look check|plan|tables --look=PATH --bench=PATH --spec=PATH --descriptors=PATH --parameters-type=NAME --requirements-type=NAME --block=PATH [--type=NAME=PATH ...] [--reads=spec|electromigration ...] [--plans] [--postlayout] [--test=test_<name> ...] [--unsimulated=<kind> ...] [--defer-layout] [--layout] [--spliced] [--first-simulations=PATH] [--own-first-simulations=PATH] [--own-first-compiled=PATH --check-first-compiled=PATH] [--manifest=PATH --compiled=PATH ... --simulations=PATH ... --results=SET=DIR ... --extracted=PATH] [--own-manifest=PATH --own-compiled=PATH ... --own-simulations=PATH ... --own-results=SET=DIR ... --own-extracted=PATH] [--electromigration-entries=PATH --electromigration-first-simulations=PATH] [--electromigration-manifest=PATH --electromigration-compiled=PATH ... --electromigration-simulations=PATH ... --electromigration-results=SET=DIR ...] [--block-label=LABEL --pdk=NAME] --out=PATH";
+const USAGE: &str = "usage: look check|plan|tables --look=PATH --bench=PATH --spec=PATH --descriptors=PATH --parameters-type=NAME --requirements-type=NAME --block=PATH [--type=NAME=PATH ...] [--reads=spec|electromigration ...] [--plans] [--postlayout] [--spliced] [--test=test_<name> ...] [--unsimulated=<kind> ...] [--defer-layout] [--layout] [--first-simulations=PATH] [--own-first-simulations=PATH] [--own-first-compiled=PATH --check-first-compiled=PATH] [--manifest=PATH --compiled=PATH ... --simulations=PATH ... --results=SET=DIR ... --extracted=PATH] [--own-manifest=PATH --own-compiled=PATH ... --own-simulations=PATH ... --own-results=SET=DIR ... --own-extracted=PATH] [--electromigration-entries=PATH --electromigration-first-simulations=PATH] [--electromigration-manifest=PATH --electromigration-compiled=PATH ... --electromigration-simulations=PATH ... --electromigration-results=SET=DIR ...] [--block-label=LABEL --pdk=NAME] --out=PATH";
 
 /// The flags that every command takes.
 const COMMON: &[&str] = &[
@@ -96,7 +99,13 @@ const COMMON: &[&str] = &[
 ];
 
 /// The switches that every command takes.
-const SWITCHES: &[&str] = &["--plans", "--postlayout", "--defer-layout", "--layout"];
+const SWITCHES: &[&str] = &[
+    "--plans",
+    "--postlayout",
+    "--spliced",
+    "--defer-layout",
+    "--layout",
+];
 
 /// A command's flags, each `--<name>=<value>` or a switch `--<name>`.
 struct Flags {
@@ -186,11 +195,13 @@ fn types(flags: &Flags) -> Result<Vec<MeasurementType>, String> {
 }
 
 /// The sources that the look's target states, `--reads` of each pool of the
-/// block's that its queries read, `--plans` and `--postlayout`.
+/// block's that its queries read, `--plans` and `--postlayout`, and
+/// `--spliced`, which its block says.
 fn sources(flags: &Flags) -> Result<Sources, String> {
     let mut sources = Sources {
         plans: flags.switch("--plans"),
         postlayout: flags.switch("--postlayout"),
+        spliced: flags.switch("--spliced"),
         ..Sources::default()
     };
     for pool in flags.all("--reads") {
@@ -275,7 +286,7 @@ fn check_command(arguments: &[String]) -> Result<(), Vec<String>> {
     let flags = Flags::parse(
         arguments,
         &["--first-simulations", "--own-first-simulations"],
-        &["--spliced"],
+        &[],
     )
     .map_err(one)?;
     let files = Files::of(&flags).map_err(one)?;
@@ -291,7 +302,6 @@ fn check_command(arguments: &[String]) -> Result<(), Vec<String>> {
         spec,
         block(&flags).map_err(one)?,
         sources(&flags).map_err(one)?,
-        flags.switch("--spliced"),
         &pool(&flags),
         round.as_ref(),
         own_round.as_ref(),

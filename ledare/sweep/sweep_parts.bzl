@@ -87,6 +87,7 @@ _POOL_TARGETS = [
 ]
 
 _DRAWN_TARGETS = [
+    "{pdk}_cells_files",
     "{pdk}_choices",
     "{pdk}_drawing_lines",
     "{pdk}_drawing_lines_files",

@@ -61,6 +61,37 @@ impl Shape {
     }
 }
 
+/// A unit of a device that a drawing draws: a resistor's strip, a MIM
+/// capacitor's top plate or a MOSFET's channel, where a finger's gate
+/// crosses its diffusion. Its device, by its name ("" of a dummy finger of
+/// no device), and where it stands, the strip's body between its heads, the
+/// plate or the channel, which the drawing's moves move as they move its
+/// shapes. The cell records it (cell.proto's `DeviceRect`, in
+/// `Geometry.passives` or `Geometry.fingers`), so that a reader tells apart
+/// devices of one cell, size and nets by the unit that holds a point.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unit {
+    pub device: String,
+    pub rect: Rect,
+}
+
+impl Unit {
+    pub fn new(device: &str, rect: Rect) -> Unit {
+        Unit {
+            device: device.to_string(),
+            rect,
+        }
+    }
+
+    /// The unit at `rect`, as its drawing moves it.
+    pub fn at(&self, rect: Rect) -> Unit {
+        Unit {
+            device: self.device.clone(),
+            rect,
+        }
+    }
+}
+
 /// A cut that a device's drawing holds alone on its layer where the size
 /// of what it contacts sets how many fit, as a source 0.5 um wide holds
 /// one mcon on sky130A: of a transistor (`device`, "MD3") its "source" or

@@ -19,7 +19,11 @@ look(
         ),
         "input_pair": query(
             simulate = [
-                offsets := monte_carlo(bench().offset, samples = 30, only = ["DUT/M1", "DUT/M2"]),
+                offsets := monte_carlo(
+                    bench().offset,
+                    samples = 30,
+                    only = [part("DUT/M1"), part("DUT/M2")],
+                ),
             ],
             doc = "The input pair alone varying.",
         ),
@@ -28,7 +32,7 @@ look(
                 offsets := monte_carlo(
                     bench().offset,
                     samples = 30,
-                    only = ["DUT/M3", "DUT/M4", "DUT/M5", "DUT/M6"],
+                    only = [part("DUT/M3"), part("DUT/M4"), part("DUT/M5"), part("DUT/M6")],
                 ),
             ],
             doc = "The latch alone varying, its NMOS M3 and M4 and its PMOS M5 and M6.",
@@ -38,7 +42,14 @@ look(
                 offsets := monte_carlo(
                     bench().offset,
                     samples = 30,
-                    without = ["DUT/M1", "DUT/M2", "DUT/M3", "DUT/M4", "DUT/M5", "DUT/M6"],
+                    without = [
+                        part("DUT/M1"),
+                        part("DUT/M2"),
+                        part("DUT/M3"),
+                        part("DUT/M4"),
+                        part("DUT/M5"),
+                        part("DUT/M6"),
+                    ],
                 ),
             ],
             doc = """

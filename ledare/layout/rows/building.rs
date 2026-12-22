@@ -493,6 +493,12 @@ fn build_halves(
             sized.push(mirrored);
         }
     }
+    // Each half's channels, the right half's mirrored: no channel stands
+    // in both, as neither half's gates reach the axis.
+    let mut channels = left.channels.clone();
+    for unit in &right.channels {
+        channels.push(unit.at(mirrored_rect(&unit.rect)?));
+    }
     let mut named = left.heads.clone();
     for record in &right.heads {
         let mirrored = record.moved(mirrored_rect)?;
@@ -542,6 +548,7 @@ fn build_halves(
         butts,
         sized,
         heads: named,
+        channels,
     };
     Ok((built, places))
 }
@@ -619,6 +626,11 @@ pub fn checked_shifted(row: &mos::Row, dx: i64, dy: i64) -> Result<mos::Row> {
             .iter()
             .map(|h| h.moved(moved))
             .collect::<Result<_>>()?,
+        channels: row
+            .channels
+            .iter()
+            .map(|u| Ok(u.at(moved(&u.rect)?)))
+            .collect::<Result<_>>()?,
         ..row.clone()
     })
 }
@@ -662,6 +674,11 @@ pub fn turned(row: &mos::Row) -> Result<mos::Row> {
             .heads
             .iter()
             .map(|h| h.moved(flipped_rect))
+            .collect::<Result<_>>()?,
+        channels: row
+            .channels
+            .iter()
+            .map(|u| Ok(u.at(flipped_rect(&u.rect)?)))
             .collect::<Result<_>>()?,
         ..row.clone()
     })

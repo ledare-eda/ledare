@@ -856,7 +856,7 @@ fn canonical(expression: &Expression) -> X {
     // An expression that reads is within the reader's bounds of length,
     // nesting and depth, which bound Ruff's parser and the printer's
     // recursion; statistics are taken wherever they stand, and a look's
-    // vectors, `v("outp")`.
+    // vectors, `v(net("outp"))`.
     if expression::tree(expression, true).is_err() && expression::look_tree(expression).is_err() {
         return X::Atom(text.to_string());
     }
@@ -941,7 +941,7 @@ fn x(expr: &Py) -> Result<X, Refusal> {
                 .collect::<Result<Vec<X>, Refusal>>()?;
             let name = identifier(&name.id, name.range)?;
             // A quantity, `q("1 V")`, a call of a word, `p()`, and a
-            // look's vector, `v("outp")`, are never broken.
+            // look's vector, `v(net("outp"))`, are never broken.
             if args.is_empty()
                 || name == quantity_from_python::QUANTITY
                 || [expression::VOLTAGE, expression::CURRENT].contains(&name.as_str())

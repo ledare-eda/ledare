@@ -6,7 +6,7 @@ look(
         "warm": query(
             simulate = [bench().decisions],
             conditions = corners("ss") * temperatures(85) * sweep("common_mode", q("0.8 1")),
-            columns = [v("clk"), v("outp"), v("outn")],
+            columns = [v(net("clk")), v(net("outp")), v(net("outn"))],
             doc = """
                 The decisions at ss, 85 degC and a common mode of 0.8 of the supply, a temperature
                 that the check's test decisions doesn't run.
@@ -14,7 +14,7 @@ look(
         ),
         "sample_17": query(
             simulate = [offsets := monte_carlo(bench().offset, samples = 30)],
-            columns = [v("inp"), v("inn"), v("outp"), v("outn")],
+            columns = [v(net("inp")), v(net("inn")), v(net("outp")), v(net("outn"))],
             seeds = [17],
             doc = "Monte Carlo sample 17 of the offset's 30, the only one that the pool plans.",
         ),

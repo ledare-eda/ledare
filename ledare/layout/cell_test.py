@@ -29,6 +29,7 @@ from ledare.layout import cell_pb2, turned
 from ledare.layout.cell import (
     Cell,
     CellError,
+    DeviceRectRecord,
     Edge,
     EndPadOutcome,
     FillStripRecord,
@@ -36,7 +37,6 @@ from ledare.layout.cell import (
     G13Outcome,
     GapsAlikeStatement,
     Instance,
-    PassiveUnitRecord,
     Pin,
     RelaxationStatement,
     Shape,
@@ -1732,8 +1732,8 @@ class ProtoTest(unittest.TestCase):
         cell = Cell("passive")
         cell.add("m1", Rect(0, 0, 10, 10), "y")
         cell.passives = [
-            PassiveUnitRecord("R1", Rect(0, 0, 350, 5000)),
-            PassiveUnitRecord("C1", Rect(-6000, -1, 0, 4000)),
+            DeviceRectRecord("R1", Rect(0, 0, 350, 5000)),
+            DeviceRectRecord("C1", Rect(-6000, -1, 0, 4000)),
         ]
         cell.freeze()
         self.assertEqual(
@@ -1742,6 +1742,28 @@ class ProtoTest(unittest.TestCase):
         )
         made = from_library(cell.library("sky130A"))
         self.assertEqual(made.passives, cell.passives)
+        self.assertEqual(made.library("sky130A"), cell.library("sky130A"))
+
+    def test_fingers_round_trip(self) -> None:
+        """A cell records each channel that it draws, with its device, a
+        dummy's of none, in its order, apart from its strips and plates, and
+        its library gives them back; a cell that draws none records none."""
+        self.assertFalse(_leaf("plain").proto().geometry.fingers)
+        cell = Cell("fingers")
+        cell.add("m1", Rect(0, 0, 10, 10), "y")
+        cell.fingers = [
+            DeviceRectRecord("M1", Rect(0, 0, 150, 1000)),
+            DeviceRectRecord("", Rect(-430, 0, -280, 1000)),
+        ]
+        cell.freeze()
+        geometry = cell.proto().geometry
+        self.assertFalse(geometry.passives)
+        self.assertEqual(
+            [(u.device, Rect.of(u.rect)) for u in geometry.fingers],
+            [("M1", Rect(0, 0, 150, 1000)), ("", Rect(-430, 0, -280, 1000))],
+        )
+        made = from_library(cell.library("sky130A"))
+        self.assertEqual(made.fingers, cell.fingers)
         self.assertEqual(made.library("sky130A"), cell.library("sky130A"))
 
     def test_strips_round_trip_through_a_placing_cell(self) -> None:

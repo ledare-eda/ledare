@@ -138,10 +138,10 @@ on it is refused with the name to write. Through instances a net keeps the name
 of the outermost module that has it. See the nets' rule in
 [Drawn schematics](schematic_format.md#geometry-wires-and-labels).
 
-A voltage is read where it is named. In a bench's probe or a look's `v`, an
-identifier reads the net, a device's terminal, `DUT/X1/M1.d`, reads at that
-terminal, and an instance's pin, `DUT/X1.out`, at that pin, before layout and
-after. See
+A voltage is read where it is named, and a bench's probe and a look's `v` say
+which kind of thing that is. `net("DUT/X1/mid")` reads the net, and
+`pin("DUT/X1/M1.d")` reads at the device's terminal and `pin("DUT/X1.out")` at
+the instance's pin, before layout and after. See
 [A terminal's or a pin's voltage](bench_format.md#a-terminals-or-a-pins-voltage).
 
 ## Specs

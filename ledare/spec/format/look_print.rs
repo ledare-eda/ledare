@@ -10,6 +10,8 @@
 //! query's `columns = []`, `keep_bias_point = False`, and a measure's or a
 //! column's label where it has none.
 
+use reference_kinds::Kind;
+
 use super::{
     Keywords, P, Part, arguments, broken, call, dict, expression, faults, formula_parts,
     instance_in, laid, list, pvt, quote, string, sum,
@@ -156,7 +158,12 @@ fn simulated(planned: &Simulated) -> P {
             let paths = |found: &References| {
                 let mut names: Vec<&str> = found.names.iter().map(|n| n.name.as_str()).collect();
                 names.sort_unstable();
-                list(names.into_iter().map(string).collect(), false)
+                list(
+                    (names.into_iter())
+                        .map(|name| P::Text(Kind::Part.written(name)))
+                        .collect(),
+                    false,
+                )
             };
             let (only, without) = match &samples.mask {
                 Some(monte_carlo::Mask::Only(found)) => (Some(paths(found)), None),

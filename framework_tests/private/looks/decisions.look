@@ -8,7 +8,7 @@ look(
         "slow_decision": query(
             test = "decisions",
             where = corners("ss") * temperatures(125),
-            columns = [v("clk"), v("outp"), v("outn")],
+            columns = [v(net("clk")), v(net("outp")), v(net("outn"))],
             doc = """
                 The decisions at ss and 125 degC, where they are slowest: what the check simulated.
             """,
@@ -17,10 +17,10 @@ look(
             test = "decisions",
             where = corners("ss") * temperatures(125),
             columns = [
-                v("clk"),
-                vod := v("outp") - v("outn"),
-                power := -v("vdd") * i("VDD"),
-                common_mode := condition()["common_mode"] * v("vdd"),
+                v(net("clk")),
+                vod := v(net("outp")) - v(net("outn")),
+                power := -v(net("vdd")) * i(source("VDD")),
+                common_mode := condition()["common_mode"] * v(net("vdd")),
             ],
             window = (period, 2 * period),
             doc = """
@@ -32,7 +32,7 @@ look(
         "supply": query(
             test = "decisions",
             where = corners("ss") * temperatures(125),
-            columns = [v("vdd"), i("VDD")],
+            columns = [v(net("vdd")), i(source("VDD"))],
             window = (period, 2 * period),
             doc = "The supply's voltage and current that power reads, over the same period.",
         ),

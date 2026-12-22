@@ -6,8 +6,8 @@ SPDX-License-Identifier: Apache-2.0
 # Explicit references in Ledare's authored languages
 
 **In progress.** This changes the source languages. Schematics, benches and
-specs take references. Looks' columns and masks and layouts still take strings.
-The same migration [renames five words](#five-words-to-rename) that readers
+specs take references, and so do looks. Layouts still take strings. The same
+migration [renames five words](#five-words-to-rename) that readers
 misunderstand. See the [order of work](#order-of-work) and the
 [appendix](#appendix) for worked examples.
 
@@ -1446,7 +1446,7 @@ full suite and merges them.
 | 1 | Vocabulary (done) | The kinds, spelling checks and wrong-kind messages. Reference values for scripts, with the refused comparisons |
 | 1 | Schematics (done) | Drawn schematics and schematic scripts |
 | 1 | Benches and specs (done) | Fixtures, roles, drivers, steering and grouped sources |
-| 1 | Looks | Kinds through planning, tables and captures, with `extracted_net` |
+| 1 | Looks (done) | Kinds through planning, tables and captures, with `extracted_net` |
 | 2 | Names | The [five renamed words](#five-words-to-rename), in both layout languages, messages and reports |
 | 2 | Joins | `contacts` and `gate` take the net of their route in Stick |
 | 2 | Rows | Rows and frames as values in layout scripts |

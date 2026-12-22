@@ -98,7 +98,7 @@ class SplitDacTest(unittest.TestCase):
         """The block's cell records each tile's units, flattened, three rows
         of nine, each capacitor once in every column and three times in
         every row."""
-        rows: dict[int, list[cell_pb2.PassiveUnit]] = {}
+        rows: dict[int, list[cell_pb2.DeviceRect]] = {}
         for unit in self.units:
             rows.setdefault(unit.rect.y0, []).append(unit)
         found = [

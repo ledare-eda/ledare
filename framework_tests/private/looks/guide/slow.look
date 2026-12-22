@@ -6,7 +6,7 @@ look(
         "slow": query(
             test = "decisions",
             where = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
-            columns = [v("clk"), v("outp"), v("outn")],
+            columns = [v(net("clk")), v(net("outp")), v(net("outn"))],
             doc = """
                 The decisions at ss, 125 degC and a common mode of 0.8 of the supply, as the check
                 simulated them.

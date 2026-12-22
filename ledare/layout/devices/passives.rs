@@ -14,7 +14,9 @@ use tech::{LeastRows, Tech};
 
 use crate::mos::{self, TapOptions};
 use crate::primitives::{self, cut, cut_between, first_via};
-use crate::{Error, Rect, Result, Shape, Sized, alone, as_own, bounding, ceil, floor, get, put};
+use crate::{
+    Error, Rect, Result, Shape, Sized, Unit, alone, as_own, bounding, ceil, floor, get, put,
+};
 
 /// What the drawing reads of a resistor of the schematic, a
 /// `PdkResistor`.
@@ -82,35 +84,6 @@ impl Terminal {
             name: name.to_string(),
             shape,
             matched,
-        }
-    }
-}
-
-/// A unit of a device that a drawing draws, a resistor's strip or a MIM
-/// capacitor's top plate: its device, by its name, and where it stands, the
-/// strip's body between its heads or the plate, which the drawing's moves
-/// move as they move its shapes. The cell records it (cell.proto's
-/// `PassiveUnit`), so that a post-layout reader gives an extracted card its
-/// device by the unit that holds the card's point.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Unit {
-    pub device: String,
-    pub rect: Rect,
-}
-
-impl Unit {
-    fn new(device: &str, rect: Rect) -> Unit {
-        Unit {
-            device: device.to_string(),
-            rect,
-        }
-    }
-
-    /// The unit at `rect`, as its drawing moves it.
-    pub fn at(&self, rect: Rect) -> Unit {
-        Unit {
-            device: self.device.clone(),
-            rect,
         }
     }
 }

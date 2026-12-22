@@ -168,7 +168,7 @@ pub(crate) fn to_u32(n: usize) -> u32 {
 }
 
 /// `items` joined for a message: "a", "a and b", "a, b and c".
-pub(crate) fn listed<S: AsRef<str>>(items: &[S]) -> String {
+pub fn listed<S: AsRef<str>>(items: &[S]) -> String {
     match items {
         [] => "none".to_string(),
         [one] => one.as_ref().to_string(),

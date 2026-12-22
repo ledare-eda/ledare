@@ -13,8 +13,8 @@ use tech::{LeastRows, Tech};
 use crate::heads;
 use crate::primitives::{self, cut, cut_between, first_via};
 use crate::{
-    Error, Rect, Result, Shape, Sized, alone, as_own, at, bounding, ceil, floor, grown, height_of,
-    least as fewest, minus, most, negated, plus, put, times, width_of,
+    Error, Rect, Result, Shape, Sized, Unit, alone, as_own, at, bounding, ceil, floor, grown,
+    height_of, least as fewest, minus, most, negated, plus, put, times, width_of,
 };
 
 /// circuit.proto's `NMOS`, of a MOSFET's `Polarity`.
@@ -232,6 +232,12 @@ pub struct Row {
     /// (`RowOptions::heads`), where they stand in the row, each with its
     /// head's terminal's strap ([`HeadCut`]).
     pub heads: Vec<HeadCut>,
+    /// Each channel that it drew, a finger's diffusion under its gate, with
+    /// the device of the group that it is a finger of, "" of a dummy group's,
+    /// where it stands in the row, in the order drawn (`Unit`; cell.proto's
+    /// `Geometry.fingers`): its group's finger width across the gate by its
+    /// length along it. None of a row of taps.
+    pub channels: Vec<Unit>,
 }
 
 /// A cut of a head that a row was given to draw with one cut
@@ -1582,6 +1588,7 @@ fn drawn(
     let mut shapes: Vec<Shape> = Vec::new();
     let mut terminals: Vec<Terminal> = Vec::new();
     let mut sized: Vec<Sized> = Vec::new();
+    let mut channels: Vec<Unit> = Vec::new();
     let mut fingers: Vec<(String, i64)> = Vec::new();
     let mut row_dummies: Vec<Dummy> = Vec::new();
     let endcap = tech.extension("poly", "diff")?;
@@ -1831,11 +1838,13 @@ fn drawn(
                 Rect::checked(gx, head_bottom, gate_x1, plus(group.width, endcap)?)?,
                 &group.g,
             ));
-            shapes.push(Shape::new(
-                "diff",
-                Rect::checked(gx, 0, gate_x1, group.width)?,
-                "",
-            ));
+            let channel = Rect::checked(gx, 0, gate_x1, group.width)?;
+            shapes.push(Shape::new("diff", channel, ""));
+            // Recorded with its group's device, a dummy group's of none,
+            // whether made at an end or given, as a dummy is the cell's
+            // (`Geometry.dummies`), named only at `finish`.
+            let device = if group.dummy { "" } else { &group.device };
+            channels.push(Unit::new(device, channel));
             x = gate_x1;
             let net = group.region(finger + 1)?;
             let last = finger == group.fingers - 1;
@@ -2505,6 +2514,7 @@ fn drawn(
         butts,
         sized,
         heads: heads_named,
+        channels,
     };
     Ok((row, sketch))
 }
@@ -3761,6 +3771,7 @@ pub fn tap_row(
         butts: Vec::new(),
         sized,
         heads: Vec::new(),
+        channels: Vec::new(),
     })
 }
 

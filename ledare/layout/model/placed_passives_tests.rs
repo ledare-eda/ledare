@@ -13,7 +13,7 @@
 
 use buffa::{Message, MessageField};
 use cell_rust_proto::ledare::{
-    Cell as CellMessage, ExternalGds, Geometry, Library, PassiveUnit, Placement, Rect as ProtoRect,
+    Cell as CellMessage, DeviceRect, ExternalGds, Geometry, Library, Placement, Rect as ProtoRect,
     cell,
 };
 use cell_tree::{Overflow, Tree};
@@ -27,8 +27,8 @@ thread_local! {
     pub(super) static VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-fn unit(device: &str, x0: i64, y0: i64, x1: i64, y1: i64) -> PassiveUnit {
-    PassiveUnit {
+fn unit(device: &str, x0: i64, y0: i64, x1: i64, y1: i64) -> DeviceRect {
+    DeviceRect {
         device: device.to_string(),
         rect: MessageField::some(ProtoRect {
             x0,
@@ -53,7 +53,7 @@ fn placement(name: &str, cell: &str, x: i64, y: i64, rotation: i32, mirror: bool
     }
 }
 
-fn drawn(name: &str, units: Vec<PassiveUnit>, placements: Vec<Placement>) -> CellMessage {
+fn drawn(name: &str, units: Vec<DeviceRect>, placements: Vec<Placement>) -> CellMessage {
     CellMessage {
         name: name.to_string(),
         body: Some(cell::Body::Geometry(Box::new(Geometry {

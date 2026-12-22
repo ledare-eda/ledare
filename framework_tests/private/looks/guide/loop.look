@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-t = v("out") / v("inp")
+t = v(net("out")) / v(net("inp"))
 
 look(
     queries = {
