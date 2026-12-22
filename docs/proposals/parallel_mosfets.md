@@ -6,8 +6,8 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: MOSFETs in parallel, told apart by the cell's record of its fingers
 
 Status: proposed 2026-12-22, from a downstream comparator's report. Reviewed
-once by Astra xhigh at `f454504d5`, whose findings this revision takes in. Not
-approved yet. Nothing here is built.
+twice by Astra xhigh, at `f454504d5` (ten findings) and `3c491ae02` (two), all
+taken in. The last two fixes haven't been reviewed again. Nothing here is built.
 
 ## What
 
@@ -156,8 +156,15 @@ For each channel of a cell that records any finger:
 **The class is read from the markers over the channel,** by the PDK's
 `mos_classes`, as `mos_markers.rs` reads it. A frame on GF180MCU may hold core
 and thick-oxide rows whose dummies are of one size on `vss`: two dummies that
-nothing else tells apart. Recognition so needs the PDK's descriptor, which each
-of its callers has.
+nothing else tells apart. Recognition so takes the PDK's `mos_classes` from
+every caller, and both of its readers of shapes, Rust's (`tree_fingers.rs`) and
+Python's (`core_extension.rs`), keep the marker layers that they drop today.
+
+The layout golden tests are the callers without a descriptor, as a golden test
+depends on no PDK today (layout_library.md, "A golden test reads what it pins
+from the block's target, ..."). They take it from here on, and the decision
+changes with them. An edit of a descriptor then reruns them, about a second
+each, beside the layouts that it draws again already.
 
 Each failure is an error that names the channel, the entry and what differs. No
 finger falls back to its nets in a cell that records some, as for passives: the
@@ -232,6 +239,13 @@ group of passives as well. Where a point or the cells are missing, the drops
 that need them are unchecked, saying why. Evidence that contradicts itself fails
 the check, and so does a parallel MOSFET without any card.
 
+The pairs' resistances have no unchecked outcome, and run without any matched
+group. Where a comparison that the block asks for needs an owner that the
+evidence doesn't give, the check fails and says what is missing. It never falls
+back to joined names, which would skip the comparison and pass. The build always
+gives the points and the cells, so only a broken extraction or a hand-made
+fixture reaches this.
+
 **The report and the sign-off table** take a coupling of elements for MOSFETs as
 they do for passives. Today `symmetry_report.proto` and `table/symmetry.rs` keep
 such sides to groups of resistors and capacitors, and refuse any other.
@@ -267,7 +281,8 @@ stay not compared.
 - **Taking the record without checking it.** The checks would then trust the
   code that they check.
 - **Recording each finger's class.** The markers already say it, and a recorded
-  class would have to be held to them all the same.
+  class would have to be held to them all the same. It would spare the golden
+  tests the descriptor, at the cost of a second source for one fact.
 - **A survey of today's layouts for channels off their size.** It would say
   nothing of the next layout, which the invariant and its check do.
 
@@ -282,13 +297,14 @@ Each leaves `bazel test //...` green.
 3. **The record.** The rows, both paths, both flattens and the cell, with the
    size invariant's test. Shapes stay the same, and only the hashes of what a
    drawing records move.
-4. **Recognition.** The record read and held to the drawing, the class, the
-   extraction's pairing, the copies of the rule made one, and the drawing step's
-   and the lowering's readers moved over. A layout that matched a parallel
-   member may route differently, as its gates are now kept clear. No layout
-   under `blocks/` should. The tap distance's fixtures add hand-drawn dummies to
-   a drawn inverter: those that test a cell without a record clear it, and
-   recorded ones are added beside them.
+4. **Recognition.** The record read and held to the drawing, the class with the
+   descriptor given to the golden tests, the extraction's pairing, the copies of
+   the rule made one, and the drawing step's and the lowering's readers moved
+   over. A layout that matched a parallel member may route differently, as its
+   gates are now kept clear. No layout under `blocks/` should. The tap
+   distance's fixtures add hand-drawn dummies to a drawn inverter: those that
+   test a cell without a record clear it, and recorded ones are added beside
+   them.
 5. **The symmetry test.** Ownership and all that reads it, the report and the
    sign-off table.
 
@@ -325,7 +341,8 @@ And these hold:
   device of another class among them, with an error that names the channel.
 - **Dummies.** A device in parallel with a dummy is recognised, and the dummy's
   card takes none of its current. Core and thick-oxide dummies of one size on
-  `vss` are told apart.
+  `vss` are told apart by both the Rust and the Python reader, and in a layout
+  golden test.
 - **Unlike cards on the same four nodes** get their own points.
 - **Routing** keeps off a parallel matched member's gates, also after the rows
   move, and an explicit `same_metal` over one is drawn.
@@ -335,7 +352,8 @@ And these hold:
 - **Coupling:** a member wired worse on purpose fails, a parallel MOSFET outside
   the group leaves it unchecked, and a group of one element passes.
 - **Resistances:** a large imbalance between two parallel halves fails under
-  `parasitic_symmetry`, without a matched group.
+  `parasitic_symmetry`, without a matched group. So does the check where a point
+  or the cells are missing, naming what is.
 - **Order and mixture:** the same places are found with the record's entries
   reversed, and with a recorded cell beside one that records nothing.
 - **Speed:** recognising a large array takes no longer than today, within the
