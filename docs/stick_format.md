@@ -81,16 +81,11 @@ Each position takes one sublanguage, and its signature says which:
 So a reader knows from the signature alone whether a field is a value, a
 reference, or definitions.
 
-A few positions take a union of two sublanguages: a join is a reference to a
-column or a definition, and `pin` is a formula or two references. The branches
-of such a union differ in their syntax, so the front end knows which it reads
-before it resolves any name:
-
-- a bare name is a reference, and a call is read by its word;
-- at `pin`, a list of names is the two references, and anything else is a
-  formula. A formula of `pin`'s type is never a list.
-
-A union whose branches the syntax can't tell apart isn't allowed.
+A few positions take a union of two sublanguages, as a join is a reference to a
+column or a definition. The branches of such a union differ in their syntax, so
+the front end knows which it reads before it resolves any name: a bare name is a
+reference, and a call is read by its word. A union whose branches the syntax
+can't tell apart isn't allowed.
 
 ### Words, keywords and names
 
@@ -1150,15 +1145,14 @@ row top to bottom across its strips while keeping `turned`'s terminal
 orientations in the placed cell (terminal a at the top unflipped, b at the top
 turned 180, a at the left turned 90 and at the right turned 270), so two rows of
 resistors with opposite `tap` sides are top-to-bottom mirror images. `body`, a
-rail on the body's net, which each variant holds it to, takes joins, `cuts`,
-`to` and `pin` as any rail does, and none of a tap row's own options,
-`contact_rows`, `width` and `ring`, which each variant refuses on it: the row
-draws its tap, and a ring's rails are rows of taps, so a body is no ring's top
-or bottom. It is the row's own tap, not a tap row placed beside it, and a band
-of its own, below the strips for `tap = "down"` and above them for `tap = "up"`,
-which the frame's `left_end` and `right_end` name. A row of capacitors has none.
-`contacts(chain)` names the units' end terminals on its route's net, never the
-body.
+rail on the body's net, which each variant holds it to, takes joins, `cuts` and
+`to` as any rail does, and none of a tap row's own options, `contact_rows`,
+`width` and `ring`, which each variant refuses on it: the row draws its tap, and
+a ring's rails are rows of taps, so a body is no ring's top or bottom. It is the
+row's own tap, not a tap row placed beside it, and a band of its own, below the
+strips for `tap = "down"` and above them for `tap = "up"`, which the frame's
+`left_end` and `right_end` name. A row of capacitors has none. `contacts(chain)`
+names the units' end terminals on its route's net, never the body.
 
 A row of a diode holds one diode of the schematic, `pattern` its name alone,
 with no axis or mark, as a row of capacitors holds one capacitor: the diode
@@ -2542,10 +2536,10 @@ A piece that continues a cell's rail pin is as wide as the rail, and a
 `min_width` on a strap with one is refused. Where a piece stands on a terminal's
 own metal, the lowering holds it within the terminal's window, as any wire's.
 
-A strap's `pin` makes it, or a piece of it, a pin of its net, as a wire's does
-(see [Edges and pins](#edges-and-pins)): a whole strap (labelled, then named in
-`interface(ports = [...])` via `port(net, s)`), each straight run of a strap
-side by side and each piece of a strap one above the other or of a diode, or
+A port in `interface(ports = [...])` makes a labelled strap, or a piece of it, a
+pin of its net, as it does a wire (see [Edges and pins](#edges-and-pins)):
+`port(net, s)` the whole strap, each straight run of a strap side by side and
+each piece of a strap one above the other or of a diode, or
 `between_joins(s, a, b)` for its piece between two distinct joins of its own:
 columns, or a contact and the one that it faces or its gate strap, selected by
 their rows, as `between_joins(bridge, gate(left(bias)), contacts(left(bias)))`.

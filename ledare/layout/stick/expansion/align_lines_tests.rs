@@ -126,7 +126,7 @@ fn column_joining_opposite_aligned_rails_merges_into_one_station() {
         "{col_segs:?}"
     );
 
-    // `pin = [t_top, g2]` resolves `g2` to the merged station and exports `vss_c/g1-t_top`.
+    // `between_joins(..., t_top, g2)` resolves `g2` to the merged station and exports `vss_c/g1-t_top`.
     assert!(
         graph
             .exports
