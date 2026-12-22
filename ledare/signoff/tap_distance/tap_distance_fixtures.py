@@ -17,12 +17,19 @@ another tap distance.
 - `dummies_implanted`, `dummies_unimplanted`: the inverter with an NMOS and
   a PMOS dummy of one size on vss, all four nets, beside it, as a cell that
   flattened two subcells' rows reports them, with the implant over each,
-  or with neither implant drawn over them.
+  or with neither implant drawn over them; in a cell that records none of
+  its fingers, which reads them by their nets.
+- `dummies_recorded`: `dummies_implanted` in a cell that records its
+  fingers, the inverter's as its rows drew them and the dummies'.
+- `dummies_of_two_classes`: the inverter with a core and a thick-oxide NMOS
+  dummy of one size on vss beside it, which only the markers over each tell
+  apart, in a cell that records its fingers.
 """
 
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Iterable, Sequence
 
 from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2
@@ -91,11 +98,15 @@ def _unrecognised(name: str) -> Fixture:
 
 
 def _vss_finger(
-    geometry: cell_pb2.Geometry, x: int, polarity: int, implanted: bool
+    geometry: cell_pb2.Geometry,
+    x: int,
+    polarity: int,
+    implanted: bool,
+    markers: Iterable[str],
 ) -> None:
     """A finger 1 um wide, its gate 0.5 um long along y, at x, its source,
-    drain and gate on vss; under the implant of `polarity`, and for a PMOS
-    in an n-well, where `implanted`."""
+    drain and gate on vss; under `markers`, and, where `implanted`, under the
+    implant of `polarity`, and for a PMOS in an n-well."""
 
     def add(layer: str, x0: int, y0: int, x1: int, y1: int, net: str = "") -> None:
         geometry.shapes.add(
@@ -106,6 +117,8 @@ def _vss_finger(
     add("diff", x + 600, 0, x + 1100, 1000)
     add("diff", x + 1100, 0, x + 1700, 1000, "vss")
     add("poly", x + 600, -300, x + 1100, 1300, "vss")
+    for marker in markers:
+        add(marker, x - 700, -1000, x + 2400, 2000)
     if not implanted:
         return
     pmos = polarity == circuit_pb2.PMOS
@@ -114,10 +127,16 @@ def _vss_finger(
         add("nwell", x - 500, -800, x + 2200, 1800)
 
 
-def _dummies(implanted: bool) -> fixture_files.Case:
+def _dummies(
+    implanted: bool = True,
+    recorded: bool = False,
+    of: Sequence[tuple[str, str]] = (("MN", "core"), ("MP", "core")),
+) -> fixture_files.Case:
     def drawn(name: str) -> Fixture:
-        """The inverter with an NMOS and a PMOS dummy of one size on vss,
-        beside it, the implant over each where `implanted`."""
+        """The inverter with a dummy on vss of each of `of`, of the polarity
+        of a device of the inverter's and of a class, of one size, beside it,
+        the implant over each where `implanted`; its fingers, its own and the
+        dummies', recorded where `recorded`, and none of them else."""
         fixture = _drawn(name)
         library = cell_pb2.Library()
         library.CopyFrom(fixture.library)
@@ -128,12 +147,22 @@ def _dummies(implanted: bool) -> fixture_files.Case:
             if m.name == fixture.circuit.top
             for d in m.netlist.devices
         }
+        markers = {
+            c.device_class: c.markers for c in fixture.pdk.descriptor.layout.mos_classes
+        }
+        if not recorded:
+            del geometry.fingers[:]
         right = max(s.rect.x1 for s in geometry.shapes) + 5000
-        for k, (dummy_name, of) in enumerate((("dummy1", "MN"), ("dummy2", "MP"))):
+        for k, (device, device_class) in enumerate(of):
             x = right + 5000 * k
-            _vss_finger(geometry, x, devices[of].polarity, implanted)
-            dummy = geometry.dummies.add(name=dummy_name)
-            dummy.mosfet.CopyFrom(devices[of])
+            polarity = devices[device].polarity
+            _vss_finger(geometry, x, polarity, implanted, markers[device_class])
+            if recorded:
+                channel = cell_pb2.Rect(x0=x + 600, y0=0, x1=x + 1100, y1=1000)
+                geometry.fingers.add(rect=channel)
+            dummy = geometry.dummies.add(name=f"dummy{k + 1}")
+            dummy.mosfet.CopyFrom(devices[device])
+            dummy.mosfet.device_class = device_class
             dummy.mosfet.d = dummy.mosfet.g = "vss"
             dummy.mosfet.s = dummy.mosfet.b = "vss"
             dummy.mosfet.finger_width_nm = 1000
@@ -151,6 +180,10 @@ CASES: dict[str, fixture_files.Case] = {
     "unrecognised": _unrecognised,
     "dummies_implanted": _dummies(implanted=True),
     "dummies_unimplanted": _dummies(implanted=False),
+    "dummies_recorded": _dummies(recorded=True),
+    "dummies_of_two_classes": _dummies(
+        recorded=True, of=(("MN", "core"), ("MN", "thick_oxide"))
+    ),
 }
 
 

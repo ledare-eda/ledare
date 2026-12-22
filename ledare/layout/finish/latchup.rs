@@ -212,12 +212,14 @@ fn um_float(nm: f64) -> String {
 }
 
 /// The marker over the runs of diffusion, among a cell's own `shapes`,
-/// that hold the channels of the `stated` devices of `mosfets`: each
+/// that hold the channels of the `stated` devices of `mosfets`, as `record`,
+/// the fingers that the cell's rows drew, gives them: each
 /// diffusion shape that joins such a run, so that the markers' union is
 /// the run's, at zero overlap, ordered by `(y0, x0, y1, x1)`
 /// (as latchup.py's `marks` did).
 pub fn marks(
     shapes: &[Shape],
+    record: &[(Rect, String)],
     mosfets: &[(String, Mosfet)],
     stated: &HashSet<String>,
 ) -> Vec<Rect> {
@@ -230,7 +232,7 @@ pub fn marks(
         .iter()
         .map(|(name, m)| (name.clone(), finger_view(m)))
         .collect();
-    let channels: Vec<Rect> = fingers::channels_at(shapes, &candidates)
+    let channels: Vec<Rect> = fingers::channels_at(shapes, record, &candidates)
         .into_iter()
         .filter(|(device, _)| stated.contains(device))
         .map(|(_, k)| shapes[k].rect)
@@ -430,10 +432,12 @@ fn width_and_contacts(
 /// whose contacts are more than `contact_ratio` of its tap's area, each
 /// measured once however many rows it surrounds; and the device's marked
 /// runs in the row are at most `space_nm` from that second ring on each
-/// side (as latchup.py's `second_rings` did).
+/// side (as latchup.py's `second_rings` did). `record` is the fingers that
+/// the cell's rows drew, as [`marks`] reads it.
 pub fn second_rings(
     shapes: &[Shape],
     native: Option<&Native>,
+    record: &[(Rect, String)],
     mosfets: &[(String, Mosfet)],
     stated: &[String],
     figures: &SecondRing,
@@ -450,7 +454,7 @@ pub fn second_rings(
     let mut held: HashSet<&str> = HashSet::new();
     for device in sorted_names(stated) {
         let alone = HashSet::from([device.to_owned()]);
-        let marked = marks(shapes, mosfets, &alone);
+        let marked = marks(shapes, record, mosfets, &alone);
         for row in rows_of(native, device) {
             let name = row.name.as_str();
             let Some(inner) = rows_given

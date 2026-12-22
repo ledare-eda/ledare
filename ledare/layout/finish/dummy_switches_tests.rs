@@ -110,7 +110,7 @@ fn the_dummy_switches_answer_as_the_python_did() {
                 node,
             })
             .collect();
-        let found = stray_dummy_switches(&shapes, &statements, &mosfets(case.devices));
+        let found = stray_dummy_switches(&shapes, &statements, &[], &mosfets(case.devices));
         compared(Ok(found), &case.answer, k);
     }
 }

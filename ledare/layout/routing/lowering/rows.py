@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Literal
 
-from ledare.layout.cell import Shape
+from ledare.layout.cell import DeviceRectRecord, Shape
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.layout.rows.facing import Edges
@@ -189,8 +189,9 @@ class Rows:
     ``frame_gaps``); where the frames are aligned (``align``); every
     shape that the rows draw; and the records of the blocks that the rows
     of cells place, their matched groups, with their members' gates, and
-    their channels by provenance (``matched_groups``, ``placed_channels``),
-    which no lowering reads yet. Its mappings are read-only copies, its
+    their channels by provenance (``matched_groups``, ``placed_channels``);
+    and the fingers of the layout's own rows and subcells, each its device
+    and its channel (``fingers``). Its mappings are read-only copies, its
     sequences tuples."""
 
     rows: tuple[Row, ...]
@@ -209,6 +210,7 @@ class Rows:
     shapes: tuple[Shape, ...]
     matched_groups: tuple[MatchedGroup, ...] = ()
     placed_channels: tuple[PlacedChannels, ...] = ()
+    fingers: tuple[DeviceRectRecord, ...] = ()
     beyond: tuple[Apart, ...] = ()
     marker_bounds: tuple[Apart, ...] = ()
     # Of a mixed frame's shapes that no row owns, the rows whose views each

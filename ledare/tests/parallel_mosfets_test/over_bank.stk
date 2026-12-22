@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    `bank` crossed by two nets of the block's own, a and n, on m4 from its bottom edge to its top. a
+    fills what stands left of the matched group, so that n would cross M1's gates but for the
+    group's keep-off, which M1 and M2 in parallel are of as M3 is.
+"""
+
+a_width = {"gf180mcuD": 2200, "sky130A": 1000}[pdk()]
+
+layout(
+    interface = interface(
+        ports = [
+            port("a", a_col),
+            port("n", n_col),
+            forward("X1.y"),
+            forward("X1.z"),
+            forward("X1.g"),
+            forward("X1.vss"),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(xb),
+                a_col := column("a", layer = "m4", min_width = a_width, to = ["top", "bottom"]),
+                n_col := column("n", layer = "m4", to = ["top", "bottom"]),
+                right_end(xb),
+            ],
+            rows = [
+                xb := cells("X1"),
+            ],
+        ),
+    ],
+)

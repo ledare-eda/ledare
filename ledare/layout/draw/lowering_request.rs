@@ -19,7 +19,7 @@
 use std::collections::HashMap;
 
 use buffa::MessageField;
-use cell_rust_proto::ledare::{Rect as RectMessage, Shape};
+use cell_rust_proto::ledare::{DeviceRect, Rect as RectMessage, Shape};
 use graph_rust_proto::ledare::routing::Graph;
 use lowering_rust_proto::ledare::lowering::request::Completion;
 use lowering_rust_proto::ledare::lowering::{Circuit, Objects, Placed as PlacedMessage, Request};
@@ -129,8 +129,9 @@ pub fn shape_message(shape: &Shape) -> Shape {
 /// the shapes of the cells that its rows of cells placed, `cells`, each
 /// with its row, which join its shapes, each owned by its row where no
 /// shape of its value is owned already, and, where frames stand side by
-/// side, its row's frame's shapes.
-pub fn request_rows(placed: &Placed, cells: &[(Shape, String)]) -> Rows {
+/// side, its row's frame's shapes; and the fingers that its rows drew, with
+/// `fingers`, its subcells', where they stand.
+pub fn request_rows(placed: &Placed, cells: &[(Shape, String)], fingers: &[DeviceRect]) -> Rows {
     let none = Rows::default();
     let rows = placed.rows.as_option().unwrap_or(&none);
     let native: Vec<Shape> = rows.shapes.iter().map(plain).collect();
@@ -306,6 +307,9 @@ pub fn request_rows(placed: &Placed, cells: &[(Shape, String)]) -> Rows {
         shapes,
         matched_groups: rows.matched_groups.clone(),
         placed_channels: rows.placed_channels.clone(),
+        fingers: (placed.finger_units.iter().chain(fingers))
+            .cloned()
+            .collect(),
         ..Default::default()
     }
 }
@@ -534,7 +538,8 @@ pub fn known(mut graph: Graph) -> Graph {
 /// the statements as their messages, every shape drawn so far and their
 /// extent, the edges at which the cell abuts, as numbers,
 /// and the rows' placement with the cells that its rows of cells
-/// placed, where they stand.
+/// placed, and the fingers that those of its subcells record, where they
+/// stand.
 pub struct Snapshot<'a> {
     pub rules: &'a pdk_rust_proto::ledare::Pdk,
     pub name: &'a str,
@@ -551,6 +556,7 @@ pub struct Snapshot<'a> {
     /// single cuts may have placed again since.
     pub given: Option<&'a Placed>,
     pub cells: Vec<(Shape, String)>,
+    pub fingers: Vec<DeviceRect>,
 }
 
 /// The first request of a lowering of `graph` on `snapshot`
@@ -574,7 +580,7 @@ pub fn first(snapshot: &Snapshot<'_>, graph: &graph_rust_proto::ledare::routing:
     }
     let rows = snapshot
         .placed
-        .map(|placed| request_rows(placed, &snapshot.cells));
+        .map(|placed| request_rows(placed, &snapshot.cells, &snapshot.fingers));
     let (pins, objects) = match snapshot.given {
         Some(placed) => {
             let none = Rows::default();

@@ -146,7 +146,8 @@ fn a_cell_read_by_itself_and_placed_is_the_parent_s_reading_of_it() {
         ..Default::default()
     };
     let alone = tree_of(vec![pair()]);
-    let own = local::devices(&alone, &modules, None).expect("the pair's devices");
+    let own = local::devices(&alone, &modules, &LayoutRules::default(), false)
+        .expect("the pair's devices");
     assert_eq!(own.fingers.len(), 3);
     assert!(own.fingers.iter().any(|f| f.device == "MD" && f.dummy));
     for rotation in [0, 90, 180, 270] {
@@ -178,8 +179,17 @@ fn a_cell_read_by_itself_and_placed_is_the_parent_s_reading_of_it() {
                 shape("nwell", "", cx.min(dx), cy.min(dy), cx.max(dx), cy.max(dy)),
             ];
             let tree = tree_of(vec![pair(), cell_of("top", wells, vec![placement])]);
-            let read = read_with_modules(&tree, &package, &modules, None, None, &[], None)
-                .expect("the parent read whole");
+            let read = read_with_modules(
+                &tree,
+                &package,
+                &modules,
+                &LayoutRules::default(),
+                false,
+                None,
+                &[],
+                None,
+            )
+            .expect("the parent read whole");
             let whole: Vec<Finger> = (read.measured.expect("measured").fingers.into_iter())
                 .filter(|f| f.path == "X1")
                 .collect();

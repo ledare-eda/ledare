@@ -18,7 +18,7 @@ from types import MappingProxyType
 from typing import Literal
 
 from ledare.layout import cell_pb2
-from ledare.layout.cell import Shape
+from ledare.layout.cell import DeviceRectRecord, Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.routing.graph_messages import Unheld
 from ledare.layout.routing.lowering.rows import (
@@ -176,6 +176,10 @@ def message_of(rows: Rows) -> placed_pb2.Rows:
             )
             for c in rows.placed_channels
         ],
+        fingers=[
+            cell_pb2.DeviceRect(device=f.device, rect=f.rect.proto())
+            for f in rows.fingers
+        ],
     )
 
 
@@ -306,6 +310,10 @@ def rows_of_message(message: placed_pb2.Rows) -> Rows:
                 ),
             )
             for i, c in enumerate(message.placed_channels)
+        ),
+        fingers=tuple(
+            DeviceRectRecord(f.device, _rect_of(f.rect, f"fingers[{i}]"))
+            for i, f in enumerate(message.fingers)
         ),
     )
 

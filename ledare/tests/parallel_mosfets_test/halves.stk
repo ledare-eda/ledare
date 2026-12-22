@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    MA above the axis and MB below it, each in a row of its own, in one frame mirrored top to
+    bottom.
+"""
+
+layout(
+    interface = interface(ports = [port("vss", vss_col), port("g", g_col), port("y", y_col)]),
+    frames = [
+        frame(
+            columns = [
+                vss_col := column("vss", to = ["top", "bottom"]),
+                left_end(top, upper, middle, lower, bottom),
+                right_end(top, upper, middle, lower, bottom),
+                g_col := column("g", to = ["top", "bottom"]),
+                y_col := column("y", to = ["top", "bottom"]),
+            ],
+            rows = [
+                top := rail("vss", contacts(upper, "vss"), vss_col),
+                t_y_upper := track(wire("y", contacts(upper, "y"), y_col)),
+                upper := row("MA", sd = "up"),
+                t_g_upper := track(wire("g", gate(upper, "g"), g_col)),
+                middle := rail("vss", vss_col),
+                t_g_lower := track(wire("g", gate(lower, "g"), g_col)),
+                lower := row("MB", sd = "down"),
+                t_y_lower := track(wire("y", contacts(lower, "y"), y_col)),
+                bottom := rail("vss", contacts(lower, "vss"), vss_col),
+            ],
+            symmetry = [
+                mirror_y(),
+            ],
+        ),
+    ],
+)

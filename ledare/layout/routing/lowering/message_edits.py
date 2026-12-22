@@ -156,6 +156,11 @@ def rows_refused() -> list[tuple[str, RowsEdit, str]]:
             "placed_channels[0].channels[2]: empty rectangle (0, 0)-(0, 0) um",
         ),
         (
+            "an empty channel of a finger",
+            lambda m: m.fingers.add(device="M1").rect.Clear(),
+            "fingers[0]: empty rectangle (0, 0)-(0, 0) um",
+        ),
+        (
             "unknown source",
             lambda m: setattr(m.shapes[0], "source", 99),
             "shapes[0].source: unknown value 99",

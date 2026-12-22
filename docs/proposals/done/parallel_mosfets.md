@@ -5,10 +5,40 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: MOSFETs in parallel, told apart by the cell's record of its fingers
 
-Status: proposed 2026-12-22, from a downstream comparator's report. Reviewed
-three times by Astra xhigh, at `f454504d5` (ten findings), `3c491ae02` (two) and
-`762184a76` (one, on which callers of recognition lack the PDK), all taken in.
-The last fix hasn't been reviewed again. Nothing here is built.
+Status: implemented (proposed 2026-12-22, from a downstream comparator's
+report). Reviewed three times by Astra xhigh, at `f454504d5` (ten findings),
+`3c491ae02` (two) and `762184a76` (one, on which callers of recognition lack the
+PDK), all taken in. Merged in #596. Built across these pull requests:
+
+- **#599 (step 1):** the words.
+- **#601 (step 2):** the shared code.
+- **#606 (step 3):** the record in the cells, with the size invariant's test.
+- **#613 (step 4):** recognition by the record, the lowering's copy of it, and
+  the fixtures (`ledare/tests/parallel_mosfets_test`).
+- **#616 (step 5):** the symmetry test, and tests that hold the drawing step's
+  readers to the record. No existing block's symmetry report changed.
+
+Where step 5's build differs from the text below:
+
+- **The drawn mirror bank** of the acceptance is a fixture of its own, `mirror`,
+  M1 and M2 of two and four fingers in one row and M3 of six in the next. `bank`
+  draws M3 between the other two in one row, so its drains aren't wired alike.
+  The cases of worse wiring, a MOSFET outside the group, one element, dummies,
+  imbalance and missing evidence are tests over cells and netlists that they
+  build (`ledare/signoff/symmetry/parallel_mosfets_tests.rs`).
+- **In parallel, outside the group,** means on the gate, the source and the
+  drain of a member. A MOSFET on an element's two nets with another gate, as a
+  latch's beside its precharge device, stays a load, or existing groups would go
+  unchecked.
+- **A dummy** in parallel with a device that the schematic has alone on its nets
+  is known by the cells alone. Without them its card is the device's, as before.
+- **A missing owner in the pairs' resistances** fails the check on every net
+  whose resistances an intent asks for, also where every comparison on it would
+  turn out to be its own mirror image.
+- **Parallel passives keep their joined names in the pairs' resistances,** as
+  their reports would change.
+- **The coupling-placement diagnostic,** which the text doesn't name, names
+  terminals by their owners too, and leaves out a card without one.
 
 ## What
 
@@ -89,11 +119,11 @@ a gradient can't place the fingers of preamp_7040ab2bf902_extracted: ...
   model and Magic's four nodes. Cards that share all of those are paired in
   order, which is harmless for two alike and may swap two unlike.
 
-[Parallel passives](done/parallel_passives.md#left-for-later) left MOSFETs for
-later, as a finger's device feeds the electromigration check, the tap checks and
-Monte Carlo's places. That was written before a cell recorded its units. Those
-readers take the name that recognition gives, count fingers by it and split a
-device's current over its own fingers, so a right name is all that they need.
+[Parallel passives](parallel_passives.md#left-for-later) left MOSFETs for later,
+as a finger's device feeds the electromigration check, the tap checks and Monte
+Carlo's places. That was written before a cell recorded its units. Those readers
+take the name that recognition gives, count fingers by it and split a device's
+current over its own fingers, so a right name is all that they need.
 
 ## Design
 
@@ -198,9 +228,10 @@ refusals and replaces the provenance's workaround.
 ### The extraction's points
 
 Cards on the same nodes are paired with points by width and length as well as by
-model, so that two unlike devices aren't swapped. Step 4 first confirms what
-Magic's `device` line gives. If it lacks the size, the pairing takes it from the
-drawn finger that holds each point.
+model, so that two unlike devices aren't swapped. Magic's `device` line in the
+`.res.ext` file has no `w=` or `l=` of a MOSFET of either PDK, as its line in
+the `.ext` file has. It gives twice the length after the gate's name and the
+width after the source's and the drain's, which the pairing reads.
 
 ### Shared code
 
@@ -209,7 +240,7 @@ The passive code is made general rather than copied:
 | Code | Change |
 | -- | -- |
 | `placed_passives.rs`: `holding` | The lookup of a point among rectangles made a part of its own, which passives' units and recognised fingers both use |
-| `passive_units.rs`: `Record` | Moved out, with a finger as a third kind |
+| `passive_units.rs`: `Record` | Moved out, over the kinds that its caller gives; the fingers' is a record of its own |
 | `allocation.rs`: `owners` | Takes a member's count of units and the words for a unit |
 | `groups.rs`: `Element`, `partial` | Members grouped by the net that they don't share, a MOSFET's drain |
 | `places.rs`: `extracted` | Finds a card's finger by the lookup, not by a scan of every finger |
@@ -304,9 +335,10 @@ Each leaves `bazel test //...` green.
 2. **Shared code.** The lookup, the record's check and the owners made general,
    with no change in behaviour: every golden and report stays byte for byte the
    same.
-3. **The record.** The rows, both paths, both flattens and the cell, with the
-   size invariant's test. Shapes stay the same, and only the hashes of what a
-   drawing records move.
+3. **The record.** The rows, the path to the cell, both flattens and the cell,
+   with the size invariant's test. The path to the lowering comes with step 4,
+   whose readers are the first to read it. Shapes stay the same, and only the
+   hashes of what a drawing records move.
 4. **Recognition.** The record read and held to the drawing, the class as a
    required argument with the descriptor given to the tests that lack it, the
    extraction's pairing, the copies of the rule made one, and the drawing step's

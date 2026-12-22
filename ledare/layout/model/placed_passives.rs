@@ -3,12 +3,12 @@
 
 //! The cells placed in a layout's top cell, the top's own among them, at
 //! any depth, and what each records of its passives (cell.proto's
-//! `Geometry.passives` and `Geometry.turned`) moved to where it stands in
-//! the top: [`Walk`], the one walk that every Rust reader of a `Tree`'s
-//! records takes (decisions/layout_library.md, "A cell records each strip
-//! and each top plate that it draws, ..."); passive_units.py's `placed`
-//! reads a Python cell, not a `Tree`, and composes its own placements, as
-//! its docstring says why.
+//! `Geometry.passives` and `Geometry.turned`) and of its transistors'
+//! fingers (`Geometry.fingers`) moved to where it stands in the top: [`Walk`],
+//! the one walk that every Rust reader of a `Tree`'s records takes
+//! (decisions/layout_library.md, "A cell records each strip and each top plate
+//! that it draws, ..."); passive_units.py's `placed` reads a Python cell, not a
+//! `Tree`, and composes its own placements, as its docstring says why.
 //!
 //! The walk is one traversal of the tree, `Tree::standing`, which gives
 //! each cell that `Tree::walk` enters, in its order, with where it stands
@@ -37,11 +37,15 @@
 //! passive's is"), which the block under test's annotation reads
 //! (spec/dut/places/places.rs's `place_cards`), and the symmetry check's
 //! drops of passives in parallel, of the units that its input holds
-//! (signoff/symmetry/allocation.rs's `Evidence` and `owners`). The sign-off's
+//! (signoff/symmetry/allocation.rs's `Evidence` and `owners`), which gives
+//! it the fingers recognised in the cells too ([`Drawn::of_fingers`]), of
+//! MOSFETs in parallel. The sign-off's
 //! readers of the cells, the passives' units, the routing over resistors and
 //! the matched cuts, read the walk with each device by its name in its
-//! cell's module (signoff/cells/matched.rs), and the electromigration check
-//! its turned plates (signoff/electromigration/check.rs's `Flat`).
+//! cell's module (signoff/cells/matched.rs), the fingers' recognition its
+//! recorded fingers so (signoff/cells/tree_fingers.rs), and the
+//! electromigration check its turned plates
+//! (signoff/electromigration/check.rs's `Flat`).
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -183,6 +187,25 @@ impl<'t> Walk<'t> {
         )
     }
 
+    /// The fingers that `placement`'s cell records drawing
+    /// (`Geometry.fingers`), each its channel, with its device, "" of a
+    /// dummy's, as [`Walk::passives`] moves its units.
+    ///
+    /// # Errors
+    ///
+    /// The overflow of a rectangle moved past 64 bits.
+    pub fn fingers(
+        &self,
+        placement: &Placement,
+        transform: &Transform,
+    ) -> Result<Vec<(Rect, &'t str)>, Overflow> {
+        let fingers = &self.tree.geometry(placement.cell).fingers;
+        moved(
+            transform,
+            (fingers.iter()).map(|f| (f.rect.as_option(), f.device.as_str())),
+        )
+    }
+
     /// The top plates whose turn `placement`'s cell records
     /// (`Geometry.turned`), each with its device, as [`Walk::passives`]
     /// moves them.
@@ -226,6 +249,15 @@ pub struct Unit {
     pub record: usize,
 }
 
+/// `device` of the cell placed at `path` by its path, "R1" of the top's own.
+fn by_path(path: &str, device: &str) -> String {
+    if path.is_empty() {
+        device.to_owned()
+    } else {
+        circuit_references::join([path, device])
+    }
+}
+
 /// Which unit holds a point, of the units of [`Drawn`], each by its place
 /// among [`Drawn::units`]: the one unit of the whole drawing that holds it,
 /// of a device that the caller allows; no point to look for; no unit that
@@ -241,9 +273,10 @@ pub enum Holding {
 }
 
 /// Every strip and plate that a layout's cells record where it stands in the
-/// top cell, each with its placement, and the lookup of their rectangles
-/// (`rect_index::PointLookup`), each by its unit's place, of the units,
-/// read-only, which it keeps in step with.
+/// top cell ([`Drawn::of`]), or every finger recognised in them
+/// ([`Drawn::of_fingers`]), each with its placement, and the lookup of their
+/// rectangles (`rect_index::PointLookup`), each by its unit's place, of the
+/// units, read-only, which it keeps in step with.
 #[derive(Clone, Debug)]
 pub struct Drawn {
     units: Vec<Unit>,
@@ -272,11 +305,7 @@ impl Drawn {
                 .into_iter()
                 .enumerate()
             {
-                let device = if path.is_empty() {
-                    device.to_owned()
-                } else {
-                    circuit_references::join([path, device])
-                };
+                let device = by_path(path, device);
                 units.push(Unit {
                     placed: Placed { device, rect },
                     placement: at,
@@ -284,11 +313,45 @@ impl Drawn {
                 });
             }
         }
-        Ok(Drawn {
+        Ok(Drawn::with(units, walk.placements))
+    }
+
+    /// `fingers`, those recognised in `tree`'s cells
+    /// (signoff/cells/tree_fingers.rs), as the units: each the path of its
+    /// cell, its device by its name there, a dummy's too, and its channel in
+    /// the top, in their order, its place among them its `record`. Every
+    /// placement is `recorded`, as the recognition holds each cell to its
+    /// devices' counts of fingers, whether or not the cell records them.
+    pub fn of_fingers<'f>(
+        tree: &Tree,
+        fingers: impl IntoIterator<Item = (&'f str, &'f str, Rect)>,
+    ) -> Drawn {
+        let mut placements = Walk::of(tree).placements;
+        for placement in &mut placements {
+            placement.recorded = true;
+        }
+        let at: HashMap<&str, usize> = (placements.iter().enumerate())
+            .map(|(at, placement)| (&*placement.path, at))
+            .collect();
+        let units = (fingers.into_iter().enumerate())
+            .map(|(record, (path, device, rect))| Unit {
+                placed: Placed {
+                    device: by_path(path, device),
+                    rect,
+                },
+                placement: at[path],
+                record,
+            })
+            .collect();
+        Drawn::with(units, placements)
+    }
+
+    fn with(units: Vec<Unit>, placements: Vec<Placement>) -> Drawn {
+        Drawn {
             lookup: PointLookup::new(units.iter().map(|unit| unit.placed.rect).collect()),
             units,
-            placements: walk.placements,
-        })
+            placements,
+        }
     }
 
     /// The units, in the walk's order, which [`Holding`] names by their

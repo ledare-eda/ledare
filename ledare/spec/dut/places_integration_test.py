@@ -132,7 +132,8 @@ class PlacesIntegrationTest(unittest.TestCase):
         mosfets |= {d.name: d.mosfet for d in cell.dummies}
         header_lines = [f"* ledare: extracted from the GDS with sha256 {_GDS_SHA256}"]
         device_lines: list[str] = []
-        for index, finger in enumerate(fingers(cell, block.package)):
+        found = fingers(cell, block.package, self.gf.descriptor.layout)
+        for index, finger in enumerate(found):
             card_name = f"X{index}"
             header_lines.append(
                 f"* ledare: device {card_name} at {finger.channel.x0} {finger.channel.y0}"

@@ -72,6 +72,7 @@ from framework_tests.private.stick_layouts_failures import FAILURES
 from ledare.layout import block_golden, fingers
 from ledare.layout.routing.derived_gaps import points_unlike
 from ledare.layout.routing.lowering.results import Drawn
+from ledare.pdk import testing as pdk_testing
 
 # What the test says where a variant differs from the list, which a change
 # that is meant to change it edits by hand.
@@ -180,7 +181,11 @@ def main(argv: Sequence[str]) -> int:
             name = f"{variant.name} {variant.pdk}"
             if outcome.stage is None:
                 try:
-                    fingers.fingers(layout.cell, layout.schematic.package)
+                    fingers.fingers(
+                        layout.cell,
+                        layout.schematic.package,
+                        pdk_testing.load(variant.pdk).descriptor.layout,
+                    )
                 except fingers.FingerError as error:
                     unrecognised.append(f"{name}: {error}")
             entries.append(block_golden.drawn(name, layout.drawing))

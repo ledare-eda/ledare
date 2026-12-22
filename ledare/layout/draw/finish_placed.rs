@@ -335,13 +335,15 @@ fn drawing_of(placed: Placed, declarations: Option<Declarations>) -> Result<Draw
         .row_cells
         .into_iter()
         .map(|rc| {
-            // Its own axis is the strips', which a placed drawing has
-            // written already, and `finish` reads none.
+            // Its fingers and its own axis are the lowering's and the
+            // strips', which a placed drawing has written already, and
+            // `finish` reads none.
             Object::RowCell(Box::new(RowCell {
                 name: rc.name,
                 row: rc.row,
                 shapes: rc.shapes,
                 bbox: rect_of(rc.bbox.as_option()),
+                fingers: Vec::new(),
                 own_axis: OwnAxis::Block,
             }))
         })

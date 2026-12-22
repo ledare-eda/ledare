@@ -173,18 +173,14 @@ fn the_rules_their_marks_and_their_refusals() {
 }
 
 /// A report of `report()`'s compared group, then one of instances and one
-/// whose members are in parallel, neither compared, and one with no
+/// of diodes, neither compared, and one with no
 /// electrical intents.
 fn uncompared() -> Report {
     let mut found = report();
     for (group, why) in [
         ("X1+X2", "groups of instances aren't compared yet"),
         // Its members in their declared order, which number alike.
-        (
-            "M7+M007",
-            "M7 and M007 are in parallel, on the same nets, which the extracted netlist can't \
-             tell apart",
-        ),
+        ("D7+D007", "groups of parts aren't compared yet"),
         ("M5+M6", ""),
     ] {
         found.groups.push(Group {
@@ -243,14 +239,14 @@ fn the_groups_not_compared_their_marks_and_stale_entries() {
             "X1+X2 isn't compared, which known_violations doesn't list for symmetry on sky130A: \
              groups of instances aren't compared yet; if the block accepts it unchecked, list the \
              group alone, X1+X2, under symmetry, with why",
-            "M7+M007 isn't compared, which known_violations doesn't list for symmetry on \
-             sky130A: M7 and M007 are in parallel, on the same nets, which the extracted netlist \
-             can't tell apart; if the block accepts it unchecked, list the group alone, M7+M007, \
+            "D7+D007 isn't compared, which known_violations doesn't list for symmetry on \
+             sky130A: groups of parts aren't compared yet; if the block accepts it unchecked, \
+             list the group alone, D7+D007, \
              under symmetry, with why",
         ]
     );
     assert!(marks.is_empty());
-    let listed = pairs(&[("M007+M7", "fingers"), ("X2+X1", "own blocks")]);
+    let listed = pairs(&[("D007+D7", "fingers"), ("X2+X1", "own blocks")]);
     assert_eq!(
         group_problems(&uncompared(), &listed, &mut marks),
         Vec::<String>::new()

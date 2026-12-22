@@ -72,6 +72,7 @@ fn empty_rows() -> Rows {
         shapes: Vec::new(),
         matched_groups: Vec::new(),
         placed_channels: Vec::new(),
+        fingers: Vec::new(),
     }
 }
 

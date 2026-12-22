@@ -344,6 +344,7 @@ fn own_intent(req: &Request, shapes: &[Shape]) -> Result<Areas, Error> {
     let found = intent_gates(
         &intent,
         shapes,
+        fingers_of(req),
         &statements::mosfets(&req.circuit.module),
         &before,
         &placing,

@@ -515,7 +515,7 @@ pub fn inlets_holding_with_modules(
 ) -> Result<Inlets, Failure> {
     // What finding the fingers refuses, the crate refuses where the Python
     // found them, after what it refuses before.
-    let found = tree_fingers::of_tree_with_modules(tree, modules);
+    let found = tree_fingers::of_tree_with_modules(tree, modules, &pdk.layout);
     inlets_of_found(
         tree,
         package,

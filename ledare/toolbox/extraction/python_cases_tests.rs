@@ -339,7 +339,12 @@ fn the_nets_are_named_as_python_named_them() {
         problems.add(&case.origin.test, problem);
     }
     for case in &found.points {
-        let given = readers::points(&parsed(&case.netlist), &case.res_ext, case.um_per_unit);
+        let given = readers::points(
+            &parsed(&case.netlist),
+            &case.res_ext,
+            case.um_per_unit,
+            &simulation("GF180MCUD"),
+        );
         let expected: Vec<(String, i64, i64)> = (case.points.iter())
             .map(|p| (p.name.clone(), p.x, p.y))
             .collect();

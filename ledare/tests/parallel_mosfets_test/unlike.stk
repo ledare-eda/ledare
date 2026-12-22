@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""M1, M2 and M3, each in an ordinary row of its own."""
+
+layout(
+    interface = interface(ports = [port("vss", vss_col), port("g", g_col), port("y", y_col)]),
+    frames = [
+        frame(
+            columns = [
+                vss_col := column("vss", min_width = 600, to = ["top", "bottom"]),
+                left_end(first, r1, second, r2, third, r3, fourth),
+                right_end(first, r1, second, r2, third, r3, fourth),
+                g_col := column("g", to = ["top", "bottom"]),
+                y_col := column("y", min_width = 600, to = ["top", "bottom"]),
+            ],
+            rows = [
+                first := rail("vss", vss_col),
+                t_g1 := track(wire("g", gate(r1, "g"), g_col)),
+                r1 := row("M1", sd = "down"),
+                t_y1 := track(wire("y", contacts(r1, "y"), y_col)),
+                second := rail("vss", contacts(r1, "vss"), vss_col),
+                t_g2 := track(wire("g", gate(r2, "g"), g_col)),
+                r2 := row("M2", sd = "down"),
+                t_y2 := track(wire("y", contacts(r2, "y"), y_col)),
+                third := rail("vss", contacts(r2, "vss"), vss_col),
+                t_g3 := track(wire("g", gate(r3, "g"), g_col)),
+                r3 := row("M3", sd = "down"),
+                t_y3 := track(wire("y", contacts(r3, "y"), y_col)),
+                fourth := rail("vss", contacts(r3, "vss"), vss_col),
+            ],
+        ),
+    ],
+)

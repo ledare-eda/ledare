@@ -96,7 +96,7 @@ fn ota_low_offset_drawn_places_match_schematic_and_quad_invariants() {
             "{pdk_name}: expected M1..M4 in schematic",
         );
 
-        let actual = drawn(&tree, &package).expect("dut_places::drawn");
+        let actual = drawn(&tree, &package, &pdk.layout).expect("dut_places::drawn");
         let total_expected: usize = expected.values().map(|(count, _)| *count).sum();
         assert_eq!(
             actual.len(),

@@ -851,13 +851,15 @@ fn placed_of(drawing: Drawing) -> Result<Placed, buffa::DecodeError> {
             .into_iter()
             .filter_map(|object| match object {
                 Object::RowCell(placed) => {
-                    // Its own axis is the strips' alone, which this
-                    // drawing has written already.
+                    // Its fingers and its own axis are the lowering's and
+                    // the strips' alone, which this drawing has written
+                    // already.
                     let RowCell_ {
                         name,
                         row,
                         shapes,
                         bbox,
+                        fingers: _,
                         own_axis: _,
                     } = *placed;
                     Some(RowCell {

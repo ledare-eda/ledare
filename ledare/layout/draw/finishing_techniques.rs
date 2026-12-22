@@ -1113,6 +1113,7 @@ impl Finishing<'_, '_> {
             &views,
             &over,
             &stated,
+            &self.drawn_fingers()?,
             &mosfets,
             &placed,
             &mut checked,
@@ -1145,8 +1146,7 @@ impl Finishing<'_, '_> {
     /// (`PlacedGroups.gates`): the rows' records, as the rows finally
     /// stand, of the groups sorted by name, a member's fingers the count
     /// of its channels, the last of a path's. Every block that the program
-    /// places a row of cells places, whose records the rows hold; none is
-    /// placed by `Cell.place`, which `placed_gates` recognises in its cell.
+    /// places a row of cells places, whose records the rows hold.
     pub(crate) fn placed_gates(&self) -> Result<Vec<techniques::matched_gates::Placed>, Stop> {
         let groups = self.placed_groups()?;
         let mut found: Vec<techniques::matched_gates::Placed> = Vec::new();
@@ -1275,6 +1275,7 @@ impl Finishing<'_, '_> {
         Ok(techniques::dummy_switches::stray_dummy_switches(
             &shapes,
             &statements,
+            &self.drawn_fingers()?,
             &self.mosfets(),
         ))
     }

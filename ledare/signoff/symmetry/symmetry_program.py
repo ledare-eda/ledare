@@ -148,7 +148,7 @@ def report_of(
     block lists, which its test reads. Without `extraction`, as of readings
     of a netlist of text, parallel passives that the drops need the sizes of
     are refused. The program reads and checks `cells`, where given, which tell
-    the cards of passives in parallel apart where a group's drops read them;
+    the cards of devices in parallel apart where a group's drops read them;
     without them, such drops are unchecked."""
     found = _run(pdk, circuit, readings, None, extraction, cells)
     assert isinstance(found, symmetry_report_pb2.SymmetryReport)

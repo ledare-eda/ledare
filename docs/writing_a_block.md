@@ -1688,17 +1688,16 @@ precise helpers emit those requirements by default. It reads two checks from the
 target's exceptions file (below): `symmetry`, a parasitic that differs from its
 mirror image's, as the report names it, `capacitance between M1.d and vss`, a
 group's coupling, `M0+M1+M2: equal_coupling_per_unit`, and a group alone that
-the test doesn't compare, `M1+M2`; and `drops`, a group whose drops fall short,
+the test doesn't compare, `X1+X2`; and `drops`, a group whose drops fall short,
 or whose members are off at the typical state, or whose members' cards in
 parallel no point of the extraction tells apart, `M1+M2`. Each member's drops
-are of its own cards, which, of passives in parallel on the same nets, the
-layout's cells tell apart by the strip or plate that holds each card's point,
-while the current that each card carries is its pool's equal share. The test
-doesn't compare a group of instances, or one of MOSFETs with a member in
-parallel with another device on the same nets, which no record of the drawing
-tells apart, and its report says why. A mirrored capacitance comparison is
-always named by the lexicographically first of the two net pairs, even when that
-side is `0 fF` and has no capacitor card in the extracted netlist; if a
+are of its own cards, which, of passives or MOSFETs in parallel on the same
+nets, the layout's cells tell apart by the strip, plate or finger that holds
+each card's point. A passive's card carries an equal share of its pool's current
+and a MOSFET's of its own device's. The test doesn't compare a group of
+instances, and its report says why. A mirrored capacitance comparison is always
+named by the lexicographically first of the two net pairs, even when that side
+is `0 fF` and has no capacitor card in the extracted netlist; if a
 `known_violation` entry lists the mirror-image name, the symmetry test fails and
 names the canonical comparison to copy in its place. The test passes when what
 the block lists for it, each item with why (`known_violation` with
@@ -2170,10 +2169,11 @@ from the parameters on each PDK has the hashes in that file, an entry per PDK:
 the block's own parameters only, as a size that no target declares needn't draw.
 It draws nothing itself: it reads what the layout action,
 `:inverter_<pdk>_layout`, drew. It also recognises the transistors' fingers in
-each layout it reads, from the shapes (`ledare/signoff/cells/tree_fingers.rs`),
-and fails if they aren't the schematic's devices'. The file must exist: create a
-new one empty (`touch blocks/inverter/inverter_layout_golden.txtpb`, with its
-parent directory when needed), then write or refresh it with
+each layout it reads, from the shapes and the cell's record of them
+(`ledare/signoff/cells/tree_fingers.rs`), and fails if they aren't the
+schematic's devices'. The file must exist: create a new one empty
+(`touch blocks/inverter/inverter_layout_golden.txtpb`, with its parent directory
+when needed), then write or refresh it with
 `bazel run //blocks/inverter:inverter_layout_golden -- --update` (see
 [Changing what layout code draws](layout.md#changing-what-layout-code-draws)).
 Another layout that the block keeps is a variant's, which opts into its own
@@ -3289,8 +3289,8 @@ Spec line), it has no spec or no layout, or it is a guideline that only a limit
 of the block's spec can hold and the spec states none (`holds`; see
 [Spec](#spec)); and Unsupported where Ledare can't check it yet in what the
 block has: a matched group of instances, which the matching test has no rules
-for yet, or one that the symmetry test doesn't compare, of instances or of
-MOSFETs in parallel, which the block's exceptions file then lists alone, as
+for yet, or one that the symmetry test doesn't compare, of instances, which the
+block's exceptions file then lists alone, as
 [layout_coverage.md](layout_coverage.md) lists, and which the Symmetry line
 rates as [BUILD](#build) states. What the PDK doesn't support checking in what
 the block has isn't listed: a hazard that the PDK answers unchecked, unless the

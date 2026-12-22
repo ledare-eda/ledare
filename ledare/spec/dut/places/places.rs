@@ -54,14 +54,14 @@ use buffa::{EnumValue, MessageField};
 pub use cell_box::{BboxError, bbox};
 pub use cell_tree::{Refusal as CellTreeRefusal, Tree};
 use circuit_rust_proto::ledare::{
-    Cards, Device, Module, Package, Polarity as ProtoPolarity, cards, device, module,
+    Cards, Module, Package, Polarity as ProtoPolarity, cards, device, module,
 };
 use compile_rust_proto::ledare::sim as compile;
 use extraction_rust_proto::ledare::{Extraction, extraction};
 use fingers::Found;
 pub use geometry::Rect;
 use net_names::Raised;
-use pdk_rust_proto::ledare::Pdk;
+use pdk_rust_proto::ledare::{LayoutRules, Pdk};
 /// The drawn cells' strips and plates, which [`place_cards`] reads.
 pub use placed_passives::Drawn;
 use placed_passives::Holding;
@@ -454,10 +454,11 @@ fn cached_bbox(tree: &Tree, slot: &mut Option<Rect>) -> Result<Rect, Error> {
 
 /// The places of the fingers of finished cell `tree` and of the cells placed
 /// in it, whose modules are `package`'s, from the cell's centre, without the
-/// dummies that the cells report (`places.py`'s `drawn`).
-pub fn drawn(tree: &Tree, package: &Package) -> Result<Vec<Place>, Error> {
+/// dummies that the cells report (`places.py`'s `drawn`); `rules` are the
+/// PDK's layout rules, which the fingers are recognised by.
+pub fn drawn(tree: &Tree, package: &Package, rules: &LayoutRules) -> Result<Vec<Place>, Error> {
     let polarity = polarities(package);
-    let found = tree_fingers::of_tree(tree, package)?;
+    let found = tree_fingers::of_tree(tree, package, rules)?;
     let mut cell_box: Option<Rect> = None;
     let mut places = Vec::new();
     for finger in &found {
@@ -534,27 +535,6 @@ fn device_cards(cards: &Cards) -> Vec<TypedDeviceCard<'_>> {
         .collect()
 }
 
-/// The dummies that `tree` and the cells placed in it report, by module name,
-/// built via `tree_fingers::dummies` (matching `dummies.py`'s `by_module`).
-fn dummies_by_module(tree: &Tree) -> HashMap<String, Vec<Device>> {
-    let mut found = HashMap::new();
-    for at in 0..tree.cells().len() {
-        let cell_dummies = tree_fingers::dummies(tree, at);
-        if !cell_dummies.is_empty() {
-            let devices: Vec<Device> = cell_dummies
-                .into_iter()
-                .map(|(name, mosfet)| Device {
-                    name,
-                    kind: Some(device::Kind::Mosfet(Box::new(mosfet))),
-                    ..Default::default()
-                })
-                .collect();
-            found.insert(tree.name(at).to_string(), devices);
-        }
-    }
-    found
-}
-
 /// Formats `nm` in micrometres as Python's `f"{nm / 1000:g}"`.
 fn um_g(nm: i64) -> String {
     python_format::format_g(python_format::true_divide(nm, 1000))
@@ -564,11 +544,13 @@ fn um_g(nm: i64) -> String {
 /// finger of the drawn cell `tree` (of `package`'s top module), given each
 /// device's channel point in `points` (`places.py`'s `extracted`): of each
 /// point, the recognised fingers whose channels hold it, by their lookup
-/// (`rect_index::PointLookup`).
+/// (`rect_index::PointLookup`); `rules` are the PDK's layout rules, which
+/// the fingers are recognised by.
 pub fn extracted(
     cards: &Cards,
     tree: &Tree,
     package: &Package,
+    rules: &LayoutRules,
     points: &BTreeMap<String, (i64, i64)>,
 ) -> Result<Vec<Place>, Error> {
     let mosfets = net_names::mosfet_cells(package);
@@ -579,7 +561,7 @@ pub fn extracted(
         .into_iter()
         .map(|d| (d.name.clone(), d))
         .collect();
-    let dummies = dummies_by_module(tree);
+    let dummies = tree_fingers::dummies_by_module(tree);
     for d in net_names::dummy_devices(package, &dummies).map_err(Error::Names)? {
         schematic.insert(d.name.clone(), d);
     }
@@ -596,7 +578,7 @@ pub fn extracted(
     }
 
     let polarity = polarities(package);
-    let found = tree_fingers::of_tree(tree, package)?;
+    let found = tree_fingers::of_tree(tree, package, rules)?;
     let mut cell_box: Option<Rect> = None;
     let mut problems: Vec<String> = Vec::new();
     let mut places: Vec<Place> = Vec::new();
@@ -1394,6 +1376,7 @@ pub fn attach_places(
     dut: &Module,
     tree: &Tree,
     package: &Package,
+    rules: &LayoutRules,
     points: Option<&BTreeMap<String, (i64, i64)>>,
 ) -> Result<Vec<Place>, Error> {
     if let Some(module::Body::Cards(cards)) = &dut.body {
@@ -1408,7 +1391,7 @@ pub fn attach_places(
             )));
         };
         check_cell_top(tree, package)?;
-        return extracted(cards, tree, package, points);
+        return extracted(cards, tree, package, rules, points);
     }
     if dut.name != package.top {
         return Err(Error::WrongBlock {
@@ -1417,7 +1400,7 @@ pub fn attach_places(
         });
     }
     check_cell_top(tree, package)?;
-    drawn(tree, package)
+    drawn(tree, package, rules)
 }
 
 /// Computes both the places and (for an extracted module of cards) the units
@@ -1433,7 +1416,7 @@ pub fn attach(
     points: Option<&BTreeMap<String, (i64, i64)>>,
     sizes: Option<&BTreeMap<String, (i64, i64)>>,
 ) -> Result<Attached, Error> {
-    let found_places = attach_places(dut, tree, package, points)?;
+    let found_places = attach_places(dut, tree, package, &pdk.layout, points)?;
     let found_units = match &dut.body {
         Some(module::Body::Cards(cards)) => Some(units(
             cards,

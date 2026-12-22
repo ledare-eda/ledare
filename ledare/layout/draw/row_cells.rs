@@ -10,7 +10,9 @@
 //! and the cell as placed (`_RowCell`), its shapes at every depth named as
 //! `_flat` names the layout's nets, and its box.
 
-use cell_rust_proto::ledare::{Library, Pin, Placement as PlacementMessage, Shape, cell};
+use cell_rust_proto::ledare::{
+    DeviceRect, Library, Pin, Placement as PlacementMessage, Shape, cell,
+};
 use cell_tree::{Refusal, Tree};
 use child_cells::Children;
 use circuit_rust_proto::ledare::{Instance, Module, Package, intent, module};
@@ -25,7 +27,9 @@ use std::collections::HashMap;
 
 /// A cell that a row of cells placed (layout.py's `_RowCell`): its
 /// instance's name, its row's, its shapes at every depth with the layout's
-/// nets, in its own coordinates, and its box; and of a subcell's, the axis
+/// nets, in its own coordinates, and its box; and of a subcell's, the
+/// fingers that it records drawing (cell.proto's `Geometry.fingers`), which
+/// are the layout's own, a block's being its own cell's, and the axis
 /// height about which it is its own image top to bottom, twice over, in its
 /// own coordinates, or why its own drawing settled none (cell.proto's
 /// `Geometry.twice_axis_y`, `axis_unsettled`), which a frame that relies on
@@ -36,6 +40,7 @@ pub struct RowCell {
     pub row: String,
     pub shapes: Vec<Shape>,
     pub bbox: Rect,
+    pub fingers: Vec<DeviceRect>,
     pub own_axis: OwnAxis,
 }
 
@@ -347,14 +352,15 @@ pub fn placed_cells(
             let subcell = subcells
                 .iter()
                 .find(|s| s.part.as_option().is_some_and(|p| p.name == at.name));
-            let (shapes, bbox, cell, own_axis) = match subcell {
+            let (shapes, bbox, cell, fingers, own_axis) = match subcell {
                 Some(subcell) => {
                     use buffa::Message;
                     let library = subcell.cells.as_option().cloned().unwrap_or_default();
                     let tree = Tree::read(library.encode_to_vec())?;
                     let shapes = flattened(&tree, 0, module, "", &HashMap::new(), &blocks, 0)?;
                     let top = tree.name(0).to_string();
-                    // What its top cell records of its own axis.
+                    // What its top cell records of its fingers and its own
+                    // axis.
                     let geometry = (library.cells.iter()).find_map(|c| match &c.body {
                         Some(cell::Body::Geometry(g)) if c.name == top => Some(g),
                         _ => None,
@@ -365,7 +371,8 @@ pub fn placed_cells(
                             .map(|g| g.axis_unsettled.clone())
                             .unwrap_or_default(),
                     };
-                    (shapes, bounds(&tree, 0, 0)?, top, own_axis)
+                    let fingers = geometry.map(|g| g.fingers.clone()).unwrap_or_default();
+                    (shapes, bounds(&tree, 0, 0)?, top, fingers, own_axis)
                 }
                 None => {
                     let of = modules.get(at.name.as_str()).copied().unwrap_or_default();
@@ -385,6 +392,7 @@ pub fn placed_cells(
                         shapes,
                         bounds(tree, 0, 0)?,
                         tree.name(0).to_string(),
+                        Vec::new(),
                         OwnAxis::Block,
                     )
                 }
@@ -404,6 +412,7 @@ pub fn placed_cells(
                     row: row.name.clone(),
                     shapes,
                     bbox,
+                    fingers,
                     own_axis,
                 },
             ));

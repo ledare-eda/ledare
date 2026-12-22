@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    MC, of core, above MT, of thick oxide, in one frame, the substrate's taps between them. Each row
+    ends on vss with a dummy beside each end, so that the cell reports a dummy of each class, of one
+    size, on vss.
+"""
+
+layout(
+    interface = interface(ports = [port("g", g_col), port("y", y_col), port("vss", vss_col)]),
+    frames = [
+        frame(
+            columns = [
+                left_end(top, core, middle, thick, bottom),
+                right_end(top, core, middle, thick, bottom),
+                g_col := column("g", to = ["top", "bottom"]),
+                y_col := column("y", to = ["top", "bottom"]),
+                vss_col := column("vss", to = ["top", "bottom"]),
+            ],
+            rows = [
+                top := rail("vss", vss_col),
+                t_g1 := track(wire("g", gate(core, "g"), g_col)),
+                core := row("MC", sd = "down", dummies = 1),
+                t_y1 := track(wire("y", contacts(core, "y"), y_col)),
+                middle := rail("vss", contacts(core, "vss"), vss_col),
+                t_g2 := track(wire("g", gate(thick, "g"), g_col)),
+                thick := row("MT", sd = "down", dummies = 1),
+                t_y2 := track(wire("y", contacts(thick, "y"), y_col)),
+                bottom := rail("vss", contacts(thick, "vss"), vss_col),
+            ],
+        ),
+    ],
+)

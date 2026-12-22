@@ -40,16 +40,17 @@ pub struct Devices {
 
 /// The devices of `tree`'s top cell and of the cells placed in it, in its
 /// coordinates, by its paths, whose circuit's modules `modules` holds by
-/// name; its passives' units by the PDK's layout `rules`, none where they
-/// aren't given. Refused as `read_with_modules` refuses the same tree's,
+/// name, by the PDK's layout `rules`; its passives' units where `passives`.
+/// Refused as `read_with_modules` refuses the same tree's,
 /// the fingers first.
 pub fn devices(
     tree: &Tree,
     modules: &HashMap<&str, &Module>,
-    rules: Option<&LayoutRules>,
+    rules: &LayoutRules,
+    passives: bool,
 ) -> Result<Devices, Failure> {
-    let fingers = fingers_of(tree, modules)?;
-    let units = units_of(tree, modules, rules)?;
+    let fingers = fingers_of(tree, modules, rules)?;
+    let units = units_of(tree, modules, rules, passives)?;
     let dummies = dummies_of(&fingers, modules);
     Ok(Devices {
         fingers: crossed_fingers(&fingers, &dummies, true),

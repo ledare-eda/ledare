@@ -6,13 +6,13 @@
 //! member, by its explicit electrical intents, on the nets that its members
 //! share. MOSFETs' drops (their terminals' mean potentials, with every
 //! device's current at the operating point flowing into the net) and
-//! coupling (each drain's capacitance to the net, per unit finger);
-//! resistors' and capacitors' drops (the share of each member's voltage
-//! that its wiring takes, at the cards that it owns, `allocation::Owner`)
-//! and coupling (each electrical element's other
-//! end's capacitance to the net, per unit, the members on the same two nets
-//! one element). See mirror.py's docstring for what each rule means and why
-//! its limits are what they are.
+//! coupling (each electrical element's drain's capacitance to the net, per
+//! unit finger); resistors' and capacitors' drops (the share of each
+//! member's voltage that its wiring takes) and coupling (each element's
+//! other end's capacitance to the net, per unit). A member's drops are at
+//! the cards that it owns (`allocation::Owner`), and the members on the same
+//! two nets are one element. See mirror.py's docstring for what each rule
+//! means and why its limits are what they are.
 //!
 //! Every name, count, order, limit's expression and refusal is the one that
 //! mirror.py's comparison of the groups gave, which this crate replaced
@@ -69,7 +69,7 @@ const NO_UNITS: &str = "no spread of two of its units was measured";
 /// tolerance plus the relative of the larger: capacitances in fF.
 const CAPACITANCE_TOLERANCE: (f64, f64) = compare::CAPACITANCE_TOLERANCE;
 
-/// A side of a comparison: a member, or the members of a passive group's
+/// A side of a comparison: a member, or the members of a group's
 /// electrical element (`Element`), by their names, in the order of their
 /// names' letters and numbers (`circuit::names::in_order`).
 #[derive(Clone, Debug, PartialEq)]
@@ -89,7 +89,7 @@ impl Side {
 }
 
 /// Two members of a matched group compared on a net that they share, or
-/// two of a passive group's electrical elements (`MemberComparison`).
+/// two of its electrical elements (`MemberComparison`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct MemberComparison {
     pub net: String,
@@ -407,22 +407,17 @@ pub fn unit_of(member: &Device) -> Device {
 
 /// Python's true division of two whole numbers, as `1 / units` divides:
 /// a ZeroDivisionError of a zero.
-fn ratio(n: i64, d: i64) -> Result<f64, Raised> {
+fn ratio(n: i128, d: i128) -> Result<f64, Raised> {
     if d == 0 {
         return Err(Raised::new("ZeroDivisionError", "division by zero"));
     }
-    Ok(python_format::true_divide(n, d))
+    Ok(python_format::true_divide_wide(n, d))
 }
 
-/// Python's division of a float by a whole number: a ZeroDivisionError of
-/// a zero, as `float / int` raises it.
-fn per(value: f64, units: i64) -> Result<f64, Raised> {
-    per_total(value, i128::from(units))
-}
-
-/// `per` of a total of units past 64 bits, which converts to the nearest
-/// float, as Python's int does, before it divides.
-fn per_total(value: f64, units: i128) -> Result<f64, Raised> {
+/// Python's division of a float by a whole number, which converts to the
+/// nearest float before it divides: a ZeroDivisionError of a zero, as
+/// `float / int` raises it.
+fn per(value: f64, units: i128) -> Result<f64, Raised> {
     if units == 0 {
         return Err(Raised::new("ZeroDivisionError", "float division by zero"));
     }
@@ -559,8 +554,9 @@ fn unspread(unit: &PassiveUnit) -> String {
 /// Attributed schematic device terminals and identical card count sharing their
 /// combined current (`amperes / copies`) for one extracted card terminal on a net,
 /// and whose terminal it is: its card's owner's (`allocation::Owner`), by its
-/// flat name, with that device's own label on this pin; none of MOSFETs' or
-/// diodes' cards in parallel; or why its sub-pool's cards aren't told apart.
+/// flat name, with that device's own label on this pin; none of diodes' cards
+/// in parallel; or why its sub-pool's cards aren't told apart, a MOSFET's of
+/// which has no `members`, as whose current it takes isn't known.
 struct TerminalAllocation {
     members: Vec<(String, &'static str)>,
     copies: usize,
@@ -594,41 +590,48 @@ struct Context<'a> {
     ports: HashSet<&'a str>,
     mirrors: &'a Mirrors,
     terminals: HashMap<String, Vec<OnNet>>,
-    /// Why a net can't be solved: a parallel passive group of no extracted
-    /// card on it, or the attribution of a card on it that failed, the
-    /// first of each net's.
+    /// Why a net can't be solved: a parallel passive group, or a MOSFET in
+    /// parallel, of no extracted card on it, or the attribution of a card on
+    /// it that failed, the first of each net's.
     net_errors: HashMap<String, Rc<str>>,
     capacitances: HashMap<BTreeSet<String>, f64>,
     networks: HashMap<String, Vec<Resistor>>,
     calibrated: &'a Calibrated,
-    passives: Passives,
+    beside: Beside,
     /// What only an element of several members asks for, found the first
     /// time that one does.
     compared_pairs: OnceCell<BTreeSet<MirroredCapacitances>>,
 }
 
-/// The resistors and the capacitors of the flat schematic, the top module's
-/// and its placed blocks', each by its path ("C9", "X1/C1"), by their kind
-/// and their two ends' flat nets, either way round, in the walk's order
-/// (`net_names::schematic_devices_with_paths`).
-type Passives = HashMap<(Compared, BTreeSet<String>), Vec<String>>;
+/// What a device is in parallel with another by: its kind, and its two ends'
+/// flat nets, either way round, a MOSFET's source and drain, and its gate's.
+type Across = (Compared, BTreeSet<String>, String);
 
-/// The resistors and the capacitors of `schematic`, the flat schematic's
-/// walk (`Passives`).
-fn passives(schematic: &[names::SchematicDevice<'_>]) -> Passives {
-    let mut found = Passives::new();
+/// The MOSFETs, the resistors and the capacitors of the flat schematic, the
+/// top module's and its placed blocks', each by its path ("C9", "X1/C1"), by
+/// what they are across, in the walk's order
+/// (`net_names::schematic_devices_with_paths`).
+type Beside = HashMap<Across, Vec<String>>;
+
+/// What a device of `message`'s kind on `nets` is across, where the check
+/// compares its kind.
+fn across(message: &Device, nets: &[String]) -> Option<Across> {
+    let kind = Compared::of(devices::kind(message)?)?;
+    let (a, b, gate) = match (kind, nets) {
+        (Compared::Mosfet, [d, g, s, ..]) => (d, s, g.clone()),
+        (Compared::Resistor | Compared::Capacitor, [a, b, ..]) => (a, b, String::new()),
+        (Compared::Mosfet | Compared::Resistor | Compared::Capacitor, _) => return None,
+    };
+    Some((kind, [a.clone(), b.clone()].into(), gate))
+}
+
+/// The devices of `schematic`, the flat schematic's walk (`Beside`).
+fn beside(schematic: &[names::SchematicDevice<'_>]) -> Beside {
+    let mut found = Beside::new();
     for device in schematic {
-        let kind = devices::kind(device.message).and_then(Compared::of);
-        let (Some(kind @ (Compared::Resistor | Compared::Capacitor)), [a, b, ..]) =
-            (kind, device.device.nets.as_slice())
-        else {
-            continue;
-        };
-        let ends: BTreeSet<String> = [a.clone(), b.clone()].into();
-        found
-            .entry((kind, ends))
-            .or_default()
-            .push(device.path.clone());
+        if let Some(across) = across(device.message, &device.device.nets) {
+            found.entry(across).or_default().push(device.path.clone());
+        }
     }
     found
 }
@@ -694,17 +697,16 @@ impl Context<'_> {
         Ok(self.compared_pairs()?.contains(&canonical))
     }
 
-    /// Why the coupling of a group of `kind` whose members are `members`
-    /// can't be compared, of its `elements` on each net that its members
-    /// share: each element compared with another whose two nets another
-    /// device of its kind is on, outside the group, a placed block's too,
-    /// whatever its cell, size, body or way round, and those devices; the
-    /// capacitance between the nets is then of their units too, which the
-    /// element's alone can't divide. None where every such element is
-    /// whole.
+    /// Why the coupling of a group whose members are `members` can't be
+    /// compared, of its `elements` on each net that its members share: each
+    /// element compared with another that a device of its kind is in
+    /// parallel with, on its two nets, a MOSFET's gate too, outside the
+    /// group, a placed block's too, whatever its cell, size, body or way
+    /// round, and those devices; the capacitance between the nets is then of
+    /// their units too, which the element's alone can't divide. None where
+    /// every such element is whole.
     fn partial(
         &self,
-        kind: Compared,
         members: &[&Device],
         elements: &[(&str, Vec<Element<'_>>)],
     ) -> Option<String> {
@@ -714,11 +716,16 @@ impl Context<'_> {
             .filter(|(_, of)| of.len() >= 2)
             .flat_map(|(net, of)| of.iter().map(move |e| (*net, e)));
         for (net, element) in compared {
-            let ends: BTreeSet<String> = [net.to_string(), element.other.to_string()].into();
-            let outside: Vec<String> = (self.passives.get(&(kind, ends)).into_iter().flatten())
-                .filter(|path| !names.contains(path.as_str()))
-                .cloned()
-                .collect();
+            let mut outside: Vec<String> = Vec::new();
+            for member in &element.members {
+                let across = across(member, &nets_of(member));
+                let on = across.and_then(|across| self.beside.get(&across));
+                for path in on.into_iter().flatten() {
+                    if !names.contains(path.as_str()) && !outside.contains(path) {
+                        outside.push(path.clone());
+                    }
+                }
+            }
             if outside.is_empty() {
                 continue;
             }
@@ -807,19 +814,16 @@ impl Context<'_> {
         Ok((on_net, found))
     }
 
-    /// Why the drops of a passive group of `members`, whose ends are on
-    /// `nets`, can't read each member's own cards, where evidence that
-    /// tells them apart is missing; none where each card that may be a
-    /// member's, its sub-pool holding one, has its owner. A member whose
-    /// cards on its end `a` all have their owners has as many as its
-    /// multiplier, whatever another's evidence lacks.
+    /// Why the drops of a group of `members` on `nets` can't be read, where
+    /// evidence that tells cards apart is missing; none where each card that
+    /// may be a member's, its sub-pool holding one, and each card of MOSFETs
+    /// in parallel on the nets, whose current is its owner's, has its owner.
     ///
     /// # Errors
     ///
     /// A MirrorError, of the group, where a net can't be solved
-    /// (`Context::on`), its cards' evidence contradicts itself, or a member
-    /// whose cards all have their owners has other than its multiplier of
-    /// them: every contradiction, across every net, before a missing owner.
+    /// (`Context::on`) or its cards' evidence contradicts itself: every
+    /// contradiction, across every net, before a missing owner.
     fn unowned(
         &self,
         group: &str,
@@ -831,7 +835,9 @@ impl Context<'_> {
         for net in nets {
             for terminal in self.on(net)? {
                 let allocated = &terminal.allocation;
-                if !(allocated.members.iter()).any(|(device, _)| names.contains(device.as_str())) {
+                let members = &allocated.members;
+                if !(members.is_empty() || members.iter().any(|(d, _)| names.contains(d.as_str())))
+                {
                     continue;
                 }
                 match allocated.owner.as_ref().map_err(|why| &**why) {
@@ -845,6 +851,18 @@ impl Context<'_> {
                 }
             }
         }
+        Ok(missing)
+    }
+
+    /// That each of `members`, a passive group's, whose cards on its end `a`
+    /// all have their owners has as many as its multiplier, whatever
+    /// another's evidence lacks.
+    ///
+    /// # Errors
+    ///
+    /// A MirrorError, of the group, where one has other, or its net can't be
+    /// solved (`Context::on`).
+    fn counted(&self, group: &str, members: &[&Device]) -> Result<(), Raised> {
         for m in members {
             let ((a, _), multiplier) = passive(m);
             let pooled: Vec<&OnNet> = (self.on(a)?.iter())
@@ -873,7 +891,19 @@ impl Context<'_> {
                 ));
             }
         }
-        Ok(missing)
+        Ok(())
+    }
+}
+
+/// The nets of `device`, one of the top module's, a MOSFET's or a passive's,
+/// in its pins' order.
+fn nets_of(device: &Device) -> Vec<String> {
+    match &device.kind {
+        Some(device::Kind::Mosfet(m)) => vec![m.d.clone(), m.g.clone(), m.s.clone()],
+        _ => {
+            let (a, b) = passive(device).0;
+            vec![a.to_string(), b.to_string()]
+        }
     }
 }
 
@@ -900,16 +930,11 @@ fn mean_of(
     Ok(mean(&values))
 }
 
-/// Each member's unit fingers, by its name (`units`).
-fn named_units<'a>(members: &[&'a Device]) -> Dict<'a, i64> {
-    let mut out = Dict::new();
-    for m in members {
-        out.set(
-            m.name.as_str(),
-            i64::from(mosfet(m).fingers) * i64::from(mosfet(m).multiplier),
-        );
-    }
-    out
+/// A member's unit fingers (`units`), whose sums, past 64 bits where every
+/// member's fingers and multiplier are near 2^31, are whole as Python's ints
+/// are.
+fn unit_fingers(member: &Device) -> i128 {
+    i128::from(mosfet(member).fingers) * i128::from(mosfet(member).multiplier)
 }
 
 /// Each pair of `items`, in order, as `itertools.combinations(items, 2)`.
@@ -917,15 +942,17 @@ fn combinations<T: Copy>(items: &[T]) -> impl Iterator<Item = (T, T)> + '_ {
     (0..items.len()).flat_map(move |i| (i + 1..items.len()).map(move |j| (items[i], items[j])))
 }
 
-/// The same drops of a group of MOSFETs (`drops`).
-fn drops(cx: &Context<'_>, members: &[&Device]) -> Result<RuleComparison, Raised> {
+/// The same drops of a group of MOSFETs (`drops`), `group`, each member's of
+/// the cards that it owns, which leaves the drops unchecked where evidence
+/// that tells cards of MOSFETs in parallel apart, a member or not, is
+/// missing on the members' nets (`Context::unowned`).
+fn drops(cx: &Context<'_>, group: &str, members: &[&Device]) -> Result<RuleComparison, Raised> {
     let Some(operating) = &cx.calibrated.operating else {
         return Ok(RuleComparison::unchecked(
             DROPS,
             cx.calibrated.without.clone(),
         ));
     };
-    let units = named_units(members);
     let drawn = builtin_sum(members.iter().map(|m| {
         operating
             .currents
@@ -935,10 +962,7 @@ fn drops(cx: &Context<'_>, members: &[&Device]) -> Result<RuleComparison, Raised
             .unwrap_or(0.0)
             .abs()
     }));
-    // The units' total as Python's ints sum it, past 64 bits where every
-    // member's fingers and multiplier are near 2^31.
-    let total: i128 = units.items().map(|(_, u)| i128::from(u)).sum();
-    let current = per_total(drawn, total)?;
+    let current = per(drawn, members.iter().map(|m| unit_fingers(m)).sum())?;
     if current < OFF_AMPERES {
         return Ok(RuleComparison::unchecked(
             DROPS,
@@ -947,6 +971,12 @@ fn drops(cx: &Context<'_>, members: &[&Device]) -> Result<RuleComparison, Raised
                 python_format::format_general(current, 3)
             ),
         ));
+    }
+    // Before the unit's spread is asked for, as `passive_drops` finds it.
+    let shared = shared(members);
+    let nets: Vec<&str> = shared.iter().map(|(net, _)| *net).collect();
+    if let Some(why) = cx.unowned(group, members, &nets)? {
+        return Ok(RuleComparison::unchecked(DROPS, why));
     }
     let first = mosfet(members[0]);
     let unit = Mosfet {
@@ -961,17 +991,16 @@ fn drops(cx: &Context<'_>, members: &[&Device]) -> Result<RuleComparison, Raised
     };
     let sigma = operating.unit_sigma(&unit, current)?;
     let mut comparisons = Vec::new();
-    let names: Vec<&str> = members.iter().map(|m| m.name.as_str()).collect();
-    for (net, labels) in shared(members) {
+    for (net, labels) in shared {
         let (on_net, at) = cx.potentials(net, operating)?;
         let mut means: HashMap<&str, f64> = HashMap::new();
         for m in members {
             let found = mean_of(on_net, &at, net, &m.name, label_of(&labels, &m.name))?;
             means.insert(m.name.as_str(), found);
         }
-        for (a, b) in combinations(&names) {
-            let (ua, ub) = (units.get(a).unwrap_or(0), units.get(b).unwrap_or(0));
-            let spread = sqrt((ratio(1, ua)? + ratio(1, ub)?) / 2.0)?;
+        for (a, b) in combinations(members) {
+            let spread = sqrt((ratio(1, unit_fingers(a))? + ratio(1, unit_fingers(b))?) / 2.0)?;
+            let (a, b) = (a.name.as_str(), b.name.as_str());
             comparisons.push(MemberComparison {
                 net: net.to_string(),
                 member: Side::one(a),
@@ -991,38 +1020,45 @@ fn drops(cx: &Context<'_>, members: &[&Device]) -> Result<RuleComparison, Raised
     })
 }
 
-/// The same coupling of a group of MOSFETs (`coupling`).
+/// The same coupling of a group of MOSFETs (`coupling`), of its electrical
+/// elements (`Element`) on each net that its members share, each per unit
+/// finger of all its members: a member alone where no other's drain is on
+/// its own's net.
 fn coupling(cx: &Context<'_>, members: &[&Device]) -> Result<RuleComparison, Raised> {
     let shared = shared(members);
-    let nets: HashSet<&str> = shared.iter().map(|(net, _)| *net).collect();
+    let nets: Vec<&str> = shared.iter().map(|(net, _)| *net).collect();
     let sources: HashSet<&str> = shared
         .iter()
         .filter(|(_, labels)| !labels.items().any(|(_, l)| l == "g"))
         .map(|(net, _)| *net)
         .collect();
     let (absolute, relative) = CAPACITANCE_TOLERANCE;
+    // Each member by its drain, but a diode's, on the gates' net, which every
+    // member shares.
+    let label = |m: &Device, net: &str| {
+        let on = shared.iter().find(|(of, _)| *of == net);
+        label_of(&on.expect("a net that the members share").1, &m.name)
+    };
+    let elements = elements(
+        members,
+        &nets,
+        |m, net| drain(m, label(m, net), &sources),
+        unit_fingers,
+    );
+    if let Some(why) = cx.partial(members, &elements) {
+        return Ok(RuleComparison::unchecked(COUPLING, why));
+    }
     let mut comparisons = Vec::new();
     let mut covered = 0;
-    for (net, labels) in &shared {
-        // Each member's drain, but a diode's, on the gates' net, which every
-        // member shares; a name once, its last, as a dict kept them.
-        let mut drains: Dict<'_, &str> = Dict::new();
-        for m in members {
-            let found = drain(m, label_of(labels, &m.name), &sources);
-            if !nets.contains(found) {
-                drains.set(m.name.as_str(), found);
-            }
+    for (net, of) in &elements {
+        let mut values: Vec<(&Element<'_>, f64)> = Vec::new();
+        for element in of {
+            let total = cx.capacitance(element.other, net);
+            values.push((element, per(total, element.units)?));
         }
-        let mut values: Vec<(&str, f64)> = Vec::new();
-        for (name, found) in drains.items() {
-            let fet = mosfet(cx.devices[name]);
-            let units = i64::from(fet.fingers) * i64::from(fet.multiplier);
-            values.push((name, per(cx.capacitance(found, net), units)?));
-        }
-        let drain_of = |name: &str| drains.get(name).unwrap_or("");
         for ((a, va), (b, vb)) in combinations(&values) {
-            let (member, other) = (Side::one(a), Side::one(b));
-            if cx.covered(&member, &other, [net, drain_of(a)], [net, drain_of(b)])? {
+            let (member, other) = (a.side(), b.side());
+            if cx.covered(&member, &other, [net, a.other], [net, b.other])? {
                 covered += 1;
                 continue;
             }
@@ -1127,7 +1163,9 @@ fn passive_drops(
     // Whose each card is depends on the extraction, the cells and the DC
     // state alone, never on a spread, so that the planner asks for the
     // units that the report reads.
-    if let Some(why) = cx.unowned(group, members, &nets)? {
+    let missing = cx.unowned(group, members, &nets)?;
+    cx.counted(group, members)?;
+    if let Some(why) = missing {
         return Ok(RuleComparison::unchecked(DROPS, why));
     }
     let unit = match spread_of(cx, members, DROPS)? {
@@ -1183,7 +1221,7 @@ fn passive_drops(
     let share_of = |name: &str| shares.get(name).unwrap_or(0.0);
     let mut comparisons = Vec::new();
     for (a, b) in combinations(members) {
-        let (na, nb) = (i64::from(passive(a).1), i64::from(passive(b).1));
+        let (na, nb) = (i128::from(passive(a).1), i128::from(passive(b).1));
         let spread = sqrt((ratio(1, na)? + ratio(1, nb)?) / 2.0)?;
         comparisons.push(MemberComparison {
             net: String::new(),
@@ -1205,14 +1243,14 @@ fn passive_drops(
 }
 
 /// An electrical element of a group, on a net that its members share: the
-/// members whose net that they don't share is one too, `other`, in parallel
-/// between the two nets, as the capacitance between the nets is of all their
-/// units at once. Its units are its members' units summed.
+/// members whose net that they don't share is one too, `other`, a MOSFET's
+/// drain's, as the capacitance between the two nets is of all their units at
+/// once. Its units are its members' units summed.
 struct Element<'a> {
     other: &'a str,
     /// Its members, in the group's order.
     members: Vec<&'a Device>,
-    units: i64,
+    units: i128,
 }
 
 /// On each of the nets `shared` that `members` all share, in their order,
@@ -1221,22 +1259,20 @@ struct Element<'a> {
 /// member with its count of units, `units`, which the caller gives.
 fn elements<'a>(
     members: &[&'a Device],
-    shared: &HashSet<&'a str>,
+    shared: &[&'a str],
     other: impl Fn(&'a Device, &'a str) -> &'a str,
-    units: impl Fn(&'a Device) -> i64,
+    units: impl Fn(&'a Device) -> i128,
 ) -> Vec<(&'a str, Vec<Element<'a>>)> {
-    let mut sorted: Vec<&str> = shared.iter().copied().collect();
-    sorted.sort_unstable();
     let mut elements: Vec<(&str, Vec<Element<'_>>)> = Vec::new();
-    for net in sorted {
+    for &net in shared {
         let mut of: Vec<Element<'_>> = Vec::new();
         for &m in members {
             let other = other(m, net);
-            if shared.contains(other) {
+            if shared.contains(&other) {
                 continue;
             }
-            // Whole counts of 32 bits, as a passive's multiplier, which no
-            // number of members sums past 64.
+            // Products of two counts of 32 bits at most, which no number of
+            // members sums past 128.
             match of.iter_mut().find(|element| element.other == other) {
                 Some(element) => {
                     element.members.push(m);
@@ -1295,7 +1331,8 @@ fn passive_coupling(
             Some(so_far) => so_far.intersection(&pair).copied().collect(),
         });
     }
-    let shared = shared.unwrap_or_default();
+    let mut shared: Vec<&str> = shared.unwrap_or_default().into_iter().collect();
+    shared.sort_unstable();
     // On each net that the members all share, the elements of the members
     // by their other ends, each of its multiplier of units: the pairs to
     // compare are each two of a net's, found before the units' spread is
@@ -1308,9 +1345,9 @@ fn passive_coupling(
             let (a, b) = passive(m).0;
             [a, b].into_iter().find(|end| *end != net).unwrap_or(net)
         },
-        |m| i64::from(passive(m).1),
+        |m| i128::from(passive(m).1),
     );
-    if let Some(why) = cx.partial(kind, members, &elements) {
+    if let Some(why) = cx.partial(members, &elements) {
         return Ok(RuleComparison::unchecked(COUPLING, why));
     }
     let any_pair = elements.iter().any(|(_, of)| of.len() >= 2);
@@ -1419,8 +1456,8 @@ pub fn compare_groups_of(
     let ports: HashSet<&str> = top.ports.iter().map(|p| p.name.as_str()).collect();
     // The flat schematic's mirror images and its one walk, with its
     // devices' paths, which the cards' candidates, the flat nets, the
-    // attribution, the cards' owners and the coupling's index of passives
-    // read.
+    // attribution, the cards' owners and the coupling's index of the devices
+    // in parallel read.
     let own;
     let schematic = match schematic {
         Some(given) => given,
@@ -1432,13 +1469,8 @@ pub fn compare_groups_of(
     let sizing = Sizing::of(pdk, evidence);
     let extracted = schematic.extracted(cards, &sizing.extracted_cells)?;
     let mut allocated = allocation::allocate_cards(extracted, schematic, &sizing)?;
-    let mut seen: HashSet<String> = HashSet::new();
-    let mut order: Vec<String> = Vec::new();
     let mut terminals: HashMap<String, Vec<OnNet>> = HashMap::new();
     for (card, card_alloc) in extracted.iter().zip(allocated.cards) {
-        if seen.insert(card.name.clone()) {
-            order.push(card.name.clone());
-        }
         let alloc = match card_alloc {
             Ok(alloc) => alloc,
             Err(why) => {
@@ -1449,6 +1481,9 @@ pub fn compare_groups_of(
                 continue;
             }
         };
+        if alloc.owner == Owner::Dummy {
+            continue;
+        }
         for terminal in &card.terminals {
             // The owner's own label on this pin, kept before the terminal's
             // devices are filtered to those that supply its current.
@@ -1460,7 +1495,7 @@ pub fn compare_groups_of(
                         card.extracted.name, card.name, terminal.net
                     )))),
                 },
-                Owner::Pooled => Ok(None),
+                Owner::Pooled | Owner::Dummy => Ok(None),
                 Owner::Unowned(why) => Err(Rc::clone(why)),
             };
             let members = (terminal.members.iter())
@@ -1496,7 +1531,7 @@ pub fn compare_groups_of(
         capacitances,
         networks,
         calibrated,
-        passives: passives(&schematic.walk),
+        beside: beside(&schematic.walk),
         compared_pairs: OnceCell::new(),
     };
     let mut results = Vec::new();
@@ -1536,36 +1571,10 @@ pub fn compare_groups_of(
             ));
             continue;
         };
-        // A MOSFET in parallel with another device, on the same nets, leaves
-        // a group of MOSFETs not compared: no record of the drawing tells
-        // their fingers' cards apart, which the drops read, and the
-        // coupling would take the whole capacitance between the nets that
-        // they share as each one's. A passive group's drops read each
-        // member's own cards, its owner's (`allocation::Owner`), and its
-        // coupling compares its elements, the members on the same two nets
-        // together (`passive_coupling`).
-        if kind == Compared::Mosfet {
-            let wanted: HashSet<&str> = group.members.iter().map(String::as_str).collect();
-            let mut parallel: Vec<&String> = order
-                .iter()
-                .filter(|name| name.contains('+') && name.split('+').any(|n| wanted.contains(n)))
-                .collect();
-            parallel.sort();
-            if let Some(first) = parallel.first() {
-                results.push(result(
-                    Vec::new(),
-                    format!(
-                        "{} are in parallel, on the same nets, which the extracted netlist can't tell apart",
-                        first.replace('+', " and ")
-                    ),
-                ));
-                continue;
-            }
-        }
         let mut rules = Vec::new();
         if electrical.contains(&(Electrical::WIRING_DROP_MATCH as i32)) {
             rules.push(match kind {
-                Compared::Mosfet => drops(&cx, &members)?,
+                Compared::Mosfet => drops(&cx, &label, &members)?,
                 Compared::Resistor | Compared::Capacitor => passive_drops(&cx, &label, &members)?,
             });
         }
