@@ -42,7 +42,7 @@ def _nets(placed, row):
     feet = []
     for name, pin in placed.pins.items():
         parts = name.split(".")
-        if len(parts) == 4 and parts[0] == row and parts[2] == "b":
+        if len(parts) == 4 and parts[0] == row.name and parts[2] == "b":
             feet.append(pin)
     nets = []
     for pin in sorted(feet, key = lambda pin: pin.rect.cx):
@@ -67,13 +67,13 @@ def _channel(row, nets, below):
         points = []
         for k, foot in enumerate(contacts(row, net)):
             landing = via(
-                "%s.%s.via%d" % (row, net, k),
+                "%s.%s.via%d" % (row.name, net, k),
                 bottom = plate,
                 top = above_plate,
                 cuts = p().channel_cuts or None,
             )
             segment(
-                "%s.%s.stub%d" % (row, net, k),
+                "%s.%s.stub%d" % (row.name, net, k),
                 foot,
                 landing,
                 layer = plate,
@@ -82,7 +82,7 @@ def _channel(row, nets, below):
             )
             points.append(landing)
         drop = via(
-            "%s.%s.drop" % (row, net),
+            "%s.%s.drop" % (row.name, net),
             bottom = column,
             top = above_plate,
             cuts = p().channel_cuts or None,
@@ -90,7 +90,7 @@ def _channel(row, nets, below):
         points.append(drop)
         for k in range(len(points) - 1):
             track = segment(
-                "%s.%s.track%d" % (row, net, k),
+                "%s.%s.track%d" % (row.name, net, k),
                 points[k],
                 points[k + 1],
                 layer = above_plate,
@@ -98,9 +98,9 @@ def _channel(row, nets, below):
             )
             if k == 0:
                 tracks.append(track)
-            above(bound(row), track, name = "%s.%s.held%d" % (row, net, k))
+            above(bound(row), track, name = "%s.%s.held%d" % (row.name, net, k))
         drops[net] = drop
-    above(name = row + ".channel", *([bound(row)] + tracks + below))
+    above(name = row.name + ".channel", *([bound(row)] + tracks + below))
     return drops
 
 def _top(row):
@@ -109,11 +109,11 @@ def _top(row):
     Gives the via, the top plates' column's stop at the row.
     """
     pads = contacts(row, "top")
-    drop = via(row + ".top.drop", bottom = column, top = above_plate)
-    segment(row + ".top.run", drop, pads[0], layer = above_plate, direction = "right")
+    drop = via(row.name + ".top.drop", bottom = column, top = above_plate)
+    segment(row.name + ".top.run", drop, pads[0], layer = above_plate, direction = "right")
     for k in range(len(pads) - 1):
         segment(
-            "%s.top.%d" % (row, k),
+            "%s.top.%d" % (row.name, k),
             pads[k],
             pads[k + 1],
             layer = above_plate,
@@ -146,25 +146,26 @@ def layout():
         turned = _turns(p().lower, p().lower_turn),
     )
     exclude_fill(
-        "upper",
-        "lower",
+        upper,
+        lower,
         why = "the units' own exclusions, merged over the rows and the channel " +
               "between them, which DE.4 holds 20 um apart where they don't merge",
     )
     gaps = []
     if p().channel != None:
-        gaps = [exact_gap("upper", "lower", p().channel)]
-    placed = place_rows([upper, lower, rail("tie", "vss")], gaps = gaps)
+        gaps = [exact_gap(upper, lower, p().channel)]
+    tie = rail("tie", "vss")
+    placed = place_rows([upper, lower, tie], gaps = gaps)
 
-    upper_nets = _nets(placed, "upper")
-    lower_nets = _nets(placed, "lower")
-    upper_drops = _channel("upper", upper_nets, [bound("lower")])
-    lower_drops = _channel("lower", lower_nets, [bound("tie")])
+    upper_nets = _nets(placed, upper)
+    lower_nets = _nets(placed, lower)
+    upper_drops = _channel(upper, upper_nets, [bound(lower)])
+    lower_drops = _channel(lower, lower_nets, [bound(tie)])
 
     # The top plates' column, left of the rows.
-    top_column = _column("top", [_top("lower"), _top("upper")])
-    left_of(top_column, bound("upper"), name = "top.upper")
-    left_of(top_column, bound("lower"), name = "top.lower")
+    top_column = _column("top", [_top(lower), _top(upper)])
+    left_of(top_column, bound(upper), name = "top.upper")
+    left_of(top_column, bound(lower), name = "top.lower")
 
     # The bottom plates' columns right of the rows, in the order of their
     # nets' first feet, the upper row's first, each through its drops from
@@ -183,8 +184,8 @@ def layout():
     segment("vss.rail", rail_end, vss_drop, layer = "m1", direction = "right", continues = True)
     vss_column = _column("vss", [vss_drop])
     columns = [col for _, col in net_columns] + [vss_column]
-    left_of(name = "columns.upper", *([bound("upper")] + columns))
-    left_of(bound("lower"), columns[0], name = "columns.lower")
+    left_of(name = "columns.upper", *([bound(upper)] + columns))
+    left_of(bound(lower), columns[0], name = "columns.lower")
     return interface(
         ports = [port("top", run(top_column))] +
                 [port(net, run(col)) for net, col in net_columns] +

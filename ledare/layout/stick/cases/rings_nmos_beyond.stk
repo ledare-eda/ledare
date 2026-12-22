@@ -21,17 +21,13 @@ layout(
             ],
             rows = [
                 ringtop := rail("vss", bulk_pin),
-                m1 := row(
-                    "M1",
-                    above = [t_g := track(wire("g", gate(m1, "g"), g_col))],
-                    sd = "down",
-                ),
+                m1 := row("M1", above = [t_g := track(wire("g", gate(m1), g_col))], sd = "down"),
                 t_a := track(
-                    wire("a", contacts(m1, "a"), a_down),
+                    wire("a", contacts(m1), a_down),
                     w_a := wire("a", a_down, layer = "m1", to = "right"),
                 ),
                 t_g_out := track(wire("g", g_col, g_pin)),
-                bottom := rail("vss", contacts(m1, "vss"), ring = ringtop),
+                bottom := rail("vss", contacts(m1), ring = ringtop),
             ],
         ),
     ],

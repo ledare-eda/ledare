@@ -850,7 +850,7 @@ impl Recorded {
 
 /// What the rooms of a finishing share: the pins, the abutting sides with what may meet
 /// them, the spacing statements' separations, the gates kept off, the
-/// least rows and the `least_spaces` statements.
+/// least rows and the `allow_min_space` statements.
 struct Shared {
     pins: Vec<Kept>,
     abutting: Vec<Side>,
@@ -1163,7 +1163,7 @@ impl Finishing<'_, '_> {
             separations,
             keep_off: shared.keep_off.clone(),
             capacitor_bases: relaxed_room::Bases::new(bases),
-            least_spaces: shared.spaces.clone(),
+            allow_min_space: shared.spaces.clone(),
             deck_plates: plates.into(),
             plate_metal: plate_metal.into(),
             wide_metal: wide_metal.into(),
@@ -1550,10 +1550,10 @@ impl Finishing<'_, '_> {
             }
         }
         let keep_off = self.kept_off_gates()?;
-        let widths = self.relaxations(Relaxed::LeastWidths);
+        let widths = self.relaxations(Relaxed::NoWidening);
         let pads = self.relaxations(Relaxed::NoEndPads);
         let unfilled = self.relaxations(Relaxed::NoNotchFill);
-        let spaces = self.relaxations(Relaxed::LeastSpaces);
+        let spaces = self.relaxations(Relaxed::AllowMinSpace);
         let enclosed = self.relaxations(Relaxed::LeastEnclosures);
         let capped = self.relaxations(Relaxed::LeastEndCaps);
         // The routing's vias' cuts that statements name.

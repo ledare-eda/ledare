@@ -231,10 +231,10 @@ fn a_landing_on_a_cells_pins_holds_only_the_routes_layer() {
             rows = [
                 stages := cells(
                     \"X1\",
-                    above = [t_a := track(wire(\"a\", contacts(stages, \"a\"), layer = \"m4\"))],
+                    above = [t_a := track(wire(\"a\", contacts(stages), layer = \"m4\"))],
                 ),
                 pair := row(\"M1\", sd = \"up\"),
-                t_s := track(wire(\"s\", contacts(pair, \"s\"), layer = \"m3\")),
+                t_s := track(wire(\"s\", contacts(pair), layer = \"m3\")),
             ],
         ),
     ],

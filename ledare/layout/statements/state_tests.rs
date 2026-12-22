@@ -356,7 +356,7 @@ fn techniques_are_stated_after_the_rows_and_the_rows_figures_before() {
             layers: vec![],
         }),
         side("v1", "w1", "m1", None),
-        relaxed(Relaxed::LeastSpaces, &[], &["diff"], "w"),
+        relaxed(Relaxed::AllowMinSpace, &[], &["diff"], "w"),
     ] {
         assert_eq!(problem(&unplaced, &[], &[statement]), "");
     }
@@ -376,7 +376,7 @@ fn techniques_are_stated_after_the_rows_and_the_rows_figures_before() {
             )
         );
     }
-    let figures = relaxed(Relaxed::LeastSpaces, &[], &["poly"], "w");
+    let figures = relaxed(Relaxed::AllowMinSpace, &[], &["poly"], "w");
     for at in [drawn, not_bare] {
         assert_eq!(
             problem(&at, &[], std::slice::from_ref(&figures)),
@@ -388,8 +388,8 @@ fn techniques_are_stated_after_the_rows_and_the_rows_figures_before() {
     }
     // Of no net and of no metal, whenever they are stated.
     for wrong in [
-        relaxed(Relaxed::LeastSpaces, &["o1"], &["diff"], "w"),
-        relaxed(Relaxed::LeastSpaces, &[], &["poly", "m1"], "w"),
+        relaxed(Relaxed::AllowMinSpace, &["o1"], &["diff"], "w"),
+        relaxed(Relaxed::AllowMinSpace, &[], &["poly", "m1"], "w"),
     ] {
         for at in [unplaced, drawn] {
             assert_eq!(
@@ -403,7 +403,7 @@ fn techniques_are_stated_after_the_rows_and_the_rows_figures_before() {
     }
     // Read before the statements' own checks: a figure stated for no
     // reason is refused as stated after the rows first.
-    let reasonless = relaxed(Relaxed::LeastSpaces, &[], &["diff"], "");
+    let reasonless = relaxed(Relaxed::AllowMinSpace, &[], &["diff"], "");
     assert_eq!(
         problem(&drawn, &[], std::slice::from_ref(&reasonless)),
         format!(
@@ -538,7 +538,7 @@ fn rows_kept_clear_are_next_to_each_other_and_hold_transistors() {
     assert_eq!(cleared_rows(&none, &placed), Err(NoRows));
     assert_eq!(
         problem(&at, &[], &[cleared(&[])]),
-        "blk: clear(): name the rows to keep clear"
+        "blk: keep_clear(): name the rows to keep clear"
     );
 }
 
@@ -1019,11 +1019,11 @@ fn relaxations_name_nets_and_layers_and_cover_each_line_once() {
     let at = layout(&package, &tech, Some(&placed));
     for (statement, words) in [
         (
-            relaxed(Relaxed::LeastWidths, &["zz", "t", "yy"], &[], "w"),
+            relaxed(Relaxed::NoWidening, &["zz", "t", "yy"], &[], "w"),
             "blk has no net 'yy'; blk has no net 'zz'",
         ),
         (
-            relaxed(Relaxed::LeastWidths, &[], &["poly", "via1"], "w"),
+            relaxed(Relaxed::NoWidening, &[], &["poly", "via1"], "w"),
             "unknown layers poly, via1",
         ),
         (
@@ -1045,24 +1045,20 @@ fn relaxations_name_nets_and_layers_and_cover_each_line_once() {
         relaxed(Relaxed::NoEndPads, &[], &["poly"], "w"),
         relaxed(Relaxed::NoNotchFill, &[], &["poly"], "w"),
         relaxed(Relaxed::LeastEndCaps, &["t"], &["poly"], "w"),
-        relaxed(Relaxed::LeastSpaces, &["t"], &["m1"], "w"),
+        relaxed(Relaxed::AllowMinSpace, &["t"], &["m1"], "w"),
     ] {
         assert_eq!(problem(&at, &[], &[statement]), "");
     }
-    let t_m3 = relaxed(Relaxed::LeastWidths, &["t"], &["m3"], "w");
+    let t_m3 = relaxed(Relaxed::NoWidening, &["t"], &["m3"], "w");
     for (statement, whose, place) in [
+        (relaxed(Relaxed::NoWidening, &[], &["m3"], "v"), "t's", "m3"),
         (
-            relaxed(Relaxed::LeastWidths, &[], &["m3"], "v"),
+            relaxed(Relaxed::NoWidening, &["bias", "t"], &[], "v"),
             "t's",
             "m3",
         ),
         (
-            relaxed(Relaxed::LeastWidths, &["bias", "t"], &[], "v"),
-            "t's",
-            "m3",
-        ),
-        (
-            relaxed(Relaxed::LeastWidths, &["t"], &["m3", "m2"], "v"),
+            relaxed(Relaxed::NoWidening, &["t"], &["m3", "m2"], "v"),
             "t's",
             "m3",
         ),
@@ -1088,8 +1084,8 @@ fn relaxations_name_nets_and_layers_and_cover_each_line_once() {
     );
     // Disjoint scopes, another kind, or an equal statement don't.
     for statement in [
-        relaxed(Relaxed::LeastWidths, &["bias"], &["m3"], "v"),
-        relaxed(Relaxed::LeastWidths, &["t"], &["m2"], "v"),
+        relaxed(Relaxed::NoWidening, &["bias"], &["m3"], "v"),
+        relaxed(Relaxed::NoWidening, &["t"], &["m2"], "v"),
         relaxed(Relaxed::NoEndPads, &["t"], &["m3"], "v"),
         t_m3.clone(),
     ] {
@@ -1167,15 +1163,15 @@ fn mirror_images_keep_their_cuts_and_their_opt_outs_alike() {
     );
     let broken = block(vec![symmetric("M1", "M1")]);
     assert_eq!(problem(&layout(&broken, &tech, None), &[], &[one]), "");
-    let opt_out = relaxed(Relaxed::LeastWidths, &["o1"], &["m3"], "w");
+    let opt_out = relaxed(Relaxed::NoWidening, &["o1"], &["m3"], "w");
     assert_eq!(
         problem(&at, &[], std::slice::from_ref(&opt_out)),
         format!("blk: {opt_out}: o1's mirror image o2 needs the same opt-out on the same layers")
     );
-    let image = relaxed(Relaxed::LeastWidths, &["o2"], &["m3"], "w");
+    let image = relaxed(Relaxed::NoWidening, &["o2"], &["m3"], "w");
     assert_eq!(problem(&at, &[], &[opt_out.clone(), image]), "");
     for other in [
-        relaxed(Relaxed::LeastWidths, &["o2"], &["m4"], "w"),
+        relaxed(Relaxed::NoWidening, &["o2"], &["m4"], "w"),
         relaxed(Relaxed::NoEndPads, &["o2"], &["m3"], "w"),
     ] {
         assert_eq!(
@@ -1196,7 +1192,7 @@ fn the_images_checks_wait_for_every_statement_where_the_caller_defers_them() {
     let placed = rows();
     let at = layout(&package, &tech, Some(&placed));
     let one = single(&["i1"], &[]);
-    let opt_out = relaxed(Relaxed::LeastWidths, &["o1"], &["m3"], "w");
+    let opt_out = relaxed(Relaxed::NoWidening, &["o1"], &["m3"], "w");
     for alone in [&one, &opt_out] {
         let given = [alone.clone()];
         assert_eq!(
@@ -1214,17 +1210,14 @@ fn the_images_checks_wait_for_every_statement_where_the_caller_defers_them() {
     // The statement that they refuse by its place, of all of them.
     let all = [
         spacing(&["a"], &["b"]),
-        relaxed(Relaxed::LeastWidths, &["o2"], &["m3"], "w"),
+        relaxed(Relaxed::NoWidening, &["o2"], &["m3"], "w"),
         opt_out.clone(),
-        relaxed(Relaxed::LeastWidths, &["o1"], &["m4"], "w"),
+        relaxed(Relaxed::NoWidening, &["o1"], &["m4"], "w"),
     ];
     let refused = images_problem(&at, &Typed(&all)).expect("no failure");
     assert_eq!(refused.map(|(k, _)| k), Some(3));
     // Its image after it, in a later call.
-    let both = [
-        opt_out,
-        relaxed(Relaxed::LeastWidths, &["o2"], &["m3"], "w"),
-    ];
+    let both = [opt_out, relaxed(Relaxed::NoWidening, &["o2"], &["m3"], "w")];
     assert_eq!(
         images_problem(&at, &Typed(&both)).expect("no failure"),
         None
@@ -1265,13 +1258,13 @@ fn the_typed_statements_compare_as_their_records() {
     let stated = [
         width(&["a"], 400, &["m3"]),
         width(&["b"], 400, &["m3"]),
-        relaxed(Relaxed::LeastWidths, &["a"], &["m2"], "w"),
+        relaxed(Relaxed::NoWidening, &["a"], &["m2"], "w"),
         spacing(&["a"], &["vss"]),
         shield("a", "vss"),
     ];
     let typed = Typed(&stated);
     assert_eq!(typed.count(), 5);
-    assert_eq!(typed.kind(2), Some(Kind::Relaxation(Relaxed::LeastWidths)));
+    assert_eq!(typed.kind(2), Some(Kind::Relaxation(Relaxed::NoWidening)));
     assert_eq!(typed.kind(5), None);
     assert!(typed.identical(1, 1) && !typed.identical(0, 1));
     assert!(!typed.equal(0, 1).unwrap() && typed.equal(1, 1).unwrap());
@@ -1281,8 +1274,8 @@ fn the_typed_statements_compare_as_their_records() {
     assert_eq!(typed.text(4).unwrap(), "shield(\"a\", by=\"vss\")");
     assert!(typed.text(5).is_err());
     assert_eq!(
-        Kind::named("LeastSpaces"),
-        Some(Kind::Relaxation(Relaxed::LeastSpaces))
+        Kind::named("AllowMinSpace"),
+        Some(Kind::Relaxation(Relaxed::AllowMinSpace))
     );
     assert_eq!(Kind::named("Stated"), None);
     assert_eq!(RowKind::named("capacitors"), Some(RowKind::Capacitors));
@@ -1375,7 +1368,7 @@ fn a_clearances_rows_are_read_as_given() {
     // what the statement's own check would refuse, which `cleared_rows`
     // doesn't make: a row named twice, a blank name, which it names as no
     // row, and no rows, Python's IndexError. The words are the problem's
-    // own; the wrapper wrote the statement's (`clear("", "pair")`) before
+    // own; the wrapper wrote the statement's (`keep_clear("", through="pair")`) before
     // them.
     let placed = [
         row("top", "", RowKind::Taps),

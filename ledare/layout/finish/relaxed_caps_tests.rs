@@ -43,7 +43,7 @@ const BOX: Rect = Rect {
     y1: 3000,
 };
 
-fn room(least_spaces: Vec<Relaxation>) -> Room {
+fn room(allow_min_space: Vec<Relaxation>) -> Room {
     Room {
         bbox: BOX,
         least: LeastRows::default(),
@@ -54,7 +54,7 @@ fn room(least_spaces: Vec<Relaxation>) -> Room {
         separations: vec![],
         keep_off: vec![],
         capacitor_bases: Bases::default(),
-        least_spaces,
+        allow_min_space,
         deck_plates: DeckPlates::default(),
         plate_metal: PlateMetal::default(),
         wide_metal: Default::default(),
@@ -446,7 +446,7 @@ fn a_pair_nearer_than_the_relaxed_space_is_found() {
     }
     assert_eq!(found(310, vec![]), []);
     let pinned = |nets: &[&str]| Relaxation {
-        kind: statements::Relaxed::LeastSpaces,
+        kind: statements::Relaxed::AllowMinSpace,
         nets: nets.iter().map(|n| n.to_string()).collect(),
         layers: vec![],
         why: "pinned".into(),
@@ -1038,11 +1038,11 @@ fn every_word_of_the_relaxed_passes_is_the_old_pythons() {
             relaxed_room::PLATE_SPACE,
             "the MIM plate's space",
         ),
-        ("STATED", relaxed_widths::STATED, "least_widths"),
+        ("STATED", relaxed_widths::STATED, "no_widening"),
         (
             "UNIT_STATED",
             relaxed_widths::UNIT_STATED,
-            "least_widths keeps a line of its mirror pair or matched group",
+            "no_widening keeps a line of its mirror pair or matched group",
         ),
         (
             "NO_IMAGE",

@@ -14,14 +14,14 @@ layout(
                     mirrored = ["XP"],
                     above = [
                         t_top := track(
-                            wire("topp", contacts(left(arrays), "topp"), layer = "m3"),
-                            wire("topn", contacts(right(arrays), "topn"), layer = "m3"),
+                            wire("topp", contacts(left(arrays)), layer = "m3"),
+                            wire("topn", contacts(right(arrays)), layer = "m3"),
                         ),
                     ],
                     below = [
                         t_bottom := track(
-                            wire("bp0", contacts(left(arrays), "bp0"), layer = "m3"),
-                            wire("bn0", contacts(right(arrays), "bn0"), layer = "m1"),
+                            wire("bp0", contacts(left(arrays)), layer = "m3"),
+                            wire("bn0", contacts(right(arrays)), layer = "m1"),
                         ),
                     ],
                 ),

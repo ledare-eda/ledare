@@ -39,7 +39,7 @@ layout(
                         t_vdd_l := track(
                             wire(
                                 "vdd",
-                                contacts(left_buf, "vdd", only_sites = ["left"]),
+                                contacts(left_buf, only_sites = ["left"]),
                                 v_vdd_l := via(vdd_col),
                                 layer = "m4",
                                 to = "left",
@@ -50,7 +50,7 @@ layout(
                         t_vss_l := track(
                             wire(
                                 "vss",
-                                contacts(left_buf, "vss", only = [site("XL.vss", "left")]),
+                                contacts(left_buf, only = [site("XL.vss", "left")]),
                                 v_vss_l := via(vss_col),
                                 layer = "m4",
                                 to = "left",
@@ -73,7 +73,7 @@ layout(
                             wire(
                                 "vdd",
                                 v_vdd_r := via(vdd_col),
-                                contacts(right_buf, "vdd", without_sites = ["left"]),
+                                contacts(right_buf, without_sites = ["left"]),
                                 layer = "m4",
                                 to = "right",
                             ),
@@ -84,7 +84,7 @@ layout(
                             wire(
                                 "vss",
                                 v_vss_r := via(vss_col),
-                                contacts(right_buf, "vss", only = [site("XR.vss", "right")]),
+                                contacts(right_buf, only = [site("XR.vss", "right")]),
                                 layer = "m4",
                                 to = "right",
                             ),

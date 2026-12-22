@@ -32,7 +32,7 @@ use statements::Relaxation;
 use tech::{Error, Tech};
 
 /// Why the width pass leaves a line below the whole figure.
-pub const UNIT_STATED: &str = "least_widths keeps a line of its mirror pair or matched group";
+pub const UNIT_STATED: &str = "no_widening keeps a line of its mirror pair or matched group";
 pub const NO_IMAGE: &str = "its net's mirror image has no drawn line to widen alike";
 pub const NO_PARTNER: &str = "its matched net has no drawn partner line to widen alike";
 pub const IMAGE_BLOCKED: &str = "its mirror image has no room for the same addition";
@@ -44,7 +44,7 @@ pub const CONTESTED: &str = "a facing line wants the same room, and neither take
 pub const STEP: &str = "only a smaller grid step had room beside a line at the least space";
 pub const PARTIAL: &str = "only a stretch between wider metal had room";
 /// What explains a G13 finding: a block's statement, or the pass's outcome.
-pub const STATED: &str = "least_widths";
+pub const STATED: &str = "no_widening";
 
 /// A shape of the cell as drawn: its shape, as Python's compares, its
 /// source (cell.proto's `Shape.Source`) and the path of the drawing that
@@ -1193,7 +1193,7 @@ pub struct Widths {
 /// each, every undecided unit proposes its most preferred way that has room
 /// among the shapes so far, and those whose additions stand clear of every
 /// other's take them; two that don't both move on to their next ways. A
-/// line that `least_widths` covers, by its net and layer, and that the cell
+/// line that `no_widening` covers, by its net and layer, and that the cell
 /// drew itself, stays as drawn, and so does every line of its unit.
 pub fn widen_lines(
     tech: &Tech,
@@ -1202,7 +1202,7 @@ pub fn widen_lines(
     obstacles: &[Kept],
     images: &HashMap<String, String>,
     matched: &HashSet<String>,
-    least_widths: &[Relaxation],
+    no_widening: &[Relaxation],
 ) -> Result<Widths, Failure> {
     let shapes: Vec<Shape> = originals.iter().map(|d| d.shape.clone()).collect();
     let candidates = least_width_lines(tech, &shapes)?;
@@ -1245,7 +1245,7 @@ pub fn widen_lines(
             .all(|&own| {
                 let o = &originals[own];
                 o.scope.is_empty()
-                    && least_widths.iter().any(|s| {
+                    && no_widening.iter().any(|s| {
                         (s.nets.is_empty() || s.nets.contains(&o.shape.net))
                             && (s.layers.is_empty() || s.layers.contains(&o.shape.layer))
                     })
@@ -1514,7 +1514,7 @@ pub struct Finding {
 /// `near` (its shapes and its children's), leaves below the whole relaxed
 /// figure although it has room for it (`full_width_room`), apart from the
 /// width pass's pairing and matching, in the order of `_shape_key`; with
-/// what explains it: a `least_widths` statement that covers it, of the
+/// what explains it: a `no_widening` statement that covers it, of the
 /// cell's own lines alone, else the pass's outcome for the line and its
 /// drawing (`outcomes`, each the line and its reason), else nothing.
 /// `widened` are the pass's widenings, each its line, its increase and
@@ -1528,7 +1528,7 @@ pub fn room_findings(
     widened: &[(Shape, i64, bool)],
     outcomes: &[(Drawn, String)],
     near: &Near,
-    least_widths: &[Relaxation],
+    no_widening: &[Relaxation],
 ) -> Result<Vec<Finding>, Failure> {
     let mut completed: HashSet<&Shape> = HashSet::new();
     for (line, nm, partial) in widened {
@@ -1563,7 +1563,7 @@ pub fn room_findings(
             .expect("a line with room for the figure has its layer's");
         // As the width pass, a statement of the cell's explains its own
         // lines alone, by the scope that a line carries.
-        let statement = least_widths.iter().find(|s| {
+        let statement = no_widening.iter().find(|s| {
             line.scope.is_empty()
                 && (s.nets.is_empty() || s.nets.contains(&shape.net))
                 && (s.layers.is_empty() || s.layers.contains(&shape.layer))

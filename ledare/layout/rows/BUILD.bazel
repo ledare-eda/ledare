@@ -189,9 +189,9 @@ buffa_rust_library(
 # the gaps, the latch-up reaches and steps and what both read of the gaps
 # and the frames (placed.py), which shapes of frames side by side face
 # each other (facing.py), and a pin's landing window (the old
-# native_ports.py's `vertical_window`), which rows/native.rs calls, as the
-# lowering may import it, and the rows' crate links. Built with overflow checks, as
-# the rows' crate is.
+# native_ports.py's `vertical_window`), which rows/native/records.rs calls, as
+# the lowering may import it, and the rows' crate links. Built with overflow
+# checks, as the rows' crate is.
 rust_library(
     name = "placed_rust",
     srcs = [
@@ -578,6 +578,39 @@ rust_library(
         "mirroring.rs",
         "mirroring_tests.rs",
         "native.rs",
+        "native/alignment.rs",
+        "native/alignment_tests.rs",
+        "native/anchors.rs",
+        "native/drawn_rows.rs",
+        "native/fill.rs",
+        "native/fill_tests.rs",
+        "native/finish.rs",
+        "native/fixtures_tests.rs",
+        "native/frames.rs",
+        "native/frames_tests.rs",
+        "native/images.rs",
+        "native/images_tests.rs",
+        "native/implants.rs",
+        "native/line_ups_tests.rs",
+        "native/marker_bands.rs",
+        "native/meets.rs",
+        "native/meets_tests.rs",
+        "native/merged.rs",
+        "native/mixed.rs",
+        "native/passive_rows.rs",
+        "native/passive_rows_tests.rs",
+        "native/prepare.rs",
+        "native/prepare_tests.rs",
+        "native/reaches.rs",
+        "native/reaches_tests.rs",
+        "native/records.rs",
+        "native/records_tests.rs",
+        "native/rows_of_cells_tests.rs",
+        "native/stacked.rs",
+        "native/tap_rows.rs",
+        "native/tap_rows_tests.rs",
+        "native/transistor_rows.rs",
+        "native/transistor_rows_tests.rs",
         "native_tests.rs",
         "planning.rs",
         "planning_tests.rs",
@@ -770,6 +803,7 @@ rust_library(
     name = "rows_inputs_rust",
     srcs = [
         "inputs.rs",
+        "inputs/missing_pair.rs",
         "inputs_tests.rs",
     ],
     crate_name = "rows_inputs",

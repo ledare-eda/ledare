@@ -396,9 +396,9 @@ class VoltageDividerTest(unittest.TestCase):
         )
         header, body = pinned.split("\n\n", 1)
         for kind, text, named, rail_line in (
-            ("canonical", pinned, "preamp.stk", 107),
-            ("noted", f'{header}\n\n"""A note."""\n\n{body}', "layout", 104),
-            ("blank", "\n" + pinned, "layout", 104),
+            ("canonical", pinned, "preamp.stk", 111),
+            ("noted", f'{header}\n\n"""A note."""\n\n{body}', "layout", 108),
+            ("blank", "\n" + pinned, "layout", 108),
         ):
             with self.subTest(kind=kind):
                 path = Path(os.environ["TEST_TMPDIR"]) / kind / "preamp.stk"
@@ -466,7 +466,7 @@ class VoltageDividerTest(unittest.TestCase):
             found.outcome.message,
         )
         places = [(p.name, p.line, p.column) for p in found.outcome.places]
-        self.assertIn(("native.vss.rail", 107, 17), places)
+        self.assertIn(("native.vss.rail", 111, 17), places)
         with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
             _preamp(path).drawn(
                 PREAMP.parameters("gf180mcuD", PreampParameters),

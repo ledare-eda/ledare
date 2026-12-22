@@ -31,7 +31,7 @@ layout(
             ],
             rows = [
                 upper := row("M1", sd = "down"),
-                ground := rail("vss", contacts(upper, "vss"), contacts(lower, "vss")),
+                ground := rail("vss", contacts(upper), contacts(lower)),
                 lower := row("M2", sd = "up"),
                 c1 := capacitors("C1", contacts = "right"),
                 c2 := capacitors("C2", contacts = "right"),

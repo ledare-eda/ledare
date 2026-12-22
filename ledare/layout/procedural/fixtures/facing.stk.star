@@ -9,17 +9,19 @@ top edge, the output's pin."""
 
 def layout():
     """The rows, and each output's facing contacts on one via and its column."""
+    loads = row("loads", "M3 M4", sd = "down")
+    pair = row("pair", "M1 M2", sd = "up")
     place_rows([
         rail("top", "vdd"),
-        row("loads", "M3 M4", sd = "down"),
-        row("pair", "M1 M2", sd = "up"),
+        loads,
+        pair,
         row("tail", "M0", sd = "up"),
         rail("ground", "vss"),
     ])
     ports = []
     for net in ["outn", "outp"]:
-        [upper] = contacts("loads", net)
-        [drain] = contacts("pair", net)
+        [upper] = contacts(loads, net)
+        [drain] = contacts(pair, net)
         down = access(net + "_load", upper, layer = "m2", side = "down")
         access(
             net + "_drain",

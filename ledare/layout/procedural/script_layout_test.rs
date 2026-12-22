@@ -111,8 +111,8 @@ fn main() {
     let script = std::fs::read_to_string(runfile(&runfiles, "--places")).unwrap();
     let target = "            port(\"inn\", inn),\n        ],\n    )\n";
     let replacement = "            port(\"inn\", inn),\n\
-         \x20           port(\"outp\", contacts(\"loads\", \"outp\")[0]),\n\
-         \x20           port(\"outn\", contacts(\"loads\", \"outn\")[0]),\n\
+         \x20           port(\"outp\", contacts(loads, \"outp\")[0]),\n\
+         \x20           port(\"outn\", contacts(loads, \"outn\")[0]),\n\
          \x20           port(\"bias\", bias),\n\
          \x20           port(\"vdd\", terminal(\"top_pin\", source = \"top.rail\")),\n\
          \x20       ],\n\
@@ -154,9 +154,9 @@ fn main() {
     );
     let text = String::from_utf8(read(&directory, "expanded.txt")).expect("UTF-8");
     assert!(text.starts_with("declarations:\n  frame \"\"\n"), "{text}");
-    assert!(text.contains(" at fixture.stk.star:13\n"), "{text}");
+    assert!(text.contains(" at fixture.stk.star:12\n"), "{text}");
     assert!(
-        text.contains("  ground_pin: fixture.stk.star:20:16: the terminal `ground_pin`"),
+        text.contains("  ground_pin: fixture.stk.star:23:16: the terminal `ground_pin`"),
         "{text}"
     );
     for (_, name) in OUTPUTS {
@@ -192,7 +192,7 @@ fn main() {
     let out = String::from_utf8_lossy(&overflows.stdout);
     assert_eq!(overflows.status.code(), Some(1), "{out}{overflows:?}");
     assert!(
-        out.starts_with("blocks/fixture/fixture.stk.star:8:5: a row would stand "),
+        out.starts_with("blocks/fixture/fixture.stk.star:10:5: a row would stand "),
         "{out}"
     );
     for (_, name) in OUTPUTS {

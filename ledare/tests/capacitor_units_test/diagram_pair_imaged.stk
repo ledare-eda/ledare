@@ -31,18 +31,18 @@ layout(
             ],
             rows = [
                 t_bn := track(
-                    w_bn := wire("bn", contacts(upper, "bn"), layer = above_plate, to = "right"),
+                    w_bn := wire("bn", contacts(upper), layer = above_plate, to = "right"),
                 ),
                 upper := capacitor_units("C1", legs = "up"),
                 tie := rail("vss", to = "right"),
                 lower := capacitor_units("C2", legs = "down"),
                 t_bp := track(
-                    w_bp := wire("bp", contacts(lower, "bp"), layer = above_plate, to = "right"),
+                    w_bp := wire("bp", contacts(lower), layer = above_plate, to = "right"),
                 ),
             ],
             straps = [
-                strap("top", top_col, contacts(upper, "top"), layer = above_plate),
-                strap("top", top_col, contacts(lower, "top"), layer = above_plate),
+                strap("top", top_col, contacts(upper), layer = above_plate),
+                strap("top", top_col, contacts(lower), layer = above_plate),
             ],
             symmetry = [
                 mirror_y(nets = schematic()),

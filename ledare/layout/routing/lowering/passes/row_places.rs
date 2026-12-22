@@ -896,7 +896,7 @@ fn between_frames<S: Solver + Clone>(
 /// stated areas among them, its group, as the placement gives them
 /// (`Frame.fill_markers`); then the boxes that its groups' statements draw
 /// over its cells' stated areas within one row (`Frame.bridges`), each
-/// owned by its row of cells, with its group (rows/native.rs,
+/// owned by its row of cells, with its group (rows/native/frames.rs,
 /// `facing_frame`). The facing keeps a group's areas in two rows of a frame
 /// as a band across, which the other frames' fill exclusions keep their
 /// space from whatever the rows' heights, as the placement and its replay

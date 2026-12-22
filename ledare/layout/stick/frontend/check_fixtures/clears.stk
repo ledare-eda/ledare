@@ -21,12 +21,12 @@ layout(
                 pair := row(
                     "M1 | M2",
                     below = [
-                        t_edge := track(wire("bias", gate(tail, "bias"), to = ["left", "right"])),
-                        t_beside := track(wire("bias", gate(tail, "bias"), beside)),
+                        t_edge := track(wire("bias", gate(tail), to = ["left", "right"])),
+                        t_beside := track(wire("bias", gate(tail), beside)),
                     ],
                     sd = "up",
                 ),
-                t_low := track(wire("bias", [gate(tail, "bias"), bias_col])),
+                t_low := track(wire("bias", [gate(tail), bias_col])),
                 tail := row("M0", sd = "up"),
                 chain := resistors("R1 R2", body := rail("vss"), tap = "down"),
             ],
@@ -42,11 +42,11 @@ layout(
         ),
     ],
     statements = [
-        clear(pair),
-        clear(load, pair),
-        clear(top),
-        clear(tail, body),
-        clear(pair, far),
-        clear(tail, pair),
+        keep_clear(pair),
+        keep_clear(load, through = pair),
+        keep_clear(top),
+        keep_clear(tail, through = body),
+        keep_clear(pair, through = far),
+        keep_clear(tail, through = pair),
     ],
 )

@@ -44,14 +44,16 @@ def unit(i):
       The authored physical interface.
     """
     gate_net, drain_net = "g%d" % i, "d%d" % i
+    m = row("m", "M%d" % i, sd = "down")
+    ground_row = rail("ground", "vss")
     place_rows([
-        row("m", "M%d" % i, sd = "down"),
-        rail("ground", "vss"),
+        m,
+        ground_row,
     ])
 
     # Its gate rises on m3 from its access above the row to the cell's top
     # edge, and its drain falls on m3 to its bottom edge.
-    [g] = gate("m", gate_net)
+    [g] = gate(m, gate_net)
     reach = access("g_reach", g, layer = "m3", side = "up")
     gate_column = segment(
         "g_column",
@@ -61,10 +63,10 @@ def unit(i):
         direction = "up",
         min_width = PIN_WIDTH,
     )
-    foot, drain_column = _drain(contacts("m", drain_net))
+    foot, drain_column = _drain(contacts(m, drain_net))
 
     # Each source contact strapped down to a pin of its own on the tap's rail.
-    for k, contact in enumerate(contacts("m", "vss")):
+    for k, contact in enumerate(contacts(m, "vss")):
         pin = terminal("vss_rail%d" % k, source = "ground.rail")
         segment("vss_strap%d" % k, contact, pin, layer = "m1", direction = "down")
 
@@ -90,7 +92,7 @@ def unit(i):
 
     # The drain's foot between the row and its tap, and on m3 the gate's and
     # the drain's columns left of the ground's.
-    above(bound("m"), foot, bound("ground"), name = "drain_lane")
+    above(bound(m), foot, bound(ground_row), name = "drain_lane")
     left_of(gate_column, ground, layers = ["m3"], name = "gate_ground")
     left_of(foot, ground, layers = ["m3"], name = "foot_ground")
     left_of(drain_column, ground, layers = ["m3"], name = "drain_ground")
@@ -110,9 +112,10 @@ def slice(i):
     Args:
       i: the transistor's index.
     """
-    place_rows([cells("unit", subcell(unit, i))])
+    unit_row = cells("unit", subcell(unit, i))
+    place_rows([unit_row])
     return interface(
-        ports = [port(net, contacts("unit", net)[0]) for net in ("g%d" % i, "d%d" % i, "vss")],
+        ports = [port(net, contacts(unit_row, net)[0]) for net in ("g%d" % i, "d%d" % i, "vss")],
     )
 
 def layout():
@@ -122,24 +125,24 @@ def layout():
       The authored physical interface.
     """
     middle = subcell(slice, 1)
-    place_rows([
+    rows = [
         cells("top", subcell(slice, 0)),
         cells("middle", middle, mirrored = [middle.name]),
         cells("bottom", subcell(slice, 2)),
-    ])
-    rows = ("top", "middle", "bottom")
+    ]
+    place_rows(rows)
 
     # Each gate's and drain's pin passed through as the block's.
     ports = [
-        port(net, contacts(name, net)[0])
-        for i, name in enumerate(rows)
+        port(net, contacts(row, net)[0])
+        for i, row in enumerate(rows)
         for net in ("g%d" % i, "d%d" % i)
     ]
 
     # The grounds' pins landed on m4: the outer slices', at the right,
     # joined straight down through a junction level with the middle one's,
     # at the left, which a run across joins.
-    [top, middle_pin, bottom] = [contacts(name, "vss")[0] for name in rows]
+    [top, middle_pin, bottom] = [contacts(row, "vss")[0] for row in rows]
     top_land = land("vss_top", top, top = "m4")
     middle_land = land("vss_middle", middle_pin, top = "m4")
     bottom_land = land("vss_bottom", bottom, top = "m4")

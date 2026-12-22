@@ -133,8 +133,8 @@ layout(
                     \"XP | XN\",
                     mirrored = [\"XP\"],
                     above = [
-                        t_top := track(wire(\"vss\", contacts(left(arrays), \"vss\"))),
-                        t_low := track(wire(\"vss\", contacts(right(arrays), \"vss\"))),
+                        t_top := track(wire(\"vss\", contacts(left(arrays)))),
+                        t_low := track(wire(\"vss\", contacts(right(arrays)))),
                     ],
                 ),
                 chain := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\"),
@@ -567,7 +567,7 @@ fn resistor_images_refuses_invalid_top_to_bottom_pairings() {
                     r1 := resistors(\"R1\", b1 := rail(\"vss\"), tap = \"down\"),
                     row_m := row(
                         \"M1 | M2\",
-                        below = [t := track(wire(\"tail\", contacts(row_m, \"tail\")))],
+                        below = [t := track(wire(\"tail\", contacts(row_m)))],
                         sd = \"up\",
                     ),
                     r2 := resistors(\"R2\", b2 := rail(\"vss\"), tap = \"up\", turned = [\"R2\"]),
@@ -684,9 +684,9 @@ fn mirror_x_scoped_to_resistors_leaves_body_joins_alone() {
                 r := resistors(\"R1 | R2\", b := rail(\"vss\", via(xl, cuts = \"one\"), via(xr, cuts = \"two_x\")), tap = \"down\"),
             ],
             straps = [
-                s_outn := strap(\"outn\", contacts(r, \"outn\")),
-                s_outp := strap(\"outp\", contacts(r, \"outp\")),
-                s_com := strap(\"com\", contacts(r, \"com\")),
+                s_outn := strap(\"outn\", contacts(r)),
+                s_outp := strap(\"outp\", contacts(r)),
+                s_com := strap(\"com\", contacts(r)),
             ],
             symmetry = [
                 mirror_x(nets = {\"outn\": \"outp\"}, columns = {xl: xr}, within = [r, r]),
@@ -780,7 +780,7 @@ fn mirror_x_scoped_to_resistors_leaves_body_joins_alone() {
                 d := diodes(\"D1\", b := rail(\"vss\", via(xl, cuts = \"one\"), via(xr, cuts = \"two_x\"))),
             ],
             straps = [
-                s_com := strap(\"com\", contacts(d, \"com\")),
+                s_com := strap(\"com\", contacts(d)),
             ],
             symmetry = [
                 mirror_x(nets = {}, columns = {xl: xr}, within = [d, d]),

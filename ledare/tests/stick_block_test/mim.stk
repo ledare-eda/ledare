@@ -18,8 +18,8 @@ layout(
                 tie := rail("s"),
             ],
             straps = [
-                strap("a", a_col, contacts(cap, "a"), layer = top),
-                strap("b", contacts(cap, "b"), b_col, layer = top),
+                strap("a", a_col, contacts(cap), layer = top),
+                strap("b", contacts(cap), b_col, layer = top),
             ],
         ),
     ],

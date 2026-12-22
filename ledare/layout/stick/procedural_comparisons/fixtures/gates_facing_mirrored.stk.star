@@ -22,21 +22,23 @@ def layout():
     Returns:
       The checked physical interface.
     """
+    upper_row = row("upper", "MA | MB", sd = "up")
+    lower_row = row("lower", "MC | MD", sd = "down")
     place_rows([
-        row("upper", "MA | MB", sd = "up"),
-        row("lower", "MC | MD", sd = "down"),
+        upper_row,
+        lower_row,
         rail("ground", "vss"),
     ])
     top = boundary("bias_col.top", layer = "m3", side = "top")
-    [upper] = gate("upper", "bias")
+    [upper] = gate(upper_row, "bias")
     shared = via(_UPPER + ".via", bottom = "m1", top = "m2")
-    [lower] = gate("lower", "bias")
+    [lower] = gate(lower_row, "bias")
     station = via("bias_col@t_bias", bottom = "m2", top = "m3", on = (shared, shared))
     column = segment("bias_col~t_bias-top", station, top, layer = "m3", direction = "up")
     access(_UPPER, upper, side = "down", landing = shared)
     access("t_bias.bias~lower.bias.gate.0", lower, side = "up", landing = shared)
     above(
-        bound("upper"),
+        bound(upper_row),
         shared,
         own = True,
         name = "above(upper, t_bias)~row.upper~" + _UPPER + ".via",
@@ -44,7 +46,7 @@ def layout():
     )
     above(
         shared,
-        bound("lower"),
+        bound(lower_row),
         own = True,
         name = "above(t_bias, lower)~" + _UPPER + ".via~row.lower",
         label = "above(t_bias, lower)",
@@ -57,7 +59,7 @@ def layout():
     )
     within(
         column,
-        bound("upper"),
+        bound(upper_row),
         points = True,
         name = "left_end(upper), bias_col, right_end(upper)~bias_col~t_bias-top",
         label = "left_end(upper), bias_col, right_end(upper)",

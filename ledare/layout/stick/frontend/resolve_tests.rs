@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Tests of what a row of cells' statements and `nets = schematic()` resolve
-//! to.
+//! Tests of what a row of cells' statements, `nets = schematic()` and the
+//! joins that take their route's net resolve to.
 
-use crate::tests::fixtures::{cells_resolved, labelled_id};
+use crate::tests::fixtures::{
+    cells_resolved, inverter_facts, labelled_id, resolve_text, schema, simple_facts,
+};
 use crate::*;
 
 /// `pairs` as owned strings.
@@ -36,7 +38,7 @@ fn a_row_of_cells_statements_resolve_to_their_sets_rows_ports_and_pairs() {
                         t_vdd := track(
                             w_vdd := wire(
                                 \"vdd\",
-                                contacts(comparator, \"vdd\"),
+                                contacts(comparator),
                                 layer = \"m1\",
                                 to = [\"left\", \"right\"],
                             ),
@@ -228,4 +230,258 @@ fn schematic_nets_keep_a_pair_whose_image_stands_in_another_frame() {
         !listed.iter().any(|p| p.contains("\"vss\"")),
         "vss is its own partner, its contacts their own images: {listed:?}"
     );
+}
+
+/// Each `contacts` and `gate` join of the variant's wires, rails and straps:
+/// its text, its net and its `cuts`.
+fn joined<'a>(
+    text: &'a str,
+    variant: &'a Variant,
+) -> Vec<(&'a str, &'a str, Option<variant::Cuts>)> {
+    let said = |range: Span| &text[range.start as usize..range.end as usize];
+    let mut found: Vec<(Span, &str, Option<variant::Cuts>)> = Vec::new();
+    let contacts = |c: &'a variant::Contacts| (c.range, c.net.as_str(), c.cuts);
+    let gate = |g: &'a variant::Gate| (g.range, g.net.as_str(), g.cuts);
+    for (id, thing) in (0..).zip(&variant.things) {
+        match &thing.def {
+            variant::Def::Wire(wire) => {
+                for join in wire.joins.iter().flat_map(variant::Item::joins) {
+                    match join {
+                        variant::Join::Contacts(c) => found.push(contacts(c)),
+                        variant::Join::Gate(g) => found.push(gate(g)),
+                        variant::Join::Via(_) | variant::Join::End(_) => {}
+                    }
+                }
+            }
+            variant::Def::Rail(rail) => {
+                for join in &rail.joins {
+                    match join {
+                        variant::RailJoin::Contacts(c) => found.push(contacts(c)),
+                        variant::RailJoin::Gate(g) => found.push(gate(g)),
+                        variant::RailJoin::Via(_) => {}
+                    }
+                }
+            }
+            variant::Def::Strap(_) => {
+                for join in variant
+                    .strap_of(variant::Id(id))
+                    .joins
+                    .iter()
+                    .flat_map(variant::Item::joins)
+                {
+                    match join {
+                        variant::StrapJoin::Contacts(c) => found.push(contacts(c)),
+                        variant::StrapJoin::Gate(g) => found.push(gate(g)),
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    found.sort_by_key(|(range, ..)| range.start);
+    found
+        .into_iter()
+        .map(|(range, net, cuts)| (said(range), net, cuts))
+        .collect()
+}
+
+#[test]
+fn a_join_takes_the_net_of_the_route_that_it_is_written_in() {
+    let mut facts = simple_facts(
+        &["a", "y", "vdd", "vss"],
+        &[
+            (
+                "X1",
+                &[("a", "a"), ("y", "mid"), ("vdd", "vdd"), ("vss", "vss")],
+            ),
+            (
+                "X2",
+                &[("a", "mid"), ("y", "y"), ("vdd", "vdd"), ("vss", "vss")],
+            ),
+            ("X3", &[("a", "a"), ("vdd", "vdd")]),
+        ],
+    );
+    facts.devices.extend(inverter_facts().devices);
+    let diagram = |one: &str, vdd: &str, vss: &str| {
+        format!(
+            r#"one = {one}
+
+layout(
+    interface = interface(
+        ports = [port("a", a_c), port("vdd", vdd_c), port("vss", vss_c), port("y", y_c)],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(vdd_r, stages, mn, vss_r),
+                right_end(vdd_r, stages, mn, vss_r),
+                vdd_c := column("vdd", to = "top"),
+                vss_c := column("vss", to = "bottom"),
+                a_c := column("a", to = "top"),
+                y_c := column("y", to = ["top", "bottom"]),
+            ],
+            rows = [
+                vdd_r := rail("vdd"),
+                stages := cells(
+                    "X1 X2",
+                    above = [t_vdd := track(wire("vdd", {vdd}, vdd_c, layer = "m4"))],
+                    below = [t_vss := track(wire("vss", {vss}, vss_c, layer = "m4"))],
+                    when = one,
+                ),
+                stages := cells(
+                    "X3",
+                    above = [t_x3 := track(wire("vdd", {vdd}, vdd_c, layer = "m4"))],
+                    when = not one,
+                ),
+                t_a := track(wire("a", contacts(stages), gate(mn), a_c, layer = "m4")),
+                mn := row("MN", sd = "down"),
+                vss_r := rail("vss", contacts(mn), vss_c),
+            ],
+        ),
+    ],
+)
+"#
+        )
+    };
+    let resolved = |text: &str| -> Vec<(String, String, Option<variant::Cuts>)> {
+        let variant = resolve_text(text, &facts).unwrap_or_else(|e| panic!("{e:?}\n{text}"));
+        joined(text, &variant)
+            .into_iter()
+            .map(|(said, net, cuts)| (said.to_string(), net.to_string(), cuts))
+            .collect()
+    };
+    let own = |said: &str, net: &str, cuts| (said.to_string(), net.to_string(), cuts);
+    let whole = "contacts(stages)";
+    let single = "contacts(stages, cuts = \"one\")";
+    let rest = [
+        own(whole, "a", None),
+        own("gate(mn)", "a", None),
+        own("contacts(mn)", "vss", None),
+    ];
+
+    // The buffer's supplies: exchanging the two joins moves the cuts to the
+    // other supply, and nothing else.
+    let mut written = vec![
+        own(single, "vdd", Some(variant::Cuts::One)),
+        own(whole, "vss", None),
+    ];
+    written.extend(rest.clone());
+    assert_eq!(resolved(&diagram("True", single, whole)), written);
+    let mut exchanged = vec![
+        own(whole, "vdd", None),
+        own(single, "vss", Some(variant::Cuts::One)),
+    ];
+    exchanged.extend(rest.clone());
+    assert_eq!(resolved(&diagram("True", whole, single)), exchanged);
+
+    // A pin of the one supply doesn't follow its join to the other.
+    let pinned = "contacts(stages, only = [\"X1.vdd\"], cuts = \"one\")";
+    resolve_text(&diagram("True", pinned, whole), &facts).expect("X1's vdd pin is on vdd");
+    let errs = resolve_text(&diagram("True", whole, pinned), &facts)
+        .expect_err("X1's vdd pin is not on vss")
+        .join("\n");
+    assert!(errs.contains("X1.vdd") && errs.contains("vss"), "{errs}");
+
+    // Where a `when` stands another row under the label, the join takes that
+    // row's pins of the route's net.
+    let mut other = vec![own(single, "vdd", Some(variant::Cuts::One))];
+    other.extend(rest.clone());
+    assert_eq!(resolved(&diagram("not True", single, whole)), other);
+
+    // A join copied to a row that has nothing on the route's net is refused
+    // there.
+    let errs = resolve_text(&diagram("True", whole, "gate(mn)"), &facts)
+        .expect_err("MN's gate is not on vss")
+        .join("\n");
+    assert!(errs.contains("`mn` has no gate strap of \"vss\""), "{errs}");
+}
+
+#[test]
+fn between_joins_selects_the_runs_joins_by_row_and_takes_no_choices() {
+    let facts = inverter_facts();
+    let diagram = |access: &str| {
+        format!(
+            r#"layout(
+    interface = interface(
+        ports = [
+            port("a", {access}),
+            port("vdd", vdd_c),
+            port("vss", vss_c),
+            port("y", y_c),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                a_c := column("a", to = "top"),
+                left_end(vdd_r, mp, mn, vss_r),
+                y_c := column("y", to = ["top", "bottom"]),
+                right_end(vdd_r, mp, mn, vss_r),
+                vdd_c := column("vdd", to = ["top", "bottom"]),
+                vss_c := column("vss", to = ["top", "bottom"]),
+            ],
+            rows = [
+                vdd_r := rail("vdd", contacts(mp), vdd_c),
+                mp := row("MP", below = [t_yp := track(wire("y", [contacts(mp), y_c]))], sd = "up"),
+                t_a := track(w_a := wire("a", a_c, gate(mp), gate(mn))),
+                mn := row("MN", below = [t_yn := track(wire("y", [contacts(mn), y_c]))], sd = "down"),
+                vss_r := rail("vss", contacts(mn), vss_c),
+            ],
+        ),
+    ],
+)
+"#
+        )
+    };
+    let text = diagram("between_joins(w_a, a_c, gate(mn))");
+    let document = read(&text, &schema()).expect("a gate selected by its row reads");
+    assert!(
+        print(&document).contains("between_joins(w_a, a_c, gate(mn))"),
+        "{}",
+        print(&document)
+    );
+    let variant = resolve_text(&text, &facts).unwrap_or_else(|e| panic!("{e:?}"));
+    let interface = variant.interface.as_ref().expect("interface");
+    let access = format!("{:?}", interface.ports[0]);
+    assert!(
+        access.contains("Gate {") && access.contains("net: \"a\""),
+        "{access}"
+    );
+
+    // The port's name doesn't bind the selection: the run's net does, and it
+    // is the port's or refused.
+    let wrong = text.replace("port(\"a\", between_joins", "port(\"y\", between_joins");
+    let wrong = wrong.replace("port(\"y\", y_c)", "port(\"a\", a_c)");
+    let errs = resolve_text(&wrong, &facts)
+        .expect_err("w_a is not on y")
+        .join("\n");
+    assert!(
+        errs.contains("`w_a` carries net \"a\", not port \"y\""),
+        "{errs}"
+    );
+
+    for (selection, said) in [
+        ("gate(mn, cuts = \"one\")", "cuts"),
+        ("gate(mn, head_cuts = \"one\")", "head_cuts"),
+        ("contacts(mn, continues = True)", "continues"),
+        ("contacts(mn, cuts = \"one\")", "cuts"),
+    ] {
+        let errs: Vec<String> = read(
+            &diagram(&format!("between_joins(w_a, a_c, {selection})")),
+            &schema(),
+        )
+        .expect_err(selection)
+        .into_iter()
+        .map(|d| d.message)
+        .collect();
+        assert!(errs.join("\n").contains(said), "{selection}: {errs:?}");
+    }
+    for selection in ["gate(mn, \"a\")", "g := gate(mn)"] {
+        read(
+            &diagram(&format!("between_joins(w_a, a_c, {selection})")),
+            &schema(),
+        )
+        .expect_err(selection);
+    }
 }

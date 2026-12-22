@@ -528,8 +528,8 @@ fn multi_piece_rail_run_at_end_and_shared_via_between_joins_publish_full_geometr
             "{pdk}: run_at_end(vdd, \"left\") site must match the full exported pin width without truncation"
         );
 
-        // 2. `between_joins(w_input, a_pin, gate(nmos, "a"))` resolves the shared gate via
-        //    even though `gate(pmos, "a")` is the primary owner of the via stop.
+        // 2. `between_joins(w_input, a_pin, gate(nmos))` resolves the shared gate via
+        //    even though `gate(pmos)` is the primary owner of the via stop.
         let a_port = iface.ports.iter().find(|p| p.name == "a").expect("a");
         assert_eq!(a_port.sites.len(), 1);
         assert_eq!(

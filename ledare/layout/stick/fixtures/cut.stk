@@ -25,10 +25,10 @@ layout(
                 s_col := column("s", to = ["top", "bottom"]),
             ],
             rows = [
-                ground := rail("s", contacts(m1, "s"), s_col),
-                t_mid := track(wire("mid", contacts(m1, "mid"), mid_col)),
+                ground := rail("s", contacts(m1), s_col),
+                t_mid := track(wire("mid", contacts(m1), mid_col)),
                 m1 := row("M1", sd = "up"),
-                t_g := track(wire("g", gate(m1, "g"), g_col)),
+                t_g := track(wire("g", gate(m1), g_col)),
             ],
         ),
     ],

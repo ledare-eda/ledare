@@ -12,11 +12,11 @@ layout(
             rows = [
                 top := rail("vss", vss),
                 pair := row("M1 | M2", sd = "up"),
-                t := track(wire("a", [vss, [vss]], [end()], gate(nope(pair), "a"), contacts(pair, 1))),
-                bottom := rail("vss", [vss], gate(pair, "vss"), end()),
+                t := track(wire("a", [vss, [vss]], [end()], gate(nope(pair)), contacts(pair, 1))),
+                bottom := rail("vss", [vss], gate(pair), end()),
             ],
             straps = [
-                strap("vss", end(), contacts(left(top), "vss")),
+                strap("vss", end(), contacts(left(top))),
             ],
         ),
     ],

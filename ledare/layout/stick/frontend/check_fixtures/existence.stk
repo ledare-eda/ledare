@@ -21,6 +21,6 @@ layout(
         ),
     ],
     statements = [
-        clear(spare),
+        keep_clear(spare),
     ],
 )

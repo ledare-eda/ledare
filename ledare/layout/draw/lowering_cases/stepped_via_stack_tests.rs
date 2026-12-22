@@ -263,7 +263,7 @@ fn tracks(crossed: bool) -> String {
     } else {
         ""
     };
-    format!("{h}                t := track(wire(\"g\", c, gate(upper, \"g\"), layer = \"m3\")),\n")
+    format!("{h}                t := track(wire(\"g\", c, gate(upper), layer = \"m3\")),\n")
 }
 
 /// The statement that holds "h"'s track above "g"'s.
@@ -368,8 +368,8 @@ fn a_mirror_x_of_two_crossed_straps_steps_each_as_the_others_image() {
                    c := column(\"g\", to = \"top\"),\n                \
                    hr := column(\"h\", to = \"top\"),\n";
     let tracks = "                h := track(wire(\"h\", hl, hr, layer = \"m1\")),\n                \
-                  t := track(wire(\"g\", gate(left(upper), \"g\"), c, \
-                  gate(right(upper), \"g\"), layer = \"m3\")),\n";
+                  t := track(wire(\"g\", gate(left(upper)), c, \
+                  gate(right(upper)), layer = \"m3\")),\n";
     let symmetry = "                mirror_x(columns = {c: c, hl: hr}),\n";
     let ports = "            port(\"g\", c),\n            \
                  port(\"h\", sites = {\"l\": hl, \"r\": hr}),\n";
@@ -422,7 +422,7 @@ fn single_join_wire_resistance_critical_gate_and_bottom_metal_order_hold() {
         let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
         let single_tracks = "                h := track(w_h := wire(\"h\", hc, layer = \"m1\", to = \
                              [\"left\", \"right\"])),\n                \
-                             t := track(wire(\"g\", gate(upper, \"g\"), layer = \"m3\")),\n";
+                             t := track(wire(\"g\", gate(upper), layer = \"m3\")),\n";
         let single_cols = "                hc := column(\"h\", to = \"top\"),\n";
         let text = reaching::diagram_with_interface(
             "MSA MG1",
@@ -459,8 +459,8 @@ fn single_join_wire_resistance_critical_gate_and_bottom_metal_order_hold() {
         let end_tracks = "                h := track(w_h := wire(\"h\", layer = \"m1\", to = [\"left\", \
                           \"right\"])),\n                \
                           t := track(\n                    \
-                          wire(\"gl\", gate(left(upper), \"gl\"), end(), layer = \"m3\"),\n                    \
-                          wire(\"gr\", end(), gate(right(upper), \"gr\"), layer = \"m3\"),\n                \
+                          wire(\"gl\", gate(left(upper)), end(), layer = \"m3\"),\n                    \
+                          wire(\"gr\", end(), gate(right(upper)), layer = \"m3\"),\n                \
                           ),\n";
         let end_sym = "                mirror_x(nets = {\"gl\": \"gr\"}),\n";
         let text = reaching::diagram_with_interface(
@@ -606,7 +606,7 @@ fn single_join_wire_resistance_critical_gate_and_bottom_metal_order_hold() {
         let col_g = "                c := column(\"g\", to = \"top\"),\n";
         let crit_tracks = "                h := track(w_h := wire(\"h\", layer = \"m1\", to = [\"left\", \
                            \"right\"])),\n                \
-                           t := track(wire(\"g\", c, gate(upper, \"g\"), layer = \"m3\")),\n";
+                           t := track(wire(\"g\", c, gate(upper), layer = \"m3\")),\n";
         let text = reaching::diagram_with_interface(
             "MSA MG1",
             "MSB MH0",
@@ -648,7 +648,7 @@ fn a_source_drain_contact_and_m1_only_crossing_step_over_on_m2() {
         let col_tail = "                c := column(\"tail\", to = \"top\"),\n";
         let sd_tracks = "                h := track(w_h := wire(\"h\", layer = \"m1\", to = [\"left\", \
                          \"right\"])),\n                \
-                         t := track(wire(\"tail\", c, contacts(upper, \"tail\"), \
+                         t := track(wire(\"tail\", c, contacts(upper), \
                          layer = \"m3\")),\n";
         let sd_text = reaching::diagram_with_interface(
             "MSA MG1", "MSB MH0", col_tail, sd_tracks, "", ABOVE, H_PORT,
@@ -702,7 +702,7 @@ fn a_source_drain_contact_and_m1_only_crossing_step_over_on_m2() {
         let col_g = "                c := column(\"g\", to = \"top\"),\n";
         let m1_only_tracks = "                h := track(w_h := wire(\"h\", layer = \"m1\", to = \
                               [\"left\", \"right\"])),\n                \
-                              t := track(wire(\"g\", c, gate(upper, \"g\"), layer = \"m3\")),\n";
+                              t := track(wire(\"g\", c, gate(upper), layer = \"m3\")),\n";
         let text = reaching::diagram_with_interface(
             "MSA MG1",
             "MSB MH0",

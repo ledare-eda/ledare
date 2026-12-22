@@ -23,18 +23,13 @@ layout(
                     "X1",
                     below = [
                         t_vss := track(
-                            wire(
-                                "vss",
-                                contacts(cell, "vss", continues = True),
-                                vss_down,
-                                layer = "m1",
-                            ),
+                            wire("vss", contacts(cell, continues = True), vss_down, layer = "m1"),
                         ),
                     ],
                 ),
             ],
             straps = [
-                strap("y", [contacts(cell, "y"), y_up], layer = "m3"),
+                strap("y", [contacts(cell), y_up], layer = "m3"),
             ],
         ),
     ],

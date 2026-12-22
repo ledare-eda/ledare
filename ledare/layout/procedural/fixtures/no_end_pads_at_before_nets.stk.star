@@ -5,17 +5,18 @@
 covers the via's lines too: the later is refused, as a diagram's is."""
 
 def layout():
+    pair = row("pair", "M1 M2", sd = "up")
     place_rows([
         rail("top", "vdd"),
         row("loads", "M3 M4", sd = "down"),
-        row("pair", "M1 M2", sd = "up"),
+        pair,
         row("tail", "M0", sd = "up"),
         rail("ground", "vss"),
     ])
 
-    [inp] = gate("pair", "inp")
-    [inn] = gate("pair", "inn")
-    tails = contacts("pair", "tail")
+    [inp] = gate(pair, "inp")
+    [inn] = gate(pair, "inn")
+    tails = contacts(pair, "tail")
     reach = access("tail_reach", tails[0], layer = "m2", side = "down")
     image(
         "tail_side",

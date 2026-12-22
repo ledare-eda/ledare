@@ -23,8 +23,9 @@ fn error(body: &str) -> String {
 
 /// A row of CU's and CV's units, legs down, placed alone, and the
 /// terminals of CU's feet, `cu`, left to right.
-const UNITS: &str = "place_rows([capacitor_units(\"units\", \"CU CV CU CV\", legs = \"down\")])\n\
-                     cu = contacts(\"units\", \"inp\")";
+const UNITS: &str = "units = capacitor_units(\"units\", \"CU CV CU CV\", legs = \"down\"); \
+place_rows([units])\n\
+                     cu = contacts(units, \"inp\")";
 
 /// [`UNITS`] with CU's feet left by stubs down to vias, a track on m5
 /// between them and a shield on m1 alone, `order` stating what holds them.
@@ -100,8 +101,9 @@ fn the_rows_taken_hold_each_capacitors_units_and_their_centroids() {
     // the lowering derives; CU in the upper row and CV in both, which is
     // refused there and taken where the gap is pinned; and each in a row of
     // its own, whose centroids are apart whatever the gap, taken.
-    let alike = "place_rows([capacitor_units(\"upper\", \"CU CV\", legs = \"down\"), \
-                 capacitor_units(\"lower\", \"CV CU\", legs = \"down\")])";
+    let alike = "upper = capacitor_units(\"upper\", \"CU CV\", legs = \"down\"); \
+    lower = capacitor_units(\"lower\", \"CV CU\", legs = \"down\"); place_rows([upper, \
+                 lower])";
     assert!(
         !outcome(alike).contains("unequal shares"),
         "{}",
@@ -111,8 +113,9 @@ fn the_rows_taken_hold_each_capacitors_units_and_their_centroids() {
     // centroids; CU and CV aren't declared symmetric in `units_inputs`, so
     // `CU | CV` is refused as an undeclared symmetry, while `CL | CL`
     // (self-imaged on `bias` and `tail`) places with both halves counted.
-    let axis = "place_rows([capacitor_units(\"upper\", \"CU | CV\", legs = \"up\"), \
-                capacitor_units(\"lower\", \"CV | CU\", legs = \"down\")])";
+    let axis = "upper = capacitor_units(\"upper\", \"CU | CV\", legs = \"up\"); \
+    lower = capacitor_units(\"lower\", \"CV | CU\", legs = \"down\"); place_rows([upper, \
+                lower])";
     let axis_found = outcome(axis);
     assert!(
         axis_found.contains("the rows mirror CU+CV, which is a symmetry of the circuit"),
@@ -124,14 +127,15 @@ fn the_rows_taken_hold_each_capacitors_units_and_their_centroids() {
         self_found.contains("capacitor_units('CL | CL', name='caps', legs='down')"),
         "{self_found}"
     );
-    let shared = "place_rows([capacitor_units(\"upper\", \"CU CU CV\", legs = \"down\"), \
-                  capacitor_units(\"lower\", \"CV\", legs = \"down\")]{gaps})";
+    let shared = "upper = capacitor_units(\"upper\", \"CU CU CV\", legs = \"down\"); \
+    lower = capacitor_units(\"lower\", \"CV\", legs = \"down\"); place_rows([upper, \
+                  lower]{gaps})";
     let found = outcome(&shared.replace("{gaps}", ""));
     assert!(
         found.contains("CU+CV stand in rows `upper` to `lower` in unequal shares"),
         "{found}"
     );
-    let pinned = shared.replace("{gaps}", ", gaps = [exact_gap(\"upper\", \"lower\", 6000)]");
+    let pinned = shared.replace("{gaps}", ", gaps = [exact_gap(upper, lower, 6000)]");
     assert!(
         !outcome(&pinned).contains("unequal shares"),
         "{}",
@@ -148,7 +152,7 @@ fn exclude_fill_names_passive_rows_and_may_split_a_capacitor_across_statements()
     let rows = "upper = capacitor_units(\"upper\", \"CU CV\", legs = \"down\")\n\
                 lower = capacitor_units(\"lower\", \"CV CU\", legs = \"down\")\n";
     let found = outcome(&format!(
-        "{rows}exclude_fill(\"upper\", \"lower\", why = \"the units' own, merged\")\n\
+        "{rows}exclude_fill(upper, lower, why = \"the units' own, merged\")\n\
          place_rows([upper, lower])"
     ));
     assert!(found.contains("fill group rows upper, lower"), "{found}");
@@ -159,14 +163,14 @@ fn exclude_fill_names_passive_rows_and_may_split_a_capacitor_across_statements()
     // One row of a capacitor may be excluded alone, or its rows split across
     // several statements: each row is named by its row name, not its devices.
     let single = outcome(&format!(
-        "{rows}exclude_fill(\"upper\", why = \"upper half alone\")\n\
+        "{rows}exclude_fill(upper, why = \"upper half alone\")\n\
          place_rows([upper, lower])"
     ));
     assert!(single.contains("fill group rows upper"), "{single}");
     assert!(single.contains("rows upper: upper half alone"), "{single}");
     let split = outcome(&format!(
-        "{rows}exclude_fill(\"upper\", why = \"upper half\")\n\
-         exclude_fill(\"lower\", why = \"lower half\")\n\
+        "{rows}exclude_fill(upper, why = \"upper half\")\n\
+         exclude_fill(lower, why = \"lower half\")\n\
          place_rows([upper, lower])"
     ));
     assert!(split.contains("fill group rows upper\n"), "{split}");
@@ -178,8 +182,8 @@ fn exclude_fill_names_passive_rows_and_may_split_a_capacitor_across_statements()
         "r0 = capacitor_units(\"r0\", \"CU\", legs = \"down\")\n\
          r1 = capacitor_units(\"r1\", \"CV\", legs = \"down\")\n\
          r2 = capacitor_units(\"r2\", \"CU CV\", legs = \"down\")\n\
-         exclude_fill(\"r0\", \"r2\", why = \"outer\")\n\
-         exclude_fill(\"r1\", why = \"middle\")\n\
+         exclude_fill(r0, r2, why = \"outer\")\n\
+         exclude_fill(r1, why = \"middle\")\n\
          place_rows([r0, r1, r2])",
     );
     assert!(
@@ -193,8 +197,8 @@ fn exclude_fill_names_passive_rows_and_may_split_a_capacitor_across_statements()
         "r0 = capacitor_units(\"r0\", \"CU\", legs = \"down\")\n\
          r1 = capacitor_units(\"r1\", \"CV\", legs = \"down\")\n\
          r2 = capacitor_units(\"r2\", \"CU CV\", legs = \"down\")\n\
-         exclude_fill(\"r0\", \"r2\", why = \"outer\")\n\
-         place_rows([r0, r1, r2], gaps = [exact_gap(\"r0\", \"r1\", 5000), exact_gap(\"r1\", \"r2\", 5000)])",
+         exclude_fill(r0, r2, why = \"outer\")\n\
+         place_rows([r0, r1, r2], gaps = [exact_gap(r0, r1, 5000), exact_gap(r1, r2, 5000)])",
     );
     assert!(
         unnamed_middle.contains("fill group rows r0, r2"),
@@ -205,7 +209,7 @@ fn exclude_fill_names_passive_rows_and_may_split_a_capacitor_across_statements()
          capacitor_units(\"units\", \"CU CV CU CV\", legs = \"down\")",
     );
     assert!(
-        found.contains("`row 1` is \"units\", which no row's word declares"),
+        found.contains("`row 1` is the str \"units\": a row of cells or a passive row"),
         "{found}"
     );
 }
@@ -241,10 +245,10 @@ fn a_stub_from_a_foot_is_held_by_an_order_off_the_rows_bound() {
     // Held: by the via, or by a segment that the via stands on, next to
     // the bound, a shield beyond them.
     for order in [
-        "above(bound(\"units\"), v0)\nabove(bound(\"units\"), v1)",
-        "above(bound(\"units\"), track)",
-        "above(bound(\"units\"), track, layers = [\"m4\", \"m5\"])",
-        "above(bound(\"units\"), track, shield, layers = [\"m1\", \"m4\"])",
+        "above(bound(units), v0)\nabove(bound(units), v1)",
+        "above(bound(units), track)",
+        "above(bound(units), track, layers = [\"m4\", \"m5\"])",
+        "above(bound(units), track, shield, layers = [\"m1\", \"m4\"])",
     ] {
         let found = outcome(&stubs(order));
         assert!(!found.contains("nothing holds"), "{order}: {found}");
@@ -260,24 +264,24 @@ fn a_stub_from_a_foot_is_held_by_an_order_off_the_rows_bound() {
              stands on",
         ),
         (
-            "above(track, bound(\"units\"))",
+            "above(track, bound(units))",
             "the order `above(track, row.units)` puts `track` above the bound, where the row's \
              legs leave it down",
         ),
         (
-            "left_of(bound(\"units\"), track)",
+            "left_of(bound(units), track)",
             "the order `left_of(row.units, track)` orders them left to right",
         ),
         (
-            "above(bound(\"units\"), track, layers = [\"m5\"])",
+            "above(bound(units), track, layers = [\"m5\"])",
             "holds them on m5 alone, not on m4, the bottom plates' metal",
         ),
         (
-            "above(bound(\"units\"), track, own = True)",
+            "above(bound(units), track, own = True)",
             "is of its things' own shapes (`own = True`), which leaves their pads out",
         ),
         (
-            "above(bound(\"units\"), shield, track, layers = [\"m1\", \"m4\"])",
+            "above(bound(units), shield, track, layers = [\"m1\", \"m4\"])",
             "puts `shield` between the bound and `track`, and an order holds apart only the \
              things next to each other in it, each two on the metal that both stand on, which \
              may leave out m4",
@@ -290,11 +294,11 @@ fn a_stub_from_a_foot_is_held_by_an_order_off_the_rows_bound() {
         );
         assert!(found.contains(words), "{order}: {found}");
         assert!(
-            found.contains("state `above(bound(\"units\"), v0)`"),
+            found.contains("state `above(bound(units), v0)`"),
             "{order}: {found}"
         );
     }
-    let found = error(&stubs("above(bound(\"units\"), v0, v1)"));
+    let found = error(&stubs("above(bound(units), v0, v1)"));
     assert!(
         found.contains(
             "the stub `stub1` leaves `units.CU.b.1`, the foot of a unit of `units`, to the via \
@@ -338,7 +342,7 @@ fn a_stub_to_a_point_is_held_by_the_via_that_stands_there() {
                     track = segment(\"track\", v, junction(\"end\", layer = \"m5\"), \
                     layer = \"m5\", direction = \"right\")";
     let found = outcome(&to_junction(&format!(
-        "{standing}\nabove(bound(\"units\"), track)"
+        "{standing}\nabove(bound(units), track)"
     )));
     held(&found);
     let found = outcome(&to_junction(standing));
@@ -350,14 +354,11 @@ fn a_stub_to_a_point_is_held_by_the_via_that_stands_there() {
         ),
         "{found}"
     );
-    assert!(
-        found.contains("state `above(bound(\"units\"), v)`"),
-        "{found}"
-    );
+    assert!(found.contains("state `above(bound(units), v)`"), "{found}");
     // A stack from m3 to m5, which takes m4 within it, held by its own order.
     let found = outcome(&to_junction(
         "v = via(\"v\", bottom = \"m3\", top = \"m5\", at = j)\n\
-         above(bound(\"units\"), v)",
+         above(bound(units), v)",
     ));
     held(&found);
     // A segment that ends at the junction, whose footprint there holds the
@@ -365,9 +366,7 @@ fn a_stub_to_a_point_is_held_by_the_via_that_stands_there() {
     let from_j = "v = via(\"v\", bottom = \"m4\", top = \"m5\", at = j)\n\
                   run = segment(\"run\", j, junction(\"end\", layer = \"m4\"), \
                   layer = \"m4\", direction = \"right\")";
-    let found = outcome(&to_junction(&format!(
-        "{from_j}\nabove(bound(\"units\"), run)"
-    )));
+    let found = outcome(&to_junction(&format!("{from_j}\nabove(bound(units), run)")));
     held(&found);
     let found = outcome(&to_junction(from_j));
     assert!(

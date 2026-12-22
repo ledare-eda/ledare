@@ -16,7 +16,7 @@ parameters:
   refuses at the other's free end, as it has no image under the diagram's
   `mirror_x`, where the picture's expansion listed the other's access as
   asymmetric;
-- its techniques: `clear` over the load's and the pair's rows, which the
+- its techniques: `keep_clear` over the load's and the pair's rows, which the
   front end checks against the diagram, refusing a column of vss written
   within the rows' ends (`finish`'s refusal of another net's metal over
   the pair in the drawn cell is stated_techniques_test's);
@@ -162,8 +162,8 @@ class OtaRowsTest(unittest.TestCase):
 
 # The inputs' wires, each a stub from its gate strap's via to a free end,
 # exported by its port entry in the interface.
-_INP = '                    inp := wire("inp", end(), gate(pair, "inp")),\n'
-_INN = '                    inn := wire("inn", gate(pair, "inn"), end()),\n'
+_INP = '                    inp := wire("inp", end(), gate(pair)),\n'
+_INN = '                    inn := wire("inn", gate(pair), end()),\n'
 _INP_PORT = '            port("inp", inp),\n'
 _INN_PORT = '            port("inn", inn),\n'
 
@@ -197,7 +197,7 @@ class OtaSymmetryTest(unittest.TestCase):
 # The column of out, the last left of the rows' right ends, which a test
 # below writes a column of vss beside.
 _OUT = (
-    '                out := column("out", over = inner(contact_set(right(load), '
+    '                out := column("out", centred_on = inner(contact_set(right(load), '
     '"out"))),\n'
 )
 
@@ -206,7 +206,7 @@ class OtaTechniquesTest(unittest.TestCase):
     def test_a_column_over_the_pair_breaks_clear(self) -> None:
         # A column of vss written right of out's, within the rows' ends,
         # where it stands over the load's and the pair's rows, which
-        # `clear` keeps to their own nets: the front end refuses the
+        # `keep_clear` keeps to their own nets: the front end refuses the
         # diagram before any row is declared.
         moved = _changed(
             _OUT,
@@ -220,7 +220,7 @@ class OtaTechniquesTest(unittest.TestCase):
         self.assertEqual(raised.exception.stage, "declarations")
         self.assertIn(
             '`vss_col` on "vss" stands within the rows\' ends over the bands '
-            "that a `clear` keeps clear of other nets",
+            "that a `keep_clear` keeps clear of other nets",
             str(raised.exception),
         )
 

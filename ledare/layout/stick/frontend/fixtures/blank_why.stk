@@ -9,7 +9,7 @@ layout(
         ),
     ],
     statements = [
-        least_spaces(layers = ["m2"], why = ""),
+        allow_min_space(layers = ["m2"], why = ""),
         require(p().count > 0, why = "the count is positive"),
     ],
 )

@@ -143,10 +143,10 @@ _DIAGRAM = """layout(
                 s_col := column("s", to = ["top", "bottom"]),
             ],
             rows = [
-                s_rail := rail("s", contacts(m1, "s"), s_col),
-                t_d := track(wire("d", contacts(m1, "d"), d_col)),
+                s_rail := rail("s", contacts(m1), s_col),
+                t_d := track(wire("d", contacts(m1), d_col)),
                 m1 := row("M1", sd = "up"),
-                t_g := track(wire("g", gate(m1, "g"), g_col)),
+                t_g := track(wire("g", gate(m1), g_col)),
             ],
         ),
     ],

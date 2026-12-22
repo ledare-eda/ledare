@@ -15,7 +15,7 @@
 //! before the brackets and left of every one written after them (`Via.on`;
 //! brackets.rs), as `Design.land` lands one, and where none does, the later
 //! of two joins that the rows place against the text is refused.
-//! A column whose `over` names one of those sets, or a part of one, stands
+//! A column whose `centred_on` names one of those sets, or a part of one, stands
 //! on the middle contact of what it names, whose via rises to the column's
 //! layer, or between its middle two, landed on between their vias, as a
 //! collector's spine (`Design.collect`); between two terminals on the run's
@@ -79,7 +79,7 @@ use crate::contacts::{layer_of, window};
 
 /// A join of a run, as the run reads it.
 pub(super) enum Part {
-    /// `contacts(of, net)`, or `gate(of, net)` where `gate`, or a part of
+    /// `contacts(of)`, or `gate(of)` where `gate`, or a part of
     /// one, of a wire's, by the part's words (`parts`).
     Set {
         of: Of,
@@ -425,7 +425,7 @@ impl<'a> Expander<'a> {
         let mut spines: Vec<Spine> = Vec::new();
         let mut spined: BTreeSet<Id> = BTreeSet::new();
         // Of a column that rises from a contact on the axis that another
-        // half's join takes, the set that its `over` names, in the
+        // half's join takes, the set that its `centred_on` names, in the
         // diagram's words.
         let mut axis: BTreeMap<Id, String> = BTreeMap::new();
         for (i, (bracket, parts)) in run.items.iter().enumerate() {
@@ -438,10 +438,10 @@ impl<'a> Expander<'a> {
                 // A column on the run's own layer, which `resolve` allows on
                 // a row of cells' pins alone, stands on one of the pins in
                 // its brackets, on its metal, or rises from the via at it
-                // where the pin is below: of the set that its `over` names,
+                // where the pin is below: of the set that its `centred_on` names,
                 // or with none, of every set in its brackets.
                 let flush = self.metal(&self.variant.column(column).layer) == top;
-                let over = self.variant.column(column).over.as_ref();
+                let over = self.variant.column(column).centred_on.as_ref();
                 if over.is_none() && !flush {
                     continue;
                 }
@@ -464,7 +464,7 @@ impl<'a> Expander<'a> {
                 if sets.is_empty() {
                     continue;
                 }
-                // Resolve the complete contact set named by `over` (including
+                // Resolve the complete contact set named by `centred_on` (including
                 // unfiltered default-site sets when bracketed joins use site
                 // filters) so expansion checks exact membership and places the
                 // spine over the requested contacts alone.
@@ -509,10 +509,10 @@ impl<'a> Expander<'a> {
                         self.fail(
                             over.range,
                             format!(
-                                "{}'s `over` names {}, which the joins in brackets with it \
+                                "{}'s `centred_on` names {}, which the joins in brackets with it \
                                  don't take: a column stands over contacts that its brackets \
                                  hold, so list it with the part's join that takes them, or \
-                                 name in `over` contacts of the joins in its brackets",
+                                 name in `centred_on` contacts of the joins in its brackets",
                                 self.variant.name(column),
                                 outside.join(", ")
                             ),
@@ -555,7 +555,7 @@ impl<'a> Expander<'a> {
                         format!(
                             "{} is on {wire_layer}, the layer of {words}, so it stands on one of \
                              the pins in its brackets, on its metal, but they are {n} as placed: \
-                             name the one that it stands on {how} in `over`",
+                             name the one that it stands on {how} in `centred_on`",
                             self.variant.name(column)
                         ),
                     );
@@ -584,7 +584,7 @@ impl<'a> Expander<'a> {
                 let column = self.variant.via(*via).column;
                 self.variant
                     .column(column)
-                    .over
+                    .centred_on
                     .as_ref()
                     .is_some_and(|over| !over.parts.is_empty() || over.pins.is_some())
             })
@@ -639,7 +639,7 @@ impl<'a> Expander<'a> {
             consistent.then_some(first)
         };
         // A degenerate `Spine::Gap` whose two contacts stand at the same x
-        // (for example one axis contact taken twice by `over`): keep its
+        // (for example one axis contact taken twice by `centred_on`): keep its
         // join plain so no landing collapses onto a single junction.
         let zero_gap: BTreeSet<usize> = spines
             .iter()
@@ -1792,7 +1792,7 @@ impl<'a> Expander<'a> {
                             })
                             .collect();
                         let (before, after) = outside(i);
-                        // A column over a set stands on what its `over` names,
+                        // A column over a set stands on what its `centred_on` names,
                         // or between its middle two, each of which stands
                         // where the text puts the column.
                         let over: Vec<usize> = spines

@@ -48,15 +48,15 @@ def pair1():
                 rows = [
                     top := rail("vss", vl, vr),
                     t_gates := track(
-                        wire("inp1", [gate(pair, "inp1"), inp_pin]),
-                        wire("inn1", [gate(pair, "inn1"), inn_pin]),
+                        wire("inp1", [gate(pair), inp_pin]),
+                        wire("inn1", [gate(pair), inn_pin]),
                     ),
                     pair := row("MN1 | MN2", sd = "down"),
                     t_drains := track(
-                        wire("outn1", [contacts(pair, "outn1"), outn_pin]),
-                        wire("outp1", [contacts(pair, "outp1"), outp_pin]),
+                        wire("outn1", [contacts(pair), outn_pin]),
+                        wire("outp1", [contacts(pair), outp_pin]),
                     ),
-                    ground := rail("vss", contacts(pair, "vss"), vl, vr),
+                    ground := rail("vss", contacts(pair), vl, vr),
                 ],
                 symmetry = [
                     mirror_x(
@@ -99,15 +99,15 @@ def pair2():
                 rows = [
                     top := rail("vss", vl, vr),
                     t_gates := track(
-                        wire("inp2", [gate(pair, "inp2"), inp_pin]),
-                        wire("inn2", [gate(pair, "inn2"), inn_pin]),
+                        wire("inp2", [gate(pair), inp_pin]),
+                        wire("inn2", [gate(pair), inn_pin]),
                     ),
                     pair := row("MN3 | MN4", sd = "down"),
                     t_drains := track(
-                        wire("outn2", [contacts(pair, "outn2"), outn_pin]),
-                        wire("outp2", [contacts(pair, "outp2"), outp_pin]),
+                        wire("outn2", [contacts(pair), outn_pin]),
+                        wire("outp2", [contacts(pair), outp_pin]),
                     ),
-                    ground := rail("vss", contacts(pair, "vss"), vl, vr),
+                    ground := rail("vss", contacts(pair), vl, vr),
                 ],
                 symmetry = [
                     mirror_x(
@@ -147,9 +147,7 @@ layout(
             rows = [
                 halves1 := cells(
                     pair1(),
-                    above = [
-                        t_v1 := track(wire("vss", vss1, contacts(halves1, "vss"), layer = "m4")),
-                    ],
+                    above = [t_v1 := track(wire("vss", vss1, contacts(halves1), layer = "m4"))],
                 ),
                 tie1 := rail("vss", vss1),
             ],
@@ -163,9 +161,7 @@ layout(
             rows = [
                 halves2 := cells(
                     pair2(),
-                    above = [
-                        t_v2 := track(wire("vss", contacts(halves2, "vss"), vss2, layer = "m4")),
-                    ],
+                    above = [t_v2 := track(wire("vss", contacts(halves2), vss2, layer = "m4"))],
                 ),
                 tie2 := rail("vss", vss2),
             ],

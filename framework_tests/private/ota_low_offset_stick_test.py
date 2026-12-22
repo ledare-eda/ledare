@@ -13,7 +13,7 @@ a copy changed in memory, at the block's parameters on both PDKs:
   its rows, the bias row below the pair, and the supplies' tap rows,
   placed natively, which draw none of the routing's layers, and a pin of
   each of its ports;
-- its techniques: `clear` over the quads, which the front end checks
+- its techniques: `keep_clear` over the quads, which the front end checks
   against the diagram, refusing a column of vss written within the rows'
   ends (`finish`'s refusal of another net's metal over the pair in the
   drawn cell is stated_techniques_test's);
@@ -189,7 +189,7 @@ class OtaLowOffsetTechniquesTest(unittest.TestCase):
     def test_a_column_over_the_quads_breaks_clear(self) -> None:
         # A column of vss written right of x's, within every row's ends,
         # where it stands over the load's and the pair's rows, which
-        # `clear` keeps to their own nets: the front end refuses the
+        # `keep_clear` keeps to their own nets: the front end refuses the
         # diagram before any row is declared.
         moved = _changed(
             _X,
@@ -200,7 +200,7 @@ class OtaLowOffsetTechniquesTest(unittest.TestCase):
         self.assertEqual(raised.exception.stage, "declarations")
         self.assertIn(
             '`vss_col` on "vss" stands within the rows\' ends over the bands '
-            "that a `clear` keeps clear of other nets",
+            "that a `keep_clear` keeps clear of other nets",
             str(raised.exception),
         )
 

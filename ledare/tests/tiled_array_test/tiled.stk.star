@@ -59,7 +59,7 @@ def _nets(placed, row):
     feet = []
     for name, pin in placed.pins.items():
         parts = name.split(".")
-        if len(parts) == 4 and parts[0] == row and parts[2] == "b":
+        if len(parts) == 4 and parts[0] == row.name and parts[2] == "b":
             feet.append(pin)
     nets = []
     for pin in sorted(feet, key = lambda pin: pin.rect.cx):
@@ -79,13 +79,13 @@ def _channel(row, nets, below):
         points = []
         for k, foot in enumerate(contacts(row, net)):
             landing = via(
-                "%s.%s.via%d" % (row, net, k),
+                "%s.%s.via%d" % (row.name, net, k),
                 bottom = plate,
                 top = above_plate,
                 cuts = "two_y",
             )
             segment(
-                "%s.%s.stub%d" % (row, net, k),
+                "%s.%s.stub%d" % (row.name, net, k),
                 foot,
                 landing,
                 layer = plate,
@@ -93,7 +93,7 @@ def _channel(row, nets, below):
             )
             points.append(landing)
         drop = via(
-            "%s.%s.drop" % (row, net),
+            "%s.%s.drop" % (row.name, net),
             bottom = column,
             top = above_plate,
             cuts = "two_y",
@@ -101,7 +101,7 @@ def _channel(row, nets, below):
         points.append(drop)
         for k in range(len(points) - 1):
             track = segment(
-                "%s.%s.track%d" % (row, net, k),
+                "%s.%s.track%d" % (row.name, net, k),
                 points[k],
                 points[k + 1],
                 layer = above_plate,
@@ -109,19 +109,19 @@ def _channel(row, nets, below):
             )
             if k == 0:
                 tracks.append(track)
-            above(bound(row), track, name = "%s.%s.held%d" % (row, net, k))
+            above(bound(row), track, name = "%s.%s.held%d" % (row.name, net, k))
         drops[net] = drop
-    above(name = row + ".channel", *([bound(row)] + tracks + below))
+    above(name = row.name + ".channel", *([bound(row)] + tracks + below))
     return drops
 
 def _top(row):
     """`row`'s top plates joined over them, left to a via down to their column."""
     pads = contacts(row, "top")
-    drop = via(row + ".top.drop", bottom = column, top = above_plate, cuts = "two_y")
-    segment(row + ".top.run", drop, pads[0], layer = above_plate, direction = "right")
+    drop = via(row.name + ".top.drop", bottom = column, top = above_plate, cuts = "two_y")
+    segment(row.name + ".top.run", drop, pads[0], layer = above_plate, direction = "right")
     for k in range(len(pads) - 1):
         segment(
-            "%s.top.%d" % (row, k),
+            "%s.top.%d" % (row.name, k),
             pads[k],
             pads[k + 1],
             layer = above_plate,
@@ -140,36 +140,35 @@ def tile(g):
     Returns:
       The authored physical interface.
     """
-    names = ["r%d" % r for r in range(4)]
-    declared = [
-        capacitor_units(name, pattern, legs = "down")
-        for name, pattern in zip(names, _patterns(g))
+    rows = [
+        capacitor_units("r%d" % r, pattern, legs = "down")
+        for r, pattern in enumerate(_patterns(g))
     ]
-    exclude_fill(why = "the tile's units, one exclusion under DE.3's 15000 um^2", *names)
+    exclude_fill(why = "the tile's units, one exclusion under DE.3's 15000 um^2", *rows)
 
     # Each row's channel below it: one track the first three rows', five
     # the last's, at its bottom, which the gap below the tile holds.
-    gaps = [exact_gap(names[k], names[k + 1], 3600) for k in range(len(names) - 1)]
-    placed = place_rows(declared, gaps = gaps)
+    gaps = [exact_gap(rows[k], rows[k + 1], 3600) for k in range(len(rows) - 1)]
+    placed = place_rows(rows, gaps = gaps)
 
     track_drops = {}
-    for k, row_name in enumerate(names):
-        below = [bound(names[k + 1])] if k + 1 < len(names) else []
-        drops = _channel(row_name, _nets(placed, row_name), below)
+    for k, row in enumerate(rows):
+        below = [bound(rows[k + 1])] if k + 1 < len(rows) else []
+        drops = _channel(row, _nets(placed, row), below)
         for net, drop in drops.items():
             track_drops.setdefault(net, []).append(drop)
 
-    top_column = _column("top", [_top(row_name) for row_name in reversed(names)])
-    for row_name in names:
-        left_of(top_column, bound(row_name), name = "top." + row_name)
+    top_column = _column("top", [_top(row) for row in reversed(rows)])
+    for row in rows:
+        left_of(top_column, bound(row), name = "top." + row.name)
     tail = _BOTTOM.get(_TAILS[g], "")
     columns = [
         _column(net, list(reversed(track_drops[net])))
         for net in _NETS + [tail]
     ]
     left_of(name = "columns", *([top_column] + columns))
-    for row_name in names:
-        left_of(name = "columns." + row_name, *([bound(row_name)] + columns))
+    for row in rows:
+        left_of(name = "columns." + row.name, *([bound(row)] + columns))
     return interface(
         ports = [port("top", run(top_column))] + [
             port(net, run(col))
@@ -185,14 +184,11 @@ def layout():
     Returns:
       The authored physical interface.
     """
-    tiles = [subcell(tile, g) for g in range(4)]
-    rows = ["t%d" % g for g in range(4)]
+    rows = [cells("t%d" % g, subcell(tile, g)) for g in range(4)]
+    tie = rail("tie", "vss")
     gaps = [exact_gap(rows[g], rows[g + 1], 20000) for g in range(3)]
-    gaps.append(exact_gap(rows[-1], "tie", 20000))
-    place_rows(
-        [cells(rows[g], tiles[g]) for g in range(4)] + [rail("tie", "vss")],
-        gaps = gaps,
-    )
+    gaps.append(exact_gap(rows[-1], tie, 20000))
+    place_rows(rows + [tie], gaps = gaps)
 
     # Each net's columns, tile over tile, joined straight down across the
     # gaps; the top tile's pins, and the tail's of each tile that draws its

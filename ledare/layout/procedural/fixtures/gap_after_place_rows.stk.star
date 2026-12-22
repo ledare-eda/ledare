@@ -4,11 +4,13 @@
 """A gap stated after the rows were placed."""
 
 def layout():
+    pair = row("pair", "M1 M2", sd = "up")
+    tail = row("tail", "M0", sd = "up")
     place_rows([
         rail("top", "vdd"),
         row("loads", "M3 M4", sd = "down"),
-        row("pair", "M1 M2", sd = "up"),
-        row("tail", "M0", sd = "up"),
+        pair,
+        tail,
         rail("ground", "vss"),
     ])
-    least_gap("pair", "tail", 100)
+    least_gap(pair, tail, 100)

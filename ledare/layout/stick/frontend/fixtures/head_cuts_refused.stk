@@ -14,11 +14,11 @@ layout(
             rows = [
                 pair := row("M1 | M2", sd = "up"),
                 t_in := track(
-                    wire("inp", via(inp_col, head_cuts = "one"), gate(left(pair), "inp")),
-                    wire("outn", contacts(pair, "outn", head_cuts = "one"), outn_col),
-                    wire("inn", gate(right(pair), "inn", head_cuts = "two_x"), inn_col),
+                    wire("inp", via(inp_col, head_cuts = "one"), gate(left(pair))),
+                    wire("outn", contacts(pair, head_cuts = "one"), outn_col),
+                    wire("inn", gate(right(pair), head_cuts = "two_x"), inn_col),
                 ),
-                bottom := rail("vss", gate(pair, "inn", head_cuts = 1)),
+                bottom := rail("vss", gate(pair, head_cuts = 1)),
             ],
         ),
     ],

@@ -42,7 +42,7 @@ fn combined_bound_and_explicit_left_of_cycles_are_refused_in_expansion() {
             ],
             rows = [
                 t_top := track(
-                    wire(\"tail\", contacts(tail, \"tail\"), cm_ccr_t := via(cm_ccr)),
+                    wire(\"tail\", contacts(tail), cm_ccr_t := via(cm_ccr)),
                     wire(\"outn\", {nb_t}, to = \"left\"),
                 ),
                 tail := row(\"M0\", sd = \"up\"),
@@ -58,7 +58,7 @@ fn combined_bound_and_explicit_left_of_cycles_are_refused_in_expansion() {
                 right_end(pair, mid_vss),
             ],
             rows = [
-                t_mid := track(wire(\"outn\", nb_cl_m := via(nb_cl), contacts(pair, \"outn\"))),
+                t_mid := track(wire(\"outn\", nb_cl_m := via(nb_cl), contacts(pair))),
                 t_loc := track(wire(\"bias\", local_v := via(local_probe), to = \"right\")),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 mid_vss := rail(\"vss\"),
@@ -137,7 +137,7 @@ fn combined_bound_and_explicit_left_of_cycles_are_refused_in_expansion() {
             ],
             rows = [
                 t_top := track(
-                    wire(\"tail\", contacts(tail, \"tail\"), cm_ccr_t := via(cm_ccr)),
+                    wire(\"tail\", contacts(tail), cm_ccr_t := via(cm_ccr)),
                     wire(\"outn\", nb_cl_t := via(nb_cl), to = \"left\"),
                     wire(\"mid\", mid_t := via(mid), to = \"right\"),
                 ),
@@ -153,7 +153,7 @@ fn combined_bound_and_explicit_left_of_cycles_are_refused_in_expansion() {
                 right_end(pair, mid_vss),
             ],
             rows = [
-                t_mid := track(wire(\"outn\", nb_cl_m := via(nb_cl), contacts(pair, \"outn\"))),
+                t_mid := track(wire(\"outn\", nb_cl_m := via(nb_cl), contacts(pair))),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 mid_vss := rail(\"vss\"),
             ],
@@ -161,7 +161,7 @@ fn combined_bound_and_explicit_left_of_cycles_are_refused_in_expansion() {
         frame(
             columns = [
                 left_end(strips),
-                mid := column(\"mid\", to = \"top\", over = contact_set(strips, \"mid\")),
+                mid := column(\"mid\", to = \"top\", centred_on = contact_set(strips, \"mid\")),
                 right_end(strips),
             ],
             rows = [
@@ -169,7 +169,7 @@ fn combined_bound_and_explicit_left_of_cycles_are_refused_in_expansion() {
                 t_bot := track(wire(\"tail\", cm_ccr_b := via(cm_ccr), to = \"right\")),
             ],
             straps = [
-                strap(\"mid\", [contacts(strips, \"mid\"), mid_p := via(mid)], layer = \"m3\"),
+                strap(\"mid\", [contacts(strips), mid_p := via(mid)], layer = \"m3\"),
             ],
         ),
     ],
@@ -235,7 +235,7 @@ fn combined_bound_and_explicit_left_of_cycles_are_refused_in_expansion() {
                 strips := cells(\"XK\"),
             ],
             straps = [
-                strap(\"bias\", [contacts(strips, \"bias\"), up, down], layer = \"m3\"),
+                strap(\"bias\", [contacts(strips), up, down], layer = \"m3\"),
             ],
         ),
     ],
@@ -315,8 +315,8 @@ fn reversed_left_of_across_cells_pins_refuses_crossed_and_keeps_disjoint() {
                 t_dn := track(wire(\"outp\", a, to = \"right\")),
             ],
             straps = [
-                strap(\"outp\", [contacts(stage, \"outp\"), a], layer = \"m3\"),
-                strap(\"outn\", [contacts(stage, \"outn\"), b], layer = \"m3\"),
+                strap(\"outp\", [contacts(stage), a], layer = \"m3\"),
+                strap(\"outn\", [contacts(stage), b], layer = \"m3\"),
             ],
         ),
     ],
@@ -355,8 +355,8 @@ fn reversed_left_of_across_cells_pins_refuses_crossed_and_keeps_disjoint() {
                 t_dn := track(wire(\"outn\", b, to = \"right\")),
             ],
             straps = [
-                strap(\"outp\", [contacts(stage, \"outp\"), a], layer = \"m3\"),
-                strap(\"outn\", [contacts(stage, \"outn\"), b], layer = \"m3\"),
+                strap(\"outp\", [contacts(stage), a], layer = \"m3\"),
+                strap(\"outn\", [contacts(stage), b], layer = \"m3\"),
             ],
         ),
     ],
@@ -383,8 +383,8 @@ fn reversed_left_of_across_cells_pins_refuses_crossed_and_keeps_disjoint() {
         frame(
             columns = [
                 left_end(stage),
-                a := column(\"outp\", layer = \"m4\", to = \"bottom\", over = contact_set(stage, \"outp\")),
-                b := column(\"outn\", layer = \"m4\", to = \"top\", over = contact_set(stage, \"outn\")),
+                a := column(\"outp\", layer = \"m4\", to = \"bottom\", centred_on = contact_set(stage, \"outp\")),
+                b := column(\"outn\", layer = \"m4\", to = \"top\", centred_on = contact_set(stage, \"outn\")),
                 right_end(stage),
             ],
             rows = [
@@ -393,8 +393,8 @@ fn reversed_left_of_across_cells_pins_refuses_crossed_and_keeps_disjoint() {
                 t_dn := track(wire(\"outp\", a, to = \"right\")),
             ],
             straps = [
-                strap(\"outp\", [contacts(stage, \"outp\"), va := via(a)], layer = \"m3\"),
-                strap(\"outn\", [contacts(stage, \"outn\"), vb := via(b)], layer = \"m3\"),
+                strap(\"outp\", [contacts(stage), va := via(a)], layer = \"m3\"),
+                strap(\"outn\", [contacts(stage), vb := via(b)], layer = \"m3\"),
             ],
         ),
     ],
@@ -415,8 +415,8 @@ fn reversed_left_of_across_cells_pins_refuses_crossed_and_keeps_disjoint() {
         frame(
             columns = [
                 left_end(stage),
-                a := column(\"outp\", layer = \"m4\", to = \"top\", over = contact_set(stage, \"outp\")),
-                b := column(\"outn\", layer = \"m4\", to = \"bottom\", over = contact_set(stage, \"outn\")),
+                a := column(\"outp\", layer = \"m4\", to = \"top\", centred_on = contact_set(stage, \"outp\")),
+                b := column(\"outn\", layer = \"m4\", to = \"bottom\", centred_on = contact_set(stage, \"outn\")),
                 right_end(stage),
             ],
             rows = [
@@ -425,8 +425,8 @@ fn reversed_left_of_across_cells_pins_refuses_crossed_and_keeps_disjoint() {
                 t_dn := track(wire(\"outn\", b, to = \"right\")),
             ],
             straps = [
-                strap(\"outp\", [contacts(stage, \"outp\"), a], layer = \"m3\"),
-                strap(\"outn\", [contacts(stage, \"outn\"), b], layer = \"m3\"),
+                strap(\"outp\", [contacts(stage), a], layer = \"m3\"),
+                strap(\"outn\", [contacts(stage), b], layer = \"m3\"),
             ],
         ),
     ],
@@ -472,8 +472,8 @@ fn reversed_left_of_across_cells_pins_refuses_crossed_and_keeps_disjoint() {
                 t_dn := track(wire(\"outn\", b, to = \"right\")),
             ],
             straps = [
-                strap(\"outp\", [contacts(stage, \"outp\"), a], layer = \"m3\"),
-                strap(\"outn\", [contacts(stage, \"outn\"), b], layer = \"m3\"),
+                strap(\"outp\", [contacts(stage), a], layer = \"m3\"),
+                strap(\"outn\", [contacts(stage), b], layer = \"m3\"),
             ],
         ),
     ],

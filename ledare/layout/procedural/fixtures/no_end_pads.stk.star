@@ -7,16 +7,17 @@ tap named twice and written once, the vias sorted, of the tail's net, which
 the host finds, so that the two cover lines of different nets."""
 
 def layout():
+    pair = row("pair", "M1 M2", sd = "up")
     place_rows([
         rail("top", "vdd"),
         row("loads", "M3 M4", sd = "down"),
-        row("pair", "M1 M2", sd = "up"),
+        pair,
         row("tail", "M0", sd = "up"),
         rail("ground", "vss"),
     ])
 
     no_end_pads(nets = ["outn", "outp"], layers = ["m2"], why = "the outputs' tracks are dense")
-    tail = collect("tail", contacts("pair", "tail"), layer = "m2", side = "up")
+    tail = collect("tail", contacts(pair, "tail"), layer = "m2", side = "up")
     landing = land("tail_column", tail, top = "m3")
     no_end_pads(
         layers = ["m2"],

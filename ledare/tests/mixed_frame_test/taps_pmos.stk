@@ -25,24 +25,20 @@ layout(
                 right_end(vdd, pmos1, vss, nmos2),
             ],
             rows = [
-                vdd := rail("vdd", contacts(pmos1, "vdd")),
+                vdd := rail("vdd", contacts(pmos1)),
                 pmos1 := row(
                     "MP1",
-                    below = [
-                        t_y1 := track(w_y1 := wire("y1", contacts(pmos1, "y1"), to = "right")),
-                    ],
+                    below = [t_y1 := track(w_y1 := wire("y1", contacts(pmos1), to = "right"))],
                     sd = "up",
                 ),
-                t_a1 := track(w_a1 := wire("a1", gate(pmos1, "a1"), to = "left")),
-                vss := rail("vss", contacts(nmos2, "vss")),
+                t_a1 := track(w_a1 := wire("a1", gate(pmos1), to = "left")),
+                vss := rail("vss", contacts(nmos2)),
                 nmos2 := row(
                     "MN2",
-                    below = [
-                        t_y2 := track(w_y2 := wire("y2", contacts(nmos2, "y2"), to = "right")),
-                    ],
+                    below = [t_y2 := track(w_y2 := wire("y2", contacts(nmos2), to = "right"))],
                     sd = "up",
                 ),
-                t_a2 := track(w_a2 := wire("a2", gate(nmos2, "a2"), to = "left")),
+                t_a2 := track(w_a2 := wire("a2", gate(nmos2), to = "left")),
             ],
         ),
     ],

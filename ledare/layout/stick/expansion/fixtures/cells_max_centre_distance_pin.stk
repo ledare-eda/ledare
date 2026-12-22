@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    cells_order_pin.stk, `up` held within a length of `b_left` by the point of X1's pin that it
+    stands on, as it has no run.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                b_left := column("bias", to = "top"),
+                left_end(strips),
+                up := column("bias", centred_on = contact_set(strips, "bias")),
+                right_end(strips),
+            ],
+            rows = [
+                strips := cells("X1"),
+            ],
+            straps = [
+                strap("bias", b_left, [contacts(strips), up], layer = "m3"),
+            ],
+        ),
+    ],
+    statements = [
+        max_centre_distance(up, b_left, 600, why = "a column on a cell's pin alone"),
+    ],
+)

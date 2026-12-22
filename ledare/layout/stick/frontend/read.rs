@@ -116,10 +116,10 @@ const WORDS: &[&str] = &[
     "mirror_y",
     "half_turn",
     "spacing",
-    "least_spaces",
-    "least_widths",
+    "allow_min_space",
+    "no_widening",
     "no_end_pads",
-    "clear",
+    "keep_clear",
     "same_metal",
     "min_width",
     "shield",
@@ -131,7 +131,7 @@ const WORDS: &[&str] = &[
     "above",
     "least_gap",
     "exact_gap",
-    "most_gap",
+    "max_centre_distance",
     "meet",
     "line_up",
     "exclude_fill",
@@ -161,10 +161,10 @@ const WORDS: &[&str] = &[
 
 const STATEMENTS: &[&str] = &[
     "spacing",
-    "least_spaces",
-    "least_widths",
+    "allow_min_space",
+    "no_widening",
     "no_end_pads",
-    "clear",
+    "keep_clear",
     "same_metal",
     "min_width",
     "shield",
@@ -175,7 +175,7 @@ const STATEMENTS: &[&str] = &[
     "above",
     "least_gap",
     "exact_gap",
-    "most_gap",
+    "max_centre_distance",
     "meet",
     "line_up",
     "exclude_fill",
@@ -1374,10 +1374,16 @@ impl<'t> Reader<'t> {
             } else if sig.rest.is_some() {
                 args.rest.push(arg);
             } else {
+                // A layout script's `contacts` and `gate` are given a net.
+                let net = if matches!(word, "contacts" | "gate") {
+                    ": its net is that of its wire, rail or strap"
+                } else {
+                    ""
+                };
                 self.error(
                     span(arg.range()),
                     format!(
-                        "`{word}` takes {} positional argument{}",
+                        "`{word}` takes {} positional argument{}{net}",
                         sig.positional.len(),
                         if sig.positional.len() == 1 { "" } else { "s" }
                     ),
@@ -2024,8 +2030,8 @@ impl<'t> Reader<'t> {
             return self.fail(
                 span(expr.range()),
                 format!(
-                    "{what} must be a column/track/rail/via/join label, `contact_set(...)`, or \
-                     `gate(...)`"
+                    "{what} must be a column/track/rail/via/join label, `contacts(...)`, \
+                     `gate(...)`, or `contact_set(...)`"
                 ),
             );
         };
@@ -2034,20 +2040,42 @@ impl<'t> Reader<'t> {
                 // Ensure no construction options like `cuts` / `no_end_pads` are passed.
                 Some(JoinEndpoint::ContactSet(self.contact_set(expr, what)?))
             }
+            Some("contacts") => {
+                const SIG: Sig = sig(
+                    &["of"],
+                    None,
+                    &[
+                        ("only", false),
+                        ("without", false),
+                        ("only_sites", false),
+                        ("without_sites", false),
+                    ],
+                    false,
+                );
+                let args = self.selection(call, "contacts", &SIG, what)?;
+                let of =
+                    self.contacts_of(args.positional[0], &format!("`contacts`' `of` in {what}"))?;
+                let pins = self.pin_filter(&args, "`contacts`")?;
+                Some(JoinEndpoint::Contacts {
+                    of,
+                    parts: Vec::new(),
+                    pins,
+                    range: args.range,
+                })
+            }
             Some("gate") => {
-                const SIG: Sig = sig(&["of", "net"], None, &[], false);
-                let args = self.bind(call, "gate", &SIG)?;
+                const SIG: Sig = sig(&["of"], None, &[], false);
+                let args = self.selection(call, "gate", &SIG, what)?;
                 let of = self.of(args.positional[0], &format!("`gate`'s `of` in {what}"))?;
-                let net = self.string(args.positional[1], &format!("`gate`'s `net` in {what}"))?;
                 Some(JoinEndpoint::Gate {
                     of,
-                    net,
                     parts: Vec::new(),
                     range: args.range,
                 })
             }
             Some("inner" | "outer") => {
-                // Determine whether innermost call is `gate(...)` or `contact_set(...)`.
+                // Whether the innermost call selects the run's own joins,
+                // `contacts(...)` or `gate(...)`, or is a `contact_set(...)`.
                 let mut cur = expr;
                 while let Py::Call(c) = cur
                     && matches!(word(c), Some("inner" | "outer"))
@@ -2057,69 +2085,102 @@ impl<'t> Reader<'t> {
                     };
                     cur = first_arg;
                 }
-                if let Py::Call(inner_call) = cur
-                    && word(inner_call) == Some("gate")
-                {
-                    let end = if word(call) == Some("inner") {
-                        PartEnd::Inner
-                    } else {
-                        PartEnd::Outer
-                    };
-                    const SIG: Sig = Sig {
-                        required: 1,
-                        ..sig(&["set", "n"], None, &[], false)
-                    };
-                    let w = end.word();
-                    let args = self.bind(call, w, &SIG)?;
-                    let n = match args.positional.get(1) {
-                        Some(n) => Some(self.formula(n, &format!("`{w}`'s `n`"))?),
-                        None => None,
-                    };
-                    let JoinEndpoint::Gate {
-                        of, net, mut parts, ..
-                    } = self.join_endpoint(args.positional[0], &format!("`{w}`'s `set`"))?
-                    else {
-                        unreachable!();
-                    };
-                    if parts.is_empty() && !matches!(of, Of::Half(_)) {
-                        return self.fail(
-                            args.range,
-                            format!(
-                                "`{w}` takes a part of a half's gates, `gate(left(row), net)` or \
-                                 `right(row)`"
-                            ),
-                        );
-                    }
-                    parts.push(Part {
-                        end,
-                        n,
-                        range: args.range,
-                    });
-                    Some(JoinEndpoint::Gate {
-                        of,
-                        net,
-                        parts,
-                        range: args.range,
-                    })
-                } else {
-                    Some(JoinEndpoint::ContactSet(self.contact_set(expr, what)?))
+                if !matches!(cur, Py::Call(c) if matches!(word(c), Some("contacts" | "gate"))) {
+                    return Some(JoinEndpoint::ContactSet(self.contact_set(expr, what)?));
                 }
+                let end = if word(call) == Some("inner") {
+                    PartEnd::Inner
+                } else {
+                    PartEnd::Outer
+                };
+                const SIG: Sig = Sig {
+                    required: 1,
+                    ..sig(&["set", "n"], None, &[], false)
+                };
+                let w = end.word();
+                let args = self.bind(call, w, &SIG)?;
+                let n = match args.positional.get(1) {
+                    Some(n) => Some(self.formula(n, &format!("`{w}`'s `n`"))?),
+                    None => None,
+                };
+                let mut endpoint =
+                    self.join_endpoint(args.positional[0], &format!("`{w}`'s `set`"))?;
+                if let JoinEndpoint::Contacts {
+                    pins: Some(filter), ..
+                } = &endpoint
+                {
+                    return self.fail(
+                        filter.range,
+                        format!(
+                            "`{w}` can't wrap `contacts` with `{}`: choose pins by \
+                             `inner`/`outer` or by `only`/`without`, not both",
+                            filter.kind.word()
+                        ),
+                    );
+                }
+                let (half, parts, range) = match &mut endpoint {
+                    JoinEndpoint::Contacts {
+                        of, parts, range, ..
+                    } => (matches!(of, ContactsOf::Half(_)), parts, range),
+                    JoinEndpoint::Gate { of, parts, range } => {
+                        (matches!(of, Of::Half(_)), parts, range)
+                    }
+                    _ => unreachable!("the innermost call selects joins"),
+                };
+                if parts.is_empty() && !half {
+                    return self.fail(
+                        args.range,
+                        format!(
+                            "`{w}` takes a part of a half's contacts or gate straps, \
+                             `contacts(left(row))` or `gate(right(row))`"
+                        ),
+                    );
+                }
+                parts.push(Part {
+                    end,
+                    n,
+                    range: args.range,
+                });
+                *range = args.range;
+                Some(endpoint)
             }
-            Some("contacts") => self.fail(
-                span(call.range()),
-                format!(
-                    "{what} uses `contact_set(...)` rather than `contacts(...)`: endpoint \
-                     references add no join, via, or cut choice"
-                ),
-            ),
             _ => self.fail(
                 span(call.range()),
                 format!(
-                    "{what} must be a column/track/rail/via/join label, `contact_set(...)`, or \
-                     `gate(...)`"
+                    "{what} must be a column/track/rail/via/join label, `contacts(...)`, \
+                     `gate(...)`, or `contact_set(...)`"
                 ),
             ),
         }
+    }
+
+    /// The arguments of `contacts(...)` or `gate(...)` that selects joins of
+    /// the run in `what`; one that asks for something of the joins is refused.
+    fn selection<'e>(
+        &mut self,
+        call: &'e ExprCall,
+        word: &'static str,
+        signature: &Sig,
+        what: &str,
+    ) -> Option<Args<'e>> {
+        let asked = call.arguments.keywords.iter().find_map(|k| {
+            let name = k.arg.as_ref()?;
+            let name = name.as_str();
+            ["cuts", "head_cuts", "continues"]
+                .into_iter()
+                .find(|asked| *asked == name)
+                .map(|asked| (asked, k.range()))
+        });
+        if let Some((asked, range)) = asked {
+            return self.fail(
+                span(range),
+                format!(
+                    "`{asked}` on `{word}` in {what}, which selects joins that the run has: \
+                     state it on the run's own join"
+                ),
+            );
+        }
+        self.bind(call, word, signature)
     }
 
     fn midline_source(&mut self, expr: &Py, what: &str) -> Option<MidlineSource> {
@@ -2607,7 +2668,7 @@ impl<'t> Reader<'t> {
             &["net"],
             None,
             &[
-                ("over", false),
+                ("centred_on", false),
                 ("layer", false),
                 ("min_width", false),
                 ("unordered", false),
@@ -2617,8 +2678,8 @@ impl<'t> Reader<'t> {
         );
         let args = self.bind(call, "column", &SIG)?;
         let net = self.net(args.positional[0], "column");
-        let over = match given(args.keyword("over")) {
-            Some(over) => Some(self.contact_set(over, "`column`'s `over`")?),
+        let centred_on = match given(args.keyword("centred_on")) {
+            Some(set) => Some(self.contact_set(set, "`column`'s `centred_on`")?),
             None => None,
         };
         let layer = self.optional(&args, "layer");
@@ -2631,7 +2692,7 @@ impl<'t> Reader<'t> {
         let entry = self.entry(&args);
         Some(Column {
             net,
-            over,
+            centred_on,
             layer,
             width,
             unordered,
@@ -3103,12 +3164,11 @@ impl<'t> Reader<'t> {
             }
             _ => {
                 self.unlabelled(&label, word);
-                let (of, net, cuts, _, _, _, range) = self.contacts_args(call, false)?;
+                let (of, cuts, _, _, _, range) = self.contacts_args(call, false)?;
                 let of = self.of(of, "`contacts`' `of` on a rail")?;
                 Some(RailJoin::Contacts(Contacts {
                     label: None,
                     of,
-                    net,
                     cuts,
                     parts: Vec::new(),
                     pins: None,
@@ -3157,7 +3217,6 @@ impl<'t> Reader<'t> {
         allow_pins: bool,
     ) -> Option<(
         &'e Py,
-        Spanned<String>,
         Option<Formula<Option<types::Cuts>>>,
         Option<Formula<Option<types::HeadCuts>>>,
         Option<PinFilter>,
@@ -3165,7 +3224,7 @@ impl<'t> Reader<'t> {
         Span,
     )> {
         const SIG: Sig = sig(
-            &["of", "net"],
+            &["of"],
             None,
             &[
                 ("only", false),
@@ -3179,7 +3238,7 @@ impl<'t> Reader<'t> {
         );
         // A gate join lands on heads, whose cuts it may state too.
         const GATE: Sig = sig(
-            &["of", "net"],
+            &["of"],
             None,
             &[("cuts", false), ("head_cuts", false)],
             false,
@@ -3190,7 +3249,6 @@ impl<'t> Reader<'t> {
         } else {
             self.bind(call, "contacts", &SIG)?
         };
-        let net = self.string(args.positional[1], &format!("the net of `{}`", args.word))?;
         let pins = if gate {
             None
         } else if !allow_pins {
@@ -3228,7 +3286,6 @@ impl<'t> Reader<'t> {
         };
         Some((
             args.positional[0],
-            net,
             cuts,
             head_cuts,
             pins,
@@ -3637,12 +3694,11 @@ impl<'t> Reader<'t> {
     }
 
     fn contacts(&mut self, call: &ExprCall) -> Option<Contacts> {
-        let (of, net, cuts, _, pins, continues, range) = self.contacts_args(call, true)?;
+        let (of, cuts, _, pins, continues, range) = self.contacts_args(call, true)?;
         let of = self.contacts_of(of, "`contacts`' `of`")?;
         Some(Contacts {
             label: None,
             of,
-            net,
             cuts,
             parts: Vec::new(),
             pins,
@@ -3652,12 +3708,11 @@ impl<'t> Reader<'t> {
     }
 
     fn gate(&mut self, call: &ExprCall) -> Option<Gate> {
-        let (of, net, cuts, head_cuts, _, _, range) = self.contacts_args(call, false)?;
+        let (of, cuts, head_cuts, _, _, range) = self.contacts_args(call, false)?;
         let of = self.of(of, "`gate`'s `of`")?;
         Some(Gate {
             label: None,
             of,
-            net,
             cuts,
             head_cuts,
             parts: Vec::new(),
@@ -3697,7 +3752,7 @@ impl<'t> Reader<'t> {
                     span(other.range()),
                     format!(
                         "`{word}`'s `set` among a wire's joins is a join on a set, \
-                         `contacts(of, net)` or `gate(of, net)`, or a part of one"
+                         `contacts(of)` or `gate(of)`, or a part of one"
                     ),
                 );
             }
@@ -3740,7 +3795,7 @@ impl<'t> Reader<'t> {
                 set,
                 format!(
                     "`{word}` takes a part of a half's contacts or gate straps, \
-                     `contacts(left(row), net)` or `gate(right(row), net)`: a part is counted \
+                     `contacts(left(row))` or `gate(right(row))`: a part is counted \
                      from the frame's axis, which a whole row's stand on both sides of"
                 ),
             );
@@ -4160,7 +4215,7 @@ impl<'t> Reader<'t> {
         self.unlabelled(&label, word);
         let signature = match word {
             "spacing" => sig(&["a", "b"], None, &[("times", true)], true),
-            "least_spaces" | "least_widths" => {
+            "allow_min_space" | "no_widening" => {
                 sig(&[], None, &[("nets", false), ("layers", false)], true)
             }
             "no_end_pads" => sig(
@@ -4169,10 +4224,7 @@ impl<'t> Reader<'t> {
                 &[("nets", false), ("layers", false), ("at", false)],
                 true,
             ),
-            "clear" => Sig {
-                required: 1,
-                ..sig(&["first", "last"], None, &[], true)
-            },
+            "keep_clear" => sig(&["first"], None, &[("through", false)], true),
             "same_metal" => sig(&["devices"], None, &[("coverage", true)], true),
             "min_width" => sig(&["nets", "value"], None, &[("layers", false)], true),
             "shield" => sig(&["net"], None, &[("by", true)], true),
@@ -4180,7 +4232,9 @@ impl<'t> Reader<'t> {
             "require" => sig(&["test"], None, &[], true),
             "single_cuts" => sig(&["nets"], None, &[], true),
             "left_of" | "above" => sig(&["a", "b"], None, &[("layers", false)], true),
-            "least_gap" | "exact_gap" | "most_gap" => sig(&["a", "b", "length"], None, &[], true),
+            "least_gap" | "exact_gap" | "max_centre_distance" => {
+                sig(&["a", "b", "length"], None, &[], true)
+            }
             "meet" | "line_up" => sig(&["a", "b"], None, &[], true),
             "exclude_fill" => sig(&[], Some("rows"), &[], true),
             "align_lines" => sig(&["first", "second"], Some("more"), &[], true),
@@ -4198,8 +4252,8 @@ impl<'t> Reader<'t> {
         let args = self.bind(call, word, &signature)?;
         if matches!(
             word,
-            "least_spaces"
-                | "least_widths"
+            "allow_min_space"
+                | "no_widening"
                 | "no_end_pads"
                 | "allow_unrelated_conductors"
                 | "require"
@@ -4225,11 +4279,11 @@ impl<'t> Reader<'t> {
                     times: times?,
                 }
             }
-            "least_spaces" => StatementKind::LeastSpaces {
+            "allow_min_space" => StatementKind::AllowMinSpace {
                 nets: self.optional(&args, "nets"),
                 layers: self.optional(&args, "layers"),
             },
-            "least_widths" => StatementKind::LeastWidths {
+            "no_widening" => StatementKind::NoWidening {
                 nets: self.optional(&args, "nets"),
                 layers: self.optional(&args, "layers"),
             },
@@ -4245,15 +4299,15 @@ impl<'t> Reader<'t> {
                     at,
                 }
             }
-            "clear" => {
+            "keep_clear" => {
                 let first = self.reference(p[0], &what("first"));
-                let last = match given(p.get(1).copied()) {
-                    Some(last) => Some(self.reference(last, &what("last"))?),
+                let through = match given(args.keyword("through")) {
+                    Some(through) => Some(self.reference(through, &what("through"))?),
                     None => None,
                 };
-                StatementKind::Clear {
+                StatementKind::KeepClear {
                     first: first?,
-                    last,
+                    through,
                 }
             }
             "same_metal" => {
@@ -4366,11 +4420,11 @@ impl<'t> Reader<'t> {
                     }
                 }
             }
-            "most_gap" => {
+            "max_centre_distance" => {
                 let a = self.reference(p[0], &what("a"));
                 let b = self.reference(p[1], &what("b"));
                 let length = self.formula(p[2], &what("length"));
-                StatementKind::MostGap {
+                StatementKind::MaxCentreDistance {
                     a: a?,
                     b: b?,
                     length: length?,

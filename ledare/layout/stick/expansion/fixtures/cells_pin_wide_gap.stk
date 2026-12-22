@@ -12,7 +12,7 @@ layout(
             columns = [
                 b_left := column("bias", to = "top"),
                 left_end(strips),
-                up := column("bias", over = contact_set(strips, "bias")),
+                up := column("bias", centred_on = contact_set(strips, "bias")),
                 right_end(strips),
                 b_right := column("bias", to = "top"),
             ],
@@ -20,11 +20,11 @@ layout(
                 strips := cells("X1", turned = {"X1": 90}),
             ],
             straps = [
-                strap("bias", b_left, [contacts(strips, "bias"), up], b_right, layer = "m3"),
+                strap("bias", b_left, [contacts(strips), up], b_right, layer = "m3"),
             ],
         ),
     ],
     statements = [
-        most_gap(up, b_right, 1300),
+        max_centre_distance(up, b_right, 1300),
     ],
 )

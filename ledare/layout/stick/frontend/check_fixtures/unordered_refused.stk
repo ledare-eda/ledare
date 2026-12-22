@@ -16,7 +16,7 @@ layout(
             rows = [
                 top := rail("vss", landed),
                 pair := row("M1 M2", sd = "down"),
-                t := track(wire("inp", [gate(pair, "inp"), short])),
+                t := track(wire("inp", [gate(pair), short])),
                 tail := row("M0", sd = "up"),
             ],
             straps = [
@@ -25,6 +25,6 @@ layout(
         ),
     ],
     statements = [
-        clear(pair),
+        keep_clear(pair),
     ],
 )

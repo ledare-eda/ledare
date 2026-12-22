@@ -12,7 +12,7 @@ layout(
             ],
             rows = [
                 top := rail("vss", vss),
-                t := track(wire("a", j := contacts(pair, "a"), e := end())),
+                t := track(wire("a", j := contacts(pair), e := end())),
                 pair := row("M1", sd = "up"),
             ],
             straps = [

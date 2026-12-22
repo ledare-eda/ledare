@@ -54,15 +54,17 @@ def pair(**opts):
     """
     if opts.get("side") != "left":
         fail("unexpected opts %r" % (opts,))
+    pair_row = row("pair", "M1 | M2", sd = "down")
+    ground_row = rail("ground", "vss")
     place_rows([
-        row("pair", "M1 | M2", sd = "down"),
-        rail("ground", "vss"),
+        pair_row,
+        ground_row,
     ])
 
-    [inp] = gate("pair", "inp")
-    [inn] = gate("pair", "inn")
-    outn = contacts("pair", "outn")
-    outp = contacts("pair", "outp")
+    [inp] = gate(pair_row, "inp")
+    [inn] = gate(pair_row, "inn")
+    outn = contacts(pair_row, "outn")
+    outp = contacts(pair_row, "outp")
 
     gate_reach, gate_column = _gate("inp", inp)
     drain_made, foot, drain_column = _drain("outn", outn)
@@ -75,7 +77,7 @@ def pair(**opts):
         about = (inp, inn),
     )
 
-    for i, contact in enumerate(contacts("pair", "vss")):
+    for i, contact in enumerate(contacts(pair_row, "vss")):
         pin = terminal("vss_rail%d" % i, source = "ground.rail")
         segment("vss_strap%d" % i, contact, pin, layer = "m1", direction = "down")
 
@@ -97,14 +99,14 @@ def pair(**opts):
         min_width = PIN_WIDTH,
     )
 
-    above(bound("pair"), foot, bound("ground"), name = "outn_lane")
-    above(bound("pair"), side_img.counterpart(foot), bound("ground"), name = "outp_lane")
+    above(bound(pair_row), foot, bound(ground_row), name = "outn_lane")
+    above(bound(pair_row), side_img.counterpart(foot), bound(ground_row), name = "outp_lane")
     left_of(side_img.counterpart(gate_column), ground, layers = ["m3"], name = "gate_ground")
     left_of(side_img.counterpart(foot), ground, layers = ["m3"], name = "foot_ground")
     left_of(side_img.counterpart(drain_column), ground, layers = ["m3"], name = "drain_ground")
 
-    least_spaces(nets = ["outn"], layers = ["m3"], why = "the fixture's drains keep the least space")
-    least_spaces(nets = ["outp"], layers = ["m3"], why = "the fixture's drains keep the least space")
+    allow_min_space(nets = ["outn"], layers = ["m3"], why = "the fixture's drains keep the least space")
+    allow_min_space(nets = ["outp"], layers = ["m3"], why = "the fixture's drains keep the least space")
     return interface(
         ports = [
             port("inp", gate_column),
@@ -116,17 +118,27 @@ def pair(**opts):
     )
 
 def outer():
-    """Places the keyword-argument subcell `pair(side=left)` mirrored."""
+    """Places the keyword-argument subcell `pair(side=left)` mirrored.
+
+    Returns:
+      The authored physical interface.
+    """
     inner = subcell(pair, side = "left")
-    place_rows([cells("core", inner, mirrored = [inner.name])])
+    core = cells("core", inner, mirrored = [inner.name])
+    place_rows([core])
     return interface(
-        ports = [port(net, contacts("core", net)[0]) for net in _NETS],
+        ports = [port(net, contacts(core, net)[0]) for net in _NETS],
     )
 
 def layout():
-    """Places `outer`, passes pins through, and states equal gate metal."""
-    place_rows([cells("whole", outer)])
+    """Places `outer`, passes pins through, and states equal gate metal.
+
+    Returns:
+      The authored physical interface.
+    """
+    whole = cells("whole", outer)
+    place_rows([whole])
     same_metal(["M1", "M2"], coverage = "equal")
     return interface(
-        ports = [port(net, contacts("whole", net)[0]) for net in _NETS],
+        ports = [port(net, contacts(whole, net)[0]) for net in _NETS],
     )

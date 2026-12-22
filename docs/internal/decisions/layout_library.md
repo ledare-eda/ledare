@@ -1173,7 +1173,7 @@ and its relaxed enclosures from 22 to 7, and the power switch's from 8 to 6, its
 enclosures OK. The lines keep their pairing. The pads are decided as the lines
 are, in rounds, two that want the same room both going without, so that the
 order of the cuts and a mirror of the cell change nothing. Each child finishes
-independently before its parent. A block may state `least_widths`, `no_end_pads`
+independently before its parent. A block may state `no_widening`, `no_end_pads`
 or `no_notch_fill`, scoped by nets and layers, with a reason, where its circuit
 needs the least drawing; two of one kind may not cover the same line, and a
 paired net's covers its mirror image too. `no_end_pads` also releases the room
@@ -1462,7 +1462,7 @@ the union of two shapes' markers (it can ask less than one shape's own view).
 
 **The layout draws two nets' metal at Ledare's relaxed space, beyond the PDK's
 least, by default on a PDK that gives the figure, and at the least only where a
-block states `least_spaces`, as where a via's second cut fits only there.**
+block states `allow_min_space`, as where a via's second cut fits only there.**
 GF180MCU 5.3 item 2 recommends 10 % to 20 % more than the least space, and DFM.2
 asks a least-width pair not to stand at the least; DFM.7 and DFM.8 ask poly
 "slightly bigger than minimum" from COMP, and DFM.11 the wider gate further from
@@ -1485,18 +1485,18 @@ and pads only up to it. It is set while the cell is drawn, so G13's decision not
 to move metal after routing holds; the cell grows where it must. This is
 stricter than the PDK's text ("where interconnect is not limited", "if there is
 a space"): the opt-out's reason is the PDK's own exception. A block states
-`least_spaces(nets, layers=..., why=...)` where the solve can't make room, which
-the lowering's error names; on `poly` or `diff`, stated before the rows, it
-keeps the rows' DFM.7 and DFM.8 or DFM.11 figure at the least for the whole
+`allow_min_space(nets, layers=..., why=...)` where the solve can't make room,
+which the lowering's error names; on `poly` or `diff`, stated before the rows,
+it keeps the rows' DFM.7 and DFM.8 or DFM.11 figure at the least for the whole
 block, as the rows' figures are not a net's: a known limitation, as a block
 can't keep one row's; the sign-off rates each such statement Not followed with
 its cells and reason. A via whose second cut fits only at the least space keeps
-one cut unless the block states `least_spaces` for its net, as the lowering's
+one cut unless the block states `allow_min_space` for its net, as the lowering's
 solve keeps the relaxed space (the lowering before step 3 of
 proposals/done/lowering.md stood it there without a statement, its recovery's
 last step before one cut): a single cut that fails opens the net, and the PDK
 asks the relaxed space only where there is room; the sign-off lists each such
-pair under the statement's reason, as it does every pair that `least_spaces`
+pair under the statement's reason, as it does every pair that `allow_min_space`
 covers. G13's check of the finished cell finds every pair of two nets' metal
 nearer than the relaxed space, the cell's own, its own against a child's and two
 children's (but not two of one child's, which the child's check finds), measured
@@ -1504,8 +1504,8 @@ as DRC measures a space, which a statement must explain or the block's DRC test
 fails, and the sign-off names under "Relaxed metal space". sky130A gives no
 figure, and draws as before. 5.3 item 6's long parallel runs are held by the
 extracted coupling (`layout().coupling`), not a length: the relaxed spaces leave
-a run at least only where a block opts out (`least_spaces`), which the sign-off
-rates Not followed. *Rejected:* writing the relaxed figures into the
+a run at least only where a block opts out (`allow_min_space`), which the
+sign-off rates Not followed. *Rejected:* writing the relaxed figures into the
 descriptor's least spaces (not the PDK's figure; the legality checks read it, so
 an opted out pair or a second cut couldn't stand at the PDK's least; and it
 applies to every block alike, with no per-net opt-out); the relaxed space as a
@@ -1525,8 +1525,8 @@ cut, the cell 4.22 um shorter for their missing pads, in 1316 solves rather than
 `Tech::drawn_space`, `Tech::relaxed_space` and the other relaxed figures add the
 descriptor's percentage to the least of the `Tech` that they are asked of, a
 MOSFET class's view among them. So gf180mcuD's thick-oxide rows draw their poly
-0.33 um from diffusion where core rows draw 0.11, and `least_spaces` keeps the
-view's least, 0.30. The percentages, the figures that they relax and the
+0.33 um from diffusion where core rows draw 0.11, and `allow_min_space` keeps
+the view's least, 0.30. The percentages, the figures that they relax and the
 opt-outs stay as above. No marker may change a metal's figure, so every view's
 relaxed metal spaces are the base's. *Rejected:* relaxing the base figure under
 a marker (a thick-oxide row would draw its poly 0.11 um from diffusion, below
@@ -2179,21 +2179,21 @@ device (devices.rs's `Unit`, mos.rs's `Row::channels`), as the passive rows
 record their strips and plates (above). Every move of the rows moves it as it
 moves the rows' shapes: a row's shift, a mirrored row's halves, a turnover,
 frames side by side and a second placement (building.rs's `shifted` and
-`turned`, native.rs); the placement's result carries it (placement.proto's
-`Placed.finger_units`, as `Placed.fingers` counts the fingers already), and
-`finish` writes it in the cell (cell.proto's `Geometry.fingers`), in the cell's
-frame. Each flatten moves a subcell's record into its placer's frame, whatever
-the placement's turn and mirror, in Rust and in Python (finishing_records.rs's
-`units_moved`; subcells.py), and cell.py keeps it through a read and a write. A
-block that a cell places keeps its own record, as it keeps its dummies. The
-entries are those of the strips' and plates' record, a device by its name in the
-cell's module and a rectangle (cell.proto's `DeviceRect`, named for what both
-hold, as a channel is no passive's unit), in a field of their own. The record is
-no shape: the GDS, the circuit, LVS and the lowering's choices are as they were;
-the canonical cell sorts it by its bytes, and a golden's hash of what a drawing
-records holds it. Python's drawing of a row carries none, so a cell that Python
-builds by hand from rows records no finger, as a cell drawn before the record
-records none.
+`turned`, native/merged.rs); the placement's result carries it
+(placement.proto's `Placed.finger_units`, as `Placed.fingers` counts the fingers
+already), and `finish` writes it in the cell (cell.proto's `Geometry.fingers`),
+in the cell's frame. Each flatten moves a subcell's record into its placer's
+frame, whatever the placement's turn and mirror, in Rust and in Python
+(finishing_records.rs's `units_moved`; subcells.py), and cell.py keeps it
+through a read and a write. A block that a cell places keeps its own record, as
+it keeps its dummies. The entries are those of the strips' and plates' record, a
+device by its name in the cell's module and a rectangle (cell.proto's
+`DeviceRect`, named for what both hold, as a channel is no passive's unit), in a
+field of their own. The record is no shape: the GDS, the circuit, LVS and the
+lowering's choices are as they were; the canonical cell sorts it by its bytes,
+and a golden's hash of what a drawing records holds it. Python's drawing of a
+row carries none, so a cell that Python builds by hand from rows records no
+finger, as a cell drawn before the record records none.
 
 A dummy's finger is recorded with the empty name, as a size record names a
 dummy's cut (cell.proto's `SizedCut`): a dummy group's (`Group.dummy`), whether
@@ -2322,36 +2322,36 @@ names the piece's layer and box, its merged area against the limit and rule, the
 drawing's own statements whose boxes are in the piece (and the cell's own where
 unstated shapes of the cell's own reach beyond them), and each placed cell's
 shapes by its path; a cell drawn elsewhere has no shapes to read, so its
-exclusion is left to DRC at sign-off. The rows' placement (`rows/native.rs`,
-`check_fill_exclusion_limit`) also refuses an `exclude_fill` group early at
-initial placement (skipped during lowering's gap replay) whenever a sound lower
-bound on its merged fill exclusion already exceeds the limit — naming the
-statement via `FillGroup.source` — before lowering runs: for blocks-only groups,
-any bridge cluster formed by `placed::cell_rules::bridges` (unioned with
-connected fill-exclusion shapes) within a maximal contiguous run of
-non-transistor rows joined only by pinned gaps (including every single row of
-cells, whose cells' relative x-positions never change in lowering); and for
-groups naming passive rows (or legacy passive devices), the bounding box of
-their contributors within each maximal contiguous run of non-transistor rows
-whose consecutive gaps are either pinned or outside every `Rows.beyond` bound
-(unioned with connected fill-exclusion shapes of contributing cells), since
-lowering cannot shrink those gaps via gap trading (`row_gaps::floor`) and never
-shrinks non-transistor rows. Cross-row cell merges across free gaps, spans
-across tradable `Rows.beyond` or transistor-intervening gaps, gaps widened past
-the limit by lowering, and ungrouped exclusions remain `finish`'s job.
-*Rejected:* leaving out the deck's dummy rules, as the density rules are (a
-chip's fill would then put dummy diffusion under capacitors, depending on what
-is around them); NDMY only over capacitors large enough to fail alone (in a
-block, a smaller one can be part of an empty 20 µm square); leaving DE.3 to DRC
-alone (too late once a layout or a parent's bridging statement has grown past
-15,000 µm², and DRC reports no statement names or cell paths); leaving
-guaranteed DE.3 violations to `finish` alone (after a row of cells'
-`exclude_fill` pulls its cells closer, lowering either wastes solver time or
-fails with a misleading pin-alignment conflict before `finish` runs); refusing
-DE.3 at `exclude_fill`'s call before placement (Stick's front end and procedural
-`--plan` lack drawn cells/PDK data, and blocks-only statements draw no bridge
-where cells remain ≥ `space` apart); falling back to unwaived spacing in
-`waiver_holds` when a bridge would exceed DE.3 (silently turns `exclude_fill`
+exclusion is left to DRC at sign-off. The rows' placement
+(`rows/native/fill.rs`, `check_fill_exclusion_limit`) also refuses an
+`exclude_fill` group early at initial placement (skipped during lowering's gap
+replay) whenever a sound lower bound on its merged fill exclusion already
+exceeds the limit — naming the statement via `FillGroup.source` — before
+lowering runs: for blocks-only groups, any bridge cluster formed by
+`placed::cell_rules::bridges` (unioned with connected fill-exclusion shapes)
+within a maximal contiguous run of non-transistor rows joined only by pinned
+gaps (including every single row of cells, whose cells' relative x-positions
+never change in lowering); and for groups naming passive rows (or legacy passive
+devices), the bounding box of their contributors within each maximal contiguous
+run of non-transistor rows whose consecutive gaps are either pinned or outside
+every `Rows.beyond` bound (unioned with connected fill-exclusion shapes of
+contributing cells), since lowering cannot shrink those gaps via gap trading
+(`row_gaps::floor`) and never shrinks non-transistor rows. Cross-row cell merges
+across free gaps, spans across tradable `Rows.beyond` or transistor-intervening
+gaps, gaps widened past the limit by lowering, and ungrouped exclusions remain
+`finish`'s job. *Rejected:* leaving out the deck's dummy rules, as the density
+rules are (a chip's fill would then put dummy diffusion under capacitors,
+depending on what is around them); NDMY only over capacitors large enough to
+fail alone (in a block, a smaller one can be part of an empty 20 µm square);
+leaving DE.3 to DRC alone (too late once a layout or a parent's bridging
+statement has grown past 15,000 µm², and DRC reports no statement names or cell
+paths); leaving guaranteed DE.3 violations to `finish` alone (after a row of
+cells' `exclude_fill` pulls its cells closer, lowering either wastes solver time
+or fails with a misleading pin-alignment conflict before `finish` runs);
+refusing DE.3 at `exclude_fill`'s call before placement (Stick's front end and
+procedural `--plan` lack drawn cells/PDK data, and blocks-only statements draw
+no bridge where cells remain ≥ `space` apart); falling back to unwaived spacing
+in `waiver_holds` when a bridge would exceed DE.3 (silently turns `exclude_fill`
 into a no-op instead of refusing an impossible merge); special-casing
 `exclude_fill` provenance in lowering's conflict formatter (many other placement
 factors — cell widths, `abut`, metal/cut rules — shift rows' pins alike, and
@@ -2609,9 +2609,9 @@ hold whatever the gaps and heights keep the four agreed:
 
 - **A statement's members stand in one frame.** The rows' placement refuses one
   whose rows of cells' instances or passive rows stand in two frames or more
-  (rows/native.rs, `one_frame_each`), for a script and a diagram alike, before
-  it places a row: no box joins two frames, and one statement for each frame
-  draws what one over both would where they don't join.
+  (rows/native/frames.rs, `one_frame_each`), for a script and a diagram alike,
+  before it places a row: no box joins two frames, and one statement for each
+  frame draws what one over both would where they don't join.
 - **A box over one row's cells moves with that row.** A row's cells stand at one
   place among each other wherever the row moves, so the box that a group's
   statement draws over its areas in one row is a shape of the frame, owned by
@@ -2788,11 +2788,11 @@ the subcell's path, or its path and that of a subcell that it flattened in turn;
 already the block's. Its pins, image top to bottom and abutting edges, claims on
 its placer, are dropped. Its dummies are the cell's: each joins the cell's dummy
 of the same key, its fingers added, as one drawing's rows gather theirs
-(rows/native.rs, `gathered`), at any depth, as each level flattens the one
-below; one of a key that the cell has none of is renamed after the cell's own
-against the whole module. The key is the dummy's MOSFET but its fingers
-(subcells.py, `_key`, protobuf's writing of it): its four nets, its cell (the
-model), its class, its polarity, its finger's width and length, and its
+(rows/native/transistor_rows.rs, `gathered`), at any depth, as each level
+flattens the one below; one of a key that the cell has none of is renamed after
+the cell's own against the whole module. The key is the dummy's MOSFET but its
+fingers (subcells.py, `_key`, protobuf's writing of it): its four nets, its cell
+(the model), its class, its polarity, its finger's width and length, and its
 multiplier, which the rows' `gathered` doesn't compare as they make every dummy
 of multiplier 1. So the cell reports one dummy a key, which the fingers'
 recognition (fingers.rs) needs to tell their fingers apart, and which the

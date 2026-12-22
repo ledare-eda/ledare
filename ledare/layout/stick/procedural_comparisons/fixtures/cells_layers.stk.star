@@ -82,11 +82,12 @@ def _join(strap, column, pin, station, landing, outward):
 
 def layout():
     """The cell, its four straps and columns, their orders and the mirror_x."""
-    place_rows([cells("lone", "X7")])
-    [inp] = contacts("lone", "inp")
-    [outp] = contacts("lone", "outp")
-    [outn] = contacts("lone", "outn")
-    [inn] = contacts("lone", "inn")
+    lone_row = cells("lone", "X7")
+    place_rows([lone_row])
+    [inp] = contacts(lone_row, "inp")
+    [outp] = contacts(lone_row, "outp")
+    [outn] = contacts(lone_row, "outn")
+    [inn] = contacts(lone_row, "inn")
 
     # The columns' ends at the top edge, then each strap's vias, then the
     # columns' segments and the straps', as the expansion writes them.
@@ -118,7 +119,7 @@ def layout():
             label = "left_of(%s, %s)" % (a[0], b[0])
             _order(a[2], b[2], label, layers = ["m5"])
             _order(a[1], b[1], label, layers = ["m4"])
-    lone = bound("lone")
+    lone = bound(lone_row)
     _order(ci_rise, lone, "left_of(ci, lone)")
     _order(co_rise, lone, "left_of(co, lone)")
     _order(lone, cn_rise, "left_of(lone, cn)")

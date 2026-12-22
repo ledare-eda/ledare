@@ -16,14 +16,14 @@ layout(
                 t_outn := track(
                     wire(
                         "outn",
-                        gate(left(load), "outn", head_cuts = "one"),
-                        gate(right(load), "outn", head_cuts = "one"),
+                        gate(left(load), head_cuts = "one"),
+                        gate(right(load), head_cuts = "one"),
                     ),
                 ),
                 pair := row("M1 | M2", sd = "down"),
                 t_in := track(
-                    wire("inp", inp_col, gate(left(pair), "inp", head_cuts = "one")),
-                    wire("inn", gate(right(pair), "inn", head_cuts = "one"), inn_col),
+                    wire("inp", inp_col, gate(left(pair), head_cuts = "one")),
+                    wire("inn", gate(right(pair), head_cuts = "one"), inn_col),
                 ),
                 ground := rail("vss"),
             ],

@@ -10,35 +10,42 @@ def layout():
     Returns:
       The authored physical interface.
     """
+    top = rail("top", "s")
+    m1 = row("m1", "M1", sd = "up")
+    m2 = row("m2", "M2", sd = "down")
+    mid = rail("mid", "s")
+    m3 = row("m3", "M3", sd = "down")
+    m4 = row("m4", "M4", sd = "down")
+    bottom = rail("bottom", "s")
     place_rows([
-        rail("top", "s"),
-        row("m1", "M1", sd = "up"),
-        row("m2", "M2", sd = "down"),
-        rail("mid", "s"),
-        row("m3", "M3", sd = "down"),
-        row("m4", "M4", sd = "down"),
-        rail("bottom", "s"),
+        top,
+        m1,
+        m2,
+        mid,
+        m3,
+        m4,
+        bottom,
     ])
-    m3_s = collect("m3.s.sd.collect", contacts("m3", "s"), layer = "m2", side = "down")
-    m3_d3 = collect("m3.d3.sd.collect", contacts("m3", "d3"), layer = "m2", side = "down")
-    m4_d4 = collect("m4.d4.sd.collect", contacts("m4", "d4"), layer = "m2", side = "down")
+    m3_s = collect("m3.s.sd.collect", contacts(m3, "s"), layer = "m2", side = "down")
+    m3_d3 = collect("m3.d3.sd.collect", contacts(m3, "d3"), layer = "m2", side = "down")
+    m4_d4 = collect("m4.d4.sd.collect", contacts(m4, "d4"), layer = "m2", side = "down")
 
-    m1_d1 = access("m1.d1.sd.access", contacts("m1", "d1")[0], layer = "m2", side = "up")
-    m1_g1 = access("m1.g1.gate.access", gate("m1", "g1")[0], layer = "m2", side = "down")
-    m2_g2 = access("m2.g2.gate.access", gate("m2", "g2")[0], layer = "m2", side = "up")
-    m2_d2 = access("m2.d2.sd.access", contacts("m2", "d2")[0], layer = "m2", side = "down")
-    m3_g3 = access("m3.g3.gate.access", gate("m3", "g3")[0], layer = "m2", side = "up")
-    m4_g4 = access("m4.g4.gate.access", gate("m4", "g4")[0], layer = "m2", side = "up")
+    m1_d1 = access("m1.d1.sd.access", contacts(m1, "d1")[0], layer = "m2", side = "up")
+    m1_g1 = access("m1.g1.gate.access", gate(m1, "g1")[0], layer = "m2", side = "down")
+    m2_g2 = access("m2.g2.gate.access", gate(m2, "g2")[0], layer = "m2", side = "up")
+    m2_d2 = access("m2.d2.sd.access", contacts(m2, "d2")[0], layer = "m2", side = "down")
+    m3_g3 = access("m3.g3.gate.access", gate(m3, "g3")[0], layer = "m2", side = "up")
+    m4_g4 = access("m4.g4.gate.access", gate(m4, "g4")[0], layer = "m2", side = "up")
 
     top_0 = terminal("top.rail.0", source = "top.rail")
-    segment("m1.s.sd.strap", contacts("m1", "s")[0], top_0, layer = "m1", direction = "up")
+    segment("m1.s.sd.strap", contacts(m1, "s")[0], top_0, layer = "m1", direction = "up")
 
-    for k, pin in enumerate(contacts("m2", "s")):
+    for k, pin in enumerate(contacts(m2, "s")):
         r = terminal("mid.rail.%d" % (k + 1), source = "mid.rail")
         name = "m2.s.sd.strap" if k == 0 else "m2.s.sd.strap.%d" % (k + 1)
         segment(name, pin, r, layer = "m1", direction = "down")
 
-    for k, pin in enumerate(contacts("m4", "s")):
+    for k, pin in enumerate(contacts(m4, "s")):
         r = terminal("bottom.rail.%d" % (k + 3), source = "bottom.rail")
         name = "m4.s.sd.strap" if k == 0 else "m4.s.sd.strap.%d" % (k + 1)
         segment(name, pin, r, layer = "m1", direction = "down")
@@ -77,37 +84,37 @@ def layout():
 
     above(mid_land, bot_land, layers = ["m1"], name = "order.bottom.landing.mid.landing")
     above(w_m3s, bot_land, layers = ["m2"], name = "order.bottom.landing.wire.m3+1.C31-S")
-    above(rail_bound("top"), m1_d1.landing, name = "order.m1.d1.sd.access.via.native.top.rail")
-    above(bound("m1"), m1_g1.landing, name = "order.m1.g1.gate.access.via.row.m1")
-    above(bound("m2"), m2_d2.landing, name = "order.m2.d2.sd.access.via.row.m2")
-    above(bound("m1"), m2_g2.landing, name = "order.m2.g2.gate.access.via.row.m1")
+    above(rail_bound(top), m1_d1.landing, name = "order.m1.d1.sd.access.via.native.top.rail")
+    above(bound(m1), m1_g1.landing, name = "order.m1.g1.gate.access.via.row.m1")
+    above(bound(m2), m2_d2.landing, name = "order.m2.d2.sd.access.via.row.m2")
+    above(bound(m1), m2_g2.landing, name = "order.m2.g2.gate.access.via.row.m1")
     above(m3_s.taps[0], m3_d3.taps[0], layers = ["m1", "m2"], name = "order.m3.d3.sd.collect.via0.m3.s.sd.collect.via0")
-    above(rail_bound("mid"), m3_g3.landing, name = "order.m3.g3.gate.access.via.native.mid.rail")
-    above(bound("m4"), m4_d4.taps[0], name = "order.m4.d4.sd.collect.via0.row.m4")
+    above(rail_bound(mid), m3_g3.landing, name = "order.m3.g3.gate.access.via.native.mid.rail")
+    above(bound(m4), m4_d4.taps[0], name = "order.m4.d4.sd.collect.via0.row.m4")
     above(m3_d3.taps[0], m4_g4.landing, layers = ["m1", "m2"], name = "order.m4.g4.gate.access.via.m3.d3.sd.collect.via0")
-    above(m4_d4.taps[0], rail_bound("bottom"), name = "order.native.bottom.rail.m4.d4.sd.collect.via0")
-    above(m2_d2.landing, rail_bound("mid"), name = "order.native.mid.rail.m2.d2.sd.access.via")
-    above(m1_d1.landing, bound("m1"), name = "order.row.m1.m1.d1.sd.access.via")
-    above(w_d1, bound("m1"), name = "order.row.m1.wire.top+1.C21-C24")
-    above(m2_g2.landing, bound("m2"), name = "order.row.m2.m2.g2.gate.access.via")
-    above(w_g2, bound("m2"), name = "order.row.m2.wire.m1+2.C28-C31")
-    above(m3_g3.landing, bound("m3"), name = "order.row.m3.m3.g3.gate.access.via")
-    above(w_g3, bound("m3"), name = "order.row.m3.wire.mid+1.C20-C23")
-    above(m4_g4.landing, bound("m4"), name = "order.row.m4.m4.g4.gate.access.via")
-    above(w_g4, bound("m4"), name = "order.row.m4.wire.m3+3.C20-C23")
-    above(w_d2, bound("mid"), name = "order.row.mid.wire.m2+1.C21-C24")
-    above(bound("m3"), via_s, name = "order.via.S.m3+1.row.m3")
-    above(bound("m1"), w_g1, name = "order.wire.m1+1.C20-C23.row.m1")
-    above(bound("m1"), w_g2, name = "order.wire.m1+2.C28-C31.row.m1")
-    above(bound("m2"), w_d2, name = "order.wire.m2+1.C21-C24.row.m2")
+    above(m4_d4.taps[0], rail_bound(bottom), name = "order.native.bottom.rail.m4.d4.sd.collect.via0")
+    above(m2_d2.landing, rail_bound(mid), name = "order.native.mid.rail.m2.d2.sd.access.via")
+    above(m1_d1.landing, bound(m1), name = "order.row.m1.m1.d1.sd.access.via")
+    above(w_d1, bound(m1), name = "order.row.m1.wire.top+1.C21-C24")
+    above(m2_g2.landing, bound(m2), name = "order.row.m2.m2.g2.gate.access.via")
+    above(w_g2, bound(m2), name = "order.row.m2.wire.m1+2.C28-C31")
+    above(m3_g3.landing, bound(m3), name = "order.row.m3.m3.g3.gate.access.via")
+    above(w_g3, bound(m3), name = "order.row.m3.wire.mid+1.C20-C23")
+    above(m4_g4.landing, bound(m4), name = "order.row.m4.m4.g4.gate.access.via")
+    above(w_g4, bound(m4), name = "order.row.m4.wire.m3+3.C20-C23")
+    above(w_d2, bound(mid), name = "order.row.mid.wire.m2+1.C21-C24")
+    above(bound(m3), via_s, name = "order.via.S.m3+1.row.m3")
+    above(bound(m1), w_g1, name = "order.wire.m1+1.C20-C23.row.m1")
+    above(bound(m1), w_g2, name = "order.wire.m1+2.C28-C31.row.m1")
+    above(bound(m2), w_d2, name = "order.wire.m2+1.C21-C24.row.m2")
     above(m3_d3.taps[0], w_g4, layers = ["m2"], name = "order.wire.m3+3.C20-C23.m3.d3.sd.collect.via0")
-    above(bound("mid"), w_g3, name = "order.wire.mid+1.C20-C23.row.mid")
-    above(bound("top"), w_d1, name = "order.wire.top+1.C21-C24.row.top")
+    above(bound(mid), w_g3, name = "order.wire.mid+1.C20-C23.row.mid")
+    above(bound(top), w_d1, name = "order.wire.top+1.C21-C24.row.top")
 
-    left_of(bound("m1"), w_s_tm, name = "order.row.m1.wire.S.top-mid")
-    left_of(bound("m2"), w_s_tm, name = "order.row.m2.wire.S.top-mid")
-    left_of(bound("m3"), w_s_mm, name = "order.row.m3.wire.S.mid-m3+1")
-    left_of(bound("m4"), w_s_mb, name = "order.row.m4.wire.S.m3+1-bottom")
+    left_of(bound(m1), w_s_tm, name = "order.row.m1.wire.S.top-mid")
+    left_of(bound(m2), w_s_tm, name = "order.row.m2.wire.S.top-mid")
+    left_of(bound(m3), w_s_mm, name = "order.row.m3.wire.S.mid-m3+1")
+    left_of(bound(m4), w_s_mb, name = "order.row.m4.wire.S.m3+1-bottom")
 
     return interface(
         ports = [

@@ -16,7 +16,7 @@ layout(
             ],
             rows = [
                 upper := row("MSA MG1", sd = "up"),
-                t := track(wire("g", gate(upper, "g"), gate(lower, "g"))),
+                t := track(wire("g", gate(upper), gate(lower))),
                 lower := row("MSB MG0", sd = "down"),
                 ground := rail("vss"),
             ],

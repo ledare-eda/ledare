@@ -14,15 +14,16 @@ def pair():
     Returns:
       The checked physical interface.
     """
+    m = row("m", "MA MB", sd = "up")
     place_rows([
         rail("ground", "vss"),
-        row("m", "MA MB", sd = "up"),
+        m,
     ])
-    for i, s in enumerate(contacts("m", "vss")):
+    for i, s in enumerate(contacts(m, "vss")):
         pin = terminal("s_rail%d" % i, source = "ground.rail")
         segment("s_strap%d" % i, s, pin, layer = "m1", direction = "up")
     vss_pin = terminal("vss_pin", source = "ground.rail")
-    [y] = contacts("m", "y")
+    [y] = contacts(m, "y")
     reach = access("y_reach", y, layer = "m3", side = "up")
     column = segment(
         "y_column",
@@ -31,7 +32,7 @@ def pair():
         layer = "m3",
         direction = "up",
     )
-    [g] = gate("m", "g")
+    [g] = gate(m, "g")
     g_reach = access("g_reach", g, layer = "m3", side = "down")
     g_column = segment(
         "g_column",
@@ -40,8 +41,8 @@ def pair():
         layer = "m3",
         direction = "down",
     )
-    [drain] = contacts("m", "k")
-    [head] = gate("m", "k")
+    [drain] = contacts(m, "k")
+    [head] = gate(m, "k")
     up = access("k_up", drain, layer = "m2", side = "up")
     down = access("k_down", head, layer = "m2", side = "down")
     top = junction("k_top", layer = "m2")
@@ -49,7 +50,7 @@ def pair():
     segment("k_over", up.landing, top, layer = "m2", direction = "left")
     segment("k_side", top, bottom, layer = "m2", direction = "down")
     segment("k_under", bottom, down.landing, layer = "m2", direction = "right")
-    left_of(top, bound("m"), own = True, name = "k_beyond")
+    left_of(top, bound(m), own = True, name = "k_beyond")
     return interface(
         ports = [
             port("vss", vss_pin),
@@ -64,7 +65,8 @@ def layout():
     Returns:
       The checked physical interface.
     """
-    place_rows([cells("core", pair)])
+    core = cells("core", pair)
+    place_rows([core])
     return interface(
-        ports = [port(net, contacts("core", net)[0]) for net in ("g", "vss", "y")],
+        ports = [port(net, contacts(core, net)[0]) for net in ("g", "vss", "y")],
     )

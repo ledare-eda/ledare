@@ -3,7 +3,7 @@
 
 """A subcell whose capacitor pair is mirrored both left to right (`C1 | C2`
 over `C2 | C1`) and top to bottom (`top_to_bottom()` with
-`images = [("upper", "lower")]`), placed by the parent's `left` frame beside an
+`images = [(upper, lower)]`), placed by the parent's `left` frame beside an
 unmirrored `side` frame (proposals/done/frame_fill.md, step 9). Keeping vertical
 (`Part.left_to_right_devices`) and horizontal (`Part.top_to_bottom_devices`)
 pair evidence apart ensures the parent's `left` strip keeps both `axis_x` and
@@ -18,7 +18,7 @@ def _join_top(row):
     pads = contacts(row, "top")
     for k in range(len(pads) - 1):
         segment(
-            "%s.top.%d" % (row, k),
+            "%s.top.%d" % (row.name, k),
             pads[k],
             pads[k + 1],
             layer = above_plate,
@@ -51,14 +51,14 @@ def _foot_branch(name, foot, drop, direction):
     track = segment(name + ".track", drop, landing, layer = above_plate, direction = "right")
     return landing, stub, track
 
-def _route_imaged_quad():
+def _route_imaged_quad(upper, tie, lower):
     """`upper` (`C1 | C2`, legs up) and `lower` (`C2 | C1`, legs down) under `mirror_y`."""
-    upper_top = _join_top("upper")
-    lower_top = _join_top("lower")
-    [u_bn] = contacts("upper", "bn")
-    [u_bp] = contacts("upper", "bp")
-    [l_bn] = contacts("lower", "bn")
-    [l_bp] = contacts("lower", "bp")
+    upper_top = _join_top(upper)
+    lower_top = _join_top(lower)
+    [u_bn] = contacts(upper, "bn")
+    [u_bp] = contacts(upper, "bp")
+    [l_bn] = contacts(lower, "bn")
+    [l_bp] = contacts(lower, "bp")
 
     bn_u_drop = via("upper.bn.drop", bottom = column, top = above_plate)
     bp_l_drop = via("lower.bp.drop", bottom = column, top = above_plate)
@@ -170,31 +170,31 @@ def _route_imaged_quad():
         about = (upper_top[0], lower_top[-1]),
     )
 
-    above(u_track, bound("upper"), name = "u.l.held")
-    above(side.counterpart(u_track), bound("upper"), name = "u.r.held")
-    above(bound("lower"), l_track, name = "l.l.held")
-    above(bound("lower"), side.counterpart(l_track), name = "l.r.held")
-    above(bp_top_br, bn_top_br, u_track, bound("upper"), name = "upper.left.channel")
-    above(bp_top_br, bn_top_br, side.counterpart(u_track), bound("upper"), name = "upper.right.channel")
-    above(bound("lower"), l_track, bp_bot_br, bn_bot_br, name = "lower.left.channel")
-    above(bound("lower"), side.counterpart(l_track), bp_bot_br, bn_bot_br, name = "lower.right.channel")
+    above(u_track, bound(upper), name = "u.l.held")
+    above(side.counterpart(u_track), bound(upper), name = "u.r.held")
+    above(bound(lower), l_track, name = "l.l.held")
+    above(bound(lower), side.counterpart(l_track), name = "l.r.held")
+    above(bp_top_br, bn_top_br, u_track, bound(upper), name = "upper.left.channel")
+    above(bp_top_br, bn_top_br, side.counterpart(u_track), bound(upper), name = "upper.right.channel")
+    above(bound(lower), l_track, bp_bot_br, bn_bot_br, name = "lower.left.channel")
+    above(bound(lower), side.counterpart(l_track), bp_bot_br, bn_bot_br, name = "lower.right.channel")
 
-    for row_name in ("upper", "tie", "lower"):
+    for row in (upper, tie, lower):
         left_of(
             vss_segs[0],
             top_segs[0],
             bn_left_mid,
             bp_left_mid,
-            bound(row_name),
-            name = "left." + row_name,
+            bound(row),
+            name = "left." + row.name,
         )
         left_of(
-            bound(row_name),
+            bound(row),
             bn_right_mid,
             bp_right_mid,
             side.counterpart(top_segs[0]),
             side.counterpart(vss_segs[0]),
-            name = "right." + row_name,
+            name = "right." + row.name,
         )
     left_of(bn_left_top, bp_left_mid, name = "left.top.cols")
     left_of(bn_left_mid, bp_left_bot, name = "left.bot.cols")
@@ -230,10 +230,11 @@ def caps():
     top_to_bottom()
     upper = capacitor_units("upper", "C1 | C2", legs = "up")
     lower = capacitor_units("lower", "C2 | C1", legs = "down")
-    exclude_fill("upper", "lower", why = "the paired rows share a fill exclusion")
-    place_rows([upper, rail("tie", "vss"), lower], images = [("upper", "lower")])
-    alike([("upper", "tie"), ("tie", "lower")], why = "symmetry")
-    return _route_imaged_quad()
+    exclude_fill(upper, lower, why = "the paired rows share a fill exclusion")
+    tie = rail("tie", "vss")
+    place_rows([upper, tie, lower], images = [(upper, lower)])
+    alike([(upper, tie), (tie, lower)], why = "symmetry")
+    return _route_imaged_quad(upper, tie, lower)
 
 def layout():
     """Places the dual-axis capacitor subcell frame beside an unmirrored neighbour frame.
@@ -241,28 +242,30 @@ def layout():
     Returns:
       The authored physical interface.
     """
+    stage = cells("stage", caps)
     left = frame(
         "left",
-        [cells("stage", caps)],
+        [stage],
         top_to_bottom = True,
-        axis = "stage",
+        axis = stage,
     )
+    cb = capacitors("cb", "CB", contacts = "right")
     side = frame(
         "side",
         [
-            capacitors("cb", "CB", contacts = "right"),
+            cb,
         ],
     )
-    place_rows([left, side], gaps = [least_gap("left", "side", 6000)], align = "bottom")
-    top_pins = contacts("stage", "top")
-    vss_pins = contacts("stage", "vss")
+    place_rows([left, side], gaps = [least_gap(left, side, 6000)], align = "bottom")
+    top_pins = contacts(stage, "top")
+    vss_pins = contacts(stage, "vss")
     return interface(
         ports = [
             port("top", sites = {"left": top_pins[0], "right": top_pins[1]}),
-            port("bn", contacts("stage", "bn")[0]),
-            port("bp", contacts("stage", "bp")[0]),
-            port("cb_a", contacts("cb", "cb_a")[0]),
-            port("cb_b", contacts("cb", "cb_b")[0]),
+            port("bn", contacts(stage, "bn")[0]),
+            port("bp", contacts(stage, "bp")[0]),
+            port("cb_a", contacts(cb, "cb_a")[0]),
+            port("cb_b", contacts(cb, "cb_b")[0]),
             port("vss", sites = {"left": vss_pins[0], "right": vss_pins[1]}),
         ],
         requires_from_parent = [

@@ -3019,7 +3019,10 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
                 ("r1", Ok(&["M2", "M3", "M5"])),
                 ("r2", Ok(&["M2"])),
             ],
-            statements: &[(&["r2"], "clear(\"r2\")"), (&["r1"], "clear(\"r1\")")],
+            statements: &[
+                (&["r2"], "keep_clear(\"r2\")"),
+                (&["r1"], "keep_clear(\"r1\")"),
+            ],
             devices: &[
                 ("M1", ["vdd", "c", "c", "vdd"]),
                 ("M2", ["b", "a", "b", "vss"]),
@@ -3049,8 +3052,11 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
             rows: (-1000, -200, 10000, 2100),
             cells: &[("r0", Err("vdd"))],
             statements: &[
-                (&["r0", "nowhere"], "clear(\"r0\", \"nowhere\")"),
-                (&["r0"], "clear(\"r0\")"),
+                (
+                    &["r0", "nowhere"],
+                    "keep_clear(\"r0\", through=\"nowhere\")",
+                ),
+                (&["r0"], "keep_clear(\"r0\")"),
             ],
             devices: &[
                 ("M1", ["a", "c", "a", "vss"]),
@@ -3061,8 +3067,8 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
             layers: &["li", "m1", "m2", "m3", "m4", "m5"],
             metal: None,
             answer: Ok(&[
-                "clear(\"r0\", \"nowhere\"): no row named nowhere; the rows are r0",
-                "clear(\"r0\"): its rows hold no transistors, whose diffusion it keeps clear",
+                "keep_clear(\"r0\", through=\"nowhere\"): no row named nowhere; the rows are r0",
+                "keep_clear(\"r0\"): its rows hold no transistors, whose diffusion it keeps clear",
             ]),
         },
         ClearedCase {
@@ -3080,7 +3086,7 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
                 ("r1", Ok(&["M1", "M1", "M4"])),
                 ("r2", Ok(&["M1", "M2", "M5"])),
             ],
-            statements: &[(&["r2"], "clear(\"r2\")")],
+            statements: &[(&["r2"], "keep_clear(\"r2\")")],
             devices: &[
                 ("M1", ["vdd", "vdd", "b", "vdd"]),
                 ("M2", ["c", "a", "b", "vss"]),
@@ -3105,7 +3111,7 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
                 ("r1", Ok(&["M1", "M3"])),
                 ("r2", Err("vdd")),
             ],
-            statements: &[(&["r1", "r2"], "clear(\"r1\", \"r2\")")],
+            statements: &[(&["r1", "r2"], "keep_clear(\"r1\", through=\"r2\")")],
             devices: &[
                 ("M1", ["b", "vss", "a", "vdd"]),
                 ("M2", ["a", "a", "vss", "vdd"]),
@@ -3135,7 +3141,10 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
                 ("r1", Ok(&["M4", "M3"])),
                 ("r2", Ok(&["M5", "M4"])),
             ],
-            statements: &[(&["r0", "nowhere"], "clear(\"r0\", \"nowhere\")")],
+            statements: &[(
+                &["r0", "nowhere"],
+                "keep_clear(\"r0\", through=\"nowhere\")",
+            )],
             devices: &[
                 ("M2", ["vss", "vss", "b", "vdd"]),
                 ("M3", ["a", "c", "a", "vdd"]),
@@ -3148,7 +3157,7 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
                 ("diff", (410, 3600, 2230, 4600), "", false),
             ]),
             answer: Ok(&[
-                "clear(\"r0\", \"nowhere\"): no row named nowhere; the rows are r0, r1, r2",
+                "keep_clear(\"r0\", through=\"nowhere\"): no row named nowhere; the rows are r0, r1, r2",
             ]),
         },
         ClearedCase {
@@ -3160,8 +3169,8 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
             rows: (-1000, -200, 10000, 4900),
             cells: &[("r0", Ok(&["M3"])), ("r1", Ok(&["M5"])), ("r2", Err("vdd"))],
             statements: &[
-                (&["r1"], "clear(\"r1\")"),
-                (&["r1", "r2"], "clear(\"r1\", \"r2\")"),
+                (&["r1"], "keep_clear(\"r1\")"),
+                (&["r1", "r2"], "keep_clear(\"r1\", through=\"r2\")"),
             ],
             devices: &[
                 ("M2", ["vss", "vdd", "c", "vss"]),
@@ -3177,7 +3186,7 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
                 ("m1", (3360, -270, 6480, 1620), "vss", false),
             ]),
             answer: Ok(&[
-                "clear(\"r1\", \"r2\"): m1 of vss crosses its span, its rows' diffusion from x = 0.73 to 4.23 um and its rows from y = 0 to 2.8 um, where only its own nets' metal may",
+                "keep_clear(\"r1\", through=\"r2\"): m1 of vss crosses its span, its rows' diffusion from x = 0.73 to 4.23 um and its rows from y = 0 to 2.8 um, where only its own nets' metal may",
             ]),
         },
         ClearedCase {
@@ -3187,7 +3196,7 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
             ],
             rows: (-1000, -200, 10000, 3800),
             cells: &[("r0", Ok(&["M5"])), ("r1", Ok(&["M3"])), ("r2", Err("vss"))],
-            statements: &[(&["r2"], "clear(\"r2\")")],
+            statements: &[(&["r2"], "keep_clear(\"r2\")")],
             devices: &[
                 ("M1", ["b", "vdd", "b", "vss"]),
                 ("M2", ["vdd", "c", "b", "vdd"]),
@@ -3212,7 +3221,10 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
             shapes: &[("diff", (980, 0, 3680, 1000), "")],
             rows: (-1000, -200, 10000, 2100),
             cells: &[("r0", Ok(&["M2"]))],
-            statements: &[(&["r0"], "clear(\"r0\")"), (&["r0"], "clear(\"r0\")")],
+            statements: &[
+                (&["r0"], "keep_clear(\"r0\")"),
+                (&["r0"], "keep_clear(\"r0\")"),
+            ],
             devices: &[
                 ("M1", ["c", "c", "c", "vdd"]),
                 ("M2", ["c", "b", "a", "vdd"]),
@@ -3229,8 +3241,8 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
                 ("m5", (3540, 820, 5650, 1940), "a", false),
             ]),
             answer: Ok(&[
-                "clear(\"r0\"): m2 of vss and m5 of vss crosses its span, its rows' diffusion from x = 0.98 to 3.68 um and its rows from y = 0 to 1 um, where only its own nets' metal may",
-                "clear(\"r0\"): m2 of vss and m5 of vss crosses its span, its rows' diffusion from x = 0.98 to 3.68 um and its rows from y = 0 to 1 um, where only its own nets' metal may",
+                "keep_clear(\"r0\"): m2 of vss and m5 of vss crosses its span, its rows' diffusion from x = 0.98 to 3.68 um and its rows from y = 0 to 1 um, where only its own nets' metal may",
+                "keep_clear(\"r0\"): m2 of vss and m5 of vss crosses its span, its rows' diffusion from x = 0.98 to 3.68 um and its rows from y = 0 to 1 um, where only its own nets' metal may",
             ]),
         },
         ClearedCase {
@@ -3242,8 +3254,8 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
             rows: (-1000, -200, 10000, 3100),
             cells: &[("r0", Err("vss")), ("r1", Err("vdd"))],
             statements: &[
-                (&["r0", "r1"], "clear(\"r0\", \"r1\")"),
-                (&["r1"], "clear(\"r1\")"),
+                (&["r0", "r1"], "keep_clear(\"r0\", through=\"r1\")"),
+                (&["r1"], "keep_clear(\"r1\")"),
             ],
             devices: &[
                 ("M1", ["c", "vss", "a", "vdd"]),
@@ -3272,7 +3284,10 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
                 ("r2", Ok(&["M5", "M1"])),
                 ("r3", Err("vdd")),
             ],
-            statements: &[(&["r3"], "clear(\"r3\")"), (&["r3"], "clear(\"r3\")")],
+            statements: &[
+                (&["r3"], "keep_clear(\"r3\")"),
+                (&["r3"], "keep_clear(\"r3\")"),
+            ],
             devices: &[
                 ("M1", ["a", "vss", "a", "vss"]),
                 ("M2", ["vss", "vdd", "c", "vss"]),
@@ -3282,8 +3297,8 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
             layers: &["li", "m1", "m2", "m3", "m4", "m5"],
             metal: None,
             answer: Ok(&[
-                "clear(\"r3\"): its rows hold no transistors, whose diffusion it keeps clear",
-                "clear(\"r3\"): its rows hold no transistors, whose diffusion it keeps clear",
+                "keep_clear(\"r3\"): its rows hold no transistors, whose diffusion it keeps clear",
+                "keep_clear(\"r3\"): its rows hold no transistors, whose diffusion it keeps clear",
             ]),
         },
         ClearedCase {
@@ -3300,7 +3315,7 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
             ],
             rows: (-1000, -200, 10000, 3300),
             cells: &[("r0", Err("vdd")), ("r1", Ok(&["M3"]))],
-            statements: &[(&["r0", "r1"], "clear(\"r0\", \"r1\")")],
+            statements: &[(&["r0", "r1"], "keep_clear(\"r0\", through=\"r1\")")],
             devices: &[
                 ("M1", ["c", "vdd", "c", "vss"]),
                 ("M2", ["vss", "a", "vss", "vdd"]),
@@ -3320,7 +3335,10 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
             ],
             rows: (-1000, -200, 10000, 2800),
             cells: &[("r0", Err("vdd")), ("r1", Ok(&["M1", "M2", "M1"]))],
-            statements: &[(&["r1"], "clear(\"r1\")"), (&["r1"], "clear(\"r1\")")],
+            statements: &[
+                (&["r1"], "keep_clear(\"r1\")"),
+                (&["r1"], "keep_clear(\"r1\")"),
+            ],
             devices: &[
                 ("M1", ["vdd", "c", "a", "vss"]),
                 ("M2", ["vdd", "b", "c", "vss"]),
@@ -3349,8 +3367,11 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
             rows: (-1000, -200, 10000, 1800),
             cells: &[("r0", Err("vdd"))],
             statements: &[
-                (&["r0"], "clear(\"r0\")"),
-                (&["r0", "nowhere"], "clear(\"r0\", \"nowhere\")"),
+                (&["r0"], "keep_clear(\"r0\")"),
+                (
+                    &["r0", "nowhere"],
+                    "keep_clear(\"r0\", through=\"nowhere\")",
+                ),
             ],
             devices: &[
                 ("M1", ["c", "a", "c", "vss"]),
@@ -3360,8 +3381,8 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
             layers: &["m1", "m2", "m3", "m4", "m5"],
             metal: None,
             answer: Ok(&[
-                "clear(\"r0\"): its rows hold no transistors, whose diffusion it keeps clear",
-                "clear(\"r0\", \"nowhere\"): no row named nowhere; the rows are r0",
+                "keep_clear(\"r0\"): its rows hold no transistors, whose diffusion it keeps clear",
+                "keep_clear(\"r0\", through=\"nowhere\"): no row named nowhere; the rows are r0",
             ]),
         },
         ClearedCase {
@@ -3379,8 +3400,8 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
                 ("r3", Ok(&["M2", "M3", "M5"])),
             ],
             statements: &[
-                (&["r1", "r2"], "clear(\"r1\", \"r2\")"),
-                (&["r2", "r3"], "clear(\"r2\", \"r3\")"),
+                (&["r1", "r2"], "keep_clear(\"r1\", through=\"r2\")"),
+                (&["r2", "r3"], "keep_clear(\"r2\", through=\"r3\")"),
             ],
             devices: &[
                 ("M1", ["a", "a", "vss", "vss"]),
@@ -3416,7 +3437,7 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
                 ("r1", Ok(&["M1", "M1", "M3"])),
                 ("r2", Ok(&["M2"])),
             ],
-            statements: &[(&["r1"], "clear(\"r1\")")],
+            statements: &[(&["r1"], "keep_clear(\"r1\")")],
             devices: &[
                 ("M1", ["vdd", "c", "c", "vdd"]),
                 ("M2", ["b", "b", "b", "vss"]),
@@ -3433,7 +3454,10 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
             shapes: &[("tap", (0, 0, 3000, 1000), "vss")],
             rows: (-1000, -200, 10000, 1300),
             cells: &[("r0", Err("vss"))],
-            statements: &[(&["r0"], "clear(\"r0\")"), (&["r0"], "clear(\"r0\")")],
+            statements: &[
+                (&["r0"], "keep_clear(\"r0\")"),
+                (&["r0"], "keep_clear(\"r0\")"),
+            ],
             devices: &[
                 ("M1", ["vdd", "c", "vdd", "vss"]),
                 ("M2", ["vss", "c", "c", "vdd"]),
@@ -3448,8 +3472,8 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
                 ("m1", (1050, -250, 3680, 1550), "a", false),
             ]),
             answer: Ok(&[
-                "clear(\"r0\"): its rows hold no transistors, whose diffusion it keeps clear",
-                "clear(\"r0\"): its rows hold no transistors, whose diffusion it keeps clear",
+                "keep_clear(\"r0\"): its rows hold no transistors, whose diffusion it keeps clear",
+                "keep_clear(\"r0\"): its rows hold no transistors, whose diffusion it keeps clear",
             ]),
         },
         ClearedCase {
@@ -3466,7 +3490,7 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
                 ("r2", Err("vdd")),
                 ("r3", Ok(&["M1"])),
             ],
-            statements: &[(&["r2", "r3"], "clear(\"r2\", \"r3\")")],
+            statements: &[(&["r2", "r3"], "keep_clear(\"r2\", through=\"r3\")")],
             devices: &[
                 ("M1", ["vdd", "c", "c", "vss"]),
                 ("M2", ["a", "b", "vdd", "vdd"]),
@@ -3494,7 +3518,10 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
             ],
             rows: (-1000, -200, 10000, 2800),
             cells: &[("r0", Ok(&["M2", "M3"])), ("r1", Ok(&["M4", "M5"]))],
-            statements: &[(&["r0"], "clear(\"r0\")"), (&["r1"], "clear(\"r1\")")],
+            statements: &[
+                (&["r0"], "keep_clear(\"r0\")"),
+                (&["r1"], "keep_clear(\"r1\")"),
+            ],
             devices: &[
                 ("M1", ["vdd", "b", "vss", "vss"]),
                 ("M2", ["b", "b", "b", "vdd"]),
@@ -3530,8 +3557,8 @@ pub(super) fn cleared_cases() -> Vec<ClearedCase> {
             rows: (-1000, -200, 10000, 5400),
             cells: &[("r0", Err("vdd")), ("r1", Err("vss")), ("r2", Ok(&["M2"]))],
             statements: &[
-                (&["r2"], "clear(\"r2\")"),
-                (&["r2"], "clear(\"r2\")"),
+                (&["r2"], "keep_clear(\"r2\")"),
+                (&["r2"], "keep_clear(\"r2\")"),
                 (&[], "clear()"),
             ],
             devices: &[

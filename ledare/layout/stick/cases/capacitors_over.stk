@@ -18,9 +18,9 @@ layout(
                 rz := resistors("RZ", body := rail("vss"), tap = "down", turned = ["RZ"]),
             ],
             straps = [
-                strap("out", out_pin, contacts(cc, "out"), layer = top),
-                strap("z", contacts(cc, "z"), contacts(rz, "z"), layer = top),
-                strap("x", contacts(rz, "x"), x_pin),
+                strap("out", out_pin, contacts(cc), layer = top),
+                strap("z", contacts(cc), contacts(rz), layer = top),
+                strap("x", contacts(rz), x_pin),
             ],
         ),
     ],

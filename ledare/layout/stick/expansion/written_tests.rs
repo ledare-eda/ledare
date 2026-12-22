@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Tests of the diagram's other statements as the expansion writes them
-//! (written.rs): `clear`, `cuts`, groups of a placed block, and
+//! (written.rs): `keep_clear`, `cuts`, groups of a placed block, and
 //! `exclude_fill`.
 
 use std::sync::Arc;
@@ -26,10 +26,13 @@ fn a_statement_is_the_layouts_and_a_cuts_where_no_via_stands_says_nothing() {
     let text = layout(
         "tail, ground",
         "                tail := row(\"M0\", sd = \"down\"),
-                ground := rail(\"vss\", contacts(tail, \"vss\", cuts = \"one\")),
+                ground := rail(\"vss\", contacts(tail, cuts = \"one\")),
 ",
     )
-    .replace("    ],\n)", "    ],\n    statements = [clear(tail)],\n)");
+    .replace(
+        "    ],\n)",
+        "    ],\n    statements = [keep_clear(tail)],\n)",
+    );
     let found = expanded(&text).unwrap();
     let said: Vec<String> = found
         .statements
@@ -48,7 +51,7 @@ fn a_placed_blocks_group_named_by_its_members_paths_is_written_as_named() {
     let text = layout(
         "tail, ground",
         "                tail := row(\"M0\", sd = \"down\"),
-                ground := rail(\"vss\", contacts(tail, \"vss\")),
+                ground := rail(\"vss\", contacts(tail)),
 ",
     );
     let members = || vec!["XC/M1".to_string(), "XC/M2".to_string()];

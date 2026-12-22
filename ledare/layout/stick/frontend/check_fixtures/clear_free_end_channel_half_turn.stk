@@ -24,6 +24,6 @@ layout(
         ),
     ],
     statements = [
-        clear(upper, lower),
+        keep_clear(upper, through = lower),
     ],
 )

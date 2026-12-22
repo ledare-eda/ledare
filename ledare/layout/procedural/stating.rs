@@ -5,8 +5,8 @@
 //! (proposals/done/procedural_layouts.md, "Statements"): Stick's words, which
 //! write what Stick's expansion writes, a spacing's, a width's and a same
 //! metal's graph item named by its text and the layout's statement beside
-//! it, `spacing`, `min_width`, `same_metal`, `least_spaces`, `least_widths`,
-//! `no_end_pads`, `clear`, `shield`, `allow_unrelated_conductors` and
+//! it, `spacing`, `min_width`, `same_metal`, `allow_min_space`, `no_widening`,
+//! `no_end_pads`, `keep_clear`, `shield`, `allow_unrelated_conductors` and
 //! `abut`; and
 //! Python's statements of a choice that the graph leaves open, `order` and
 //! `side`. A via's room for two cuts, `cuts`, is stated where a routing
@@ -29,7 +29,7 @@ use std::sync::Arc;
 
 use graph_rust_proto::ledare::routing::{Graph, SameMetal, Spacing, Width, same_metal};
 use procedural_host::{
-    Call, Diagnostic, Keywords, Place, described, known_keywords, listed, nearest, str_of, strs,
+    Call, Diagnostic, Keywords, Place, described, known_keywords, listed, str_of, strs,
 };
 use starlark::environment::GlobalsBuilder;
 use starlark::eval::Evaluator;
@@ -42,6 +42,7 @@ use statements::{Coverage, Relaxed, Stated, Value as Written, Written as Stateme
 use crate::handles::thing_of;
 use crate::host::{Inputs, Layout, stating};
 use crate::recorder::{AtVias, Goes, PathsStated, Recorder, Stating};
+use crate::rows::row_named;
 use crate::things::{Axis, Kind, Routing, Thing, origin};
 use crate::words::{int_of, layout_call};
 
@@ -55,12 +56,12 @@ fn text(item: &str) -> Written {
     Written::Str(item.into())
 }
 
-/// Whether `statement` is one that the rows draw by: a `least_spaces` of
+/// Whether `statement` is one that the rows draw by: an `allow_min_space` of
 /// the rows' poly or diffusion figures, which is stated before them.
 fn draws_rows(statement: &Stated) -> bool {
     match statement {
         Stated::Relaxation(r) => {
-            r.kind == Relaxed::LeastSpaces && r.layers.iter().any(|l| l == "poly" || l == "diff")
+            r.kind == Relaxed::AllowMinSpace && r.layers.iter().any(|l| l == "poly" || l == "diff")
         }
         _ => false,
     }
@@ -779,7 +780,7 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
     /// The wires of the nets `nets` are at least `value` nm wide on the metals
     /// `layers` (from m2 up), or on every metal from m2 up where `layers` is
     /// left out; G13 may still widen lines below the PDK's relaxed width unless
-    /// `least_widths` opts them out. `value` of `None` states nothing.
+    /// `no_widening` opts them out. `value` of `None` states nothing.
     fn min_width<'v>(
         #[starlark(require = pos)] nets: Value<'v>,
         #[starlark(require = pos)] value: Value<'v>,
@@ -890,13 +891,18 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
     /// space, for `why`; with `nets`, only where one of the two is of
     /// them. `"poly"` or `"diff"`, with no nets and no metal, keeps the
     /// rows' own figures at the least, and is stated before `place_rows`.
-    fn least_spaces<'v>(
+    fn allow_min_space<'v>(
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = layout_call(eval, "least_spaces")?;
+        let call = layout_call(eval, "allow_min_space")?;
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "least_spaces", &keywords, &["nets", "layers", "why"])?;
+        known_keywords(
+            &call,
+            "allow_min_space",
+            &keywords,
+            &["nets", "layers", "why"],
+        )?;
         let nets = match keywords.given("nets") {
             None => Vec::new(),
             Some(value) => names(&call, "nets", value, "a list of nets, each a str")?,
@@ -905,7 +911,7 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
             None => Vec::new(),
             Some(value) => names(&call, "layers", value, "a list of layers, each a str")?,
         };
-        let why = why(&call, "least_spaces", &keywords)?;
+        let why = why(&call, "allow_min_space", &keywords)?;
         let rows_figure = layers.iter().find(|l| *l == "poly" || *l == "diff");
         if let Some(figure) = rows_figure {
             let layout = Layout::of(call.host);
@@ -917,14 +923,14 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
                 .map(|p| p.place.clone());
             if let Some(placed) = placed {
                 return Err(call.fail(format!(
-                    "`least_spaces` of `{figure}` keeps the rows' figures at the least, but the \
+                    "`allow_min_space` of `{figure}` keeps the rows' figures at the least, but the \
                      rows were placed at line {}: state it before `place_rows`",
                     call.line(&placed)
                 )));
             }
         }
         let statement = Statement::Relaxation {
-            kind: Relaxed::LeastSpaces,
+            kind: Relaxed::AllowMinSpace,
             nets: tuple(&nets),
             layers: tuple(&layers),
             why: text(why),
@@ -938,13 +944,13 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
     /// Metal lines of the nets `nets` on the metals `layers` stay at their
     /// drawn width without G13 widening, for `why`: every net, or every metal,
     /// where either is left out.
-    fn least_widths<'v>(
+    fn no_widening<'v>(
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = layout_call(eval, "least_widths")?;
+        let call = layout_call(eval, "no_widening")?;
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "least_widths", &keywords, &["nets", "layers", "why"])?;
+        known_keywords(&call, "no_widening", &keywords, &["nets", "layers", "why"])?;
         let nets = match keywords.given("nets") {
             None => Vec::new(),
             Some(value) => names(&call, "nets", value, "a list of nets, each a str")?,
@@ -953,9 +959,9 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
             None => Vec::new(),
             Some(value) => names(&call, "layers", value, "a list of metals, each a str")?,
         };
-        let why = why(&call, "least_widths", &keywords)?;
+        let why = why(&call, "no_widening", &keywords)?;
         let statement = Statement::Relaxation {
-            kind: Relaxed::LeastWidths,
+            kind: Relaxed::NoWidening,
             nets: tuple(&nets),
             layers: tuple(&layers),
             why: text(why),
@@ -1033,22 +1039,20 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
     }
 
     /// No wire or column passes over the row `first`, or over every row
-    /// from `first` to `last` of `place_rows`' list, but those of the nets
-    /// that their own transistors and rails are on.
-    fn clear<'v>(
+    /// from `first` through `through` of `place_rows`' list, but those of the
+    /// nets that their own transistors and rails are on.
+    fn keep_clear<'v>(
         #[starlark(require = pos)] first: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = layout_call(eval, "clear")?;
+        let call = layout_call(eval, "keep_clear")?;
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "clear", &keywords, &["last"])?;
-        let first = str_of(&call, "first", first, "a row's name, a str")?.to_string();
-        let last = match keywords.given("last") {
+        known_keywords(&call, "keep_clear", &keywords, &["through"])?;
+        let first = row_named(&call, "first", first, "a row, as its word gave it")?;
+        let last = match keywords.given("through") {
             None => first.clone(),
-            Some(value) => {
-                str_of(&call, "last", value, "a row's name, a str, or None")?.to_string()
-            }
+            Some(value) => row_named(&call, "through", value, "a row, as its word gave it")?,
         };
         let layout = Layout::of(call.host);
         let names = layout.recorder.borrow().placed.as_ref().map(|p| {
@@ -1064,15 +1068,11 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
             Some(names) => {
                 let at = |name: &str, argument: &str| match names.iter().position(|n| n == name) {
                     Some(at) => Ok(at),
-                    None => {
-                        let hint = nearest(name, names.iter().map(String::as_str))
-                            .map_or_else(String::new, |near| format!(": the nearest is `{near}`"));
-                        Err(call.fail(format!(
-                            "`{argument}` is {name:?}, which is no row of `place_rows`' list{hint}"
-                        )))
-                    }
+                    None => Err(call.fail(format!(
+                        "`{argument}` is the row `{name}`, which `place_rows` didn't take"
+                    ))),
                 };
-                let (a, b) = (at(&first, "first")?, at(&last, "last")?);
+                let (a, b) = (at(&first, "first")?, at(&last, "through")?);
                 names[a.min(b)..=a.max(b)].to_vec()
             }
         };

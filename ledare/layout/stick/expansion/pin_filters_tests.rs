@@ -3,7 +3,7 @@
 
 //! Tests of joins that take some of a set's pins (`only`, `without`,
 //! `only_sites`), through whole expansions: their wires, cuts, orders and
-//! meets, a column `over` them, and their images.
+//! meets, a column `centred_on` them, and their images.
 
 use std::sync::Arc;
 
@@ -39,8 +39,8 @@ fn pin_filter_splits_cuts_and_no_end_pads_on_unmirrored_cell_row() {
                         t := track(
                             wire(
                                 \"mid\",
-                                contacts(stages, \"mid\", without = [\"X2.a\"]),
-                                x2 := contacts(stages, \"mid\", only = [\"X2.a\"], cuts = \"one\"),
+                                contacts(stages, without = [\"X2.a\"]),
+                                x2 := contacts(stages, only = [\"X2.a\"], cuts = \"one\"),
                                 layer = \"m4\",
                             ),
                         ),
@@ -95,8 +95,8 @@ fn pin_filter_supports_subset_wires_column_between_split_joins_over_left_of_and_
     let two_wires = stages(
         "                    above = [\n\
          \x20                       t := track(\n\
-         \x20                           wire(\"mid\", contacts(stages, \"mid\", only = [\"X1.y\"]), layer = \"m4\"),\n\
-         \x20                           wire(\"mid\", contacts(stages, \"mid\", only = [\"X2.a\"]), layer = \"m4\"),\n\
+         \x20                           wire(\"mid\", contacts(stages, only = [\"X1.y\"]), layer = \"m4\"),\n\
+         \x20                           wire(\"mid\", contacts(stages, only = [\"X2.a\"]), layer = \"m4\"),\n\
          \x20                       ),\n\
          \x20                   ],\n",
     );
@@ -113,7 +113,7 @@ fn pin_filter_supports_subset_wires_column_between_split_joins_over_left_of_and_
     );
 
     // 2. Column placed between two split filtered joins + `left_of` against a
-    //    filtered `contact_set` + flush column on m3 with filtered `over`.
+    //    filtered `contact_set` + flush column on m3 with filtered `centred_on`.
     let column_between = "layout(
     frames = [
         frame(
@@ -122,7 +122,7 @@ fn pin_filter_supports_subset_wires_column_between_split_joins_over_left_of_and_
                 mid_col := column(\"mid\", layer = \"m5\", to = \"top\"),
                 flush_col := column(
                     \"mid\",
-                    over = contact_set(stages, \"mid\", only = [\"X2.a\"]),
+                    centred_on = contact_set(stages, \"mid\", only = [\"X2.a\"]),
                     layer = \"m4\",
                     to = \"top\",
                 ),
@@ -135,9 +135,9 @@ fn pin_filter_supports_subset_wires_column_between_split_joins_over_left_of_and_
                         t := track(
                             wire(
                                 \"mid\",
-                                contacts(stages, \"mid\", only = [\"X1.y\"]),
+                                contacts(stages, only = [\"X1.y\"]),
                                 mid_col,
-                                [contacts(stages, \"mid\", only = [\"X2.a\"]), flush_col],
+                                [contacts(stages, only = [\"X2.a\"]), flush_col],
                                 layer = \"m4\",
                             ),
                         ),
@@ -185,8 +185,8 @@ fn pin_filter_supports_subset_wires_column_between_split_joins_over_left_of_and_
             straps = [
                 strap(
                     \"mid\",
-                    contacts(chain, \"mid\", without = [\"R2.a\"]),
-                    contacts(chain, \"mid\", only = [\"R2.a\"], cuts = \"one\"),
+                    contacts(chain, without = [\"R2.a\"]),
+                    contacts(chain, only = [\"R2.a\"], cuts = \"one\"),
                     layer = \"m2\",
                 ),
             ],
@@ -247,7 +247,7 @@ fn pin_filter_flows_to_meet_and_line_up_and_over_images() {
     assert_eq!(meeting.a, ["upper.X2.vss"]);
     assert_eq!(meeting.b, ["lower.XP.vss"]);
 
-    // 2. Under `mirror_x`, matching `over` pin filters (`X1.vss` outer left
+    // 2. Under `mirror_x`, matching `centred_on` pin filters (`X1.vss` outer left
     //    and `X2.vss` outer right) pass, while mismatched pins (`X1.vss` outer
     //    left and `XN.vss` inner right) are refused by expansion's
     //    `over_images`.
@@ -260,13 +260,13 @@ fn pin_filter_flows_to_meet_and_line_up_and_over_images() {
                 left_end(pair),
                 c_left := column(
                     \"vss\",
-                    over = contact_set(left(pair), \"vss\", only = [\"X1.vss\"]),
+                    centred_on = contact_set(left(pair), \"vss\", only = [\"X1.vss\"]),
                     layer = \"m5\",
                     to = \"top\",
                 ),
                 c_right := column(
                     \"vss\",
-                    over = contact_set(right(pair), \"vss\", only = [\"{right_pin}\"]),
+                    centred_on = contact_set(right(pair), \"vss\", only = [\"{right_pin}\"]),
                     layer = \"m5\",
                     to = \"top\",
                 ),
@@ -276,8 +276,8 @@ fn pin_filter_flows_to_meet_and_line_up_and_over_images() {
                 t := track(
                     wire(
                         \"vss\",
-                        [contacts(left(pair), \"vss\"), c_left],
-                        [contacts(right(pair), \"vss\"), c_right],
+                        [contacts(left(pair)), c_left],
+                        [contacts(right(pair)), c_right],
                         layer = \"m4\",
                     ),
                 ),
@@ -330,9 +330,9 @@ fn pin_filter_flows_to_meet_and_line_up_and_over_images() {
                 ),
             ],
             straps = [
-                strap(\"outp\", outp_col, contacts(pair, \"outp\"), layer = \"m2\"),
+                strap(\"outp\", outp_col, contacts(pair), layer = \"m2\"),
                 strap(\"mid\", mid_left, {mid_joins}, mid_right, layer = \"m2\"),
-                strap(\"outn\", contacts(pair, \"outn\"), outn_col, layer = \"m2\"),
+                strap(\"outn\", contacts(pair), outn_col, layer = \"m2\"),
             ],
             symmetry = [
                 mirror_x(
@@ -349,7 +349,7 @@ fn pin_filter_flows_to_meet_and_line_up_and_over_images() {
     // When both mirror-image terminals (`R1.b` and `R3.b`) are taken via
     // separate filtered joins, nothing is unpaired.
     let matched_res = expanded(&mirrored_resistors(
-        "contacts(pair, \"mid\", only = [\"R1.b\"]), contacts(pair, \"mid\", only = [\"R3.b\"])",
+        "contacts(pair, only = [\"R1.b\"]), contacts(pair, only = [\"R3.b\"])",
     ))
     .expect("matched filtered resistors expand");
     assert!(
@@ -359,10 +359,8 @@ fn pin_filter_flows_to_meet_and_line_up_and_over_images() {
     );
     // When only `R1.b` is taken on the wire, its via has no mirror partner and
     // is listed in `Expanded.unpaired`.
-    let asym_res = expanded(&mirrored_resistors(
-        "contacts(pair, \"mid\", only = [\"R1.b\"])",
-    ))
-    .expect("unpaired filtered resistor expands");
+    let asym_res = expanded(&mirrored_resistors("contacts(pair, only = [\"R1.b\"])"))
+        .expect("unpaired filtered resistor expands");
     let unpaired_contacts: Vec<&str> = asym_res
         .unpaired
         .iter()
@@ -387,8 +385,8 @@ fn pin_filter_flows_to_meet_and_line_up_and_over_images() {
             straps = [
                 strap(
                     \"vss\",
-                    contacts(left(pair), \"vss\", only = [\"X1.vss\"]),
-                    contacts(right(pair), \"vss\", only = [\"{right_pin}\"]),
+                    contacts(left(pair), only = [\"X1.vss\"]),
+                    contacts(right(pair), only = [\"{right_pin}\"]),
                     layer = \"m4\",
                 ),
             ],
@@ -440,7 +438,7 @@ fn unfiltered_over_accepts_full_site_filtered_brackets_and_refuses_incomplete_si
                 vss_col := column(
                     "vss",
                     layer = "m5",
-                    over = contact_set(stage, "vss"),
+                    centred_on = contact_set(stage, "vss"),
                     to = "top",
                 ),
                 right_end(stage),
@@ -533,12 +531,12 @@ fn unfiltered_over_accepts_full_site_filtered_brackets_and_refuses_incomplete_si
         crate::expand(&variant, &rows, &facts).map_err(messages)
     };
 
-    // Selecting both default sites via `only_sites` satisfies unfiltered `over`.
-    run_case(r#"[contacts(stage, "vss", only_sites = ["left", "right"]), vss_col]"#)
+    // Selecting both default sites via `only_sites` satisfies unfiltered `centred_on`.
+    run_case(r#"[contacts(stage, only_sites = ["left", "right"]), vss_col]"#)
         .unwrap_or_else(|e| panic!("only_sites covering all default sites must pass: {e:?}"));
 
-    // Dropping one default site via keyed `without` must be refused by unfiltered `over`.
-    let errs = run_case(r#"[contacts(stage, "vss", without = [site("XS.s", "right")]), vss_col]"#)
+    // Dropping one default site via keyed `without` must be refused by unfiltered `centred_on`.
+    let errs = run_case(r#"[contacts(stage, without = [site("XS.s", "right")]), vss_col]"#)
         .expect_err("dropping a default site from brackets under unfiltered over must fail");
     assert!(
         errs.iter()
@@ -547,9 +545,9 @@ fn unfiltered_over_accepts_full_site_filtered_brackets_and_refuses_incomplete_si
     );
 
     // An optional-site join outside the brackets on the same run must not cause
-    // frontend checks to reject an unfiltered `over` whose default sites are all
+    // frontend checks to reject an unfiltered `centred_on` whose default sites are all
     // inside the brackets.
-    run_case(r#"[contacts(stage, "vss"), vss_col], contacts(stage, "vss", only_sites = ["bus"])"#)
+    run_case(r#"[contacts(stage), vss_col], contacts(stage, only_sites = ["bus"])"#)
         .unwrap_or_else(|e| {
             panic!(
                 "unfiltered default contacts inside brackets + optional site outside must pass: \

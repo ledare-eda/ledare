@@ -326,7 +326,7 @@ fn loaded_cell_with_interface<'a>(
 
 /// Loads every placed cell's `Tree` once per [`CellKey`] and builds the exact
 /// `Contact.name -> PlacedPin` map using the same pin-naming rule as
-/// `rows/native.rs::instance_row`.
+/// `rows/native/records.rs::instance_row`.
 fn load_placed_pins<'a>(
     placed: &Placed,
     inputs: &'a Inputs,

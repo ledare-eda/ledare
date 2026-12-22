@@ -14,7 +14,7 @@ or from a copy changed in memory:
   the routing's layers;
 - the tail's columns, which land on the track that collects the tail's
   drains where they stand, between its first and second drains and its
-  fifth and sixth (`[contacts(tail, "tail"), tail_left, tail_right]`);
+  fifth and sixth (`[contacts(tail), tail_left, tail_right]`);
 - its rows pinned too near (`exact_gap`), which the lowering refuses, at
   the diagram's places, its ground tap's rail among them, with the room
   that it needs, as the rows are placed, said by the diagram's `exact_gap`
@@ -233,9 +233,9 @@ class PreampGapsTest(unittest.TestCase):
                 self.assertIn("native.vss.rail", named)
                 for name in sorted(named):
                     self.assertIn(f"{name} (preamp.stk:", said)
-                self.assertIn("native.vss.rail (preamp.stk:107:17)", said)
+                self.assertIn("native.vss.rail (preamp.stk:111:17)", said)
                 self.assertIn(
-                    "preamp.stk:107:17: native.vss.rail: the rail of `vss`, as the rows "
+                    "preamp.stk:111:17: native.vss.rail: the rail of `vss`, as the rows "
                     "place it\n",
                     said,
                 )

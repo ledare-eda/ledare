@@ -21,9 +21,9 @@ fn mirror_y_columns_ends_as_placed_checks_paired_band_sides() {
             ],
             rows = [
                 upper := row(\"M1\", sd = \"down\"),
-                t_up := track(wire(\"outn\", on_c, contacts(upper, \"outn\"))),
+                t_up := track(wire(\"outn\", on_c, contacts(upper))),
                 ground := rail(\"vss\"),
-                t_dn := track(wire(\"outp\", contacts(lower, \"outp\"), op_c)),
+                t_dn := track(wire(\"outp\", contacts(lower), op_c)),
                 lower := row(\"M2\", sd = \"up\"),
             ],
             symmetry = [
@@ -51,9 +51,9 @@ fn mirror_y_columns_ends_as_placed_checks_paired_band_sides() {
             ],
             rows = [
                 upper := row(\"M1\", sd = \"down\"),
-                t_up := track(wire(\"outn\", on_c, contacts(upper, \"outn\"))),
+                t_up := track(wire(\"outn\", on_c, contacts(upper))),
                 ground := rail(\"vss\"),
-                t_dn := track(wire(\"outp\", [contacts(lower, \"outp\"), op_c])),
+                t_dn := track(wire(\"outp\", [contacts(lower), op_c])),
                 lower := row(\"M2\", sd = \"up\"),
             ],
             symmetry = [
@@ -82,12 +82,12 @@ fn mirror_y_columns_ends_as_placed_checks_paired_band_sides() {
                 right_end(wide, ground),
             ],
             rows = [
-                t_pin := track(wire(\"tail\", contacts(wide, \"tail\"))),
+                t_pin := track(wire(\"tail\", contacts(wide))),
                 wide := row(\"M1 M0\", sd = \"up\"),
                 t_up := track(wire(\"outn\", on_c, to = \"right\")),
                 t_dn := track(wire(\"outp\", op_c, to = \"right\")),
                 narrow := row(\"M9\", sd = \"up\"),
-                t_pin2 := track(wire(\"bias\", gate(narrow, \"bias\"))),
+                t_pin2 := track(wire(\"bias\", gate(narrow))),
                 ground := rail(\"vss\"),
             ],
             symmetry = [
@@ -126,11 +126,11 @@ fn mirror_y_columns_allows_ineffective_pair_despite_placed_band_ends() {
             ],
             rows = [
                 rail_u := rail(\"vss\", vss_c),
-                t_up := track(wire(\"outn\", contacts(upper, \"outn\"), on_c)),
+                t_up := track(wire(\"outn\", contacts(upper), on_c)),
                 upper := row(\"M1\", sd = \"up\"),
                 ground := rail(\"vss\", vss_c),
                 lower := row(\"M2\", sd = \"down\"),
-                t_dn := track(wire(\"outp\", op_c, contacts(lower, \"outp\"))),
+                t_dn := track(wire(\"outp\", op_c, contacts(lower))),
                 rail_l := rail(\"vss\", vss_c),
             ],
             symmetry = [
@@ -169,7 +169,7 @@ fn mirror_y_columns_refuses_transitive_placed_band_end_conflict() {
                 vss_c := column(\"vss\"),
             ],
             rows = [
-                t_pin := track(wire(\"inp\", gate(upper, \"inp\"))),
+                t_pin := track(wire(\"inp\", gate(upper))),
                 upper := row(\"M1\", sd = \"down\"),
                 tc := track(wire(\"vss\", c, vss_c)),
                 tb_u := track(wire(\"vss\", mid, vss_c)),
@@ -204,8 +204,8 @@ fn mirror_y_columns_accepts_flush_cell_pin_left_of_direct_and_transitive_and_spl
         frame(
             columns = [
                 left_end(strips),
-                a := column(\"mid\", over = contact_set(strips, \"mid\")),
-                b := column(\"tail\", over = contact_set(strips, \"tail\")),
+                a := column(\"mid\", centred_on = contact_set(strips, \"mid\")),
+                b := column(\"tail\", centred_on = contact_set(strips, \"tail\")),
                 right_end(strips),
                 ae := column(\"mid\", to = \"bottom\"),
                 be := column(\"tail\", to = \"top\"),
@@ -214,8 +214,8 @@ fn mirror_y_columns_accepts_flush_cell_pin_left_of_direct_and_transitive_and_spl
                 strips := cells(\"XV\"),
             ],
             straps = [
-                strap(\"mid\", [contacts(strips, \"mid\"), a], ae, layer = \"m3\"),
-                strap(\"tail\", [contacts(strips, \"tail\"), b], be, layer = \"m3\"),
+                strap(\"mid\", [contacts(strips), a], ae, layer = \"m3\"),
+                strap(\"tail\", [contacts(strips), b], be, layer = \"m3\"),
             ],
             symmetry = [
                 mirror_y(nets = {\"mid\": \"tail\"}, columns = {a: b}),
@@ -238,18 +238,18 @@ fn mirror_y_columns_accepts_flush_cell_pin_left_of_direct_and_transitive_and_spl
         frame(
             columns = [
                 left_end(strips),
-                a := column(\"mid\", over = contact_set(strips, \"mid\")),
-                b := column(\"tail\", over = contact_set(strips, \"tail\")),
-                c := column(\"mid\", over = contact_set(strips, \"mid\")),
+                a := column(\"mid\", centred_on = contact_set(strips, \"mid\")),
+                b := column(\"tail\", centred_on = contact_set(strips, \"tail\")),
+                c := column(\"mid\", centred_on = contact_set(strips, \"mid\")),
                 right_end(strips),
             ],
             rows = [
                 strips := cells(\"XV\"),
             ],
             straps = [
-                strap(\"mid\", [contacts(strips, \"mid\"), a], layer = \"m3\"),
-                strap(\"mid\", [contacts(strips, \"mid\"), c], layer = \"m3\"),
-                strap(\"tail\", [contacts(strips, \"tail\"), b], layer = \"m3\"),
+                strap(\"mid\", [contacts(strips), a], layer = \"m3\"),
+                strap(\"mid\", [contacts(strips), c], layer = \"m3\"),
+                strap(\"tail\", [contacts(strips), b], layer = \"m3\"),
             ],
             symmetry = [
                 mirror_y(nets = {\"mid\": \"tail\"}, columns = {a: b}),
@@ -270,12 +270,12 @@ fn mirror_y_columns_accepts_flush_cell_pin_left_of_direct_and_transitive_and_spl
     // refused.
     let non_flush = direct
         .replace(
-            "a := column(\"mid\", over = contact_set(strips, \"mid\")),",
-            "a := column(\"mid\", layer = \"m4\", over = contact_set(strips, \"mid\")),",
+            "a := column(\"mid\", centred_on = contact_set(strips, \"mid\")),",
+            "a := column(\"mid\", layer = \"m4\", centred_on = contact_set(strips, \"mid\")),",
         )
         .replace(
-            "b := column(\"tail\", over = contact_set(strips, \"tail\")),",
-            "b := column(\"tail\", layer = \"m4\", over = contact_set(strips, \"tail\")),",
+            "b := column(\"tail\", centred_on = contact_set(strips, \"tail\")),",
+            "b := column(\"tail\", layer = \"m4\", centred_on = contact_set(strips, \"tail\")),",
         );
     let err = expanded(&non_flush).unwrap_err();
     assert!(
@@ -306,8 +306,8 @@ fn mirror_y_columns_accepts_flush_cell_pin_left_of_direct_and_transitive_and_spl
                 tc := track(wire(\"vss\", c, layer = \"m2\", to = \"right\")),
             ],
             straps = [
-                strap(\"vss\", [contacts(upper, \"vss\"), up], layer = \"m1\"),
-                strap(\"vss\", [contacts(lower, \"vss\"), up], layer = \"m1\"),
+                strap(\"vss\", [contacts(upper), up], layer = \"m1\"),
+                strap(\"vss\", [contacts(lower), up], layer = \"m1\"),
             ],
             symmetry = [
                 mirror_y(columns = {up: a}, within = [ta, t_up]),
@@ -353,7 +353,7 @@ fn mirror_y_columns_refuses_contradiction_across_same_rail_vertical_continuation
                 tc := track(wire(\"vss\", d, c, layer = \"m2\", to = \"right\")),
             ],
             straps = [
-                strap(\"vss\", [contacts(upper, \"vss\"), up], layer = \"m1\"),
+                strap(\"vss\", [contacts(upper), up], layer = \"m1\"),
             ],
             symmetry = [
                 mirror_y(columns = {{up: a}}, within = [ta, t_up]),

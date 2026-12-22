@@ -19,17 +19,17 @@ def layout():
     """The rows of cells, their meets, the arrays' grounds and the pins passed through."""
     comparator = cells("comparator", "XC")
     arrays = cells("arrays", ["XP", "|", "XN"], mirrored = ["XP"])
-    meet(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp"))
-    meet(contact_set("comparator", "topn"), contact_set(right("arrays"), "topn"))
-    exclude_fill("arrays", why = "the arrays' areas, merged over the gap between them")
+    meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))
+    meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn"))
+    exclude_fill(arrays, why = "the arrays' areas, merged over the gap between them")
     place_rows(
         [comparator, arrays],
-        gaps = [exact_gap("comparator", "arrays", 0)],
+        gaps = [exact_gap(comparator, arrays, 0)],
     )
 
     # XP's ground rail, risen to m2 and fallen to the bottom edge, and XN's,
     # its image about the axis between the two rails.
-    [xp_vss, xn_vss] = contacts("arrays", "vss")
+    [xp_vss, xn_vss] = contacts(arrays, "vss")
     rise = land("vss_rise", xp_vss, top = "m2")
     fall = segment(
         "vss_fall",
@@ -46,7 +46,7 @@ def layout():
         about = (xp_vss, xn_vss),
     )
     # The comparator's supply rail and XP's top plate, passed through.
-    [vdd] = contacts("comparator", "vdd")
+    [vdd] = contacts(comparator, "vdd")
     topp = terminal("topp_pin", source = "arrays.XP.top")
     return interface(
         ports = [

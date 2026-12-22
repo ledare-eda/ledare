@@ -2405,7 +2405,7 @@ struct MirrorYProposalCtx<'a> {
 
 /// Whether adding `proposed_pairs` to `ctx.s`'s `columns` would pass every
 /// front-end check of `ctx.s` without breaking any free end's image, introducing
-/// a point-pair, strap-width, `over` parts, width, `unordered`, or order /
+/// a point-pair, strap-width, `centred_on` parts, width, `unordered`, or order /
 /// transitive conflict, or turning a working statement into `pairs_none`.
 fn mirror_y_columns_proposal_valid(
     ctx: &MirrorYProposalCtx<'_>,
@@ -2430,7 +2430,7 @@ fn mirror_y_columns_proposal_valid(
         if proposed.about.is_none() {
             let parts = |id: Id| -> Vec<(PartEnd, i64)> {
                 v.column(id)
-                    .over
+                    .centred_on
                     .iter()
                     .flat_map(|over| over.parts.iter().map(|part| (part.end, part.n)))
                     .collect()
@@ -3353,7 +3353,7 @@ fn matching_mirror_y_halves(
 ///   `s.judged.images` pairing every contact/gate set of `a` with its partner
 ///   set of `b`; diffusion sharing and contact equivalence are decided
 ///   authoritatively on placed MOSFET geometry via `DeclaredFrame.images`
-///   (`rows/native.rs::check_transistor_images`).
+///   (`rows/native/images.rs::check_transistor_images`).
 ///
 /// Schematic child-block instance rows (`Cells` without `subcell`) are not
 /// credited top to bottom here and keep their vertical `|` row-axis rule.
@@ -3448,7 +3448,8 @@ pub(crate) fn top_to_bottom_devices(variant: &Variant, facts: &Facts) -> BTreeSe
                     // Diffusion sharing and contact equivalence (e.g. `L1 . M1 . R1`
                     // vs `L2 M2 R2` or `L2 / M2 / R2`) are decided authoritatively on
                     // placed MOSFET geometry via `DeclaredFrame.images` in
-                    // `rows/native.rs::check_transistor_images`, not on syntactic marks.
+                    // `rows/native/images.rs::check_transistor_images`, not on
+                    // syntactic marks.
                     for (a, b) in &facts.pairs {
                         let Some((a_halves, b_halves)) =
                             matching_mirror_y_halves(&ra.pattern, &rb.pattern, a, b)

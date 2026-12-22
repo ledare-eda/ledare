@@ -38,10 +38,11 @@ def slice(i):
       i: the resistor's index.
     """
     a, b = _NETS[i]
-    place_rows([cells("units", subcell(unit, i, a, b = b))])
+    units = cells("units", subcell(unit, i, a, b = b))
+    place_rows([units])
     ports = []
     for net in [a, b] + ([] if "vss" in (a, b) else ["vss"]):
-        pins = contacts("units", net)
+        pins = contacts(units, net)
         if len(pins) == 1:
             ports.append(port(net, pins[0]))
         else:

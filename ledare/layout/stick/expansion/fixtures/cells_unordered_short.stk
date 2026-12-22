@@ -8,7 +8,7 @@ layout(
                 left_end(strips),
                 up := column(
                     "mid",
-                    over = contact_set(strips, "mid"),
+                    centred_on = contact_set(strips, "mid"),
                     unordered = [strips],
                     to = "top",
                 ),
@@ -18,7 +18,7 @@ layout(
                 strips := cells("XV"),
             ],
             straps = [
-                strap("mid", [contacts(strips, "mid"), up], layer = "m3"),
+                strap("mid", [contacts(strips), up], layer = "m3"),
             ],
         ),
     ],

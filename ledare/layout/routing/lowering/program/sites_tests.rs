@@ -2119,7 +2119,7 @@ fn cross_orbit_array_spacing_holds_between_independent_sites_on_gf180() {
             ..Default::default()
         });
         m.stated.push(Statement {
-            kind: Some(StatementKind::LeastSpaces(Box::new(
+            kind: Some(StatementKind::AllowMinSpace(Box::new(
                 cell_rust_proto::ledare::RelaxationStatement {
                     nets: vec!["n1".into(), "n2".into()],
                     why: "let m2/m3 spacing sit at 280 nm and via2 array spacing at 360 nm".into(),
@@ -2702,7 +2702,7 @@ fn rule2_array_spacing_matches_coactive_components_without_inactive_bridge_or_mi
             },
         ]);
         m.stated.push(Statement {
-            kind: Some(StatementKind::LeastSpaces(Box::new(
+            kind: Some(StatementKind::AllowMinSpace(Box::new(
                 cell_rust_proto::ledare::RelaxationStatement {
                     nets: vec!["n1".into()],
                     why: "let ordinary via2 spacing sit at 260 nm".into(),

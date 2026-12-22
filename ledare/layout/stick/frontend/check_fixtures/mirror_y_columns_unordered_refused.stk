@@ -12,9 +12,9 @@ layout(
             ],
             rows = [
                 upper := row("M1", sd = "down"),
-                t_up := track(wire("outn", contacts(upper, "outn"), on_c)),
+                t_up := track(wire("outn", contacts(upper), on_c)),
                 ground := rail("vss"),
-                t_dn := track(wire("outp", contacts(lower, "outp"), op_c)),
+                t_dn := track(wire("outp", contacts(lower), op_c)),
                 lower := row("M2", sd = "up"),
             ],
             symmetry = [

@@ -27,10 +27,11 @@ def unit(i, a, b):
 
 def core():
     """The pair, M1 | M2, about its axis, its pins its nets."""
-    place_rows([row("pair", "M1 | M2", sd = "up")])
+    pair = row("pair", "M1 | M2", sd = "up")
+    place_rows([pair])
     ports = []
     for net in ["inp", "inn", "outp", "outn", "tail"]:
-        pins = contacts("pair", net) if net in ("outp", "outn", "tail") else gate("pair", net)
+        pins = contacts(pair, net) if net in ("outp", "outn", "tail") else gate(pair, net)
         if len(pins) == 1:
             ports.append(port(net, pins[0]))
         else:

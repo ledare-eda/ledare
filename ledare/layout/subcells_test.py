@@ -123,7 +123,7 @@ def _records(cell: Cell, cut: Shape, via: Shape) -> None:
     cell.named_cuts = [NamedCut("via.A", via)]
     cell.sized_cuts = [SizedCut("MD3", "drain", cut)]
     cell.no_end_pads = [RelaxationStatement(("n",), (), "no room")]
-    cell.least_widths = [RelaxationStatement(("n",), ("m1",), "narrow")]
+    cell.no_widening = [RelaxationStatement(("n",), ("m1",), "narrow")]
     cell.least_rows = [RelaxationStatement((), ("poly",), "least poly")]
     cell.g13_lines = [
         G13Line(line, 280, 230, cell_pb2.RELAXED_EXPLANATION_STATED, "narrow")
@@ -477,7 +477,7 @@ class FlattenTest(unittest.TestCase):
                 self.assertEqual(inner.sized_cuts, sub.subcells[0].sized_cuts)
                 self.assertEqual(len(inner.sized_cuts), 1)
                 self.assertEqual(first.no_end_pads, tuple(sub.no_end_pads))
-                self.assertEqual(first.least_widths, tuple(sub.least_widths))
+                self.assertEqual(first.no_widening, tuple(sub.no_widening))
                 self.assertEqual(
                     first.allow_unrelated_conductors,
                     tuple(sub.allow_unrelated_conductors),
@@ -505,7 +505,7 @@ class FlattenTest(unittest.TestCase):
                         tuple(sub.gaps_alike),
                         tuple(sub.single_cuts),
                         tuple(sub.no_end_pads),
-                        tuple(sub.least_widths),
+                        tuple(sub.no_widening),
                         tuple(sub.named_cuts),
                         tuple(sub.allow_unrelated_conductors),
                         # The block that the subcell placed, which its
@@ -772,7 +772,7 @@ def _old_name(instance: Instance) -> str:
 def _old_dummy_key(mosfet: circuit_pb2.Mosfet) -> bytes:
     """What makes two dummies one: their MOSFETs but their fingers, their
     nets, cell, class, polarity and size, as the rows gather them
-    (rows/native.rs, `gathered`)."""
+    (rows/native/transistor_rows.rs, `gathered`)."""
     key = circuit_pb2.Mosfet()
     key.CopyFrom(mosfet)
     key.ClearField("fingers")
@@ -899,7 +899,7 @@ def _old_moved(cell: Cell, instance: Instance, numbers: Iterable[int]) -> None:
             tuple(sub.gaps_alike),
             tuple(sub.single_cuts),
             tuple(sub.no_end_pads),
-            tuple(sub.least_widths),
+            tuple(sub.no_widening),
             tuple(sub.named_cuts),
             tuple(sub.allow_unrelated_conductors),
             # The blocks that the subcell placed, its own subcells' among

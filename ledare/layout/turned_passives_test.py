@@ -23,7 +23,7 @@ from __future__ import annotations
 import sys
 import tempfile
 import unittest
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -68,22 +68,23 @@ def _tool(rlocation: str) -> Path:
 def _draw_direct(
     block: Block,
     pdk: pdk_lib.Pdk,
-    rows: Sequence[str],
+    rows: Mapping[str, str],
     exports: Sequence[tuple[str, str]],
     rail_row: str = "",
 ) -> Cell:
-    """`block`'s passive rows, each a script's row, drawn and finished by
-    `script_layout` + `draw`, exporting each `(net, row)` directly on its
+    """`block`'s passive rows, which `rows` declares by name, drawn and finished
+    by `script_layout` + `draw`, exporting each `(net, row)` directly on its
     first contact and `vss` on `rail_row`'s tap rail."""
-    listed = "".join(f"        {row},\n" for row in rows)
+    declared = "".join(f"    {name} = {row}\n" for name, row in rows.items())
+    listed = ", ".join(rows)
     exported = "".join(
-        f'            port("{net}", contacts("{row}", "{net}")[0]),\n'
+        f'            port("{net}", contacts({row}, "{net}")[0]),\n'
         for net, row in exports
     )
     if rail_row:
         exported += f'            port("vss", terminal("{rail_row}_rail", source = "{rail_row}.rail")),\n'
     script = (
-        f"def layout():\n    place_rows([\n{listed}    ])\n"
+        f"def layout():\n{declared}    place_rows([{listed}])\n"
         f"    return interface(\n        ports = [\n{exported}        ],\n    )\n"
     )
     cell, _ = placed_rows_testing.draw_script(
@@ -195,7 +196,7 @@ class TurnedPassivesTest(unittest.TestCase):
                     cell = _draw_direct(
                         block,
                         self.pdk,
-                        [f'resistors("r", "R1", tap = "down"{turned})'],
+                        {"r": f'resistors("r", "R1", tap = "down"{turned})'},
                         [("a", "r"), ("b", "r")],
                         rail_row="r",
                     )
@@ -236,10 +237,10 @@ class TurnedPassivesTest(unittest.TestCase):
         return _draw_direct(
             block,
             self.pdk,
-            [
-                f'capacitors("c", "C1", contacts = "right"{turned})',
-                'resistors("r", "R1", tap = "down")',
-            ],
+            {
+                "c": f'capacitors("c", "C1", contacts = "right"{turned})',
+                "r": 'resistors("r", "R1", tap = "down")',
+            },
             [("a", "c"), ("b", "c"), ("c", "r"), ("d", "r")],
             rail_row="r",
         )
@@ -320,8 +321,13 @@ class TurnedPassivesTest(unittest.TestCase):
         an m3 column for b on the right, and R1's terminals exported directly,
         drawn and finished through `script_layout` + `draw`."""
         top_name, bot_name = names
-        listed = "".join(
-            f"        {row},\n" for row in (*rows, 'resistors("r", "R1", tap = "down")')
+        declared = "".join(
+            f"    {name} = {row}\n"
+            for name, row in zip(
+                (*names, "r"),
+                (*rows, 'resistors("r", "R1", tap = "down")'),
+                strict=True,
+            )
         )
         if not as_units:
             body = (
@@ -329,30 +335,29 @@ class TurnedPassivesTest(unittest.TestCase):
                 + _COLUMN_HELPER
                 + f"""
 def layout():
-    place_rows([
-{listed}    ])
+{declared}    place_rows([{top_name}, {bot_name}, r])
     a_stops = []
     b_stops = []
-    for name in ("{bot_name}", "{top_name}"):
-        [ca] = contacts(name, "a")
-        [cb] = contacts(name, "b")
-        da = via(name + ".a.drop", bottom = "m3", top = top)
-        segment(name + ".a.run", da, ca, layer = top, direction = "right")
+    for row in ({bot_name}, {top_name}):
+        [ca] = contacts(row, "a")
+        [cb] = contacts(row, "b")
+        da = via(row.name + ".a.drop", bottom = "m3", top = top)
+        segment(row.name + ".a.run", da, ca, layer = top, direction = "right")
         a_stops.append(da)
-        db = via(name + ".b.drop", bottom = "m3", top = top)
-        segment(name + ".b.run", cb, db, layer = top, direction = "right")
+        db = via(row.name + ".b.drop", bottom = "m3", top = top)
+        segment(row.name + ".b.run", cb, db, layer = top, direction = "right")
         b_stops.append(db)
     a_col = _column("a", a_stops)
     b_col = _column("b", b_stops)
-    for name in ("{top_name}", "{bot_name}", "r"):
-        left_of(a_col, bound(name), name = "a." + name)
-        left_of(bound(name), b_col, name = "b." + name)
+    for row in ({top_name}, {bot_name}, r):
+        left_of(a_col, bound(row), name = "a." + row.name)
+        left_of(bound(row), b_col, name = "b." + row.name)
     return interface(
         ports = [
             port("a", run(a_col)),
             port("b", run(b_col)),
-            port("c", contacts("r", "c")[0]),
-            port("d", contacts("r", "d")[0]),
+            port("c", contacts(r, "c")[0]),
+            port("d", contacts(r, "d")[0]),
             port("vss", terminal("r_rail", source = "r.rail")),
         ],
     )
@@ -364,37 +369,36 @@ def layout():
                 'above_plate = "m5" if pdk() == "gf180mcuD" else "m4"\n'
                 + _COLUMN_HELPER
                 + f"""
-def _foot(name, below):
-    [fb] = contacts(name, "b")
-    land = via(name + ".b.via", bottom = plate, top = above_plate)
-    segment(name + ".b.stub", fb, land, layer = plate, direction = "down")
-    db = via(name + ".b.drop", bottom = "m3", top = above_plate)
-    trk = segment(name + ".b.track", land, db, layer = above_plate, direction = "right")
-    above(bound(name), trk, bound(below), name = name + ".channel")
+def _foot(row, below):
+    [fb] = contacts(row, "b")
+    land = via(row.name + ".b.via", bottom = plate, top = above_plate)
+    segment(row.name + ".b.stub", fb, land, layer = plate, direction = "down")
+    db = via(row.name + ".b.drop", bottom = "m3", top = above_plate)
+    trk = segment(row.name + ".b.track", land, db, layer = above_plate, direction = "right")
+    above(bound(row), trk, bound(below), name = row.name + ".channel")
     return db
 
 def layout():
-    place_rows([
-{listed}    ])
+{declared}    place_rows([{top_name}, {bot_name}, r])
     a_stops = []
-    for name in ("{bot_name}", "{top_name}"):
-        [ca] = contacts(name, "a")
-        da = via(name + ".a.drop", bottom = "m3", top = above_plate)
-        segment(name + ".a.run", da, ca, layer = above_plate, direction = "right")
+    for row in ({bot_name}, {top_name}):
+        [ca] = contacts(row, "a")
+        da = via(row.name + ".a.drop", bottom = "m3", top = above_plate)
+        segment(row.name + ".a.run", da, ca, layer = above_plate, direction = "right")
         a_stops.append(da)
-    b_bot = _foot("{bot_name}", "r")
-    b_top = _foot("{top_name}", "{bot_name}")
+    b_bot = _foot({bot_name}, r)
+    b_top = _foot({top_name}, {bot_name})
     a_col = _column("a", a_stops)
     b_col = _column("b", [b_bot, b_top])
-    for name in ("{top_name}", "{bot_name}", "r"):
-        left_of(a_col, bound(name), name = "a." + name)
-        left_of(bound(name), b_col, name = "b." + name)
+    for row in ({top_name}, {bot_name}, r):
+        left_of(a_col, bound(row), name = "a." + row.name)
+        left_of(bound(row), b_col, name = "b." + row.name)
     return interface(
         ports = [
             port("a", run(a_col)),
             port("b", run(b_col)),
-            port("c", contacts("r", "c")[0]),
-            port("d", contacts("r", "d")[0]),
+            port("c", contacts(r, "c")[0]),
+            port("d", contacts(r, "d")[0]),
             port("vss", terminal("r_rail", source = "r.rail")),
         ],
     )
@@ -568,9 +572,9 @@ def layout():
                 cell = _draw_direct(
                     block,
                     self.pdk,
-                    [
-                        f'resistors("row", "{names}", tap = "down", turned = {{{turns}}})'
-                    ],
+                    {
+                        "row": f'resistors("row", "{names}", tap = "down", turned = {{{turns}}})'
+                    },
                     [(p, "row") for p in ports],
                     rail_row="row",
                 )

@@ -420,37 +420,37 @@ pub struct TwoCuts {
 /// The six statements that keep one of G13's minima (`RELAXATIONS`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Relaxed {
-    LeastWidths,
+    NoWidening,
     NoEndPads,
     NoNotchFill,
     LeastEndCaps,
     LeastEnclosures,
-    LeastSpaces,
+    AllowMinSpace,
 }
 
 impl Relaxed {
     /// The name that a block states it by, its class's `__str__`'s.
     pub fn name(self) -> &'static str {
         match self {
-            Relaxed::LeastWidths => "least_widths",
+            Relaxed::NoWidening => "no_widening",
             Relaxed::NoEndPads => "no_end_pads",
             Relaxed::NoNotchFill => "no_notch_fill",
             Relaxed::LeastEndCaps => "least_end_caps",
             Relaxed::LeastEnclosures => "least_enclosures",
-            Relaxed::LeastSpaces => "least_spaces",
+            Relaxed::AllowMinSpace => "allow_min_space",
         }
     }
 }
 
 /// Nets and metal layers that keep one of G13's minima for `why`
-/// (`LeastWidths`, `NoEndPads`, ..., `LeastSpaces`).
+/// (`NoWidening`, `NoEndPads`, ..., `AllowMinSpace`).
 ///
-/// Mirrored: `ledare.layout.statements.LeastWidths`.
+/// Mirrored: `ledare.layout.statements.NoWidening`.
 /// Mirrored: `ledare.layout.statements.NoEndPads`.
 /// Mirrored: `ledare.layout.statements.NoNotchFill`.
 /// Mirrored: `ledare.layout.statements.LeastEndCaps`.
 /// Mirrored: `ledare.layout.statements.LeastEnclosures`.
-/// Mirrored: `ledare.layout.statements.LeastSpaces`.
+/// Mirrored: `ledare.layout.statements.AllowMinSpace`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Relaxation {
     pub kind: Relaxed,
@@ -464,7 +464,7 @@ pub struct Relaxation {
 
 impl Relaxation {
     /// Whether the pair of nets `a` and `b` on `layer` may stand at the
-    /// least space by this statement, a `LeastSpaces` (`covers`).
+    /// least space by this statement, an `AllowMinSpace` (`covers`).
     pub fn covers(&self, a: &str, b: &str, layer: &str) -> bool {
         let nets = self.nets.is_empty() || self.nets.iter().any(|n| n == a || n == b);
         nets && (self.layers.is_empty() || self.layers.iter().any(|l| l == layer))
@@ -1210,7 +1210,11 @@ impl Written {
             }
             Written::Cleared { rows } => {
                 let rows = each(rows, |row| Ok(format!("\"{}\"", row.text()?)))?;
-                format!("clear({})", rows.join(", "))
+                // Every row from the first through the last, as they stand.
+                match rows.as_slice() {
+                    [first, .., last] => format!("keep_clear({first}, through={last})"),
+                    _ => format!("keep_clear({})", rows.join(", ")),
+                }
             }
             Written::Alike { gaps, why } => {
                 let gaps = each(gaps, Value::repr)?;
@@ -1618,12 +1622,12 @@ pub fn to_message(statement: &Stated) -> messages::Statement {
                 ..Default::default()
             });
             match r.kind {
-                Relaxed::LeastWidths => statement::Kind::LeastWidths(relaxed),
+                Relaxed::NoWidening => statement::Kind::NoWidening(relaxed),
                 Relaxed::NoEndPads => statement::Kind::NoEndPads(relaxed),
                 Relaxed::NoNotchFill => statement::Kind::NoNotchFill(relaxed),
                 Relaxed::LeastEndCaps => statement::Kind::LeastEndCaps(relaxed),
                 Relaxed::LeastEnclosures => statement::Kind::LeastEnclosures(relaxed),
-                Relaxed::LeastSpaces => statement::Kind::LeastSpaces(relaxed),
+                Relaxed::AllowMinSpace => statement::Kind::AllowMinSpace(relaxed),
             }
         }
         Stated::NoMatchedEnclosures(n) => {
@@ -1797,12 +1801,12 @@ fn statement_of(message: &messages::Statement) -> Result<Stated, String> {
                 along: word(t.along.to_i32(), &known, "statement.two_cuts.along")?,
             })
         }
-        Some(statement::Kind::LeastWidths(r)) => relaxed(Relaxed::LeastWidths, r),
+        Some(statement::Kind::NoWidening(r)) => relaxed(Relaxed::NoWidening, r),
         Some(statement::Kind::NoEndPads(r)) => relaxed(Relaxed::NoEndPads, r),
         Some(statement::Kind::NoNotchFill(r)) => relaxed(Relaxed::NoNotchFill, r),
         Some(statement::Kind::LeastEndCaps(r)) => relaxed(Relaxed::LeastEndCaps, r),
         Some(statement::Kind::LeastEnclosures(r)) => relaxed(Relaxed::LeastEnclosures, r),
-        Some(statement::Kind::LeastSpaces(r)) => relaxed(Relaxed::LeastSpaces, r),
+        Some(statement::Kind::AllowMinSpace(r)) => relaxed(Relaxed::AllowMinSpace, r),
         None => return Err("statement: its kind is unset".to_string()),
     })
 }
@@ -2411,7 +2415,7 @@ pub fn checked(statement: &Written) -> Result<Result<Option<Stated>, Refusal>, F
             if !rows.truthy()? {
                 return Ok(Err(Refusal {
                     of_text: false,
-                    words: "clear(): name the rows to keep clear".to_string(),
+                    words: "keep_clear(): name the rows to keep clear".to_string(),
                 }));
             }
             let mut names = Vec::new();

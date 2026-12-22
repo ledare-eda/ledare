@@ -14,19 +14,19 @@ layout(
             rows = [
                 upper := row(
                     "M0",
-                    above = [t_x := track(wire("x", [gate(upper, "x"), x_pin]))],
+                    above = [t_x := track(wire("x", [gate(upper), x_pin]))],
                     sd = "down",
                 ),
-                taps := rail("vss", contacts(upper, "vss"), t_col),
-                t_lower := track(wire("vss", [contacts(lower, "vss"), t_col])),
+                taps := rail("vss", contacts(upper), t_col),
+                t_lower := track(wire("vss", [contacts(lower), t_col])),
                 lower := row(
                     "M1 | M1",
-                    above = [t_y := track(wire("y", contacts(lower, "y")))],
+                    above = [t_y := track(wire("y", contacts(lower)))],
                     sd = "up",
                 ),
             ],
             straps = [
-                s_y := strap("y", contacts(lower, "y"), gate(lower, "y")),
+                s_y := strap("y", contacts(lower), gate(lower)),
             ],
         ),
     ],

@@ -15,7 +15,7 @@ diagram's statement that pins a gap too narrow, at its line, and a gap
 below 0 between frames refused at its statement (stick_blocks.md, 6d).
 Drawn by the drawing program (`Fixture.drawn`, `Fixture.edited`, `TestEdits`),
 with initial placements read from `place_rows`. The room checks, per-frame
-`clear` statement checks (and recorded-statement check), and direct
+`keep_clear` statement checks (and recorded-statement check), and direct
 `place_again_of` checks moved to
 `ledare/layout/draw/lowering_cases/stick_frames_rooms_tests.rs`.
 
@@ -138,8 +138,8 @@ _WIDE_PINNED_REFUSAL = (
     "Where the diagram writes them:\n"
     "frames_top.stk:45:17: row.power2: the bound of `power2`, as the rows "
     "place it\n"
-    '                power2 := rail("vdd", contacts(source, "vdd")),\n'
-    "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+    '                power2 := rail("vdd", contacts(source)),\n'
+    "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
     "frames_top.stk:42:17: out_pin/t_out_source-cc: a piece of `out_pin`\n"
     '                out_pin := column("out"),\n'
     "                ^^^^^^^^^^^^^^^^^^^^^^^^\n"
@@ -173,8 +173,8 @@ _WIDE_NEARER_REFUSAL = (
     "Where the diagram writes them:\n"
     "frames_top.stk:45:17: row.power2: the bound of `power2`, as the rows "
     "place it\n"
-    '                power2 := rail("vdd", contacts(source, "vdd")),\n'
-    "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+    '                power2 := rail("vdd", contacts(source)),\n'
+    "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
     "frames_top.stk:42:17: out_pin/t_out_source-cc: a piece of `out_pin`\n"
     '                out_pin := column("out"),\n'
     "                ^^^^^^^^^^^^^^^^^^^^^^^^\n"
@@ -215,8 +215,8 @@ _NARROW_STATEMENT_REFUSAL = (
     "Where the diagram writes them:\n"
     "frames_top_narrow.stk:45:17: row.power2: the bound of `power2`, as the "
     "rows place it\n"
-    '                power2 := rail("vdd", contacts(source, "vdd")),\n'
-    "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+    '                power2 := rail("vdd", contacts(source)),\n'
+    "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
     "frames_top_narrow.stk:42:17: out_pin/t_out_source-cc: a piece of "
     "`out_pin`\n"
     '                out_pin := column("out"),\n'

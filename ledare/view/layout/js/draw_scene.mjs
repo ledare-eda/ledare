@@ -52,7 +52,10 @@ import {
   pointInSiteGeometry,
   traceInterfaceLoops,
 } from "./interface_geom.mjs";
-import { resolveSelectionFocus, selectionShowsIn } from "./interface_model.mjs";
+import {
+  resolveSelectionFocus,
+  selectionShowsIn,
+} from "./interface_resolve.mjs";
 import { syncLegend } from "./legend.mjs";
 
 export function drawShapeSet(

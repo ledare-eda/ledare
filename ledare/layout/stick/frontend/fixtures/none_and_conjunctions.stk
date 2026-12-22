@@ -10,7 +10,7 @@ layout(
         frame(
             columns = [
                 left_end(top, bottom),
-                vss := column("vss", over = None, when = (a and b) and not c),
+                vss := column("vss", centred_on = None, when = (a and b) and not c),
                 right_end(top, bottom),
             ],
             rows = [
@@ -24,7 +24,7 @@ layout(
         ),
     ],
     statements = [
-        clear(top, None),
+        keep_clear(top, through = None),
         require(True, why = "a written � stays"),
     ],
 )

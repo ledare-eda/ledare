@@ -52,7 +52,7 @@ fn one_rail(column: &str, strap: &str, join: &str, to: &str) -> String {
             ],
             rows = [
                 n := row(\"M0\", sd = \"down\"),
-                g := rail(\"vss\", contacts(n, \"vss\"), {join}{to}),
+                g := rail(\"vss\", contacts(n), {join}{to}),
             ],
         ),
     ],
@@ -194,7 +194,7 @@ fn columns_beyond_one_end_are_one_site_chained_along_the_line() {
             ],
             rows = [
                 n1 := row("M0", sd = "down"),
-                g1 := rail("vss", contacts(n1, "vss")),
+                g1 := rail("vss", contacts(n1)),
             ],
         ),
         frame(
@@ -217,7 +217,7 @@ fn columns_beyond_one_end_are_one_site_chained_along_the_line() {
             ],
             rows = [
                 n3 := row("M0", sd = "down"),
-                g3 := rail("vss", contacts(n3, "vss")),
+                g3 := rail("vss", contacts(n3)),
             ],
         ),
     ],
@@ -410,7 +410,7 @@ fn a_wide_rails_metal_taken_on_is_a_site_too() {
             ],
             rows = [
                 n1 := row("M0", sd = "down"),
-                g1 := rail("vss", contacts(n1, "vss")),
+                g1 := rail("vss", contacts(n1)),
             ],
         ),
         frame(
@@ -458,7 +458,7 @@ fn an_order_of_the_straps_piece_names_the_landing_across_y() {
             ],
             rows = [
                 n1 := row(\"M0\", sd = \"down\"),
-                g1 := rail(\"vss\", contacts(n1, \"vss\")),
+                g1 := rail(\"vss\", contacts(n1)),
             ],
         ),
         frame(
@@ -468,8 +468,8 @@ fn an_order_of_the_straps_piece_names_the_landing_across_y() {
                 right_end(n, g),
             ],
             rows = [
-                n := row(\"M0\", below = [t := track(wire(\"tail\", contacts(n, \"tail\")))], sd = \"down\"),
-                g := rail(\"vss\", contacts(n, \"vss\"), v),
+                n := row(\"M0\", below = [t := track(wire(\"tail\", contacts(n)))], sd = \"down\"),
+                g := rail(\"vss\", contacts(n), v),
             ],
         ),
     ],
@@ -518,7 +518,7 @@ fn a_mirror_x_makes_the_two_ends_sites_each_others_images() {
             ],
             rows = [
                 n := row(\"M0\", sd = \"down\"),
-                g := rail(\"vss\", contacts(n, \"vss\"), u, w),
+                g := rail(\"vss\", contacts(n), u, w),
             ],
             symmetry = [mirror_x(columns = {a: b, u: w})],
         ),
@@ -563,7 +563,7 @@ fn a_mirror_y_makes_a_site_on_its_axis_its_own_image() {
             ],
             rows = [
                 upper := row(\"M0\", sd = \"down\"),
-                g := rail(\"vss\", contacts(upper, \"vss\"), contacts(lower, \"vss\"), v),
+                g := rail(\"vss\", contacts(upper), contacts(lower), v),
                 lower := row(\"M0\", sd = \"up\"),
             ],
             symmetry = [mirror_y()],
@@ -600,7 +600,7 @@ fn rail_end_construction_preserves_midline_bound_line_and_landmark_segments() {
             ],
             rows = [
                 n := row("M0", sd = "down"),
-                g := rail("vss", contacts(n, "vss"), v),
+                g := rail("vss", contacts(n), v),
             ],
         ),
     ],
@@ -666,7 +666,7 @@ fn rail_end_construction_preserves_midline_bound_line_and_landmark_segments() {
             ],
             rows = [
                 n := row("M0", sd = "down"),
-                g := rail("vss", contacts(n, "vss"), v),
+                g := rail("vss", contacts(n), v),
             ],
         ),
     ],

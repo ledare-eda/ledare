@@ -152,7 +152,7 @@ impl<'a> Checker<'a> {
     /// Refuses `what`, which takes `net`'s feet of `band`, a row of
     /// capacitor units, by other than a wire of a track in its channel: a
     /// strap stands at its terminals' height, within the row's bound, a
-    /// rail joins on m1, and a column `over` them rises from a via on one,
+    /// rail joins on m1, and a column `centred_on` them rises from a via on one,
     /// each where the plates' space keeps metal off (stick_format.md,
     /// "Passive rows").
     fn feet_elsewhere(&mut self, band: Id, net: &str, what: &str, range: Span) {
@@ -433,7 +433,6 @@ impl<'a> Checker<'a> {
                                  columns after",
                             );
                         }
-                        self.join_net(&wire.net, &c.net, c.range);
                         if self.set(c.of, &c.net, false, c.pins.as_ref(), c.range) {
                             valid_contacts.push(c);
                         }
@@ -453,7 +452,6 @@ impl<'a> Checker<'a> {
                                  columns after",
                             );
                         }
-                        self.join_net(&wire.net, &g.net, g.range);
                         self.set(g.of, &g.net, true, None, g.range);
                         if self.feet(g.of.band, &g.net) {
                             self.feet_track(wire.track, g.of.band, &g.net, g.range);
@@ -496,7 +494,6 @@ impl<'a> Checker<'a> {
                             "a rail's `contacts` and `gate` are written first, then its columns",
                         );
                     }
-                    self.join_net(&rail.net, &c.net, c.range);
                     self.set(c.of, &c.net, false, None, c.range);
                     if self.feet(c.of.band, &c.net) {
                         self.feet_elsewhere(c.of.band, &c.net, "a rail", c.range);
@@ -511,7 +508,6 @@ impl<'a> Checker<'a> {
                             "a rail's `contacts` and `gate` are written first, then its columns",
                         );
                     }
-                    self.join_net(&rail.net, &g.net, g.range);
                     self.set(g.of, &g.net, true, None, g.range);
                     self.names_row(id, g.of.band, false, g.range);
                 }
@@ -534,16 +530,21 @@ impl<'a> Checker<'a> {
     }
 
     pub(super) fn column(&mut self, id: Id, column: &Column) {
-        if let Some(over) = &column.over {
+        if let Some(over) = &column.centred_on {
             self.contact_set(over);
             if self.feet(over.of.band, &over.net) {
-                self.feet_elsewhere(over.of.band, &over.net, "a column's `over`", over.range);
+                self.feet_elsewhere(
+                    over.of.band,
+                    &over.net,
+                    "a column's `centred_on`",
+                    over.range,
+                );
             }
             if over.net != column.net {
                 self.fail(
                     over.range,
                     format!(
-                        "{} is on {:?}, and stands over contacts of {:?}: `over` names the \
+                        "{} is on {:?}, and stands over contacts of {:?}: `centred_on` names the \
                          column's own net's contacts",
                         self.name(id),
                         column.net,
@@ -752,7 +753,6 @@ impl<'a> Checker<'a> {
                     self.same_net(&strap.net, column, self.v.thing(*via).range, "a strap");
                 }
                 StrapJoin::Contacts(c) => {
-                    self.join_net(&strap.net, &c.net, c.range);
                     if self.set(c.of, &c.net, false, c.pins.as_ref(), c.range) {
                         valid_contacts.push(c);
                     }
@@ -761,7 +761,6 @@ impl<'a> Checker<'a> {
                     }
                 }
                 StrapJoin::Gate(g) => {
-                    self.join_net(&strap.net, &g.net, g.range);
                     self.set(g.of, &g.net, true, None, g.range);
                 }
             }
@@ -824,15 +823,6 @@ impl<'a> Checker<'a> {
                     "{} is on {theirs:?}, where {what} on {net:?} lists only columns of its own net",
                     self.name(column)
                 ),
-            );
-        }
-    }
-
-    fn join_net(&mut self, net: &str, theirs: &str, range: Span) {
-        if theirs != net {
-            self.fail(
-                range,
-                format!("this join is of {theirs:?}, where its wire, rail or strap is on {net:?}"),
             );
         }
     }

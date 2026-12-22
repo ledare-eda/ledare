@@ -587,17 +587,17 @@ pub fn statement_text(st: &Statement) -> String {
             };
             format!("two cuts along {along} at {}", list(&t.at))
         }
-        Some(statement::Kind::LeastSpaces(r)) => {
+        Some(statement::Kind::AllowMinSpace(r)) => {
             format!(
-                "least spaces of {} on {}: {}",
+                "allow_min_space of {} on {}: {}",
                 list(&r.nets),
                 list(&r.layers),
                 r.why
             )
         }
-        Some(statement::Kind::LeastWidths(r)) => {
+        Some(statement::Kind::NoWidening(r)) => {
             format!(
-                "least widths of {} on {}: {}",
+                "no_widening of {} on {}: {}",
                 list(&r.nets),
                 list(&r.layers),
                 r.why

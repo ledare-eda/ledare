@@ -291,7 +291,7 @@ fn plural(count: usize) -> &'static str {
 /// order, but those that Ledare's checks judge, `package.judged`
 /// (`_package_guidelines`): the findings of the guidelines that G13
 /// answers, `package.relaxed_widths` and `package.end_pads`, read with
-/// `signoff`, the block's sign-off report: its `least_widths` and
+/// `signoff`, the block's sign-off report: its `no_widening` and
 /// `no_end_pads` statements and the blockers that the end-pad pass
 /// recorded, of which a `no_notch_fill` statement's show with its reason;
 /// a block's decline, `accepted`, of any. Refused where the report's
@@ -440,7 +440,7 @@ pub fn package_guidelines_with_inheritance(
                 let why = guidelines::stated_width_why(&finding, signoff);
                 if !why.is_empty() {
                     stated.push(why);
-                    items.push(finding_item(&finding, "least_widths", why, &report.cell));
+                    items.push(finding_item(&finding, "no_widening", why, &report.cell));
                 } else {
                     remaining.push(finding);
                     items.push(finding_item(
@@ -453,7 +453,7 @@ pub fn package_guidelines_with_inheritance(
             }
             let mut parts: Vec<Sentence> = tally(stated)
                 .into_iter()
-                .map(|(why, count)| counted("least_widths", count, why))
+                .map(|(why, count)| counted("no_widening", count, why))
                 .collect();
             if !remaining.is_empty() {
                 let declined_words = match decline {

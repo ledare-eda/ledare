@@ -8,7 +8,7 @@ layout(
                 left_end(pair, ground),
                 trunk := column(
                     "tail",
-                    over = inner(contact_set(left(pair), "tail")),
+                    centred_on = inner(contact_set(left(pair), "tail")),
                     to = "bottom",
                 ),
                 right_end(pair, ground),
@@ -18,8 +18,8 @@ layout(
                 t_tail := track(
                     wire(
                         "tail",
-                        [outer(contacts(left(pair), "tail")), trunk],
-                        inner(contacts(left(pair), "tail"), -1),
+                        [outer(contacts(left(pair))), trunk],
+                        inner(contacts(left(pair)), -1),
                     ),
                 ),
                 ground := rail("vss"),

@@ -1932,13 +1932,13 @@ pub struct Of {
     pub half: Option<Half>,
 }
 
-/// `contacts(of, net)`, optionally narrowed by `only`/`without`, or a part of
+/// `contacts(of)`, optionally narrowed by `only`/`without`, or a part of
 /// it, `inner(contacts(...), n)` or `outer(...)`, which only a wire takes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Contacts {
     /// Whose.
     pub of: Of,
-    /// Their net.
+    /// Their net, the net of the wire, rail or strap that joins them.
     pub net: String,
     /// The room for cuts at each; `None` where the lowering chooses.
     pub cuts: Option<Cuts>,
@@ -1956,13 +1956,13 @@ pub struct Contacts {
     pub range: Span,
 }
 
-/// `gate(of, net)`, or a part of it, `inner(gate(...), n)` or
+/// `gate(of)`, or a part of it, `inner(gate(...), n)` or
 /// `outer(...)`, which only a wire takes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Gate {
     /// Whose.
     pub of: Of,
-    /// Their net.
+    /// Their net, the net of the wire, rail or strap that joins them.
     pub net: String,
     /// The room for cuts at each; `None` where the lowering chooses.
     pub cuts: Option<Cuts>,
@@ -2050,7 +2050,7 @@ pub struct Column {
     /// Its net.
     pub net: String,
     /// The contacts whose middle it stands on.
-    pub over: Option<ContactSet>,
+    pub centred_on: Option<ContactSet>,
     /// Its layer.
     pub layer: String,
     /// Its width in nm; the layer's least where `None`.
@@ -2135,9 +2135,9 @@ pub enum StrapJoin {
     Rail(Landing),
     /// A column: a [`Via`].
     Via(Id),
-    /// `contacts(of, net)`.
+    /// `contacts(of)`.
     Contacts(Contacts),
-    /// `gate(of, net)`.
+    /// `gate(of)`.
     Gate(Gate),
 }
 
@@ -2433,17 +2433,17 @@ pub enum StatementKind {
         /// How many least spaces apart.
         times: i64,
     },
-    /// `least_spaces(nets = [...], layers = [...])`: an empty list is none
+    /// `allow_min_space(nets = [...], layers = [...])`: an empty list is none
     /// written.
-    LeastSpaces {
+    AllowMinSpace {
         /// The nets; every net where empty.
         nets: Vec<String>,
         /// The layers; every metal where empty.
         layers: Vec<String>,
     },
-    /// `least_widths(nets = [...], layers = [...])`: an empty list is none
+    /// `no_widening(nets = [...], layers = [...])`: an empty list is none
     /// written.
-    LeastWidths {
+    NoWidening {
         /// The nets; every net where empty.
         nets: Vec<String>,
         /// The metals; every metal where empty.
@@ -2461,8 +2461,8 @@ pub enum StatementKind {
         /// every via of its nets where empty.
         at: Vec<Released>,
     },
-    /// `clear(first, last)`.
-    Clear {
+    /// `keep_clear(first, through = last)`.
+    KeepClear {
         /// The first band.
         first: Id,
         /// The last band, the first where only one is written.
@@ -2548,11 +2548,11 @@ pub enum StatementKind {
         /// The gap in nm.
         length: i64,
     },
-    /// `most_gap(a, b, length)`: two columns' centre lines at most
+    /// `max_centre_distance(a, b, length)`: two columns' centre lines at most
     /// `length` nm apart across x, or two joins', vias', points at most
     /// `length` nm apart up and down, which the expansion states as the
     /// graph's `Distance`.
-    MostGap {
+    MaxCentreDistance {
         /// One column, or one join.
         a: Id,
         /// The other.

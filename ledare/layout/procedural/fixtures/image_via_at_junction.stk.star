@@ -8,16 +8,17 @@ turned left and ending there, the branch's copy starting at the via's copy
 and still up."""
 
 def layout():
+    pair = row("pair", "M1 M2", sd = "up")
     place_rows([
         rail("top", "vdd"),
         row("loads", "M3 M4", sd = "down"),
-        row("pair", "M1 M2", sd = "up"),
+        pair,
         row("tail", "M0", sd = "up"),
         rail("ground", "vss"),
     ])
 
-    [inp] = gate("pair", "inp")
-    [inn] = gate("pair", "inn")
+    [inp] = gate(pair, "inp")
+    [inn] = gate(pair, "inn")
     reach = access("reach", inp, layer = "m2", side = "down")
     joint = junction("joint", layer = "m2")
     stem = segment("stem", reach.landing, joint, layer = "m2", direction = "right")

@@ -1832,7 +1832,7 @@ pub fn room_of(
     // When carried completed orders were included and no gap lets them hold,
     // check whether the authored base graph alone is already infeasible so
     // derived `completed:` orders never mask the authored statement (such as
-    // `most_gap`) that forced them during discovery.
+    // `max_centre_distance`) that forced them during discovery.
     if let Ok(Some(ref r)) = reported
         && built.ordered.is_some()
         && r.gaps.is_none()

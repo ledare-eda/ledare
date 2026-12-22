@@ -11,18 +11,18 @@ layout(
             rows = [
                 stages := cells(
                     "X1 X2",
-                    above = [t_in := track(wire("topp", contacts(stages, "topp")))],
-                    below = [t_far := track(wire("vss", contacts(arrays, "vss")))],
+                    above = [t_in := track(wire("topp", contacts(stages)))],
+                    below = [t_far := track(wire("vss", contacts(arrays)))],
                 ),
                 comparator := cells("XC"),
-                t_half := track(wire("vss", contacts(left(comparator), "vss"))),
-                t_gate := track(wire("topp", gate(left(arrays), "topp"))),
+                t_half := track(wire("vss", contacts(left(comparator)))),
+                t_gate := track(wire("topp", gate(left(arrays)))),
                 arrays := cells("XP | XN", mirrored = ["XP"]),
-                bottom := rail("vss", contacts(left(arrays), "vss")),
+                bottom := rail("vss", contacts(left(arrays))),
             ],
         ),
     ],
     statements = [
-        clear(arrays),
+        keep_clear(arrays),
     ],
 )

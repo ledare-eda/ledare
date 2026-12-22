@@ -113,8 +113,8 @@ pub fn clearance(tech: &Tech, least: LeastRows, left: &[Shape], right: &[Shape])
 /// those present. But a shape of `below` and one of `above` that `joined`
 /// takes for one conductor, by their indices, keep none, as the metal
 /// of a meet's pins, which the meet's own check holds where the rows
-/// meet (`native::touching`); `joined` a relation, as [`apart`] reads it.
-/// 0 where none asks for more; refused past [`crate::stacking::REACH`].
+/// meet (`native::meets::touching`); `joined` a relation, as [`apart`] reads
+/// it. 0 where none asks for more; refused past [`crate::stacking::REACH`].
 pub fn clearance_above(
     tech: &Tech,
     least: LeastRows,

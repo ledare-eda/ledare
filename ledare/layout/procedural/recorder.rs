@@ -23,6 +23,7 @@ use statements::Stated;
 use statements_rust_proto::ledare::{Statement, Statements, TwoCuts, statement, two_cuts};
 
 use crate::calls::Called;
+use crate::frames::AxisNamed;
 use crate::host::Outputs;
 use crate::stating::two_cuts;
 use crate::things::{Axis, Routing, origin};
@@ -55,7 +56,9 @@ pub(crate) struct Declared {
 pub(crate) struct GapStated {
     /// Its word, `least_gap` or `exact_gap`.
     pub word: &'static str,
-    /// The rows' names, as given.
+    /// Whether it is between two rows, "row", or two frames, "frame".
+    pub of: &'static str,
+    /// Their names.
     pub a: String,
     pub b: String,
     /// The gap, None for none in the variant.
@@ -151,7 +154,7 @@ impl Placed {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Goes {
     /// Among the statements that the rows draw by: the parameters', and
-    /// each `least_spaces` of the rows' poly or diffusion figures.
+    /// each `allow_min_space` of the rows' poly or diffusion figures.
     Rows,
     /// Among the layout's statements, which the `Expanded` holds.
     Layout,
@@ -287,7 +290,7 @@ pub(crate) struct Recorder {
     /// What `top_to_bottom(axis = ...)` names, the source of the height about
     /// which the script of one frame is its own image top to bottom
     /// ([`Recorder::own_axis`]); None where it names none.
-    pub top_to_bottom_axis: Option<String>,
+    pub top_to_bottom_axis: Option<AxisNamed>,
     /// The net of each port declared in `interface(...)`, at its call, in
     /// their order: a subcell's pins, which its cut's check holds to its
     /// ports (plan.rs).
@@ -444,8 +447,8 @@ impl Recorder {
         if placed.declarations.frames.len() > 1 {
             return None;
         }
-        let row = (self.rows.iter()).find(|row| row.taken && row.name == *axis);
-        Some(crate::frames::axis_row(axis, row))
+        let rows = self.rows.iter().filter(|row| row.taken);
+        Some(crate::frames::axis_row(axis, rows))
     }
 
     /// Of a script of one frame of rows that states `top_to_bottom`, the

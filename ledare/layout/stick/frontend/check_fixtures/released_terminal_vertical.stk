@@ -13,12 +13,7 @@ layout(
                 lower := resistors("R2", lower_body := rail("vss"), tap = "up"),
             ],
             straps = [
-                strap(
-                    "mid",
-                    upper_mid := contacts(upper, "mid"),
-                    contacts(lower, "mid"),
-                    layer = "m2",
-                ),
+                strap("mid", upper_mid := contacts(upper), contacts(lower), layer = "m2"),
             ],
             symmetry = [
                 mirror_y(within = [upper, lower]),

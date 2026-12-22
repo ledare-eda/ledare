@@ -51,7 +51,7 @@ const WORDS: [&str; 74] = [
     "correspondence",
     "left_of",
     "above",
-    "most_gap",
+    "max_centre_distance",
     "within",
     "rail_bound",
     "support",
@@ -60,10 +60,10 @@ const WORDS: [&str; 74] = [
     "spacing",
     "min_width",
     "same_metal",
-    "least_spaces",
-    "least_widths",
+    "allow_min_space",
+    "no_widening",
     "no_end_pads",
-    "clear",
+    "keep_clear",
     "shield",
     "allow_unrelated_conductors",
     "abut",
@@ -450,7 +450,7 @@ fn port_group_and_instance_port_group_read_declared_groups_without_placement() {
         "def layout():\n",
         "    r = row(\"r\", \"M1\", sd = \"up\")\n",
         "    place_rows([r, rail(\"gnd\", \"vss\")])\n",
-        "    contacts(\"r\", port_group(\"positive\"))\n",
+        "    contacts(r, port_group(\"positive\"))\n",
     );
     assert!(
         run_script(list_as_net).contains("is a list: a net's name, a str"),
@@ -459,7 +459,7 @@ fn port_group_and_instance_port_group_read_declared_groups_without_placement() {
     );
     let list_as_contact_set = concat!(
         "def layout():\n",
-        "    contact_set(\"r\", port_group(\"positive\"))\n",
+        "    contact_set(cells(\"r\", \"XN\"), port_group(\"positive\"))\n",
     );
     assert!(
         run_script(list_as_contact_set).contains("is a list: a net's name, a str"),
@@ -474,7 +474,7 @@ fn port_group_and_instance_port_group_read_declared_groups_without_placement() {
         "def layout():\n",
         "    r = row(\"r\", \"M1\", sd = \"up\")\n",
         "    place_rows([r, rail(\"gnd\", \"vss\")])\n",
-        "    contacts(\"r\", \"positive\")\n",
+        "    contacts(r, \"positive\")\n",
     );
     assert!(
         run_script(group_name_as_net)
@@ -486,7 +486,7 @@ fn port_group_and_instance_port_group_read_declared_groups_without_placement() {
         "def layout():\n",
         "    r = row(\"r\", \"M1\", sd = \"up\")\n",
         "    place_rows([r, rail(\"gnd\", \"vss\")])\n",
-        "    c = contacts(\"r\", \"topp\")\n",
+        "    c = contacts(r, \"topp\")\n",
         "    fail(repr(len(c)))\n",
     );
     assert!(

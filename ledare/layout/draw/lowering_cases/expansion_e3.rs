@@ -1054,7 +1054,7 @@ pub fn run_rows_kept_clear_and_a_shielded_column_are_stated() {
 
 pub fn run_what_the_rows_draw_by_is_stated_before_they_are_placed() {
     for pdk in PDKS {
-        let f = ok_lower("least_spaces", pdk, false);
+        let f = ok_lower("allow_min_space", pdk, false);
         let drawn_by = f.drawn_by();
         let stmts = f.statements();
         assert_eq!(drawn_by.len(), 1, "{pdk}: {drawn_by:?}");
@@ -1062,14 +1062,14 @@ pub fn run_what_the_rows_draw_by_is_stated_before_they_are_placed() {
         let Stated::Relaxation(poly) = &drawn_by[0] else {
             panic!("{pdk}: expected Relaxation, got {:?}", drawn_by[0]);
         };
-        assert_eq!(poly.kind, Relaxed::LeastSpaces, "{pdk}");
+        assert_eq!(poly.kind, Relaxed::AllowMinSpace, "{pdk}");
         assert!(poly.nets.is_empty(), "{pdk}");
         assert_eq!(poly.layers, vec!["poly"], "{pdk}");
 
         let Stated::Relaxation(metal) = &stmts[0] else {
             panic!("{pdk}: expected Relaxation, got {:?}", stmts[0]);
         };
-        assert_eq!(metal.kind, Relaxed::LeastSpaces, "{pdk}");
+        assert_eq!(metal.kind, Relaxed::AllowMinSpace, "{pdk}");
         assert_eq!(metal.nets, vec!["tail"], "{pdk}");
         assert_eq!(metal.layers, vec!["m2"], "{pdk}");
 

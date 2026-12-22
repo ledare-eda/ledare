@@ -24,14 +24,14 @@ layout(
                 ),
                 cc := capacitor_units("CCa | CCb", legs = "down", turned = ["CCa", "CCb"]),
                 feet := track(
-                    wire("outa", outa_col, outer(contacts(left(cc), "outa")), layer = above_plate),
-                    wire("outb", contacts(right(cc), "outb"), outb_col, layer = above_plate),
+                    wire("outa", outa_col, outer(contacts(left(cc))), layer = above_plate),
+                    wire("outb", contacts(right(cc)), outb_col, layer = above_plate),
                 ),
                 ground := rail("vss"),
             ],
             straps = [
-                strap("xa", xa_col, contacts(left(cc), "xa"), layer = above_plate),
-                strap("xb", contacts(right(cc), "xb"), xb_col, layer = above_plate),
+                strap("xa", xa_col, contacts(left(cc)), layer = above_plate),
+                strap("xb", contacts(right(cc)), xb_col, layer = above_plate),
             ],
         ),
     ],

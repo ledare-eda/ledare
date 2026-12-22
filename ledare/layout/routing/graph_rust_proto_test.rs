@@ -107,7 +107,10 @@ fn decodes_the_records() {
     );
     // The second at 0 nm, its field left out, and labelled.
     let steps = &graph.distances[1];
-    assert_eq!((steps.most, steps.label.as_str()), (0, "most_gap(a, b, 0)"));
+    assert_eq!(
+        (steps.most, steps.label.as_str()),
+        (0, "max_centre_distance(a, b, 0)")
+    );
     // The first two across x, their `across_y` left out; the third across
     // y, of a junction and a horizontal segment.
     let across: Vec<bool> = graph.distances.iter().map(|d| d.across_y).collect();

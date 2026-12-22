@@ -13,13 +13,13 @@ layout(
             rows = [
                 pair := row(
                     "M0 / M1",
-                    below = [t_drains := track(wire("nb", nb_c, contacts(pair, "nb")))],
+                    below = [t_drains := track(wire("nb", nb_c, contacts(pair)))],
                     sd = "down",
                 ),
-                taps := rail("vss", contacts(pair, "vss")),
+                taps := rail("vss", contacts(pair)),
             ],
             straps = [
-                strap("nb", contacts(pair, "nb"), gate(pair, "nb")),
+                strap("nb", contacts(pair), gate(pair)),
             ],
         ),
     ],

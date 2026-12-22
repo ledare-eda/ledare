@@ -7,7 +7,7 @@ def layout():
     """Place the passive rows and exclude fill over both."""
     divider = resistors("divider", "R0 R1", tap = "down", turned = ["R0"])
     cap = capacitors("cap", "C0", contacts = "left")
-    exclude_fill("divider", "cap", why = "passive rows kept from the fill")
+    exclude_fill(divider, cap, why = "passive rows kept from the fill")
     place_rows([
         rail("top", "vdd"),
         row("loads", "M3 M4", sd = "down"),

@@ -1228,7 +1228,7 @@ fn package_guidelines_inheritance_generic_dfm2_and_dmf5_pass_gate() {
     assert!(pl3b.items[0].places[0].frame.is_empty());
 
     // Unexplained DFM.2 and BLOCK DMF.5 stay conservatively parent-owned (no
-    // Inherited sentence, accepted only by parent's own least_widths/decline).
+    // Inherited sentence, accepted only by parent's own no_widening/decline).
     for key in ["DFM.2", "DMF.5"] {
         let row = lines.iter().find(|l| l.key == key).unwrap();
         assert!(
@@ -1247,7 +1247,7 @@ fn package_guidelines_inheritance_generic_dfm2_and_dmf5_pass_gate() {
     let dfm2 = lines.iter().find(|l| l.key == "DFM.2").unwrap();
     assert_eq!(dfm2.items.len(), 3);
     assert_eq!(dfm2.items[0].accepted_by, "guideline_decline");
-    assert_eq!(dfm2.items[1].accepted_by, "least_widths");
+    assert_eq!(dfm2.items[1].accepted_by, "no_widening");
     assert_eq!(dfm2.items[2].accepted_by, "guideline_decline");
     let dmf5 = lines.iter().find(|l| l.key == "DMF.5").unwrap();
     assert_eq!(dmf5.items.len(), 2);

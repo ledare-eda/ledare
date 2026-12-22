@@ -31,7 +31,7 @@ def _join_top(row):
     pads = contacts(row, "top")
     for k in range(len(pads) - 1):
         segment(
-            "%s.top.%d" % (row, k),
+            "%s.top.%d" % (row.name, k),
             pads[k],
             pads[k + 1],
             layer = above_plate,
@@ -57,11 +57,11 @@ def _column_segments(prefix, stops):
         )
     return segs, bot, top
 
-def _route_single():
+def _route_single(upper, tie):
     """One mirrored row (`upper`, `legs = "down"`) over `tie`."""
-    top_pads = _join_top("upper")
-    bn_feet = contacts("upper", "bn")
-    bp_feet = contacts("upper", "bp")
+    top_pads = _join_top(upper)
+    bn_feet = contacts(upper, "bn")
+    bp_feet = contacts(upper, "bp")
 
     made = []
     attach = {}
@@ -117,20 +117,20 @@ def _route_single():
     )
 
     for k, track in enumerate(bn_tracks):
-        above(bound("upper"), track, bound("tie"), name = "upper.bn.held%d" % k)
-        above(bound("upper"), side.counterpart(track), bound("tie"), name = "upper.bp.held%d" % k)
+        above(bound(upper), track, bound(tie), name = "upper.bn.held%d" % k)
+        above(bound(upper), side.counterpart(track), bound(tie), name = "upper.bp.held%d" % k)
 
-    left_of(vss_segs[0], top_segs[0], bn_segs[0], bound("upper"), name = "left.upper")
-    left_of(vss_segs[0], top_segs[0], bn_segs[0], bound("tie"), name = "left.tie")
+    left_of(vss_segs[0], top_segs[0], bn_segs[0], bound(upper), name = "left.upper")
+    left_of(vss_segs[0], top_segs[0], bn_segs[0], bound(tie), name = "left.tie")
     left_of(
-        bound("upper"),
+        bound(upper),
         side.counterpart(bn_segs[0]),
         side.counterpart(top_segs[0]),
         side.counterpart(vss_segs[0]),
         name = "right.upper",
     )
     left_of(
-        bound("tie"),
+        bound(tie),
         side.counterpart(bn_segs[0]),
         side.counterpart(top_segs[0]),
         side.counterpart(vss_segs[0]),
@@ -156,19 +156,19 @@ def _foot_branch(name, foot, drop, direction):
     track = segment(name + ".track", drop, landing, layer = above_plate, direction = "right")
     return landing, stub, track
 
-def _route_centroid():
+def _route_centroid(upper, tie, lower):
     """Two cross-coupled mirrored rows (`upper` legs up, `tie`, `lower` legs down)."""
     alike(
-        [("upper", "tie"), ("tie", "lower")],
+        [(upper, tie), (tie, lower)],
         why = "the mirrored rows stand at equal distances from the substrate tie",
     )
 
-    upper_top = _join_top("upper")
-    lower_top = _join_top("lower")
-    u_bn = contacts("upper", "bn")
-    u_bp = contacts("upper", "bp")
-    l_bn = contacts("lower", "bn")
-    l_bp = contacts("lower", "bp")
+    upper_top = _join_top(upper)
+    lower_top = _join_top(lower)
+    u_bn = contacts(upper, "bn")
+    u_bp = contacts(upper, "bp")
+    l_bn = contacts(lower, "bn")
+    l_bp = contacts(lower, "bp")
 
     # Left half of each row:
     # - upper (`C1 C2 | C1 C2`): outer left is u_bn[0] (mirror: u_bp[-1]),
@@ -330,21 +330,21 @@ def _route_centroid():
         ("u.or", side.counterpart(u_outer_track)),
         ("u.ir", side.counterpart(u_inner_track)),
     ):
-        above(track, bound("upper"), name = tag + ".held")
+        above(track, bound(upper), name = tag + ".held")
     for tag, track in (
         ("l.ol", l_outer_track),
         ("l.il", l_inner_track),
         ("l.or", side.counterpart(l_outer_track)),
         ("l.ir", side.counterpart(l_inner_track)),
     ):
-        above(bound("lower"), track, name = tag + ".held")
+        above(bound(lower), track, name = tag + ".held")
 
     above(
         bp_top_br,
         bn_top_br,
         u_inner_track,
         u_outer_track,
-        bound("upper"),
+        bound(upper),
         name = "upper.left.channel",
     )
     above(
@@ -352,11 +352,11 @@ def _route_centroid():
         bn_top_br,
         side.counterpart(u_inner_track),
         side.counterpart(u_outer_track),
-        bound("upper"),
+        bound(upper),
         name = "upper.right.channel",
     )
     above(
-        bound("lower"),
+        bound(lower),
         l_outer_track,
         l_inner_track,
         bp_bot_br,
@@ -364,7 +364,7 @@ def _route_centroid():
         name = "lower.left.channel",
     )
     above(
-        bound("lower"),
+        bound(lower),
         side.counterpart(l_outer_track),
         side.counterpart(l_inner_track),
         bp_bot_br,
@@ -373,22 +373,22 @@ def _route_centroid():
     )
 
     # Horizontal column ordering on both sides of the rows.
-    for row_name in ("upper", "tie", "lower"):
+    for row in (upper, tie, lower):
         left_of(
             vss_segs[0],
             top_segs[0],
             bn_left_mid,
             bp_left_mid,
-            bound(row_name),
-            name = "left." + row_name,
+            bound(row),
+            name = "left." + row.name,
         )
         left_of(
-            bound(row_name),
+            bound(row),
             bn_right_mid,
             bp_right_mid,
             side.counterpart(top_segs[0]),
             side.counterpart(vss_segs[0]),
-            name = "right." + row_name,
+            name = "right." + row.name,
         )
     left_of(bn_left_top0, bp_left_top, name = "left.top.cols")
     left_of(bn_left_bot1, bp_left_bot, name = "left.bot.cols")
@@ -420,14 +420,14 @@ def layout():
     if has_lower:
         lower = capacitor_units("lower", p().lower, legs = lower_legs)
         exclude_fill(
-            "upper",
-            "lower",
+            upper,
+            lower,
             why = "the paired rows' units' fill exclusions, merged over both rows (DE.4)",
         )
         rows = [upper, rail("tie", "vss"), lower]
     else:
         exclude_fill(
-            "upper",
+            upper,
             why = "the mirrored row's units' fill exclusions, merged across the row (DE.4)",
         )
         rows = [upper, rail("tie", "vss")]
@@ -441,6 +441,6 @@ def layout():
         # cuts C(bn, vss)/C(bp, vss) asymmetry 60x, from 0.0646x to 0.0011x
         # limit, with 100 squares against 116 across the axis alone).
         top_to_bottom()
-        return _route_centroid()
+        return _route_centroid(*rows)
     else:
-        return _route_single()
+        return _route_single(*rows)

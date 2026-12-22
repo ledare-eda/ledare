@@ -113,14 +113,14 @@ layout(
             rows = [
                 t_in := track(wire(\"inp\", inp_col, end()), wire(\"inn\", end(), inn_col)),
                 t_out := track(
-                    wire(\"outn\", [contacts(pair, \"outn\"), outn_col]),
-                    wire(\"outp\", [contacts(pair, \"outp\"), outp_col]),
+                    wire(\"outn\", [contacts(pair), outn_col]),
+                    wire(\"outp\", [contacts(pair), outp_col]),
                 ),
-                t_tail := track(wire(\"tail\", [contacts(pair, \"tail\"), tail_col])),
+                t_tail := track(wire(\"tail\", [contacts(pair), tail_col])),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 t_gates := track(
-                    wire(\"inp\", [gate(pair, \"inp\"), inp_col]),
-                    wire(\"inn\", [gate(pair, \"inn\"), inn_col]),
+                    wire(\"inp\", [gate(pair), inp_col]),
+                    wire(\"inn\", [gate(pair), inn_col]),
                 ),
                 ground := rail(\"vss\"),
             ],
@@ -214,7 +214,7 @@ layout(
     let fails = run(&runfiles, "order", true);
     let out = String::from_utf8_lossy(&fails.stdout);
     assert_eq!(fails.status.code(), Some(1), "{out}");
-    let diagnostic = "order.stk:26:70: `end()` is a wire's first join or its last \
+    let diagnostic = "order.stk:24:62: `end()` is a wire's first join or its last \
                       (in fixture on gf180mcuD, fixture on sky130A)";
     assert_eq!(out.matches(diagnostic).count(), 1, "{out}");
     assert!(out.ends_with("order.stk: 0 of 2 variants pass\n"), "{out}");

@@ -763,7 +763,7 @@ pub struct CheckedSite {
 /// its pins, the sides where it abuts its neighbours with the shapes that
 /// may meet them there, the distances that spacing statements keep between
 /// pairs of nets on a layer, the gates that it keeps off, the larger
-/// spaces that capacitors' bottom plates keep, the `least_spaces`
+/// spaces that capacitors' bottom plates keep, the `allow_min_space`
 /// statements (`Relaxation`s, the crate `statements`' copy, whose `covers`
 /// reads them), the MIM capacitors' bottom plates as their decks grow
 /// them with the metal on and near them, and the metal drawn before the
@@ -779,7 +779,7 @@ pub struct Room {
     pub separations: Vec<((String, String, String), i64)>,
     pub keep_off: Vec<KeepOff>,
     pub capacitor_bases: Bases,
-    pub least_spaces: Vec<Relaxation>,
+    pub allow_min_space: Vec<Relaxation>,
     pub deck_plates: DeckPlates,
     pub plate_metal: PlateMetal,
     pub wide_metal: WideMetal,
@@ -1436,7 +1436,7 @@ pub fn reach(tech: &Tech, room: &Room, layer: &str, clearance: i128) -> Result<i
 
 /// The space at which the layout draws nets `a`'s and `b`'s metal apart on
 /// `layer`: the rules' relaxed space between two nets, but the least where
-/// a `least_spaces` statement covers the pair, on a PDK without the figure,
+/// an `allow_min_space` statement covers the pair, on a PDK without the figure,
 /// or for one net (the old relaxed_rules.py's `drawn_space`).
 pub fn drawn_space(
     tech: &Tech,
@@ -1451,7 +1451,7 @@ pub fn drawn_space(
             if a != b
                 && !a.is_empty()
                 && !b.is_empty()
-                && !room.least_spaces.iter().any(|s| s.covers(a, b, layer)) =>
+                && !room.allow_min_space.iter().any(|s| s.covers(a, b, layer)) =>
         {
             Ok(relaxed)
         }

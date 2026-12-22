@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-use crate::testing::{ROWS, error, outcome, program};
+use crate::testing::{BOUND, ROWS, error, outcome, program};
 
 /// The error of `routing`, on the rows that every test places, without its
 /// place.
 fn refusal(routing: &str) -> String {
-    let shown = error(&program(&format!("rows = place_rows({ROWS})\n{routing}\n")));
+    let shown = error(&program(&format!(
+        "{BOUND}; rows = place_rows({ROWS})\n{routing}\n"
+    )));
     shown
         .split_once(": ")
         .map_or(shown.clone(), |(_, message)| message.to_string())
@@ -15,7 +17,9 @@ fn refusal(routing: &str) -> String {
 /// What `routing` gives on the rows that every test places: its outputs'
 /// lines from the graph's nodes on.
 fn graph(routing: &str) -> String {
-    let shown = outcome(&program(&format!("rows = place_rows({ROWS})\n{routing}\n")));
+    let shown = outcome(&program(&format!(
+        "{BOUND}; rows = place_rows({ROWS})\n{routing}\n"
+    )));
     match shown.find("nodes:\n") {
         Some(at) => shown[at..].to_string(),
         None => shown,
@@ -52,14 +56,15 @@ fn the_routing_words_refuse_their_arguments_in_their_words() {
         ),
         (
             "contacts(\"pairs\", \"tail\")",
-            "`row` is \"pairs\", which is no row of the placed rows: the nearest is `pair`",
+            "`row` is the str \"pairs\": a row, as its word gave it; the rows that the script declares \
+             are `top`, `loads`, `pair`, `tail` and `ground`",
         ),
         (
-            "contacts(\"pair\", \"vdd\")",
+            "contacts(pair, \"vdd\")",
             "the contacts of `pair` on \"vdd\" are none as the rows are placed",
         ),
         (
-            "contacts(\"ground\", \"vss\")",
+            "contacts(ground, \"vss\")",
             "the contacts of `ground` on \"vss\" are none as the rows are placed: a terminal of \
              its rail's pin, `ground.rail`, joins it",
         ),
@@ -102,11 +107,11 @@ fn the_routing_words_refuse_their_arguments_in_their_words() {
             "the name `j` is given twice, first at line 3",
         ),
         (
-            "[t] = contacts(\"tail\", \"tail\")\naccess(\"a\", t, layer = \"m1\", side = \"up\")",
+            "[t] = contacts(tail, \"tail\")\naccess(\"a\", t, layer = \"m1\", side = \"up\")",
             "`layer` is m1: an access rises from its terminal's metal, m1, to a metal above it",
         ),
         (
-            "[t] = contacts(\"tail\", \"tail\")\naccess(\"a\", t, layer = \"m2\", side = \"left\")",
+            "[t] = contacts(tail, \"tail\")\naccess(\"a\", t, layer = \"m2\", side = \"left\")",
             "`side` is \"left\": \"up\" or \"down\", the side that the escape leaves its \
              terminal on",
         ),
@@ -123,11 +128,11 @@ fn the_routing_words_refuse_their_arguments_in_their_words() {
 fn a_word_that_reads_the_placed_rows_is_refused_before_them() {
     for word in [
         "terminal(\"t\", source = \"top.rail\")",
-        "contacts(\"pair\", \"tail\")",
-        "gate(\"pair\", \"inp\")",
-        "bound(\"pair\")",
+        "contacts(pair, \"tail\")",
+        "gate(pair, \"inp\")",
+        "bound(pair)",
     ] {
-        let shown = error(&program(word));
+        let shown = error(&program(&format!("{BOUND}\n{word}")));
         assert!(
             shown.ends_with("reads the placed rows: call `place_rows` first"),
             "{shown}"
@@ -139,8 +144,8 @@ fn a_word_that_reads_the_placed_rows_is_refused_before_them() {
 fn a_contact_is_one_terminal_however_many_calls_name_it() {
     // Equal handles, which key a dict as one.
     let shown = error(&program(&format!(
-        "place_rows({ROWS})\na = contacts(\"pair\", \"tail\")\n\
-         b = contacts(\"pair\", \"tail\")\n\
+        "{BOUND}; place_rows({ROWS})\na = contacts(pair, \"tail\")\n\
+         b = contacts(pair, \"tail\")\n\
          fail(str(a == b and len({{t: 1 for t in a + b}}) == len(a)))\n"
     )));
     assert!(shown.ends_with(": True"), "{shown}");
@@ -149,7 +154,7 @@ fn a_contact_is_one_terminal_however_many_calls_name_it() {
 #[test]
 fn a_collectors_parts_are_named_after_it_in_designs_order() {
     let shown = graph(
-        "c = collect(\"c\", contacts(\"pair\", \"tail\"), layer = \"m2\", side = \"up\", \
+        "c = collect(\"c\", contacts(pair, \"tail\"), layer = \"m2\", side = \"up\", \
          spine = None)\nreturn interface(ports = [port(\"vss\", c.buses[0])])",
     );
     let nodes: Vec<&str> = shown
@@ -190,7 +195,7 @@ fn a_collectors_parts_are_named_after_it_in_designs_order() {
 fn a_keyword_written_none_is_left_out() {
     // Each optional keyword, None, as at its default.
     let shown = graph(
-        "[bias] = gate(\"tail\", \"bias\")\n\
+        "[bias] = gate(tail, \"bias\")\n\
          t = terminal(\"t\", source = \"top.rail\", native_area = None)\n\
          j = junction(\"j\", layer = \"m2\", reaching = None)\n\
          v = via(\"v\", bottom = \"m1\", top = \"m2\", at = t, cuts = None)\n\
@@ -218,8 +223,8 @@ fn a_via_lands_between_two_vias_or_on_one_alone() {
     // track of one via alone, as Stick's expansion lands a column among the
     // sets in its brackets (graph.proto's `Via.on`).
     let shown = graph(
-        "[outn] = contacts(\"pair\", \"outn\")\n\
-         [outp] = contacts(\"pair\", \"outp\")\n\
+        "[outn] = contacts(pair, \"outn\")\n\
+         [outp] = contacts(pair, \"outp\")\n\
          n = access(\"n\", outn, layer = \"m2\", side = \"up\")\n\
          p = access(\"p\", outp, layer = \"m2\", side = \"up\")\n\
          segment(\"w\", n.landing, p.landing, layer = \"m2\", direction = \"right\")\n\
@@ -240,7 +245,7 @@ fn a_via_lands_between_two_vias_or_on_one_alone() {
 
 #[test]
 fn a_landing_refuses_its_track_in_its_words() {
-    let before = "[outn] = contacts(\"pair\", \"outn\")\n\
+    let before = "[outn] = contacts(pair, \"outn\")\n\
                   n = access(\"n\", outn, layer = \"m2\", side = \"up\")\n\
                   j = junction(\"j\", layer = \"m2\")\n\
                   high = via(\"high\", bottom = \"m3\", top = \"m4\")\n";
@@ -277,8 +282,8 @@ fn two_accesses_share_one_landing() {
     // expansion lands two facing gate straps; the lower one's lane shared
     // with the landing (`envelope`).
     let shown = graph(
-        "lo = contacts(\"loads\", \"outn\")[0]\n\
-         po = contacts(\"pair\", \"outn\")[0]\n\
+        "lo = contacts(loads, \"outn\")[0]\n\
+         po = contacts(pair, \"outn\")[0]\n\
          down = access(\"down\", lo, layer = \"m2\", side = \"down\")\n\
          up = access(\"up\", po, side = \"up\", landing = down.landing, envelope = \
          [down.landing])\n\
@@ -286,8 +291,8 @@ fn two_accesses_share_one_landing() {
     );
     assert!(shown.contains(": fail: True"), "{shown}");
     let shown = graph(
-        "lo = contacts(\"loads\", \"outn\")[0]\n\
-         po = contacts(\"pair\", \"outn\")[0]\n\
+        "lo = contacts(loads, \"outn\")[0]\n\
+         po = contacts(pair, \"outn\")[0]\n\
          down = access(\"down\", lo, layer = \"m2\", side = \"down\")\n\
          up = access(\"up\", po, side = \"up\", landing = down.landing, envelope = \
          [down.landing])",
@@ -306,8 +311,8 @@ fn two_accesses_share_one_landing() {
 
 #[test]
 fn an_access_refuses_its_landing_and_envelope_in_its_words() {
-    let before = "[outn] = contacts(\"pair\", \"outn\")\n\
-                  [outp] = contacts(\"pair\", \"outp\")\n\
+    let before = "[outn] = contacts(pair, \"outn\")\n\
+                  [outp] = contacts(pair, \"outp\")\n\
                   n = access(\"n\", outn, layer = \"m2\", side = \"up\")\n\
                   j = junction(\"j\", layer = \"m2\")\n\
                   high = via(\"high\", bottom = \"m2\", top = \"m3\")\n";
@@ -355,5 +360,33 @@ fn an_access_refuses_its_landing_and_envelope_in_its_words() {
         ),
     ] {
         assert_eq!(refusal(&format!("{before}{routing}")), message, "{routing}");
+    }
+}
+
+#[test]
+fn a_row_that_place_rows_didnt_take_is_refused_where_it_is_used() {
+    for (routing, message) in [
+        (
+            "contacts(spare, \"vss\")",
+            "`row` is the row `spare`, which `place_rows` didn't take: the rows that it took are \
+             `top`, `loads`, `pair`, `tail` and `ground`",
+        ),
+        (
+            "bound(spare)",
+            "`row` is the row `spare`, which `place_rows` didn't take: the rows that it took are \
+             `top`, `loads`, `pair`, `tail` and `ground`",
+        ),
+        (
+            "keep_clear(pair, through = spare)",
+            "`through` is the row `spare`, which `place_rows` didn't take",
+        ),
+    ] {
+        let shown = error(&program(&format!(
+            "spare = rail(\"spare\", \"vss\"); {BOUND}; place_rows({ROWS})\n{routing}\n"
+        )));
+        assert!(
+            shown.ends_with(&format!(": {message}")),
+            "{routing}: {shown}"
+        );
     }
 }

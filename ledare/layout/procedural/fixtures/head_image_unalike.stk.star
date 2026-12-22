@@ -7,16 +7,17 @@ image, as mirror images keep their cuts alike, as a correspondence of the
 two heads is."""
 
 def layout():
+    pair = row("pair", "M1 M2", sd = "up")
     place_rows([
         rail("top", "vdd"),
         row("loads", "M3 M4", sd = "down"),
-        row("pair", "M1 M2", sd = "up"),
+        pair,
         row("tail", "M0", sd = "up"),
         rail("ground", "vss"),
     ])
 
-    [inp] = gate("pair", "inp")
-    [inn] = gate("pair", "inn")
+    [inp] = gate(pair, "inp")
+    [inn] = gate(pair, "inn")
     lift = via("lift", bottom = "m1", top = "m2", at = inp)
     image(
         "other",

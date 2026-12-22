@@ -15,8 +15,8 @@ layout(
             straps = [
                 strap(
                     "outp",
-                    contacts(cc, "outp"),
-                    contacts(chain, "outp"),
+                    contacts(cc),
+                    contacts(chain),
                     layer = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()],
                     min_width = 1000,
                 ),

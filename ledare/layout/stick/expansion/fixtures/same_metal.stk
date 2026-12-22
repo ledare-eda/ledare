@@ -9,10 +9,10 @@ layout(
                 right_end(top, load),
             ],
             rows = [
-                top := rail("vdd", contacts(load, "vdd")),
+                top := rail("vdd", contacts(load)),
                 load := row("M3 M4", sd = "down"),
-                t_outn := track(wire("outn", contacts(load, "outn"), gate(load, "outn"))),
-                t_outp := track(wire("outp", contacts(load, "outp"))),
+                t_outn := track(wire("outn", contacts(load), gate(load))),
+                t_outp := track(wire("outp", contacts(load))),
             ],
         ),
     ],

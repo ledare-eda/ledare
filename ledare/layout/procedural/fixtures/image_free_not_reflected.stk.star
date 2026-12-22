@@ -4,16 +4,17 @@
 """An image free on an axis that its kind doesn't reflect."""
 
 def layout():
+    pair = row("pair", "M1 M2", sd = "up")
     place_rows([
         rail("top", "vdd"),
         row("loads", "M3 M4", sd = "down"),
-        row("pair", "M1 M2", sd = "up"),
+        pair,
         row("tail", "M0", sd = "up"),
         rail("ground", "vss"),
     ])
 
-    [inp] = gate("pair", "inp")
-    [inn] = gate("pair", "inn")
+    [inp] = gate(pair, "inp")
+    [inn] = gate(pair, "inn")
     s = segment(
         "s",
         junction("a", layer = "m3"),

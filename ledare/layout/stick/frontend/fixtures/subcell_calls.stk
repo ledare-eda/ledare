@@ -47,7 +47,7 @@ layout(
                 e := cells(once(1), when = once),
             ],
             straps = [
-                strap("y", contacts(once, "y")),
+                strap("y", contacts(once)),
             ],
         ),
     ],

@@ -74,7 +74,7 @@ fn placement(tech: &Tech, rows: &[CellRow], devices: &Devices, gaps: &[i64]) -> 
 /// How native placement holds `rows`, of transistors and taps alone, placed
 /// at `gaps` ([`check_distances`]), with the rows that it checks, bottom
 /// up, their drawing and the placement: the rows built again by the stages
-/// as rows/native.rs builds them, each tap row spanning the transistor
+/// as native/drawn_rows.rs builds them, each tap row spanning the transistor
 /// rows, and stacked where native placement placed them, whose shapes are
 /// its own, in order.
 struct Held3 {
@@ -269,7 +269,7 @@ fn equally_near_tap_rows_hold_a_row_by_the_lower() {
     // Where a row's two tap rows each hold it alone, as near, the lower
     // holds it (decisions/rows.md, "As a lowering spreads the rows, ...").
     // That its reach names the lower, "z", which names would order after
-    // the upper, "a", is rows/native_tests.rs's.
+    // the upper, "a", is rows/native/reaches_tests.rs's.
     let near = Furthest {
         distance: 3000.0,
         x: 0.0,

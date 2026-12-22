@@ -13,7 +13,7 @@ or from a copy changed in memory:
   draw none of the routing's layers;
 - the gaps that the lowering derives, the array's each other's images top
   to bottom, as its `mirror_y` states;
-- its techniques: `clear` over the sources' rows, which the front end
+- its techniques: `keep_clear` over the sources' rows, which the front end
   checks against the diagram, refusing vdd's column written within the
   rows' ends (`finish`'s refusal of a control's metal over a source row in
   the drawn cell is stated_techniques_test's); and vss's wires from m2 up as wide as the
@@ -188,7 +188,7 @@ class DacSymmetryTest(unittest.TestCase):
 class DacTechniquesTest(unittest.TestCase):
     def test_a_column_over_the_sources_breaks_clear(self) -> None:
         # vdd's column written right of the rows' left ends, where it
-        # stands within the sources' rows, which `clear` keeps to their own
+        # stands within the sources' rows, which `keep_clear` keeps to their own
         # nets: the front end refuses the diagram before any row is
         # declared.
         moved = _changed(
@@ -201,7 +201,7 @@ class DacTechniquesTest(unittest.TestCase):
             str(raised.exception),
             f"{_BLOCK}: its stick diagram fails in the variant:\n"
             'current_dac.stk:41:17: `vdd` on "vdd" stands within the rows\' ends '
-            "over the bands that a `clear` keeps clear of other nets (in "
+            "over the bands that a `keep_clear` keeps clear of other nets (in "
             "current_dac on gf180mcuD)\n"
             '                vdd := column("vdd", to = "bottom"),\n'
             "                " + "^" * 35,

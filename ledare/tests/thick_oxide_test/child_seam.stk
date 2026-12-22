@@ -36,12 +36,12 @@ def thick_n():
                     right_end(nmos, vss),
                 ],
                 rows = [
-                    t_a := track(wire("a1", a_pin, gate(nmos, "a1"))),
+                    t_a := track(wire("a1", a_pin, gate(nmos))),
                     nmos := row(
                         "MN1",
                         below = [
-                            t_y := track(wire("y1", [contacts(nmos, "y1"), y_pin])),
-                            t_s := track(wire("s1", s_pin, contacts(nmos, "s1"))),
+                            t_y := track(wire("y1", [contacts(nmos), y_pin])),
+                            t_s := track(wire("s1", s_pin, contacts(nmos))),
                         ],
                         sd = "down",
                     ),
@@ -69,13 +69,13 @@ def core_p():
                     vdd_pin := column("vdd", to = ["top", "bottom"]),
                 ],
                 rows = [
-                    vdd := rail("vdd", contacts(pmos, "vdd"), vdd_pin),
+                    vdd := rail("vdd", contacts(pmos), vdd_pin),
                     pmos := row(
                         "MP2",
-                        below = [t_y := track(wire("y2", contacts(pmos, "y2"), y_pin))],
+                        below = [t_y := track(wire("y2", contacts(pmos), y_pin))],
                         sd = "up",
                     ),
-                    t_a := track(wire("a2", gate(pmos, "a2"), a_pin)),
+                    t_a := track(wire("a2", gate(pmos), a_pin)),
                 ],
             ),
         ],

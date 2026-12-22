@@ -1946,7 +1946,7 @@ fn routed_shapes<'f>(
 /// request of a layout, nor where a layout states the side back with its
 /// gaps pinned: a row's own shapes move as one, up with the row and across
 /// with its frame, and of what the rows' placement draws again as it moves
-/// the rows apart and gives a row (rows/native.rs's `placed_rings`), a
+/// the rows apart and gives a row (rows/native/tap_rows.rs's `placed_rings`), a
 /// guard ring's pieces on a conductor layer are one per column for each
 /// row, at the column's left and right edges and the row's bottom, whose
 /// tops alone stretch, which the order leaves out, and which the placement

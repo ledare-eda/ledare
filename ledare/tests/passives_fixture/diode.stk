@@ -33,7 +33,7 @@ layout(
                 guard := diodes("D", body := rail("vss", vss_pin)),
             ],
             straps = [
-                strap("g", contacts(guard, "g"), g_pin),
+                strap("g", contacts(guard), g_pin),
             ],
         ),
     ],

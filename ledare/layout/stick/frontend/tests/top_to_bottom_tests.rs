@@ -23,7 +23,7 @@ fn capped_subcell(symmetry: &str) -> String {
                     c1 := capacitors(\"C1\", contacts = \"right\"),
                     row_m := row(
                         \"M1 | M2\",
-                        below = [t := track(wire(\"tail\", contacts(row_m, \"tail\")))],
+                        below = [t := track(wire(\"tail\", contacts(row_m)))],
                         sd = \"up\",
                     ),
                     low := rail(\"vss\"),
@@ -152,20 +152,20 @@ fn top_to_bottom_only_subcell_sets_part_fields_and_composes_across_levels() {
                 rows = [
                     upper := row(
                         \"M1\",
-                        above = [t_outn := track(w_outn := wire(\"outn\", contacts(upper, \"outn\")))],
-                        below = [t_inp := track(w_inp := wire(\"inp\", gate(upper, \"inp\")))],
+                        above = [t_outn := track(w_outn := wire(\"outn\", contacts(upper)))],
+                        below = [t_inp := track(w_inp := wire(\"inp\", gate(upper)))],
                         sd = \"up\",
                     ),
                     tie := rail(\"vss\"),
                     lower := row(
                         \"M2\",
-                        above = [t_inn := track(w_inn := wire(\"inn\", gate(lower, \"inn\")))],
-                        below = [t_outp := track(w_outp := wire(\"outp\", contacts(lower, \"outp\")))],
+                        above = [t_inn := track(w_inn := wire(\"inn\", gate(lower)))],
+                        below = [t_outp := track(w_outp := wire(\"outp\", contacts(lower)))],
                         sd = \"down\",
                     ),
                 ],
                 straps = [
-                    s_tail := strap(\"tail\", contacts(upper, \"tail\"), contacts(lower, \"tail\")),
+                    s_tail := strap(\"tail\", contacts(upper), contacts(lower)),
                 ],
                 symmetry = [mirror_y(nets = schematic())],
             ),
@@ -192,7 +192,7 @@ def stage():
                     s := cells(core()),
                     tail_m := row(
                         \"M0 | M0\",
-                        below = [t_bias := track(w_bias := wire(\"bias\", gate(tail_m, \"bias\")))],
+                        below = [t_bias := track(w_bias := wire(\"bias\", gate(tail_m)))],
                         sd = \"down\",
                     ),
                 ],
@@ -301,14 +301,14 @@ fn top_to_bottom_refuses_unmirrored_mos_borrowed_flag_and_wrapper_without_own_ax
                     top := rail(\"vss\"),
                     pair := row(
                         \"M1 / M2\",
-                        above = [t_out := track(w_outn := wire(\"outn\", contacts(pair, \"outn\")), w_outp := wire(\"outp\", contacts(pair, \"outp\")))],
-                        below = [t_in := track(w_inp := wire(\"inp\", gate(pair, \"inp\")), w_inn := wire(\"inn\", gate(pair, \"inn\")))],
+                        above = [t_out := track(w_outn := wire(\"outn\", contacts(pair)), w_outp := wire(\"outp\", contacts(pair)))],
+                        below = [t_in := track(w_inp := wire(\"inp\", gate(pair)), w_inn := wire(\"inn\", gate(pair)))],
                         sd = \"up\",
                     ),
                     bottom := rail(\"vss\"),
                 ],
                 straps = [
-                    s_tail := strap(\"tail\", contacts(pair, \"tail\")),
+                    s_tail := strap(\"tail\", contacts(pair)),
                 ],
                 symmetry = [mirror_y()],
             ),
@@ -332,7 +332,7 @@ layout(
             columns = [left_end(s, tail_m), right_end(s, tail_m)],
             rows = [
                 s := cells(core()),
-                tail_m := row(\"M0\", below = [t_bias := track(w_bias := wire(\"bias\", gate(tail_m, \"bias\")))], sd = \"down\"),
+                tail_m := row(\"M0\", below = [t_bias := track(w_bias := wire(\"bias\", gate(tail_m)))], sd = \"down\"),
             ],
         ),
     ],
@@ -385,13 +385,13 @@ def core():
                     b := cells(tie()),
                     pair := row(
                         \"M1 / M2\",
-                        above = [t_out := track(w_outn := wire(\"outn\", contacts(pair, \"outn\")), w_outp := wire(\"outp\", contacts(pair, \"outp\")))],
-                        below = [t_in := track(w_inp := wire(\"inp\", gate(pair, \"inp\")), w_inn := wire(\"inn\", gate(pair, \"inn\")))],
+                        above = [t_out := track(w_outn := wire(\"outn\", contacts(pair)), w_outp := wire(\"outp\", contacts(pair)))],
+                        below = [t_in := track(w_inp := wire(\"inp\", gate(pair)), w_inn := wire(\"inn\", gate(pair)))],
                         sd = \"up\",
                     ),
                 ],
                 straps = [
-                    s_tail := strap(\"tail\", contacts(pair, \"tail\")),
+                    s_tail := strap(\"tail\", contacts(pair)),
                 ],
             ),
         ],
@@ -414,7 +414,7 @@ layout(
             columns = [left_end(s, tail_m), right_end(s, tail_m)],
             rows = [
                 s := cells(core()),
-                tail_m := row(\"M0\", below = [t_bias := track(w_bias := wire(\"bias\", gate(tail_m, \"bias\")))], sd = \"down\"),
+                tail_m := row(\"M0\", below = [t_bias := track(w_bias := wire(\"bias\", gate(tail_m)))], sd = \"down\"),
             ],
         ),
     ],
@@ -452,20 +452,20 @@ layout(
                 rows = [
                     upper := row(
                         \"M1\",
-                        above = [t_outn := track(w_outn := wire(\"outn\", contacts(upper, \"outn\")))],
-                        below = [t_inp := track(w_inp := wire(\"inp\", gate(upper, \"inp\")))],
+                        above = [t_outn := track(w_outn := wire(\"outn\", contacts(upper)))],
+                        below = [t_inp := track(w_inp := wire(\"inp\", gate(upper)))],
                         sd = \"up\",
                     ),
                     tie := rail(\"vss\"),
                     lower := row(
                         \"M2\",
-                        above = [t_inn := track(w_inn := wire(\"inn\", gate(lower, \"inn\")))],
-                        below = [t_outp := track(w_outp := wire(\"outp\", contacts(lower, \"outp\")))],
+                        above = [t_inn := track(w_inn := wire(\"inn\", gate(lower)))],
+                        below = [t_outp := track(w_outp := wire(\"outp\", contacts(lower)))],
                         sd = \"down\",
                     ),
                 ],
                 straps = [
-                    s_tail := strap(\"tail\", contacts(upper, \"tail\"), contacts(lower, \"tail\")),
+                    s_tail := strap(\"tail\", contacts(upper), contacts(lower)),
                 ],
                 symmetry = [mirror_y(nets = schematic())],
             ),
@@ -514,7 +514,7 @@ layout(
         frame(
             columns = [left_end(tail_m), right_end(tail_m)],
             rows = [
-                tail_m := row(\"M0\", below = [t_bias := track(w_bias := wire(\"bias\", gate(tail_m, \"bias\")))], sd = \"down\"),
+                tail_m := row(\"M0\", below = [t_bias := track(w_bias := wire(\"bias\", gate(tail_m)))], sd = \"down\"),
             ],
         ),
     ],
@@ -577,7 +577,8 @@ fn subcell_top_to_bottom_devices_defers_diffusion_to_geometry_excludes_instances
 
     // 1. Equivalent diffusion syntax (`L1 . M1 . R1` over `L2 M2 R2`):
     //    the front end does not reject on syntactic marks, leaving diffusion
-    //    sharing equivalence to placed geometry (`rows/native.rs::check_transistor_images`).
+    //    sharing equivalence to placed geometry
+    //    (`rows/native/images.rs::check_transistor_images`).
     let mut diff_facts = pair_facts();
     add_images(&mut diff_facts);
     let nmos = |d: &str, g: &str| {
@@ -601,13 +602,13 @@ fn subcell_top_to_bottom_devices_defers_diffusion_to_geometry_excludes_instances
                 right_end(upper, tie, lower),
             ],
             rows = [
-                t_on := track(w_on := wire(\"outn\", contacts(upper, \"outn\"), to = \"left\")),
+                t_on := track(w_on := wire(\"outn\", contacts(upper), to = \"left\")),
                 upper := row(\"L1 . M1 . R1\", sd = \"up\"),
-                t_gp := track(w_gp := wire(\"inp\", gate(upper, \"inp\"), to = \"left\")),
+                t_gp := track(w_gp := wire(\"inp\", gate(upper), to = \"left\")),
                 tie := rail(\"vss\", vss_a),
-                t_gn := track(w_gn := wire(\"inn\", gate(lower, \"inn\"), to = \"left\")),
+                t_gn := track(w_gn := wire(\"inn\", gate(lower), to = \"left\")),
                 lower := row(\"L2 M2 R2\", sd = \"down\"),
-                t_op := track(w_op := wire(\"outp\", contacts(lower, \"outp\"), to = \"left\")),
+                t_op := track(w_op := wire(\"outp\", contacts(lower), to = \"left\")),
             ],
             symmetry = [
                 mirror_y(nets = schematic()),
@@ -662,13 +663,13 @@ fn subcell_top_to_bottom_devices_defers_diffusion_to_geometry_excludes_instances
                 right_end(upper, tie, lower),
             ],
             rows = [
-                t_on := track(w_on := wire(\"outn\", contacts(upper, \"outn\"), to = \"left\")),
+                t_on := track(w_on := wire(\"outn\", contacts(upper), to = \"left\")),
                 upper := cells(\"X1\"),
-                t_gp := track(w_gp := wire(\"inp\", contacts(upper, \"inp\"), to = \"left\")),
+                t_gp := track(w_gp := wire(\"inp\", contacts(upper), to = \"left\")),
                 tie := rail(\"vss\", vss_a),
-                t_gn := track(w_gn := wire(\"inn\", contacts(lower, \"inn\"), to = \"left\")),
+                t_gn := track(w_gn := wire(\"inn\", contacts(lower), to = \"left\")),
                 lower := cells(\"X2\"),
-                t_op := track(w_op := wire(\"outp\", contacts(lower, \"outp\"), to = \"left\")),
+                t_op := track(w_op := wire(\"outp\", contacts(lower), to = \"left\")),
             ],
             symmetry = [
                 mirror_y(nets = schematic()),

@@ -14,7 +14,7 @@ fn forward_group_forwards_each_member_whole() {
     let fwd_ok = program(
         "comp = cells(\"comparator\", \"XC\")\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          # Local wire tapping XC.vdd does not break forward_group.\n\
          t_vdd = contacts(comp, \"vdd\", only_sites = [\"left\"])[0]\n\
          v_vdd = land(\"v_vdd\", t_vdd, top = \"m4\")\n\
@@ -52,7 +52,7 @@ fn forward_group_without_leaves_a_member_to_a_port_of_its_own() {
     let fwd_without = program(
         "comp = cells(\"comparator\", \"XC\")\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          return interface(ports = [\n\
          \x20\x20\x20\x20forward_group(\"XC\", \"supply\", without = [\"vdd\"]),\n\
          \x20\x20\x20\x20port(\"vdd\", contact_set(comp, \"vdd\", only_sites = [\"left\"])),\n\
@@ -88,7 +88,7 @@ fn port_that_a_forward_group_and_a_port_give_is_rejected_naming_both() {
         let src = program(&format!(
             "comp = cells(\"comparator\", \"XC\")\n\
              arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-             placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+             placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
              return interface(ports = [{list_str}])\n"
         ));
         let err = err_text(&src, &grouped_checked_inputs(&src));
@@ -107,7 +107,7 @@ fn connect_on_a_forwarded_port_is_rejected() {
     let bad_conn = program(
         "comp = cells(\"comparator\", \"XC\")\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          return interface(\n\
          \x20\x20\x20\x20ports = [forward(\"XC.vdd\")],\n\
          \x20\x20\x20\x20requires_from_parent = [connect(\"vdd\", all_sites = True)],\n\

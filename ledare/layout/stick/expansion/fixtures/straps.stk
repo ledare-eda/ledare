@@ -19,9 +19,9 @@ layout(
                 ground := rail("vss"),
             ],
             straps = [
-                strap("outn", contacts(load, "outn"), gate(load, "outn")),
-                strap("outn", contacts(load, "outn"), contacts(pair, "outn")),
-                strap("outp", contacts(load, "outp"), contacts(pair, "outp")),
+                strap("outn", contacts(load), gate(load)),
+                strap("outn", contacts(load), contacts(pair)),
+                strap("outp", contacts(load), contacts(pair)),
                 strap("vss", ground, shield, vss_col, layer = "m2"),
             ],
         ),

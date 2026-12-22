@@ -8,21 +8,21 @@ layout(
                 left_end(top, pair, bottom),
                 outn_up := column(
                     "outn",
-                    over = outer(contact_set(left(pair), "outn")),
+                    centred_on = outer(contact_set(left(pair), "outn")),
                     to = "top",
                 ),
                 outp_down := column(
                     "outp",
-                    over = inner(contact_set(right(pair), "outp")),
+                    centred_on = inner(contact_set(right(pair), "outp")),
                     to = "bottom",
                 ),
                 right_end(top, pair, bottom),
             ],
             rows = [
                 top := rail("vss"),
-                t_upper := track(wire("outn", [contacts(left(pair), "outn"), outn_up])),
+                t_upper := track(wire("outn", [contacts(left(pair)), outn_up])),
                 pair := row("MB MD | MC MA", sd = "up"),
-                t_lower := track(wire("outp", [contacts(right(pair), "outp"), outp_down])),
+                t_lower := track(wire("outp", [contacts(right(pair)), outp_down])),
                 bottom := rail("vss"),
             ],
             symmetry = [

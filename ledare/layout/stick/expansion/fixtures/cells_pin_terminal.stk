@@ -14,7 +14,7 @@ layout(
             columns = [
                 b_left := column("bias", to = "top"),
                 left_end(strips),
-                up := column("bias", over = contact_set(strips, "bias")),
+                up := column("bias", centred_on = contact_set(strips, "bias")),
                 in_col := column("bias", to = "bottom"),
                 right_end(strips),
             ],
@@ -25,7 +25,7 @@ layout(
                 ),
             ],
             straps = [
-                strap("bias", b_left, [contacts(strips, "bias"), up], layer = "m3"),
+                strap("bias", b_left, [contacts(strips), up], layer = "m3"),
             ],
         ),
     ],

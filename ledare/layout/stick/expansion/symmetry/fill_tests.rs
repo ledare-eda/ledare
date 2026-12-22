@@ -106,10 +106,10 @@ fn a_frames_mirror_y_carries_its_rail_and_its_rows_images() {
                 c2 := capacitors(\"C2\", contacts = \"right\"),
             ],
             straps = [
-                strap(\"outp\", p_col, contacts(c1, \"outp\"), layer = \"m5\"),
-                strap(\"vss\", contacts(c1, \"vss\"), vss_col, layer = \"m5\"),
-                strap(\"outn\", n_col, contacts(c2, \"outn\"), layer = \"m5\"),
-                strap(\"vss\", contacts(c2, \"vss\"), vss_col, layer = \"m5\"),
+                strap(\"outp\", p_col, contacts(c1), layer = \"m5\"),
+                strap(\"vss\", contacts(c1), vss_col, layer = \"m5\"),
+                strap(\"outn\", n_col, contacts(c2), layer = \"m5\"),
+                strap(\"vss\", contacts(c2), vss_col, layer = \"m5\"),
             ],
             symmetry = [
                 mirror_y(nets = schematic()),
@@ -152,7 +152,7 @@ fn resistor_tap_up_orders_body_above_and_records_frame_fill_images() {
             ],
             straps = [
                 strap(\"vss\", body, vss_col, layer = \"m2\"),
-                strap(\"vss\", contacts(chain, \"vss\"), vss_col, layer = \"m2\"),
+                strap(\"vss\", contacts(chain), vss_col, layer = \"m2\"),
             ],
         ),
     ],
@@ -230,11 +230,11 @@ fn whole_frame_mirror_y_columns_joins_axis_height_correspondence() {
             ],
             rows = [
                 rail_u := rail(\"vss\", vss_c),
-                t_up := track(wire(\"outn\", contacts(upper, \"outn\"), on_c)),
+                t_up := track(wire(\"outn\", contacts(upper), on_c)),
                 upper := row(\"M1\", sd = \"up\"),
                 ground := rail(\"vss\", vss_c),
                 lower := row(\"M2\", sd = \"down\"),
-                t_dn := track(wire(\"outp\", contacts(lower, \"outp\"), op_c)),
+                t_dn := track(wire(\"outp\", contacts(lower), op_c)),
                 rail_l := rail(\"vss\", vss_c),
             ],
             symmetry = [

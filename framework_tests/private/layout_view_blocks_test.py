@@ -141,12 +141,12 @@ class LayoutViewBlocksTest(unittest.TestCase):
                 f"dac_comparator net {net_name} missing child block Mask layers: {f_keys}",
             )
 
-        # Derived-source provenance: `t_vdd` points to `layout:58` (the derived
+        # Derived-source provenance: `t_vdd` points to `layout:66` (the derived
         # stick source), never `dac_comparator.stk:8` inside the opening docstring.
         entities = full["entities"]
         assert isinstance(entities, list)
         t_vdd = next(e for e in entities if e["name"] == "t_vdd")
-        self.assertEqual(t_vdd["source"], "layout:58")
+        self.assertEqual(t_vdd["source"], "layout:66")
 
     def test_dac_comparator_rails_continue_from_both_ends(self) -> None:
         # The comparator's `vdd` and `vss` rail sites continue at both ends.

@@ -550,7 +550,7 @@ fn canonical(mut cell: Cell) -> Cell {
             g.sized_cuts.sort_by_key(bytes);
             g.passives.sort_by_key(bytes);
             g.fingers.sort_by_key(bytes);
-            g.least_widths.sort_by_key(bytes);
+            g.no_widening.sort_by_key(bytes);
             g.no_end_pads.sort_by_key(bytes);
             g.g13_lines.sort_by_key(bytes);
             g.end_pad_outcomes.sort_by_key(bytes);
@@ -572,7 +572,7 @@ fn canonical(mut cell: Cell) -> Cell {
                 scope.gaps_alike.sort_by_key(bytes);
                 scope.single_cuts.sort_by_key(bytes);
                 scope.no_end_pads.sort_by_key(bytes);
-                scope.least_widths.sort_by_key(bytes);
+                scope.no_widening.sort_by_key(bytes);
                 scope.named_cuts.sort_by_key(bytes);
                 scope.sized_cuts.sort_by_key(bytes);
                 scope.allow_unrelated_conductors.sort_by_key(bytes);

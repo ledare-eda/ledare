@@ -9,12 +9,13 @@ def layout():
     Returns:
       The authored physical interface.
     """
-    placed = place_rows([diodes("d", "D")])
+    d = diodes("d", "D")
+    placed = place_rows([d])
     rail_net = placed.pins["d.rail"].net
     other_net = "c" if rail_net == "a" else "a"
     return interface(
         ports = [
             port(rail_net, terminal("d_rail", source = "d.rail")),
-            port(other_net, contacts("d", other_net)[0]),
+            port(other_net, contacts(d, other_net)[0]),
         ],
     )

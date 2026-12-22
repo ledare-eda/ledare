@@ -31,7 +31,7 @@ use crate::cells::row_kind;
 use crate::host::{Inputs, Layout};
 use crate::interface::{LineValue, ScriptLandmarkTarget, ScriptLine, ScriptMidlineSource};
 use crate::recorder::{FrameAxis, FrameStated, Recorder};
-use crate::rows::{before_placement, refused};
+use crate::rows::{before_placement, refused, row_among};
 use crate::values::{FrameValue, GapValue, RowValue};
 use crate::words::layout_call;
 
@@ -50,14 +50,14 @@ const PLACED: &str = "a list of rows, each of `row(...)`, `rail(...)`, `resistor
 pub(crate) const GAPS: &str = "a list of gaps, each of `least_gap(...)` or `exact_gap(...)`";
 
 /// What `align` is.
-const ALIGN: &str = "\"top\", \"bottom\", or a tuple of rows' names, one of each frame, left to \
+const ALIGN: &str = "\"top\", \"bottom\", or a tuple of rows, one of each frame, left to \
                      right, standing level at each row's rail, single-subcell horizontal axis, \
                      or self-image middle";
 
 /// What `images` holds.
 const IMAGES: &str = "a list of pairs of rows of a capacitor, of capacitor units or of resistors, \
-                      each a tuple `(\"upper\", \"lower\")` for `mirror_y`, or \
-                      `(\"upper\", \"lower\", kind)` with `kind` `\"mirror_y\"` or `\"half_turn\"`";
+                      each a tuple `(upper, lower)` for `mirror_y`, or \
+                      `(upper, lower, kind)` with `kind` `\"mirror_y\"` or `\"half_turn\"`";
 
 /// One frame as `place_rows` places it: its name, "" of the rows' one
 /// frame; its rows and the gaps between them, by their indices among the
@@ -75,10 +75,10 @@ pub(crate) struct Laid {
     pub place: Option<Place>,
 }
 
-/// How frames side by side are vertically aligned: either legacy `"top"`,
-/// `"bottom"`, or tuple of row names (`Declarations.align`), or quarter-nm
+/// How frames side by side are vertically aligned: either `"top"`, `"bottom"`
+/// or a tuple of rows alone (`Declarations.align`), or quarter-nm
 /// line-alignment links (`Declarations.align_links`) when any tuple entry is a
-/// pre-placement line expression or row value.
+/// pre-placement line expression.
 #[derive(Clone, Debug)]
 pub(crate) enum FrameAlign {
     Legacy(Given),
@@ -158,9 +158,9 @@ fn images_in(
                 return Err(call.fail(format!("`images` holds {}: {IMAGES}", described(*item))));
             }
         };
-        let (Some(a_name), Some(b_name)) = (a_val.unpack_str(), b_val.unpack_str()) else {
-            return Err(call.fail(format!("`images` holds {}: {IMAGES}", described(*item))));
-        };
+        let row = "a row of a capacitor, of capacitor units or of resistors";
+        let a_name = row_among(call, "images", a_val, row, &recorder.rows)?;
+        let b_name = row_among(call, "images", b_val, row, &recorder.rows)?;
         let across = match kind_val {
             None => false,
             Some(kind) => {
@@ -191,12 +191,12 @@ fn images_in(
                 .iter()
                 .position(|&r| recorder.rows[r].name == name)
         };
-        let Some(a_pos) = at(a_name) else {
+        let Some(a_pos) = at(&a_name) else {
             return Err(call.fail(format!(
                 "`images` names `{a_name}`, which is no row of {list}"
             )));
         };
-        let Some(b_pos) = at(b_name) else {
+        let Some(b_pos) = at(&b_name) else {
             return Err(call.fail(format!(
                 "`images` names `{b_name}`, which is no row of {list}"
             )));
@@ -204,7 +204,7 @@ fn images_in(
         let is_capacitor =
             |row: &Native| matches!(row, Native::Capacitors(_) | Native::CapacitorUnits(_));
         let is_resistor = |row: &Native| matches!(row, Native::Resistors(_));
-        for (name, pos) in [(a_name, a_pos), (b_name, b_pos)] {
+        for (name, pos) in [(&a_name, a_pos), (&b_name, b_pos)] {
             let row = &recorder.rows[row_indices[pos]].row;
             if !is_capacitor(row) && !is_resistor(row) {
                 return Err(call.fail(format!(
@@ -339,9 +339,9 @@ fn images_in(
 /// that it names, which is no row of the frame and which the checks after
 /// the run hold to a `mirror_y` that the script made ([`check`]), or,
 /// without `axis`, the frame's `images`. Refused at the call: a
-/// `top_to_bottom` that is no bool, an `axis` that is no str or is given
-/// without `top_to_bottom = True`, one that names a row of the frame that
-/// is no rail, and `top_to_bottom = True` with neither `axis` nor `images`,
+/// `top_to_bottom` that is no bool, an `axis` that is no row and no str or is given
+/// without `top_to_bottom = True`, a row of another frame or of the frame that
+/// is no rail, a row's name as a str, and `top_to_bottom = True` with neither `axis` nor `images`,
 /// as nothing would establish the height and none is guessed (the user's
 /// decision 6 of proposals/done/frame_fill.md).
 fn axis_in(
@@ -364,20 +364,20 @@ fn axis_in(
     };
     let axis = match axis {
         None => None,
-        Some(value) => Some(value.unpack_str().ok_or_else(|| {
-            call.fail(format!(
-                "`axis` is {}: the name of a rail of the frame, of a `mirror_y` \
-                 correspondence, or of a row of cells whose subcell is its own image top to \
-                 bottom, whose height the frame's fill is mirrored about",
-                described(value)
-            ))
-        })?),
+        Some(value) => Some(AxisNamed::of(
+            call,
+            value,
+            "a rail of the frame, a `mirror_y` correspondence's name, or a row of cells whose \
+             subcell is its own image top to bottom, whose height the frame's fill is mirrored \
+             about",
+        )?),
     };
     if !mirrored {
         return match axis {
             Some(axis) => Err(call.fail(format!(
-                "`axis` names `{axis}`, but `top_to_bottom` isn't True: `axis` names the source \
-                 of the axis height about which `top_to_bottom = True` mirrors the frame's fill"
+                "`axis` names `{}`, but `top_to_bottom` isn't True: `axis` names the source of \
+                 the axis height about which `top_to_bottom = True` mirrors the frame's fill",
+                axis.name()
             ))),
             None => Ok(None),
         };
@@ -393,26 +393,65 @@ fn axis_in(
         }
         return Ok(Some(FrameAxis::Images));
     };
-    let row = (row_indices.iter())
-        .map(|&r| &recorder.rows[r])
-        .find(|row| row.name == axis);
-    axis_row(axis, row)
+    axis_row(&axis, row_indices.iter().map(|&r| &recorder.rows[r]))
         .map(Some)
         .map_err(|words| call.fail(words))
 }
 
-/// What `axis`, naming `row` of a frame or, where it names none, a
-/// correspondence, takes the frame's axis height from (`FrameAxis`): a
-/// rail's centre; a row of cells that places one subcell alone, the height
-/// that the subcell's cell records as its own image top to bottom, where
-/// the row places it; or a correspondence's centre. Refused, in these
-/// words: any other row, a row of cells that places none, or another cell
-/// beside it, and one that turns its subcell a quarter, which lays the
-/// subcell's axis across.
-pub(crate) fn axis_row(
-    axis: &str,
-    row: Option<&crate::recorder::Declared>,
+/// What `axis` names, a row by its value or a correspondence by its name.
+#[derive(Clone, Debug)]
+pub(crate) enum AxisNamed {
+    Row(String),
+    Correspondence(String),
+}
+
+impl AxisNamed {
+    /// What `value`, the argument `axis`, names: `wanted` says what it takes.
+    pub fn of(call: &Call, value: Value, wanted: &str) -> starlark::Result<AxisNamed> {
+        if let Some(row) = RowValue::from_value(value) {
+            return Ok(AxisNamed::Row(row.name.clone()));
+        }
+        match value.unpack_str() {
+            Some(name) => Ok(AxisNamed::Correspondence(name.to_string())),
+            None => Err(call.fail(format!("`axis` is {}: {wanted}", described(value)))),
+        }
+    }
+
+    /// The name of the row or the correspondence.
+    pub fn name(&self) -> &str {
+        match self {
+            AxisNamed::Row(name) | AxisNamed::Correspondence(name) => name,
+        }
+    }
+}
+
+/// What `axis`, a row among `rows`, a frame's, or a correspondence, takes
+/// the frame's axis height from (`FrameAxis`): a rail's centre; a row of
+/// cells that places one subcell alone, the height that the subcell's cell
+/// records as its own image top to bottom, where the row places it; or a
+/// correspondence's centre. Refused, in these words: a row that the frame
+/// hasn't, or one of its rows by its name; any other row, a row of cells
+/// that places none, or another cell beside it, and one that turns its
+/// subcell a quarter, which lays the subcell's axis across.
+pub(crate) fn axis_row<'r>(
+    axis: &AxisNamed,
+    mut rows: impl Iterator<Item = &'r crate::recorder::Declared>,
 ) -> Result<FrameAxis, String> {
+    let row = rows.find(|row| row.name == axis.name());
+    let axis = match (axis, row) {
+        (AxisNamed::Correspondence(name), Some(_)) => {
+            return Err(format!(
+                "`axis` is the str {name:?}, a row's name: pass the row itself, the value that \
+                 the call which names it gave, as a str names a `mirror_y` correspondence"
+            ));
+        }
+        (AxisNamed::Row(name), None) => {
+            return Err(format!(
+                "`axis` is the row `{name}`, which is no row of the frame"
+            ));
+        }
+        (axis, _) => axis.name(),
+    };
     match row {
         None => Ok(FrameAxis::Correspondence(axis.to_string())),
         Some(row) if matches!(row.row, Native::Cell(CellRow::Taps(_))) => {
@@ -641,10 +680,10 @@ pub(crate) fn placing(
     })
 }
 
-/// Parses `align` tuple/list items for multi-frame `place_rows`: pure string
-/// lists stay on the legacy `Declarations.align` path, while any entry holding
-/// a pre-placement line expression (`landmark_of(...)`, `midline(rail)`) or
-/// `RowValue` builds exact quarter-nm `Declarations.align_links`.
+/// Parses `align` tuple/list items for multi-frame `place_rows`: rows alone
+/// are `Declarations.align`, while any entry holding a pre-placement line
+/// expression (`landmark_of(...)`, `midline(rail)`) builds exact quarter-nm
+/// `Declarations.align_links`.
 fn align_items(
     call: &Call,
     recorder: &Recorder,
@@ -652,15 +691,20 @@ fn align_items(
     items: &[Value],
     align: Value,
 ) -> starlark::Result<FrameAlign> {
-    if items.iter().all(|item| item.unpack_str().is_some()) {
-        return Ok(FrameAlign::Legacy(names_of(call, items, align)?));
-    }
-    let has_line_or_row = items.iter().any(|item| {
-        LineValue::from_value(*item).is_some() || RowValue::from_value(*item).is_some()
-    });
-    if !has_line_or_row {
-        // Preserve the legacy type error for invalid element types (e.g. ints).
-        return Ok(FrameAlign::Legacy(names_of(call, items, align)?));
+    if !(items.iter()).any(|item| LineValue::from_value(*item).is_some()) {
+        let names: starlark::Result<Vec<Given>> = items
+            .iter()
+            .map(|item| {
+                Ok(Given::Str(row_among(
+                    call,
+                    "align",
+                    *item,
+                    ALIGN,
+                    &recorder.rows,
+                )?))
+            })
+            .collect();
+        return Ok(FrameAlign::Legacy(Given::Tuple(names?)));
     }
     if items.len() != frames.len() {
         return Err(call.fail(format!(
@@ -729,19 +773,6 @@ fn align_anchor_for(
     item: Value,
     align: Value,
 ) -> starlark::Result<AlignAnchor> {
-    if let Some(name) = item.unpack_str() {
-        if !frame_has_row(recorder, frame, name) {
-            return Err(call.fail(format!(
-                "`align` names row `{name}` for frame `{}`, but `{name}` is not in frame `{}`",
-                frame.name, frame.name
-            )));
-        }
-        return Ok(AlignAnchor {
-            kind: EnumValue::from(align_anchor::Kind::ROW),
-            row: name.to_string(),
-            ..Default::default()
-        });
-    }
     if let Some(row) = RowValue::from_value(item) {
         if !frame.rows.contains(&row.index) {
             return Err(call.fail(format!(
@@ -768,7 +799,7 @@ fn align_anchor_for(
                 return Err(call.fail(format!(
                     "`align` cannot use `axis({correspondence:?})` before `place_rows`: \
                      correspondences are created after placement; pass a pre-placement line \
-                     expression (`landmark_of(...)`, a rail, or a row name)"
+                     expression (`landmark_of(...)`, a rail, or a row)"
                 )));
             }
             ScriptLine::LandmarkOf { target, name, .. } => {
@@ -900,22 +931,6 @@ fn align_anchor_for(
     )))
 }
 
-/// The rows' names of `items`, `align`'s, as the alignment's tuple.
-fn names_of(call: &Call, items: &[Value], align: Value) -> starlark::Result<Given> {
-    let mut names = Vec::new();
-    for item in items {
-        let Some(name) = item.unpack_str() else {
-            return Err(call.fail(format!(
-                "`align` is {}: {ALIGN}, and holds {}",
-                align.to_repr(),
-                described(*item)
-            )));
-        };
-        names.push(Given::Str(name.to_string()));
-    }
-    Ok(Given::Tuple(names))
-}
-
 /// The gaps between the neighbours of `names`, a frame's rows' or the
 /// frames', that the gaps of `gaps` state among `recorder`'s, by their
 /// indices, every other `auto`, at least 0 nm, where one states any, none
@@ -940,6 +955,16 @@ pub(crate) fn stated_gaps(
         let Some(value) = &gap.gap else {
             continue;
         };
+        if gap.of != what {
+            return Err(host.fail(
+                &gap.place,
+                format!(
+                    "`{}` is between the {}s `{}` and `{}`, and stands among the gaps between \
+                     {what}s",
+                    gap.word, gap.of, gap.a, gap.b
+                ),
+            ));
+        }
         let at = |name: &str| names.iter().position(|n| *n == name);
         let (x, y) = match (at(&gap.a), at(&gap.b)) {
             (Some(x), Some(y)) => (x, y),
@@ -996,7 +1021,7 @@ pub(crate) fn frame_words(builder: &mut GlobalsBuilder) {
     /// it states nothing until `place_rows` takes it. `top_to_bottom = True`
     /// asks for its strip's fill mirrored top to bottom about its axis
     /// height, which `axis` names the source of, a rail of the frame or a
-    /// `mirror_y` correspondence by its name, or, without it, the frame's
+    /// `mirror_y` correspondence's name, or, without it, the frame's
     /// `images` give ([`axis_in`]).
     fn frame<'v>(
         #[starlark(require = pos)] name: Value<'v>,
@@ -1236,11 +1261,12 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
         failures.push(Diagnostic::at(
             place,
             format!(
-                "`top_to_bottom`'s `axis`, `{named}`, gives no height here: the block's own \
+                "`top_to_bottom`'s `axis`, `{}`, gives no height here: the block's own \
                  layout of one frame mirrors its fill about its drawn box's middle row, which \
                  reads no source; `axis` states the height about which a subcell's own layout \
                  is its own image, which its cell records for a frame of its placer that relies \
-                 on it: drop it here"
+                 on it: drop it here",
+                named.name()
             ),
         ));
         return failures;

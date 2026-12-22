@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Flat multi-frame procedural layout whose `left` frame establishes its
-top-to-bottom fill axis height from `images = [("c1", "c2", "half_turn")]`
+top-to-bottom fill axis height from `images = [(c1, c2, "half_turn")]`
 without an explicit `axis` (keeping flat frames' midpoint behaviour while
 subcells refuse `half_turn` `images`), beside an unmirrored `side` frame."""
 
@@ -21,18 +21,19 @@ def layout():
         "left",
         [c1, c2],
         top_to_bottom = True,
-        images = [("c1", "c2", "half_turn")],
+        images = [(c1, c2, "half_turn")],
     )
+    cb = capacitors("cb", "CB", contacts = "right")
     side = frame(
         "side",
         [
-            capacitors("cb", "CB", contacts = "right"),
+            cb,
             rail("tie", "vss"),
         ],
     )
-    place_rows([left, side], gaps = [least_gap("left", "side", 20000)], align = "bottom")
-    [c1_com] = contacts("c1", "com")
-    [c2_com] = contacts("c2", "com")
+    place_rows([left, side], gaps = [least_gap(left, side, 20000)], align = "bottom")
+    [c1_com] = contacts(c1, "com")
+    [c2_com] = contacts(c2, "com")
     com_drop = via("com.drop", bottom = col, top = top)
     bend = via("com.bend", bottom = col, top = top)
     com_run = segment("c1.com.run", c1_com, com_drop, layer = top, direction = "right")
@@ -51,10 +52,10 @@ def layout():
         layer = top,
         direction = "left",
     )
-    left_of(bound("c1"), com_down)
-    left_of(lower.counterpart(com_down), bound("c2"))
-    above(bound("c1"), com_mid)
-    above(com_mid, bound("c2"))
+    left_of(bound(c1), com_down)
+    left_of(lower.counterpart(com_down), bound(c2))
+    above(bound(c1), com_mid)
+    above(com_mid, bound(c2))
     vss_rail = segment(
         "vss.rail",
         terminal("tie.right", source = "tie.rail"),
@@ -66,10 +67,10 @@ def layout():
     return interface(
         ports = [
             port("com", run(com_mid)),
-            port("outn", contacts("c1", "outn")[0]),
-            port("outp", contacts("c2", "outp")[0]),
-            port("cb_a", contacts("cb", "cb_a")[0]),
-            port("cb_b", contacts("cb", "cb_b")[0]),
+            port("outn", contacts(c1, "outn")[0]),
+            port("outp", contacts(c2, "outp")[0]),
+            port("cb_a", contacts(cb, "cb_a")[0]),
+            port("cb_b", contacts(cb, "cb_b")[0]),
             port("vss", vss_rail),
         ],
     )

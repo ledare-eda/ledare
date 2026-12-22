@@ -27,7 +27,7 @@ layout(
                 strap("bias", f, brail, layer = "m2", min_width = 100),
                 strap("tail", trail, g, layer = "m2", min_width = 1001),
                 strap("tail", h, trail, layer = "m2", min_width = 600),
-                strap("outn", contacts(pair, "outn"), gate(pair, "outn"), min_width = 400),
+                strap("outn", contacts(pair), gate(pair), min_width = 400),
             ],
         ),
     ],

@@ -24,23 +24,19 @@ layout(
                 right_end(nmos1, vss, nmos2),
             ],
             rows = [
-                t_a1 := track(w_a1 := wire("a1", gate(nmos1, "a1"), to = "left")),
+                t_a1 := track(w_a1 := wire("a1", gate(nmos1), to = "left")),
                 nmos1 := row(
                     "MN1",
-                    below = [
-                        t_y1 := track(w_y1 := wire("y1", contacts(nmos1, "y1"), to = "right")),
-                    ],
+                    below = [t_y1 := track(w_y1 := wire("y1", contacts(nmos1), to = "right"))],
                     sd = "down",
                 ),
-                vss := rail("vss", contacts(nmos1, "vss"), contacts(nmos2, "vss")),
+                vss := rail("vss", contacts(nmos1), contacts(nmos2)),
                 nmos2 := row(
                     "MN2",
-                    above = [
-                        t_y2 := track(w_y2 := wire("y2", contacts(nmos2, "y2"), to = "right")),
-                    ],
+                    above = [t_y2 := track(w_y2 := wire("y2", contacts(nmos2), to = "right"))],
                     sd = "up",
                 ),
-                t_a2 := track(w_a2 := wire("a2", gate(nmos2, "a2"), to = "left")),
+                t_a2 := track(w_a2 := wire("a2", gate(nmos2), to = "left")),
             ],
         ),
     ],

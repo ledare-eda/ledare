@@ -13,8 +13,8 @@ layout(
             rows = [
                 top := rail("vdd"),
                 t_out := track(
-                    wire("outn", [contacts(pair, "outn"), outn_col]),
-                    wire("outp", [contacts(pair, "outp"), outp_col]),
+                    wire("outn", [contacts(pair), outn_col]),
+                    wire("outp", [contacts(pair), outp_col]),
                 ),
                 pair := row("M1 | M2", sd = "up"),
                 bottom := rail("vss"),
@@ -27,7 +27,7 @@ layout(
     statements = [
         min_width(["outn"], 500, layers = ["m2", "m3"]),
         min_width(["outp"], 500, layers = ["m3", "m2"]),
-        least_spaces(nets = ["outn"], layers = ["m2", "m3"], why = "the outputs' tracks"),
-        least_spaces(nets = ["outp"], layers = ["m3", "m2"], why = "the outputs' tracks"),
+        allow_min_space(nets = ["outn"], layers = ["m2", "m3"], why = "the outputs' tracks"),
+        allow_min_space(nets = ["outp"], layers = ["m3", "m2"], why = "the outputs' tracks"),
     ],
 )

@@ -11,13 +11,14 @@ def half():
     Returns:
       The checked physical interface.
     """
+    m = row("m", "M1 / M2", sd = "up")
     place_rows([
         rail("ground", "s"),
-        row("m", "M1 / M2", sd = "up"),
+        m,
     ])
     ports = []
     for net in ("g", "h"):
-        [g] = gate("m", net)
+        [g] = gate(m, net)
         reach = access(net + "_reach", g, layer = "m3", side = "down")
         column = segment(
             net + "_column",
@@ -27,12 +28,12 @@ def half():
             direction = "down",
         )
         ports.append(port(net, column))
-    for k, s in enumerate(contacts("m", "s")):
+    for k, s in enumerate(contacts(m, "s")):
         pin = terminal("s_rail%d" % k, source = "ground.rail")
         segment("s_strap%d" % k, s, pin, layer = "m1", direction = "up")
     ports.append(port("s", terminal("s_pin", source = "ground.rail")))
     for net in ("d", "e"):
-        [drain] = contacts("m", net)
+        [drain] = contacts(m, net)
         reach = access(net + "_reach", drain, layer = "m3", side = "up")
         column = segment(
             net + "_column",
@@ -52,15 +53,16 @@ def layout():
       The checked physical interface.
     """
     width = 1600 if pdk() == "gf180mcuD" else 1000
-    place_rows([cells("core", half)])
-    ports = [port(net, contacts("core", net)[0]) for net in ("g", "h", "s")]
-    [d] = contacts("core", "d")
+    core = cells("core", half)
+    place_rows([core])
+    ports = [port(net, contacts(core, net)[0]) for net in ("g", "h", "s")]
+    [d] = contacts(core, "d")
     d_land = land("d_land", d, top = "m4")
     d_foot = junction("d_foot", layer = "m4")
     segment("d_step", d_land, d_foot, layer = "m4", direction = "left")
     d_edge = boundary("d_edge", layer = "m4", side = "top")
     d_run = segment("d_run", d_foot, d_edge, layer = "m4", direction = "up", min_width = width)
-    [e] = contacts("core", "e")
+    [e] = contacts(core, "e")
     e_land = land("e_land", e, top = "m4")
     e_edge = boundary("e_edge", layer = "m4", side = "top")
     e_run = segment("e_run", e_land, e_edge, layer = "m4", direction = "up", min_width = width)

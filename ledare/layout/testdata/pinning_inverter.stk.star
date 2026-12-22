@@ -10,27 +10,30 @@ def layout():
     Returns:
       The authored physical interface.
     """
+    vdd = rail("vdd", "vdd")
+    pmos = row("pmos", "MP", sd = "up")
+    nmos = row("nmos", "MN", sd = "down")
     place_rows([
-        rail("vdd", "vdd"),
-        row("pmos", "MP", sd = "up"),
-        row("nmos", "MN", sd = "down"),
+        vdd,
+        pmos,
+        nmos,
         rail("vss", "vss"),
     ])
 
-    py_acc = access("pmos.y.sd.access", contacts("pmos", "y")[0], layer = "m3", side = "down")
-    pa_acc = access("pmos.a.gate.access", gate("pmos", "a")[0], layer = "m2", side = "down")
-    ny_acc = access("nmos.y.sd.access", contacts("nmos", "y")[0], layer = "m3", side = "down")
+    py_acc = access("pmos.y.sd.access", contacts(pmos, "y")[0], layer = "m3", side = "down")
+    pa_acc = access("pmos.a.gate.access", gate(pmos, "a")[0], layer = "m2", side = "down")
+    ny_acc = access("nmos.y.sd.access", contacts(nmos, "y")[0], layer = "m3", side = "down")
 
     vdd_r = terminal("vdd.rail.0", source = "vdd.rail")
     vss_r = terminal("vss.rail.1", source = "vss.rail")
-    segment("pmos.vdd.sd.strap", contacts("pmos", "vdd")[0], vdd_r, layer = "m1", direction = "up")
-    segment("nmos.vss.sd.strap", contacts("nmos", "vss")[0], vss_r, layer = "m1", direction = "down")
+    segment("pmos.vdd.sd.strap", contacts(pmos, "vdd")[0], vdd_r, layer = "m1", direction = "up")
+    segment("nmos.vss.sd.strap", contacts(nmos, "vss")[0], vss_r, layer = "m1", direction = "down")
 
     vdd_end = terminal("vdd.rail.left.end", source = "vdd.rail")
     vdd_land = via("vdd.landing", bottom = "m1", top = "m3")
     vss_end = terminal("vss.rail.right.end", source = "vss.rail")
     vss_land = via("vss.landing", bottom = "m1", top = "m3")
-    na_gate = gate("nmos", "a")[0]
+    na_gate = gate(nmos, "a")[0]
     via_a = via("via.A.pmos+4", bottom = "m2", top = "m3")
 
     ea_t = boundary("edge.A.top", layer = "m3", side = "top")
@@ -53,12 +56,12 @@ def layout():
     wy_m = segment("wire.Y.pmos+1-nmos+1", ny_acc.landing, py_acc.landing, layer = "m3", direction = "up")
     ww_b = segment("wire.W.vss-bottom", ew_b, vss_land, layer = "m3", direction = "up")
 
-    above(bound("pmos"), ny_acc.landing, name = "order.nmos.y.sd.access.via.row.pmos")
-    above(rail_bound("vdd"), py_acc.landing, name = "order.pmos.y.sd.access.via.native.vdd.rail")
-    above(via_a, bound("nmos"), name = "order.row.nmos.via.A.pmos+4")
-    above(vdd_land, bound("pmos"), name = "order.row.pmos.vdd.landing")
-    above(bound("pmos"), via_a, name = "order.via.A.pmos+4.row.pmos")
-    above(bound("nmos"), vss_land, name = "order.vss.landing.row.nmos")
+    above(bound(pmos), ny_acc.landing, name = "order.nmos.y.sd.access.via.row.pmos")
+    above(rail_bound(vdd), py_acc.landing, name = "order.pmos.y.sd.access.via.native.vdd.rail")
+    above(via_a, bound(nmos), name = "order.row.nmos.via.A.pmos+4")
+    above(vdd_land, bound(pmos), name = "order.row.pmos.vdd.landing")
+    above(bound(pmos), via_a, name = "order.via.A.pmos+4.row.pmos")
+    above(bound(nmos), vss_land, name = "order.vss.landing.row.nmos")
 
     left_of(wa_t, vdd_land, layers = ["m3"], name = "order.wire.A.top-pmos+4.vdd.landing")
     left_of(wa_t, wv_t, layers = ["m3"], name = "order.wire.A.top-pmos+4.wire.V.top-vdd")

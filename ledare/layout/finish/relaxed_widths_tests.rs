@@ -163,7 +163,7 @@ fn room(bbox: Rect) -> Room {
         separations: vec![],
         keep_off: vec![],
         capacitor_bases: Bases::default(),
-        least_spaces: vec![],
+        allow_min_space: vec![],
         deck_plates: DeckPlates::default(),
         plate_metal: PlateMetal::default(),
         wide_metal: Default::default(),
@@ -187,9 +187,9 @@ fn images(pairs: &[(&str, &str)]) -> HashMap<String, String> {
         .collect()
 }
 
-fn least_widths(nets: &[&str], why: &str) -> Relaxation {
+fn no_widening(nets: &[&str], why: &str) -> Relaxation {
     Relaxation {
-        kind: statements::Relaxed::LeastWidths,
+        kind: statements::Relaxed::NoWidening,
         nets: nets.iter().map(|n| n.to_string()).collect(),
         layers: vec![],
         why: why.into(),
@@ -198,12 +198,12 @@ fn least_widths(nets: &[&str], why: &str) -> Relaxation {
 }
 
 /// A scene: the cell's own shapes in `_in_order`'s order, its nets'
-/// mirror images, its matched nets, its `least_widths`, and its room.
+/// mirror images, its matched nets, its `no_widening`, and its room.
 struct Scene {
     originals: Vec<Drawn>,
     images: HashMap<String, String>,
     matched: HashSet<String>,
-    least_widths: Vec<Relaxation>,
+    no_widening: Vec<Relaxation>,
     room: Room,
 }
 
@@ -213,7 +213,7 @@ impl Scene {
             originals,
             images: HashMap::new(),
             matched: HashSet::new(),
-            least_widths: vec![],
+            no_widening: vec![],
             room: room(bbox),
         }
     }
@@ -235,7 +235,7 @@ impl Scene {
             &obstacles,
             &self.images,
             &self.matched,
-            &self.least_widths,
+            &self.no_widening,
         )
     }
 }
@@ -277,7 +277,7 @@ fn the_pass_widens_each_scene_as_the_old_python_did() {
     // A stated line stays, and so does its mirror image, by the statement.
     let mut stated = Scene::of(vec![line("a", -1000), line("b", 720), ndmy()], BOX);
     stated.images = images(&[("a", "b"), ("b", "a")]);
-    stated.least_widths = vec![least_widths(&["a"], "matched")];
+    stated.no_widening = vec![no_widening(&["a"], "matched")];
     // gf180mcuD's MIM unit and a leg of its plate within the reach, another
     // net's m4 up and right of it: the leg widens down, away from it.
     let mut plate = Scene::of(
@@ -445,7 +445,7 @@ fn the_check_explains_each_line_left_with_room_as_the_old_python_did() {
                 (lines[0].clone(), STATED.into()),
                 (lines[1].clone(), UNIT_STATED.into())
             ],
-            &[least_widths(&["a"], "matched")],
+            &[no_widening(&["a"], "matched")],
         ),
         [
             finding(0, Explained::Stated("matched".into())),
@@ -456,7 +456,7 @@ fn the_check_explains_each_line_left_with_room_as_the_old_python_did() {
     let mut foreign = lines[0].clone();
     foreign.scope = "X1".into();
     assert_eq!(
-        check(&[foreign.clone()], &[], &[least_widths(&["a"], "matched")]),
+        check(&[foreign.clone()], &[], &[no_widening(&["a"], "matched")]),
         [finding(0, Explained::Unexplained)]
     );
 }
@@ -566,7 +566,7 @@ fn the_units_setup_probes_each_line_a_fixed_number_of_times() {
     };
     let bbox = r(-1000, -1000, n as i64 * 2000, 21000);
     let mut stated = Scene::of(lines(), bbox);
-    stated.least_widths = vec![least_widths(&["a"], "stated")];
+    stated.no_widening = vec![no_widening(&["a"], "stated")];
     let (probes, found) = probes_of(|| stated.widths(&gf));
     assert!(found.widened.is_empty());
     assert_eq!(found.outcomes.len(), n);
@@ -930,12 +930,12 @@ fn a_line_keeps_the_box_and_the_abutment_margin() {
 #[test]
 fn a_dfm2_pair_takes_the_largest_step_that_fits() {
     // WideningTest.test_a_dfm2_pair_takes_the_largest_step_that_fits: a and
-    // b at m3's least space, 280 nm, which a block's `least_spaces` lets
+    // b at m3's least space, 280 nm, which a block's `allow_min_space` lets
     // them stand at where the layout draws two nets at the relaxed 310,
     // take the largest grid step that keeps it; at 310 they take the whole
     // figure.
     let stated = Relaxation {
-        kind: statements::Relaxed::LeastSpaces,
+        kind: statements::Relaxed::AllowMinSpace,
         nets: vec!["a".into()],
         layers: vec!["m3".into()],
         why: "a pitch-matched bus".into(),
@@ -948,7 +948,7 @@ fn a_dfm2_pair_takes_the_largest_step_that_fits() {
                 ("b", r(280 + gap, 0, 560 + gap, 3000)),
             ],
             r(-2000, -2000, 3000, 5000),
-            |scene| scene.room.least_spaces = vec![stated.clone()],
+            |scene| scene.room.allow_min_space = vec![stated.clone()],
         );
         let nms: BTreeSet<i64> = found.widened.iter().map(|w| w.nm).collect();
         assert_eq!(nms, BTreeSet::from([expected]), "{gap}");
@@ -1436,12 +1436,12 @@ fn one_rounds_strips_keep_the_space_of_the_plate_they_grow() {
 // each line below the whole figure, and G13's check of the finished cell
 // (`room_findings`), apart from the pass's pairing.
 
-/// A `least_widths` statement of `nets` on `layers`, every metal where
+/// A `no_widening` statement of `nets` on `layers`, every metal where
 /// none, for `why`.
 fn stated_widths(nets: &[&str], layers: &[&str], why: &str) -> Relaxation {
     Relaxation {
         layers: layers.iter().map(|l| l.to_string()).collect(),
-        ..least_widths(nets, why)
+        ..no_widening(nets, why)
     }
 }
 
@@ -1568,7 +1568,7 @@ fn every_line_left_below_has_its_reason() {
         |scene| {
             scene.images = images(&[("p", "q"), ("q", "p"), ("w", "v"), ("v", "w")]);
             scene.matched = nets(&["m"]);
-            scene.least_widths = vec![stated_widths(&["s"], &["m3"], "measured load")];
+            scene.no_widening = vec![stated_widths(&["s"], &["m3"], "measured load")];
         },
     );
     assert!(found.widened.is_empty());
@@ -1579,7 +1579,7 @@ fn every_line_left_below_has_its_reason() {
                 "p",
                 "its net's mirror image has no drawn line to widen alike"
             ),
-            ("s", "least_widths"),
+            ("s", "no_widening"),
             (
                 "m",
                 "its matched net has no drawn partner line to widen alike"
@@ -1603,17 +1603,17 @@ fn a_statement_on_one_of_a_pair_keeps_both() {
         BOX,
         |scene| {
             scene.images = images(&[("a", "b"), ("b", "a")]);
-            scene.least_widths = vec![least_widths(&["a"], "measured load")];
+            scene.no_widening = vec![no_widening(&["a"], "measured load")];
         },
     );
     assert!(found.widened.is_empty());
     assert_eq!(
         reasons_of(&shapes, &found),
         reasons(&[
-            ("a", "least_widths"),
+            ("a", "no_widening"),
             (
                 "b",
-                "least_widths keeps a line of its mirror pair or matched group"
+                "no_widening keeps a line of its mirror pair or matched group"
             )
         ])
     );
@@ -1637,14 +1637,14 @@ fn a_statement_of_the_cells_leaves_another_drawings_line() {
     ];
     in_order(&mut shapes);
     let mut scene = Scene::of(shapes.clone(), BOX);
-    scene.least_widths = vec![stated.clone()];
+    scene.no_widening = vec![stated.clone()];
     let found = scene.widths(&gf());
     let widened: Vec<&Drawn> = found.widened.iter().map(|w| &shapes[w.line]).collect();
     assert_eq!(widened, [&copy]);
     let outcomes: Vec<(&str, &str)> = (found.outcomes.iter())
         .map(|(line, why)| (shapes[*line].scope.as_str(), why.as_str()))
         .collect();
-    assert_eq!(outcomes, [("", "least_widths")]);
+    assert_eq!(outcomes, [("", "no_widening")]);
     let findings = findings_of(
         &least_lines(&shapes, &found),
         &[],
@@ -1682,7 +1682,7 @@ fn coincident_lines_keep_their_own_drawings() {
         shapes.extend(lines.iter().cloned());
         in_order(&mut shapes);
         let mut scene = Scene::of(shapes.clone(), BOX);
-        scene.least_widths = vec![stated.clone()];
+        scene.no_widening = vec![stated.clone()];
         let found = scene.widths(&gf());
         // The widened line by its shape, as the Python compared it: a
         // `Shape`'s equality leaves out its scope.
@@ -1697,7 +1697,7 @@ fn coincident_lines_keep_their_own_drawings() {
         let mut findings: Vec<(String, Explained)> = (findings_of(
             &lines,
             &[],
-            &[(own.clone(), "least_widths".to_string())],
+            &[(own.clone(), "no_widening".to_string())],
             &cell,
             std::slice::from_ref(&stated),
         )
@@ -1805,7 +1805,7 @@ fn the_check_finds_a_line_that_the_pass_skips_by_its_pairing() {
     );
     assert_eq!(explained(&[], &[]), [(Explained::Unexplained, 310, 280)]);
     assert_eq!(
-        explained(&outcomes, &[least_widths(&["a"], "measured load")]),
+        explained(&outcomes, &[no_widening(&["a"], "measured load")]),
         [(Explained::Stated("measured load".into()), 310, 280)]
     );
 }
@@ -2104,7 +2104,7 @@ fn width_competition_and_mirror_checks_preserve_earlier_round_bridge_connectivit
 
 /// Lines narrower than the layer's relaxed width — not only those at exact
 /// `min_width_nm` — widen monotonically up to the relaxed width unless a
-/// `least_widths` statement opts them out, and report their actual drawn width
+/// `no_widening` statement opts them out, and report their actual drawn width
 /// in `room_findings`.
 #[test]
 fn lines_between_least_and_relaxed_width_widen_monotonically() {
@@ -2137,10 +2137,10 @@ fn lines_between_least_and_relaxed_width_widen_monotonically() {
     .expect("room_findings");
     assert!(findings.is_empty(), "{findings:?}");
 
-    // With `least_widths`, the 450 nm line stays at 450 nm and `room_findings`
-    // reports `drawn = 450`, `target = 485`, explained by `least_widths`.
+    // With `no_widening`, the 450 nm line stays at 450 nm and `room_findings`
+    // reports `drawn = 450`, `target = 485`, explained by `no_widening`.
     let mut opted_out = Scene::of(mid.clone(), r(-5_000, -5_000, 10_000, 25_000));
-    opted_out.least_widths = vec![stated_widths(&["a"], &["m5"], "capacitance")];
+    opted_out.no_widening = vec![stated_widths(&["a"], &["m5"], "capacitance")];
     let found = opted_out.widths(&tech);
     assert!(found.widened.is_empty());
     assert_eq!(found.outcomes, [(0, STATED.to_string())]);
@@ -2157,7 +2157,7 @@ fn lines_between_least_and_relaxed_width_widen_monotonically() {
         &widened_of(&mid, &found),
         &outcomes_of(&mid, &found),
         &near,
-        &opted_out.least_widths,
+        &opted_out.no_widening,
     )
     .expect("room_findings");
     assert_eq!(findings.len(), 1);

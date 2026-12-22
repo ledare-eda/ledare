@@ -70,20 +70,21 @@ def unit(capacitor, turn, copy = 0):
     """
     top_net, bottom_net = NETS[capacitor]
     turned = {capacitor: turn} if turn else {}
-    place_rows([capacitor_units("u", capacitor, legs = "down", turned = turned)])
-    [pad] = contacts("u", top_net)
+    u = capacitor_units("u", capacitor, legs = "down", turned = turned)
+    place_rows([u])
+    [pad] = contacts(u, top_net)
     top = via("u.top.drop", bottom = column, top = above_plate, cuts = "two_y")
     segment("u.top.run", top, pad, layer = above_plate, direction = "right")
-    [foot] = contacts("u", bottom_net)
+    [foot] = contacts(u, bottom_net)
     landing = via("u.bottom.via", bottom = plate, top = above_plate, cuts = "two_y")
     segment("u.bottom.stub", foot, landing, layer = plate, direction = "down")
     bottom = via("u.bottom.drop", bottom = column, top = above_plate, cuts = "two_y")
     track = segment("u.bottom.track", landing, bottom, layer = above_plate, direction = "right")
-    above(bound("u"), track, name = "u.channel%d" % copy)
+    above(bound(u), track, name = "u.channel%d" % copy)
     top_column = _column(top_net, [top])
     bottom_column = _column(bottom_net, [bottom])
-    left_of(top_column, bound("u"), name = "top.u")
-    left_of(bound("u"), bottom_column, name = "bottom.u")
+    left_of(top_column, bound(u), name = "top.u")
+    left_of(bound(u), bottom_column, name = "bottom.u")
     return interface(
         ports = [
             port(top_net, run(top_column)),
@@ -97,11 +98,15 @@ def wrap(capacitor, turn):
     Args:
       capacitor: The tile's capacitor, a key of `NETS`.
       turn: Its unit's turn in the tile's own rows, in degrees.
+
+    Returns:
+      The authored physical interface.
     """
     tile = subcell(unit, capacitor, turn)
-    place_rows([cells("v", tile, turned = {tile.name: 90})])
+    v = cells("v", tile, turned = {tile.name: 90})
+    place_rows([v])
     return interface(
-        ports = [port(net, contacts("v", net)[0]) for net in NETS[capacitor]],
+        ports = [port(net, contacts(v, net)[0]) for net in NETS[capacitor]],
     )
 
 def layout():
@@ -125,13 +130,11 @@ def layout():
         ("wu", subcell(wrap, "CU", 0)),
         ("wn", subcell(wrap, "CN", 90)),
     ]
-    rows = [name for name, _ in tiles]
+    rows = [cells(name, tile) for name, tile in tiles]
+    tie = rail("tie", "vss")
     gaps = [exact_gap(rows[k], rows[k + 1], 25000) for k in range(len(rows) - 1)]
-    gaps.append(exact_gap(rows[-1], "tie", 10000))
-    place_rows(
-        [cells(name, tile) for name, tile in tiles] + [rail("tie", "vss")],
-        gaps = gaps,
-    )
+    gaps.append(exact_gap(rows[-1], tie, 10000))
+    place_rows(rows + [tie], gaps = gaps)
 
     # Each capacitor's tiles' columns joined straight down, the first
     # tile's pins the block's.
@@ -148,7 +151,7 @@ def layout():
                     direction = "down",
                 )
             ports.append(port(net, pins[0]))
-    for row, capacitor in (("wu", "CU"), ("wn", "CN")):
+    for row, capacitor in ((rows[8], "CU"), (rows[9], "CN")):
         for net in NETS[capacitor]:
             ports.append(port(net, contacts(row, net)[0]))
     ports.append(port("vss", terminal("tie.pin", source = "tie.rail")))

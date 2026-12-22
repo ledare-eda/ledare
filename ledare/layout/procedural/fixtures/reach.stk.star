@@ -10,15 +10,17 @@ edge, the output's pin."""
 
 def layout():
     """The rows, outn's contacts joined on one via by a reach, and its column."""
+    loads = row("loads", "M3 M4", sd = "down")
+    pair = row("pair", "M2 M1", sd = "up")
     place_rows([
         rail("top", "vdd"),
-        row("loads", "M3 M4", sd = "down"),
-        row("pair", "M2 M1", sd = "up"),
+        loads,
+        pair,
         row("tail", "M0", sd = "up"),
         rail("ground", "vss"),
     ])
-    [upper] = contacts("loads", "outn")
-    [lower] = contacts("pair", "outn")
+    [upper] = contacts(loads, "outn")
+    [lower] = contacts(pair, "outn")
     kept = access("kept", upper, layer = "m2", side = "down")
     reach("reached", lower, landing = kept.landing, side = "up")
     lift = via("lift", bottom = "m2", top = "m3", on = (kept.landing, kept.landing))

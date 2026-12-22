@@ -84,12 +84,14 @@ fn tile(
         [left, right] => (vec![*left], vec![*right]),
         _ => panic!("one or two nets of feet"),
     };
-    let joins: Vec<String> = (left.iter().map(|net| {
-        format!("wire(\"{net}\", {net}_col, contacts({row}, \"{net}\"), layer = \"m5\")")
-    }))
-    .chain(right.iter().map(|net| {
-        format!("wire(\"{net}\", contacts({row}, \"{net}\"), {net}_col, layer = \"m5\")")
-    }))
+    let joins: Vec<String> = (left
+        .iter()
+        .map(|net| format!("wire(\"{net}\", {net}_col, contacts({row}), layer = \"m5\")")))
+    .chain(
+        right
+            .iter()
+            .map(|net| format!("wire(\"{net}\", contacts({row}), {net}_col, layer = \"m5\")")),
+    )
     .collect();
     let second = if frames == 2 {
         "            frame(
@@ -130,7 +132,7 @@ fn tile(
                     feet := track({wires}),
                 ],
                 straps = [
-                    strap(\"top\", top_left, contacts({row}, \"top\"), top_right, layer = \"m5\"),
+                    strap(\"top\", top_left, contacts({row}), top_right, layer = \"m5\"),
                 ],
             ),
 {second}        ],
@@ -401,15 +403,15 @@ fn a_subcell_pictures_rows_of_units_only_under_whole_frame_mirror_y() {
                     bp_col := column(\"bp\", to = [\"bottom\", \"top\"]),
                 ],
                 rows = [
-                    upper_feet := track(wire(\"bn\", contacts(upper, \"bn\"), bn_col, layer = \"m5\")),
+                    upper_feet := track(wire(\"bn\", contacts(upper), bn_col, layer = \"m5\")),
                     upper := capacitor_units(\"C1 C1\", legs = \"up\"),
                     tie := rail(\"vss\"),
                     lower := capacitor_units(\"C2 C2\", legs = \"down\"),
-                    lower_feet := track(wire(\"bp\", contacts(lower, \"bp\"), bp_col, layer = \"m5\")),
+                    lower_feet := track(wire(\"bp\", contacts(lower), bp_col, layer = \"m5\")),
                 ],
                 straps = [
-                    strap(\"top\", top_col, contacts(upper, \"top\"), layer = \"m5\"),
-                    strap(\"top\", top_col, contacts(lower, \"top\"), layer = \"m5\"),
+                    strap(\"top\", top_col, contacts(upper), layer = \"m5\"),
+                    strap(\"top\", top_col, contacts(lower), layer = \"m5\"),
                 ],
                 symmetry = [
                     mirror_y(nets = schematic()),

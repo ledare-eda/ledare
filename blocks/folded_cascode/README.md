@@ -750,7 +750,7 @@ Since the lowering chooses the vias' cuts and the rows' gaps in one solve (step
 3 of proposals/done/lowering.md), the picture's layout stated two things more
 (`cut_statements` in its module):
 
-- `inn`'s and `inp`'s m2 may stand at the least space (`least_spaces`): the
+- `inn`'s and `inp`'s m2 may stand at the least space (`allow_min_space`): the
   input pair's gate accesses on quad1, two groups of two via1s, hold their
   second cuts only so, which the lowering's passes before that step drew without
   a statement (the 4 pairs of "Relaxed metal space"); without it the solve keeps
@@ -871,11 +871,11 @@ mirror's gate area at 0.56 µm long (Results), 17, 11.7 and 18.5 % at 0.5 µm, a
 at 0.5 µm with the supplies at their least width 8.2, 7.3 and 11 %, against
 14.7, 8.5 and 7.25 % in the rows engine's layout, whose folding nodes' columns
 ran up over the quads to cross above the top row. The diagram could stand the
-straps beside the rows and state the rows clear (`clear(...)`, which it checks),
-for a wider cell and pins that no parent asks for there; only another diagram
-could try that, as this one draws the parameter file's sizes only, and the spec
-after layout would have to show it worth it. So the layout allows other nets'
-conductors over the three groups' gates (`allow_unrelated_conductors` in
+straps beside the rows and state the rows clear (`keep_clear(...)`, which it
+checks), for a wider cell and pins that no parent asks for there; only another
+diagram could try that, as this one draws the parameter file's sizes only, and
+the spec after layout would have to show it worth it. So the layout allows other
+nets' conductors over the three groups' gates (`allow_unrelated_conductors` in
 `folded_cascode.stk`, with its exceptions file naming the shortfall), which the
 lowering would otherwise keep off them within MP.10's 1 %: `vss`'s strap, 0.9 µm
 wide, crosses the input pair's and the mirror's bands and fits between none of

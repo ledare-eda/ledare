@@ -4,7 +4,7 @@
 //! The checks of the layout's statements ([`Checker::statements`]): of the
 //! nets that they size, space, shield and cut, of the matched groups that
 //! they name, and of the fill's rows. A statement that relates two things is
-//! checked in relations.rs, a `clear` in clears.rs, and a line's in
+//! checked in relations.rs, a `keep_clear` in clears.rs, and a line's in
 //! line_expressions.rs.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -40,7 +40,7 @@ struct Named<'v> {
     excluded: BTreeSet<Id>,
 }
 
-/// The lines that a `least_spaces`, a `least_widths` or a `no_end_pads`
+/// The lines that an `allow_min_space`, a `no_widening` or a `no_end_pads`
 /// states of: those of its nets on its layers, every one where it names
 /// none.
 struct StatedLines<'v> {
@@ -58,15 +58,15 @@ impl<'v> StatedLines<'v> {
     /// The lines of `kind`, a statement's; `None` for another statement.
     fn of(kind: &'v StatementKind) -> Option<StatedLines<'v>> {
         Some(match kind {
-            StatementKind::LeastSpaces { nets, layers } => StatedLines {
-                word: "least_spaces",
+            StatementKind::AllowMinSpace { nets, layers } => StatedLines {
+                word: "allow_min_space",
                 once: "a line is kept at the least by one statement",
                 nets,
                 layers,
                 at: &[],
             },
-            StatementKind::LeastWidths { nets, layers } => StatedLines {
-                word: "least_widths",
+            StatementKind::NoWidening { nets, layers } => StatedLines {
+                word: "no_widening",
                 once: "a line is kept at the least by one statement",
                 nets,
                 layers,
@@ -118,7 +118,7 @@ impl<'a> Checker<'a> {
                 StatementKind::Shield { net, by } => {
                     self.shield(range, net, by, &mut named.shields);
                 }
-                StatementKind::Clear { first, last } => self.clear(*first, *last, range),
+                StatementKind::KeepClear { first, last } => self.clear(*first, *last, range),
                 // Which diagram draws each device is the call tree's to
                 // check (`parts::check_tree`): the block's own layout may
                 // name the devices that its subcells draw.
@@ -128,11 +128,11 @@ impl<'a> Checker<'a> {
                 StatementKind::AllowUnrelatedConductors { devices } => {
                     self.group(devices, range, None);
                 }
-                StatementKind::LeastSpaces { nets, layers } => {
-                    self.least_spaces_layers(range, nets, layers);
+                StatementKind::AllowMinSpace { nets, layers } => {
+                    self.allow_min_space_layers(range, nets, layers);
                     self.lines_stated_once(s);
                 }
-                StatementKind::LeastWidths { layers, .. }
+                StatementKind::NoWidening { layers, .. }
                 | StatementKind::NoEndPads { layers, .. } => {
                     for layer in layers {
                         if !self.facts.pdk.metals.contains(layer) {
@@ -163,7 +163,9 @@ impl<'a> Checker<'a> {
                 StatementKind::LeastGap { a, b, .. } | StatementKind::ExactGap { a, b, .. } => {
                     self.gap(*a, *b, range);
                 }
-                StatementKind::MostGap { a, b, length } => self.most_gap(*a, *b, *length, range),
+                StatementKind::MaxCentreDistance { a, b, length } => {
+                    self.max_centre_distance(*a, *b, *length, range)
+                }
                 StatementKind::Meet { a, b } => {
                     if self.meet(a, b, range) {
                         for set in [a, b] {
@@ -407,9 +409,9 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// The layers of a `least_spaces`: the PDK's metals, or the rows' poly
+    /// The layers of an `allow_min_space`: the PDK's metals, or the rows' poly
     /// and diffusion, which are the block's, of no net, and stated apart.
-    fn least_spaces_layers(&mut self, range: Span, nets: &[String], layers: &[String]) {
+    fn allow_min_space_layers(&mut self, range: Span, nets: &[String], layers: &[String]) {
         let metals = &self.facts.pdk.metals;
         let rows_figures = layers.iter().any(|l| l == "poly" || l == "diff");
         for layer in layers {
@@ -429,8 +431,8 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Checks that no statement before `s`, a `least_spaces`, a
-    /// `least_widths` or a `no_end_pads`, states of a line that `s` states
+    /// Checks that no statement before `s`, an `allow_min_space`, a
+    /// `no_widening` or a `no_end_pads`, states of a line that `s` states
     /// of in the same word, and that a statement of the word covers each
     /// net's image on the same layers.
     fn lines_stated_once(&mut self, s: &Statement) {

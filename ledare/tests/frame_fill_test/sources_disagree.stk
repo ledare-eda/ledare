@@ -34,11 +34,11 @@ layout(
             ],
             rows = [
                 top_a := rail("vss"),
-                t_ga := track(w_inp1 := wire("inp1", gate(upper_a, "inp1"), to = "left")),
+                t_ga := track(w_inp1 := wire("inp1", gate(upper_a), to = "left")),
                 upper_a := row("M1", sd = "down"),
-                tie_a := rail("vss", contacts(upper_a, "vss"), contacts(lower_a, "vss")),
+                tie_a := rail("vss", contacts(upper_a), contacts(lower_a)),
                 lower_a := row("M3", sd = "up"),
-                t_gb := track(w_inp2 := wire("inp2", gate(lower_a, "inp2"), to = "left")),
+                t_gb := track(w_inp2 := wire("inp2", gate(lower_a), to = "left")),
                 bottom_a := rail("vss"),
             ],
             symmetry = [
@@ -59,7 +59,7 @@ layout(
             rows = [
                 top_b := rail("vss"),
                 upper_b := row("M2", sd = "down"),
-                tie_b := rail("vss", contacts(upper_b, "vss"), contacts(lower_b, "vss")),
+                tie_b := rail("vss", contacts(upper_b), contacts(lower_b)),
                 lower_b := row("M4", sd = "up"),
                 bottom_b := rail("vss"),
             ],

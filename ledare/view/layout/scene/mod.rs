@@ -112,16 +112,8 @@ impl<'a> SceneInput<'a> {
                 .or_else(|| cell_by_name.values().next().copied())
         });
 
-        let (resolved_children, logical_child_inputs) = child_boundary::prepare_child_placements(
-            inputs.child_interfaces,
-            inputs.expanded,
-            inputs.rows_initial,
-            rows_prop,
-            inputs.declarations,
-            top_module,
-            top_geom,
-            inputs.drawing_bindings,
-        );
+        let (resolved_children, logical_child_inputs) =
+            child_boundary::prepare_child_placements(inputs, rows_prop, top_module, top_geom);
         let resolved_children_by_inst: BTreeMap<
             String,
             child_boundary::ResolvedChildPlacement<'a>,
@@ -420,18 +412,7 @@ pub fn build(inputs: &Inputs<'_>) -> Result<Scene, String> {
         None
     };
 
-    let child_boundaries = child_boundary::build_child_boundaries(
-        &ctx.resolved_children,
-        &ctx.logical,
-        ctx.graph,
-        inputs.drawn,
-        inputs.drawing_bindings,
-        inputs.interface_report,
-        &netlist.net_index,
-        &ctx.prop_points,
-        &ctx.prop_pins,
-        inputs.pdk_layers,
-    );
+    let child_boundaries = child_boundary::build_child_boundaries(&ctx, &netlist.net_index);
     overlays::attach_child_boundary_overlays(
         &child_boundaries,
         &geom.entity_by_name,

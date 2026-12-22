@@ -98,7 +98,7 @@ class Tech:
         self._wide: _Memo[str, _Memo[int, int]] = _Memo(
             lambda layer: _Memo(functools.partial(core.wide_space, layer))
         )
-        # The rows' figures that a block's `least_spaces` keeps at the
+        # The rows' figures that a block's `allow_min_space` keeps at the
         # PDK's least, "poly" (poly to diffusion) and "diff" (a step's
         # wider gate), which `Layout.state` sets before the rows are drawn.
         # The layout's own option, not the PDK's, so it is kept here and
@@ -208,7 +208,7 @@ class Tech:
 
     def drawn_space(self, layer: str, other: str | None = None) -> int:
         """The space at which the layout places shapes of `layer`, or of
-        `layer` and `other`, where a block states no `least_spaces`: the
+        `layer` and `other`, where a block states no `allow_min_space`: the
         relaxed space where the PDK gives the figure (`relaxed_space`),
         else the least (`space`)."""
         return self._core.drawn_space(layer, other, self.least_rows)

@@ -45,7 +45,7 @@ provenance:
   iin.top: current_mirror.stk:23:17: the end of `iin` at the cell's top edge
   mirror.iin.gate.0: current_mirror.stk:33:53: one of `mirror`'s gate straps of "iin"
   t_iin.iin/mirror.iin.gate.0.via: current_mirror.stk:33:53: the via of the wire of "iin" on `t_iin` over one of `mirror`'s gate straps of "iin"
-  iin@t_iin: current_mirror.stk:33:74: the landing of `iin` on the wire of "iin" on `t_iin` among the sets in its brackets
+  iin@t_iin: current_mirror.stk:33:67: the landing of `iin` on the wire of "iin" on `t_iin` among the sets in its brackets
   mirror.iout.sd.2: current_mirror.stk:38:54: one of `mirror`'s contacts of "iout"
   iout/mirror.iout.sd.2.via: current_mirror.stk:38:54: the via of the wire of "iout" on `t_iout` over one of `mirror`'s contacts of "iout"
   mirror.iout.sd.3: current_mirror.stk:38:54: one of `mirror`'s contacts of "iout"

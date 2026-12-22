@@ -8,7 +8,9 @@ between their shapes ask."""
 
 def layout():
     """The refused statement."""
-    first = frame("first", [cells("comparator", "XC")])
-    second = frame("second", [cells("arrays", "XP | XN", mirrored = ["XP"])])
-    meet(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp"))
+    comparator = cells("comparator", "XC")
+    first = frame("first", [comparator])
+    arrays = cells("arrays", "XP | XN", mirrored = ["XP"])
+    second = frame("second", [arrays])
+    meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))
     place_rows([first, second], align = "top")

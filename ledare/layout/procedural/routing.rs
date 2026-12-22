@@ -28,7 +28,7 @@
 //! - `left_of` and `above`: Stick's orders of two things or more, the graph's
 //!   nodes and segments and the rows' objects (holds.rs), of their own shapes
 //!   alone where `own`, as Stick's expansion orders a column's run.
-//! - `most_gap`: Stick's bound of two things at most a distance apart,
+//! - `max_centre_distance`: Stick's bound of two things at most a distance apart,
 //!   along x, or along y where `along = "y"`, the graph's distance.
 //!
 //! Each refuses at its call what `Design`'s method refused, in the host's
@@ -61,13 +61,12 @@ use crate::handles::{handle, thing_of};
 use crate::host::Layout;
 use crate::interface::PlacedSiteValue;
 use crate::recorder::{Declared, Placed};
-use crate::rows::ScriptRowScope;
+use crate::rows::{ScriptRowScope, row_among};
 use crate::stating::state_cuts;
 use crate::things::{
     Access, Area, Axis, Collector, Edge, Kind, On, Reach, Routing, Segment, Terminal, Thing, Via,
     Way, origin,
 };
-use crate::values::RowValue;
 use crate::words::{int_of, layout_call};
 
 /// The placed rows, `placed`, which `word` reads; refused before
@@ -292,46 +291,30 @@ fn pin_of(call: &Call, placed: &Placed, source: &str) -> starlark::Result<(Strin
     Ok((shape.net, shape.layer, rect))
 }
 
-/// The placed row named `row`, the argument `row`, of `placed`, with its
-/// declaration among `declared`; or the call's failure, naming the nearest.
+/// The placed row of `placed` that `value`, the argument `row`, is, with its
+/// declaration among `declared`; or the call's failure.
 pub(crate) fn placed_row<'r>(
     call: &Call,
     placed: &'r Placed,
     declared: &'r [Declared],
     value: Value,
 ) -> starlark::Result<(&'r placed_rust_proto::ledare::rows::Row, &'r Declared)> {
-    let owned_name;
-    let name: &str = match RowValue::from_value(value) {
-        Some(given) => {
-            owned_name = given.name.clone();
-            owned_name.as_str()
-        }
-        None => str_of(call, "row", value, "a row's name, a str")?,
-    };
+    let name = row_among(call, "row", value, "a row, as its word gave it", declared)?;
     let row = placed.rows.rows.iter().find(|r| r.name == name);
     let declared = declared.iter().find(|d| d.name == name);
     match (row, declared) {
         (Some(row), Some(declared)) => Ok((row, declared)),
-        _ => {
-            let names = placed.rows.rows.iter().map(|r| r.name.as_str());
-            let hint = match nearest(name, names) {
-                Some(near) => format!("the nearest is `{near}`"),
-                None => format!(
-                    "they are {}",
-                    listed(
-                        &placed
-                            .rows
-                            .rows
-                            .iter()
-                            .map(|r| r.name.as_str())
-                            .collect::<Vec<_>>()
-                    )
-                ),
-            };
-            Err(call.fail(format!(
-                "`row` is {name:?}, which is no row of the placed rows: {hint}"
-            )))
-        }
+        _ => Err(call.fail(format!(
+            "`row` is the row `{name}`, which `place_rows` didn't take: the rows that it took are {}",
+            listed(
+                &placed
+                    .rows
+                    .rows
+                    .iter()
+                    .map(|r| r.name.as_str())
+                    .collect::<Vec<_>>()
+            )
+        ))),
     }
 }
 
@@ -2267,18 +2250,18 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
 
     /// `a` and `b`, each a via, a junction, a terminal or a segment along
     /// the axis that it holds, held at most `length` nm apart along `along`,
-    /// "x", left and right, as Stick's `most_gap` holds two columns' centre
+    /// "x", left and right, as Stick's `max_centre_distance` holds two columns' centre
     /// lines, or "y", up and down, as it holds two joins: the graph's
     /// distance (graph.proto's `Distance`), named and labelled by its text;
     /// `length` None states nothing.
-    fn most_gap<'v>(
+    fn max_centre_distance<'v>(
         #[starlark(require = pos)] a: Value<'v>,
         #[starlark(require = pos)] b: Value<'v>,
         #[starlark(require = pos)] length: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        most_gap(a, b, length, kwargs, eval)
+        max_centre_distance(a, b, length, kwargs, eval)
     }
 }
 
@@ -2290,11 +2273,11 @@ const HELD: &str = "a via, a junction, a terminal or a vertical segment, which a
 const HELD_Y: &str = "a via, a junction, a terminal or a horizontal segment, which a distance \
                       along y holds by its y";
 
-/// What `most_gap`'s `along` takes, as a refusal says it.
+/// What `max_centre_distance`'s `along` takes, as a refusal says it.
 const ALONG: &str = "the axis along which the two stand at most `length` nm apart, \"x\", left and \
                      right, or \"y\", up and down";
 
-/// The thing of the argument `argument` of a `most_gap` along `axis`, which
+/// The thing of the argument `argument` of a `max_centre_distance` along `axis`, which
 /// a distance holds by its point: a via, a junction or a terminal, or a
 /// segment whose two ends share the coordinate that it holds, along x one
 /// that runs up or down, along y one that runs left or right; not a
@@ -2322,7 +2305,7 @@ fn held(call: &Call, argument: &str, value: Value, axis: Axis) -> starlark::Resu
     Ok(thing)
 }
 
-/// The axis that `most_gap`'s `along` names, x where it is left out.
+/// The axis that `max_centre_distance`'s `along` names, x where it is left out.
 fn along(call: &Call, keywords: &Keywords) -> starlark::Result<Axis> {
     let Some(value) = keywords.given("along") else {
         return Ok(Axis::X);
@@ -2334,26 +2317,26 @@ fn along(call: &Call, keywords: &Keywords) -> starlark::Result<Axis> {
     }
 }
 
-/// `most_gap(a, b, length, along = "x")`: the graph's distance between `a`
+/// `max_centre_distance(a, b, length, along = "x")`: the graph's distance between `a`
 /// and `b`, along `along`, as Stick's expansion writes it
 /// (expansion/orders.rs, `distances`), along x of two columns and along y
 /// of two joins, `across_y` set along y; named and labelled by the call's
-/// text, `most_gap("<a>", "<b>", <length>)`, the names quoted, and along y
+/// text, `max_centre_distance("<a>", "<b>", <length>)`, the names quoted, and along y
 /// `, along = "y"` after the length; refused where `along` is no axis, the
 /// two are one thing, or `length` is under 0, as Stick's front end refuses
 /// them, and stating nothing, its things unread, where `length` is None. A
 /// segment runs straight, so the column that Stick's expansion refuses, one
 /// that a continued rail parts into runs, has no counterpart here.
-fn most_gap<'v>(
+fn max_centre_distance<'v>(
     a: Value<'v>,
     b: Value<'v>,
     length: Value<'v>,
     kwargs: DictRef<'v>,
     eval: &mut Evaluator<'v, '_, '_>,
 ) -> starlark::Result<Value<'v>> {
-    let call = layout_call(eval, "most_gap")?;
+    let call = layout_call(eval, "max_centre_distance")?;
     let keywords = Keywords::new(kwargs);
-    known_keywords(&call, "most_gap", &keywords, &["along"])?;
+    known_keywords(&call, "max_centre_distance", &keywords, &["along"])?;
     let axis = along(&call, &keywords)?;
     // One of no length doesn't exist in the variant, whatever it names, as
     // Stick's front end drops it before it reads its columns.
@@ -2364,7 +2347,7 @@ fn most_gap<'v>(
     let second = held(&call, "b", b, axis)?;
     if first.index == second.index {
         return Err(call.fail(format!(
-            "`most_gap` names the {} `{}` twice, where it bounds the distance between two things",
+            "`max_centre_distance` names the {} `{}` twice, where it bounds the distance between two things",
             first.word(),
             first.name
         )));
@@ -2391,7 +2374,7 @@ fn most_gap<'v>(
         ""
     };
     let name = format!(
-        "most_gap({:?}, {:?}, {most}{along_y})",
+        "max_centre_distance({:?}, {:?}, {most}{along_y})",
         first.name, second.name
     );
     free(

@@ -62,9 +62,9 @@ def tile(r):
       The authored physical interface.
     """
     declared = capacitor_units("r", pattern(r), legs = "down")
-    exclude_fill("r", why = "the row's units, one exclusion")
+    exclude_fill(declared, why = "the row's units, one exclusion")
     place_rows([declared])
-    pads = contacts("r", "top")
+    pads = contacts(declared, "top")
     top = via("r.top.drop", bottom = column, top = above_plate, cuts = "two_y")
     segment("r.top.run", top, pads[0], layer = above_plate, direction = "right")
     for k in range(len(pads) - 1):
@@ -77,7 +77,7 @@ def tile(r):
         )
 
     # Each capacitor's feet, left to right: of its net's, those at its places.
-    by_net = {net: contacts("r", net) for net in _BOTTOMS}
+    by_net = {net: contacts(declared, net) for net in _BOTTOMS}
     feet = {}
     for name in pattern(r).split(" "):
         net = _BOTTOM[name]
@@ -106,7 +106,7 @@ def tile(r):
             )
             if k == 0:
                 tracks.append(track)
-            above(bound("r"), track, name = "r.%s.held%d" % (name, k))
+            above(bound(declared), track, name = "r.%s.held%d" % (name, k))
         drops.setdefault(net, []).append(drop)
 
     # Under the tracks, one of top's from its column to the row's last
@@ -117,11 +117,11 @@ def tile(r):
     guard_track = segment("r.top.guard_track", guard, end, layer = above_plate, direction = "right")
     for k, landing in enumerate(lasts):
         left_of(landing, end, name = "r.top.guard_reach%d" % k)
-    above(name = "r.channel", *([bound("r")] + tracks + [guard_track]))
+    above(name = "r.channel", *([bound(declared)] + tracks + [guard_track]))
     top_column = _column("top", [guard, top])
-    left_of(top_column, bound("r"), name = "top.r")
+    left_of(top_column, bound(declared), name = "top.r")
     columns = [_column(net, list(reversed(drops[net]))) for net in _BOTTOMS]
-    left_of(name = "columns", *([bound("r")] + columns))
+    left_of(name = "columns", *([bound(declared)] + columns))
     left_of(end, columns[0], name = "r.top.guard_short")
     return interface(
         ports = [port("top", run(top_column))] + [
@@ -138,13 +138,12 @@ def layout():
     Returns:
       The authored physical interface.
     """
-    tiles = [subcell(tile, r) for r in range(3)]
-    rows = ["t%d" % r for r in range(3)]
+    rows = [cells("t%d" % r, subcell(tile, r)) for r in range(3)]
+    tie = rail("tie", "vss")
     gaps = [exact_gap(rows[r], rows[r + 1], 0) for r in range(2)]
-    gaps.append(exact_gap(rows[-1], "tie", 4000))
-    declared = [cells(rows[r], tiles[r]) for r in range(3)]
+    gaps.append(exact_gap(rows[-1], tie, 4000))
     exclude_fill(why = "the tiles' exclusions, merged over the gaps between them", *rows)
-    place_rows(declared + [rail("tie", "vss")], gaps = gaps)
+    place_rows(rows + [tie], gaps = gaps)
     ports = []
     for net in ["top"] + _BOTTOMS:
         pins = [contacts(row, net)[0] for row in rows]

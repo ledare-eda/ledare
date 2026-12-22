@@ -113,20 +113,23 @@ class ImagedRefusalsTest(unittest.TestCase):
 # The script's rows and its `alike` with three rails above, two gaps between
 # them pinned at 0.3 um, and each gap to the tie held alike with one of them
 # by a call of its own.
-_PLACED = """    place_rows([upper, rail("tie", "vss"), lower], images = images)
+_PLACED = """    place_rows([upper, tie, lower], images = images)
 
     alike(
-        [("upper", "tie"), ("tie", "lower")],
+        [(upper, tie), (tie, lower)],
         why = "the image rows stand at equal distances from the substrate tie",
     )
 """
-_PINNED_APART = """    place_rows(
-        [rail("pin_top", "vss"), rail("pin_mid", "vss"), rail("pin_bot", "vss"), upper, rail("tie", "vss"), lower],
-        gaps = [exact_gap("pin_top", "pin_mid", 300), exact_gap("pin_mid", "pin_bot", 300), least_gap("pin_bot", "upper", 10000)],
+_PINNED_APART = """    pin_top = rail("pin_top", "vss")
+    pin_mid = rail("pin_mid", "vss")
+    pin_bot = rail("pin_bot", "vss")
+    place_rows(
+        [pin_top, pin_mid, pin_bot, upper, tie, lower],
+        gaps = [exact_gap(pin_top, pin_mid, 300), exact_gap(pin_mid, pin_bot, 300), least_gap(pin_bot, upper, 10000)],
         images = images,
     )
-    alike([("upper", "tie"), ("pin_top", "pin_mid")], why = "pin the upper gap")
-    alike([("tie", "lower"), ("pin_mid", "pin_bot")], why = "pin the lower gap")
+    alike([(upper, tie), (pin_top, pin_mid)], why = "pin the upper gap")
+    alike([(tie, lower), (pin_mid, pin_bot)], why = "pin the lower gap")
 """
 
 

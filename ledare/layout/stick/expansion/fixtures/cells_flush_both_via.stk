@@ -6,10 +6,15 @@ layout(
         frame(
             columns = [
                 left_end(strips),
-                up := column("mid", over = contact_set(strips, "mid"), layer = "m4", to = "top"),
+                up := column(
+                    "mid",
+                    centred_on = contact_set(strips, "mid"),
+                    layer = "m4",
+                    to = "top",
+                ),
                 down := column(
                     "mid",
-                    over = contact_set(strips, "mid"),
+                    centred_on = contact_set(strips, "mid"),
                     layer = "m4",
                     to = "bottom",
                 ),
@@ -19,7 +24,7 @@ layout(
                 strips := cells("XV"),
             ],
             straps = [
-                strap("mid", [contacts(strips, "mid"), up, down], layer = "m4"),
+                strap("mid", [contacts(strips), up, down], layer = "m4"),
             ],
         ),
     ],

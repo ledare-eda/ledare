@@ -299,7 +299,7 @@ def _headed(
     `contact_rows` rows of contacts, its gates' head facing it, `gap`
     further from it than the rows stack them, the envelopes' least gap and
     `gap` asked for between them; poly to diffusion at the PDK's least
-    where `least_poly` (`least_spaces(layers="poly")`), which the cell
+    where `least_poly` (`allow_min_space(layers="poly")`), which the cell
     records as `finish` does; where `reach`, a wire on g on m1 from its
     head's contact `reach` towards the tap, routing that leaves the head;
     and its head's contacts' bound."""
@@ -314,7 +314,7 @@ def _headed(
     def laid(gaps: Sequence[str]) -> PlacedRows:
         stated = [*gaps]
         if least_poly:
-            stated.append(f'least_spaces(layers = ["poly"], why = "{why}")')
+            stated.append(f'allow_min_space(layers = ["poly"], why = "{why}")')
         return placed_rows.rows(
             block,
             "headed.stk",

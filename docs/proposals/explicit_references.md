@@ -16,7 +16,7 @@ a layout can name a net, a pin, a part, a port, a port group, a row, a site or a
 landmark. Many names could plausibly be several of these.
 
 ```python
-wire("tail", contacts(pair, "tail"))
+wire("tail", contacts(pair))
 forward_group("XP", "bottom_plates")
 contacts("input", "clk")             # In a script. Which one is the row?
 site("X3.vdd", "left")               # A direction, or a name?
@@ -874,13 +874,17 @@ clk = contacts(precharge_row, net("clk"))
 Stick already does this with labels, and this section changes nothing there. A
 label can still be used before its declaration. A script runs from the top down,
 so a row must be bound before its first use. That costs nothing in expressive
-power. No row declaration takes another row, and everything that names one comes
-later, in the arguments of `place_rows` or in the wiring.
+power. Only a ring's bottom rail takes another row, the top rail above it.
+Everything else that names one comes later, in the arguments of `place_rows` or
+in the wiring.
 
 | Words | Takes |
 | -- | -- |
 | `contacts`, `gate`, `bound`, `rail_bound` | A row |
 | `keep_clear` | A row, and optionally another as `through` |
+| `ring` on `rail` | A rail |
+| `align` on `place_rows`, `alike` | Rows, in tuples |
+| `axis` on `frame` and `top_to_bottom` | A row, or a `mirror_y` correspondence by its name |
 | `contact_set`, `left`, `right` | A row of cells. The first also takes one of its halves |
 | `exclude_fill`, `images` on `frame` and `place_rows` | Rows |
 | `least_gap`, `exact_gap` | Two neighbouring rows, or two frames |
@@ -1447,9 +1451,9 @@ full suite and merges them.
 | 1 | Schematics (done) | Drawn schematics and schematic scripts |
 | 1 | Benches and specs (done) | Fixtures, roles, drivers, steering and grouped sources |
 | 1 | Looks (done) | Kinds through planning, tables and captures, with `extracted_net` |
-| 2 | Names | The [five renamed words](#five-words-to-rename), in both layout languages, messages and reports |
-| 2 | Joins | `contacts` and `gate` take the net of their route in Stick |
-| 2 | Rows | Rows and frames as values in layout scripts |
+| 2 | Names (done) | The [five renamed words](#five-words-to-rename), in both layout languages, messages and reports |
+| 2 | Joins (done) | `contacts` and `gate` take the net of their route in Stick |
+| 2 | Rows (done) | Rows and frames as values in layout scripts |
 | 2 | Stick | References, `expose`, `cell`, `key` and group guarantees |
 | 2 | Layout scripts | The same words, returned references and references as private subcell arguments |
 

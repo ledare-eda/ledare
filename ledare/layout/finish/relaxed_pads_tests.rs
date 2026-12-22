@@ -62,7 +62,7 @@ fn room(bbox: Rect) -> Room {
         separations: vec![],
         keep_off: vec![],
         capacitor_bases: Bases::default(),
-        least_spaces: vec![],
+        allow_min_space: vec![],
         deck_plates: DeckPlates::default(),
         plate_metal: PlateMetal::default(),
         wide_metal: Default::default(),
@@ -4161,8 +4161,8 @@ fn marker_views_govern_poly_pad_sizing_notches_and_simultaneous_pairs() {
         own(cut_b.clone()),
     ]);
     let mut test_room = room(Rect::new(-2500, -1500, 2500, 3000));
-    test_room.least_spaces = vec![statements::Relaxation {
-        kind: statements::Relaxed::LeastSpaces,
+    test_room.allow_min_space = vec![statements::Relaxation {
+        kind: statements::Relaxed::AllowMinSpace,
         nets: vec![],
         layers: vec!["poly".into()],
         at: vec![],
@@ -4510,8 +4510,8 @@ fn lowering_marker_keeps_larger_base_space_for_core_pairs_notches_and_poly_diff(
     let tech = Tech::new(pdk).expect("valid mark_low tech");
 
     let mut test_room = room(Rect::new(-2500, -1500, 2500, 2500));
-    test_room.least_spaces = vec![statements::Relaxation {
-        kind: statements::Relaxed::LeastSpaces,
+    test_room.allow_min_space = vec![statements::Relaxation {
+        kind: statements::Relaxed::AllowMinSpace,
         nets: vec![],
         layers: vec!["poly".into()],
         at: vec![],

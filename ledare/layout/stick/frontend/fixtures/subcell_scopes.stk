@@ -26,7 +26,7 @@ def stage():
                     m := row("M1", sd = "up", dummies = shared + early),
                 ],
                 straps = [
-                    strap("a", contacts(m_block, "a")),
+                    strap("a", contacts(m_block)),
                 ],
             ),
         ],

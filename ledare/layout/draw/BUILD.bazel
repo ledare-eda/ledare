@@ -1007,7 +1007,7 @@ rust_test(
     ],
 )
 
-# Standalone test of stated routing techniques (`shield`, `clear`, `alike`,
+# Standalone test of stated routing techniques (`shield`, `keep_clear`, `alike`,
 # `spacing`, `width`, `same_metal`, `allow_unrelated_conductors`) through
 # `rows_placing::placement`, `draw_rows::placed`, `draw_lowering::state_of`,
 # `draw_lowering::lowered`, and `draw_finishing::checked` (moved from

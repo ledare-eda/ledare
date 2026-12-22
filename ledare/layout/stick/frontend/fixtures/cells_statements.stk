@@ -13,10 +13,10 @@ layout(
         frame(
             columns = [
                 left_end(arrays),
-                vss_left := column("vss", over = contact_set(left(arrays), "vss")),
+                vss_left := column("vss", centred_on = contact_set(left(arrays), "vss")),
                 left_end(comparator),
                 right_end(comparator),
-                vss_right := column("vss", over = contact_set(right(arrays), "vss")),
+                vss_right := column("vss", centred_on = contact_set(right(arrays), "vss")),
                 right_end(arrays),
             ],
             rows = [
@@ -26,7 +26,7 @@ layout(
                         t_vdd := track(
                             w_vdd := wire(
                                 "vdd",
-                                contacts(comparator, "vdd"),
+                                contacts(comparator),
                                 layer = "m1",
                                 to = ["left", "right"],
                             ),

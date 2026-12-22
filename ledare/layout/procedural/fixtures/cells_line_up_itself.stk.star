@@ -6,4 +6,4 @@
 def layout():
     """The refused statement."""
     arrays = cells("arrays", "XP | XN", mirrored = ["XP"])
-    line_up(contact_set(left("arrays"), "vss"), contact_set(right("arrays"), "vss"))
+    line_up(contact_set(left(arrays), "vss"), contact_set(right(arrays), "vss"))

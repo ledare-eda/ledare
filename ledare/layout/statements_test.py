@@ -438,11 +438,11 @@ class BindingRulesTest(unittest.TestCase):
     def test_an_empty_clear_refuses_without_formatting_the_statement(self) -> None:
         # The false-rows rule already supplies the whole refusal. Formatting
         # Cleared(0) would iterate an int; prefixing Cleared(()) would repeat
-        # clear(). Both must return exactly the rule's words through _core.
+        # keep_clear(). Both must return exactly the rule's words through _core.
         for rows in (0, ()):
             self.assertEqual(
                 stated_problem(Cleared(cast(Any, rows))),
-                "clear(): name the rows to keep clear",
+                "keep_clear(): name the rows to keep clear",
             )
 
     def test_clear_reports_the_first_invalid_row(self) -> None:
@@ -450,7 +450,7 @@ class BindingRulesTest(unittest.TestCase):
         # the first-invalid-row rule from reporting the last invalid row.
         self.assertEqual(
             stated_problem(Cleared(cast(Any, (("a",), ("b", 1))))),
-            "clear(\"('a',)\", \"('b', 1)\"): ('a',) names no row",
+            "keep_clear(\"('a',)\", through=\"('b', 1)\"): ('a',) names no row",
         )
 
     def test_spacing_checks_the_first_side_before_consuming_the_second(self) -> None:
@@ -620,7 +620,7 @@ class BindingRulesTest(unittest.TestCase):
             ),
             (rules.NoMatchedEnclosures((bad,), "w"), "name valid devices"),
             (
-                rules.LeastSpaces((), (), bad),
+                rules.AllowMinSpace((), (), bad),
                 "say why the block keeps this minimum rule",
             ),
             (

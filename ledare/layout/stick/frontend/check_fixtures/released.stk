@@ -15,35 +15,31 @@ layout(
                 t_alike := track(
                     wire(
                         "outn",
-                        outer(contacts(left(pair), "outn"), -1),
-                        outn_l := inner(contacts(left(pair), "outn")),
+                        outer(contacts(left(pair)), -1),
+                        outn_l := inner(contacts(left(pair))),
                     ),
                     wire(
                         "outn",
-                        outn_r := inner(contacts(right(pair), "outn")),
-                        outer(contacts(right(pair), "outn"), -1),
+                        outn_r := inner(contacts(right(pair))),
+                        outer(contacts(right(pair)), -1),
                     ),
                 ),
                 t_missing := track(
                     wire(
                         "tail",
-                        outer(contacts(left(pair), "tail"), -1),
-                        tail_l := inner(contacts(left(pair), "tail")),
+                        outer(contacts(left(pair)), -1),
+                        tail_l := inner(contacts(left(pair))),
                     ),
-                    wire(
-                        "tail",
-                        inner(contacts(right(pair), "tail")),
-                        outer(contacts(right(pair), "tail"), -1),
-                    ),
+                    wire("tail", inner(contacts(right(pair))), outer(contacts(right(pair)), -1)),
                 ),
                 t_unlike := track(
-                    wire("outp", outp_l := contacts(left(pair), "outp")),
-                    wire("outp", outp_r := contacts(right(pair), "outp")),
+                    wire("outp", outp_l := contacts(left(pair))),
+                    wire("outp", outp_r := contacts(right(pair))),
                 ),
                 pair := row("M1 M2 | M2 M1", sd = "up"),
                 t_gate := track(
-                    wire("inp", inp_l_via := via(inp_l), gate(left(pair), "inp")),
-                    wire("inp", gate(right(pair), "inp"), inp_r),
+                    wire("inp", inp_l_via := via(inp_l), gate(left(pair))),
+                    wire("inp", gate(right(pair)), inp_r),
                 ),
                 bottom := rail("vss"),
             ],

@@ -19,7 +19,7 @@ layout(
             rows = [
                 mixed := cells(
                     "XK XV",
-                    above = [t := track(wire("bias", contacts(mixed, "bias"), c, layer = "m4"))],
+                    above = [t := track(wire("bias", contacts(mixed), c, layer = "m4"))],
                 ),
             ],
         ),

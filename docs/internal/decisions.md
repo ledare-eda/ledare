@@ -711,7 +711,7 @@ that it needs. [Details](decisions/routing.md#routing-on-placed-terminals).
 **A drawer places shapes at Ledare's drawn space and proves them legal at the
 PDK's least.** `Tech.drawn_space` is where shapes are placed: on gf180mcuD two
 nets' metal and the rows' poly to COMP stand at Ledare's relaxed figures,
-derived from the PDK's, where no `least_spaces` statement keeps the least, a
+derived from the PDK's, where no `allow_min_space` statement keeps the least, a
 via's second cut's included, and the lowering keeps the room of G13's end pads
 at its vias' cuts so, unless `no_end_pads` releases it; `Tech.space`, the PDK's
 least, is what a check of legality reads. The descriptor holds the PDK's figures

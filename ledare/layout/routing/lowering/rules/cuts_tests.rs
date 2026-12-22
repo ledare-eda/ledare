@@ -627,7 +627,7 @@ fn matched_metal_keeps_least_drawn_and_stated_spacing() {
             ..Default::default()
         };
         let least = statements::Relaxation {
-            kind: statements::Relaxed::LeastSpaces,
+            kind: statements::Relaxed::AllowMinSpace,
             nets: vec!["other".into()],
             layers: vec!["m2".into()],
             why: "least space".into(),

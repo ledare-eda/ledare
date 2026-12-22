@@ -12,10 +12,10 @@ layout(
                 right_end(pair, tail, ground),
             ],
             rows = [
-                t_outn := track(wire("outn", outn_col, contacts(pair, "outn"))),
+                t_outn := track(wire("outn", outn_col, contacts(pair))),
                 pair := row("M1 M2", sd = "up"),
                 tail := row("M0", sd = "up"),
-                t_bias := track(wire("bias", [gate(tail, "bias"), bias_col])),
+                t_bias := track(wire("bias", [gate(tail), bias_col])),
                 ground := rail("vss"),
             ],
         ),

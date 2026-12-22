@@ -35,16 +35,13 @@ layout(
                 pmos := row(
                     "MPA MPB",
                     above = [
-                        t_ab := track(
-                            wire("a", a_pin, gate(pmos, "a")),
-                            wire("b", gate(pmos, "b"), b_pin),
-                        ),
+                        t_ab := track(wire("a", a_pin, gate(pmos)), wire("b", gate(pmos), b_pin)),
                     ],
                     sd = "down",
                 ),
-                t_x := track(wire("x", contacts(pmos, "x"), x_join := via(x_col))),
-                t_y := track(wire("y", contacts(pmos, "y"), y_pin)),
-                taps := rail("vdd", contacts(pmos, "vdd"), vdd_pin),
+                t_x := track(wire("x", contacts(pmos), x_join := via(x_col))),
+                t_y := track(wire("y", contacts(pmos), y_pin)),
+                taps := rail("vdd", contacts(pmos), vdd_pin),
             ],
         ),
         frame(
@@ -58,10 +55,10 @@ layout(
             rows = [
                 otop := rail("x"),
                 ringtop := rail("vdd"),
-                t_g := track(wire("g", g_pin, gate(other, "g"))),
+                t_g := track(wire("g", g_pin, gate(other))),
                 other := row("MPC", sd = "down"),
-                t_d := track(wire("d", contacts(other, "d"), d_pin)),
-                bottom := rail("vdd", contacts(other, "vdd"), ring = ringtop),
+                t_d := track(wire("d", contacts(other), d_pin)),
+                bottom := rail("vdd", contacts(other), ring = ringtop),
                 obot := rail("x", ring = otop),
             ],
         ),

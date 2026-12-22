@@ -341,15 +341,15 @@ pub fn read<'a>(
         &base_shapes,
         tech,
     )?;
-    let least_spaces: Vec<Relaxation> = request
+    let allow_min_space: Vec<Relaxation> = request
         .stated
         .iter()
         .filter_map(|s| match s {
-            Stated::Relaxation(r) if r.kind == Relaxed::LeastSpaces => Some(r.clone()),
+            Stated::Relaxation(r) if r.kind == Relaxed::AllowMinSpace => Some(r.clone()),
             _ => None,
         })
         .collect();
-    let mut spaced = spacings::spaces_asked(tech, &graph.spacings, &least_spaces)?;
+    let mut spaced = spacings::spaces_asked(tech, &graph.spacings, &allow_min_space)?;
     spaced.shields = request
         .stated
         .iter()
@@ -790,7 +790,7 @@ pub fn rows_held<'a>(
     }
     // A shape that a row owns whose top another row's offset stands by, a
     // guard ring's conductor piece, which reaches the next row's bottom as
-    // the placement draws it again (rows/native.rs's `placed_rings`).
+    // the placement draws it again (rows/native/tap_rows.rs's `placed_rings`).
     let mut shape_tops = Ordered::new();
     for p in placed.iter() {
         for (s, (_, (top, _))) in p.edges.iter() {

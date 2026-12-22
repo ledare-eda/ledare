@@ -187,12 +187,12 @@ fn a_track_edit_in_a_row_of_cells_keeps_its_list_and_the_rows_turns() {
                     mirrored = [\"X1\"],
                     turned = {\"X1\": 90, \"X2\": 270},
                     above = [
-                        ua1 := track(wire(\"a\", contacts(stages, \"a\"))),
-                        ua2 := track(wire(\"y\", contacts(stages, \"y\"))),
+                        ua1 := track(wire(\"a\", contacts(stages))),
+                        ua2 := track(wire(\"y\", contacts(stages))),
                     ],
                     below = [
-                        ub1 := track(wire(\"vdd\", contacts(stages, \"vdd\"))),
-                        ub2 := track(wire(\"vss\", contacts(stages, \"vss\"), layer = \"m3\")),
+                        ub1 := track(wire(\"vdd\", contacts(stages))),
+                        ub2 := track(wire(\"vss\", contacts(stages), layer = \"m3\")),
                     ],
                 ),
             ],

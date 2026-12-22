@@ -13,7 +13,7 @@
 //!   with an axis (whether or not another row has one);
 //! - an undeclared symmetry mirrored by a row of resistors and transistors is
 //!   refused;
-//! - `clear(...)` refuses a row of resistors and a row of a capacitor;
+//! - `keep_clear(...)` refuses a row of resistors and a row of a capacitor;
 //! - widening a gap below a capacitor row moves the row, its pins, and its
 //!   object box up by the exact widening while preserving `object_spaces`.
 

@@ -531,10 +531,18 @@ fn join_endpoint(end: &JoinEndpoint) -> P {
     match end {
         JoinEndpoint::Label(r) => name(r),
         JoinEndpoint::ContactSet(set) => contact_set(set),
-        JoinEndpoint::Gate { of, net, parts, .. } => self::parts(
-            call("gate", vec![self::of(of), string(net)], Vec::new()),
-            parts,
-        ),
+        JoinEndpoint::Contacts {
+            of, parts, pins, ..
+        } => {
+            let mut kw = Keywords::new();
+            if let Some((word, value)) = pin_filter(pins) {
+                kw = kw.p(word, Some(value));
+            }
+            self::parts(call("contacts", vec![contacts_of(of)], kw.done()), parts)
+        }
+        JoinEndpoint::Gate { of, parts, .. } => {
+            self::parts(call("gate", vec![self::of(of)], Vec::new()), parts)
+        }
     }
 }
 
@@ -697,7 +705,7 @@ fn column(column: &Column) -> P {
         "column",
         vec![string(&column.net)],
         Keywords::new()
-            .p("over", column.over.as_ref().map(contact_set))
+            .p("centred_on", column.centred_on.as_ref().map(contact_set))
             .formula("layer", &column.layer)
             .formula("min_width", &column.width)
             .entries(
@@ -872,7 +880,7 @@ fn contacts<O>(contacts: &Contacts<O>, of: impl Fn(&O) -> P) -> P {
         parts(
             call(
                 "contacts",
-                vec![of(&contacts.of), string(&contacts.net)],
+                vec![of(&contacts.of)],
                 kw.formula("cuts", &contacts.cuts)
                     .formula("continues", &contacts.continues)
                     .done(),
@@ -888,7 +896,7 @@ fn gate(gate: &Gate) -> P {
         parts(
             call(
                 "gate",
-                vec![of(&gate.of), string(&gate.net)],
+                vec![of(&gate.of)],
                 Keywords::new()
                     .formula("cuts", &gate.cuts)
                     .formula("head_cuts", &gate.head_cuts)
@@ -1125,13 +1133,13 @@ fn statement(statement: &Statement) -> P {
         StatementKind::Spacing { a, b, times } => {
             ("spacing", vec![f(a), f(b)], k.required("times", times))
         }
-        StatementKind::LeastSpaces { nets, layers } => (
-            "least_spaces",
+        StatementKind::AllowMinSpace { nets, layers } => (
+            "allow_min_space",
             Vec::new(),
             k.formula("nets", nets).formula("layers", layers),
         ),
-        StatementKind::LeastWidths { nets, layers } => (
-            "least_widths",
+        StatementKind::NoWidening { nets, layers } => (
+            "no_widening",
             Vec::new(),
             k.formula("nets", nets).formula("layers", layers),
         ),
@@ -1144,11 +1152,11 @@ fn statement(statement: &Statement) -> P {
                 false,
             ),
         ),
-        StatementKind::Clear { first, last } => {
-            let mut args = vec![name(first)];
-            args.extend(last.as_ref().map(name));
-            ("clear", args, k)
-        }
+        StatementKind::KeepClear { first, through } => (
+            "keep_clear",
+            vec![name(first)],
+            k.p("through", through.as_ref().map(name)),
+        ),
         StatementKind::SameMetal { devices, coverage } => (
             "same_metal",
             vec![f(devices)],
@@ -1193,8 +1201,8 @@ fn statement(statement: &Statement) -> P {
         StatementKind::LeastGap { a, b, length } => {
             ("least_gap", vec![name(a), name(b), f(length)], k)
         }
-        StatementKind::MostGap { a, b, length } => {
-            ("most_gap", vec![name(a), name(b), f(length)], k)
+        StatementKind::MaxCentreDistance { a, b, length } => {
+            ("max_centre_distance", vec![name(a), name(b), f(length)], k)
         }
         StatementKind::ExactGap { a, b, length } => {
             ("exact_gap", vec![name(a), name(b), f(length)], k)

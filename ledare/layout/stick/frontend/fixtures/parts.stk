@@ -8,14 +8,14 @@ layout(
         frame(
             columns = [
                 left_end(pair),
-                a := column("outn", over = inner(contact_set(left(pair), "outn"))),
-                b := column("outp", over = outer(inner(contact_set(right(pair), "outp"), n), -1)),
+                a := column("outn", centred_on = inner(contact_set(left(pair), "outn"))),
+                b := column("outp", centred_on = outer(inner(contact_set(right(pair), "outp"), n), -1)),
                 right_end(pair),
             ],
             rows = [
                 t := track(
-                    wire("outn", [contacts(left(pair), "outn"), a]),
-                    wire("outp", [contacts(right(pair), "outp"), b]),
+                    wire("outn", [contacts(left(pair)), a]),
+                    wire("outp", [contacts(right(pair)), b]),
                 ),
                 pair := row("M1 M2 | M2 M1", sd = "up"),
             ],

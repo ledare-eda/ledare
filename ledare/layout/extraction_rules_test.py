@@ -112,11 +112,12 @@ def _draw_resistor(block: Block, pdk: pdk_lib.Pdk) -> Cell:
     through `script_layout` and `draw`."""
     script = (
         "def layout():\n"
-        '    place_rows([resistors("r", "R1", tap = "down")])\n'
+        '    r = resistors("r", "R1", tap = "down")\n'
+        "    place_rows([r])\n"
         "    return interface(\n"
         "        ports = [\n"
-        '            port("a", contacts("r", "a")[0]),\n'
-        '            port("b", contacts("r", "b")[0]),\n'
+        '            port("a", contacts(r, "a")[0]),\n'
+        '            port("b", contacts(r, "b")[0]),\n'
         '            port("vss", terminal("r_rail", source = "r.rail")),\n'
         "        ],\n"
         "    )\n"

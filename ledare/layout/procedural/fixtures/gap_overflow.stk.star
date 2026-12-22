@@ -5,13 +5,15 @@
 `place_rows`, as the placement moves no row so far."""
 
 def layout():
+    pair = row("pair", "M1 M2", sd = "up")
+    tail = row("tail", "M0", sd = "up")
     place_rows(
         [
             rail("top", "vdd"),
             row("loads", "M3 M4", sd = "down"),
-            row("pair", "M1 M2", sd = "up"),
-            row("tail", "M0", sd = "up"),
+            pair,
+            tail,
             rail("ground", "vss"),
         ],
-        gaps = [least_gap("pair", "tail", 9223372036854775807)],
+        gaps = [least_gap(pair, tail, 9223372036854775807)],
     )

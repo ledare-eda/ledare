@@ -255,7 +255,7 @@ fn native_area_requires_existing_qualified_metal() {
                     } else {
                         "short_escape (m2, link) and existing geometry (m2, b0) lack a proven \
                         separation of 0.31 um, by Ledare's relaxed space, which \
-                        least_spaces(...) would let stand at the least; add a spatial order \
+                        allow_min_space(...) would let stand at the least; add a spatial order \
                         between the relevant segments, junctions or placed objects, or change \
                         the explicit path. No detour was chosen."
                     };
@@ -575,7 +575,7 @@ fn interior_joint_keeps_branch_via_order_and_export() {
             the explicit path. No detour was chosen."
         } else {
             "one (m2, link) and existing geometry (m2, b0) lack a proven separation of 0.31 um, \
-            by Ledare's relaxed space, which least_spaces(...) would let stand at the least; add \
+            by Ledare's relaxed space, which allow_min_space(...) would let stand at the least; add \
             a spatial order between the relevant segments, junctions or placed objects, or \
             change the explicit path. No detour was chosen."
         };
@@ -780,7 +780,7 @@ fn obstacle_needs_a_selected_side() {
     assert_eq!(
         failed(&refused, "unproven"),
         "link.spine (m1, link) and existing geometry (m1, b0) lack a proven separation of 0.255 \
-        um, by Ledare's relaxed space, which least_spaces(...) would let stand at the least; add \
+        um, by Ledare's relaxed space, which allow_min_space(...) would let stand at the least; add \
         a spatial order between the relevant segments, junctions or placed objects, or change \
         the explicit path. No detour was chosen."
     );

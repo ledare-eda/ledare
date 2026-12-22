@@ -292,7 +292,7 @@ rust_test(
 
 # The blocks whose diagrams state the techniques that `finish` checks on
 # the drawn cell, each with the label of its drawing lines on the PDK that
-# stated_techniques_test draws it on: the rows kept clear (`clear`), five,
+# stated_techniques_test draws it on: the rows kept clear (`keep_clear`), five,
 # and the shielded column (`shield`), the mirror bank's.
 _STATED_TECHNIQUES = [
     ("current_dac", "//blocks/current_dac:current_dac_gf180mcuD_drawing_lines"),

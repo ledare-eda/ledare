@@ -200,7 +200,7 @@ class FoldedCascodeCrossingsTest(unittest.TestCase):
         # the two nets' m2 that faces across the axis at one height, held
         # apart by at least the space that the layout draws two nets' m2 at
         # (`Tech.drawn_space`, G13's relaxed space on gf180mcuD), the
-        # inputs' by the least, which the diagram's `least_spaces` lets them
+        # inputs' by the least, which the diagram's `allow_min_space` lets them
         # stand at (`Tech.space`). Without
         # those statements f1's free end beside ibias's diode track stood
         # other than f2's step, and the capacitances between f1 and ibias
@@ -251,7 +251,7 @@ def _relabelled(text: str) -> str:
     """`text` with each of its labels renamed, wherever it names one
     outside a string, so that the names sort the other way round: not where
     a word of the format is called, as the label `gate` is also the word
-    `gate(row, net)`, which a label never is."""
+    `gate(row)`, which a label never is."""
     labels = sorted(set(_LABEL.findall(text)))
     renamed = {label: f"z{len(labels) - k:03d}" for k, label in enumerate(labels)}
     word = re.compile(r"\b(" + "|".join(map(re.escape, labels)) + r")\b(?!\s*\()")

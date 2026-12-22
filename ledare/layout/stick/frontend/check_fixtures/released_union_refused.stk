@@ -13,13 +13,13 @@ layout(
                 t_tail := track(
                     wire(
                         "tail",
-                        outer(contacts(left(pair), "tail"), -1),
-                        tail_l := inner(contacts(left(pair), "tail")),
+                        outer(contacts(left(pair)), -1),
+                        tail_l := inner(contacts(left(pair))),
                     ),
                     wire(
                         "tail",
-                        tail_r := inner(contacts(right(pair), "tail")),
-                        outer(contacts(right(pair), "tail"), -1),
+                        tail_r := inner(contacts(right(pair))),
+                        outer(contacts(right(pair)), -1),
                     ),
                 ),
                 pair := row("M1 M2 | M2 M1", sd = "up"),

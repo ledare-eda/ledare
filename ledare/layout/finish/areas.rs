@@ -323,12 +323,12 @@ pub fn words(piece: &Small<'_>, contact: Option<Contact<'_>>) -> String {
             let take = if c.script {
                 format!(
                     "take it by routing of its own, a segment or an access from \
-                     `contacts(\"{name}\", \"{net}\")`",
+                     `contacts({name}, \"{net}\")`",
                     name = c.name
                 )
             } else {
                 format!(
-                    "take it by a wire, `track(wire(\"{net}\", contacts({name}, \"{net}\")))`",
+                    "take it by a wire, `track(wire(\"{net}\", contacts({name})))`",
                     name = c.name
                 )
             };

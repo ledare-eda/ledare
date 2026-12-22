@@ -7,18 +7,20 @@ devices alone and crosses no cut, which it exports.
 
 def core():
     """The pair about its axis over the tail, its nets pinned."""
+    pair = row("pair", "M1 | M2", sd = "up")
+    tail = row("tail", "M0", sd = "up")
     place_rows([
-        row("pair", "M1 | M2", sd = "up"),
-        row("tail", "M0", sd = "up"),
+        pair,
+        tail,
         rail("ground", "vss"),
     ])
     return interface(ports = [
-        port("inp", gate("pair", "inp")[0]),
-        port("inn", gate("pair", "inn")[0]),
-        port("bias", gate("tail", "bias")[0]),
-        port("outp", contacts("pair", "outp")[0]),
-        port("outn", contacts("pair", "outn")[0]),
-        port("tail", contacts("pair", "tail")[0]),
+        port("inp", gate(pair, "inp")[0]),
+        port("inn", gate(pair, "inn")[0]),
+        port("bias", gate(tail, "bias")[0]),
+        port("outp", contacts(pair, "outp")[0]),
+        port("outn", contacts(pair, "outn")[0]),
+        port("tail", contacts(pair, "tail")[0]),
         port("vss", terminal("ground_pin", source = "ground.rail")),
     ])
 

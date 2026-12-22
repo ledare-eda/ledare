@@ -14,10 +14,10 @@ layout(
                     wire(
                         "vss",
                         [
-                            outer(contacts(left(pair), "vss", cuts = "one")),
-                            inner(contacts(left(pair), "vss"), -1),
-                            inner(contacts(right(pair), "vss"), -1),
-                            outer(contacts(right(pair), "vss", cuts = "one")),
+                            outer(contacts(left(pair), cuts = "one")),
+                            inner(contacts(left(pair)), -1),
+                            inner(contacts(right(pair)), -1),
+                            outer(contacts(right(pair), cuts = "one")),
                             c,
                         ],
                     ),

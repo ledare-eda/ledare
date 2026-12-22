@@ -628,7 +628,7 @@ fn unbutted_uses_outermost_band_edges_for_flared_outer_ends() {
 
 /// `unmarked_sharing` passes on Case A (`220 ~ 700 nm`, `220 ~ 830 nm`) and
 /// Case B (`220 ~ 300 nm`, `300 ~ 220 nm`, both `~` and `.`, across default /
-/// `least_spaces(layers="poly")` / `least_spaces(layers="diff")` / both), and
+/// `allow_min_space(layers="poly")` / `allow_min_space(layers="diff")` / both), and
 /// reports unmarked stepping when the mark is omitted.
 #[test]
 fn unmarked_sharing_handles_flared_case_a_and_case_b_steps() {
@@ -682,7 +682,7 @@ fn unmarked_sharing_handles_flared_case_a_and_case_b_steps() {
     }
 
     // 2. Case B: `220 ~ 300 nm` and `300 ~ 220 nm` with both `~` and `.` across
-    // all `least_spaces` lengths (actual drawn 600/110, 590/100, 580/110,
+    // all `allow_min_space` lengths (actual drawn 600/110, 590/100, 580/110,
     // 560/100 and bare step_len boundaries 550/110, 540/100).
     for (step_len, neck) in [
         (600, 110),

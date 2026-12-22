@@ -159,7 +159,7 @@ _REVERSED_ORDER_REFUSAL = (
     "q_pin@high (crossings_latch.stk:37:41) on m2, keeping the room of "
     "qb_pin@high's end pad on m2, which no_end_pads('qb', layers='m2', "
     "at='qb_pin@high', why=...) would release, 0.31 um apart on m2 by "
-    "Ledare's relaxed space, which least_spaces(...) would let stand at the "
+    "Ledare's relaxed space, which allow_min_space(...) would let stand at the "
     "least: q_pin@high.x >= qb_pin@high.x + 0.72 um\n"
     "  left_of(q_pin, vdd): q_pin/high-top (crossings_latch.stk:26:17) left of "
     "row.vdd (crossings_latch.stk:41:17): q_pin@high.x <= -1.125 um\n"
@@ -227,11 +227,11 @@ _ORDINARY_CONFLICT_REFUSAL = (
     "  above(t_high, low): t_high.qb/qb_left-qb_step "
     "(crossings_latch.stk:38:33) above low.q/q_pin-q_step "
     "(crossings_latch.stk:40:30) on m2, 0.31 um apart on m2 by Ledare's "
-    "relaxed space, which least_spaces(...) would let stand at the least: "
+    "relaxed space, which allow_min_space(...) would let stand at the least: "
     "qb_left@t_high.y >= q_pin@low.y + 0.59 um\n"
     "  above(high, t_high): high.q/q_pin-right (crossings_latch.stk:37:31) "
     "above t_high.qb/qb_left-qb_step (crossings_latch.stk:38:33) on m2, "
-    "0.31 um apart on m2 by Ledare's relaxed space, which least_spaces(...) "
+    "0.31 um apart on m2 by Ledare's relaxed space, which allow_min_space(...) "
     "would let stand at the least: q_pin@high.y >= qb_left@t_high.y + 0.59 um"
 )
 

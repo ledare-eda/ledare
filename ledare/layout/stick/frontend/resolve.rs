@@ -535,7 +535,7 @@ fn checked(
     variant.callees.sort_by(|a, b| a.name.cmp(&b.name));
     if diagnostics.is_empty() {
         // The symmetry statements are judged first, so that the checks read
-        // their images: `clear` places a wire's free end where its image
+        // their images: `keep_clear` places a wire's free end where its image
         // puts it.
         let checked = symmetry::check(&variant, facts);
         diagnostics.extend(checked.diagnostics);
@@ -606,6 +606,7 @@ fn built(
         labels: BTreeMap::new(),
         joins: BTreeMap::new(),
         things: Vec::new(),
+        strap_nets: BTreeMap::new(),
         rings: Vec::new(),
         bodies: BTreeMap::new(),
         placed: BTreeMap::new(),
@@ -658,6 +659,8 @@ struct Builder<'a> {
     /// The things that exist, by `Id`: their label, range and frame, and
     /// their definition once the second pass builds it.
     things: Vec<Pending>,
+    /// The net of each labelled strap.
+    strap_nets: BTreeMap<Id, String>,
     /// The rings of the frame being built: each bottom rail, the top that it
     /// names, and where.
     rings: Vec<(Id, Id, Span)>,
@@ -917,6 +920,7 @@ impl<'a> Builder<'a> {
                 wire_exists,
                 Some(frame),
             );
+            let net = wire.thing.net.value.as_str();
             for item in &wire.thing.joins {
                 for join in joins(item) {
                     match join {
@@ -924,10 +928,10 @@ impl<'a> Builder<'a> {
                             self.slot(Kind::Via, &via.label, via.range, wire_exists, Some(frame));
                         }
                         doc::Join::Contacts(c) => {
-                            self.labelled_join(&c.label, c.range, wire_exists, &c.net.value);
+                            self.labelled_join(&c.label, c.range, wire_exists, net);
                         }
                         doc::Join::Gate(g) => {
-                            self.labelled_join(&g.label, g.range, wire_exists, &g.net.value);
+                            self.labelled_join(&g.label, g.range, wire_exists, net);
                         }
                         doc::Join::Column(_) | doc::Join::End(_) => {}
                     }
@@ -965,10 +969,10 @@ impl<'a> Builder<'a> {
                         self.slot(Kind::Via, &via.label, via.range, exists, frame);
                     }
                     doc::StrapJoin::Contacts(c) => {
-                        self.labelled_join(&c.label, c.range, exists, &c.net.value);
+                        self.labelled_join(&c.label, c.range, exists, net);
                     }
                     doc::StrapJoin::Gate(g) => {
-                        self.labelled_join(&g.label, g.range, exists, &g.net.value);
+                        self.labelled_join(&g.label, g.range, exists, net);
                     }
                     doc::StrapJoin::Name(_) => {}
                 }
@@ -979,7 +983,7 @@ impl<'a> Builder<'a> {
     /// Whether `name` labels a join that makes no thing, a strap's landing
     /// on a rail among them, that exists in this variant: a label may name
     /// a landing in one variant and a via in another, which `left_of`,
-    /// `above` and `most_gap` take there.
+    /// `above` and `max_centre_distance` take there.
     fn landing_here(&self, name: &str) -> bool {
         self.joins
             .get(name)
@@ -1698,6 +1702,7 @@ impl<'a> Builder<'a> {
                 let strap_index = straps.len();
                 if s.label.is_some() {
                     let id = self.defined(s.range);
+                    self.strap_nets.insert(id, built.net.clone());
                     self.define(
                         id,
                         Def::Strap(StrapRef {
@@ -2204,8 +2209,8 @@ impl<'a> Builder<'a> {
                 range,
             } => {
                 let id = self.reference(run)?;
-                let first = self.join_endpoint(first)?;
-                let last = self.join_endpoint(last)?;
+                let first = self.join_endpoint(first, id)?;
+                let last = self.join_endpoint(last, id)?;
                 Some(AccessExpr::BetweenJoins {
                     run: id,
                     first: Box::new(first),
@@ -2238,7 +2243,21 @@ impl<'a> Builder<'a> {
         }
     }
 
-    fn join_endpoint(&mut self, end: &doc::JoinEndpoint) -> Option<JoinEndpoint> {
+    /// The net of `run`, a wire, a rail, a column or a labelled strap, which
+    /// is resolved before the interface is.
+    fn run_net(&self, run: Id) -> Option<String> {
+        match self.things[run.index()].3.as_ref()? {
+            Def::Wire(wire) => Some(wire.net.clone()),
+            Def::Rail(rail) => Some(rail.net.clone()),
+            Def::Column(column) => Some(column.net.clone()),
+            Def::Strap(_) => self.strap_nets.get(&run).cloned(),
+            _ => None,
+        }
+    }
+
+    /// An endpoint of `between_joins` on `run`, whose own joins `contacts` and
+    /// `gate` select, of its net.
+    fn join_endpoint(&mut self, end: &doc::JoinEndpoint, run: Id) -> Option<JoinEndpoint> {
         match end {
             doc::JoinEndpoint::Label(r) => {
                 if let Some(joins) = self.joins.get(&r.name) {
@@ -2286,17 +2305,24 @@ impl<'a> Builder<'a> {
             doc::JoinEndpoint::ContactSet(set) => {
                 Some(JoinEndpoint::ContactSet(self.contact_set(set)?))
             }
-            doc::JoinEndpoint::Gate {
+            doc::JoinEndpoint::Contacts {
                 of,
-                net,
                 parts,
+                pins,
                 range,
-            } => {
+            } => Some(JoinEndpoint::ContactSet(ContactSet {
+                of: self.contacts_of(of)?,
+                net: self.run_net(run)?,
+                parts: self.parts(parts)?,
+                pins: pins.clone(),
+                range: *range,
+            })),
+            doc::JoinEndpoint::Gate { of, parts, range } => {
                 let of = match of {
                     doc::Of::Row(row) => self.reference(row).map(|band| Of { band, half: None }),
                     doc::Of::Half(half) => self.half(half),
                 }?;
-                let net = self.net(net);
+                let net = self.run_net(run)?;
                 let parts = self.parts(parts)?;
                 Some(JoinEndpoint::Gate {
                     of,
@@ -2627,6 +2653,7 @@ impl<'a> Builder<'a> {
                 let strap_index = straps.len();
                 if s.label.is_some() {
                     let id = self.defined(s.range);
+                    self.strap_nets.insert(id, built.net.clone());
                     self.define(
                         id,
                         Def::Strap(StrapRef {
@@ -2935,13 +2962,16 @@ impl<'a> Builder<'a> {
 
     fn column(&mut self, column: &doc::Column) -> Column {
         let net = self.net(&column.net);
-        let over = column.over.as_ref().and_then(|set| self.contact_set(set));
+        let over = column
+            .centred_on
+            .as_ref()
+            .and_then(|set| self.contact_set(set));
         let layer = self.layer(&column.layer, "m3");
         let width = self.keyword(&column.width);
         let to = self.edges(&column.to);
         Column {
             net,
-            over,
+            centred_on: over,
             layer,
             width,
             unordered: Vec::new(),
@@ -3013,12 +3043,11 @@ impl<'a> Builder<'a> {
                         }
                         doc::Of::Half(half) => self.half(half),
                     };
-                    let net = self.net(&contacts.net);
                     let cuts = self.cuts(&contacts.cuts);
                     if let Some(of) = of {
                         joins.push(RailJoin::Contacts(Contacts {
                             of,
-                            net,
+                            net: net.clone(),
                             cuts,
                             parts: Vec::new(),
                             pins: None,
@@ -3028,7 +3057,7 @@ impl<'a> Builder<'a> {
                     }
                 }
                 doc::RailJoin::Gate(gate) => {
-                    if let Some(gate) = self.gate(gate) {
+                    if let Some(gate) = self.gate(gate, &net) {
                         joins.push(RailJoin::Gate(gate));
                     }
                 }
@@ -3101,8 +3130,10 @@ impl<'a> Builder<'a> {
                         })
                     }
                     doc::Join::Via(via) => self.via(via, Some(id), cuts).map(Join::Via),
-                    doc::Join::Contacts(contacts) => self.contacts(contacts).map(Join::Contacts),
-                    doc::Join::Gate(gate) => self.gate(gate).map(Join::Gate),
+                    doc::Join::Contacts(contacts) => {
+                        self.contacts(contacts, &net).map(Join::Contacts)
+                    }
+                    doc::Join::Gate(gate) => self.gate(gate, &net).map(Join::Gate),
                     doc::Join::End(range) => Some(Join::End(*range)),
                 };
                 built.extend(join);
@@ -3160,15 +3191,15 @@ impl<'a> Builder<'a> {
         }
     }
 
-    fn contacts(&mut self, contacts: &doc::Contacts) -> Option<Contacts> {
+    /// A wire's or a strap's join with contacts, of `net`, its owner's.
+    fn contacts(&mut self, contacts: &doc::Contacts, net: &str) -> Option<Contacts> {
         let of = self.contacts_of(&contacts.of);
-        let net = self.net(&contacts.net);
         let cuts = self.cuts(&contacts.cuts);
         let parts = self.parts(&contacts.parts);
         let continues = self.keyword(&contacts.continues).unwrap_or(false);
         Some(Contacts {
             of: of?,
-            net,
+            net: net.to_string(),
             cuts,
             parts: parts?,
             pins: contacts.pins.clone(),
@@ -3177,12 +3208,12 @@ impl<'a> Builder<'a> {
         })
     }
 
-    fn gate(&mut self, gate: &doc::Gate) -> Option<Gate> {
+    /// A join with gate straps, of `net`, its owner's.
+    fn gate(&mut self, gate: &doc::Gate, net: &str) -> Option<Gate> {
         let of = match &gate.of {
             doc::Of::Row(row) => self.reference(row).map(|band| Of { band, half: None }),
             doc::Of::Half(half) => self.half(half),
         };
-        let net = self.net(&gate.net);
         let cuts = self.cuts(&gate.cuts);
         let head_cuts = self
             .keyword(&gate.head_cuts)
@@ -3190,7 +3221,7 @@ impl<'a> Builder<'a> {
         let parts = self.parts(&gate.parts);
         Some(Gate {
             of: of?,
-            net,
+            net: net.to_string(),
             cuts,
             head_cuts,
             parts: parts?,
@@ -3290,9 +3321,9 @@ impl<'a> Builder<'a> {
                     }
                     doc::StrapJoin::Via(via) => self.via(via, None, cuts).map(StrapJoin::Via),
                     doc::StrapJoin::Contacts(contacts) => {
-                        self.contacts(contacts).map(StrapJoin::Contacts)
+                        self.contacts(contacts, &net).map(StrapJoin::Contacts)
                     }
-                    doc::StrapJoin::Gate(gate) => self.gate(gate).map(StrapJoin::Gate),
+                    doc::StrapJoin::Gate(gate) => self.gate(gate, &net).map(StrapJoin::Gate),
                 };
                 built.extend(join);
             }
@@ -3482,18 +3513,18 @@ impl<'a> Builder<'a> {
                     times: self.value(times).unwrap_or_default(),
                 }
             }
-            K::LeastSpaces { nets, layers } => {
+            K::AllowMinSpace { nets, layers } => {
                 let nets = self.keyword(nets).unwrap_or_default();
                 let nets = self.nets(nets, statement.range);
-                StatementKind::LeastSpaces {
+                StatementKind::AllowMinSpace {
                     nets,
                     layers: self.keyword(layers).unwrap_or_default(),
                 }
             }
-            K::LeastWidths { nets, layers } => {
+            K::NoWidening { nets, layers } => {
                 let nets = self.keyword(nets).unwrap_or_default();
                 let nets = self.nets(nets, statement.range);
-                StatementKind::LeastWidths {
+                StatementKind::NoWidening {
                     nets,
                     layers: self.keyword(layers).unwrap_or_default(),
                 }
@@ -3519,13 +3550,13 @@ impl<'a> Builder<'a> {
                     at,
                 }
             }
-            K::Clear { first, last } => {
+            K::KeepClear { first, through } => {
                 let first = self.reference(first);
-                let last = match last {
-                    Some(last) => self.reference(last),
+                let last = match through {
+                    Some(through) => self.reference(through),
                     None => first,
                 };
-                StatementKind::Clear {
+                StatementKind::KeepClear {
                     first: first?,
                     last: last?,
                 }
@@ -3628,7 +3659,7 @@ impl<'a> Builder<'a> {
                     StatementKind::ExactGap { a, b, length }
                 }
             }
-            K::MostGap { a, b, length } => {
+            K::MaxCentreDistance { a, b, length } => {
                 let length = self.value(length)??;
                 for r in [a, b] {
                     if self.landing_here(&r.name) {
@@ -3636,7 +3667,7 @@ impl<'a> Builder<'a> {
                             r.range,
                             format!(
                                 "`{}` is a strap's landing on a rail, which the rail's end \
-                                 holds: `most_gap` bounds a labelled via on the rail, \
+                                 holds: `max_centre_distance` bounds a labelled via on the rail, \
                                  `v := via(column)` in its list",
                                 r.name
                             ),
@@ -3646,7 +3677,7 @@ impl<'a> Builder<'a> {
                 }
                 let x = self.reference(a);
                 let y = self.reference(b);
-                StatementKind::MostGap {
+                StatementKind::MaxCentreDistance {
                     a: x?,
                     b: y?,
                     length,

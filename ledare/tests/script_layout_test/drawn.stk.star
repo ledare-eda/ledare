@@ -69,15 +69,17 @@ def layout():
     Returns:
       The authored physical interface.
     """
+    pair = row("pair", "M1 | M2", sd = "down")
+    ground_row = rail("ground", "vss")
     place_rows([
-        row("pair", "M1 | M2", sd = "down"),
-        rail("ground", "vss"),
+        pair,
+        ground_row,
     ])
 
-    [inp] = gate("pair", "inp")
-    [inn] = gate("pair", "inn")
-    outn = contacts("pair", "outn")
-    outp = contacts("pair", "outp")
+    [inp] = gate(pair, "inp")
+    [inn] = gate(pair, "inn")
+    outn = contacts(pair, "outn")
+    outp = contacts(pair, "outp")
 
     gate_reach, gate_column = _gate("inp", inp)
     drain_made, foot, drain_column = _drain("outn", outn)
@@ -94,7 +96,7 @@ def layout():
     )
 
     # Each source contact strapped down to a pin of its own on the tap's rail.
-    for i, contact in enumerate(contacts("pair", "vss")):
+    for i, contact in enumerate(contacts(pair, "vss")):
         pin = terminal("vss_rail%d" % i, source = "ground.rail")
         segment("vss_strap%d" % i, contact, pin, layer = "m1", direction = "down")
 
@@ -122,8 +124,8 @@ def layout():
 
     # The drains' feet between the row and its tap, and on m3 M2's columns and
     # foot left of the ground's column.
-    above(bound("pair"), foot, bound("ground"), name = "outn_lane")
-    above(bound("pair"), side.counterpart(foot), bound("ground"), name = "outp_lane")
+    above(bound(pair), foot, bound(ground_row), name = "outn_lane")
+    above(bound(pair), side.counterpart(foot), bound(ground_row), name = "outp_lane")
     left_of(side.counterpart(gate_column), ground, layers = ["m3"], name = "gate_ground")
     left_of(side.counterpart(foot), ground, layers = ["m3"], name = "foot_ground")
     left_of(side.counterpart(drain_column), ground, layers = ["m3"], name = "drain_ground")
@@ -131,8 +133,8 @@ def layout():
     # The drains' tracks keep the PDK's least space on m3, a relaxation of each
     # drain stated by a call of its own, its image's after it, which the host
     # checks after the run and the drawing states with the others in one call.
-    least_spaces(nets = ["outn"], layers = ["m3"], why = "the fixture's drains keep the least space")
-    least_spaces(nets = ["outp"], layers = ["m3"], why = "the fixture's drains keep the least space")
+    allow_min_space(nets = ["outn"], layers = ["m3"], why = "the fixture's drains keep the least space")
+    allow_min_space(nets = ["outp"], layers = ["m3"], why = "the fixture's drains keep the least space")
 
     # Its parent, `placing`, joins its pins with its diagram's tracks on m4
     # over the cell, landed on the pins by vias, where the cell's fill gives

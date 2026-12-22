@@ -1658,14 +1658,14 @@ class ProtoTest(unittest.TestCase):
 
     def test_g13s_records_round_trip(self) -> None:
         """What G13 records in a cell: its statements, the rows' (the
-        `least_spaces` that keep the rows at the least), its added strips,
+        `allow_min_space` that keep the rows at the least), its added strips,
         its check's findings, its width pass's outcomes and its end pads'."""
         line = Shape("m3", Rect(0, 0, 280, 2000), "clk")
         cut = Shape("via2", Rect(10, 10, 270, 270), "clk")
         cell = Cell("relaxed")
         cell.add(line.layer, line.rect, line.net, cell_pb2.Shape.GENERATED)
         cell.add("m3", Rect(280, 0, 310, 2000), "clk", relaxed_strip=True)
-        cell.least_widths = [RelaxationStatement(("clk",), ("m3",), "measured")]
+        cell.no_widening = [RelaxationStatement(("clk",), ("m3",), "measured")]
         cell.no_end_pads = [
             RelaxationStatement((), ("m2", "m3"), "coupling"),
             RelaxationStatement(("clk",), ("m3",), "facing ends", ("va", "vb")),
@@ -1695,7 +1695,7 @@ class ProtoTest(unittest.TestCase):
         self.assertEqual(made.shapes, cell.shapes)
         self.assertTrue(made.shapes[1].relaxed_strip)
         for field in (
-            "least_widths",
+            "no_widening",
             "no_end_pads",
             "least_rows",
             "gaps_alike",
@@ -2296,8 +2296,8 @@ def _reference_from_library(library: cell_pb2.Library) -> Cell:
                 for u in proto.geometry.units
             ]
             cell.gaps_alike = [_gaps_alike_record(s) for s in proto.geometry.gaps_alike]
-            cell.least_widths = [
-                _relaxation_record(s) for s in proto.geometry.least_widths
+            cell.no_widening = [
+                _relaxation_record(s) for s in proto.geometry.no_widening
             ]
             cell.no_end_pads = [
                 _relaxation_record(s) for s in proto.geometry.no_end_pads

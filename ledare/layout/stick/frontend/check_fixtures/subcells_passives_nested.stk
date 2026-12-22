@@ -29,14 +29,9 @@ def network():
                     chain := resistors("R1", body := rail("vss"), tap = "down"),
                 ],
                 straps = [
-                    s_outp := strap(
-                        "outp",
-                        contacts(cc, "outp"),
-                        contacts(chain, "outp"),
-                        layer = "m5",
-                    ),
-                    s_mid := strap("mid", contacts(chain, "mid")),
-                    s_vss := strap("vss", contacts(cc, "vss")),
+                    s_outp := strap("outp", contacts(cc), contacts(chain), layer = "m5"),
+                    s_mid := strap("mid", contacts(chain)),
+                    s_vss := strap("vss", contacts(cc)),
                 ],
             ),
         ],
@@ -83,7 +78,7 @@ layout(
             ],
             rows = [
                 wrapped := cells(wrap(), turned = {"wrap": 90}),
-                t_mid := track(wire("mid", [contacts(wrapped, "mid"), mid_col])),
+                t_mid := track(wire("mid", [contacts(wrapped), mid_col])),
             ],
         ),
     ],

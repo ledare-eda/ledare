@@ -336,20 +336,30 @@ impl AccessExpr {
 }
 
 /// One endpoint of `between_joins(run, first, last)`: a labelled endpoint
-/// (column, track, rail, via, join), a `contact_set(...)`, or a `gate(...)`
-/// reference (without construction options like `cuts`).
+/// (column, track, rail, via, join), a `contact_set(...)` of a net of its own,
+/// or the run's own joins by `contacts(...)` or `gate(...)`, of the run's net
+/// and without construction options like `cuts`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum JoinEndpoint {
     /// Labelled thing or join stopping the run.
     Label(Ref<kinds::JoinEndpoint>),
     /// Contact set stopping the run.
     ContactSet(ContactSet),
-    /// Gate strap selection stopping the run.
+    /// `contacts(of)`: the run's joins with contacts stopping it.
+    Contacts {
+        /// Whose contacts.
+        of: ContactsOf,
+        /// Optional `inner`/`outer` part selectors.
+        parts: Vec<Part>,
+        /// `only = [...]` or `without = [...]`.
+        pins: Option<PinFilter>,
+        /// Call span.
+        range: Span,
+    },
+    /// `gate(of)`: the run's joins with gate straps stopping it.
     Gate {
         /// Target row or half-row.
         of: Of,
-        /// Gate net name.
-        net: Spanned<String>,
         /// Optional `inner`/`outer` part selectors.
         parts: Vec<Part>,
         /// Call span.
@@ -363,7 +373,7 @@ impl JoinEndpoint {
         match self {
             JoinEndpoint::Label(r) => r.range,
             JoinEndpoint::ContactSet(set) => set.range,
-            JoinEndpoint::Gate { range, .. } => *range,
+            JoinEndpoint::Contacts { range, .. } | JoinEndpoint::Gate { range, .. } => *range,
         }
     }
 }
@@ -824,9 +834,9 @@ pub enum RailJoin {
     Column(Ref<kinds::Column>),
     /// `via(column, ...)`.
     Via(Labelled<Via>),
-    /// `contacts(row, net)`: contacts strapped to the rail.
+    /// `contacts(row)`: contacts strapped to the rail.
     Contacts(Contacts<Of>),
-    /// `gate(row, net)`: gate straps strapped to the rail.
+    /// `gate(row)`: gate straps strapped to the rail.
     Gate(Gate),
 }
 
@@ -885,9 +895,9 @@ pub enum Join {
     Column(Ref<kinds::Column>),
     /// `via(column, ...)`.
     Via(Labelled<Via>),
-    /// `contacts(of, net)`.
+    /// `contacts(of)`.
     Contacts(Contacts),
-    /// `gate(of, net)`.
+    /// `gate(of)`.
     Gate(Gate),
     /// `end()`: the wire ends here at nothing.
     End(Span),
@@ -907,8 +917,8 @@ pub struct Via<K = kinds::Column> {
     pub range: Span,
 }
 
-/// `contacts(of, net)`: every contact of `net` in a row, a half or a passive
-/// row, optionally narrowed by `only`/`without` on a row of cells or a passive
+/// `contacts(of)`: every contact of its owner's net, the wire's, the rail's or
+/// the strap's, in a row, a half or a passive row, optionally narrowed by `only`/`without` on a row of cells or a passive
 /// row; or, as a wire's join, a part of a half's, `inner(contacts(...), n)`
 /// or `outer(...)`, the words nested.
 #[derive(Clone, Debug, PartialEq)]
@@ -918,8 +928,6 @@ pub struct Contacts<O = ContactsOf> {
     pub label: Option<Spanned<String>>,
     /// Whose contacts.
     pub of: O,
-    /// Their net.
-    pub net: Spanned<String>,
     /// The room for cuts at each.
     pub cuts: Option<Formula<Option<types::Cuts>>>,
     /// The parts taken of the set, innermost word first, each of what the
@@ -938,8 +946,8 @@ pub struct Contacts<O = ContactsOf> {
     pub range: Span,
 }
 
-/// `gate(of, net)`: one via on each gate strap of `net` in a row or a half;
-/// or, as a wire's join, a part of a half's, `inner(gate(...), n)` or
+/// `gate(of)`: one via on each gate strap of its owner's net, the wire's, the
+/// rail's or the strap's, in a row or a half; or, as a wire's join, a part of a half's, `inner(gate(...), n)` or
 /// `outer(...)`, the words nested.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Gate {
@@ -948,8 +956,6 @@ pub struct Gate {
     pub label: Option<Spanned<String>>,
     /// Whose gate straps.
     pub of: Of,
-    /// Their net.
-    pub net: Spanned<String>,
     /// The room for cuts at each.
     pub cuts: Option<Formula<Option<types::Cuts>>>,
     /// The cuts of each head that it lands on, `"one"`: the head holds one
@@ -1000,7 +1006,7 @@ pub enum Side {
     Right,
 }
 
-/// `contact_set(of, net)`: a net's contacts, which `over`, `about`, `left_of`,
+/// `contact_set(of, net)`: a net's contacts, which `centred_on`, `about`, `left_of`,
 /// `meet` and `line_up` name, optionally narrowed by `only`/`without`; or a
 /// part of them, `inner(set, n)` or `outer(set, n)`, the words nested.
 #[derive(Clone, Debug, PartialEq)]
@@ -1291,7 +1297,7 @@ pub struct Column {
     /// The column's net.
     pub net: Spanned<String>,
     /// The contacts whose middle it stands on.
-    pub over: Option<ContactSet>,
+    pub centred_on: Option<ContactSet>,
     /// Its layer.
     pub layer: Option<Formula<Option<types::Layer>>>,
     /// Its width; the layer's least without one.
@@ -1337,9 +1343,9 @@ pub enum StrapJoin {
     /// `via(column, ...)`, or unlabelled `via(rail, cuts = ...)`, the
     /// strap's landing on the rail.
     Via(Labelled<Via<kinds::ColumnOrRail>>),
-    /// `contacts(of, net)`.
+    /// `contacts(of)`.
     Contacts(Contacts),
-    /// `gate(of, net)`.
+    /// `gate(of)`.
     Gate(Gate),
 }
 
@@ -1441,7 +1447,7 @@ pub struct About {
 pub struct Statement {
     /// Which, and its arguments.
     pub kind: StatementKind,
-    /// Its `why` and `when`. `least_spaces`, `least_widths`, `no_end_pads`,
+    /// Its `why` and `when`. `allow_min_space`, `no_widening`, `no_end_pads`,
     /// `allow_unrelated_conductors`, `require` and `exclude_fill` always
     /// have a `why`.
     pub entry: Entry,
@@ -1461,15 +1467,15 @@ pub enum StatementKind {
         /// How many least spaces apart.
         times: Formula<types::Int>,
     },
-    /// `least_spaces(nets = [...], layers = [...], why = ...)`.
-    LeastSpaces {
+    /// `allow_min_space(nets = [...], layers = [...], why = ...)`.
+    AllowMinSpace {
         /// Between wires of these nets only.
         nets: Option<Formula<Option<types::List<types::Net>>>>,
         /// The layers that use their least spaces.
         layers: Option<Formula<Option<types::List<types::PdkLayer>>>>,
     },
-    /// `least_widths(nets = [...], layers = [...], why = ...)`.
-    LeastWidths {
+    /// `no_widening(nets = [...], layers = [...], why = ...)`.
+    NoWidening {
         /// Lines of these nets only, every net where none.
         nets: Option<Formula<Option<types::List<types::Net>>>>,
         /// The metals that stay at their drawn width without G13 widening,
@@ -1486,12 +1492,12 @@ pub enum StatementKind {
         /// where it releases its nets' every via.
         at: Vec<Ref<kinds::Released>>,
     },
-    /// `clear(first, last)`.
-    Clear {
+    /// `keep_clear(first, through = last)`.
+    KeepClear {
         /// The first band.
         first: Ref<kinds::Band>,
-        /// The last band.
-        last: Option<Ref<kinds::Band>>,
+        /// The last band, of a span of more than one.
+        through: Option<Ref<kinds::Band>>,
     },
     /// `same_metal(devices, coverage = ...)`.
     SameMetal {
@@ -1577,10 +1583,10 @@ pub enum StatementKind {
         /// The gap, in nm; `None` removes the statement.
         length: Formula<Option<types::Int>>,
     },
-    /// `most_gap(a, b, length)`: two columns' centre lines at most a length
+    /// `max_centre_distance(a, b, length)`: two columns' centre lines at most a length
     /// apart across x, or two joins' points at most a length apart up and
     /// down.
-    MostGap {
+    MaxCentreDistance {
         /// One column, or one join.
         a: Ref<kinds::Gapped>,
         /// The other.
@@ -1747,7 +1753,7 @@ pub mod kinds {
         /// A column.
         Column, "Column", [Column]);
     ref_kind!(
-        /// What `left_end`, `right_end`, `clear` and the gaps name.
+        /// What `left_end`, `right_end`, `keep_clear` and the gaps name.
         Band, "Band", [Row, Resistors, Capacitors, CapacitorUnits, Diodes, Cells, Rail]);
     ref_kind!(
         /// What `within` names.
@@ -1772,7 +1778,7 @@ pub mod kinds {
         /// A strap's join by name.
         ColumnOrRail, "Column | Rail", [Column, Rail]);
 
-    /// What `most_gap` names: two columns, held near each other across x,
+    /// What `max_centre_distance` names: two columns, held near each other across x,
     /// or two joins, labelled vias, held near each other up and down; of a
     /// track, a wire, a rail or a join on contacts or gate straps, it says
     /// what to write.
@@ -1786,19 +1792,19 @@ pub mod kinds {
         fn advice(kind: Kind) -> Option<&'static str> {
             match kind {
                 Kind::Track => Some(
-                    "a track has no one height, each of its wires taking its own, so `most_gap` \
+                    "a track has no one height, each of its wires taking its own, so `max_centre_distance` \
                      bounds a join on it, labelled in its wire's list, `j := via(column)`",
                 ),
                 Kind::Wire => Some(
-                    "`most_gap` bounds a join on it, labelled in its list, `j := via(column)`, \
+                    "`max_centre_distance` bounds a join on it, labelled in its list, `j := via(column)`, \
                      the point that the bound holds",
                 ),
                 Kind::Rail => Some(
-                    "`most_gap` bounds a labelled via on the rail, `v := via(column)` in its \
+                    "`max_centre_distance` bounds a labelled via on the rail, `v := via(column)` in its \
                      list",
                 ),
                 Kind::Join => Some(
-                    "a join on contacts or gate straps stands at each of them, so `most_gap` \
+                    "a join on contacts or gate straps stands at each of them, so `max_centre_distance` \
                      bounds a labelled via",
                 ),
                 _ => None,

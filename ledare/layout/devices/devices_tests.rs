@@ -2585,7 +2585,7 @@ fn resistor_tap_up_reflects_down_and_keeps_terminal_orientation() {
 fn turned_resistors_end_to_end_keep_m1_s_drawn_space_between_pads_of_two_nets() {
     let t = tech("gf180mcuD");
     // m1's drawn space, its relaxed space on gf180mcuD (G13), as a layout
-    // that keeps no `least_spaces` draws it, and wider than its least.
+    // that keeps no `allow_min_space` draws it, and wider than its least.
     let space = t.drawn_space("m1", None, least_rows()).unwrap();
     assert!(space > t.layer("m1").unwrap().min_space_nm);
     let facing = |left: &str, right: &str| {
@@ -3009,7 +3009,7 @@ fn gf_nmos(
 }
 
 /// `mos::flared_dimensions` reports canonical default unbutted dog-bone
-/// dimensions on gf180mcuD (both default and `least_spaces(layers="poly")`)
+/// dimensions on gf180mcuD (both default and `allow_min_space(layers="poly")`)
 /// and sky130A.
 #[test]
 fn flared_dimensions_helper_matches_gf180mcu_dogbone_geometry() {
@@ -3255,7 +3255,7 @@ fn narrow_equal_width_rows_flare_pads_butts_dummies_bare_joins_and_row_top() {
 
 /// Unequal-width `~` and `.` joins in both orientations:
 /// - Case B (`220 ~ 300`, `300 ~ 220`, `220 . 300`, `300 . 220`) across all
-///   four `least_spaces` combinations emits `[base, wide_step, pad]` with
+///   four `allow_min_space` combinations emits `[base, wide_step, pad]` with
 ///   explicit net and a centered on-grid contact.
 /// - Case A (`220 ~ 700` ordinary, `220 ~ 830` butted, both orientations) keeps
 ///   exact `[wide, narrow]` geometry and emits both with the shared net
@@ -3508,7 +3508,7 @@ fn untaken_outer_contact_on_220nm_flared_and_straight_420_1500_preservation() {
     }
 
     // 2. Straight single-cut stepped rows (`420 ~ 500 nm`, `420 ~ 700 nm`, and
-    // `420 ~ 500 nm` under `least_spaces(layers="diff")`) whose initial shared
+    // `420 ~ 500 nm` under `allow_min_space(layers="diff")`) whose initial shared
     // M1 pad is below M1.3 (`144,400 nm^2`): verify `untaken_pads` actually
     // grows the pad (`grown_area >= min_area && grown_area > initial_area`)
     // while staying strictly inside the wide-side diffusion rectangle alone

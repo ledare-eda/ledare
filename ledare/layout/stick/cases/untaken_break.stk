@@ -25,14 +25,14 @@ layout(
                     "MNA . MNB / MNC",
                     above = [
                         t_abc := track(
-                            wire("a", a_pin, gate(nmos, "a")),
-                            wire("b", gate(nmos, "b"), b_pin),
-                            wire("c", gate(nmos, "c"), c_pin),
+                            wire("a", a_pin, gate(nmos)),
+                            wire("b", gate(nmos), b_pin),
+                            wire("c", gate(nmos), c_pin),
                         ),
                     ],
                     sd = "down",
                 ),
-                taps := rail("vss", contacts(nmos, "vss"), vss_pin),
+                taps := rail("vss", contacts(nmos), vss_pin),
             ],
         ),
     ],

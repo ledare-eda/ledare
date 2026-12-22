@@ -13,11 +13,7 @@ layout(
                 top := cells("X4 X5"),
                 stages := cells(
                     "X1 X6 X2",
-                    above = [
-                        t_vss := track(
-                            wire("vss", contacts(top, "vss"), [contacts(stages, "vss"), lift]),
-                        ),
-                    ],
+                    above = [t_vss := track(wire("vss", contacts(top), [contacts(stages), lift]))],
                 ),
             ],
         ),

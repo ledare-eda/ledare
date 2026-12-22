@@ -501,7 +501,7 @@ message LayoutRules {
   string nwell_hole_rule = 21;
   // The percent by which the layout draws two nets' metal apart beyond
   // the least space on a layer (Tech.relaxed_space), Ledare's drawn
-  // space, where a block states no `least_spaces`: Ledare's reading of a
+  // space, where a block states no `allow_min_space`: Ledare's reading of a
   // figure that the PDK recommends, as its relaxed line width's. The
   // least space stays the PDK's, which every check of legality reads.
   // Unset where the PDK recommends none, and then the layout draws at

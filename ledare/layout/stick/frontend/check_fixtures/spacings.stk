@@ -13,9 +13,9 @@ layout(
             ],
             rows = [
                 top := rail("vss", shield_left, shield_right),
-                t_out := track(wire("outn", [contacts(pair, "outn"), outn_col])),
+                t_out := track(wire("outn", [contacts(pair), outn_col])),
                 pair := row("M1 | M2", sd = "up"),
-                t_tail := track(wire("tail", contacts(pair, "tail"), layer = "m1")),
+                t_tail := track(wire("tail", contacts(pair), layer = "m1")),
                 bottom := rail("vss", shield_left, shield_right),
             ],
         ),

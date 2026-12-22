@@ -16,19 +16,19 @@ layout(
         frame(
             columns = [
                 left_end(vdd, load, pair, bias, vss),
-                x := column("x", over = inner(contact_set(left(load), "x"))),
-                tail := column("tail", over = contact_set(bias, "tail")),
-                out := column("out", over = inner(contact_set(right(load), "out"))),
+                x := column("x", centred_on = inner(contact_set(left(load), "x"))),
+                tail := column("tail", centred_on = contact_set(bias, "tail")),
+                out := column("out", centred_on = inner(contact_set(right(load), "out"))),
                 right_end(vdd, load, pair, bias, vss),
             ],
             rows = [
-                vdd := rail("vdd", contacts(load, "vdd")),
+                vdd := rail("vdd", contacts(load)),
                 load := row(
                     "M3 | M4",
                     above = [
                         t_drains_load := track(
-                            wire("x", [contacts(left(load), "x"), x]),
-                            wire("out", [contacts(right(load), "out"), out]),
+                            wire("x", [contacts(left(load)), x]),
+                            wire("out", [contacts(right(load)), out]),
                         ),
                     ],
                     sd = "up",
@@ -39,44 +39,40 @@ layout(
                         t_drains_pair := track(
                             wire(
                                 "x",
-                                outer(contacts(left(pair), "x"), -1),
-                                [inner(contacts(left(pair), "x")), x],
-                                gate(load, "x"),
+                                outer(contacts(left(pair)), -1),
+                                [inner(contacts(left(pair))), x],
+                                gate(load),
                             ),
                             wire(
                                 "out",
-                                [inner(contacts(right(pair), "out")), out],
-                                outer(contacts(right(pair), "out"), -1),
+                                [inner(contacts(right(pair))), out],
+                                outer(contacts(right(pair)), -1),
                             ),
                         ),
                         t_tail_pair := track(
                             wire(
                                 "tail",
-                                outer(contacts(left(pair), "tail"), -1),
-                                [
-                                    inner(contacts(left(pair), "tail")),
-                                    inner(contacts(right(pair), "tail")),
-                                    tail,
-                                ],
-                                outer(contacts(right(pair), "tail"), -1),
+                                outer(contacts(left(pair)), -1),
+                                [inner(contacts(left(pair))), inner(contacts(right(pair))), tail],
+                                outer(contacts(right(pair)), -1),
                             ),
                         ),
                     ],
                     sd = "up",
                 ),
                 t_inputs := track(
-                    inp := wire("inp", end(), gate(pair, "inp")),
-                    inn := wire("inn", gate(pair, "inn"), end()),
+                    inp := wire("inp", end(), gate(pair)),
+                    inn := wire("inn", gate(pair), end()),
                 ),
                 bias := row(
                     "M5 M6 | M6 M5",
-                    below = [t_tail_bias := track(wire("tail", [contacts(bias, "tail"), tail]))],
+                    below = [t_tail_bias := track(wire("tail", [contacts(bias), tail]))],
                     sd = "down",
                 ),
-                vss := rail("vss", contacts(bias, "vss")),
+                vss := rail("vss", contacts(bias)),
             ],
             straps = [
-                bias_link := strap("ibias", contacts(bias, "ibias"), gate(bias, "ibias")),
+                bias_link := strap("ibias", contacts(bias), gate(bias)),
             ],
             symmetry = [
                 mirror_x(nets = {"inp": "inn", "x": "out"}, columns = {x: out, tail: tail}),
@@ -84,8 +80,8 @@ layout(
         ),
     ],
     statements = [
-        clear(load),
-        clear(pair),
+        keep_clear(load),
+        keep_clear(pair),
         single_cuts(
             ["out", "x"],
             why = """

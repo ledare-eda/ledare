@@ -114,12 +114,12 @@ impl Kind {
             "Widened" => Kind::Widened,
             "SameMetal" => Kind::SameMetal,
             "SingleCuts" => Kind::SingleCuts,
-            "LeastWidths" => Kind::Relaxation(Relaxed::LeastWidths),
+            "NoWidening" => Kind::Relaxation(Relaxed::NoWidening),
             "NoEndPads" => Kind::Relaxation(Relaxed::NoEndPads),
             "NoNotchFill" => Kind::Relaxation(Relaxed::NoNotchFill),
             "LeastEndCaps" => Kind::Relaxation(Relaxed::LeastEndCaps),
             "LeastEnclosures" => Kind::Relaxation(Relaxed::LeastEnclosures),
-            "LeastSpaces" => Kind::Relaxation(Relaxed::LeastSpaces),
+            "AllowMinSpace" => Kind::Relaxation(Relaxed::AllowMinSpace),
             "NoMatchedEnclosures" => Kind::NoMatchedEnclosures,
             "AllowUnrelatedConductors" => Kind::AllowUnrelatedConductors,
             "Ordered" => Kind::Ordered,
@@ -591,7 +591,7 @@ fn problem(
     let figures = Value::tuple(&["poly".to_string(), "diff".to_string()]);
     let mut rows_least = Vec::new();
     for i in statements.clone() {
-        if given.kind(i) != Some(Kind::Relaxation(Relaxed::LeastSpaces)) {
+        if given.kind(i) != Some(Kind::Relaxation(Relaxed::AllowMinSpace)) {
             continue;
         }
         let Written::Relaxation { nets, layers, .. } = given.written(i)? else {
@@ -765,7 +765,7 @@ fn problem(
             {
                 layers.insert("poly");
             }
-            if statement.kind == Relaxed::LeastSpaces {
+            if statement.kind == Relaxed::AllowMinSpace {
                 // The rows' poly-to-diffusion and step figures.
                 layers.extend(["poly", "diff"]);
             }

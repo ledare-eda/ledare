@@ -17,9 +17,9 @@ def layout():
     vss_rail = rail("vss", "vss")
     place_rows([vdd_rail, pmos_row, nmos_row, vss_rail])
 
-    for i, c in enumerate(contacts("pmos", "vdd")):
+    for i, c in enumerate(contacts(pmos_row, "vdd")):
         segment("vdd_strap_%d" % i, c, terminal("vdd_t_%d" % i, source = "vdd.rail"), layer = "m1", direction = "up")
-    for i, c in enumerate(contacts("nmos", "vss")):
+    for i, c in enumerate(contacts(nmos_row, "vss")):
         segment("vss_strap_%d" % i, c, terminal("vss_t_%d" % i, source = "vss.rail"), layer = "m1", direction = "down")
 
     vdd_left_via = via("vdd_via", bottom = "m1", top = "m3")
@@ -38,8 +38,8 @@ def layout():
     vss_col_up = segment("vss_col_up", vss_right_via, boundary("vss_top", layer = "m3", side = "top"), layer = "m3", direction = "up", min_width = PIN_WIDTH)
     segment("vss_col_dn", vss_right_via, boundary("vss_bot", layer = "m3", side = "bottom"), layer = "m3", direction = "down", min_width = PIN_WIDTH)
 
-    [gp] = gate("pmos", "a")
-    [gn] = gate("nmos", "a")
+    [gp] = gate(pmos_row, "a")
+    [gn] = gate(nmos_row, "a")
     a_mid = via("a_mid", bottom = "m1", top = "m2")
     segment("a_up", a_mid, gp, layer = "m1", direction = "up")
     segment("a_dn", a_mid, gn, layer = "m1", direction = "down")
@@ -48,8 +48,8 @@ def layout():
     a_col_up = segment("a_col_up", a_via, boundary("a_top", layer = "m3", side = "top"), layer = "m3", direction = "up", min_width = PIN_WIDTH)
     segment("a_col_dn", a_via, boundary("a_bot", layer = "m3", side = "bottom"), layer = "m3", direction = "down", min_width = PIN_WIDTH)
 
-    [yp_c] = contacts("pmos", "y")
-    [yn_c] = contacts("nmos", "y")
+    [yp_c] = contacts(pmos_row, "y")
+    [yn_c] = contacts(nmos_row, "y")
     yp_a = access("yp_a", yp_c, layer = "m2", side = "down")
     yn_a = access("yn_a", yn_c, layer = "m2", side = "down")
     yp_via = via("yp_via", bottom = "m2", top = "m3")
@@ -59,11 +59,11 @@ def layout():
     segment("y_mid", yn_via, yp_via, layer = "m3", direction = "up", min_width = PIN_WIDTH)
     y_top = segment("y_top", yp_via, boundary("y_top_b", layer = "m3", side = "top"), layer = "m3", direction = "up", min_width = PIN_WIDTH)
 
-    above(bound("vdd"), bound("pmos"), a_l, bound("nmos"), yn_via, bound("vss"), name = "inv_stack")
-    above(bound("vdd"), yp_via, a_l, name = "yp_stack")
+    above(bound(vdd_rail), bound(pmos_row), a_l, bound(nmos_row), yn_via, bound(vss_rail), name = "inv_stack")
+    above(bound(vdd_rail), yp_via, a_l, name = "yp_stack")
     left_of(a_col_up, vdd_col_up, layers = ["m3"], name = "a_left_vdd")
-    left_of(vdd_col_up, bound("pmos"), name = "vdd_left_rows")
-    left_of(bound("pmos"), vss_col_up, name = "rows_left_vss")
+    left_of(vdd_col_up, bound(pmos_row), name = "vdd_left_rows")
+    left_of(bound(pmos_row), vss_col_up, name = "rows_left_vss")
     left_of(vdd_col_up, y_top, layers = ["m3"], name = "vdd_left_y")
     left_of(y_top, vss_col_up, layers = ["m3"], name = "y_left_vss")
 

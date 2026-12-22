@@ -26,26 +26,16 @@ layout(
                     "X1 X2",
                     above = [
                         t_d1 := track(
-                            w_d1 := wire("d1", contacts(row_x, "d1"), layer = "m4", to = "left"),
+                            w_d1 := wire("d1", contacts(row_x), layer = "m4", to = "left"),
                         ),
                         t_d2 := track(
-                            w_d2 := wire("d2", contacts(row_x, "d2"), layer = "m4", to = "right"),
+                            w_d2 := wire("d2", contacts(row_x), layer = "m4", to = "right"),
                         ),
                         t_s := track(
-                            w_s := wire(
-                                "s",
-                                contacts(row_x, "s"),
-                                layer = "m4",
-                                to = ["left", "right"],
-                            ),
+                            w_s := wire("s", contacts(row_x), layer = "m4", to = ["left", "right"]),
                         ),
                         t_g := track(
-                            w_g := wire(
-                                "g",
-                                contacts(row_x, "g"),
-                                layer = "m4",
-                                to = ["left", "right"],
-                            ),
+                            w_g := wire("g", contacts(row_x), layer = "m4", to = ["left", "right"]),
                         ),
                     ],
                 ),

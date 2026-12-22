@@ -9,18 +9,19 @@ and in the order in which the things hold their parts, the landing's and
 the access's cuts its image's too."""
 
 def layout():
+    pair = row("pair", "M1 M2", sd = "up")
     place_rows([
         rail("top", "vdd"),
         row("loads", "M3 M4", sd = "down"),
-        row("pair", "M1 M2", sd = "up"),
+        pair,
         row("tail", "M0", sd = "up"),
         rail("ground", "vss"),
     ])
 
-    [left] = contacts("pair", "outn")
-    [right] = contacts("pair", "outp")
-    [inp] = gate("pair", "inp")
-    [inn] = gate("pair", "inn")
+    [left] = contacts(pair, "outn")
+    [right] = contacts(pair, "outp")
+    [inp] = gate(pair, "inp")
+    [inn] = gate(pair, "inn")
     track = collect("outn_track", [left], layer = "m2", side = "up")
     column = land("outn_column", track, top = "m3", cuts = "two_x")
     bend = junction("outn_bend", layer = "m3")

@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
-use crate::testing::{ROWS, error, outcome, program};
+use crate::testing::{BOUND, ROWS, error, outcome, program};
 
 /// The error of `statements`, after the rows that every test places,
 /// without its place.
 fn refusal(statements: &str) -> String {
     let shown = error(&program(&format!(
-        "rows = place_rows({ROWS})\n{statements}\n"
+        "{BOUND}; rows = place_rows({ROWS})\n{statements}\n"
     )));
     shown
         .split_once(": ")
@@ -19,7 +19,7 @@ fn refusal(statements: &str) -> String {
 fn a_statement_of_the_rows_figures_is_one_that_the_rows_draw_by() {
     let least = |layers: &[&str]| {
         Stated::Relaxation(statements::Relaxation {
-            kind: Relaxed::LeastSpaces,
+            kind: Relaxed::AllowMinSpace,
             nets: Vec::new(),
             layers: layers.iter().map(|l| l.to_string()).collect(),
             why: "why".to_string(),
@@ -92,16 +92,16 @@ fn the_statements_words_refuse_their_arguments_in_their_words() {
             "min_width(\"out\", 600, layers=\"\"): layers=\"\": name a metal, or metals, from m2 up",
         ),
         (
-            "least_spaces(layers = [\"m2\"])",
-            "`least_spaces` takes `why = `, which is left out",
+            "allow_min_space(layers = [\"m2\"])",
+            "`allow_min_space` takes `why = `, which is left out",
         ),
         (
-            "least_widths(layers = [\"m2\"])",
-            "`least_widths` takes `why = `, which is left out",
+            "no_widening(layers = [\"m2\"])",
+            "`no_widening` takes `why = `, which is left out",
         ),
         (
-            "least_widths(layers = [\"poly\"], why = \"a reason\")",
-            "fixture: least_widths(layers=\"poly\", why='a reason'): unknown layers poly",
+            "no_widening(layers = [\"poly\"], why = \"a reason\")",
+            "fixture: no_widening(layers=\"poly\", why='a reason'): unknown layers poly",
         ),
         (
             "abut()",
@@ -121,8 +121,13 @@ fn the_statements_words_refuse_their_arguments_in_their_words() {
             "`via` is the junction `j`: a via, whose pads stand on a side",
         ),
         (
-            "clear(\"pairs\")",
-            "`first` is \"pairs\", which is no row of `place_rows`' list: the nearest is `pair`",
+            "keep_clear(pair, last = tail)",
+            "`keep_clear` takes no `last`: its keyword is `through`",
+        ),
+        (
+            "keep_clear(\"pairs\")",
+            "`first` is the str \"pairs\": a row, as its word gave it; the rows that the script \
+             declares are `top`, `loads`, `pair`, `tail` and `ground`",
         ),
     ] {
         assert_eq!(refusal(statements), message, "{statements}");
@@ -132,25 +137,25 @@ fn the_statements_words_refuse_their_arguments_in_their_words() {
 #[test]
 fn min_width_of_no_value_states_nothing() {
     let shown = outcome(&program(&format!(
-        "place_rows({ROWS})\nmin_width([\"outp\"], None)\n"
+        "{BOUND}; place_rows({ROWS})\nmin_width([\"outp\"], None)\n"
     )));
     assert!(!shown.contains("widened"), "{shown}");
     assert!(!shown.contains("widths:"), "{shown}");
 }
 
 #[test]
-fn least_widths_records_and_checks_mirror_images() {
+fn no_widening_records_and_checks_mirror_images() {
     let shown = outcome(&program(&format!(
-        "place_rows({ROWS})\n\
-         least_widths(nets = [\"outp\", \"outn\"], layers = [\"m2\"], why = \"capacitance\")\n"
+        "{BOUND}; place_rows({ROWS})\n\
+         no_widening(nets = [\"outp\", \"outn\"], layers = [\"m2\"], why = \"capacitance\")\n"
     )));
     assert!(
-        shown.contains("least widths of [outp, outn] on [m2]: capacitance"),
+        shown.contains("no_widening of [outp, outn] on [m2]: capacitance"),
         "{shown}"
     );
     let err = error(&program(&format!(
-        "place_rows({ROWS})\n\
-         least_widths(nets = [\"outp\"], layers = [\"m2\"], why = \"capacitance\")\n"
+        "{BOUND}; place_rows({ROWS})\n\
+         no_widening(nets = [\"outp\"], layers = [\"m2\"], why = \"capacitance\")\n"
     )));
     assert!(
         err.contains("outp's mirror image outn needs the same opt-out on the same layers"),

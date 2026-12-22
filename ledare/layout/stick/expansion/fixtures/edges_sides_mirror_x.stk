@@ -11,8 +11,8 @@ layout(
             ],
             rows = [
                 t_in := track(
-                    w_inp := wire("inp", gate(pair, "inp"), to = "left"),
-                    w_inn := wire("inn", gate(pair, "inn"), to = "right"),
+                    w_inp := wire("inp", gate(pair), to = "left"),
+                    w_inn := wire("inn", gate(pair), to = "right"),
                 ),
                 pair := row("M1 | M2", sd = "down"),
                 ground := rail("vss"),

@@ -130,7 +130,7 @@ impl Expander<'_> {
     /// `about` track, among them, grouped by guaranteed y-equality: horizontal
     /// LEFT/RIGHT segments, `Via.at` / `Via.on`, same-source pins on the track
     /// or continued horizontal rails, zero-distance y constraints
-    /// (`most_gap(..., ..., 0)`), and `mirror_x` pairs.
+    /// (`max_centre_distance(..., ..., 0)`), and `mirror_x` pairs.
     fn height_classes(
         &self,
         all_nodes: &BTreeSet<String>,

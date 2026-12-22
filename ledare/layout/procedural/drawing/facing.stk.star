@@ -18,18 +18,20 @@ def layout():
     Returns:
       The checked physical interface.
     """
+    upper_row = row("upper", "MA | MB", sd = "up")
+    lower_row = row("lower", "MC | MD", sd = "down")
     place_rows([
-        row("upper", "MA | MB", sd = "up"),
-        row("lower", "MC | MD", sd = "down"),
+        upper_row,
+        lower_row,
         rail("ground", "vss"),
     ])
-    [upper] = gate("upper", "bias")
-    [lower] = gate("lower", "bias")
+    [upper] = gate(upper_row, "bias")
+    [lower] = gate(lower_row, "bias")
     shared = access("shared", upper, layer = "m2", side = "down")
     access("lower_reach", lower, side = "up", landing = shared.landing)
     end = via("end", bottom = "m2", top = "m3")
     segment("wire", end, shared.landing, layer = "m2", direction = "right")
-    left_of(end, bound("upper"), own = True, name = "end_beyond")
+    left_of(end, bound(upper_row), own = True, name = "end_beyond")
     lift = via("lift", bottom = "m2", top = "m3", on = (end, shared.landing))
     column = segment(
         "column",
@@ -39,8 +41,8 @@ def layout():
         direction = "up",
     )
     ground_pin = terminal("ground_pin", source = "ground.rail")
-    collect("upper_sources", contacts("upper", "up_s"), layer = "m2", side = "up")
-    collect("lower_sources", contacts("lower", "low_s"), layer = "m2", side = "down")
+    collect("upper_sources", contacts(upper_row, "up_s"), layer = "m2", side = "up")
+    collect("lower_sources", contacts(lower_row, "low_s"), layer = "m2", side = "down")
     correspondence(
         "axis",
         [(shared.landing, shared.landing), (lift, lift)],

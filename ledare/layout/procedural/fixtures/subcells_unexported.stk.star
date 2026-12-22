@@ -7,9 +7,10 @@ unexported.
 
 def tail():
     """M0 over its tap, its gate and its rail its pins."""
-    place_rows([row("tail", "M0", sd = "up"), rail("ground", "vss")])
+    tail_row = row("tail", "M0", sd = "up")
+    place_rows([tail_row, rail("ground", "vss")])
     return interface(ports = [
-        port("bias", gate("tail", "bias")[0]),
+        port("bias", gate(tail_row, "bias")[0]),
         port("vss", terminal("ground_pin", source = "ground.rail")),
     ])
 

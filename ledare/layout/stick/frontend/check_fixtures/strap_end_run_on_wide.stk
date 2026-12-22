@@ -10,7 +10,7 @@ layout(
             ],
             rows = [
                 n1 := row("M0", sd = "down"),
-                g1 := rail("vss", contacts(n1, "vss")),
+                g1 := rail("vss", contacts(n1)),
             ],
         ),
         frame(

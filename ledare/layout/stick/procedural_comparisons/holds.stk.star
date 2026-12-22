@@ -13,19 +13,23 @@ the same thing."""
 
 def layout():
     """The rows, the ground's strap, the output's column and the holds."""
+    top_rail = rail("top", "vdd")
+    loads = row("loads", "M3 M4", sd = "down")
+    pair = row("pair", "M1 M2", sd = "up")
+    ground = rail("ground", "vss")
     rows = place_rows([
-        rail("top", "vdd"),
-        row("loads", "M3 M4", sd = "down"),
-        row("pair", "M1 M2", sd = "up"),
+        top_rail,
+        loads,
+        pair,
         row("tail", "M0", sd = "up"),
-        rail("ground", "vss"),
+        ground,
     ])
 
     # The ground rail's right end strapped on m2 to a column beyond it,
     # its landing flush with that end on the rail's metal.
     pin = terminal("vss_strap.pin", source = "ground.rail")
     landing = via("vss_strap_ground", bottom = "m1", top = "m2", at = pin)
-    within(landing, rail_bound("ground"), end = "right", layers = ["m1"])
+    within(landing, rail_bound(ground), end = "right", layers = ["m1"])
     foot = via("vss_foot", bottom = "m2", top = "m3")
     segment("vss_strap", landing, foot, layer = "m2", direction = "right")
     bottom = boundary("vss_bottom", layer = "m3", side = "bottom")
@@ -34,13 +38,13 @@ def layout():
     # outn's contact on the pair, its wire on m2 and its column up to the
     # top, within the rows that it reaches, as the diagram writes it
     # between the rows' ends.
-    [outn] = contacts("pair", "outn")
+    [outn] = contacts(pair, "outn")
     reach = access("outn_reach", outn, layer = "m2", side = "up")
     joint = via("outn_end", bottom = "m2", top = "m3")
     segment("outn_wire", reach.landing, joint, layer = "m2", direction = "right")
     top = boundary("outn_top", layer = "m3", side = "top")
     column = segment("outn_column", joint, top, layer = "m3", direction = "up")
-    for held in ["top", "loads"]:
+    for held in [top_rail, loads]:
         within(column, bound(held), points = True)
 
     # The column left of each of the pair's outp contacts, which no wire

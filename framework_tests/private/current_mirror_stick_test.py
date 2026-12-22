@@ -181,8 +181,8 @@ class MirrorRowsTest(unittest.TestCase):
                 )
 
     def test_odd_fingers_connect_every_gate_bar(self) -> None:
-        # The diagram's diode (`strap("iin", contacts(mirror, "iin"),
-        # gate(mirror, "iin"))`) joins every gate bar of the row, which odd
+        # The diagram's diode (`strap("iin", contacts(mirror),
+        # gate(mirror))`) joins every gate bar of the row, which odd
         # finger groups have more than one of: the draw finishes the
         # layout, which checks that each bar connects.
         for name in CURRENT_MIRROR.processes:

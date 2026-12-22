@@ -13,15 +13,15 @@ layout(
             columns = [
                 b_left := column("bias", to = "top"),
                 left_end(strips),
-                up := column("bias", over = contact_set(strips, "bias")),
-                down := column("bias", over = contact_set(strips, "bias"), to = "bottom"),
+                up := column("bias", centred_on = contact_set(strips, "bias")),
+                down := column("bias", centred_on = contact_set(strips, "bias"), to = "bottom"),
                 right_end(strips),
             ],
             rows = [
                 strips := cells("X1"),
             ],
             straps = [
-                strap("bias", b_left, [contacts(strips, "bias"), up, down], layer = "m3"),
+                strap("bias", b_left, [contacts(strips), up, down], layer = "m3"),
             ],
         ),
     ],

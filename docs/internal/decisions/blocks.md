@@ -1766,44 +1766,44 @@ cost. What clear buys, metal kept off a gate, no model here simulates (the
 gate's coupling to that metal is in the extraction, but stress and the
 interface's passivation are in no model), so it shouldn't take most of the room
 that the limits leave for a search and for the layout's changes, nor what the
-block measures against. A diagram states the rows that it keeps clear (`clear`)
-rather than offering a group: the low-offset OTA's keeps both its quads clear at
-no cost, as its pins are pieces of its routing and its inputs cross beside its
-pair, so nothing but each quad's own nets crosses them. The Miller OTA kept its
-pair and its mirror clear on both PDKs: on gf180mcuD the columns kept off fit
-within the width that its second stage's row set, and on both `out`, which steps
-by the full scale, no longer crossed its first stage; its diagram keeps them
-clear too. The StrongARM states nothing clear. Its default layout, the routing
-picture, couldn't: its clock, an aggressor, rose from the tail's gate over the
-pair on two columns, mirror images that couple it to both inputs alike (see the
-keep-out rejected below), drawn within the pair's brackets, over 5.4 % of each
-member's gate area on sky130A; on gf180mcuD, at the gaps that its rows took,
-they stood between the pair's gates, which met the rule there without stating
-it. The picture refused the pair kept clear, whose cost was measured in the
-rows-engine layout, the alternative until it was removed. There, on sky130A, the
-cell was over its area limit, and on gf180mcuD it took 20 % more area, four
-fifths of that room, when the outputs crossed on four tracks, for `vdd`'s metal
-over 2.67 % of the pair's gates, a quiet net (1.33 % on the two tracks that the
-parameter file chose). Its clock's column, on the axis over the pair's tail,
-can't stand inside the pair's diffusion, so it stands as two, one beside each
-end of the pair. `vdd`'s metal over the pair, all of it on gf180mcuD and most of
-the 12.5 % on sky130A, is its pin's, which spans the cell, so that a parent
-joins the supplies at any height: a scratch layout of the same rows with `vdd`'s
-pin reaching the top edge only, where its tap row and the PMOS are, has none of
-other nets' metal over the pair on gf180mcuD and the clock's 1.04 % on sky130A,
-in the same cells; but a parent could then join `vdd` at the top edge only,
-which the schematic would declare, as the StrongARM's README weighs. The 3-sigma
-offsets of the specs' 30 to 100 Monte Carlo samples don't rank the layouts:
-clear changes no device, and the samples deal each device's values by its
-identity (ledare/toolbox/ngspice/docs/decisions.md, "Mismatch is dealt by
-device, ..."), so the layouts' offsets differ by what their wiring does, within
-a small part of the samples' own error. *Rejected:* adopting clear wherever the
-spec passes within its area limit (the StrongARM on gf180mcuD took four fifths
-of that room, for a rule that nothing simulates); judging by the specs' 3-sigma
-offsets (they don't rank the layouts, as above); a keep-out on the comparators'
-inputs alone, of the clock (an aggressor is intent of its own, for another
-proposal; clear keeps every other net off, and the clock couples to both inputs
-alike, as mirror images, so it moves their common mode and not their
+block measures against. A diagram states the rows that it keeps clear
+(`keep_clear`) rather than offering a group: the low-offset OTA's keeps both its
+quads clear at no cost, as its pins are pieces of its routing and its inputs
+cross beside its pair, so nothing but each quad's own nets crosses them. The
+Miller OTA kept its pair and its mirror clear on both PDKs: on gf180mcuD the
+columns kept off fit within the width that its second stage's row set, and on
+both `out`, which steps by the full scale, no longer crossed its first stage;
+its diagram keeps them clear too. The StrongARM states nothing clear. Its
+default layout, the routing picture, couldn't: its clock, an aggressor, rose
+from the tail's gate over the pair on two columns, mirror images that couple it
+to both inputs alike (see the keep-out rejected below), drawn within the pair's
+brackets, over 5.4 % of each member's gate area on sky130A; on gf180mcuD, at the
+gaps that its rows took, they stood between the pair's gates, which met the rule
+there without stating it. The picture refused the pair kept clear, whose cost
+was measured in the rows-engine layout, the alternative until it was removed.
+There, on sky130A, the cell was over its area limit, and on gf180mcuD it took 20
+% more area, four fifths of that room, when the outputs crossed on four tracks,
+for `vdd`'s metal over 2.67 % of the pair's gates, a quiet net (1.33 % on the
+two tracks that the parameter file chose). Its clock's column, on the axis over
+the pair's tail, can't stand inside the pair's diffusion, so it stands as two,
+one beside each end of the pair. `vdd`'s metal over the pair, all of it on
+gf180mcuD and most of the 12.5 % on sky130A, is its pin's, which spans the cell,
+so that a parent joins the supplies at any height: a scratch layout of the same
+rows with `vdd`'s pin reaching the top edge only, where its tap row and the PMOS
+are, has none of other nets' metal over the pair on gf180mcuD and the clock's
+1.04 % on sky130A, in the same cells; but a parent could then join `vdd` at the
+top edge only, which the schematic would declare, as the StrongARM's README
+weighs. The 3-sigma offsets of the specs' 30 to 100 Monte Carlo samples don't
+rank the layouts: clear changes no device, and the samples deal each device's
+values by its identity (ledare/toolbox/ngspice/docs/decisions.md, "Mismatch is
+dealt by device, ..."), so the layouts' offsets differ by what their wiring
+does, within a small part of the samples' own error. *Rejected:* adopting clear
+wherever the spec passes within its area limit (the StrongARM on gf180mcuD took
+four fifths of that room, for a rule that nothing simulates); judging by the
+specs' 3-sigma offsets (they don't rank the layouts, as above); a keep-out on
+the comparators' inputs alone, of the clock (an aggressor is intent of its own,
+for another proposal; clear keeps every other net off, and the clock couples to
+both inputs alike, as mirror images, so it moves their common mode and not their
 difference); the gates' extent rather than the rows' diffusion as the span (it
 would still take the axis between a mirrored pair's halves, where the
 StrongARM's clock stands over its tail, so that only a refinement of rule 5,
@@ -3011,9 +3011,9 @@ sweep.
 
 **The OTA's layout is its stick diagram, which keeps one cut on `x`'s and
 `out`'s vias for the area that two cost.** `ota.stk` states what the picture
-stated, `clear` over the load's and the pair's rows and the frame's `mirror_x`,
-which leaves the diode, `x`'s run on to it and the output's pin without an
-image, as the picture's `Expansion.asymmetric` listed them, and
+stated, `keep_clear` over the load's and the pair's rows and the frame's
+`mirror_x`, which leaves the diode, `x`'s run on to it and the output's pin
+without an image, as the picture's `Expansion.asymmetric` listed them, and
 `stick_pictures_test` held it to the picture before the port with three
 differences pinned: `ibias`'s pin, on an m2 stub over the bias row's gate strap,
 as a diagram's strap took no pin then, and since a strap takes one, the diode's
@@ -3129,9 +3129,9 @@ upper pair row's drain landings on sky130A, so that the pair's drains couple to
 the tail alike.** `ota_low_offset.stk`, which the block's BUILD names
 (`layout = "ota_low_offset.stk"`), was written from the picture that drew the
 block until its port in proposals/done/stick_blocks.md's step 5, and states what
-the picture's Python stated beside it: `clear` over each quad with its tap row,
-the frame's `mirror_x` and three of its five half turns, gf180mcuD's
-`least_spaces` of `x`'s and `out`'s `m3` and its per-via `no_end_pads`, the
+the picture's Python stated beside it: `keep_clear` over each quad with its tap
+row, the frame's `mirror_x` and three of its five half turns, gf180mcuD's
+`allow_min_space` of `x`'s and `out`'s `m3` and its per-via `no_end_pads`, the
 lower pair row's gate joins' two cuts along x there, sky130A's rings and two
 rows of contacts in its outer tap rows, and the single cuts, each re-measured:
 `x`'s, `out`'s, the tail's and `vss`'s on gf180mcuD (two make the cell 2.37 µm,
@@ -3329,29 +3329,29 @@ static error above).
 BUILD names (`layout = "current_dac.stk"`), declares the three switch rows, the
 six source rows between four tap rows, no gap stated, and their routing, as the
 routing picture stated them, which `stick_pictures_test` held it to before the
-port with no difference pinned: `clear` over the array, vss's wires as wide as
-`vss_width`, the array's symmetry top to bottom about the middle channel's track
-of `xd` (its frame's `mirror_y`), so that the derived gaps keep the members'
-centroids together, and the four reference fingers and two of each LSB switch
-that it is written for, which its `require`s hold. It states no single cut: the
-via of `outn`'s on sky130A that the picture's parameters kept to one cut
-(`single_cuts`'s `at`) takes two in the lowering, in a cell of the same size. It
-is the second block ported from its picture (proposals/done/stick_blocks.md,
-step 5): it drew a cell 4.8 % smaller on gf180mcuD and 18.3 % on sky130A (4368
-against 4588 µm², 2601 against 3184; gf180mcuD's 4407 µm², 3.9 % smaller, since
-the lowering keeps the room of DMF.5's end pads), as the lowering packs the
-switches' gaps, the outer pairs' channels and the controls' columns tighter
-where the diagram binds less than the picture's drawing did, with the same
-shortfalls of the matching and symmetry checks, the same drops' margins (20 %
-and 48 % of their limits), and passes DRC, LVS and the unchanged spec after
-layout on both PDKs; its MR gives the tables. On gf180mcuD, 44 of the lowering's
-landings went without the end pad that DMF.5 asks for at the port, where the
-picture's all had one; since the lowering keeps their room, every landing has
-its pad, and that guideline is OK in its sign-off (the README's "The diagram
-against the picture"). The picture, with its layout module and
-`picture_explain`, is gone. *Rejected:* keeping the picture until every block
-can port (two clients of the lowering for one block); holding the port to the
-picture's area (keeping a layout the same isn't a goal of a port,
+port with no difference pinned: `keep_clear` over the array, vss's wires as wide
+as `vss_width`, the array's symmetry top to bottom about the middle channel's
+track of `xd` (its frame's `mirror_y`), so that the derived gaps keep the
+members' centroids together, and the four reference fingers and two of each LSB
+switch that it is written for, which its `require`s hold. It states no single
+cut: the via of `outn`'s on sky130A that the picture's parameters kept to one
+cut (`single_cuts`'s `at`) takes two in the lowering, in a cell of the same
+size. It is the second block ported from its picture
+(proposals/done/stick_blocks.md, step 5): it drew a cell 4.8 % smaller on
+gf180mcuD and 18.3 % on sky130A (4368 against 4588 µm², 2601 against 3184;
+gf180mcuD's 4407 µm², 3.9 % smaller, since the lowering keeps the room of
+DMF.5's end pads), as the lowering packs the switches' gaps, the outer pairs'
+channels and the controls' columns tighter where the diagram binds less than the
+picture's drawing did, with the same shortfalls of the matching and symmetry
+checks, the same drops' margins (20 % and 48 % of their limits), and passes DRC,
+LVS and the unchanged spec after layout on both PDKs; its MR gives the tables.
+On gf180mcuD, 44 of the lowering's landings went without the end pad that DMF.5
+asks for at the port, where the picture's all had one; since the lowering keeps
+their room, every landing has its pad, and that guideline is OK in its sign-off
+(the README's "The diagram against the picture"). The picture, with its layout
+module and `picture_explain`, is gone. *Rejected:* keeping the picture until
+every block can port (two clients of the lowering for one block); holding the
+port to the picture's area (keeping a layout the same isn't a goal of a port,
 proposals/done/stick_blocks.md, "What a port may move", and the checks and the
 spec decide).
 
@@ -3708,45 +3708,46 @@ tolerance, and a `mirror_x` over all four tracks contradicts the geometry (the
 README's "The stick diagram"). The columns that only pass a row, or stand on its
 gates, are `unordered` against it, `vdd`'s, the inputs' and sky130A's `out`'s,
 but never against the mirror or the driver, nor `out`'s against the input row,
-which `clear` keeps to their own nets: the side of a band's end that `columns`
-would state follows from the rows' widths, which the sizes change, and written
-so the diagram drew 3 of the 24 size variants, gf180mcuD's driver's, where its
-pictures drew 11 (proposals/done/stick_column_places.md, step 2). Freed, it drew
-11, the pair's and the bias devices' at twice their fingers or length too,
-gf180mcuD's cell the same and sky130A's but `y_lane`, 45 nm away at equal
-levels; with the quads (below) it draws 13, the mirror's at twice its fingers or
-length on both PDKs now, and sky130A's pair at twice its fingers or length no
-longer. It still draws fewer than its pictures in kind (accepted by the user,
-2026-11-20): a load or driver wider than the rails that `vdd`'s columns join
-reverses their side of those rails' ends, which a column's `unordered` doesn't
-free. The constructions are proposals/done/composition.md's section 3 pictures
-(decisions 1 and 5): on gf180mcuD the core, the second stage in a well of its
-own and the compensation, aligned at their bottom rails (below); on sky130A one
-stack, the second stage split across its axis, and the compensation beside it,
-aligned at the ground rail and the resistor's tap's (`align=("ground", "rz")`),
-so that one `vss` run lands on both. The core's declarations hold its frame
-(`frame="core"`), and the pair and the mirror are kept clear. Where the paper
-drew otherwise: M8 and M3 are diode-connected in their rows (`ibias.sd+g`,
-`x.sd+g`), so that no column but `y`'s, held on the axis, crossed the mirror
-(since the quads none does: columns beside the mirror's rows carry `x` and `y`,
-and `y`'s column in the pair's channel stands off the axis, within the pair's
-`y` contacts, over the lower row's contacts, which the pair's same metal holds
-alike with `x`'s, and stops at a link track above the mirror); and sky130A's `y`
-lane passes the capacitor's lines as well as the resistor's, which orders it
-left of the capacitor at any resistor length. `stage_gap` keeps the wells as far
-apart as the rows engine's frames did; sky130A's compensation shape and closed
-`compensation_gap` are decided below. The README's "Layout" gives the figures.
-*Rejected:* one construction for both PDKs (it redraws a qualified layout:
-routing.md's entry above); the paper's access to M8's drain on the axis (`draw`
-can't order its escape against the gates' access); `x`'s column across the
-mirror (over one of M3's gates on sky130A, which same metal refuses); `y`'s
-column off the axis in the single row's layout (nothing held it over a contact);
-`y`'s lane beside the resistor alone (unproven against the capacitor at short
-resistors); the ground rail drawn taller to meet the resistor's (`rail_widths`,
-a number for one PDK's implant); a step between the two rails' lines or a `vss`
-track below them (a column shorter than a spacing, or a track's height);
-`stage_gap` at the rows engine's value between envelopes (the wells nearer);
-`compensation_extra_gap` kept as an addition (the lowering derives the room).
+which `keep_clear` keeps to their own nets: the side of a band's end that
+`columns` would state follows from the rows' widths, which the sizes change, and
+written so the diagram drew 3 of the 24 size variants, gf180mcuD's driver's,
+where its pictures drew 11 (proposals/done/stick_column_places.md, step 2).
+Freed, it drew 11, the pair's and the bias devices' at twice their fingers or
+length too, gf180mcuD's cell the same and sky130A's but `y_lane`, 45 nm away at
+equal levels; with the quads (below) it draws 13, the mirror's at twice its
+fingers or length on both PDKs now, and sky130A's pair at twice its fingers or
+length no longer. It still draws fewer than its pictures in kind (accepted by
+the user, 2026-11-20): a load or driver wider than the rails that `vdd`'s
+columns join reverses their side of those rails' ends, which a column's
+`unordered` doesn't free. The constructions are proposals/done/composition.md's
+section 3 pictures (decisions 1 and 5): on gf180mcuD the core, the second stage
+in a well of its own and the compensation, aligned at their bottom rails
+(below); on sky130A one stack, the second stage split across its axis, and the
+compensation beside it, aligned at the ground rail and the resistor's tap's
+(`align=("ground", "rz")`), so that one `vss` run lands on both. The core's
+declarations hold its frame (`frame="core"`), and the pair and the mirror are
+kept clear. Where the paper drew otherwise: M8 and M3 are diode-connected in
+their rows (`ibias.sd+g`, `x.sd+g`), so that no column but `y`'s, held on the
+axis, crossed the mirror (since the quads none does: columns beside the mirror's
+rows carry `x` and `y`, and `y`'s column in the pair's channel stands off the
+axis, within the pair's `y` contacts, over the lower row's contacts, which the
+pair's same metal holds alike with `x`'s, and stops at a link track above the
+mirror); and sky130A's `y` lane passes the capacitor's lines as well as the
+resistor's, which orders it left of the capacitor at any resistor length.
+`stage_gap` keeps the wells as far apart as the rows engine's frames did;
+sky130A's compensation shape and closed `compensation_gap` are decided below.
+The README's "Layout" gives the figures. *Rejected:* one construction for both
+PDKs (it redraws a qualified layout: routing.md's entry above); the paper's
+access to M8's drain on the axis (`draw` can't order its escape against the
+gates' access); `x`'s column across the mirror (over one of M3's gates on
+sky130A, which same metal refuses); `y`'s column off the axis in the single
+row's layout (nothing held it over a contact); `y`'s lane beside the resistor
+alone (unproven against the capacitor at short resistors); the ground rail drawn
+taller to meet the resistor's (`rail_widths`, a number for one PDK's implant); a
+step between the two rails' lines or a `vss` track below them (a column shorter
+than a spacing, or a track's height); `stage_gap` at the rows engine's value
+between envelopes (the wells nearer); `compensation_extra_gap` kept as an
+addition (the lowering derives the room).
 
 **On sky130A the Miller OTA lays RZ across (`turned = {"RZ": 90}`) and closes
 `compensation_gap` to 0, and on both PDKs it draws CC tall and narrow, at its
@@ -3966,15 +3967,14 @@ with a dummy at each end of every row but the driver's, drawn, it is 531 µA, 5.
 % inside, every test passing after layout, in 2371 µm² from 2207, 7.4 % more.
 The pair's rows end on `tail`, so their dummies' gates go to `vdd`: straps to
 the well tap beside each row's gates, the upper row's above it and the lower's
-below it (its diagram's `gate(quad1, "vdd")` and `gate(quad2, "vdd")` on the
-rails; a single row's, `gate(input, "vdd")` on sky130A and a track of accesses
-on gf180mcuD, `t_vdd_input`, before the quads, below); the other rows end on
-their bulk. Both groups then meet the dummies rule on both PDKs. *Rejected:* two
-dummies (one passes, in less area; on gf180mcuD the pair's dummies' gates don't
-fit the picture's accesses); none (the specs fall short); the driver's dummies
-on gf180mcuD (tied to `vss` on `m1` round its row's ends, the lowering can't
-prove them apart from `y`'s `m1` run into RZ, and every test passes without
-them).
+below it (its diagram's `gate(quad1)` and `gate(quad2)` on the `vdd` rails; a
+single row's, `gate(input)` on sky130A and a track of accesses on gf180mcuD,
+`t_vdd_input`, before the quads, below); the other rows end on their bulk. Both
+groups then meet the dummies rule on both PDKs. *Rejected:* two dummies (one
+passes, in less area; on gf180mcuD the pair's dummies' gates don't fit the
+picture's accesses); none (the specs fall short); the driver's dummies on
+gf180mcuD (tied to `vss` on `m1` round its row's ends, the lowering can't prove
+them apart from `y`'s `m1` run into RZ, and every test passes without them).
 
 **The Miller OTA's input pair and mirror are quads, two rows each, at the
 precise level that they declare, met on both PDKs (2026-12-01).** The pair is
@@ -4564,7 +4564,7 @@ rows engine drew for the parameter file's circuit, the loads a row of resistors
 above them (proposals/done/composition.md, step 2 and decision 4). Each side's
 columns of `outp`, `inp`, `outn` and `inn`, from the cell's edge in, stand
 beside the quad and cross the axis above the rows, so that no other net's metal
-than the quad's own stands over it (`clear`) and the input pair meets its
+than the quad's own stands over it (`keep_clear`) and the input pair meets its
 precise level, where the rows engine's columns over it covered 10.6 % of each
 member's gates with the other's nets. The outputs' coupling to each other counts
 twice in their difference, so an input's column stands between their columns,
@@ -4679,7 +4679,7 @@ K = 100 (proposals/done/lowering_objective.md, step 7), the objective places the
 steps there unstated, the same cell, and the diagram states none of the four
 orders. The margin is K's: the place is worth 260 nm of height against 47.5 µm
 of wire, which breaks even near K = 180, so a change of K past that needs the
-orders again, or `most_gap`'s distance from the axis
+orders again, or `max_centre_distance`'s distance from the axis
 (proposals/done/stick_column_places.md, step 5). The diagram holds the outer
 tracks' free ends at the steps' images as the preamplifier's does, by a
 `mirror_x` over each outer track. *Rejected:* the innermost drains, 0.58 µm from

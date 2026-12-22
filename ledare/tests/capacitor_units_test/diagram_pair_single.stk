@@ -41,13 +41,13 @@ layout(
             rows = [
                 upper := capacitor_units("C1 | C2", legs = "down"),
                 feet := track(
-                    wire("bn", bn_col, contacts(upper, "bn"), layer = above_plate),
-                    wire("bp", contacts(upper, "bp"), bp_col, layer = above_plate),
+                    wire("bn", bn_col, contacts(upper), layer = above_plate),
+                    wire("bp", contacts(upper), bp_col, layer = above_plate),
                 ),
                 tie := rail("vss", vss_left, vss_right),
             ],
             straps = [
-                strap("top", top_left, contacts(upper, "top"), top_right, layer = above_plate),
+                strap("top", top_left, contacts(upper), top_right, layer = above_plate),
             ],
             symmetry = [
                 mirror_x(

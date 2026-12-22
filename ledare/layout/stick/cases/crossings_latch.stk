@@ -40,24 +40,24 @@ layout(
                 low := track(wire("q", q_pin, q_step), wire("qb", end(), qb_pin)),
                 vdd := rail("vdd", vdd_pin),
                 t_pmos := track(
-                    wire("q", q_pin, contacts(pmos, "q")),
-                    wire("qb", contacts(pmos, "qb"), qb_pin),
+                    wire("q", q_pin, contacts(pmos)),
+                    wire("qb", contacts(pmos), qb_pin),
                 ),
                 pmos := row(
                     "M3 | M4",
-                    above = [t_source := track(wire("vdd", [contacts(pmos, "vdd"), vdd_pin]))],
+                    above = [t_source := track(wire("vdd", [contacts(pmos), vdd_pin]))],
                     sd = "up",
                 ),
                 t_gates := track(
-                    wire("qb", qb_left, gate(pmos, "qb"), gate(nmos, "qb")),
-                    wire("q", gate(pmos, "q"), gate(nmos, "q"), q_right),
+                    wire("qb", qb_left, gate(pmos), gate(nmos)),
+                    wire("q", gate(pmos), gate(nmos), q_right),
                 ),
                 nmos := row("M1 | M2", sd = "down"),
                 t_nmos := track(
-                    wire("q", q_pin, contacts(nmos, "q")),
-                    wire("qb", contacts(nmos, "qb"), qb_pin),
+                    wire("q", q_pin, contacts(nmos)),
+                    wire("qb", contacts(nmos), qb_pin),
                 ),
-                vss := rail("vss", contacts(nmos, "vss")),
+                vss := rail("vss", contacts(nmos)),
             ],
             straps = [
                 strap("vss", vss_left, vss, layer = "m2"),

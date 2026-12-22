@@ -28,8 +28,8 @@ layout(
                 stages := cells(
                     "X1 X2",
                     above = [
-                        t_mid := track(wire("mid", contacts(stages, "mid"), layer = "m4")),
-                        t_vss := track(wire("vss", contacts(stages, "vss"), layer = "m4")),
+                        t_mid := track(wire("mid", contacts(stages), layer = "m4")),
+                        t_vss := track(wire("vss", contacts(stages), layer = "m4")),
                     ],
                 ),
             ],

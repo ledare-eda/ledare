@@ -240,8 +240,8 @@ class SidesTest(_Checks):
                 "sky130A",
                 "dummy_switches.stk",
                 {
-                    "t_clk.clkb/sw.clkb.gate.1.via": (29, 'gate(sw, "clkb")'),
-                    "t_clk.clk/sw.clk.gate.0.via": (30, 'gate(sw, "clk")'),
+                    "t_clk.clkb/sw.clkb.gate.1.via": (29, "gate(sw)"),
+                    "t_clk.clk/sw.clk.gate.0.via": (30, "gate(sw)"),
                     "clk_pin@t_clk": (30, "clk_pin"),
                 },
             ),
@@ -254,9 +254,9 @@ class SidesTest(_Checks):
                 "gf180mcuD",
                 "widths_layers.stk",
                 {
-                    "t_out.out/sw.out.sd.1.via": (21, 'contacts(sw, "out")'),
-                    "t_out.out/sw.out.sd.8.via": (21, 'contacts(sw, "out")'),
-                    "vss_pin@taps": (22, "vss_pin"),
+                    "t_out.out/sw.out.sd.1.via": (17, "contacts(sw)"),
+                    "t_out.out/sw.out.sd.8.via": (17, "contacts(sw)"),
+                    "vss_pin@taps": (18, "vss_pin"),
                 },
             ),
         ):

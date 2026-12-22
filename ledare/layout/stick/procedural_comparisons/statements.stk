@@ -12,8 +12,8 @@ layout(
                 top := rail("vdd"),
                 loads := row("M3 M4", sd = "down"),
                 t_out := track(
-                    wire("outn", contacts(loads, "outn"), contacts(pair, "outn")),
-                    wire("outp", contacts(loads, "outp"), contacts(pair, "outp")),
+                    wire("outn", contacts(loads), contacts(pair)),
+                    wire("outp", contacts(loads), contacts(pair)),
                 ),
                 pair := row("M1 M2", sd = "up"),
                 tail := row("M0", sd = "up"),
@@ -25,12 +25,12 @@ layout(
         min_width(["outp", "outn"], 400, layers = ["m3", "m2", "m3"]),
         spacing(["outp"], ["outn"], times = 2),
         same_metal(["M1", "M2"], coverage = "equal"),
-        least_spaces(
+        allow_min_space(
             nets = ["outp", "outn"],
             layers = ["m2"],
             why = "the outputs' tracks are dense",
         ),
-        least_widths(nets = ["outp", "outn"], layers = ["m2"], why = "the outputs' capacitance"),
+        no_widening(nets = ["outp", "outn"], layers = ["m2"], why = "the outputs' capacitance"),
         no_end_pads(
             nets = ["outp", "outn"],
             layers = ["m3"],

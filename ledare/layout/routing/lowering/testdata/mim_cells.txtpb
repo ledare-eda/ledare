@@ -5,8 +5,8 @@
 # proto-message: ledare.rows.Rows
 #
 # A row of cells on gf180mcuD as the rows' placement gives it to the
-# lowering (rows/native.rs's `instance_row`), written by hand: one cell, X1,
-# a MIM capacitor 6.8 um wide and tall, from -3400 to 3400 and 0 to 6800.
+# lowering (rows/native/records.rs's `instance_row`), written by hand: one cell,
+# X1, a MIM capacitor 6.8 um wide and tall, from -3400 to 3400 and 0 to 6800.
 # Its top plate, capm, is 5 um square, from -2500 to 2500 and 900 to 5900,
 # under m5 of its net t; its bottom plate's m4 stands 0.6 um around it
 # (MIMTM.3), from -3100 to 3100 and 300 to 6500, with a strip of m4 on to

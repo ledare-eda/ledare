@@ -717,7 +717,7 @@ def drawn_tech(pdk: Pdk, statements: Path) -> Tech:
     """The layout's rules as the steps placed its rows by them: the PDK's,
     with the rows' figures that the statements that the rows draw by,
     `statements`, a binary `ledare.Statements`, keep at the PDK's least
-    (`least_spaces` of "poly" or "diff", `rows_inputs.least_rows`), as the
+    (`allow_min_space` of "poly" or "diff", `rows_inputs.least_rows`), as the
     Python's `Layout` held them once it had stated them and placed its rows
     (`Layout.state`); a LayoutError where the PDK's rules aren't whole, as
     `Layout` raised the TechError."""
@@ -744,7 +744,7 @@ def read_drawn(
     `block_outputs` names its files, read back (`DrawnLayout`), with the
     layout's rules as the steps placed the rows by them (`tech`,
     `drawn_tech`, the rows' statements' options, which hold every
-    `least_spaces` of poly or diff: Stick's front end gives each to the
+    `allow_min_space` of poly or diff: Stick's front end gives each to the
     rows' statements, and a script's host refuses one stated after
     `place_rows`), the rows' placement's whole result where the drawer
     placed them (`placed`), the `Expanded` at `expanded`, and the subcells'

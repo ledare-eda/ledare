@@ -92,8 +92,8 @@ sweeps, even though the blocks' declared targets still work:
   native-placement limit. [Mirror bank][mirror-bank],
   [current DAC][current-dac], [preamplifier][preamp],
   [folded cascode][folded-cascode] and [resistor preamp][resistor-preamp]
-  contain the guards. Stick collects one half of a row
-  (`contacts(left(row), net)`) and moves, merges and splits a frame's tracks
+  contain the guards. Stick collects one half of a row (`contacts(left(row))`)
+  and moves, merges and splits a frame's tracks
   ([stick_format.md, Editing tracks](../stick_format.md#editing-tracks)), where
   the pictures lacked a collector of one side of a bundle
   ([routing pictures, gap 20][picture-gaps]) and structural editing.
@@ -160,9 +160,9 @@ Stick diagrams now have a statement, drawing, independent drawn-cell check and
 an electrical or schematic reward for edge pins, clear rows, spacing, column
 shields, widths and metal kept off a matched group's gates, whose reward is the
 group's intent alone. Availability of all four must still be judged for the use:
-widths do not prove EM lifetime, `clear` does not prove equal metal over every
-member, and a shield that reduces coupling can worsen a matching property. A
-spec must measure the desired benefit and keep the other requirements. The
+widths do not prove EM lifetime, `keep_clear` does not prove equal metal over
+every member, and a shield that reduces coupling can worsen a matching property.
+A spec must measure the desired benefit and keep the other requirements. The
 [power switch][power-switch] and [current DAC][current-dac] expose widths as
 parameters; many other choices are fixed in the diagrams.
 

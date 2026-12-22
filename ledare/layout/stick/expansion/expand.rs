@@ -39,7 +39,7 @@
 //!   run between the vias of the first and the last of them that stand
 //!   where the text puts the column against the joins outside its brackets
 //!   (`Via.on`; [`brackets`]), as `Design.land` lands one, and a column
-//!   `over` them rises from the
+//!   `centred_on` them rises from the
 //!   middle one, or lands between the middle two, as a collector's spine;
 //! - of a column ([`joins`]), its segments between the vias and junctions
 //!   where things join it, top to bottom, and on to the edges in its `to`:
@@ -91,7 +91,7 @@
 //! | -- | -- | -- |
 //! | A wire with a label | its label | `bias_wire` |
 //! | A wire without one | its track and its net, and where the track holds two wires of the net, its first join | `t_tail.tail`, `t_vdd.vdd.input.left.gate` |
-//! | A join, in a wire's or a strap's name | a column by its label, or its via's; a rail by its label; `contacts(of, net)` by its `of`; `gate(of, net)` by its `of` and `gate`; `of` by its band's label, and a half after it | `pair`, `pair.left.gate` |
+//! | A join, in a wire's or a strap's name | a column by its label, or its via's; a rail by its label; `contacts(of)` by its `of`; `gate(of)` by its `of` and `gate`; `of` by its band's label, and a half after it | `pair`, `pair.left.gate` |
 //! | A strap | `strap.`, its net, and its first and last joins, `-` between them, or its one join | `strap.vss.tap3-vss`, `strap.top1.chain` |
 //! | Where a column joins a line: a via, a junction or a landing | the via's label, or the column, `@`, and the track, rail or strap there | `tail_col@t_tail`, `vss@strap.vss.tap3-vss` |
 //! | What a join makes of one contact, gate strap or terminal | the wire or strap, `/`, the rows' name of the contact: its access so, its via and its escape after it, a foot's stub | `t_tail.tail/pair.tail.sd.4`, `.via`, `.escape`, `.stub` |
@@ -860,7 +860,10 @@ enum StrapExpanded {
         links: Vec<(String, String, String)>,
     },
     Diode {
-        pieces: Vec<String>,
+        /// `(piece_name, node_name, node_name)`: a tree of the contacts'
+        /// pieces and the bus, whose nodes are the contacts, the gate straps
+        /// and the joints.
+        links: Vec<(String, String, String)>,
     },
     LonePin {
         node: String,

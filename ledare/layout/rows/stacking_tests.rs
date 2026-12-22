@@ -1591,8 +1591,8 @@ fn rows_of_transistors_alone_read_no_implants_enclosures_of_taps_they_don_t_draw
 }
 
 /// [`native_offsets_abutting`]'s placement of `built`, the backstop over
-/// its final geometry holding where it places them (`native::joined`): no
-/// metal that joins across its seams, every cell of its rows of cells
+/// its final geometry holding where it places them (`native::meets::joined`):
+/// no metal that joins across its seams, every cell of its rows of cells
 /// where it stands, asks more than its cells' own pieces of it.
 fn abutted_rows(
     tech: &Tech,
@@ -3237,8 +3237,8 @@ fn beside_another_frame_a_row_of_cells_keeps_what_cells_side_by_side_keep() {
         assert_eq!(need(&empty, &implant), 200, "{pdk}");
         // Two fill markers of cells, of one group or of two, keep the whole
         // space across frames, as a statement's members stand in one frame
-        // (native.rs's `one_frame_each`); two stated areas, which no rule of
-        // their layer spaces, none.
+        // (native/frames.rs's `one_frame_each`); two stated areas, which no
+        // rule of their layer spaces, none.
         let Some((marker, stated, space)) = placed::cell_rules::fill_exclusion(&tech) else {
             continue;
         };

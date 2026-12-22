@@ -26,13 +26,13 @@ layout(
                 xb_col := column("xb"),
             ],
             rows = [
-                power := rail("vdd", contacts(pmos, "vdd")),
+                power := rail("vdd", contacts(pmos)),
                 t_x := track(
-                    w_xa := wire("xa", xa_col, contacts(pmos, "xa")),
-                    w_xb := wire("xb", contacts(pmos, "xb"), xb_col),
+                    w_xa := wire("xa", xa_col, contacts(pmos)),
+                    w_xb := wire("xb", contacts(pmos), xb_col),
                 ),
                 pmos := row("MP1 | MP2", sd = "up"),
-                t_bias := track(wire("bias", [gate(pmos, "bias"), bias_pin])),
+                t_bias := track(wire("bias", [gate(pmos), bias_pin])),
                 loads := resistors(
                     "R1 | R2",
                     body := rail("vss", vss_col),
@@ -40,21 +40,21 @@ layout(
                     turned = ["R1", "R2"],
                 ),
                 t_in := track(
-                    w_inp := wire("inp", gate(nmos, "inp"), to = "left"),
-                    w_inn := wire("inn", gate(nmos, "inn"), to = "right"),
+                    w_inp := wire("inp", gate(nmos), to = "left"),
+                    w_inn := wire("inn", gate(nmos), to = "right"),
                 ),
                 nmos := row("MN1 | MN2", sd = "down"),
                 t_y := track(
-                    wire("y1", y1_col, contacts(nmos, "y1")),
-                    wire("y2", contacts(nmos, "y2"), y2_col),
+                    wire("y1", y1_col, contacts(nmos)),
+                    wire("y2", contacts(nmos), y2_col),
                 ),
-                ground := rail("vss", contacts(nmos, "vss"), vss_col),
+                ground := rail("vss", contacts(nmos), vss_col),
             ],
             straps = [
-                strap("xa", xa_col, contacts(loads, "xa")),
-                strap("xb", contacts(loads, "xb"), xb_col),
-                strap("y1", y1_col, contacts(loads, "y1")),
-                strap("y2", contacts(loads, "y2"), y2_col),
+                strap("xa", xa_col, contacts(loads)),
+                strap("xb", contacts(loads), xb_col),
+                strap("y1", y1_col, contacts(loads)),
+                strap("y2", contacts(loads), y2_col),
             ],
             symmetry = [
                 mirror_x(

@@ -44,8 +44,8 @@ layout(
                 tie := rail("vss", vss_col),
             ],
             straps = [
-                strap("top", top_col, contacts(upper, "top"), layer = above_plate),
-                strap("top", top_col, contacts(lower, "top"), layer = above_plate),
+                strap("top", top_col, contacts(upper), layer = above_plate),
+                strap("top", top_col, contacts(lower), layer = above_plate),
             ],
         ),
     ],
@@ -96,10 +96,10 @@ layout(
                     wire(
                         "bot",
                         bot_left,
-                        contacts(left(upper), "bot"),
-                        contacts(right(upper), "bot"),
-                        contacts(left(lower), "bot"),
-                        contacts(right(lower), "bot"),
+                        contacts(left(upper)),
+                        contacts(right(upper)),
+                        contacts(left(lower)),
+                        contacts(right(lower)),
                         bot_right,
                         layer = above_plate,
                     ),
@@ -108,8 +108,8 @@ layout(
                 tie := rail("vss", vss_left, vss_right),
             ],
             straps = [
-                strap("top", top_left, contacts(upper, "top"), top_right, layer = above_plate),
-                strap("top", low_left, contacts(lower, "top"), low_right, layer = above_plate),
+                strap("top", top_left, contacts(upper), top_right, layer = above_plate),
+                strap("top", low_left, contacts(lower), low_right, layer = above_plate),
             ],
             symmetry = [
                 mirror_x(
@@ -144,7 +144,7 @@ layout(
 }
 
 /// The feet's joins, the upper row's first.
-const JOINS: &str = "contacts(upper, \"bot\"), contacts(lower, \"bot\")";
+const JOINS: &str = "contacts(upper), contacts(lower)";
 
 /// `text` placed on `pdk` for a block of `units`, `pairs` of them symmetric
 /// and `matched` matched.
@@ -339,8 +339,7 @@ fn aligned_feet_whose_cuts_differ_open_a_site_of_a_via_each() {
     // alternative left is a via each, and the lowering, finding no room for
     // two vias in one window across, refuses it naming the site's
     // alternative.
-    let joins =
-        "contacts(upper, \"bot\", cuts = \"two_x\"), contacts(lower, \"bot\", cuts = \"one\")";
+    let joins = "contacts(upper, cuts = \"two_x\"), contacts(lower, cuts = \"one\")";
     for pdk in PDKS {
         let label = format!("{pdk} cuts two ways");
         let text = diagram("C1 -", "C2 -", joins, "");
@@ -446,7 +445,7 @@ layout(
                 t := track(
                     wire(
                         "bot",
-                        [contacts(upper, "bot"), contacts(lower, "bot"), bot_col],
+                        [contacts(upper), contacts(lower), bot_col],
                         layer = "m4",
                     ),
                 ),
@@ -454,8 +453,8 @@ layout(
                 tie := rail("vss", vss_col),
             ],
             straps = [
-                strap("top", top_col, contacts(upper, "top"), layer = "m4"),
-                strap("top", top_col, contacts(lower, "top"), layer = "m4"),
+                strap("top", top_col, contacts(upper), layer = "m4"),
+                strap("top", top_col, contacts(lower), layer = "m4"),
             ],
         ),
     ],

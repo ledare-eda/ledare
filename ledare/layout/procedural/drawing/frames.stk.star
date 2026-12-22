@@ -11,7 +11,7 @@ def _gate(row, net, side, edge):
     """`row`'s gate strap of `net`, reached on m3 on `side` and run to `edge`.
 
     Args:
-      row: the row's name.
+      row: the row.
       net: the gate's net, a port.
       side: the side that its escape leaves it on.
       edge: the cell's edge that its column runs to.
@@ -33,16 +33,18 @@ def layout():
     Returns:
       The checked physical interface.
     """
-    left = frame("left", [row("n", "M1", sd = "up"), rail("ground", "vss")])
-    right = frame("right", [rail("supply", "vdd"), row("p", "M2", sd = "down")])
-    place_rows([left, right], gaps = [least_gap("left", "right", 400)], align = "bottom")
+    n_row = row("n", "M1", sd = "up")
+    left = frame("left", [n_row, rail("ground", "vss")])
+    p_row = row("p", "M2", sd = "down")
+    right = frame("right", [rail("supply", "vdd"), p_row])
+    place_rows([left, right], gaps = [least_gap(left, right, 400)], align = "bottom")
     ground_pin = terminal("ground_pin", source = "ground.rail")
     supply_pin = terminal("supply_pin", source = "supply.rail")
     return interface(
         ports = [
             port("vss", ground_pin),
             port("vdd", supply_pin),
-            _gate("n", "n_g", "down", "bottom"),
-            _gate("p", "p_g", "up", "top"),
+            _gate(n_row, "n_g", "down", "bottom"),
+            _gate(p_row, "p_g", "up", "top"),
         ],
     )

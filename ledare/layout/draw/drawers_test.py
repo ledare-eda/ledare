@@ -189,10 +189,10 @@ class DiagramDrawerTest(unittest.TestCase):
             str(raised.exception),
             "//ledare/tests/stick_block_test:drawn: its stick diagram fails in the "
             "variant:\n"
-            'diagnostic.stk:25:55: `d_col` is on "d", where a wire on "g" lists '
+            'diagnostic.stk:25:50: `d_col` is on "d", where a wire on "g" lists '
             "only columns of its own net (in drawn on gf180mcuD)\n"
-            '                t_g := track(wire("g", gate(m1, "g"), d_col, g_col)),\n'
-            "                                                      ^^^^^",
+            '                t_g := track(wire("g", gate(m1), d_col, g_col)),\n'
+            "                                                 ^^^^^",
         )
 
     def test_a_rail_on_no_net_of_the_schematic_is_refused_by_the_front_end(
@@ -209,7 +209,7 @@ class DiagramDrawerTest(unittest.TestCase):
         written, the diagram draws its tap on s on both."""
         both = ("gf180mcuD", "sky130A")
         text = _Files.fixtures["transistor"].read_text()
-        rail = 'ground := rail("s", contacts(m1, "s"), s_col),'
+        rail = 'ground := rail("s", contacts(m1), s_col),'
         self.assertEqual(text.count(rail), 1)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "transistor.stk"
@@ -245,9 +245,9 @@ class DiagramDrawerTest(unittest.TestCase):
             "diagram on the rows placed:\n"
             'refusal.stk:23:40: `m1`\'s contacts of "d" escape on m1 to a via up '
             "to the wire's layer, which m1 isn't above (in drawn on gf180mcuD)\n"
-            '                t_d := track(wire("d", contacts(m1, "d"), d_col, '
+            '                t_d := track(wire("d", contacts(m1), d_col, '
             'layer = "m1")),\n'
-            "                                       ^^^^^^^^^^^^^^^^^",
+            "                                       ^^^^^^^^^^^^",
         )
 
     def test_a_lowering_conflict_names_the_diagrams_places(self) -> None:
@@ -274,25 +274,25 @@ class DiagramDrawerTest(unittest.TestCase):
             "                ^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
             "conflict.stk:23:30: t_d.d/m1.d.sd.1-d_col: a piece of the wire of "
             '"d" on `t_d`\n'
-            '                t_d := track(wire("d", contacts(m1, "d"), d_col)),\n'
-            "                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+            '                t_d := track(wire("d", contacts(m1), d_col)),\n'
+            "                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
             "conflict.stk:23:40: t_d.d/m1.d.sd.1.via: the via of the wire of "
             '"d" on `t_d` over one of `m1`\'s contacts of "d"\n'
-            '                t_d := track(wire("d", contacts(m1, "d"), d_col)),\n'
-            "                                       ^^^^^^^^^^^^^^^^^\n",
+            '                t_d := track(wire("d", contacts(m1), d_col)),\n'
+            "                                       ^^^^^^^^^^^^\n",
             said,
         )
         self.assertIn(
             "conflict.stk:22:17: native.ground.rail: the rail of `ground`, as the rows "
             "place it\n"
-            '                ground := rail("s", contacts(m1, "s"), s_col),\n',
+            '                ground := rail("s", contacts(m1), s_col),\n',
             said,
         )
         # An `on m1` order against the rail separates only m1, at m1's relaxed
         # space, without dragging the via's m2 end-pad room into the conflict.
         self.assertIn(
             "on m1, 0.255 um apart on m1 by Ledare's relaxed space, which "
-            "least_spaces(...) would let stand at the least",
+            "allow_min_space(...) would let stand at the least",
             said,
         )
         self.assertNotIn("no_end_pads", said)
@@ -742,7 +742,7 @@ class UncontactedScriptTest(unittest.TestCase):
         # refuses in the region's words; with `.` between the two, the
         # terminal draws its route and the support stands.
         mark = ('"M1 M2"', '"M1 . M2"')
-        anchor = '    [g] = gate("m1", "g")\n'
+        anchor = '    [g] = gate(m1, "g")\n'
         terminal = (
             anchor,
             '    d = terminal("d_named", source = "m1.d.sd.2")\n'
@@ -816,7 +816,7 @@ class TapNetScriptTest(unittest.TestCase):
                 )
                 self.assertRegex(
                     words,
-                    r"uncontacted\.stk\.star:15: "
+                    r"uncontacted\.stk\.star:16: "
                     + self._REFUSED.format(
                         tap=re.escape('tap("sx", name="ground")'),
                         schematic="untaken",
@@ -847,8 +847,8 @@ class TapNetScriptTest(unittest.TestCase):
                     ),
                 ),
                 (
-                    (16, 'tap("sx", name="outer", ring="outer", around="top")'),
-                    (20, 'tap("sx", name="outer_bottom", ring="outer", around="top")'),
+                    (15, 'tap("sx", name="outer", ring="outer", around="top")'),
+                    (23, 'tap("sx", name="outer_bottom", ring="outer", around="top")'),
                 ),
             ),
             (
@@ -859,8 +859,8 @@ class TapNetScriptTest(unittest.TestCase):
                     ('rail("bottom", "vdd",', 'rail("bottom", "vddx",'),
                 ),
                 (
-                    (17, 'tap("vddx", name="top", ring="top")'),
-                    (19, 'tap("vddx", name="bottom", ring="top")'),
+                    (16, 'tap("vddx", name="top", ring="top")'),
+                    (22, 'tap("vddx", name="bottom", ring="top")'),
                 ),
             ),
         ):
@@ -893,16 +893,21 @@ class TapNetScriptTest(unittest.TestCase):
         # short through the substrate; the rows now refuse them on both, at
         # the first frame that holds them.
         frames = (
-            '    place_rows([\n        rail("ground", "s"),\n        row("m1", "M1 M2", sd = "up"),\n    ])\n',
-            "    place_rows([\n"
-            '        frame("left", [rail("ground", "s"), row("m1", "M1 M2", sd = "up")]),\n'
+            '    place_rows([\n        rail("ground", "s"),\n        m1,\n    ])\n',
+            "".join(
+                f'    otop{k} = rail("otop{k}", "d is in other")\n'
+                f'    rtop{k} = rail("rtop{k}", "vdd")\n'
+                for k in (1, 2)
+            )
+            + "    place_rows([\n"
+            '        frame("left", [rail("ground", "s"), m1]),\n'
             + "".join(
                 f'        frame("{side}", [\n'
-                f'            rail("otop{k}", "d is in other"),\n'
-                f'            rail("rtop{k}", "vdd"),\n'
+                f"            otop{k},\n"
+                f"            rtop{k},\n"
                 f'            row("p{k}", "{device}", sd = "up"),\n'
-                f'            rail("rbot{k}", "vdd", ring = "rtop{k}"),\n'
-                f'            rail("obot{k}", "d is in other", ring = "otop{k}"),\n'
+                f'            rail("rbot{k}", "vdd", ring = rtop{k}),\n'
+                f'            rail("obot{k}", "d is in other", ring = otop{k}),\n'
                 "        ]),\n"
                 for side, k, device in (("middle", 1, "MP"), ("right", 2, "MQ"))
             )
@@ -918,7 +923,7 @@ class TapNetScriptTest(unittest.TestCase):
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=name):
                 words = self._refused(layout, pdk_testing.load(name))
-                for k, tap in ((17, "otop1"), (21, "obot1")):
+                for k, tap in ((15, "otop1"), (26, "obot1")):
                     self.assertRegex(
                         words,
                         rf"uncontacted\.stk\.star:{k}: "
@@ -953,7 +958,7 @@ class TapNetScriptTest(unittest.TestCase):
                 )
                 self.assertRegex(
                     words,
-                    r"cut_untaken\.stk\.star:17: "
+                    r"cut_untaken\.stk\.star:18: "
                     + self._REFUSED.format(
                         tap=re.escape('tap("sx", name="ground")'),
                         schematic="cut_untaken",
@@ -1004,7 +1009,7 @@ class ShieldNetScriptTest(unittest.TestCase):
                     written = re.escape(shield.replace(" = ", "="))
                     self.assertRegex(
                         str(raised.exception),
-                        rf"uncontacted\.stk\.star:31:5: untaken_[0-9a-f]+: {written}: "
+                        rf"uncontacted\.stk\.star:32:5: untaken_[0-9a-f]+: {written}: "
                         rf"untaken_[0-9a-f]+ has no net '{net}'",
                     )
                     self.assertNotIn("has no column", str(raised.exception))
@@ -1242,7 +1247,7 @@ class UntakenScriptTest(unittest.TestCase):
             (
                 "        ports.append(port(net, column))\n    return",
                 "        ports.append(port(net, column))\n"
-                "    most_gap(feet[0], feet[1], 740)\n    return",
+                "    max_centre_distance(feet[0], feet[1], 740)\n    return",
             ),
         )
         pdk = _gf180()
@@ -1279,7 +1284,7 @@ class UntakenScriptTest(unittest.TestCase):
         end = "                left_end(y),\n"
         for old, new in (
             (column + end, end + column),
-            ('d_col, contacts(y, "d")', '[contacts(y, "d"), d_col]'),
+            ("d_col, contacts(y)", "[contacts(y), d_col]"),
         ):
             self.assertEqual(text.count(old), 1, old)
             text = text.replace(old, new)
@@ -1324,7 +1329,7 @@ class UntakenScriptTest(unittest.TestCase):
         )
         self.assertIn(
             "or take it by routing of its own, a segment or an access from "
-            '`contacts("m1", "M2.d")`',
+            '`contacts(m1, "M2.d")`',
             str(raised.exception),
         )
 
@@ -1424,7 +1429,7 @@ class ScriptDrawerTest(unittest.TestCase):
             scripts.facing,
             (
                 '        rail("ground", "vss"),\n    ])',
-                '        rail("ground", "vss"),\n    ], gaps = [exact_gap("upper", "lower", 2400)])',
+                '        rail("ground", "vss"),\n    ], gaps = [exact_gap(upper_row, lower_row, 2400)])',
             ),
             (
                 '        "axis",\n'
@@ -1465,16 +1470,16 @@ class ScriptDrawerTest(unittest.TestCase):
             scripts.cut_untaken,
             (
                 '    for net in ("g", "h"):\n',
-                '    [g] = gate("m", "g")\n'
+                '    [g] = gate(m, "g")\n'
                 '    ports.append(port("g", g))\n'
                 '    for net in ("h",):\n',
             ),
             (
-                '    ports = [port(net, contacts("core", net)[0]) for net in ("d", "g", "h", "s")]\n',
-                '    [g_pin] = contacts("core", "g")\n'
+                '    ports = [port(net, contacts(core, net)[0]) for net in ("d", "g", "h", "s")]\n',
+                '    [g_pin] = contacts(core, "g")\n'
                 "    ports = [\n"
                 '        port("g", segment("g_run", g_pin, boundary("g_left", layer = "m1", side = "left"), layer = "m1", direction = "left")),\n'
-                '    ] + [port(net, contacts("core", net)[0]) for net in ("d", "h", "s")]\n',
+                '    ] + [port(net, contacts(core, net)[0]) for net in ("d", "h", "s")]\n',
             ),
         )
         reached = _script_on_both("cut_exported_m1", scripts.cut_untaken)
@@ -1627,13 +1632,13 @@ class ScriptDrawerTest(unittest.TestCase):
                 '    correspondence("gates", [(g1, g2)], kind = "half_turn", about = (g1, g2), free = ["y"])\n'
                 "    ports = []\n"
                 '    for net in ("d1", "d2", "g1", "g2"):\n'
-                '        [pin] = contacts("pair", net)\n'
+                "        [pin] = contacts(pair, net)\n"
                 '        if net in ("g1", "g2"):\n'
                 '            ports.append(port(net, segment("exit_" + net, pin, boundary("edge_" + net, layer = "m1", side = "bottom"), layer = "m1", direction = "down")))\n'
                 "        else:\n"
                 "            ports.append(port(net, pin))\n",
-                '    [d1] = contacts("pair", "d1")\n'
-                '    [d2] = contacts("pair", "d2")\n'
+                '    [d1] = contacts(pair, "d1")\n'
+                '    [d2] = contacts(pair, "d2")\n'
                 '    correspondence("drains", [(d1, d2)], kind = "half_turn", about = (d1, d2), free = ["y"])\n'
                 "    ports = []\n"
                 '    for net, pin in (("d1", d1), ("d2", d2)):\n'
@@ -1689,7 +1694,7 @@ class ScriptDrawerTest(unittest.TestCase):
                 '    correspondence("gates", [(g1, g2)], kind = "half_turn", about = (g1, g2), free = ["y"])\n'
                 "    ports = []\n"
                 '    for net in ("d1", "d2", "g1", "g2"):\n'
-                '        [pin] = contacts("pair", net)\n'
+                "        [pin] = contacts(pair, net)\n"
                 '        if net in ("g1", "g2"):\n'
                 '            ports.append(port(net, segment("exit_" + net, pin, boundary("edge_" + net, layer = "m1", side = "bottom"), layer = "m1", direction = "down")))\n'
                 "        else:\n"
@@ -1699,7 +1704,7 @@ class ScriptDrawerTest(unittest.TestCase):
                 '    img = image("gates_img", [e1, s1], kind = "half_turn", attach = {g1: g2}, about = (g1, g2), free = ["x", "y"])\n'
                 '    ports = [port("g1", s1), port("g2", img.counterpart(s1))]\n'
                 '    for net in ("d1", "d2"):\n'
-                '        [pin] = contacts("pair", net)\n'
+                "        [pin] = contacts(pair, net)\n"
                 "        ports.append(port(net, pin))\n",
             ),
         )
@@ -1717,8 +1722,9 @@ class ScriptDrawerTest(unittest.TestCase):
                 "def layout():",
                 """def wrap(n, d, g, s):
     inner = subcell(half, n, d, g, s)
-    place_rows([cells("inner_row", inner)])
-    return interface(ports = [port(net, contacts("inner_row", net)[0]) for net in (d, g, s)])
+    inner_row = cells("inner_row", inner)
+    place_rows([inner_row])
+    return interface(ports = [port(net, contacts(inner_row, net)[0]) for net in (d, g, s)])
 
 def layout():""",
             )
@@ -1780,19 +1786,21 @@ def layout():""",
             + """
 def outer():
     m = subcell(mid)
-    place_rows([cells("mid_row", m)])
+    mid_row = cells("mid_row", m)
+    place_rows([mid_row])
     ports = []
     for net in ("d1", "d2", "g1", "g2", "s"):
-        [p] = contacts("mid_row", net)
+        [p] = contacts(mid_row, net)
         ports.append(port(net, p))
     return interface(ports = ports)
 
 def layout():
     o = subcell(outer)
-    place_rows([cells("outer_row", o)])
+    outer_row = cells("outer_row", o)
+    place_rows([outer_row])
     ports = []
     for net in ("d1", "d2", "g1", "g2", "s"):
-        [p] = contacts("outer_row", net)
+        [p] = contacts(outer_row, net)
         ports.append(port(net, p))
     return interface(ports = ports)
 """
@@ -1906,7 +1914,7 @@ def layout():
                 col_kw: str,
                 stmts: str,
             ) -> str:
-                g_join = f'gate(m, "{g}"{gate_kw})'
+                g_join = f"gate(m{gate_kw})"
                 c_join = f"via(g_col{col_kw})" if col_kw else "g_col"
                 return f'''def {fn}():
     return layout(
@@ -1920,10 +1928,10 @@ def layout():
                     s_col := column("s", min_width = 700, to = "top", why = "fixed pin width"),
                 ],
                 rows = [
-                    ground := rail("s", contacts(m, "s"), s_col),
+                    ground := rail("s", contacts(m), s_col),
                     m := row(
                         "{dev}",
-                        above = [t_d := track(wire("{d}", d_col, contacts(m, "{d}")))],
+                        above = [t_d := track(wire("{d}", d_col, contacts(m)))],
                         sd = "up",
                     ),
                     t_g := track(w_g := wire("{g}", {g_join}, {c_join}, to = "right")),
@@ -2006,8 +2014,8 @@ layout(
                 lower := cells({top_right}),
             ],
             straps = [
-                strap("s", [contacts(upper, "s"), s_col], layer = "m4"),
-                strap("s", [contacts(lower, "s"), s_col], layer = "m4"),
+                strap("s", [contacts(upper), s_col], layer = "m4"),
+                strap("s", [contacts(lower), s_col], layer = "m4"),
             ],
             symmetry = [
                 mirror_y(nets = {{"g1": "g2", "d1": "d2"}}, within = [upper, lower]),
@@ -2125,15 +2133,15 @@ layout(
             "least\n"
             "    return segment(\n"
             "           ^^^^^^^^\n"
-            "ledare/layout/procedural/refused.stk.star:27:5: called here\n"
+            "ledare/layout/procedural/refused.stk.star:29:5: called here\n"
             '    _column("d_column", drain.landing, -1)\n'
             "    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
         )
 
-    def test_min_width_below_relaxed_widens_and_least_widths_opts_out(self) -> None:
+    def test_min_width_below_relaxed_widens_and_no_widening_opts_out(self) -> None:
         """On gf180mcuD, a 290 nm m3 line (between least 280 nm and relaxed
         310 nm) widens monotonically to 310 nm by default in both stick
-        diagrams and procedural layouts, and `least_widths(..., why = ...)`
+        diagrams and procedural layouts, and `no_widening(..., why = ...)`
         keeps it at 290 nm with a sign-off record."""
         pdk = _gf180()
 
@@ -2165,13 +2173,13 @@ layout(
                 g_col := column("g", to = "bottom"),
             ],
             rows = [
-                ground := rail("s", contacts(m1, "s")),
+                ground := rail("s", contacts(m1)),
                 m1 := row(
                     "M1",
-                    above = [t_d := track(wire("d", d_col, contacts(m1, "d")))],
+                    above = [t_d := track(wire("d", d_col, contacts(m1)))],
                     sd = "up",
                 ),
-                t_g := track(wire("g", gate(m1, "g"), g_col)),
+                t_g := track(wire("g", gate(m1), g_col)),
             ],
         ),
     ],
@@ -2236,10 +2244,10 @@ layout(
                 ),
                 widened.cell.g13_lines,
             )
-            # With least_widths: wire stays at 290 nm, recorded for sign-off.
+            # With no_widening: wire stays at 290 nm, recorded for sign-off.
             _, k_strips = wire_and_strips(kept)
             self.assertFalse(
-                k_strips, f"least_widths must leave wire unwidened: {k_strips}"
+                k_strips, f"no_widening must leave wire unwidened: {k_strips}"
             )
             d_findings = [
                 f
@@ -2259,13 +2267,13 @@ layout(
             draw_script('    min_width(["d"], 290, layers = ["m3"])\n'),
             draw_script(
                 '    min_width(["d"], 290, layers = ["m3"])\n'
-                '    least_widths(nets = ["d"], layers = ["m3"], why = "capacitance")\n'
+                '    no_widening(nets = ["d"], layers = ["m3"], why = "capacitance")\n'
             ),
         )
         check_pair(
             draw_stick(""),
             draw_stick(
-                'least_widths(nets = ["d"], layers = ["m3"], why = "capacitance"),'
+                'no_widening(nets = ["d"], layers = ["m3"], why = "capacitance"),'
             ),
         )
 
@@ -2294,7 +2302,7 @@ layout(
             "`d_reach.via` up to `d_column_edge`\n"
             f"    return {column}\n"
             f"           {'^' * len(column)}\n"
-            "conflict.stk.star:35:16: called here\n"
+            "conflict.stk.star:37:16: called here\n"
             f"    d_column = {d_call}\n"
             f"               {'^' * len(d_call)}\n"
             "conflict.stk.star:13:12: g_column: the segment `g_column` on m3, from "
@@ -2313,7 +2321,7 @@ layout(
                 self.assertIn(
                     f"    {call}\n"
                     f"    {'^' * len(call)}\n"
-                    "conflict.stk.star:41:5: called here\n"
+                    "conflict.stk.star:43:5: called here\n"
                     f"    {both}\n"
                     f"    {'^' * len(both)}",
                     said,
@@ -2419,13 +2427,13 @@ layout(
             _script("frames_conflict", scripts.framed).draw(Stated(), _gf180())
         said = str(raised.exception)
         self.assertIn("  frame right right of frame left: $frame.right >= ", said)
-        call = 'right = _frame("right", [rail("supply", "vdd"), row("p", "M2", sd = "down")])'
+        call = 'right = _frame("right", [rail("supply", "vdd"), p_row])'
         self.assertIn(
             "frames_conflict.stk.star:19:12: $frame.right: the offset of the frame `right`, "
             "as the rows place it\n"
             "    return frame(name, rows)\n"
             f"           {'^' * len('frame(name, rows)')}\n"
-            "frames_conflict.stk.star:48:13: called here\n"
+            "frames_conflict.stk.star:50:13: called here\n"
             f"    {call}\n",
             said,
         )

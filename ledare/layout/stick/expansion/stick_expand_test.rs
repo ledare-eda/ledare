@@ -143,8 +143,8 @@ layout(
             ],
             rows = [
                 t_in := track(
-                    w_inp := wire(\"inp\", gate(pair, \"inp\"), to = \"left\"),
-                    w_inn := wire(\"inn\", gate(pair, \"inn\"), to = \"right\"),
+                    w_inp := wire(\"inp\", gate(pair), to = \"left\"),
+                    w_inn := wire(\"inn\", gate(pair), to = \"right\"),
                 ),
                 pair := row(\"M1 M2\", sd = \"down\"),
 {extra_rows}\
@@ -176,9 +176,9 @@ fn main() {
 
     let contacts_text = pinned_diagram(
         "\
-                t_outn := track(wire(\"outn\", contacts(pair, \"outn\"), outn_col)),
-                t_outp := track(wire(\"outp\", contacts(pair, \"outp\"), outp_col, layer = \"m3\")),
-                t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
+                t_outn := track(wire(\"outn\", contacts(pair), outn_col)),
+                t_outp := track(wire(\"outp\", contacts(pair), outp_col, layer = \"m3\")),
+                t_tail := track(wire(\"tail\", contacts(pair), contacts(tail))),
                 tail := row(\"M0\", sd = \"up\"),
 ",
     );
@@ -234,7 +234,7 @@ fn main() {
     assert!(!tmp.join("unpinned.binpb").exists());
 
     let on_m1_text = pinned_diagram(
-        "                t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), layer = \"m1\")),\n",
+        "                t_tail := track(wire(\"tail\", contacts(pair), layer = \"m1\")),\n",
     );
     let on_m1_path = path("on_m1.stk");
     std::fs::write(&on_m1_path, &on_m1_text).unwrap();
@@ -254,11 +254,11 @@ fn main() {
     assert!(!tmp.join("on_m1.binpb").exists());
 
     let cuts_text = pinned_diagram(
-        "                t_tail := track(wire(\"tail\", contacts(pair, \"tail\", cuts = \"one\"))),\n",
+        "                t_tail := track(wire(\"tail\", contacts(pair, cuts = \"one\"))),\n",
     )
     .replace(
-        "w_inp := wire(\"inp\", gate(pair, \"inp\"), to = \"left\")",
-        "w_inp := wire(\"inp\", gate(pair, \"inp\", cuts = \"two_x\"), to = \"left\")",
+        "w_inp := wire(\"inp\", gate(pair), to = \"left\")",
+        "w_inp := wire(\"inp\", gate(pair, cuts = \"two_x\"), to = \"left\")",
     );
     let cuts_path = path("cuts.stk");
     std::fs::write(&cuts_path, &cuts_text).unwrap();
@@ -328,10 +328,10 @@ def tail_source():
                     right_end(row_t, bottom),
                 ],
                 rows = [
-                    t_tail := track(wire(\"tail\", [contacts(row_t, \"tail\"), tail_col])),
+                    t_tail := track(wire(\"tail\", [contacts(row_t), tail_col])),
                     row_t := row(\"M0\", sd = \"up\"),
-                    t_bias := track(wire(\"bias\", [gate(row_t, \"bias\"), bias_col])),
-                    bottom := rail(\"vss\", contacts(row_t, \"vss\")),
+                    t_bias := track(wire(\"bias\", [gate(row_t), bias_col])),
+                    bottom := rail(\"vss\", contacts(row_t)),
                 ],
             ),
         ],
@@ -353,18 +353,18 @@ layout(
                 right_end(top, loads, sources, pair),
             ],
             rows = [
-                top := rail(\"vdd\", contacts(loads, \"vdd\")),
+                top := rail(\"vdd\", contacts(loads)),
                 loads := row(\"M3 | M4\", sd = \"down\"),
                 t_out := track(
-                    w_outn := wire(\"outn\", contacts(loads, \"outn\")),
-                    w_outp := wire(\"outp\", contacts(loads, \"outp\")),
+                    w_outn := wire(\"outn\", contacts(loads)),
+                    w_outp := wire(\"outp\", contacts(loads)),
                 ),
                 sources := cells(tail_source()),
-                t_tail := track(wire(\"tail\", [contacts(sources, \"tail\"), contacts(pair, \"tail\")])),
+                t_tail := track(wire(\"tail\", [contacts(sources), contacts(pair)])),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 t_in := track(
-                    w_inp := wire(\"inp\", gate(left(pair), \"inp\"), to = \"left\"),
-                    w_inn := wire(\"inn\", gate(right(pair), \"inn\"), to = \"right\"),
+                    w_inp := wire(\"inp\", gate(left(pair)), to = \"left\"),
+                    w_inn := wire(\"inn\", gate(right(pair)), to = \"right\"),
                 ),
             ],
         ),

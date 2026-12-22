@@ -13,7 +13,7 @@ layout(
                 tie := cells("XT"),
             ],
             straps = [
-                s_bias := strap("bias", contacts(tie, "bias")),
+                s_bias := strap("bias", contacts(tie)),
             ],
         ),
     ],

@@ -45,10 +45,10 @@ def railed():
                     right_end(tap, m),
                 ],
                 rows = [
-                    tap := rail("s", contacts(m, "s"), to = ["left", "right"]),
-                    t_d := track(wire("d", contacts(m, "d"), d_col)),
+                    tap := rail("s", contacts(m), to = ["left", "right"]),
+                    t_d := track(wire("d", contacts(m), d_col)),
                     m := row("M1", sd = "up"),
-                    t_g := track(wire("g", gate(m, "g"), g_col)),
+                    t_g := track(wire("g", gate(m), g_col)),
                 ],
             ),
         ],
@@ -85,14 +85,14 @@ layout(
                     turned = {"railed": 90},
                     above = [
                         t_a := track(
-                            w_d := wire("d", contacts(a, "d"), layer = "m4", to = ["left"]),
-                            w_g := wire("g", contacts(a, "g"), layer = "m4", to = ["right"]),
+                            w_d := wire("d", contacts(a), layer = "m4", to = ["left"]),
+                            w_g := wire("g", contacts(a), layer = "m4", to = ["right"]),
                         ),
                     ],
                 ),
             ],
             straps = [
-                strap("s", [contacts(a, "s", continues = True), s_col], layer = "m1"),
+                strap("s", [contacts(a, continues = True), s_col], layer = "m1"),
             ],
         ),
     ],

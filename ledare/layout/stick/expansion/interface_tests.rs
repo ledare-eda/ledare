@@ -17,7 +17,9 @@ use stick_frontend::{
     switches,
 };
 
-use crate::expand::fixtures::{MESSAGE, expanded, expanded_with, runfile};
+use crate::expand::fixtures::{
+    MESSAGE, expanded, expanded_with, expanded_with_circuit, runfile, set_mos_fingers,
+};
 
 #[test]
 fn between_joins_station_membership_tracks_multi_piece_exports_vertical_strap_and_device_contact_set()
@@ -69,18 +71,18 @@ fn between_joins_station_membership_tracks_multi_piece_exports_vertical_strap_an
                 g1 := rail("vss"),
                 r1 := row(
                     "M1",
-                    below = [t_top := track(wire("outn", c_out, contacts(r1, "outn")))],
+                    below = [t_top := track(wire("outn", c_out, contacts(r1)))],
                     sd = "up",
                 ),
                 r2 := row(
                     "MB",
-                    below = [t_mid := track(wire("outn", c_out, contacts(r2, "outn")))],
+                    below = [t_mid := track(wire("outn", c_out, contacts(r2)))],
                     sd = "up",
                 ),
                 g2 := rail("vss"),
                 r3 := row(
                     "M3",
-                    below = [t_bot := track(wire("outn", c_out, contacts(r3, "outn")))],
+                    below = [t_bot := track(wire("outn", c_out, contacts(r3)))],
                     sd = "up",
                 ),
                 g3 := rail("vdd"),
@@ -149,7 +151,7 @@ fn between_joins_station_membership_tracks_multi_piece_exports_vertical_strap_an
                     "M1",
                     below = [
                         t_top := track(
-                            wire("outn", vp := via(c_out), other := via(aux), contacts(r1, "outn")),
+                            wire("outn", vp := via(c_out), other := via(aux), contacts(r1)),
                         ),
                     ],
                     sd = "up",
@@ -158,7 +160,7 @@ fn between_joins_station_membership_tracks_multi_piece_exports_vertical_strap_an
                     "MB",
                     below = [
                         t_bot := track(
-                            wire("outn", vb := via(c_out), contacts(r3, "outn")),
+                            wire("outn", vb := via(c_out), contacts(r3)),
                         ),
                     ],
                     sd = "up",
@@ -217,7 +219,7 @@ fn between_joins_station_membership_tracks_multi_piece_exports_vertical_strap_an
                     "M1",
                     below = [
                         t_top := track(
-                            w_top := wire("outn", vp := via(c_out), j_top := contacts(r1, "outn")),
+                            w_top := wire("outn", vp := via(c_out), j_top := contacts(r1)),
                         ),
                     ],
                     sd = "up",
@@ -226,7 +228,7 @@ fn between_joins_station_membership_tracks_multi_piece_exports_vertical_strap_an
                     "MB",
                     below = [
                         t_bot := track(
-                            w_bot := wire("outn", vb := via(c_out), contacts(r3, "outn")),
+                            w_bot := wire("outn", vb := via(c_out), contacts(r3)),
                         ),
                     ],
                     sd = "up",
@@ -294,13 +296,13 @@ fn between_joins_station_membership_tracks_multi_piece_exports_vertical_strap_an
                 g1 := rail("vss"),
                 r1 := row(
                     "M0",
-                    below = [t_top := track(wire("outn", c_out, contacts(r2, "outn")))],
+                    below = [t_top := track(wire("outn", c_out, contacts(r2)))],
                     sd = "up",
                 ),
                 r2 := row("MB", sd = "down"),
             ],
             straps = [
-                bridge := strap("bias", gate(r1, "bias"), gate(r2, "bias")),
+                bridge := strap("bias", gate(r1), gate(r2)),
             ],
         ),
     ],
@@ -394,7 +396,7 @@ fn run_at_end_multi_piece_rail_matches_whole_run_export() {
                 p_vdd := column("vdd", layer = "m3", to = ["top", "bottom"]),
             ],
             rows = [
-                g1 := rail("vss", contacts(r1, "vss"), vss_col, to = ["left", "right"]),
+                g1 := rail("vss", contacts(r1), vss_col, to = ["left", "right"]),
                 r1 := row("M0", sd = "up"),
             ],
         ),
@@ -438,9 +440,9 @@ fn run_at_end_multi_piece_rail_matches_whole_run_export() {
 fn between_joins_resolves_both_joins_sharing_a_via() {
     let make_diagram = |endpoint: &str, label_bot: bool| {
         let bot_join = if label_bot {
-            r#"g_bot := gate(r2, "bias")"#
+            r#"g_bot := gate(r2)"#
         } else {
-            r#"gate(r2, "bias")"#
+            r#"gate(r2)"#
         };
         format!(
             r#"layout(
@@ -474,7 +476,7 @@ fn between_joins_resolves_both_joins_sharing_a_via() {
                 g1 := rail("vss"),
                 r1 := row("M0", sd = "up"),
                 t_b := track(
-                    w_bias := wire("bias", c_bias, gate(r1, "bias"), {bot_join}),
+                    w_bias := wire("bias", c_bias, gate(r1), {bot_join}),
                 ),
                 r2 := row("MB", sd = "down"),
             ],
@@ -504,8 +506,8 @@ fn between_joins_resolves_both_joins_sharing_a_via() {
         segs.segments.clone()
     };
 
-    let via_top = segments_for(r#"gate(r1, "bias")"#, false);
-    let via_bot = segments_for(r#"gate(r2, "bias")"#, false);
+    let via_top = segments_for(r#"gate(r1)"#, false);
+    let via_bot = segments_for(r#"gate(r2)"#, false);
     let via_bot_label = segments_for("g_bot", true);
     assert!(!via_top.is_empty());
     assert_eq!(
@@ -550,7 +552,7 @@ fn stick_interface_rejects_duplicate_and_overlapping_union_operands() {
             ],
             rows = [
                 vdd := rail("vdd", vdd_l, to = ["left", "right"]),
-                t1 := track(wire("outn", outn_col, contacts(loads, "outn"))),
+                t1 := track(wire("outn", outn_col, contacts(loads))),
                 loads := row("M3", sd = "up"),
                 vss := rail("vss"),
             ],
@@ -621,7 +623,7 @@ fn between_joins_repeated_bracketed_endpoint_is_refused_and_distinct_bracketed_p
             rows = [
                 pair := row(
                     "M1 M2",
-                    above = [t := track(w := wire("mid", [contacts(chain, "mid"), a, b]))],
+                    above = [t := track(w := wire("mid", [contacts(chain), a, b]))],
                     sd = "up",
                 ),
                 tail := row("M0", sd = "up"),
@@ -724,7 +726,7 @@ fn shield_grounding_respects_inner_outer_part_selection_after_placement() {
                     wire(
                         "vss",
                         sh_l,
-                        contacts(left(supply), "vss", only_sites = ["left"]),
+                        contacts(left(supply), only_sites = ["left"]),
                         sh_r,
                         layer = "m4",
                     ),
@@ -872,7 +874,7 @@ fn shield_grounding_keeps_independent_vertical_strap_arms_separate() {
             ],
             rows = [
                 t_gnd := track(
-                    wire("vss", sh_l, contacts(left(supply), "vss"), sh_r, layer = "m4"),
+                    wire("vss", sh_l, contacts(left(supply)), sh_r, layer = "m4"),
                 ),
                 supply := cells("XS | XU", mirrored = ["XU"]),
                 lower := cells("XV | XW", mirrored = ["XW"]),
@@ -880,8 +882,8 @@ fn shield_grounding_keeps_independent_vertical_strap_arms_separate() {
             straps = [
                 bridge := strap(
                     "vss",
-                    contacts(supply, "vss"),
-                    contacts(lower, "vss"),
+                    contacts(supply),
+                    contacts(lower),
                     layer = "m3",
                 ),
             ],
@@ -1000,7 +1002,7 @@ fn stick_expansion_whole_forwards_through_private_subcell_and_rejects_broken_cha
                     s1 := cells(
                         "X1",
                         above = [
-                            t_vss := track(wire("vss", contacts(s1, "vss"), vss_aux, layer = "m3")),
+                            t_vss := track(wire("vss", contacts(s1), vss_aux, layer = "m3")),
                         ],
                     ),
                 ],
@@ -1032,7 +1034,7 @@ layout(
                 w_row := cells(
                     wrap_sub(),
                     above = [
-                        t_vdd := track(wire("vdd", contacts(w_row, "vdd"), layer = "m4", to = "left")),
+                        t_vdd := track(wire("vdd", contacts(w_row), layer = "m4", to = "left")),
                     ],
                 ),
             ],
@@ -1386,5 +1388,145 @@ layout(
     assert!(
         joined.contains("wrap_sub") && joined.contains("breaks the whole-forward chain"),
         "{joined}"
+    );
+}
+
+#[test]
+fn between_joins_on_a_diode_strap_takes_the_path_from_a_contact_to_a_gate_strap() {
+    use expansion_rust_proto::ledare::stick::authored_access_leaf;
+    use physical_interface_rust_proto::ledare::Axis;
+
+    let diagram = |pattern: &str, access: &str| {
+        format!(
+            r#"layout(
+    interface = interface(
+        ports = [
+            port("outn", {access}),
+            port("bias", p_bias),
+            port("inn", p_inn),
+            port("inp", p_inp),
+            port("mid", p_mid),
+            port("outp", p_outp),
+            port("vdd", p_vdd),
+            port("vss", p_vss),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(vdd_r, load),
+                right_end(vdd_r, load),
+                p_bias := column("bias", layer = "m3", to = ["top", "bottom"]),
+                p_inn := column("inn", layer = "m3", to = ["top", "bottom"]),
+                p_inp := column("inp", layer = "m3", to = ["top", "bottom"]),
+                p_mid := column("mid", layer = "m3", to = ["top", "bottom"]),
+                p_outp := column("outp", layer = "m3", to = ["top", "bottom"]),
+                p_vdd := column("vdd", layer = "m3", to = ["top", "bottom"]),
+                p_vss := column("vss", layer = "m3", to = ["top", "bottom"]),
+            ],
+            rows = [
+                vdd_r := rail("vdd", contacts(load)),
+                load := row("{pattern}", sd = "up"),
+            ],
+            straps = [
+                diode := strap("outn", contacts(load), gate(load)),
+            ],
+        ),
+    ],
+)
+"#
+        )
+    };
+    // The port's pieces and their axis, with the rest of what is drawn.
+    let drawn = |fingers: i32, pattern: &str, access: &str| {
+        expanded_with_circuit(&diagram(pattern, access), |package| {
+            set_mos_fingers(package, "M3", fingers);
+        })
+        .map(|(mut expanded, _)| {
+            let authored = expanded.authored_interface.as_option().expect("authored");
+            let port = authored.ports.iter().find(|p| p.name == "outn").unwrap();
+            let Some(authored_access_leaf::Kind::Segments(segments)) =
+                &port.sites[0].leaves[0].kind
+            else {
+                panic!("expected segments: {port:?}");
+            };
+            let (pieces, axis) = (
+                segments.segments.clone(),
+                segments.straight_orientation.as_known().unwrap(),
+            );
+            let graph = expanded.graph.as_option_mut().expect("graph");
+            graph.exports.retain(|e| e.net != "outn");
+            (pieces, axis, graph.clone())
+        })
+        .map_err(|found| {
+            let said: Vec<String> = found.into_iter().map(|d| d.message).collect();
+            said.join("\n")
+        })
+    };
+
+    // A contact that faces the gate strap drops straight to it.
+    let (whole, _, graph) = drawn(2, "M3", "diode").unwrap();
+    let (pieces, axis, selected) =
+        drawn(2, "M3", "between_joins(diode, gate(load), contacts(load))").unwrap();
+    assert_eq!(pieces, whole);
+    assert_eq!(axis, Axis::AXIS_VERTICAL);
+    assert_eq!(selected, graph, "a selection changes nothing drawn");
+
+    // One that faces none drops to its joint, and the bus runs on from there.
+    let (whole, _, graph) = drawn(2, "M3 M4", "diode").unwrap();
+    let (mut pieces, axis, selected) = drawn(
+        2,
+        "M3 M4",
+        "between_joins(diode, contacts(load), gate(load))",
+    )
+    .unwrap();
+    assert_eq!(pieces.len(), 2, "{pieces:?}");
+    assert_eq!(axis, Axis::AXIS_UNSPECIFIED);
+    let mut whole_sorted = whole;
+    whole_sorted.sort();
+    pieces.sort();
+    assert_eq!(pieces, whole_sorted);
+    assert_eq!(selected, graph, "a selection changes nothing drawn");
+
+    // A mirrored row's half names its own contact and gate strap.
+    let (whole, _, graph) = drawn(4, "M3 | M3", "diode").unwrap();
+    for half in ["left", "right"] {
+        let access = format!("between_joins(diode, contacts({half}(load)), gate({half}(load)))");
+        let (pieces, axis, selected) = drawn(4, "M3 | M3", &access).unwrap();
+        assert_eq!(pieces.len(), 2, "{half}: {pieces:?}");
+        assert!(
+            pieces.iter().all(|p| whole.contains(p)),
+            "{half}: {pieces:?} of {whole:?}"
+        );
+        assert_eq!(axis, Axis::AXIS_UNSPECIFIED, "{half}");
+        assert_eq!(selected, graph, "{half}: a selection changes nothing drawn");
+    }
+
+    // A contact that the strap doesn't join has no path on it.
+    let half = diagram(
+        "M3 | M3",
+        "between_joins(diode, contacts(right(load)), gate(left(load)))",
+    )
+    .replace(
+        "contacts(load), gate(load)),",
+        "contacts(left(load)), gate(left(load))),",
+    );
+    let errs: Vec<String> =
+        expanded_with_circuit(&half, |package| set_mos_fingers(package, "M3", 4))
+            .expect_err("the right half's contact is not on the strap")
+            .into_iter()
+            .map(|d| d.message)
+            .collect();
+    assert!(
+        errs.iter()
+            .any(|e| e.contains("`between_joins` on `diode` matched no path between")),
+        "{errs:?}"
+    );
+
+    // Two contacts of a row without halves leave two paths.
+    let errs = drawn(4, "M3", "between_joins(diode, contacts(load), gate(load))").unwrap_err();
+    assert!(
+        errs.contains("`between_joins` on `diode` is ambiguous across 2 competing subruns"),
+        "{errs}"
     );
 }

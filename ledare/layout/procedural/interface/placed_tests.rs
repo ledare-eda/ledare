@@ -20,7 +20,7 @@ fn placed_instance_selectors_union_run_filters_and_nonrectangular_routing() {
     let script = program(
         "comp = cells(\"comparator\", \"XC\")\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          xc = placed.instance(\"XC\")\n\
          vdd_port = xc.port(\"vdd\")\n\
          if len(vdd_port.sites) != 3:\n\
@@ -31,7 +31,7 @@ fn placed_instance_selectors_union_run_filters_and_nonrectangular_routing() {
          if not probe_site.optional:\n\
          \x20\x20\x20\x20fail(\"expected probe to be optional\")\n\
          # Route to `right` via `only_sites` and `terminal(source = site)`:\n\
-         [r_term] = contacts(\"comparator\", \"vdd\", only_sites = [\"right\"])\n\
+         [r_term] = contacts(comp, \"vdd\", only_sites = [\"right\"])\n\
          r_via = land(\"v_r\", r_term, top = \"m3\")\n\
          t_left = terminal(\"vdd_l\", source = left_site)\n\
          l_via = land(\"v_l\", t_left, top = \"m3\")\n\
@@ -86,7 +86,7 @@ fn placed_instance_selectors_union_run_filters_and_nonrectangular_routing() {
     let copy_nonrect = program(
         "comp = cells(\"comparator\", \"XC\")\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          xc = placed.instance(\"XC\")\n\
          return interface(\n\
          \x20\x20\x20\x20ports = [\n\
@@ -101,7 +101,7 @@ fn placed_instance_selectors_union_run_filters_and_nonrectangular_routing() {
     let route_nonrect_term = program(
         "comp = cells(\"comparator\", \"XC\")\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          left_site = placed.instance(\"XC\").port(\"vdd\").site(\"left\")\n\
          t = terminal(\"vdd_l\", source = left_site)\n\
          via(\"v_vdd_l\", bottom = \"m3\", top = \"m4\", at = t)\n",
@@ -112,8 +112,8 @@ fn placed_instance_selectors_union_run_filters_and_nonrectangular_routing() {
     let route_nonrect_contacts = program(
         "comp = cells(\"comparator\", \"XC\")\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
-         cs = contacts(\"comparator\", \"vdd\", only_sites = [\"left\"])\n\
+         place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
+         cs = contacts(comp, \"vdd\", only_sites = [\"left\"])\n\
          via(\"v_vdd_c\", bottom = \"m3\", top = \"m4\", at = cs[0])\n",
     );
     run(&checked_dac_inputs(&route_nonrect_contacts, true))
@@ -128,25 +128,25 @@ fn only_and_without_reject_unkeyed_site_ref_and_accept_bare_pin_and_keyed_site()
     for (label, call_expr) in [
         (
             "contacts only",
-            "contacts(\"comparator\", \"vdd\", only = [site(\"XC.vdd\")])",
+            "contacts(comp, \"vdd\", only = [site(\"XC.vdd\")])",
         ),
         (
             "contacts without",
-            "contacts(\"comparator\", \"vdd\", without = [site(\"XC.vdd\")])",
+            "contacts(comp, \"vdd\", without = [site(\"XC.vdd\")])",
         ),
         (
             "contact_set only",
-            "contact_set(\"comparator\", \"vdd\", only = [site(\"XC.vdd\")])",
+            "contact_set(comp, \"vdd\", only = [site(\"XC.vdd\")])",
         ),
         (
             "contact_set without",
-            "contact_set(\"comparator\", \"vdd\", without = [site(\"XC.vdd\")])",
+            "contact_set(comp, \"vdd\", without = [site(\"XC.vdd\")])",
         ),
     ] {
         let src = program(&format!(
             "comp = cells(\"comparator\", \"XC\")\n\
              arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-             place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+             place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
              {call_expr}\n"
         ));
         let err = err_text(&src, &checked_dac_inputs(&src, false));
@@ -163,8 +163,8 @@ fn only_and_without_reject_unkeyed_site_ref_and_accept_bare_pin_and_keyed_site()
     let valid_src = program(
         "comp = cells(\"comparator\", \"XC\")\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
-         defaults = contacts(\"comparator\", \"vdd\", only = [\"XC.vdd\"])\n\
+         place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
+         defaults = contacts(comp, \"vdd\", only = [\"XC.vdd\"])\n\
          if len(defaults) != 2:\n\
          \x20\x20\x20\x20fail(\"expected 2 default sites, got \" + str(len(defaults)))\n\
          v0 = land(\"v0\", defaults[0], top = \"m4\")\n\
@@ -178,8 +178,8 @@ fn only_and_without_reject_unkeyed_site_ref_and_accept_bare_pin_and_keyed_site()
     let valid_keyed_src = program(
         "comp = cells(\"comparator\", \"XC\")\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
-         left_only = contacts(\"comparator\", \"vdd\", only = [site(\"XC.vdd\", \"left\")])\n\
+         place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
+         left_only = contacts(comp, \"vdd\", only = [site(\"XC.vdd\", \"left\")])\n\
          if len(left_only) != 1:\n\
          \x20\x20\x20\x20fail(\"expected 1 keyed site, got \" + str(len(left_only)))\n\
          return interface(ports = [port(\"vdd\", left_only[0])])\n",
@@ -194,7 +194,7 @@ fn placed_port_site_rejects_empty_key_on_ambiguous_and_single_unnamed_ports() {
     let checked_src = program(
         "comp = cells(\"comparator\", \"XC\")\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          placed.instance(\"XC\").port(\"vdd\").site(\"\")\n",
     );
     let err = err_text(&checked_src, &checked_dac_inputs(&checked_src, false));
@@ -207,7 +207,7 @@ fn placed_port_site_rejects_empty_key_on_ambiguous_and_single_unnamed_ports() {
     let legacy_src = program(
         "comp = cells(\"comparator\", \"XC\")\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          placed.instance(\"XC\").port(\"vss\").site(\"\")\n",
     );
     let err = err_text(&legacy_src, &dac_inputs(&legacy_src));
@@ -223,7 +223,7 @@ fn placed_port_site_without_key_rejects_sole_named_site() {
     let omitted = program(
         "comp = cells(\"comparator\", \"XC\")\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          placed.instance(\"XC\").port(\"vdd\").site()\n",
     );
     let err = err_text(&omitted, &make_inputs(&omitted));
@@ -234,7 +234,7 @@ fn placed_port_site_without_key_rejects_sole_named_site() {
     let explicit = program(
         "comp = cells(\"comparator\", \"XC\")\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          s = placed.instance(\"XC\").port(\"vdd\").site(\"bus\")\n\
          if s.site_key != \"bus\": fail(\"expected bus\")\n",
     );
@@ -251,17 +251,17 @@ fn keyword_identifier_keys_accepted_across_procedural_interface_and_filters() {
     let src = program(
         "comp = cells(\"comparator\", \"XC\")\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          xc = placed.instance(\"XC\")\n\
          in_site = xc.port(\"vdd\").site(\"in\")\n\
          if in_site.site_key != \"in\": fail(\"expected site key `in`\")\n\
-         [c1] = contacts(\"comparator\", \"vdd\", only_sites = [\"in\"])\n\
-         [c2] = contacts(\"comparator\", \"vdd\", only = [site(\"XC.vdd\", \"in\")])\n\
+         [c1] = contacts(comp, \"vdd\", only_sites = [\"in\"])\n\
+         [c2] = contacts(comp, \"vdd\", only = [site(\"XC.vdd\", \"in\")])\n\
          if c1 != c2: fail(\"expected identical `in` terminal\")\n\
          v_in = via(\"v_in\", bottom = \"m2\", top = \"m3\", at = c1)\n\
          seg_in = segment(\"seg_in\", v_in, boundary(\"b_in\", layer = \"m3\", side = \"top\"), layer = \"m3\", direction = \"up\")\n\
-         contact_set(\"comparator\", \"vdd\", only_sites = [\"in\"])\n\
-         contact_set(\"comparator\", \"vdd\", only = [site(\"XC.vdd\", \"in\")])\n\
+         contact_set(comp, \"vdd\", only_sites = [\"in\"])\n\
+         contact_set(comp, \"vdd\", only = [site(\"XC.vdd\", \"in\")])\n\
          return interface(\n\
              ports = [\n\
                  port(\"vdd\", sites = {\"in\": run(seg_in)}),\n\

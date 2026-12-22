@@ -2073,7 +2073,7 @@ fn a_line_up_places_a_narrow_row_under_the_end_of_a_wide_one_from_either_side() 
     // across, and a 3 um row whose pin stands 1 um in, centred under the
     // wide row's middle: lined up, the narrow row moves so that its pin's
     // middle stands at the wide row's, below it or above it, and with a
-    // row between them, which a meet refuses (native.rs, `neighbours`).
+    // row between them, which a meet refuses (native/meets.rs, `neighbours`).
     for pdk in PDKS {
         let pinned = Pinned::new(
             pdk,
@@ -2806,8 +2806,8 @@ fn placed_changed(
 }
 
 /// That the backstop over the final geometry holds of `found`, as the rows'
-/// placement checks it (`native::joined`): no metal that joins across its
-/// seams asks more than its cells' own pieces of it.
+/// placement checks it (`native::meets::joined`): no metal that joins across
+/// its seams asks more than its cells' own pieces of it.
 fn backstop_holds(tech: &Tech, found: &Drawn) {
     let cells: Vec<&[Shape]> = found.cells.iter().map(|c| c.shapes.as_slice()).collect();
     assert_eq!(
@@ -4567,7 +4567,7 @@ fn a_metal_that_the_decks_cant_tell_from_a_top_plate_stands_for_the_plates_space
     // 0.14 um of via2 (capm.8) and 0.5 of m3 (capm.11), from the seam's
     // table, and 0.4 of via3, whose GDS layer the plate's cut, capm_via,
     // shares (`spacing::plate_cut_space`). The row puts them on the
-    // object's layers and spaces (native.rs's `instance_row`).
+    // object's layers and spaces (native/records.rs's `instance_row`).
     let gds = tech("sky130A")
         .pdk()
         .layout

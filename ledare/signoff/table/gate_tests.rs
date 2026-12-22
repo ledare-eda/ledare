@@ -428,7 +428,7 @@ fn the_drc_familys_structure() {
     );
     let stated = signoff_table_rust_proto::ledare::signoff::table::Item {
         over: true,
-        accepted_by: "least_widths".into(),
+        accepted_by: "no_widening".into(),
         accepted: "measured".into(),
         ..Default::default()
     };
@@ -439,7 +439,7 @@ fn the_drc_familys_structure() {
         ..single(
             "Relaxed metal line width",
             "x",
-            crate::relaxed::counted("least_widths", 2, "measured"),
+            crate::relaxed::counted("no_widening", 2, "measured"),
             Rating::NOT_FOLLOWED,
         )
     };

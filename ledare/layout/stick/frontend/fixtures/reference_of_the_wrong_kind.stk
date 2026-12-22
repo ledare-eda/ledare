@@ -18,8 +18,8 @@ layout(
         ),
     ],
     statements = [
-        clear(vss),
-        clear(x),
+        keep_clear(vss),
+        keep_clear(x),
         require(x, why = "w"),
         exact_gap(t, top, 1),
     ],

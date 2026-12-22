@@ -15,8 +15,8 @@ layout(
                     "X7",
                     above = [
                         t := track(
-                            wire("outp", contacts(lone, "outp"), layer = "m4", to = ["left"]),
-                            wire("outn", contacts(lone, "outn"), layer = "m4"),
+                            wire("outp", contacts(lone), layer = "m4", to = ["left"]),
+                            wire("outn", contacts(lone), layer = "m4"),
                         ),
                         t_b := track(wire("bias", cl, cr)),
                     ],

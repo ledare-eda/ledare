@@ -2188,7 +2188,7 @@ fn facing_unpaired_note(error: &Unproven, expanded: &Expanded) -> Option<String>
     let mut cols_between: Vec<&str> = Vec::new();
     for stop in &wire.stops[lo + 1..hi] {
         // A column station rising directly from an intermediate contact via
-        // (`over`) has an incoming pin escape and may share brackets with both
+        // (`centred_on`) has an incoming pin escape and may share brackets with both
         // joins, so only plain fixed column stops count as written between them.
         if let Some(&label) = col_of.get(stop.as_str())
             && !has_pin_escape(stop.as_str())
@@ -2231,7 +2231,7 @@ fn facing_unpaired_note(error: &Unproven, expanded: &Expanded) -> Option<String>
         return Some(format!(
             "These two joins face each other on the wire of {:?} on `{track}`, while {cols} \
              lands over only one of them (for example in brackets with one and not the other, or \
-             narrowed by `over`), so each took a via of its own instead of sharing a \
+             narrowed by `centred_on`), so each took a via of its own instead of sharing a \
              construction: write {cols} in brackets with both (or outside brackets beside both), \
              or put each row's join on a wire of its own on separate tracks.",
             wire.net
@@ -2542,8 +2542,8 @@ fn diode_note(error: &Unproven, expanded: &Expanded) -> Option<String> {
         return Some(format!(
             "The strap joins `{row}`'s contacts and gate straps of {net:?} on the row's own metal. \
              Where that leaves no room beside another net's, join them by wires \
-             on tracks instead: `wire({net:?}, contacts({row}, {net:?}), c)` on a track on the \
-             side of `{row}` that its contacts escape to and `wire({net:?}, gate({row}, {net:?}), \
+             on tracks instead: `wire({net:?}, contacts({row}), c)` on a track on the \
+             side of `{row}` that its contacts escape to and `wire({net:?}, gate({row}), \
              c)` on one on the other side, with `c` a column of {net:?}."
         ));
     }
@@ -2582,8 +2582,8 @@ fn diode_note(error: &Unproven, expanded: &Expanded) -> Option<String> {
         "One is of `{row}`'s contacts of {net:?} and the other of its gate straps of {net:?}, \
          which wires on tracks join. Where each contact stands beside a gate strap, as a \
          diode's does, a strap may join them on the row's own metal instead: \
-         `strap({net:?}, contacts({row}, {net:?}), gate({row}, {net:?}))` among the frame's \
-         `straps`, without the wire's `gate({row}, {net:?})`."
+         `strap({net:?}, contacts({row}), gate({row}))` among the frame's \
+         `straps`, without the wire's `gate({row})`."
     ))
 }
 

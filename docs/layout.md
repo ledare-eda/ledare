@@ -179,7 +179,7 @@ Each room of vias' cuts, order, side, gap between bands and gap between frames
 is the lowering's own record, with each name in it at its line and column, and
 each room and gap with what would state it as chosen (stick_format.md,
 [Stating a choice](stick_format.md#stating-a-choice)): the room's `cuts` on each
-of its vias' joins, written out (`gate(m1, "g", cuts = "two_y")`), and the gap's
+of its vias' joins, written out (`gate(m1, cuts = "two_y")`), and the gap's
 `exact_gap` (`exact_gap(ground, m1, 515)`), a frame without a label standing at
 its definition with `<label>` in its stead, to write once it is labelled there.
 Written back, they draw the same cell. Nothing writes them back but the
@@ -203,9 +203,9 @@ the programs', each at its line with carets under its place:
 
 ```text
 @ledare//ledare/tests/stick_block_test:drawn: its stick diagram fails in the variant:
-diagnostic.stk:15:55: `d_col` is on "d", where a wire on "g" lists only columns of its own net (in drawn on gf180mcuD)
-                t_g := track(wire("g", gate(m1, "g"), d_col, g_col)),
-                                                      ^^^^^
+diagnostic.stk:15:50: `d_col` is on "d", where a wire on "g" lists only columns of its own net (in drawn on gf180mcuD)
+                t_g := track(wire("g", gate(m1), d_col, g_col)),
+                                                 ^^^^^
 ```
 
 A failure of the lowering's that names the graph's things, a conflict, an
@@ -222,8 +222,8 @@ contradictory geometry constraints: these 4 can't all hold, as they add up to 0 
   ...
 Where the diagram writes them:
 conflict.stk:13:30: t_d.d/m1.d.sd.1-d_col: a piece of the wire of "d" on `t_d`
-                t_d := track(wire("d", contacts(m1, "d"), d_col)),
-                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                t_d := track(wire("d", contacts(m1), d_col)),
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ...
 More room between the rows would let them all hold, at the least these, which the diagram pins nearer: raise each, or remove it to let the lowering derive the gap:
 conflict.stk:20:9: exact_gap(ground, m1, 0): 515 nm at the least (placed 160)
@@ -470,8 +470,8 @@ placed = place_rows([
   poly-to-diffusion, and butting rules on any PDK, while all supported sky130A
   widths `>= 420 nm` stay straight), each contacted source/drain region keeps a
   short neck at the finger's width beside each gate (at poly's drawn space to
-  diffusion, `110 nm` default or `100 nm` under `least_spaces(layers="poly")` on
-  gf180mcuD) and flares upward from `y = 0` ("dog-bone") around the contact
+  diffusion, `110 nm` default or `100 nm` under `allow_min_space(layers="poly")`
+  on gf180mcuD) and flares upward from `y = 0` ("dog-bone") around the contact
   column to the region's required pad height. Bare uncontacted shared regions
   (below) have no contact and do not flare; `.` keeps the contact and flares
   when narrow. When two different narrow widths share diffusion via `~` or `.`,
@@ -702,9 +702,9 @@ a row on each side of the axis, under a `mirror_y`:
 rows = [
     ...
     upper := row("M1", sd = "up"),
-    t_in_a := track(wire("in", gate(upper, "in"), in_pin)),
+    t_in_a := track(wire("in", gate(upper), in_pin)),
     tie := rail("vss", vss_a, contact_rows = 2),
-    t_in_b := track(wire("in", gate(lower, "in"), in_pin)),
+    t_in_b := track(wire("in", gate(lower), in_pin)),
     lower := row("M1", sd = "down"),
     ...
 ],
@@ -779,8 +779,8 @@ conducts nothing, and its gate on the row's bulk, so that it stays off:
 - A row that ends on another net (an input pair's, on its tail; a load's, on an
   output) gets dummies whose sources and drains are on that net, joined to the
   end region on `m1`, and whose gates are a contact on the bulk, which the
-  routing joins to the bulk as it joins any gate (a diagram's join of the bulk's
-  gates in that row, `gate(row, "vss")`). The dummies then load the net with
+  routing joins to the bulk as it joins any gate (a diagram's join of that row's
+  gates on the bulk's rail, `gate(row)`). The dummies then load the net with
   their junctions and their gates' overlap.
 
 Placement flips a row's groups to share diffusion as often as it can (above); a
@@ -846,7 +846,7 @@ and the butting edge at least DF.11's 0.3 um.
 
 A guard ring surrounds rows between a top tap rail and a bottom tap rail on the
 same net by naming the top rail in the bottom rail's `ring` argument (in a
-procedural layout, `rail("ground", "vss", ring = "upper")`; in a stick diagram,
+procedural layout, `rail("ground", "vss", ring = upper)`; in a stick diagram,
 `ground := rail("vss", ring = upper)`; in Python rows tests,
 `ring(top, *rows, bottom, name=...)` from `ledare.layout.rows.declarations`).
 Placement joins the two tap rails' ends with a column of taps at each end, from
@@ -855,13 +855,14 @@ closed around the rows between them, as GF180MCU's DFM.9 ranks best of a
 device's substrate or well taps:
 
 ```python
+upper = rail("upper", "vss")
 placed = place_rows([
     rail("top", "vdd"),
     row("load", "M3 | M4", sd = "down"),
-    rail("upper", "vss"),
+    upper,
     row("pair", "M1 | M2", sd = "up"),
     row("tail", "M0 | M0", sd = "down"),
-    rail("ground", "vss", ring = "upper"),
+    rail("ground", "vss", ring = upper),
 ])
 ```
 
@@ -895,12 +896,14 @@ placed = place_rows([
   schematic's nets, as every tap row is:
 
   ```python
+  outer_top = rail("outer_top", "vdd")
+  top = rail("top", "vss")
   placed = place_rows([
-      rail("outer_top", "vdd"),
-      rail("top", "vss"),
+      outer_top,
+      top,
       row("n", "MN", sd = "up"),
-      rail("bottom", "vss", ring = "top"),
-      rail("outer_bottom", "vdd", ring = "outer_top"),
+      rail("bottom", "vss", ring = top),
+      rail("outer_bottom", "vdd", ring = outer_top),
   ])
   ```
 
@@ -1470,13 +1473,11 @@ derives. `at_least(n)` is likewise, from n nm; a number of nm is pinned, for a
 gap that something other than the routing sets, such as a parent's pins:
 
 ```python
+load = row("load", "M3 | M4", sd = "up")
+quad1 = row("quad1", "M1 M2 | M1 M2", sd = "up")
 placed = place_rows(
-    [
-        rail("vdd", "vdd"),
-        row("load", "M3 | M4", sd = "up"),
-        row("quad1", "M1 M2 | M1 M2", sd = "up"),
-    ],
-    gaps = [least_gap("load", "quad1", 1000)],
+    [rail("vdd", "vdd"), load, quad1],
+    gaps = [least_gap(load, quad1, 1000)],
 )
 ```
 
@@ -1572,7 +1573,7 @@ placed = place_rows([first, second, compensation], align = "top")
 - The frames are aligned at their top rows' tops (`align="top"`), their bottom
   rows' bottoms (`"bottom"`), the horizontal axes of named single rows — one row
   of each frame, left to right: a rail (a tap row or a resistor or diode row
-  with its tap, `align=("ground", "rz")`), a single-subcell row of cells whose
+  with its tap, `align = (ground, rz)`), a single-subcell row of cells whose
   subcell records a horizontal axis (not quarter-turned), or a self-image
   passive row (`DeclaredFrame.images` with `a == b`) — or, in a stick diagram
   combining `align_lines(...)` on a subset of frames with `align="top"` /
@@ -1655,9 +1656,9 @@ placed = place_rows([first, second, compensation], align = "top")
   frames stand as far apart as the rules between their shapes ask, and so no
   cell abuts another frame's.
 - `finish` checks each frame's rows on their own: their dummies, and the rows
-  that a `clear` keeps clear, which are one frame's. The schematic's pairs are
-  checked as `place_rows` checks them, each frame's rows mirrored about its own
-  axis, a subcell's pairs credited left to right where `Part.axis` and
+  that a `keep_clear` keeps clear, which are one frame's. The schematic's pairs
+  are checked as `place_rows` checks them, each frame's rows mirrored about its
+  own axis, a subcell's pairs credited left to right where `Part.axis` and
   `Part.left_to_right_devices` mirror them about its vertical axis, or top to
   bottom where its members are verified in `Part.top_to_bottom_devices` (leaving
   left-to-right fill to vertical pairs alone, while a pair mirrored both ways
@@ -1729,9 +1730,10 @@ shapes are added. The drawing program registers real and dummy fingers, keeps
 the rows' description for errors, and checks promised dummy placement, port
 exports, device counts and connectivity in `finish`. One cell gets one set of
 rows. Statements of techniques on the native rows — `shield(net, by=...)`,
-`clear(*rows)`, `spacing(a, b, times=k)`, `min_width(nets, nm)` and
-`same_metal(*members, coverage=...)` (`ledare.layout.statements`) — are checked
-by `finish` from the drawn cell; a diagram and a script state their own so (see
+`keep_clear(first, through=last)`, `spacing(a, b, times=k)`,
+`min_width(nets, nm)` and `same_metal(*members, coverage=...)`
+(`ledare.layout.statements`) — are checked by `finish` from the drawn cell; a
+diagram and a script state their own so (see
 [stick_format.md](stick_format.md#other-statements)). The statements' check
 refuses them on rows that aren't placed, after `finish`, for a shield that isn't
 a supply or ground port, a net shielded by two, a spacing of a net that isn't
@@ -1974,8 +1976,8 @@ procedural layout (or
 `loads := resistors("R1 | R2", body := rail("vss"), tap = "down")` in a stick
 diagram), drawn as the device library draws them, centred on the axis and
 stacked among the other rows by the rules between their shapes and the drawing's
-clearance, which a lowering places again with them; a stick diagram names their
-terminals by net (`contacts(chain, "out")`, see
+clearance, which a lowering places again with them; a stick diagram joins their
+terminals by net (`contacts(chain)` in a strap on `out`, see
 [stick_format.md](stick_format.md#passive-rows), and
 [Rows of resistors and of a capacitor](#rows-of-resistors-and-of-a-capacitor)
 for the row). So is such a capacitor, a row of its own,
@@ -2235,8 +2237,8 @@ with why
 upper = capacitor_units("upper", "C1 CD", legs = "down")
 lower = capacitor_units("lower", "C0 C1", legs = "down")
 exclude_fill(
-    "upper",
-    "lower",
+    upper,
+    lower,
     why = "the array has no diffusion across gaps of 20 um and more, ...",
 )
 placed = place_rows([upper, lower, rail("tie", "vss")])
@@ -2491,28 +2493,28 @@ nets and layers, with its reason:
 
 ```python
 no_end_pads(nets = ["clk"], layers = ["m2", "m3"], why = "...")
-least_spaces(nets = ["clk"], layers = ["m3"], why = "...")
-least_widths(nets = ["clk"], layers = ["m3"], why = "...")
+allow_min_space(nets = ["clk"], layers = ["m3"], why = "...")
+no_widening(nets = ["clk"], layers = ["m3"], why = "...")
 ```
 
 The statements proto (`ledare/layout/statements.proto`) holds the full set of
-G13 relaxation statements (`least_widths`, `no_end_pads`, `no_notch_fill`,
-`least_enclosures`, `least_end_caps`, and `least_spaces`), and matched-device
+G13 relaxation statements (`no_widening`, `no_end_pads`, `no_notch_fill`,
+`least_enclosures`, `least_end_caps`, and `allow_min_space`), and matched-device
 least enclosures are stated in parameters (`ledare.NoMatchedEnclosures`).
 
 On such a PDK the layout also draws two nets' metal at Ledare's relaxed space
 (`relaxed_space_percent`, gf180mcuD's 10 % of the least, so m3's 280 nm drawn at
 310), the rows their poly to COMP and a step's wider gate likewise (DFM.7,
 DFM.8, DFM.11), while every check of legality reads the PDK's least.
-`least_spaces` lets the pairs that its nets are in stand at the least where the
-solve can't make room, which the lowering's error names;
-`least_spaces(layers = ["diff"], why = ...)`, or `["poly"]`, stated before
+`allow_min_space` lets the pairs that its nets are in stand at the least where
+the solve can't make room, which the lowering's error names;
+`allow_min_space(layers = ["diff"], why = ...)`, or `["poly"]`, stated before
 `place_rows`, keeps the rows' step or poly figures at the least, which the
 sign-off names under "Relaxed poly-to-diffusion space" or "Relaxed step gate
 end". A via whose second cut fits only at the least stands there only where
-`least_spaces` names its nets, as any other pair does. G13's check finds every
-pair nearer than the relaxed space, the cell's own, its own against a child's
-and two children's, under "Relaxed metal space".
+`allow_min_space` names its nets, as any other pair does. G13's check finds
+every pair nearer than the relaxed space, the cell's own, its own against a
+child's and two children's, under "Relaxed metal space".
 
 The routing lowering keeps the room of the end pads at its vias' cuts, on the
 metals above the first, so that G13 finds it there
@@ -2523,11 +2525,11 @@ without, taking no `nets`, as `single_cuts`' `at` names vias
 (`no_end_pads(layers = ["m3"], at = [tail_via], why = "...")`). `no_notch_fill`
 keeps out the pads that need a fill and draws the rest.
 
-A stick diagram states `least_spaces`, `least_widths` and `no_end_pads` among
+A stick diagram states `allow_min_space`, `no_widening` and `no_end_pads` among
 its other statements ([stick_format.md](stick_format.md#other-statements)). Two
 statements of one kind may not cover the same line, and a paired net's covers
-its mirror image too. The G13 findings that a `least_widths` statement covers
-show as `Accepts least_widths (count): <why>`, the DMF.5 findings at the cuts
+its mirror image too. The G13 findings that a `no_widening` statement covers
+show as `Accepts no_widening (count): <why>`, the DMF.5 findings at the cuts
 that a `no_end_pads` statement covers as `Accepts no_end_pads (count): <why>`,
 and those at the pads that `no_notch_fill` keeps out as
 `Accepts no_notch_fill (count): <why>`; `least_enclosures` and `least_end_caps`
@@ -2730,7 +2732,7 @@ that drew it as the block's choices name it
 ```
 
 The block's choices give that via at its join, with the join written to state
-it, `contacts(x1, "g", cuts = "one")`. A via of a placed block's layout or of a
+it, `contacts(x1, cuts = "one")`. A via of a placed block's layout or of a
 subcell's drawing is named so, as its own drawing's choices name it, with that
 layout or subcell said apart, a subcell's choices under its def's name. A
 procedural layout's via is named in its parameters' `single_cuts` `at` instead,
@@ -3246,7 +3248,7 @@ a `LayoutError` with its traceback.
   metal, or nearer its own net's than the layer's space
   (`... has m1 that stands 0.2 um from y's, under the space at which the rows draw it, 0.255 um, ...`).
   A procedural layout's words say to take it by routing of its own, a segment or
-  an access from `contacts("nmos", "x")`. The rows draw such a pad at the least
+  an access from `contacts(nmos, "x")`. The rows draw such a pad at the least
   area wherever that box holds one that keeps those spaces (see
   [stick_format.md](stick_format.md#wires-and-joins)). A subcell grows its own
   such pads, on the nets that cross its cut too, but none of a net one of whose

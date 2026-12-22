@@ -14,9 +14,9 @@ fn three_tracks() -> String {
     layout(
         "pair, tail, ground",
         "                pair := row(\"M1 M2\", sd = \"down\"),
-                t1 := track(wire(\"outn\", contacts(pair, \"outn\"))),
-                t2 := track(wire(\"outp\", contacts(pair, \"outp\"))),
-                t3 := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
+                t1 := track(wire(\"outn\", contacts(pair))),
+                t2 := track(wire(\"outp\", contacts(pair))),
+                t3 := track(wire(\"tail\", contacts(pair), contacts(tail))),
                 tail := row(\"M0\", sd = \"up\"),
                 ground := rail(\"vss\"),
 ",
@@ -88,7 +88,7 @@ fn a_track_of_a_row_of_cells_is_ordered_against_the_bands_beyond_it_alone() {
         "                pair := row(\"M1 M2\", sd = \"down\"),
                 stages := cells(
                     \"X1 X2\",
-                    above = [t := track(wire(\"mid\", contacts(stages, \"mid\"), layer = \"m4\"))],
+                    above = [t := track(wire(\"mid\", contacts(stages), layer = \"m4\"))],
                 ),
                 ground := rail(\"vss\"),
 ",
@@ -123,8 +123,8 @@ fn a_track_of_a_row_of_cells_takes_no_order_against_its_own_row() {
     // complete over its row, whose cells' fill gives way to it
     // (proposals/done/fill_under_parents.md, step 2).
     let found = expanded(&stages(
-        "                    above = [t_vdd := track(wire(\"vdd\", contacts(stages, \"vdd\"), layer = \"m2\", to = [\"left\"]))],
-                    below = [t_vss := track(wire(\"vss\", contacts(stages, \"vss\"), layer = \"m1\", to = [\"right\"]))],
+        "                    above = [t_vdd := track(wire(\"vdd\", contacts(stages), layer = \"m2\", to = [\"left\"]))],
+                    below = [t_vss := track(wire(\"vss\", contacts(stages), layer = \"m1\", to = [\"right\"]))],
 ",
     ))
     .unwrap();
@@ -167,7 +167,7 @@ fn a_track_that_lands_on_the_row_above_on_its_layer_isnt_ordered_below_it() {
     // the row above: held at that row's height by the rail, it takes no
     // order below that row, which fills m2, as on its own row.
     let held = expanded(&two_rows(
-        "t := track(wire(\"vss\", contacts(top, \"vss\"), layer = \"m2\", to = [\"right\"]))",
+        "t := track(wire(\"vss\", contacts(top), layer = \"m2\", to = [\"right\"]))",
     ))
     .unwrap();
     closed(&held);
@@ -185,7 +185,7 @@ fn a_track_that_lands_on_the_row_above_on_its_layer_isnt_ordered_below_it() {
     assert_eq!(orders(&held), Vec::<String>::new());
     // On m3, landed on its rail by a via up, the track takes its order below the row above, as before.
     let over = expanded(&two_rows(
-        "t := track(wire(\"vss\", contacts(top, \"vss\"), layer = \"m3\", to = [\"right\"]))",
+        "t := track(wire(\"vss\", contacts(top), layer = \"m3\", to = [\"right\"]))",
     ))
     .unwrap();
     closed(&over);
@@ -222,10 +222,10 @@ fn a_track_spared_the_row_above_keeps_its_order_against_the_straps_on_its_line()
                 top := cells(\"X4\"),
                 stages := cells(
                     \"X1\",
-                    above = [t := track(wire(\"vss\", contacts(top, \"vss\"), layer = \"m2\", to = [\"right\"]))],
+                    above = [t := track(wire(\"vss\", contacts(top), layer = \"m2\", to = [\"right\"]))],
                 ),
             ],
-            straps = [strap(\"vss\", lift, contacts(top, \"vss\"), layer = \"m2\")],
+            straps = [strap(\"vss\", lift, contacts(top), layer = \"m2\")],
         ),
     ],
 )
@@ -255,14 +255,14 @@ fn a_transistor_rows_track_or_a_channel_track_keeps_its_order_against_the_cells_
         (
             "                pair := row(
                     \"M1 M2\",
-                    above = [t := track(wire(\"vss\", contacts(top, \"vss\"), layer = \"m2\", to = [\"right\"]))],
+                    above = [t := track(wire(\"vss\", contacts(top), layer = \"m2\", to = [\"right\"]))],
                     sd = \"down\",
                 ),
 ",
             "a transistor row's own track",
         ),
         (
-            "                t := track(wire(\"vss\", contacts(top, \"vss\"), layer = \"m2\", to = [\"right\"])),
+            "                t := track(wire(\"vss\", contacts(top), layer = \"m2\", to = [\"right\"])),
                 pair := row(\"M1 M2\", sd = \"up\"),
 ",
             "a channel track",
@@ -308,7 +308,7 @@ fn a_column_whose_landings_are_all_in_other_frames_emits_column_and_end_orders()
             ],
             rows = [
                 t_left := track(
-                    wire(\"tail\", contacts(tail, \"tail\"), drop_l := via(drop)),
+                    wire(\"tail\", contacts(tail), drop_l := via(drop)),
                 ),
                 tail := row(\"M0\", sd = \"up\"),
                 ground := rail(\"vss\", pin_m4),
@@ -329,7 +329,7 @@ fn a_column_whose_landings_are_all_in_other_frames_emits_column_and_end_orders()
             ],
             rows = [
                 t_mid := track(
-                    wire(\"outn\", nbr, contacts(pair, \"outn\")),
+                    wire(\"outn\", nbr, contacts(pair)),
                 ),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 mid_vss := rail(\"vss\", own_m4),
@@ -405,7 +405,7 @@ fn foreign_column_vertical_separation_reversed_vias_and_shared_shield() {
             ],
             rows = [
                 pair := row(\"M1 | M2\", sd = \"up\"),
-                t_local := track(wire(\"outn\", local_v := via(local_probe), contacts(pair, \"outn\"))),
+                t_local := track(wire(\"outn\", local_v := via(local_probe), contacts(pair))),
                 mid_vss := rail(\"vss\"),
             ],
         ),
@@ -416,7 +416,7 @@ fn foreign_column_vertical_separation_reversed_vias_and_shared_shield() {
             ],
             rows = [
                 tail := row(\"M0\", sd = \"up\"),
-                t_foreign := track(wire(\"tail\", foreign_v := via(foreign_probe), contacts(tail, \"tail\"))),
+                t_foreign := track(wire(\"tail\", foreign_v := via(foreign_probe), contacts(tail))),
                 ground := rail(\"vss\"),
             ],
         ),
@@ -453,7 +453,7 @@ fn foreign_column_vertical_separation_reversed_vias_and_shared_shield() {
             ],
             rows = [
                 t_top := track(
-                    wire(\"tail\", contacts(tail, \"tail\"), cm_ccr_t := via(cm_ccr)),
+                    wire(\"tail\", contacts(tail), cm_ccr_t := via(cm_ccr)),
                     wire(\"outn\", nb_cl_t := via(nb_cl), to = \"left\"),
                 ),
                 tail := row(\"M0\", sd = \"up\"),
@@ -468,7 +468,7 @@ fn foreign_column_vertical_separation_reversed_vias_and_shared_shield() {
                 right_end(pair, mid_vss),
             ],
             rows = [
-                t_mid := track(wire(\"outn\", nb_cl, contacts(pair, \"outn\"))),
+                t_mid := track(wire(\"outn\", nb_cl, contacts(pair))),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 mid_vss := rail(\"vss\"),
             ],
@@ -512,7 +512,7 @@ fn foreign_column_vertical_separation_reversed_vias_and_shared_shield() {
                 right_end(pair, mid_vss),
             ],
             rows = [
-                t_mid := track(wire(\"outn\", c4, contacts(pair, \"outn\"))),
+                t_mid := track(wire(\"outn\", c4, contacts(pair))),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 mid_vss := rail(\"vss\"),
             ],
@@ -564,7 +564,7 @@ fn foreign_column_vertical_separation_reversed_vias_and_shared_shield() {
             ],
             rows = [
                 roof := rail(\"vdd\"),
-                t_sig1 := track(wire(\"outp\", sig, contacts(load, \"outp\"))),
+                t_sig1 := track(wire(\"outp\", sig, contacts(load))),
                 load := row(\"M3 | M4\", sd = \"down\"),
                 t_sig2 := track(wire(\"outp\", sig, to = \"right\")),
                 ground := rail(\"vss\", sh_l, sh_r),
@@ -635,7 +635,7 @@ fn interframe_outer_column_orders_and_exclusions() {
             ],
             rows = [
                 t_m_top := track(wire(\"outn\", m_top, to = \"right\")),
-                t_m0 := track(wire(\"tail\", l_m3, contacts(pair, \"tail\"))),
+                t_m0 := track(wire(\"tail\", l_m3, contacts(pair))),
                 t_m1 := track(wire(\"bias\", l_m4, to = \"right\", layer = \"m4\")),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 r1 := resistors(\"R1\", body := rail(\"vss\", r_body), tap = \"down\"),
@@ -722,7 +722,7 @@ fn interframe_outer_column_orders_and_exclusions() {
                 right_end(pair, g1),
             ],
             rows = [
-                t_m0 := track(wire(\"tail\", l_m3, contacts(pair, \"tail\"))),
+                t_m0 := track(wire(\"tail\", l_m3, contacts(pair))),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 g1 := rail(\"vss\"),
             ],
@@ -802,7 +802,7 @@ fn interframe_outer_column_orders_and_exclusions() {
 #[test]
 fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
     // Link A1 + Link B: a right-outer column anchored over a band of the next
-    // frame via `over` and mixed-frame brackets stands inside that band and
+    // frame via `centred_on` and mixed-frame brackets stands inside that band and
     // must not receive `left_of(a, r)`, `left_of(a, g1)`, or `left_of(a, b)`.
     let link_a1_over = "layout(
     frames = [
@@ -810,11 +810,11 @@ fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
             columns = [
                 left_end(pair, g0),
                 right_end(pair, g0),
-                a := column(\"outp\", layer = \"m4\", over = contact_set(r, \"outp\")),
+                a := column(\"outp\", layer = \"m4\", centred_on = contact_set(r, \"outp\")),
             ],
             rows = [
                 t_up := track(
-                    wire(\"outp\", [contacts(pair, \"outp\"), contacts(r, \"outp\"), a], layer = \"m3\"),
+                    wire(\"outp\", [contacts(pair), contacts(r), a], layer = \"m3\"),
                 ),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 g0 := rail(\"vss\"),
@@ -853,7 +853,7 @@ fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
     assert!(graph.orders.iter().any(|o| o.label == "left_of(pair, b)"));
 
     // Link A2 + Link B mirror: a left-outer column of frame 1 anchored over a
-    // band of frame 0 via `over` and mixed-frame brackets must not receive
+    // band of frame 0 via `centred_on` and mixed-frame brackets must not receive
     // `left_of(pair, b)`, `left_of(g0, b)`, or `left_of(a, b)`.
     let link_a2_over = "layout(
     frames = [
@@ -866,7 +866,7 @@ fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
             rows = [
                 t_a := track(wire(\"outn\", a, to = \"left\", layer = \"m4\")),
                 t_up := track(
-                    wire(\"outp\", [contacts(pair, \"outp\"), contacts(r, \"outp\"), b], layer = \"m3\"),
+                    wire(\"outp\", [contacts(pair), contacts(r), b], layer = \"m3\"),
                 ),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 g0 := rail(\"vss\"),
@@ -874,7 +874,7 @@ fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
         ),
         frame(
             columns = [
-                b := column(\"outp\", layer = \"m4\", over = contact_set(pair, \"outp\")),
+                b := column(\"outp\", layer = \"m4\", centred_on = contact_set(pair, \"outp\")),
                 left_end(r, r_body, g1),
                 right_end(r, r_body, g1),
             ],
@@ -912,12 +912,12 @@ fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
             columns = [
                 left_end(pair, g0),
                 right_end(pair, g0),
-                a := column(\"outp\", layer = \"m4\", over = contact_set(r, \"outp\")),
+                a := column(\"outp\", layer = \"m4\", centred_on = contact_set(r, \"outp\")),
                 c := column(\"outn\", layer = \"m4\", to = \"bottom\"),
             ],
             rows = [
                 t_over := track(
-                    wire(\"outp\", [contacts(pair, \"outp\"), contacts(r, \"outp\"), a], layer = \"m3\"),
+                    wire(\"outp\", [contacts(pair), contacts(r), a], layer = \"m3\"),
                 ),
                 t_up := track(
                     wire(\"outp\", a, to = \"left\", layer = \"m2\"),
@@ -993,12 +993,12 @@ fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
             columns = [
                 left_end(pair, g0),
                 right_end(pair, g0),
-                a := column(\"outp\", layer = \"m4\", over = contact_set(r, \"outp\")),
+                a := column(\"outp\", layer = \"m4\", centred_on = contact_set(r, \"outp\")),
                 c := column(\"outn\", layer = \"m4\", to = \"bottom\"),
             ],
             rows = [
                 t_over := track(
-                    wire(\"outp\", [contacts(pair, \"outp\"), contacts(r, \"outp\"), a], layer = \"m3\"),
+                    wire(\"outp\", [contacts(pair), contacts(r), a], layer = \"m3\"),
                 ),
                 t_up := track(
                     wire(\"outp\", a, to = \"left\", layer = \"m2\"),
@@ -1162,7 +1162,7 @@ fn mixed_frame_column_run_emits_end_and_column_orders_for_foreign_leg() {
             ],
             rows = [
                 t_top := track(
-                    wire(\"outp\", contacts(pair, \"outp\"), va_0 := via(mix_a)),
+                    wire(\"outp\", contacts(pair), va_0 := via(mix_a)),
                 ),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 mid_vss := rail(\"vss\"),

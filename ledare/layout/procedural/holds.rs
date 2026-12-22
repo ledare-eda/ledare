@@ -47,10 +47,12 @@ use starlark::values::dict::DictRef;
 use starlark::values::list::ListRef;
 use statements::{Stated, Value as Written, Written as Statement};
 
+use crate::frames::AxisNamed;
 use crate::handles::{handle, thing_of};
 use crate::host::Layout;
 use crate::recorder::{Goes, Recorder};
 use crate::routing::{free, metal, new_name, placed_row, rank, rows_placed, thing_among, two};
+use crate::rows::row_named;
 use crate::stating::state;
 use crate::things::{Kind, Thing, origin};
 use crate::words::layout_call;
@@ -148,20 +150,22 @@ fn made(
 }
 
 /// The gaps of `alike`'s argument `gaps`, a list of two or more, each a
-/// tuple or a list of two rows' names, the row above and the row below.
+/// tuple or a list of two rows, the row above and the row below.
 fn gaps_of(call: &Call, value: Value) -> starlark::Result<Vec<(String, String)>> {
-    let wanted = "a list of gaps, each a tuple of the names of the row above it and the row \
-                  below it";
+    let wanted = "a list of gaps, each a tuple of the row above it and the row below it";
     let Some(list) = ListRef::from_value(value) else {
         return Err(call.fail(format!("`gaps` is {}: {wanted}", described(value))));
     };
     let mut gaps = Vec::new();
     for item in list.content() {
-        let pair = two(*item).and_then(|(a, b)| Some((a.unpack_str()?, b.unpack_str()?)));
-        let Some((upper, lower)) = pair else {
+        let Some((upper, lower)) = two(*item) else {
             return Err(call.fail(format!("`gaps` holds {}: {wanted}", described(*item))));
         };
-        gaps.push((upper.to_string(), lower.to_string()));
+        let row = "a row, as its word gave it";
+        gaps.push((
+            row_named(call, "gaps", upper, row)?,
+            row_named(call, "gaps", lower, row)?,
+        ));
     }
     Ok(gaps)
 }
@@ -612,7 +616,7 @@ pub(crate) fn hold_words(builder: &mut GlobalsBuilder) {
                     .find(|r| r.rail.as_option().is_some_and(|rail| rail.name == source));
                 let hint = match rail {
                     Some(row) => format!(
-                        ": a tap row's rail stands for itself, `rail_bound({:?})`",
+                        ": a tap row's rail stands for itself, `rail_bound({})`",
                         row.name
                     ),
                     None => String::new(),
@@ -644,11 +648,11 @@ pub(crate) fn hold_words(builder: &mut GlobalsBuilder) {
     /// row as well as across its axis (`Expanded.top_to_bottom`, copied to
     /// `Cell.top_to_bottom`), as a one-frame stick diagram does by `mirror_y`
     /// without `within`. Suits a drawing that is its own image top to bottom
-    /// or by a half turn; nothing checks the drawing against it. `axis`, a
-    /// str, of a subcell's own layout alone, names what establishes the
-    /// height about which the drawing is its own image, as a frame among
-    /// several names it: a rail, a `mirror_y` correspondence, or a row of
-    /// cells whose subcell is its own image top to bottom
+    /// or by a half turn; nothing checks the drawing against it. `axis`, of
+    /// a subcell's own layout alone, is what establishes the height about
+    /// which the drawing is its own image, as a frame among several gives
+    /// it: a rail, a `mirror_y` correspondence's name, or a row of cells
+    /// whose subcell is its own image top to bottom
     /// (`Expanded.top_to_bottom_axes`), which a subcell's own drawing
     /// records in its cell for a frame of its placer that relies on it; the
     /// checks after the run hold it to the rows, and refuse it of the
@@ -663,17 +667,12 @@ pub(crate) fn hold_words(builder: &mut GlobalsBuilder) {
         known_keywords(&call, "top_to_bottom", &keywords, &["axis"])?;
         let axis = match keywords.get("axis") {
             None => None,
-            Some(value) => Some(
-                str_of(
-                    &call,
-                    "axis",
-                    value,
-                    "the name of a rail, of a `mirror_y` correspondence, or of a row of cells \
-                     whose subcell is its own image top to bottom, whose height the drawing is \
-                     its own image about",
-                )?
-                .to_string(),
-            ),
+            Some(value) => Some(AxisNamed::of(
+                &call,
+                value,
+                "a rail, a `mirror_y` correspondence's name, or a row of cells whose subcell is \
+                 its own image top to bottom, whose height the drawing is its own image about",
+            )?),
         };
         let layout = Layout::of(call.host);
         let mut recorder = layout.recorder.borrow_mut();
@@ -688,7 +687,7 @@ pub(crate) fn hold_words(builder: &mut GlobalsBuilder) {
         Ok(Value::new_none())
     }
 
-    /// The gaps `gaps`, each two neighbouring rows' names, the upper first,
+    /// The gaps `gaps`, each two neighbouring rows, the upper first,
     /// held equal, for `why` (`Alike`), as Stick's expansion holds the gaps
     /// that a diagram's symmetry statements keep each other's images:
     /// checked as `Layout.state` checks it, once the rows are placed, and

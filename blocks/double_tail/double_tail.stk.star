@@ -46,26 +46,27 @@ def _feed(name, terminals, side, direction):
     wire = segment(name + ".feed", tap, column, layer = "m2", direction = direction)
     return collector, column, wire
 
-def _supplies():
+def _supplies(precharge, input, latch_n, latch_p):
     """Each supply contact's strap to a pin of its own on its tap row's rail.
 
     But where straps of the two rows beside the ground's rail meet it at one
     x: there they share one pin, a joint, `ground_center` on the axis and
     others off it as the sizes put them (`joints`, by x). Gives the straps
-    and the pins, by row.
+    and the pins, by the row's name.
     """
     joints = {0: terminal("ground_center", source = "vss.rail")}
     straps = {}
     pins = {}
-    for name, net, tap, side in [
-        ("precharge", "vdd", "vdd_bottom", "down"),
-        ("input", "vss", "vss", "up"),
-        ("latch_n", "vss", "vss", "down"),
-        ("latch_p", "vdd", "vdd_top", "up"),
+    for row, net, tap, side in [
+        (precharge, "vdd", "vdd_bottom", "down"),
+        (input, "vss", "vss", "up"),
+        (latch_n, "vss", "vss", "down"),
+        (latch_p, "vdd", "vdd_top", "up"),
     ]:
+        name = row.name
         straps[name] = []
         pins[name] = []
-        for i, contact in enumerate(contacts(name, net)):
+        for i, contact in enumerate(contacts(row, net)):
             x = contact.rect.cx
             if net == "vss" and x in joints:
                 pin = joints[x]
@@ -170,7 +171,7 @@ def _supply(rows, straps, rails, about):
     )
     return trunk
 
-def _dummy_clocks(hub, clkb_landings):
+def _dummy_clocks(latch_p, precharge, hub, clkb_landings):
     """The dummy switches' clocks.
 
     clk from `hub`, its via on the axis, out on m4 to an m3 riser up to each
@@ -178,8 +179,8 @@ def _dummy_clocks(hub, clkb_landings):
     down m3 to an m2 jog under the latch's gates, and from it down m3 to
     MD3's or MD4's gate. Gives their parts, left side first, by name.
     """
-    md11 = gate("latch_p", "clk")
-    md3 = gate("precharge", "clkb")
+    md11 = gate(latch_p, "clk")
+    md3 = gate(precharge, "clkb")
     clk = []
     for i, contact in enumerate(md11):
         landing = access("clk_access%d" % i, contact, layer = "m3", side = "down").landing
@@ -209,10 +210,10 @@ def _dummy_clocks(hub, clkb_landings):
         "clkb_turns": [c[1] for c in falls],
     }
 
-def _dummy_orders(clocks, stage_tracks, low_feed, input_wire):
+def _dummy_orders(vss, input, precharge, clocks, stage_tracks, low_feed, input_wire):
     """Where the dummy switches' clocks stand, of `clocks`, `_dummy_clocks`'.
 
-    clkb's jog between the ground's tap row and the input row, above the
+    clkb's jog between the ground's tap row `vss` and the input row, above the
     stages' tracks `stage_tracks`; MD11's clk landings among the latch's
     gates, above the feedback's `low_feed`; under the input row, the clk
     arms above the precharge row and MD3's and MD4's clkb landings above
@@ -225,14 +226,14 @@ def _dummy_orders(clocks, stage_tracks, low_feed, input_wire):
             ("turn", clocks["clkb_turns"][i]),
             ("jog", clocks["clkb_jogs"][i]),
         ):
-            above(bound("vss"), part, bound("input"), name = "clkb_%s_track%d" % (name, i))
+            above(bound(vss), part, bound(input), name = "clkb_%s_track%d" % (name, i))
             above(part, stage_tracks[i], name = "clkb_%s_above%d" % (name, i))
         above(clocks["clk_landings"][i], low_feed, name = "clk_landing%d" % i)
         above(
             input_wire,
             clocks["clkb_landings"][i],
             clocks["clk_arms"][i],
-            bound("precharge"),
+            bound(precharge),
             name = "dummy_channel%d" % i,
         )
         lane = [clocks["clk_risers"][i], clocks["clkb_falls"][i]]
@@ -247,7 +248,7 @@ def _one_gate(name, row, net):
     """
     found = gate(row, net)
     if len(found) != 1:
-        fail("%s: expected one contact, the gate strap of %s on %s, but the rows place %d" % (name, net, row, len(found)))
+        fail("%s: expected one contact, the gate strap of %s on %s, but the rows place %d" % (name, net, row.name, len(found)))
     return found[0]
 
 def layout():
@@ -256,22 +257,29 @@ def layout():
     Returns:
       The authored physical interface for the procedural double-tail comparator.
     """
+    vdd_top = rail("vdd_top", "vdd")
+    latch_p = row("latch_p", "MD11 M11 M9 | M10 M11 MD11" if dummies else "M11 M9 | M10 M11", sd = "up")
+    latch_n = row("latch_n", "M7 M5 | M6 M8", sd = "down")
+    vss = rail("vss", "vss")
+    input = row("input", "M1 M0 | M0 M2", sd = "up")
+    precharge_row = row("precharge", "MD3 ~ M3 | M4 ~ MD4" if dummies else "M3 | M4", sd = "down")
+    vdd_bottom = rail("vdd_bottom", "vdd")
     rows = place_rows([
-        rail("vdd_top", "vdd"),
-        row("latch_p", "MD11 M11 M9 | M10 M11 MD11" if dummies else "M11 M9 | M10 M11", sd = "up"),
-        row("latch_n", "M7 M5 | M6 M8", sd = "down"),
-        rail("vss", "vss"),
-        row("input", "M1 M0 | M0 M2", sd = "up"),
-        row("precharge", "MD3 ~ M3 | M4 ~ MD4" if dummies else "M3 | M4", sd = "down"),
-        rail("vdd_bottom", "vdd"),
+        vdd_top,
+        latch_p,
+        latch_n,
+        vss,
+        input,
+        precharge_row,
+        vdd_bottom,
     ])
 
-    straps, rails = _supplies()
+    straps, rails = _supplies(precharge_row, input, latch_n, latch_p)
 
-    tail1 = collect("tail1", contacts("input", "tail1"), layer = "m2", side = "up")
-    tail2 = collect("tail2", contacts("latch_p", "tail2"), layer = "m2", side = "up")
-    clk_low = _one_gate("clk_precharge", "precharge", "clk")
-    clk_high = _one_gate("clk_input", "input", "clk")
+    tail1 = collect("tail1", contacts(input, "tail1"), layer = "m2", side = "up")
+    tail2 = collect("tail2", contacts(latch_p, "tail2"), layer = "m2", side = "up")
+    clk_low = _one_gate("clk_precharge", precharge_row, "clk")
+    clk_high = _one_gate("clk_input", input, "clk")
     clk_hub = None
     if dummies:
         # A via on the axis between the two stages' clk gates, from which m4
@@ -283,8 +291,8 @@ def layout():
         clk = segment("clk", clk_low, clk_high, layer = "m1", direction = "up")
 
     inputs = matched_nets("inp")
-    [inp_gate] = gate("input", inputs.a)
-    [inn_gate] = gate("input", inputs.b)
+    [inp_gate] = gate(input, inputs.a)
+    [inn_gate] = gate(input, inputs.b)
     input_left = access("input_left", inp_gate, layer = "m2", side = "down")
     input_tip = junction("input_tip", layer = "m2")
     input_wire = segment("input_wire", input_tip, input_left.landing, layer = "m2", direction = "right")
@@ -299,9 +307,9 @@ def layout():
     # Each integrating node branches to the precharge, input pair and latch
     # switch.
     stages = matched_nets("fn")
-    stage_rows = [("precharge", contacts), ("input", contacts), ("latch_n", gate)]
-    left = [word(name, stages.a) for name, word in stage_rows]
-    right = [word(name, stages.b) for name, word in stage_rows]
+    stage_rows = [(precharge_row, contacts), (input, contacts), (latch_n, gate)]
+    left = [word(stage, stages.a) for stage, word in stage_rows]
+    right = [word(stage, stages.b) for stage, word in stage_rows]
     precharge, pc, pc_feed = _feed("fn_precharge", left[0], "down", "left")
     integration, pair, pair_feed = _feed("fn_input", left[1], "up", "left")
     switch, sw, sw_feed = _feed("fn_switch", left[2], "up", "left")
@@ -317,15 +325,15 @@ def layout():
 
     # The output drains' reflected collectors and outer m3 trunks.
     drains = _output_drains(
-        [contacts(name, "outp") for name in ("latch_n", "latch_p")],
-        [contacts(name, "outn") for name in ("latch_n", "latch_p")],
+        [contacts(latch, "outp") for latch in (latch_n, latch_p)],
+        [contacts(latch, "outn") for latch in (latch_n, latch_p)],
     )
 
     outputs = matched_nets("outp")
-    [lower_a] = gate("latch_n", outputs.a)
-    [lower_b] = gate("latch_n", outputs.b)
-    [upper_a] = gate("latch_p", outputs.a)
-    [upper_b] = gate("latch_p", outputs.b)
+    [lower_a] = gate(latch_n, outputs.a)
+    [lower_b] = gate(latch_n, outputs.b)
+    [upper_a] = gate(latch_p, outputs.a)
+    [upper_b] = gate(latch_p, outputs.b)
     low = access("feedback_low", lower_a, layer = "m2", side = "up")
     high = access("feedback_high", upper_a, layer = "m2", side = "down")
     low_end = junction("feedback_low_end", layer = "m3")
@@ -385,7 +393,7 @@ def layout():
     # feedback's channel to the differential signals.
     clock_ends = []
     clock_landings = []
-    for i, contact in enumerate(gate("latch_p", "clkb")):
+    for i, contact in enumerate(gate(latch_p, "clkb")):
         landing = access("clkb_access%d" % i, contact, layer = "m3", side = "down").landing
         clock_landings.append(landing)
         above(landing, low_feed, name = "clkb_access_order%d" % i)
@@ -406,8 +414,8 @@ def layout():
             left_of(drains["turns"][1], end, name = "turn_clock_lane%d" % i)
         clock_ends.append(end)
     clkb = segment("clkb", clock_ends[0], clock_ends[1], layer = "m3", direction = "right")
-    above(clkb, bound("latch_p"), name = "clkb_above_pmos")
-    clocks = _dummy_clocks(clk_hub, clock_landings) if dummies else None
+    above(clkb, bound(latch_p), name = "clkb_above_pmos")
+    clocks = _dummy_clocks(latch_p, precharge_row, clk_hub, clock_landings) if dummies else None
 
     supply = _supply(rows, straps, rails, (inp_gate, inn_gate))
 
@@ -416,15 +424,15 @@ def layout():
     left_of(
         drains["ports"][0],
         fn0,
-        bound("input"),
+        bound(input),
         fp.counterpart(fn0),
         drains["ports"][1],
         supply,
         name = "trunks",
     )
-    above(bound("vss"), integration.spine, tail1.spine, input_wire, name = "input_tail")
+    above(bound(vss), integration.spine, tail1.spine, input_wire, name = "input_tail")
     above(
-        bound("vdd_top"),
+        bound(vdd_top),
         drains["upper_collector"].spine,
         tail2.spine,
         high_feed,
@@ -445,17 +453,20 @@ def layout():
         left_of(low_end, lower_a, name = "feedback_spine_low")
         left_of(high_end, upper_a, name = "feedback_spine_high")
     above(cross_n, cross_p, name = "crossing_tracks")
-    above(bound("input"), input_wire, bound("precharge"), name = "input_port_channel")
-    above(input_wire, pc_feed, bound("vdd_bottom"), name = "precharge_channel")
-    above(sw_feed, drains["lower_feed"], bound("vss"), name = "output_lower_channel")
+    above(bound(input), input_wire, bound(precharge_row), name = "input_port_channel")
+    above(input_wire, pc_feed, bound(vdd_bottom), name = "precharge_channel")
+    above(sw_feed, drains["lower_feed"], bound(vss), name = "output_lower_channel")
     if dummies:
         _dummy_orders(
+            vss,
+            input,
+            precharge_row,
             clocks,
             (integration.spine, fp.counterpart(integration).spine),
             low_feed,
             input_wire,
         )
-        above(bound("input"), clk_hub, bound("precharge"), name = "clk_hub_channel")
+        above(bound(input), clk_hub, bound(precharge_row), name = "clk_hub_channel")
 
         # Above the precharge's inner fn and fp taps, so that the hub's second
         # cuts are proven apart from them.

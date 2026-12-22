@@ -1005,7 +1005,7 @@ fn each_record_whose_order_means_nothing_is_sorted_by_its_bytes() {
     sorted!(
         single_cuts,
         named_cuts,
-        least_widths,
+        no_widening,
         no_end_pads,
         g13_lines,
         end_pad_outcomes,
@@ -1046,7 +1046,7 @@ fn each_record_whose_order_means_nothing_is_sorted_by_its_bytes() {
         gaps_alike,
         single_cuts,
         no_end_pads,
-        least_widths,
+        no_widening,
         named_cuts,
         allow_unrelated_conductors,
     );
@@ -1103,7 +1103,7 @@ fn every_field_is_kept_but_what_drew_a_shape() {
         dummies: vec![dummy("dummy1")],
         single_cuts: vec![unknown_record()],
         named_cuts: vec![unknown_record()],
-        least_widths: vec![unknown_record()],
+        no_widening: vec![unknown_record()],
         no_end_pads: vec![unknown_record()],
         g13_lines: vec![unknown_record()],
         end_pad_outcomes: vec![unknown_record()],
