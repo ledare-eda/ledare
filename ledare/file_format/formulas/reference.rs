@@ -12,7 +12,7 @@
 //! where that stands.
 
 use reference_kinds::{Given, Kind, Reference, Wanted};
-use ruff_python_ast::{Expr as Py, ExprCall};
+use ruff_python_ast::Expr as Py;
 use ruff_text_size::Ranged;
 
 use crate::diagnostic::Diagnostic;
@@ -40,10 +40,39 @@ impl Written {
     }
 }
 
-/// The kind whose word `expr` calls, if it is such a call.
-fn kind_called(expr: &Py) -> Option<(Kind, &ExprCall)> {
-    let Py::Call(call) = expr else { return None };
-    Some((Kind::named(word(call)?)?, call))
+/// What an expression is where a reference belongs.
+#[derive(Clone, Copy, Debug)]
+pub enum Shape<'e> {
+    /// A kind's word around one argument by position, which a string literal
+    /// is to be.
+    Reference(Kind, &'e Py),
+    /// A kind's word around something else.
+    Malformed(Kind),
+    /// A string literal.
+    Str,
+    /// Anything else, as a message names it.
+    Other(&'static str),
+}
+
+/// The shape of `expr`.
+pub fn shape(expr: &Py) -> Shape<'_> {
+    let kind = match expr {
+        Py::StringLiteral(_) => return Shape::Str,
+        Py::Call(call) => word(call).and_then(Kind::named).map(|kind| (kind, call)),
+        _ => None,
+    };
+    let Some((kind, call)) = kind else {
+        return Shape::Other(described(expr));
+    };
+    match (&*call.arguments.args, &*call.arguments.keywords) {
+        ([argument], []) => Shape::Reference(kind, argument),
+        _ => Shape::Malformed(kind),
+    }
+}
+
+/// Why a kind's word around anything but one string is refused.
+pub fn malformed(kind: Kind) -> String {
+    format!("`{}` takes one name, by position", kind.word())
 }
 
 /// The reference that `expr` writes, of a kind that `wanted` takes, or
@@ -59,23 +88,14 @@ pub fn reference(
     checking: bool,
 ) -> Option<Written> {
     let range = span(expr.range());
-    let Some((kind, call)) = kind_called(expr) else {
-        let refusal = match expr {
-            Py::StringLiteral(_) => {
-                let name = host.string_literal(expr, wanted.what)?;
-                wanted.refusal(Given::Str(&name.value))
-            }
-            other => wanted.refusal(Given::Other(described(other))),
-        };
-        return fail(host, range, refusal);
-    };
-    let (positional, keywords) = (&call.arguments.args, &call.arguments.keywords);
-    let ([argument], []) = (positional.as_ref(), keywords.as_ref()) else {
-        return fail(
-            host,
-            range,
-            format!("`{}` takes one name, by position", kind.word()),
-        );
+    let (kind, argument) = match shape(expr) {
+        Shape::Reference(kind, argument) => (kind, argument),
+        Shape::Malformed(kind) => return fail(host, range, malformed(kind)),
+        Shape::Str => {
+            let name = host.string_literal(expr, wanted.what)?;
+            return fail(host, range, wanted.refusal(Given::Str(&name.value)));
+        }
+        Shape::Other(other) => return fail(host, range, wanted.refusal(Given::Other(other))),
     };
     if !wanted.kinds.contains(&kind) {
         let given = Reference {

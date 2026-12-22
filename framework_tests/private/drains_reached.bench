@@ -3,7 +3,7 @@
 
 sinking = fixture(
     parameters = [current := parameter("A")],
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (24, 12)),
         "VDD": vsource(condition().vdd, at = (4, 14)),
@@ -14,14 +14,14 @@ sinking = fixture(
         ),
     },
     labels = [
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "IOUT.p"),
-        label("vdd", at = "DUT.ga"),
-        label("vdd", at = "DUT.gb"),
-        label("out", at = "IOUT.n"),
-        label("out", at = "DUT.out"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "DUT.vss"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("IOUT.p")),
+        label(net("vdd"), at = pin("DUT.ga")),
+        label(net("vdd"), at = pin("DUT.gb")),
+        label(net("out"), at = pin("IOUT.n")),
+        label(net("out"), at = pin("DUT.out")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("DUT.vss")),
     ],
     doc = "The two NMOS's gates at the supply, sinking `current` from it into their drains.",
 )
@@ -30,7 +30,7 @@ bench(
     measurements = {
         "op": operating_point(
             testbench(sinking, current = q("100e-6 A")),
-            currents = ["VDD"],
+            currents = [source("VDD")],
             doc = "The supply's current at 100 uA into out, which the gates draw none of.",
         ),
     },

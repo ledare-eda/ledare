@@ -5,7 +5,7 @@ edge = q("20e-12 s")
 cycle = q("8e-9 s")
 
 transfer = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "VDD": vsource(condition().vdd, at = (4, 6)),
         "VIN": vsource(
@@ -17,24 +17,24 @@ transfer = fixture(
         "CL": capacitor(q("0 F"), at = (28, 18), doc = "No load: the output unloaded."),
     },
     wires = [
-        wire("in", ["VIN.p", "DUT.a"]),
-        wire("out", ["DUT.y", "CL.a"]),
+        wire(net("in"), [pin("VIN.p"), pin("DUT.a")]),
+        wire(net("out"), [pin("DUT.y"), pin("CL.a")]),
     ],
     labels = [
-        label("in", at = (9, 12), side = "top"),
-        label("out", at = (25, 12), side = "top"),
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "DUT.vss"),
-        label("vss", at = "CL.b"),
+        label(net("in"), at = (9, 12), side = "top"),
+        label(net("out"), at = (25, 12), side = "top"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = pin("CL.b")),
     ],
     doc = "The buffer's input at a source of 0 V, which its transfer curve sweeps.",
 )
 
 cycled = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "VDD": vsource(condition().vdd, at = (4, 6)),
         "VIN": vsource(
@@ -58,25 +58,25 @@ cycled = fixture(
         "CL": capacitor(r().load, at = (32, 18), doc = "The use's load."),
     },
     wires = [
-        wire("in", ["VIN.p", "DUT.a"]),
-        wire("out", ["DUT.y", "CL.a"]),
+        wire(net("in"), [pin("VIN.p"), pin("DUT.a")]),
+        wire(net("out"), [pin("DUT.y"), pin("CL.a")]),
     ],
     labels = [
-        label("in", at = (11, 12), side = "top"),
-        label("out", at = (29, 12), side = "top"),
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "DUT.vss"),
-        label("vss", at = "CL.b"),
+        label(net("in"), at = (11, 12), side = "top"),
+        label(net("out"), at = (29, 12), side = "top"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = pin("CL.b")),
     ],
     doc = "The buffer driving the use's load, its input a source's ideal edges.",
 )
 
 cycling = fixture(
     parameters = [period := parameter("s")],
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "VDD": vsource(condition().vdd, at = (4, 6)),
         "VIN": vsource(
@@ -98,7 +98,7 @@ cycling = fixture(
         ),
         "XDRIVER": driver(
             dut(),
-            child = "X1",
+            child = part("X1"),
             at = (22, 12),
             doc = """
                 Copies of the buffer's first stage, the inverter that its input drives, which the
@@ -110,22 +110,22 @@ cycling = fixture(
         "CL": capacitor(r().load, at = (44, 18), doc = "The use's load."),
     },
     wires = [
-        wire("insource", ["VIN.p", "XDRIVER.a"]),
-        wire("in", ["XDRIVER.y", "DUT.a"]),
-        wire("out", ["DUT.y", "CL.a"]),
+        wire(net("insource"), [pin("VIN.p"), pin("XDRIVER.a")]),
+        wire(net("in"), [pin("XDRIVER.y"), pin("DUT.a")]),
+        wire(net("out"), [pin("DUT.y"), pin("CL.a")]),
     ],
     labels = [
-        label("insource", at = (11, 12), side = "top"),
-        label("in", at = (28, 12), side = "top"),
-        label("out", at = (41, 12), side = "top"),
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "XDRIVER.vdd"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "XDRIVER.vss"),
-        label("vss", at = "DUT.vss"),
-        label("vss", at = "CL.b"),
+        label(net("insource"), at = (11, 12), side = "top"),
+        label(net("in"), at = (28, 12), side = "top"),
+        label(net("out"), at = (41, 12), side = "top"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("XDRIVER.vdd")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("XDRIVER.vss")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = pin("CL.b")),
     ],
     doc = """
         The buffer driving the use's load, its input cycling without pause every period, driven by
@@ -137,8 +137,8 @@ bench(
     measurements = {
         "transfer_curve": logic_transfer(
             transfer,
-            source = "VIN",
-            output = "out",
+            source = source("VIN"),
+            output = net("out"),
             supply = condition().vdd,
             points = 400,
             inverting = False,
@@ -150,8 +150,8 @@ bench(
         ),
         "propagation_delay": propagation_delay(
             cycled,
-            input = "in",
-            output = "out",
+            input = net("in"),
+            output = net("out"),
             level = condition().vdd / 2,
             inverting = False,
             step = q("1e-12 s"),
@@ -161,7 +161,7 @@ bench(
         ),
         "energy_per_cycle": energy_per_cycle(
             cycled,
-            source = "VDD",
+            source = source("VDD"),
             supply = condition().vdd,
             start = q("0 s"),
             end = cycle,

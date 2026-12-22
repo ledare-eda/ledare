@@ -2,18 +2,18 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 biased = fixture(
-    ground = "b",
+    ground = net("b"),
     elements = {
         "DUT": dut(at = (14, 10)),
         "VG": vsource(q("1 V"), at = (6, 13), doc = "1 V on the gate."),
     },
     wires = [
-        wire("g", ["DUT.g", "VG.p"]),
+        wire(net("g"), [pin("DUT.g"), pin("VG.p")]),
     ],
     labels = [
-        label("g", at = (9, 10), side = "top"),
-        label("b", at = "DUT.b"),
-        label("b", at = "VG.n"),
+        label(net("g"), at = (9, 10), side = "top"),
+        label(net("b"), at = pin("DUT.b")),
+        label(net("b"), at = pin("VG.n")),
     ],
     doc = "The transistor's gate at 1 V over its source, drain and body.",
 )
@@ -22,7 +22,7 @@ bench(
     measurements = {
         "gate": operating_point(
             biased,
-            currents = ["VG"],
+            currents = [source("VG")],
             doc = "The current into the gate at 1 V, none but a leakage's.",
         ),
     },

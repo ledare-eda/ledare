@@ -321,7 +321,7 @@ const BENCH: &str = r#"
 half_supply = condition().vdd / 2
 
 follower = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (16, 10)),
         "VDD": vsource(condition().vdd, at = (6, 4)),
@@ -329,16 +329,16 @@ follower = fixture(
         "CL": capacitor(r().load, at = (28, 14)),
     },
     wires = [
-        wire("inp", ["VIN.p", "DUT.inp"]),
-        wire("out", ["DUT.out", "CL.a"]),
+        wire(net("inp"), [pin("VIN.p"), pin("DUT.inp")]),
+        wire(net("out"), [pin("DUT.out"), pin("CL.a")]),
     ],
     labels = [
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "DUT.vss"),
-        label("vss", at = "CL.b"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = pin("CL.b")),
     ],
 )
 
@@ -346,8 +346,8 @@ bench(
     measurements = {
         "gain": probe(
             follower,
-            output = "out",
-            source = "VIN",
+            output = net("out"),
+            source = source("VIN"),
             start = q("1 kHz"),
         ),
     },

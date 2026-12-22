@@ -10,7 +10,7 @@ step = condition()["step_direction"] * q("0.5 V")
 
 held = fixture(
     parameters = [level := parameter("V")],
-    ground = "gnd",
+    ground = net("gnd"),
     elements = {
         "DUT": dut(at = (18, 16)),
         "IBIAS": isource(
@@ -26,27 +26,27 @@ held = fixture(
         "AD": vsource(q("0 V"), at = (34, 27), flip = True, turn = 270),
     },
     wires = [
-        wire("gnd", ["IBIAS.p", (4, 18)]),
-        wire("ibias", ["IBIAS.n", "DUT.ibias"]),
-        wire("outa", ["DUT.outa", x(25), "AA.n"]),
-        wire("outb", ["DUT.outb", x(27), "AB.n"]),
-        wire("outc", ["DUT.outc", x(27), "AC.n"]),
-        wire("outd", ["DUT.outd", x(25), "AD.n"]),
-        wire("vo", ["AA.p", x(40), "AD.p"]),
-        wire("vo", ["AB.p", x(40)]),
-        wire("vo", ["AC.p", x(40)]),
-        wire("vo", [(40, 15), "VOUT.p"]),
+        wire(net("gnd"), [pin("IBIAS.p"), (4, 18)]),
+        wire(net("ibias"), [pin("IBIAS.n"), pin("DUT.ibias")]),
+        wire(net("outa"), [pin("DUT.outa"), x(25), pin("AA.n")]),
+        wire(net("outb"), [pin("DUT.outb"), x(27), pin("AB.n")]),
+        wire(net("outc"), [pin("DUT.outc"), x(27), pin("AC.n")]),
+        wire(net("outd"), [pin("DUT.outd"), x(25), pin("AD.n")]),
+        wire(net("vo"), [pin("AA.p"), x(40), pin("AD.p")]),
+        wire(net("vo"), [pin("AB.p"), x(40)]),
+        wire(net("vo"), [pin("AC.p"), x(40)]),
+        wire(net("vo"), [(40, 15), pin("VOUT.p")]),
     ],
     labels = [
-        label("ibias", at = (12, 16), side = "top"),
-        label("outa", at = (28, 6), side = "top"),
-        label("outb", at = (29, 13), side = "top"),
-        label("outc", at = (29, 20), side = "top"),
-        label("outd", at = (28, 27), side = "top"),
-        label("vo", at = (43, 15), side = "top"),
-        label("gnd", at = (4, 18)),
-        label("gnd", at = "DUT.vss"),
-        label("gnd", at = "VOUT.n"),
+        label(net("ibias"), at = (12, 16), side = "top"),
+        label(net("outa"), at = (28, 6), side = "top"),
+        label(net("outb"), at = (29, 13), side = "top"),
+        label(net("outc"), at = (29, 20), side = "top"),
+        label(net("outd"), at = (28, 27), side = "top"),
+        label(net("vo"), at = (43, 15), side = "top"),
+        label(net("gnd"), at = (4, 18)),
+        label(net("gnd"), at = pin("DUT.vss")),
+        label(net("gnd"), at = pin("VOUT.n")),
     ],
     doc = """
         The bank fed its reference current into ibias, every output held at the level by one source
@@ -58,9 +58,13 @@ bench(
     measurements = {
         "operating_point": output_ratios(
             testbench(held, level = middle),
-            ammeters = sources_for("outputs", ["AA", "AB", "AC", "AD"], terminal = "n"),
+            ammeters = sources_for(
+                dut_port_group("outputs"),
+                [source("AA"), source("AB"), source("AC"), source("AD")],
+                terminal = "n",
+            ),
             weights = [outa_weight, outb_weight, outc_weight, outd_weight],
-            input = "ibias",
+            input = net("ibias"),
             reference = p().reference_current,
             doc = """
                 The outputs at the middle of their loads' range, each one's ratio to the reference
@@ -69,9 +73,13 @@ bench(
         ),
         "output_curve": output_compliance(
             testbench(held, level = q("0 V")),
-            ammeters = sources_for("outputs", ["AA", "AB", "AC", "AD"], terminal = "n"),
+            ammeters = sources_for(
+                dut_port_group("outputs"),
+                [source("AA"), source("AB"), source("AC"), source("AD")],
+                terminal = "n",
+            ),
             weights = [outa_weight, outb_weight, outc_weight, outd_weight],
-            swept = "VOUT",
+            swept = source("VOUT"),
             stop = condition().vdd,
             reference = p().reference_current,
             band = r().max_output_error,
@@ -82,10 +90,14 @@ bench(
         ),
         "output_step": output_step(
             testbench(held, level = middle),
-            ammeters = sources_for("outputs", ["AA", "AB", "AC", "AD"], terminal = "n"),
-            stepped = "AD",
-            held = "VOUT",
-            input = "ibias",
+            ammeters = sources_for(
+                dut_port_group("outputs"),
+                [source("AA"), source("AB"), source("AC"), source("AD")],
+                terminal = "n",
+            ),
+            stepped = source("AD"),
+            held = source("VOUT"),
+            input = net("ibias"),
             before = middle - step,
             after = middle + step,
             rise = q("1e-9 s"),

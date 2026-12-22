@@ -158,18 +158,21 @@ fn a_decision_is_checked_by_its_bool() {
 #[test]
 fn clkb_is_a_source_of_the_fixture() {
     // Whose charge each cycle's energy counts, as the supply's.
-    let refused = bench_with("other_clocks = [\"VCLKB\"],", "other_clocks = [\"CLP\"],");
+    let refused = bench_with(
+        "other_clocks = [source(\"VCLKB\")],",
+        "other_clocks = [source(\"CLP\")],",
+    );
     assert_eq!(
         refused,
         [
-            "strongarm.bench:133:29: CLP is a capacitor of clocked, where other_clocks binds a voltage source of the fixture, by its element's name: of its elements, VCLK, VCLKB, VDD, VINN and VINP are"
+            "strongarm.bench:133:29: CLP is a capacitor of clocked, where other_clocks binds a voltage source of the fixture: of its elements, VCLK, VCLKB, VDD, VINN and VINP are"
         ]
     );
 }
 
 #[test]
 fn a_steered_input_is_a_port() {
-    let refused = spec_with("steered = \"inp\",", "steered = \"in\",");
+    let refused = spec_with("steered = port(\"inp\"),", "steered = port(\"in\"),");
     assert_eq!(
         refused,
         [
@@ -182,8 +185,8 @@ fn a_steered_input_is_a_port() {
 fn a_wire_pin_must_exist_on_its_element() {
     assert_eq!(
         bench_with(
-            "wire(\"clk\", [\"VCLK.p\", \"DUT.clk\"]),",
-            "wire(\"clk\", [\"VCLK.x\", \"DUT.clk\"]),",
+            "wire(net(\"clk\"), [pin(\"VCLK.p\"), pin(\"DUT.clk\")]),",
+            "wire(net(\"clk\"), [pin(\"VCLK.x\"), pin(\"DUT.clk\")]),",
         ),
         [
             "strongarm.bench:21:9: pin `p` of `VCLK` is on no net: connect it with a wire, a label, or a port flag",

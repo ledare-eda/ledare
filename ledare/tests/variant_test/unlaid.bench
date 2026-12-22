@@ -2,21 +2,21 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 held = fixture(
-    ground = "gnd",
+    ground = net("gnd"),
     elements = {
         "DUT": dut(at = (16, 8)),
         "VA": vsource(condition().vdd, at = (4, 12), doc = "The input held at the supply."),
         "VY": vsource(q("0 V"), at = (26, 12), doc = "The output held at ground."),
     },
     wires = [
-        wire("a", ["VA.p", "DUT.a"]),
-        wire("y", ["DUT.y", "VY.p"]),
+        wire(net("a"), [pin("VA.p"), pin("DUT.a")]),
+        wire(net("y"), [pin("DUT.y"), pin("VY.p")]),
     ],
     labels = [
-        label("a", at = (9, 8), side = "top"),
-        label("y", at = (22, 8), side = "top"),
-        label("gnd", at = "VA.n"),
-        label("gnd", at = "VY.n"),
+        label(net("a"), at = (9, 8), side = "top"),
+        label(net("y"), at = (22, 8), side = "top"),
+        label(net("gnd"), at = pin("VA.n")),
+        label(net("gnd"), at = pin("VY.n")),
     ],
     doc = "The block's ports held by sources, its input at the supply and its output at ground.",
 )
@@ -25,7 +25,7 @@ bench(
     measurements = {
         "idle": operating_point(
             held,
-            currents = ["VA"],
+            currents = [source("VA")],
             doc = "The current that VA gives the input, which nothing in the block connects.",
         ),
     },

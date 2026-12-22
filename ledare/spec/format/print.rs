@@ -27,6 +27,7 @@
 //! paragraph break is a `"""` block wrapped at its words, where reading the
 //! block back gives the string exactly (prose.rs).
 
+use reference_kinds::Kind;
 use ruff_python_ast::{Expr as Py, Number, Operator, StringFlags, UnaryOp};
 use ruff_python_parser::Mode;
 use ruff_text_size::{Ranged, TextRange, TextSize};
@@ -37,8 +38,8 @@ use crate::expression;
 use crate::model::{
     Activity, AfterLayout, Axis, AxisNames, Bench, ConditionOverride, Conditions, DcState, Derived,
     Element, Expectation, Expression, Fixture, FixtureUse, Formula, GridPoint, Instance, Label,
-    LabelSide, Measure, Place, Reason, Source, Spec, Test, Wire, WireStep, argument, axis, element,
-    expectation, formula, label, measure, source, tolerance, wire_step,
+    LabelSide, Measure, Place, Reason, Reference, Source, Spec, Test, Wire, WireStep, argument,
+    axis, element, expectation, formula, label, measure, source, tolerance, wire_step,
 };
 use crate::names;
 use crate::prose;
@@ -1082,6 +1083,16 @@ thread_local! {
     pub(crate) static AS_WRITTEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// `reference` as its author writes it, never broken.
+fn reference(reference: &Reference) -> P {
+    P::Text(crate::references::written(reference))
+}
+
+/// A reference of `kind`, where the model holds its name alone.
+fn reference_of(kind: Kind, name: &str) -> P {
+    P::Text(kind.written(name))
+}
+
 fn call(word: &str, args: Vec<P>, keywords: Vec<(String, P)>) -> P {
     P::Call {
         word: word.to_string(),
@@ -1177,7 +1188,9 @@ fn grid_point(point: &GridPoint) -> P {
 
 fn wire_step(step: &WireStep) -> P {
     match &step.kind {
-        Some(wire_step::Kind::Pin(pin)) => string(&format!("{}.{}", pin.part, pin.pin)),
+        Some(wire_step::Kind::Pin(pin)) => {
+            reference_of(Kind::Pin, &circuit_references::pin(&pin.part, &pin.pin))
+        }
         Some(wire_step::Kind::Point(point)) => grid_point(point),
         Some(wire_step::Kind::TrackX(v)) => P::Text(format!("x({v})")),
         Some(wire_step::Kind::TrackY(v)) => P::Text(format!("y({v})")),
@@ -1189,7 +1202,7 @@ fn wire(wire: &Wire) -> P {
     call(
         "wire",
         vec![
-            string(&wire.net),
+            reference_of(Kind::Net, &wire.net),
             list(wire.steps.iter().map(wire_step).collect(), false),
         ],
         Keywords::new().doc(&wire.doc),
@@ -1198,7 +1211,9 @@ fn wire(wire: &Wire) -> P {
 
 fn label(label: &Label) -> P {
     let at = match &label.at {
-        Some(label::At::Pin(pin)) => string(&format!("{}.{}", pin.part, pin.pin)),
+        Some(label::At::Pin(pin)) => {
+            reference_of(Kind::Pin, &circuit_references::pin(&pin.part, &pin.pin))
+        }
         Some(label::At::Point(point)) => grid_point(point),
         None => P::Text("None".to_string()),
     };
@@ -1211,7 +1226,7 @@ fn label(label: &Label) -> P {
     };
     call(
         "label",
-        vec![string(&label.net)],
+        vec![reference_of(Kind::Net, &label.net)],
         Keywords::new()
             .add("at", at)
             .some("side", side)
@@ -1245,7 +1260,7 @@ fn fixture(fixture: &Fixture) -> P {
         .then(|| list(fixture.labels.iter().map(label).collect(), true));
     let keywords = Keywords::new()
         .some("parameters", parameters)
-        .add("ground", string(&fixture.ground.name))
+        .add("ground", reference(&fixture.ground))
         .add("elements", dict(elements, true))
         .some("wires", wires)
         .some("labels", labels);
@@ -1287,10 +1302,7 @@ fn element(element: &Element) -> P {
             "driver",
             vec![call("dut", Vec::new(), Vec::new())],
             Keywords::new()
-                .some(
-                    "child",
-                    driver.child.as_option().map(|child| string(&child.name)),
-                )
+                .some("child", driver.child.as_option().map(reference))
                 .some(
                     "input",
                     driver.input.as_option().map(|input| string(&input.name)),
@@ -1384,11 +1396,10 @@ fn arguments(arguments: &[crate::model::Argument]) -> Keywords {
     for argument in arguments {
         let value = match &argument.value {
             Some(argument::Value::Expression(value)) => expression(value),
-            Some(argument::Value::Reference(name)) => string(&name.name),
-            Some(argument::Value::References(names)) => list(
-                names.names.iter().map(|name| string(&name.name)).collect(),
-                false,
-            ),
+            Some(argument::Value::Reference(name)) => reference(name),
+            Some(argument::Value::References(names)) => {
+                list(names.names.iter().map(reference).collect(), false)
+            }
             Some(argument::Value::Expressions(values)) => {
                 list(values.values.iter().map(expression).collect(), false)
             }
@@ -1398,11 +1409,8 @@ fn arguments(arguments: &[crate::model::Argument]) -> Keywords {
             Some(argument::Value::SourcesFor(sf)) => call(
                 "sources_for",
                 vec![
-                    string(&sf.group.name),
-                    list(
-                        sf.sources.iter().map(|name| string(&name.name)).collect(),
-                        false,
-                    ),
+                    reference(&sf.group),
+                    list(sf.sources.iter().map(reference).collect(), false),
                 ],
                 Keywords::new()
                     .add("terminal", string(&sf.terminal.name))
@@ -1439,10 +1447,7 @@ fn dc_state(state: &DcState) -> P {
                 "typical",
                 state.typical.then(|| P::Text("True".to_string())),
             )
-            .some(
-                "steered",
-                state.steered.as_option().map(|port| string(&port.name)),
-            )
+            .some("steered", state.steered.as_option().map(reference))
             .doc(&state.doc),
     )
 }
@@ -1453,11 +1458,8 @@ fn dc_state(state: &DcState) -> P {
 fn activity(activity: &Activity) -> P {
     let steered = match &activity.steered[..] {
         [] => None,
-        [port] => Some(string(&port.name)),
-        ports => Some(list(
-            ports.iter().map(|port| string(&port.name)).collect(),
-            false,
-        )),
+        [port] => Some(reference(port)),
+        ports => Some(list(ports.iter().map(reference).collect(), false)),
     };
     call(
         "activity",

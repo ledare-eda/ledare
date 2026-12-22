@@ -6,6 +6,8 @@
 //! names (proposals/done/measurements.md, the user's decision 2), which the
 //! library of types defines in ledare/spec/measurements.
 
+use reference_kinds::Kind;
+
 /// A switch's pins: the ends of its resistance, `a` and `b`, and its
 /// control's, `cp` and `cn`, as circuit.proto's `Switch` names them.
 pub const SWITCH_PINS: [&str; 4] = ["a", "b", "cp", "cn"];
@@ -24,7 +26,7 @@ const GATE_RAILS: [(&str, &str, &str, &str); 3] = [
 ];
 
 /// The child of the block under test whose copies `driver` chains, by its
-/// instance's name, `child = "X1"`; `""` where it names none, its gate the
+/// instance's name, `child = part("X1")`; `""` where it names none, its gate the
 /// block itself. Or why it names no child, an empty name, which would
 /// otherwise read as the block itself: the reader refuses it at its place,
 /// and the checker, the runner and a picture of a model edited as a proto.
@@ -37,7 +39,7 @@ pub fn driver_child(driver: &crate::model::Driver) -> Result<&str, String> {
 }
 
 /// Why a driver's `child = ""` names no child.
-pub(crate) const EMPTY_CHILD: &str = "child, a child of the block under test, is empty: name one by its instance's name, as child = \"X1\", or leave it out for the block itself";
+pub(crate) const EMPTY_CHILD: &str = "child, a child of the block under test, is empty: name one, as child = part(\"X1\"), or leave it out for the block itself";
 
 /// A driver's pins, of its gate's `ports`: the gate's own, its inputs in
 /// their order, then its output `y`, its supply `vdd` and its ground `vss`
@@ -288,18 +290,39 @@ pub struct Role {
 }
 
 impl Role {
+    /// The kinds of reference that bind it.
+    pub fn kinds(&self) -> &'static [Kind] {
+        match self.binds {
+            Binds::Net => &[Kind::Net],
+            Binds::Element(_) => &[Kind::Source],
+            Binds::Probe => &[Kind::Net, Kind::Pin],
+            Binds::Terminal => &[Kind::Pin],
+        }
+    }
+
+    /// A reference that binds it, as a message shows one.
+    pub fn example(&self) -> &'static str {
+        match self.binds {
+            Binds::Net => "net(\"out\")",
+            Binds::Element(_) => "source(\"VDD\")",
+            Binds::Probe => "net(\"DUT/tail\")",
+            Binds::Terminal => "pin(\"DUT/M1.g\")",
+        }
+    }
+
     /// What it binds to, as a message names it.
     pub fn what(&self) -> String {
         match self.binds {
-            Binds::Net => "a net of the fixture, by its name".to_string(),
+            Binds::Net => "a net of the fixture".to_string(),
             Binds::Element(kind) => {
-                format!("{} of the fixture, by its element's name", kind.what())
+                format!("{} of the fixture", kind.what())
             }
             Binds::Probe => "a net, a device's terminal or an instance's pin inside the block \
-                 under test, by its path, as DUT/tail, DUT/M1.g or DUT/X1.out"
+                 under test, by its path, as net(\"DUT/tail\"), pin(\"DUT/M1.g\") or \
+                 pin(\"DUT/X1.out\")"
                 .to_string(),
             Binds::Terminal => "a MOSFET's drain, gate or source inside the block under test, \
-                 by its path, as DUT/M11.g"
+                 by its path, as pin(\"DUT/M11.g\")"
                 .to_string(),
         }
     }
@@ -307,7 +330,7 @@ impl Role {
 
 /// Every role that the checker recognizes: a field of a type's parameters
 /// whose message is one of these is a role, which each instance binds by a
-/// string, or by a list of strings where the field is repeated. A role that
+/// reference, or by a list of them where the field is repeated. A role that
 /// the library adds is a line here.
 pub const ROLES: &[Role] = &[
     Role {

@@ -193,11 +193,11 @@ fn the_input_capacitance_reads_a_voltage_source() {
     // input, which the simulator saves of voltage sources alone.
     assert_eq!(
         bench_with(
-            "source = \"VIN\",\n            frequency",
-            "source = \"in\",\n            frequency"
+            "source = source(\"VIN\"),\n            frequency",
+            "source = source(\"in\"),\n            frequency"
         ),
         [
-            "rc_lowpass.bench:42:22: in is a net of unloaded, where source binds a voltage source of the fixture, by its element's name: of its elements, VIN is one"
+            "rc_lowpass.bench:42:22: in is a net of unloaded, where source binds a voltage source of the fixture: of its elements, VIN is one"
         ]
     );
 }

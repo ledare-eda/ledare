@@ -20,6 +20,7 @@ use buffa_descriptor::reflect::{DynamicMessage, ReflectMessageMut, Value as Fiel
 use buffa_descriptor::{DescriptorPool, FieldDescriptor};
 use pdk_rust_proto::ledare::Pdk;
 use quantity::evaluator::Value;
+use reference_kinds::Kind;
 use spec_format::axes::TestAxes;
 use spec_format::model::{
     Bench, Expression, Fixture, Instance, Measure, Reference, Spec, Test, argument, measure,
@@ -35,7 +36,7 @@ use crate::conditions::{
 use crate::groups;
 use crate::hooks::fixture_of;
 use crate::limit_units;
-use crate::lookup::{LookupCache, base_fixture_view, insert_view_probe, reads_pin, records};
+use crate::lookup::{LookupCache, base_fixture_view, insert_view_probe, net_refusal, records};
 use crate::protocol;
 use crate::scope::{Messages, Owner, Scope, evaluated, evaluated_list, number_of};
 use crate::testbench::built;
@@ -724,23 +725,27 @@ impl Planner<'_> {
         let side = |cell: &str| sim_compile_reading::diode_side(pdk, cell);
         let mut resolved_probes = Vec::with_capacity(call_probes.len());
         for probe in &call_probes {
+            let Probed { kind, path } = probe;
             // A device's terminal or an instance's pin, whose voltage its
             // simulations read, walked before any type runs
             // (proposals/done/names_and_terminals.md, "Only what an author
             // writes is read so").
-            if reads_pin(probe) {
+            if *kind == Kind::Pin {
                 resolved_probes.push(self.lookups.resolve_reading(
                     &measurement.name,
                     &fixture_name,
                     &testbench,
-                    probe,
+                    path,
                     side,
                 )?);
                 continue;
             }
+            if let Some(why) = net_refusal(&testbench, path) {
+                return Err(why);
+            }
             let found =
                 self.lookups
-                    .resolve_probe(&measurement.name, &fixture_name, &testbench, probe)?;
+                    .resolve_probe(&measurement.name, &fixture_name, &testbench, path)?;
             resolved_probes.push(protocol::Probe {
                 path: found.path,
                 inside: found.inside,
@@ -822,12 +827,34 @@ impl Planner<'_> {
     }
 }
 
+/// A path that a `ledare.Probe` role binds, and whether the file says that it
+/// names a net or a pin.
+struct Probed {
+    kind: Kind,
+    path: String,
+}
+
+impl Probed {
+    /// `reference`, which the checker held to the role's kinds.
+    fn of(reference: &Reference) -> Result<Probed, String> {
+        Ok(Probed {
+            kind: spec_format::references::kind(reference).ok_or_else(|| {
+                format!(
+                    "a probe says no kind: {}",
+                    ledare_literals::quoted(&reference.name)
+                )
+            })?,
+            path: reference.name.clone(),
+        })
+    }
+}
+
 /// An instance's parameters as [`parameters`] binds them: its message, and
 /// the paths that its `ledare.Probe` and its `ledare.Terminal` roles bind,
 /// each in argument order.
 struct Bound {
     parameters: protocol::Packed,
-    probes: Vec<String>,
+    probes: Vec<Probed>,
     terminals: Vec<String>,
 }
 
@@ -934,7 +961,7 @@ fn parameters(
                 if !repeated =>
             {
                 match role.binds {
-                    Binds::Probe => probes.push(one.name.clone()),
+                    Binds::Probe => probes.push(Probed::of(one)?),
                     Binds::Terminal => terminals.push(one.name.clone()),
                     Binds::Net | Binds::Element(_) => {}
                 }
@@ -946,7 +973,7 @@ fn parameters(
                 let mut roles = Vec::new();
                 for one in &many.names {
                     match role.binds {
-                        Binds::Probe => probes.push(one.name.clone()),
+                        Binds::Probe => probes.push(Probed::of(one)?),
                         Binds::Terminal => terminals.push(one.name.clone()),
                         Binds::Net | Binds::Element(_) => {}
                     }

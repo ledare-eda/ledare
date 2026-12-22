@@ -17,7 +17,7 @@
 //!    outputs (`v(y1) == v(y2)`) and distinct Monte Carlo outputs per copy
 //!    (`v(y1) != v(y2)`) and across seeds on both PDKs, plus stress read-back
 //!    on `gf180mcuD`.
-//! 3. `driver(dut(), child = "X1")` shape (schematic `buffer` placing extracted
+//! 3. `driver(dut(), child = part("X1"))` shape (schematic `buffer` placing extracted
 //!    `stage1` as `X1` and extracted `stage2` as `X2`, with `XDRIVER` chaining
 //!    4 copies of `stage1`), proving `stage1` clones 5 times while single-placed
 //!    `stage2` keeps its name, all 6 extracted subcircuits get disjoint dealt
@@ -1112,7 +1112,7 @@ fn parallel_extracted_copies_get_independent_draws_both_pdks() {
     }
 }
 
-/// Verifies `driver(dut(), child = "X1")` shape on both PDKs: a schematic parent
+/// Verifies `driver(dut(), child = part("X1"))` shape on both PDKs: a schematic parent
 /// `buffer` placing extracted `stage1` as `X1` and extracted `stage2` as `X2`,
 /// driven by `XDRIVER` chaining 4 copies of `stage1`. `stage1` is placed 5 times
 /// and cloned per placement; `stage2` is placed once and keeps its original name;

@@ -137,10 +137,13 @@ fn the_bench_and_the_spec_check() {
 fn a_probe_is_a_net_inside_the_block() {
     // The headroom's, the bench's second of them.
     let bench = text("BENCH");
-    let probes = "probes = [\"DUT/tail\", \"DUT/ref\"],";
+    let probes = "probes = [net(\"DUT/tail\"), net(\"DUT/ref\")],";
     let at = bench.rfind(probes).expect("the headroom's probes");
     let mut changed = bench.clone();
-    changed.replace_range(at..at + probes.len(), "probes = [\"tail\", \"DUT/ref\"],");
+    changed.replace_range(
+        at..at + probes.len(),
+        "probes = [net(\"tail\"), net(\"DUT/ref\")],",
+    );
     let refused = diagnostics(&changed, &text("SPEC"));
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert!(
@@ -162,10 +165,14 @@ fn each_node_is_labelled_by_its_name() {
 #[test]
 fn a_wire_pin_must_exist_on_its_element() {
     let bench = text("BENCH");
-    let old = "wire(\"inp\", [\"VINP.p\", \"DUT.inp\"]),";
+    let old = "wire(net(\"inp\"), [pin(\"VINP.p\"), pin(\"DUT.inp\")]),";
     assert!(bench.contains(old), "{old:?} is in the bench");
     let refused = diagnostics(
-        &bench.replacen(old, "wire(\"inp\", [\"VINP.x\", \"DUT.inp\"]),", 1),
+        &bench.replacen(
+            old,
+            "wire(net(\"inp\"), [pin(\"VINP.x\"), pin(\"DUT.inp\")]),",
+            1,
+        ),
         &text("SPEC"),
     );
     assert_eq!(

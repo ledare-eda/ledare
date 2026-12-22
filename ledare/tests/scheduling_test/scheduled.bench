@@ -2,24 +2,24 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 biased = fixture(
-    ground = "b",
+    ground = net("b"),
     elements = {
         "DUT": dut(at = (6, 10)),
         "VA": vsource(q("1 V"), at = (14, 13), doc = "1 V across the resistor."),
     },
     wires = [
-        wire("a", ["DUT.a", "VA.p"]),
+        wire(net("a"), [pin("DUT.a"), pin("VA.p")]),
     ],
     labels = [
-        label("a", at = (11, 10), side = "top"),
-        label("b", at = "DUT.b"),
-        label("b", at = "VA.n"),
+        label(net("a"), at = (11, 10), side = "top"),
+        label(net("b"), at = pin("DUT.b")),
+        label(net("b"), at = pin("VA.n")),
     ],
     doc = "The resistor, from a to b, its body's net, with 1 V across it.",
 )
 
 runaway = fixture(
-    ground = "b",
+    ground = net("b"),
     elements = {
         "DUT": dut(at = (6, 10)),
         "VA": vsource(q("1 V"), at = (14, 13), doc = "1 V across the resistor."),
@@ -50,26 +50,26 @@ runaway = fixture(
         ),
     },
     wires = [
-        wire("a", ["DUT.a", "VA.p"]),
+        wire(net("a"), [pin("DUT.a"), pin("VA.p")]),
     ],
     labels = [
-        label("a", at = (11, 10), side = "top"),
-        label("b", at = "DUT.b"),
-        label("b", at = "VA.n"),
-        label("k", at = "VK.p"),
-        label("b", at = "VK.n"),
-        label("b", at = "GK.p"),
-        label("n", at = "GK.n"),
-        label("k", at = "GK.cp"),
-        label("b", at = "GK.cn"),
-        label("n", at = "CN.a"),
-        label("b", at = "CN.b"),
-        label("n", at = "RN.a"),
-        label("b", at = "RN.b"),
-        label("b", at = "GF.p"),
-        label("n", at = "GF.n"),
-        label("n", at = "GF.cp"),
-        label("b", at = "GF.cn"),
+        label(net("a"), at = (11, 10), side = "top"),
+        label(net("b"), at = pin("DUT.b")),
+        label(net("b"), at = pin("VA.n")),
+        label(net("k"), at = pin("VK.p")),
+        label(net("b"), at = pin("VK.n")),
+        label(net("b"), at = pin("GK.p")),
+        label(net("n"), at = pin("GK.n")),
+        label(net("k"), at = pin("GK.cp")),
+        label(net("b"), at = pin("GK.cn")),
+        label(net("n"), at = pin("CN.a")),
+        label(net("b"), at = pin("CN.b")),
+        label(net("n"), at = pin("RN.a")),
+        label(net("b"), at = pin("RN.b")),
+        label(net("b"), at = pin("GF.p")),
+        label(net("n"), at = pin("GF.n")),
+        label(net("n"), at = pin("GF.cp")),
+        label(net("b"), at = pin("GF.cn")),
     ],
     doc = """
         The resistor with 1 V across it, beside a node n of 1 pF and 1 kohm to b that a
@@ -84,13 +84,13 @@ bench(
     measurements = {
         "current": operating_point(
             biased,
-            currents = ["VA"],
+            currents = [source("VA")],
             doc = "The current that 1 V drives through the resistor.",
         ),
         "growing": propagation_delay(
             runaway,
-            input = "k",
-            output = "n",
+            input = net("k"),
+            output = net("n"),
             level = q("0.5 V"),
             step = q("1e-10 s"),
             stop = q("1e-6 s"),
@@ -104,7 +104,7 @@ bench(
         ),
         "named_current": named_operating_point(
             biased,
-            currents = ["VA"],
+            currents = [source("VA")],
             doc = """
                 The same current, of a type that names its simulation "biased", which no test
                 measures: a look's pool of its own plans it.

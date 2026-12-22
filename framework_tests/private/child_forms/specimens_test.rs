@@ -7,7 +7,7 @@
 //! 1. `buffer_stages_extracted`: layoutless variant of `//blocks/buffer` with
 //!    `child_forms = {"first": "extracted", "second": "extracted"}` and its own
 //!    verification adding a Monte Carlo test on the `cycling` fixture
-//!    (`driver(dut(), child = "X1")`) plus an operating-point check.
+//!    (`driver(dut(), child = part("X1"))`) plus an operating-point check.
 //! 2. `buffer_parent_extracted`: layoutless variant of a layoutless parent of
 //!    `//blocks/buffer` with `child_forms = {"buffer": "extracted"}`, whose
 //!    bench probes internal net `DUT/XBUF/mid`.
@@ -428,7 +428,7 @@ fn buffer_stages_extracted_both_pdks() {
             second.module
         );
 
-        // 5. Monte Carlo on `cycling` (`driver(dut(), child = "X1")`):
+        // 5. Monte Carlo on `cycling` (`driver(dut(), child = part("X1"))`):
         //    `first` is cloned 5 times (4 driver stages + DUT.X1), `second` keeps its name,
         //    all 6 subcircuits carry disjoint `ledare_mm_*` parameters, and sigma > 0.
         let mm_decks = pool.request_decks("mismatch");

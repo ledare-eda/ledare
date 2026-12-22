@@ -2,17 +2,17 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 held = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (18, 10)),
     },
     labels = [
-        label("inp", at = "DUT.inp", side = "left"),
-        label("inn", at = "DUT.inn", side = "left"),
-        label("tail", at = "DUT.tail", side = "left"),
-        label("outp", at = "DUT.outp", side = "right"),
-        label("outn", at = "DUT.outn", side = "right"),
-        label("vss", at = "DUT.vss"),
+        label(net("inp"), at = pin("DUT.inp"), side = "left"),
+        label(net("inn"), at = pin("DUT.inn"), side = "left"),
+        label(net("tail"), at = pin("DUT.tail"), side = "left"),
+        label(net("outp"), at = pin("DUT.outp"), side = "right"),
+        label(net("outn"), at = pin("DUT.outn"), side = "right"),
+        label(net("vss"), at = pin("DUT.vss")),
     ],
     doc = """
         The pair, its ports labelled alone: the states and activities of its specs are what the

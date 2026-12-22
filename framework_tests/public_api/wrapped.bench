@@ -2,18 +2,18 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 biased = fixture(
-    ground = "b",
+    ground = net("b"),
     elements = {
         "DUT": dut(at = (6, 10)),
         "VA": vsource(q("1 V"), at = (14, 13), doc = "1 V across the resistor."),
     },
     wires = [
-        wire("a", ["DUT.a", "VA.p"]),
+        wire(net("a"), [pin("DUT.a"), pin("VA.p")]),
     ],
     labels = [
-        label("a", at = (11, 10), side = "top"),
-        label("b", at = "DUT.b"),
-        label("b", at = "VA.n"),
+        label(net("a"), at = (11, 10), side = "top"),
+        label(net("b"), at = pin("DUT.b")),
+        label(net("b"), at = pin("VA.n")),
     ],
     doc = "The resistor, from a to b, its body's net, with 1 V across it.",
 )
@@ -22,7 +22,7 @@ bench(
     measurements = {
         "current": operating_point(
             biased,
-            currents = ["VA"],
+            currents = [source("VA")],
             doc = "The current that 1 V drives through the resistor.",
         ),
     },

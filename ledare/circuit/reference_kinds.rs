@@ -224,6 +224,11 @@ fn literal(text: &str) -> String {
                 written.push(c);
             }
             '\n' => written.push_str("\\n"),
+            '\r' => written.push_str("\\r"),
+            '\t' => written.push_str("\\t"),
+            '\u{8}' => written.push_str("\\b"),
+            '\u{c}' => written.push_str("\\f"),
+            _ if (c as u32) < 0x20 => written.push_str(&format!("\\u{:04x}", c as u32)),
             _ => written.push(c),
         }
     }

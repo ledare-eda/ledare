@@ -459,16 +459,16 @@ tail's decisions place its clocked comparator at the condition's common mode:
         common_mode = decided_common_mode,
         clkb_delay = q("0 s"),
     ),
-    positive_source = "VINP",
-    negative_source = "VINN",
-    positive_input = "inp",
-    negative_input = "inn",
-    positive_output = "outp",
-    negative_output = "outn",
-    supply = "VDD",
-    clock = "VCLK",
-    other_clocks = ["VCLKB"],
-    precharged = ["DUT/fn", "DUT/fp"],
+    positive_source = source("VINP"),
+    negative_source = source("VINN"),
+    positive_input = net("inp"),
+    negative_input = net("inn"),
+    positive_output = net("outp"),
+    negative_output = net("outn"),
+    supply = source("VDD"),
+    clock = source("VCLK"),
+    other_clocks = [source("VCLKB")],
+    precharged = [net("DUT/fn"), net("DUT/fp")],
     differences = [smallest, -smallest, -smallest, smallest, smallest],
     commit_fraction = 0.1,
     ...
@@ -800,7 +800,7 @@ The notes below say what each part of a spec states
   axis, or through a placed child whose explicit `differential_pair` connects
   directly to two inputs), says which of its states and activities hold each
   input above the other, which puts the pair's whole tail through one side, or
-  why its use holds neither: `steered = "inp"` in the hook's declaration,
+  why its use holds neither: `steered = port("inp")` in the hook's declaration,
   `dc_state(...)` or `activity(...)`, with the input that it holds high, or
   `no_steering = "why"` in `spec(...)`
   ([bench_format.md](bench_format.md#a-spec)). The preamplifiers' DC states hold
@@ -818,7 +818,7 @@ The notes below say what each part of a spec states
       dc_states = {
           "steered_outn": dc_state(
               testbench(bench().inputs, held = large),
-              steered = "inp",
+              steered = port("inp"),
               doc = "...",
           ),
           ...
@@ -828,7 +828,7 @@ The notes below say what each part of a spec states
   ```
 
   as the double tail's activities of a large input of either sign do,
-  `steered = "inp"` and `steered = "inn"`.
+  `steered = port("inp")` and `steered = port("inn")`.
 
   The electromigration test fails, whatever its check measured, where an input
   of a pair is held high by no marked hook and the spec doesn't refuse, and

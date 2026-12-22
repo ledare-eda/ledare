@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 low_in = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "VDD": vsource(condition().vdd, at = (4, 6)),
         "VIN": vsource(q("0 V"), at = (4, 18)),
@@ -10,23 +10,23 @@ low_in = fixture(
         "CL": capacitor(q("0 F"), at = (28, 18)),
     },
     wires = [
-        wire("in", ["VIN.p", "DUT.a"]),
-        wire("out", ["DUT.y", "CL.a"]),
+        wire(net("in"), [pin("VIN.p"), pin("DUT.a")]),
+        wire(net("out"), [pin("DUT.y"), pin("CL.a")]),
     ],
     labels = [
-        label("in", at = (10, 12), side = "top"),
-        label("out", at = (25, 12), side = "top"),
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "DUT.vss"),
-        label("vss", at = "CL.b"),
+        label(net("in"), at = (10, 12), side = "top"),
+        label(net("out"), at = (25, 12), side = "top"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = pin("CL.b")),
     ],
 )
 
 high_in = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "VDD": vsource(condition().vdd, at = (4, 6)),
         "VIN": vsource(condition().vdd, at = (4, 18)),
@@ -34,18 +34,18 @@ high_in = fixture(
         "CL": capacitor(q("0 F"), at = (28, 18)),
     },
     wires = [
-        wire("in", ["VIN.p", "DUT.a"]),
-        wire("out", ["DUT.y", "CL.a"]),
+        wire(net("in"), [pin("VIN.p"), pin("DUT.a")]),
+        wire(net("out"), [pin("DUT.y"), pin("CL.a")]),
     ],
     labels = [
-        label("in", at = (10, 12), side = "top"),
-        label("out", at = (25, 12), side = "top"),
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "DUT.vss"),
-        label("vss", at = "CL.b"),
+        label(net("in"), at = (10, 12), side = "top"),
+        label(net("out"), at = (25, 12), side = "top"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = pin("CL.b")),
     ],
 )
 
@@ -53,14 +53,14 @@ bench(
     measurements = {
         "op_low": operating_point(
             low_in,
-            voltages = ["out"],
-            probes = ["DUT/XBUF/mid"],
+            voltages = [net("out")],
+            probes = [net("DUT/XBUF/mid")],
             doc = "Operating point with low input, probing internal net `mid` inside `XBUF`.",
         ),
         "op_high": operating_point(
             high_in,
-            voltages = ["out"],
-            probes = ["DUT/XBUF/mid"],
+            voltages = [net("out")],
+            probes = [net("DUT/XBUF/mid")],
             doc = "Operating point with high input, probing internal net `mid` inside `XBUF`.",
         ),
     },

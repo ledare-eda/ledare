@@ -17,6 +17,7 @@ use extraction_rust_proto::ledare::extraction::{Card, OwnFill, Parasitic, Text, 
 use crate::compile;
 use crate::lookup::{
     Lookup, LookupCache, Probed, base_fixture_view, fixture_view, insert_view_probe, probed,
+    reading_probe,
 };
 use crate::protocol;
 
@@ -340,13 +341,15 @@ fn probes_inside_a_module_of_an_extractions_cards() {
         .lookup("op", "bench", &fixture, &probes)
         .expect("cached lookup");
     assert_eq!(cached, found);
-    // An author's probe of a pin's form, `DUT/X1/R1.b`, is R1's terminal,
-    // which a module of cards without its schematic names nothing of
-    // (proposals/done/names_and_terminals.md, "Only what an author writes is
-    // read so"); the compile contract's walk above takes the leaf whole.
-    let view = fixture_view(&fixture, &probes[..3]).expect("view");
-    assert_eq!(view.probes.len(), 3);
-    let unread = fixture_view(&fixture, &probes[3..]).expect_err("a pin of no schematic");
+    // Which of its own nets and its schematic's terminals `DUT/X1/R1.b` names
+    // only the schematic could tell, which this module of cards has none of:
+    // it is the net that the cards hold. The runner's planning refuses a
+    // `pin(...)` of it before any type runs (`reading_probe`).
+    let view = fixture_view(&fixture, &probes).expect("view");
+    assert_eq!(view.probes.len(), 4);
+    assert!(view.probes.iter().all(|probe| !probe.reading));
+    let unread =
+        reading_probe(&fixture, "DUT/X1/R1.b", |_| Ok(None)).expect_err("a pin of no schematic");
     assert!(
         unread.contains("is a module of cards without its schematic"),
         "{unread}"

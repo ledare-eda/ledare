@@ -1029,23 +1029,23 @@ spec(
             &bench_path,
             r#"
 follower = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (16, 10)),
         "VDD": vsource(condition().vdd, at = (6, 4)),
     },
     labels = [
-        label("out", at = "DUT.out"),
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "DUT.vss"),
+        label(net("out"), at = pin("DUT.out")),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("DUT.vss")),
     ],
 )
 
 bench(
     measurements = {
-        "gain": probe(follower, output = "out"),
+        "gain": probe(follower, output = net("out")),
     },
 )
 "#,
@@ -1302,9 +1302,9 @@ look(
             conditions = temperatures(-40, 125),
             seeds = [2],
         ),
-        "low": query(simulate = [low := altered(bench().gain, output = "vdd")]),
+        "low": query(simulate = [low := altered(bench().gain, output = net("vdd"))]),
         "whole": query(
-            simulate = [own := probe(bench().follower, output = "vdd")],
+            simulate = [own := probe(bench().follower, output = net("vdd"))],
             columns = [v("DUT/mid"), v("out")],
         ),
     },
@@ -1366,7 +1366,7 @@ look(
             "{unknown}"
         );
         let altered = refused(
-            r#"look(queries = {"q": query(simulate = [low := altered(bench().missing, output = "vdd")])})"#,
+            r#"look(queries = {"q": query(simulate = [low := altered(bench().missing, output = net("vdd"))])})"#,
             &[],
         );
         assert!(

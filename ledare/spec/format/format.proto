@@ -62,6 +62,23 @@ message Expression {
 message Reference {
   string name = 1;
   Place place = 2;
+  // What kind of thing the file says that it names, `net("out")`; unset of a
+  // name that says none, a fixture, a measurement, an axis or a string.
+  ReferenceKind kind = 3;
+}
+
+// The kinds of reference that an author writes (the crate `reference_kinds`,
+// //ledare/circuit:reference_kinds_rust, whose words they are).
+enum ReferenceKind {
+  REFERENCE_KIND_UNSPECIFIED = 0;
+  NET = 1;
+  PIN = 2;
+  PART = 3;
+  PORT = 4;
+  PORT_GROUP = 5;
+  DUT_PORT_GROUP = 6;
+  SOURCE = 7;
+  EXTRACTED_NET = 8;
 }
 
 // A formula, bound at the top of a file, `reference = condition().vdd / 2`:
@@ -202,14 +219,14 @@ message GridPoint {
   Place place = 3;
 }
 
-// A pin of an element in a geometry fixture, written `"Elem.pin"`.
+// A pin of an element in a geometry fixture, written `pin("Elem.pin")`.
 message PinRef {
   string part = 1;
   string pin = 2;
   Place place = 3;
 }
 
-// A wire in a geometry fixture: `wire("net", [steps...], doc = ...)`.
+// A wire in a geometry fixture: `wire(net("out"), [steps...], doc = ...)`.
 message Wire {
   string net = 1;
   Place place = 2;
@@ -238,7 +255,7 @@ enum LabelSide {
   RIGHT = 4;
 }
 
-// A net label in a geometry fixture: `label("net", at = ..., side = ...,
+// A net label in a geometry fixture: `label(net("out"), at = ..., side = ...,
 // doc = ...)`.
 message Label {
   string net = 1;
@@ -271,7 +288,7 @@ message Element {
     // Its gate's pins, an inverter's a, y, vdd and vss: a chain of copies
     // of a logic gate, the first taking its input and the last driving y,
     // which drives a logic block's input in its activity, `driver(dut())`,
-    // of a child of it, `driver(dut(), child = "X1")`, and through one input
+    // of a child of it, `driver(dut(), child = part("X1"))`, and through one input
     // of a gate of several, `driver(dut(), input = "a")`.
     Driver driver = 10;
     // Pins a, b, cp and cn: a resistance from a to b that its control,
@@ -300,7 +317,7 @@ message Dut {
 }
 
 // The gate whose copies drive: the block under test, `dut()`, or a child
-// of it by its instance's name, `child = "X1"`; and, of a gate of several
+// of it, `child = part("X1")`; and, of a gate of several
 // inputs, the input that its copies chain, `input = "a"`, each copy's
 // output driving the next one's. The driver's pins are the gate's ports,
 // so that its fixture holds the gate's other inputs as it holds the
@@ -429,13 +446,15 @@ message Argument {
     // `samples = [r().max_settling_time]`.
     Expressions expressions = 7;
     // A repeated source role checked against a DUT port group's order:
-    // `sources_for("bottom_plates", ["VB0", ...], terminal = "p")`.
+    // `sources_for(dut_port_group("bottom_plates"), [source("VB0"), ...],
+    // terminal = "p")`.
     SourcesFor sources_for = 8;
   }
 }
 
 // A repeated source role bound in a DUT port group's order:
-// `sources_for("bottom_plates", ["VB0", "VB1", ...], terminal = "p")`.
+// `sources_for(dut_port_group("bottom_plates"), [source("VB0"), ...],
+// terminal = "p")`.
 // Checked against the DUT's declared port group and the fixture's resolved
 // connectivity; lowered to `sources` in order for planning.
 message SourcesFor {

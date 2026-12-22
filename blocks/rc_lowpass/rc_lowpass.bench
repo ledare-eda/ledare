@@ -4,20 +4,20 @@
 passband = p().target_cutoff / 100
 
 unloaded = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (16, 6)),
         "VIN": vsource(q("0 V"), ac = q("1 V"), at = (4, 10)),
     },
     wires = [
-        wire("in", ["VIN.p", "DUT.in"]),
-        wire("out", ["DUT.out", (21, 6)]),
+        wire(net("in"), [pin("VIN.p"), pin("DUT.in")]),
+        wire(net("out"), [pin("DUT.out"), (21, 6)]),
     ],
     labels = [
-        label("in", at = (9, 6), side = "top"),
-        label("out", at = (21, 6), side = "right"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "DUT.vss"),
+        label(net("in"), at = (9, 6), side = "top"),
+        label(net("out"), at = (21, 6), side = "right"),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("DUT.vss")),
     ],
     doc = "The filter's input driven by a source of 0 V and 1 V of AC, its output unloaded.",
 )
@@ -26,8 +26,8 @@ bench(
     measurements = {
         "response": low_pass_response(
             unloaded,
-            output = "out",
-            source = "VIN",
+            output = net("out"),
+            source = source("VIN"),
             start = passband,
             stop = p().target_cutoff * 100,
             per_decade = 50,
@@ -39,7 +39,7 @@ bench(
         ),
         "input_capacitance": input_capacitance(
             unloaded,
-            source = "VIN",
+            source = source("VIN"),
             frequency = passband,
             doc = """
                 The capacitance that the filter's input presents to what drives it, from the current

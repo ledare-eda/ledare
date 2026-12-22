@@ -141,14 +141,14 @@ fn the_bench_and_the_spec_check() {
 #[test]
 fn the_precharged_nets_are_inside_the_block() {
     let refused = bench_with(
-        "precharged = [\"DUT/fn\", \"DUT/fp\"],",
-        "precharged = [\"fn\", \"fp\"],",
+        "precharged = [net(\"DUT/fn\"), net(\"DUT/fp\")],",
+        "precharged = [net(\"fn\"), net(\"fp\")],",
     );
     assert_eq!(
         refused,
         [
-            "double_tail.bench:203:27: fn isn't inside clocked's block under test, where precharged binds a net, a device's terminal or an instance's pin inside the block under test, by its path, as DUT/tail, DUT/M1.g or DUT/X1.out: its block under test is DUT",
-            "double_tail.bench:203:33: fp isn't inside clocked's block under test, where precharged binds a net, a device's terminal or an instance's pin inside the block under test, by its path, as DUT/tail, DUT/M1.g or DUT/X1.out: its block under test is DUT"
+            "double_tail.bench:203:27: fn isn't inside clocked's block under test, where precharged binds a net, a device's terminal or an instance's pin inside the block under test, by its path, as net(\"DUT/tail\"), pin(\"DUT/M1.g\") or pin(\"DUT/X1.out\"): its block under test is DUT",
+            "double_tail.bench:203:38: fp isn't inside clocked's block under test, where precharged binds a net, a device's terminal or an instance's pin inside the block under test, by its path, as net(\"DUT/tail\"), pin(\"DUT/M1.g\") or pin(\"DUT/X1.out\"): its block under test is DUT"
         ]
     );
 }

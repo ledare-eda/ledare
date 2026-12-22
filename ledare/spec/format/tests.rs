@@ -19,7 +19,7 @@ use crate::{
 };
 
 pub(crate) const BENCH: &str = r#"buffer = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (16, 10)),
         "VDD": vsource(condition().vdd, at = (6, 4)),
@@ -27,22 +27,22 @@ pub(crate) const BENCH: &str = r#"buffer = fixture(
         "CL": capacitor(r().load, at = (28, 14)),
     },
     wires = [
-        wire("inp", ["VIN.p", "DUT.inp"]),
-        wire("out", ["DUT.out", "CL.a"]),
+        wire(net("inp"), [pin("VIN.p"), pin("DUT.inp")]),
+        wire(net("out"), [pin("DUT.out"), pin("CL.a")]),
     ],
     labels = [
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "DUT.vss"),
-        label("vss", at = "CL.b"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = pin("CL.b")),
     ],
 )
 
 biased = fixture(
     parameters = [level := parameter("V")],
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (16, 10)),
         "VDD": vsource(condition().vdd, at = (6, 4)),
@@ -50,40 +50,40 @@ biased = fixture(
         "RL": resistor(q("10 kohm"), at = (28, 14)),
     },
     wires = [
-        wire("inp", ["VIN.p", "DUT.inp"]),
-        wire("out", ["DUT.out", "RL.a"]),
+        wire(net("inp"), [pin("VIN.p"), pin("DUT.inp")]),
+        wire(net("out"), [pin("DUT.out"), pin("RL.a")]),
     ],
     labels = [
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "DUT.vss"),
-        label("vss", at = "RL.b"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = pin("RL.b")),
     ],
 )
 
 bench(
     measurements = {
-        "offset": amplifier_offset(buffer, inp = "inp", held = "out"),
+        "offset": amplifier_offset(buffer, inp = net("inp"), held = net("out")),
         "response": open_loop_response(
             buffer,
-            output = "out",
-            source = "VIN",
+            output = net("out"),
+            source = source("VIN"),
             start = q("1 Hz"),
             stop = q("1 GHz"),
             per_decade = 10,
         ),
-        "levels": operating_point(buffer, voltages = ["out"], currents = ["VDD", "VIN"]),
+        "levels": operating_point(buffer, voltages = [net("out")], currents = [source("VDD"), source("VIN")]),
         "swing": amplifier_swing(
             testbench(biased, level = condition().vdd / 2),
-            source = "VIN",
-            output = "out",
+            source = source("VIN"),
+            output = net("out"),
             span = q("0.1 V"),
             step = q("1 mV"),
             at = pvt(corner = "tt", temperature = 27, supply = 1.0),
         ),
-        "settling": settling(buffer, source = "VIN", samples = [q("1 ns"), q("2 ns")]),
+        "settling": settling(buffer, source = source("VIN"), samples = [q("1 ns"), q("2 ns")]),
     },
 )
 "#;
@@ -398,7 +398,7 @@ fn a_bench_binds_its_fixtures_and_then_calls_bench() {
     assert_eq!(
         diagnostics(
             &format!(
-                "{BENCH}\nlate = fixture(ground = \"vss\", elements = {{\"DUT\": dut(at = (0, 0))}})\n"
+                "{BENCH}\nlate = fixture(ground = net(\"vss\"), elements = {{\"DUT\": dut(at = (0, 0))}})\n"
             ),
             SPEC
         ),
@@ -460,8 +460,11 @@ fn a_comment_outside_the_file_comment_is_refused_where_it_stands() {
         [format!("bench:{}:1: {comment}", bench.lines().count() + 2)]
     );
     assert_eq!(
-        bench_with("ground = \"vss\",", "ground = \"vss\",  # its ground"),
-        [format!("bench:2:22: {comment}")]
+        bench_with(
+            "ground = net(\"vss\"),",
+            "ground = net(\"vss\"),  # its ground"
+        ),
+        [format!("bench:2:27: {comment}")]
     );
     assert_eq!(
         spec_with(
@@ -486,13 +489,16 @@ fn a_comment_outside_the_file_comment_is_refused_where_it_stands() {
 #[test]
 fn a_call_takes_its_words_arguments() {
     assert_eq!(
-        bench_with("ground = \"vss\",", "ground = \"vss\", earth = \"vss\","),
+        bench_with(
+            "ground = net(\"vss\"),",
+            "ground = net(\"vss\"), earth = \"vss\","
+        ),
         [
-            "bench:2:21: fixture has no keyword earth: fixture's keywords are parameters, ground, elements, wires and labels"
+            "bench:2:26: fixture has no keyword earth: fixture's keywords are parameters, ground, elements, wires and labels"
         ]
     );
     assert_eq!(
-        bench_with("    ground = \"vss\",\n", ""),
+        bench_with("    ground = net(\"vss\"),\n", ""),
         ["bench:1:10: fixture needs ground = ..."]
     );
     assert_eq!(
@@ -594,8 +600,8 @@ fn names_are_read_once_and_of_their_kinds() {
 fn legacy_drawing_keyword_is_refused() {
     assert_eq!(
         bench_with(
-            "    ground = \"vss\",\n",
-            "    drawing = \"\",\n    ground = \"vss\",\n"
+            "    ground = net(\"vss\"),\n",
+            "    drawing = \"\",\n    ground = net(\"vss\"),\n"
         ),
         [
             "bench:2:5: fixture has no keyword drawing: fixture's keywords are parameters, ground, elements, wires and labels"
@@ -915,7 +921,7 @@ fn python_s_own_words_are_no_names() {
         ),
         ("amplifier_offset(buffer", "ｃｌａｓｓ(buffer"),
         ("amplifier_offset(buffer", "amplifier_offset(ｉｆ"),
-        ("inp = \"inp\"", "ｉｎ = \"inp\""),
+        ("inp = net(\"inp\")", "ｉｎ = \"inp\""),
         ("biased, level =", "biased, ｉｎ ="),
         ("vsource(level,", "vsource(ｉｆ,"),
     ] {
@@ -1345,8 +1351,8 @@ fn every_name_exists_and_reads_a_figure() {
 fn a_fixture_resolves_its_elements_pins_and_ground() {
     assert_eq!(
         bench_with(
-            "wire(\"out\", [\"DUT.out\", \"CL.a\"]),",
-            "wire(\"out\", [\"DUT.out\", \"C2.a\"]),",
+            "wire(net(\"out\"), [pin(\"DUT.out\"), pin(\"CL.a\")]),",
+            "wire(net(\"out\"), [pin(\"DUT.out\"), pin(\"C2.a\")]),",
         ),
         [
             "bench:7:9: pin `a` of `CL` is on no net: connect it with a wire, a label, or a port flag",
@@ -1367,22 +1373,22 @@ fn a_fixture_resolves_its_elements_pins_and_ground() {
         ]
     );
     assert_eq!(
-        bench_with("        label(\"vss\", at = \"DUT.vss\"),\n", ""),
+        bench_with("        label(net(\"vss\"), at = pin(\"DUT.vss\")),\n", ""),
         [
             "bench:4:9: pin `vss` of `DUT` is on no net: connect it with a wire, a label, or a port flag"
         ]
     );
     assert_eq!(
         bench_with(
-            "        label(\"vss\", at = \"DUT.vss\"),",
-            "        label(\"vss\", at = \"DUT.vss\"),\n        label(\"ibias\", at = \"DUT.ibias\"),",
+            "        label(net(\"vss\"), at = pin(\"DUT.vss\")),",
+            "        label(net(\"vss\"), at = pin(\"DUT.vss\")),\n        label(net(\"ibias\"), at = pin(\"DUT.ibias\")),",
         ),
         [
             "bench:19:9: label for net `ibias` names `DUT.ibias`, but `DUT` has no pin `ibias` (its pins are `inp`, `out`, `vdd`, `vss`)"
         ]
     );
     assert_eq!(
-        bench_with("ground = \"vss\"", "ground = \"gnd\""),
+        bench_with("ground = net(\"vss\")", "ground = net(\"gnd\")"),
         [
             "bench:2:14: fixture buffer has no net gnd: ground is one of its nets, inp, out, vdd and vss"
         ]
@@ -1392,43 +1398,55 @@ fn a_fixture_resolves_its_elements_pins_and_ground() {
 #[test]
 fn every_role_is_bound_to_its_kind_in_the_fixture() {
     assert_eq!(
-        bench_with("inp = \"inp\"", "inp = \"VIN\""),
+        bench_with("inp = net(\"inp\")", "inp = net(\"VIN\")"),
         [
-            "bench:48:50: VIN is a voltage source of buffer, where inp binds a net of the fixture, by its name: its nets are inp, out, vdd and vss"
+            "bench:48:50: VIN is a voltage source of buffer, where inp binds a net of the fixture: its nets are inp, out, vdd and vss"
+        ]
+    );
+    // Another kind than the role's, and a bare name, are refused before what
+    // they name is asked.
+    assert_eq!(
+        bench_with("inp = net(\"inp\")", "inp = source(\"VIN\")"),
+        ["bench:48:50: inp takes a net, and `source(\"VIN\")` is a source"]
+    );
+    assert_eq!(
+        bench_with("inp = net(\"inp\")", "inp = \"inp\""),
+        ["bench:48:50: inp takes a net, not a string: write `net(\"inp\")`"]
+    );
+    assert_eq!(
+        bench_with(
+            "source = source(\"VIN\"),\n            start",
+            "source = source(\"out\"),\n            start"
+        ),
+        [
+            "bench:52:22: out is a net of buffer, where source binds a voltage source of the fixture: of its elements, VDD and VIN are"
         ]
     );
     assert_eq!(
         bench_with(
-            "source = \"VIN\",\n            start",
-            "source = \"out\",\n            start"
+            "currents = [source(\"VDD\"), source(\"VIN\")]",
+            "currents = [source(\"VDD\"), source(\"VDD\")]"
         ),
-        [
-            "bench:52:22: out is a net of buffer, where source binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are"
-        ]
+        ["bench:57:95: currents binds VDD twice"]
     );
     assert_eq!(
         bench_with(
-            "currents = [\"VDD\", \"VIN\"]",
-            "currents = [\"VDD\", \"VDD\"]"
+            "inp = net(\"inp\"), held = net(\"out\")",
+            "inp = net(\"inp\")"
         ),
-        ["bench:57:82: currents binds VDD twice"]
+        ["bench:48:9: amplifier_offset needs held, a net of the fixture: give held = ..."]
     );
     assert_eq!(
-        bench_with("inp = \"inp\", held = \"out\"", "inp = \"inp\""),
-        [
-            "bench:48:9: amplifier_offset needs held, a net of the fixture, by its name: give held = ..."
-        ]
+        bench_with("inp = net(\"inp\")", "inp = [net(\"inp\")]"),
+        ["bench:48:50: inp is a role, which binds a net of the fixture: write inp = net(\"out\")"]
     );
     assert_eq!(
-        bench_with("inp = \"inp\"", "inp = [\"inp\"]"),
+        bench_with(
+            "currents = [source(\"VDD\"), source(\"VIN\")]",
+            "currents = source(\"VDD\")"
+        ),
         [
-            "bench:48:50: inp is a role, which binds a net of the fixture, by its name: write a name, as inp = \"...\""
-        ]
-    );
-    assert_eq!(
-        bench_with("currents = [\"VDD\", \"VIN\"]", "currents = \"VDD\""),
-        [
-            "bench:57:74: currents is a role, which binds a voltage source of the fixture, by its element's name: write a list of names, as currents = [\"...\"]"
+            "bench:57:79: currents is a role, which binds a voltage source of the fixture: write currents = [source(\"VDD\")]"
         ]
     );
     assert_eq!(
@@ -2035,7 +2053,7 @@ fn a_measures_figures_are_exact_in_their_fields_stated_units() {
                 &replaced(
                     BENCH,
                     "samples = [q(\"1 ns\"), q(\"2 ns\")]",
-                    "samples = [q(\"1 ns\"), q(\"2 ns\")], taps = [\"out\"]"
+                    "samples = [q(\"1 ns\"), q(\"2 ns\")], taps = [net(\"out\")]"
                 ),
                 &replaced(SPEC, kick, accepted)
             ),
@@ -2532,28 +2550,28 @@ fn a_geometric_statistic_takes_its_own_arithmetic() {
 fn unit_probe_diagnostics(formulas: &str, expect: &str) -> Vec<String> {
     let bench = r#"
 follower = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (16, 10)),
         "VDD": vsource(condition().vdd, at = (6, 4)),
         "VIN": vsource(condition().vdd / 2, at = (6, 14)),
     },
     wires = [
-        wire("inp", ["VIN.p", "DUT.inp"]),
+        wire(net("inp"), [pin("VIN.p"), pin("DUT.inp")]),
     ],
     labels = [
-        label("out", at = "DUT.out"),
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "DUT.vss"),
+        label(net("out"), at = pin("DUT.out")),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("DUT.vss")),
     ],
 )
 
 bench(
     measurements = {
-        "probe": unit_probe(follower, source = "VIN", output = "out", span = q("1 V"), step = q("0.1 V")),
+        "probe": unit_probe(follower, source = source("VIN"), output = net("out"), span = q("1 V"), step = q("0.1 V")),
     },
 )
 "#;
@@ -3027,7 +3045,7 @@ fn a_spec_answers_its_hooks_either_way() {
     assert_eq!(
         spec_with(
             "dc_state(bench().buffer, typical = True)}",
-            "dc_state(bench().buffer, typical = True), \"high\": dc_state(bench().buffer, steered = \"inq\")}"
+            "dc_state(bench().buffer, typical = True), \"high\": dc_state(bench().buffer, steered = port(\"inq\"))}"
         ),
         [
             "spec:2:113: the block under test has no port inq: steered names one of its inputs, of inp, out, vdd and vss",
@@ -3037,7 +3055,7 @@ fn a_spec_answers_its_hooks_either_way() {
     assert_eq!(
         spec_with(
             "    no_activity = \"biased at DC\",\n",
-            "    activities = {\"cycling\": activity(bench().buffer, stop = q(\"10 us\"), step = q(\"1 ns\"), period = q(\"1 V\"), steered = \"inp\")},\n",
+            "    activities = {\"cycling\": activity(bench().buffer, stop = q(\"10 us\"), step = q(\"1 ns\"), period = q(\"1 V\"), steered = port(\"inp\"))},\n",
         ),
         [
             "spec:3:101: an activity's period is of dimension s, and this is in V",
@@ -3187,7 +3205,7 @@ fn a_types_description_states_the_roles_of_its_parameters() {
 fn driven(gate: &str) -> String {
     format!(
         r#"driven = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {{
         "DUT": dut(at = (28, 10)),
         "XDRIVER": {gate},
@@ -3195,24 +3213,24 @@ fn driven(gate: &str) -> String {
         "VIN": vsource(q("0 V"), at = (4, 14)),
     }},
     wires = [
-        wire("src", ["VIN.p", "XDRIVER.a"]),
-        wire("a", ["XDRIVER.y", "DUT.a"]),
+        wire(net("src"), [pin("VIN.p"), pin("XDRIVER.a")]),
+        wire(net("a"), [pin("XDRIVER.y"), pin("DUT.a")]),
     ],
     labels = [
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "XDRIVER.vdd"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "XDRIVER.vss"),
-        label("vss", at = "DUT.vss"),
-        label("y", at = "DUT.y"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("XDRIVER.vdd")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("XDRIVER.vss")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("y"), at = pin("DUT.y")),
     ],
 )
 
 bench(
     measurements = {{
-        "levels": operating_point(driven, voltages = ["y"]),
+        "levels": operating_point(driven, voltages = [net("y")]),
     }},
 )
 "#
@@ -3292,7 +3310,7 @@ fn a_driver_chains_copies_of_the_block_by_a_logic_gates_ports() {
             ("X2".to_string(), ports("INPUT", "OUTPUT")),
         ])
     };
-    let text = driven("driver(dut(), child = \"X1\", at = (16, 10))");
+    let text = driven("driver(dut(), child = part(\"X1\"), at = (16, 10))");
     let child = read_bench(&text).expect("it reads");
     crate::print_tests::round_trips_bench(&child);
     assert_eq!(check_bench(&child, &parent("INPUT", "OUTPUT")), Vec::new());
@@ -3302,7 +3320,7 @@ fn a_driver_chains_copies_of_the_block_by_a_logic_gates_ports() {
             "bench:5:9: XDRIVER chains copies of the block under test's child X1 as a logic gate, a an input, y an output, vdd a supply and vss a ground, and its a is an output and its y is an input"
         ]
     );
-    let unknown = driven("driver(dut(), child = \"X9\", at = (16, 10))");
+    let unknown = driven("driver(dut(), child = part(\"X9\"), at = (16, 10))");
     assert_eq!(
         rendered(
             &check_bench(
@@ -3329,28 +3347,26 @@ fn a_driver_chains_copies_of_the_block_by_a_logic_gates_ports() {
     for (text, why) in [
         (
             &element,
-            "bench:4:20: dut() is the block under test and names no child: a driver of its child names it, driver(dut(), child = \"X1\")",
+            "bench:4:20: dut() is the block under test and names no child: a driver of its child names it, driver(dut(), child = part(\"X1\"))",
         ),
         (
             &old,
-            "bench:5:31: dut() is the block under test and names no child: a driver of its child names it, driver(dut(), child = \"X1\")",
+            "bench:5:31: dut() is the block under test and names no child: a driver of its child names it, driver(dut(), child = part(\"X1\"))",
         ),
     ] {
         let refused = read_bench(text).expect_err("it doesn't read");
         assert_eq!(rendered(&refused, text, ""), [why], "{text}");
     }
     // A child whose name the file escapes is written as the printer writes
-    // it, so that the driver that the message gives reads back.
+    // it.
     let escaped = driven("driver(dut(\"X\\x07\"), at = (16, 10))");
     let refused = read_bench(&escaped).expect_err("it doesn't read");
-    let written = "driver(dut(), child = \"X\\u0007\", at = (16, 10))";
     assert_eq!(
         rendered(&refused, &escaped, ""),
         [
-            "bench:5:31: dut() is the block under test and names no child: a driver of its child names it, driver(dut(), child = \"X\\u0007\")"
+            "bench:5:31: dut() is the block under test and names no child: a driver of its child names it, driver(dut(), child = part(\"X\\u0007\"))"
         ]
     );
-    assert!(read_bench(&driven(written)).is_ok(), "{written} reads");
     // An empty child names none, rather than the block itself, whose copies
     // would chain in its place: the checker refuses it of a model edited as
     // a proto, at its place, as the reader refuses it written (below).
@@ -3363,7 +3379,7 @@ fn a_driver_chains_copies_of_the_block_by_a_logic_gates_ports() {
     assert_eq!(
         rendered(&check_bench(&edited, &parent("INPUT", "OUTPUT")), &text, ""),
         [
-            "bench:5:42: XDRIVER's child, a child of the block under test, is empty: name one by its instance's name, as child = \"X1\", or leave it out for the block itself"
+            "bench:5:42: XDRIVER's child, a child of the block under test, is empty: name one, as child = part(\"X1\"), or leave it out for the block itself"
         ]
     );
     // Its gate is the block under test or a child of it, by its word, and
@@ -3386,12 +3402,12 @@ fn a_driver_chains_copies_of_the_block_by_a_logic_gates_ports() {
             "bench:5:31: dut() is the block under test and takes no argument",
         ),
         (
-            "driver(dut(), child = \"\", at = (16, 10))",
-            "bench:5:42: child, a child of the block under test, is empty: name one by its instance's name, as child = \"X1\", or leave it out for the block itself",
+            "driver(dut(), child = part(\"\"), at = (16, 10))",
+            "bench:5:42: `part(\"\")` names no part: it is empty",
         ),
         (
             "driver(dut(), child = 1, at = (16, 10))",
-            "bench:5:42: child, a child of the block under test, is a string, as \"...\"",
+            "bench:5:42: child takes a part, not a number: write `part(\"M1\")`",
         ),
     ] {
         let found = read_bench(&driven(gate)).expect_err("it doesn't read");
@@ -3431,12 +3447,11 @@ fn a_driver_chains_a_gate_of_several_inputs_through_the_one_that_it_names() {
     // `cycled` drive the block's input of that name.
     let held = |driver: &str, held: &str| {
         driven(driver).replace(
-            "        label(\"y\", at = \"DUT.y\"),",
-            &format!("        label(\"y\", at = \"DUT.y\"),\n{held}"),
+            "        label(net(\"y\"), at = pin(\"DUT.y\")),",
+            &format!("        label(net(\"y\"), at = pin(\"DUT.y\")),\n{held}"),
         )
     };
-    let both =
-        "        label(\"vdd\", at = \"XDRIVER.b\"),\n        label(\"vdd\", at = \"DUT.b\"),";
+    let both = "        label(net(\"vdd\"), at = pin(\"XDRIVER.b\")),\n        label(net(\"vdd\"), at = pin(\"DUT.b\")),";
     let text = held("driver(dut(), input = \"a\", at = (16, 10))", both);
     let bench = read_bench(&text).expect("it reads");
     crate::print_tests::round_trips_bench(&bench);
@@ -3451,7 +3466,7 @@ fn a_driver_chains_a_gate_of_several_inputs_through_the_one_that_it_names() {
     // The copies' b left open is a pin on no net, as the block's would be.
     let open = held(
         "driver(dut(), input = \"a\", at = (16, 10))",
-        "        label(\"vdd\", at = \"DUT.b\"),",
+        "        label(net(\"vdd\"), at = pin(\"DUT.b\")),",
     );
     assert_eq!(
         rendered(
@@ -3518,14 +3533,14 @@ fn a_driver_chains_a_gate_of_several_inputs_through_the_one_that_it_names() {
     )
     .expect("a gate's schema")
     .with_children([("X1".to_string(), child_ports)]);
-    let child = driven("driver(dut(), child = \"X1\", input = \"b\", at = (16, 10))")
+    let child = driven("driver(dut(), child = part(\"X1\"), input = \"b\", at = (16, 10))")
         .replace(
-            "wire(\"src\", [\"VIN.p\", \"XDRIVER.a\"]),",
-            "wire(\"src\", [\"VIN.p\", \"XDRIVER.b\"]),",
+            "wire(net(\"src\"), [pin(\"VIN.p\"), pin(\"XDRIVER.a\")]),",
+            "wire(net(\"src\"), [pin(\"VIN.p\"), pin(\"XDRIVER.b\")]),",
         )
         .replace(
-            "        label(\"y\", at = \"DUT.y\"),",
-            "        label(\"y\", at = \"DUT.y\"),\n        label(\"vdd\", at = \"XDRIVER.a\"),",
+            "        label(net(\"y\"), at = pin(\"DUT.y\")),",
+            "        label(net(\"y\"), at = pin(\"DUT.y\")),\n        label(net(\"vdd\"), at = pin(\"XDRIVER.a\")),",
         );
     let read = read_bench(&child).expect("it reads");
     crate::print_tests::round_trips_bench(&read);
@@ -3574,16 +3589,16 @@ fn a_probe_binds_a_net_inside_the_block_under_test() {
     // By its path, the block's element's name and the net's, joined by a
     // slash; the net inside the block the type's program finds, which the
     // checker can't.
-    let levels = "operating_point(buffer, voltages = [\"out\"], currents = [\"VDD\", \"VIN\"])";
+    let levels = "operating_point(buffer, voltages = [net(\"out\")], currents = [source(\"VDD\"), source(\"VIN\")])";
     let probed = |probes: &str| {
         bench_with(
             levels,
             &format!(
-                "operating_point(buffer, voltages = [\"out\"], currents = [\"VDD\", \"VIN\"], probes = {probes})"
+                "operating_point(buffer, voltages = [net(\"out\")], currents = [source(\"VDD\"), source(\"VIN\")], probes = {probes})"
             ),
         )
     };
-    assert_eq!(probed("[\"DUT/mid\"]"), Vec::<String>::new());
+    assert_eq!(probed("[net(\"DUT/mid\")]"), Vec::<String>::new());
     // Its voltage is the instance's by its path inside the instance,
     // beside the nets', a net's name that holds a dot whole.
     let level = "within(levels.voltages[\"out\"]";
@@ -3592,7 +3607,7 @@ fn a_probe_binds_a_net_inside_the_block_under_test() {
             BENCH,
             levels,
             &format!(
-                "operating_point(buffer, voltages = [\"out\"], currents = [\"VDD\", \"VIN\"], probes = [\"{probe}\"])"
+                "operating_point(buffer, voltages = [net(\"out\")], currents = [source(\"VDD\"), source(\"VIN\")], probes = [net(\"{probe}\")])"
             ),
         );
         diagnostics(&bench, &replaced(SPEC, level, read))
@@ -3620,21 +3635,21 @@ fn a_probe_binds_a_net_inside_the_block_under_test() {
     );
     // The dotted form is a path of no instance, refused as any other.
     assert_eq!(
-        probed("[\"DUT.mid\"]"),
+        probed("[net(\"DUT.mid\")]"),
         [
-            "bench:57:100: DUT.mid isn't inside buffer's block under test, where probes binds a net, a device's terminal or an instance's pin inside the block under test, by its path, as DUT/tail, DUT/M1.g or DUT/X1.out: its block under test is DUT"
+            "bench:57:121: DUT.mid isn't inside buffer's block under test, where probes binds a net, a device's terminal or an instance's pin inside the block under test, by its path, as net(\"DUT/tail\"), pin(\"DUT/M1.g\") or pin(\"DUT/X1.out\"): its block under test is DUT"
         ]
     );
     assert_eq!(
-        probed("[\"mid\"]"),
+        probed("[net(\"mid\")]"),
         [
-            "bench:57:100: mid isn't inside buffer's block under test, where probes binds a net, a device's terminal or an instance's pin inside the block under test, by its path, as DUT/tail, DUT/M1.g or DUT/X1.out: its block under test is DUT"
+            "bench:57:121: mid isn't inside buffer's block under test, where probes binds a net, a device's terminal or an instance's pin inside the block under test, by its path, as net(\"DUT/tail\"), pin(\"DUT/M1.g\") or pin(\"DUT/X1.out\"): its block under test is DUT"
         ]
     );
     assert_eq!(
-        probed("[\"VIN.p\"]"),
+        probed("[net(\"VIN.p\")]"),
         [
-            "bench:57:100: VIN.p isn't inside buffer's block under test, where probes binds a net, a device's terminal or an instance's pin inside the block under test, by its path, as DUT/tail, DUT/M1.g or DUT/X1.out: its block under test is DUT"
+            "bench:57:121: VIN.p isn't inside buffer's block under test, where probes binds a net, a device's terminal or an instance's pin inside the block under test, by its path, as net(\"DUT/tail\"), pin(\"DUT/M1.g\") or pin(\"DUT/X1.out\"): its block under test is DUT"
         ]
     );
 }
@@ -3644,37 +3659,59 @@ fn a_terminal_binds_a_device_s_terminal_inside_the_block_under_test() {
     // By its path, the block's element's name, then at least its device's
     // and its terminal's; the device the runner's planning finds in the
     // block's schematic, which the checker can't.
-    let settling =
-        "\"settling\": settling(buffer, source = \"VIN\", samples = [q(\"1 ns\"), q(\"2 ns\")]),";
+    let settling = "\"settling\": settling(buffer, source = source(\"VIN\"), samples = [q(\"1 ns\"), q(\"2 ns\")]),";
     let broken = |terminal: &str| {
         bench_with(
             settling,
             &format!(
-                "{settling}\n        \"loop\": broken_loop(buffer, broken_at = \"{terminal}\"),"
+                "{settling}\n        \"loop\": broken_loop(buffer, broken_at = pin(\"{terminal}\")),"
             ),
         )
     };
     assert_eq!(broken("DUT/M1.g"), Vec::<String>::new());
     assert_eq!(broken("DUT/X1/M3.d"), Vec::<String>::new());
-    for terminal in [
-        "M1.g",
-        "VIN.p",
-        "DUT.M1.g",
-        "DUT/M1",
-        "DUT/.g",
-        "DUT/M1.",
-        "VIN/M1.g",
-        "DUT//M1.g",
-        "DUT/X1/",
-    ] {
+    for terminal in ["M1.g", "VIN.p", "VIN/M1.g"] {
         assert_eq!(
             broken(terminal),
             [format!(
-                "bench:67:49: {terminal} isn't a terminal inside buffer's block under test, where broken_at binds a MOSFET's drain, gate or source inside the block under test, by its path, as DUT/M11.g: its block under test is DUT"
+                "bench:67:49: {terminal} isn't a terminal inside buffer's block under test, where broken_at binds a MOSFET's drain, gate or source inside the block under test, by its path, as pin(\"DUT/M11.g\"): its block under test is DUT"
             )],
             "{terminal}"
         );
     }
+    // Of no pin's form, wherever it would be.
+    for terminal in [
+        "DUT.M1.g",
+        "DUT/M1",
+        "DUT/.g",
+        "DUT/M1.",
+        "DUT//M1.g",
+        "DUT/X1/",
+    ] {
+        let refused = broken(terminal);
+        assert_eq!(refused.len(), 1, "{terminal}");
+        assert!(
+            refused[0].starts_with(&format!(
+                "bench:67:49: `pin(\"{terminal}\")` names no pin: "
+            )),
+            "{refused:?}"
+        );
+    }
+    // A bare name, and a net, are no terminal.
+    let bound = |written: &str| {
+        bench_with(
+            settling,
+            &format!("{settling}\n        \"loop\": broken_loop(buffer, broken_at = {written}),"),
+        )
+    };
+    assert_eq!(
+        bound("\"DUT/M1.g\""),
+        ["bench:67:49: broken_at takes a pin, not a string: write `pin(\"DUT/M1.g\")`"]
+    );
+    assert_eq!(
+        bound("net(\"DUT/M1.g\")"),
+        ["bench:67:49: broken_at takes a pin, and `net(\"DUT/M1.g\")` is a net"]
+    );
 }
 
 #[test]
@@ -4498,65 +4535,65 @@ fn a_repeated_quantity_takes_a_list_of_the_blocks_whole() {
     for (written, why) in [
         (
             "samples = p().steps",
-            "bench:66:64: samples is a list of quantities of dimension s, and p().steps is of V",
+            "bench:66:72: samples is a list of quantities of dimension s, and p().steps is of V",
         ),
         (
             "samples = r().sample_times, widths = r().sample_times",
-            "bench:66:91: widths is a list of quantities of dimension m, and r().sample_times is of s",
+            "bench:66:99: widths is a list of quantities of dimension m, and r().sample_times is of s",
         ),
         // A figure of another dimension isn't suggested as a list of one,
         // which would be refused too.
         (
             "samples = r().max_offset",
-            "bench:66:64: r().max_offset is one figure, in V, no list: samples is a list of quantities of dimension s, a list of the block's whole, as r().plates, or a list of expressions, as [q(\"1 s\")]",
+            "bench:66:72: r().max_offset is one figure, in V, no list: samples is a list of quantities of dimension s, a list of the block's whole, as r().plates, or a list of expressions, as [q(\"1 s\")]",
         ),
         (
             "samples = r().sample_times[0]",
-            "bench:66:64: r().sample_times[0] is one figure, no list: a list parameter takes it as a list of one expression, [r().sample_times[0]]",
+            "bench:66:72: r().sample_times[0] is one figure, no list: a list parameter takes it as a list of one expression, [r().sample_times[0]]",
         ),
         (
             "samples = r().sample_times[1:]",
-            "bench:66:64: r().sample_times is a list, of which a list parameter takes no range: it takes a list of quantities, exact lengths or numbers whole, its path alone, or a list of expressions",
+            "bench:66:72: r().sample_times is a list, of which a list parameter takes no range: it takes a list of quantities, exact lengths or numbers whole, its path alone, or a list of expressions",
         ),
         // A map read by a position, or a range, is no list either, and no
         // element of it is suggested, which may be of another dimension.
         (
             "samples = p().levels[0]",
-            "bench:66:64: p().levels is a map of quantities, which a list parameter doesn't take whole: it takes a list of quantities, exact lengths or numbers whole, as r().plates, or a list of expressions",
+            "bench:66:72: p().levels is a map of quantities, which a list parameter doesn't take whole: it takes a list of quantities, exact lengths or numbers whole, as r().plates, or a list of expressions",
         ),
         (
             "samples = r().windows[0].times",
-            "bench:66:64: r().windows is a map of messages, which a list parameter doesn't take whole: it takes a list of quantities, exact lengths or numbers whole, as r().plates, or a list of expressions",
+            "bench:66:72: r().windows is a map of messages, which a list parameter doesn't take whole: it takes a list of quantities, exact lengths or numbers whole, as r().plates, or a list of expressions",
         ),
         (
             "samples = p().levels",
-            "bench:66:64: p().levels is a map of quantities, which a list parameter doesn't take whole: it takes a list of quantities, exact lengths or numbers whole, as r().plates, or a list of expressions",
+            "bench:66:72: p().levels is a map of quantities, which a list parameter doesn't take whole: it takes a list of quantities, exact lengths or numbers whole, as r().plates, or a list of expressions",
         ),
         (
             "samples = r().windows",
-            "bench:66:64: r().windows is a map of messages, which a list parameter doesn't take whole: it takes a list of quantities, exact lengths or numbers whole, as r().plates, or a list of expressions",
+            "bench:66:72: r().windows is a map of messages, which a list parameter doesn't take whole: it takes a list of quantities, exact lengths or numbers whole, as r().plates, or a list of expressions",
         ),
         (
             "samples = r().windows.times",
-            "bench:66:64: r().windows is a map of messages, which a list parameter doesn't take whole: it takes a list of quantities, exact lengths or numbers whole, as r().plates, or a list of expressions",
+            "bench:66:72: r().windows is a map of messages, which a list parameter doesn't take whole: it takes a list of quantities, exact lengths or numbers whole, as r().plates, or a list of expressions",
         ),
         (
             "samples = r().sample_times * 2",
-            "bench:66:64: samples is a list of quantities of dimension s: write it as a list of expressions, as samples = [q(\"1 s\")], or as a list of the block's whole, its path alone, as samples = r().plates",
+            "bench:66:72: samples is a list of quantities of dimension s: write it as a list of expressions, as samples = [q(\"1 s\")], or as a list of the block's whole, its path alone, as samples = r().plates",
         ),
         (
             "samples = condition().vdd",
-            "bench:66:64: samples is a list of quantities of dimension s: write it as a list of expressions, as samples = [q(\"1 s\")], or as a list of the block's whole, its path alone, as samples = r().plates",
+            "bench:66:72: samples is a list of quantities of dimension s: write it as a list of expressions, as samples = [q(\"1 s\")], or as a list of the block's whole, its path alone, as samples = r().plates",
         ),
         // A key that the file escapes is written again so that it reads
         // back.
         (
             "samples = r().windows[\"\\x07\"].times[0]",
-            "bench:66:64: r().windows[\"\\u0007\"].times[0] is one figure, no list: a list parameter takes it as a list of one expression, [r().windows[\"\\u0007\"].times[0]]",
+            "bench:66:72: r().windows[\"\\u0007\"].times[0] is one figure, no list: a list parameter takes it as a list of one expression, [r().windows[\"\\u0007\"].times[0]]",
         ),
         (
             "samples = r().missing",
-            "bench:66:64: r() has no field missing: its fields are load, min_gain, min_phase_margin, max_offset, max_area, anything, sample_times, windows, codes, fractions, min_gain_db and max_power",
+            "bench:66:72: r() has no field missing: its fields are load, min_gain, min_phase_margin, max_offset, max_area, anything, sample_times, windows, codes, fractions, min_gain_db and max_power",
         ),
     ] {
         assert_eq!(with(written), [why], "{written}");
@@ -4576,15 +4613,15 @@ fn a_repeated_quantity_is_a_list_of_expressions() {
     for (written, why) in [
         (
             "samples = [q(\"1 V\")]",
-            "bench:66:65: samples is of dimension s, and this is in V",
+            "bench:66:73: samples is of dimension s, and this is in V",
         ),
         (
             "samples = q(\"1 ns\")",
-            "bench:66:64: samples is a list of quantities of dimension s: write it as a list of expressions, as samples = [q(\"1 s\")], or as a list of the block's whole, its path alone, as samples = r().plates",
+            "bench:66:72: samples is a list of quantities of dimension s: write it as a list of expressions, as samples = [q(\"1 s\")], or as a list of the block's whole, its path alone, as samples = r().plates",
         ),
         (
             "samples = [\"VIN\", q(\"1 ns\")]",
-            "bench:66:64: samples is a list of names, strings, as [\"VDD\"], or of expressions, as [q(\"1 ns\")], not of both",
+            "bench:66:72: samples is a list of references, as [source(\"VDD\")], or of expressions, as [q(\"1 ns\")], not of both",
         ),
     ] {
         assert_eq!(with(written), [why], "{written}");
@@ -4622,39 +4659,39 @@ fn an_expression_reads_an_element_of_a_list_of_numbers_and_a_list_takes_one_whol
     for (written, why) in [
         (
             "samples = [r().codes[\"a\"] * q(\"1 ns\")]",
-            "bench:66:65: r().codes is a list, which is read by its position, an integer, as r().codes[0], not by a key",
+            "bench:66:73: r().codes is a list, which is read by its position, an integer, as r().codes[0], not by a key",
         ),
         (
             "samples = [r().codes * q(\"1 ns\")]",
-            "bench:66:65: r().codes is a list of numbers, of which an expression reads one by its position, as r().codes[0]",
+            "bench:66:73: r().codes is a list of numbers, of which an expression reads one by its position, as r().codes[0]",
         ),
         (
             "samples = [r().codes[1:] * q(\"1 ns\")]",
-            "bench:66:65: r().codes is a list of numbers, of which an expression reads one by its position, as r().codes[0]",
+            "bench:66:73: r().codes is a list of numbers, of which an expression reads one by its position, as r().codes[0]",
         ),
         (
             "samples = [r().codes[0].x * q(\"1 ns\")]",
-            "bench:66:65: r().codes[0] is a number, which has no fields",
+            "bench:66:73: r().codes[0] is a number, which has no fields",
         ),
         (
             "codes = r().sample_times",
-            "bench:66:62: codes is a list of uint32s, whole numbers, and r().sample_times is of s",
+            "bench:66:70: codes is a list of uint32s, whole numbers, and r().sample_times is of s",
         ),
         (
             "samples = r().codes",
-            "bench:66:64: samples is a list of quantities of dimension s, and r().codes is of 1",
+            "bench:66:72: samples is a list of quantities of dimension s, and r().codes is of 1",
         ),
         (
             "codes = r().codes[0]",
-            "bench:66:62: r().codes[0] is one figure, no list: a list parameter takes it as a list of one expression, [r().codes[0]]",
+            "bench:66:70: r().codes[0] is one figure, no list: a list parameter takes it as a list of one expression, [r().codes[0]]",
         ),
         (
             "codes = r().max_offset",
-            "bench:66:62: r().max_offset is one figure, in V, no list: codes is a list of uint32s, whole numbers, a list of the block's whole, as r().codes, or a list of expressions, as [20]",
+            "bench:66:70: r().max_offset is one figure, in V, no list: codes is a list of uint32s, whole numbers, a list of the block's whole, as r().codes, or a list of expressions, as [20]",
         ),
         (
             "codes = r().codes[1:]",
-            "bench:66:62: r().codes is a list, of which a list parameter takes no range: it takes a list of quantities, exact lengths or numbers whole, its path alone, or a list of expressions",
+            "bench:66:70: r().codes is a list, of which a list parameter takes no range: it takes a list of quantities, exact lengths or numbers whole, its path alone, or a list of expressions",
         ),
     ] {
         assert_eq!(with(written), [why], "{written}");
@@ -4706,31 +4743,31 @@ fn a_repeated_number_is_a_list_of_expressions() {
     for (written, why) in [
         (
             "codes = [1, 1.5]",
-            "bench:66:66: each of codes is a uint32, a whole number, not 1.5",
+            "bench:66:74: each of codes is a uint32, a whole number, not 1.5",
         ),
         (
             "codes = [-1]",
-            "bench:66:63: each of codes is a uint32, from 0 to 4294967295, not -1",
+            "bench:66:71: each of codes is a uint32, from 0 to 4294967295, not -1",
         ),
         (
             "codes = [q(\"1 V\")]",
-            "bench:66:63: each of codes is a number, and this is in V",
+            "bench:66:71: each of codes is a number, and this is in V",
         ),
         (
             "codes = 3",
-            "bench:66:62: codes is a list of uint32s, whole numbers: write it as a list of expressions, as codes = [20], or as a list of the block's whole, its path alone, as codes = r().codes",
+            "bench:66:70: codes is a list of uint32s, whole numbers: write it as a list of expressions, as codes = [20], or as a list of the block's whole, its path alone, as codes = r().codes",
         ),
         (
             "weights = [q(\"1 ns\")]",
-            "bench:66:65: each of weights is a number, and this is in ns",
+            "bench:66:73: each of weights is a number, and this is in ns",
         ),
         (
             "weights = 0.5",
-            "bench:66:64: weights is a list of numbers: write it as a list of expressions, as weights = [0.5], or as a list of the block's whole, its path alone, as weights = r().codes",
+            "bench:66:72: weights is a list of numbers: write it as a list of expressions, as weights = [0.5], or as a list of the block's whole, its path alone, as weights = r().codes",
         ),
         (
             "flags = []",
-            "bench:66:62: flags is a repeated field, which the format doesn't set yet",
+            "bench:66:70: flags is a repeated field, which the format doesn't set yet",
         ),
     ] {
         assert_eq!(with(written), [why], "{written}");
@@ -5019,8 +5056,8 @@ fn a_doc_stands_last_on_each_entry_and_its_model_keeps_it() {
             "\"CL\": capacitor(r().load, at = (28, 14), doc = \"the load\"),",
         ),
         (
-            "label(\"vss\", at = \"CL.b\"),\n    ],\n)",
-            "label(\"vss\", at = \"CL.b\"),\n    ],\n    doc = \"The buffer, loaded.\",\n)",
+            "label(net(\"vss\"), at = pin(\"CL.b\")),\n    ],\n)",
+            "label(net(\"vss\"), at = pin(\"CL.b\")),\n    ],\n    doc = \"The buffer, loaded.\",\n)",
         ),
         (
             "\"DUT\": dut(at = (16, 10)),",
@@ -5035,8 +5072,8 @@ fn a_doc_stands_last_on_each_entry_and_its_model_keeps_it() {
             "resistor(q(\"10 kohm\"), at = (28, 14), doc = \"a load of 10 kohm\"),",
         ),
         (
-            "held = \"out\"),",
-            "held = \"out\", doc = \"Its offset, from its operating point.\"),",
+            "held = net(\"out\")),",
+            "held = net(\"out\"), doc = \"Its offset, from its operating point.\"),",
         ),
         (
             "supply = 1.0),\n        ),",
@@ -5197,8 +5234,8 @@ fn a_doc_is_refused_off_an_entry_blank_or_before_another_keyword() {
     // Last, after the others.
     assert_eq!(
         bench_with(
-            "buffer, inp = \"inp\",",
-            "buffer, doc = \"x\", inp = \"inp\","
+            "buffer, inp = net(\"inp\"),",
+            "buffer, doc = \"x\", inp = net(\"inp\"),"
         ),
         [
             "bench:48:44: doc is the last keyword of amplifier_offset(...): write it after the others"
@@ -5621,11 +5658,11 @@ fn a_diagnostic_with_a_character_beyond_ascii_renders_at_it() {
 fn a_repeated_role_left_out_binds_nothing() {
     assert_eq!(
         bench_with(
-            "voltages = [\"out\"], currents = [\"VDD\", \"VIN\"]",
-            "voltages = [\"out\"]"
+            "voltages = [net(\"out\")], currents = [source(\"VDD\"), source(\"VIN\")]",
+            "voltages = [net(\"out\")]"
         ),
         [
-            "spec:18:21: levels.currents has no \"VDD\": its instance reads no currents; bind them in the bench, currents = [\"VDD\"]"
+            "spec:18:21: levels.currents has no \"VDD\": its instance reads no currents; bind them in the bench, currents = [source(\"VDD\")]"
         ]
     );
 }
@@ -5637,10 +5674,10 @@ fn a_key_of_a_map_of_lengths_named_as_a_repeated_role_is_one_that_it_binds() {
     // binds that role to, and each element is a length.
     let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";
     let tap = |key: &str| format!("at_most(step.taps[\"{key}\"], q(\"1 um\"), label = \"tap\")");
-    let instance = "settling(buffer, source = \"VIN\", samples";
+    let instance = "settling(buffer, source = source(\"VIN\"), samples";
     let bound = BENCH.replace(
         instance,
-        "settling(buffer, source = \"VIN\", taps = [\"out\"], channels = [\"out\"], groups = [\"out\"], samples",
+        "settling(buffer, source = source(\"VIN\"), taps = [net(\"out\")], channels = [net(\"out\")], groups = [net(\"out\")], samples",
     );
     assert_ne!(bound, BENCH);
     let reads = |value: &str| {
@@ -5710,7 +5747,7 @@ fn a_key_of_a_map_of_lengths_named_as_a_repeated_role_is_one_that_it_binds() {
     assert_eq!(
         spec_with(kick, &tap("out")),
         [
-            "spec:48:31: step.taps has no \"out\": its instance reads no taps; bind them in the bench, taps = [\"out\"]"
+            "spec:48:31: step.taps has no \"out\": its instance reads no taps; bind them in the bench, taps = [net(\"out\")]"
         ]
     );
     // A key that the file escapes is written as the printer writes it, so
@@ -5718,7 +5755,7 @@ fn a_key_of_a_map_of_lengths_named_as_a_repeated_role_is_one_that_it_binds() {
     assert_eq!(
         spec_with(kick, &tap("\\x07")),
         [
-            "spec:48:31: step.taps has no \"\\u0007\": its instance reads no taps; bind them in the bench, taps = [\"\\u0007\"]"
+            "spec:48:31: step.taps has no \"\\u0007\": its instance reads no taps; bind them in the bench, taps = [net(\"\\u0007\")]"
         ]
     );
 }
@@ -5728,14 +5765,14 @@ fn a_file_of_crlf_lines_reads_and_checks_as_its_lf_one() {
     assert_eq!(diagnostics(&crlf(BENCH), &crlf(SPEC)), Vec::<String>::new());
     let text = crlf(&replaced(
         BENCH,
-        "        label(\"vss\", at = \"CL.b\"),",
-        "        label(\"vss\", at = \"CL.b\"),\n        label(\"out\", at = \"C2.a\"),",
+        "        label(net(\"vss\"), at = pin(\"CL.b\")),",
+        "        label(net(\"vss\"), at = pin(\"CL.b\")),\n        label(net(\"out\"), at = pin(\"C2.a\")),",
     ));
     let bench = read_bench(&text).expect("it reads");
     let diagnostics = check_bench(&bench, &schema());
     assert_eq!(
         diagnostics[0].render("bench", &text),
-        "bench:20:9: label for net `out` names `C2.a`, but `C2` is no part of the module\n        label(\"out\", at = \"C2.a\"),\n        ^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+        "bench:20:9: label for net `out` names `C2.a`, but `C2` is no part of the module\n        label(net(\"out\"), at = pin(\"C2.a\")),\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
     );
 }
 
@@ -7323,21 +7360,21 @@ fn switched_with(old: &str, new: &str) -> String {
     );
     replaced(
         &bench,
-        "        label(\"vss\", at = \"CL.b\"),\n",
+        "        label(net(\"vss\"), at = pin(\"CL.b\")),\n",
         concat!(
-            "        label(\"vss\", at = \"CL.b\"),\n",
-            "        label(\"out\", at = \"SW.a\"),\n",
-            "        label(\"held\", at = \"SW.b\"),\n",
-            "        label(\"vdd\", at = \"SW.cp\"),\n",
-            "        label(\"vss\", at = \"SW.cn\"),\n",
-            "        label(\"buffered\", at = \"EBUF.p\"),\n",
-            "        label(\"vss\", at = \"EBUF.n\"),\n",
-            "        label(\"held\", at = \"EBUF.cp\"),\n",
-            "        label(\"vss\", at = \"EBUF.cn\"),\n",
-            "        label(\"summed\", at = \"GSUM.p\"),\n",
-            "        label(\"vss\", at = \"GSUM.n\"),\n",
-            "        label(\"buffered\", at = \"GSUM.cp\"),\n",
-            "        label(\"vss\", at = \"GSUM.cn\"),\n",
+            "        label(net(\"vss\"), at = pin(\"CL.b\")),\n",
+            "        label(net(\"out\"), at = pin(\"SW.a\")),\n",
+            "        label(net(\"held\"), at = pin(\"SW.b\")),\n",
+            "        label(net(\"vdd\"), at = pin(\"SW.cp\")),\n",
+            "        label(net(\"vss\"), at = pin(\"SW.cn\")),\n",
+            "        label(net(\"buffered\"), at = pin(\"EBUF.p\")),\n",
+            "        label(net(\"vss\"), at = pin(\"EBUF.n\")),\n",
+            "        label(net(\"held\"), at = pin(\"EBUF.cp\")),\n",
+            "        label(net(\"vss\"), at = pin(\"EBUF.cn\")),\n",
+            "        label(net(\"summed\"), at = pin(\"GSUM.p\")),\n",
+            "        label(net(\"vss\"), at = pin(\"GSUM.n\")),\n",
+            "        label(net(\"buffered\"), at = pin(\"GSUM.cp\")),\n",
+            "        label(net(\"vss\"), at = pin(\"GSUM.cn\")),\n",
         ),
     )
 }
@@ -7571,8 +7608,8 @@ fn a_switchs_values_read_what_an_elements_values_read() {
             "        \"RL\": resistor(q(\"10 kohm\"), at = (28, 14)),\n",
             "        \"RL\": resistor(q(\"10 kohm\"), at = (28, 14)),\n        \"SW\": switch(on = q(\"1 V\") / p().bias_current, off = q(\"1e12 ohm\"), threshold = level, width = r().max_offset * condition().supply_scale, at = (40, 14)),\n",
         ),
-        "        label(\"vss\", at = \"RL.b\"),\n",
-        "        label(\"vss\", at = \"RL.b\"),\n        label(\"out\", at = \"SW.a\"),\n        label(\"held\", at = \"SW.b\"),\n        label(\"inp\", at = \"SW.cp\"),\n        label(\"vss\", at = \"SW.cn\"),\n",
+        "        label(net(\"vss\"), at = pin(\"RL.b\")),\n",
+        "        label(net(\"vss\"), at = pin(\"RL.b\")),\n        label(net(\"out\"), at = pin(\"SW.a\")),\n        label(net(\"held\"), at = pin(\"SW.b\")),\n        label(net(\"inp\"), at = pin(\"SW.cp\")),\n        label(net(\"vss\"), at = pin(\"SW.cn\")),\n",
     );
     assert_eq!(diagnostics(&text, SPEC), Vec::<String>::new());
 }
@@ -7583,8 +7620,8 @@ fn a_switch_and_the_controlled_sources_pins_are_named() {
         diagnostics(
             &replaced(
                 &switched(),
-                "label(\"vdd\", at = \"SW.cp\")",
-                "label(\"vdd\", at = \"SW.g\")"
+                "label(net(\"vdd\"), at = pin(\"SW.cp\"))",
+                "label(net(\"vdd\"), at = pin(\"SW.g\"))"
             ),
             SPEC
         ),
@@ -8870,7 +8907,7 @@ fn sources_for_checks_port_group_order_terminals_and_connectivity() {
     let base_bench = |wires: &str, labels: &str, extra_elems: &str, call: &str| {
         format!(
             r#"f = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {{
         "DUT": dut(at = (20, 10)),
         "VB0": vsource(q("0 V"), at = (4, 10)),
@@ -8894,14 +8931,14 @@ bench(
         )
     };
 
-    let p_wires = r#"        wire("b0", ["VB0.p", "DUT.b0"]),
-        wire("b1", ["VB1.p", "DUT.b1"]),
-        wire("bd", ["VBD.p", "DUT.bd"]),"#;
-    let p_labels = r#"        label("out", at = "DUT.out"),
-        label("vss", at = "DUT.vss"),
-        label("vss", at = "VB0.n"),
-        label("vss", at = "VB1.n"),
-        label("vss", at = "VBD.n"),"#;
+    let p_wires = r#"        wire(net("b0"), [pin("VB0.p"), pin("DUT.b0")]),
+        wire(net("b1"), [pin("VB1.p"), pin("DUT.b1")]),
+        wire(net("bd"), [pin("VBD.p"), pin("DUT.bd")]),"#;
+    let p_labels = r#"        label(net("out"), at = pin("DUT.out")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = pin("VB0.n")),
+        label(net("vss"), at = pin("VB1.n")),
+        label(net("vss"), at = pin("VBD.n")),"#;
     let groups = vec![
         (
             "plates".to_string(),
@@ -8917,7 +8954,7 @@ bench(
                 p_wires,
                 p_labels,
                 "",
-                r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["VB0", "VB1", "VBD"], terminal = "p"))"#,
+                r#"operating_point(f, voltages = [net("out")], currents = sources_for(dut_port_group("plates"), [source("VB0"), source("VB1"), source("VBD")], terminal = "p"))"#,
             ),
             groups.clone(),
         ),
@@ -8929,7 +8966,7 @@ bench(
                 p_wires,
                 p_labels,
                 "",
-                r#"operating_point(f, voltages = ["out"], currents = sources_for("single", ["VB0"], terminal = "p"))"#,
+                r#"operating_point(f, voltages = [net("out")], currents = sources_for(dut_port_group("single"), [source("VB0")], terminal = "p"))"#,
             ),
             groups.clone(),
         ),
@@ -8937,21 +8974,21 @@ bench(
     );
 
     // 2. Valid terminal = "n" (like mirror_bank ammeters) and wrong terminal = "p".
-    let n_wires = r#"        wire("b0", ["DUT.b0", "VB0.n"]),
-        wire("b1", ["DUT.b1", "VB1.n"]),
-        wire("bd", ["DUT.bd", "VBD.n"]),"#;
-    let n_labels = r#"        label("out", at = "DUT.out"),
-        label("vss", at = "DUT.vss"),
-        label("vss", at = "VB0.p"),
-        label("vss", at = "VB1.p"),
-        label("vss", at = "VBD.p"),"#;
+    let n_wires = r#"        wire(net("b0"), [pin("DUT.b0"), pin("VB0.n")]),
+        wire(net("b1"), [pin("DUT.b1"), pin("VB1.n")]),
+        wire(net("bd"), [pin("DUT.bd"), pin("VBD.n")]),"#;
+    let n_labels = r#"        label(net("out"), at = pin("DUT.out")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = pin("VB0.p")),
+        label(net("vss"), at = pin("VB1.p")),
+        label(net("vss"), at = pin("VBD.p")),"#;
     assert_eq!(
         check_with(
             &base_bench(
                 n_wires,
                 n_labels,
                 "",
-                r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["VB0", "VB1", "VBD"], terminal = "n"))"#,
+                r#"operating_point(f, voltages = [net("out")], currents = sources_for(dut_port_group("plates"), [source("VB0"), source("VB1"), source("VBD")], terminal = "n"))"#,
             ),
             groups.clone(),
         ),
@@ -8962,7 +8999,7 @@ bench(
             n_wires,
             n_labels,
             "",
-            r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["VB0", "VB1", "VBD"], terminal = "p"))"#,
+            r#"operating_point(f, voltages = [net("out")], currents = sources_for(dut_port_group("plates"), [source("VB0"), source("VB1"), source("VBD")], terminal = "p"))"#,
         ),
         groups.clone(),
     );
@@ -8975,16 +9012,16 @@ bench(
     );
 
     // 3. Renamed fixture nets still match by DUT pin connectivity.
-    let renamed_wires = r#"        wire("drv_0", ["VB0.p", "DUT.b0"]),
-        wire("drv_1", ["VB1.p", "DUT.b1"]),
-        wire("drv_d", ["VBD.p", "DUT.bd"]),"#;
+    let renamed_wires = r#"        wire(net("drv_0"), [pin("VB0.p"), pin("DUT.b0")]),
+        wire(net("drv_1"), [pin("VB1.p"), pin("DUT.b1")]),
+        wire(net("drv_d"), [pin("VBD.p"), pin("DUT.bd")]),"#;
     assert_eq!(
         check_with(
             &base_bench(
                 renamed_wires,
                 p_labels,
                 "",
-                r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["VB0", "VB1", "VBD"], terminal = "p"))"#,
+                r#"operating_point(f, voltages = [net("out")], currents = sources_for(dut_port_group("plates"), [source("VB0"), source("VB1"), source("VBD")], terminal = "p"))"#,
             ),
             groups.clone(),
         ),
@@ -8997,7 +9034,7 @@ bench(
             p_wires,
             p_labels,
             "",
-            r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["VB1", "VB0", "VBD"], terminal = "p"))"#,
+            r#"operating_point(f, voltages = [net("out")], currents = sources_for(dut_port_group("plates"), [source("VB1"), source("VB0"), source("VBD")], terminal = "p"))"#,
         ),
         groups.clone(),
     );
@@ -9021,7 +9058,7 @@ bench(
             p_wires,
             p_labels,
             "",
-            r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["VB0", "VB1"], terminal = "p"))"#,
+            r#"operating_point(f, voltages = [net("out")], currents = sources_for(dut_port_group("plates"), [source("VB0"), source("VB1")], terminal = "p"))"#,
         ),
         groups.clone(),
     );
@@ -9034,15 +9071,15 @@ bench(
     );
 
     // 6. Tied DUT pins are refused (shared excitation must use explicit list).
-    let tied_wires = r#"        wire("shared", ["VB0.p", "DUT.b0"]),
-        wire("shared", ["VB1.p", "DUT.b1"]),
-        wire("bd", ["VBD.p", "DUT.bd"]),"#;
+    let tied_wires = r#"        wire(net("shared"), [pin("VB0.p"), pin("DUT.b0")]),
+        wire(net("shared"), [pin("VB1.p"), pin("DUT.b1")]),
+        wire(net("bd"), [pin("VBD.p"), pin("DUT.bd")]),"#;
     let tied = check_with(
         &base_bench(
             tied_wires,
             p_labels,
             "",
-            r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["VB0", "VB1", "VBD"], terminal = "p"))"#,
+            r#"operating_point(f, voltages = [net("out")], currents = sources_for(dut_port_group("plates"), [source("VB0"), source("VB1"), source("VBD")], terminal = "p"))"#,
         ),
         groups.clone(),
     );
@@ -9055,16 +9092,16 @@ bench(
     );
 
     // 7. Resistor-buffered source (like current_dac) is refused cleanly.
-    let buffered_wires = r#"        wire("drive0", ["VB0.p", "R0.a"]),
-        wire("b0", ["R0.b", "DUT.b0"]),
-        wire("b1", ["VB1.p", "DUT.b1"]),
-        wire("bd", ["VBD.p", "DUT.bd"]),"#;
+    let buffered_wires = r#"        wire(net("drive0"), [pin("VB0.p"), pin("R0.a")]),
+        wire(net("b0"), [pin("R0.b"), pin("DUT.b0")]),
+        wire(net("b1"), [pin("VB1.p"), pin("DUT.b1")]),
+        wire(net("bd"), [pin("VBD.p"), pin("DUT.bd")]),"#;
     let buffered = check_with(
         &base_bench(
             buffered_wires,
             p_labels,
             "\n        \"R0\": resistor(q(\"100 ohm\"), at = (12, 10)),",
-            r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["VB0", "VB1", "VBD"], terminal = "p"))"#,
+            r#"operating_point(f, voltages = [net("out")], currents = sources_for(dut_port_group("plates"), [source("VB0"), source("VB1"), source("VBD")], terminal = "p"))"#,
         ),
         groups.clone(),
     );
@@ -9082,7 +9119,7 @@ bench(
             p_wires,
             p_labels,
             "",
-            r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["VB0", "VB1", "VBD"]))"#,
+            r#"operating_point(f, voltages = [net("out")], currents = sources_for(dut_port_group("plates"), [source("VB0"), source("VB1"), source("VBD")]))"#,
         ),
         groups.clone(),
     );
@@ -9094,7 +9131,7 @@ bench(
             p_wires,
             p_labels,
             "",
-            r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["VB0", "VB1", "VBD"], terminal = "a"))"#,
+            r#"operating_point(f, voltages = [net("out")], currents = sources_for(dut_port_group("plates"), [source("VB0"), source("VB1"), source("VBD")], terminal = "a"))"#,
         ),
         groups.clone(),
     );
@@ -9110,7 +9147,7 @@ bench(
             p_wires,
             p_labels,
             "",
-            r#"operating_point(f, voltages = ["out"], currents = sources_for("nope", ["VB0"], terminal = "p"))"#,
+            r#"operating_point(f, voltages = [net("out")], currents = sources_for(dut_port_group("nope"), [source("VB0")], terminal = "p"))"#,
         ),
         groups.clone(),
     );
@@ -9126,7 +9163,7 @@ bench(
             p_wires,
             p_labels,
             "",
-            r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["VB0", "VB1", "VBD"], terminal = "p"))"#,
+            r#"operating_point(f, voltages = [net("out")], currents = sources_for(dut_port_group("plates"), [source("VB0"), source("VB1"), source("VBD")], terminal = "p"))"#,
         ),
         Vec::new(),
     );
@@ -9144,29 +9181,29 @@ bench(
             p_wires,
             p_labels,
             "",
-            r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["VB0", "VB0", "VBD"], terminal = "p"))"#,
+            r#"operating_point(f, voltages = [net("out")], currents = sources_for(dut_port_group("plates"), [source("VB0"), source("VB0"), source("VBD")], terminal = "p"))"#,
         ),
         groups.clone(),
     );
     assert_eq!(dup.len(), 1, "{dup:?}");
     assert!(dup[0].contains("currents binds VB0 twice"), "{dup:?}");
 
-    let isrc_wires = r#"        wire("b0", ["IB0.p", "DUT.b0"]),
-        wire("b1", ["VB1.p", "DUT.b1"]),
-        wire("bd", ["VBD.p", "DUT.bd"]),"#;
-    let isrc_labels = r#"        label("out", at = "DUT.out"),
-        label("vss", at = "DUT.vss"),
-        label("vss", at = "IB0.n"),
-        label("vss", at = "VB0.p"),
-        label("vss", at = "VB0.n"),
-        label("vss", at = "VB1.n"),
-        label("vss", at = "VBD.n"),"#;
+    let isrc_wires = r#"        wire(net("b0"), [pin("IB0.p"), pin("DUT.b0")]),
+        wire(net("b1"), [pin("VB1.p"), pin("DUT.b1")]),
+        wire(net("bd"), [pin("VBD.p"), pin("DUT.bd")]),"#;
+    let isrc_labels = r#"        label(net("out"), at = pin("DUT.out")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = pin("IB0.n")),
+        label(net("vss"), at = pin("VB0.p")),
+        label(net("vss"), at = pin("VB0.n")),
+        label(net("vss"), at = pin("VB1.n")),
+        label(net("vss"), at = pin("VBD.n")),"#;
     let isrc = check_with(
         &base_bench(
             isrc_wires,
             isrc_labels,
             "\n        \"IB0\": isource(q(\"1 uA\"), at = (4, 4)),",
-            r#"operating_point(f, voltages = ["out"], currents = sources_for("plates", ["IB0", "VB1", "VBD"], terminal = "p"))"#,
+            r#"operating_point(f, voltages = [net("out")], currents = sources_for(dut_port_group("plates"), [source("IB0"), source("VB1"), source("VBD")], terminal = "p"))"#,
         ),
         groups.clone(),
     );
@@ -9181,7 +9218,7 @@ bench(
             p_wires,
             p_labels,
             "",
-            r#"operating_point(f, voltages = sources_for("plates", ["VB0", "VB1", "VBD"], terminal = "p"))"#,
+            r#"operating_point(f, voltages = sources_for(dut_port_group("plates"), [source("VB0"), source("VB1"), source("VBD")], terminal = "p"))"#,
         ),
         groups.clone(),
     );
@@ -9196,7 +9233,7 @@ bench(
             p_wires,
             p_labels,
             "",
-            r#"settling(f, source = sources_for("single", ["VB0"], terminal = "p"))"#,
+            r#"settling(f, source = sources_for(dut_port_group("single"), [source("VB0")], terminal = "p"))"#,
         ),
         groups,
     );

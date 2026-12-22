@@ -13,7 +13,7 @@ look(
             """,
         ),
         "written": query(
-            simulate = [own := operating_point(bench().biased, currents = ["VA"])],
+            simulate = [own := operating_point(bench().biased, currents = [source("VA")])],
             conditions = temperatures(40),
             columns = [i("VA")],
             doc = """

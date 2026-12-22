@@ -47,7 +47,7 @@ and its phase margin at its output's ends apart, a dict written in the file,
 copies of itself drive, `driver(dut())`, the buffer's
 ([buffer.bench](../blocks/buffer/buffer.bench),
 [buffer.spec](../blocks/buffer/buffer.spec)), whose driver chains its first
-stage, `driver(dut(), child = "X1")`, the buck stage's
+stage, `driver(dut(), child = part("X1"))`, the buck stage's
 ([buck_stage.bench](../blocks/buck_stage/buck_stage.bench),
 [buck_stage.spec](../blocks/buck_stage/buck_stage.spec)), whose formulas time
 its gates' pulses from its requirements and which measures the converter around
@@ -247,11 +247,11 @@ open_loop = fixture(...)
 
 bench(
     measurements = {
-        "offset": amplifier_offset(follower, inp = "inp", held = "out"),
+        "offset": amplifier_offset(follower, inp = net("inp"), held = net("out")),
         "dc_gain": open_loop_response(
             follower,
-            output = "out",
-            source = "VIN",
+            output = net("out"),
+            source = source("VIN"),
             start = q("1 Hz"),
             stop = q("10 GHz"),
             per_decade = 20,
@@ -280,7 +280,7 @@ on the schematic grid (with optional `flip = True|False` and
 
 ```python
 follower = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (18, 12)),
         "VDD": vsource(condition().vdd, at = (4, 6)),
@@ -289,21 +289,21 @@ follower = fixture(
         "CL": capacitor(r().load, at = (32, 18)),
     },
     wires = [
-        wire("inp", ["VIN.p", "DUT.inp"]),
-        wire("out", ["DUT.out", "CL.a"]),
-        wire("out", [(26, 12), y(17), x(12), "DUT.inn"]),
+        wire(net("inp"), [pin("VIN.p"), pin("DUT.inp")]),
+        wire(net("out"), [pin("DUT.out"), pin("CL.a")]),
+        wire(net("out"), [(26, 12), y(17), x(12), pin("DUT.inn")]),
     ],
     labels = [
-        label("out", at = (32, 12), side = "right"),
-        label("ibias", at = "IBIAS.n"),
-        label("ibias", at = "DUT.ibias"),
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "IBIAS.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "DUT.vss"),
-        label("vss", at = "CL.b"),
+        label(net("out"), at = (32, 12), side = "right"),
+        label(net("ibias"), at = pin("IBIAS.n")),
+        label(net("ibias"), at = pin("DUT.ibias")),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("IBIAS.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = pin("CL.b")),
     ],
     doc = "The OTA as a follower of half the supply.",
 )
@@ -314,17 +314,17 @@ follower = fixture(
   `flip = True|False` (default `False`) and `turn = 0|90|180|270`
   (counterclockwise degrees; default `0`). Canonical formatting omits default
   `flip = False` and `turn = 0`. For `driver(dut(), at = (x, y))` or
-  `driver(dut(), child = "X1", at = (x, y))`, placement keywords stand on
+  `driver(dut(), child = part("X1"), at = (x, y))`, placement keywords stand on
   `driver(...)`, never on the inner `dut()` gate reference.
-- **Wires and labels:** `wire("net", [steps...], doc = ...)` connects element
-  pins (`"DUT.inp"`), grid points (`(x, y)`), and orthogonal tracks (`x(n)`,
-  `y(n)`). `label("net", at = ..., side = ..., doc = ...)` places a net label at
-  a pin (`at = "DUT.vdd"`) or grid point (`at = (32, 12)`), with optional
-  `side = "top"`, `"bottom"`, `"left"` or `"right"` for non-ground labels.
-  Because fixtures have no ports and no variants, `port(...)` steps and `when`
-  are refused. Single-pin labeled nets are allowed (testbenches may leave an
-  unused output labeled for probing), and labels on the fixture's `ground` net
-  draw as the ground symbol and take no `side`.
+- **Wires and labels:** `wire(net("out"), [steps...], doc = ...)` connects
+  element pins (`pin("DUT.inp")`), grid points (`(x, y)`), and orthogonal tracks
+  (`x(n)`, `y(n)`). `label(net("out"), at = ..., side = ..., doc = ...)` places
+  a net label at a pin (`at = pin("DUT.vdd")`) or grid point (`at = (32, 12)`),
+  with optional `side = "top"`, `"bottom"`, `"left"` or `"right"` for non-ground
+  labels. Because fixtures have no ports and no variants, `port(...)` steps and
+  `when` are refused. Single-pin labeled nets are allowed (testbenches may leave
+  an unused output labeled for probing), and labels on the fixture's `ground`
+  net draw as the ground symbol and take no `side`.
 - **Symbols and displayed values:** `dut()` draws with the block's declared
   `Symbol` (or Ledare's default port box when the block has no schematic
   symbol); `driver(...)` draws as a triangle of its gate's pins, its inputs down
@@ -443,17 +443,18 @@ follower = fixture(
   beside its magnitude alone, and a waveform in a transient their fixture's
   ([below](#a-sources-waveform)); `resistor`, `capacitor` and `inductor`, pins
   `a` and `b`, in ohm, F and H; and `driver(dut())`, the chain of four copies of
-  the block under test, a logic gate, or of a child of it by its instance's
-  name, `driver(dut(), child = "X1")`, that drives a logic block's input in its
+  the block under test, a logic gate, or of a child of it,
+  `driver(dut(), child = part("X1"))`, that drives a logic block's input in its
   activity, a module of its own that the runner builds. Its pins are its gate's
   ports, an inverter's `a`, `y`, `vdd` and `vss`: the first copy's input and the
   last one's output `y`. A gate of several inputs names the one that its copies
   chain, `driver(dut(), input = "a")`, each copy's `y` driving the next one's
   `a`; each other input is every copy's, a pin of the driver that the fixture
   holds as it holds the block's, on one net:
-  `wire("held", ["VHELD.p", "XDRIVER.b"])` and `label("held", at = "DUT.b")`. A
-  gate's ports are its inputs, an output `y`, a supply `vdd` and a ground `vss`.
-  The entries' order is the netlist's.
+  `wire(net("held"), [pin("VHELD.p"), pin("XDRIVER.b")])` and
+  `label(net("held"), at = pin("DUT.b"))`. A gate's ports are its inputs, an
+  output `y`, a supply `vdd` and a ground `vss`. The entries' order is the
+  netlist's.
 
 - `switch(on = ..., off = ..., threshold = ..., width = ...)` is a
   voltage-controlled switch, pins `a` and `b`, the ends of its resistance, and
@@ -692,9 +693,9 @@ each edge 100 ps, its bench's formulas naming the times:
   "Drives").
 
 - So the amplifiers' settling step is their type's,
-  `switched_capacitor_step(step, source = "VSTEP", ...)`, which drives the
-  plate's source from its swing and its settling time and reads the output at
-  the times that it chose; the fixture's `VSTEP` holds a value that the drive
+  `switched_capacitor_step(step, source = source("VSTEP"), ...)`, which drives
+  the plate's source from its swing and its settling time and reads the output
+  at the times that it chose; the fixture's `VSTEP` holds a value that the drive
   replaces, and its doc says so. Their slewing activities step the plate with a
   pulse, the fixture's, as an activity has no type.
 
@@ -726,27 +727,29 @@ An instance is a call of its measurement type's name, as `ledare_measurement`
 names it, of its fixture, by its name or `testbench(...)` of it, then the type's
 parameters by keyword, each a field of its parameters message:
 
-- a role, a field of `ledare.Net` or `ledare.Source`, binds a named net
-  (declared by a `wire` or `label`), or a voltage source, of the fixture by its
-  name, `output = "out"`, or by a list of names where it is repeated,
-  `currents = ["VDD"]` (or `sources_for(...)` against a declared port group; see
+- a role takes a [reference](schematic_scripts.md#references), or a list of them
+  where it is repeated: a field of `ledare.Net` a net of the fixture (declared
+  by a `wire` or `label`), `output = net("out")`, and one of `ledare.Source` a
+  voltage source of it, `currents = [source("VDD")]` (or `sources_for(...)`
+  against a declared port group; see
   [Binding a source role to a port group](#binding-a-source-role-to-a-port-group)),
   and one of `ledare.Probe` where a voltage is read inside the block under test,
-  by its path, `probes = ["DUT/tail"]`, the block's element's name and the
-  instances' inside it joined by a slash, then a net's name (`DUT/X1/mid`), a
-  device's terminal, the device's name and the terminal's joined by a dot
-  (`DUT/M1.g`), or an instance's pin (`DUT/X1.out`)
+  by its path, the block's element's name and the instances' inside it joined by
+  a slash, then a net, `probes = [net("DUT/tail")]` or `net("DUT/X1/mid")`, a
+  device's terminal, `pin("DUT/M1.g")`, or an instance's pin,
+  `pin("DUT/X1.out")`
   ([A terminal's or a pin's voltage](#a-terminals-or-a-pins-voltage)), whose
   figure the type gives by its path inside the instance, `voltages["tail"]`
   (`X1/mid` of `DUT/X1/mid`, `M1.g` of `DUT/M1.g`), and one of `ledare.Terminal`
   a MOSFET's drain, gate or source inside the block under test by its path,
-  `broken_at = "DUT/M11.g"`, the block's element's name and the instances'
+  `broken_at = pin("DUT/M11.g")`, the block's element's name and the instances'
   inside it joined by a slash, then the device's name and the terminal's, `d`,
-  `g` or `s`, joined by a dot (`DUT/X1/M3.g`), which the runner finds in the
-  block's schematic and refuses before any type runs where the block has no such
-  MOSFET, and after layout where no one node of its net separates its fingers
-  from the rest of the net ([measurement_types.md](measurement_types.md#a-type),
-  "A break"); every role is bound;
+  `g` or `s`, joined by a dot (`pin("DUT/X1/M3.g")`), which the runner finds in
+  the block's schematic and refuses before any type runs where the block has no
+  such MOSFET, and after layout where no one node of its net separates its
+  fingers from the rest of the net
+  ([measurement_types.md](measurement_types.md#a-type), "A break"); every role
+  is bound;
 - a quantity is an expression of its field's dimension, a level of its linear
   unit too, which converts as a comparison converts it, `span = q("-20 dBV")`
   for a field in `V`, and never a value in dB for a linear field
@@ -776,12 +779,13 @@ parameters by keyword, each a field of its parameters message:
 #### Binding a source role to a port group
 
 A repeated `ledare.Source` role may be bound against a declared port group of
-the block under test with `sources_for(group, sources, terminal = "p" | "n")`:
+the block under test, `dut_port_group("...")`, with
+`sources_for(group, sources, terminal = "p" | "n")`:
 
 ```python
 plates = sources_for(
-    "bottom_plates",
-    ["VB0", "VB1", "VB2", "VB3", "VB4", "VBD"],
+    dut_port_group("bottom_plates"),
+    [source("VB0"), source("VB1"), source("VB2"), source("VB3"), source("VB4"), source("VBD")],
     terminal = "p",
 )
 ```
@@ -815,7 +819,7 @@ amplifier's common-mode loop at its sense pair's gate:
 ```python
 "cmfb_loop": broken_loop_gain(
     follower,
-    broken_at = "DUT/M11.g",
+    broken_at = pin("DUT/M11.g"),
     start = q("1 Hz"),
     stop = q("10e9 Hz"),
     per_decade = 20,
@@ -824,11 +828,11 @@ amplifier's common-mode loop at its sense pair's gate:
 
 ### A terminal's or a pin's voltage
 
-A probe whose last part is a pin's form reads the voltage where it is named: a
-device's terminal, `DUT/M1.g`, or an instance's pin, `DUT/X1.out`, at any depth,
-`DUT/X1/X3.out`. Before layout it is the net that the terminal or the pin is on,
-through a port to the parent's net, so `DUT/M1.g` reads `inp` where M1's gate is
-on the port `inp`. After layout it is the mean of the voltages where the
+A probe of a pin reads the voltage where it is named: a device's terminal,
+`pin("DUT/M1.g")`, or an instance's pin, `pin("DUT/X1.out")`, at any depth,
+`pin("DUT/X1/X3.out")`. Before layout it is the net that the terminal or the pin
+is on, through a port to the parent's net, so `DUT/M1.g` reads `inp` where M1's
+gate is on the port `inp`. After layout it is the mean of the voltages where the
 extraction puts it:
 
 - a MOSFET's `d`, `g` or `s`: the mean of its fingers' pins, a gate always its
@@ -856,9 +860,10 @@ extraction puts it:
 A node on the fixture's ground reads 0 V and keeps its weight. A body, a
 MOSFET's `b`, a resistor's `body` and a diode's other side, is refused: the
 substrate or a well, which devices share. The runner refuses what it can't read
-before any type runs. A net named after a pin, `M1.d`, is read as the pin's
-terminal so, M1's drain: to read such a net as a net, give it a name of its own
-([writing_a_block.md](writing_a_block.md)). The figure keeps its name before
+before any type runs. Where the schematic has a net named after a pin, `M1.d`,
+the path reads the terminal, so `net("DUT/M1.d")` is refused with
+`pin("DUT/M1.d")` to write: to read such a net as a net, give it a name of its
+own ([writing_a_block.md](writing_a_block.md)). The figure keeps its name before
 layout and after, `M1.g`.
 
 A reading is the weighted sum of the vectors of the nodes that it reads, which
@@ -1720,11 +1725,11 @@ instance for each input that its tests measure at, the swept one among them,
 ```python
 "swept_input": operating_point(
     testbench(mirror, input_current = condition()["iin"]),
-    currents = ["VOUT"],
+    currents = [source("VOUT")],
 ),
 "highest_input": operating_point(
     testbench(mirror, input_current = q("20e-6 A")),
-    currents = ["VOUT"],
+    currents = [source("VOUT")],
 ),
 ```
 
@@ -1887,7 +1892,7 @@ exact units their result fields state so that mismatched units in `between` and
 place, with what to write instead:
 
 ```text
-ota.bench:97:22: CL is a capacitor of follower, where source binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are
+ota.bench:97:22: CL is a capacitor of follower, where source binds a voltage source of the fixture: of its elements, VDD and VIN are
 ```
 
 A form of an earlier version of the format is refused with what to write now:
@@ -1956,8 +1961,8 @@ whose shape doesn't read is left as it is, and its diagnostics fail both.
 - What says nothing is left out: an empty `parameters`, `wires`, `labels`,
   `dc_states`, `activities`, `conditions`, `measures`, `derived` or `steered`,
   `flip = False`, `turn = 0`, `typical = False`, and a `testbench(...)` that
-  gives no parameter. An activity's `steered` is a string where it is one port,
-  as a DC state's is, else a list.
+  gives no parameter. An activity's `steered` is a port where it is one, as a DC
+  state's is, else a list.
 
 - A dict or a list keeps the model's order and isn't sorted: an element's order
   is the netlist's, a derived value's its typing order, and a test's, a

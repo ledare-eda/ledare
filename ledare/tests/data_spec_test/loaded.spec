@@ -12,7 +12,7 @@ spec(
         ),
         "high": dc_state(
             testbench(bench().held, level = steered_level),
-            steered = "a",
+            steered = port("a"),
             doc = "A steered DC state.",
         ),
     },
@@ -22,7 +22,7 @@ spec(
             stop = q("20 ns"),
             step = q("10 ps"),
             period = q("10 ns"),
-            steered = "a",
+            steered = port("a"),
             doc = "An activity, steered too.",
         ),
         "cycling": activity(

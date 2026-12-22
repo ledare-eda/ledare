@@ -155,7 +155,7 @@ fn the_feedback_factor_is_a_number() {
 
 #[test]
 fn the_settlings_plate_is_a_voltage_source_of_its_fixture() {
-    let refused = bench_with("source = \"VSTEP\",", "source = \"CS\",");
+    let refused = bench_with("source = source(\"VSTEP\"),", "source = source(\"CS\"),");
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert!(
         refused[0].contains("CS is a capacitor of step"),
