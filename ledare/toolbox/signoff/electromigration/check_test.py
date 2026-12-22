@@ -105,7 +105,7 @@ class CheckTest(unittest.TestCase):
     def test_a_childs_readings_name_it_by_its_parameters(self) -> None:
         """The readings that the check is given of the chain name the child
         at 2 um, as the chain places it, by each instance, and of the child
-        at 3 um none, so that its target's listing marks no wire."""
+        at 3 um none, so that the report names no child of its wires."""
         for width, named in (
             (units.um(2), {"X1": INVERTER, "X2": INVERTER}),
             (units.um(3), {}),

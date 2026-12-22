@@ -227,13 +227,10 @@ message WireCurrent {
   // `instance`'s rigid placement transform in the reporting cell's top-cell
   // frame. Unset when `instance` is empty and unset on `LayerCurrent.worst`.
   PlacementTransform transform = 26;
-  // For a wire over its limit, for a reader: `child`, where its own
-  // known_violations lists `instance_net` and the layer too. The
-  // shortfall counts against this layout all the same, whose
-  // known_violations lists it, as this test has no figure of the child's
-  // own to compare with. The test marks it, from what the child lists:
-  // empty in the report action's.
-  string inner = 17;
+  // `inner`, the child whose own target listed the wire too: a parent
+  // inherits by the child's measurement, never by what it lists.
+  reserved 17;
+  reserved "inner";
   // The figures that the wire's verdicts read, its value, its limit and its
   // ratio (and figure name when it differs from `figure`), where they aren't
   // the named place's own above: where the place is named among places tied

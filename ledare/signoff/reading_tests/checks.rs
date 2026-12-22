@@ -673,8 +673,8 @@ fn run_pool_command(
 }
 
 /// The electromigration test (`check_electromigration`): what the target
-/// takes of Ledare's estimates, its opt-out and the shortfalls that it and
-/// its children list.
+/// takes of Ledare's estimates, its opt-out and the shortfalls that it
+/// lists, less those that it inherits by its children's reports.
 pub fn electromigration(
     args: &Arguments,
     outputs: &Path,

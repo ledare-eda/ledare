@@ -5,10 +5,9 @@
 // a report, which a caller in Rust reads, as the events that the binding
 // gave the Python replayed them; its pieces as Python's; and what fails a
 // report by what a target lists, of the check's fixtures' reports and of
-// reports made here, a report as the target takes Ledare's estimates, the
-// report in words, and a child's wires that its own target lists, as
-// report_test.py held them before its cases moved here (16i-14b); it held
-// the binding alone until 16i-15j deleted both.
+// reports made here, a report as the target takes Ledare's estimates, and
+// the report in words, as report_test.py held them before its cases moved
+// here (16i-14b); it held the binding alone until 16i-15j deleted both.
 
 use super::*;
 use electromigration_report_rust_proto::ledare::NetCurrent;
@@ -142,10 +141,6 @@ fn replayed(report: &mut Report, events: &[Event]) {
                 measured.known = why.clone();
                 measured.at_most = *at_most;
             }
-            Event::Inner { net, layer, wire } => {
-                let wire = &mut layer_mut(report, *net, *layer).over[*wire];
-                wire.inner = wire.child.clone();
-            }
         }
     }
 }
@@ -189,8 +184,7 @@ fn the_report_is_marked_as_its_events_mark_it() {
     // Each mark that the verdict makes on the report here, which the
     // sign-off table's Rust reads, is the mark that its event makes on a
     // copy, as report.py replays them on its message: a declined layer, a
-    // layer held to the target's own figure, each listed layer's entry, and
-    // a child's wires that its own target lists.
+    // layer held to the target's own figure, and each listed layer's entry.
     for (declines, figures) in [
         (vec![("licon", "a reason")], vec![]),
         (vec![], vec![("licon", 2.0)]),
@@ -205,11 +199,7 @@ fn the_report_is_marked_as_its_events_mark_it() {
             ("vdd", "contact", 9.0),
             ("vss", "m9", 1.0),
         ]);
-        let children = vec![(
-            "//t:child".to_string(),
-            vec![("y".to_string(), "m1".to_string())],
-        )];
-        let verdict = judge(&mut marked, "//t:inv", "", &listed, &children, &mut events);
+        let verdict = judge(&mut marked, "//t:inv", "", &listed, &mut events);
         let mut copy = report();
         replayed(&mut copy, &events);
         assert_eq!(marked, copy, "{declines:?} {figures:?}");
@@ -489,7 +479,7 @@ fn an_errors_lines_are_pythons() {
     let mut error = report();
     error.error = "a\r\nb\u{b}c\u{2028}d".to_string();
     let mut events = Vec::new();
-    let problems = judge(&mut error, "//t:inv", "", &[], &[], &mut events);
+    let problems = judge(&mut error, "//t:inv", "", &[], &mut events);
     assert_eq!(problems[..4], ["a", "b", "c", "d"]);
 }
 
@@ -498,7 +488,7 @@ fn an_opt_out_marks_the_report_unchecked() {
     let mut opted = report();
     opted.declared.clear();
     let mut events = Vec::new();
-    judge(&mut opted, "//t:inv", "logic", &[], &[], &mut events);
+    judge(&mut opted, "//t:inv", "logic", &[], &mut events);
     assert_eq!(opted.unchecked, "logic");
     assert_eq!(events, vec![Event::Unchecked("logic".to_string())]);
 }
@@ -785,7 +775,7 @@ fn almost_equal_is_pythons() {
 /// The verdict of `report`, its target "//t:c", which opts out of nothing,
 /// of `listed`'s entries.
 fn judged(report: &mut Report, listed: &[(&str, &str, f64)]) -> Vec<String> {
-    judge(report, "//t:c", "", &known(listed), &[], &mut Vec::new())
+    judge(report, "//t:c", "", &known(listed), &mut Vec::new())
 }
 
 /// Ledare's estimates as they are: nothing wrong, and nothing fails.
@@ -1012,9 +1002,8 @@ fn a_wire_or_a_cut_in_words() {
 }
 
 /// A report's states and activities, at their conditions; each net's
-/// current, each layer's worst, how many wires or cuts are over the limit,
-/// some in children's cells, and what the target lists; and what has no way
-/// out as drawn.
+/// current, each layer's worst, how many wires or cuts are over the limit
+/// and what the target lists; and what has no way out as drawn.
 #[test]
 fn a_reports_summary() {
     let cut = WireCurrent {
@@ -1023,16 +1012,12 @@ fn a_reports_summary() {
         width_um: 0.0,
         ..shortfall()
     };
-    let in_child = WireCurrent {
-        inner: "//t:child".to_string(),
-        ..shortfall()
-    };
     let one_cut = WireCurrent {
         cuts: 1,
         below: "m1".to_string(),
         ..shortfall()
     };
-    let mut m1 = layer("m1", "", shortfall(), vec![shortfall(), in_child]);
+    let mut m1 = layer("m1", "", shortfall(), vec![shortfall(), shortfall()]);
     m1.known = "why".to_string();
     m1.at_most = 2.0;
     let report = Report {
@@ -1064,8 +1049,7 @@ fn a_reports_summary() {
                 .to_string(),
             "  a: 2 mA at most".to_string(),
             format!(
-                "    m1: {}; 2 wires over the limit, some in children's cells whose targets list \
-                 them too: //t:child; known, at most 2: why",
+                "    m1: {}; 2 wires over the limit; known, at most 2: why",
                 describe(&shortfall(), "m1")
             ),
             format!(
@@ -1105,58 +1089,6 @@ fn a_report_unchecked_or_not_measured() {
     );
 }
 
-/// A wire that a child's cell holds whole, its child named by the check's
-/// program where the child is placed at its parameters (check.rs's
-/// `mark_children`), is marked with the child's target where that target
-/// lists its net, as the child names it, and its layer; not one of the
-/// parent's own, one on a layer that the child doesn't list, one of an
-/// instance that isn't a block, nor any of a child at other parameters,
-/// which the program names no target.
-#[test]
-fn marked_where_the_childs_target_lists_its_net_and_layer() {
-    let placed = |instance: &str, net: &str, child: &str| WireCurrent {
-        instance: instance.to_string(),
-        instance_net: net.to_string(),
-        child: child.to_string(),
-        ..shortfall()
-    };
-    let listed = vec![(
-        "//t:inverter".to_string(),
-        vec![
-            ("vdd".to_string(), "m1".to_string()),
-            ("vss".to_string(), "m1".to_string()),
-        ],
-    )];
-    for target in ["//t:inverter", ""] {
-        let m1 = vec![
-            placed("X1", "vdd", target),
-            shortfall(),
-            placed("X2", "vss", target),
-            placed("X9", "vdd", ""),
-        ];
-        let m2 = vec![placed("X1", "vdd", target)];
-        let mut report = Report {
-            nets: vec![NetCurrent {
-                net: "vdd".to_string(),
-                layers: vec![
-                    layer("m1", "", shortfall(), m1),
-                    layer("m2", "", shortfall(), m2),
-                ],
-                ..Default::default()
-            }],
-            ..Default::default()
-        };
-        mark_inner(&mut report, &listed, &mut Vec::new());
-        let inner = |l: usize| -> Vec<String> {
-            (report.nets[0].layers[l].over.iter())
-                .map(|w| w.inner.clone())
-                .collect()
-        };
-        assert_eq!(inner(0), [target, "", target, ""], "{target}");
-        assert_eq!(inner(1), [""], "{target}");
-    }
-}
-
 /// The fixtures' targets (electromigration_fixtures.py).
 const INVERTER: &str = "//t:inverter";
 const CHAIN: &str = "//t:chain";
@@ -1165,32 +1097,21 @@ const CHAIN: &str = "//t:chain";
 const GF180: &str = "gf180mcuD";
 
 /// The report of the fixture `case` on `pdk`, `target`'s, judged as its
-/// test judges it, which opts out for `no_check` and lists `listed`, its
-/// children's targets listing `children`'s nets and layers: the report as
-/// the verdict marked it, and what fails it.
+/// test judges it, which opts out for `no_check` and lists `listed`: the
+/// report as the verdict marked it, and what fails it.
 fn judged_fixture(
     case: &str,
     pdk: &str,
     target: &str,
     no_check: &str,
     listed: &[(&str, &str, f64)],
-    children: &[(&str, &[(&str, &str)])],
 ) -> (Report, Vec<String>) {
     let mut report = fixture_report(&format!("{case}_{pdk}"));
-    let children: Vec<(String, Vec<(String, String)>)> = (children.iter())
-        .map(|(child, wires)| {
-            let wires = (wires.iter())
-                .map(|(net, layer)| ((*net).to_string(), (*layer).to_string()))
-                .collect();
-            ((*child).to_string(), wires)
-        })
-        .collect();
     let problems = judge(
         &mut report,
         target,
         no_check,
         &known(listed),
-        &children,
         &mut Vec::new(),
     );
     (report, problems)
@@ -1211,7 +1132,7 @@ fn layer_of<'r>(report: &'r Report, net: &str, layer: &str) -> &'r LayerCurrent 
 /// is stale (check_test.py's case, before it moved).
 #[test]
 fn the_opt_out_is_strict_both_ways() {
-    let (_, problems) = judged_fixture("inverter", GF180, INVERTER, "logic", &[], &[]);
+    let (_, problems) = judged_fixture("inverter", GF180, INVERTER, "logic", &[]);
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(
         problems[0].contains(
@@ -1220,7 +1141,7 @@ fn the_opt_out_is_strict_both_ways() {
         ),
         "{problems:?}"
     );
-    let (report, problems) = judged_fixture("idle", GF180, INVERTER, "logic", &[], &[]);
+    let (report, problems) = judged_fixture("idle", GF180, INVERTER, "logic", &[]);
     assert_eq!((report.unchecked.as_str(), problems.len()), ("logic", 0));
     assert_eq!(
         summary(&report),
@@ -1230,7 +1151,7 @@ fn the_opt_out_is_strict_both_ways() {
         )
     );
     let listed = [("vdd", "m1", 2.0)];
-    let (_, problems) = judged_fixture("idle", GF180, INVERTER, "logic", &listed, &[]);
+    let (_, problems) = judged_fixture("idle", GF180, INVERTER, "logic", &listed);
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(
         problems[0].contains(
@@ -1245,7 +1166,7 @@ fn the_opt_out_is_strict_both_ways() {
 /// opt-out stays strict, and a shortfall listed that isn't fails.
 #[test]
 fn a_block_of_blocks() {
-    let (report, problems) = judged_fixture("chain", GF180, CHAIN, "", &[], &[]);
+    let (report, problems) = judged_fixture("chain", GF180, CHAIN, "", &[]);
     assert_eq!(
         (report.unchecked.as_str(), problems.len()),
         ("", 0),
@@ -1274,34 +1195,32 @@ fn a_block_of_blocks() {
         (wire.instance.as_str(), wire.instance_net.as_str()),
         ("", "")
     );
-    let (_, problems) = judged_fixture("chain", GF180, CHAIN, "logic", &[], &[]);
+    let (_, problems) = judged_fixture("chain", GF180, CHAIN, "logic", &[]);
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(problems[0].contains("unchecked names electromigration ('logic')"));
-    let (_, problems) = judged_fixture("chain", GF180, CHAIN, "", &[("vdd", "m1", 2.0)], &[]);
+    let (_, problems) = judged_fixture("chain", GF180, CHAIN, "", &[("vdd", "m1", 2.0)]);
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(problems[0].contains("known_violations lists vdd: m1, whose worst wire"));
 }
 
-/// Every wire and cut over its limit counts against the parent, wherever it
-/// lies, as the parent's test has no figure of the child's own: the parent
-/// lists it. The report names the instance that holds it, and marks it for
-/// a reader where the child's own target lists its net and layer too, not
-/// where the instance is the child at other parameters, which the readings
-/// name no child (check_test.py's case of the chain's readings).
+/// Every wire and cut over its limit that the parent doesn't inherit
+/// (pool_inheritance.rs, which takes those out before this verdict) counts
+/// against the parent, wherever it lies: the parent lists it. The report
+/// names the instance that holds it, and its child, not where the instance
+/// is the child at other parameters, which the readings name no child
+/// (check_test.py's case of the chain's readings).
 #[test]
-fn a_shortfall_in_a_childs_cell_is_the_parents() {
-    let (report, problems) = judged_fixture("chain_over", GF180, CHAIN, "", &[], &[]);
+fn a_shortfall_in_a_childs_cell_that_isnt_inherited_is_the_parents() {
+    let (report, problems) = judged_fixture("chain_over", GF180, CHAIN, "", &[]);
     let m1 = layer_of(&report, "vdd", "m1");
+    assert!(m1.over.iter().all(|w| w.child.is_empty()), "{:?}", m1.over);
     let worst = &m1.over[0];
     assert!(
         ["X1", "X2"].contains(&worst.instance.as_str()),
         "{}",
         worst.instance
     );
-    assert_eq!(
-        (worst.instance_net.as_str(), worst.inner.as_str()),
-        ("vdd", "")
-    );
+    assert_eq!(worst.instance_net, "vdd");
     assert!(
         problems
             .iter()
@@ -1317,32 +1236,22 @@ fn a_shortfall_in_a_childs_cell_is_the_parents() {
     );
     assert_eq!(layer_of(&report, "vdd", "via3").worst.instance, "");
     let ratio = m1.worst.ratio;
-    let listed: [(&str, &[(&str, &str)]); 1] = [(INVERTER, &[("vdd", "m1")])];
-    let (report, problems) = judged_fixture("chain_over_stage", GF180, CHAIN, "", &[], &listed);
-    let inner = |report: &Report| -> BTreeSet<String> {
-        (layer_of(report, "vdd", "m1").over.iter())
-            .map(|w| w.inner.clone())
-            .collect()
-    };
-    assert_eq!(inner(&report), BTreeSet::from(["//t:inverter".to_string()]));
+    let (report, problems) = judged_fixture("chain_over_stage", GF180, CHAIN, "", &[]);
+    let over = &layer_of(&report, "vdd", "m1").over;
+    assert!(!over.is_empty());
+    assert!(over.iter().all(|w| w.child == INVERTER), "{over:?}");
     assert!(
         problems
             .iter()
             .any(|p| p.contains("vdd: m1 is over its limit"))
     );
-    assert!(
-        summary(&report)
-            .contains("some in children's cells whose targets list them too: //t:inverter")
-    );
     // The parent lists it.
     let own = [("vdd", "m1", ratio * 1.01)];
-    let (_, problems) = judged_fixture("chain_over_stage", GF180, CHAIN, "", &own, &listed);
+    let (_, problems) = judged_fixture("chain_over_stage", GF180, CHAIN, "", &own);
     assert!(
         problems.iter().all(|p| !p.contains("vdd: m1")),
         "{problems:?}"
     );
-    let (report, _) = judged_fixture("chain_over", GF180, CHAIN, "", &[], &listed);
-    assert_eq!(inner(&report), BTreeSet::from([String::new()]));
 }
 
 /// A descriptor that gives no limits fails the check, naming the PDK,
@@ -1350,14 +1259,14 @@ fn a_shortfall_in_a_childs_cell_is_the_parents() {
 /// unchecked, for its own reason.
 #[test]
 fn a_pdk_without_limits() {
-    let (report, problems) = judged_fixture("bare", GF180, INVERTER, "", &[], &[]);
+    let (report, problems) = judged_fixture("bare", GF180, INVERTER, "", &[]);
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(problems[0].contains(
         "//t:inverter on gf180mcuD: gf180mcuD's descriptor gives no electromigration limits"
     ));
     assert_eq!(report.error, problems[0]);
     assert_eq!(report.unchecked, "");
-    let (report, problems) = judged_fixture("bare_idle", GF180, INVERTER, "logic", &[], &[]);
+    let (report, problems) = judged_fixture("bare_idle", GF180, INVERTER, "logic", &[]);
     assert_eq!((report.unchecked.as_str(), problems.len()), ("logic", 0));
 }
 
@@ -1365,7 +1274,7 @@ fn a_pdk_without_limits() {
 /// fails, never extrapolated.
 #[test]
 fn a_use_hotter_than_every_column() {
-    let (_, problems) = judged_fixture("inverter", "sky130A", INVERTER, "", &[], &[]);
+    let (_, problems) = judged_fixture("inverter", "sky130A", INVERTER, "", &[]);
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(problems[0].contains(
         "no source covers sky130A at 125 °C: its electromigration limits are tabulated at 90 °C"
@@ -1377,7 +1286,7 @@ fn a_use_hotter_than_every_column() {
 /// line each, beside what it measured.
 #[test]
 fn current_with_no_way_out() {
-    let (report, problems) = judged_fixture("no_way_out", GF180, INVERTER, "", &[], &[]);
+    let (report, problems) = judged_fixture("no_way_out", GF180, INVERTER, "", &[]);
     // Five MOSFET corners, each with five passive corners, at three
     // supplies.
     assert_eq!(problems.len(), 75);
@@ -1399,17 +1308,17 @@ fn current_with_no_way_out() {
 /// every column's, and none at all.
 #[test]
 fn the_uses_lifetime() {
-    let (report, problems) = judged_fixture("inverter", GF180, INVERTER, "", &[], &[]);
+    let (report, problems) = judged_fixture("inverter", GF180, INVERTER, "", &[]);
     assert_eq!(problems, Vec::<String>::new());
     assert_eq!(
         report.conditions,
         "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
     );
     assert_eq!(report.states, ["midway"]);
-    let (_, problems) = judged_fixture("hot", GF180, INVERTER, "", &[], &[]);
+    let (_, problems) = judged_fixture("hot", GF180, INVERTER, "", &[]);
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(problems[0].contains("no source covers gf180mcuD at 130 °C"));
-    let (report, problems) = judged_fixture("no_lifetime", GF180, INVERTER, "", &[], &[]);
+    let (report, problems) = judged_fixture("no_lifetime", GF180, INVERTER, "", &[]);
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(problems[0].contains("//t:inverter on gf180mcuD: its requirements don't set lifetime"));
     // Nothing measured: the error alone.
@@ -1435,7 +1344,7 @@ const NOISE: f64 = 1e-7;
 /// only the solve's rounding, ties at every condition, and names the first.
 #[test]
 fn every_corner_at_the_uses_supplies_passes() {
-    let (report, problems) = judged_fixture("corners", GF180, INVERTER, "", &[], &[]);
+    let (report, problems) = judged_fixture("corners", GF180, INVERTER, "", &[]);
     assert_eq!(problems, Vec::<String>::new());
     assert_eq!(
         report.conditions,
@@ -1487,7 +1396,7 @@ fn the_report_says_what_the_spec_declares_and_refuses() {
             "a fixture whose input nothing drives",
         ),
     ] {
-        let (report, _) = judged_fixture(case, GF180, INVERTER, "", &[], &[]);
+        let (report, _) = judged_fixture(case, GF180, INVERTER, "", &[]);
         assert_eq!(report.declared, declared, "{case}");
         assert_eq!(
             (
@@ -1521,7 +1430,7 @@ fn the_test_fails_on_its_steering_whatever_was_measured() {
         steering: steering.to_string(),
         ..Default::default()
     };
-    let problems = judge(&mut measured, "//t:inv", "", &[], &[], &mut Vec::new());
+    let problems = judge(&mut measured, "//t:inv", "", &[], &mut Vec::new());
     assert_eq!(problems, [steering]);
     let mut unchecked = Report {
         cell: "pair".to_string(),
@@ -1529,14 +1438,7 @@ fn the_test_fails_on_its_steering_whatever_was_measured() {
         unchecked: "its spec declares neither".to_string(),
         ..Default::default()
     };
-    let problems = judge(
-        &mut unchecked,
-        "//t:pair",
-        "logic",
-        &[],
-        &[],
-        &mut Vec::new(),
-    );
+    let problems = judge(&mut unchecked, "//t:pair", "logic", &[], &mut Vec::new());
     assert_eq!(problems, Vec::<String>::new());
     assert_eq!(unchecked.unchecked, "logic");
     let mut bare = Report {
@@ -1545,7 +1447,7 @@ fn the_test_fails_on_its_steering_whatever_was_measured() {
         declared: vec!["the DC state midway".to_string()],
         ..Default::default()
     };
-    let problems = judge(&mut bare, "//t:inv", "", &[], &[], &mut Vec::new());
+    let problems = judge(&mut bare, "//t:inv", "", &[], &mut Vec::new());
     assert_eq!(problems, ["the check measured nothing of inv"]);
 }
 
