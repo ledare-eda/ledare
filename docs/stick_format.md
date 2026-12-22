@@ -1430,21 +1430,24 @@ joins that a cell can't take are refused sooner: a cell that no child gives, by
 the rows' placement, and a join's net with no pin in the row and a landing from
 below, by the expansion (see [Each variant checks](#each-variant-checks)).
 
-A pin that spans its cell from edge to edge, a rail as the rows read it, the vss
-and vdd rails along a cell's bottom and top, is continued by a wire or a strap
-on its own layer: each piece of the route left of the rail runs on from the
-rail's left end, and each right of it from its right end, as wide as the rail is
-across and on its middle line, as a tap row's rail is taken on beyond its ends
-(see [Rails](#rails)), as far as the route's end, the next rail pin that it
-takes, a piece between two rail pins taking the left one on to the right one, or
-a pin on its own layer that it doesn't continue, a terminal's or an upright rail
-pin's, beyond which it runs on at its own width up to the next rail pin. So
+A checked child rail that declares `continuable(...)` in its physical interface
+(such as the vdd and vss rails along a cell's top and bottom) is continued by a
+wire or a strap on its own layer when its join writes `continues = True`: each
+piece of the route left of the rail runs on from the rail's left end, and each
+right of it from its right end, as wide as the rail is across and on its middle
+line, as a tap row's rail is taken on beyond its ends (see [Rails](#rails)), as
+far as the route's end, the next continued rail pin that it takes, a piece
+between two rail pins taking the left one on to the right one, or a pin on its
+own layer that it doesn't continue, a terminal's or an upright rail pin's,
+beyond which it runs on at its own width up to the next rail pin. Without
+`continues = True`, a wire or strap makes an ordinary pin connection instead of
+continuing a checked rail. So
 
 ```python
 t_vdd := track(
-    vdd_wire := wire(
+    supply_run := wire(
         "vdd",
-        contacts(comparator, "vdd"),
+        contacts(comparator, "vdd", continues = True),
         layer = "m1",
         to = ["left", "right"],
     ),
@@ -1452,30 +1455,28 @@ t_vdd := track(
 ```
 
 takes the comparator's vdd rail on at its own width to the cell's left and right
-edges, and
-`port("vdd", sites = {"left": run_at_end(vdd_wire, "left"), "right": run_at_end(vdd_wire, "right")})`
-in `interface(...)` makes each of the two sides an exported site (or
-`union(run_at_end(vdd_wire, "left"), site("XC.vdd"), run_at_end(vdd_wire, "right"))`
-combines them with the child's rail into one continuable site). So the DAC
-comparator's supplies are two sites each, and between them the comparator's
-rail, which no pin of its cell covers: a parent's rows read neither site as a
-full-cell rail and land on each by a via or mate at its outer edge
-([procedural_layouts.md](procedural_layouts.md#rows-of-cells)). A wire that
-takes a rail pin alone, with nothing beyond it, continues it nowhere and is
-refused. A rail pin parts its route into two runs, one each side of it, and so
-does a continuation's end at a pin that it doesn't continue, where the route
-goes on at its own width, narrower than the rail: a column in brackets with sets
-whose first and last contacts two such runs hold can't land among them, and is
+edges. In `blocks/dac_comparator/dac_comparator.stk`, the block combines both
+outer runs and the comparator's rail into one full-width continuable site with
+`port("vdd", union(run_at_end(supply_run, "left"), site("XC.vdd"), run_at_end(supply_run, "right")))`
+and `continuable("vdd")` in `guarantees` (alternatively, a parent that only
+exposes the outer extensions can export them as two separate sites with
+`port("vdd", sites = {"left": run_at_end(supply_run, "left"), "right": run_at_end(supply_run, "right")})`,
+leaving the child's rail between them unexported). A wire that takes a continued
+rail pin alone, with nothing beyond it, continues it nowhere and is refused. A
+rail pin parts its route into two runs, one each side of it, and so does a
+continuation's end at a pin that it doesn't continue, where the route goes on at
+its own width, narrower than the rail: a column in brackets with sets whose
+first and last contacts two such runs hold can't land among them, and is
 refused.
 
-A rail pin that a quarter turn stands upright is crossed by a wire, which joins
-it where it passes, and continued by a column on its own layer that stands on it
-(above), as a route continues one that lies across: each piece of the column
-above the rail runs up from the rail's top end, and each below it down from its
-bottom end, as wide as the rail is across and on its middle line, as far as the
-column's end, the next such rail pin that it stands on, or a pin on its own
-layer that it stands on and doesn't continue. So, with the stage turned a
-quarter,
+A continuable rail pin that a quarter turn stands upright is crossed by a wire,
+which joins it where it passes, and continued by a column on its own layer when
+the strap that lands it writes `continues = True`, as a route continues one that
+lies across: each piece of the column above the rail runs up from the rail's top
+end, and each below it down from its bottom end, as wide as the rail is across
+and on its middle line, as far as the column's end, the next such rail pin that
+it stands on, or a pin on its own layer that it stands on and doesn't continue.
+So, with the stage turned a quarter,
 
 ```python
 columns = [
@@ -1487,13 +1488,14 @@ rows = [
     stage := cells("X1", turned = {"X1": 90}),
 ],
 straps = [
-    strap("s", [contacts(stage, "s"), s_col], layer = "m1"),
+    strap("s", [contacts(stage, "s", continues = True), s_col], layer = "m1"),
 ],
 ```
 
 takes the stage's s rail on at its own width to the cell's top and bottom edges,
-and declaring `s_col` (or its `"top"` and `"bottom"` ends) in
-`interface(ports = [...])` exports each side as a site. The column continues the
+and declaring `port("s", union(site("X1.s"), s_col))` (or exporting its `"top"`
+and `"bottom"` runs separately with `run_at_end(...)`) in
+`interface(ports = [...])` exports the continued rail. The column continues the
 rail only where it stands on it at one join alone and no wire's piece meets it
 there: where a wire crosses the rail at the column's join, the column stands on
 the pin at its own width, as on any pin. A column that stands on such a rail
@@ -1756,7 +1758,10 @@ contacts(
     *,
     only: List[Pin]? = None,
     without: List[Pin]? = None,
+    only_sites: List[Site]? = None,
+    without_sites: List[Site]? = None,
     cuts: F<Cuts>? = None,
+    continues: F<Bool>? = None,
 ) -> Join
 gate(of: Of, net: Net, *, cuts: F<Cuts>? = None, head_cuts: F<HeadCuts>? = None) -> Join
 inner(join: contacts(...) | gate(...) | Part, n: F<Int> = 1) -> Part
@@ -1768,6 +1773,8 @@ contact_set(
     *,
     only: List[Pin]? = None,
     without: List[Pin]? = None,
+    only_sites: List[Site]? = None,
+    without_sites: List[Site]? = None,
 ) -> ContactSet
 ```
 
@@ -1778,7 +1785,7 @@ join to its rightmost. The joins:
 | -- | -- |
 | a column of the wire's net | The column is joined to the wire where they cross. |
 | `contacts(row, net)` | Every source/drain contact of `net` in `row`. Each is strapped on metal 1 straight up or down to the wire. |
-| `contacts(cells, net)` | Every pin of `net` of the cells of a row of cells, landed on by a via up from each, a rail pin on the wire's own layer continued (see [Rows of cells](#rows-of-cells)). |
+| `contacts(cells, net)` | Every pin of `net` of the cells of a row of cells, landed on by a via up from each; pass `continues = True` to continue a checked child rail on the wire's own layer (see [Rows of cells](#rows-of-cells)). |
 | `contacts(units, net)` | Of a row of capacitor units whose channel on its `legs` side the wire's track stands in, every foot of `net`, each left by a stub on the plates' metal to a via onto the wire's layer beyond the row's bound, which an order holds there (see [Passive rows](#passive-rows)). |
 | `via(column, cuts = )` | The same join with a column of the wire's net, written so where it says something of its own via or where a statement names it (`tail_via := via(tail_left)`, which `left_of`, `above`, `most_gap` and `no_end_pads`' `at` name). Without either it is written as the column's bare name, and reads as it. |
 | `gate(row, net)` | One via on each gate strap of `net` in `row`. A gate strap is the poly that joins a row's gates on `net` to one gate contact: neighbouring gates on one net share one strap. |
@@ -2544,18 +2551,27 @@ and `left_of` and `above` name no landing, which its end holds already.
 `to` runs a thing on to the cell's edge: `"top"`, `"bottom"` or both on a
 column; `"left"`, `"right"` or both on a rail or a wire.
 
-Exported port sites are declared in
-`layout(interface = interface(ports = [...]))` rather than by inline keywords on
-conductors:
+Exported ports are declared in `layout(interface = interface(ports = [...]))`
+rather than by inline keywords on conductors. Each entry in `ports` is one of:
 
-| Written inside `port(name, ...)` or `port(name, sites = {...})` | The exported site is |
+- `port(name, access)` or `port(name, sites = {...})` — declares a port with one
+  unnamed site or a dict of named sites.
+- `forward("inst.port")` or `forward_group("inst", "group")` — forwards an
+  entire child port (preserving its sites and requirements) or every port of a
+  child's schematic port group directly as entries in `ports` (not nested inside
+  `port(...)`).
+
+Access expressions written inside `port(name, ...)` or
+`port(name, sites = {...})`:
+
+| Access expression | The exported site is |
 | -- | -- |
 | `col`, `wire_lbl`, `rail_lbl`, or `strap_lbl` | The whole column, wire, rail or strap; of a strap on one terminal alone that holds a via's pad, the terminal's own metal. |
 | `edge_part(thing, "top")` (or `"bottom"`, `"left"`, `"right"`) | The single piece from that edge to the nearest thing joined to it. Needs the same edge in `to`. |
 | `run_at_end(thing, "top")` (or `"bottom"`, `"left"`, `"right"`) | The entire straight run touching that edge (for example, one side of a split or continued rail). Needs the same edge in `to`. |
 | `between_joins(thing, a, b)` | The piece between two things joined to it: two tracks or rails for a column (a rail counts as joined when a strap joins it to the column); two columns for a wire, a rail or a strap. Where a wire's or a strap's columns land among the sets in its brackets, which leaves where they stand to the lowering, the pin is the run from the first of the sets' vias that they land between to the last, one rectangle: it may reach beyond `a` and `b`, and a parent lands on it wherever its pad fits and the clearance allows. |
-| `forward("inst.port")` / `site("inst.port")` / `contact_set(...)` | A forwarded site copied from a placed child cell or private subcell. |
-| `union(a, b, ...)` | One public site combining multiple exported conductor pieces on the same layer. |
+| `site("inst.port")`, `site("inst.port:key")`, or `contact_set(...)` | A single site (or filtered set of sites) copied from a placed child cell or private subcell. |
+| `union(a, b, ...)` | One public site combining multiple exported conductor pieces or child sites on the same layer. |
 
 A wire or a column that ends at its pin alone, joined at one end and running to
 no edge, can't be written: a wire's `end()` needs an image (see
