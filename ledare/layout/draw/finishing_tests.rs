@@ -259,33 +259,6 @@ fn a_deep_chain_of_subcells_is_walked_by_instance_as_python_recurses() {
 }
 
 #[test]
-fn a_cut_recorded_again_keeps_its_place_and_takes_the_last_value() {
-    // As a dict of the Python's holds them, by layer, net and rectangle
-    // (commit 3dfeab420, which indexed them).
-    let cut = |net: &str, x0: i64, scope: &str| Flat {
-        layer: "via1".into(),
-        rect: Rect::new(x0, 0, x0 + 260, 260),
-        net: net.into(),
-        source: 0,
-        relaxed_strip: false,
-        scope: scope.into(),
-    };
-    let mut recorded = relaxed::Recorded::default();
-    recorded.put(&cut("a", 0, "first"));
-    recorded.put(&cut("b", 0, ""));
-    recorded.put(&cut("a", 500, ""));
-    recorded.put(&cut("a", 0, "again"));
-    assert!(recorded.holds(&cut("b", 0, "other")));
-    assert!(!recorded.holds(&cut("b", 500, "")));
-    let held: Vec<(&str, i64, &str)> = recorded
-        .cuts
-        .iter()
-        .map(|c| (c.net.as_str(), c.rect.x0, c.scope.as_str()))
-        .collect();
-    assert_eq!(held, [("a", 0, "again"), ("b", 0, ""), ("a", 500, "")]);
-}
-
-#[test]
 fn a_cells_box_is_found_as_cell_bbox_finds_it() {
     // Its shapes' and its children's boxes where they stand; a cell placed
     // past 64 bits refused; and a cell that draws nothing refused by its

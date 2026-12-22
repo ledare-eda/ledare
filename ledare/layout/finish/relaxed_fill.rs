@@ -9,8 +9,8 @@
 //! pad would leave beside more of its net (`notch_fill`), with the readings
 //! that it shares with the end caps and the pads' rounds (`notched`,
 //! `same_near`, `poly_blocked`, `over_gate`, `on_pin`). The drawing program's
-//! passes call these (draw/finishing_relaxed.rs), and the sign-off's records
-//! its `draws_end` (proposals/done/layout_in_rust.md, step 4; decisions/
+//! passes call these (draw/finishing_relaxed/passes.rs), and the sign-off's
+//! records its `draws_end` (proposals/done/layout_in_rust.md, step 4; decisions/
 //! layout_library.md, "A finished cell draws G13's wider metal lines ...").
 //!
 //! Each answer is the old relaxed_rules.py's on the same shapes, its words and its

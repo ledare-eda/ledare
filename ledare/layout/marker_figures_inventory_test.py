@@ -150,7 +150,7 @@ INVENTORY: dict[str, InventoryEntry] = {
             }
         ),
     ),
-    "ledare/layout/draw/finishing_relaxed.rs": InventoryEntry(
+    "ledare/layout/draw/finishing_relaxed/given.rs": InventoryEntry(
         view="base view (metal relaxed spaces only)",
         reads=frozenset({("dynamic_space",)}),
     ),
@@ -158,7 +158,7 @@ INVENTORY: dict[str, InventoryEntry] = {
         view="base view (fill exclusion layer min_space_nm only)",
         reads=frozenset({("dynamic_layer_dim",)}),
     ),
-    "ledare/layout/draw/finishing_records.rs": InventoryEntry(
+    "ledare/layout/draw/finishing_records/native_shapes.rs": InventoryEntry(
         view="base view (interconnect conductors/cuts only; native via-pad classification)",
         reads=frozenset({("dynamic_enclosure", "*", "*"), ("dynamic_width",)}),
     ),

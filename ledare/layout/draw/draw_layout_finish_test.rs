@@ -2996,7 +2996,7 @@ fn lines_metal(geometry: &Geometry) -> Vec<(String, Rect, bool)> {
 #[test]
 fn g13_adds_each_strip_once_and_marked_within_the_cells_box() {
     // The old relaxed_rules_test.py's WideningTest at the drawing program, which
-    // adds the width pass's strips to the cell (draw/finishing_relaxed.rs)
+    // adds the width pass's strips to the cell (draw/finishing_relaxed/passes.rs)
     // as the Python's `widen_lines` added them to its cell (commit 4d7a17b7b's
     // review): of `test_a_mirror_pair_and_a_matched_line_beside_it_add_
     // each_strip_once`, that each strip is in the cell once, a relaxed
@@ -3033,8 +3033,8 @@ fn g13_adds_each_strip_once_and_marked_within_the_cells_box() {
 fn g13_leaves_a_sky130a_cell_as_drawn() {
     // WideningTest.test_sky130a_has_no_width_figure at the drawing
     // program: sky130A's rules give no relaxed width, so its finishing
-    // runs no width pass (draw/finishing_relaxed.rs), and the cell's lines
-    // of m3's least width, 300 nm, stay as drawn, with no strip beside
+    // runs no width pass (draw/finishing_relaxed/passes.rs), and the cell's
+    // lines of m3's least width, 300 nm, stay as drawn, with no strip beside
     // them, nor any relaxed strip in the cell.
     let ((p, q), lib, _bytes) = inverter_with_lines("SKY130A", "g13_sky130a");
     assert_eq!(p.width(), 300);

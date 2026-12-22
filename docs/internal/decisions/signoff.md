@@ -10445,7 +10445,7 @@ a device's kind matches every kind"), every layer shares one typed contract:
   statement or blocker statuses with an empty `why`) count as padless and fail
   closed as unexplained; when an unscoped partner in a shared notch-fill cluster
   or mirror pair is held padless by another pad's `no_notch_fill` statement,
-  `finishing_relaxed.rs` records `END_PAD_BLOCKED` with
+  `finishing_relaxed/passes.rs` records `END_PAD_BLOCKED` with
   `relaxed_pads::PARTNER_FILL_STATED` so it carries an explicit blocker.
 - `guidelines::classify_end_pad` holds the sole `package.end_pads` verdict
   precedence shared by the judge and `signoff_table::deck_guidelines`, matching

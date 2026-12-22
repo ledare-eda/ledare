@@ -4305,9 +4305,9 @@ so accumulating provenance in `draw_rows::provenance::DrawingProvenance` on
 GDS, layout goldens, LVS, extraction, matching, or sign-off reports. Every
 lowered wire segment, via cut (`tech.is_cut`), via pad, lowering notch fill,
 forwarded child pin (`pass_pin`), post-lowering finishing strip/end pad/notch
-fill/gate end cap (`finishing_relaxed.rs`), and native row shape records its
-exact `shape_index` (and `pin_index` for `ForwardedCopy`) before any unioning,
-keeping overlapping contributions at identical coordinates distinct across
+fill/gate end cap (`finishing_relaxed/`), and native row shape records its exact
+`shape_index` (and `pin_index` for `ForwardedCopy`) before any unioning, keeping
+overlapping contributions at identical coordinates distinct across
 `run_contributions`, `layer_ownership`, and `site_backings`. Device and row
 terminal attribution (`terminal_pieces` and `CONTRIBUTION_TERMINAL`) uses
 `connectivity::DeviceTerminalMatcher`, extracted directly from
