@@ -2308,13 +2308,13 @@ pub fn with_near_child_pins(
 
 /// The note of a conflict that says only that two pins of one placed child
 /// stand too near across for the straight runs up or down from them: which
-/// pins, how far apart they can stand and what the runs need, and what to do,
-/// the child's pins and the tracks' order first, as they may be the better
-/// fix, and a step of one run aside last. None for any other conflict, whose
-/// remedy it can't tell: it takes the two pins' windows, one order of a run at
-/// each, which alone asks for a distance, and nothing else but points that
-/// share an x. A conflict of the landings alone, which a step can't resolve,
-/// names no run.
+/// pins, how far apart they can stand and what the order of the runs asks,
+/// their landings with them, and the room of a landing's end pad where that
+/// asks the most; and what to do, the child's pins and the tracks' order
+/// first, as they may be the better fix, and a step of one run aside last.
+/// None for any other conflict, whose remedy it can't tell: it takes the two
+/// pins' windows, one order of a run at each, which alone asks for a distance,
+/// and nothing else but points that share an x.
 fn near_child_pins_note(
     conflict: &Conflict,
     expanded: &Expanded,
@@ -2347,7 +2347,7 @@ fn near_child_pins_note(
                 _ => return None,
             }
         }
-        let bounds = match points.as_slice() {
+        let twice = match points.as_slice() {
             &[(pin, 1)] => lowest.replace(pin).is_some(),
             &[(pin, -1)] => highest.replace(pin).is_some(),
             &[(_, a), (_, b)] if a == -b && row.upper == Some(0) && row.lower == 0 => false,
@@ -2356,7 +2356,7 @@ fn near_child_pins_note(
             }
             _ => return None,
         };
-        if bounds {
+        if twice {
             return None;
         }
     }
@@ -2398,10 +2398,16 @@ fn near_child_pins_note(
          (stick_format.md, \"Two pins too near for a column each\")"
             .to_string()
     };
+    let landing = if conflicts::keeps_end_room(row) {
+        "its landing and the room of an end pad, which the no_end_pads statement named above would \
+         release,"
+    } else {
+        "its landing,"
+    };
     Some(format!(
         "The placed cell `{cell}` lets its pins `{left_port}` and `{right_port}` stand at most \
-         {} um apart across, and a straight run on {layer} at each needs {} um. Moving the pins \
-         in the cell, or reordering the tracks that the runs go to, may be the better fix. Else \
+         {} um apart across, and a straight run on {layer} at each, with {landing} needs {} um. \
+         Moving the pins in the cell, or reordering the tracks that the runs go to, may be the better fix. Else \
          {step}, which helps where that pin's own landing clears the other run.",
         um_big(&apart),
         um_big(&needs),

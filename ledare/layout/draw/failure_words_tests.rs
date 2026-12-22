@@ -1695,7 +1695,7 @@ fn two_pins_of_one_child_too_near_for_straight_runs_say_what_to_do() {
     assert!(
         script.starts_with(
             "The placed cell `half` lets its pins `d` and `e` stand at most 1 um apart across, \
-             and a straight run on m4 at each needs 1.3 um. Moving the pins in the cell, "
+             and a straight run on m4 at each, with its landing, needs 1.3 um. Moving the pins "
         ),
         "{script}"
     );
@@ -1709,6 +1709,17 @@ fn two_pins_of_one_child_too_near_for_straight_runs_say_what_to_do() {
     (order.lower, order.upper) = (-1000, Some(-260));
     turned.conflict.factors.as_mut().expect("factors")[2] = BigInt::from(-1);
     assert_eq!(turned.note("script"), Some(script.clone()));
+    // An order that the room of a landing's end pad sets says what releases it.
+    let mut room = NearPins::new();
+    room.conflict.rows[2].reason = format!("order{}d_land's end pad", conflicts::END_ROOM);
+    let said = room.note("script").expect("a note");
+    assert!(
+        said.contains(
+            "with its landing and the room of an end pad, which the no_end_pads statement named \
+             above would release, needs 1.3 um."
+        ),
+        "{said}"
+    );
     // It follows the failure's own notes.
     let failure = Failure::Constraint(ConstraintFailure {
         held: None,

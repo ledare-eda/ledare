@@ -2090,9 +2090,12 @@ says:
 
 Two pins of a placed child stand where the child put them. Where they are too
 near across for a column on each, the drawing is refused, and says how far apart
-the pins let the columns stand and what the columns need. Moving the pins in the
-child, or reordering the tracks that the columns go to so that neither column
-passes the other pin, is often the better fix. Where neither suits, write one
+the pins let the columns stand and what the columns need, with their vias on the
+pins. Moving the pins in the child, or reordering the tracks that the columns go
+to so that neither column passes the other pin, is often the better fix. Where
+the distance is the room of a via's end pad, the message says so, and a
+`no_end_pads` statement, with its reason, releases it (see
+[Stating a choice](#stating-a-choice)). Where none of these suits, write one
 column beside its pin rather than on it, and its wire steps across to it:
 
 | Written | Says |

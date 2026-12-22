@@ -592,7 +592,8 @@ runs out of time instead ("metric solve did not finish"). To resolve a conflict,
 change one of its constraints: an order (in a diagram, where an element is
 drawn), a path, a row gap or a size. Where the lines say only that two pins of
 one placed child stand too near across for a straight run at each, a drawing
-says so after them, with what the runs need and what to change
+says so after them, with what the runs and their landings need and what to
+change
 ([Two pins too near for a column each](stick_format.md#two-pins-too-near-for-a-column-each),
 [Stepping a run aside](procedural_layouts.md#stepping-a-run-aside)).
 

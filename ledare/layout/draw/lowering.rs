@@ -1877,11 +1877,11 @@ fn signal_name(number: i32) -> String {
 
 /// What a failed request of the lowering was asked with: the first request
 /// `first`, of whose lowering it is; the limits that it was solved at, as
-/// its result names them; the rows' declarations, whose gap statements say a
-/// conflict's room, where given; the rows' declarations again, a script's
-/// too, whose rows of cells say which pins are a placed child's; and the
-/// flags of the limits that the program was given, which a room's request is
-/// run with too.
+/// its result names them; `declared`, the rows' declarations whose gap
+/// statements say a conflict's room, a diagram's alone; `rows`, the same of a
+/// script too, whose rows of cells say which pins are a placed child's; and
+/// the flags of the limits that the program was given, which a room's request
+/// is run with too.
 struct Failing<'a> {
     first: &'a RequestMessage,
     limits: Option<&'a LimitsMessage>,

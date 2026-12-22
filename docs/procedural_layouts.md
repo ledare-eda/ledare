@@ -1377,11 +1377,14 @@ def layout():
 
 Two pins of a placed child stand where the child put them. Where they are too
 near across for a straight run up or down at each, the drawing is refused, and
-says how far apart the pins let the runs stand and what the runs need. Moving
-the pins in the child, or reordering the tracks that the runs go to so that
-neither run passes the other pin, is often the better fix, as it leaves both
-runs straight. Where neither suits, take one run a short way across first, on
-its own metal, from its landing to a `junction`, and run it on from there:
+says how far apart the pins let the runs stand and what the runs need, with
+their landings. Moving the pins in the child, or reordering the tracks that the
+runs go to so that neither run passes the other pin, is often the better fix, as
+it leaves both runs straight. Where the distance is the room of a landing's end
+pad, the message says so, and a `no_end_pads` statement, with its reason,
+releases it ([Statements](#statements)). Where none of these suits, take one run
+a short way across first, on its own metal, from its landing to a `junction`,
+and run it on from there:
 
 ```python
 [d] = contacts("core", "d")
