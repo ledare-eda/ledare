@@ -1368,7 +1368,7 @@ fn untaken_room(
         } else {
             format!(
                 "or take it by a wire of its own, \
-                 `track(wire(\"{net}\", contacts({name}, \"{net}\")))`"
+                 `track(wire(\"{net}\", contacts({name})))`"
             )
         }
     };

@@ -255,50 +255,50 @@ provenance:
   t_drains_pair.x/pair.x.sd.14.via: ota.stk:43:34: the via of the wire of "x" on `t_drains_pair` over one of `pair`'s contacts of "x" in its left half
   load.x.gate.0: ota.stk:44:33: one of `load`'s gate straps of "x"
   t_drains_pair.x/load.x.gate.0.via: ota.stk:44:33: the via of the wire of "x" on `t_drains_pair` over one of `load`'s gate straps of "x"
-  x@t_drains_pair: ota.stk:43:68: the landing of `x` on the wire of "x" on `t_drains_pair` among the sets in its brackets
+  x@t_drains_pair: ota.stk:43:63: the landing of `x` on the wire of "x" on `t_drains_pair` among the sets in its brackets
   pair.out.sd.2: ota.stk:48:34: one of `pair`'s contacts of "out" in its right half
   t_drains_pair.out/pair.out.sd.2.via: ota.stk:48:34: the via of the wire of "out" on `t_drains_pair` over one of `pair`'s contacts of "out" in its right half
   pair.out.sd.3: ota.stk:49:33: one of `pair`'s contacts of "out" in its right half
   t_drains_pair.out/pair.out.sd.3.via: ota.stk:49:33: the via of the wire of "out" on `t_drains_pair` over one of `pair`'s contacts of "out" in its right half
   pair.out.sd.4: ota.stk:49:33: one of `pair`'s contacts of "out" in its right half
   t_drains_pair.out/pair.out.sd.4.via: ota.stk:49:33: the via of the wire of "out" on `t_drains_pair` over one of `pair`'s contacts of "out" in its right half
-  out@t_drains_pair: ota.stk:48:71: the landing of `out` on the wire of "out" on `t_drains_pair` among the sets in its brackets
+  out@t_drains_pair: ota.stk:48:64: the landing of `out` on the wire of "out" on `t_drains_pair` among the sets in its brackets
   pair.tail.sd.5: ota.stk:55:33: one of `pair`'s contacts of "tail" in its left half
   t_tail_pair.tail/pair.tail.sd.5.via: ota.stk:55:33: the via of the wire of "tail" on `t_tail_pair` over one of `pair`'s contacts of "tail" in its left half
   pair.tail.sd.6: ota.stk:55:33: one of `pair`'s contacts of "tail" in its left half
   t_tail_pair.tail/pair.tail.sd.6.via: ota.stk:55:33: the via of the wire of "tail" on `t_tail_pair` over one of `pair`'s contacts of "tail" in its left half
   pair.tail.sd.7: ota.stk:55:33: one of `pair`'s contacts of "tail" in its left half
   t_tail_pair.tail/pair.tail.sd.7.via: ota.stk:55:33: the via of the wire of "tail" on `t_tail_pair` over one of `pair`'s contacts of "tail" in its left half
-  pair.tail.sd.8: ota.stk:57:37: one of `pair`'s contacts of "tail" in its left half
-  t_tail_pair.tail/pair.tail.sd.8.via: ota.stk:57:37: the via of the wire of "tail" on `t_tail_pair` over one of `pair`'s contacts of "tail" in its left half
-  pair.tail.sd.9: ota.stk:61:33: one of `pair`'s contacts of "tail" in its right half
-  t_tail_pair.tail/pair.tail.sd.9.via: ota.stk:61:33: the via of the wire of "tail" on `t_tail_pair` over one of `pair`'s contacts of "tail" in its right half
-  pair.tail.sd.10: ota.stk:61:33: one of `pair`'s contacts of "tail" in its right half
-  t_tail_pair.tail/pair.tail.sd.10.via: ota.stk:61:33: the via of the wire of "tail" on `t_tail_pair` over one of `pair`'s contacts of "tail" in its right half
-  pair.tail.sd.11: ota.stk:61:33: one of `pair`'s contacts of "tail" in its right half
-  t_tail_pair.tail/pair.tail.sd.11.via: ota.stk:61:33: the via of the wire of "tail" on `t_tail_pair` over one of `pair`'s contacts of "tail" in its right half
-  tail@t_tail_pair: ota.stk:59:37: the landing of `tail` on the wire of "tail" on `t_tail_pair` among the sets in its brackets
-  pair.inp.gate.1: ota.stk:68:47: one of `pair`'s gate straps of "inp"
-  inp/pair.inp.gate.1.via: ota.stk:68:47: the via of the wire of "inp" on `t_inputs` over one of `pair`'s gate straps of "inp"
-  inp.left: ota.stk:68:40: the free end of the wire of "inp" on `t_inputs`
-  pair.inn.gate.0: ota.stk:69:40: one of `pair`'s gate straps of "inn"
-  inn/pair.inn.gate.0.via: ota.stk:69:40: the via of the wire of "inn" on `t_inputs` over one of `pair`'s gate straps of "inn"
-  inn.right: ota.stk:69:59: the free end of the wire of "inn" on `t_inputs`
-  bias.tail.sd.2: ota.stk:73:65: one of `bias`'s contacts of "tail"
-  t_tail_bias.tail/bias.tail.sd.2.via: ota.stk:73:65: the via of the wire of "tail" on `t_tail_bias` over one of `bias`'s contacts of "tail"
-  bias.tail.sd.3: ota.stk:73:65: one of `bias`'s contacts of "tail"
-  t_tail_bias.tail/bias.tail.sd.3.via: ota.stk:73:65: the via of the wire of "tail" on `t_tail_bias` over one of `bias`'s contacts of "tail"
-  tail@t_tail_bias: ota.stk:73:89: the landing of `tail` on the wire of "tail" on `t_tail_bias` among the sets in its brackets
-  bias.vss.sd.4: ota.stk:76:36: one of `bias`'s contacts of "vss"
-  vss/bias.vss.sd.4: ota.stk:76:36: the pin of `vss` where one of `bias`'s contacts of "vss" is strapped to it
-  bias.vss.sd.5: ota.stk:76:36: one of `bias`'s contacts of "vss"
-  vss/bias.vss.sd.5: ota.stk:76:36: the pin of `vss` where one of `bias`'s contacts of "vss" is strapped to it
-  bias.vss.sd.6: ota.stk:76:36: one of `bias`'s contacts of "vss"
-  vss/bias.vss.sd.6: ota.stk:76:36: the pin of `vss` where one of `bias`'s contacts of "vss" is strapped to it
-  bias.vss.sd.7: ota.stk:76:36: one of `bias`'s contacts of "vss"
-  vss/bias.vss.sd.7: ota.stk:76:36: the pin of `vss` where one of `bias`'s contacts of "vss" is strapped to it
-  bias.ibias.sd.1: ota.stk:79:45: one of `bias`'s contacts of "ibias"
-  bias.ibias.gate.0: ota.stk:79:70: one of `bias`'s gate straps of "ibias"
+  pair.tail.sd.8: ota.stk:56:34: one of `pair`'s contacts of "tail" in its left half
+  t_tail_pair.tail/pair.tail.sd.8.via: ota.stk:56:34: the via of the wire of "tail" on `t_tail_pair` over one of `pair`'s contacts of "tail" in its left half
+  pair.tail.sd.9: ota.stk:57:33: one of `pair`'s contacts of "tail" in its right half
+  t_tail_pair.tail/pair.tail.sd.9.via: ota.stk:57:33: the via of the wire of "tail" on `t_tail_pair` over one of `pair`'s contacts of "tail" in its right half
+  pair.tail.sd.10: ota.stk:57:33: one of `pair`'s contacts of "tail" in its right half
+  t_tail_pair.tail/pair.tail.sd.10.via: ota.stk:57:33: the via of the wire of "tail" on `t_tail_pair` over one of `pair`'s contacts of "tail" in its right half
+  pair.tail.sd.11: ota.stk:57:33: one of `pair`'s contacts of "tail" in its right half
+  t_tail_pair.tail/pair.tail.sd.11.via: ota.stk:57:33: the via of the wire of "tail" on `t_tail_pair` over one of `pair`'s contacts of "tail" in its right half
+  tail@t_tail_pair: ota.stk:56:93: the landing of `tail` on the wire of "tail" on `t_tail_pair` among the sets in its brackets
+  pair.inp.gate.1: ota.stk:64:47: one of `pair`'s gate straps of "inp"
+  inp/pair.inp.gate.1.via: ota.stk:64:47: the via of the wire of "inp" on `t_inputs` over one of `pair`'s gate straps of "inp"
+  inp.left: ota.stk:64:40: the free end of the wire of "inp" on `t_inputs`
+  pair.inn.gate.0: ota.stk:65:40: one of `pair`'s gate straps of "inn"
+  inn/pair.inn.gate.0.via: ota.stk:65:40: the via of the wire of "inn" on `t_inputs` over one of `pair`'s gate straps of "inn"
+  inn.right: ota.stk:65:52: the free end of the wire of "inn" on `t_inputs`
+  bias.tail.sd.2: ota.stk:69:65: one of `bias`'s contacts of "tail"
+  t_tail_bias.tail/bias.tail.sd.2.via: ota.stk:69:65: the via of the wire of "tail" on `t_tail_bias` over one of `bias`'s contacts of "tail"
+  bias.tail.sd.3: ota.stk:69:65: one of `bias`'s contacts of "tail"
+  t_tail_bias.tail/bias.tail.sd.3.via: ota.stk:69:65: the via of the wire of "tail" on `t_tail_bias` over one of `bias`'s contacts of "tail"
+  tail@t_tail_bias: ota.stk:69:81: the landing of `tail` on the wire of "tail" on `t_tail_bias` among the sets in its brackets
+  bias.vss.sd.4: ota.stk:72:36: one of `bias`'s contacts of "vss"
+  vss/bias.vss.sd.4: ota.stk:72:36: the pin of `vss` where one of `bias`'s contacts of "vss" is strapped to it
+  bias.vss.sd.5: ota.stk:72:36: one of `bias`'s contacts of "vss"
+  vss/bias.vss.sd.5: ota.stk:72:36: the pin of `vss` where one of `bias`'s contacts of "vss" is strapped to it
+  bias.vss.sd.6: ota.stk:72:36: one of `bias`'s contacts of "vss"
+  vss/bias.vss.sd.6: ota.stk:72:36: the pin of `vss` where one of `bias`'s contacts of "vss" is strapped to it
+  bias.vss.sd.7: ota.stk:72:36: one of `bias`'s contacts of "vss"
+  vss/bias.vss.sd.7: ota.stk:72:36: the pin of `vss` where one of `bias`'s contacts of "vss" is strapped to it
+  bias.ibias.sd.1: ota.stk:75:45: one of `bias`'s contacts of "ibias"
+  bias.ibias.gate.0: ota.stk:75:61: one of `bias`'s gate straps of "ibias"
   x/t_drains_pair-t_drains_load: ota.stk:19:17: a piece of `x`
   tail/t_tail_bias-t_tail_pair: ota.stk:20:17: a piece of `tail`
   out/t_drains_pair-t_drains_load: ota.stk:21:17: a piece of `out`
@@ -328,28 +328,28 @@ provenance:
   t_tail_pair.tail/pair.tail.sd.5.escape: ota.stk:55:33: the escape from one of `pair`'s contacts of "tail" in its left half to the wire of "tail" on `t_tail_pair`
   t_tail_pair.tail/pair.tail.sd.6.escape: ota.stk:55:33: the escape from one of `pair`'s contacts of "tail" in its left half to the wire of "tail" on `t_tail_pair`
   t_tail_pair.tail/pair.tail.sd.7.escape: ota.stk:55:33: the escape from one of `pair`'s contacts of "tail" in its left half to the wire of "tail" on `t_tail_pair`
-  t_tail_pair.tail/pair.tail.sd.8.escape: ota.stk:57:37: the escape from one of `pair`'s contacts of "tail" in its left half to the wire of "tail" on `t_tail_pair`
-  t_tail_pair.tail/pair.tail.sd.9.escape: ota.stk:61:33: the escape from one of `pair`'s contacts of "tail" in its right half to the wire of "tail" on `t_tail_pair`
-  t_tail_pair.tail/pair.tail.sd.10.escape: ota.stk:61:33: the escape from one of `pair`'s contacts of "tail" in its right half to the wire of "tail" on `t_tail_pair`
-  t_tail_pair.tail/pair.tail.sd.11.escape: ota.stk:61:33: the escape from one of `pair`'s contacts of "tail" in its right half to the wire of "tail" on `t_tail_pair`
+  t_tail_pair.tail/pair.tail.sd.8.escape: ota.stk:56:34: the escape from one of `pair`'s contacts of "tail" in its left half to the wire of "tail" on `t_tail_pair`
+  t_tail_pair.tail/pair.tail.sd.9.escape: ota.stk:57:33: the escape from one of `pair`'s contacts of "tail" in its right half to the wire of "tail" on `t_tail_pair`
+  t_tail_pair.tail/pair.tail.sd.10.escape: ota.stk:57:33: the escape from one of `pair`'s contacts of "tail" in its right half to the wire of "tail" on `t_tail_pair`
+  t_tail_pair.tail/pair.tail.sd.11.escape: ota.stk:57:33: the escape from one of `pair`'s contacts of "tail" in its right half to the wire of "tail" on `t_tail_pair`
   t_tail_pair.tail/pair.tail.sd.5-pair.tail.sd.6: ota.stk:53:29: a piece of the wire of "tail" on `t_tail_pair`
   t_tail_pair.tail/pair.tail.sd.6-pair.tail.sd.7: ota.stk:53:29: a piece of the wire of "tail" on `t_tail_pair`
   t_tail_pair.tail/pair.tail.sd.7-pair.tail.sd.8: ota.stk:53:29: a piece of the wire of "tail" on `t_tail_pair`
   t_tail_pair.tail/pair.tail.sd.8-pair.tail.sd.9: ota.stk:53:29: a piece of the wire of "tail" on `t_tail_pair`
   t_tail_pair.tail/pair.tail.sd.9-pair.tail.sd.10: ota.stk:53:29: a piece of the wire of "tail" on `t_tail_pair`
   t_tail_pair.tail/pair.tail.sd.10-pair.tail.sd.11: ota.stk:53:29: a piece of the wire of "tail" on `t_tail_pair`
-  inp/pair.inp.gate.1.escape: ota.stk:68:47: the escape from one of `pair`'s gate straps of "inp" to the wire of "inp" on `t_inputs`
-  inp/left-pair.inp.gate.1: ota.stk:68:21: a piece of the wire of "inp" on `t_inputs`
-  inn/pair.inn.gate.0.escape: ota.stk:69:40: the escape from one of `pair`'s gate straps of "inn" to the wire of "inn" on `t_inputs`
-  inn/pair.inn.gate.0-right: ota.stk:69:21: a piece of the wire of "inn" on `t_inputs`
-  t_tail_bias.tail/bias.tail.sd.2.escape: ota.stk:73:65: the escape from one of `bias`'s contacts of "tail" to the wire of "tail" on `t_tail_bias`
-  t_tail_bias.tail/bias.tail.sd.3.escape: ota.stk:73:65: the escape from one of `bias`'s contacts of "tail" to the wire of "tail" on `t_tail_bias`
-  t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota.stk:73:51: a piece of the wire of "tail" on `t_tail_bias`
-  vss/bias.vss.sd.4.strap: ota.stk:76:36: the strap on m1 from one of `bias`'s contacts of "vss" to `vss`
-  vss/bias.vss.sd.5.strap: ota.stk:76:36: the strap on m1 from one of `bias`'s contacts of "vss" to `vss`
-  vss/bias.vss.sd.6.strap: ota.stk:76:36: the strap on m1 from one of `bias`'s contacts of "vss" to `vss`
-  vss/bias.vss.sd.7.strap: ota.stk:76:36: the strap on m1 from one of `bias`'s contacts of "vss" to `vss`
-  strap.ibias.bias-bias.gate/bias.ibias.sd.1: ota.stk:79:45: the diode strap.ibias.bias-bias.gate's strap from one of `bias`'s contacts of "ibias" to its gate straps
+  inp/pair.inp.gate.1.escape: ota.stk:64:47: the escape from one of `pair`'s gate straps of "inp" to the wire of "inp" on `t_inputs`
+  inp/left-pair.inp.gate.1: ota.stk:64:21: a piece of the wire of "inp" on `t_inputs`
+  inn/pair.inn.gate.0.escape: ota.stk:65:40: the escape from one of `pair`'s gate straps of "inn" to the wire of "inn" on `t_inputs`
+  inn/pair.inn.gate.0-right: ota.stk:65:21: a piece of the wire of "inn" on `t_inputs`
+  t_tail_bias.tail/bias.tail.sd.2.escape: ota.stk:69:65: the escape from one of `bias`'s contacts of "tail" to the wire of "tail" on `t_tail_bias`
+  t_tail_bias.tail/bias.tail.sd.3.escape: ota.stk:69:65: the escape from one of `bias`'s contacts of "tail" to the wire of "tail" on `t_tail_bias`
+  t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota.stk:69:51: a piece of the wire of "tail" on `t_tail_bias`
+  vss/bias.vss.sd.4.strap: ota.stk:72:36: the strap on m1 from one of `bias`'s contacts of "vss" to `vss`
+  vss/bias.vss.sd.5.strap: ota.stk:72:36: the strap on m1 from one of `bias`'s contacts of "vss" to `vss`
+  vss/bias.vss.sd.6.strap: ota.stk:72:36: the strap on m1 from one of `bias`'s contacts of "vss" to `vss`
+  vss/bias.vss.sd.7.strap: ota.stk:72:36: the strap on m1 from one of `bias`'s contacts of "vss" to `vss`
+  strap.ibias.bias-bias.gate/bias.ibias.sd.1: ota.stk:75:45: the diode strap.ibias.bias-bias.gate's strap from one of `bias`'s contacts of "ibias" to its gate straps
   t_drains_load.x/load.x.sd.8: ota.stk:30:40: the access from the wire of "x" on `t_drains_load` to one of `load`'s contacts of "x" in its left half
   t_drains_load.x/load.x.sd.9: ota.stk:30:40: the access from the wire of "x" on `t_drains_load` to one of `load`'s contacts of "x" in its left half
   t_drains_load.out/load.out.sd.1: ota.stk:31:42: the access from the wire of "out" on `t_drains_load` to one of `load`'s contacts of "out" in its right half
@@ -364,14 +364,14 @@ provenance:
   t_tail_pair.tail/pair.tail.sd.5: ota.stk:55:33: the access from the wire of "tail" on `t_tail_pair` to one of `pair`'s contacts of "tail" in its left half
   t_tail_pair.tail/pair.tail.sd.6: ota.stk:55:33: the access from the wire of "tail" on `t_tail_pair` to one of `pair`'s contacts of "tail" in its left half
   t_tail_pair.tail/pair.tail.sd.7: ota.stk:55:33: the access from the wire of "tail" on `t_tail_pair` to one of `pair`'s contacts of "tail" in its left half
-  t_tail_pair.tail/pair.tail.sd.8: ota.stk:57:37: the access from the wire of "tail" on `t_tail_pair` to one of `pair`'s contacts of "tail" in its left half
-  t_tail_pair.tail/pair.tail.sd.9: ota.stk:61:33: the access from the wire of "tail" on `t_tail_pair` to one of `pair`'s contacts of "tail" in its right half
-  t_tail_pair.tail/pair.tail.sd.10: ota.stk:61:33: the access from the wire of "tail" on `t_tail_pair` to one of `pair`'s contacts of "tail" in its right half
-  t_tail_pair.tail/pair.tail.sd.11: ota.stk:61:33: the access from the wire of "tail" on `t_tail_pair` to one of `pair`'s contacts of "tail" in its right half
-  inp/pair.inp.gate.1: ota.stk:68:47: the access from the wire of "inp" on `t_inputs` to one of `pair`'s gate straps of "inp"
-  inn/pair.inn.gate.0: ota.stk:69:40: the access from the wire of "inn" on `t_inputs` to one of `pair`'s gate straps of "inn"
-  t_tail_bias.tail/bias.tail.sd.2: ota.stk:73:65: the access from the wire of "tail" on `t_tail_bias` to one of `bias`'s contacts of "tail"
-  t_tail_bias.tail/bias.tail.sd.3: ota.stk:73:65: the access from the wire of "tail" on `t_tail_bias` to one of `bias`'s contacts of "tail"
+  t_tail_pair.tail/pair.tail.sd.8: ota.stk:56:34: the access from the wire of "tail" on `t_tail_pair` to one of `pair`'s contacts of "tail" in its left half
+  t_tail_pair.tail/pair.tail.sd.9: ota.stk:57:33: the access from the wire of "tail" on `t_tail_pair` to one of `pair`'s contacts of "tail" in its right half
+  t_tail_pair.tail/pair.tail.sd.10: ota.stk:57:33: the access from the wire of "tail" on `t_tail_pair` to one of `pair`'s contacts of "tail" in its right half
+  t_tail_pair.tail/pair.tail.sd.11: ota.stk:57:33: the access from the wire of "tail" on `t_tail_pair` to one of `pair`'s contacts of "tail" in its right half
+  inp/pair.inp.gate.1: ota.stk:64:47: the access from the wire of "inp" on `t_inputs` to one of `pair`'s gate straps of "inp"
+  inn/pair.inn.gate.0: ota.stk:65:40: the access from the wire of "inn" on `t_inputs` to one of `pair`'s gate straps of "inn"
+  t_tail_bias.tail/bias.tail.sd.2: ota.stk:69:65: the access from the wire of "tail" on `t_tail_bias` to one of `bias`'s contacts of "tail"
+  t_tail_bias.tail/bias.tail.sd.3: ota.stk:69:65: the access from the wire of "tail" on `t_tail_bias` to one of `bias`'s contacts of "tail"
   left_of(x, out)/x/t_drains_pair-t_drains_load/out/t_drains_pair-t_drains_load: ota.stk:21:17: the order of `x` left of `out`, as `columns` writes them and their metal on m3 overlaps in height
   left_of(x, out)/x@t_drains_load/out@t_drains_load: ota.stk:21:17: the order of `x` left of `out`, as `columns` writes them and their metal on m2 overlaps in height
   left_of(x, out)/x@t_drains_pair/out@t_drains_pair: ota.stk:21:17: the order of `x` left of `out`, as `columns` writes them and their metal on m2 overlaps in height
@@ -381,25 +381,25 @@ provenance:
   above(t_drains_load, t_drains_pair)/t_drains_load.out/load.out.sd.1-load.out.sd.2/t_drains_pair.out/pair.out.sd.2-pair.out.sd.3: ota.stk:39:25: the order of `t_drains_load` above `t_drains_pair`, as the frame's lines write them and both have wires on m2
   above(t_drains_load, t_tail_pair)/t_drains_load.x/load.x.sd.8-load.x.sd.9/t_tail_pair.tail/pair.tail.sd.5-pair.tail.sd.6: ota.stk:52:25: the order of `t_drains_load` above `t_tail_pair`, as the frame's lines write them and both have wires on m2
   above(t_drains_load, t_tail_pair)/t_drains_load.out/load.out.sd.1-load.out.sd.2/t_tail_pair.tail/pair.tail.sd.5-pair.tail.sd.6: ota.stk:52:25: the order of `t_drains_load` above `t_tail_pair`, as the frame's lines write them and both have wires on m2
-  above(t_drains_load, t_inputs)/t_drains_load.x/load.x.sd.8-load.x.sd.9/inp/left-pair.inp.gate.1: ota.stk:67:17: the order of `t_drains_load` above `t_inputs`, as the frame's lines write them and both have wires on m2
-  above(t_drains_load, t_inputs)/t_drains_load.x/load.x.sd.8-load.x.sd.9/inn/pair.inn.gate.0-right: ota.stk:67:17: the order of `t_drains_load` above `t_inputs`, as the frame's lines write them and both have wires on m2
-  above(t_drains_load, t_inputs)/t_drains_load.out/load.out.sd.1-load.out.sd.2/inp/left-pair.inp.gate.1: ota.stk:67:17: the order of `t_drains_load` above `t_inputs`, as the frame's lines write them and both have wires on m2
-  above(t_drains_load, t_inputs)/t_drains_load.out/load.out.sd.1-load.out.sd.2/inn/pair.inn.gate.0-right: ota.stk:67:17: the order of `t_drains_load` above `t_inputs`, as the frame's lines write them and both have wires on m2
-  above(t_drains_load, t_tail_bias)/t_drains_load.x/load.x.sd.8-load.x.sd.9/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota.stk:73:30: the order of `t_drains_load` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
-  above(t_drains_load, t_tail_bias)/t_drains_load.out/load.out.sd.1-load.out.sd.2/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota.stk:73:30: the order of `t_drains_load` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(t_drains_load, t_inputs)/t_drains_load.x/load.x.sd.8-load.x.sd.9/inp/left-pair.inp.gate.1: ota.stk:63:17: the order of `t_drains_load` above `t_inputs`, as the frame's lines write them and both have wires on m2
+  above(t_drains_load, t_inputs)/t_drains_load.x/load.x.sd.8-load.x.sd.9/inn/pair.inn.gate.0-right: ota.stk:63:17: the order of `t_drains_load` above `t_inputs`, as the frame's lines write them and both have wires on m2
+  above(t_drains_load, t_inputs)/t_drains_load.out/load.out.sd.1-load.out.sd.2/inp/left-pair.inp.gate.1: ota.stk:63:17: the order of `t_drains_load` above `t_inputs`, as the frame's lines write them and both have wires on m2
+  above(t_drains_load, t_inputs)/t_drains_load.out/load.out.sd.1-load.out.sd.2/inn/pair.inn.gate.0-right: ota.stk:63:17: the order of `t_drains_load` above `t_inputs`, as the frame's lines write them and both have wires on m2
+  above(t_drains_load, t_tail_bias)/t_drains_load.x/load.x.sd.8-load.x.sd.9/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota.stk:69:30: the order of `t_drains_load` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(t_drains_load, t_tail_bias)/t_drains_load.out/load.out.sd.1-load.out.sd.2/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota.stk:69:30: the order of `t_drains_load` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
   above(t_drains_pair, t_tail_pair)/t_drains_pair.x/pair.x.sd.12-pair.x.sd.13/t_tail_pair.tail/pair.tail.sd.5-pair.tail.sd.6: ota.stk:52:25: the order of `t_drains_pair` above `t_tail_pair`, as the frame's lines write them and both have wires on m2
   above(t_drains_pair, t_tail_pair)/t_drains_pair.out/pair.out.sd.2-pair.out.sd.3/t_tail_pair.tail/pair.tail.sd.5-pair.tail.sd.6: ota.stk:52:25: the order of `t_drains_pair` above `t_tail_pair`, as the frame's lines write them and both have wires on m2
-  above(t_drains_pair, t_inputs)/t_drains_pair.x/pair.x.sd.12-pair.x.sd.13/inp/left-pair.inp.gate.1: ota.stk:67:17: the order of `t_drains_pair` above `t_inputs`, as the frame's lines write them and both have wires on m2
-  above(t_drains_pair, t_inputs)/t_drains_pair.x/pair.x.sd.12-pair.x.sd.13/inn/pair.inn.gate.0-right: ota.stk:67:17: the order of `t_drains_pair` above `t_inputs`, as the frame's lines write them and both have wires on m2
-  above(t_drains_pair, t_inputs)/t_drains_pair.out/pair.out.sd.2-pair.out.sd.3/inp/left-pair.inp.gate.1: ota.stk:67:17: the order of `t_drains_pair` above `t_inputs`, as the frame's lines write them and both have wires on m2
-  above(t_drains_pair, t_inputs)/t_drains_pair.out/pair.out.sd.2-pair.out.sd.3/inn/pair.inn.gate.0-right: ota.stk:67:17: the order of `t_drains_pair` above `t_inputs`, as the frame's lines write them and both have wires on m2
-  above(t_drains_pair, t_tail_bias)/t_drains_pair.x/pair.x.sd.12-pair.x.sd.13/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota.stk:73:30: the order of `t_drains_pair` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
-  above(t_drains_pair, t_tail_bias)/t_drains_pair.out/pair.out.sd.2-pair.out.sd.3/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota.stk:73:30: the order of `t_drains_pair` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
-  above(t_tail_pair, t_inputs)/t_tail_pair.tail/pair.tail.sd.5-pair.tail.sd.6/inp/left-pair.inp.gate.1: ota.stk:67:17: the order of `t_tail_pair` above `t_inputs`, as the frame's lines write them and both have wires on m2
-  above(t_tail_pair, t_inputs)/t_tail_pair.tail/pair.tail.sd.5-pair.tail.sd.6/inn/pair.inn.gate.0-right: ota.stk:67:17: the order of `t_tail_pair` above `t_inputs`, as the frame's lines write them and both have wires on m2
-  above(t_tail_pair, t_tail_bias)/t_tail_pair.tail/pair.tail.sd.5-pair.tail.sd.6/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota.stk:73:30: the order of `t_tail_pair` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
-  above(t_inputs, t_tail_bias)/inp/left-pair.inp.gate.1/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota.stk:73:30: the order of `t_inputs` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
-  above(t_inputs, t_tail_bias)/inn/pair.inn.gate.0-right/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota.stk:73:30: the order of `t_inputs` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(t_drains_pair, t_inputs)/t_drains_pair.x/pair.x.sd.12-pair.x.sd.13/inp/left-pair.inp.gate.1: ota.stk:63:17: the order of `t_drains_pair` above `t_inputs`, as the frame's lines write them and both have wires on m2
+  above(t_drains_pair, t_inputs)/t_drains_pair.x/pair.x.sd.12-pair.x.sd.13/inn/pair.inn.gate.0-right: ota.stk:63:17: the order of `t_drains_pair` above `t_inputs`, as the frame's lines write them and both have wires on m2
+  above(t_drains_pair, t_inputs)/t_drains_pair.out/pair.out.sd.2-pair.out.sd.3/inp/left-pair.inp.gate.1: ota.stk:63:17: the order of `t_drains_pair` above `t_inputs`, as the frame's lines write them and both have wires on m2
+  above(t_drains_pair, t_inputs)/t_drains_pair.out/pair.out.sd.2-pair.out.sd.3/inn/pair.inn.gate.0-right: ota.stk:63:17: the order of `t_drains_pair` above `t_inputs`, as the frame's lines write them and both have wires on m2
+  above(t_drains_pair, t_tail_bias)/t_drains_pair.x/pair.x.sd.12-pair.x.sd.13/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota.stk:69:30: the order of `t_drains_pair` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(t_drains_pair, t_tail_bias)/t_drains_pair.out/pair.out.sd.2-pair.out.sd.3/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota.stk:69:30: the order of `t_drains_pair` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(t_tail_pair, t_inputs)/t_tail_pair.tail/pair.tail.sd.5-pair.tail.sd.6/inp/left-pair.inp.gate.1: ota.stk:63:17: the order of `t_tail_pair` above `t_inputs`, as the frame's lines write them and both have wires on m2
+  above(t_tail_pair, t_inputs)/t_tail_pair.tail/pair.tail.sd.5-pair.tail.sd.6/inn/pair.inn.gate.0-right: ota.stk:63:17: the order of `t_tail_pair` above `t_inputs`, as the frame's lines write them and both have wires on m2
+  above(t_tail_pair, t_tail_bias)/t_tail_pair.tail/pair.tail.sd.5-pair.tail.sd.6/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota.stk:69:30: the order of `t_tail_pair` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(t_inputs, t_tail_bias)/inp/left-pair.inp.gate.1/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota.stk:69:30: the order of `t_inputs` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
+  above(t_inputs, t_tail_bias)/inn/pair.inn.gate.0-right/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota.stk:69:30: the order of `t_inputs` above `t_tail_bias`, as the frame's lines write them and both have wires on m2
   above(vdd, t_drains_load)/row.vdd/t_drains_load.x/load.x.sd.8-load.x.sd.9: ota.stk:29:25: the order of `t_drains_load` below `vdd`, the nearest band above its row `load`
   above(t_drains_load, pair)/t_drains_load.x/load.x.sd.8-load.x.sd.9/row.pair: ota.stk:29:25: the order of `t_drains_load` above `pair`, the nearest band below its row `load`
   above(vdd, t_drains_load)/row.vdd/t_drains_load.out/load.out.sd.1-load.out.sd.2: ota.stk:29:25: the order of `t_drains_load` below `vdd`, the nearest band above its row `load`
@@ -410,13 +410,13 @@ provenance:
   above(t_drains_pair, bias)/t_drains_pair.out/pair.out.sd.2-pair.out.sd.3/row.bias: ota.stk:39:25: the order of `t_drains_pair` above `bias`, the nearest band below its row `pair`
   above(load, t_tail_pair)/row.load/t_tail_pair.tail/pair.tail.sd.5-pair.tail.sd.6: ota.stk:52:25: the order of `t_tail_pair` below `load`, the nearest band above its row `pair`
   above(t_tail_pair, bias)/t_tail_pair.tail/pair.tail.sd.5-pair.tail.sd.6/row.bias: ota.stk:52:25: the order of `t_tail_pair` above `bias`, the nearest band below its row `pair`
-  above(pair, t_inputs)/row.pair/inp/left-pair.inp.gate.1: ota.stk:67:17: the order of `t_inputs` below `pair`, the nearest band above it in `rows`
-  above(t_inputs, bias)/inp/left-pair.inp.gate.1/row.bias: ota.stk:67:17: the order of `t_inputs` above `bias`, the nearest band below it in `rows`
-  above(pair, t_inputs)/row.pair/inn/pair.inn.gate.0-right: ota.stk:67:17: the order of `t_inputs` below `pair`, the nearest band above it in `rows`
-  above(t_inputs, bias)/inn/pair.inn.gate.0-right/row.bias: ota.stk:67:17: the order of `t_inputs` above `bias`, the nearest band below it in `rows`
-  above(pair, t_tail_bias)/row.pair/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota.stk:73:30: the order of `t_tail_bias` below `pair`, the nearest band above its row `bias`
-  above(t_tail_bias, vss)/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3/row.vss: ota.stk:73:30: the order of `t_tail_bias` above `vss`, the nearest band below its row `bias`
-  mirror_x(nets = {"inp": "inn", "x": "out"}, columns = {x: out, tail: tail}): ota.stk:82:17: the correspondence of a mirror_x
+  above(pair, t_inputs)/row.pair/inp/left-pair.inp.gate.1: ota.stk:63:17: the order of `t_inputs` below `pair`, the nearest band above it in `rows`
+  above(t_inputs, bias)/inp/left-pair.inp.gate.1/row.bias: ota.stk:63:17: the order of `t_inputs` above `bias`, the nearest band below it in `rows`
+  above(pair, t_inputs)/row.pair/inn/pair.inn.gate.0-right: ota.stk:63:17: the order of `t_inputs` below `pair`, the nearest band above it in `rows`
+  above(t_inputs, bias)/inn/pair.inn.gate.0-right/row.bias: ota.stk:63:17: the order of `t_inputs` above `bias`, the nearest band below it in `rows`
+  above(pair, t_tail_bias)/row.pair/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3: ota.stk:69:30: the order of `t_tail_bias` below `pair`, the nearest band above its row `bias`
+  above(t_tail_bias, vss)/t_tail_bias.tail/bias.tail.sd.2-bias.tail.sd.3/row.vss: ota.stk:69:30: the order of `t_tail_bias` above `vss`, the nearest band below its row `bias`
+  mirror_x(nets = {"inp": "inn", "x": "out"}, columns = {x: out, tail: tail}): ota.stk:78:17: the correspondence of a mirror_x
   left_end(load), x, right_end(load)/x/t_drains_pair-t_drains_load: ota.stk:19:17: the hold of `x` within the width of `load`, as `columns` writes it between the band's ends
   left_end(pair), tail, right_end(pair)/tail/t_tail_bias-t_tail_pair: ota.stk:20:17: the hold of `tail` within the width of `pair`, as `columns` writes it between the band's ends
   left_end(bias), tail, right_end(bias)/tail/t_tail_bias-t_tail_pair: ota.stk:20:17: the hold of `tail` within the width of `bias`, as `columns` writes it between the band's ends
@@ -459,18 +459,18 @@ provenance:
   metal.pair.out: ota.stk:36:17: the metal on "out" of `pair`, as the rows place it
   metal.pair.tail: ota.stk:36:17: the metal on "tail" of `pair`, as the rows place it
   metal.pair.x: ota.stk:36:17: the metal on "x" of `pair`, as the rows place it
-  native.bias.ibias.gate.0: ota.stk:71:17: the support of one of `bias`'s gate straps of "ibias", as the rows place it
-  native.bias.ibias.sd.1: ota.stk:71:17: the support of one of `bias`'s contacts of "ibias", as the rows place it
-  native.bias.tail.sd.2: ota.stk:71:17: the support of one of `bias`'s contacts of "tail", as the rows place it
-  native.bias.tail.sd.3: ota.stk:71:17: the support of one of `bias`'s contacts of "tail", as the rows place it
-  native.bias.vss.sd.4: ota.stk:71:17: the support of one of `bias`'s contacts of "vss", as the rows place it
-  native.bias.vss.sd.5: ota.stk:71:17: the support of one of `bias`'s contacts of "vss", as the rows place it
-  native.bias.vss.sd.6: ota.stk:71:17: the support of one of `bias`'s contacts of "vss", as the rows place it
-  native.bias.vss.sd.7: ota.stk:71:17: the support of one of `bias`'s contacts of "vss", as the rows place it
-  row.bias: ota.stk:71:17: the bound of `bias`, as the rows place it
-  metal.bias.ibias: ota.stk:71:17: the metal on "ibias" of `bias`, as the rows place it
-  metal.bias.tail: ota.stk:71:17: the metal on "tail" of `bias`, as the rows place it
-  metal.bias.vss: ota.stk:71:17: the metal on "vss" of `bias`, as the rows place it
-  native.vss.rail: ota.stk:76:17: the rail of `vss`, as the rows place it
-  row.vss: ota.stk:76:17: the bound of `vss`, as the rows place it
-  metal.vss.vss: ota.stk:76:17: the metal on "vss" of `vss`, as the rows place it
+  native.bias.ibias.gate.0: ota.stk:67:17: the support of one of `bias`'s gate straps of "ibias", as the rows place it
+  native.bias.ibias.sd.1: ota.stk:67:17: the support of one of `bias`'s contacts of "ibias", as the rows place it
+  native.bias.tail.sd.2: ota.stk:67:17: the support of one of `bias`'s contacts of "tail", as the rows place it
+  native.bias.tail.sd.3: ota.stk:67:17: the support of one of `bias`'s contacts of "tail", as the rows place it
+  native.bias.vss.sd.4: ota.stk:67:17: the support of one of `bias`'s contacts of "vss", as the rows place it
+  native.bias.vss.sd.5: ota.stk:67:17: the support of one of `bias`'s contacts of "vss", as the rows place it
+  native.bias.vss.sd.6: ota.stk:67:17: the support of one of `bias`'s contacts of "vss", as the rows place it
+  native.bias.vss.sd.7: ota.stk:67:17: the support of one of `bias`'s contacts of "vss", as the rows place it
+  row.bias: ota.stk:67:17: the bound of `bias`, as the rows place it
+  metal.bias.ibias: ota.stk:67:17: the metal on "ibias" of `bias`, as the rows place it
+  metal.bias.tail: ota.stk:67:17: the metal on "tail" of `bias`, as the rows place it
+  metal.bias.vss: ota.stk:67:17: the metal on "vss" of `bias`, as the rows place it
+  native.vss.rail: ota.stk:72:17: the rail of `vss`, as the rows place it
+  row.vss: ota.stk:72:17: the bound of `vss`, as the rows place it
+  metal.vss.vss: ota.stk:72:17: the metal on "vss" of `vss`, as the rows place it

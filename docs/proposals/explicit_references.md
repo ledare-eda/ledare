@@ -16,7 +16,7 @@ a layout can name a net, a pin, a part, a port, a port group, a row, a site or a
 landmark. Many names could plausibly be several of these.
 
 ```python
-wire("tail", contacts(pair, "tail"))
+wire("tail", contacts(pair))
 forward_group("XP", "bottom_plates")
 contacts("input", "clk")             # In a script. Which one is the row?
 site("X3.vdd", "left")               # A direction, or a name?
@@ -1448,7 +1448,7 @@ full suite and merges them.
 | 1 | Benches and specs (done) | Fixtures, roles, drivers, steering and grouped sources |
 | 1 | Looks (done) | Kinds through planning, tables and captures, with `extracted_net` |
 | 2 | Names (done) | The [five renamed words](#five-words-to-rename), in both layout languages, messages and reports |
-| 2 | Joins | `contacts` and `gate` take the net of their route in Stick |
+| 2 | Joins (done) | `contacts` and `gate` take the net of their route in Stick |
 | 2 | Rows | Rows and frames as values in layout scripts |
 | 2 | Stick | References, `expose`, `cell`, `key` and group guarantees |
 | 2 | Layout scripts | The same words, returned references and references as private subcell arguments |

@@ -32,22 +32,18 @@ layout(
                     "X1 X2",
                     mirrored = ["X1"],
                     above = [
-                        t_t := track(
-                            w_t := wire("t", contacts(stages, "t"), layer = "m5", to = "left"),
-                        ),
-                        t_a := track(
-                            w_a := wire("a", contacts(stages, "a"), layer = "m4", to = "left"),
-                        ),
+                        t_t := track(w_t := wire("t", contacts(stages), layer = "m5", to = "left")),
+                        t_a := track(w_a := wire("a", contacts(stages), layer = "m4", to = "left")),
                         t_n := track(
-                            w_n := wire("n", contacts(stages, "n"), layer = "m4", to = "right"),
+                            w_n := wire("n", contacts(stages), layer = "m4", to = "right"),
                         ),
                         t_y := track(
-                            w_y := wire("y", contacts(stages, "y"), layer = "m4", to = "right"),
+                            w_y := wire("y", contacts(stages), layer = "m4", to = "right"),
                         ),
                         t_vss := track(
                             w_vss := wire(
                                 "vss",
-                                contacts(stages, "vss"),
+                                contacts(stages),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),

@@ -12,12 +12,12 @@ layout(
             ],
             rows = [
                 top := rail("vss"),
-                t_upper_tail := track(wire("tail", [contacts(upper, "tail"), tail_col])),
-                t_upper_outn := track(wire("outn", [contacts(upper, "outn"), outn_col])),
+                t_upper_tail := track(wire("tail", [contacts(upper), tail_col])),
+                t_upper_outn := track(wire("outn", [contacts(upper), outn_col])),
                 upper := row("M1 | M2", sd = "up"),
                 lower := row("M2 | M1", sd = "down"),
-                t_lower_outn := track(wire("outn", [contacts(lower, "outn"), outn_col])),
-                t_lower_tail := track(wire("tail", [contacts(lower, "tail"), tail_col])),
+                t_lower_outn := track(wire("outn", [contacts(lower), outn_col])),
+                t_lower_tail := track(wire("tail", [contacts(lower), tail_col])),
                 bottom := rail("vss"),
             ],
             symmetry = [

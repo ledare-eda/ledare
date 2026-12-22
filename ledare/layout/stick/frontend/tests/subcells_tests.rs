@@ -103,7 +103,7 @@ def stage():
                     narrow_row := row(\"M1\", sd = \"up\", when = not wide),
                     wide_row := row(
                         \"M2\",
-                        below = [t := track(w_tail := wire(\"tail\", contacts(wide_row, \"tail\"), to = \"left\"))],
+                        below = [t := track(w_tail := wire(\"tail\", contacts(wide_row), to = \"left\"))],
                         sd = \"up\",
                         when = wide,
                     ),
@@ -320,7 +320,7 @@ fn half_of(rows: &str, frames: usize, outside: &str) -> String {
                 rows = [
                     row_m := row(
                         {rows},
-                        below = [t := track(w_tail := wire(\"tail\", contacts(row_m, \"tail\"), to = \"left\"))],
+                        below = [t := track(w_tail := wire(\"tail\", contacts(row_m), to = \"left\"))],
                         sd = \"up\",
                     ),
                     low := rail(\"vss\"),
@@ -364,7 +364,7 @@ fn a_parts_ports_are_the_nets_that_cross_its_cut() {
     // One frame, with no row whose pattern has a `|`: no axis.
     let text = |block_taps: &str, outp_pin: bool| {
         let outp_track = if outp_pin {
-            "                            u := track(w_outp := wire(\"outp\", contacts(row_m, \"outp\"), to = \"right\")),\n"
+            "                            u := track(w_outp := wire(\"outp\", contacts(row_m), to = \"right\")),\n"
         } else {
             ""
         };
@@ -386,7 +386,7 @@ fn a_parts_ports_are_the_nets_that_cross_its_cut() {
                     row_m := row(
                         \"M2\",
                         below = [
-                            t := track(w_tail := wire(\"tail\", contacts(row_m, \"tail\"), to = \"left\")),
+                            t := track(w_tail := wire(\"tail\", contacts(row_m), to = \"left\")),
 {outp_track}                        ],
                         sd = \"up\",
                     ),
@@ -489,7 +489,7 @@ fn a_part_has_an_axis_where_its_one_frame_has_a_row_with_a_bar() {
             .replace("left_end(s, other)", "left_end(s)")
             .replace("right_end(s, other)", "right_end(s)")
             .replace(
-                "                        below = [t := track(w_tail := wire(\"tail\", contacts(row_m, \"tail\"), \
+                "                        below = [t := track(w_tail := wire(\"tail\", contacts(row_m), \
                  to = \"left\"))],\n",
                 "",
             )
@@ -583,7 +583,7 @@ def half():
                 rows = [
                     row_m := row(
                         \"M1 | M2\",
-                        below = [t := track({half_wire_label}wire(\"tail\", contacts(row_m, \"tail\"), to = \"left\"))],
+                        below = [t := track({half_wire_label}wire(\"tail\", contacts(row_m), to = \"left\"))],
                         sd = \"up\",
                     ),
                     low := rail(\"vss\"),
@@ -617,7 +617,7 @@ layout(
 
 /// `whole`'s track that joins `half`'s tail to its column of tail.
 const WHOLE_TAIL: &str =
-    "                    t := track(wire(\"tail\", [contacts(halves, \"tail\"), tail_col])),\n";
+    "                    t := track(wire(\"tail\", [contacts(halves), tail_col])),\n";
 
 #[test]
 fn a_subcell_inside_a_subcell_is_owned_by_its_placer_and_pinned_at_every_level() {

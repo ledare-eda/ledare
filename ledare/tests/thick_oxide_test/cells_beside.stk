@@ -26,13 +26,13 @@ def core_p():
                     vdd_pin := column("vdd", to = ["top", "bottom"]),
                 ],
                 rows = [
-                    vdd := rail("vdd", contacts(pmos, "vdd"), vdd_pin),
+                    vdd := rail("vdd", contacts(pmos), vdd_pin),
                     pmos := row(
                         "MP2",
-                        below = [t_y := track(wire("y2", contacts(pmos, "y2"), y_pin))],
+                        below = [t_y := track(wire("y2", contacts(pmos), y_pin))],
                         sd = "up",
                     ),
-                    t_a := track(wire("a2", gate(pmos, "a2"), a_pin)),
+                    t_a := track(wire("a2", gate(pmos), a_pin)),
                 ],
             ),
         ],
@@ -58,12 +58,12 @@ layout(
                 right_end(nmos1, vss1),
             ],
             rows = [
-                t_a1 := track(w_a1 := wire("a1", gate(nmos1, "a1"), to = "left")),
+                t_a1 := track(w_a1 := wire("a1", gate(nmos1), to = "left")),
                 nmos1 := row(
                     "MN1",
                     below = [
-                        t_y1 := track(w_y1 := wire("y1", contacts(nmos1, "y1"), to = "left")),
-                        t_s1 := track(w_s1 := wire("s1", contacts(nmos1, "s1"), to = "left")),
+                        t_y1 := track(w_y1 := wire("y1", contacts(nmos1), to = "left")),
+                        t_s1 := track(w_s1 := wire("s1", contacts(nmos1), to = "left")),
                     ],
                     sd = "down",
                 ),

@@ -9258,37 +9258,37 @@ turned, each the row's own and once, as the rows' crate checks
 (`instances_mirrored`, `instances_turned`). `contacts(row, net)`, `contact_set`,
 the halves and their parts take a row of cells as a row of transistors: a pin is
 named by the net that the parent joins it to, whatever its port, as a diagram
-names every other contact, so that `contacts(stages, "mid")` is one stage's
-output and the next's input; `left` and `right` take a row of transistors or of
-cells, and no passive row, as before. A row of cells has no gate straps, and a
-rail joins none, as a rail's joins are a row of transistors' contacts on m1,
-where no cell's pins need be. Unlike a passive row, it has tracks of its own,
-which lie over it as a row of transistors' do, as the buffer's lie over its
-stages, and a track in `rows` names it as it names a row of transistors. The
-front end reads the schematic's instances and their connections, which `Facts`
-holds, and not the children's cells: a join on a net that no pin of the net can
-reach is refused where the cells are, by the rows' placement or the expansion,
-at the diagram's place (the user's choice for Phase 1, deferring the proposal's
-front end that knows each cell's pins). So a landing on a cell's pin gives its
-net metal on the route's own layer for certain and maybe on each layer below it,
-as the expansion lands a route on a pin by a via up from the pin, never down: a
-`width`'s checks, that a net and a partner have metal from m2 up, are settled by
-the route's layers, as before, and a `spacing` whose lists share a layer only
-maybe isn't refused, the pin's layer deciding whether they share one, which the
-lowering, counting each via stack's metal, refuses where the drawn metal shares
-none. An expansion that lands a route on a pin above it must check widths on the
-placed pins' layers, which no stage after the front end checks today.
-*Rejected:* `row` for a row of cells (the schematic would decide which keywords
-it takes, "Each thing is defined in one place ..."); overloading `contacts`'s
-net argument with `"X1.y"` instead of naming the net and optionally narrowing by
-`only`/`without` (a diagram joins nets, and the parent's net is what two pins of
-one share); the children's pins in the front end now (the cells as inputs to the
-front end's three programs and the editor's targets, for refusals that the
-placement and the expansion make anyway); a row of cells without tracks of its
-own, as a passive row (the buffer's tracks lie over its cells, where their pins
-are); `gate` on its pins (a cell has none of a transistor's gate straps); a
-cell's pin read as on m1, as a row's contact is (a `spacing` would be held or
-refused on layers that its net may not have).
+names every other contact, so that `contacts(stages)` in a wire on `mid` is one
+stage's output and the next's input; `left` and `right` take a row of
+transistors or of cells, and no passive row, as before. A row of cells has no
+gate straps, and a rail joins none, as a rail's joins are a row of transistors'
+contacts on m1, where no cell's pins need be. Unlike a passive row, it has
+tracks of its own, which lie over it as a row of transistors' do, as the
+buffer's lie over its stages, and a track in `rows` names it as it names a row
+of transistors. The front end reads the schematic's instances and their
+connections, which `Facts` holds, and not the children's cells: a join on a net
+that no pin of the net can reach is refused where the cells are, by the rows'
+placement or the expansion, at the diagram's place (the user's choice for Phase
+1, deferring the proposal's front end that knows each cell's pins). So a landing
+on a cell's pin gives its net metal on the route's own layer for certain and
+maybe on each layer below it, as the expansion lands a route on a pin by a via
+up from the pin, never down: a `width`'s checks, that a net and a partner have
+metal from m2 up, are settled by the route's layers, as before, and a `spacing`
+whose lists share a layer only maybe isn't refused, the pin's layer deciding
+whether they share one, which the lowering, counting each via stack's metal,
+refuses where the drawn metal shares none. An expansion that lands a route on a
+pin above it must check widths on the placed pins' layers, which no stage after
+the front end checks today. *Rejected:* `row` for a row of cells (the schematic
+would decide which keywords it takes, "Each thing is defined in one place ...");
+overloading `contacts`'s net argument with `"X1.y"` instead of naming the net
+and optionally narrowing by `only`/`without` (a diagram joins nets, and the
+parent's net is what two pins of one share); the children's pins in the front
+end now (the cells as inputs to the front end's three programs and the editor's
+targets, for refusals that the placement and the expansion make anyway); a row
+of cells without tracks of its own, as a passive row (the buffer's tracks lie
+over its cells, where their pins are); `gate` on its pins (a cell has none of a
+transistor's gate straps); a cell's pin read as on m1, as a row's contact is (a
+`spacing` would be held or refused on layers that its net may not have).
 
 **A row of cells has `line_up`, `meet`, and `exclude_fill` statements (the
 former `pass_through(row, ...)` statement is retired in favor of explicit
@@ -9428,7 +9428,7 @@ an unmirrored row of cells (user's decision of 2026-12-18 to adopt
 of cells shares a net across several instances (such as a logic row whose `via3`
 landings fit two cuts on one cell's pin and one cut on another's) needs to state
 `cuts = "one"` or `no_end_pads(at = [...])` on the one pin that needs it without
-downgrading the pins where two cuts fit. `contacts(of, net, only = [...])` and
+downgrading the pins where two cuts fit. `contacts(of, only = [...])` and
 `without = [...]` (and the same keywords on `contact_set`, so `centred_on`,
 `left_of`, `about`, `meet` and `line_up` share the mechanism) take a non-empty
 list of distinct `"<device>.<pin>"` strings (`circuit_references::Leaf::Pin`),
@@ -9458,6 +9458,26 @@ overloading `contacts`'s net argument with `"X3.y"` or adding `cells.X3` syntax
 or expansion via-name statements (leaks expansion names into `.stk` or blurs
 nets with pins); a list of pins in `pass_through`, which "A row of cells has
 three statements of its own, ..." rejects.
+
+**A `contacts` or `gate` join of a diagram takes the net of the wire, rail or
+strap that it is written in, and names none.** A route says its net once. A join
+says how to connect that net, and `resolve` binds it to its route before any
+check reads it, through halves, brackets, `inner`, `outer`, labels and a
+`when`'s row, so that no option on a join changes what it joins and nothing
+looks for a net that would fit. The net repeated at each join was never another
+one in any block (proposals/explicit_references.md, "Should a join repeat its
+net?"). `contact_set(of, net)` stands outside a route and names its net, as a
+script's `contacts(row, net)` does, which gives terminals before a wire exists.
+In `between_joins(run, a, b)` a `contacts` or a `gate` selects among the joins
+that `run` has, by its row, on `run`'s net, so it takes a selection's keywords
+and neither `cuts`, `head_cuts` nor `continues`, and no label. On a diode strap
+it selects one path, from a contact to its gate strap or by its joint and the
+bus, and more than one is refused. *Accepted:* a join moved to a route on
+another net that its row has too, as two supplies of a row of cells, joins that
+net with the cuts that it states, where a repeated net refused it; pin filters
+(`only`, `without`) still refuse it. *Rejected:* the net at each join, for that
+check (a reader compares two names at every join to learn nothing); an optional
+net, or an `expect =`, as a second spelling of it.
 
 **A symmetry statement's `nets = schematic()` pairs the nets that the
 schematic's pairs make each other's images, of the statement's frame; it is
@@ -11509,13 +11529,13 @@ with fewer contacts as placed than it takes is the expansion's to refuse, at its
 place. A `left_of` against contacts needs no image check: the correspondence
 carries one column's order to its images, and contradictory orders are the
 solve's conflict. A wire's join on a part,
-`inner(contacts(left(r), net, cuts = "one"))` or `outer(gate(...), n)`, takes
-the part's contacts or gate straps, whose vias its `cuts` names alone, as the
-vias of a join are keyed by the join's place; so a diagram states the single cut
-at a contact in the middle of a set, as the StrongARM's at the middle two of
-clkb's four gate straps and the folded cascode's at single contacts of sink1's,
-pcas's and quad2's sets. A wire still takes a set whole, so its parts of one set
-cover it exactly once, which `resolve` judges on the text: one join whole, or
+`inner(contacts(left(r), cuts = "one"))` or `outer(gate(...), n)`, takes the
+part's contacts or gate straps, whose vias its `cuts` names alone, as the vias
+of a join are keyed by the join's place; so a diagram states the single cut at a
+contact in the middle of a set, as the StrongARM's at the middle two of clkb's
+four gate straps and the folded cascode's at single contacts of sink1's, pcas's
+and quad2's sets. A wire still takes a set whole, so its parts of one set cover
+it exactly once, which `resolve` judges on the text: one join whole, or
 `inner(S, n)` beside its complement `outer(S, -n)`, each whole or parted so in
 turn, `n` as the variant evaluates it; nothing else is certain at every finger
 count. The parts are one point of the symmetry statements, the set's; under a
@@ -12358,58 +12378,58 @@ to the next column outside brackets, stand in one group with those in them, as
 placed, and its landing (`Via.on`) spanned the first and the last stop in its
 brackets, which the rows may place on either side of a stop written outside
 them: `placed_order`'s rows with
-`wire("tail", [contacts(tail, "tail"), a], contacts(pair, "tail"))` landed `a`
-on the via of `pair.tail.sd.5`, with `pair.tail.sd.4` left of it, and nothing
-refused it. Each such column is judged on its group's stops, each by the middle
-of its contact's window across, as the groups are (expansion/brackets.rs,
-`stand`): it may land on the stops in its brackets that stand strictly right of
-every stop written before the brackets and strictly left of every one written
-after, its landing narrowed to the leftmost and the rightmost of them; a column
-over a set (`centred_on`) stands on its middle contact or between its middle
-two, each of which must stand there. The stops are the run's physical ones: a
-via that an aligned facing join shares (opposing.rs, `aligned`) is one stop,
-standing at the join that keeps it, so a column can't land on a via that it
-shares with a join outside its brackets, which it must stand beside; and every
-written occurrence of a stop counts, so a contact on the frame's axis, which
-both halves' joins take and the run keeps once (`twice`), holds the column on
-both sides that its joins are written on. A construction of the catalogue's
-never pairs a join in brackets with a column against one outside those brackets
-(opposing.rs), nor a bracketed pair that straddles a join of the same group
-written outside its brackets, so its vias never join a bracketed join to an
-outside one; a shared aligned via does, as one via is all that stands on two
-overlapping windows, and the column then can't land on it. A construction's
-joins are no stops of the run, which their vias land on between the stops on
-either side of the two, and the check places each by its contact's window
-across; a column landing whose first or last bracket member is a sited join
-lands on the run's matching free end (`<wire>.left`, `<wire>.right`), an
-existing stop at that x, or an interior anchor junction pinned to the join's pin
-by a distance of 0. Where no stop in its brackets does, the later join is
-refused at its place, naming the column: one written after the brackets that the
-rows place at or left of one written before them, or of every stop in them; the
-brackets' join, where every stop in them stands at or left of one written
-before; or the join after them, where the stops in them stand on both sides of
-the place left and none in it. A stop whose join is already refused, as two
-facing feet are of which the column stands in brackets with one alone
-(expansion/feet.rs), counts on neither side. Turning the rule on for every run
-moved no drawn layout in the repository: the goldens, Stick's suites,
-//ledare/tests, //blocks and the framework tests, 5785 tests, passed unchanged,
-no block's DRC or LVS ran again, and every block's expansion stayed byte for
-byte the same (step 3's review, rounds 4 and 5). A diagram whose column in
-brackets can't stand where the text puts it, which drew it on the wrong side
-before, is now refused. The expansion's fixtures `bracket_order_refused` and
-`bracket_order_landed` hold the rule on a row of transistors' contacts,
-`bracket_axis_refused` on a contact on the axis, gates_facing_tests.rs on two
-gate straps that share a via, and units_feet_cases_test on rows of capacitor
-units' feet. *Rejected:* the rule for a run that takes feet alone, as first
-written (it would leave ordinary contacts silently misplaced, against the text);
-refusing a column in brackets wherever a stop written outside them stands
-between the first and the last stop in them (refuses texts that the rows can
-hold, the column landing on a stop clear of it); orders in the graph between the
-landing and the stops outside (the lowering would refuse what the rows can't
-hold in a proof's words, at no join, and `Via.on` can't hold a landing strictly
-between two stops); a landing narrowed to the place between two stops written
-outside the brackets where no stop in them stands (the landing's two nodes would
-be those stops, which it may stand on, against the text).
+`wire("tail", [contacts(tail), a], contacts(pair))` landed `a` on the via of
+`pair.tail.sd.5`, with `pair.tail.sd.4` left of it, and nothing refused it. Each
+such column is judged on its group's stops, each by the middle of its contact's
+window across, as the groups are (expansion/brackets.rs, `stand`): it may land
+on the stops in its brackets that stand strictly right of every stop written
+before the brackets and strictly left of every one written after, its landing
+narrowed to the leftmost and the rightmost of them; a column over a set
+(`centred_on`) stands on its middle contact or between its middle two, each of
+which must stand there. The stops are the run's physical ones: a via that an
+aligned facing join shares (opposing.rs, `aligned`) is one stop, standing at the
+join that keeps it, so a column can't land on a via that it shares with a join
+outside its brackets, which it must stand beside; and every written occurrence
+of a stop counts, so a contact on the frame's axis, which both halves' joins
+take and the run keeps once (`twice`), holds the column on both sides that its
+joins are written on. A construction of the catalogue's never pairs a join in
+brackets with a column against one outside those brackets (opposing.rs), nor a
+bracketed pair that straddles a join of the same group written outside its
+brackets, so its vias never join a bracketed join to an outside one; a shared
+aligned via does, as one via is all that stands on two overlapping windows, and
+the column then can't land on it. A construction's joins are no stops of the
+run, which their vias land on between the stops on either side of the two, and
+the check places each by its contact's window across; a column landing whose
+first or last bracket member is a sited join lands on the run's matching free
+end (`<wire>.left`, `<wire>.right`), an existing stop at that x, or an interior
+anchor junction pinned to the join's pin by a distance of 0. Where no stop in
+its brackets does, the later join is refused at its place, naming the column:
+one written after the brackets that the rows place at or left of one written
+before them, or of every stop in them; the brackets' join, where every stop in
+them stands at or left of one written before; or the join after them, where the
+stops in them stand on both sides of the place left and none in it. A stop whose
+join is already refused, as two facing feet are of which the column stands in
+brackets with one alone (expansion/feet.rs), counts on neither side. Turning the
+rule on for every run moved no drawn layout in the repository: the goldens,
+Stick's suites, //ledare/tests, //blocks and the framework tests, 5785 tests,
+passed unchanged, no block's DRC or LVS ran again, and every block's expansion
+stayed byte for byte the same (step 3's review, rounds 4 and 5). A diagram whose
+column in brackets can't stand where the text puts it, which drew it on the
+wrong side before, is now refused. The expansion's fixtures
+`bracket_order_refused` and `bracket_order_landed` hold the rule on a row of
+transistors' contacts, `bracket_axis_refused` on a contact on the axis,
+gates_facing_tests.rs on two gate straps that share a via, and
+units_feet_cases_test on rows of capacitor units' feet. *Rejected:* the rule for
+a run that takes feet alone, as first written (it would leave ordinary contacts
+silently misplaced, against the text); refusing a column in brackets wherever a
+stop written outside them stands between the first and the last stop in them
+(refuses texts that the rows can hold, the column landing on a stop clear of
+it); orders in the graph between the landing and the stops outside (the lowering
+would refuse what the rows can't hold in a proof's words, at no join, and
+`Via.on` can't hold a landing strictly between two stops); a landing narrowed to
+the place between two stops written outside the brackets where no stop in them
+stands (the landing's two nodes would be those stops, which it may stand on,
+against the text).
 
 **The expansion names what it makes of the graph and the statements from the
 diagram's labels, never from a count, lists the graph in the diagram's order,
@@ -13801,7 +13821,7 @@ build names the diagram's file only at its own lines, ..."), a subcell's under
 its def's name. A room is named by its choice, its group's first via, which
 stands for the vias that choose with it, as a work limit's record names it, and
 gives each via at its join with the room's `cuts` written on it
-(`gate(m1, "g", cuts = "two_y")`, a column's label in a wire's list as
+(`gate(m1, cuts = "two_y")`, a column's label in a wire's list as
 `via(g_col, cuts = "two_x")`); when rooms sharing one `contacts(...)` join
 choose different `cuts` and the vias carry structured `Origin.pin`
 (`"<device>.<terminal>"`, populated by expansion only on rows where
@@ -14742,7 +14762,7 @@ decision 4 there: a missing word is a reason to make a diagram say the case, not
 to make the layout a script). A diagram's row,
 `capacitor_units(pattern, *, legs, turned = ...)`, takes the script's pattern
 unchanged, by the rows' crate's `unit_places`, `legs` written, as a row's `sd`
-is, and `turned` as a passive row's; `contacts(units, net)` names its pads, the
+is, and `turned` as a passive row's; `contacts(units)` names its pads, the
 units' terminals a, or its feet, b, a net being the one or the other in a row,
 which each variant refuses otherwise at the row, as the two are joined apart and
 may stand at one x; `left`, `right`, `inner` and `outer` name its halves and

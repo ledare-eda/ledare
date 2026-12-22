@@ -10,7 +10,7 @@ layout(
             ],
             rows = [
                 pair := row("M1 | M2", sd = "up"),
-                t := track(wire("outn", contacts(left(pair), "outn"))),
+                t := track(wire("outn", contacts(left(pair)))),
                 ground := rail("vss"),
                 guard := diodes("D1", guard_body := rail("vss")),
             ],

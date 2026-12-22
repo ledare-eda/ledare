@@ -55,10 +55,10 @@ The layout is its stick diagram, `inverter.stk`, written from the two routing
 pictures that drew it before
 ([The diagram against the picture](#the-diagram-against-the-picture)). Both
 rows' gates share one via between the rows, their gate straps facing each other
-on one wire (`gate(pmos, "a"), gate(nmos, "a")`), from which the input steps
-left on m2 to an m3 column from the bottom edge to the top, the whole column its
-pin (`pin = True`). The drains join on an m3 column that runs from the NMOS's
-drain up to the top edge, exporting the whole column as the output's pin
+on one wire (`gate(pmos), gate(nmos)`), from which the input steps left on m2 to
+an m3 column from the bottom edge to the top, the whole column its pin
+(`pin = True`). The drains join on an m3 column that runs from the NMOS's drain
+up to the top edge, exporting the whole column as the output's pin
 (`to = "top", pin = True`). Both reach the top and export their whole columns so
 that a parent's straight m4 track joins one inverter's output to the next one's
 input where their pins overlap, as the buffer's diagram does across the full

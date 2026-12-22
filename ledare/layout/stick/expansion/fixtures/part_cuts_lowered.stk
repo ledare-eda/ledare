@@ -14,8 +14,8 @@ layout(
                 t_tail := track(
                     wire(
                         "tail",
-                        outer(contacts(left(pair), "tail", cuts = "one")),
-                        inner(contacts(left(pair), "tail"), -1),
+                        outer(contacts(left(pair), cuts = "one")),
+                        inner(contacts(left(pair)), -1),
                         trunk,
                     ),
                 ),

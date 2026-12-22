@@ -531,10 +531,18 @@ fn join_endpoint(end: &JoinEndpoint) -> P {
     match end {
         JoinEndpoint::Label(r) => name(r),
         JoinEndpoint::ContactSet(set) => contact_set(set),
-        JoinEndpoint::Gate { of, net, parts, .. } => self::parts(
-            call("gate", vec![self::of(of), string(net)], Vec::new()),
-            parts,
-        ),
+        JoinEndpoint::Contacts {
+            of, parts, pins, ..
+        } => {
+            let mut kw = Keywords::new();
+            if let Some((word, value)) = pin_filter(pins) {
+                kw = kw.p(word, Some(value));
+            }
+            self::parts(call("contacts", vec![contacts_of(of)], kw.done()), parts)
+        }
+        JoinEndpoint::Gate { of, parts, .. } => {
+            self::parts(call("gate", vec![self::of(of)], Vec::new()), parts)
+        }
     }
 }
 
@@ -872,7 +880,7 @@ fn contacts<O>(contacts: &Contacts<O>, of: impl Fn(&O) -> P) -> P {
         parts(
             call(
                 "contacts",
-                vec![of(&contacts.of), string(&contacts.net)],
+                vec![of(&contacts.of)],
                 kw.formula("cuts", &contacts.cuts)
                     .formula("continues", &contacts.continues)
                     .done(),
@@ -888,7 +896,7 @@ fn gate(gate: &Gate) -> P {
         parts(
             call(
                 "gate",
-                vec![of(&gate.of), string(&gate.net)],
+                vec![of(&gate.of)],
                 Keywords::new()
                     .formula("cuts", &gate.cuts)
                     .formula("head_cuts", &gate.head_cuts)

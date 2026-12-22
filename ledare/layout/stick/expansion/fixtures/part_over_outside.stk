@@ -18,8 +18,8 @@ layout(
                 t_tail := track(
                     wire(
                         "tail",
-                        [outer(contacts(left(pair), "tail")), trunk],
-                        inner(contacts(left(pair), "tail"), -1),
+                        [outer(contacts(left(pair))), trunk],
+                        inner(contacts(left(pair)), -1),
                     ),
                 ),
                 ground := rail("vss"),

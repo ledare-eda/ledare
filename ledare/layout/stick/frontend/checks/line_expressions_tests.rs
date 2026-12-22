@@ -176,14 +176,14 @@ fn vertical_rows_strap_allows_x_line_at_and_column_midline_and_rejects_y() {
     let facts = inverter_facts();
     let make_doc = |label_w_y: bool, label_bridge: bool, stmt: &str| {
         let w_y_decl = if label_w_y {
-            "w_y := wire(\"y\", y_pin, contacts(pmos, \"y\"))"
+            "w_y := wire(\"y\", y_pin, contacts(pmos))"
         } else {
-            "wire(\"y\", y_pin, contacts(pmos, \"y\"))"
+            "wire(\"y\", y_pin, contacts(pmos))"
         };
         let bridge_decl = if label_bridge {
-            "bridge := strap(\"a\", gate(pmos, \"a\"), gate(nmos, \"a\"))"
+            "bridge := strap(\"a\", gate(pmos), gate(nmos))"
         } else {
-            "strap(\"a\", gate(pmos, \"a\"), gate(nmos, \"a\"))"
+            "strap(\"a\", gate(pmos), gate(nmos))"
         };
         format!(
             r#"layout(
@@ -206,19 +206,19 @@ fn vertical_rows_strap_allows_x_line_at_and_column_midline_and_rejects_y() {
                 vss_pin := column("vss", to = ["top", "bottom"]),
             ],
             rows = [
-                vdd := rail("vdd", contacts(pmos, "vdd"), vdd_pin),
+                vdd := rail("vdd", contacts(pmos), vdd_pin),
                 pmos := row(
                     "MP",
                     below = [t_y_pmos := track({w_y_decl})],
                     sd = "up",
                 ),
-                t_a := track(wire("a", a_pin, gate(pmos, "a"))),
+                t_a := track(wire("a", a_pin, gate(pmos))),
                 nmos := row(
                     "MN",
-                    below = [t_y_nmos := track(wire("y", y_pin, contacts(nmos, "y")))],
+                    below = [t_y_nmos := track(wire("y", y_pin, contacts(nmos)))],
                     sd = "down",
                 ),
-                vss := rail("vss", contacts(nmos, "vss"), vss_pin),
+                vss := rail("vss", contacts(nmos), vss_pin),
             ],
             straps = [
                 {bridge_decl},

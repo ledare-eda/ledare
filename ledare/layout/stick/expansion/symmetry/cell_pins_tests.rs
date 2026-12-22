@@ -235,13 +235,13 @@ fn half_turn_stacked_pins_match_exact_written_about_and_list_unpaired() {
             rows = [
                 upper := cells(
                     \"XV\",
-                    above = [t_up := track(wire(\"mid\", [contacts(upper, \"mid\"), a], layer = \"m4\"))],
+                    above = [t_up := track(wire(\"mid\", [contacts(upper), a], layer = \"m4\"))],
                 ),
                 lower := cells(
                     \"XW\",
                     turned = {{\"XW\": 180}},
                     below = [
-                        t_low := track(wire(\"mid\", [contacts(lower, \"mid\"), b], layer = \"m4\")),
+                        t_low := track(wire(\"mid\", [contacts(lower), b], layer = \"m4\")),
                     ],
                 ),
             ],

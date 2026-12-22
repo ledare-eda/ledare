@@ -24,34 +24,19 @@ layout(
                         t_g := track(
                             w_g := wire(
                                 "g",
-                                contacts(x1, "g", cuts = "one"),
+                                contacts(x1, cuts = "one"),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
                         ),
                         t_b := track(
-                            w_b := wire(
-                                "b",
-                                contacts(x1, "b"),
-                                layer = "m4",
-                                to = ["left", "right"],
-                            ),
+                            w_b := wire("b", contacts(x1), layer = "m4", to = ["left", "right"]),
                         ),
                         t_a := track(
-                            w_a := wire(
-                                "a",
-                                contacts(x1, "a"),
-                                layer = "m4",
-                                to = ["left", "right"],
-                            ),
+                            w_a := wire("a", contacts(x1), layer = "m4", to = ["left", "right"]),
                         ),
                         t_s := track(
-                            w_s := wire(
-                                "s",
-                                contacts(x1, "s"),
-                                layer = "m4",
-                                to = ["left", "right"],
-                            ),
+                            w_s := wire("s", contacts(x1), layer = "m4", to = ["left", "right"]),
                         ),
                     ],
                 ),

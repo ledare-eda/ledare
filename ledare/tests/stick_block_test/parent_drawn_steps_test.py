@@ -617,16 +617,16 @@ _TWO_ROWS = """layout(
                         t_d := track(
                             w_d := wire(
                                 "d",
-                                contacts(x1, "d"),
+                                contacts(x1),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
                         ),
-                        t_s := track(wire("s", contacts(x1, "s"), s_right, layer = "m4")),
+                        t_s := track(wire("s", contacts(x1), s_right, layer = "m4")),
                         t_g := track(
                             w_g := wire(
                                 "g",
-                                contacts(x1, "g"),
+                                contacts(x1),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
@@ -641,16 +641,16 @@ _TWO_ROWS = """layout(
                         t_d2 := track(
                             w_d2 := wire(
                                 "d2",
-                                contacts(x2, "d2"),
+                                contacts(x2),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
                         ),
-                        t_s2 := track(wire("s", contacts(x2, "s"), s_right, layer = "m4")),
+                        t_s2 := track(wire("s", contacts(x2), s_right, layer = "m4")),
                         t_g2 := track(
                             w_g2 := wire(
                                 "g2",
-                                contacts(x2, "g2"),
+                                contacts(x2),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),

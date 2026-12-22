@@ -41,14 +41,14 @@ def stack():
                         "MNA MNB",
                         above = [
                             t_ab := track(
-                                wire("a", a_col, gate(nmos, "a")),
-                                wire("b", gate(nmos, "b"), b_col),
+                                wire("a", a_col, gate(nmos)),
+                                wire("b", gate(nmos), b_col),
                             ),
                         ],
                         sd = "down",
                     ),
-                    t_y := track(wire("y", contacts(nmos, "y"), y_col)),
-                    taps := rail("vss", contacts(nmos, "vss"), vss_col),
+                    t_y := track(wire("y", contacts(nmos), y_col)),
+                    taps := rail("vss", contacts(nmos), vss_col),
                 ],
             ),
         ],

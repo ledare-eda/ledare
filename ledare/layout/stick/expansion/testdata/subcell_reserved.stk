@@ -47,7 +47,7 @@ layout(
                 wide := cells(held()),
             ],
             straps = [
-                strap("bias", [contacts(planks, "bias"), c], layer = "m3"),
+                strap("bias", [contacts(planks), c], layer = "m3"),
             ],
         ),
     ],

@@ -12,9 +12,9 @@ layout(
                 c := column("outn", to = ["top", "bottom"]),
             ],
             rows = [
-                t_out := track(wire("outn", contacts(pair, "outn"), c)),
+                t_out := track(wire("outn", contacts(pair), c)),
                 pair := row("M1 M2", sd = "up"),
-                t_low := track(wire("tail", contacts(pair, "tail"), a)),
+                t_low := track(wire("tail", contacts(pair), a)),
                 ground := rail("vss", b_ground := via(b)),
             ],
         ),

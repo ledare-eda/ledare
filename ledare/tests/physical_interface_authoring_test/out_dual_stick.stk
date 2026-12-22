@@ -23,10 +23,10 @@ layout(
                 stages := cells(
                     "X1 X2",
                     above = [
-                        t_vdd := track(wire("vdd", contacts(stages, "vdd"), layer = "m4")),
-                        t_a := track(wire("a", contacts(stages, "a"), layer = "m4")),
-                        t_y := track(wire("y", contacts(stages, "y"), layer = "m4")),
-                        t_vss := track(wire("vss", contacts(stages, "vss"), layer = "m4")),
+                        t_vdd := track(wire("vdd", contacts(stages), layer = "m4")),
+                        t_a := track(wire("a", contacts(stages), layer = "m4")),
+                        t_y := track(wire("y", contacts(stages), layer = "m4")),
+                        t_vss := track(wire("vss", contacts(stages), layer = "m4")),
                     ],
                 ),
             ],

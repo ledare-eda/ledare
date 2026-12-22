@@ -29,14 +29,14 @@ layout(
             ],
             rows = [
                 t_g1 := track(
-                    w_clkb1 := wire("clkb1", gate(thick, "clkb1"), to = "left"),
-                    w_clk1 := wire("clk1", gate(thick, "clk1"), to = "right"),
+                    w_clkb1 := wire("clkb1", gate(thick), to = "left"),
+                    w_clk1 := wire("clk1", gate(thick), to = "right"),
                 ),
                 thick := row(
                     "TD1 ~ T1",
                     below = [
-                        t_y1 := track(w_y1 := wire("y1", contacts(thick, "y1"), to = "left")),
-                        t_a1 := track(w_a1 := wire("a1", contacts(thick, "a1"), to = "right")),
+                        t_y1 := track(w_y1 := wire("y1", contacts(thick), to = "left")),
+                        t_a1 := track(w_a1 := wire("a1", contacts(thick), to = "right")),
                     ],
                     sd = "down",
                 ),
@@ -44,14 +44,14 @@ layout(
                 core := row(
                     "MD1 ~ M1",
                     above = [
-                        t_a2 := track(w_a2 := wire("a2", contacts(core, "a2"), to = "right")),
-                        t_y2 := track(w_y2 := wire("y2", contacts(core, "y2"), to = "left")),
+                        t_a2 := track(w_a2 := wire("a2", contacts(core), to = "right")),
+                        t_y2 := track(w_y2 := wire("y2", contacts(core), to = "left")),
                     ],
                     sd = "up",
                 ),
                 t_g2 := track(
-                    w_clkb2 := wire("clkb2", gate(core, "clkb2"), to = "left"),
-                    w_clk2 := wire("clk2", gate(core, "clk2"), to = "right"),
+                    w_clkb2 := wire("clkb2", gate(core), to = "left"),
+                    w_clk2 := wire("clk2", gate(core), to = "right"),
                 ),
             ],
         ),

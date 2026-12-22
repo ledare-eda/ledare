@@ -13,7 +13,7 @@ layout(
                 cc := capacitors("C1", contacts = "left"),
             ],
             straps = [
-                s_vss := strap("vss", contacts(cc, "vss")),
+                s_vss := strap("vss", contacts(cc)),
             ],
         ),
     ],

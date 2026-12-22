@@ -1105,27 +1105,27 @@ layout(
                 vss_pin := column("vss", to = ["top", "bottom"]),
             ],
             rows = [
-                vdd := rail("vdd", contacts(pmos, "vdd"), vdd_pin, to = ["left", "right"]),
+                vdd := rail("vdd", contacts(pmos), vdd_pin, to = ["left", "right"]),
                 pmos := row(
                     "MP",
                     below = [
-                        t_y_pmos := track(wire("y", [contacts(pmos, "y"), y_pin])),
-                        t_a_pmos := track(wire("a", a_pin, gate(pmos, "a")), when = well_tap),
+                        t_y_pmos := track(wire("y", [contacts(pmos), y_pin])),
+                        t_a_pmos := track(wire("a", a_pin, gate(pmos)), when = well_tap),
                     ],
                     sd = "up",
                 ),
                 t_a := track(
-                    wire("a", a_pin, gate(pmos, "a"), gate(nmos, "a")),
+                    wire("a", a_pin, gate(pmos), gate(nmos)),
                     when = not well_tap,
                 ),
                 well := rail("vdd", vdd_pin, to = ["left", "right"], when = well_tap),
                 nmos := row(
                     "MN",
-                    above = [t_a_nmos := track(wire("a", a_pin, gate(nmos, "a")), when = well_tap)],
-                    below = [t_y_nmos := track(wire("y", [contacts(nmos, "y"), y_pin]))],
+                    above = [t_a_nmos := track(wire("a", a_pin, gate(nmos)), when = well_tap)],
+                    below = [t_y_nmos := track(wire("y", [contacts(nmos), y_pin]))],
                     sd = "down",
                 ),
-                vss := rail("vss", contacts(nmos, "vss"), vss_pin, to = ["left", "right"]),
+                vss := rail("vss", contacts(nmos), vss_pin, to = ["left", "right"]),
             ],
         ),
     ],
@@ -1137,20 +1137,20 @@ layout(
 ```
 
 - `rows` are read from the top down. `rail(net, ...)` is a row of taps with its
-  metal 1 rail, and `contacts(pmos, "vdd")` straps that row's `vdd` contacts to
-  it; `row("MP", sd = "up")` a row of transistors, its pattern naming its
+  metal 1 rail, and its `contacts(pmos)` straps that row's contacts on its net
+  to it; `row("MP", sd = "up")` a row of transistors, its pattern naming its
   devices left to right (`|` makes two halves that are mirror images,
   `row("M1 | M2")`), `sd` the side of the row away from its gate contacts. The
   schematic and the parameters size the devices and count their fingers.
 - `track(wire(...))` is a horizontal wire, on m2 unless `layer` says otherwise,
   between the rows where `rows` lists it, or over a row's outline where the
   row's `above` or `below` lists it. A wire lists what it joins left to right: a
-  column (`a_pin`), a row's contacts of a net (`contacts(pmos, "y")`), its gate
-  straps (`gate(pmos, "a")`); brackets hold a column among the contacts
-  (`[contacts(pmos, "y"), y_pin]`: `y_pin` lands on the drain). Two rows'
-  contacts, or gate straps, that face each other on one wire share a via where
-  they stand aligned, as the inverter's gates do, and else are joined as the
-  lowering chooses (see [Wires and joins](stick_format.md#wires-and-joins)).
+  column (`a_pin`), a row's contacts on the wire's net (`contacts(pmos)`), its
+  gate straps on it (`gate(pmos)`); brackets hold a column among the contacts
+  (`[contacts(pmos), y_pin]`: `y_pin` lands on the drain). Two rows' contacts,
+  or gate straps, that face each other on one wire share a via where they stand
+  aligned, as the inverter's gates do, and else are joined as the lowering
+  chooses (see [Wires and joins](stick_format.md#wires-and-joins)).
 - `columns` are read left to right: `column(net)` is a vertical wire on m3, run
   on to the cell's edges by `to` and exported in `interface(ports = [...])`;
   `left_end` and `right_end` are the rows' ends, which a column stands within or
@@ -2904,13 +2904,13 @@ layout(
                     "X1 X2",
                     above = [
                         t_mid := track(
-                            wire("mid", contacts(stages, "mid"), layer = "m4"),
+                            wire("mid", contacts(stages), layer = "m4"),
                             when = not wider,
                         ),
                         t_y := track(
                             y_run := wire(
                                 "y",
-                                contacts(stages, "y"),
+                                contacts(stages),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
@@ -2930,14 +2930,15 @@ layout(
   [layout.md, Blocks of blocks](layout.md#blocks-of-blocks)).
 - `cells("X1 X2")` places the instances left to right, each past the ones before
   it by the spaces that the rules ask between their shapes' layers.
-- `contacts(stages, "mid")` is every pin of the row's cells on the parent's net
-  `mid`: the first inverter's `y` and the second's `a`. A wire on `m4` lands on
-  each pin by a via up from its layer, whose pad the pin holds, so a block whose
-  pins a parent lands on draws them a pad wide; the inverter's are `m3` columns
-  that reach its top edge, or span its height, under the buffer's tracks over
-  it, where its fill gives way to them in the buffer's layout.
-  `to = ["left", "right"]` makes a port's wire span the cell, and declaring it
-  in `interface(ports = [port("y", y_run), ...])` exports it as the port.
+- `contacts(stages)`, in a wire on the parent's net `mid`, is every pin of the
+  row's cells on that net: the first inverter's `y` and the second's `a`. A wire
+  on `m4` lands on each pin by a via up from its layer, whose pad the pin holds,
+  so a block whose pins a parent lands on draws them a pad wide; the inverter's
+  are `m3` columns that reach its top edge, or span its height, under the
+  buffer's tracks over it, where its fill gives way to them in the buffer's
+  layout. `to = ["left", "right"]` makes a port's wire span the cell, and
+  declaring it in `interface(ports = [port("y", y_run), ...])` exports it as the
+  port.
 - The tracks keep their written order, top to bottom, which the lowering doesn't
   change, and a wire stands where every pin that it lands on reaches. A diagram
   reads no child's height, so the order is chosen from the parameters by a

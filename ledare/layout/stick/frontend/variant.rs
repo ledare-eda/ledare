@@ -1932,13 +1932,13 @@ pub struct Of {
     pub half: Option<Half>,
 }
 
-/// `contacts(of, net)`, optionally narrowed by `only`/`without`, or a part of
+/// `contacts(of)`, optionally narrowed by `only`/`without`, or a part of
 /// it, `inner(contacts(...), n)` or `outer(...)`, which only a wire takes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Contacts {
     /// Whose.
     pub of: Of,
-    /// Their net.
+    /// Their net, the net of the wire, rail or strap that joins them.
     pub net: String,
     /// The room for cuts at each; `None` where the lowering chooses.
     pub cuts: Option<Cuts>,
@@ -1956,13 +1956,13 @@ pub struct Contacts {
     pub range: Span,
 }
 
-/// `gate(of, net)`, or a part of it, `inner(gate(...), n)` or
+/// `gate(of)`, or a part of it, `inner(gate(...), n)` or
 /// `outer(...)`, which only a wire takes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Gate {
     /// Whose.
     pub of: Of,
-    /// Their net.
+    /// Their net, the net of the wire, rail or strap that joins them.
     pub net: String,
     /// The room for cuts at each; `None` where the lowering chooses.
     pub cuts: Option<Cuts>,
@@ -2135,9 +2135,9 @@ pub enum StrapJoin {
     Rail(Landing),
     /// A column: a [`Via`].
     Via(Id),
-    /// `contacts(of, net)`.
+    /// `contacts(of)`.
     Contacts(Contacts),
-    /// `gate(of, net)`.
+    /// `gate(of)`.
     Gate(Gate),
 }
 

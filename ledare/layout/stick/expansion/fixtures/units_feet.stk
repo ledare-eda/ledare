@@ -27,12 +27,12 @@ layout(
             ],
             rows = [
                 units := capacitor_units("C1 | C2", legs = "down"),
-                feet := track(wire("vss", contacts(units, "vss"), vss_col, layer = "m5")),
+                feet := track(wire("vss", contacts(units), vss_col, layer = "m5")),
                 tie := rail("vss", vss_col),
             ],
             straps = [
-                strap("outp", p_col, contacts(units, "outp"), layer = "m5"),
-                strap("outn", contacts(units, "outn"), n_col, layer = "m5"),
+                strap("outp", p_col, contacts(units), layer = "m5"),
+                strap("outn", contacts(units), n_col, layer = "m5"),
             ],
         ),
     ],

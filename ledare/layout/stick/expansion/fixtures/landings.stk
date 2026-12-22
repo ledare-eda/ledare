@@ -13,10 +13,8 @@ layout(
             ],
             rows = [
                 pair := row("M1 M2 | M2 M1", sd = "down"),
-                t_tail := track(
-                    wire("tail", [contacts(pair, "tail"), contacts(tail, "tail"), tail_col]),
-                ),
-                t_inp := track(wire("inp", [gate(left(pair), "inp"), inp_col])),
+                t_tail := track(wire("tail", [contacts(pair), contacts(tail), tail_col])),
+                t_inp := track(wire("inp", [gate(left(pair)), inp_col])),
                 tail := row("M0", sd = "up"),
                 ground := rail("vss"),
             ],

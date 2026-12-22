@@ -40,8 +40,8 @@ layout(
                 r := resistors("R", body := rail("vss", body_col), tap = "down"),
             ],
             straps = [
-                strap("a", contacts(r, "a"), a_col),
-                strap("b", contacts(r, "b"), b_r := via(b_col)),
+                strap("a", contacts(r), a_col),
+                strap("b", contacts(r), b_r := via(b_col)),
             ],
         ),
         frame(
@@ -64,13 +64,13 @@ layout(
                 cap := capacitors("C", contacts = "right"),
             ],
             straps = [
-                strap("vss", contacts(cap, "vss"), vss_cap := via(vss_col), layer = top),
+                strap("vss", contacts(cap), vss_cap := via(vss_col), layer = top),
             ],
         ),
     ],
     align = "bottom",
     straps = [
-        strap("b", b_cap := via(b_col), contacts(cap, "b"), layer = top),
+        strap("b", b_cap := via(b_col), contacts(cap), layer = top),
     ],
     statements = [
         above(b_cap, b_r),

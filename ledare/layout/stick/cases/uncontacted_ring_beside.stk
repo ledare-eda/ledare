@@ -33,16 +33,13 @@ layout(
                 nmos := row(
                     "MNA MNB",
                     above = [
-                        t_ab := track(
-                            wire("a", a_pin, gate(nmos, "a")),
-                            wire("b", gate(nmos, "b"), b_pin),
-                        ),
+                        t_ab := track(wire("a", a_pin, gate(nmos)), wire("b", gate(nmos), b_pin)),
                     ],
                     sd = "down",
                 ),
-                t_x := track(wire("x", contacts(nmos, "x"), x_join := via(x_col))),
-                t_y := track(wire("y", contacts(nmos, "y"), y_pin)),
-                taps := rail("vss", contacts(nmos, "vss"), vss_pin),
+                t_x := track(wire("x", contacts(nmos), x_join := via(x_col))),
+                t_y := track(wire("y", contacts(nmos), y_pin)),
+                taps := rail("vss", contacts(nmos), vss_pin),
             ],
         ),
         frame(
@@ -57,9 +54,9 @@ layout(
                 otop := rail("x"),
                 ringtop := rail("vss"),
                 other := row("MNC", sd = "down"),
-                t_g := track(wire("g", g_pin, gate(other, "g"))),
-                t_d := track(wire("d", contacts(other, "d"), d_pin)),
-                bottom := rail("vss", contacts(other, "vss"), ring = ringtop),
+                t_g := track(wire("g", g_pin, gate(other))),
+                t_d := track(wire("d", contacts(other), d_pin)),
+                bottom := rail("vss", contacts(other), ring = ringtop),
                 obot := rail("x", ring = otop),
             ],
         ),

@@ -27,15 +27,15 @@ layout(
                 ti := track(wire("inp", inp_pin, inp_ti := via(inp_right))),
                 tn := track(wire("inn", inn_pin, inn_tn := via(inn_right))),
                 t_gates := track(
-                    wire("inp", [gate(pair1, "inp"), inp_pin]),
-                    wire("inn", [gate(pair1, "inn"), inn_pin]),
+                    wire("inp", [gate(pair1), inp_pin]),
+                    wire("inn", [gate(pair1), inn_pin]),
                 ),
                 pair1 := row("MN1 | MN2", sd = "down"),
                 t_drains := track(
-                    wire("outn1", [contacts(pair1, "outn1"), outn1_pin]),
-                    wire("outp1", [contacts(pair1, "outp1"), outp1_pin]),
+                    wire("outn1", [contacts(pair1), outn1_pin]),
+                    wire("outp1", [contacts(pair1), outp1_pin]),
                 ),
-                ground := rail("vss", contacts(pair1, "vss")),
+                ground := rail("vss", contacts(pair1)),
             ],
             symmetry = [
                 mirror_x(
@@ -55,15 +55,15 @@ layout(
             ],
             rows = [
                 t_gates2 := track(
-                    wire("inp", [gate(pair2, "inp"), inp_g2 := via(inp_right)]),
-                    wire("inn", [gate(pair2, "inn"), inn_g2 := via(inn_right)]),
+                    wire("inp", [gate(pair2), inp_g2 := via(inp_right)]),
+                    wire("inn", [gate(pair2), inn_g2 := via(inn_right)]),
                 ),
                 pair2 := row("MN3 | MN4", sd = "down"),
                 t_drains2 := track(
-                    wire("outn2", [contacts(pair2, "outn2"), outn2_pin]),
-                    wire("outp2", [contacts(pair2, "outp2"), outp2_pin]),
+                    wire("outn2", [contacts(pair2), outn2_pin]),
+                    wire("outp2", [contacts(pair2), outp2_pin]),
                 ),
-                ground2 := rail("vss", contacts(pair2, "vss")),
+                ground2 := rail("vss", contacts(pair2)),
             ],
             symmetry = [
                 mirror_x(

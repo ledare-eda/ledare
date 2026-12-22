@@ -24,6 +24,6 @@ layout(
         pass_through(),
         pass_through(pair, arrays),
         exclude_fill(arrays),
-        exclude_fill(contacts(arrays, "vss"), why = "a row"),
+        exclude_fill(contacts(arrays), why = "a row"),
     ],
 )

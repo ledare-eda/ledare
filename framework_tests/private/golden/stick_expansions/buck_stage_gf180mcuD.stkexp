@@ -1175,7 +1175,7 @@ provenance:
   well@vdd_upper: buck_stage.stk:58:42: the via where `well` lands on `vdd_upper`
   upper.pg.gate.0: buck_stage.stk:61:62: one of `upper`'s gate straps of "pg"
   t_pg_upper.pg/upper.pg.gate.0.via: buck_stage.stk:61:62: the via of the wire of "pg" on `t_pg_upper` over one of `upper`'s gate straps of "pg"
-  pg@t_pg_upper: buck_stage.stk:61:81: the landing of `pg` on the wire of "pg" on `t_pg_upper` among the sets in its brackets
+  pg@t_pg_upper: buck_stage.stk:61:75: the landing of `pg` on the wire of "pg" on `t_pg_upper` among the sets in its brackets
   upper.lx.sd.1: buck_stage.stk:65:49: one of `upper`'s contacts of "lx"
   t_lx_upper.lx/upper.lx.sd.1.via: buck_stage.stk:65:49: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
   upper.lx.sd.2: buck_stage.stk:65:49: one of `upper`'s contacts of "lx"
@@ -1266,7 +1266,7 @@ provenance:
   t_lx_upper.lx/upper.lx.sd.44.via: buck_stage.stk:65:49: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
   upper.lx.sd.45: buck_stage.stk:65:49: one of `upper`'s contacts of "lx"
   t_lx_upper.lx/upper.lx.sd.45.via: buck_stage.stk:65:49: the via of the wire of "lx" on `t_lx_upper` over one of `upper`'s contacts of "lx"
-  lx@t_lx_upper: buck_stage.stk:65:72: the landing of `lx` on the wire of "lx" on `t_lx_upper` among the sets in its brackets
+  lx@t_lx_upper: buck_stage.stk:65:66: the landing of `lx` on the wire of "lx" on `t_lx_upper` among the sets in its brackets
   upper.vdd.sd.46: buck_stage.stk:68:21: one of `upper`'s contacts of "vdd"
   mid/upper.vdd.sd.46: buck_stage.stk:68:21: the pin of `mid` where one of `upper`'s contacts of "vdd" is strapped to it
   upper.vdd.sd.47: buck_stage.stk:68:21: one of `upper`'s contacts of "vdd"
@@ -1545,10 +1545,10 @@ provenance:
   t_lx_lower.lx/lower.lx.sd.44.via: buck_stage.stk:74:49: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
   lower.lx.sd.45: buck_stage.stk:74:49: one of `lower`'s contacts of "lx"
   t_lx_lower.lx/lower.lx.sd.45.via: buck_stage.stk:74:49: the via of the wire of "lx" on `t_lx_lower` over one of `lower`'s contacts of "lx"
-  lx@t_lx_lower: buck_stage.stk:74:72: the landing of `lx` on the wire of "lx" on `t_lx_lower` among the sets in its brackets
+  lx@t_lx_lower: buck_stage.stk:74:66: the landing of `lx` on the wire of "lx" on `t_lx_lower` among the sets in its brackets
   lower.pg.gate.0: buck_stage.stk:77:62: one of `lower`'s gate straps of "pg"
   t_pg_lower.pg/lower.pg.gate.0.via: buck_stage.stk:77:62: the via of the wire of "pg" on `t_pg_lower` over one of `lower`'s gate straps of "pg"
-  pg@t_pg_lower: buck_stage.stk:77:81: the landing of `pg` on the wire of "pg" on `t_pg_lower` among the sets in its brackets
+  pg@t_pg_lower: buck_stage.stk:77:75: the landing of `pg` on the wire of "pg" on `t_pg_lower` among the sets in its brackets
   well@vdd_lower.pin: buck_stage.stk:81:42: the pin of `vdd_lower` where `well` lands on `vdd_lower`
   well@vdd_lower: buck_stage.stk:81:42: the via where `well` lands on `vdd_lower`
   outer_landing.pin: buck_stage.stk:82:42: the pin of `outer_top` where `well` lands on `outer_top`
@@ -1709,10 +1709,10 @@ provenance:
   t_lx_nrow.lx/nrow.lx.sd.37.via: buck_stage.stk:90:48: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
   nrow.lx.sd.38: buck_stage.stk:90:48: one of `nrow`'s contacts of "lx"
   t_lx_nrow.lx/nrow.lx.sd.38.via: buck_stage.stk:90:48: the via of the wire of "lx" on `t_lx_nrow` over one of `nrow`'s contacts of "lx"
-  lx@t_lx_nrow: buck_stage.stk:90:70: the landing of `lx` on the wire of "lx" on `t_lx_nrow` among the sets in its brackets
+  lx@t_lx_nrow: buck_stage.stk:90:64: the landing of `lx` on the wire of "lx" on `t_lx_nrow` among the sets in its brackets
   nrow.ng.gate.0: buck_stage.stk:93:61: one of `nrow`'s gate straps of "ng"
   t_ng_nrow.ng/nrow.ng.gate.0.via: buck_stage.stk:93:61: the via of the wire of "ng" on `t_ng_nrow` over one of `nrow`'s gate straps of "ng"
-  ng@t_ng_nrow: buck_stage.stk:93:79: the landing of `ng` on the wire of "ng" on `t_ng_nrow` among the sets in its brackets
+  ng@t_ng_nrow: buck_stage.stk:93:73: the landing of `ng` on the wire of "ng" on `t_ng_nrow` among the sets in its brackets
   pg/t_pg_upper-top: buck_stage.stk:38:17: a piece of `pg`
   pg/t_pg_lower-t_pg_upper: buck_stage.stk:38:17: a piece of `pg`
   ng/bottom-t_ng_nrow: buck_stage.stk:39:17: a piece of `ng`

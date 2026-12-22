@@ -25,10 +25,10 @@ layout(
                 right_end(nmos, vss),
             ],
             rows = [
-                t_gn := track(w_gn := wire("gn", gate(nmos, "gn"), to = "left")),
+                t_gn := track(w_gn := wire("gn", gate(nmos), to = "left")),
                 nmos := row("MN", sd = "down", butted = True),
-                t_dn := track(w_dn := wire("dn", contacts(nmos, "dn"), to = "left")),
-                vss := rail("vss", contacts(nmos, "vss")),
+                t_dn := track(w_dn := wire("dn", contacts(nmos), to = "left")),
+                vss := rail("vss", contacts(nmos)),
             ],
         ),
         frame(
@@ -37,10 +37,10 @@ layout(
                 right_end(vdd, pmos),
             ],
             rows = [
-                vdd := rail("vdd", contacts(pmos, "vdd")),
-                t_dp := track(w_dp := wire("dp", contacts(pmos, "dp"), to = "right")),
+                vdd := rail("vdd", contacts(pmos)),
+                t_dp := track(w_dp := wire("dp", contacts(pmos), to = "right")),
                 pmos := row("MP", sd = "up", butted = True),
-                t_gp := track(w_gp := wire("gp", gate(pmos, "gp"), to = "right")),
+                t_gp := track(w_gp := wire("gp", gate(pmos), to = "right")),
             ],
         ),
     ],

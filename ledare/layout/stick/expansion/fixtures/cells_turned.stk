@@ -14,8 +14,8 @@ layout(
                     turned = {"X8": 90},
                     above = [
                         t := track(
-                            wire("inp", contacts(lone, "inp"), layer = "m4", to = ["left"]),
-                            wire("inn", contacts(lone, "inn"), layer = "m4", to = ["right"]),
+                            wire("inp", contacts(lone), layer = "m4", to = ["left"]),
+                            wire("inn", contacts(lone), layer = "m4", to = ["right"]),
                         ),
                     ],
                 ),

@@ -83,14 +83,14 @@ class InheritedCoverageTest(unittest.TestCase):
         for words in (
             "DrawingRefused: contradictory geometry constraints: this one can't hold",
             'same_metal(["X1/M1", "X1/M2"], coverage = "none", when = kept) '
-            "(layout:53:9): a shape (m1, d1)",
+            "(layout:50:9): a shape (m1, d1)",
             "drawn before the routing, stands over X1/M1's gate at x = -0.54 to -0.26 "
             "um, in X1 of row.xp (layout:35:17) wherever the rows stand: the statement "
             "keeps all metal off the gates, every drawing's, a placed block's own "
             "among it",
             "layout:35:17: row.xp: the bound of `xp`, as the rows place it\n"
             "                xp := cells(",
-            'layout:53:9: same_metal(["X1/M1", "X1/M2"], coverage = "none", when = '
+            'layout:50:9: same_metal(["X1/M1", "X1/M2"], coverage = "none", when = '
             'kept): the statement same_metal(["X1/M1", "X1/M2"], coverage = "none", '
             "when = kept)\n"
             '        same_metal(["X1/M1", "X1/M2"], coverage = "none", when = kept),',

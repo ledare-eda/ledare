@@ -37,8 +37,8 @@ fn main() {
     let fixture = file("--fixture");
     let text = std::fs::read_to_string(&fixture).expect("the fixture");
     let moved = text.replace(
-        "                t_outn := track(wire(\"outn\", [contacts(pair, \"outn\"), outn_col])),\n                t_outp := track(wire(\"outp\", [contacts(pair, \"outp\"), outp_col])),\n",
-        "                t_outp := track(wire(\"outp\", [contacts(pair, \"outp\"), outp_col])),\n                t_outn := track(wire(\"outn\", [contacts(pair, \"outn\"), outn_col])),\n",
+        "                t_outn := track(wire(\"outn\", [contacts(pair), outn_col])),\n                t_outp := track(wire(\"outp\", [contacts(pair), outp_col])),\n",
+        "                t_outp := track(wire(\"outp\", [contacts(pair), outp_col])),\n                t_outn := track(wire(\"outn\", [contacts(pair), outn_col])),\n",
     );
     assert_ne!(moved, text, "the fixture's tracks t_outn and t_outp");
 
@@ -165,7 +165,7 @@ fn main() {
     assert_eq!(out.status.code(), Some(1), "{err}");
     assert!(
         err.contains(
-            ":56:39: the wire on \"tail\" of `t_cross_tail` and the wire on \"vss\" of \
+            ":54:39: the wire on \"tail\" of `t_cross_tail` and the wire on \"vss\" of \
              `t_cross_vss` pass each other on m2, as the written order stands them: two \
              tracks merge only where their wires on a common layer can stand side by side \
              (in gf180mcuD on gf180mcuD, sky130A on sky130A)"

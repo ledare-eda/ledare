@@ -28,7 +28,7 @@ layout(
                 t_up := track(
                     wire(
                         "outn",
-                        contacts(upper, "outn"),
+                        contacts(upper),
                         ov_a,
                         ch_a,
                         lo_a,
@@ -41,7 +41,7 @@ layout(
                 ground := rail("vss", mid, mid_r, x_a),
                 lower := row("M2", sd = "down"),
                 t_end_l := track(wire("tail", sh_b, to = "left"), wire("outp", w_b, end_col)),
-                t_dn := track(wire("outp", contacts(lower, "outp"), ov_b, ch_b, lo_b, w_b)),
+                t_dn := track(wire("outp", contacts(lower), ov_b, ch_b, lo_b, w_b)),
             ],
             symmetry = [
                 mirror_y(
@@ -77,7 +77,7 @@ layout(
                 t_tr_b := track(wire("vdd", vdd_c, tr_mid)),
                 t_tr_c := track(wire("vdd", vdd_c, tr_c)),
                 t_mid := track(
-                    wire("vdd", contacts(load_n, "vdd"), contacts(load_p, "vdd"), vdd_c),
+                    wire("vdd", contacts(load_n), contacts(load_p), vdd_c),
                     wire("outn", ab_a, ab_a_aux),
                     wire("outp", ab_b, to = "right"),
                 ),

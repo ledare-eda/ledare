@@ -12,7 +12,7 @@ layout(
             ],
             rows = [
                 upper := row("MA", sd = "up"),
-                t_bias := track(wire("bias", gate(upper, "bias"), gate(lower, "bias"), bias_col)),
+                t_bias := track(wire("bias", gate(upper), gate(lower), bias_col)),
                 lower := row("M0", sd = "down"),
                 ground := rail("vss"),
             ],

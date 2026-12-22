@@ -38,8 +38,8 @@ fn stick_frontend_allows_disjoint_private_site_meets_and_rejects_duplicate_meet(
                     r_x1 := cells(
                         "X1",
                         above = [
-                            t1 := track(wire("vdd", contacts(r_x1, "vdd"), vdd_pos, vdd_neg, layer = "m4")),
-                            t2 := track(wire("vss", contacts(r_x1, "vss"), vss_col, layer = "m4")),
+                            t1 := track(wire("vdd", contacts(r_x1), vdd_pos, vdd_neg, layer = "m4")),
+                            t2 := track(wire("vss", contacts(r_x1), vss_col, layer = "m4")),
                         ],
                     ),
                 ],
@@ -68,8 +68,8 @@ def cut_bot():
                     r_x2 := cells(
                         "X2",
                         above = [
-                            t1 := track(wire("vdd", contacts(r_x2, "vdd"), vdd_pos, vdd_neg, layer = "m4")),
-                            t2 := track(wire("vss", contacts(r_x2, "vss"), vss_col, layer = "m4")),
+                            t1 := track(wire("vdd", contacts(r_x2), vdd_pos, vdd_neg, layer = "m4")),
+                            t2 := track(wire("vss", contacts(r_x2), vss_col, layer = "m4")),
                         ],
                     ),
                 ],

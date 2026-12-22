@@ -22,8 +22,8 @@ layout(
             ],
             straps = [
                 s_vss := strap("vss", body, a, b, layer = "m2"),
-                s_mid := strap("mid", contacts(chain, "mid")),
-                s_outp := strap("outp", contacts(chain, "outp")),
+                s_mid := strap("mid", contacts(chain)),
+                s_outp := strap("outp", contacts(chain)),
             ],
         ),
     ],

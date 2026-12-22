@@ -40,17 +40,17 @@ layout(
                 m1_row := row(
                     "M1",
                     above = [
-                        t_out1 := track(wire("out1", out1_col, contacts(m1_row, "out1"))),
-                        t_m1_tail := track(wire("tail", x1_tail, contacts(m1_row, "tail"))),
+                        t_out1 := track(wire("out1", out1_col, contacts(m1_row))),
+                        t_m1_tail := track(wire("tail", x1_tail, contacts(m1_row))),
                     ],
                     sd = "up",
                 ),
-                t_g := track(wire("g", g_col, [gate(m1_row, "g"), gate(m2_row, "g")])),
+                t_g := track(wire("g", g_col, [gate(m1_row), gate(m2_row)])),
                 m2_row := row(
                     "M2",
                     below = [
-                        t_out2 := track(wire("out2", contacts(m2_row, "out2"), out2_col)),
-                        t_m2_tail := track(wire("tail", contacts(m2_row, "tail"), x2_tail)),
+                        t_out2 := track(wire("out2", contacts(m2_row), out2_col)),
+                        t_m2_tail := track(wire("tail", contacts(m2_row), x2_tail)),
                     ],
                     sd = "down",
                 ),
@@ -59,10 +59,10 @@ layout(
                 x2_cell := cells("X2", mirrored = ["X2"]),
             ],
             straps = [
-                strap("tail", [contacts(x1_cell, "tail"), x1_tail], layer = "m3"),
-                strap("vss", contacts(x1_cell, "vss"), vss_col, layer = "m4"),
-                strap("vss", vss_left, contacts(x2_cell, "vss"), layer = "m4"),
-                strap("tail", [contacts(x2_cell, "tail"), x2_tail], layer = "m3"),
+                strap("tail", [contacts(x1_cell), x1_tail], layer = "m3"),
+                strap("vss", contacts(x1_cell), vss_col, layer = "m4"),
+                strap("vss", vss_left, contacts(x2_cell), layer = "m4"),
+                strap("tail", [contacts(x2_cell), x2_tail], layer = "m3"),
             ],
         ),
     ],

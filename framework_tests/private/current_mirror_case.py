@@ -41,10 +41,8 @@ current_mirror = CURRENT_MIRROR.generator
 BLOCK = "//blocks/current_mirror:current_mirror"
 
 # The diagram's output collector, and the variant's on m3.
-COLLECTOR = 't_iout := track(iout := wire("iout", contacts(mirror, "iout"))),'
-COLLECTOR_M3 = (
-    't_iout := track(iout := wire("iout", contacts(mirror, "iout"), layer = "m3")),'
-)
+COLLECTOR = 't_iout := track(iout := wire("iout", contacts(mirror))),'
+COLLECTOR_M3 = 't_iout := track(iout := wire("iout", contacts(mirror), layer = "m3")),'
 
 LAYERS: tuple[Literal["m2", "m3"], ...] = ("m2", "m3")
 

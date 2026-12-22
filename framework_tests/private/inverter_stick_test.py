@@ -178,7 +178,7 @@ class InverterRowsTest(unittest.TestCase):
 
     def test_the_gates_share_one_via_between_the_rows(self) -> None:
         # Both rows' gate straps face each other on a's one wire between
-        # the rows and share its via (`gate(pmos, "a"), gate(nmos, "a")`),
+        # the rows and share its via (`gate(pmos), gate(nmos)`),
         # as the picture strapped both to one via: one via1 of a's, of one
         # cut or two. With the well tap between the rows, whose rail stands
         # between the gates, each row's gates have their own via and wire

@@ -28,7 +28,7 @@ fn format_round_trips_full_interface_lines_filters_and_labels() {
                     w_out := wire(
                         "out",
                         [
-                            contacts(r_cells, "out", only_sites = ["b", "a"]),
+                            contacts(r_cells, only_sites = ["b", "a"]),
                             c_out,
                         ],
                         layer = "m2",
@@ -40,7 +40,6 @@ fn format_round_trips_full_interface_lines_filters_and_labels() {
                         [
                             contacts(
                                 r_cells,
-                                "out",
                                 only = [site("X2.out", "r"), "X1.out", site("X1.out", "p")],
                             ),
                             c_out,
@@ -363,7 +362,7 @@ fn static_site_filter_checks_reject_empty_duplicate_and_mutually_exclusive() {
             columns = [c := column("out")],
             rows = [
                 r := cells("X1"),
-                track(wire("out", [contacts(r, "out", {filter}), c], layer = "m2")),
+                track(wire("out", [contacts(r, {filter}), c], layer = "m2")),
             ],
         ),
     ],
@@ -445,8 +444,8 @@ fn authored_interface_pins_preserve_symmetry_checks_across_columns_wires_rails_a
             rows = [
                 top := rail("vdd"),
                 t1 := track(
-                    wire("outn", [contacts(pair, "outn"), a]),
-                    wire("outp", [contacts(pair, "outp"), b]),
+                    wire("outn", [contacts(pair), a]),
+                    wire("outp", [contacts(pair), b]),
                 ),
                 pair := row("M1 | M2", sd = "up"),
                 t2 := track(
@@ -454,8 +453,8 @@ fn authored_interface_pins_preserve_symmetry_checks_across_columns_wires_rails_a
                     wire("outp", b),
                 ),
                 t_in := track(
-                    wire("inn", in_a, gate(left(pair), "inn")),
-                    wire("inp", gate(right(pair), "inp"), in_b),
+                    wire("inn", in_a, gate(left(pair))),
+                    wire("inp", gate(right(pair)), in_b),
                 ),
                 bottom := rail("vss"),
             ],
@@ -527,13 +526,13 @@ fn authored_interface_pins_preserve_symmetry_checks_across_columns_wires_rails_a
             rows = [
                 top := rail("vdd"),
                 t1 := track(
-                    w1n := wire("outn", a, contacts(pair, "outn"), to = "left"),
-                    w1p := wire("outp", contacts(pair, "outp"), b, to = "right"),
+                    w1n := wire("outn", a, contacts(pair), to = "left"),
+                    w1p := wire("outp", contacts(pair), b, to = "right"),
                 ),
                 pair := row("M1 | M2", sd = "up"),
                 t_in := track(
-                    wire("inn", in_a, gate(left(pair), "inn")),
-                    wire("inp", gate(right(pair), "inp"), in_b),
+                    wire("inn", in_a, gate(left(pair))),
+                    wire("inp", gate(right(pair)), in_b),
                 ),
                 bottom := rail("vss"),
             ],
@@ -595,13 +594,13 @@ fn authored_interface_pins_preserve_symmetry_checks_across_columns_wires_rails_a
             rows = [
                 top := rail("vdd", vl, vr, to = ["left", "right"]),
                 t1 := track(
-                    wire("outn", [contacts(pair, "outn"), a]),
-                    wire("outp", [contacts(pair, "outp"), b]),
+                    wire("outn", [contacts(pair), a]),
+                    wire("outp", [contacts(pair), b]),
                 ),
                 pair := row("M1 | M2", sd = "up"),
                 t_in := track(
-                    wire("inn", in_a, gate(left(pair), "inn")),
-                    wire("inp", gate(right(pair), "inp"), in_b),
+                    wire("inn", in_a, gate(left(pair))),
+                    wire("inp", gate(right(pair)), in_b),
                 ),
                 bottom := rail("vss"),
             ],
@@ -693,13 +692,13 @@ fn authored_interface_pins_preserve_symmetry_checks_across_columns_wires_rails_a
             rows = [
                 top := rail("vdd"),
                 t1 := track(
-                    wire("outn", [contacts(pair, "outn"), a]),
-                    wire("outp", [contacts(pair, "outp"), b]),
+                    wire("outn", [contacts(pair), a]),
+                    wire("outp", [contacts(pair), b]),
                 ),
                 pair := row("M1 | M2", sd = "up"),
                 t_in := track(
-                    wire("inn", in_a, gate(left(pair), "inn")),
-                    wire("inp", gate(right(pair), "inp"), in_b),
+                    wire("inn", in_a, gate(left(pair))),
+                    wire("inp", gate(right(pair)), in_b),
                 ),
                 bottom := rail("vss"),
             ],
@@ -792,13 +791,13 @@ fn between_joins_equivalent_contact_selectors_produce_consistent_symmetry() {
             rows = [
                 top := rail("vdd"),
                 t1 := track(
-                    w1n := wire("outn", a, contacts(pair, "outn")),
-                    w1p := wire("outp", contacts(pair, "outp"), b),
+                    w1n := wire("outn", a, contacts(pair)),
+                    w1p := wire("outp", contacts(pair), b),
                 ),
                 pair := row("M1 | M2", sd = "up"),
                 t_in := track(
-                    wire("inn", in_a, gate(left(pair), "inn")),
-                    wire("inp", gate(right(pair), "inp"), in_b),
+                    wire("inn", in_a, gate(left(pair))),
+                    wire("inp", gate(right(pair)), in_b),
                 ),
                 bottom := rail("vss"),
             ],
@@ -842,13 +841,13 @@ fn between_joins_equivalent_contact_selectors_produce_consistent_symmetry() {
             rows = [
                 top := rail("vdd"),
                 t1 := track(
-                    w1n := wire("outn", a, outer(contacts(left(pair), "outn")), inner(contacts(left(pair), "outn"), -1)),
-                    w1p := wire("outp", inner(contacts(right(pair), "outp"), -1), outer(contacts(right(pair), "outp")), b),
+                    w1n := wire("outn", a, outer(contacts(left(pair))), inner(contacts(left(pair)), -1)),
+                    w1p := wire("outp", inner(contacts(right(pair)), -1), outer(contacts(right(pair))), b),
                 ),
                 pair := row("M1 | M2", sd = "up"),
                 t_in := track(
-                    wire("inn", in_a, gate(left(pair), "inn")),
-                    wire("inp", gate(right(pair), "inp"), in_b),
+                    wire("inn", in_a, gate(left(pair))),
+                    wire("inp", gate(right(pair)), in_b),
                 ),
                 bottom := rail("vss"),
             ],
@@ -891,13 +890,13 @@ fn between_joins_equivalent_contact_selectors_produce_consistent_symmetry() {
             rows = [
                 top := rail("vdd"),
                 t1 := track(
-                    w1n := wire("outn", a, contacts(left(pair), "outn")),
-                    wire("outp", contacts(right(pair), "outp"), b),
+                    w1n := wire("outn", a, contacts(left(pair))),
+                    wire("outp", contacts(right(pair)), b),
                 ),
                 pair := row("M1 | M2", sd = "up"),
                 t_in := track(
-                    wire("inn", in_a, gate(left(pair), "inn")),
-                    wire("inp", gate(right(pair), "inp"), in_b),
+                    wire("inn", in_a, gate(left(pair))),
+                    wire("inp", gate(right(pair)), in_b),
                 ),
                 bottom := rail("vss"),
             ],
@@ -972,8 +971,8 @@ fn between_joins_equivalent_contact_selectors_produce_consistent_symmetry() {
             rows = [
                 top := rail("vdd"),
                 t1 := track(
-                    w1n := wire("outn", a, contacts(c_row, "outn", only_sites = ["left"])),
-                    w1p := wire("outp", contacts(c_row, "outp", only_sites = ["left"]), b),
+                    w1n := wire("outn", a, contacts(c_row, only_sites = ["left"])),
+                    w1p := wire("outp", contacts(c_row, only_sites = ["left"]), b),
                 ),
                 c_row := cells("XL | XR", mirrored = ["XL"]),
                 bottom := rail("vss"),
@@ -1057,13 +1056,13 @@ fn between_joins_equivalent_contact_selectors_produce_consistent_symmetry() {
             rows = [
                 top := rail("vdd"),
                 t1 := track(
-                    w1n := wire("outn", a, outer(contacts(left(pair), "outn")), inner(contacts(left(pair), "outn"), -1)),
-                    w1p := wire("outp", inner(contacts(right(pair), "outp"), -1), outer(contacts(right(pair), "outp")), b),
+                    w1n := wire("outn", a, outer(contacts(left(pair))), inner(contacts(left(pair)), -1)),
+                    w1p := wire("outp", inner(contacts(right(pair)), -1), outer(contacts(right(pair))), b),
                 ),
                 pair := row("M1 . MF | ME . M2", sd = "up"),
                 t_in := track(
-                    wire("inn", in_a, gate(left(pair), "inn")),
-                    wire("inp", gate(right(pair), "inp"), in_b),
+                    wire("inn", in_a, gate(left(pair))),
+                    wire("inp", gate(right(pair)), in_b),
                 ),
                 bottom := rail("vss"),
             ],
@@ -1140,9 +1139,9 @@ fn between_joins_rejects_repeated_identical_endpoints_and_child_site_grounds_shi
             ],
             rows = [
                 top := rail("vdd"),
-                t1 := track(w := wire("outn", [contacts(r, "outn"), a])),
+                t1 := track(w := wire("outn", [contacts(r), a])),
                 r := row("M1", sd = "up"),
-                t2 := track(wire("outp", gate(r, "outp"), g_col)),
+                t2 := track(wire("outp", gate(r), g_col)),
                 bottom := rail("vss"),
             ],
         ),
@@ -1200,9 +1199,9 @@ fn between_joins_rejects_repeated_identical_endpoints_and_child_site_grounds_shi
                 right_end(r, supply),
             ],
             rows = [
-                t_sig := track(wire("sig", s_col, contacts(r, "sig"))),
+                t_sig := track(wire("sig", s_col, contacts(r))),
                 r := row("M1", sd = "up"),
-                t_gnd := track(wire("vss", sh_l, sh_r, contacts(supply, "vss"))),
+                t_gnd := track(wire("vss", sh_l, sh_r, contacts(supply))),
                 supply := cells("X3"),
             ],
         ),
@@ -1281,9 +1280,9 @@ fn shield_grounding_respects_contact_set_pin_and_site_selection() {
                 right_end(r, supply),
             ],
             rows = [
-                t_sig := track(wire("sig", s_col, contacts(r, "sig"))),
+                t_sig := track(wire("sig", s_col, contacts(r))),
                 r := row("M1", sd = "up"),
-                t_gnd := track(wire("vss", sh_l, sh_r, contacts(right(supply), "vss"))),
+                t_gnd := track(wire("vss", sh_l, sh_r, contacts(right(supply)))),
                 supply := cells("X3 | X4"),
             ],
         ),
@@ -1339,9 +1338,9 @@ fn shield_grounding_respects_contact_set_pin_and_site_selection() {
                 right_end(r, supply),
             ],
             rows = [
-                t_sig := track(wire("sig", s_col, contacts(r, "sig"))),
+                t_sig := track(wire("sig", s_col, contacts(r))),
                 r := row("M1", sd = "up"),
-                t_gnd := track(wire("vss", sh_l, sh_r, contacts(supply, "vss", only = [site("X3.vss", "right")]))),
+                t_gnd := track(wire("vss", sh_l, sh_r, contacts(supply, only = [site("X3.vss", "right")]))),
                 supply := cells("X3 | X4"),
             ],
         ),
@@ -1406,15 +1405,15 @@ layout(
                     "M1",
                     below = [
                         t_top := track(
-                            w_top := wire("outn", vp := via(c_out), j_top := contacts(r1, "outn")),
+                            w_top := wire("outn", vp := via(c_out), j_top := contacts(r1)),
                         ),
-                        t_g := track(wire("outp", gate(r1, "outp"), g_col)),
+                        t_g := track(wire("outp", gate(r1), g_col)),
                     ],
                     sd = "up",
                 ),
             ],
             straps = [
-                strap("vss", vp := via(g1), contacts(r1, "vss"), layer = "m2", when = use_strap),
+                strap("vss", vp := via(g1), contacts(r1), layer = "m2", when = use_strap),
             ],
         ),
     ],

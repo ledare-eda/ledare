@@ -19,12 +19,7 @@ layout(
                     "X3",
                     below = [
                         t_vss := track(
-                            wire(
-                                "vss",
-                                [contacts(stages, "vss"), up],
-                                layer = "m1",
-                                to = ["right"],
-                            ),
+                            wire("vss", [contacts(stages), up], layer = "m1", to = ["right"]),
                         ),
                     ],
                 ),

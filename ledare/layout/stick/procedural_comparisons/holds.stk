@@ -13,7 +13,7 @@ layout(
             rows = [
                 top := rail("vdd"),
                 loads := row("M3 M4", sd = "down"),
-                t_out := track(wire("outn", contacts(pair, "outn"), outn_col)),
+                t_out := track(wire("outn", contacts(pair), outn_col)),
                 pair := row("M1 M2", sd = "up"),
                 tail := row("M0", sd = "up"),
                 ground := rail("vss"),

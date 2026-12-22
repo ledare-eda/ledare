@@ -11,11 +11,7 @@ layout(
             rows = [
                 pair := row(
                     "M1 M2",
-                    above = [
-                        t_outp := track(
-                            wire("outp", contacts(pair, "outp"), contacts(chain, "outp")),
-                        ),
-                    ],
+                    above = [t_outp := track(wire("outp", contacts(pair), contacts(chain)))],
                     sd = "up",
                 ),
                 tail := row("M0", sd = "up"),

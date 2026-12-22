@@ -11,8 +11,8 @@ layout(
             rows = [
                 top := rail("vdd"),
                 t_out := track(
-                    wire("outn", contacts(pair, "outn"), layer = "m4"),
-                    wire("outp", contacts(pair, "outp")),
+                    wire("outn", contacts(pair), layer = "m4"),
+                    wire("outp", contacts(pair)),
                 ),
                 pair := row("M1 | M2", sd = "up"),
                 bottom := rail("vss"),

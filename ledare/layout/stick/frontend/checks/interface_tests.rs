@@ -48,8 +48,8 @@ fn block_ports_without_pins_are_refused_in_the_front_end() {
             rows = [
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 t_in := track(
-                    wire(\"inp\", inp_col, gate(left(pair), \"inp\")),
-                    wire(\"inn\", gate(right(pair), \"inn\"), inn_col),
+                    wire(\"inp\", inp_col, gate(left(pair))),
+                    wire(\"inn\", gate(right(pair)), inn_col),
                 ),
                 bottom := rail(\"vss\"),
             ],
@@ -80,13 +80,13 @@ fn block_ports_without_pins_are_refused_in_the_front_end() {
             ],
             rows = [
                 t_out := track(
-                    wire(\"outn\", [contacts(pair, \"outn\"), outn_col]),
-                    wire(\"outp\", [contacts(pair, \"outp\"), outp_col]),
+                    wire(\"outn\", [contacts(pair), outn_col]),
+                    wire(\"outp\", [contacts(pair), outp_col]),
                 ),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 t_in := track(
-                    wire(\"inp\", inp_col, gate(left(pair), \"inp\")),
-                    wire(\"inn\", gate(right(pair), \"inn\"), inn_col),
+                    wire(\"inp\", inp_col, gate(left(pair))),
+                    wire(\"inn\", gate(right(pair)), inn_col),
                 ),
                 bottom := rail(\"vss\"),
             ],
@@ -363,9 +363,9 @@ fn forward_forward_group_and_private_subcell_interface_static_checks_and_formatt
                     r_xd := cells(
                         "XD",
                         above = [
-                            t_b2 := track(wire("out_b2", contacts(r_xd, "out_b2"), b2_col, layer = "m4")),
-                            t_mid := track(wire("internal_mid", contacts(r_xd, "internal_mid"), mid_col, layer = "m4")),
-                            t_vss := track(wire("vss", contacts(r_xd, "vss"), vss_col, vss_aux, layer = "m4")),
+                            t_b2 := track(wire("out_b2", contacts(r_xd), b2_col, layer = "m4")),
+                            t_mid := track(wire("internal_mid", contacts(r_xd), mid_col, layer = "m4")),
+                            t_vss := track(wire("vss", contacts(r_xd), vss_col, vss_aux, layer = "m4")),
                         ],
                     ),
                 ],
@@ -395,8 +395,8 @@ def mid_sub():
                     r_in := cells(
                         inner_sub(),
                         above = [
-                            t_vdd_tap := track(wire("vdd", contacts(r_in, "vdd"), layer = "m4", to = "left")),
-                            t_vss_tap := track(wire("vss", contacts(r_in, "vss", only_sites = ["main"]), layer = "m4", to = "left")),
+                            t_vdd_tap := track(wire("vdd", contacts(r_in), layer = "m4", to = "left")),
+                            t_vss_tap := track(wire("vss", contacts(r_in, only_sites = ["main"]), layer = "m4", to = "left")),
                         ],
                     ),
                 ],
@@ -425,7 +425,7 @@ layout(
                 r_x2 := cells(
                     "X2",
                     above = [
-                        t_x2_mid := track(wire("internal_mid", contacts(r_x2, "internal_mid"), layer = "m4")),
+                        t_x2_mid := track(wire("internal_mid", contacts(r_x2), layer = "m4")),
                     ],
                 ),
             ],
@@ -617,8 +617,8 @@ layout(
 
     // 10. Halves on private subcell row are rejected, and `only` on private row is rejected with hint.
     let bad_half = nested_ok.replace(
-        "contacts(r_in, \"vss\", only_sites = [\"main\"])",
-        "contacts(left(r_in), \"vss\")",
+        "contacts(r_in, only_sites = [\"main\"])",
+        "contacts(left(r_in))",
     );
     let err = resolve_text(&bad_half, &facts)
         .expect_err("half of private subcell row must fail")
@@ -626,8 +626,8 @@ layout(
     assert!(err.contains("no halves"), "{err}");
 
     let bad_only = nested_ok.replace(
-        "contacts(r_in, \"vss\", only_sites = [\"main\"])",
-        "contacts(r_in, \"vss\", only = [\"XD.vss\"])",
+        "contacts(r_in, only_sites = [\"main\"])",
+        "contacts(r_in, only = [\"XD.vss\"])",
     );
     let err = resolve_text(&bad_only, &facts)
         .expect_err("only on private subcell row must fail")
@@ -690,12 +690,12 @@ layout(
                 stage := cells(
                     "X1 X2",
                     above = [
-                        t_vdd := track(w_vdd := wire("vdd", contacts(stage, "vdd", continues = True), layer = "m1", to = ["left", "right"])),
-                        t_a := track(wire("a", contacts(stage, "a"), col_a, layer = "m2")),
+                        t_vdd := track(w_vdd := wire("vdd", contacts(stage, continues = True), layer = "m1", to = ["left", "right"])),
+                        t_a := track(wire("a", contacts(stage), col_a, layer = "m2")),
                     ],
                     below = [
-                        t_y := track(wire("y", contacts(stage, "y"), col_y, col_y_opt, layer = "m2")),
-                        t_vss := track(w_vss := wire("vss", contacts(stage, "vss", continues = True), layer = "m1", to = ["left", "right"])),
+                        t_y := track(wire("y", contacts(stage), col_y, col_y_opt, layer = "m2")),
+                        t_vss := track(w_vss := wire("vss", contacts(stage, continues = True), layer = "m1", to = ["left", "right"])),
                     ],
                 ),
             ],
@@ -714,7 +714,7 @@ layout(
         "{printed}"
     );
     assert!(
-        printed.contains("contacts(stage, \"vdd\", continues = True)"),
+        printed.contains("contacts(stage, continues = True)"),
         "{printed}"
     );
     let doc2 = read(&printed, &schema()).expect("printed continuable diagram parses back");
@@ -758,8 +758,8 @@ layout(
     );
 
     let cuts_continues = valid.replace(
-        "contacts(stage, \"vdd\", continues = True)",
-        "contacts(stage, \"vdd\", cuts = \"two_x\", continues = True)",
+        "contacts(stage, continues = True)",
+        "contacts(stage, cuts = \"two_x\", continues = True)",
     );
     let err = resolve_text(&cuts_continues, &facts)
         .expect_err("cuts with continues = True must fail")
@@ -871,13 +871,13 @@ layout(
                 stage := cells(
                     "X1",
                     above = [
-                        t_vdd := track(w_vdd := wire("vdd", contacts(stage, "vdd"), layer = "m1", to = ["left", "right"])),
-                        t_b0 := track(wire("b0", contacts(stage, "b0"), col_b0, layer = "m2")),
-                        t_b1 := track(wire("b1", contacts(stage, "b1"), col_b1, layer = "m2")),
+                        t_vdd := track(w_vdd := wire("vdd", contacts(stage), layer = "m1", to = ["left", "right"])),
+                        t_b0 := track(wire("b0", contacts(stage), col_b0, layer = "m2")),
+                        t_b1 := track(wire("b1", contacts(stage), col_b1, layer = "m2")),
                     ],
                     below = [
-                        t_y := track(wire("y", contacts(stage, "y"), col_y, col_y_aux, layer = "m2")),
-                        t_vss := track(w_vss := wire("vss", contacts(stage, "vss"), layer = "m1", to = ["left", "right"])),
+                        t_y := track(wire("y", contacts(stage), col_y, col_y_aux, layer = "m2")),
+                        t_vss := track(w_vss := wire("vss", contacts(stage), layer = "m1", to = ["left", "right"])),
                     ],
                 ),
             ],

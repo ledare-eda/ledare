@@ -14,7 +14,7 @@ or from a copy changed in memory:
   the routing's layers;
 - the tail's columns, which land on the track that collects the tail's
   drains where they stand, between its first and second drains and its
-  fifth and sixth (`[contacts(tail, "tail"), tail_left, tail_right]`);
+  fifth and sixth (`[contacts(tail), tail_left, tail_right]`);
 - its rows pinned too near (`exact_gap`), which the lowering refuses, at
   the diagram's places, its ground tap's rail among them, with the room
   that it needs, as the rows are placed, said by the diagram's `exact_gap`

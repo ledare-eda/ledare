@@ -202,7 +202,7 @@ def compensation():
                     cc := capacitors("CC", contacts = "left"),
                     rz := resistors("RZ", ground := rail("vss"), tap = "down", turned = ["RZ"]),
                 ],
-                straps = [strap("n", contacts(cc, "n"), contacts(rz, "n"), layer = layer)],
+                straps = [strap("n", contacts(cc), contacts(rz), layer = layer)],
             ),
         ],
     )
@@ -746,7 +746,7 @@ Nothing else is bound: not statements, straps, `left_end` or `right_end`
 entries, sets of contacts, a rail's `contacts` or `gate` joins. A join's label
 names the vias that it makes, and only `no_end_pads`' `at` names one (see
 [Other statements](#other-statements)); on a part of a set it stands on the
-outermost word, `m1d_inner := inner(inner(contacts(left(pair), "M1.d"), -1))`.
+outermost word, `m1d_inner := inner(inner(contacts(left(pair)), -1))`.
 
 - All bound names of a scope share one namespace, so a name's kind follows from
   its binding, and the top's names are a subcell's too where it binds none of
@@ -978,8 +978,8 @@ no `|` has no halves.
 
 | Written | Says |
 | -- | -- |
-| `contacts(left(row), net)` | Every contact of `net` in the left half. |
-| `gate(right(row), net)` | The net's gate straps in the right half. |
+| `contacts(left(row))` | Every contact of the wire's net in the left half. |
+| `gate(right(row))` | Its gate straps on that net in the right half. |
 
 A contact that stands on the middle itself, and a gate strap that lies across
 it, is in both halves. Under `mirror_x` and `half_turn` the image of one half is
@@ -987,7 +987,7 @@ the other.
 
 A half is how a diagram names some of a net's contacts in a way that holds at
 any finger count: a group of six fingers has three contacts of a net in its half
-and a group of four has two, and `contacts(left(row), net)` is all of them.
+and a group of four has two, and `contacts(left(row))` is all of them.
 
 So where a row has no `|`, a diagram names none of a net's contacts apart from
 the rest by position: not one contact of a row of transistors, as the power
@@ -1023,7 +1023,7 @@ join, which takes the part's contacts or gate straps, with the join's `cuts`
 | `inner(contact_set(left(quad1), "f1"), 2)` | The two nearest the axis. |
 | `outer(inner(contact_set(left(r), "x"), 2))` | The second from the axis. |
 | `inner(contact_set(left(r), "x"), -1)` | All but the outermost. |
-| `inner(gate(left(r), "x", cuts = "one"))` | A wire's join on the left half's `x` gate strap nearest the axis, with one cut. |
+| `inner(gate(left(r), cuts = "one"))` | In a wire on `x`, its join on the left half's `x` gate strap nearest the axis, with one cut. |
 
 A part is counted from the axis, never from the left, so that it names the same
 contacts at any finger count, as a half does, and its mirror image is named
@@ -1055,10 +1055,10 @@ states its own `cuts`, which names its part's vias alone:
 wire(
     "clkb",
     clkb_left,
-    outer(gate(left(pmos), "clkb"), -1),
-    inner(gate(left(pmos), "clkb", cuts = "one")),
-    inner(gate(right(pmos), "clkb", cuts = "one")),
-    outer(gate(right(pmos), "clkb"), -1),
+    outer(gate(left(pmos)), -1),
+    inner(gate(left(pmos), cuts = "one")),
+    inner(gate(right(pmos), cuts = "one")),
+    outer(gate(right(pmos)), -1),
     clkb_right,
 )
 ```
@@ -1066,10 +1066,9 @@ wire(
 is the StrongARM's clkb, one cut at the gate strap of each half nearest the
 axis, the middle two of four, and its neighbours' as the lowering chooses. A
 contact in the middle of a set nests the words: of a half's seven,
-`inner(outer(contacts(left(quad2), "tail", cuts = "one"), 3))` is the third from
-the outside, beside `outer(outer(contacts(left(quad2), "tail"), 3), -1)`, the
-two outside it, and `inner(contacts(left(quad2), "tail"), -3)`, the four inside
-it.
+`inner(outer(contacts(left(quad2), cuts = "one"), 3))` is the third from the
+outside, beside `outer(outer(contacts(left(quad2)), 3), -1)`, the two outside
+it, and `inner(contacts(left(quad2)), -3)`, the four inside it.
 
 The parts of a set are joins as the set is, written where a `contacts` or a
 `gate` join stands (see [Where the joins stand](#where-the-joins-stand)): the
@@ -1138,7 +1137,7 @@ Turned a quarter, its width runs along y, and Magic reads its width and its
 length swapped: the cell records the turn, LVS compares the capacitor with its
 width and length swapped, as Magic reads them, and the extraction that
 post-layout simulation reads gives it back the schematic's. A terminal is named
-by its net, `contacts(chain, "out")`, and that names every terminal of the net
+by its net: `contacts(chain)` in a strap on `out` names every terminal of `out`
 in the row; `only = [...]` or `without = [...]` narrows it by schematic
 `"device.terminal"` (such as `["R1.b"]` or `["C1.a"]`, never a resistor's or
 diode's body rail; on `capacitor_units`, `"C1.a"` / `"C1.b"` matches every unit
@@ -1158,7 +1157,8 @@ draws its tap, and a ring's rails are rows of taps, so a body is no ring's top
 or bottom. It is the row's own tap, not a tap row placed beside it, and a band
 of its own, below the strips for `tap = "down"` and above them for `tap = "up"`,
 which the frame's `left_end` and `right_end` name. A row of capacitors has none.
-`contacts(chain, net)` names the units' end terminals on `net`, never the body.
+`contacts(chain)` names the units' end terminals on its route's net, never the
+body.
 
 A row of a diode holds one diode of the schematic, `pattern` its name alone,
 with no axis or mark, as a row of capacitors holds one capacitor: the diode
@@ -1171,7 +1171,7 @@ its class's junction puts it. `body` is a rail on that terminal's net, which
 each variant holds it to, as a row of resistors' body is held to their body, and
 takes joins, `cuts` and `to` and none of a tap row's own options; a ring's top
 or bottom it is not. It is a band of its own, which the frame's `left_end` and
-`right_end` name, and `contacts(row, net)` names the diode's other terminal, its
+`right_end` name, and `contacts(row)` names the diode's other terminal, its
 diffusion's, never the body, even where both are on one net. A P+ diode draws
 its own n-well around its diffusion and its tap, which its clearance keeps the
 space of wells from the rows beside it. A diode doesn't turn: the row takes no
@@ -1196,12 +1196,12 @@ units, each about its own centre, its leg on the row's side whatever the turn,
 and each variant refuses at the `turned` a mirrored pair's units turned a
 quarter unalike.
 
-`contacts(units, net)` names every terminal of the net in a row of units, left
-to right: the pads over the top plates, the units' terminals a, or the legs'
-feet, their terminals b. A net is the pads' or the feet's in a row, never both,
-which each variant refuses at the row, as the two are joined apart and may stand
-at one x. `left`, `right`, `inner` and `outer` name the row's halves and their
-parts as a row of transistors', a part being a wire's join alone, and
+`contacts(units)` names every terminal of its route's net in a row of units,
+left to right: the pads over the top plates, the units' terminals a, or the
+legs' feet, their terminals b. A net is the pads' or the feet's in a row, never
+both, which each variant refuses at the row, as the two are joined apart and may
+stand at one x. `left`, `right`, `inner` and `outer` name the row's halves and
+their parts as a row of transistors', a part being a wire's join alone, and
 `exclude_fill` takes the row.
 
 The pads are joined by straps on the metal above the plates, as any passive
@@ -1257,14 +1257,14 @@ compensation := frame(
     rows = [
         cc := capacitor_units("CCa | CCb", legs = "down"),
         feet := track(
-            wire("outa", outa_col, contacts(cc, "outa"), layer = above_plate),
-            wire("outb", contacts(cc, "outb"), outb_col, layer = above_plate),
+            wire("outa", outa_col, contacts(cc), layer = above_plate),
+            wire("outb", contacts(cc), outb_col, layer = above_plate),
         ),
         ground := rail("vss"),
     ],
     straps = [
-        strap("xa", xa_col, contacts(cc, "xa"), layer = above_plate),
-        strap("xb", contacts(cc, "xb"), xb_col, layer = above_plate),
+        strap("xa", xa_col, contacts(cc), layer = above_plate),
+        strap("xb", contacts(cc), xb_col, layer = above_plate),
     ],
     symmetry = [
         mirror_x(nets = schematic(), columns = {xa_col: xb_col, outa_col: outb_col}),
@@ -1341,13 +1341,13 @@ and a computed one by each variant.
 | `cells("XC", turned = {"XC": 90})` | XC turned a quarter, counterclockwise. |
 | `cells("XC", mirrored = ["XC"], turned = ["XC"])` | XC flipped top to bottom. |
 
-A row of cells' contacts are its cells' pins. `contacts(row, net)` names every
-pin of the row's cells on the parent's net `net`, whatever the port, read
+A row of cells' contacts are its cells' pins. `contacts(row)` names every pin of
+the row's cells on its route's net, a net of the parent, whatever the port, read
 through the schematic's connections, as it names a passive row's terminals of a
-net: in the buffer, `contacts(stages, "mid")` is X1's `y` pin and X2's `a` pin.
-On a row of schematic instances (not a subcell's row), `only = [...]` or
-`without = [...]` narrows `contacts` or `contact_set` by `"instance.port"` (such
-as `only = ["X3.y"]` or `without = ["X3.y"]`), so a wire can state
+net: in the buffer's wire on `mid`, `contacts(stages)` is X1's `y` pin and X2's
+`a` pin. On a row of schematic instances (not a subcell's row), `only = [...]`
+or `without = [...]` narrows `contacts` or `contact_set` by `"instance.port"`
+(such as `only = ["X3.y"]` or `without = ["X3.y"]`), so a wire can state
 `cuts = "one"` or `no_end_pads` on one instance's pin without changing the
 others, even on an unmirrored row. Every shape of a multi-shape port shares one
 `"instance.port"` and stays together. `contact_set`, the halves `left(row)` and
@@ -1403,8 +1403,8 @@ which a via1 joins to the comparator's ground rail continued on m1:
 vss_left := column("vss", centred_on = contact_set(left(arrays), "vss"), layer = "m2"),
 ```
 
-with `strap("vss", [contacts(left(arrays), "vss"), vss_left], layer = "m2")` on
-the arrays' line, which draws nothing of its own: its one pin is the column's
+with `strap("vss", [contacts(left(arrays)), vss_left], layer = "m2")` on the
+arrays' line, which draws nothing of its own: its one pin is the column's
 station. The lowering holds the column's end within the pin, and so the column
 across, as it holds a via's pad there, and refuses a column wider than the pin,
 naming the pin's window and both widths. From the pin the column may go on over
@@ -1450,7 +1450,7 @@ continuing a checked rail. So
 t_vdd := track(
     supply_run := wire(
         "vdd",
-        contacts(comparator, "vdd", continues = True),
+        contacts(comparator, continues = True),
         layer = "m1",
         to = ["left", "right"],
     ),
@@ -1491,7 +1491,7 @@ rows = [
     stage := cells("X1", turned = {"X1": 90}),
 ],
 straps = [
-    strap("s", [contacts(stage, "s", continues = True), s_col], layer = "m1"),
+    strap("s", [contacts(stage, continues = True), s_col], layer = "m1"),
 ],
 ```
 
@@ -1675,7 +1675,7 @@ their cells to the parent's drawing.
 ```
 rail(
     net: Net,
-    *joins: Ref<Column> | Via | contacts(Of, Net) | gate(Of, Net),
+    *joins: Ref<Column> | Via | contacts(Of) | gate(Of),
     contact_rows: F<Int>? = 1,
     width: F<Int>? = None,          # None: the PDK's
     ring: Ref<Rail>? = None,
@@ -1716,11 +1716,13 @@ Its joins:
   rail. A column that stands beyond the rail's end is reached by the rail's
   metal 1 running on to it. (A piece on another layer from the rail's end to
   such a column is a `strap`.)
-- `contacts(row, net)`: every such contact of that row is strapped on metal 1 to
-  the rail. The row is the nearest row above or below; tracks may lie between.
-- `gate(row, net)`: every such gate strap of that row is strapped on metal 1 to
-  the rail, as its contacts are: the row's dummies' gates tied to a supply's
-  tap, as sky130A's Miller OTA ties its input pair's to the well tap above it.
+- `contacts(row)`: every contact of that row on the rail's net is strapped on
+  metal 1 to the rail. The row is the nearest row above or below; tracks may lie
+  between.
+- `gate(row)`: every gate strap of that row on the rail's net is strapped on
+  metal 1 to the rail, as its contacts are: the row's dummies' gates tied to a
+  supply's tap, as sky130A's Miller OTA ties its input pair's to the well tap
+  above it.
 
 The order of a rail's joins says nothing about where they stand: `contacts` and
 `gate` joins are written first, then columns in the order of `columns`. Where
@@ -1762,7 +1764,6 @@ wire(
 via(column: Ref<Column>, *, cuts: F<Cuts>? = None) -> Via
 contacts(
     of: ContactsOf,
-    net: Net,
     *,
     only: List[Pin]? = None,
     without: List[Pin]? = None,
@@ -1771,7 +1772,7 @@ contacts(
     cuts: F<Cuts>? = None,
     continues: F<Bool>? = None,
 ) -> Join
-gate(of: Of, net: Net, *, cuts: F<Cuts>? = None, head_cuts: F<HeadCuts>? = None) -> Join
+gate(of: Of, *, cuts: F<Cuts>? = None, head_cuts: F<HeadCuts>? = None) -> Join
 inner(join: contacts(...) | gate(...) | Part, n: F<Int> = 1) -> Part
 outer(join: contacts(...) | gate(...) | Part, n: F<Int> = 1) -> Part
 end() -> Join
@@ -1787,17 +1788,19 @@ contact_set(
 ```
 
 A wire is one horizontal piece on its track, on `net`. It runs from its leftmost
-join to its rightmost. The joins:
+join to its rightmost. A join takes the wire's net, as it does a rail's or a
+strap's: `wire("tail", contacts(pair))` joins the pair's contacts on `tail`, and
+`contacts` and `gate` name no net of their own. The joins:
 
 | Join | Means |
 | -- | -- |
 | a column of the wire's net | The column is joined to the wire where they cross. |
-| `contacts(row, net)` | Every source/drain contact of `net` in `row`. Each is strapped on metal 1 straight up or down to the wire. |
-| `contacts(cells, net)` | Every pin of `net` of the cells of a row of cells, landed on by a via up from each; pass `continues = True` to continue a checked child rail on the wire's own layer (see [Rows of cells](#rows-of-cells)). |
-| `contacts(units, net)` | Of a row of capacitor units whose channel on its `legs` side the wire's track stands in, every foot of `net`, each left by a stub on the plates' metal to a via onto the wire's layer beyond the row's bound, which an order holds there (see [Passive rows](#passive-rows)). |
+| `contacts(row)` | Every source/drain contact in `row` on the wire's net. Each is strapped on metal 1 straight up or down to the wire. |
+| `contacts(cells)` | Every pin on the wire's net of the cells of a row of cells, landed on by a via up from each; pass `continues = True` to continue a checked child rail on the wire's own layer (see [Rows of cells](#rows-of-cells)). |
+| `contacts(units)` | Of a row of capacitor units whose channel on its `legs` side the wire's track stands in, every foot on the wire's net, each left by a stub on the plates' metal to a via onto the wire's layer beyond the row's bound, which an order holds there (see [Passive rows](#passive-rows)). |
 | `via(column, cuts = )` | The same join with a column of the wire's net, written so where it says something of its own via or where a statement names it (`tail_via := via(tail_left)`, which `left_of`, `above`, `max_centre_distance` and `no_end_pads`' `at` name). Without either it is written as the column's bare name, and reads as it. |
-| `gate(row, net)` | One via on each gate strap of `net` in `row`. A gate strap is the poly that joins a row's gates on `net` to one gate contact: neighbouring gates on one net share one strap. |
-| `inner(contacts(left(row), net), n)`, `outer(gate(...), n)` | The part's contacts or gate straps alone, beside its complement (see [Joins on parts](#joins-on-parts)). |
+| `gate(row)` | One via on each gate strap in `row` on the wire's net. A gate strap is the poly that joins a row's gates on `net` to one gate contact: neighbouring gates on one net share one strap. |
+| `inner(contacts(left(row)), n)`, `outer(gate(...), n)` | The part's contacts or gate straps alone, beside its complement (see [Joins on parts](#joins-on-parts)). |
 | `end()` | The wire ends here at nothing (see [Free ends](#free-ends)). |
 | `[join, ...]` | Joins that stand among each other (see [Where the joins stand](#where-the-joins-stand)). |
 
@@ -1827,12 +1830,12 @@ Where no such pad keeps those spaces, within its half of the row or across a
 mirrored row's axis, the layout is refused at the row's line:
 `<file>:<line>: row("MNA . MNB", sd="down", name="nmos"): its contact on x, which no wire, rail or strap takes, has m1 of 0.0884 um^2 over it, ...`.
 Widen the fingers, or take the contact with a wire of its own,
-`t_x := track(wire("x", contacts(nmos, "x")))`.
+`t_x := track(wire("x", contacts(nmos)))`.
 
 In `contacts` and `gate` a half may stand for the row (see [Halves](#halves)).
 
 No contact or gate strap is written alone by a number or by its place from the
-left. On a transistor row, a join names all of a net's contacts or gate straps
+left. On a transistor row, a join names all of its net's contacts or gate straps
 in a row or in a half, or a part of a half's counted from the frame's axis,
 which holds at any finger count: so a wire takes all of a transistor set or none
 of it, and a contact of a set has its own `cuts` where a part's join names it,
@@ -1845,8 +1848,8 @@ accept either `only = [...]` or `without = [...]`: a non-empty list of distinct
 `"<device>.<pin>"` strings naming schematic pins on that net (such as
 `only = ["X3.y"]` or `without = ["X3.y"]`). A wire or strap may take a subset of
 a row's pins on a net, or split the net's pins across disjoint `contacts(...)`
-joins — for example, `contacts(cells, "fb", without = ["X3.y"])` beside
-`contacts(cells, "fb", only = ["X3.y"], cuts = "one")` — so `cuts` or
+joins — for example, `contacts(cells, without = ["X3.y"])` beside
+`contacts(cells, only = ["X3.y"], cuts = "one")` — so `cuts` or
 `no_end_pads(at = [...])` applies to the selected pins alone while connectivity
 stays with `finish` and LVS. Joins of one wire or strap that narrow pins with
 `only` or `without` must name disjoint pins, and a wire may not mix
@@ -1875,18 +1878,17 @@ track of its own, one above its row and one below, and a column that both reach.
 Where the row leaves one form no room, the other may draw. Where one via can
 stand on both, their windows overlapping across by at least the width of an
 escape, they share it, the upper one's, as the inverter's two rows' gates join
-on one via between the rows:
-`wire("a", a_pin, gate(pmos, "a"), gate(nmos, "a"))`. Several joins of the row
-below may share one of the row above's so. Two that stand aligned each with the
-other alone, neither in brackets with a column, are joined as the next paragraph
-says instead, with one via that both share among the choices, where their joins'
-`cuts` or `no_end_pads` ask their vias two ways (see **Cuts** below), or where
-another net's contact or gate strap of either row, escaping into their gap on
-their layer, stands within twice the pitch of the escapes' metal of where their
-windows overlap, and their windows differ across or the wire is the two joins
-alone. A pair that a symmetry statement maps to such a pair is joined so too, as
-its image. Aligned joins inside brackets with a column keep one shared plain via
-rather than opening as a site.
+on one via between the rows: `wire("a", a_pin, gate(pmos), gate(nmos))`. Several
+joins of the row below may share one of the row above's so. Two that stand
+aligned each with the other alone, neither in brackets with a column, are joined
+as the next paragraph says instead, with one via that both share among the
+choices, where their joins' `cuts` or `no_end_pads` ask their vias two ways (see
+**Cuts** below), or where another net's contact or gate strap of either row,
+escaping into their gap on their layer, stands within twice the pitch of the
+escapes' metal of where their windows overlap, and their windows differ across
+or the wire is the two joins alone. A pair that a symmetry statement maps to
+such a pair is joined so too, as its image. Aligned joins inside brackets with a
+column keep one shared plain via rather than opening as a site.
 
 Two that face each other and can't share one via, each the other's nearest
 across of the other row's and either both in the same brackets with a column
@@ -2001,14 +2003,12 @@ any number of them, never another row or a rail. A row of cells is a row here,
 its own tracks in its `above` and `below` (see [Rows of cells](#rows-of-cells)).
 A wire may also list a terminal of a passive row of the neighbouring frame.
 
-A wire's net and a join's net are the same net: `contacts(pair, "tail")` in a
-wire on `"tail"`.
-
 `contact_set(of, net)` names a net's contacts in a row, a half or a passive row,
-as `contacts` does, where `centred_on`, `about` and `left_of` name contacts that
-joins take elsewhere, and `inner(set, n)` and `outer(set, n)` a part of a half's
-(see [Halves](#halves)). It is a reference, not a join: it takes no `cuts`, and
-joins nothing.
+as `contacts` does those of its route's net, where `centred_on`, `about` and
+`left_of` name contacts that joins take elsewhere, and `inner(set, n)` and
+`outer(set, n)` a part of a half's (see [Halves](#halves)). It is a reference,
+not a join: it stands outside any route, so it names its net, takes no `cuts`,
+and joins nothing.
 
 #### Where the joins stand
 
@@ -2061,13 +2061,13 @@ stands where each half's join is written.
 
 | Written | Says |
 | -- | -- |
-| `wire("tail", [contacts(tail, "tail"), a, b])` | `a` and `b` land within the row's `tail` contacts: on the first, on the last, or anywhere between; `a` left of `b`. |
-| `wire("x", contacts(load, "x"), x)` | `x` stands right of the last `x` contact, and the wire runs on to it. |
-| `wire("f1", [contacts(left(quad), "f1"), c])` | `c` lands within the `f1` contacts of the row's left half, however many they are. |
-| `wire("t", [contacts(pair, "t"), contacts(tail, "t"), c])` | `c` lands within the `t` contacts of the two rows taken together. |
-| `wire("inp", inp_left, gate(pair, "inp"))` | The vias on the gate straps stand right of the column; the wire runs from the column to them. |
-| `wire("inp", [gate(left(pair), "inp"), inp_left])` | Where the left half has one `inp` strap: one via on it, under the column. |
-| `wire("ibias", [gate(tail, "ibias"), ibias], ibias_link)` | `ibias` stands at or between the first and the last gate via; `ibias_link` right of all of them. |
+| `wire("tail", [contacts(tail), a, b])` | `a` and `b` land within the row's `tail` contacts: on the first, on the last, or anywhere between; `a` left of `b`. |
+| `wire("x", contacts(load), x)` | `x` stands right of the last `x` contact, and the wire runs on to it. |
+| `wire("f1", [contacts(left(quad)), c])` | `c` lands within the `f1` contacts of the row's left half, however many they are. |
+| `wire("t", [contacts(pair), contacts(tail), c])` | `c` lands within the `t` contacts of the two rows taken together. |
+| `wire("inp", inp_left, gate(pair))` | The vias on the gate straps stand right of the column; the wire runs from the column to them. |
+| `wire("inp", [gate(left(pair)), inp_left])` | Where the left half has one `inp` strap: one via on it, under the column. |
+| `wire("ibias", [gate(tail), ibias], ibias_link)` | `ibias` stands at or between the first and the last gate via; `ibias_link` right of all of them. |
 
 A wire places only the columns that it lists. A column that it does not list is
 not placed against its contacts and gate vias: the lowering puts it wherever the
@@ -2097,8 +2097,8 @@ column beside its pin rather than on it, and its wire steps across to it:
 
 | Written | Says |
 | -- | -- |
-| `wire("d", [contacts(y, "d"), d_col], layer = "m4")` | `d_col` stands on `y`'s pin of `d`. |
-| `wire("d", d_col, contacts(y, "d"), layer = "m4")` | `d_col` stands left of the pin, as far as the lowering needs. |
+| `wire("d", [contacts(y), d_col], layer = "m4")` | `d_col` stands on `y`'s pin of `d`. |
+| `wire("d", d_col, contacts(y), layer = "m4")` | `d_col` stands left of the pin, as far as the lowering needs. |
 
 The step keeps the columns apart and leaves the via on the pin where it is, so
 it helps only where that via clears the other column.
@@ -2159,14 +2159,14 @@ the column on the middle of the selected pins, or between the middle two.
 `centred_on` only places the column: what joins it there is still written, as a
 wire, a rail or a strap that lists it, and a wire that lists both the column and
 those contacts writes the column in brackets with joins that take every contact
-that `centred_on` names: the whole set, `contacts(left(pair), "M1.d")`, whatever
-part or narrowed set `centred_on` names, or, where the wire joins the set in
-parts (see [Joins on parts](#joins-on-parts)) or split `only`/`without` joins,
-the joins that hold them. A contact on the axis that a wire takes once, in both
-halves' joins, is each half's. `centred_on` is written only where brackets can't
-say it: where the wire takes all the net's contacts as one `contacts(row, net)`
-and the column stands on one of them, or between two next to each other. Where
-the column is in brackets with that one contact alone, the brackets say it and
+that `centred_on` names: the whole set, `contacts(left(pair))`, whatever part or
+narrowed set `centred_on` names, or, where the wire joins the set in parts (see
+[Joins on parts](#joins-on-parts)) or split `only`/`without` joins, the joins
+that hold them. A contact on the axis that a wire takes once, in both halves'
+joins, is each half's. `centred_on` is written only where brackets can't say it:
+where the wire takes all the net's contacts as one `contacts(row)` and the
+column stands on one of them, or between two next to each other. Where the
+column is in brackets with that one contact alone, the brackets say it and
 `centred_on` is not written. A gate strap has no `centred_on`: a column stands
 on a gate via by being in brackets with it, so a column landed between two gate
 straps' vias stands where the lowering puts it, as the StrongARM's clock between
@@ -2458,37 +2458,36 @@ its ends by two short pieces is two straps.
 
 | Written | Is |
 | -- | -- |
-| `strap("x", contacts(load, "x"), gate(load, "x"))` | Each `x` contact of the row joined to the gate strap beside it (a diode connection). |
-| `strap("vss", contacts(r5, "vss"), contacts(r4, "vss"))` | Each `vss` contact of `r5` joined to the one of `r4` facing it. |
+| `strap("x", contacts(load), gate(load))` | Each `x` contact of the row joined to the gate strap beside it (a diode connection). |
+| `strap("vss", contacts(r5), contacts(r4))` | Each `vss` contact of `r5` joined to the one of `r4` facing it. |
 | `strap("vss", ground, ground2, layer = "m2")` | Two rails at one height joined end to end. This holds the two rails at one height. |
 | `strap("vss", tap3, s, v, layer = "m2")` | The rail's end joined to columns beyond it, at the rail's height. |
-| `strap("n", contacts(cc, "n"), contacts(rz, "n"), layer = "m5")` | Two terminals, one above the other. |
-| `strap("vin", contacts(chain, "vin"), vin, layer = "m3")` | A terminal joined to a column beside the row, at the terminal's height. |
-| `strap("top1", contacts(chain, "top1"))` | The net's terminals in the row, side by side at one height, joined. |
+| `strap("n", contacts(cc), contacts(rz), layer = "m5")` | Two terminals, one above the other. |
+| `strap("vin", contacts(chain), vin, layer = "m3")` | A terminal joined to a column beside the row, at the terminal's height. |
+| `strap("top1", contacts(chain))` | The net's terminals in the row, side by side at one height, joined. |
 
 A strap between things one above the other is written upper first, and
 `contacts` before `gate` within one row. A strap between things side by side is
 written left to right, and its order places its columns as a wire's does, with
-brackets too: `strap("mid", [contacts(chain, "mid"), c], layer = "m3")` has `c`
-within the net's terminals. Of two columns in its brackets that stand on one pin
-of a row of cells, written in the order of `columns`, the strap's piece takes
-the first, wherever the set stands among them, and the other is joined by its
-own run alone: one with no run, as `up` in
-`[contacts(strips, "bias"), down, up]`, is joined to nothing, which the
-expansion doesn't refuse. Write that column first in the strap's brackets, and
-so first in `columns` too, as the front end holds a strap's columns to that
-order, or give each column a strap of its own, as Ledare's expansion fixture
-`cells_order_pin_shared_reversed.stk` does; a script joins each by a `segment`
-of its own. A rail in such a strap stands where its ends stand; columns and
-other rails are written on the side of it where `columns` puts them. The strap
-lands on the rail's end on that side, and nothing else is written for that
-landing: its via stands flush with that end, as the rows place the rail, also
-where the rail's metal 1 runs on beyond it to a column. So a rail is written
-first or last among a strap's joins, empty brackets counting as none, with the
-strap's other joins on one side of it; one with joins on both sides, or with
-none, has no such end, and a strap is written for each side. One end of a rail
-takes one strap: a second would put its via where the first's stands, so the
-joins of both are listed in one strap.
+brackets too: `strap("mid", [contacts(chain), c], layer = "m3")` has `c` within
+the net's terminals. Of two columns in its brackets that stand on one pin of a
+row of cells, written in the order of `columns`, the strap's piece takes the
+first, wherever the set stands among them, and the other is joined by its own
+run alone: one with no run, as `up` in `[contacts(strips), down, up]`, is joined
+to nothing, which the expansion doesn't refuse. Write that column first in the
+strap's brackets, and so first in `columns` too, as the front end holds a
+strap's columns to that order, or give each column a strap of its own, as
+Ledare's expansion fixture `cells_order_pin_shared_reversed.stk` does; a script
+joins each by a `segment` of its own. A rail in such a strap stands where its
+ends stand; columns and other rails are written on the side of it where
+`columns` puts them. The strap lands on the rail's end on that side, and nothing
+else is written for that landing: its via stands flush with that end, as the
+rows place the rail, also where the rail's metal 1 runs on beyond it to a
+column. So a rail is written first or last among a strap's joins, empty brackets
+counting as none, with the strap's other joins on one side of it; one with joins
+on both sides, or with none, has no such end, and a strap is written for each
+side. One end of a rail takes one strap: a second would put its via where the
+first's stands, so the joins of both are listed in one strap.
 
 A rail whose metal 1 runs on beyond the end where a strap lands runs under the
 strap, toward its other joins. A column that the rail is taken on to there and
@@ -2547,27 +2546,28 @@ A strap's `pin` makes it, or a piece of it, a pin of its net, as a wire's does
 (see [Edges and pins](#edges-and-pins)): a whole strap (labelled, then named in
 `interface(ports = [...])` via `port(net, s)`), each straight run of a strap
 side by side and each piece of a strap one above the other or of a diode, or
-`between_joins(s, a, b)` for its piece between two distinct columns that it
-joins. Its ends are the symmetry statements' pin ends, as a wire's are. A strap
-runs on to no edge, so it takes no edge in `edge_part(...)` or
-`run_at_end(...)`.
+`between_joins(s, a, b)` for its piece between two distinct joins of its own:
+columns, or a contact and the one that it faces or its gate strap, selected by
+their rows, as `between_joins(bridge, gate(left(bias)), contacts(left(bias)))`.
+The two must select one piece or path, or it is refused. Its ends are the
+symmetry statements' pin ends, as a wire's are. A strap runs on to no edge, so
+it takes no edge in `edge_part(...)` or `run_at_end(...)`.
 
-A strap whose one join is one terminal alone,
-`s := strap("y", contacts(rz, "y"))` exported by `port("y", s)` in
-`interface(...)`, draws nothing but its pin, which is the terminal's own metal:
-no via, segment or pad. It is allowed only where that metal holds the pad of a
-via from the metal above, by the PDK's cut and enclosures, as every resistor's
-terminals and a MIM capacitor's top terminal do; it is refused where the metal
-holds none, as a transistor's contact or gate strap window, or sky130A's MIM
-bottom terminal, a strip of m4 narrower than a via4's pad: a strap on a layer
-above it to a column, or a pin column, is the pin. Its `layer` is the
-terminal's, which is left out or written as that metal; another is refused. On a
-cell's pin it is refused too, as it would draw nothing of the block's own: use
-`forward(...)` in `interface(...)` to forward a child's site. Without an
-interface export, a strap on one terminal alone draws nothing beyond it and is
-refused, as a wire that takes one terminal alone is. This is how a subcell's pin
-is often written, a device's terminal that its block joins (see
-[Subcells](#subcells)).
+A strap whose one join is one terminal alone, `s := strap("y", contacts(rz))`
+exported by `port("y", s)` in `interface(...)`, draws nothing but its pin, which
+is the terminal's own metal: no via, segment or pad. It is allowed only where
+that metal holds the pad of a via from the metal above, by the PDK's cut and
+enclosures, as every resistor's terminals and a MIM capacitor's top terminal do;
+it is refused where the metal holds none, as a transistor's contact or gate
+strap window, or sky130A's MIM bottom terminal, a strip of m4 narrower than a
+via4's pad: a strap on a layer above it to a column, or a pin column, is the
+pin. Its `layer` is the terminal's, which is left out or written as that metal;
+another is refused. On a cell's pin it is refused too, as it would draw nothing
+of the block's own: use `forward(...)` in `interface(...)` to forward a child's
+site. Without an interface export, a strap on one terminal alone draws nothing
+beyond it and is refused, as a wire that takes one terminal alone is. This is
+how a subcell's pin is often written, a device's terminal that its block joins
+(see [Subcells](#subcells)).
 
 `via(rail, cuts = )` among a strap's joins is that landing, written so where it
 says something of its own via, the room for its cuts, as `via(column, cuts = )`
@@ -2601,7 +2601,7 @@ Access expressions written inside `port(name, ...)` or
 | `col`, `wire_lbl`, `rail_lbl`, or `strap_lbl` | The whole column, wire, rail or strap; of a strap on one terminal alone that holds a via's pad, the terminal's own metal. |
 | `edge_part(thing, "top")` (or `"bottom"`, `"left"`, `"right"`) | The single piece from that edge to the nearest thing joined to it. Needs the same edge in `to`. |
 | `run_at_end(thing, "top")` (or `"bottom"`, `"left"`, `"right"`) | The entire straight run touching that edge (for example, one side of a split or continued rail). Needs the same edge in `to`. |
-| `between_joins(thing, a, b)` | The piece between two things joined to it: two tracks or rails for a column (a rail counts as joined when a strap joins it to the column); two columns for a wire, a rail or a strap. Where a wire's or a strap's columns land among the sets in its brackets, which leaves where they stand to the lowering, the pin is the run from the first of the sets' vias that they land between to the last, one rectangle: it may reach beyond `a` and `b`, and a parent lands on it wherever its pad fits and the clearance allows. |
+| `between_joins(thing, a, b)` | The piece between two things joined to it: two tracks or rails for a column (a rail counts as joined when a strap joins it to the column); two columns beyond one end of a rail; two joins for a wire or a strap, each a column, a join's label, or the join selected by its row, as `gate(nmos)` in `between_joins(w_input, a_pin, gate(nmos))`, which takes the run's net and no `cuts`, `head_cuts` or `continues`. On a diode strap, the path from a contact to a gate strap. Where a wire's or a strap's columns land among the sets in its brackets, which leaves where they stand to the lowering, the pin is the run from the first of the sets' vias that they land between to the last, one rectangle: it may reach beyond `a` and `b`, and a parent lands on it wherever its pad fits and the clearance allows. |
 | `site("inst.port")`, `site("inst.port", "key")`, or `contact_set(...)` | A single site copied from a placed child cell or private subcell (`contact_set(...)` in port access must match exactly one site). |
 | `union(a, b, ...)` | One public site combining multiple exported conductor pieces or child sites on the same layer. |
 
@@ -3126,10 +3126,10 @@ cheap; a statement of `clkb` whole would have given up both.
 wire(
     "clkb",
     clkb_left,
-    outer(gate(left(pmos), "clkb"), -1),
-    inner(gate(left(pmos), "clkb", head_cuts = "one")),
-    inner(gate(right(pmos), "clkb", head_cuts = "one")),
-    outer(gate(right(pmos), "clkb"), -1),
+    outer(gate(left(pmos)), -1),
+    inner(gate(left(pmos), head_cuts = "one")),
+    inner(gate(right(pmos), head_cuts = "one")),
+    outer(gate(right(pmos)), -1),
     clkb_right,
 )
 ```
@@ -3137,20 +3137,20 @@ wire(
 A join takes whole heads: a gate strap is one head, the poly of a run of
 neighbouring gates on one net, and a part counts heads from the axis. A head
 across a row's axis, which both halves' last gates on one net join, is in both
-halves, so `gate(left(r), n)` and `gate(right(r), n)`, or their inner parts,
-both land on it; `head_cuts` then states it whole, and every join that lands on
-a head states the same, as a choice about one thing is written on it wherever it
-is written: one that states it beside one that doesn't is refused at both. Its
-mirror image under a symmetry statement says the same, as a via's `cuts` does,
-and the rows refuse a head of a mirrored row whose image across the axis keeps
-two cuts. `resolve` compares a join with its image's where the text pairs them.
-The expansion records every two gate straps that a statement pairs, from the
-rows' sets that it pairs, whatever joins take them and whether or not the
-statement pairs any node of the routing, and the drawing step refuses two that
-say otherwise: under a `half_turn` with `about`, which pairs the placed contacts
-at mirror places whatever their parts, and where two rows' gate wires leave
-unlike, so that the joins are no images, while the rows' gate straps still are.
-When a layout pairs pins of distinct placed subcells or child blocks (under
+halves, so one wire's `gate(left(r))` and `gate(right(r))`, or their inner
+parts, both land on it; `head_cuts` then states it whole, and every join that
+lands on a head states the same, as a choice about one thing is written on it
+wherever it is written: one that states it beside one that doesn't is refused at
+both. Its mirror image under a symmetry statement says the same, as a via's
+`cuts` does, and the rows refuse a head of a mirrored row whose image across the
+axis keeps two cuts. `resolve` compares a join with its image's where the text
+pairs them. The expansion records every two gate straps that a statement pairs,
+from the rows' sets that it pairs, whatever joins take them and whether or not
+the statement pairs any node of the routing, and the drawing step refuses two
+that say otherwise: under a `half_turn` with `about`, which pairs the placed
+contacts at mirror places whatever their parts, and where two rows' gate wires
+leave unlike, so that the joins are no images, while the rows' gate straps still
+are. When a layout pairs pins of distinct placed subcells or child blocks (under
 `mirror_x`, `mirror_y`, or `half_turn`), the placing layout's drawing step also
 compares their stated single-cut choices—whole-net `single_cuts`, a join's
 `cuts = "one"`, and a `gate` join's `head_cuts = "one"`—across the paired pins
@@ -3681,10 +3681,11 @@ those checks in some variants.
   its label; a label on what makes no thing (a strap, a statement, a rail's
   `contacts`, `left_end`, ...); `end()` inside brackets; brackets inside
   brackets, or among a rail's joins; `between_joins(...)` of other than two join
-  endpoints; a positional parameter written as a keyword; a `turned` dict whose
-  key isn't a string literal, or that names a unit twice, and a literal `turned`
-  list, or a row of cells' literal `mirrored` list, that names a unit twice (a
-  computed one, each variant refuses);
+  endpoints, or with `cuts`, `head_cuts` or `continues` on one; a positional
+  parameter written as a keyword; a `turned` dict whose key isn't a string
+  literal, or that names a unit twice, and a literal `turned` list, or a row of
+  cells' literal `mirrored` list, that names a unit twice (a computed one, each
+  variant refuses);
 - a `no_end_pads`' `at` that isn't a list of labels, or is empty, or written
   with `nets`;
 - a column's `unordered` that isn't a list of bands' labels, or is empty, or
@@ -3761,8 +3762,7 @@ schematic; a row of cells that calls a subcell places no instance, and its
   that band and of another, the column needn't stand within the other's ends.
 - **Ends:** two `left_end` entries, or two `right_end` entries, never
   neighbours.
-- **Nets:** a wire, rail or strap lists only columns of its own net, and its
-  joins' nets are its own.
+- **Nets:** a wire, rail or strap lists only columns of its own net.
 - **Rows:** which rows a wire may name, a row of cells as a row of transistors,
   and a passive row only of a neighbouring frame; a rail's joins of no row of
   cells; `left` and `right` only of a row whose pattern has a `|`.
@@ -3777,7 +3777,7 @@ schematic; a row of cells that calls a subcell places no instance, and its
   `layout(interface = interface(ports = [...]))` (so an undeclared port fails
   before lowering rather than in `Layout.finish`); an edge in `edge_part` or
   `run_at_end` is in `to`; `between_joins(thing, a, b)` names two distinct
-  things joined to `thing`, of a strap two columns among its joins; and
+  things joined to `thing`, of a rail two columns beyond one of its ends; and
   forwarded child sites must exist on their placed child interfaces.
 - **Widths:** a `min_width`'s `nets` name a net at least; its value is more than
   0 nm, and its `layers` are metals from m2 up, at least one where it is written

@@ -19,11 +19,11 @@ layout(
             ],
             rows = [
                 comparator := cells("XC"),
-                t := track(wire("clk", [contacts(comparator, "clk"), clk_col])),
+                t := track(wire("clk", [contacts(comparator), clk_col])),
                 t_vss := track(wire("vss", sl, sr)),
             ],
             straps = [
-                s_vss := strap("vss", [sl, contacts(comparator, "vss"), sr], layer = "m2"),
+                s_vss := strap("vss", [sl, contacts(comparator), sr], layer = "m2"),
             ],
         ),
     ],

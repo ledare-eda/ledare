@@ -35,16 +35,16 @@ def inner_buf():
                             t_vdd := track(
                                 w_vdd := wire(
                                     "vdd",
-                                    contacts(stages, "vdd", continues = True),
+                                    contacts(stages, continues = True),
                                     layer = "m1",
                                     to = ["left", "right"],
                                 ),
                             ),
-                            t_mid := track(wire("mid", contacts(stages, "mid"), layer = "m4")),
+                            t_mid := track(wire("mid", contacts(stages), layer = "m4")),
                             t_vss := track(
                                 w_vss := wire(
                                     "vss",
-                                    contacts(stages, "vss", continues = True),
+                                    contacts(stages, continues = True),
                                     layer = "m1",
                                     to = ["left", "right"],
                                 ),
@@ -85,7 +85,7 @@ layout(
                         t_top_vdd := track(
                             top_vdd := wire(
                                 "vdd",
-                                contacts(r_buf, "vdd", continues = True),
+                                contacts(r_buf, continues = True),
                                 layer = "m1",
                                 to = ["left", "right"],
                             ),
@@ -93,7 +93,7 @@ layout(
                         t_top_vss := track(
                             top_vss := wire(
                                 "vss",
-                                contacts(r_buf, "vss", continues = True),
+                                contacts(r_buf, continues = True),
                                 layer = "m1",
                                 to = ["left", "right"],
                             ),

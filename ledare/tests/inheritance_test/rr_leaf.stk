@@ -31,8 +31,8 @@ layout(
                 r := resistors("R1", body := rail("vss", body_col), tap = "down"),
             ],
             straps = [
-                strap("a", contacts(r, "a"), a_r := via(a_col)),
-                strap("b", contacts(r, "b"), b_col),
+                strap("a", contacts(r), a_r := via(a_col)),
+                strap("b", contacts(r), b_col),
             ],
         ),
         frame(
@@ -42,10 +42,10 @@ layout(
                 vss_col := column("vss", min_width = 1000, to = ["top", "bottom"]),
             ],
             rows = [
-                vss_rail := rail("vss", contacts(m1, "vss"), vss_m := via(vss_col)),
-                t_sig := track(wire("sig", sig_col, contacts(m1, "sig"))),
+                vss_rail := rail("vss", contacts(m1), vss_m := via(vss_col)),
+                t_sig := track(wire("sig", sig_col, contacts(m1))),
                 m1 := row("M1", sd = "up"),
-                t_a := track(wire("a", a_m := via(a_col), gate(m1, "a"))),
+                t_a := track(wire("a", a_m := via(a_col), gate(m1))),
             ],
         ),
     ],

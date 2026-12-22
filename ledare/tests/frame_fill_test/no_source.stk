@@ -35,15 +35,15 @@ layout(
             ],
             rows = [
                 t_gates := track(
-                    wire("inp", [gate(pair, "inp"), inp_pin]),
-                    wire("inn", [gate(pair, "inn"), inn_pin]),
+                    wire("inp", [gate(pair), inp_pin]),
+                    wire("inn", [gate(pair), inn_pin]),
                 ),
                 pair := row("M1 | M2", sd = "down"),
                 t_drains := track(
-                    wire("outn", [contacts(pair, "outn"), outn_pin]),
-                    wire("outp", [contacts(pair, "outp"), outp_pin]),
+                    wire("outn", [contacts(pair), outn_pin]),
+                    wire("outp", [contacts(pair), outp_pin]),
                 ),
-                ground := rail("vss", contacts(pair, "vss")),
+                ground := rail("vss", contacts(pair)),
             ],
             symmetry = [
                 mirror_x(

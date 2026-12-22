@@ -21,9 +21,9 @@ layout(
                 right_end(pair),
             ],
             rows = [
-                t_upper := track(wire("inn", [contacts(left(pair), "inn"), c_up], layer = "m4")),
+                t_upper := track(wire("inn", [contacts(left(pair)), c_up], layer = "m4")),
                 pair := cells("XA | XB", mirrored = ["XA"]),
-                t_lower := track(wire("inp", [contacts(right(pair), "inp"), c_down], layer = "m4")),
+                t_lower := track(wire("inp", [contacts(right(pair)), c_down], layer = "m4")),
             ],
             symmetry = [
                 half_turn(

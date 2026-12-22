@@ -46,11 +46,11 @@ def ringed():
                     ring_top := rail("s", s_col),
                     m := row(
                         "M1",
-                        above = [t_g := track(wire("g", gate(m, "g"), g_col))],
-                        below = [t_d := track(wire("d", d_col, contacts(m, "d")))],
+                        above = [t_g := track(wire("g", gate(m), g_col))],
+                        below = [t_d := track(wire("d", d_col, contacts(m)))],
                         sd = "down",
                     ),
-                    ring_bottom := rail("s", contacts(m, "s"), s_col, ring = ring_top),
+                    ring_bottom := rail("s", contacts(m), s_col, ring = ring_top),
                 ],
             ),
         ],
@@ -108,17 +108,17 @@ layout(
                 a := cells(
                     ringed(),
                     above = [
-                        t_ag := track(wire("g", contacts(a, "g"), g_col, layer = "m4")),
-                        t_as := track(wire("s", contacts(a, "s"), s_col, layer = "m4")),
-                        t_ad := track(wire("d", d_col, contacts(a, "d"), layer = "m4")),
+                        t_ag := track(wire("g", contacts(a), g_col, layer = "m4")),
+                        t_as := track(wire("s", contacts(a), s_col, layer = "m4")),
+                        t_ad := track(wire("d", d_col, contacts(a), layer = "m4")),
                     ],
                 ),
                 b := cells(
                     held(),
                     above = [
-                        t_bd := track(wire("d", d_col, contacts(b, "d"), layer = "m4")),
-                        t_bs := track(wire("s", contacts(b, "s"), s_col, layer = "m4")),
-                        t_bg := track(wire("g", contacts(b, "g"), g_col, layer = "m4")),
+                        t_bd := track(wire("d", d_col, contacts(b), layer = "m4")),
+                        t_bs := track(wire("s", contacts(b), s_col, layer = "m4")),
+                        t_bg := track(wire("g", contacts(b), g_col, layer = "m4")),
                     ],
                 ),
             ],

@@ -15,16 +15,16 @@ layout(
                     wire(
                         "vss",
                         vss_left,
-                        inner(outer(contacts(left(pair), "vss", cuts = "one"), 2)),
-                        outer(outer(contacts(left(pair), "vss"), 2), -1),
-                        inner(contacts(left(pair), "vss"), -2),
+                        inner(outer(contacts(left(pair), cuts = "one"), 2)),
+                        outer(outer(contacts(left(pair)), 2), -1),
+                        inner(contacts(left(pair)), -2),
                     ),
                 ),
                 t_right := track(
                     wire(
                         "vss",
-                        inner(contacts(right(pair), "vss", cuts = "two_y"), -1),
-                        outer(contacts(right(pair), "vss")),
+                        inner(contacts(right(pair), cuts = "two_y"), -1),
+                        outer(contacts(right(pair))),
                         vss_right,
                     ),
                 ),

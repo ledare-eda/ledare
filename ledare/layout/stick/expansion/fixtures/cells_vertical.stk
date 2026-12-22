@@ -13,10 +13,10 @@ layout(
                 bottom := cells("X9"),
             ],
             straps = [
-                strap("outp", contacts(top, "outp"), contacts(bottom, "outp"), layer = "m4"),
-                strap("outn", contacts(top, "outn"), contacts(bottom, "outn"), layer = "m4"),
-                strap("inp", contacts(top, "inp"), contacts(bottom, "inp"), layer = "m4"),
-                strap("inn", contacts(top, "inn"), contacts(bottom, "inn"), layer = "m4"),
+                strap("outp", contacts(top), contacts(bottom), layer = "m4"),
+                strap("outn", contacts(top), contacts(bottom), layer = "m4"),
+                strap("inp", contacts(top), contacts(bottom), layer = "m4"),
+                strap("inn", contacts(top), contacts(bottom), layer = "m4"),
             ],
             symmetry = [
                 mirror_x(nets = {"inp": "inn", "outp": "outn"}),

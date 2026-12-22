@@ -23,13 +23,9 @@ layout(
             rows = [
                 otop := rail("vdd", drain_pin),
                 ringtop := rail("vss", bulk_pin),
-                m1 := row(
-                    "M1",
-                    above = [t_g := track(wire("g", g_pin, gate(m1, "g")))],
-                    sd = "down",
-                ),
-                t_drain := track(wire("vdd", contacts(m1, "vdd"), drain_pin)),
-                bottom := rail("vss", contacts(m1, "vss"), ring = ringtop),
+                m1 := row("M1", above = [t_g := track(wire("g", g_pin, gate(m1)))], sd = "down"),
+                t_drain := track(wire("vdd", contacts(m1), drain_pin)),
+                bottom := rail("vss", contacts(m1), ring = ringtop),
                 obot := rail("vdd", ring = otop),
                 child := cells("X2"),
             ],

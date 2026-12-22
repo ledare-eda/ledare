@@ -287,7 +287,7 @@ impl Join {
 /// A diagram's strap of `net` from its contact in `row` to its gate strap
 /// there, a diode's.
 fn strapped(net: &str, row: &str) -> String {
-    format!("strap(\"{net}\", contacts({row}, \"{net}\"), gate({row}, \"{net}\")),")
+    format!("strap(\"{net}\", contacts({row}), gate({row})),")
 }
 
 /// The diagram of `config`: its rows, each spacer beside a gate's device,
@@ -332,7 +332,7 @@ fn diagram(config: &Config) -> String {
             }
         };
         format!(
-            "{label}wire(\"{n}\", gate({u}, \"{n}\"), gate({l}, \"{n}\"){to})",
+            "{label}wire(\"{n}\", gate({u}), gate({l}){to})",
             n = j.net,
             u = j.upper.0,
             l = j.lower.0
@@ -340,7 +340,7 @@ fn diagram(config: &Config) -> String {
     };
     let h = |row: &str, ports: &mut Vec<String>| {
         ports.push("port(\"h\", edge_part(w_h, \"right\")),".to_string());
-        format!("h := track(w_h := wire(\"h\", gate({row}, \"h\"), to = [\"right\"])),")
+        format!("h := track(w_h := wire(\"h\", gate({row}), to = [\"right\"])),")
     };
     let (rows, ends) = if config.pairing.four_rows() {
         for (row, spacer) in [("r1", "sa"), ("r2", "sb"), ("r3", "sd"), ("r4", "sc")] {
@@ -355,15 +355,15 @@ fn diagram(config: &Config) -> String {
         let w2 = wire(&joins[1], &mut ports);
         (
             format!(
-                r#"top := rail("vss", contacts(r1, "vss")),
+                r#"top := rail("vss", contacts(r1)),
                 r1 := row("MSA MG1", sd = "up"),
                 t1 := track({w1}),
                 r2 := row("MSB MG0", sd = "down"),
-                mid := rail("vss", contacts(r2, "vss"), contacts(r3, "vss")),
+                mid := rail("vss", contacts(r2), contacts(r3)),
                 r3 := row("{r3}", sd = "up"),
                 t2 := track({w2}),
                 r4 := row("{r4}", sd = "down"),
-                ground := rail("vss", contacts(r4, "vss"), ring = top),"#,
+                ground := rail("vss", contacts(r4), ring = top),"#,
             ),
             "top, r1, r2, mid, r3, r4, ground",
         )
@@ -412,13 +412,13 @@ fn diagram(config: &Config) -> String {
         };
         (
             format!(
-                r#"top := rail("vss", contacts(upper, "vss")),
+                r#"top := rail("vss", contacts(upper)),
                 upper := row("{upper}", sd = "up"),
                 {above}
                 t := track({track}),
                 {below}
                 lower := row("{lower}", sd = "down"),
-                ground := rail("vss", contacts(lower, "vss"), ring = top),"#
+                ground := rail("vss", contacts(lower), ring = top),"#
             ),
             "top, upper, lower, ground",
         )

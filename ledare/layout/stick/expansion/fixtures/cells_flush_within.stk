@@ -13,8 +13,8 @@ layout(
                 strips := cells(
                     "XV",
                     above = [
-                        t_upper := track(wire("mid", [contacts(strips, "mid"), c], layer = "m3")),
-                        t_lower := track(wire("mid", [contacts(strips, "mid"), c], layer = "m3")),
+                        t_upper := track(wire("mid", [contacts(strips), c], layer = "m3")),
+                        t_lower := track(wire("mid", [contacts(strips), c], layer = "m3")),
                     ],
                 ),
             ],

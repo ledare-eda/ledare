@@ -36,27 +36,27 @@ def quad_unmirrored():
                     vr := column("vss", min_width = pin_width, to = ["top", "bottom"]),
                 ],
                 rows = [
-                    top := rail("vss", contacts(upper, "vss"), vl, vr),
+                    top := rail("vss", contacts(upper), vl, vr),
                     t_drains1 := track(
-                        w_outn1 := wire("outn1", contacts(upper, "outn1"), to = "left"),
-                        w_outp1 := wire("outp1", contacts(upper, "outp1"), to = "right"),
+                        w_outn1 := wire("outn1", contacts(upper), to = "left"),
+                        w_outp1 := wire("outp1", contacts(upper), to = "right"),
                     ),
                     upper := row("M1 | M2", sd = "up"),
                     t_gates1 := track(
-                        w_inp1 := wire("inp1", gate(upper, "inp1"), to = "left"),
-                        w_inn1 := wire("inn1", gate(upper, "inn1"), to = "right"),
+                        w_inp1 := wire("inp1", gate(upper), to = "left"),
+                        w_inn1 := wire("inn1", gate(upper), to = "right"),
                     ),
                     tie := rail("vss", vl, vr),
                     t_gates2 := track(
-                        w_inp2 := wire("inp2", gate(lower, "inp2"), to = "left"),
-                        w_inn2 := wire("inn2", gate(lower, "inn2"), to = "right"),
+                        w_inp2 := wire("inp2", gate(lower), to = "left"),
+                        w_inn2 := wire("inn2", gate(lower), to = "right"),
                     ),
                     lower := row("M3 | M4", sd = "down"),
                     t_drains2 := track(
-                        w_outn2 := wire("outn2", contacts(lower, "outn2"), to = "left"),
-                        w_outp2 := wire("outp2", contacts(lower, "outp2"), to = "right"),
+                        w_outn2 := wire("outn2", contacts(lower), to = "left"),
+                        w_outp2 := wire("outp2", contacts(lower), to = "right"),
                     ),
-                    bottom := rail("vss", contacts(lower, "vss"), vl, vr),
+                    bottom := rail("vss", contacts(lower), vl, vr),
                 ],
                 symmetry = [
                     mirror_x(
@@ -96,12 +96,7 @@ layout(
                     quad_unmirrored(),
                     above = [
                         t_v := track(
-                            wire(
-                                "vss",
-                                contacts(stage, "vss"),
-                                vss_top := via(vss_l),
-                                layer = "m4",
-                            ),
+                            wire("vss", contacts(stage), vss_top := via(vss_l), layer = "m4"),
                         ),
                     ],
                 ),
@@ -117,12 +112,12 @@ layout(
                 right_end(bias_row, ground_c),
             ],
             rows = [
-                t_bias := track(wire("bias", [gate(bias_row, "bias"), bias_col])),
+                t_bias := track(wire("bias", [gate(bias_row), bias_col])),
                 bias_row := row("M5", sd = "down"),
-                ground_c := rail("vss", contacts(bias_row, "vss")),
+                ground_c := rail("vss", contacts(bias_row)),
             ],
             straps = [
-                strap("bias", contacts(bias_row, "bias"), gate(bias_row, "bias")),
+                strap("bias", contacts(bias_row), gate(bias_row)),
             ],
         ),
     ],

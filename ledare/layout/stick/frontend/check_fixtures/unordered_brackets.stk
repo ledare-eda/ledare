@@ -12,7 +12,7 @@ layout(
             ],
             rows = [
                 pair := row("M1 M2", sd = "down"),
-                t := track(wire("tail", [contacts(pair, "tail"), contacts(tail, "tail"), c])),
+                t := track(wire("tail", [contacts(pair), contacts(tail), c])),
                 tail := row("M0", sd = "up"),
             ],
         ),

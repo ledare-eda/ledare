@@ -26,14 +26,14 @@ layout(
                     "MD1 ~ M1" if p().stepped else "MD1 M1",
                     above = [
                         t_clk := track(
-                            wire("clkb", clkb_pin, gate(sw, "clkb", head_cuts = "one")),
-                            wire("clk", gate(sw, "clk"), clk_pin),
+                            wire("clkb", clkb_pin, gate(sw, head_cuts = "one")),
+                            wire("clk", gate(sw), clk_pin),
                         ),
                     ],
                     sd = "down",
                 ),
-                t_a := track(wire("a", contacts(sw, "a"), a_pin)),
-                t_y := track(wire("y", contacts(sw, "y"), y_pin)),
+                t_a := track(wire("a", contacts(sw), a_pin)),
+                t_y := track(wire("y", contacts(sw), y_pin)),
                 taps := rail("vss"),
             ],
         ),

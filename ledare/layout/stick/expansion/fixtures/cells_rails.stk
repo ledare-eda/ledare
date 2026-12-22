@@ -17,7 +17,7 @@ layout(
                         t_vdd := track(
                             w_vdd := wire(
                                 "vdd",
-                                contacts(stages, "vdd"),
+                                contacts(stages),
                                 layer = "m1",
                                 to = ["left", "right"],
                             ),
@@ -25,13 +25,7 @@ layout(
                     ],
                     below = [
                         t_vss := track(
-                            wire(
-                                "vss",
-                                vss_col,
-                                contacts(stages, "vss"),
-                                layer = "m1",
-                                to = ["right"],
-                            ),
+                            wire("vss", vss_col, contacts(stages), layer = "m1", to = ["right"]),
                         ),
                     ],
                 ),

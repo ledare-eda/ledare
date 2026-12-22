@@ -23,7 +23,7 @@ layout(
             ],
             rows = [
                 t_outp := track(
-                    wire("outp", contacts(pair, "outp"), change),
+                    wire("outp", contacts(pair), change),
                     w_outp := wire("outp", change, outp_col, layer = "m4", to = "right"),
                 ),
                 pair := row("M1 M2", sd = "up"),

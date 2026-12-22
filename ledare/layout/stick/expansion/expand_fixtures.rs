@@ -147,10 +147,10 @@ pub(super) fn mirrored_frame(symmetry: &str) -> String {
             ],
             rows = [
                 top := rail(\"vss\"),
-                t_upper := track(wire(\"tail\", [contacts(upper, \"tail\"), tail_col])),
+                t_upper := track(wire(\"tail\", [contacts(upper), tail_col])),
                 upper := row(\"M0\", sd = \"up\"),
                 lower := row(\"M0\", sd = \"down\"),
-                t_lower := track(wire(\"tail\", [contacts(lower, \"tail\"), tail_col])),
+                t_lower := track(wire(\"tail\", [contacts(lower), tail_col])),
                 bottom := rail(\"vss\"),
             ],
             symmetry = [
@@ -297,4 +297,72 @@ pub(super) fn window_named(rows: &Rows, name: &str) -> cell_rust_proto::ledare::
 /// The graph's sites of `expanded`.
 pub(super) fn graph_sites(expanded: &Expanded) -> &[graph_rust_proto::ledare::routing::Site] {
     &expanded.graph.as_option().expect("a graph").sites
+}
+
+/// Expands `text` against `FIXTURE_CIRCUIT` after applying `edit_circuit` to
+/// the top module (for varying transistor widths), returning diagnostics with
+/// their spans so callers can check both wording and source location.
+pub(super) fn expanded_with_circuit(
+    text: &str,
+    edit_circuit: impl FnOnce(&mut Package),
+) -> Result<(Expanded, Rows), Vec<stick_frontend::Diagnostic>> {
+    let pool = Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+    let mut package = Package::decode_from_slice(&runfile("FIXTURE_CIRCUIT")).unwrap();
+    edit_circuit(&mut package);
+    let circuit_bytes = package.encode_to_vec();
+    let facts = Facts::decode(&circuit_bytes, &runfile("FIXTURE_IMAGES"), layers)
+        .unwrap()
+        .without_port_pin_check();
+    let pdk = Pdk::new("gf180mcuD");
+    let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk))?;
+    let document = read(text, &schema)?;
+    let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+    let values = evaluate(&document, &parameters, pdk.clone())?;
+    let switches = switches(&document, &parameters, pdk);
+    let variant = resolve(&document, &switches, &values, &facts)?;
+    let declarations = crate::declarations(&variant, "test.stk", text)?;
+    let rows = stick_expansion_testing::placed(
+        declarations,
+        &package,
+        &PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap(),
+        &Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap(),
+    )
+    .unwrap_or_else(|problems| panic!("rows failed to place: {problems}"));
+    let expanded = crate::expand_freeing(&variant, &rows, &facts, &crate::Free::Nothing)?;
+    Ok((expanded, rows))
+}
+
+/// The transistor `device_name` of `package`'s top module.
+fn mosfet_mut<'a>(
+    package: &'a mut Package,
+    device_name: &str,
+) -> &'a mut circuit_rust_proto::ledare::Mosfet {
+    let module = package
+        .modules
+        .iter_mut()
+        .find(|m| m.name == package.top)
+        .expect("top module");
+    let Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) = module.body.as_mut()
+    else {
+        panic!("expected netlist module");
+    };
+    let dev = netlist
+        .devices
+        .iter_mut()
+        .find(|d| d.name == device_name)
+        .unwrap_or_else(|| panic!("missing device {device_name}"));
+    let Some(circuit_rust_proto::ledare::device::Kind::Mosfet(mos)) = dev.kind.as_mut() else {
+        panic!("{device_name} is not a MOSFET");
+    };
+    mos
+}
+
+pub(super) fn set_mos_finger_width(package: &mut Package, device_name: &str, width_nm: i64) {
+    mosfet_mut(package, device_name).finger_width_nm = width_nm;
+}
+
+pub(super) fn set_mos_fingers(package: &mut Package, device_name: &str, fingers: i32) {
+    mosfet_mut(package, device_name).fingers = fingers;
 }

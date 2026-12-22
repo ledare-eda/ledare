@@ -293,8 +293,8 @@ pub fn run_a_lone_terminal_is_its_pin_only_where_its_metal_holds_a_vias_pad() {
          and `cc`'s terminals of \"vss\" are 330 by 5130 nm of m4, which holds no pad of a via \
          from the metal above, 1180 by 1180 nm: make the pin a piece of its own, a strap on a \
          layer above it to a column, or a pin column (in fixture on sky130A)\n\
-         \x20               s_vss := strap(\"vss\", contacts(cc, \"vss\")),\n\
-         \x20               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+         \x20               s_vss := strap(\"vss\", contacts(cc)),\n\
+         \x20               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
     );
 }
 
@@ -430,8 +430,8 @@ pub fn run_a_wire_that_takes_one_terminal_alone_on_its_metal_is_refused() {
         "lone_terminal.stk:14:44: the wire of \"mid\" on `t_mid` takes one of `chain`'s \
          terminals of \"mid\" alone, on its own metal, m1, so it draws nothing beyond the \
          terminal (in fixture on gf180mcuD)\n\
-         \x20               t_mid := track(wire(\"mid\", contacts(chain, \"mid\"), layer = \"m1\")),\n\
-         \x20                                          ^^^^^^^^^^^^^^^^^^^^^^\n"
+         \x20               t_mid := track(wire(\"mid\", contacts(chain), layer = \"m1\")),\n\
+         \x20                                          ^^^^^^^^^^^^^^^\n"
     );
 
     // The graph that it would make, the terminal's pin alone, which the

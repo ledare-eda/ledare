@@ -11,7 +11,7 @@ layout(
             ],
             rows = [
                 tie := rail("vss"),
-                well := rail("vdd", contacts(loads, "vdd")),
+                well := rail("vdd", contacts(loads)),
                 loads := row("M3 M4", sd = "up"),
             ],
         ),

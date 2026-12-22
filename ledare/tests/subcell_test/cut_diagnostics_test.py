@@ -58,7 +58,7 @@ ARGUMENTS = argparse.Namespace()
 
 # The wire of cut's own layout that the test moves to m1, below the m3 of the
 # subcell `ringed`'s pin of g, where it lands.
-_WIRE = 't_ag := track(wire("g", contacts(a, "g"), g_col, layer = "m4")),'
+_WIRE = 't_ag := track(wire("g", contacts(a), g_col, layer = "m4")),'
 
 
 def _located(rlocation: str) -> Path:
@@ -236,8 +236,8 @@ class DiagnosticsTest(unittest.TestCase):
             # The tracks over `a` in reverse, g's lowest: its pins of d
             # stand at its bottom, and of g at its top.
             tracks = [
-                'track(wire("g", contacts(a, "g"), g_col, layer = "m4"))',
-                'track(wire("d", d_col, contacts(a, "d"), layer = "m4"))',
+                'track(wire("g", contacts(a), g_col, layer = "m4"))',
+                'track(wire("d", d_col, contacts(a), layer = "m4"))',
             ]
             for track in tracks:
                 self.assertEqual(text.count(track), 1)

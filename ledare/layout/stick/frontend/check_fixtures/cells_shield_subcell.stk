@@ -55,10 +55,7 @@ layout(
             ],
             rows = [
                 c := cells(comparator()),
-                t := track(
-                    wire("vss", sl, contacts(c, "vss"), sr),
-                    wire("clk", [contacts(c, "clk"), clk_col]),
-                ),
+                t := track(wire("vss", sl, contacts(c), sr), wire("clk", [contacts(c), clk_col])),
             ],
         ),
     ],

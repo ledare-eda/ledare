@@ -15,17 +15,12 @@ layout(
                 stages := cells(
                     "X1 X2",
                     above = [
-                        t_vdd := track(wire("vdd", contacts(stages, "vdd"), to = ["left"])),
-                        t_mid := track(wire("mid", contacts(stages, "mid"), mid_col, layer = "m4")),
+                        t_vdd := track(wire("vdd", contacts(stages), to = ["left"])),
+                        t_mid := track(wire("mid", contacts(stages), mid_col, layer = "m4")),
                     ],
                     below = [
                         t_tail := track(
-                            w_tail := wire(
-                                "tail",
-                                contacts(stages, "tail"),
-                                layer = "m4",
-                                to = ["right"],
-                            ),
+                            w_tail := wire("tail", contacts(stages), layer = "m4", to = ["right"]),
                         ),
                     ],
                 ),

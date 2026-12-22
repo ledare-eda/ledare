@@ -106,10 +106,10 @@ fn print_round_trips_mirror_y_columns_and_omits_empty() {
                 b := column(\"outp\", to = \"bottom\"),
             ],
             rows = [
-                t_up := track(wire(\"outn\", contacts(upper, \"outn\"), a)),
+                t_up := track(wire(\"outn\", contacts(upper), a)),
                 upper := row(\"M1\", sd = \"up\"),
                 lower := row(\"M2\", sd = \"down\"),
-                t_dn := track(wire(\"outp\", contacts(lower, \"outp\"), b)),
+                t_dn := track(wire(\"outp\", contacts(lower), b)),
             ],
             symmetry = [
                 mirror_y(nets = {\"outn\": \"outp\"}, columns = {a: b}, within = [t_up, t_dn]),

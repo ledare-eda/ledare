@@ -212,20 +212,20 @@ contradictory geometry constraints: these 3 can't all hold, as they add up to 0 
   1 x mirror_x(nets = {{\"outn\": \"outp\", \"inp\": \"inn\"}}, columns = {{c: c}}): mirror_x c@t_tail (shared_too_near_mirrored.stk:16:47), its own image, about pair.outn.sd.2 (shared_too_near_mirrored.stk:14:46), pair.outp.sd.3 (shared_too_near_mirrored.stk:15:46) (x): 2 c@t_tail.x = 0 um
 Where the diagram writes them:
 shared_too_near_mirrored.stk:16:47: tail.tail.sd.1: one of `tail`'s contacts of \"tail\"
-                t_tail := track(wire(\"tail\", [contacts(tail, \"tail\"), c])),
-                                              ^^^^^^^^^^^^^^^^^^^^^^
+                t_tail := track(wire(\"tail\", [contacts(tail), c])),
+                                              ^^^^^^^^^^^^^^
 shared_too_near_mirrored.stk:16:47: t_tail.tail/tail.tail.sd.1.escape: the escape from one of `tail`'s contacts of \"tail\" to the wire of \"tail\" on `t_tail`
-                t_tail := track(wire(\"tail\", [contacts(tail, \"tail\"), c])),
-                                              ^^^^^^^^^^^^^^^^^^^^^^
+                t_tail := track(wire(\"tail\", [contacts(tail), c])),
+                                              ^^^^^^^^^^^^^^
 shared_too_near_mirrored.stk:16:47: c@t_tail: the via of the wire of \"tail\" on `t_tail` over the middle one of `tail`'s contacts of \"tail\", which `c` rises from
-                t_tail := track(wire(\"tail\", [contacts(tail, \"tail\"), c])),
-                                              ^^^^^^^^^^^^^^^^^^^^^^
+                t_tail := track(wire(\"tail\", [contacts(tail), c])),
+                                              ^^^^^^^^^^^^^^
 shared_too_near_mirrored.stk:14:46: pair.outn.sd.2: one of `pair`'s contacts of \"outn\"
-                t_outn := track(wire(\"outn\", contacts(pair, \"outn\"))),
-                                             ^^^^^^^^^^^^^^^^^^^^^^
+                t_outn := track(wire(\"outn\", contacts(pair))),
+                                             ^^^^^^^^^^^^^^
 shared_too_near_mirrored.stk:15:46: pair.outp.sd.3: one of `pair`'s contacts of \"outp\"
-                t_outp := track(wire(\"outp\", contacts(pair, \"outp\"), layer = \"m3\")),
-                                             ^^^^^^^^^^^^^^^^^^^^^^
+                t_outp := track(wire(\"outp\", contacts(pair), layer = \"m3\")),
+                                             ^^^^^^^^^^^^^^
 shared_too_near_mirrored.stk:21:17: mirror_x(nets = {{\"outn\": \"outp\", \"inp\": \"inn\"}}, columns = {{c: c}}): the correspondence of a mirror_x
                 mirror_x(nets = {{\"outn\": \"outp\", \"inp\": \"inn\"}}, columns = {{c: c}}),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"

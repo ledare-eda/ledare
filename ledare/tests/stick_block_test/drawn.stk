@@ -47,14 +47,14 @@ layout(
             rows = [
                 ground := rail(
                     "s",
-                    contacts(m1, "s"),
+                    contacts(m1),
                     s_col,
                     to = ["left", "right"] if tapped else None,
                 ),
                 t_rail := track(w_s := wire("s", s_col, to = ["left", "right"]), when = railed),
-                t_d := track(wire("d", contacts(m1, "d"), d_col)),
+                t_d := track(wire("d", contacts(m1), d_col)),
                 m1 := row("M1", sd = "up"),
-                t_g := track(wire("g", gate(m1, "g"), g_col)),
+                t_g := track(wire("g", gate(m1), g_col)),
             ],
         ),
     ],

@@ -537,10 +537,10 @@ def _two_caps_diagram(split: bool) -> str:
         '                c2 := capacitors("C2", contacts = "right"),\n'
         "            ],\n"
         "            straps = [\n"
-        '                strap("a1", a1_pin, contacts(c1, "a1"), layer = "m5"),\n'
-        '                strap("a2", a2_pin, contacts(c2, "a2"), layer = "m5"),\n'
-        '                strap("b1", contacts(c1, "b1"), b1_pin, layer = "m5"),\n'
-        '                strap("b2", contacts(c2, "b2"), b2_pin, layer = "m5"),\n'
+        '                strap("a1", a1_pin, contacts(c1), layer = "m5"),\n'
+        '                strap("a2", a2_pin, contacts(c2), layer = "m5"),\n'
+        '                strap("b1", contacts(c1), b1_pin, layer = "m5"),\n'
+        '                strap("b2", contacts(c2), b2_pin, layer = "m5"),\n'
         "            ],\n"
         "        ),\n"
         "    ],\n"

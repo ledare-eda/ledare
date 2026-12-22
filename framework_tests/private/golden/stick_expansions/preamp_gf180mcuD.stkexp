@@ -1437,26 +1437,26 @@ provenance:
   vdd/load.vdd.sd.5: preamp.stk:73:36: the pin of `vdd` where one of `load`'s contacts of "vdd" is strapped to it
   load.vdd.sd.6: preamp.stk:73:36: one of `load`'s contacts of "vdd"
   vdd/load.vdd.sd.6: preamp.stk:73:36: the pin of `vdd` where one of `load`'s contacts of "vdd" is strapped to it
-  vdd_left@vdd.pin: preamp.stk:73:59: the pin of `vdd` where `vdd_left` lands on `vdd`
-  vdd_left@vdd: preamp.stk:73:59: the via where `vdd_left` lands on `vdd`
-  vdd_right@vdd.pin: preamp.stk:73:69: the pin of `vdd` where `vdd_right` lands on `vdd`
-  vdd_right@vdd: preamp.stk:73:69: the via where `vdd_right` lands on `vdd`
+  vdd_left@vdd.pin: preamp.stk:73:52: the pin of `vdd` where `vdd_left` lands on `vdd`
+  vdd_left@vdd: preamp.stk:73:52: the via where `vdd_left` lands on `vdd`
+  vdd_right@vdd.pin: preamp.stk:73:62: the pin of `vdd` where `vdd_right` lands on `vdd`
+  vdd_right@vdd: preamp.stk:73:62: the via where `vdd_right` lands on `vdd`
   quad1.outn.sd.4: preamp.stk:76:34: one of `quad1`'s contacts of "outn" in its left half
   t_loads.outn/quad1.outn.sd.4.via: preamp.stk:76:34: the via of the wire of "outn" on `t_loads` over one of `quad1`'s contacts of "outn" in its left half
-  load.outn.gate.0: preamp.stk:76:71: one of `load`'s gate straps of "outn"
-  t_loads.outn/load.outn.gate.0.via: preamp.stk:76:71: the via of the wire of "outn" on `t_loads` over one of `load`'s gate straps of "outn"
-  outn@t_loads: preamp.stk:76:65: the via where `outn` joins the wire of "outn" on `t_loads`
+  load.outn.gate.0: preamp.stk:76:63: one of `load`'s gate straps of "outn"
+  t_loads.outn/load.outn.gate.0.via: preamp.stk:76:63: the via of the wire of "outn" on `t_loads` over one of `load`'s gate straps of "outn"
+  outn@t_loads: preamp.stk:76:57: the via where `outn` joins the wire of "outn" on `t_loads`
   load.outp.gate.1: preamp.stk:77:34: one of `load`'s gate straps of "outp"
   t_loads.outp/load.outp.gate.1.via: preamp.stk:77:34: the via of the wire of "outp" on `t_loads` over one of `load`'s gate straps of "outp"
-  quad1.outp.sd.7: preamp.stk:77:60: one of `quad1`'s contacts of "outp" in its right half
-  t_loads.outp/quad1.outp.sd.7.via: preamp.stk:77:60: the via of the wire of "outp" on `t_loads` over one of `quad1`'s contacts of "outp" in its right half
-  outp@t_loads: preamp.stk:77:54: the via where `outp` joins the wire of "outp" on `t_loads`
+  quad1.outp.sd.7: preamp.stk:77:52: one of `quad1`'s contacts of "outp" in its right half
+  t_loads.outp/quad1.outp.sd.7.via: preamp.stk:77:52: the via of the wire of "outp" on `t_loads` over one of `quad1`'s contacts of "outp" in its right half
+  outp@t_loads: preamp.stk:77:46: the via where `outp` joins the wire of "outp" on `t_loads`
   quad1.outp.sd.6: preamp.stk:80:45: one of `quad1`'s contacts of "outp" in its left half
   t_quad1_inner.outp/quad1.outp.sd.6.via: preamp.stk:80:45: the via of the wire of "outp" on `t_quad1_inner` over one of `quad1`'s contacts of "outp" in its left half
   outp_left@t_quad1_inner: preamp.stk:80:34: the via where `outp_left` joins the wire of "outp" on `t_quad1_inner`
   quad1.outn.sd.5: preamp.stk:81:34: one of `quad1`'s contacts of "outn" in its right half
   t_quad1_inner.outn/quad1.outn.sd.5.via: preamp.stk:81:34: the via of the wire of "outn" on `t_quad1_inner` over one of `quad1`'s contacts of "outn" in its right half
-  outn_right@t_quad1_inner: preamp.stk:81:66: the via where `outn_right` joins the wire of "outn" on `t_quad1_inner`
+  outn_right@t_quad1_inner: preamp.stk:81:58: the via where `outn_right` joins the wire of "outn" on `t_quad1_inner`
   quad1.tail.sd.8: preamp.stk:83:63: one of `quad1`'s contacts of "tail"
   t_quad1_tail.tail/quad1.tail.sd.8.via: preamp.stk:83:63: the via of the wire of "tail" on `t_quad1_tail` over one of `quad1`'s contacts of "tail"
   quad1.tail.sd.9: preamp.stk:83:63: one of `quad1`'s contacts of "tail"
@@ -1468,19 +1468,19 @@ provenance:
   quad1.tail.sd.12: preamp.stk:83:63: one of `quad1`'s contacts of "tail"
   t_quad1_tail.tail/quad1.tail.sd.12.via: preamp.stk:83:63: the via of the wire of "tail" on `t_quad1_tail` over one of `quad1`'s contacts of "tail"
   tail_left@t_quad1_tail: preamp.stk:83:52: the via where `tail_left` joins the wire of "tail" on `t_quad1_tail`
-  tail_right@t_quad1_tail: preamp.stk:83:88: the via where `tail_right` joins the wire of "tail" on `t_quad1_tail`
+  tail_right@t_quad1_tail: preamp.stk:83:80: the via where `tail_right` joins the wire of "tail" on `t_quad1_tail`
   quad1.inp.gate.2: preamp.stk:86:34: one of `quad1`'s gate straps of "inp" in its left half
   t_quad1_gates.inp.quad1.left.gate/quad1.inp.gate.2.via: preamp.stk:86:34: the via of the wire of "inp" on `t_quad1_gates` over one of `quad1`'s gate straps of "inp" in its left half
-  inp_left@t_quad1_gates: preamp.stk:86:60: the landing of `inp_left` on the wire of "inp" on `t_quad1_gates` among the sets in its brackets
+  inp_left@t_quad1_gates: preamp.stk:86:53: the landing of `inp_left` on the wire of "inp" on `t_quad1_gates` among the sets in its brackets
   quad1.inn.gate.0: preamp.stk:87:34: one of `quad1`'s gate straps of "inn" in its left half
   t_quad1_gates.inn.quad1.left.gate/quad1.inn.gate.0.via: preamp.stk:87:34: the via of the wire of "inn" on `t_quad1_gates` over one of `quad1`'s gate straps of "inn" in its left half
-  inn@t_quad1_gates: preamp.stk:87:60: the landing of `inn` on the wire of "inn" on `t_quad1_gates` among the sets in its brackets
+  inn@t_quad1_gates: preamp.stk:87:53: the landing of `inn` on the wire of "inn" on `t_quad1_gates` among the sets in its brackets
   quad1.inp.gate.3: preamp.stk:88:34: one of `quad1`'s gate straps of "inp" in its right half
   t_quad1_gates.inp.quad1.right.gate/quad1.inp.gate.3.via: preamp.stk:88:34: the via of the wire of "inp" on `t_quad1_gates` over one of `quad1`'s gate straps of "inp" in its right half
-  inp@t_quad1_gates: preamp.stk:88:61: the landing of `inp` on the wire of "inp" on `t_quad1_gates` among the sets in its brackets
+  inp@t_quad1_gates: preamp.stk:88:54: the landing of `inp` on the wire of "inp" on `t_quad1_gates` among the sets in its brackets
   quad1.inn.gate.1: preamp.stk:89:34: one of `quad1`'s gate straps of "inn" in its right half
   t_quad1_gates.inn.quad1.right.gate/quad1.inn.gate.1.via: preamp.stk:89:34: the via of the wire of "inn" on `t_quad1_gates` over one of `quad1`'s gate straps of "inn" in its right half
-  inn_right@t_quad1_gates: preamp.stk:89:61: the landing of `inn_right` on the wire of "inn" on `t_quad1_gates` among the sets in its brackets
+  inn_right@t_quad1_gates: preamp.stk:89:54: the landing of `inn_right` on the wire of "inn" on `t_quad1_gates` among the sets in its brackets
   quad2.outp.sd.6: preamp.stk:92:45: one of `quad2`'s contacts of "outp" in its left half
   t_quad2_drains.outp.outp_left/quad2.outp.sd.6.via: preamp.stk:92:45: the via of the wire of "outp" on `t_quad2_drains` over one of `quad2`'s contacts of "outp" in its left half
   outp_left@t_quad2_drains: preamp.stk:92:34: the via where `outp_left` joins the wire of "outp" on `t_quad2_drains`
@@ -1489,10 +1489,10 @@ provenance:
   outn@t_quad2_drains: preamp.stk:93:34: the via where `outn` joins the wire of "outn" on `t_quad2_drains`
   quad2.outp.sd.7: preamp.stk:94:34: one of `quad2`'s contacts of "outp" in its right half
   t_quad2_drains.outp.quad2.right/quad2.outp.sd.7.via: preamp.stk:94:34: the via of the wire of "outp" on `t_quad2_drains` over one of `quad2`'s contacts of "outp" in its right half
-  outp@t_quad2_drains: preamp.stk:94:66: the via where `outp` joins the wire of "outp" on `t_quad2_drains`
+  outp@t_quad2_drains: preamp.stk:94:58: the via where `outp` joins the wire of "outp" on `t_quad2_drains`
   quad2.outn.sd.5: preamp.stk:95:34: one of `quad2`'s contacts of "outn" in its right half
   t_quad2_drains.outn.quad2.right/quad2.outn.sd.5.via: preamp.stk:95:34: the via of the wire of "outn" on `t_quad2_drains` over one of `quad2`'s contacts of "outn" in its right half
-  outn_right@t_quad2_drains: preamp.stk:95:66: the via where `outn_right` joins the wire of "outn" on `t_quad2_drains`
+  outn_right@t_quad2_drains: preamp.stk:95:58: the via where `outn_right` joins the wire of "outn" on `t_quad2_drains`
   quad2.tail.sd.8: preamp.stk:97:63: one of `quad2`'s contacts of "tail"
   t_quad2_tail.tail/quad2.tail.sd.8.via: preamp.stk:97:63: the via of the wire of "tail" on `t_quad2_tail` over one of `quad2`'s contacts of "tail"
   quad2.tail.sd.9: preamp.stk:97:63: one of `quad2`'s contacts of "tail"
@@ -1504,19 +1504,19 @@ provenance:
   quad2.tail.sd.12: preamp.stk:97:63: one of `quad2`'s contacts of "tail"
   t_quad2_tail.tail/quad2.tail.sd.12.via: preamp.stk:97:63: the via of the wire of "tail" on `t_quad2_tail` over one of `quad2`'s contacts of "tail"
   tail_left@t_quad2_tail: preamp.stk:97:52: the via where `tail_left` joins the wire of "tail" on `t_quad2_tail`
-  tail_right@t_quad2_tail: preamp.stk:97:88: the via where `tail_right` joins the wire of "tail" on `t_quad2_tail`
+  tail_right@t_quad2_tail: preamp.stk:97:80: the via where `tail_right` joins the wire of "tail" on `t_quad2_tail`
   quad2.inp.gate.2: preamp.stk:100:43: one of `quad2`'s gate straps of "inp" in its left half
   t_quad2_inner_gates.inp/quad2.inp.gate.2.via: preamp.stk:100:43: the via of the wire of "inp" on `t_quad2_inner_gates` over one of `quad2`'s gate straps of "inp" in its left half
   inp_left@t_quad2_inner_gates: preamp.stk:100:33: the via where `inp_left` joins the wire of "inp" on `t_quad2_inner_gates`
   quad2.inn.gate.1: preamp.stk:101:33: one of `quad2`'s gate straps of "inn" in its right half
   t_quad2_inner_gates.inn/quad2.inn.gate.1.via: preamp.stk:101:33: the via of the wire of "inn" on `t_quad2_inner_gates` over one of `quad2`'s gate straps of "inn" in its right half
-  inn_right@t_quad2_inner_gates: preamp.stk:101:60: the via where `inn_right` joins the wire of "inn" on `t_quad2_inner_gates`
+  inn_right@t_quad2_inner_gates: preamp.stk:101:53: the via where `inn_right` joins the wire of "inn" on `t_quad2_inner_gates`
   quad2.inn.gate.0: preamp.stk:104:33: one of `quad2`'s gate straps of "inn" in its left half
   t_quad2_outer_gates.inn/quad2.inn.gate.0.via: preamp.stk:104:33: the via of the wire of "inn" on `t_quad2_outer_gates` over one of `quad2`'s gate straps of "inn" in its left half
-  inn@t_quad2_outer_gates: preamp.stk:104:59: the via where `inn` joins the wire of "inn" on `t_quad2_outer_gates`
+  inn@t_quad2_outer_gates: preamp.stk:104:52: the via where `inn` joins the wire of "inn" on `t_quad2_outer_gates`
   tail.ibias.gate.0: preamp.stk:105:36: one of `tail`'s gate straps of "ibias"
   t_quad2_outer_gates.ibias/tail.ibias.gate.0.via: preamp.stk:105:36: the via of the wire of "ibias" on `t_quad2_outer_gates` over one of `tail`'s gate straps of "ibias"
-  ibias@t_quad2_outer_gates: preamp.stk:105:57: the landing of `ibias` on the wire of "ibias" on `t_quad2_outer_gates` among the sets in its brackets
+  ibias@t_quad2_outer_gates: preamp.stk:105:48: the landing of `ibias` on the wire of "ibias" on `t_quad2_outer_gates` among the sets in its brackets
   quad2.inp.gate.3: preamp.stk:106:38: one of `quad2`'s gate straps of "inp" in its right half
   t_quad2_outer_gates.inp/quad2.inp.gate.3.via: preamp.stk:106:38: the via of the wire of "inp" on `t_quad2_outer_gates` over one of `quad2`'s gate straps of "inp" in its right half
   inp@t_quad2_outer_gates: preamp.stk:106:33: the via where `inp` joins the wire of "inp" on `t_quad2_outer_gates`
@@ -1532,13 +1532,13 @@ provenance:
   t_tail.tail/tail.tail.sd.7.via: preamp.stk:109:47: the via of the wire of "tail" on `t_tail` over one of `tail`'s contacts of "tail"
   tail.tail.sd.8: preamp.stk:109:47: one of `tail`'s contacts of "tail"
   t_tail.tail/tail.tail.sd.8.via: preamp.stk:109:47: the via of the wire of "tail" on `t_tail` over one of `tail`'s contacts of "tail"
-  tail_left@t_tail: preamp.stk:109:71: the landing of `tail_left` on the wire of "tail" on `t_tail` among the sets in its brackets
-  tail_right@t_tail: preamp.stk:109:82: the landing of `tail_right` on the wire of "tail" on `t_tail` among the sets in its brackets
+  tail_left@t_tail: preamp.stk:109:63: the landing of `tail_left` on the wire of "tail" on `t_tail` among the sets in its brackets
+  tail_right@t_tail: preamp.stk:109:74: the landing of `tail_right` on the wire of "tail" on `t_tail` among the sets in its brackets
   tail.ibias.sd.1: preamp.stk:110:48: one of `tail`'s contacts of "ibias"
   t_bias.ibias/tail.ibias.sd.1.via: preamp.stk:110:48: the via of the wire of "ibias" on `t_bias` over one of `tail`'s contacts of "ibias"
   tail.ibias.sd.2: preamp.stk:110:48: one of `tail`'s contacts of "ibias"
   t_bias.ibias/tail.ibias.sd.2.via: preamp.stk:110:48: the via of the wire of "ibias" on `t_bias` over one of `tail`'s contacts of "ibias"
-  ibias@t_bias: preamp.stk:110:73: the landing of `ibias` on the wire of "ibias" on `t_bias` among the sets in its brackets
+  ibias@t_bias: preamp.stk:110:64: the landing of `ibias` on the wire of "ibias" on `t_bias` among the sets in its brackets
   tail.vss.sd.9: preamp.stk:111:36: one of `tail`'s contacts of "vss"
   vss/tail.vss.sd.9: preamp.stk:111:36: the pin of `vss` where one of `tail`'s contacts of "vss" is strapped to it
   tail.vss.sd.10: preamp.stk:111:36: one of `tail`'s contacts of "vss"
@@ -1553,10 +1553,10 @@ provenance:
   vss/tail.vss.sd.14: preamp.stk:111:36: the pin of `vss` where one of `tail`'s contacts of "vss" is strapped to it
   tail.vss.sd.15: preamp.stk:111:36: one of `tail`'s contacts of "vss"
   vss/tail.vss.sd.15: preamp.stk:111:36: the pin of `vss` where one of `tail`'s contacts of "vss" is strapped to it
-  vss_left@vss.pin: preamp.stk:111:59: the pin of `vss` where `vss_left` lands on `vss`
-  vss_left@vss: preamp.stk:111:59: the via where `vss_left` lands on `vss`
-  vss_right@vss.pin: preamp.stk:111:69: the pin of `vss` where `vss_right` lands on `vss`
-  vss_right@vss: preamp.stk:111:69: the via where `vss_right` lands on `vss`
+  vss_left@vss.pin: preamp.stk:111:52: the pin of `vss` where `vss_left` lands on `vss`
+  vss_left@vss: preamp.stk:111:52: the via where `vss_left` lands on `vss`
+  vss_right@vss.pin: preamp.stk:111:62: the pin of `vss` where `vss_right` lands on `vss`
+  vss_right@vss: preamp.stk:111:62: the via where `vss_right` lands on `vss`
   load.outn.sd.2: preamp.stk:114:31: one of `load`'s contacts of "outn"
   load.outp.sd.3: preamp.stk:115:31: one of `load`'s contacts of "outp"
   tail_left/t_quad2_tail-t_quad1_tail: preamp.stk:35:17: a piece of `tail_left`
@@ -1630,11 +1630,11 @@ provenance:
   vdd/load.vdd.sd.5.strap: preamp.stk:73:36: the strap on m1 from one of `load`'s contacts of "vdd" to `vdd`
   vdd/load.vdd.sd.6.strap: preamp.stk:73:36: the strap on m1 from one of `load`'s contacts of "vdd" to `vdd`
   t_loads.outn/quad1.outn.sd.4.escape: preamp.stk:76:34: the escape from one of `quad1`'s contacts of "outn" in its left half to the wire of "outn" on `t_loads`
-  t_loads.outn/load.outn.gate.0.escape: preamp.stk:76:71: the escape from one of `load`'s gate straps of "outn" to the wire of "outn" on `t_loads`
+  t_loads.outn/load.outn.gate.0.escape: preamp.stk:76:63: the escape from one of `load`'s gate straps of "outn" to the wire of "outn" on `t_loads`
   t_loads.outn/quad1.outn.sd.4-outn: preamp.stk:76:21: a piece of the wire of "outn" on `t_loads`
   t_loads.outn/outn-load.outn.gate.0: preamp.stk:76:21: a piece of the wire of "outn" on `t_loads`
   t_loads.outp/load.outp.gate.1.escape: preamp.stk:77:34: the escape from one of `load`'s gate straps of "outp" to the wire of "outp" on `t_loads`
-  t_loads.outp/quad1.outp.sd.7.escape: preamp.stk:77:60: the escape from one of `quad1`'s contacts of "outp" in its right half to the wire of "outp" on `t_loads`
+  t_loads.outp/quad1.outp.sd.7.escape: preamp.stk:77:52: the escape from one of `quad1`'s contacts of "outp" in its right half to the wire of "outp" on `t_loads`
   t_loads.outp/load.outp.gate.1-outp: preamp.stk:77:21: a piece of the wire of "outp" on `t_loads`
   t_loads.outp/outp-quad1.outp.sd.7: preamp.stk:77:21: a piece of the wire of "outp" on `t_loads`
   t_quad1_inner.outp/quad1.outp.sd.6.escape: preamp.stk:80:45: the escape from one of `quad1`'s contacts of "outp" in its left half to the wire of "outp" on `t_quad1_inner`
@@ -1708,9 +1708,9 @@ provenance:
   strap.outn.load-load.gate/load.outn.sd.2: preamp.stk:114:31: the diode strap.outn.load-load.gate's strap from one of `load`'s contacts of "outn" to its gate straps
   strap.outp.load-load.gate/load.outp.sd.3: preamp.stk:115:31: the diode strap.outp.load-load.gate's strap from one of `load`'s contacts of "outp" to its gate straps
   t_loads.outn/quad1.outn.sd.4: preamp.stk:76:34: the access from the wire of "outn" on `t_loads` to one of `quad1`'s contacts of "outn" in its left half
-  t_loads.outn/load.outn.gate.0: preamp.stk:76:71: the access from the wire of "outn" on `t_loads` to one of `load`'s gate straps of "outn"
+  t_loads.outn/load.outn.gate.0: preamp.stk:76:63: the access from the wire of "outn" on `t_loads` to one of `load`'s gate straps of "outn"
   t_loads.outp/load.outp.gate.1: preamp.stk:77:34: the access from the wire of "outp" on `t_loads` to one of `load`'s gate straps of "outp"
-  t_loads.outp/quad1.outp.sd.7: preamp.stk:77:60: the access from the wire of "outp" on `t_loads` to one of `quad1`'s contacts of "outp" in its right half
+  t_loads.outp/quad1.outp.sd.7: preamp.stk:77:52: the access from the wire of "outp" on `t_loads` to one of `quad1`'s contacts of "outp" in its right half
   t_quad1_inner.outp/quad1.outp.sd.6: preamp.stk:80:45: the access from the wire of "outp" on `t_quad1_inner` to one of `quad1`'s contacts of "outp" in its left half
   t_quad1_inner.outn/quad1.outn.sd.5: preamp.stk:81:34: the access from the wire of "outn" on `t_quad1_inner` to one of `quad1`'s contacts of "outn" in its right half
   t_quad1_tail.tail/quad1.tail.sd.8: preamp.stk:83:63: the access from the wire of "tail" on `t_quad1_tail` to one of `quad1`'s contacts of "tail"

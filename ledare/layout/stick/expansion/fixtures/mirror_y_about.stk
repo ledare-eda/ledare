@@ -13,9 +13,9 @@ layout(
             rows = [
                 top := rail("vss"),
                 upper := row("M0", sd = "down"),
-                t_upper := track(wire("tail", [contacts(upper, "tail"), tail_col])),
+                t_upper := track(wire("tail", [contacts(upper), tail_col])),
                 t_middle := track(w_tail := wire("tail", tail_col, to = "right")),
-                t_lower := track(wire("tail", [contacts(lower, "tail"), tail_col])),
+                t_lower := track(wire("tail", [contacts(lower), tail_col])),
                 lower := row("M0", sd = "up"),
                 bottom := rail("vss"),
             ],

@@ -28,25 +28,25 @@ layout(
                     turned = ["X1", "X2"],
                     above = [
                         t_ug := track(
-                            w_g := wire("g", contacts(upper, "g"), layer = "m4", to = "right"),
+                            w_g := wire("g", contacts(upper), layer = "m4", to = "right"),
                         ),
                     ],
                     below = [
                         t_ub := track(
-                            wire("d", d_col, contacts(upper, "d"), layer = "m4"),
-                            wire("mid", contacts(upper, "mid"), mid_col, layer = "m4"),
+                            wire("d", d_col, contacts(upper), layer = "m4"),
+                            wire("mid", contacts(upper), mid_col, layer = "m4"),
                         ),
-                        t_us := track(wire("s", contacts(upper, "s", continues = True), s_col)),
+                        t_us := track(wire("s", contacts(upper, continues = True), s_col)),
                     ],
                 ),
                 t_s := track(w_s := wire("s", s_col, to = "left")),
                 lower := cells(
                     "X3",
                     above = [
-                        t_ls := track(wire("s", contacts(lower, "s", continues = True), s_col)),
-                        t_lm := track(wire("mid", contacts(lower, "mid"), mid_col, layer = "m4")),
+                        t_ls := track(wire("s", contacts(lower, continues = True), s_col)),
+                        t_lm := track(wire("mid", contacts(lower), mid_col, layer = "m4")),
                     ],
-                    below = [t_lg := track(wire("d", d_col, contacts(lower, "d"), layer = "m4"))],
+                    below = [t_lg := track(wire("d", d_col, contacts(lower), layer = "m4"))],
                 ),
             ],
         ),

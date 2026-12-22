@@ -18,11 +18,11 @@ layout(
                 vss_right := column("vss", to = "bottom"),
             ],
             rows = [
-                top := rail("vdd", contacts(load, "vdd")),
+                top := rail("vdd", contacts(load)),
                 load := row("M3 M4", sd = "up"),
                 pair := row("M1 M2", sd = "up"),
                 tail := row("M0", sd = "down"),
-                ground := rail("vss", contacts(tail, "vss")),
+                ground := rail("vss", contacts(tail)),
             ],
             straps = [
                 strap("vdd", top, vdd_right, layer = "m2", cuts = "two_x"),

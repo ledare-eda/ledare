@@ -33,17 +33,12 @@ layout(
                 ringtop := rail("vdd", bulk_pin),
                 m1 := row(
                     "MPA MPB",
-                    above = [
-                        t_g := track(
-                            wire("a", a_pin, gate(m1, "a")),
-                            wire("b", gate(m1, "b"), b_pin),
-                        ),
-                    ],
+                    above = [t_g := track(wire("a", a_pin, gate(m1)), wire("b", gate(m1), b_pin))],
                     sd = "down",
                 ),
-                t_x := track(wire("x", contacts(m1, "x"), x_col)),
-                t_drain := track(wire("y", contacts(m1, "y"), y_pin)),
-                bottom := rail("vdd", contacts(m1, "vdd"), ring = ringtop),
+                t_x := track(wire("x", contacts(m1), x_col)),
+                t_drain := track(wire("y", contacts(m1), y_pin)),
+                bottom := rail("vdd", contacts(m1), ring = ringtop),
                 obot := rail("x", ring = otop),
             ],
         ),

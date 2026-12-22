@@ -27,7 +27,7 @@ use crate::expand::fixtures::{
 fn a_wire_without_a_label_is_named_by_its_track_and_net() {
     let found = expanded(&layout(
         "pair, ground",
-        "                t := track(wire(\"tail\", contacts(pair, \"tail\"))),
+        "                t := track(wire(\"tail\", contacts(pair))),
                 pair := row(\"M1 M2\", sd = \"up\"),
                 ground := rail(\"vss\"),
 ",
@@ -48,8 +48,8 @@ fn two_wires_of_a_net_on_a_track_are_named_by_their_first_joins_too() {
         "pair, ground",
         "                pair := row(\"M1 M2 | M2 M1\", sd = \"down\"),
                 t := track(
-                    wire(\"tail\", contacts(left(pair), \"tail\")),
-                    wire(\"tail\", contacts(right(pair), \"tail\"), layer = \"m3\"),
+                    wire(\"tail\", contacts(left(pair))),
+                    wire(\"tail\", contacts(right(pair)), layer = \"m3\"),
                 ),
                 ground := rail(\"vss\"),
 ",
@@ -71,7 +71,7 @@ fn contacts_of_the_rows_either_side_share_the_vias_where_they_face() {
     let found = expanded(&layout(
         "pair, tail, ground",
         "                pair := row(\"M1 M2\", sd = \"down\"),
-                t := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
+                t := track(wire(\"tail\", contacts(pair), contacts(tail))),
                 tail := row(\"M0\", sd = \"up\"),
                 ground := rail(\"vss\"),
 ",
@@ -103,7 +103,7 @@ fn contacts_of_the_rows_either_side_share_the_vias_where_they_face() {
 fn a_gate_join_makes_accesses_alone() {
     let found = expanded(&layout(
         "pair, ground",
-        "                pair := row(\"M1 M2\", above = [t := track(wire(\"inp\", gate(pair, \"inp\")))], sd = \"down\"),
+        "                pair := row(\"M1 M2\", above = [t := track(wire(\"inp\", gate(pair)))], sd = \"down\"),
                 ground := rail(\"vss\"),
 ",
     ))
@@ -137,8 +137,8 @@ fn a_free_end_reaches_toward_its_images_from_its_side_of_the_wire() {
                 t_in := track(wire(\"inp\", inp_col, end()), wire(\"inn\", end(), inn_col)),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 t_gates := track(
-                    wire(\"inp\", [gate(pair, \"inp\"), inp_col]),
-                    wire(\"inn\", [gate(pair, \"inn\"), inn_col]),
+                    wire(\"inp\", [gate(pair), inp_col]),
+                    wire(\"inn\", [gate(pair), inn_col]),
                 ),
                 ground := rail(\"vss\"),
             ],
@@ -184,7 +184,7 @@ fn a_column_runs_up_from_each_join_to_the_next_and_on_to_its_edge() {
     let found = expanded(
         &layout(
             "pair, tail, ground",
-            "                t_out := track(wire(\"outn\", contacts(pair, \"outn\"), outn_col)),
+            "                t_out := track(wire(\"outn\", contacts(pair), outn_col)),
                 pair := row(\"M1 M2\", sd = \"up\"),
                 t_low := track(wire(\"outn\", outn_col, end_col)),
                 tail := row(\"M0\", sd = \"up\"),
@@ -230,7 +230,7 @@ fn rail_exports(to_opt: &str, port_expr: &str) -> Vec<(String, bool, Vec<String>
             "tail, ground",
             &format!(
                 "                tail := row(\"M0\", sd = \"down\"),
-                ground := rail(\"vss\", contacts(tail, \"vss\"), far, {to_opt}),
+                ground := rail(\"vss\", contacts(tail), far, {to_opt}),
 "
             ),
         )
@@ -296,7 +296,7 @@ fn a_columns_width_is_each_of_its_segments_and_none_leaves_the_least() {
     let found = expanded(
         &layout(
             "pair, tail, ground",
-            "                t_out := track(wire(\"outn\", contacts(pair, \"outn\"), outn_col)),
+            "                t_out := track(wire(\"outn\", contacts(pair), outn_col)),
                 pair := row(\"M1 M2\", sd = \"up\"),
                 t_low := track(wire(\"outn\", outn_col, least_col)),
                 tail := row(\"M0\", sd = \"up\"),
@@ -334,7 +334,7 @@ fn a_column_under_its_layers_least_width_is_refused() {
     let found = expanded(
         &layout(
             "pair, tail, ground",
-            "                t_out := track(wire(\"outn\", contacts(pair, \"outn\"), outn_col)),
+            "                t_out := track(wire(\"outn\", contacts(pair), outn_col)),
                 pair := row(\"M1 M2\", sd = \"up\"),
                 tail := row(\"M0\", sd = \"up\"),
                 ground := rail(\"vss\"),
@@ -366,7 +366,7 @@ fn a_column_an_odd_number_of_grid_steps_wide_is_refused() {
     let found = expanded(
         &layout(
             "pair, tail, ground",
-            "                t_out := track(wire(\"outn\", contacts(pair, \"outn\"), outn_col)),
+            "                t_out := track(wire(\"outn\", contacts(pair), outn_col)),
                 pair := row(\"M1 M2\", sd = \"up\"),
                 tail := row(\"M0\", sd = \"up\"),
                 ground := rail(\"vss\"),
@@ -397,7 +397,7 @@ fn the_index_gives_each_track_and_column_of_a_frame_with_its_nodes() {
             "pair, tail, ground",
             "                pair := row(
                     \"M1 M2\",
-                    below = [t_own := track(wire(\"outn\", contacts(pair, \"outn\"), outn_col))],
+                    below = [t_own := track(wire(\"outn\", contacts(pair), outn_col))],
                     sd = \"down\",
                 ),
                 t_low := track(wire(\"outn\", outn_col, end_col)),
@@ -551,7 +551,7 @@ fn every_object_of_the_placed_rows_has_its_bands_definition_as_its_provenance() 
         "pair, ground",
         "                pair := row(
                     \"M1 M2\",
-                    below = [t := track(wire(\"tail\", contacts(pair, \"tail\")))],
+                    below = [t := track(wire(\"tail\", contacts(pair)))],
                     sd = \"down\",
                 ),
                 ground := rail(\"vss\"),
@@ -666,18 +666,18 @@ fn origin_pin_populated_for_cell_and_passive_vias_and_empty_for_transistors_and_
             ],
             rows = [
                 t_vss := track(
-                    wire(\"vss\", contacts(stages, \"vss\"), layer = \"m4\"),
+                    wire(\"vss\", contacts(stages), layer = \"m4\"),
                 ),
                 stages := cells(\"X1 X2\"),
                 t_tail := track(
-                    wire(\"tail\", contacts(pair, \"tail\"), layer = \"m2\"),
+                    wire(\"tail\", contacts(pair), layer = \"m2\"),
                 ),
                 pair := row(\"M1 M2\", sd = \"up\"),
                 tie := rail(\"vss\"),
                 chain := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\"),
             ],
             straps = [
-                strap(\"mid\", contacts(chain, \"mid\"), c_mid, layer = \"m2\"),
+                strap(\"mid\", contacts(chain), c_mid, layer = \"m2\"),
             ],
         ),
     ],
@@ -724,7 +724,7 @@ fn origin_pin_populated_for_cell_and_passive_vias_and_empty_for_transistors_and_
         frame(
             columns = [left_end(stages), right_end(stages)],
             rows = [
-                t_vss := track(wire(\"vss\", contacts(stages, \"vss\"), layer = \"m4\")),
+                t_vss := track(wire(\"vss\", contacts(stages), layer = \"m4\")),
                 stages := cells(\"X1 X2\"),
             ],
         ),
@@ -873,8 +873,8 @@ fn distinct_site_filtered_straps_on_same_row_get_unique_names() {
 
     // 1. Two `only_sites` straps on the same row and net get distinct names.
     let exp_sites = run_case(
-        r#"strap("vss", contacts(pair, "vss", only_sites = ["left"]), layer = "m4"),
-           strap("vss", contacts(pair, "vss", only_sites = ["bus"]), layer = "m5"),"#,
+        r#"strap("vss", contacts(pair, only_sites = ["left"]), layer = "m4"),
+           strap("vss", contacts(pair, only_sites = ["bus"]), layer = "m5"),"#,
     )
     .unwrap_or_else(|e| panic!("distinct only_sites straps must not collide: {e:?}"));
     let seg_names: Vec<&str> = exp_sites
@@ -896,8 +896,8 @@ fn distinct_site_filtered_straps_on_same_row_get_unique_names() {
 
     // 2. Two keyed `only` straps naming the same ports with different sites get distinct names.
     let exp_keyed = run_case(
-        r#"strap("vss", contacts(pair, "vss", only = [site("XS.s", "left"), site("XU.s", "left")]), layer = "m4"),
-           strap("vss", contacts(pair, "vss", only = [site("XS.s", "bus"), site("XU.s", "bus")]), layer = "m5"),"#,
+        r#"strap("vss", contacts(pair, only = [site("XS.s", "left"), site("XU.s", "left")]), layer = "m4"),
+           strap("vss", contacts(pair, only = [site("XS.s", "bus"), site("XU.s", "bus")]), layer = "m5"),"#,
     )
     .unwrap_or_else(|e| panic!("distinct keyed-only straps must not collide: {e:?}"));
     let keyed_names: Vec<&str> = exp_keyed

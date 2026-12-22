@@ -106,28 +106,28 @@ provenance:
   vss_pin.bottom: inverter.stk:53:17: the end of `vss_pin` at the cell's bottom edge
   pmos.vdd.sd.1: inverter.stk:56:36: one of `pmos`'s contacts of "vdd"
   vdd/pmos.vdd.sd.1: inverter.stk:56:36: the pin of `vdd` where one of `pmos`'s contacts of "vdd" is strapped to it
-  vdd_pin@vdd: inverter.stk:56:59: the via where `vdd_pin` lands on `vdd`
+  vdd_pin@vdd: inverter.stk:56:52: the via where `vdd_pin` lands on `vdd`
   vdd.left_end: inverter.stk:56:17: the pin at `vdd`'s left end
   vdd.left: inverter.stk:56:17: the end of `vdd`'s metal at the cell's left edge
   vdd.right_end: inverter.stk:56:17: the pin at `vdd`'s right end
   vdd.right: inverter.stk:56:17: the end of `vdd`'s metal at the cell's right edge
   pmos.y.sd.2: inverter.stk:60:54: one of `pmos`'s contacts of "y"
   t_y_pmos.y/pmos.y.sd.2.via: inverter.stk:60:54: the via of the wire of "y" on `t_y_pmos` over one of `pmos`'s contacts of "y"
-  y_pin@t_y_pmos: inverter.stk:60:75: the landing of `y_pin` on the wire of "y" on `t_y_pmos` among the sets in its brackets
-  pmos.a.gate.0: inverter.stk:66:38: one of `pmos`'s gate straps of "a"
-  t_a.a/pmos.a.gate.0.via: inverter.stk:66:38: the via of the wire of "a" on `t_a` over one of `pmos`'s gate straps of "a" and the one of `nmos`'s gate straps of "a" that faces it
-  nmos.a.gate.0: inverter.stk:66:55: one of `nmos`'s gate straps of "a"
-  a_pin@t_a: inverter.stk:66:31: the via where `a_pin` joins the wire of "a" on `t_a`
-  nmos.y.sd.2: inverter.stk:73:59: one of `nmos`'s contacts of "y"
-  t_y_nmos.y/nmos.y.sd.2.via: inverter.stk:73:59: the via of the wire of "y" on `t_y_nmos` over one of `nmos`'s contacts of "y"
-  y_pin@t_y_nmos: inverter.stk:73:80: the landing of `y_pin` on the wire of "y" on `t_y_nmos` among the sets in its brackets
-  nmos.vss.sd.1: inverter.stk:76:36: one of `nmos`'s contacts of "vss"
-  vss/nmos.vss.sd.1: inverter.stk:76:36: the pin of `vss` where one of `nmos`'s contacts of "vss" is strapped to it
-  vss_pin@vss: inverter.stk:76:59: the via where `vss_pin` lands on `vss`
-  vss.left_end: inverter.stk:76:17: the pin at `vss`'s left end
-  vss.left: inverter.stk:76:17: the end of `vss`'s metal at the cell's left edge
-  vss.right_end: inverter.stk:76:17: the pin at `vss`'s right end
-  vss.right: inverter.stk:76:17: the end of `vss`'s metal at the cell's right edge
+  y_pin@t_y_pmos: inverter.stk:60:70: the landing of `y_pin` on the wire of "y" on `t_y_pmos` among the sets in its brackets
+  pmos.a.gate.0: inverter.stk:65:47: one of `pmos`'s gate straps of "a"
+  t_a.a/pmos.a.gate.0.via: inverter.stk:65:47: the via of the wire of "a" on `t_a` over one of `pmos`'s gate straps of "a" and the one of `nmos`'s gate straps of "a" that faces it
+  nmos.a.gate.0: inverter.stk:65:59: one of `nmos`'s gate straps of "a"
+  a_pin@t_a: inverter.stk:65:40: the via where `a_pin` joins the wire of "a" on `t_a`
+  nmos.y.sd.2: inverter.stk:70:59: one of `nmos`'s contacts of "y"
+  t_y_nmos.y/nmos.y.sd.2.via: inverter.stk:70:59: the via of the wire of "y" on `t_y_nmos` over one of `nmos`'s contacts of "y"
+  y_pin@t_y_nmos: inverter.stk:70:75: the landing of `y_pin` on the wire of "y" on `t_y_nmos` among the sets in its brackets
+  nmos.vss.sd.1: inverter.stk:73:36: one of `nmos`'s contacts of "vss"
+  vss/nmos.vss.sd.1: inverter.stk:73:36: the pin of `vss` where one of `nmos`'s contacts of "vss" is strapped to it
+  vss_pin@vss: inverter.stk:73:52: the via where `vss_pin` lands on `vss`
+  vss.left_end: inverter.stk:73:17: the pin at `vss`'s left end
+  vss.left: inverter.stk:73:17: the end of `vss`'s metal at the cell's left edge
+  vss.right_end: inverter.stk:73:17: the pin at `vss`'s right end
+  vss.right: inverter.stk:73:17: the end of `vss`'s metal at the cell's right edge
   a_pin/t_a-top: inverter.stk:26:17: a piece of `a_pin`
   a_pin/bottom-t_a: inverter.stk:26:17: a piece of `a_pin`
   vdd_pin/vdd-top: inverter.stk:38:17: a piece of `vdd_pin`
@@ -141,18 +141,18 @@ provenance:
   vdd/vdd_pin-left: inverter.stk:56:17: `vdd`'s metal taken on beyond its left end
   vdd/right_end-right: inverter.stk:56:17: `vdd`'s metal taken on beyond its right end
   t_y_pmos.y/pmos.y.sd.2.escape: inverter.stk:60:54: the escape from one of `pmos`'s contacts of "y" to the wire of "y" on `t_y_pmos`
-  t_a.a/pmos.a.gate.0.escape: inverter.stk:66:38: the escape from one of `pmos`'s gate straps of "a" to the wire of "a" on `t_a`
-  t_a.a/nmos.a.gate.0.escape: inverter.stk:66:55: the escape from one of `nmos`'s gate straps of "a" to the wire of "a" on `t_a`
-  t_a.a/a_pin-pmos.a.gate.0: inverter.stk:66:21: a piece of the wire of "a" on `t_a`
-  t_y_nmos.y/nmos.y.sd.2.escape: inverter.stk:73:59: the escape from one of `nmos`'s contacts of "y" to the wire of "y" on `t_y_nmos`
-  vss/nmos.vss.sd.1.strap: inverter.stk:76:36: the strap on m1 from one of `nmos`'s contacts of "vss" to `vss`
-  vss/left_end-left: inverter.stk:76:17: `vss`'s metal taken on beyond its left end
-  vss/right_end-vss_pin: inverter.stk:76:17: `vss`'s metal taken on beyond its right end
-  vss/vss_pin-right: inverter.stk:76:17: `vss`'s metal taken on beyond its right end
+  t_a.a/pmos.a.gate.0.escape: inverter.stk:65:47: the escape from one of `pmos`'s gate straps of "a" to the wire of "a" on `t_a`
+  t_a.a/nmos.a.gate.0.escape: inverter.stk:65:59: the escape from one of `nmos`'s gate straps of "a" to the wire of "a" on `t_a`
+  t_a.a/a_pin-pmos.a.gate.0: inverter.stk:65:30: a piece of the wire of "a" on `t_a`
+  t_y_nmos.y/nmos.y.sd.2.escape: inverter.stk:70:59: the escape from one of `nmos`'s contacts of "y" to the wire of "y" on `t_y_nmos`
+  vss/nmos.vss.sd.1.strap: inverter.stk:73:36: the strap on m1 from one of `nmos`'s contacts of "vss" to `vss`
+  vss/left_end-left: inverter.stk:73:17: `vss`'s metal taken on beyond its left end
+  vss/right_end-vss_pin: inverter.stk:73:17: `vss`'s metal taken on beyond its right end
+  vss/vss_pin-right: inverter.stk:73:17: `vss`'s metal taken on beyond its right end
   t_y_pmos.y/pmos.y.sd.2: inverter.stk:60:54: the access from the wire of "y" on `t_y_pmos` to one of `pmos`'s contacts of "y"
-  t_a.a/pmos.a.gate.0: inverter.stk:66:38: the access from the wire of "a" on `t_a` to one of `pmos`'s gate straps of "a"
-  t_a.a/nmos.a.gate.0: inverter.stk:66:55: the access from the wire of "a" on `t_a` to one of `nmos`'s gate straps of "a"
-  t_y_nmos.y/nmos.y.sd.2: inverter.stk:73:59: the access from the wire of "y" on `t_y_nmos` to one of `nmos`'s contacts of "y"
+  t_a.a/pmos.a.gate.0: inverter.stk:65:47: the access from the wire of "a" on `t_a` to one of `pmos`'s gate straps of "a"
+  t_a.a/nmos.a.gate.0: inverter.stk:65:59: the access from the wire of "a" on `t_a` to one of `nmos`'s gate straps of "a"
+  t_y_nmos.y/nmos.y.sd.2: inverter.stk:70:59: the access from the wire of "y" on `t_y_nmos` to one of `nmos`'s contacts of "y"
   left_of(a_pin, vdd_pin)/a_pin/t_a-top/vdd_pin/vdd-top: inverter.stk:38:17: the order of `a_pin` left of `vdd_pin`, as `columns` writes them and their metal on m3 overlaps in height
   left_of(a_pin, y_pin)/a_pin/t_a-top/y_pin/t_y_pmos-top: inverter.stk:51:17: the order of `a_pin` left of `y_pin`, as `columns` writes them and their metal on m3 overlaps in height
   left_of(a_pin, vss_pin)/a_pin/t_a-top/vss_pin/vss-top: inverter.stk:53:17: the order of `a_pin` left of `vss_pin`, as `columns` writes them and their metal on m3 overlaps in height
@@ -160,8 +160,8 @@ provenance:
   left_of(vdd_pin, vss_pin)/vdd_pin/vdd-top/vss_pin/vss-top: inverter.stk:53:17: the order of `vdd_pin` left of `vss_pin`, as `columns` writes them and their metal on m3 overlaps in height
   left_of(y_pin, vss_pin)/y_pin/t_y_pmos-top/vss_pin/vss-top: inverter.stk:53:17: the order of `y_pin` left of `vss_pin`, as `columns` writes them and their metal on m3 overlaps in height
   above(t_y_pmos, t_a)/t_y_pmos.y/pmos.y.sd.2.via/t_a.a/a_pin-pmos.a.gate.0: inverter.stk:65:17: the order of `t_y_pmos` above `t_a`, as the frame's lines write them and both have wires on m2
-  above(t_y_pmos, t_y_nmos)/t_y_pmos.y/pmos.y.sd.2.via/t_y_nmos.y/nmos.y.sd.2.via: inverter.stk:73:30: the order of `t_y_pmos` above `t_y_nmos`, as the frame's lines write them and both have wires on m2
-  above(t_a, t_y_nmos)/t_a.a/a_pin-pmos.a.gate.0/t_y_nmos.y/nmos.y.sd.2.via: inverter.stk:73:30: the order of `t_a` above `t_y_nmos`, as the frame's lines write them and both have wires on m2
+  above(t_y_pmos, t_y_nmos)/t_y_pmos.y/pmos.y.sd.2.via/t_y_nmos.y/nmos.y.sd.2.via: inverter.stk:70:30: the order of `t_y_pmos` above `t_y_nmos`, as the frame's lines write them and both have wires on m2
+  above(t_a, t_y_nmos)/t_a.a/a_pin-pmos.a.gate.0/t_y_nmos.y/nmos.y.sd.2.via: inverter.stk:70:30: the order of `t_a` above `t_y_nmos`, as the frame's lines write them and both have wires on m2
   left_of(a_pin, vdd)/a_pin/t_a-top/row.vdd: inverter.stk:26:17: the order of `a_pin` left of the left end of `vdd`, as `columns` writes them
   left_of(a_pin, pmos)/a_pin/t_a-top/row.pmos: inverter.stk:26:17: the order of `a_pin` left of the left end of `pmos`, as `columns` writes them
   left_of(a_pin, nmos)/a_pin/t_a-top/row.nmos: inverter.stk:26:17: the order of `a_pin` left of the left end of `nmos`, as `columns` writes them
@@ -176,8 +176,8 @@ provenance:
   above(t_y_pmos, nmos)/t_y_pmos.y/pmos.y.sd.2.via/row.nmos: inverter.stk:60:25: the order of `t_y_pmos` above `nmos`, the nearest band below its row `pmos`
   above(pmos, t_a)/row.pmos/t_a.a/a_pin-pmos.a.gate.0: inverter.stk:65:17: the order of `t_a` below `pmos`, the nearest band above it in `rows`
   above(t_a, nmos)/t_a.a/a_pin-pmos.a.gate.0/row.nmos: inverter.stk:65:17: the order of `t_a` above `nmos`, the nearest band below it in `rows`
-  above(pmos, t_y_nmos)/row.pmos/t_y_nmos.y/nmos.y.sd.2.via: inverter.stk:73:30: the order of `t_y_nmos` below `pmos`, the nearest band above its row `nmos`
-  above(t_y_nmos, vss)/t_y_nmos.y/nmos.y.sd.2.via/native.vss.rail: inverter.stk:73:30: the order of `t_y_nmos` above `vss`, the nearest band below its row `nmos`
+  above(pmos, t_y_nmos)/row.pmos/t_y_nmos.y/nmos.y.sd.2.via: inverter.stk:70:30: the order of `t_y_nmos` below `pmos`, the nearest band above its row `nmos`
+  above(t_y_nmos, vss)/t_y_nmos.y/nmos.y.sd.2.via/native.vss.rail: inverter.stk:70:30: the order of `t_y_nmos` above `vss`, the nearest band below its row `nmos`
   left_end(vdd), y_pin, right_end(vdd)/y_pin/t_y_pmos-top: inverter.stk:51:17: the hold of `y_pin` within the width of `vdd`, as `columns` writes it between the band's ends
   left_end(pmos), y_pin, right_end(pmos)/y_pin/t_y_pmos-top: inverter.stk:51:17: the hold of `y_pin` within the width of `pmos`, as `columns` writes it between the band's ends
   left_end(nmos), y_pin, right_end(nmos)/y_pin/t_y_pmos-top: inverter.stk:51:17: the hold of `y_pin` within the width of `nmos`, as `columns` writes it between the band's ends
@@ -191,13 +191,13 @@ provenance:
   metal.pmos.a: inverter.stk:57:17: the metal on "a" of `pmos`, as the rows place it
   metal.pmos.vdd: inverter.stk:57:17: the metal on "vdd" of `pmos`, as the rows place it
   metal.pmos.y: inverter.stk:57:17: the metal on "y" of `pmos`, as the rows place it
-  native.nmos.a.gate.0: inverter.stk:70:17: the support of one of `nmos`'s gate straps of "a", as the rows place it
-  native.nmos.vss.sd.1: inverter.stk:70:17: the support of one of `nmos`'s contacts of "vss", as the rows place it
-  native.nmos.y.sd.2: inverter.stk:70:17: the support of one of `nmos`'s contacts of "y", as the rows place it
-  row.nmos: inverter.stk:70:17: the bound of `nmos`, as the rows place it
-  metal.nmos.a: inverter.stk:70:17: the metal on "a" of `nmos`, as the rows place it
-  metal.nmos.vss: inverter.stk:70:17: the metal on "vss" of `nmos`, as the rows place it
-  metal.nmos.y: inverter.stk:70:17: the metal on "y" of `nmos`, as the rows place it
-  native.vss.rail: inverter.stk:76:17: the rail of `vss`, as the rows place it
-  row.vss: inverter.stk:76:17: the bound of `vss`, as the rows place it
-  metal.vss.vss: inverter.stk:76:17: the metal on "vss" of `vss`, as the rows place it
+  native.nmos.a.gate.0: inverter.stk:67:17: the support of one of `nmos`'s gate straps of "a", as the rows place it
+  native.nmos.vss.sd.1: inverter.stk:67:17: the support of one of `nmos`'s contacts of "vss", as the rows place it
+  native.nmos.y.sd.2: inverter.stk:67:17: the support of one of `nmos`'s contacts of "y", as the rows place it
+  row.nmos: inverter.stk:67:17: the bound of `nmos`, as the rows place it
+  metal.nmos.a: inverter.stk:67:17: the metal on "a" of `nmos`, as the rows place it
+  metal.nmos.vss: inverter.stk:67:17: the metal on "vss" of `nmos`, as the rows place it
+  metal.nmos.y: inverter.stk:67:17: the metal on "y" of `nmos`, as the rows place it
+  native.vss.rail: inverter.stk:73:17: the rail of `vss`, as the rows place it
+  row.vss: inverter.stk:73:17: the bound of `vss`, as the rows place it
+  metal.vss.vss: inverter.stk:73:17: the metal on "vss" of `vss`, as the rows place it

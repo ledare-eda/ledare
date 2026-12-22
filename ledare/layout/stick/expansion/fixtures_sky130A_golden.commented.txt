@@ -19,7 +19,7 @@ provenance:
   c.bottom: cells_mixed_layers.stk:16:17: the end of `c` at the cell's bottom edge
   mixed.XK.p: cells_mixed_layers.stk:22:54: one of `mixed`'s pins of "bias"
   t.bias/mixed.XK.p.via: cells_mixed_layers.stk:22:54: the via of the wire of "bias" on `t` on one of `mixed`'s pins of "bias"
-  c@t: cells_mixed_layers.stk:22:79: the via where `c` joins the wire of "bias" on `t`
+  c@t: cells_mixed_layers.stk:22:71: the via where `c` joins the wire of "bias" on `t`
   c/bottom-t: cells_mixed_layers.stk:16:17: a piece of `c`
   t.bias/mixed.XK.p-c: cells_mixed_layers.stk:22:41: a piece of the wire of "bias" on `t`
   left_end(mixed), c, right_end(mixed)/c/bottom-t: cells_mixed_layers.stk:16:17: the hold of `c` within the width of `mixed`, as `columns` writes it between the band's ends

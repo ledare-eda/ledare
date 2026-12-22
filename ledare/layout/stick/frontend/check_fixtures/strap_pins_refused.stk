@@ -29,7 +29,7 @@ layout(
             straps = [
                 s1 := strap("vss", body, a, b, layer = "m2"),
                 s2 := strap("vss", body, a, b, layer = "m2"),
-                s3 := strap("outp", contacts(chain, "outp")),
+                s3 := strap("outp", contacts(chain)),
             ],
         ),
     ],

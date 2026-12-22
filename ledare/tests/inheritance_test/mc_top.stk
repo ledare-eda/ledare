@@ -20,27 +20,13 @@ layout(
                 x2 := cells(
                     "X2",
                     above = [
-                        t_d1 := track(
-                            w_d1 := wire("d1", contacts(x2, "d1"), layer = "m4", to = "left"),
-                        ),
-                        t_d2 := track(
-                            w_d2 := wire("d2", contacts(x2, "d2"), layer = "m4", to = "right"),
-                        ),
+                        t_d1 := track(w_d1 := wire("d1", contacts(x2), layer = "m4", to = "left")),
+                        t_d2 := track(w_d2 := wire("d2", contacts(x2), layer = "m4", to = "right")),
                         t_s := track(
-                            w_s := wire(
-                                "s",
-                                contacts(x2, "s"),
-                                layer = "m4",
-                                to = ["left", "right"],
-                            ),
+                            w_s := wire("s", contacts(x2), layer = "m4", to = ["left", "right"]),
                         ),
                         t_g := track(
-                            w_g := wire(
-                                "g",
-                                contacts(x2, "g"),
-                                layer = "m4",
-                                to = ["left", "right"],
-                            ),
+                            w_g := wire("g", contacts(x2), layer = "m4", to = ["left", "right"]),
                         ),
                     ],
                 ),

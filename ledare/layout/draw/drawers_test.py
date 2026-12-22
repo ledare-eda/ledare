@@ -189,10 +189,10 @@ class DiagramDrawerTest(unittest.TestCase):
             str(raised.exception),
             "//ledare/tests/stick_block_test:drawn: its stick diagram fails in the "
             "variant:\n"
-            'diagnostic.stk:25:55: `d_col` is on "d", where a wire on "g" lists '
+            'diagnostic.stk:25:50: `d_col` is on "d", where a wire on "g" lists '
             "only columns of its own net (in drawn on gf180mcuD)\n"
-            '                t_g := track(wire("g", gate(m1, "g"), d_col, g_col)),\n'
-            "                                                      ^^^^^",
+            '                t_g := track(wire("g", gate(m1), d_col, g_col)),\n'
+            "                                                 ^^^^^",
         )
 
     def test_a_rail_on_no_net_of_the_schematic_is_refused_by_the_front_end(
@@ -209,7 +209,7 @@ class DiagramDrawerTest(unittest.TestCase):
         written, the diagram draws its tap on s on both."""
         both = ("gf180mcuD", "sky130A")
         text = _Files.fixtures["transistor"].read_text()
-        rail = 'ground := rail("s", contacts(m1, "s"), s_col),'
+        rail = 'ground := rail("s", contacts(m1), s_col),'
         self.assertEqual(text.count(rail), 1)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "transistor.stk"
@@ -245,9 +245,9 @@ class DiagramDrawerTest(unittest.TestCase):
             "diagram on the rows placed:\n"
             'refusal.stk:23:40: `m1`\'s contacts of "d" escape on m1 to a via up '
             "to the wire's layer, which m1 isn't above (in drawn on gf180mcuD)\n"
-            '                t_d := track(wire("d", contacts(m1, "d"), d_col, '
+            '                t_d := track(wire("d", contacts(m1), d_col, '
             'layer = "m1")),\n'
-            "                                       ^^^^^^^^^^^^^^^^^",
+            "                                       ^^^^^^^^^^^^",
         )
 
     def test_a_lowering_conflict_names_the_diagrams_places(self) -> None:
@@ -274,18 +274,18 @@ class DiagramDrawerTest(unittest.TestCase):
             "                ^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
             "conflict.stk:23:30: t_d.d/m1.d.sd.1-d_col: a piece of the wire of "
             '"d" on `t_d`\n'
-            '                t_d := track(wire("d", contacts(m1, "d"), d_col)),\n'
-            "                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+            '                t_d := track(wire("d", contacts(m1), d_col)),\n'
+            "                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
             "conflict.stk:23:40: t_d.d/m1.d.sd.1.via: the via of the wire of "
             '"d" on `t_d` over one of `m1`\'s contacts of "d"\n'
-            '                t_d := track(wire("d", contacts(m1, "d"), d_col)),\n'
-            "                                       ^^^^^^^^^^^^^^^^^\n",
+            '                t_d := track(wire("d", contacts(m1), d_col)),\n'
+            "                                       ^^^^^^^^^^^^\n",
             said,
         )
         self.assertIn(
             "conflict.stk:22:17: native.ground.rail: the rail of `ground`, as the rows "
             "place it\n"
-            '                ground := rail("s", contacts(m1, "s"), s_col),\n',
+            '                ground := rail("s", contacts(m1), s_col),\n',
             said,
         )
         # An `on m1` order against the rail separates only m1, at m1's relaxed
@@ -1279,7 +1279,7 @@ class UntakenScriptTest(unittest.TestCase):
         end = "                left_end(y),\n"
         for old, new in (
             (column + end, end + column),
-            ('d_col, contacts(y, "d")', '[contacts(y, "d"), d_col]'),
+            ("d_col, contacts(y)", "[contacts(y), d_col]"),
         ):
             self.assertEqual(text.count(old), 1, old)
             text = text.replace(old, new)
@@ -1906,7 +1906,7 @@ def layout():
                 col_kw: str,
                 stmts: str,
             ) -> str:
-                g_join = f'gate(m, "{g}"{gate_kw})'
+                g_join = f"gate(m{gate_kw})"
                 c_join = f"via(g_col{col_kw})" if col_kw else "g_col"
                 return f'''def {fn}():
     return layout(
@@ -1920,10 +1920,10 @@ def layout():
                     s_col := column("s", min_width = 700, to = "top", why = "fixed pin width"),
                 ],
                 rows = [
-                    ground := rail("s", contacts(m, "s"), s_col),
+                    ground := rail("s", contacts(m), s_col),
                     m := row(
                         "{dev}",
-                        above = [t_d := track(wire("{d}", d_col, contacts(m, "{d}")))],
+                        above = [t_d := track(wire("{d}", d_col, contacts(m)))],
                         sd = "up",
                     ),
                     t_g := track(w_g := wire("{g}", {g_join}, {c_join}, to = "right")),
@@ -2006,8 +2006,8 @@ layout(
                 lower := cells({top_right}),
             ],
             straps = [
-                strap("s", [contacts(upper, "s"), s_col], layer = "m4"),
-                strap("s", [contacts(lower, "s"), s_col], layer = "m4"),
+                strap("s", [contacts(upper), s_col], layer = "m4"),
+                strap("s", [contacts(lower), s_col], layer = "m4"),
             ],
             symmetry = [
                 mirror_y(nets = {{"g1": "g2", "d1": "d2"}}, within = [upper, lower]),
@@ -2165,13 +2165,13 @@ layout(
                 g_col := column("g", to = "bottom"),
             ],
             rows = [
-                ground := rail("s", contacts(m1, "s")),
+                ground := rail("s", contacts(m1)),
                 m1 := row(
                     "M1",
-                    above = [t_d := track(wire("d", d_col, contacts(m1, "d")))],
+                    above = [t_d := track(wire("d", d_col, contacts(m1)))],
                     sd = "up",
                 ),
-                t_g := track(wire("g", gate(m1, "g"), g_col)),
+                t_g := track(wire("g", gate(m1), g_col)),
             ],
         ),
     ],

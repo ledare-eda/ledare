@@ -23,7 +23,7 @@ fn free_mirror_y_about_track_anchors_single_run_and_refuses_ambiguous() {
             rows = [
                 upper := row(\"M1\", sd = \"up\"),
                 ta := track(wire(\"vss\", vss_c, a)),
-                t_mid := track(wire(\"inp\", gate(upper, \"inp\"), to = \"left\")),
+                t_mid := track(wire(\"inp\", gate(upper), to = \"left\")),
                 tc := track(wire(\"vss\", vss_c, c)),
                 ground := rail(\"vss\", vss_c),
                 lower := row(\"M2\", sd = \"down\"),
@@ -65,7 +65,7 @@ fn free_mirror_y_about_track_anchors_single_run_and_refuses_ambiguous() {
                 rail_u := rail(\"vss\", vss_c),
                 upper := row(\"M1\", sd = \"up\"),
                 ta := track(wire(\"vss\", vss_c, layer = \"m4\", to = \"right\")),
-                t_mid := track(wire(\"inp\", gate(upper, \"inp\"), to = \"left\")),
+                t_mid := track(wire(\"inp\", gate(upper), to = \"left\")),
                 tc := track(wire(\"vss\", vss_c, layer = \"m4\", to = \"right\")),
                 ground := rail(\"vss\", vss_c),
                 lower := row(\"M2\", sd = \"down\"),
@@ -99,8 +99,8 @@ fn free_mirror_y_about_track_anchors_single_run_and_refuses_ambiguous() {
     // (which Stick does not hold at one height), so its drawn height is
     // ambiguous and refused.
     let multi_wire = plain_about.replace(
-        "t_mid := track(wire(\"inp\", gate(upper, \"inp\"), to = \"left\")),",
-        "t_mid := track(wire(\"inp\", gate(upper, \"inp\"), to = \"left\"), wire(\"outn\", contacts(upper, \"outn\"), layer = \"m3\", to = \"right\")),",
+        "t_mid := track(wire(\"inp\", gate(upper), to = \"left\")),",
+        "t_mid := track(wire(\"inp\", gate(upper), to = \"left\"), wire(\"outn\", contacts(upper), layer = \"m3\", to = \"right\")),",
     );
     let err = expanded(&multi_wire).unwrap_err();
     assert!(
@@ -110,7 +110,7 @@ fn free_mirror_y_about_track_anchors_single_run_and_refuses_ambiguous() {
     );
     // Finding 2 (empty): `about = t_mid` draws no wire at all -> refused.
     let empty_about = anchored.replace(
-        "t_mid := track(wire(\"inp\", gate(upper, \"inp\"), to = \"left\")),",
+        "t_mid := track(wire(\"inp\", gate(upper), to = \"left\")),",
         "t_mid := track(),",
     );
     let err = expanded(&empty_about).unwrap_err();
@@ -131,7 +131,7 @@ fn free_mirror_y_about_track_anchors_single_run_and_refuses_ambiguous() {
             rows = [
                 ta := track(wire(\"outn\", a, layer = \"m2\", to = \"right\")),
                 t_mid := track(
-                    wire(\"vss\", contacts(stages, \"vss\"), layer = \"m1\", to = [\"left\", \"right\"]),
+                    wire(\"vss\", contacts(stages), layer = \"m1\", to = [\"left\", \"right\"]),
                 ),
                 tc := track(wire(\"outp\", c, layer = \"m2\", to = \"right\")),
                 stages := cells(\"X1\"),
@@ -187,7 +187,7 @@ fn free_mirror_y_about_track_honors_zero_gap_y_constraint() {
                     wire(\"vss\", vss_col, layer = \"m4\", to = \"right\"),
                 ),
                 t_inp := track(
-                    wire(\"inp\", gate(upper, \"inp\"), av := via(inp_c), to = \"left\"),
+                    wire(\"inp\", gate(upper), av := via(inp_c), to = \"left\"),
                     wire(\"outp\", bv := via(op_c), layer = \"m3\", to = \"right\"),
                 ),
                 tc := track(

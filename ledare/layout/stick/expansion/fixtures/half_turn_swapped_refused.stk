@@ -21,10 +21,10 @@ layout(
             ],
             rows = [
                 top := rail("vss"),
-                t_upper := track(wire("outn", [contacts(upper, "outn"), outn_up])),
+                t_upper := track(wire("outn", [contacts(upper), outn_up])),
                 upper := row("M1 | M2", sd = "up"),
                 lower := row("M2 | M1", sd = "down"),
-                t_lower := track(wire("outp", [contacts(lower, "outp"), outp_down])),
+                t_lower := track(wire("outp", [contacts(lower), outp_down])),
                 bottom := rail("vss"),
             ],
             symmetry = [

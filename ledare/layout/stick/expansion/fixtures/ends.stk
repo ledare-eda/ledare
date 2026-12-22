@@ -14,8 +14,8 @@ layout(
                 t_in := track(wire("inp", inp_col, end()), wire("inn", end(), inn_col)),
                 pair := row("M1 | M2", sd = "up"),
                 t_gates := track(
-                    wire("inp", [gate(pair, "inp"), inp_col]),
-                    wire("inn", [gate(pair, "inn"), inn_col]),
+                    wire("inp", [gate(pair), inp_col]),
+                    wire("inn", [gate(pair), inn_col]),
                 ),
                 ground := rail("vss"),
             ],

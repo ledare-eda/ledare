@@ -13,10 +13,7 @@ layout(
             ],
             rows = [
                 top := rail("vdd"),
-                t1 := track(
-                    wire("outn", [contacts(pair, "outn"), a]),
-                    wire("outp", [contacts(pair, "outp"), b]),
-                ),
+                t1 := track(wire("outn", [contacts(pair), a]), wire("outp", [contacts(pair), b])),
                 pair := row("M1 | M2", sd = "up"),
                 t2 := track(wire("outn", a), wire("outp", b)),
                 bottom := rail("vss"),

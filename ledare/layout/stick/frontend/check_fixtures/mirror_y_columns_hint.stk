@@ -19,7 +19,7 @@ layout(
             rows = [
                 rail_u := rail("vss", vss_c),
                 t_outn := track(
-                    wire("outn", contacts(upper, "outn"), on_c),
+                    wire("outn", contacts(upper), on_c),
                     wire("tail", wide_u, to = "right"),
                 ),
                 upper := row("M1", sd = "up"),
@@ -29,7 +29,7 @@ layout(
                 ground := rail("vss", vss_c),
                 lower := row("M2", sd = "down"),
                 t_outp := track(
-                    wire("outp", contacts(lower, "outp"), op_c),
+                    wire("outp", contacts(lower), op_c),
                     wire("tail", wide_l, to = "right"),
                 ),
                 rail_l := rail("vss", vss_c),

@@ -48,44 +48,34 @@ layout(
                 low := track(wire("q", q_pin, q_step), wire("qb", end(), qb_pin)),
                 resets := row(
                     "M7 | M8",
-                    above = [
-                        t_clk := track(wire("clk", [gate(resets, "clk"), clk_via := via(clk_pin)])),
-                    ],
+                    above = [t_clk := track(wire("clk", [gate(resets), clk_via := via(clk_pin)]))],
                     sd = "down",
                 ),
                 t_resets := track(
-                    wire("q", q_pin, contacts(resets, "q")),
-                    wire("qb", contacts(resets, "qb"), qb_pin),
+                    wire("q", q_pin, contacts(resets)),
+                    wire("qb", contacts(resets), qb_pin),
                 ),
-                t_vdd := track(
-                    wire(
-                        "vdd",
-                        vdd_left,
-                        contacts(resets, "vdd"),
-                        contacts(pmos, "vdd"),
-                        vdd_right,
-                    ),
-                ),
+                t_vdd := track(wire("vdd", vdd_left, contacts(resets), contacts(pmos), vdd_right)),
                 t_pmos := track(
-                    wire("q", q_pin, contacts(pmos, "q")),
-                    wire("qb", contacts(pmos, "qb"), qb_pin),
+                    wire("q", q_pin, contacts(pmos)),
+                    wire("qb", contacts(pmos), qb_pin),
                 ),
                 pmos := row("M3 | M4", sd = "up"),
                 t_pmos_gates := track(
-                    wire("qb", qb_left, gate(pmos, "qb")),
-                    wire("q", gate(pmos, "q"), q_right),
+                    wire("qb", qb_left, gate(pmos)),
+                    wire("q", gate(pmos), q_right),
                 ),
                 vdd := rail("vdd"),
                 t_nmos_gates := track(
-                    wire("qb", qb_left, gate(nmos, "qb")),
-                    wire("q", gate(nmos, "q"), q_right),
+                    wire("qb", qb_left, gate(nmos)),
+                    wire("q", gate(nmos), q_right),
                 ),
                 nmos := row("M1 | M2", sd = "down"),
                 t_nmos := track(
-                    wire("q", q_pin, contacts(nmos, "q")),
-                    wire("qb", contacts(nmos, "qb"), qb_pin),
+                    wire("q", q_pin, contacts(nmos)),
+                    wire("qb", contacts(nmos), qb_pin),
                 ),
-                vss := rail("vss", contacts(nmos, "vss")),
+                vss := rail("vss", contacts(nmos)),
             ],
             straps = [
                 strap("vdd", vdd_left, vdd, layer = "m2"),

@@ -14,7 +14,7 @@ layout(
                 lone := cells("X7"),
             ],
             straps = [
-                strap("outp", [contacts(lone, "outp"), up, down], layer = "m3"),
+                strap("outp", [contacts(lone), up, down], layer = "m3"),
             ],
         ),
     ],

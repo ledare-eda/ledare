@@ -29,10 +29,9 @@ fn pin_filters_read_sort_print_and_refuse_invalid_syntax() {
                             wire(
                                 \"mid\",
                                 [
-                                    contacts(stages, \"mid\", without = [\"X2.a\", \"X1.y\"]),
+                                    contacts(stages, without = [\"X2.a\", \"X1.y\"]),
                                     contacts(
                                         stages,
-                                        \"mid\",
                                         only = [\"X2.a\", \"X1.y\"],
                                         cuts = \"one\",
                                     ),
@@ -92,7 +91,7 @@ fn pin_filters_read_sort_print_and_refuse_invalid_syntax() {
     // Both `only` and `without`.
     assert!(
         read_err(&wrap(
-            "contacts(s, \"mid\", only = [\"X1.y\"], without = [\"X2.a\"])"
+            "contacts(s, only = [\"X1.y\"], without = [\"X2.a\"])"
         ))
         .iter()
         .any(|m| m
@@ -100,24 +99,24 @@ fn pin_filters_read_sort_print_and_refuse_invalid_syntax() {
     );
     // Empty list.
     assert!(
-        read_err(&wrap("contacts(s, \"mid\", only = [])"))
+        read_err(&wrap("contacts(s, only = [])"))
             .iter()
             .any(|m| m.contains("lists no pins"))
     );
     assert!(
-        read_err(&wrap("contacts(s, \"mid\", without = [])"))
+        read_err(&wrap("contacts(s, without = [])"))
             .iter()
             .any(|m| m.contains("lists no pins"))
     );
     // Non-list.
     assert!(
-        read_err(&wrap("contacts(s, \"mid\", only = \"X1.y\")"))
+        read_err(&wrap("contacts(s, only = \"X1.y\")"))
             .iter()
             .any(|m| m.contains("is a list of pin names"))
     );
     // Non-pin strings (bare name, path, multi-dot, group, empty).
     for bad in ["\"X1\"", "\"A/X1.y\"", "\"X1.y.0\"", "\"X1+X2\"", "\"\""] {
-        let errs = read_err(&wrap(&format!("contacts(s, \"mid\", only = [{bad}])")));
+        let errs = read_err(&wrap(&format!("contacts(s, only = [{bad}])")));
         assert!(
             errs.iter().any(|m| m.contains("is no pin's name")),
             "{bad}: {errs:?}"
@@ -125,17 +124,15 @@ fn pin_filters_read_sort_print_and_refuse_invalid_syntax() {
     }
     // Duplicate pin.
     assert!(
-        read_err(&wrap("contacts(s, \"mid\", only = [\"X1.y\", \"X1.y\"])"))
+        read_err(&wrap("contacts(s, only = [\"X1.y\", \"X1.y\"])"))
             .iter()
             .any(|m| m.contains("twice"))
     );
     // Wrapping inside `inner`/`outer` on `contacts` and `contact_set`.
     assert!(
-        read_err(&wrap(
-            "inner(contacts(left(s), \"mid\", only = [\"X1.y\"]))"
-        ))
-        .iter()
-        .any(|m| m.contains("can't wrap `contacts` with `only`"))
+        read_err(&wrap("inner(contacts(left(s), only = [\"X1.y\"]))"))
+            .iter()
+            .any(|m| m.contains("can't wrap `contacts` with `only`"))
     );
     let over_wrap = "layout(frames = [frame(columns = [left_end(s), c := column(\"mid\", centred_on = outer(contact_set(left(s), \"mid\", without = [\"X1.y\"]))), right_end(s)], rows = [s := cells(\"X1 | X2\")])])";
     assert!(
@@ -144,14 +141,14 @@ fn pin_filters_read_sort_print_and_refuse_invalid_syntax() {
             .any(|m| m.contains("can't wrap `contact_set` with `without`"))
     );
     // On a rail's `contacts`.
-    let rail_filter = "layout(frames = [frame(columns = [left_end(r, g), right_end(r, g)], rows = [r := row(\"M1\", sd = \"down\"), g := rail(\"vss\", contacts(r, \"vss\", only = [\"M1.s\"]))])])";
+    let rail_filter = "layout(frames = [frame(columns = [left_end(r, g), right_end(r, g)], rows = [r := row(\"M1\", sd = \"down\"), g := rail(\"vss\", contacts(r, only = [\"M1.s\"]))])])";
     assert!(
         read_err(rail_filter)
             .iter()
             .any(|m| m.contains("on a rail's `contacts`"))
     );
     // On `gate(...)`.
-    let gate_filter = "layout(frames = [frame(columns = [left_end(r), right_end(r)], rows = [r := row(\"M1\", sd = \"down\"), t := track(wire(\"g\", gate(r, \"g\", only = [\"M1.g\"])))])])";
+    let gate_filter = "layout(frames = [frame(columns = [left_end(r), right_end(r)], rows = [r := row(\"M1\", sd = \"down\"), t := track(wire(\"g\", gate(r, only = [\"M1.g\"])))])])";
     assert!(read_err(gate_filter).iter().any(|m| m.contains("`only`")));
 }
 
@@ -175,15 +172,15 @@ fn pin_filters_check_devices_terminals_disjointness_over_meet_and_passives() {
                         t_p := track(
                             wire(
                                 \"farp\",
-                                [contacts(row_a, \"farp\", without = [\"XI.p\"]), c_a],
-                                j_xi := contacts(row_a, \"farp\", only = [\"XI.p\"], cuts = \"one\"),
+                                [contacts(row_a, without = [\"XI.p\"]), c_a],
+                                j_xi := contacts(row_a, only = [\"XI.p\"], cuts = \"one\"),
                                 layer = \"m3\",
                             ),
                         ),
                         t_n := track(
                             wire(
                                 \"farn\",
-                                j_xa_n := contacts(row_a, \"farn\", only = [\"XA.n\"]),
+                                j_xa_n := contacts(row_a, only = [\"XA.n\"]),
                                 layer = \"m3\",
                             ),
                         ),
@@ -196,8 +193,8 @@ fn pin_filters_check_devices_terminals_disjointness_over_meet_and_passives() {
                         t_vss := track(
                             wire(
                                 \"vss\",
-                                contacts(left(row_b), \"vss\", only = [\"XP.vss\"], cuts = \"one\"),
-                                j_xn := contacts(right(row_b), \"vss\", only = [\"XN.vss\"], cuts = \"one\"),
+                                contacts(left(row_b), only = [\"XP.vss\"], cuts = \"one\"),
+                                j_xn := contacts(right(row_b), only = [\"XN.vss\"], cuts = \"one\"),
                                 layer = \"m3\",
                             ),
                         ),
@@ -297,7 +294,7 @@ fn pin_filters_check_devices_terminals_disjointness_over_meet_and_passives() {
 
     // 3. Semantic check refusals on cells rows.
     // Unknown instance / other half hint / unknown port / wrong net / without leaves 0.
-    let bad_device = "layout(frames = [frame(columns = [left_end(r), right_end(r)], rows = [r := cells(\"XA | XI\", above = [t := track(wire(\"farp\", contacts(left(r), \"farp\", only = [\"XI.p\"])))])])])";
+    let bad_device = "layout(frames = [frame(columns = [left_end(r), right_end(r)], rows = [r := cells(\"XA | XI\", above = [t := track(wire(\"farp\", contacts(left(r), only = [\"XI.p\"])))])])])";
     let errs = cells_resolved(bad_device).unwrap_err();
     assert!(
         errs.iter()
@@ -305,7 +302,7 @@ fn pin_filters_check_devices_terminals_disjointness_over_meet_and_passives() {
         "expected other-half hint: {errs:?}"
     );
 
-    let bad_port = "layout(frames = [frame(columns = [left_end(r), right_end(r)], rows = [r := cells(\"XA XI\", above = [t := track(wire(\"farp\", contacts(r, \"farp\", only = [\"XA.nope\"])))])])])";
+    let bad_port = "layout(frames = [frame(columns = [left_end(r), right_end(r)], rows = [r := cells(\"XA XI\", above = [t := track(wire(\"farp\", contacts(r, only = [\"XA.nope\"])))])])])";
     assert!(
         cells_resolved(bad_port)
             .unwrap_err()
@@ -313,7 +310,7 @@ fn pin_filters_check_devices_terminals_disjointness_over_meet_and_passives() {
             .any(|m| m.contains("has no port \"nope\""))
     );
 
-    let wrong_net = "layout(frames = [frame(columns = [left_end(r), right_end(r)], rows = [r := cells(\"XA XI\", above = [t := track(wire(\"farp\", contacts(r, \"farp\", only = [\"XA.n\"])))])])])";
+    let wrong_net = "layout(frames = [frame(columns = [left_end(r), right_end(r)], rows = [r := cells(\"XA XI\", above = [t := track(wire(\"farp\", contacts(r, only = [\"XA.n\"])))])])])";
     assert!(
         cells_resolved(wrong_net)
             .unwrap_err()
@@ -321,7 +318,7 @@ fn pin_filters_check_devices_terminals_disjointness_over_meet_and_passives() {
             .any(|m| m.contains("whose net is \"farn\", not \"farp\""))
     );
 
-    let without_all = "layout(frames = [frame(columns = [left_end(r), right_end(r)], rows = [r := cells(\"XA XI\", above = [t := track(wire(\"farp\", contacts(r, \"farp\", without = [\"XA.p\", \"XI.p\"])))])])])";
+    let without_all = "layout(frames = [frame(columns = [left_end(r), right_end(r)], rows = [r := cells(\"XA XI\", above = [t := track(wire(\"farp\", contacts(r, without = [\"XA.p\", \"XI.p\"])))])])])";
     assert!(
         cells_resolved(without_all)
             .unwrap_err()
@@ -330,7 +327,7 @@ fn pin_filters_check_devices_terminals_disjointness_over_meet_and_passives() {
     );
 
     // Overlapping joins on one wire and on one strap.
-    let wire_dup = "layout(frames = [frame(columns = [left_end(r), right_end(r)], rows = [r := cells(\"XA XI\", above = [t := track(wire(\"farp\", contacts(r, \"farp\"), contacts(r, \"farp\", only = [\"XA.p\"])))])])])";
+    let wire_dup = "layout(frames = [frame(columns = [left_end(r), right_end(r)], rows = [r := cells(\"XA XI\", above = [t := track(wire(\"farp\", contacts(r), contacts(r, only = [\"XA.p\"])))])])])";
     assert!(
         cells_resolved(wire_dup)
             .unwrap_err()
@@ -338,7 +335,7 @@ fn pin_filters_check_devices_terminals_disjointness_over_meet_and_passives() {
             .any(|m| m.contains("joins `r`'s pin \"XA.p\" of \"farp\" twice"))
     );
 
-    let strap_dup = "layout(frames = [frame(columns = [left_end(r), right_end(r)], rows = [r := cells(\"XA XI\")], straps = [strap(\"farp\", contacts(r, \"farp\", only = [\"XA.p\", \"XI.p\"]), contacts(r, \"farp\", only = [\"XI.p\"]), layer = \"m3\")])])";
+    let strap_dup = "layout(frames = [frame(columns = [left_end(r), right_end(r)], rows = [r := cells(\"XA XI\")], straps = [strap(\"farp\", contacts(r, only = [\"XA.p\", \"XI.p\"]), contacts(r, only = [\"XI.p\"]), layer = \"m3\")])])";
     assert!(
         cells_resolved(strap_dup)
             .unwrap_err()
@@ -347,7 +344,7 @@ fn pin_filters_check_devices_terminals_disjointness_over_meet_and_passives() {
     );
 
     // Mixing `inner`/`outer` with `only`/`without` on the same set.
-    let mixed_parts = "layout(frames = [frame(columns = [left_end(r), right_end(r)], rows = [r := cells(\"XA | XI\", above = [t := track(wire(\"farp\", inner(contacts(left(r), \"farp\")), contacts(left(r), \"farp\", only = [\"XA.p\"])))])])])";
+    let mixed_parts = "layout(frames = [frame(columns = [left_end(r), right_end(r)], rows = [r := cells(\"XA | XI\", above = [t := track(wire(\"farp\", inner(contacts(left(r))), contacts(left(r), only = [\"XA.p\"])))])])])";
     assert!(
         cells_resolved(mixed_parts)
             .unwrap_err()
@@ -356,7 +353,7 @@ fn pin_filters_check_devices_terminals_disjointness_over_meet_and_passives() {
     );
 
     // `centred_on` naming a pin not taken by brackets.
-    let over_missing = "layout(frames = [frame(columns = [left_end(r), c := column(\"farp\", centred_on = contact_set(r, \"farp\"), layer = \"m4\"), right_end(r)], rows = [r := cells(\"XA XI\", above = [t := track(wire(\"farp\", [contacts(r, \"farp\", only = [\"XA.p\"]), c], layer = \"m3\"))])])])";
+    let over_missing = "layout(frames = [frame(columns = [left_end(r), c := column(\"farp\", centred_on = contact_set(r, \"farp\"), layer = \"m4\"), right_end(r)], rows = [r := cells(\"XA XI\", above = [t := track(wire(\"farp\", [contacts(r, only = [\"XA.p\"]), c], layer = \"m3\"))])])])";
     assert!(
         cells_resolved(over_missing)
             .unwrap_err()
@@ -365,7 +362,7 @@ fn pin_filters_check_devices_terminals_disjointness_over_meet_and_passives() {
     );
 
     // Refused on transistor row (`Def::Row`) and on subcell row (`cells(sub())`).
-    let mos_filter = "layout(frames = [frame(columns = [left_end(pair), right_end(pair)], rows = [t := track(wire(\"outn\", contacts(pair, \"outn\", only = [\"M1.d\"]))), pair := row(\"M1 | M2\", sd = \"up\")])])";
+    let mos_filter = "layout(frames = [frame(columns = [left_end(pair), right_end(pair)], rows = [t := track(wire(\"outn\", contacts(pair, only = [\"M1.d\"]))), pair := row(\"M1 | M2\", sd = \"up\")])])";
     assert!(
         resolved_with(mos_filter, &pair_facts())
             .unwrap_err()
@@ -374,9 +371,9 @@ fn pin_filters_check_devices_terminals_disjointness_over_meet_and_passives() {
     );
 
     let subcell_filter = "def sub():
-    return layout(frames = [frame(columns = [left_end(pair), right_end(pair)], rows = [t := track(w := wire(\"outn\", contacts(pair, \"outn\"), to = \"left\")), pair := row(\"M1 | M2\", sd = \"up\")])], interface = interface(ports = [port(\"outn\", edge_part(w, \"left\"))]))
+    return layout(frames = [frame(columns = [left_end(pair), right_end(pair)], rows = [t := track(w := wire(\"outn\", contacts(pair), to = \"left\")), pair := row(\"M1 | M2\", sd = \"up\")])], interface = interface(ports = [port(\"outn\", edge_part(w, \"left\"))]))
 
-layout(frames = [frame(columns = [left_end(s), right_end(s)], rows = [s := cells(sub(), above = [t := track(wire(\"outn\", contacts(s, \"outn\", only = [\"sub.outn\"]), layer = \"m3\"))])])])
+layout(frames = [frame(columns = [left_end(s), right_end(s)], rows = [s := cells(sub(), above = [t := track(wire(\"outn\", contacts(s, only = [\"sub.outn\"]), layer = \"m3\"))])])])
 ";
     assert!(
         resolved_with(subcell_filter, &pair_facts())
@@ -450,14 +447,14 @@ layout(frames = [frame(columns = [left_end(s), right_end(s)], rows = [s := cells
         .diode_bodies
         .insert("D1".to_string(), "a".to_string());
 
-    let valid_resistors = "layout(frames = [frame(columns = [left_end(rs, body), right_end(rs, body)], rows = [rs := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\")], straps = [strap(\"outn\", contacts(rs, \"outn\", without = [\"R2.a\"]), contacts(rs, \"outn\", only = [\"R2.a\"], cuts = \"one\"), layer = \"m2\")])])";
+    let valid_resistors = "layout(frames = [frame(columns = [left_end(rs, body), right_end(rs, body)], rows = [rs := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\")], straps = [strap(\"outn\", contacts(rs, without = [\"R2.a\"]), contacts(rs, only = [\"R2.a\"], cuts = \"one\"), layer = \"m2\")])])";
     assert!(
         resolved_with(valid_resistors, &passive_facts).is_ok(),
         "valid resistor filter failed: {:?}",
         resolved_with(valid_resistors, &passive_facts)
     );
 
-    let bad_res_body = "layout(frames = [frame(columns = [left_end(rs, body), right_end(rs, body)], rows = [rs := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\")], straps = [strap(\"vss\", contacts(rs, \"vss\", only = [\"R1.body\"]), layer = \"m2\")])])";
+    let bad_res_body = "layout(frames = [frame(columns = [left_end(rs, body), right_end(rs, body)], rows = [rs := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\")], straps = [strap(\"vss\", contacts(rs, only = [\"R1.body\"]), layer = \"m2\")])])";
     assert!(
         resolved_with(bad_res_body, &passive_facts)
             .unwrap_err()
@@ -465,7 +462,7 @@ layout(frames = [frame(columns = [left_end(s), right_end(s)], rows = [s := cells
             .any(|m| m.contains("is the resistor's body"))
     );
 
-    let bad_diode_body = "layout(frames = [frame(columns = [left_end(ds, body), right_end(ds, body)], rows = [ds := diodes(\"D1\", body := rail(\"vss\"))], straps = [strap(\"vss\", contacts(ds, \"vss\", only = [\"D1.a\"]), layer = \"m2\")])])";
+    let bad_diode_body = "layout(frames = [frame(columns = [left_end(ds, body), right_end(ds, body)], rows = [ds := diodes(\"D1\", body := rail(\"vss\"))], straps = [strap(\"vss\", contacts(ds, only = [\"D1.a\"]), layer = \"m2\")])])";
     assert!(
         resolved_with(bad_diode_body, &passive_facts)
             .unwrap_err()
@@ -474,7 +471,7 @@ layout(frames = [frame(columns = [left_end(s), right_end(s)], rows = [s := cells
     );
 
     // Opposite halves of `capacitor_units` with the same device name `C1` are disjoint!
-    let valid_units_halves = "layout(frames = [frame(columns = [left_end(cu), right_end(cu)], rows = [cu := capacitor_units(\"C1 C2 | C2 C1\", legs = \"down\")], straps = [strap(\"outn\", contacts(left(cu), \"outn\", only = [\"C1.a\"]), contacts(right(cu), \"outn\", only = [\"C1.a\"]), layer = \"m4\")])])";
+    let valid_units_halves = "layout(frames = [frame(columns = [left_end(cu), right_end(cu)], rows = [cu := capacitor_units(\"C1 C2 | C2 C1\", legs = \"down\")], straps = [strap(\"outn\", contacts(left(cu), only = [\"C1.a\"]), contacts(right(cu), only = [\"C1.a\"]), layer = \"m4\")])])";
     assert!(
         resolved_with(valid_units_halves, &passive_facts).is_ok(),
         "opposite halves with same cap unit name must be disjoint: {:?}",

@@ -17,15 +17,10 @@ layout(
                     "X1 X2",
                     above = [
                         t_vdd := track(
-                            wire(
-                                "vdd",
-                                contacts(stages, "vdd"),
-                                layer = "m4",
-                                to = ["left", "right"],
-                            ),
+                            wire("vdd", contacts(stages), layer = "m4", to = ["left", "right"]),
                         ),
                     ],
-                    below = [t_mid := track(wire("mid", contacts(stages, "mid"), layer = "m4"))],
+                    below = [t_mid := track(wire("mid", contacts(stages), layer = "m4"))],
                 ),
                 comparator := cells("XC", turned = ["XC"], when = doubled),
                 arrays := cells(
@@ -37,8 +32,8 @@ layout(
                             wire(
                                 "vss",
                                 vss_left,
-                                contacts(left(arrays), "vss"),
-                                contacts(right(arrays), "vss"),
+                                contacts(left(arrays)),
+                                contacts(right(arrays)),
                                 vss_right,
                             ),
                         ),

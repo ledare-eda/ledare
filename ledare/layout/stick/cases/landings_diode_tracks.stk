@@ -11,13 +11,13 @@ layout(
                 right_end(pair, taps),
             ],
             rows = [
-                t_gates := track(wire("nb", nb_c, gate(pair, "nb"))),
+                t_gates := track(wire("nb", nb_c, gate(pair))),
                 pair := row(
                     "M0 / M1",
-                    below = [t_drains := track(wire("nb", nb_c, contacts(pair, "nb")))],
+                    below = [t_drains := track(wire("nb", nb_c, contacts(pair)))],
                     sd = "down",
                 ),
-                taps := rail("vss", contacts(pair, "vss")),
+                taps := rail("vss", contacts(pair)),
             ],
         ),
     ],

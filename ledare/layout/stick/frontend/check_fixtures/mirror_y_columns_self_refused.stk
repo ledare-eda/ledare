@@ -13,11 +13,11 @@ layout(
                 extra := column("outp", to = "bottom"),
             ],
             rows = [
-                t_up := track(wire("outn", contacts(upper, "outn"), on_c)),
+                t_up := track(wire("outn", contacts(upper), on_c)),
                 upper := row("M1", sd = "up"),
                 ground := rail("vss", vss_c),
                 lower := row("M2", sd = "down"),
-                t_dn := track(wire("outp", contacts(lower, "outp"), op_c, extra)),
+                t_dn := track(wire("outp", contacts(lower), op_c, extra)),
             ],
             symmetry = [
                 mirror_y(nets = schematic(), columns = {vss_c: vss_c, on_c: op_c, extra: on_c}),

@@ -13,17 +13,15 @@ layout(
                 stages := cells(
                     "X1 X2",
                     above = [
-                        t_n := track(wire("n", contacts(stages, "n"), layer = "m4")),
-                        t_a := track(
-                            w_a := wire("a", contacts(stages, "a"), layer = "m4", to = "left"),
-                        ),
+                        t_n := track(wire("n", contacts(stages), layer = "m4")),
+                        t_a := track(w_a := wire("a", contacts(stages), layer = "m4", to = "left")),
                         t_y := track(
-                            w_y := wire("y", contacts(stages, "y"), layer = "m4", to = "right"),
+                            w_y := wire("y", contacts(stages), layer = "m4", to = "right"),
                         ),
                         t_vss := track(
                             w_vss := wire(
                                 "vss",
-                                contacts(stages, "vss"),
+                                contacts(stages),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),

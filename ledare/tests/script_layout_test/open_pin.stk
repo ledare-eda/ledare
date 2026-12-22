@@ -16,7 +16,7 @@ layout(
                         t_in := track(
                             w_in := wire(
                                 "in",
-                                contacts(child, "in"),
+                                contacts(child),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
@@ -24,7 +24,7 @@ layout(
                         t_vss := track(
                             w_vss := wire(
                                 "vss",
-                                contacts(child, "vss"),
+                                contacts(child),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
@@ -34,7 +34,7 @@ layout(
                         t_out := track(
                             w_out := wire(
                                 "out",
-                                contacts(child, "out"),
+                                contacts(child),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),

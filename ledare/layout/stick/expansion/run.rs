@@ -79,7 +79,7 @@ use crate::contacts::{layer_of, window};
 
 /// A join of a run, as the run reads it.
 pub(super) enum Part {
-    /// `contacts(of, net)`, or `gate(of, net)` where `gate`, or a part of
+    /// `contacts(of)`, or `gate(of)` where `gate`, or a part of
     /// one, of a wire's, by the part's words (`parts`).
     Set {
         of: Of,

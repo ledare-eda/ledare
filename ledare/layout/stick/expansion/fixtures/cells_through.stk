@@ -16,7 +16,7 @@ layout(
                         t_vss := track(
                             w_vss := wire(
                                 "vss",
-                                contacts(stages, "vss"),
+                                contacts(stages),
                                 layer = "m1",
                                 to = ["left", "right"],
                             ),

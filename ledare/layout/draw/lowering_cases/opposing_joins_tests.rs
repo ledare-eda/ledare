@@ -44,7 +44,7 @@ fn track(wire: &str) -> String {
 
 /// The wire of the downstream latch's output, a column beside both joins,
 /// before them.
-const LATCH: &str = "wire(\"g\", c, gate(upper, \"g\"), gate(lower, \"g\"))";
+const LATCH: &str = "wire(\"g\", c, gate(upper), gate(lower))";
 
 /// A device of a block: its name, its gate's net and its length in nm.
 type Device = (&'static str, &'static str, i64);
@@ -226,8 +226,8 @@ fn a_mirror_x_pairs_two_constructions_each_the_others_image() {
     // two pairs' sites are each other's images, and the lowering chooses
     // each the image of the other's alternative.
     let symmetry = "                mirror_x(columns = {c: c}),\n";
-    let wire = "wire(\"g\", gate(left(upper), \"g\"), gate(left(lower), \"g\"), c, \
-                gate(right(upper), \"g\"), gate(right(lower), \"g\"))";
+    let wire = "wire(\"g\", gate(left(upper)), gate(left(lower)), c, \
+                gate(right(upper)), gate(right(lower)))";
     let (devices, pairs) = halves();
     for pdk in PDKS {
         let label = format!("{pdk} mirror_x");
@@ -277,7 +277,7 @@ fn a_half_turn_about_a_pairs_own_middle_is_refused_by_the_lowering() {
         ("MG0", "g", 500),
     ];
     let columns = format!("{COLUMN}                d := column(\"g\", to = \"bottom\"),\n");
-    let wire = "wire(\"g\", c, gate(upper, \"g\"), gate(lower, \"g\"), d)";
+    let wire = "wire(\"g\", c, gate(upper), gate(lower), d)";
     let symmetry = "                half_turn(within = [upper, lower], columns = {c: d}),\n";
     for pdk in PDKS {
         let label = format!("{pdk} half_turn");
@@ -368,7 +368,7 @@ fn a_mirror_y_of_four_rows_with_paired_columns_on_both_sides_draws() {
         ("G3", "g", 500),
         ("G4", "g", 500),
     ];
-    let wire = "wire(\"g\", @C, gate(FIRST, \"g\"), gate(SECOND, \"g\"), @D)";
+    let wire = "wire(\"g\", @C, gate(FIRST), gate(SECOND), @D)";
     let columns = "                c1 := column(\"g\", to = \"top\"),\n                \
                    c2 := column(\"g\", to = \"bottom\"),\n                \
                    d1 := column(\"g\", to = \"top\"),\n                \
@@ -467,9 +467,9 @@ fn a_cramped_neighbour_leaves_the_two_x_via_to_the_unobstructed_strap() {
     //   where the qualification finds no construction): the lower strap's,
     //   which the upper strap's escape reaches.
     // Each cell passes the repository's DRC.
-    let tracks = "                h := track(wire(\"h\", gate(lower, \"h\"), to = [\"right\"])),\n                \
-                  t := track(wire(\"g\", c, gate(upper, \"g\", cuts = \"two_x\"), \
-                  gate(lower, \"g\", cuts = \"two_x\"))),\n";
+    let tracks = "                h := track(wire(\"h\", gate(lower), to = [\"right\"])),\n                \
+                  t := track(wire(\"g\", c, gate(upper, cuts = \"two_x\"), \
+                  gate(lower, cuts = \"two_x\"))),\n";
     let text = diagram("MSA MG1", "MSB MG0 MH0", COLUMN, tracks, "", "");
     let critical = ["MG0", "MG1"];
     let devices = |(a, b): (i64, i64)| {
@@ -624,8 +624,7 @@ fn a_mirror_x_of_two_pairs_upper_joins_alone_pairs_their_upper_vias_alone() {
         ("MG3", "g", 500),
     ];
     let pairs = [("MG1", "MG2"), ("MSA", "MSB")];
-    let tracks =
-        "                t := track(wire(\"g\", gate(upper, \"g\"), gate(lower, \"g\"))),\n";
+    let tracks = "                t := track(wire(\"g\", gate(upper), gate(lower))),\n";
     for pdk in PDKS {
         let label = format!("{pdk} mirror_x of the upper joins alone");
         let text = diagram(
@@ -709,11 +708,11 @@ fn a_mirror_x_of_a_wire_that_keeps_its_run_and_one_that_doesnt_is_refused() {
     }
     let tracks = |label: &str| {
         format!(
-            "                t := track({label}wire(\"g\", gate(left(upper), \"g\"), \
-             gate(left(lower), \"g\")), wire(\"g\", gate(right(upper), \"g\"), \
-             gate(right(lower), \"g\"))),\n                \
-             h := track(wire(\"bias\", gate(left(lower), \"bias\"), \
-             gate(right(lower), \"bias\"), layer = \"m3\")),\n"
+            "                t := track({label}wire(\"g\", gate(left(upper)), \
+             gate(left(lower))), wire(\"g\", gate(right(upper)), \
+             gate(right(lower)))),\n                \
+             h := track(wire(\"bias\", gate(left(lower)), \
+             gate(right(lower)), layer = \"m3\")),\n"
         )
     };
     for pdk in PDKS {
@@ -770,8 +769,8 @@ fn an_authored_m1_order_on_an_opposing_pairs_via_slots_reaches_lowering() {
     // names both via slots and lowers cleanly both inside the coarse envelope
     // (open site) and past it (`two_vias` fallback).
     let tracks = "\
-                t := track(wire(\"g\", gate(upper, \"g\"), gate(lower, \"g\"))),\n\
-                h := track(wire(\"bias\", gate(lower, \"bias\"), layer = \"m3\")),\n";
+                t := track(wire(\"g\", gate(upper), gate(lower))),\n\
+                h := track(wire(\"bias\", gate(lower), layer = \"m3\")),\n";
     let statements = "        above(t, h, layers = [\"m1\"]),\n";
     for pdk in PDKS {
         for offset in [300, 3500] {
@@ -841,11 +840,11 @@ fn a_mirror_x_of_a_direct_pair_and_an_aligned_shared_via_is_refused() {
     };
     let tracks = |label: &str| {
         format!(
-            "                t := track({label}wire(\"g\", gate(left(upper), \"g\"), \
-             gate(left(lower), \"g\")), wire(\"g\", gate(right(upper), \"g\"), \
-             gate(right(lower), \"g\"))),\n                \
-             h := track(wire(\"bias\", gate(left(lower), \"bias\"), \
-             gate(right(lower), \"bias\"), layer = \"m3\")),\n"
+            "                t := track({label}wire(\"g\", gate(left(upper)), \
+             gate(left(lower))), wire(\"g\", gate(right(upper)), \
+             gate(right(lower)))),\n                \
+             h := track(wire(\"bias\", gate(left(lower)), \
+             gate(right(lower)), layer = \"m3\")),\n"
         )
     };
     for pdk in PDKS {
@@ -914,8 +913,8 @@ fn a_mirror_y_about_a_track_of_mirror_x_paired_opposing_wires_draws() {
                 c := column(\"vss\"),\n";
     let tracks = "\
                 ta := track(wire(\"vss\", vss_c, a, layer = \"m4\")),\n\
-                t_mid := track(wire(\"g\", gate(left(upper), \"g\"), gate(left(lower), \"g\")), \
-                 wire(\"g\", gate(right(upper), \"g\"), gate(right(lower), \"g\"))),\n\
+                t_mid := track(wire(\"g\", gate(left(upper)), gate(left(lower))), \
+                 wire(\"g\", gate(right(upper)), gate(right(lower)))),\n\
                 tc := track(wire(\"vss\", vss_c, c, layer = \"m4\")),\n";
     let symmetry = "\
                 mirror_x(),\n\
@@ -964,7 +963,7 @@ fn a_mirror_y_about_a_track_of_mirror_x_paired_opposing_wires_draws() {
 /// A track of "h" whose wire takes the lower row's strap of "h", which
 /// escapes up into the gap between the rows, to the cell's right edge, on
 /// metal 3, which orders nothing of "g"'s wire on metal 2.
-const H_TRACK: &str = "                h := track(wire(\"h\", gate(lower, \"h\"), to = [\"right\"], \
+const H_TRACK: &str = "                h := track(wire(\"h\", gate(lower), to = [\"right\"], \
                        layer = \"m3\")),\n";
 
 /// The upper row's spacer and gate over the lower row's spacer, gate and
@@ -1020,8 +1019,7 @@ fn aligned_straps_whose_cuts_differ_open_a_site_for_the_lowering_to_judge() {
     // lowering finds no construction, as step 3's qualification finds of
     // conflicting cuts under 775 nm on gf180mcuD and 555 nm on sky130A, and
     // its conflict names the site's two vias.
-    let wire =
-        "wire(\"g\", c, gate(upper, \"g\", cuts = \"one\"), gate(lower, \"g\", cuts = \"two_y\"))";
+    let wire = "wire(\"g\", c, gate(upper, cuts = \"one\"), gate(lower, cuts = \"two_y\"))";
     for pdk in PDKS {
         let label = format!("{pdk} aligned with conflicting cuts");
         let text = diagram("MSA MG1", "MSB MG0 MH0", COLUMN, &track(wire), "", "");
@@ -1060,7 +1058,7 @@ fn a_crowded_wire_of_two_aligned_straps_alone_joins_them_on_metal_1() {
     // its pitch (560 nm), they keep it. And a wire that keeps its run, by
     // its column, keeps it of one window however near "h" stands. Each cell
     // passes the repository's DRC.
-    let alone = "wire(\"g\", gate(upper, \"g\"), gate(lower, \"g\"))";
+    let alone = "wire(\"g\", gate(upper), gate(lower))";
     let latch = track(LATCH);
     for pdk in PDKS {
         for (name, columns, tracks, opens) in [
@@ -1124,10 +1122,10 @@ fn a_mirror_x_opens_an_aligned_pair_whose_image_alone_is_crowded() {
         ("MSC", "MSD"),
     ];
     let mirrored = [("MH0", "MSE")];
-    let tracks = "                t := track(wire(\"g\", gate(left(upper), \"g\"), \
-                  gate(left(lower), \"g\")), wire(\"g\", gate(right(upper), \"g\"), \
-                  gate(right(lower), \"g\"))),\n                \
-                  h := track(wire(\"h\", gate(left(lower), \"h\"), to = [\"left\"], \
+    let tracks = "                t := track(wire(\"g\", gate(left(upper)), \
+                  gate(left(lower))), wire(\"g\", gate(right(upper)), \
+                  gate(right(lower)))),\n                \
+                  h := track(wire(\"h\", gate(left(lower)), to = [\"left\"], \
                   layer = \"m3\")),\n";
     for pdk in PDKS {
         let label = format!("{pdk} mirror_x of an aligned pair crowded on one side");
@@ -1184,7 +1182,7 @@ fn out_of_stack_no_end_pads_keeps_shared_via_alternatives_through_lowering() {
     // pair (260 nm, where two_vias cannot fit), expansion and lowering's
     // `Sites::excluded` both keep the single-via reach alternatives so the
     // pair draws with a shared via and passes DRC on both PDKs.
-    let wire = "wire(\"g\", c, u := gate(upper, \"g\"), gate(lower, \"g\"))";
+    let wire = "wire(\"g\", c, u := gate(upper), gate(lower))";
     let stmts = "        no_end_pads(layers = [\"m3\"], at = [u], why = \"above stack\"),\n";
     let text = diagram("MSA MG1", "MSB MG0", COLUMN, &track(wire), "", stmts);
     for pdk in PDKS {
@@ -1219,12 +1217,12 @@ fn bracketed_gate_straps_at_tight_offset_lower_and_pass_drc() {
     // two columns in the same bracket, and in an interior bracket between
     // two fixed columns. Every variant opens a site, lowers cleanly, and
     // passes DRC on both PDKs.
-    let alone_wire = "wire(\"g\", [gate(upper, \"g\"), gate(lower, \"g\"), c])";
+    let alone_wire = "wire(\"g\", [gate(upper), gate(lower), c])";
     let alone_text = diagram("MSA MG1", "MSB MG0", COLUMN, &track(alone_wire), "", "");
 
     let two_cols = "                c := column(\"g\", to = \"top\"),\n\
                     \x20               c2 := column(\"g\", to = \"top\"),\n";
-    let two_col_wire = "wire(\"g\", [gate(upper, \"g\"), gate(lower, \"g\"), c, c2])";
+    let two_col_wire = "wire(\"g\", [gate(upper), gate(lower), c, c2])";
     // Right-hand spacers keep both rows' right ends beyond the bracket so
     // two m3 columns fit within `right_end(upper, lower, ground)` on both PDKs.
     let two_col_text = diagram(
@@ -1243,7 +1241,7 @@ fn bracketed_gate_straps_at_tight_offset_lower_and_pass_drc() {
                          \x20               c := column(\"g\", to = \"top\"),\n\
                          \x20               right_end(upper, lower, ground),\n\
                          \x20               c_right := column(\"g\", to = \"top\"),\n";
-    let interior_wire = "wire(\"g\", c_left, [gate(upper, \"g\"), gate(lower, \"g\"), c], c_right)";
+    let interior_wire = "wire(\"g\", c_left, [gate(upper), gate(lower), c], c_right)";
     let interior_text = format!(
         r#"layout(
     frames = [
@@ -1319,8 +1317,8 @@ fn mirrored_bracketed_gate_straps_pass_drc() {
     ];
     let columns = "                c_left := column(\"g\", to = \"top\"),\n\
                    \x20               c_right := column(\"g\", to = \"top\"),\n";
-    let wire = "wire(\"g\", [gate(left(upper), \"g\"), gate(left(lower), \"g\"), c_left], \
-                [gate(right(upper), \"g\"), gate(right(lower), \"g\"), c_right])";
+    let wire = "wire(\"g\", [gate(left(upper)), gate(left(lower)), c_left], \
+                [gate(right(upper)), gate(right(lower)), c_right])";
     let text = diagram(
         "MSX MG1 MSA | MSB MG2 MSY",
         "MSE MG0 MSC | MSD MG3 MSF",
@@ -1354,7 +1352,7 @@ fn cross_bracket_facing_gate_straps_report_actionable_unproven_note() {
     // other leaves them unpaired: at 420 nm on gf180mcuD, their m1 escapes
     // lack a proven separation, and the located error reports both the
     // updated Unproven wording and the Stick-level facing-joins note.
-    let wire = "wire(\"g\", [gate(upper, \"g\"), c], gate(lower, \"g\"))";
+    let wire = "wire(\"g\", [gate(upper), c], gate(lower))";
     let text = diagram("MSA MG1", "MSB MG0", COLUMN, &track(wire), "", "");
     let placed = place(
         "cross_bracket_unproven",
