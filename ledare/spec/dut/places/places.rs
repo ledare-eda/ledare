@@ -66,6 +66,7 @@ use pdk_rust_proto::ledare::Pdk;
 pub use placed_passives::Drawn;
 use placed_passives::Holding;
 use quantity_rust_proto::ledare::Quantity;
+use rect_index::PointLookup;
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use tree_fingers::FingerError;
 
@@ -561,7 +562,9 @@ fn um_g(nm: i64) -> String {
 
 /// The places of the transistors of the extracted netlist's `cards`, each a
 /// finger of the drawn cell `tree` (of `package`'s top module), given each
-/// device's channel point in `points` (`places.py`'s `extracted`).
+/// device's channel point in `points` (`places.py`'s `extracted`): of each
+/// point, the recognised fingers whose channels hold it, by their lookup
+/// (`rect_index::PointLookup`).
 pub fn extracted(
     cards: &Cards,
     tree: &Tree,
@@ -598,6 +601,9 @@ pub fn extracted(
     let mut problems: Vec<String> = Vec::new();
     let mut places: Vec<Place> = Vec::new();
     let mut taken: HashMap<usize, String> = HashMap::new();
+    // Each finger's channel, by its place among the recognised fingers.
+    let channels = PointLookup::new(found.iter().map(|finger| finger.channel).collect());
+    let mut holding: Vec<usize> = Vec::new();
 
     for (name, device) in &devices {
         let Some(&(x, y)) = points.get(name) else {
@@ -607,17 +613,8 @@ pub fn extracted(
             ));
             continue;
         };
-        let holding: Vec<(usize, &Found)> = found
-            .iter()
-            .enumerate()
-            .filter(|(_, finger)| {
-                finger.channel.x0 <= x
-                    && x < finger.channel.x1
-                    && finger.channel.y0 <= y
-                    && y < finger.channel.y1
-            })
-            .collect();
-        let &[(index, finger)] = holding.as_slice() else {
+        channels.holding((x, y), &mut holding);
+        let &[index] = holding.as_slice() else {
             let where_ = if holding.is_empty() {
                 "no channel".to_string()
             } else {
@@ -631,6 +628,7 @@ pub fn extracted(
             ));
             continue;
         };
+        let finger = &found[index];
         let f_name = finger_name(finger);
         if let Some(previous) = taken.get(&index) {
             problems.push(format!(

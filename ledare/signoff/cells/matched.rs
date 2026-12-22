@@ -20,7 +20,7 @@ use cell_tree::Tree;
 use circuit_rust_proto::ledare::{Module, Netlist, Package, PdkResistor, device, module};
 use geometry::Rect;
 use passive_shapes::{distinguishing_markers, resistor_body_markers};
-use passive_units::{Kind, Record, in_words};
+use passive_units::{Kind, in_words};
 use pdk_rust_proto::ledare::{LayoutRules, MatchedCuts, ResistorLayout};
 use placed_passives::{Placement, Walk};
 use report_rust_proto::ledare::{
@@ -226,7 +226,7 @@ fn join_names(names: &[String]) -> String {
 
 /// The strips of a placed cell's resistors by its record of the strips and
 /// plates that it draws, `passives` (`Walk::passives`), as the passives'
-/// units read it (`passive_units::Record`): `resistors` of its module of
+/// units read it (`passive_units::record`): `resistors` of its module of
 /// `netlist`, those whose class the PDK's layout draws, each with its strip
 /// query, and the cell's strips on each pair of their layers, as
 /// `matched_cuts::drawn_strips` lists them. The record names a strip's
@@ -249,7 +249,7 @@ fn recorded_heads(
     ),
     (on, drawn): (&[matched_cuts::StripLayers], &[Vec<matched_cuts::Strip>]),
 ) -> (Vec<Vec<usize>>, Vec<String>) {
-    let (mut record, wrong) = Record::of(passives, &netlist.devices);
+    let (mut record, wrong) = passive_units::record(passives, &netlist.devices);
     let mut problems: Vec<String> = wrong
         .into_iter()
         .map(|said| format!("{place}{said}"))

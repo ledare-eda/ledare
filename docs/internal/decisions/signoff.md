@@ -4879,7 +4879,7 @@ DAC's bit and shifts its weight once. So on each net that every member is on,
 the members whose other ends are on one net, not itself one that every member is
 on, are one element, whatever each one's way round, a MIM's plate order among
 it, or a resistor's body, in the order that the group's members first meet them;
-its units are their multipliers summed (groups.rs's `Element`,
+its units are their multipliers summed (groups.rs's `Element`, `elements`,
 `passive_coupling`). Each two elements of a net are compared as two members
 were, by the capacitance between their nets over their units, within the same
 limits, a capacitor's of the summed units; never the members of one element with
@@ -7003,71 +7003,71 @@ transistors' own. MP.6's and MP.12's drops and coupling are the symmetry test's
 strip and top plate that it draws, with its device (layout_library.md, "A cell
 records each strip and each top plate that it draws, ..."), gives each unit that
 device, decided by the user (2026-12-16): the entry of the unit's kind at its
-exact rectangle, which the unit takes once (signoff/passive_units.rs's
-`Record`). An entry is unique by its kind and its rectangle: a strip and a plate
-may share a rectangle, and two strips or two plates may not. The record names
-the device alone. The unit must still be on its device's nets, a resistor's ends
-either way round and a capacitor's plates top first, and drawn on its class's
-layers, its terminal a's side read from its own device's a; where the devices on
-its nets are of several sizes, of its device's size in its device's frame, a
-plate read across where its cell records its turn; and where they are of several
-classes drawn on its layers, under the markers of its own class of those that
-tell them apart, as the electromigration inlets read them (passive_shapes.rs's
-`distinguishing_markers`). Where the devices on its nets are of one size, a unit
-of another is its device's, for `unit_devices` to measure. Every entry must name
-a PDK resistor or capacitor of the cell's own module and be taken; a plate whose
-turn the cell records must be drawn and be its turn's device's; and every
-device, a tied-end dummy as any other, has its own multiplier of units by its
-own name. A record that falls short in any of these is an error that names each
-problem, and the cell is to be drawn again: no unit falls back to its nets, as a
-cell that records some units is one that the rows drew, which record them all.
-Two devices of one cell and size on the same nets that a record swaps can't be
-seen, nor can a strip's body net, which its heads don't show. A placed cell that
-records none, drawn before the record or built by hand of Python's `Drawing`s,
-gives each unit its device by its nets: passives in parallel in its module are
-refused by the recognition, whole, two capacitors on the same plates' nets the
-same way round or two resistors on the same two nets, whatever their sizes or
-cells, and tied-end dummies are told apart by size and pooled where they are of
-one size. Its refusal of two capacitors of one cell and size on the same plates'
-nets the same way round says what to write: one capacitor with their
-multipliers' sum, which a layout may draw in several subcells and fill
-exclusions, unless an intent needs the two apart (routing.md, "A subcell's part
-is a cut of its block's circuit, ...", its bullet "A capacitor drawn in part");
-of two sizes or cells it gives no advice, as one device can't stand for them,
-and two back to back are two devices, recognised. With each unit its own
-device's, compactness finds another device's strips and plates by its own name,
-a group whose members are in parallel is measured, a finding of the routing over
-resistors is the device's whose strip it is, and the matched cuts take a matched
-resistor's strips from the same record ("The matched cuts hold each matched
-device's contacts, ..."). The checks that share a current over units keep their
-pools, decided by the user (2026-12-16): the same wiring rule's inlets and the
-electromigration and poly current checks' shares spread a passive's current over
-the strips or plates of the passives of one cell and size on the same local
-nets, a capacitor's top and bottom plates the same way round, equally a unit,
-and the symmetry test's drops a sub-pool's, of one cell and size on the flat
-netlist's same nets, a capacitor's plates in order, over its cards ("The
-symmetry test's drops attribute each extracted card ...", above), as units in
-parallel of one size carry equal shares of the current between their nets; the
-record tells their places apart, not their currents. The post-layout spec's
-dealing of a pool's cards to its devices (simulations.md, "Populations") is as
-it was. *Rejected:* intents of their own for passives (block-facing API, for
-properties that the existing ones name); the drawing code's account of what it
-drew (the check would trust the code that it checks); recognisers of their own
-in matching and in the electromigration check (two readings of one drawing,
-which disagreed on a strip's heads); the layers in the check's code (a bottom
-plate is `m4` on gf180mcuD and `m3` on sky130A, which the descriptor states);
-recognising passives in a circuit that has none (nothing to count, and a stray
-shape would fail it); leaving a rule that doesn't apply out of the report, or
-reporting it unmeasured (a reader couldn't tell it from one that the group
-doesn't ask for, or from a missing figure, and a listing of it would get the
-wrong error); applicability by the device's kind alone (a diffusion resistor
-would pass the diffusion's rules); MP.13 as one body net in the circuit's
-validation (a guideline as a refusal that reads the schematic, not the drawn
-cell, which a strip across a well's edge would pass); each strip's current one
-way in every member (it refuses GF180MCU's own sample); a reach of the dummies
-from a figure (no source gives one); pooling passives in parallel in the
-recognition and listing a group with such a member as not checked (every other
-reader of a passive would take the pool's units for its first device's);
+exact rectangle, which the unit takes once (model/unit_record.rs's `Record`, of
+signoff/passive_units.rs's kinds). An entry is unique by its kind and its
+rectangle: a strip and a plate may share a rectangle, and two strips or two
+plates may not. The record names the device alone. The unit must still be on its
+device's nets, a resistor's ends either way round and a capacitor's plates top
+first, and drawn on its class's layers, its terminal a's side read from its own
+device's a; where the devices on its nets are of several sizes, of its device's
+size in its device's frame, a plate read across where its cell records its turn;
+and where they are of several classes drawn on its layers, under the markers of
+its own class of those that tell them apart, as the electromigration inlets read
+them (passive_shapes.rs's `distinguishing_markers`). Where the devices on its
+nets are of one size, a unit of another is its device's, for `unit_devices` to
+measure. Every entry must name a PDK resistor or capacitor of the cell's own
+module and be taken; a plate whose turn the cell records must be drawn and be
+its turn's device's; and every device, a tied-end dummy as any other, has its
+own multiplier of units by its own name. A record that falls short in any of
+these is an error that names each problem, and the cell is to be drawn again: no
+unit falls back to its nets, as a cell that records some units is one that the
+rows drew, which record them all. Two devices of one cell and size on the same
+nets that a record swaps can't be seen, nor can a strip's body net, which its
+heads don't show. A placed cell that records none, drawn before the record or
+built by hand of Python's `Drawing`s, gives each unit its device by its nets:
+passives in parallel in its module are refused by the recognition, whole, two
+capacitors on the same plates' nets the same way round or two resistors on the
+same two nets, whatever their sizes or cells, and tied-end dummies are told
+apart by size and pooled where they are of one size. Its refusal of two
+capacitors of one cell and size on the same plates' nets the same way round says
+what to write: one capacitor with their multipliers' sum, which a layout may
+draw in several subcells and fill exclusions, unless an intent needs the two
+apart (routing.md, "A subcell's part is a cut of its block's circuit, ...", its
+bullet "A capacitor drawn in part"); of two sizes or cells it gives no advice,
+as one device can't stand for them, and two back to back are two devices,
+recognised. With each unit its own device's, compactness finds another device's
+strips and plates by its own name, a group whose members are in parallel is
+measured, a finding of the routing over resistors is the device's whose strip it
+is, and the matched cuts take a matched resistor's strips from the same record
+("The matched cuts hold each matched device's contacts, ..."). The checks that
+share a current over units keep their pools, decided by the user (2026-12-16):
+the same wiring rule's inlets and the electromigration and poly current checks'
+shares spread a passive's current over the strips or plates of the passives of
+one cell and size on the same local nets, a capacitor's top and bottom plates
+the same way round, equally a unit, and the symmetry test's drops a sub-pool's,
+of one cell and size on the flat netlist's same nets, a capacitor's plates in
+order, over its cards ("The symmetry test's drops attribute each extracted card
+...", above), as units in parallel of one size carry equal shares of the current
+between their nets; the record tells their places apart, not their currents. The
+post-layout spec's dealing of a pool's cards to its devices (simulations.md,
+"Populations") is as it was. *Rejected:* intents of their own for passives
+(block-facing API, for properties that the existing ones name); the drawing
+code's account of what it drew (the check would trust the code that it checks);
+recognisers of their own in matching and in the electromigration check (two
+readings of one drawing, which disagreed on a strip's heads); the layers in the
+check's code (a bottom plate is `m4` on gf180mcuD and `m3` on sky130A, which the
+descriptor states); recognising passives in a circuit that has none (nothing to
+count, and a stray shape would fail it); leaving a rule that doesn't apply out
+of the report, or reporting it unmeasured (a reader couldn't tell it from one
+that the group doesn't ask for, or from a missing figure, and a listing of it
+would get the wrong error); applicability by the device's kind alone (a
+diffusion resistor would pass the diffusion's rules); MP.13 as one body net in
+the circuit's validation (a guideline as a refusal that reads the schematic, not
+the drawn cell, which a strip across a well's edge would pass); each strip's
+current one way in every member (it refuses GF180MCU's own sample); a reach of
+the dummies from a figure (no source gives one); pooling passives in parallel in
+the recognition and listing a group with such a member as not checked (every
+other reader of a passive would take the pool's units for its first device's);
 refusing a matched group of passives in parallel where the circuit is validated
 (it reaches blocks without a layout, in two validators, and two capacitors in
 parallel beside a symmetric pair of the two state something); a unit's device by
@@ -12336,7 +12336,7 @@ flat:
   sole source, decided by the user (2026-12-16): each strip on the layers of the
   module's drawable resistors takes the resistor that the entry at its exact
   body names, as the passives' units take it (signoff/passive_units.rs's
-  `Record`, "A group of resistors or of capacitors is measured by the same
+  `record`, "A group of resistors or of capacitors is measured by the same
   rules, ..."), and the module's whole drawable resistor inventory, held or not
   and dummies too, is held to the record; only the held resistors' strips give
   the heads whose cuts the check holds. The record names the resistor alone: the

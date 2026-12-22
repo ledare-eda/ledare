@@ -30,9 +30,10 @@
 //! cell records it, "R1"; one of a placed block's by the block's instance
 //! path and its name, "X1/R1", "X1/X3/C2", written by the references' crate,
 //! as a finger's device is named. It looks up the unit that holds a point
-//! ([`Drawn::holding`]) by the index of rectangles that finger recognition
-//! reads (rect_index.rs): the join of an extracted passive's point to its
-//! drawn unit (proposals/done/names_and_terminals.md, "Whose card a
+//! ([`Drawn::holding`]) by the lookup of rectangles that holds a point, which
+//! a cell's recognised fingers share (rect_index.rs's `PointLookup`): the
+//! join of an extracted passive's point to its drawn unit
+//! (proposals/done/names_and_terminals.md, "Whose card a
 //! passive's is"), which the block under test's annotation reads
 //! (spec/dut/places/places.rs's `place_cards`), and the symmetry check's
 //! drops of passives in parallel, of the units that its input holds
@@ -44,11 +45,10 @@
 
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::OnceLock;
 
 use cell_tree::{Overflow, Tree};
 use geometry::{Rect, Transform};
-use rect_index::{Query, RectIndex};
+use rect_index::PointLookup;
 
 #[cfg(test)]
 #[path = "placed_passives_tests.rs"]
@@ -241,15 +241,14 @@ pub enum Holding {
 }
 
 /// Every strip and plate that a layout's cells record where it stands in the
-/// top cell, each with its placement, and an index of their rectangles
-/// (`rect_index::RectIndex`), built at the first lookup, so that a reader
-/// that looks no point up builds none, of the units, read-only, which it
-/// keeps in step with.
+/// top cell, each with its placement, and the lookup of their rectangles
+/// (`rect_index::PointLookup`), each by its unit's place, of the units,
+/// read-only, which it keeps in step with.
 #[derive(Clone, Debug)]
 pub struct Drawn {
     units: Vec<Unit>,
     placements: Vec<Placement>,
-    index: OnceLock<RectIndex>,
+    lookup: PointLookup,
 }
 
 impl Drawn {
@@ -286,9 +285,9 @@ impl Drawn {
             }
         }
         Ok(Drawn {
+            lookup: PointLookup::new(units.iter().map(|unit| unit.placed.rect).collect()),
             units,
             placements: walk.placements,
-            index: OnceLock::new(),
         })
     }
 
@@ -317,24 +316,15 @@ impl Drawn {
         points: impl IntoIterator<Item = Option<(i64, i64)>>,
         allowed: impl Fn(&str) -> bool,
     ) -> Vec<Holding> {
-        // As many queries as any: a reader looks up every card's point.
-        let index = self.index.get_or_init(|| {
-            RectIndex::build(self.units.iter().map(|unit| unit.placed.rect), usize::MAX)
-        });
         let mut found = Vec::new();
         points
             .into_iter()
             .map(|point| {
-                let Some((x, y)) = point else {
+                let Some(point) = point else {
                     return Holding::Missing;
                 };
                 #[cfg_attr(not(test), allow(unused_variables))]
-                let visits = index.candidates(
-                    Query::Holds,
-                    |at| self.units[at].placed.rect,
-                    &Rect::new(x, y, x, y),
-                    &mut found,
-                );
+                let visits = self.lookup.holding(point, &mut found);
                 #[cfg(test)]
                 tests::VISITS.with(|v| v.set(v.get() + visits));
                 match found.as_slice() {

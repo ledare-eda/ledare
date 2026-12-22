@@ -1204,16 +1204,54 @@ fn passive_drops(
     })
 }
 
-/// An electrical element of a passive group, on a net that its members
-/// share: the members whose other ends are on one net too, `other`, in
-/// parallel between the two nets whatever each one's way round or body, as
-/// the capacitance between the nets is of all their units at once. Its
-/// units are its members' multipliers summed.
+/// An electrical element of a group, on a net that its members share: the
+/// members whose net that they don't share is one too, `other`, in parallel
+/// between the two nets, as the capacitance between the nets is of all their
+/// units at once. Its units are its members' units summed.
 struct Element<'a> {
     other: &'a str,
     /// Its members, in the group's order.
     members: Vec<&'a Device>,
     units: i64,
+}
+
+/// On each of the nets `shared` that `members` all share, in their order,
+/// the elements of the members by the net that each doesn't share there,
+/// `other`, in the order first met, unless that net is shared too; each
+/// member with its count of units, `units`, which the caller gives.
+fn elements<'a>(
+    members: &[&'a Device],
+    shared: &HashSet<&'a str>,
+    other: impl Fn(&'a Device, &'a str) -> &'a str,
+    units: impl Fn(&'a Device) -> i64,
+) -> Vec<(&'a str, Vec<Element<'a>>)> {
+    let mut sorted: Vec<&str> = shared.iter().copied().collect();
+    sorted.sort_unstable();
+    let mut elements: Vec<(&str, Vec<Element<'_>>)> = Vec::new();
+    for net in sorted {
+        let mut of: Vec<Element<'_>> = Vec::new();
+        for &m in members {
+            let other = other(m, net);
+            if shared.contains(other) {
+                continue;
+            }
+            // Whole counts of 32 bits, as a passive's multiplier, which no
+            // number of members sums past 64.
+            match of.iter_mut().find(|element| element.other == other) {
+                Some(element) => {
+                    element.members.push(m);
+                    element.units += units(m);
+                }
+                None => of.push(Element {
+                    other,
+                    members: vec![m],
+                    units: units(m),
+                }),
+            }
+        }
+        elements.push((net, of));
+    }
+    elements
 }
 
 impl Element<'_> {
@@ -1258,38 +1296,20 @@ fn passive_coupling(
         });
     }
     let shared = shared.unwrap_or_default();
-    let mut sorted: Vec<&str> = shared.iter().copied().collect();
-    sorted.sort_unstable();
     // On each net that the members all share, the elements of the members
-    // by their other ends, in the order first met, unless that end is on
-    // such a net too: the pairs to compare are each two of a net's, found
-    // before the units' spread is asked for, as Python's list of them was,
-    // and walked after it, never held whole.
-    let mut elements: Vec<(&str, Vec<Element<'_>>)> = Vec::new();
-    for net in sorted {
-        let mut of: Vec<Element<'_>> = Vec::new();
-        for m in members {
-            let ((a, b), units) = passive(m);
-            let other = [a, b].into_iter().find(|end| *end != net).unwrap_or(net);
-            if shared.contains(other) {
-                continue;
-            }
-            // Whole multipliers of 32 bits, which no number of members sums
-            // past 64.
-            match of.iter_mut().find(|element| element.other == other) {
-                Some(element) => {
-                    element.members.push(m);
-                    element.units += i64::from(units);
-                }
-                None => of.push(Element {
-                    other,
-                    members: vec![m],
-                    units: i64::from(units),
-                }),
-            }
-        }
-        elements.push((net, of));
-    }
+    // by their other ends, each of its multiplier of units: the pairs to
+    // compare are each two of a net's, found before the units' spread is
+    // asked for, as Python's list of them was, and walked after it, never
+    // held whole.
+    let elements = elements(
+        members,
+        &shared,
+        |m, net| {
+            let (a, b) = passive(m).0;
+            [a, b].into_iter().find(|end| *end != net).unwrap_or(net)
+        },
+        |m| i64::from(passive(m).1),
+    );
     if let Some(why) = cx.partial(kind, members, &elements) {
         return Ok(RuleComparison::unchecked(COUPLING, why));
     }

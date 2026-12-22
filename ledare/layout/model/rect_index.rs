@@ -3,10 +3,13 @@
 
 //! A static spatial index over rectangles, a bounding volume hierarchy
 //! ([`RectIndex`]), which finger recognition (devices/fingers.rs) reads of a
-//! cell's polys, diffusion regions and implants, and the drawn passive units'
-//! lookup of an extracted point (placed_passives.rs) of a layout's strips and
-//! plates: one index of rectangles, which answers overlap, touch and
-//! half-open point queries ([`Query`]).
+//! cell's polys, diffusion regions and implants, and the lookup of the
+//! rectangles that hold a point ([`PointLookup`]) of a layout's strips and
+//! plates (placed_passives.rs) and of a cell's recognised fingers
+//! (spec/dut/places/places.rs's `extracted`): one index of rectangles, which
+//! answers overlap, touch and half-open point queries ([`Query`]).
+
+use std::sync::OnceLock;
 
 use geometry::Rect;
 
@@ -44,8 +47,8 @@ struct Node {
 ///   corner-only touches are pruned at subtree bounds.
 /// - [`Query::Holds`] matches a rectangle that holds the query's lower left
 ///   corner as a rectangle holds its own, `x0 <= x < x1` and `y0 <= y < y1`
-///   (`holds`), used for an extracted passive's point among the drawn units
-///   (placed_passives.rs), so that a point on a shared edge is the unit's
+///   (`holds`), used for an extracted point among drawn units or channels
+///   ([`PointLookup`]), so that a point on a shared edge is the rectangle's
 ///   whose lower or left edge it is. A subtree's bounds, the union of its
 ///   rectangles, hold every point that one of them holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,7 +91,7 @@ pub fn holds(rect: &Rect, x: i64, y: i64) -> bool {
 }
 
 /// A static spatial index over rectangles (a cell's polys, diffusion regions
-/// or implants, or a layout's drawn passive units): answers
+/// or implants, or the rectangles of a [`PointLookup`]): answers
 /// [`Query::Overlap`] (`Rect::overlaps`), [`Query::Touch`] (`Rect::touches`)
 /// or [`Query::Holds`] ([`holds`]) queries, returning matching indices in
 /// strictly ascending order (the rectangles' order).
@@ -301,5 +304,44 @@ impl RectIndex {
             }
         }
         visits
+    }
+}
+
+/// Rectangles, each by its index among them, and the lookup of those that
+/// hold a point (`Query::Holds`): a layout's strips and plates
+/// (placed_passives.rs's `Drawn`) and a cell's recognised fingers' channels
+/// (spec/dut/places/places.rs's `extracted`). Their index ([`RectIndex`]) is
+/// built at the first lookup, so that a reader that looks no point up builds
+/// none, and every later lookup reads it.
+#[derive(Clone, Debug)]
+pub struct PointLookup {
+    rects: Vec<Rect>,
+    index: OnceLock<RectIndex>,
+}
+
+impl PointLookup {
+    /// The lookup of `rects`, which builds no index yet.
+    #[must_use]
+    pub fn new(rects: Vec<Rect>) -> PointLookup {
+        PointLookup {
+            rects,
+            index: OnceLock::new(),
+        }
+    }
+
+    /// Writes into `out` the index of each rectangle that holds `(x, y)` as
+    /// a rectangle holds its own lower left corner, `x0 <= x < x1` and
+    /// `y0 <= y < y1` ([`holds`]), in ascending order, clearing `out` first;
+    /// and returns how many rectangles or nodes it visited, which tests bound.
+    pub fn holding(&self, (x, y): (i64, i64), out: &mut Vec<usize>) -> usize {
+        // As many queries as any: a reader looks up every card's point.
+        let index =
+            (self.index).get_or_init(|| RectIndex::build(self.rects.iter().copied(), usize::MAX));
+        index.candidates(
+            Query::Holds,
+            |at| self.rects[at],
+            &Rect::new(x, y, x, y),
+            out,
+        )
     }
 }

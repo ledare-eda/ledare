@@ -629,6 +629,151 @@ fn extracted_refuses_device_in_two_overlapping_channels() {
     );
 }
 
+/// A row of `count` placements of a leaf of one NMOS finger, `M1`, whose
+/// channel is (0, 0)-(500, 1000), every 2 um along x: `Ui`, its drain on
+/// `di`, its gate and source shared; with the card `Xi` of each, on its
+/// nets.
+fn finger_row(count: usize) -> (Tree, Package, Cards) {
+    let leaf = CellMessage {
+        name: "leaf".to_string(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            shapes: finger_shapes(0, 0, 1000, 500, "d", "g", "s", false),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let top = CellMessage {
+        name: "top".to_string(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            placements: (0..count)
+                .map(|at| Placement {
+                    name: format!("U{at}"),
+                    cell: "leaf".to_string(),
+                    x: i64::try_from(at).unwrap() * 2000,
+                    y: 0,
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let tree = tree_of("top", vec![top, leaf]);
+    let leaf_mod = netlist_module(
+        "leaf",
+        &["d", "g", "s"],
+        &["d", "g", "s"],
+        vec![mosfet_device(
+            "M1",
+            "nfet",
+            ProtoPolarity::NMOS,
+            "d",
+            "g",
+            "s",
+            "s",
+            1000,
+            500,
+            1,
+        )],
+        vec![],
+    );
+    let connection = |port: &str, net: String| Connection {
+        port: port.to_string(),
+        net,
+        ..Default::default()
+    };
+    let drains: Vec<String> = (0..count).map(|at| format!("d{at}")).collect();
+    let mut nets: Vec<&str> = drains.iter().map(String::as_str).collect();
+    nets.extend(["g", "s"]);
+    let mut ports = nets.clone();
+    ports.sort_unstable();
+    let top_mod = netlist_module(
+        "top",
+        &ports,
+        &ports,
+        vec![],
+        (0..count)
+            .map(|at| Instance {
+                name: format!("U{at}"),
+                module: "leaf".to_string(),
+                connections: vec![
+                    connection("d", format!("d{at}")),
+                    connection("g", "g".to_string()),
+                    connection("s", "s".to_string()),
+                ],
+                ..Default::default()
+            })
+            .collect(),
+    );
+    let package = Package {
+        top: "top".to_string(),
+        modules: vec![leaf_mod, top_mod],
+        ..Default::default()
+    };
+    let cards = Cards {
+        cards: (0..count)
+            .map(|at| {
+                device_card(
+                    &format!("X{at}"),
+                    "nfet",
+                    &[&format!("d{at}"), "g", "s", "s"],
+                )
+            })
+            .collect(),
+        ..Default::default()
+    };
+    (tree, package, cards)
+}
+
+#[test]
+fn extracted_finds_each_card_among_many_fingers() {
+    // 40 fingers, more than a scan of the lookup's rectangles takes: each
+    // card's point, at its channel's lower left corner or its far corner,
+    // is in its own finger's channel.
+    let (tree, package, cards) = finger_row(40);
+    let points: BTreeMap<String, (i64, i64)> = (0..40)
+        .map(|at| {
+            let x = at * 2000;
+            let point = if at % 2 == 0 { (x, 0) } else { (x + 499, 999) };
+            (format!("X{at}"), point)
+        })
+        .collect();
+    let found = extracted(&cards, &tree, &package, &points).unwrap();
+    let mut placed: Vec<(String, String)> = (found.iter())
+        .map(|place| (place.instance.clone(), place.device.clone()))
+        .collect();
+    placed.sort_unstable();
+    let mut expected: Vec<(String, String)> = (0..40)
+        .map(|at| (format!("X{at}"), format!("U{at}/M1")))
+        .collect();
+    expected.sort_unstable();
+    assert_eq!(placed, expected);
+
+    // A point beside a channel, one on a channel's upper edge, and one in
+    // another's channel, which it takes, among as many.
+    let mut wrong = points.clone();
+    wrong.insert("X3".to_string(), (6500, 0));
+    wrong.insert("X5".to_string(), (10_000, 1000));
+    wrong.insert("X7".to_string(), (16_000, 500));
+    let err = extracted(&cards, &tree, &package, &wrong).unwrap_err();
+    assert_eq!(
+        err.problems(),
+        Some(
+            &[
+                "X3 (nfet on d3 g s s) at (6.5, 0) um is in no channel".to_string(),
+                "X5 (nfet on d5 g s s) at (10, 1) um is in no channel".to_string(),
+                "X7 (nfet on d7 g s s) is in the channel of U8/M1 (nfet on d8 g s s) at (16, \
+                 0)-(16.5, 1) um"
+                    .to_string(),
+                "X8 and X7 are both in U8/M1's channel at (16, 0)-(16.5, 1) um".to_string(),
+                "U3/M1's channel at (6, 0)-(6.5, 1) um holds no device".to_string(),
+                "U5/M1's channel at (10, 0)-(10.5, 1) um holds no device".to_string(),
+                "U7/M1's channel at (14, 0)-(14.5, 1) um holds no device".to_string(),
+            ][..]
+        )
+    );
+}
+
 #[test]
 fn units_refuses_unknown_passive_class_and_wrong_terminal_count_and_size_errors() {
     let pdk = test_pdk();

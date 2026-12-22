@@ -189,6 +189,22 @@ rust_test(
     edition = RUST_EDITION,
 )
 
+# A placed cell's record of the units that it draws, as its recognised units
+# are joined to it, of kinds that its caller gives (unit_record.rs): the
+# passives' units' and the matched cuts' join of strips and plates. Below
+# sign-off and the layout's devices, so that each reader of a record may
+# depend on it.
+rust_library(
+    name = "unit_record_rust",
+    srcs = ["unit_record.rs"],
+    crate_name = "unit_record",
+    crate_root = "unit_record.rs",
+    edition = RUST_EDITION,
+    # Overflow checks, as the layout crates use and Python's ints don't wrap.
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [":geometry_rust"],
+)
+
 # The one walk of a layout's placed cells that moves what each records of its
 # passives (cell.proto's `Geometry.passives` and `Geometry.turned`) to where
 # it stands in the top cell, which the sign-off's passives' units, routing
