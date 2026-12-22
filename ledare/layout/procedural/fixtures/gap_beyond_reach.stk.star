@@ -6,15 +6,17 @@ the rows past the placement's reach, 2^53 nm: refused at `place_rows`,
 where the rows' coordinates would pass 64 bits in a later sum."""
 
 def layout():
+    upper = rail("upper", "vdd")
+    lower = rail("lower", "vss")
     place_rows(
         [
             rail("top", "vdd"),
             row("loads", "M3 M4", sd = "down"),
-            rail("upper", "vdd"),
-            rail("lower", "vss"),
+            upper,
+            lower,
             row("pair", "M1 M2", sd = "up"),
             row("tail", "M0", sd = "up"),
             rail("ground", "vss"),
         ],
-        gaps = [least_gap("upper", "lower", 4611686018427387904)],
+        gaps = [least_gap(upper, lower, 4611686018427387904)],
     )

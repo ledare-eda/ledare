@@ -66,15 +66,17 @@ def pair():
     Returns:
       The authored physical interface.
     """
+    pair_row = row("pair", "M1 | M2", sd = "down")
+    ground_row = rail("ground", "vss")
     place_rows([
-        row("pair", "M1 | M2", sd = "down"),
-        rail("ground", "vss"),
+        pair_row,
+        ground_row,
     ])
 
-    [inp] = gate("pair", "inp")
-    [inn] = gate("pair", "inn")
-    outn = contacts("pair", "outn")
-    outp = contacts("pair", "outp")
+    [inp] = gate(pair_row, "inp")
+    [inn] = gate(pair_row, "inn")
+    outn = contacts(pair_row, "outn")
+    outp = contacts(pair_row, "outp")
 
     gate_reach, gate_column = _gate("inp", inp)
     drain_made, foot, drain_column = _drain("outn", outn)
@@ -91,7 +93,7 @@ def pair():
     )
 
     # Each source contact strapped down to a pin of its own on the tap's rail.
-    for i, contact in enumerate(contacts("pair", "vss")):
+    for i, contact in enumerate(contacts(pair_row, "vss")):
         pin = terminal("vss_rail%d" % i, source = "ground.rail")
         segment("vss_strap%d" % i, contact, pin, layer = "m1", direction = "down")
 
@@ -119,8 +121,8 @@ def pair():
 
     # The drains' feet between the row and its tap, and on m3 M2's columns and
     # foot left of the ground's column.
-    above(bound("pair"), foot, bound("ground"), name = "outn_lane")
-    above(bound("pair"), side.counterpart(foot), bound("ground"), name = "outp_lane")
+    above(bound(pair_row), foot, bound(ground_row), name = "outn_lane")
+    above(bound(pair_row), side.counterpart(foot), bound(ground_row), name = "outp_lane")
     left_of(side.counterpart(gate_column), ground, layers = ["m3"], name = "gate_ground")
     left_of(side.counterpart(foot), ground, layers = ["m3"], name = "foot_ground")
     left_of(side.counterpart(drain_column), ground, layers = ["m3"], name = "drain_ground")
@@ -142,7 +144,8 @@ def pair():
 
 def layout():
     """The pair's subcell, mirrored, and each of its pins passed through."""
-    place_rows([cells("core", pair, mirrored = ["pair"])])
+    core = cells("core", pair, mirrored = ["pair"])
+    place_rows([core])
     return interface(
-        ports = [port(net, contacts("core", net)[0]) for net in _NETS],
+        ports = [port(net, contacts(core, net)[0]) for net in _NETS],
     )

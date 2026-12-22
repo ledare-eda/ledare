@@ -5,9 +5,10 @@
 rail named by its bottom rail's `ring`."""
 
 def layout():
+    ring_top = rail("ring_top", "vss")
     place_rows([
-        rail("ring_top", "vss"),
+        ring_top,
         row("pair", "M1 | M2", sd = "up"),
         row("tail", "M0", sd = "up"),
-        rail("ring_bottom", "vss", ring = "ring_top"),
+        rail("ring_bottom", "vss", ring = ring_top),
     ])

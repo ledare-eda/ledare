@@ -149,7 +149,7 @@ fn a_layouts_run_is_given_the_part_and_the_cell_of_each_subcell_that_it_places()
 fn a_set_of_a_subcells_pins_is_of_one_of_its_ports() {
     let text = "def tail():\n    \"\"\"M0.\"\"\"\n    place_rows([row(\"tail\", \"M0\", sd = \
                 \"up\")])\n\ndef layout():\n    \"\"\"A set of the tail's pins.\"\"\"\n    \
-                tails = cells(\"tails\", tail)\n    contact_set(\"tails\", \"outp\")\n";
+                tails = cells(\"tails\", tail)\n    contact_set(tails, \"outp\")\n";
     let inputs = inputs(text).with_subcells(vec![given(&["bias", "tail", "vss"])]);
     assert_eq!(
         ran(&inputs, text),
@@ -422,11 +422,11 @@ fn split_apart(tail: &str, block: &str) -> String {
     format!(
         r#"def tail():
     """M0 over its tap."""
-    place_rows([row("tail", "M0", sd = "up"), rail("ground", "vss")])
+    tail = row("tail", "M0", sd = "up"); place_rows([tail, rail("ground", "vss")])
     {tail}
     return interface(ports = [
-        port("bias", gate("tail", "bias")[0]),
-        port("tail", contacts("tail", "tail")[0]),
+        port("bias", gate(tail, "bias")[0]),
+        port("tail", contacts(tail, "tail")[0]),
         port("vss", terminal("ground_pin", source = "ground.rail")),
     ])
 
@@ -664,9 +664,11 @@ def layout():
 #[test]
 fn a_subcell_pictures_two_passive_rows_only_with_top_to_bottom_before_place_rows() {
     let via_place = "def cap():\n    \"\"\"Two rows paired top to bottom.\"\"\"\n    \
-                     place_rows([capacitor_units(\"upper\", \"C0\", legs = \"up\"), \
-                     capacitor_units(\"lower\", \"C0\", legs = \"down\")], \
-                     images = [(\"upper\", \"lower\")])\n\n\
+                     upper = capacitor_units(\"upper\", \"C0\", legs = \"up\"); \
+                     lower = capacitor_units(\"lower\", \"C0\", legs = \"down\"); \
+                     place_rows([upper, \
+                     lower], \
+                     images = [(upper, lower)])\n\n\
                      def layout():\n    place_rows([rail(\"top\", \"vdd\"), row(\"loads\", \
                      \"M3 M4\", sd = \"down\"), row(\"pair\", \"M1 M2\", sd = \"up\"), \
                      row(\"tail\", \"M0\", sd = \"up\"), resistors(\"bias\", \"R0 R1 R2\", tap = \"down\"), \
@@ -685,13 +687,14 @@ fn a_subcell_pictures_two_passive_rows_only_with_top_to_bottom_before_place_rows
     // and populates `Expanded.top_to_bottom_axes` from `images` when `axis` is omitted.
     let with_t2b = "def cap():\n    \"\"\"Two rows paired top to bottom.\"\"\"\n    \
                     top_to_bottom()\n    \
-                    place_rows([capacitors(\"c1\", \"C1\", contacts = \"left\"), \
-                    capacitors(\"c2\", \"C2\", contacts = \"left\")], \
-                    images = [(\"c1\", \"c2\")])\n    \
+                    c1 = capacitors(\"c1\", \"C1\", contacts = \"left\"); \
+                    c2 = capacitors(\"c2\", \"C2\", contacts = \"left\"); place_rows([c1, \
+                    c2], \
+                    images = [(c1, c2)])\n    \
                     return interface(ports = [\n    \
-                        port(\"outn\", contacts(\"c1\", \"outn\")[0]),\n    \
-                        port(\"outp\", contacts(\"c2\", \"outp\")[0]),\n    \
-                        port(\"vss\", contacts(\"c1\", \"vss\")[0]),\n    \
+                        port(\"outn\", contacts(c1, \"outn\")[0]),\n    \
+                        port(\"outp\", contacts(c2, \"outp\")[0]),\n    \
+                        port(\"vss\", contacts(c1, \"vss\")[0]),\n    \
                     ])\n\n\
                     def layout():\n    place_rows([rail(\"top\", \"vdd\"), row(\"loads\", \
                     \"M3 M4\", sd = \"down\"), row(\"pair\", \"M1 M2\", sd = \"up\"), \
@@ -724,14 +727,16 @@ fn a_subcell_pictures_two_passive_rows_only_with_top_to_bottom_before_place_rows
     // against the passive pair's midpoint and refuses disagreement.
     let with_axis_and_images = "def cap():\n    \"\"\"Two rows paired top to bottom with explicit axis.\"\"\"\n    \
                                 top_to_bottom(axis = \"off_axis\")\n    \
-                                place_rows([capacitors(\"c1\", \"C1\", contacts = \"left\"), \
-                                capacitors(\"c2\", \"C2\", contacts = \"left\")], \
-                                images = [(\"c1\", \"c2\")])\n    \
-                                [c1_vss] = contacts(\"c1\", \"vss\")\n    \
+                                c1 = capacitors(\"c1\", \"C1\", contacts = \"left\"); \
+                                c2 = capacitors(\"c2\", \"C2\", contacts = \"left\"); \
+                                place_rows([c1, \
+                                c2], \
+                                images = [(c1, c2)])\n    \
+                                [c1_vss] = contacts(c1, \"vss\")\n    \
                                 correspondence(\"off_axis\", [(c1_vss, c1_vss)], kind = \"mirror_y\", about = (c1_vss, c1_vss))\n    \
                                 return interface(ports = [\n    \
-                                    port(\"outn\", contacts(\"c1\", \"outn\")[0]),\n    \
-                                    port(\"outp\", contacts(\"c2\", \"outp\")[0]),\n    \
+                                    port(\"outn\", contacts(c1, \"outn\")[0]),\n    \
+                                    port(\"outp\", contacts(c2, \"outp\")[0]),\n    \
                                     port(\"vss\", c1_vss),\n    \
                                 ])\n\n\
                                 def layout():\n    place_rows([rail(\"top\", \"vdd\"), row(\"loads\", \
@@ -764,7 +769,7 @@ fn a_subcell_pictures_two_passive_rows_only_with_top_to_bottom_before_place_rows
     // placing a rail-only `top_to_bottom` callee borrows neither the flag nor
     // pair credit.
     let after_place = r#"def core():
-    place_rows([row("upper", "M1", sd = "up"), row("lower", "M2", sd = "down")])
+    upper = row("upper", "M1", sd = "up"); lower = row("lower", "M2", sd = "down"); place_rows([upper, lower])
     top_to_bottom()
 
 def layout():
@@ -783,8 +788,9 @@ def layout():
         "{refused}"
     );
     let unchecked_mos = r#"def core():
-    top_to_bottom(axis = "top")
-    place_rows([rail("top", "vss"), row("pair", "M1 / M2", sd = "up")])
+    top = rail("top", "vss")
+    top_to_bottom(axis = top)
+    place_rows([top, row("pair", "M1 / M2", sd = "up")])
 
 def layout():
     place_rows([
@@ -803,8 +809,9 @@ def layout():
         "{refused_mos}"
     );
     let borrowed_axis = r#"def tie():
-    top_to_bottom(axis = "ground")
-    place_rows([rail("ground", "vss")])
+    ground = rail("ground", "vss")
+    top_to_bottom(axis = ground)
+    place_rows([ground])
 
 def core():
     place_rows([
@@ -832,28 +839,30 @@ def layout():
 
     // A wrapper around a top-to-bottom passive subcell composes verified
     // `top_to_bottom_devices` without inheriting `top_to_bottom` unless it
-    // calls `top_to_bottom(axis = "inner")` itself; relying on a wrapper
+    // calls `top_to_bottom(axis = inner)` itself; relying on a wrapper
     // without its own `top_to_bottom` as `axis` is refused at the host.
     let nested_wrapper = |wrapper_t2b: &str| {
         format!(
             "def cap():\n    top_to_bottom()\n    \
-             place_rows([capacitors(\"c1\", \"C1\", contacts = \"left\"), \
-             capacitors(\"c2\", \"C2\", contacts = \"left\")], \
-             images = [(\"c1\", \"c2\")])\n    \
+             c1 = capacitors(\"c1\", \"C1\", contacts = \"left\"); \
+             c2 = capacitors(\"c2\", \"C2\", contacts = \"left\"); place_rows([c1, \
+             c2], \
+             images = [(c1, c2)])\n    \
              return interface(ports = [\n    \
-                 port(\"outn\", contacts(\"c1\", \"outn\")[0]),\n    \
-                 port(\"outp\", contacts(\"c2\", \"outp\")[0]),\n    \
-                 port(\"vss\", contacts(\"c1\", \"vss\")[0]),\n    \
+                 port(\"outn\", contacts(c1, \"outn\")[0]),\n    \
+                 port(\"outp\", contacts(c2, \"outp\")[0]),\n    \
+                 port(\"vss\", contacts(c1, \"vss\")[0]),\n    \
              ])\n\n\
-             def wrapper():\n    {wrapper_t2b}\
-             place_rows([cells(\"inner\", cap)])\n    \
+             def wrapper():\n    inner = cells(\"inner\", cap)\n    {wrapper_t2b}\
+             place_rows([inner])\n    \
              return interface(ports = [\n    \
-                 port(\"outn\", contacts(\"inner\", \"outn\")[0]),\n    \
-                 port(\"outp\", contacts(\"inner\", \"outp\")[0]),\n    \
-                 port(\"vss\", contacts(\"inner\", \"vss\")[0]),\n    \
+                 port(\"outn\", contacts(inner, \"outn\")[0]),\n    \
+                 port(\"outp\", contacts(inner, \"outp\")[0]),\n    \
+                 port(\"vss\", contacts(inner, \"vss\")[0]),\n    \
              ])\n\n\
              def layout():\n    \
-             left = frame(\"left\", [cells(\"sub\", wrapper)], top_to_bottom = True, axis = \"sub\")\n    \
+             sub = cells(\"sub\", wrapper)\n    \
+             left = frame(\"left\", [sub], top_to_bottom = True, axis = sub)\n    \
              side = frame(\"side\", [rail(\"top\", \"vdd\"), row(\"loads\", \"M3 M4\", sd = \"down\"), \
              row(\"pair\", \"M1 M2\", sd = \"up\"), row(\"tail\", \"M0\", sd = \"up\"), \
              resistors(\"bias\", \"R0 R1 R2\", tap = \"down\"), \
@@ -871,8 +880,7 @@ def layout():
     assert!(!implicit_wrapper.top_to_bottom);
     assert_eq!(implicit_wrapper.top_to_bottom_devices, ["C1", "C2"]);
     let explicit_inputs =
-        capacitor_pair_inputs(&nested_wrapper("top_to_bottom(axis = \"inner\")\n    "))
-            .with_depth(2);
+        capacitor_pair_inputs(&nested_wrapper("top_to_bottom(axis = inner)\n    ")).with_depth(2);
     let explicit_plan = plan(&explicit_inputs).unwrap_or_else(|e| panic!("plan failed: {e:?}"));
     let (_, explicit_wrapper) = explicit_plan
         .subcells
@@ -884,9 +892,11 @@ def layout():
 
     // In `frame(...)` inside a multi-frame subcell, `images` is still refused.
     let via_frame = "def cap():\n    \"\"\"Two rows in a frame.\"\"\"\n    \
-                     f = frame(\"f\", [capacitor_units(\"upper\", \"C0\", legs = \"up\"), \
-                     capacitor_units(\"lower\", \"C0\", legs = \"down\")], \
-                     images = [(\"upper\", \"lower\")])\n    \
+                     upper = capacitor_units(\"upper\", \"C0\", legs = \"up\"); \
+                     lower = capacitor_units(\"lower\", \"C0\", legs = \"down\"); \
+                     f = frame(\"f\", [upper, \
+                     lower], \
+                     images = [(upper, lower)])\n    \
                      t = frame(\"t\", [rail(\"tie\", \"vss\")])\n    \
                      place_rows([f, t], align = \"bottom\")\n\n\
                      def layout():\n    place_rows([rail(\"top\", \"vdd\"), row(\"loads\", \
@@ -904,8 +914,8 @@ def layout():
     // A row paired with itself in a subcell is allowed, as Stick's front end
     // allows a middle band that is its own image.
     let self_imaged = "def cap():\n    \"\"\"One row as its own image.\"\"\"\n    \
-                       place_rows([capacitors(\"own\", \"C0\", contacts = \"right\")], \
-                       images = [(\"own\", \"own\")])\n\n\
+                       own = capacitors(\"own\", \"C0\", contacts = \"right\"); place_rows([own], \
+                       images = [(own, own)])\n\n\
                        def layout():\n    place_rows([rail(\"top\", \"vdd\"), row(\"loads\", \
                        \"M3 M4\", sd = \"down\"), row(\"pair\", \"M1 M2\", sd = \"up\"), \
                        row(\"tail\", \"M0\", sd = \"up\"), resistors(\"bias\", \"R0 R1 R2\", tap = \"down\"), \
@@ -1259,13 +1269,13 @@ fn both_axes_subcell_populates_left_to_right_and_top_to_bottom_devices() {
     let text = r#"def caps():
     """C1 | C2 over C2 | C1: mirrored both left to right and top to bottom."""
     top_to_bottom()
-    place_rows(
+    upper = capacitor_units("upper", "C1 | C2", legs = "up"); lower = capacitor_units("lower", "C2 | C1", legs = "down"); place_rows(
         [
-            capacitor_units("upper", "C1 | C2", legs = "up"),
+            upper,
             rail("tie", "vss"),
-            capacitor_units("lower", "C2 | C1", legs = "down"),
+            lower,
         ],
-        images = [("upper", "lower")],
+        images = [(upper, lower)],
     )
 
 def layout():

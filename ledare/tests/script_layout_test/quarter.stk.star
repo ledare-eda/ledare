@@ -37,14 +37,16 @@ def one():
     Returns:
       The authored physical interface.
     """
+    m = row("m", "M1", sd = "down")
+    ground_row = rail("ground", "vss")
     place_rows([
-        row("m", "M1", sd = "down"),
-        rail("ground", "vss"),
+        m,
+        ground_row,
     ])
 
     # Its gate rises on m3 from its access above the row to the cell's top
     # edge, and its drain falls on m3 to its bottom edge.
-    [g] = gate("m", "g")
+    [g] = gate(m, "g")
     reach = access("g_reach", g, layer = "m3", side = "up")
     gate_column = segment(
         "g_column",
@@ -54,10 +56,10 @@ def one():
         direction = "up",
         min_width = PIN_WIDTH,
     )
-    foot, drain_column = _drain(contacts("m", "d"))
+    foot, drain_column = _drain(contacts(m, "d"))
 
     # Each source contact strapped down to a pin of its own on the tap's rail.
-    for i, contact in enumerate(contacts("m", "vss")):
+    for i, contact in enumerate(contacts(m, "vss")):
         pin = terminal("vss_rail%d" % i, source = "ground.rail")
         segment("vss_strap%d" % i, contact, pin, layer = "m1", direction = "down")
 
@@ -83,7 +85,7 @@ def one():
 
     # The drain's foot between the row and its tap, and on m3 the gate's and
     # the drain's columns left of the ground's.
-    above(bound("m"), foot, bound("ground"), name = "drain_lane")
+    above(bound(m), foot, bound(ground_row), name = "drain_lane")
     left_of(gate_column, ground, layers = ["m3"], name = "gate_ground")
     left_of(foot, ground, layers = ["m3"], name = "foot_ground")
     left_of(drain_column, ground, layers = ["m3"], name = "drain_ground")
@@ -97,7 +99,8 @@ def one():
 
 def layout():
     """The subcell, turned a quarter, and each of its pins passed through."""
-    place_rows([cells("core", one, turned = {"one": 90})])
+    core = cells("core", one, turned = {"one": 90})
+    place_rows([core])
     return interface(
-        ports = [port(net, contacts("core", net)[0]) for net in ("g", "d", "vss")],
+        ports = [port(net, contacts(core, net)[0]) for net in ("g", "d", "vss")],
     )

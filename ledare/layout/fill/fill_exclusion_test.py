@@ -23,6 +23,7 @@ import functools
 import subprocess
 import tempfile
 import unittest
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -243,14 +244,15 @@ def _parts(pdk: Pdk, *, transistor: bool = False) -> Block:
 
 
 def _place_script(
-    block: Block, pdk: Pdk, *rows: str, gaps: str = ""
+    block: Block, pdk: Pdk, rows: Mapping[str, str], gaps: str = ""
 ) -> tuple[_PlacedCase, dict[str, Rect]]:
-    """Places passive `rows` with `gaps` for `block` on `pdk` through
-    `script_layout` + `draw --placed`, pins every row contact and rail on
-    `placed.cell`, and returns the unfinished `_PlacedCase` with each row's
-    owned shapes' bounding box."""
-    listed = "".join(f"        {row},\n" for row in rows)
-    script = f"def layout():\n    place_rows([\n{listed}    ], gaps = [{gaps}])\n"
+    """Places the passive rows that `rows` declares by name, with `gaps`, for
+    `block` on `pdk` through `script_layout` + `draw --placed`, pins every row
+    contact and rail on `placed.cell`, and returns the unfinished `_PlacedCase`
+    with each row's owned shapes' bounding box."""
+    declared = "".join(f"    {name} = {row}\n" for name, row in rows.items())
+    listed = ", ".join(rows)
+    script = f"def layout():\n{declared}    place_rows([{listed}], gaps = [{gaps}])\n"
     script_bin = placed_rows_testing.runfile(_SCRIPT_LAYOUT)
     draw_bin = placed_rows_testing.runfile(_DRAW)
     descriptors = placed_rows_testing.runfile(_CASES_DESCRIPTORS)
@@ -345,10 +347,12 @@ def _drawn_cached(
     case, areas = _place_script(
         block,
         pdk,
-        'resistors("rs", "R1 R2", tap = "down")',
-        f'capacitors("c1", "C1", contacts = "right"{turned})',
-        'capacitors("c2", "C2", contacts = "right")',
-        gaps='least_gap("rs", "c1", 30000), least_gap("c1", "c2", 22340)',
+        {
+            "rs": 'resistors("rs", "R1 R2", tap = "down")',
+            "c1": f'capacitors("c1", "C1", contacts = "right"{turned})',
+            "c2": 'capacitors("c2", "C2", contacts = "right")',
+        },
+        gaps="least_gap(rs, c1, 30000), least_gap(c1, c2, 22340)",
     )
     return case, (areas["c1"], areas["c2"], areas["rs"])
 
@@ -486,7 +490,9 @@ def _capacitor(block: Block, margin: int | None) -> _Finished:
     strips of its terminal b's plate from its corner `margin` nm left of and
     below the capacitor, so that the cell's edges stand that far from its
     drawing there, and it stated fill-sensitive. Finished."""
-    case, areas = _place_script(block, GF, 'capacitors("c", "C", contacts = "right")')
+    case, areas = _place_script(
+        block, GF, {"c": 'capacitors("c", "C", contacts = "right")'}
+    )
     if margin is not None:
         plate = next(p.shape for p in case.placed.rows.rows.pins if p.name == "c.C.b")
         box, rect, net = areas["c"], Rect.of(plate.rect), plate.net
@@ -808,7 +814,7 @@ class CrowdedTest(unittest.TestCase):
         stated area and X2's stated area."""
         block = mixed(units.um(6), GF)
         case, areas = _place_script(
-            block, GF, 'capacitors("c", "C", contacts = "right")'
+            block, GF, {"c": 'capacitors("c", "C", contacts = "right")'}
         )
         c = areas["c"]
         child = capacitor_cell()
@@ -1103,7 +1109,7 @@ class LimitTest(unittest.TestCase):
         exclusion."""
         exact_block = rect_capacitor(units.nm(6000), GF)
         exact_case, areas = _place_script(
-            exact_block, GF, 'capacitors("c", "C", contacts = "right")'
+            exact_block, GF, {"c": 'capacitors("c", "C", contacts = "right")'}
         )
         (plate_ndmy,) = [
             Rect.of(s.rect) for s in exact_case.placed.cell.shapes if s.layer == NDMY
@@ -1118,7 +1124,7 @@ class LimitTest(unittest.TestCase):
         # One 5 nm grid step longer: refused, naming the rule and the cell's own.
         over_block = rect_capacitor(units.nm(6005), GF)
         over_case, _ = _place_script(
-            over_block, GF, 'capacitors("c", "C", contacts = "right")'
+            over_block, GF, {"c": 'capacitors("c", "C", contacts = "right")'}
         )
         over_case.pdk = _with_limit(GF, plate_area)
         with self.assertRaises(LayoutError) as refused:

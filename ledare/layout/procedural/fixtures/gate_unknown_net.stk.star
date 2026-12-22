@@ -5,12 +5,13 @@
 circuit hasn't it, before the row's gate straps of it are sought."""
 
 def layout():
+    pair = row("pair", "M1 M2", sd = "up")
     place_rows([
         rail("top", "vdd"),
         row("loads", "M3 M4", sd = "down"),
-        row("pair", "M1 M2", sd = "up"),
+        pair,
         row("tail", "M0", sd = "up"),
         rail("ground", "vss"),
     ])
 
-    gate("pair", "typo")
+    gate(pair, "typo")

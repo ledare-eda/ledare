@@ -15,9 +15,10 @@ what first meets them.
 
 def layout():
     """The rows of cells, the wire, the column's landing and the width."""
-    place_rows([cells("top", "X4 X5"), cells("stages", "X1 X6 X2")])
+    stages = cells("stages", "X1 X6 X2")
+    place_rows([cells("top", "X4 X5"), stages])
     bottom = boundary("lift.bottom", layer = "m3", side = "bottom")
-    [x1, x6, x2] = contacts("stages", "vss")
+    [x1, x6, x2] = contacts(stages, "vss")
     x1_via = land("t_vss.vss~stages.X1.vss.via", x1, top = "m2")
     x2_via = land("t_vss.vss~stages.X2.vss.via", x2, top = "m2")
     lift = via("lift@t_vss", bottom = "m2", top = "m3", on = (x1_via, x2_via))
@@ -49,7 +50,7 @@ def layout():
     min_width(["vss"], 400, layers = ["m2"])
     within(
         column,
-        bound("stages"),
+        bound(stages),
         points = True,
         name = "left_end(stages), lift, right_end(stages)~lift~bottom-t_vss",
         label = "left_end(stages), lift, right_end(stages)",

@@ -234,7 +234,7 @@ pub(super) fn resolve_pin_set_single_site(
         errors.push(Diagnostic::at(
             place,
             format!(
-                "`contact_set({:?}, {:?}, ...)` is on net {:?}, not port {port_name:?}",
+                "`contact_set({}, {:?}, ...)` is on net {:?}, not port {port_name:?}",
                 set.row, set.net, set.net
             ),
         ));
@@ -244,7 +244,7 @@ pub(super) fn resolve_pin_set_single_site(
         errors.push(Diagnostic::at(
             place,
             format!(
-                "`contact_set({:?}, {:?}, ...)` requires `place_rows` to have been called",
+                "`contact_set({}, {:?}, ...)` requires `place_rows` to have been called",
                 set.row, set.net
             ),
         ));
@@ -294,7 +294,7 @@ pub(super) fn resolve_pin_set_single_site(
             errors.push(Diagnostic::at(
                 place,
                 format!(
-                    "`contact_set({:?}, {:?}, ...)` matched 0 sites (must select exactly one \
+                    "`contact_set({}, {:?}, ...)` matched 0 sites (must select exactly one \
                      site){avail_hint}",
                     set.row, set.net
                 ),
@@ -315,7 +315,7 @@ pub(super) fn resolve_pin_set_single_site(
             errors.push(Diagnostic::at(
                 place,
                 format!(
-                    "`contact_set({:?}, {:?}, ...)` matched {} sites ({}): narrow it to a single \
+                    "`contact_set({}, {:?}, ...)` matched {} sites ({}): narrow it to a single \
                      site with `only_sites = [...]`, `without_sites = [...]`, or `only = [...]`",
                     set.row,
                     set.net,

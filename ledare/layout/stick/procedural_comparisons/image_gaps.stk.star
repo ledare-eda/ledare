@@ -18,12 +18,17 @@ _WHY = "the diagram's symmetry statements keep the gaps each other's images"
 
 def layout():
     """The rows, and what the diagram's `mirror_y` says of them."""
+    a = row("a", "MA", sd = "down")
+    b = row("b", "MB", sd = "up")
+    ground = rail("ground", "vss")
+    c = row("c", "MB", sd = "down")
+    d = row("d", "MA", sd = "up")
     place_rows([
-        row("a", "MA", sd = "down"),
-        row("b", "MB", sd = "up"),
-        rail("ground", "vss"),
-        row("c", "MB", sd = "down"),
-        row("d", "MA", sd = "up"),
+        a,
+        b,
+        ground,
+        c,
+        d,
     ])
 
     # vss's column from the cell's bottom edge up to a's vss track, and
@@ -31,14 +36,14 @@ def layout():
     bottom = boundary("vss_bottom", layer = "m3", side = "bottom")
     join = via("vss_join", bottom = "m2", top = "m3")
     vss = segment("vss_column", bottom, join, layer = "m3", direction = "up")
-    for held in ["b", "ground", "c", "d"]:
+    for held in [b, ground, c, d]:
         within(vss, bound(held), points = True)
     lower = via("out_lower", bottom = "m2", top = "m3")
     upper = via("out_upper", bottom = "m2", top = "m3")
     out = segment("out_column", lower, upper, layer = "m3", direction = "up")
-    for held in ["b", "ground", "c"]:
+    for held in [b, ground, c]:
         within(out, bound(held), points = True)
 
     top_to_bottom()
-    alike([("a", "b"), ("c", "d")], why = _WHY)
-    alike([("b", "ground"), ("ground", "c")], why = _WHY)
+    alike([(a, b), (c, d)], why = _WHY)
+    alike([(b, ground), (ground, c)], why = _WHY)

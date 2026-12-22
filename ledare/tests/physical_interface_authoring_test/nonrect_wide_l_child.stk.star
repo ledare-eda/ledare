@@ -18,9 +18,9 @@ def layout():
     place_rows([vdd_rail, pmos_row, nmos_row, vss_rail])
 
     # Strap PMOS sources up to vdd rail and NMOS sources down to vss rail.
-    for i, c in enumerate(contacts("pmos", "vdd")):
+    for i, c in enumerate(contacts(pmos_row, "vdd")):
         segment("vdd_strap_%d" % i, c, terminal("vdd_t_%d" % i, source = "vdd.rail"), layer = "m1", direction = "up")
-    for i, c in enumerate(contacts("nmos", "vss")):
+    for i, c in enumerate(contacts(nmos_row, "vss")):
         segment("vss_strap_%d" % i, c, terminal("vss_t_%d" % i, source = "vss.rail"), layer = "m1", direction = "down")
 
     # Extend rails left and right to the cell edges for abutment.
@@ -43,8 +43,8 @@ def layout():
 
     # Input gate net `a`: PMOS gate escapes left to a_via_l and NMOS gate escapes
     # right to a_via_r; the m3 inverted-U bridges a_via_l -> a_tl -> a_tr -> a_via_r.
-    [gp] = gate("pmos", "a")
-    [gn] = gate("nmos", "a")
+    [gp] = gate(pmos_row, "a")
+    [gn] = gate(nmos_row, "a")
     a_mid_l = via("a_mid_l", bottom = "m1", top = "m2")
     a_mid_r = via("a_mid_r", bottom = "m1", top = "m2")
     segment("a_gp_up", a_mid_l, gp, layer = "m1", direction = "up")
@@ -62,8 +62,8 @@ def layout():
     # Output drain net `y`: 700 nm L-shaped m3 site accommodating orthogonal
     # `two_x` and `two_y` vias sharing one corner terminal while rejecting their
     # combined bounding box.
-    [yp_c] = contacts("pmos", "y")
-    [yn_c] = contacts("nmos", "y")
+    [yp_c] = contacts(pmos_row, "y")
+    [yn_c] = contacts(nmos_row, "y")
     yp_a = access("yp_a", yp_c, layer = "m2", side = "up")
     yn_a = access("yn_a", yn_c, layer = "m2", side = "down")
     yp_via = via("yp_via", bottom = "m2", top = "m3")
@@ -74,13 +74,13 @@ def layout():
     y_vert = segment("y_vert", y_corner, yp_via, layer = "m3", direction = "up", min_width = 700)
     y_arm = segment("y_arm", y_corner, yn_via, layer = "m3", direction = "right", min_width = 700)
 
-    above(bound("vdd"), a_bar, yp_via, bound("pmos"), a_m2_l, a_m2_r, bound("nmos"), y_arm, bound("vss"), name = "inv_stack")
+    above(bound(vdd_rail), a_bar, yp_via, bound(pmos_row), a_m2_l, a_m2_r, bound(nmos_row), y_arm, bound(vss_rail), name = "inv_stack")
     left_of(vdd_col_up, a_leg_l, layers = ["m3"], name = "vdd_left_al")
-    left_of(a_leg_l, bound("pmos"), name = "al_left_rows")
+    left_of(a_leg_l, bound(pmos_row), name = "al_left_rows")
     left_of(a_leg_l, y_vert, layers = ["m3"], name = "al_left_y")
     left_of(y_vert, yn_a.landing, name = "y_left_yn_access")
     left_of(y_vert, a_leg_r, layers = ["m3"], name = "y_left_ar")
-    left_of(bound("pmos"), a_leg_r, name = "rows_left_ar")
+    left_of(bound(pmos_row), a_leg_r, name = "rows_left_ar")
     left_of(a_leg_r, yn_via, layers = ["m3"], name = "ar_left_yn")
     left_of(yn_via, vss_col_up, layers = ["m3"], name = "yn_left_vss")
 

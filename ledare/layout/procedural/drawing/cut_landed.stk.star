@@ -14,13 +14,14 @@ def half():
     Returns:
       The checked physical interface.
     """
+    m = row("m", "M1 / M2", sd = "up")
     place_rows([
         rail("ground", "s"),
-        row("m", "M1 / M2", sd = "up"),
+        m,
     ])
     ports = []
     for net in ("g", "h"):
-        [g] = gate("m", net)
+        [g] = gate(m, net)
         reach = access(net + "_reach", g, layer = "m3", side = "down")
         column = segment(
             net + "_column",
@@ -30,11 +31,11 @@ def half():
             direction = "down",
         )
         ports.append(port(net, column))
-    for k, s in enumerate(contacts("m", "s")):
+    for k, s in enumerate(contacts(m, "s")):
         pin = terminal("s_rail%d" % k, source = "ground.rail")
         segment("s_strap%d" % k, s, pin, layer = "m1", direction = "up")
     ports.append(port("s", terminal("s_pin", source = "ground.rail")))
-    [d] = contacts("m", "d")
+    [d] = contacts(m, "d")
     reach = access("d_reach", d, layer = "m3", side = "up")
     column = segment(
         "d_column",
@@ -44,7 +45,7 @@ def half():
         direction = "up",
     )
     ports.append(port("d", column))
-    [e] = contacts("m", "e")
+    [e] = contacts(m, "e")
     ports.append(port("e", e))
     return interface(ports = ports)
 
@@ -54,9 +55,10 @@ def layout():
     Returns:
       The checked physical interface.
     """
-    place_rows([cells("core", half)])
-    ports = [port(net, contacts("core", net)[0]) for net in ("d", "g", "h", "s")]
-    [e] = contacts("core", "e")
+    core = cells("core", half)
+    place_rows([core])
+    ports = [port(net, contacts(core, net)[0]) for net in ("d", "g", "h", "s")]
+    [e] = contacts(core, "e")
     e_land = land("e_land", e, top = "m4")
     e_column = segment(
         "e_column",

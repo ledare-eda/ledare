@@ -48,25 +48,24 @@ def tile(g):
     Returns:
       The authored physical interface.
     """
-    row = "r%d" % g
-    units = capacitor_units(row, "C1 | C2", legs = "down")
+    row = capacitor_units("r%d" % g, "C1 | C2", legs = "down")
     exclude_fill(row, why = "the tile's units' fill exclusions, merged across its row (DE.4)")
-    place_rows([units])
+    place_rows([row])
 
     pads = contacts(row, "top")
-    segment(row + ".top.join", pads[0], pads[-1], layer = above_plate, direction = "right")
+    segment(row.name + ".top.join", pads[0], pads[-1], layer = above_plate, direction = "right")
     [bn_foot] = contacts(row, "bn")
     [bp_foot] = contacts(row, "bp")
 
     # The left half: C1's foot to the column of bn, inside the column of
     # top, whose run reaches the top plates.
-    landing = via(row + ".bn.via", bottom = plate, top = above_plate)
-    stub = segment(row + ".bn.stub", bn_foot, landing, layer = plate, direction = "down")
-    bn_drop = via(row + ".bn.drop", bottom = column, top = above_plate)
-    track = segment(row + ".bn.track", bn_drop, landing, layer = above_plate, direction = "right")
+    landing = via(row.name + ".bn.via", bottom = plate, top = above_plate)
+    stub = segment(row.name + ".bn.stub", bn_foot, landing, layer = plate, direction = "down")
+    bn_drop = via(row.name + ".bn.drop", bottom = column, top = above_plate)
+    track = segment(row.name + ".bn.track", bn_drop, landing, layer = above_plate, direction = "right")
     bn = _column("bn", [bn_drop])
-    top_drop = via(row + ".top.drop", bottom = column, top = above_plate)
-    top_run = segment(row + ".top.run", top_drop, pads[0], layer = above_plate, direction = "right")
+    top_drop = via(row.name + ".top.drop", bottom = column, top = above_plate)
+    top_run = segment(row.name + ".top.run", top_drop, pads[0], layer = above_plate, direction = "right")
     top = _column("top", [top_drop])
 
     side = image(
@@ -77,14 +76,14 @@ def tile(g):
         about = (pads[0], pads[-1]),
     )
 
-    above(bound(row), track, name = row + ".bn.held")
-    above(bound(row), side.counterpart(track), name = row + ".bp.held")
-    left_of(top[0], bn[0], bound(row), name = row + ".left")
+    above(bound(row), track, name = row.name + ".bn.held")
+    above(bound(row), side.counterpart(track), name = row.name + ".bp.held")
+    left_of(top[0], bn[0], bound(row), name = row.name + ".left")
     left_of(
         bound(row),
         side.counterpart(bn[0]),
         side.counterpart(top[0]),
-        name = row + ".right",
+        name = row.name + ".right",
     )
     return interface(
         ports = [
@@ -108,7 +107,7 @@ def _join(rows):
     """
     ports = []
     for net in ("bn", "bp", "top"):
-        pins = [contacts(name, net) for name in rows]
+        pins = [contacts(row, net) for row in rows]
         for k in range(len(pins[0])):
             for r in range(len(rows) - 1):
                 segment(
@@ -129,11 +128,9 @@ def tiles():
 
     The block's own layout places it.
     """
-    place_rows(
-        [cells("t%d" % g, subcell(tile, g)) for g in range(2)],
-        gaps = [exact_gap("t0", "t1", 20000)],
-    )
-    return interface(ports = _join(["t0", "t1"]))
+    rows = [cells("t%d" % g, subcell(tile, g)) for g in range(2)]
+    place_rows(rows, gaps = [exact_gap(rows[0], rows[1], 20000)])
+    return interface(ports = _join(rows))
 
 def layout():
     """The two tiles, or `tiles`, over a tie, the substrate's.
@@ -142,22 +139,23 @@ def layout():
       The authored physical interface.
     """
     if p().through:
-        place_rows(
-            [cells("col", tiles), rail("tie", "vss")],
-            gaps = [exact_gap("col", "tie", 20000)],
-        )
-        col_top = contacts("col", "top")
+        col = cells("col", tiles)
+        tie = rail("tie", "vss")
+        place_rows([col, tie], gaps = [exact_gap(col, tie, 20000)])
+        col_top = contacts(col, "top")
         ports = [
-            port("bn", contacts("col", "bn")[0]),
-            port("bp", contacts("col", "bp")[0]),
+            port("bn", contacts(col, "bn")[0]),
+            port("bp", contacts(col, "bp")[0]),
             port("top", sites = {"left": col_top[0], "right": col_top[1]}),
         ]
     else:
+        rows = [cells("t%d" % g, subcell(tile, g)) for g in range(2)]
+        tie = rail("tie", "vss")
         place_rows(
-            [cells("t%d" % g, subcell(tile, g)) for g in range(2)] + [rail("tie", "vss")],
-            gaps = [exact_gap("t0", "t1", 20000), exact_gap("t1", "tie", 20000)],
+            rows + [tie],
+            gaps = [exact_gap(rows[0], rows[1], 20000), exact_gap(rows[1], tie, 20000)],
         )
-        ports = _join(["t0", "t1"])
+        ports = _join(rows)
     ports.append(port("vss", terminal("tie.pin", source = "tie.rail")))
     return interface(
         ports = ports,

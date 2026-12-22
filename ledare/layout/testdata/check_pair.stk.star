@@ -10,12 +10,14 @@ def layout():
     Returns:
       The authored physical interface.
     """
-    place_rows([row("pair", "M1 | M2", sd = "down"), rail("b", "b")])
-    s_col = collect("pair.s.sd.collect", contacts("pair", "s"), layer = "m2", side = "down")
-    g1_acc = access("pair.g1.gate.access", gate("pair", "g1")[0], layer = "m2", side = "up")
-    g2_acc = access("pair.g2.gate.access", gate("pair", "g2")[0], layer = "m2", side = "up")
-    d1_pin = contacts("pair", "d1")[0]
-    d2_pin = contacts("pair", "d2")[0]
+    pair = row("pair", "M1 | M2", sd = "down")
+    b = rail("b", "b")
+    place_rows([pair, b])
+    s_col = collect("pair.s.sd.collect", contacts(pair, "s"), layer = "m2", side = "down")
+    g1_acc = access("pair.g1.gate.access", gate(pair, "g1")[0], layer = "m2", side = "up")
+    g2_acc = access("pair.g2.gate.access", gate(pair, "g2")[0], layer = "m2", side = "up")
+    d1_pin = contacts(pair, "d1")[0]
+    d2_pin = contacts(pair, "d2")[0]
     d1_acc = access("pair.d1.sd.access", d1_pin, layer = "m2", side = "down")
     d2_acc = access("pair.d2.sd.access", d2_pin, layer = "m2", side = "down")
 
@@ -40,16 +42,16 @@ def layout():
 
     above(s_col.taps[0], d1_acc.landing, layers = ["m1", "m2"], name = "order.pair.d1.sd.access.via.pair.s.sd.collect.via0")
     above(s_col.taps[0], d2_acc.landing, layers = ["m1", "m2"], name = "order.pair.d2.sd.access.via.pair.s.sd.collect.via0")
-    above(bound("pair"), s_col.taps[0], name = "order.pair.s.sd.collect.via0.row.pair")
-    above(via_d, bound("b"), name = "order.row.b.via.D.pair+2")
-    above(via_e, bound("b"), name = "order.row.b.via.E.pair+2")
-    above(via_g, bound("pair"), name = "order.row.pair.via.G.L3")
-    above(via_h, bound("pair"), name = "order.row.pair.via.H.L3")
+    above(bound(pair), s_col.taps[0], name = "order.pair.s.sd.collect.via0.row.pair")
+    above(via_d, bound(b), name = "order.row.b.via.D.pair+2")
+    above(via_e, bound(b), name = "order.row.b.via.E.pair+2")
+    above(via_g, bound(pair), name = "order.row.pair.via.G.L3")
+    above(via_h, bound(pair), name = "order.row.pair.via.H.L3")
     above(s_col.taps[0], w_d1, layers = ["m2"], name = "order.wire.pair+2.D-G+9.pair.s.sd.collect.via0")
     above(s_col.taps[0], w_d2, layers = ["m2"], name = "order.wire.pair+2.G+31-E.pair.s.sd.collect.via0")
 
-    left_of(bound("pair"), c_e, name = "order.row.pair.wire.E.L1-pair+2")
-    left_of(c_d, bound("pair"), name = "order.wire.D.L1-pair+2.row.pair")
+    left_of(bound(pair), c_e, name = "order.row.pair.wire.E.L1-pair+2")
+    left_of(c_d, bound(pair), name = "order.wire.D.L1-pair+2.row.pair")
     left_of(c_d, via_e, layers = ["m3"], name = "order.wire.D.L1-pair+2.via.E.pair+2")
     left_of(c_d, via_g, layers = ["m3"], name = "order.wire.D.L1-pair+2.via.G.L3")
     left_of(c_d, c_e, layers = ["m3"], name = "order.wire.D.L1-pair+2.wire.E.L1-pair+2")

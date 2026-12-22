@@ -4,13 +4,14 @@
 """A collector's spine without its layer."""
 
 def layout():
+    tail = row("tail", "M0", sd = "up")
     place_rows([
         rail("top", "vdd"),
         row("loads", "M3 M4", sd = "down"),
         row("pair", "M1 M2", sd = "up"),
-        row("tail", "M0", sd = "up"),
+        tail,
         rail("ground", "vss"),
     ])
 
-    vss = contacts("tail", "vss")
+    vss = contacts(tail, "vss")
     collect("track", vss, layer = "m2", side = "down", spine = vss[0])

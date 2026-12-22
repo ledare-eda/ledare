@@ -9,22 +9,24 @@ def one():
     Returns:
       The authored physical interface.
     """
-    placed = place_rows([diodes("d", "D")])
+    d = diodes("d", "D")
+    placed = place_rows([d])
     rail_net = placed.pins["d.rail"].net
     other_net = "c" if rail_net == "a" else "a"
     return interface(
         ports = [
             port(rail_net, terminal("d_rail", source = "d.rail")),
-            port(other_net, contacts("d", other_net)[0]),
+            port(other_net, contacts(d, other_net)[0]),
         ],
     )
 
 def layout():
     """Place the diode subcell turned 90 degrees and pass through both pins."""
-    place_rows([cells("core", one, turned = {"one": 90})])
+    core = cells("core", one, turned = {"one": 90})
+    place_rows([core])
     return interface(
         ports = [
-            port("a", contacts("core", "a")[0]),
-            port("c", contacts("core", "c")[0]),
+            port("a", contacts(core, "a")[0]),
+            port("c", contacts(core, "c")[0]),
         ],
     )

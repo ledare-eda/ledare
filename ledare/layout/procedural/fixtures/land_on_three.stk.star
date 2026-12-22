@@ -5,13 +5,14 @@
 its track between the first contact's via and the last's."""
 
 def layout():
+    loads = row("loads", "M3 M4", sd = "down")
     place_rows([
         rail("top", "vdd"),
-        row("loads", "M3 M4", sd = "down"),
+        loads,
         row("pair", "M1 M2", sd = "up"),
         row("tail", "M0", sd = "up"),
         rail("ground", "vss"),
     ])
 
-    supply = collect("supply", contacts("loads", "vdd"), layer = "m2", side = "up")
+    supply = collect("supply", contacts(loads, "vdd"), layer = "m2", side = "up")
     land("supply_column", supply, top = "m3")

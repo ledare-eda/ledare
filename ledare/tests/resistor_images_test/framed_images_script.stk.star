@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Procedural counterpart of `framed_images.stk`: a `top_to_bottom = True`
-resistor frame with `images = [("r1", "r2")]` and no `axis` keyword
+resistor frame with `images = [(r1, r2)]` and no `axis` keyword
 (establishing its strip axis height from its resistor row images alone), beside
 an unmirrored capacitor frame (`side`)."""
 
@@ -12,23 +12,26 @@ def layout():
     Returns:
       The authored physical interface.
     """
+    r1 = resistors("r1", "R1", tap = "down")
+    r2 = resistors("r2", "R2", tap = "up", turned = ["R2"])
     res = frame(
         "res",
         [
-            resistors("r1", "R1", tap = "down"),
-            resistors("r2", "R2", tap = "up", turned = ["R2"]),
+            r1,
+            r2,
         ],
-        images = [("r1", "r2")],
+        images = [(r1, r2)],
         top_to_bottom = True,
     )
+    cb = capacitors("cb", "CB", contacts = "right")
     side = frame(
         "side",
-        [capacitors("cb", "CB", contacts = "right")],
+        [cb],
     )
-    place_rows([res, side], gaps = [least_gap("res", "side", 6000)], align = "bottom")
+    place_rows([res, side], gaps = [least_gap(res, side, 6000)], align = "bottom")
 
-    [r1_com] = contacts("r1", "com")
-    [r2_com] = contacts("r2", "com")
+    [r1_com] = contacts(r1, "com")
+    [r2_com] = contacts(r2, "com")
     r1_body = terminal("r1.body", source = "r1.rail")
     r2_body = terminal("r2.body", source = "r2.rail")
 
@@ -77,17 +80,17 @@ def layout():
         direction = "up",
     )
 
-    left_of(com_mid, bound("r1"), vss_mid, name = "r1.cols")
-    left_of(com_mid, bound("r2"), vss_mid, name = "r2.cols")
-    left_of(vss_mid, bound("cb"), name = "cb.side")
+    left_of(com_mid, bound(r1), vss_mid, name = "r1.cols")
+    left_of(com_mid, bound(r2), vss_mid, name = "r2.cols")
+    left_of(vss_mid, bound(cb), name = "cb.side")
 
     return interface(
         ports = [
             port("com", run(com_mid)),
             port("vss", run(vss_mid)),
-            port("outn", contacts("r1", "outn")[0]),
-            port("outp", contacts("r2", "outp")[0]),
-            port("cb_a", contacts("cb", "cb_a")[0]),
-            port("cb_b", contacts("cb", "cb_b")[0]),
+            port("outn", contacts(r1, "outn")[0]),
+            port("outp", contacts(r2, "outp")[0]),
+            port("cb_a", contacts(cb, "cb_a")[0]),
+            port("cb_b", contacts(cb, "cb_b")[0]),
         ],
     )

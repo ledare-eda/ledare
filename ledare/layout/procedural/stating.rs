@@ -29,7 +29,7 @@ use std::sync::Arc;
 
 use graph_rust_proto::ledare::routing::{Graph, SameMetal, Spacing, Width, same_metal};
 use procedural_host::{
-    Call, Diagnostic, Keywords, Place, described, known_keywords, listed, nearest, str_of, strs,
+    Call, Diagnostic, Keywords, Place, described, known_keywords, listed, str_of, strs,
 };
 use starlark::environment::GlobalsBuilder;
 use starlark::eval::Evaluator;
@@ -42,6 +42,7 @@ use statements::{Coverage, Relaxed, Stated, Value as Written, Written as Stateme
 use crate::handles::thing_of;
 use crate::host::{Inputs, Layout, stating};
 use crate::recorder::{AtVias, Goes, PathsStated, Recorder, Stating};
+use crate::rows::row_named;
 use crate::things::{Axis, Kind, Routing, Thing, origin};
 use crate::words::{int_of, layout_call};
 
@@ -1048,12 +1049,10 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         let call = layout_call(eval, "keep_clear")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "keep_clear", &keywords, &["through"])?;
-        let first = str_of(&call, "first", first, "a row's name, a str")?.to_string();
+        let first = row_named(&call, "first", first, "a row, as its word gave it")?;
         let last = match keywords.given("through") {
             None => first.clone(),
-            Some(value) => {
-                str_of(&call, "through", value, "a row's name, a str, or None")?.to_string()
-            }
+            Some(value) => row_named(&call, "through", value, "a row, as its word gave it")?,
         };
         let layout = Layout::of(call.host);
         let names = layout.recorder.borrow().placed.as_ref().map(|p| {
@@ -1069,13 +1068,9 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
             Some(names) => {
                 let at = |name: &str, argument: &str| match names.iter().position(|n| n == name) {
                     Some(at) => Ok(at),
-                    None => {
-                        let hint = nearest(name, names.iter().map(String::as_str))
-                            .map_or_else(String::new, |near| format!(": the nearest is `{near}`"));
-                        Err(call.fail(format!(
-                            "`{argument}` is {name:?}, which is no row of `place_rows`' list{hint}"
-                        )))
-                    }
+                    None => Err(call.fail(format!(
+                        "`{argument}` is the row `{name}`, which `place_rows` didn't take"
+                    ))),
                 };
                 let (a, b) = (at(&first, "first")?, at(&last, "through")?);
                 names[a.min(b)..=a.max(b)].to_vec()

@@ -4,4 +4,6 @@
 """A gap below 0 nm."""
 
 def layout():
-    least_gap("pair", "tail", -5)
+    pair = row("pair", "M1 M2", sd = "up")
+    tail = row("tail", "M0", sd = "up")
+    least_gap(pair, tail, -5)

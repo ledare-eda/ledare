@@ -4683,7 +4683,7 @@ fn an_untaken_nets_metal_is_held_to_the_whole_rows_space_and_area() {
     assert!(
         scripted.ends_with(
             "or take it by routing of its own, a segment or an access from \
-             `contacts(\"nmos\", \"x\")`"
+             `contacts(nmos, \"x\")`"
         ),
         "{scripted}"
     );
@@ -6623,7 +6623,7 @@ fn oversized_exclude_fill_of_cells_in_one_row_is_refused_early() {
         panic!("expected Rows refusal, got {err:?}");
     };
     assert!(
-        words.starts_with(r#"cdac.stk.star:500: exclude_fill("r1") (cells T0, T1): ndmy at "#),
+        words.starts_with(r#"cdac.stk.star:500: exclude_fill(r1) (cells T0, T1): ndmy at "#),
         "{words}"
     );
     assert!(
@@ -6767,8 +6767,7 @@ fn oversized_exclude_fill_across_two_cell_rows_checks_pinned_and_defers_free() {
         panic!("expected Rows refusal, got {err:?}");
     };
     assert!(
-        words
-            .starts_with(r#"tiled.stk.star:40: exclude_fill("r0", "r1") (cells T0, T1): ndmy at "#)
+        words.starts_with(r#"tiled.stk.star:40: exclude_fill(r0, r1) (cells T0, T1): ndmy at "#)
             && words.contains("DE.3")
             && words.contains(
                 "split the exclusion across smaller groups of rows or leave rows ungrouped"
@@ -6857,7 +6856,7 @@ fn oversized_exclude_fill_across_two_cell_rows_checks_pinned_and_defers_free() {
     };
     assert!(
         words.starts_with(
-            r#"tiled.stk.star:45: exclude_fill("r0", "r1") (row r1: cells T1, T2): ndmy at "#
+            r#"tiled.stk.star:45: exclude_fill(r0, r1) (row r1: cells T1, T2): ndmy at "#
         ) && words.contains("DE.3")
             && words.contains("leave the row ungrouped or split its cells across separate rows"),
         "{words}"
@@ -6988,7 +6987,7 @@ fn oversized_exclude_fill_of_passive_rows_is_refused_early_and_skipped_on_replay
         panic!("expected Rows refusal, got {err:?}");
     };
     assert!(
-        words.starts_with(r#"array.stk.star:12: exclude_fill("r0", "r1"): ndmy at "#)
+        words.starts_with(r#"array.stk.star:12: exclude_fill(r0, r1): ndmy at "#)
             && words.contains("DE.3")
             && words.contains(
                 "split the exclusion across smaller groups of rows or leave rows ungrouped"
@@ -7027,7 +7026,7 @@ fn oversized_exclude_fill_of_passive_rows_is_refused_early_and_skipped_on_replay
         panic!("expected Rows refusal, got {err:?}");
     };
     assert!(
-        words.starts_with(r#"array.stk.star:15: exclude_fill("r0"): ndmy at "#)
+        words.starts_with(r#"array.stk.star:15: exclude_fill(r0): ndmy at "#)
             && words.contains("DE.3")
             && words.contains("leave the row ungrouped or split it into smaller rows"),
         "{words}"
@@ -7064,13 +7063,13 @@ fn passive_exclude_fill_defers_across_tradable_beyond_gap_and_refuses_when_pinne
     // Regression for gap trading under `Rows.beyond`: an ungrouped capacitor
     // (`c_bot`) below two thin resistor rows (`res1`, `res2`) and an upper
     // capacitor (`c_top`).
-    // - With free gaps and `exclude_fill("c_top", "res1")`, bottom-up stacking
+    // - With free gaps and `exclude_fill(c_top, res1)`, bottom-up stacking
     //   folds DE.4's 20 um space between `c_bot` and `c_top` into the top gap,
     //   inflating `{c_top, res1}`'s initial bounding box. Because lowering may
     //   trade that slack downward, `place` must defer rather than falsely refuse.
     // - With `res1`–`res2` pinned at 2 um and outer gaps free, the `beyond`
     //   bound between `c_top` and `c_bot` stays active across all three gaps
-    //   (including the pinned middle gap), so `exclude_fill("res1", "res2")`
+    //   (including the pinned middle gap), so `exclude_fill(res1, res2)`
     //   exercises the pinned exception under an active bound and refuses early.
     let gf = tech("gf180mcuD");
     let cap_cell = gf.pdk().layout.capacitors[0].cell.clone();
@@ -7244,7 +7243,7 @@ fn passive_exclude_fill_defers_across_tradable_beyond_gap_and_refuses_when_pinne
 
     // Pinned middle gap (`res1`–`res2`) inside an active `beyond` bound:
     // `beyond` stays active across all three gaps, yet the pinned gap cannot
-    // shrink, so `exclude_fill("res1", "res2")` is a sound lower bound and
+    // shrink, so `exclude_fill(res1, res2)` is a sound lower bound and
     // refuses early.
     let pinned_groups = [FillGroup {
         instances: Vec::new(),
@@ -7318,7 +7317,7 @@ fn passive_exclude_fill_defers_across_tradable_beyond_gap_and_refuses_when_pinne
         panic!("expected Rows refusal when middle gap is pinned under active beyond, got {err:?}");
     };
     assert!(
-        words.starts_with(r#"trade.stk.star:25: exclude_fill("res1", "res2"): ndmy at "#)
+        words.starts_with(r#"trade.stk.star:25: exclude_fill(res1, res2): ndmy at "#)
             && words.contains("DE.3"),
         "{words}"
     );

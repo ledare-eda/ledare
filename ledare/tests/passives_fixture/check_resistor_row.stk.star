@@ -5,10 +5,11 @@
 
 def layout():
     """Place R0 R1 R2 (R1 flipped) and export all terminals and body rail."""
-    place_rows([resistors("r", "R0 R1 R2", tap = "down", turned = ["R1"])])
+    r = resistors("r", "R0 R1 R2", tap = "down", turned = ["R1"])
+    place_rows([r])
     return interface(
         ports = [
-            port(net, contacts("r", net)[0])
+            port(net, contacts(r, net)[0])
             for net in ("a0", "b0", "a1", "b1", "a2", "b2")
         ] + [port("vss", terminal("r_rail", source = "r.rail"))],
     )

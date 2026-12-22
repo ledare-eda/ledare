@@ -33,15 +33,15 @@ fn gap_text(gap: &StatedGap) -> String {
 }
 
 /// A meet's or a line-up's set of pins, as a script writes it:
-/// `contact_set(left("arrays"), "topp")` or
-/// `contact_set("cells", "fb", only = ["X3.y"])`.
+/// `contact_set(left(arrays), "topp")` or
+/// `contact_set(cells, "fb", only = ["X3.y"])`.
 fn pins_text(pins: Option<&PinSet>) -> String {
     use placement_rust_proto::ledare::rows::pin_set::Filter;
     let pins = pins.cloned().unwrap_or_default();
     let row = match pins.half.as_known() {
-        Some(Half::LEFT) => format!("left({:?})", pins.row),
-        Some(Half::RIGHT) => format!("right({:?})", pins.row),
-        _ => format!("{:?}", pins.row),
+        Some(Half::LEFT) => format!("left({})", pins.row),
+        Some(Half::RIGHT) => format!("right({})", pins.row),
+        _ => pins.row.clone(),
     };
     let filter = match &pins.filter {
         None => String::new(),

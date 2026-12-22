@@ -8,10 +8,11 @@ own layout draws.
 def tail():
     """M0 over its tap, its pins and a waiver."""
     allow_unrelated_conductors(["M1", "M2"], why = "the pair's own")
-    place_rows([row("tail", "M0", sd = "up"), rail("ground", "vss")])
+    tail_row = row("tail", "M0", sd = "up")
+    place_rows([tail_row, rail("ground", "vss")])
     return interface(ports = [
-        port("bias", gate("tail", "bias")[0]),
-        port("tail", contacts("tail", "tail")[0]),
+        port("bias", gate(tail_row, "bias")[0]),
+        port("tail", contacts(tail_row, "tail")[0]),
         port("vss", terminal("ground_pin", source = "ground.rail")),
     ])
 

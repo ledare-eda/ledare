@@ -37,16 +37,18 @@ def layout():
     Returns:
       The authored physical interface.
     """
+    cap = capacitors("cap", "C1", contacts = "left", turned = {"C1": p().c_turn})
+    loads = resistors("loads", "R1 | R2", tap = "down", turned = {"R1": 90, "R2": 270})
     place_rows([
-        capacitors("cap", "C1", contacts = "left", turned = {"C1": p().c_turn}),
-        resistors("loads", "R1 | R2", tap = "down", turned = {"R1": 90, "R2": 270}),
+        cap,
+        loads,
     ])
 
-    [r1_in] = contacts("loads", "in")
-    [r2_out] = contacts("loads", "out")
-    r1_mid, r2_mid = contacts("loads", "mid")
-    [c1_out] = contacts("cap", "out")
-    [c1_vss] = contacts("cap", "vss")
+    [r1_in] = contacts(loads, "in")
+    [r2_out] = contacts(loads, "out")
+    r1_mid, r2_mid = contacts(loads, "mid")
+    [c1_out] = contacts(cap, "out")
+    [c1_vss] = contacts(cap, "vss")
     rail_vss = terminal("body", source = "loads.rail")
 
     # in: R1's end on in, up to m3, then left to its strap.
@@ -77,9 +79,9 @@ def layout():
 
     # The straps beside the rows: in's left of them, out's right of them, vss's
     # right of out's.
-    left_of(in_pin, bound("loads"), name = "in_pin.side")
-    left_of(bound("loads"), out_pin, name = "out_pin.side")
-    left_of(bound("cap"), out_pin, name = "out_pin.cap_side")
+    left_of(in_pin, bound(loads), name = "in_pin.side")
+    left_of(bound(loads), out_pin, name = "out_pin.side")
+    left_of(bound(cap), out_pin, name = "out_pin.cap_side")
     left_of(out_pin, vss_pin, name = "pins")
 
     return interface(

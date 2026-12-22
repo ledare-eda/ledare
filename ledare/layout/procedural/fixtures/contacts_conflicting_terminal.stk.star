@@ -5,12 +5,13 @@
 `contacts` refuses for the contact's."""
 
 def layout():
+    pair = row("pair", "M1 M2", sd = "up")
     place_rows([
         rail("top", "vdd"),
         row("loads", "M3 M4", sd = "down"),
-        row("pair", "M1 M2", sd = "up"),
+        pair,
         row("tail", "M0", sd = "up"),
         rail("ground", "vss"),
     ])
     terminal("pair.outp.sd.3", source = "pair.outp.sd.3")
-    contacts("pair", "outp")
+    contacts(pair, "outp")

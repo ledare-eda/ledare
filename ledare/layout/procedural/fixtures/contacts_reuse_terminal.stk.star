@@ -6,13 +6,14 @@ its native area "auto": `contacts` takes it for the contact's, as
 `Design.bundle` takes one, and the graph holds it once, at its word."""
 
 def layout():
+    pair = row("pair", "M1 M2", sd = "up")
     place_rows([
         rail("top", "vdd"),
         row("loads", "M3 M4", sd = "down"),
-        row("pair", "M1 M2", sd = "up"),
+        pair,
         row("tail", "M0", sd = "up"),
         rail("ground", "vss"),
     ])
     terminal("pair.outp.sd.3", source = "pair.outp.sd.3", native_area = "auto")
-    [contact] = contacts("pair", "outp")
+    [contact] = contacts(pair, "outp")
     return interface(ports = [port("outp", contact)])

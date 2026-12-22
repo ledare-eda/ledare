@@ -893,7 +893,7 @@ def layout():
     comp = cells(\"comp\", \"XC\")
     r_a = cells(\"r_a\", sub_a)
     r_b = cells(\"r_b\", sub_b)
-{meets_block}    place_rows([comp, r_a, r_b], gaps = [exact_gap(\"r_a\", \"r_b\", 0)])
+{meets_block}    place_rows([comp, r_a, r_b], gaps = [exact_gap(r_a, r_b, 0)])
 "
         )
     };

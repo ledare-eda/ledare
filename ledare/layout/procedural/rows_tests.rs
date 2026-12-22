@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-use crate::testing::{ROWS, error, outcome, program};
+use crate::testing::{BOUND, ROWS, error, outcome, program};
 
 #[test]
 fn a_rows_name_is_a_stick_diagrams_label() {
@@ -25,7 +25,7 @@ fn a_rows_name_is_a_stick_diagrams_label() {
 fn a_rect_reads_its_centre_rounded_down() {
     // Starlark's `//` rounds down, as Python's does.
     let text = program(&format!(
-        "rows = place_rows({ROWS})\n\
+        "{BOUND}; rows = place_rows({ROWS})\n\
          fail(str(all([p.rect.cx == (p.rect.x0 + p.rect.x1) // 2 and \
          p.rect.cy == (p.rect.y0 + p.rect.y1) // 2 for p in rows.pins.values()])))\n"
     ));
@@ -34,7 +34,7 @@ fn a_rect_reads_its_centre_rounded_down() {
 
 #[test]
 fn each_rows_source_is_the_scripts_file_and_its_words_line() {
-    let shown = outcome(&program(&format!("\n\nplace_rows({ROWS})")));
+    let shown = outcome(&program(&format!("\n\n{BOUND}; place_rows({ROWS})")));
     let pair = shown
         .lines()
         .find(|line| line.contains("M1 M2"))
@@ -71,7 +71,7 @@ fn the_rows_words_refuse_their_arguments_in_their_words() {
         ),
         (
             "rail(\"ground\", \"vss\", ring = 1)",
-            "`ring` is an int: the name of the guard ring's top rail, a str, or None",
+            "`ring` is an int: the guard ring's top rail, as `rail(...)` gave it, or None",
         ),
         (
             "resistors(\"divider\", \"R0\")",
@@ -162,12 +162,21 @@ fn the_rows_words_refuse_their_arguments_in_their_words() {
              tap: put each in a row of its own",
         ),
         (
-            "least_gap(\"pair\", \"tail\", 1, why = \"x\")",
+            "least_gap(1, 2, 1, why = \"x\")",
             "`least_gap` takes no `why`: it takes no keywords",
         ),
         (
-            "exact_gap(\"pair\", \"tail\", 1.5)",
+            "exact_gap(rail(\"a\", \"vdd\"), rail(\"b\", \"vss\"), 1.5)",
             "`nm` is a float: a gap, an int of nm, or None for none",
+        ),
+        (
+            "a = rail(\"a\", \"vdd\"); exact_gap(a, frame(\"b\", [a]), 0)",
+            "`exact_gap` takes a frame and a row: a gap is between two rows or between two frames",
+        ),
+        (
+            "a = rail(\"a\", \"vdd\"); least_gap(a, \"a\", 0)",
+            "`b` is the str \"a\", a row's name: pass the row itself, the value that the call which \
+             names it gave",
         ),
         (
             "place_rows([], spacing = 1)",
@@ -184,4 +193,16 @@ fn the_rows_words_refuse_their_arguments_in_their_words() {
             .map_or(shown.as_str(), |(_, message)| message);
         assert_eq!(message_of, message, "{script}");
     }
+}
+
+/// A row's and a frame's value: its `name`, for names built from it, and
+/// its identity, so that it keys a dict and equals no other row's.
+#[test]
+fn a_rows_value_gives_its_name_and_keys_a_dict() {
+    let shown = error(&program(
+        "a = rail(\"a\", \"vdd\"); b = rail(\"b\", \"vdd\"); f = frame(\"f\", [a])\n\
+         held = {a: 1, b: 2}\n\
+         fail(a.name + \".x\", f.name, held[b], a == b, [a] == [a], a in [b])",
+    ));
+    assert!(shown.ends_with("a.x f 2 False True False"), "{shown}");
 }

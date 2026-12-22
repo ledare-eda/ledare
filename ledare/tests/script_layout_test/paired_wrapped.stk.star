@@ -35,11 +35,12 @@ def inner():
     Returns:
       The authored private physical interface.
     """
-    placed = place_rows([cells("pair", "X1 | X2", mirrored = ["X1"])])
+    pair = cells("pair", "X1 | X2", mirrored = ["X1"])
+    placed = place_rows([pair])
 
-    across_in = _joined("in", contacts("pair", "in"))
-    across_vss = _joined("vss", contacts("pair", "vss", only_sites = ["north"]))
-    across_out = _joined("out", contacts("pair", "out"))
+    across_in = _joined("in", contacts(pair, "in"))
+    across_vss = _joined("vss", contacts(pair, "vss", only_sites = ["north"]))
+    across_out = _joined("out", contacts(pair, "out"))
     above(across_in, across_vss, across_out, layers = ["m4"], name = "lanes")
 
     x1 = placed.instance("X1")

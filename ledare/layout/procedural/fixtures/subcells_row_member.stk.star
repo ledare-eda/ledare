@@ -28,15 +28,16 @@ def unit(i, a, b):
 
 def half():
     """M1 alone, its pins its nets."""
-    place_rows([row("half", "M1", sd = "up")])
+    half_row = row("half", "M1", sd = "up")
+    place_rows([half_row])
     ports = []
     for net in ["outn", "tail"]:
-        pins = contacts("half", net)
+        pins = contacts(half_row, net)
         if len(pins) == 1:
             ports.append(port(net, pins[0]))
         else:
             ports.append(port(net, sites = {"p%d" % k: pin for k, pin in enumerate(pins)}))
-    inp_pins = gate("half", "inp")
+    inp_pins = gate(half_row, "inp")
     ports.append(port("inp", sites = {"p%d" % k: pin for k, pin in enumerate(inp_pins)}) if len(inp_pins) > 1 else port("inp", inp_pins[0]))
     return interface(ports = ports)
 

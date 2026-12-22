@@ -7,16 +7,18 @@ images the pair's outn drain's, the segments' directions and the
 boundary's edge turned."""
 
 def layout():
+    loads = row("loads", "M3 M4", sd = "down")
+    pair = row("pair", "M1 M2", sd = "up")
     place_rows([
         rail("top", "vdd"),
-        row("loads", "M3 M4", sd = "down"),
-        row("pair", "M1 M2", sd = "up"),
+        loads,
+        pair,
         row("tail", "M0", sd = "up"),
         rail("ground", "vss"),
     ])
 
-    [upper] = contacts("loads", "outn")
-    [lower] = contacts("pair", "outn")
+    [upper] = contacts(loads, "outn")
+    [lower] = contacts(pair, "outn")
     reach = access("upper_reach", upper, layer = "m2", side = "down")
     down = segment(
         "upper_down",

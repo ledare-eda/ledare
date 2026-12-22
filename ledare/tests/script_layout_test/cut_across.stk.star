@@ -74,23 +74,25 @@ def _pair(devices, gates, drains):
     subcell's x = 0. Each net is a pin, which the block joins or passes
     through.
     """
+    pair = row("pair", devices, sd = "down")
+    ground_row = rail("ground", "vss")
     place_rows([
-        row("pair", devices, sd = "down"),
-        rail("ground", "vss"),
+        pair,
+        ground_row,
     ])
     gate_net, gate_image = gates
     drain_net, drain_image = drains
 
-    [left_gate] = gate("pair", gate_net)
-    [right_gate] = gate("pair", gate_image)
-    left_drains = contacts("pair", drain_net)
-    right_drains = contacts("pair", drain_image)
+    [left_gate] = gate(pair, gate_net)
+    [right_gate] = gate(pair, gate_image)
+    left_drains = contacts(pair, drain_net)
+    right_drains = contacts(pair, drain_image)
 
     gate_reach, gate_column = _gate(gate_net, left_gate)
     drain_made, foot, drain_column = _drain(drain_net, left_drains)
 
     # Each source contact strapped down to a pin of its own on the tap's rail.
-    for i, contact in enumerate(contacts("pair", "vss")):
+    for i, contact in enumerate(contacts(pair, "vss")):
         pin = terminal("vss_rail%d" % i, source = "ground.rail")
         segment("vss_strap%d" % i, contact, pin, layer = "m1", direction = "down")
 
@@ -131,8 +133,8 @@ def _pair(devices, gates, drains):
 
     # The drains' feet between the row and its tap, and on m3 the ground's
     # columns outside the gates' and the drains'.
-    above(bound("pair"), foot, bound("ground"), name = "left_lane")
-    above(bound("pair"), side.counterpart(foot), bound("ground"), name = "right_lane")
+    above(bound(pair), foot, bound(ground_row), name = "left_lane")
+    above(bound(pair), side.counterpart(foot), bound(ground_row), name = "right_lane")
     left_of(ground, gate_column, layers = ["m3"], name = "ground_gate")
     left_of(ground, foot, layers = ["m3"], name = "ground_foot")
     left_of(ground, drain_column, layers = ["m3"], name = "ground_drain")
@@ -171,9 +173,11 @@ def layout():
     # Each subcell mirrored about its axis, as it stands on the block's, so
     # that the block's routes, and their images, reach mirrored subcells'
     # pins: M1 and M3 right of the axis, and M2 and M4 left of it.
+    top_row = cells("top", upper, mirrored = ["upper"])
+    bottom_row = cells("bottom", lower, mirrored = ["lower"])
     place_rows([
-        cells("top", upper, mirrored = ["upper"]),
-        cells("bottom", lower, mirrored = ["lower"]),
+        top_row,
+        bottom_row,
     ])
 
     # xn: upper's drain column, which falls to its bottom edge, continued
@@ -181,14 +185,14 @@ def layout():
     # lower's gate column, which rises to its top edge below it: each
     # transistor's one drain stands under its gate's access, at its middle,
     # as its two fingers draw it.
-    [drain] = contacts("top", "xn")
-    [gate_pin] = contacts("bottom", "xn")
+    [drain] = contacts(top_row, "xn")
+    [gate_pin] = contacts(bottom_row, "xn")
     xn = [segment("xn_join", drain, gate_pin, layer = "m3", direction = "down")]
 
     # vss: upper's left ground column joined straight down on m4 to lower's,
     # which stands below it.
-    upper_ground = contacts("top", "vss")
-    lower_ground = contacts("bottom", "vss")
+    upper_ground = contacts(top_row, "vss")
+    lower_ground = contacts(bottom_row, "vss")
     above_land = land("vss_above", upper_ground[0], top = "m4")
     below_land = land("vss_below", lower_ground[0], top = "m4")
     vss = [
@@ -200,14 +204,14 @@ def layout():
     # The other side, the image of xn's about the axis, the centre of
     # upper's two drains: xp's join of xn's, and the right ground columns'
     # of the left's.
-    [drain_image] = contacts("top", "xp")
+    [drain_image] = contacts(top_row, "xp")
     image(
         "right",
         xn + vss,
         kind = "mirror_x",
         attach = {
             drain: drain_image,
-            gate_pin: contacts("bottom", "xp")[0],
+            gate_pin: contacts(bottom_row, "xp")[0],
             upper_ground[0]: upper_ground[-1],
             lower_ground[0]: lower_ground[-1],
         },
@@ -217,14 +221,14 @@ def layout():
     # Each port's pins at the block's edges, passed through: the gates' and
     # the ground's of `upper`, at its top edge, and the drains' of `lower`,
     # at its bottom edge.
-    vss_pins = contacts("top", "vss")
+    vss_pins = contacts(top_row, "vss")
     return interface(
         ports = [
-            port("inp", contacts("top", "inp")[0]),
-            port("inn", contacts("top", "inn")[0]),
+            port("inp", contacts(top_row, "inp")[0]),
+            port("inn", contacts(top_row, "inn")[0]),
             port("vss", sites = {"left": vss_pins[0], "right": vss_pins[1]}),
-            port("outn", contacts("bottom", "outn")[0]),
-            port("outp", contacts("bottom", "outp")[0]),
+            port("outn", contacts(bottom_row, "outn")[0]),
+            port("outp", contacts(bottom_row, "outp")[0]),
         ],
         requires_from_parent = [
             connect("vss", any_of = ["left", "right"]),

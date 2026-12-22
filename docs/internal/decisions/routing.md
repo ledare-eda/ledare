@@ -10454,7 +10454,7 @@ function that a row of cells places, ...", under Procedural layouts).
   members in its own `left_to_right_devices`), so a pair mirrored both ways
   (such as `C1 | C2` over `C2 | C1` with `images`) keeps its parent's
   left-to-right fill and `|` check while neither a script calling
-  `top_to_bottom(axis = "top")` over unmirrored transistors, a wrapper placing a
+  `top_to_bottom(axis = top)` over unmirrored transistors, a wrapper placing a
   rail-only `top_to_bottom` callee beside unmirrored transistors, a wrapper
   borrowing an unpaired vertical axis (`M5 | M5`) beside unmirrored transistors,
   nor a subcell combining `M0 | M0` with a top-to-bottom-only pair conflates
@@ -14077,10 +14077,10 @@ both `align_links` and each frame's `images`. Lowering (`row_places`,
 `placed::align_links` in topological order so every alignment constraint stays a
 2-variable difference equality and widening a gap inside an intermediate frame
 carries its linked subtree without artificially pinning intermediate rows.
-Procedural scripts widen only the existing per-frame row-name tuple
-`place_rows(..., align = (...))` so each string entry remains strictly a row
-name (never colliding with a rail named `"top"` or `"bottom"`). *Rejected:* a
-`layout(align = "axis")` shorthand in Stick (second spelling beside
+Procedural scripts widen only the existing tuple of one row a frame,
+`place_rows(..., align = (...))`, whose entries are rows' values or line
+expressions, so none collides with the strs `"top"` and `"bottom"`. *Rejected:*
+a `layout(align = "axis")` shorthand in Stick (second spelling beside
 `align_axes`); a two-row `MIDPOINT(upper, lower)` anchor with 3-/4-variable
 `Constraints::summed` alignment constraints (widens the constraint solver and
 room/centroid machinery for a narrow case cleanly solved by an axis rail or
@@ -14623,6 +14623,23 @@ group values, which the schematic's dialect has not, where a dict does it); a
 cell's pin written at its word's call, as another terminal (one that `export`
 passes through would be a node that nothing meets, which the lowering refuses).
 
+**A script passes a row and a frame as the value that its word gave, never by
+its name.** `contacts(pair, net)`, `bound(pair)`, `exact_gap(upper, lower, nm)`,
+a rail's `ring`, `images`, `alike` and the rest take the value of `row(...)`,
+`rail(...)`, `cells(...)` or `frame(...)`, as a diagram's statement takes a
+label. A str in the first place of `gate("input", "inp")` could be a row, a net
+or a port, and a misspelt one is found at its use; a variable is found where it
+is read, and a helper takes the row that it works on. The word still takes the
+name first, which the rows' things, pins and messages carry, and a value's
+`name` gives it back for names built from it. So a row is bound before its first
+use, which orders nothing that a script can't write, and a str is refused with
+the script's rows. A subcell's call takes no row, as it takes no other thing of
+its caller's drawing. Physical places stay strs, as `support`'s pin and
+`terminal`'s `source` name one piece of placed metal, and so does a
+correspondence, which `axis` takes beside a row. *Rejected:* both a name and a
+value (two spellings, and a str says none of what it names); the variable's name
+as the row's (Starlark can't see it).
+
 **A script places its rows once, by the rows' crate, on the request that
 `rows_inputs` derives, and each statement is checked at its call by the
 statements' own check, `statements::state_problem`, but for the images' checks,
@@ -14952,30 +14969,31 @@ normalized upper-first (`a <= b`) by the rows' places in the frame
 proposals/done/capacitor_pairs.md, step 2, open question 1; and
 proposals/done/frame_fill.md, step 8). The host checks every entry at the call
 (in both plan and draw modes): `images` on `place_rows` of frames is refused
-(each frame states its own); bad shape, non-string values or an unknown kind
-(`"mirror_x"` included: a row of units or of resistors uses `|` for a vertical
-axis) is refused; an unknown row name, rows of different kinds, or rows that
-aren't rows of a capacitor, of capacitor units or of resistors are refused; for
-resistor rows, self-pairing (`upper == lower`), a row with `|`, and two rows
-with the same `tap` side (naming which row's `tap` to flip for inward or outward
-taps) are refused; a duplicate pair or a row paired with two different rows is
-refused; and pairing two different passive rows inside a subcell
-(`subcell && upper != lower`) is allowed on single-frame `place_rows` when
-`top_to_bottom(...)` was called before `place_rows(...)` (stored on `Recorder`
-before `Mode::Plan` stops so `plan.rs::cut_of` reads both `top_to_bottom` and
-single-frame `images`), and refused otherwise — multi-frame subcells or
-single-frame subcells without `top_to_bottom(...)` before `place_rows(...)` —
-matching Stick's `subcell_capacitor_pairs` (rows.md, "A row's axis mirrors the
-schematic's pairs."; proposals/done/frame_fill.md, step 9). Each pair is held as
-two rows that are images of each other as drawn, about their own midline:
-`images` carries only what the rows' placement and pairs check read
-(`DeclaredFrame.images`), places no row, holds no gap equal, and states nothing
-of a frame-wide axis, wires, or cell fill. Where rows either side of a rail must
-stand at equal distances the script states `alike`, its wires' symmetry with
-`image` or `correspondence`, and top-to-bottom cell fill with `top_to_bottom()`,
-or of a frame among several with `frame(..., top_to_bottom = True, axis = ...)`
-("A frame among several states its own fill mirrored top to bottom, ..." below).
-Fixtures: //ledare/tests/capacitor_units_test's `imaged_units.stk.star`
+(each frame states its own); a bad shape, a pair that isn't of two rows or an
+unknown kind (`"mirror_x"` included: a row of units or of resistors uses `|` for
+a vertical axis) is refused; a row that the list doesn't hold, rows of different
+kinds, or rows that aren't rows of a capacitor, of capacitor units or of
+resistors are refused; for resistor rows, self-pairing (`upper == lower`), a row
+with `|`, and two rows with the same `tap` side (naming which row's `tap` to
+flip for inward or outward taps) are refused; a duplicate pair or a row paired
+with two different rows is refused; and pairing two different passive rows
+inside a subcell (`subcell && upper != lower`) is allowed on single-frame
+`place_rows` when `top_to_bottom(...)` was called before `place_rows(...)`
+(stored on `Recorder` before `Mode::Plan` stops so `plan.rs::cut_of` reads both
+`top_to_bottom` and single-frame `images`), and refused otherwise — multi-frame
+subcells or single-frame subcells without `top_to_bottom(...)` before
+`place_rows(...)` — matching Stick's `subcell_capacitor_pairs` (rows.md, "A
+row's axis mirrors the schematic's pairs."; proposals/done/frame_fill.md, step
+9). Each pair is held as two rows that are images of each other as drawn, about
+their own midline: `images` carries only what the rows' placement and pairs
+check read (`DeclaredFrame.images`), places no row, holds no gap equal, and
+states nothing of a frame-wide axis, wires, or cell fill. Where rows either side
+of a rail must stand at equal distances the script states `alike`, its wires'
+symmetry with `image` or `correspondence`, and top-to-bottom cell fill with
+`top_to_bottom()`, or of a frame among several with
+`frame(..., top_to_bottom = True, axis = ...)` ("A frame among several states
+its own fill mirrored top to bottom, ..." below). Fixtures:
+//ledare/tests/capacitor_units_test's `imaged_units.stk.star`
 (`pair_imaged_single`, `pair_imaged` and `pair_half_turn`), through DRC, LVS,
 matching, symmetry (`imaged_symmetry_test`: 3, 6 and 6 comparisons on each PDK
 with zero mismatches and no waivers) and layout goldens on both PDKs, and

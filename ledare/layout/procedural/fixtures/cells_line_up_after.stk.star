@@ -8,4 +8,4 @@ def layout():
     comparator = cells("comparator", "XC")
     arrays = cells("arrays", "XP | XN", mirrored = ["XP"])
     place_rows([comparator, arrays])
-    line_up(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp"))
+    line_up(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))

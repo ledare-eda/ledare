@@ -6,10 +6,11 @@ that check_plate_bridge.stk.star places twice."""
 
 def layout():
     """Place C's units with their legs down and export both terminals."""
-    place_rows([capacitor_units("c", "C", legs = "down")])
+    c = capacitor_units("c", "C", legs = "down")
+    place_rows([c])
     return interface(
         ports = [
-            port("b", contacts("c", "b")[0]),
-            port("vss", contacts("c", "vss")[0]),
+            port("b", contacts(c, "b")[0]),
+            port("vss", contacts(c, "vss")[0]),
         ],
     )

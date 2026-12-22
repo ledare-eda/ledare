@@ -1353,12 +1353,13 @@ def _flared_ring_tap_distance(n: _Kind) -> _Rows:
 
 _UNTAKEN_OUTER_220_SCRIPT = """
 def layout():
+    nmos = row("nmos", "MNA | MNB", sd = "down")
     place_rows([
-        row("nmos", "MNA | MNB", sd = "down"),
+        nmos,
         rail("ground", "vss"),
     ])
-    g_acc = access("nmos.g.gate.access", gate("nmos", "g")[0], layer = "m2", side = "up")
-    for k, pin in enumerate(contacts("nmos", "vss")):
+    g_acc = access("nmos.g.gate.access", gate(nmos, "g")[0], layer = "m2", side = "up")
+    for k, pin in enumerate(contacts(nmos, "vss")):
         r = terminal("ground.rail.%d" % k, source = "ground.rail")
         name = "nmos.vss.sd.strap" if k == 0 else "nmos.vss.sd.strap.%d" % (k + 1)
         segment(name, pin, r, layer = "m1", direction = "down")
@@ -1375,7 +1376,7 @@ def layout():
     ws_t = segment("wire.S.top", g_land, es_t, layer = "m3", direction = "up")
     wg_b = segment("wire.G.bottom", eg_b, via_g, layer = "m3", direction = "up")
     ws_b = segment("wire.S.bottom", es_b, g_land, layer = "m3", direction = "up")
-    above(via_g, bound("nmos"), name = "order.nmos.via_g")
+    above(via_g, bound(nmos), name = "order.nmos.via_g")
     left_of(wg_b, g_land, layers = ["m3"], name = "order.wg_b.g_land")
     left_of(wg_b, ws_b, layers = ["m3"], name = "order.wg_b.ws_b")
     left_of(wg_b, ws_t, layers = ["m3"], name = "order.wg_b.ws_t")

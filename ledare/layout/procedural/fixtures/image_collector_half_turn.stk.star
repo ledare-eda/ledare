@@ -8,16 +8,18 @@ vias, its spine at the middle contact's image, still to m3; and the
 first access's escape exported."""
 
 def layout():
+    loads_row = row("loads", "M3 M4", sd = "down")
+    pair = row("pair", "M1 M2", sd = "up")
     place_rows([
         rail("top", "vdd"),
-        row("loads", "M3 M4", sd = "down"),
-        row("pair", "M1 M2", sd = "up"),
+        loads_row,
+        pair,
         row("tail", "M0", sd = "up"),
         rail("ground", "vss"),
     ])
 
-    loads = contacts("loads", "vdd")
-    tails = contacts("pair", "tail")
+    loads = contacts(loads_row, "vdd")
+    tails = contacts(pair, "tail")
     route = collect("route", loads, layer = "m2", side = "up", spine = loads[1], spine_layer = "m3")
     image(
         "other",

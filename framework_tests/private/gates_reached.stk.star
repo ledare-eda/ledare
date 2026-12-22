@@ -17,13 +17,14 @@ collected on m2 between its row and its tap, and its NMOS's drain is reached
 on m2 between its row and its tap, the two joined by the output's column on
 m3, its pin, inside the gate's."""
 
-def _inverter(gate_net, output, outwards):
-    """The inverter of `gate_net` and `output`.
+def _inverter(rows, gate_net, output, outwards):
+    """The inverter of `gate_net` and `output` on `rows`, from the top down.
 
     Its gate's column stands `outwards` of its straps, "left" or "right".
     """
-    [upper] = gate("pmos", gate_net)
-    [lower] = gate("nmos", gate_net)
+    vdd_rail, pmos, nmos, vss_rail = rows
+    [upper] = gate(pmos, gate_net)
+    [lower] = gate(nmos, gate_net)
 
     # The gate: the strap nearer the middle keeps the via, the wire's last
     # stop, its column outwards of both; the other reaches it.
@@ -37,18 +38,18 @@ def _inverter(gate_net, output, outwards):
     wire = segment(gate_net + "_wire", kept.landing, lift, layer = "m2", direction = outwards)
     top = boundary(gate_net + "_top", layer = "m3", side = "top")
     gate_column = segment(gate_net + "_column", lift, top, layer = "m3", direction = "up")
-    above(bound("pmos"), wire, bound("nmos"), own = True, name = gate_net + "_track")
+    above(bound(pmos), wire, bound(nmos), own = True, name = gate_net + "_track")
 
     # The output: the PMOS's drains collected above its row, the NMOS's drain
     # reached below its row, and the column between them.
-    drains = collect(output + "_top", contacts("pmos", output), layer = "m2", side = "up")
+    drains = collect(output + "_top", contacts(pmos, output), layer = "m2", side = "up")
     rise = land(output + "_rise", drains, top = "m3")
-    [drain] = contacts("nmos", output)
+    [drain] = contacts(nmos, output)
     low = access(output + "_low", drain, layer = "m2", side = "down")
     fall = via(output + "_fall", bottom = "m2", top = "m3", on = (low.landing, low.landing))
     output_column = segment(output + "_column", rise, fall, layer = "m3", direction = "down")
-    above(bound("top"), rise, bound("pmos"), name = output + "_top_lane")
-    above(bound("nmos"), fall, bound("ground"), name = output + "_bottom_lane")
+    above(bound(vdd_rail), rise, bound(pmos), name = output + "_top_lane")
+    above(bound(nmos), fall, bound(vss_rail), name = output + "_bottom_lane")
     if outwards == "left":
         left_of(gate_column, output_column, layers = ["m3"], name = gate_net + "_columns")
     else:
@@ -63,17 +64,15 @@ def layout():
     """
     vdd_rail = rail("top", "vdd")
     vss_rail = rail("ground", "vss")
-    place_rows([
-        vdd_rail,
-        row("pmos", "MPA MPB", sd = "up"),
-        row("nmos", "MNA MNB", sd = "down"),
-        vss_rail,
-    ])
-    a_col, ya_col = _inverter("a", "ya", "left")
-    b_col, yb_col = _inverter("b", "yb", "right")
+    pmos = row("pmos", "MPA MPB", sd = "up")
+    nmos = row("nmos", "MNA MNB", sd = "down")
+    rows = [vdd_rail, pmos, nmos, vss_rail]
+    place_rows(rows)
+    a_col, ya_col = _inverter(rows, "a", "ya", "left")
+    b_col, yb_col = _inverter(rows, "b", "yb", "right")
 
     # Each row's sources strapped to its tap's rail.
-    for devices, net, tap, way in (("pmos", "vdd", "top", "up"), ("nmos", "vss", "ground", "down")):
+    for devices, net, tap, way in ((pmos, "vdd", "top", "up"), (nmos, "vss", "ground", "down")):
         for i, contact in enumerate(contacts(devices, net)):
             pin = terminal("%s_rail%d" % (net, i), source = tap + ".rail")
             segment("%s_strap%d" % (net, i), contact, pin, layer = "m1", direction = way)

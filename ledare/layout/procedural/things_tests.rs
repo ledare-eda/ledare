@@ -465,14 +465,16 @@ fn an_image_of_a_reach_writes_the_catalogues_image_of_its_copper_group() {
     //   bot_lower (sd=up):   outn2 left, outp2 right
     // This gives all four reach orientations on top_upper/top_lower, and valid
     // image targets under mirror_x, mirror_y, and half_turn.
-    let rows = "[rail(\"top\", \"vdd\"), \
-                 row(\"top_upper\", \"M3 M4\", sd = \"down\"), \
-                 row(\"top_lower\", \"M2 M1\", sd = \"up\"), \
-                 rail(\"mid_vss\", \"vss\"), \
-                 rail(\"mid_vdd\", \"vdd\"), \
-                 row(\"bot_upper\", \"M6 M5\", sd = \"down\"), \
-                 row(\"bot_lower\", \"M7 M8\", sd = \"up\"), \
-                 rail(\"ground\", \"vss\")]";
+    let rows = "top = rail(\"top\", \"vdd\"); \
+                 top_upper = row(\"top_upper\", \"M3 M4\", sd = \"down\"); \
+                 top_lower = row(\"top_lower\", \"M2 M1\", sd = \"up\"); \
+                 mid_vss = rail(\"mid_vss\", \"vss\"); \
+                 mid_vdd = rail(\"mid_vdd\", \"vdd\"); \
+                 bot_upper = row(\"bot_upper\", \"M6 M5\", sd = \"down\"); \
+                 bot_lower = row(\"bot_lower\", \"M7 M8\", sd = \"up\"); \
+                 ground = rail(\"ground\", \"vss\"); \
+                 place_rows([top, top_upper, top_lower, mid_vss, mid_vdd, bot_upper, bot_lower, \
+                 ground])";
 
     // Each original orientation on top_upper/top_lower:
     // (alternative name, kept row, kept side, reach row, reach side, net)
@@ -570,11 +572,11 @@ fn an_image_of_a_reach_writes_the_catalogues_image_of_its_copper_group() {
             };
 
             let script = program(&format!(
-                "place_rows({rows})\n\
-                 [ks] = contacts({kept_row:?}, {src_net:?})\n\
-                 [rs] = contacts({reach_row:?}, {src_net:?})\n\
-                 [kd] = contacts({dst_kept_row:?}, {dst_net:?})\n\
-                 [rd] = contacts({dst_reach_row:?}, {dst_net:?})\n\
+                "{rows}\n\
+                 [ks] = contacts({kept_row}, {src_net:?})\n\
+                 [rs] = contacts({reach_row}, {src_net:?})\n\
+                 [kd] = contacts({dst_kept_row}, {dst_net:?})\n\
+                 [rd] = contacts({dst_reach_row}, {dst_net:?})\n\
                  kept = access(\"kept\", ks, layer = \"m2\", side = {kept_side:?})\n\
                  r = reach(\"r\", rs, landing = kept.landing, side = {reach_side:?})\n\
                  image(\"img\", [kept, r], kind = {kind_word:?}, attach = {{ks: kd, rs: rd}}, \

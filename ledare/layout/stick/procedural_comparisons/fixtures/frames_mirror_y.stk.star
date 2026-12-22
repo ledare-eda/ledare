@@ -47,11 +47,11 @@ def _within(item, row, column, name):
 
     Args:
       item: the column's segment.
-      row: the row's name.
+      row: the row.
       column: the column's label.
       name: the segment's name as the diagram names it.
     """
-    label = "left_end(%s), %s, right_end(%s)" % (row, column, row)
+    label = "left_end(%s), %s, right_end(%s)" % (row.name, column, row.name)
     within(item, bound(row), points = True, name = label + "~" + name, label = label)
 
 def _contact(source):
@@ -67,14 +67,20 @@ def _contact(source):
 
 def layout():
     """The two frames, their tracks and columns, and the second's mirror_y."""
-    pair = frame("pair", [row("pair", "M1 M2", sd = "up"), rail("ground", "vss")])
+    pair_row = row("pair", "M1 M2", sd = "up")
+    ground = rail("ground", "vss")
+    pair = frame("pair", [pair_row, ground])
+    top = rail("top", "vss")
+    upper_row = row("upper", "M0", sd = "up")
+    lower_row = row("lower", "M0", sd = "down")
+    bottom = rail("bottom", "vss")
     stack = frame(
         "top",
         [
-            rail("top", "vss"),
-            row("upper", "M0", sd = "up"),
-            row("lower", "M0", sd = "down"),
-            rail("bottom", "vss"),
+            top,
+            upper_row,
+            lower_row,
+            bottom,
         ],
         top_to_bottom = True,
         axis = "top.mirror_y()",
@@ -130,12 +136,12 @@ def layout():
 
     # The orders that the frames' lines write, in the expansion's order.
     _order(upper_via, lower_via, "above(t_upper, t_lower)", layers = ["m2"])
-    _order(bound("pair"), buses[0], "above(pair, t_pair)")
-    _order(buses[0], bound("ground"), "above(t_pair, ground)")
-    _order(rail_bound("top"), upper_via, "above(top, t_upper)")
-    _order(upper_via, bound("upper"), "above(t_upper, upper)")
-    _order(bound("lower"), lower_via, "above(lower, t_lower)")
-    _order(lower_via, rail_bound("bottom"), "above(t_lower, bottom)")
+    _order(bound(pair_row), buses[0], "above(pair, t_pair)")
+    _order(buses[0], bound(ground), "above(t_pair, ground)")
+    _order(rail_bound(top), upper_via, "above(top, t_upper)")
+    _order(upper_via, bound(upper_row), "above(t_upper, upper)")
+    _order(bound(lower_row), lower_via, "above(lower, t_lower)")
+    _order(lower_via, rail_bound(bottom), "above(t_lower, bottom)")
 
     # The second frame's mirror_y: its tracks' vias, each the other's
     # image, about the two rows' contacts, and the gaps that it keeps each
@@ -146,7 +152,7 @@ def layout():
         kind = "mirror_y",
         about = (upper, lower),
     )
-    _within(column, "pair", "tail_up", "tail_up~t_pair-top")
-    _within(stack_column, "upper", "tail_col", "tail_col~t_lower-t_upper")
-    _within(stack_column, "lower", "tail_col", "tail_col~t_lower-t_upper")
-    alike([("top", "upper"), ("lower", "bottom")], why = _WHY)
+    _within(column, pair_row, "tail_up", "tail_up~t_pair-top")
+    _within(stack_column, upper_row, "tail_col", "tail_col~t_lower-t_upper")
+    _within(stack_column, lower_row, "tail_col", "tail_col~t_lower-t_upper")
+    alike([(top, upper_row), (lower_row, bottom)], why = _WHY)

@@ -59,22 +59,21 @@ def tile(k):
       The authored physical interface.
     """
     left, right, ln, rn = PAIRS[k]
-    row = "r%d" % k
-    units = capacitor_units(row, "%s | %s" % (left, right), legs = "down")
+    row = capacitor_units("r%d" % k, "%s | %s" % (left, right), legs = "down")
     exclude_fill(row, why = "the tile's units' fill exclusions, merged across its row (DE.4)")
-    place_rows([units])
+    place_rows([row])
 
     pads = contacts(row, "top")
-    segment(row + ".top.join", pads[0], pads[-1], layer = above_plate, direction = "right")
+    segment(row.name + ".top.join", pads[0], pads[-1], layer = above_plate, direction = "right")
     [left_foot] = contacts(row, ln)
     [right_foot] = contacts(row, rn)
-    landing = via(row + ".foot.via", bottom = plate, top = above_plate)
-    stub = segment(row + ".foot.stub", left_foot, landing, layer = plate, direction = "down")
-    drop = via(row + ".foot.drop", bottom = column, top = above_plate)
-    track = segment(row + ".foot.track", drop, landing, layer = above_plate, direction = "right")
+    landing = via(row.name + ".foot.via", bottom = plate, top = above_plate)
+    stub = segment(row.name + ".foot.stub", left_foot, landing, layer = plate, direction = "down")
+    drop = via(row.name + ".foot.drop", bottom = column, top = above_plate)
+    track = segment(row.name + ".foot.track", drop, landing, layer = above_plate, direction = "right")
     foot = _column(ln, [drop])
-    top_drop = via(row + ".top.drop", bottom = column, top = above_plate)
-    top_run = segment(row + ".top.run", top_drop, pads[0], layer = above_plate, direction = "right")
+    top_drop = via(row.name + ".top.drop", bottom = column, top = above_plate)
+    top_run = segment(row.name + ".top.run", top_drop, pads[0], layer = above_plate, direction = "right")
     top = _column("top", [top_drop])
     side = image(
         "right",
@@ -83,10 +82,10 @@ def tile(k):
         attach = {left_foot: right_foot, pads[0]: pads[-1]},
         about = (pads[0], pads[-1]),
     )
-    above(bound(row), track, name = row + ".left.held")
-    above(bound(row), side.counterpart(track), name = row + ".right.held")
-    left_of(top[0], foot[0], bound(row), name = row + ".left")
-    left_of(bound(row), side.counterpart(foot[0]), side.counterpart(top[0]), name = row + ".right")
+    above(bound(row), track, name = row.name + ".left.held")
+    above(bound(row), side.counterpart(track), name = row.name + ".right.held")
+    left_of(top[0], foot[0], bound(row), name = row.name + ".left")
+    left_of(bound(row), side.counterpart(foot[0]), side.counterpart(top[0]), name = row.name + ".right")
     return interface(
         ports = [
             port(ln, run(foot[-1])),
@@ -118,9 +117,10 @@ def layout():
     elif CASE == "selfish":
         rows.append(cells("t1", selfish))
     elif CASE == "imaged":
-        rows.append(capacitor_units("c1", "C1", legs = "up"))
-        rows.append(capacitor_units("c2", "C2", legs = "down"))
-        images = [("c1", "c2")]
+        c1 = capacitor_units("c1", "C1", legs = "up")
+        c2 = capacitor_units("c2", "C2", legs = "down")
+        rows.extend([c1, c2])
+        images = [(c1, c2)]
     elif CASE == "unmirrored":
         rows.append(capacitor_units("own", "C1 C2", legs = "down"))
     elif CASE == "crossed":

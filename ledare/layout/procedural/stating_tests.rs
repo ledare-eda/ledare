@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
-use crate::testing::{ROWS, error, outcome, program};
+use crate::testing::{BOUND, ROWS, error, outcome, program};
 
 /// The error of `statements`, after the rows that every test places,
 /// without its place.
 fn refusal(statements: &str) -> String {
     let shown = error(&program(&format!(
-        "rows = place_rows({ROWS})\n{statements}\n"
+        "{BOUND}; rows = place_rows({ROWS})\n{statements}\n"
     )));
     shown
         .split_once(": ")
@@ -121,12 +121,13 @@ fn the_statements_words_refuse_their_arguments_in_their_words() {
             "`via` is the junction `j`: a via, whose pads stand on a side",
         ),
         (
-            "keep_clear(\"pair\", last = \"tail\")",
+            "keep_clear(pair, last = tail)",
             "`keep_clear` takes no `last`: its keyword is `through`",
         ),
         (
             "keep_clear(\"pairs\")",
-            "`first` is \"pairs\", which is no row of `place_rows`' list: the nearest is `pair`",
+            "`first` is the str \"pairs\": a row, as its word gave it; the rows that the script \
+             declares are `top`, `loads`, `pair`, `tail` and `ground`",
         ),
     ] {
         assert_eq!(refusal(statements), message, "{statements}");
@@ -136,7 +137,7 @@ fn the_statements_words_refuse_their_arguments_in_their_words() {
 #[test]
 fn min_width_of_no_value_states_nothing() {
     let shown = outcome(&program(&format!(
-        "place_rows({ROWS})\nmin_width([\"outp\"], None)\n"
+        "{BOUND}; place_rows({ROWS})\nmin_width([\"outp\"], None)\n"
     )));
     assert!(!shown.contains("widened"), "{shown}");
     assert!(!shown.contains("widths:"), "{shown}");
@@ -145,7 +146,7 @@ fn min_width_of_no_value_states_nothing() {
 #[test]
 fn no_widening_records_and_checks_mirror_images() {
     let shown = outcome(&program(&format!(
-        "place_rows({ROWS})\n\
+        "{BOUND}; place_rows({ROWS})\n\
          no_widening(nets = [\"outp\", \"outn\"], layers = [\"m2\"], why = \"capacitance\")\n"
     )));
     assert!(
@@ -153,7 +154,7 @@ fn no_widening_records_and_checks_mirror_images() {
         "{shown}"
     );
     let err = error(&program(&format!(
-        "place_rows({ROWS})\n\
+        "{BOUND}; place_rows({ROWS})\n\
          no_widening(nets = [\"outp\"], layers = [\"m2\"], why = \"capacitance\")\n"
     )));
     assert!(

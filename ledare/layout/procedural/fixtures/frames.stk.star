@@ -10,14 +10,16 @@ front end declare them."""
 def layout():
     """The two frames, side by side."""
     left = frame("left", [row("pair", "M1 M2", sd = "up"), rail("ground", "vss")])
+    tail = row("tail", "M0", sd = "up")
+    bottom = rail("bottom", "vss")
     right = frame(
         "right",
         [
             rail("top", "vdd"),
             row("loads", "M3 M4", sd = "down"),
-            row("tail", "M0", sd = "up"),
-            rail("bottom", "vss"),
+            tail,
+            bottom,
         ],
-        gaps = [least_gap("tail", "bottom", 200)],
+        gaps = [least_gap(tail, bottom, 200)],
     )
-    place_rows([left, right], gaps = [least_gap("left", "right", 500)], align = "bottom")
+    place_rows([left, right], gaps = [least_gap(left, right, 500)], align = "bottom")

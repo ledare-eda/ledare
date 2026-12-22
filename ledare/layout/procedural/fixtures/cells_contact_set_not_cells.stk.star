@@ -5,5 +5,6 @@
 
 def layout():
     """The refused statement."""
-    rail("ground", "vss")
-    contact_set("ground", "vss")
+    ground = rail("ground", "vss")
+    ground
+    contact_set(ground, "vss")

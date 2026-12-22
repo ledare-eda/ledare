@@ -13,7 +13,7 @@ fn single_use_declaration_tracking_and_statement_rules() {
     let dac_rows = "comp = cells(\"comparator\", \"XC\")\n\
         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
         rvss = rail(\"vss\", \"vss\")\n\
-        placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+        placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(comp, arrays, 0)])\n\
         xc = placed.instance(\"XC\")\n";
 
     // 1. Unused `port(...)` diagnosed at construction line.
@@ -42,7 +42,7 @@ fn single_use_declaration_tracking_and_statement_rules() {
          \x20\x20\x20\x20comp = cells(\"comparator\", \"XC\")\n\
          \x20\x20\x20\x20arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
          \x20\x20\x20\x20rvss = rail(\"vss\", \"vss\")\n\
-         \x20\x20\x20\x20placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         \x20\x20\x20\x20placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(comp, arrays, 0)])\n\
          \x20\x20\x20\x20xc = placed.instance(\"XC\")\n\
          \x20\x20\x20\x20if False:\n\
          \x20\x20\x20\x20\x20\x20\x20\x20port(\"vss\", rvss)\n\

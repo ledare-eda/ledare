@@ -40,7 +40,7 @@ use placed_rust_proto::ledare::rows::{Contact, Row, Rows};
 use placement_rust_proto::ledare::rows::failure::Kind as FailureKind;
 use placement_rust_proto::ledare::rows::{self as message, Declarations, place_result};
 use procedural_host::{
-    Call, Keywords, bool_of, described, known_keywords, no_keywords, str_of, strs,
+    Call, Keywords, bool_of, described, known_keywords, listed, no_keywords, str_of, strs,
 };
 use rows::declarations::{
     self as declared, CapacitorUnits, Capacitors, CellRow, Diodes, FilterScope, Half, Item, LineUp,
@@ -144,6 +144,49 @@ pub(crate) fn new_row_name(call: &Call, value: Value) -> starlark::Result<String
     Ok(name.to_string())
 }
 
+/// The name of the row whose value `value` is, the argument `argument` of
+/// `call`, where `wanted` says which rows it takes; refused where it is no
+/// row's value.
+pub(crate) fn row_named(
+    call: &Call,
+    argument: &str,
+    value: Value,
+    wanted: &str,
+) -> starlark::Result<String> {
+    let recorder = Layout::of(call.host).recorder.borrow();
+    row_among(call, argument, value, wanted, &recorder.rows)
+}
+
+/// [`row_named`], whose refusal of a str says the rows of `declared`.
+pub(crate) fn row_among(
+    call: &Call,
+    argument: &str,
+    value: Value,
+    wanted: &str,
+    declared: &[Declared],
+) -> starlark::Result<String> {
+    if let Some(row) = RowValue::from_value(value) {
+        return Ok(row.name.clone());
+    }
+    let Some(text) = value.unpack_str() else {
+        return Err(call.fail(format!("`{argument}` is {}: {wanted}", described(value))));
+    };
+    let rows: Vec<&str> = declared.iter().map(|row| row.name.as_str()).collect();
+    Err(call.fail(if rows.contains(&text) {
+        format!(
+            "`{argument}` is the str {text:?}, a row's name: pass the row itself, the value that \
+             the call which names it gave"
+        )
+    } else if rows.is_empty() {
+        format!("`{argument}` is the str {text:?}: {wanted}")
+    } else {
+        format!(
+            "`{argument}` is the str {text:?}: {wanted}; the rows that the script declares are {}",
+            listed(&rows)
+        )
+    }))
+}
+
 /// Where the call stands as a row's source: the script's file and the line
 /// of the call, `x.stk.star:12`.
 pub(crate) fn source(call: &Call) -> String {
@@ -202,8 +245,22 @@ fn gap_word<'v>(
     let call = layout_call(eval, word)?;
     before_placement(&call, word, "states a gap between rows", "state")?;
     no_keywords(&call, word, kwargs)?;
-    let a = str_of(&call, "a", a, "a row's name, a str")?.to_string();
-    let b = str_of(&call, "b", b, "a row's name, a str")?.to_string();
+    let frame = |value: Value<'v>| FrameValue::from_value(value).map(|f| f.name.clone());
+    let (of, a, b) = match (frame(a), frame(b)) {
+        (Some(a), Some(b)) => ("frame", a, b),
+        (None, None) => {
+            let wanted = "a row, or a frame, as its word gave it";
+            let a = row_named(&call, "a", a, wanted)?;
+            ("row", a, row_named(&call, "b", b, wanted)?)
+        }
+        (first, _) => {
+            let other = if first.is_some() { b } else { a };
+            return Err(call.fail(format!(
+                "`{word}` takes a frame and {}: a gap is between two rows or between two frames",
+                described(other)
+            )));
+        }
+    };
     let stated = if nm.is_none() {
         None
     } else {
@@ -219,6 +276,7 @@ fn gap_word<'v>(
         let mut recorder = Layout::of(call.host).recorder.borrow_mut();
         recorder.gaps.push(GapStated {
             word,
+            of,
             a: a.clone(),
             b: b.clone(),
             gap: stated,
@@ -603,15 +661,12 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         };
         let ring = match keywords.given("ring") {
             None => None,
-            Some(value) => Some(
-                str_of(
-                    &call,
-                    "ring",
-                    value,
-                    "the name of the guard ring's top rail, a str, or None",
-                )?
-                .to_string(),
-            ),
+            Some(value) => Some(row_named(
+                &call,
+                "ring",
+                value,
+                "the guard ring's top rail, as `rail(...)` gave it, or None",
+            )?),
         };
         let taps = Taps {
             name: name.clone(),
@@ -868,8 +923,8 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         )
     }
 
-    /// A gap at least `nm` nm between the neighbouring rows named `a` and
-    /// `b`; none where `nm` is None.
+    /// A gap at least `nm` nm between the neighbouring rows, or frames,
+    /// `a` and `b`; none where `nm` is None.
     fn least_gap<'v>(
         #[starlark(require = pos)] a: Value<'v>,
         #[starlark(require = pos)] b: Value<'v>,
@@ -880,8 +935,8 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         gap_word("least_gap", StatedGap::AtLeast, a, b, nm, kwargs, eval)
     }
 
-    /// A gap of `nm` nm between the neighbouring rows named `a` and `b`;
-    /// none where `nm` is None.
+    /// A gap of `nm` nm between the neighbouring rows, or frames, `a`
+    /// and `b`; none where `nm` is None.
     fn exact_gap<'v>(
         #[starlark(require = pos)] a: Value<'v>,
         #[starlark(require = pos)] b: Value<'v>,
@@ -900,7 +955,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
     /// `rows` is a list of frames, two or more, each of `frame(...)`, places
     /// them side by side, left to right, each about an axis of its own, with
     /// the gaps between them that `gaps` states, aligned as `align` says,
-    /// "top", "bottom" or a tuple of rows' names, one of each frame, whose
+    /// "top", "bottom" or a tuple of rows, one of each frame, whose
     /// rails stand level (Python's `Layout.place_frames`, a diagram's
     /// frames); called once. Gives the placed rows: a struct of `pins`,
     /// every pin of the rows by its name, a cell's pin
@@ -1131,8 +1186,8 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                 return Err(call.host.fail(
                     &meet.place,
                     format!(
-                        "this `meet`'s rows, `{a}` and `{b}`, abut: state `exact_gap({a:?}, \
-                         {b:?}, 0)` in {}, as the rows' placement places a meet only where that \
+                        "this `meet`'s rows, `{a}` and `{b}`, abut: state `exact_gap({a}, \
+                         {b}, 0)` in {}, as the rows' placement places a meet only where that \
                          gap is pinned at 0; or, where the pins aren't to touch, call `line_up`, \
                          which asks no gap",
                         laid.gaps_words

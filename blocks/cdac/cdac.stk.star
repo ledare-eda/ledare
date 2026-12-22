@@ -153,7 +153,7 @@ def _nets(placed, row):
     nets = []
     for name, pin in placed.pins.items():
         parts = name.split(".")
-        if len(parts) == 4 and parts[0] == row and parts[2] == "b" and pin.net not in nets:
+        if len(parts) == 4 and parts[0] == row.name and parts[2] == "b" and pin.net not in nets:
             nets.append(pin.net)
     return sorted(nets)
 
@@ -189,27 +189,27 @@ def _channel(row, nets, below):
     the feet, by its own shapes alone. Gives each net's drop and the shields'
     drops.
     """
-    upper, upper_drop = _shield(row + ".shield.upper")
+    upper, upper_drop = _shield(row.name + ".shield.upper")
     drops = {}
     tracks = []
     for net in nets:
         points = []
         for k, foot in enumerate(contacts(row, net)):
-            landing = via("%s.%s.via%d" % (row, net, k), bottom = plate, top = above_plate)
+            landing = via("%s.%s.via%d" % (row.name, net, k), bottom = plate, top = above_plate)
             segment(
-                "%s.%s.stub%d" % (row, net, k),
+                "%s.%s.stub%d" % (row.name, net, k),
                 foot,
                 landing,
                 layer = plate,
                 direction = "down",
             )
-            above(bound(row), landing, name = "%s.%s.held%d" % (row, net, k))
+            above(bound(row), landing, name = "%s.%s.held%d" % (row.name, net, k))
             points.append(landing)
-        drop = via("%s.%s.drop" % (row, net), bottom = column, top = above_plate)
+        drop = via("%s.%s.drop" % (row.name, net), bottom = column, top = above_plate)
         points.append(drop)
         for k in range(len(points) - 1):
             track = segment(
-                "%s.%s.track%d" % (row, net, k),
+                "%s.%s.track%d" % (row.name, net, k),
                 points[k],
                 points[k + 1],
                 layer = above_plate,
@@ -218,9 +218,9 @@ def _channel(row, nets, below):
             if k == 0:
                 tracks.append(track)
         drops[net] = drop
-    lower, lower_drop = _shield(row + ".shield.lower")
-    above(name = row + ".channel", own = True, *([bound(row), upper] + tracks + [lower, below]))
-    above(lower, below, name = row + ".shield.lower.held")
+    lower, lower_drop = _shield(row.name + ".shield.lower")
+    above(name = row.name + ".channel", own = True, *([bound(row), upper] + tracks + [lower, below]))
+    above(lower, below, name = row.name + ".shield.lower.held")
     return drops, [lower_drop, upper_drop]
 
 def _top(row):
@@ -229,11 +229,11 @@ def _top(row):
     Gives the via down to the column, the column's stop at the row.
     """
     pads = contacts(row, "top")
-    drop = via(row + ".top.drop", bottom = column, top = above_plate)
-    segment(row + ".top.run", drop, pads[0], layer = above_plate, direction = "right")
+    drop = via(row.name + ".top.drop", bottom = column, top = above_plate)
+    segment(row.name + ".top.run", drop, pads[0], layer = above_plate, direction = "right")
     for k in range(len(pads) - 1):
         segment(
-            "%s.top.%d" % (row, k),
+            "%s.top.%d" % (row.name, k),
             pads[k],
             pads[k + 1],
             layer = above_plate,
@@ -297,29 +297,29 @@ def layout():
         )
         for r in rows
     ]
-    names = [_row(r) for r in rows]
     exclude_fill(
         why = "the array has no diffusion across gaps of 20 um and more, which " +
               "fill would otherwise have to meet, and fill in it would change its " +
               "units' parasitics and matching",
-        *names
+        *declared
     )
     if (p().channel_base == None) != (p().track_pitch == None):
         fail("the parameters' channel_base and track_pitch are set together, or neither is")
     gaps = []
     if p().channel_base != None:
         channel = _channel_height(grid)
-        gaps = [exact_gap(names[k], names[k + 1], channel) for k in range(len(names) - 1)]
-    placed = place_rows(declared + [rail("tie", "vss")], gaps = gaps)
+        gaps = [exact_gap(declared[k], declared[k + 1], channel) for k in range(len(declared) - 1)]
+    tie = rail("tie", "vss")
+    placed = place_rows(declared + [tie], gaps = gaps)
 
     # The channels, each below its row, from the top down, and the shield
     # above the top row.
     top_shield, top_shield_drop = _shield("shield.top")
-    above(top_shield, bound(names[0]), name = "shield.top.over")
+    above(top_shield, bound(declared[0]), name = "shield.top.over")
     track_drops = {}
     shield_drops = [top_shield_drop]
-    for k, row in enumerate(names):
-        below = bound(names[k + 1]) if k + 1 < len(names) else bound("tie")
+    for k, row in enumerate(declared):
+        below = bound(declared[k + 1]) if k + 1 < len(declared) else bound(tie)
         drops, shields = _channel(row, _nets(placed, row), below)
         for net, drop in drops.items():
             track_drops.setdefault(net, []).append(drop)
@@ -343,9 +343,9 @@ def layout():
 
     # The top plate's column, left of the rows, through each row's drop from
     # the bottom up.
-    top_column = _column("top", [_top(row) for row in reversed(names)], column)
-    for row in names + ["tie"]:
-        left_of(top_column, bound(row), name = "top." + row)
+    top_column = _column("top", [_top(row) for row in reversed(declared)], column)
+    for row in declared + [tie]:
+        left_of(top_column, bound(row), name = "top." + row.name)
 
     # The bottom plates' columns right of the rows, in the order of their
     # nets, each through its drops from the bottom up, then vss's on m2,
@@ -360,8 +360,8 @@ def layout():
     segment("vss.rail", rail_end, tie_drop, layer = "m1", direction = "right")
     vss_column = _column("vss", [tie_drop] + shield_drops, ground, p().vss_width)
     columns.append(vss_column)
-    for row in names:
-        left_of(name = "columns." + row, *([bound(row)] + columns))
+    for row in declared:
+        left_of(name = "columns." + row.name, *([bound(row)] + columns))
 
     return interface(
         ports = [
