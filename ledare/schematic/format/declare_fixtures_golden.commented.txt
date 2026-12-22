@@ -83,7 +83,7 @@ port out output signal at 11:9
 port mid inout signal at 12:9
 port vb input bias at 13:9
 port clk input clock complement=clkb group=clocks at 16:14
-port clkb input clock complement=clk group=clocks at 16:49
+port clkb input clock complement=clk group=clocks at 16:55
 port vdd inout supply at 18:9
 port vss inout ground at 19:9
 port sub inout ground no_connect at 20:9
@@ -152,51 +152,51 @@ geometry_errors.schi:12:9: pin `d` of `M1` is on no net: connect it with a wire,
         "M1": pmos("core", size = p().load, at = (10, 6)),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 geometry_errors.schi:16:9: wire for net `a` names `port("missing")`, which is no port of the module
-        wire("a", [port("missing"), "M1.g"]),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        wire(net("a"), [port("missing"), pin("M1.g")]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 geometry_errors.schi:17:9: wire for net `a` names `M9.g`, but `M9` is no part of the module
-        wire("a", ["M9.g", "M2.g"]),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        wire(net("a"), [pin("M9.g"), pin("M2.g")]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 geometry_errors.schi:18:9: wire for net `y` names `M1.z`, but `M1` has no pin `z` (its pins are `d`, `g`, `s`, `b`)
-        wire("y", ["M1.z", "M2.d"]),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        wire(net("y"), [pin("M1.z"), pin("M2.d")]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 geometry_errors.schi:19:9: wire for net `y` has 1 step(s): a wire needs at least two steps
-        wire("y", ["M1.d"]),
-        ^^^^^^^^^^^^^^^^^^^
+        wire(net("y"), [pin("M1.d")]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 geometry_errors.schi:23:9: pin `M1.s` is placed on multiple nets (`vdd`, `vss`)
-        label("vss", at = "M1.s"),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^
+        label(net("vss"), at = pin("M1.s")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 geometry_errors.schi:27:9: label for net `vss` names `M8.b`, but `M8` is no part of the module
-        label("vss", at = "M8.b"),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^
+        label(net("vss"), at = pin("M8.b")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == intent_names.schi
 intent_names.schi:28:9: `mirrored` names `M9`, which is no part of the module
-        mirrored("M1", "M9"),
-        ^^^^^^^^^^^^^^^^^^^^
+        mirrored(part("M1"), part("M9")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 intent_names.schi:29:9: `sensitive` names `q`, which is no net of the module
-        sensitive("q"),
-        ^^^^^^^^^^^^^^
+        sensitive(net("q")),
+        ^^^^^^^^^^^^^^^^^^^
 intent_names.schi:30:9: `resistance_critical` names `M2.d`, which is on the net `y`; write `y`
-        resistance_critical("M2.d"),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        resistance_critical(net("M2.d")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 intent_names.schi:31:9: `dummy_switch` names `M8`, which is no part of the module
-        dummy_switch("M8", switch = "M1", node = "x", ratio = 1),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        dummy_switch(part("M8"), switch = part("M1"), node = net("x"), ratio = 1),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 intent_names.schi:31:9: `dummy_switch` names `x`, which is no net of the module
-        dummy_switch("M8", switch = "M1", node = "x", ratio = 1),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        dummy_switch(part("M8"), switch = part("M1"), node = net("x"), ratio = 1),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 intent_names.schi:32:9: `parasitic_symmetry` names `w`, which is no net of the module
-        parasitic_symmetry(nets = ["a", "w"], exclude_capacitances = [("y", "u")]),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        parasitic_symmetry(nets = [net("a"), net("w")], exclude_capacitances = [(net("y"), net("u"))]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 intent_names.schi:32:9: `parasitic_symmetry` names `u`, which is no net of the module
-        parasitic_symmetry(nets = ["a", "w"], exclude_capacitances = [("y", "u")]),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        parasitic_symmetry(nets = [net("a"), net("w")], exclude_capacitances = [(net("y"), net("u"))]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == intent_when_mismatched.schi
 intent_when_mismatched.schi:35:9: `dummy_switch` names `MD`, which doesn't exist in this variant, as its `when`, `leg`, fails: give the intent that `when` too
-        dummy_switch("MD", switch = "M1", node = "y", ratio = 1),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        dummy_switch(part("MD"), switch = part("M1"), node = net("y"), ratio = 1),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == inverter.schi
 module inverter of inverter.schi
@@ -209,12 +209,12 @@ part M1 pmos core d=y g=a s=vdd b=vdd width_nm=1000 length_nm=500 fingers=1 mult
 part M2 nmos core d=y g=a s=vss b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=1 at 13:9
 
 == level_unspecified.schi
-level_unspecified.schi:28:44: `preset_match`'s level is "level_unspecified", which names no preset: a level is "minimal", "moderate" or "precise"
-        preset_match(["M1", "M2"], level = p().matching),
-                                           ^^^^^^^^^^^^
-level_unspecified.schi:29:44: `preset_match`'s level is "level_unspecified", which names no preset: a level is "minimal", "moderate" or "precise"
-        preset_match(["M1", "M2"], level = "level_unspecified"),
-                                           ^^^^^^^^^^^^^^^^^^^
+level_unspecified.schi:28:56: `preset_match`'s level is "level_unspecified", which names no preset: a level is "minimal", "moderate" or "precise"
+        preset_match([part("M1"), part("M2")], level = p().matching),
+                                                       ^^^^^^^^^^^^
+level_unspecified.schi:29:56: `preset_match`'s level is "level_unspecified", which names no preset: a level is "minimal", "moderate" or "precise"
+        preset_match([part("M1"), part("M2")], level = "level_unspecified"),
+                                                       ^^^^^^^^^^^^^^^^^^^
 
 == nets_rule.schi
 nets_rule.schi:8:9: port `z` is on no pin: connect it or mark `no_connect = True`
@@ -227,8 +227,8 @@ nets_rule.schi:15:9: net `vs` is on one pin, `b` of `M2`, and a net that is no p
         "M2": nmos("core", size = p().input, at = (10, 14)),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 nets_rule.schi:28:9: net `lone` is on no pin, and a net that is no port must be on two pins at least
-        label("lone", at = (22, 16)),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        label(net("lone"), at = (22, 16)),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == not_evaluated.schi
 module not_evaluated of not_evaluated.schi
@@ -255,12 +255,12 @@ pins_not_connected.schi:13:9: pin `b` of `M2` is on no net: connect it with a wi
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == ratio_by_path_fails.schi
-ratio_by_path_fails.schi:28:63: `p().dummies`: a ratio's denominator is positive, got 1/0
-        dummy_switch("M1", switch = "M2", node = "y", ratio = p().dummies),
-                                                              ^^^^^^^^^^^
-ratio_by_path_fails.schi:29:63: `p().leg.ratio`: a ratio's denominator is positive, got 1/-2
-        dummy_switch("M1", switch = "M2", node = "y", ratio = p().leg.ratio),
-                                                              ^^^^^^^^^^^^^
+ratio_by_path_fails.schi:28:80: `p().dummies`: a ratio's denominator is positive, got 1/0
+        dummy_switch(part("M1"), switch = part("M2"), node = net("y"), ratio = p().dummies),
+                                                                               ^^^^^^^^^^^
+ratio_by_path_fails.schi:29:80: `p().leg.ratio`: a ratio's denominator is positive, got 1/-2
+        dummy_switch(part("M1"), switch = part("M2"), node = net("y"), ratio = p().leg.ratio),
+                                                                               ^^^^^^^^^^^^^
 
 == reading_fails.schi
 reading_fails.schi:12:35: `p().spare` may be unset, and `size` reads a `ledare.MosfetSize` that is set: one marked LEGACY_REQUIRED, or one that its entry's `when` says is set, a switch `p().spare != None`
@@ -377,14 +377,14 @@ when_mismatched.schi:15:9: pin `b` of `M2` is on no net: connect it with a wire,
         "M2": nmos("core", size = p().input, at = (10, 14)),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 when_mismatched.schi:29:9: label for net `a` names `MD.g`, whose part `MD` does not exist in this variant, as its `when`, `leg`, fails
-        label("a", at = "MD.g", doc = "MD's `when` is missing on this label."),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        label(net("a"), at = pin("MD.g"), doc = "MD's `when` is missing on this label."),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 when_mismatched.schi:30:9: label for net `y` names `MD.s`, whose part `MD` does not exist in this variant, as its `when`, `leg`, fails
-        label("y", at = "MD.s"),
-        ^^^^^^^^^^^^^^^^^^^^^^^
+        label(net("y"), at = pin("MD.s")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 when_mismatched.schi:31:9: label for net `y` names `MD.d`, whose part `MD` does not exist in this variant, as its `when`, `leg`, fails
-        label("y", at = "MD.d"),
-        ^^^^^^^^^^^^^^^^^^^^^^^
+        label(net("y"), at = pin("MD.d")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 when_mismatched.schi:32:9: label for net `vdd` names `MD.b`, whose part `MD` does not exist in this variant, as its `when`, `leg`, fails
-        label("vdd", at = "MD.b"),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^
+        label(net("vdd"), at = pin("MD.b")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

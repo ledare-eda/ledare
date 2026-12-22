@@ -19,7 +19,7 @@ _FILES = {
     "example.stk.star": '"""A script."""\nSIZES={"a":1}\n',
     "example.py": '"""Example."""\ndef square(x:int)->int:return x*x\n',
     "notes.md": "# Notes\n\n| Foo | Bar |\n| --- | --- |\n| 1 | 2 |\n",
-    "example.schi": "schematic(ports=[inp('a'), ground('vss')], parts={'C1': capacitor('mim', l=1000, w=1000, at=(10, 10))}, labels=[label('a', at='C1.a'), label('vss', at='C1.b')])\n",
+    "example.schi": "schematic(ports=[inp('a'), ground('vss')], parts={'C1': capacitor('mim', l=1000, w=1000, at=(10, 10))}, labels=[label(net('a'), at=pin('C1.a')), label(net('vss'), at=pin('C1.b'))])\n",
     "example.stk": "layout(frames=[frame(columns=[left_end(top), vss:=column('vss'), right_end(top)],rows=[top:=rail('vss', vss)])])\n",
     "example.bench": "x=fixture(ground='vss',labels=[label('vss',at='DUT.vss')],elements={'DUT':dut(at=(10,10))})\nbench(measurements={'m':operating_point(x,currents=['VDD'])})\n",
     "example.spec": "spec(no_activity='x',tests={'t':test(expect=[at_most((1),q('1 V')+q('2 V'),label='l')])})\n",

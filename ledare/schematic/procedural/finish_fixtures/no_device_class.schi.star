@@ -5,4 +5,4 @@
 
 ports([inp("g"), inout("d"), ground("vss")])
 
-pmos("M1", "core_3v", d = "d", g = "g", s = "vss", b = "vss", w = 1000, l = 500)
+pmos("M1", "core_3v", d = net("d"), g = net("g"), s = net("vss"), b = net("vss"), w = 1000, l = 500)

@@ -42,8 +42,8 @@ landing_tail = schematic_script(
     "landing_tail",
     """
     ports([inout("tail"), inout("ibias"), ground("vss")])
-    nmos("M0", "core", d = "tail", g = "ibias", s = "vss", b = "vss", w = 24000, l = 1000, fingers = 12)
-    nmos("M5", "core", d = "ibias", g = "ibias", s = "vss", b = "vss", w = 4000, l = 1000, fingers = 2)
+    nmos("M0", "core", d = net("tail"), g = net("ibias"), s = net("vss"), b = net("vss"), w = 24000, l = 1000, fingers = 12)
+    nmos("M5", "core", d = net("ibias"), g = net("ibias"), s = net("vss"), b = net("vss"), w = 4000, l = 1000, fingers = 2)
     """,
     parameters=CaseParameters,
     module=__name__,
@@ -57,8 +57,8 @@ def landing_over(p: CaseParameters, pdk: Pdk) -> str:
     least = pdk.device_class("core").min_length_nm
     return f"""
     ports([inout("x"), inout("y"), ground("vss")])
-    nmos("M0", "core", d = "x", g = "x", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
-    nmos("M1", "core", d = "y", g = "y", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
+    nmos("M0", "core", d = net("x"), g = net("x"), s = net("vss"), b = net("vss"), w = 2000, l = {least}, fingers = 2)
+    nmos("M1", "core", d = net("y"), g = net("y"), s = net("vss"), b = net("vss"), w = 2000, l = {least}, fingers = 2)
     """
 
 
@@ -69,10 +69,10 @@ def landing_run_on(p: CaseParameters, pdk: Pdk) -> str:
     least = pdk.device_class("core").min_length_nm
     return f"""
     ports([inout("a"), inout("b"), inout("c"), ground("vss")])
-    nmos("M0", "core", d = "a", g = "a", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
-    nmos("M1", "core", d = "b", g = "b", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
-    nmos("M2", "core", d = "b", g = "b", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
-    nmos("M3", "core", d = "c", g = "c", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
+    nmos("M0", "core", d = net("a"), g = net("a"), s = net("vss"), b = net("vss"), w = 2000, l = {least}, fingers = 2)
+    nmos("M1", "core", d = net("b"), g = net("b"), s = net("vss"), b = net("vss"), w = 2000, l = {least}, fingers = 2)
+    nmos("M2", "core", d = net("b"), g = net("b"), s = net("vss"), b = net("vss"), w = 2000, l = {least}, fingers = 2)
+    nmos("M3", "core", d = net("c"), g = net("c"), s = net("vss"), b = net("vss"), w = 2000, l = {least}, fingers = 2)
     """
 
 
@@ -87,8 +87,8 @@ def landing_near(p: CaseParameters, pdk: Pdk) -> str:
     length = least * (2 if pdk.name == "sky130A" else 1)
     return f"""
     ports([inout("x"), inout("y"), ground("vss")])
-    nmos("M0", "core", d = "vss", g = "x", s = "vss", b = "vss", w = 1000, l = {length})
-    nmos("M1", "core", d = "y", g = "y", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
+    nmos("M0", "core", d = net("vss"), g = net("x"), s = net("vss"), b = net("vss"), w = 1000, l = {length})
+    nmos("M1", "core", d = net("y"), g = net("y"), s = net("vss"), b = net("vss"), w = 2000, l = {least}, fingers = 2)
     """
 
 
@@ -101,7 +101,7 @@ def landing_track(p: CaseParameters, pdk: Pdk) -> str:
     least = pdk.device_class("core").min_length_nm
     return f"""
     ports([inout("x"), inout("ibias"), ground("vss")])
-    nmos("M0", "core", d = "tail", g = "ibias", s = "vss", b = "vss", w = 24000, l = 1000, fingers = 12)
-    nmos("M5", "core", d = "ibias", g = "ibias", s = "vss", b = "vss", w = 4000, l = 1000, fingers = 2)
-    nmos("M1", "core", d = "x", g = "x", s = "tail", b = "vss", w = 4000, l = {least}, fingers = 4)
+    nmos("M0", "core", d = net("tail"), g = net("ibias"), s = net("vss"), b = net("vss"), w = 24000, l = 1000, fingers = 12)
+    nmos("M5", "core", d = net("ibias"), g = net("ibias"), s = net("vss"), b = net("vss"), w = 4000, l = 1000, fingers = 2)
+    nmos("M1", "core", d = net("x"), g = net("x"), s = net("tail"), b = net("vss"), w = 4000, l = {least}, fingers = 4)
     """

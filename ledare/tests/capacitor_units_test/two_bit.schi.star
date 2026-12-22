@@ -19,6 +19,6 @@ ports([
 
 unit = dict(l = p().unit_length, w = p().unit_width)
 for name, bottom, units in (("C0", "b0", 1), ("C1", "b1", 2), ("CD", "bd", 1)):
-    capacitor(name, "mim", a = "top", b = bottom, multiplier = units, **unit)
+    capacitor(name, "mim", a = net("top"), b = net(bottom), multiplier = units, **unit)
 
-intents([precise_match(["C0", "C1", "CD"])])
+intents([precise_match([part("C0"), part("C1"), part("CD")])])

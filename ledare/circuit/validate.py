@@ -596,8 +596,8 @@ def _check_complements(module: circuit_pb2.Module, problems: list[str]) -> None:
         if len(by) == 1:
             problems.append(
                 f"{module.name}: port {by[0]} states {name} as its complement, but "
-                f"{name} states none: state it on both ports, each naming the other "
-                f'(clock("{name}", complement="{by[0]}"))'
+                f"{name} states none: state it on both ports, each naming the other, "
+                f"{by[0]} as {name}'s complement too"
             )
         else:
             problems.append(

@@ -26,7 +26,7 @@ def _transistor(pdk: Pdk, ports_decl: str) -> str:
     least = pdk.device_class("core").min_length_nm
     return f"""
     ports([{ports_decl}])
-    nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = {2 * least}, l = {least})
+    nmos("M1", "core", d = net("d"), g = net("g"), s = net("s"), b = net("s"), w = {2 * least}, l = {least})
     """
 
 
@@ -46,8 +46,8 @@ facing = schematic_script(
         ("MC", "low_s"),
         ("MD", "low_s"),
     ):
-        nmos(name, "core", d = no_connect(), g = "bias", s = source, b = "vss", w = 2000, l = 500, fingers = 2)
-    intents([symmetric("MA", "MB"), symmetric("MC", "MD")])
+        nmos(name, "core", d = no_connect(), g = net("bias"), s = net(source), b = net("vss"), w = 2000, l = 500, fingers = 2)
+    intents([symmetric(part("MA"), part("MB")), symmetric(part("MC"), part("MD"))])
     """,
     parameters=Stated,
     module=__name__,
@@ -58,8 +58,8 @@ two_gates = schematic_script(
     "two_gates",
     """
     ports([out("d1"), out("d2"), inp("g1"), inp("g2"), ground("s")])
-    nmos("M1", "core", d = "d1", g = "g1", s = "s", b = "s", w = 1000, l = 500)
-    nmos("M2", "core", d = "d2", g = "g2", s = "s", b = "s", w = 1000, l = 500)
+    nmos("M1", "core", d = net("d1"), g = net("g1"), s = net("s"), b = net("s"), w = 1000, l = 500)
+    nmos("M2", "core", d = net("d2"), g = net("g2"), s = net("s"), b = net("s"), w = 1000, l = 500)
     """,
     parameters=Stated,
     module=__name__,
@@ -70,8 +70,8 @@ internal_gate = schematic_script(
     "internal_gate",
     """
     ports([out("y"), inp("g"), ground("vss")])
-    nmos("MA", "core", d = "k", g = "k", s = "vss", b = "vss", w = 1000, l = 500)
-    nmos("MB", "core", d = "y", g = "g", s = "vss", b = "vss", w = 1000, l = 500)
+    nmos("MA", "core", d = net("k"), g = net("k"), s = net("vss"), b = net("vss"), w = 1000, l = 500)
+    nmos("MB", "core", d = net("y"), g = net("g"), s = net("vss"), b = net("vss"), w = 1000, l = 500)
     """,
     parameters=Stated,
     module=__name__,
@@ -86,8 +86,8 @@ def framed(p: Stated, pdk: Pdk) -> str:
     least = pdk.device_class("core").min_length_nm
     return f"""
     ports([ground("vss"), inout("vdd"), inp("n_g"), inp("p_g")])
-    nmos("M1", "core", d = no_connect(), g = "n_g", s = no_connect(), b = "vss", w = {2 * least}, l = {least})
-    pmos("M2", "core", d = no_connect(), g = "p_g", s = no_connect(), b = "vdd", w = {2 * least}, l = {least})
+    nmos("M1", "core", d = no_connect(), g = net("n_g"), s = no_connect(), b = net("vss"), w = {2 * least}, l = {least})
+    pmos("M2", "core", d = no_connect(), g = net("p_g"), s = no_connect(), b = net("vdd"), w = {2 * least}, l = {least})
     """
 
 
@@ -95,7 +95,7 @@ placing = schematic_script(
     "placing",
     """
     ports([inout("d"), inp("g"), ground("s")])
-    instance("X1", child("stated"), d = "d", g = "g", s = "s")
+    instance("X1", child("stated"), d = net("d"), g = net("g"), s = net("s"))
     """,
     children={"stated": lambda _p, pdk: stated(Stated(), pdk)},
     module=__name__,
@@ -124,8 +124,8 @@ def untaken(p: Stated, pdk: Pdk) -> str:
     width = _narrowest(pdk)
     return f"""
     ports([inp("g"), ground("s")])
-    nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = {width}, l = {least})
-    nmos("M2", "core", d = no_connect(), g = "g", s = "d", b = "s", w = {width}, l = {least})
+    nmos("M1", "core", d = net("d"), g = net("g"), s = net("s"), b = net("s"), w = {width}, l = {least})
+    nmos("M2", "core", d = no_connect(), g = net("g"), s = net("d"), b = net("s"), w = {width}, l = {least})
     """
 
 
@@ -138,10 +138,10 @@ def untaken_beside(p: Stated, pdk: Pdk) -> str:
     least = pdk.device_class("core").min_length_nm
     return f"""
     ports([inp("g"), ground("s"), inout("vdd")])
-    nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = 1000, l = {least})
-    nmos("M2", "core", d = no_connect(), g = "g", s = "d", b = "s", w = 1000, l = {least})
-    pmos("MP", "core", d = no_connect(), g = "vdd", s = "vdd", b = "vdd", w = 1000, l = {least})
-    pmos("MQ", "core", d = no_connect(), g = "vdd", s = "vdd", b = "vdd", w = 1000, l = {least})
+    nmos("M1", "core", d = net("d"), g = net("g"), s = net("s"), b = net("s"), w = 1000, l = {least})
+    nmos("M2", "core", d = no_connect(), g = net("g"), s = net("d"), b = net("s"), w = 1000, l = {least})
+    pmos("MP", "core", d = no_connect(), g = net("vdd"), s = net("vdd"), b = net("vdd"), w = 1000, l = {least})
+    pmos("MQ", "core", d = no_connect(), g = net("vdd"), s = net("vdd"), b = net("vdd"), w = 1000, l = {least})
     """
 
 
@@ -155,7 +155,7 @@ def ringed(p: Stated, pdk: Pdk) -> str:
     width = _narrowest(pdk)
     return f"""
     ports([inout("d"), inp("g"), inout("vdd"), ground("s", no_connect = True)])
-    pmos("MP", "core", d = "d", g = "g", s = "vdd", b = "vdd", w = {width}, l = {least})
+    pmos("MP", "core", d = net("d"), g = net("g"), s = net("vdd"), b = net("vdd"), w = {width}, l = {least})
     """
 
 
@@ -168,7 +168,7 @@ def exported(p: Stated, pdk: Pdk) -> str:
     width = _narrowest(pdk)
     return f"""
     ports([inout("d"), inp("g"), ground("s")])
-    nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = {width}, l = {least})
+    nmos("M1", "core", d = net("d"), g = net("g"), s = net("s"), b = net("s"), w = {width}, l = {least})
     """
 
 
@@ -182,8 +182,8 @@ def cut_untaken(p: Stated, pdk: Pdk) -> str:
     width = _narrowest(pdk)
     return f"""
     ports([inout("d"), inout("e"), inp("g"), inp("h"), ground("s")])
-    nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = {width}, l = {least})
-    nmos("M2", "core", d = "e", g = "h", s = "s", b = "s", w = {width}, l = {least})
+    nmos("M1", "core", d = net("d"), g = net("g"), s = net("s"), b = net("s"), w = {width}, l = {least})
+    nmos("M2", "core", d = net("e"), g = net("h"), s = net("s"), b = net("s"), w = {width}, l = {least})
     """
 
 
@@ -195,6 +195,6 @@ def cut_shared(p: Stated, pdk: Pdk) -> str:
     width = _narrowest(pdk)
     return f"""
     ports([inout("d"), inp("g"), inp("h"), ground("s")])
-    nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = {width}, l = {least})
-    nmos("M2", "core", d = "d", g = "h", s = "s", b = "s", w = {width}, l = {least})
+    nmos("M1", "core", d = net("d"), g = net("g"), s = net("s"), b = net("s"), w = {width}, l = {least})
+    nmos("M2", "core", d = net("d"), g = net("h"), s = net("s"), b = net("s"), w = {width}, l = {least})
     """

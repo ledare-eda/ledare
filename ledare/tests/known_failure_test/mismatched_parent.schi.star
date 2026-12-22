@@ -12,4 +12,4 @@ it at them."""
 
 ports([inout("a"), inout("b"), inp("g"), ground("s")])
 
-instance("X1", child("mismatched"), a = "a", b = "b", g = "g", s = "s")
+instance("X1", child("mismatched"), a = net("a"), b = net("b"), g = net("g"), s = net("s"))

@@ -476,11 +476,11 @@ impl Writer<'_> {
             ),
             IntentKind::AgingCritical { device } => schematic_words::aging_critical(value(device)),
             IntentKind::Net { word, net } => word.intent(value(net)),
-            IntentKind::ForwardBiased {
-                device,
-                terminal,
-                why,
-            } => schematic_words::forward_biased(value(device), value(terminal), value(why)),
+            IntentKind::ForwardBiased { junction, why } => schematic_words::forward_biased(
+                junction.part.clone(),
+                junction.pin.clone(),
+                value(why),
+            ),
             IntentKind::DummySwitch {
                 dummy,
                 switch,

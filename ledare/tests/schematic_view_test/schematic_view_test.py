@@ -176,12 +176,14 @@ class SchematicViewTest(unittest.TestCase):
         # Each intent's entry: its declaration as the file states it, its
         # reason and its place.
         preset = _entry(latch, "intent", "2")
-        self.assertIn('preset_match(["M1", "M2"], level = p().input_matching)', preset)
+        self.assertIn(
+            'preset_match([part("M1"), part("M2")], level = p().input_matching)', preset
+        )
         self.assertIn("The pair at the level that its use asks for", preset)
         self.assertIn("latch.schi:83", preset)
         self.assertIn("Its declaration gives no reason.", _entry(latch, "intent", "1"))
         aging = _entry(short, "intent", "7")
-        self.assertIn('aging_critical("M3", when = long_life)', aging)
+        self.assertIn('aging_critical(part("M3"), when = long_life)', aging)
         self.assertIn(
             "This variant lacks it: its  when ,  long_life , is false here.", aging
         )

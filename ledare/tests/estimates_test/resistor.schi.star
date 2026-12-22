@@ -12,4 +12,4 @@ ports([inout("a"), ground("b")])
 
 # 10 um long, of its class's least width, as the conformance test's
 # (ledare/pdk/conformance_test.py).
-resistor("R1", "poly_high", a = "a", b = "b", body = "b", l = 10000)
+resistor("R1", "poly_high", a = net("a"), b = net("b"), body = net("b"), l = 10000)

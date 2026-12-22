@@ -831,7 +831,12 @@ fn what_is_no_reference_is_refused_with_what_to_write() {
 
 #[test]
 fn a_formatter_reads_a_references_shape_alone() {
-    assert_eq!(referenced("part(\"M 1\")", false), "part(\"M 1\")");
+    assert_eq!(referenced("net(\"M 1\")", false), "net(\"M 1\")");
+    // Its kind too, which a tree that holds the name alone would lose.
+    assert_eq!(
+        referenced("part(\"M1\")", false),
+        "`v` takes a net or a pin, and `part(\"M1\")` is a part"
+    );
     assert_eq!(
         referenced("net(\"a\", \"b\")", false),
         "`net` takes one name, by position"

@@ -54,6 +54,8 @@ rust_library(
     edition = RUST_EDITION,
     deps = [
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:reference_kinds_rust",
+        "//ledare/circuit:references_rust",
         "//ledare/file_format",
         "//ledare/file_format/formulas",
         "//ledare/file_format/prose",

@@ -70,6 +70,26 @@ fn a_name_of_another_form_is_refused_with_why() {
         ),
         (
             Kind::Net,
+            "b-1",
+            Local,
+            "`net(\"b-1\")` names no net: a name is a letter or `_`, then letters, digits, `_`, \
+             `[` and `]`",
+        ),
+        (
+            Kind::Net,
+            "a.b.c",
+            Local,
+            "`net(\"a.b.c\")` names no net: it has a dot only where a pin names it, `M1.d`",
+        ),
+        (
+            Kind::Port,
+            "clk b",
+            Local,
+            "`port(\"clk b\")` names no port: a name is a letter or `_`, then letters, digits \
+             and `_`",
+        ),
+        (
+            Kind::Net,
             "M1+M2",
             Local,
             "`net(\"M1+M2\")` names no net: `+` joins a matched group's members",

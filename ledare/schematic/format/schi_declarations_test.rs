@@ -115,15 +115,15 @@ fn main() {
         "R1": resistor("poly_high", l = 5000, at = (10, 18)),
     },
     wires = [
-        wire("a", [port("a"), "M1.g"]),
-        wire("y", ["M1.d", "R1.a"]),
-        wire("y", [(10, 14), port("y")]),
+        wire(net("a"), [port("a"), pin("M1.g")]),
+        wire(net("y"), [pin("M1.d"), pin("R1.a")]),
+        wire(net("y"), [(10, 14), port("y")]),
     ],
     labels = [
-        label("vdd", at = "M1.s"),
-        label("vss", at = "M1.b"),
-        label("vss", at = "R1.b"),
-        label("vss", at = "R1.body"),
+        label(net("vdd"), at = pin("M1.s")),
+        label(net("vss"), at = pin("M1.b")),
+        label(net("vss"), at = pin("R1.b")),
+        label(net("vss"), at = pin("R1.body")),
     ],
 )
 "#,

@@ -21,15 +21,15 @@ array = child("dac")
 
 # The bottom plates, in the array's declared `bottom_plates` port group order
 # (blocks/cdac/cdac.schi.star).
-plates = [port.name for port in array.port_group("bottom_plates")]
+plates = [member.name for member in array.port_group("bottom_plates")]
 
 ports([
     inp("topp"),
     inp("topn"),
     port_group("positive", [inp(b + "p") for b in plates]),
     port_group("negative", [inp(b + "n") for b in plates]),
-    clock("clk", complement = "clkb"),
-    clock("clkb", complement = "clk"),
+    clock("clk", complement = port("clkb")),
+    clock("clkb", complement = port("clk")),
     out("outp"),
     out("outn"),
     supply("vdd"),
@@ -37,17 +37,17 @@ ports([
 ])
 
 left_pins = (
-    ["topp", "topn", None] +
-    [b + "p" for b in plates] +
+    [port("topp"), port("topn"), None] +
+    [port(b + "p") for b in plates] +
     [None] +
-    [b + "n" for b in plates] +
-    [None, "clk", "clkb"]
+    [port(b + "n") for b in plates] +
+    [None, port("clk"), port("clkb")]
 )
 symbol(trapezoid(
     left = left_pins,
-    right = ["outp", "outn"],
-    top = ["vdd"],
-    bottom = ["vss"],
+    right = [port("outp"), port("outn")],
+    top = [port("vdd")],
+    bottom = [port("vss")],
     size = (max(12, 2 * (len(left_pins) // 2 + 3)), 2 * len(left_pins) + 2),
     label = "DAC+CMP",
 ))
@@ -56,28 +56,28 @@ for name, side in [("XP", "p"), ("XN", "n")]:
     instance(
         name,
         array,
-        top = "top" + side,
-        vss = "vss",
-        **{b: b + side for b in plates}
+        top = net("top" + side),
+        vss = net("vss"),
+        **{b: net(b + side) for b in plates}
     )
 instance(
     "XC",
     child("comparator"),
-    inp = "topp",
-    inn = "topn",
-    clk = "clk",
-    clkb = "clkb",
-    outp = "outp",
-    outn = "outn",
-    vdd = "vdd",
-    vss = "vss",
+    inp = net("topp"),
+    inn = net("topn"),
+    clk = net("clk"),
+    clkb = net("clkb"),
+    outp = net("outp"),
+    outn = net("outn"),
+    vdd = net("vdd"),
+    vss = net("vss"),
 )
 
 intents([
     # The arrays are mirror images, the comparator on the axis.
-    symmetric("XP", "XN"),
+    symmetric(part("XP"), part("XN")),
     # The arrays' parasitics are to match, but for the outputs' to the
     # supplies, which the comparator's own schematic lets differ (its
     # README, "Electrical contract and crossing choice").
-    parasitic_symmetry(exclude_capacitances = [("outp", "vdd"), ("outp", "vss")]),
+    parasitic_symmetry(exclude_capacitances = [(net("outp"), net("vdd")), (net("outp"), net("vss"))]),
 ])

@@ -105,7 +105,7 @@ def load(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     del pdk
     return f"""
         ports([supply("vdd"), ground("vss")])
-        resistor("R1", "poly_high", a = "vdd", b = "vss", body = "vss", l = {units.length_nm(p)})
+        resistor("R1", "poly_high", a = net("vdd"), b = net("vss"), body = net("vss"), l = {units.length_nm(p)})
     """
 
 

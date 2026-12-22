@@ -84,9 +84,9 @@ def paired(p: TiledParameters, pdk: Pdk) -> str:
     return """
     ports([inout("top"), inout("ba"), inout("bb"), ground("vss", no_connect = True)])
     unit = dict(l = p().unit_length, w = p().unit_width)
-    capacitor("CA", "mim", a = "top", b = "ba", multiplier = 4, **unit)
-    capacitor("CB", "mim", a = "top", b = "bb", multiplier = 4, **unit)
-    intents([precise_match(["CA", "CB"])])
+    capacitor("CA", "mim", a = net("top"), b = net("ba"), multiplier = 4, **unit)
+    capacitor("CB", "mim", a = net("top"), b = net("bb"), multiplier = 4, **unit)
+    intents([precise_match([part("CA"), part("CB")])])
     """
 
 
@@ -97,10 +97,10 @@ def split(p: TiledParameters, pdk: Pdk) -> str:
     return """
     ports([inout("top"), inout("b6"), inout("b7"), ground("vss", no_connect = True)])
     unit = dict(l = p().unit_length, w = p().unit_width)
-    capacitor("C6", "mim", a = "top", b = "b6", multiplier = 4, **unit)
-    capacitor("C7_0", "mim", a = "top", b = "b7", multiplier = 2, **unit)
-    capacitor("C7_2", "mim", a = "top", b = "b7", multiplier = 2, **unit)
-    intents([precise_match(["C6", "C7_0", "C7_2"])])
+    capacitor("C6", "mim", a = net("top"), b = net("b6"), multiplier = 4, **unit)
+    capacitor("C7_0", "mim", a = net("top"), b = net("b7"), multiplier = 2, **unit)
+    capacitor("C7_2", "mim", a = net("top"), b = net("b7"), multiplier = 2, **unit)
+    intents([precise_match([part("C6"), part("C7_0"), part("C7_2")])])
     """
 
 
@@ -110,9 +110,9 @@ def whole(p: TiledParameters, pdk: Pdk) -> str:
     return """
     ports([inout("top"), inout("bw"), inout("bt"), ground("vss", no_connect = True)])
     unit = dict(l = p().unit_length, w = p().unit_width)
-    capacitor("CW", "mim", a = "top", b = "bw", multiplier = 2, **unit)
-    capacitor("CT", "mim", a = "top", b = "bt", multiplier = 2, **unit)
-    intents([precise_match(["CW", "CT"])])
+    capacitor("CW", "mim", a = net("top"), b = net("bw"), multiplier = 2, **unit)
+    capacitor("CT", "mim", a = net("top"), b = net("bt"), multiplier = 2, **unit)
+    intents([precise_match([part("CW"), part("CT")])])
     """
 
 
@@ -122,9 +122,9 @@ def pair(p: TiledParameters, pdk: Pdk) -> str:
     return """
     ports([inout("da"), inout("db"), inp("g"), ground("vss")])
     size = dict(w = 2000, l = 1000, fingers = 2)
-    nmos("M1", "core", d = "da", g = "g", s = "vss", b = "vss", **size)
-    nmos("M2", "core", d = "db", g = "g", s = "vss", b = "vss", **size)
-    intents([precise_match(["M1", "M2"])])
+    nmos("M1", "core", d = net("da"), g = net("g"), s = net("vss"), b = net("vss"), **size)
+    nmos("M2", "core", d = net("db"), g = net("g"), s = net("vss"), b = net("vss"), **size)
+    intents([precise_match([part("M1"), part("M2")])])
     """
 
 

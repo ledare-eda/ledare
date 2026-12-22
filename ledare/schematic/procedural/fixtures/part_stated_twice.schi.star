@@ -6,8 +6,8 @@
 ports([inp("a"), out("b"), ground("vss")])
 
 def unit(name):
-    capacitor(name, "mim", a = "a", b = "b", w = 5000, l = 5000)
+    capacitor(name, "mim", a = net("a"), b = net("b"), w = 5000, l = 5000)
 
-capacitor("C3", "mim", a = "a", b = "vss", w = 5000, l = 5000)
+capacitor("C3", "mim", a = net("a"), b = net("vss"), w = 5000, l = 5000)
 unit("C2")
 unit("C3")

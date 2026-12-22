@@ -13,16 +13,16 @@ schematic(
         "X2": instance(child("stage"), at = (22, 10)),
     },
     wires = [
-        wire("vin", [port("vin"), "X1.vin"]),
-        wire("mid", ["X1.vout", "X2.vin"]),
-        wire("vout", ["X2.vout", port("vout")]),
+        wire(net("vin"), [port("vin"), pin("X1.vin")]),
+        wire(net("mid"), [pin("X1.vout"), pin("X2.vin")]),
+        wire(net("vout"), [pin("X2.vout"), port("vout")]),
     ],
     labels = [
-        label("mid", at = (16, 10)),
-        label("vdd", at = "X1.vdd"),
-        label("vss", at = "X1.vss"),
-        label("vdd", at = "X2.vdd"),
-        label("vss", at = "X2.vss"),
+        label(net("mid"), at = (16, 10)),
+        label(net("vdd"), at = pin("X1.vdd")),
+        label(net("vss"), at = pin("X1.vss")),
+        label(net("vdd"), at = pin("X2.vdd")),
+        label(net("vss"), at = pin("X2.vss")),
     ],
     doc = """
         A two-stage chain fixture in geometry form: two common-source stages (X1, X2) placed in

@@ -85,7 +85,7 @@ chains = schematic_script(
     "chains",
     """
     ports([inp("a"), out("y"), ground("vss")])
-    instance("X1", child("chain"), a = "a", y = "y", vss = "vss")
+    instance("X1", child("chain"), a = net("a"), y = net("y"), vss = net("vss"))
     """,
     parameters=ChainParameters,
     children={"chain": chain},
@@ -97,7 +97,7 @@ alone = schematic_script(
     "alone",
     """
     ports([inp("a"), out("y"), ground("vss")])
-    instance("X1", child("stage"), a = "a", y = "y", vss = "vss")
+    instance("X1", child("stage"), a = net("a"), y = net("y"), vss = net("vss"))
     """,
     parameters=StageParameters,
     children={"stage": stage},
@@ -120,8 +120,8 @@ def styled(p: Styled, pdk: pdk_lib.Pdk) -> str:
     length = pdk.device_class("core").min_length_nm
     return f"""
         ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
-        pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = 2 * p().width, l = {length})
-        nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = p().width, l = {length})
+        pmos("MP", "core", d = net("y"), g = net("a"), s = net("vdd"), b = net("vdd"), w = 2 * p().width, l = {length})
+        nmos("MN", "core", d = net("y"), g = net("a"), s = net("vss"), b = net("vss"), w = p().width, l = {length})
     """
 
 
@@ -139,7 +139,7 @@ second_style = schematic_script(
     "second_style",
     """
     ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
-    instance("X1", child("second"), a = "a", y = "y", vdd = "vdd", vss = "vss")
+    instance("X1", child("second"), a = net("a"), y = net("y"), vdd = net("vdd"), vss = net("vss"))
     """,
     parameters=Styles,
     children={"second": styled},
@@ -1099,8 +1099,8 @@ class ChildCellsTest(unittest.TestCase):
             "leaf",
             """
             ports([inp("a"), out("y"), out("aux"), ground("vss")])
-            nmos("M1", "core", d = "y", g = "a", s = "vss", b = "vss", w = 1000, l = 280)
-            nmos("M2", "core", d = "aux", g = "a", s = "vss", b = "vss", w = 1000, l = 280)
+            nmos("M1", "core", d = net("y"), g = net("a"), s = net("vss"), b = net("vss"), w = 1000, l = 280)
+            nmos("M2", "core", d = net("aux"), g = net("a"), s = net("vss"), b = net("vss"), w = 1000, l = 280)
             """,
             self.pdk,
         )
@@ -1112,7 +1112,7 @@ class ChildCellsTest(unittest.TestCase):
                 out("unused_port", no_connect = True),
                 port_group("pwr", [ground("vss")]),
             ])
-            instance("U1", child("primary"), a = "a", y = "y", aux = no_connect(), vss = "vss")
+            instance("U1", child("primary"), a = net("a"), y = net("y"), aux = no_connect(), vss = net("vss"))
             """,
             self.pdk,
             children={"primary": leaf},

@@ -66,9 +66,9 @@ def _runfile(rlocation: str) -> Path:
 _PAIR = """
 ports([inout("top"), inout("bn"), inout("bp"), ground("vss", no_connect = True)])
 unit = dict(l = p().unit_length, w = p().unit_width)
-capacitor("C1", "mim", a = "top", b = "bn", multiplier = {m}, **unit)
-capacitor("C2", "mim", a = "top", b = "bp", multiplier = {m}, **unit)
-intents([symmetric("C1", "C2"), parasitic_symmetry()])
+capacitor("C1", "mim", a = net("top"), b = net("bn"), multiplier = {m}, **unit)
+capacitor("C2", "mim", a = net("top"), b = net("bp"), multiplier = {m}, **unit)
+intents([symmetric(part("C1"), part("C2")), parasitic_symmetry()])
 """
 
 
@@ -97,11 +97,11 @@ def two_pairs(p: PairedParameters, pdk: Pdk) -> str:
         ground("vss", no_connect = True),
     ])
     unit = dict(l = p().unit_length, w = p().unit_width)
-    capacitor("C1", "mim", a = "top", b = "bn", multiplier = 2, **unit)
-    capacitor("C2", "mim", a = "top", b = "bp", multiplier = 2, **unit)
-    capacitor("C3", "mim", a = "top", b = "cn", multiplier = 2, **unit)
-    capacitor("C4", "mim", a = "top", b = "cp", multiplier = 2, **unit)
-    intents([symmetric("C1", "C2"), symmetric("C3", "C4")])
+    capacitor("C1", "mim", a = net("top"), b = net("bn"), multiplier = 2, **unit)
+    capacitor("C2", "mim", a = net("top"), b = net("bp"), multiplier = 2, **unit)
+    capacitor("C3", "mim", a = net("top"), b = net("cn"), multiplier = 2, **unit)
+    capacitor("C4", "mim", a = net("top"), b = net("cp"), multiplier = 2, **unit)
+    intents([symmetric(part("C1"), part("C2")), symmetric(part("C3"), part("C4"))])
     """
 
 

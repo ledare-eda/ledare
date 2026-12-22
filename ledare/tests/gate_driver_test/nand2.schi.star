@@ -6,7 +6,7 @@ are both high, whose bench drives each input from copies of the gate."""
 
 ports([inp("a"), inp("b"), out("y"), supply("vdd"), ground("vss")])
 
-pmos("MPA", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = p().wp, l = p().l)
-pmos("MPB", "core", d = "y", g = "b", s = "vdd", b = "vdd", w = p().wp, l = p().l)
-nmos("MNB", "core", d = "y", g = "b", s = "mid", b = "vss", w = p().wn, l = p().l)
-nmos("MNA", "core", d = "mid", g = "a", s = "vss", b = "vss", w = p().wn, l = p().l)
+pmos("MPA", "core", d = net("y"), g = net("a"), s = net("vdd"), b = net("vdd"), w = p().wp, l = p().l)
+pmos("MPB", "core", d = net("y"), g = net("b"), s = net("vdd"), b = net("vdd"), w = p().wp, l = p().l)
+nmos("MNB", "core", d = net("y"), g = net("b"), s = net("mid"), b = net("vss"), w = p().wn, l = p().l)
+nmos("MNA", "core", d = net("mid"), g = net("a"), s = net("vss"), b = net("vss"), w = p().wn, l = p().l)

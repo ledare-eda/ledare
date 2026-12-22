@@ -5,4 +5,4 @@
 
 ports([inout("d"), inp("g"), ground("s")])
 
-nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = p().w, l = p().l, fingers = p().fingers)
+nmos("M1", "core", d = net("d"), g = net("g"), s = net("s"), b = net("s"), w = p().w, l = p().l, fingers = p().fingers)

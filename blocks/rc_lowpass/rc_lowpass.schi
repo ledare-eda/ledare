@@ -8,9 +8,9 @@ schematic(
         ground("vss"),
     ],
     symbol = box(
-        left = ["in"],
-        right = ["out"],
-        bottom = ["vss"],
+        left = [port("in")],
+        right = [port("out")],
+        bottom = [port("vss")],
         label = "RC",
     ),
     parts = {
@@ -18,13 +18,13 @@ schematic(
         "C": capacitor("mim", w = p().c_width, l = p().c_length, at = (13, 10)),
     },
     wires = [
-        wire("in", [port("in"), "R.a"]),
-        wire("out", ["R.b", port("out")]),
-        wire("out", ["C.a", y(6)]),
+        wire(net("in"), [port("in"), pin("R.a")]),
+        wire(net("out"), [pin("R.b"), port("out")]),
+        wire(net("out"), [pin("C.a"), y(6)]),
     ],
     labels = [
-        label("vss", at = "R.body"),
-        label("vss", at = "C.b"),
+        label(net("vss"), at = pin("R.body")),
+        label(net("vss"), at = pin("C.b")),
     ],
     doc = "A first-order RC low-pass filter.",
 )

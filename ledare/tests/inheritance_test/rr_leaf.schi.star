@@ -7,5 +7,5 @@ plus a small NMOS M1 whose drain net `sig` crosses R1's body on m3 via
 
 ports([inout("a"), inout("b"), inout("sig"), ground("vss")])
 
-resistor("R1", "poly_high", a = "a", b = "b", body = "vss", l = 5000)
-nmos("M1", "core", d = "sig", g = "a", s = "vss", b = "vss", w = p().w, l = p().l, fingers = 1)
+resistor("R1", "poly_high", a = net("a"), b = net("b"), body = net("vss"), l = 5000)
+nmos("M1", "core", d = net("sig"), g = net("a"), s = net("vss"), b = net("vss"), w = p().w, l = p().l, fingers = 1)

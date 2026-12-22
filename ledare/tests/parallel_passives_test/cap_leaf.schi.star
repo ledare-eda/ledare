@@ -11,7 +11,7 @@ ports([
     ground("vss", no_connect = True),
 ])
 
-capacitor("C0", "mim", a = "top", b = "b0", w = p().size, l = p().size)
-capacitor("C1", "mim", a = "top", b = "b1", w = p().size, l = p().size)
+capacitor("C0", "mim", a = net("top"), b = net("b0"), w = p().size, l = p().size)
+capacitor("C1", "mim", a = net("top"), b = net("b1"), w = p().size, l = p().size)
 
-intents([minimal_match(["C0", "C1"])])
+intents([minimal_match([part("C0"), part("C1")])])

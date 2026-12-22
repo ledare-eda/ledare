@@ -8,4 +8,4 @@ layout. Its spec, transistor_parent.spec, reads no layout."""
 
 ports([ground("b"), inp("g")])
 
-instance("X1", child("transistor"), b = "b", g = "g")
+instance("X1", child("transistor"), b = net("b"), g = net("g"))

@@ -5,5 +5,5 @@
 
 ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
 
-instance("XBUF", child("buffer"), a = "a", y = "n1", vdd = "vdd", vss = "vss")
-instance("XINV", child("inverter"), a = "n1", y = "y", vdd = "vdd", vss = "vss")
+instance("XBUF", child("buffer"), a = net("a"), y = net("n1"), vdd = net("vdd"), vss = net("vss"))
+instance("XINV", child("inverter"), a = net("n1"), y = net("y"), vdd = net("vdd"), vss = net("vss"))

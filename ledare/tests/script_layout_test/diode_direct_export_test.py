@@ -51,7 +51,7 @@ diode_direct_export = schematic_script(
     "diode_direct_export",
     """
     ports([inout("g"), ground("vss")])
-    diode("D1", "ndiode", a = "vss", c = "g", w = 1000, l = 1000)
+    diode("D1", "ndiode", a = net("vss"), c = net("g"), w = 1000, l = 1000)
     """,
     module=__name__,
 )

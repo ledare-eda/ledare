@@ -173,8 +173,8 @@ class DrawTest(unittest.TestCase):
             "parent",
             """
             ports([inout("d"), inp("g"), ground("s")])
-            instance("X1", child("first"), d = "mid", g = "g", s = "s")
-            instance("X2", child("second"), d = "d", g = "mid", s = "s")
+            instance("X1", child("first"), d = net("mid"), g = net("g"), s = net("s"))
+            instance("X2", child("second"), d = net("d"), g = net("mid"), s = net("s"))
             """,
             parameters=Stated,
             children={"first": stated, "second": stated},
@@ -382,7 +382,7 @@ class DrawTest(unittest.TestCase):
             "leaf_a",
             """
             ports([inout("d"), inp("g"), ground("s")])
-            nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = 1000, l = 280)
+            nmos("M1", "core", d = net("d"), g = net("g"), s = net("s"), b = net("s"), w = 1000, l = 280)
             """,
             parameters=Stated,
             module=__name__,
@@ -391,7 +391,7 @@ class DrawTest(unittest.TestCase):
             "leaf_b",
             """
             ports([inout("d"), inp("g"), ground("s")])
-            nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = 2000, l = 280)
+            nmos("M1", "core", d = net("d"), g = net("g"), s = net("s"), b = net("s"), w = 2000, l = 280)
             """,
             parameters=Stated,
             module=__name__,
@@ -400,8 +400,8 @@ class DrawTest(unittest.TestCase):
             "two_stage_parent",
             """
             ports([inout("d"), inp("g"), ground("s")])
-            instance("X1", child("first"), d = "mid", g = "g", s = "s")
-            instance("X2", child("second"), d = "d", g = "mid", s = "s")
+            instance("X1", child("first"), d = net("mid"), g = net("g"), s = net("s"))
+            instance("X2", child("second"), d = net("d"), g = net("mid"), s = net("s"))
             """,
             parameters=Stated,
             children={"first": leaf_a_gen, "second": leaf_b_gen},

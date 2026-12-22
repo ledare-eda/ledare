@@ -31,16 +31,16 @@ ports([
 ])
 
 unit = dict(w = p().w, l = p().l, fingers = 2)
-nmos("M0", "core", d = "tail", g = "clk", s = "vss", b = "vss", **unit)
-nmos("M1", "core", d = "outn", g = "inp", s = "tail", b = "vss", **unit)
-nmos("M2", "core", d = "outp", g = "inn", s = "tail", b = "vss", **unit)
-nmos("M3", "core", d = "outn", g = "bias", s = "vss", b = "vss", **unit)
-nmos("M4", "core", d = "outp", g = "bias", s = "vss", b = "vss", **unit)
+nmos("M0", "core", d = net("tail"), g = net("clk"), s = net("vss"), b = net("vss"), **unit)
+nmos("M1", "core", d = net("outn"), g = net("inp"), s = net("tail"), b = net("vss"), **unit)
+nmos("M2", "core", d = net("outp"), g = net("inn"), s = net("tail"), b = net("vss"), **unit)
+nmos("M3", "core", d = net("outn"), g = net("bias"), s = net("vss"), b = net("vss"), **unit)
+nmos("M4", "core", d = net("outp"), g = net("bias"), s = net("vss"), b = net("vss"), **unit)
 
 intents([
-    symmetric("M1", "M2"),
-    symmetric("M3", "M4"),
-    minimal_match(["M1", "M2"]),
-    equal_metal_coverage(["M1", "M2"]),
-    minimal_match(["M3", "M4"]),
+    symmetric(part("M1"), part("M2")),
+    symmetric(part("M3"), part("M4")),
+    minimal_match([part("M1"), part("M2")]),
+    equal_metal_coverage([part("M1"), part("M2")]),
+    minimal_match([part("M3"), part("M4")]),
 ])

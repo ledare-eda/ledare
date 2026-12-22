@@ -4,12 +4,12 @@
 """Intents that name no net of the module, of each kind that names nets."""
 
 ports([inp("a"), out("b"), ground("vss")])
-resistor("R1", "poly_high", a = "a", b = "b", body = "vss", l = 2000)
+resistor("R1", "poly_high", a = net("a"), b = net("b"), body = net("vss"), l = 2000)
 intents([
-    parasitic_symmetry(nets = ["a", "c"], exclude_capacitances = [("b", "vdd")]),
-    sensitive("d"),
-    aggressor("f"),
-    speed_critical("clk"),
-    resistance_critical("g"),
-    dummy_switch("R1", switch = "R1", node = "e", ratio = 1),
+    parasitic_symmetry(nets = [net("a"), net("c")], exclude_capacitances = [(net("b"), net("vdd"))]),
+    sensitive(net("d")),
+    aggressor(net("f")),
+    speed_critical(net("clk")),
+    resistance_critical(net("g")),
+    dummy_switch(part("R1"), switch = part("R1"), node = net("e"), ratio = 1),
 ])

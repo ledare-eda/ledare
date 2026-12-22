@@ -10,9 +10,9 @@ bottom, and s's column beside it, spanning the cell, its vias one cut."""
 
 ports([inout("d"), inp("g"), ground("s")])
 
-nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = p().w, l = p().l, fingers = p().fingers)
+nmos("M1", "core", d = net("d"), g = net("g"), s = net("s"), b = net("s"), w = p().w, l = p().l, fingers = p().fingers)
 
 # The gate's wiring, and the drain's beside it, whose coupling the spec holds
 # to a limit of its use's, 0 where the use asks for what only the schematic
 # meets (sized.spec, `schematic_only`).
-intents([sensitive("g"), aggressor("d")])
+intents([sensitive(net("g")), aggressor(net("d"))])

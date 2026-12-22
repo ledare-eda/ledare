@@ -5,4 +5,4 @@
 
 ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
 
-instance("XBUF", child("buffer"), a = "a", y = "y", vdd = "vdd", vss = "vss")
+instance("XBUF", child("buffer"), a = net("a"), y = net("y"), vdd = net("vdd"), vss = net("vss"))

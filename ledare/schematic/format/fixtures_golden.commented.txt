@@ -20,8 +20,8 @@ arguments.schi:9:13: `inp`'s `name` is positional: write it without `name = `
         inp(name = "n"),
             ^^^^^^^^^^
 arguments.schi:10:23: `supply` takes no `complement`: its keywords are `no_connect`, `at` and `doc`
-        supply("vdd", complement = "vss"),
-                      ^^^^^^^^^^^^^^^^^^
+        supply("vdd", complement = port("vss")),
+                      ^^^^^^^^^^^^^^^^^^^^^^^^
 arguments.schi:11:22: a port takes no `when`: every variant has the block's ports, as no drawn block's ports follow from its parameters, and a block whose ports do is a script
         clock("clk", when = on),
                      ^^^^^^^^^
@@ -44,23 +44,23 @@ arguments.schi:16:79: the keyword `doc` is written twice
     parts = {"M1": nmos("core", size = p().input, at = (10, 10), doc = "M1.", doc = "Again.")},
                                                                               ^^^^^^^^^^^^^^
 arguments.schi:18:9: `dummy_switch` takes `node = `, which is left out
-        dummy_switch("MD", switch = "M1", ratio = 1),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        dummy_switch(part("MD"), switch = part("M1"), ratio = 1),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 arguments.schi:19:9: `forward_biased` takes `why = `, which is left out
-        forward_biased("M1", "d"),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^
+        forward_biased(pin("M1.d")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 arguments.schi:20:9: `symmetric` takes its `b`, which is left out
-        symmetric("M1"),
-        ^^^^^^^^^^^^^^^
-arguments.schi:21:30: `mirrored` takes 2 arguments by position
-        mirrored("M1", "M2", "M3"),
-                             ^^^^
-arguments.schi:22:24: `sensitive` takes no `why`: its keywords are `when` and `doc`
-        sensitive("a", why = "a net"),
-                       ^^^^^^^^^^^^^
-arguments.schi:23:33: `common_centroid` takes no `without`: its keywords are `when` and `doc`
-        common_centroid(["M1"], without = []),
-                                ^^^^^^^^^^^^
+        symmetric(part("M1")),
+        ^^^^^^^^^^^^^^^^^^^^^
+arguments.schi:21:42: `mirrored` takes 2 arguments by position
+        mirrored(part("M1"), part("M2"), part("M3")),
+                                         ^^^^^^^^^^
+arguments.schi:22:29: `sensitive` takes no `why`: its keywords are `when` and `doc`
+        sensitive(net("a"), why = "a net"),
+                            ^^^^^^^^^^^^^
+arguments.schi:23:39: `common_centroid` takes no `without`: its keywords are `when` and `doc`
+        common_centroid([part("M1")], without = []),
+                                      ^^^^^^^^^^^^
 arguments.schi:24:28: `parasitic_symmetry` takes no argument by position
         parasitic_symmetry(["a"]),
                            ^^^^^
@@ -121,15 +121,15 @@ schematic(
         ),
     },
     labels = [
-        label("vdd", at = "C1.a"),
-        label("vss", at = "C1.b"),
-        label("a", at = "M1.g", side = "left"),
-        label("vss", at = "M1.b"),
+        label(net("vdd"), at = pin("C1.a")),
+        label(net("vss"), at = pin("C1.b")),
+        label(net("a"), at = pin("M1.g"), side = "left"),
+        label(net("vss"), at = pin("M1.b")),
     ],
     intents = [
         parasitic_symmetry(),
-        preset_match(["M1"], level = level),
-        symmetric("M1", "M1"),
+        preset_match([part("M1")], level = level),
+        symmetric(part("M1"), part("M1")),
     ],
     requires = [
         require(p().fingers > 0, why = "fingers, at least one"),
@@ -238,15 +238,15 @@ formulas_that_do_not_type.schi:14:77: `nmos`'s `fingers` is of type `Int`, and t
 formulas_that_do_not_type.schi:15:51: `resistor`'s `w` is of type `Int?`, and this formula is of type `"wide"`
         "R1": resistor("poly_high", l = 1000, w = "wide", at = (10, 10)),
                                                   ^^^^^^
-formulas_that_do_not_type.schi:19:38: `preset_match`'s `level` is of type `Level`, and this formula is of type `"precis"`
-        preset_match(["M1"], level = "precis"),
-                                     ^^^^^^^^
-formulas_that_do_not_type.schi:20:38: `preset_match`'s `level` is of type `Level`, and this formula is of type `Str`
-        preset_match(["M1"], level = p().label),
-                                     ^^^^^^^^^
-formulas_that_do_not_type.schi:21:38: `preset_match`'s `level` is of type `Level`, and this formula is of type `"four_tracks" | "three_levels"`
-        preset_match(["M1"], level = p().crossing),
-                                     ^^^^^^^^^^^^
+formulas_that_do_not_type.schi:19:44: `preset_match`'s `level` is of type `Level`, and this formula is of type `"precis"`
+        preset_match([part("M1")], level = "precis"),
+                                           ^^^^^^^^
+formulas_that_do_not_type.schi:20:44: `preset_match`'s `level` is of type `Level`, and this formula is of type `Str`
+        preset_match([part("M1")], level = p().label),
+                                           ^^^^^^^^^
+formulas_that_do_not_type.schi:21:44: `preset_match`'s `level` is of type `Level`, and this formula is of type `"four_tracks" | "three_levels"`
+        preset_match([part("M1")], level = p().crossing),
+                                           ^^^^^^^^^^^^
 formulas_that_do_not_type.schi:25:17: `require`'s test is of type `Bool`, and this formula is of type `Int`
         require(p().width, why = "a width"),
                 ^^^^^^^^^
@@ -255,10 +255,10 @@ formulas_that_do_not_type.schi:25:17: `require`'s test is of type `Bool`, and th
 geometry_refused.schi:6:24: `at` must be non-negative, got -1
         inp("a", at = (-1, 2)),
                        ^^
-geometry_refused.schi:7:23: `at` is a pin reference `"Part.pin"`, got "badpin"
-        out("y", at = "badpin"),
-                      ^^^^^^^^
-geometry_refused.schi:8:28: `at` is `(x, y)` or `"Part.pin"`
+geometry_refused.schi:7:23: `pin("badpin")` names no pin: a pin is its part, a dot and its name, `M1.d`
+        out("y", at = pin("badpin")),
+                      ^^^^^^^^^^^^^
+geometry_refused.schi:8:28: `at` is `(x, y)` or a pin, `pin("M1.d")`
         supply("vdd", at = 5),
                            ^
 geometry_refused.schi:12:15: `nmos` takes `at = `, which is left out
@@ -279,39 +279,39 @@ geometry_refused.schi:14:52: `nmos`'s `at` is an integer literal
 geometry_refused.schi:14:68: `nmos`'s `turn` is an integer literal
         "M3": nmos("core", size = p().input, at = (1.5, 2), turn = "90"),
                                                                    ^^^^
-geometry_refused.schi:17:19: `wire`'s `steps` is a list of wire steps, `[...]`
-        wire("a", "M1.g"),
-                  ^^^^^^
-geometry_refused.schi:18:22: `x`'s coordinate must be non-negative, got -1
-        wire("a", [x(-1), y("2"), port(1), "badref", (1, 2, 3)]),
-                     ^^
-geometry_refused.schi:18:29: `y`'s coordinate is an integer literal
-        wire("a", [x(-1), y("2"), port(1), "badref", (1, 2, 3)]),
-                            ^^^
-geometry_refused.schi:18:40: `port`'s `name` is a string literal, `"..."`
-        wire("a", [x(-1), y("2"), port(1), "badref", (1, 2, 3)]),
-                                       ^
-geometry_refused.schi:18:44: a wire step is a pin reference `"Part.pin"`, got "badref"
-        wire("a", [x(-1), y("2"), port(1), "badref", (1, 2, 3)]),
-                                           ^^^^^^^^
-geometry_refused.schi:18:54: a wire step is an integer pair, `(x, y)`
-        wire("a", [x(-1), y("2"), port(1), "badref", (1, 2, 3)]),
-                                                     ^^^^^^^^^
+geometry_refused.schi:17:24: `wire`'s `steps` is a list of wire steps, `[...]`
+        wire(net("a"), pin("M1.g")),
+                       ^^^^^^^^^^^
+geometry_refused.schi:18:27: `x`'s coordinate must be non-negative, got -1
+        wire(net("a"), [x(-1), y("2"), port(1), pin("badref"), (1, 2, 3)]),
+                          ^^
+geometry_refused.schi:18:34: `y`'s coordinate is an integer literal
+        wire(net("a"), [x(-1), y("2"), port(1), pin("badref"), (1, 2, 3)]),
+                                 ^^^
+geometry_refused.schi:18:45: `port`'s name is a string literal, `"..."`
+        wire(net("a"), [x(-1), y("2"), port(1), pin("badref"), (1, 2, 3)]),
+                                            ^
+geometry_refused.schi:18:49: `pin("badref")` names no pin: a pin is its part, a dot and its name, `M1.d`
+        wire(net("a"), [x(-1), y("2"), port(1), pin("badref"), (1, 2, 3)]),
+                                                ^^^^^^^^^^^^^
+geometry_refused.schi:18:64: a wire step is an integer pair, `(x, y)`
+        wire(net("a"), [x(-1), y("2"), port(1), pin("badref"), (1, 2, 3)]),
+                                                               ^^^^^^^^^
 geometry_refused.schi:21:9: `label` takes `at = `, which is left out
-        label("a"),
-        ^^^^^^^^^^
-geometry_refused.schi:22:25: `label`'s `at` is `"Part.pin"` or `(x, y)`
-        label("a", at = 123, side = "diagonal"),
-                        ^^^
-geometry_refused.schi:22:37: `label`'s `side` is "diagonal": expected `"top"`, `"bottom"`, `"left"` or `"right"`
-        label("a", at = 123, side = "diagonal"),
-                                    ^^^^^^^^^^
-geometry_refused.schi:23:42: label for supply net `vdd` takes no `side`: it is always drawn upright
-        label("vdd", at = "M1.d", side = "right"),
-                                         ^^^^^^^
-geometry_refused.schi:24:42: label for ground net `vss` takes no `side`: it is always drawn upright
-        label("vss", at = "M1.s", side = "left"),
-                                         ^^^^^^
+        label(net("a")),
+        ^^^^^^^^^^^^^^^
+geometry_refused.schi:22:30: `label`'s `at` is `(x, y)` or a pin, `pin("M1.d")`
+        label(net("a"), at = 123, side = "diagonal"),
+                             ^^^
+geometry_refused.schi:22:42: `label`'s `side` is "diagonal": expected `"top"`, `"bottom"`, `"left"` or `"right"`
+        label(net("a"), at = 123, side = "diagonal"),
+                                         ^^^^^^^^^^
+geometry_refused.schi:23:52: label for supply net `vdd` takes no `side`: it is always drawn upright
+        label(net("vdd"), at = pin("M1.d"), side = "right"),
+                                                   ^^^^^^^
+geometry_refused.schi:24:52: label for ground net `vss` takes no `side`: it is always drawn upright
+        label(net("vss"), at = pin("M1.s"), side = "left"),
+                                                   ^^^^^^
 
 == identifiers.schi
 identifiers.schi:4:1: `ｉｆ` reads as `if`, one of Python's own words, which no name can be: name it otherwise
@@ -347,8 +347,8 @@ instances.schi:8:30: a child's field is a string literal, `"..."`
         "X2": instance(child(1), at = (10, 10)),
                              ^
 instances.schi:9:38: `instance` takes no `a`: its keywords are `at`, `flip`, `turn`, `when` and `doc`
-        "X3": instance(child("leg"), a = "a", at = (10, 10)),
-                                     ^^^^^^^
+        "X3": instance(child("leg"), a = net("a"), at = (10, 10)),
+                                     ^^^^^^^^^^^^
 instances.schi:10:24: `instance` places a child, `child("field")`: the child that the block's BUILD names for that field of its parameters
         "X4": instance(p().leg, at = (10, 10)),
                        ^^^^^^^
@@ -379,8 +379,8 @@ literals.schi:6:13: `parts` is a dict, `{"M1": nmos(...), ...}`, from each drawn
     parts = [nmos("core", size = p().input)],
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 literals.schi:7:15: `intents` is a list, `[...]`
-    intents = (mirrored("M1", "M2"),),
-              ^^^^^^^^^^^^^^^^^^^^^^^
+    intents = (mirrored(part("M1"), part("M2")),),
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == literals_of_the_wrong_kind.schi
 literals_of_the_wrong_kind.schi:6:13: a port's name is a string literal, `"..."`
@@ -410,22 +410,22 @@ literals_of_the_wrong_kind.schi:15:20: a device's class is a string literal, `".
 literals_of_the_wrong_kind.schi:16:11: `**` is outside the format: write each part
         **others,
           ^^^^^^
-literals_of_the_wrong_kind.schi:19:23: `precise_match`'s `members` is a list of string literals, `["M1", "M2"]`
+literals_of_the_wrong_kind.schi:19:23: `precise_match`'s `members` is a list of parts, `[part("...")]`
         precise_match("M1, M2"),
                       ^^^^^^^^
-literals_of_the_wrong_kind.schi:20:30: `precise_match`'s `members` is a string literal, `"..."`
-        precise_match(["M1", 2]),
-                             ^
-literals_of_the_wrong_kind.schi:21:44: `precise_match`'s `electrical` is a list of string literals, `["M1", "M2"]`
-        precise_match(["M1"], electrical = "wiring_drop_match"),
-                                           ^^^^^^^^^^^^^^^^^^^
-literals_of_the_wrong_kind.schi:22:41: `precise_match`'s `without` is a list of string literals, `["M1", "M2"]`
-        precise_match(["M1"], without = None),
-                                        ^^^^
-literals_of_the_wrong_kind.schi:23:19: `symmetric`'s `a` is a string literal, `"..."`
-        symmetric(M1, "M2"),
+literals_of_the_wrong_kind.schi:20:36: `precise_match`'s `members` takes a part, not a number: write `part("M1")`
+        precise_match([part("M1"), 2]),
+                                   ^
+literals_of_the_wrong_kind.schi:21:50: `precise_match`'s `electrical` is a list of string literals, each a group property's word
+        precise_match([part("M1")], electrical = "wiring_drop_match"),
+                                                 ^^^^^^^^^^^^^^^^^^^
+literals_of_the_wrong_kind.schi:22:47: `precise_match`'s `without` is a list of string literals, each a group property's word
+        precise_match([part("M1")], without = None),
+                                              ^^^^
+literals_of_the_wrong_kind.schi:23:19: `symmetric`'s `a` takes a part, not a name: write `part("M1")`
+        symmetric(M1, part("M2")),
                   ^^
-literals_of_the_wrong_kind.schi:24:35: `parasitic_symmetry`'s `nets` is a list of string literals, `["M1", "M2"]`
+literals_of_the_wrong_kind.schi:24:35: `parasitic_symmetry`'s `nets` is a list of nets, `[net("...")]`
         parasitic_symmetry(nets = "a", capacitance = 1, resistance = None),
                                   ^^^
 literals_of_the_wrong_kind.schi:24:54: `parasitic_symmetry`'s `capacitance` is `True` or `False`
@@ -434,21 +434,21 @@ literals_of_the_wrong_kind.schi:24:54: `parasitic_symmetry`'s `capacitance` is `
 literals_of_the_wrong_kind.schi:24:70: `parasitic_symmetry`'s `resistance` is `True` or `False`
         parasitic_symmetry(nets = "a", capacitance = 1, resistance = None),
                                                                      ^^^^
-literals_of_the_wrong_kind.schi:25:52: `parasitic_symmetry`'s `exclude_capacitances` is a list of pairs of nets, each `("a", "b")`
-        parasitic_symmetry(exclude_capacitances = [["a", "b"], ("a",), "a"]),
-                                                   ^^^^^^^^^^
-literals_of_the_wrong_kind.schi:25:64: `parasitic_symmetry`'s `exclude_capacitances` is a list of pairs of nets, each `("a", "b")`
-        parasitic_symmetry(exclude_capacitances = [["a", "b"], ("a",), "a"]),
-                                                               ^^^^^^
-literals_of_the_wrong_kind.schi:25:72: `parasitic_symmetry`'s `exclude_capacitances` is a list of pairs of nets, each `("a", "b")`
-        parasitic_symmetry(exclude_capacitances = [["a", "b"], ("a",), "a"]),
-                                                                       ^^^
-literals_of_the_wrong_kind.schi:26:51: `parasitic_symmetry`'s `exclude_capacitances` is a list of pairs of nets, each `("a", "b")`
-        parasitic_symmetry(exclude_capacitances = ("a", "b")),
-                                                  ^^^^^^^^^^
-literals_of_the_wrong_kind.schi:27:25: `common_centroid`'s `members` is a list of string literals, `["M1", "M2"]`
-        common_centroid(("M1", "M2")),
-                        ^^^^^^^^^^^^
+literals_of_the_wrong_kind.schi:25:52: `parasitic_symmetry`'s `exclude_capacitances` is a list of pairs of nets, each `(net("a"), net("b"))`
+        parasitic_symmetry(exclude_capacitances = [[net("a"), net("b")], (net("a"),), net("a")]),
+                                                   ^^^^^^^^^^^^^^^^^^^^
+literals_of_the_wrong_kind.schi:25:74: `parasitic_symmetry`'s `exclude_capacitances` is a list of pairs of nets, each `(net("a"), net("b"))`
+        parasitic_symmetry(exclude_capacitances = [[net("a"), net("b")], (net("a"),), net("a")]),
+                                                                         ^^^^^^^^^^^
+literals_of_the_wrong_kind.schi:25:87: `parasitic_symmetry`'s `exclude_capacitances` is a list of pairs of nets, each `(net("a"), net("b"))`
+        parasitic_symmetry(exclude_capacitances = [[net("a"), net("b")], (net("a"),), net("a")]),
+                                                                                      ^^^^^^^^
+literals_of_the_wrong_kind.schi:26:51: `parasitic_symmetry`'s `exclude_capacitances` is a list of pairs of nets, each `(net("a"), net("b"))`
+        parasitic_symmetry(exclude_capacitances = (net("a"), net("b"))),
+                                                  ^^^^^^^^^^^^^^^^^^^^
+literals_of_the_wrong_kind.schi:27:25: `common_centroid`'s `members` is a list of parts, `[part("...")]`
+        common_centroid((part("M1"), part("M2"))),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^
 
 == named_twice.schi
 named_twice.schi:6:18: `inp` takes no `edge`: its keywords are `no_connect`, `at` and `doc`
@@ -489,10 +489,10 @@ names_and_edges.schi:7:13: `a.b` is no port's name: a letter or `_`, then letter
 names_and_edges.schi:8:18: `out` takes no `edge`: its keywords are `no_connect`, `at` and `doc`
         out("o", edge = "top"),
                  ^^^^^^^^^^^^
-names_and_edges.schi:9:35: `clk b` is no port's name: a letter or `_`, then letters, digits and `_`
-        clock("clk", complement = "clk b"),
-                                  ^^^^^^^
-names_and_edges.schi:10:36: `complement` is None or a port's name, a string literal, `"..."`
+names_and_edges.schi:9:35: `port("clk b")` names no port: a name is a letter or `_`, then letters, digits and `_`
+        clock("clk", complement = port("clk b")),
+                                  ^^^^^^^^^^^^^
+names_and_edges.schi:10:36: `complement` takes a port, not a number: write `port("inp")`
         clock("clk2", complement = 2),
                                    ^
 names_and_edges.schi:12:9: the port `a1` is stated twice, first at line 11
@@ -532,12 +532,12 @@ optional_messages.schi:16:32: `p().optional_leg` may be unset, and a `T?` has no
 optional_messages.schi:19:64: `p().optional_leg` may be unset, and a path reads a field of it only where its entry's `when` says that it is set: a switch `p().optional_leg != None`
         "M8": pmos("core", size = dummy_switch_size(p().input, p().optional_leg.ratio), at = (10, 10)),
                                                                ^^^^^^^^^^^^^^^^^^^^^^
-optional_messages.schi:22:63: `p().optional_leg` may be unset, and a path reads a field of it only where its entry's `when` says that it is set: a switch `p().optional_leg != None`
-        dummy_switch("M1", switch = "M2", node = "a", ratio = p().optional_leg.ratio),
-                                                              ^^^^^^^^^^^^^^^^^^^^^^
-optional_messages.schi:23:63: `p().spare_ratio` may be unset, and `dummy_switch`'s `ratio` reads a `ledare.Ratio` that is set: one marked LEGACY_REQUIRED, or one that its entry's `when` says is set, a switch `p().spare_ratio != None`
-        dummy_switch("M1", switch = "M2", node = "a", ratio = p().spare_ratio, when = leg),
-                                                              ^^^^^^^^^^^^^^^
+optional_messages.schi:22:80: `p().optional_leg` may be unset, and a path reads a field of it only where its entry's `when` says that it is set: a switch `p().optional_leg != None`
+        dummy_switch(part("M1"), switch = part("M2"), node = net("a"), ratio = p().optional_leg.ratio),
+                                                                               ^^^^^^^^^^^^^^^^^^^^^^
+optional_messages.schi:23:80: `p().spare_ratio` may be unset, and `dummy_switch`'s `ratio` reads a `ledare.Ratio` that is set: one marked LEGACY_REQUIRED, or one that its entry's `when` says is set, a switch `p().spare_ratio != None`
+        dummy_switch(part("M1"), switch = part("M2"), node = net("a"), ratio = p().spare_ratio, when = leg),
+                                                                               ^^^^^^^^^^^^^^^
 
 == parameters_that_do_not_read.schi
 parameters_that_do_not_read.schi:4:5: `p().gain` is a `double`, which a formula can't read
@@ -614,18 +614,18 @@ paths.schi:15:35: `size` takes a path to a `ledare.MosfetSize` of `p()`, and `p(
 paths.schi:16:35: `size` takes a path to a `ledare.MosfetSize` of `p()`, and `p().leg.ratio` is a `ledare.Ratio`
         "MA": nmos("core", size = p().leg.ratio, at = (10, 10)),
                                   ^^^^^^^^^^^^^
-paths.schi:19:63: `dummy_switch`'s `ratio` takes a path to a `ledare.Ratio` of `p()`, and `p().input` is a `ledare.MosfetSize`
-        dummy_switch("M1", switch = "M2", node = "a", ratio = p().input),
-                                                              ^^^^^^^^^
-paths.schi:20:63: `p().spare_ratio` may be unset, and `dummy_switch`'s `ratio` reads a `ledare.Ratio` that is set: one marked LEGACY_REQUIRED, or one that its entry's `when` says is set, a switch `p().spare_ratio != None`
-        dummy_switch("M1", switch = "M2", node = "a", ratio = p().spare_ratio),
-                                                              ^^^^^^^^^^^^^^^
-paths.schi:21:63: `dummy_switch`'s `ratio` takes a path to a `ledare.Ratio` of `p()`, and `p().dummies.numerator` is an `int64`
-        dummy_switch("M1", switch = "M2", node = "a", ratio = p().dummies.numerator),
-                                                              ^^^^^^^^^^^^^^^^^^^^^
-paths.schi:22:63: `dummy_switch`'s `ratio` takes a path to a `ledare.Ratio` of `p()`, and `p().gain` is a `double`
-        dummy_switch("M1", switch = "M2", node = "a", ratio = p().gain),
-                                                              ^^^^^^^^
+paths.schi:19:80: `dummy_switch`'s `ratio` takes a path to a `ledare.Ratio` of `p()`, and `p().input` is a `ledare.MosfetSize`
+        dummy_switch(part("M1"), switch = part("M2"), node = net("a"), ratio = p().input),
+                                                                               ^^^^^^^^^
+paths.schi:20:80: `p().spare_ratio` may be unset, and `dummy_switch`'s `ratio` reads a `ledare.Ratio` that is set: one marked LEGACY_REQUIRED, or one that its entry's `when` says is set, a switch `p().spare_ratio != None`
+        dummy_switch(part("M1"), switch = part("M2"), node = net("a"), ratio = p().spare_ratio),
+                                                                               ^^^^^^^^^^^^^^^
+paths.schi:21:80: `dummy_switch`'s `ratio` takes a path to a `ledare.Ratio` of `p()`, and `p().dummies.numerator` is an `int64`
+        dummy_switch(part("M1"), switch = part("M2"), node = net("a"), ratio = p().dummies.numerator),
+                                                                               ^^^^^^^^^^^^^^^^^^^^^
+paths.schi:22:80: `dummy_switch`'s `ratio` takes a path to a `ledare.Ratio` of `p()`, and `p().gain` is a `double`
+        dummy_switch(part("M1"), switch = part("M2"), node = net("a"), ratio = p().gain),
+                                                                               ^^^^^^^^
 
 == pdk.schi
 pdk.schi:4:9: `pdk()` in a schematic: a `.schi` file reads no PDK's name, and a schematic that must differ between PDKs reads a parameter
@@ -660,12 +660,12 @@ prose.schi:14:29: a `doc` is a string literal, `"..."`
 prose.schi:16:25: a device's class is a string literal, `"..."`: a block of prose, """...""", reads as its words, its paragraphs apart by blank lines, which only a `doc` and a `why` are, and symbol `art` is raw, r"""..."""
     parts = {"M1": nmos('''core''', size = p().input, at = (10, 10))},
                         ^^^^^^^^^^
-prose.schi:18:41: a blank `why`: a `why` says why the circuit may forward-bias the junction, which the circuit carries
-        forward_biased("M1", "d", why = ""),
-                                        ^^
-prose.schi:19:24: `forward_biased`'s `device` is a string literal, `"..."`: a block of prose, """...""", reads as its words, its paragraphs apart by blank lines, which only a `doc` and a `why` are, and symbol `art` is raw, r"""..."""
-        forward_biased("""M1""", "s", why = "a why"),
-                       ^^^^^^^^
+prose.schi:18:43: a blank `why`: a `why` says why the circuit may forward-bias the junction, which the circuit carries
+        forward_biased(pin("M1.d"), why = ""),
+                                          ^^
+prose.schi:19:28: `pin`'s name is a string literal, `"..."`: a block of prose, """...""", reads as its words, its paragraphs apart by blank lines, which only a `doc` and a `why` are, and symbol `art` is raw, r"""..."""
+        forward_biased(pin("""M1.s"""), why = "a why"),
+                           ^^^^^^^^^^
 prose.schi:21:37: a blank `why`: a `why` says why the schematic requires it, which a variant that fails it reads
     requires = [require(True, why = " ")],
                                     ^^^
@@ -694,8 +694,7 @@ schematic(
     },
     intents = [
         forward_biased(
-            "M1",
-            "s",
+            pin("M1.s"),
             why = """
                 the source, on a block that a hand wrote untidy, whose words read as one paragraph,
                 which the circuit carries as they read
@@ -715,42 +714,42 @@ schematic(
 reads, and prints back to itself
 
 == ratios.schi
-ratios.schi:8:63: `dummy_switch`'s `ratio` is a number that isn't an integer: a ratio is exact
-        dummy_switch("M1", switch = "M1", node = "a", ratio = 0.5),
-                                                              ^^^
-ratios.schi:9:63: `dummy_switch`'s `ratio` is (1, 0), whose denominator is 0
-        dummy_switch("M1", switch = "M1", node = "a", ratio = (1, 0)),
-                                                              ^^^^^^
-ratios.schi:10:63: `dummy_switch`'s `ratio` is an int, a pair of ints, its numerator and its denominator, as `(1, 2)`, or a path to a `ledare.Ratio` of `p()`, as `p().ratio`
-        dummy_switch("M1", switch = "M1", node = "a", ratio = (1, 2, 3)),
-                                                              ^^^^^^^^^
-ratios.schi:11:63: `dummy_switch`'s `ratio` is an int, a pair of ints, its numerator and its denominator, as `(1, 2)`, or a path to a `ledare.Ratio` of `p()`, as `p().ratio`
-        dummy_switch("M1", switch = "M1", node = "a", ratio = [1, 2]),
-                                                              ^^^^^^
-ratios.schi:12:63: `dummy_switch`'s `ratio` is an int, a pair of ints, its numerator and its denominator, as `(1, 2)`, or a path to a `ledare.Ratio` of `p()`, as `p().ratio`
-        dummy_switch("M1", switch = "M1", node = "a", ratio = "1/2"),
-                                                              ^^^^^
-ratios.schi:13:63: an integer too large for 64 bits
-        dummy_switch("M1", switch = "M1", node = "a", ratio = 99999999999999999999),
-                                                              ^^^^^^^^^^^^^^^^^^^^
-ratios.schi:14:67: `dummy_switch`'s `ratio` is a number that isn't an integer: a ratio is exact
-        dummy_switch("M1", switch = "M1", node = "a", ratio = (1, 2.0)),
-                                                                  ^^^
-ratios.schi:15:63: `dummy_switch`'s `ratio` is an int, a pair of ints, its numerator and its denominator, as `(1, 2)`, or a path to a `ledare.Ratio` of `p()`, as `p().ratio`
-        dummy_switch("M1", switch = "M1", node = "a", ratio = half),
-                                                              ^^^^
-ratios.schi:18:63: an integer too large for 64 bits
-        dummy_switch("M1", switch = "M1", node = "a", ratio = 9223372036854775808),
-                                                              ^^^^^^^^^^^^^^^^^^^
-ratios.schi:19:63: an integer too large for 64 bits
-        dummy_switch("M1", switch = "M1", node = "a", ratio = -9223372036854775809),
-                                                              ^^^^^^^^^^^^^^^^^^^^
-ratios.schi:20:64: an integer too large for 64 bits
-        dummy_switch("M1", switch = "M1", node = "a", ratio = (-9223372036854775809, 1)),
-                                                               ^^^^^^^^^^^^^^^^^^^^
-ratios.schi:21:67: an integer too large for 64 bits
-        dummy_switch("M1", switch = "M1", node = "a", ratio = (1, 9223372036854775808)),
-                                                                  ^^^^^^^^^^^^^^^^^^^
+ratios.schi:8:80: `dummy_switch`'s `ratio` is a number that isn't an integer: a ratio is exact
+        dummy_switch(part("M1"), switch = part("M1"), node = net("a"), ratio = 0.5),
+                                                                               ^^^
+ratios.schi:9:80: `dummy_switch`'s `ratio` is (1, 0), whose denominator is 0
+        dummy_switch(part("M1"), switch = part("M1"), node = net("a"), ratio = (1, 0)),
+                                                                               ^^^^^^
+ratios.schi:10:80: `dummy_switch`'s `ratio` is an int, a pair of ints, its numerator and its denominator, as `(1, 2)`, or a path to a `ledare.Ratio` of `p()`, as `p().ratio`
+        dummy_switch(part("M1"), switch = part("M1"), node = net("a"), ratio = (1, 2, 3)),
+                                                                               ^^^^^^^^^
+ratios.schi:11:80: `dummy_switch`'s `ratio` is an int, a pair of ints, its numerator and its denominator, as `(1, 2)`, or a path to a `ledare.Ratio` of `p()`, as `p().ratio`
+        dummy_switch(part("M1"), switch = part("M1"), node = net("a"), ratio = [1, 2]),
+                                                                               ^^^^^^
+ratios.schi:12:80: `dummy_switch`'s `ratio` is an int, a pair of ints, its numerator and its denominator, as `(1, 2)`, or a path to a `ledare.Ratio` of `p()`, as `p().ratio`
+        dummy_switch(part("M1"), switch = part("M1"), node = net("a"), ratio = "1/2"),
+                                                                               ^^^^^
+ratios.schi:13:80: an integer too large for 64 bits
+        dummy_switch(part("M1"), switch = part("M1"), node = net("a"), ratio = 99999999999999999999),
+                                                                               ^^^^^^^^^^^^^^^^^^^^
+ratios.schi:14:84: `dummy_switch`'s `ratio` is a number that isn't an integer: a ratio is exact
+        dummy_switch(part("M1"), switch = part("M1"), node = net("a"), ratio = (1, 2.0)),
+                                                                                   ^^^
+ratios.schi:15:80: `dummy_switch`'s `ratio` is an int, a pair of ints, its numerator and its denominator, as `(1, 2)`, or a path to a `ledare.Ratio` of `p()`, as `p().ratio`
+        dummy_switch(part("M1"), switch = part("M1"), node = net("a"), ratio = half),
+                                                                               ^^^^
+ratios.schi:18:80: an integer too large for 64 bits
+        dummy_switch(part("M1"), switch = part("M1"), node = net("a"), ratio = 9223372036854775808),
+                                                                               ^^^^^^^^^^^^^^^^^^^
+ratios.schi:19:80: an integer too large for 64 bits
+        dummy_switch(part("M1"), switch = part("M1"), node = net("a"), ratio = -9223372036854775809),
+                                                                               ^^^^^^^^^^^^^^^^^^^^
+ratios.schi:20:81: an integer too large for 64 bits
+        dummy_switch(part("M1"), switch = part("M1"), node = net("a"), ratio = (-9223372036854775809, 1)),
+                                                                                ^^^^^^^^^^^^^^^^^^^^
+ratios.schi:21:84: an integer too large for 64 bits
+        dummy_switch(part("M1"), switch = part("M1"), node = net("a"), ratio = (1, 9223372036854775808)),
+                                                                                   ^^^^^^^^^^^^^^^^^^^
 
 == raw_and_quoted.schi
 reads, and prints:
@@ -765,8 +764,8 @@ schematic(
     symbol = drawn(
         box = ((-2, -2), (2, 2)),
         pins = {
-            "a": pin((-2, 0), "left"),
-            "vss": pin((0, 2), "down"),
+            port("a"): symbol_pin((-2, 0), "left"),
+            port("vss"): symbol_pin((0, 2), "down"),
         },
         art = r"""
             <rect x="-2" y="-2" width="4" height="4" class="outline"/>
@@ -776,10 +775,99 @@ schematic(
         "M1": nmos("core", size = p().input, at = (10, 10), doc = "It's \"quoted\"."),
     },
     labels = [
-        label("a", at = "M1.g"),
-        label("vss", at = "M1.b"),
+        label(net("a"), at = pin("M1.g")),
+        label(net("vss"), at = pin("M1.b")),
     ],
 )
+
+== references.schi
+references.schi:6:23: `at` takes a pin, not a string: write `pin("M1.g")`
+        inp("a", at = "M1.g"),
+                      ^^^^^^
+references.schi:7:35: `complement` takes a port, and `net("clkb")` is a net
+        clock("clk", complement = net("clkb")),
+                                  ^^^^^^^^^^^
+references.schi:8:36: `complement` takes a port, not a string: write `port("clk")`
+        clock("clkb", complement = "clk"),
+                                   ^^^^^
+references.schi:15:13: a key of `drawn`'s `pins` takes a port, not a string: write `port("a")`
+            "a": symbol_pin((-2, 0), "left"),
+            ^^^
+references.schi:16:13: a key of `drawn`'s `pins` takes a port, and `net("vdd")` is a net
+            net("vdd"): symbol_pin((0, -2), "up"),
+            ^^^^^^^^^^
+references.schi:17:26: `pin(...)` can't stand here: `drawn`'s `pins` values take `symbol_pin((x, y), "dir")`
+            port("vss"): pin((0, 2), "down"),
+                         ^^^^^^^^^^^^^^^^^^^
+references.schi:23:14: `wire`'s `net` takes a net, not a string: write `net("a")`
+        wire("a", [port("a"), pin("M1.g")]),
+             ^^^
+references.schi:24:14: `wire`'s `net` takes a net, and `pin("M1.d")` is a pin
+        wire(pin("M1.d"), ["M1.d", y(4), net("a")]),
+             ^^^^^^^^^^^
+references.schi:24:28: a wire step takes a pin, not a string: write `pin("M1.d")`
+        wire(pin("M1.d"), ["M1.d", y(4), net("a")]),
+                           ^^^^^^
+references.schi:24:42: `net(...)` can't stand here: a wire step is `pin("M1.d")`, `port("inp")`, `(x, y)`, `x(n)` or `y(n)`
+        wire(pin("M1.d"), ["M1.d", y(4), net("a")]),
+                                         ^^^^^^^^
+references.schi:25:25: `part(...)` can't stand here: a wire step is `pin("M1.d")`, `port("inp")`, `(x, y)`, `x(n)` or `y(n)`
+        wire(net("a"), [part("M1"), pin("X1/M1.g")]),
+                        ^^^^^^^^^^
+references.schi:25:37: `pin("X1/M1.g")` names no pin: `/` reaches inside a part, and what stands here is of the scope that the file describes
+        wire(net("a"), [part("M1"), pin("X1/M1.g")]),
+                                    ^^^^^^^^^^^^^^
+references.schi:26:14: `net` takes one name, by position
+        wire(net("a", "b"), [pin(name = "M1.g"), port()]),
+             ^^^^^^^^^^^^^
+references.schi:26:30: `pin` takes one name, by position
+        wire(net("a", "b"), [pin(name = "M1.g"), port()]),
+                             ^^^^^^^^^^^^^^^^^^
+references.schi:26:50: `port` takes one name, by position
+        wire(net("a", "b"), [pin(name = "M1.g"), port()]),
+                                                 ^^^^^^
+references.schi:29:15: `label`'s `net` takes a net, not a string: write `net("vdd")`
+        label("vdd", at = pin("M1.s")),
+              ^^^^^
+references.schi:30:32: `label`'s `at` takes a pin, not a string: write `pin("M1.b")`
+        label(net("vss"), at = "M1.b"),
+                               ^^^^^^
+references.schi:31:32: `label`'s `at` takes a pin, and `net("M1.b")` is a net
+        label(net("vss"), at = net("M1.b")),
+                               ^^^^^^^^^^^
+references.schi:34:19: `symmetric`'s `a` takes a part, not a string: write `part("M1")`
+        symmetric("M1", net("M2")),
+                  ^^^^
+references.schi:34:25: `symmetric`'s `b` takes a part, and `net("M2")` is a net
+        symmetric("M1", net("M2")),
+                        ^^^^^^^^^
+references.schi:35:24: `precise_match`'s `members` takes a part, not a string: write `part("M1")`
+        precise_match(["M1", pin("M2.d")]),
+                       ^^^^
+references.schi:35:30: `precise_match`'s `members` takes a part, and `pin("M2.d")` is a pin
+        precise_match(["M1", pin("M2.d")]),
+                             ^^^^^^^^^^^
+references.schi:36:19: `sensitive`'s `net` takes a net, not a string: write `net("a")`
+        sensitive("a"),
+                  ^^^
+references.schi:37:24: `aging_critical`'s `device` takes a part, and `pin("M1.d")` is a pin
+        aging_critical(pin("M1.d")),
+                       ^^^^^^^^^^^
+references.schi:38:24: `forward_biased`'s `junction` takes a pin, and `part("M1")` is a part
+        forward_biased(part("M1"), why = "a why"),
+                       ^^^^^^^^^^
+references.schi:39:43: `dummy_switch`'s `switch` takes a part, not a string: write `part("M1")`
+        dummy_switch(part("MD"), switch = "M1", node = pin("M1.d"), ratio = 1),
+                                          ^^^^
+references.schi:39:56: `dummy_switch`'s `node` takes a net, and `pin("M1.d")` is a pin
+        dummy_switch(part("MD"), switch = "M1", node = pin("M1.d"), ratio = 1),
+                                                       ^^^^^^^^^^^
+references.schi:40:36: `parasitic_symmetry`'s `nets` takes a net, not a string: write `net("a")`
+        parasitic_symmetry(nets = ["a"], exclude_capacitances = [("a", net("b"))]),
+                                   ^^^
+references.schi:40:67: `parasitic_symmetry`'s `exclude_capacitances` takes a net, not a string: write `net("a")`
+        parasitic_symmetry(nets = ["a"], exclude_capacitances = [("a", net("b"))]),
+                                                                  ^^^
 
 == schematic_keywords.schi
 schematic_keywords.schi:4:1: `schematic` takes `ports = `, which is left out
@@ -985,9 +1073,9 @@ when_refused.schi:19:68: a `when` is a conjunction of switches: the names of `Bo
 when_refused.schi:20:67: `dummy_switch_size` takes no `when`: it takes no keywords
         "M8": nmos("core", size = dummy_switch_size(p().input, 1, when = on), at = (10, 10)),
                                                                   ^^^^^^^^^
-when_refused.schi:23:31: a `when` is a conjunction of switches: the names of `Bool` formulas, each maybe under `not`, joined by `and`; bind a condition to a name at the top of the file
-        sensitive("a", when = on > 1),
-                              ^^^^^^
+when_refused.schi:23:36: a `when` is a conjunction of switches: the names of `Bool` formulas, each maybe under `not`, joined by `and`; bind a condition to a name at the top of the file
+        sensitive(net("a"), when = on > 1),
+                                   ^^^^^^
 when_refused.schi:26:34: `require` takes no `when`: its keyword is `why`
         require(True, why = "w", when = on),
                                  ^^^^^^^^^
@@ -1003,14 +1091,14 @@ words_out_of_place.schi:5:33: `ports` takes a port's word (`inp(...)`, `out(...)
     ports = [nmos("core"), vss, "vdd", ground("vss")],
                                 ^^^^^
 words_out_of_place.schi:6:20: `inp(...)` can't stand here: a part in `parts` is a device's word, `nmos(...)`, `pmos(...)`, `resistor(...)`, `capacitor(...)` or `diode(...)`, or `instance(...)`
-    parts = {"M1": inp("a"), "M2": precise_match(["M1"]), "M3": child("leg")},
+    parts = {"M1": inp("a"), "M2": precise_match([part("M1")]), "M3": child("leg")},
                    ^^^^^^^^
 words_out_of_place.schi:6:36: `precise_match(...)` can't stand here: a part in `parts` is a device's word, `nmos(...)`, `pmos(...)`, `resistor(...)`, `capacitor(...)` or `diode(...)`, or `instance(...)`
-    parts = {"M1": inp("a"), "M2": precise_match(["M1"]), "M3": child("leg")},
-                                   ^^^^^^^^^^^^^^^^^^^^^
-words_out_of_place.schi:6:65: `child(...)` can't stand here: a part in `parts` is a device's word, `nmos(...)`, `pmos(...)`, `resistor(...)`, `capacitor(...)` or `diode(...)`, or `instance(...)`
-    parts = {"M1": inp("a"), "M2": precise_match(["M1"]), "M3": child("leg")},
-                                                                ^^^^^^^^^^^^
+    parts = {"M1": inp("a"), "M2": precise_match([part("M1")]), "M3": child("leg")},
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+words_out_of_place.schi:6:71: `child(...)` can't stand here: a part in `parts` is a device's word, `nmos(...)`, `pmos(...)`, `resistor(...)`, `capacitor(...)` or `diode(...)`, or `instance(...)`
+    parts = {"M1": inp("a"), "M2": precise_match([part("M1")]), "M3": child("leg")},
+                                                                      ^^^^^^^^^^^^
 words_out_of_place.schi:7:16: `require(...)` can't stand here: `intents` takes an intent's word, as `mirrored(...)`, `precise_match(...)`, `preset_match(...)` or `common_centroid(...)`
     intents = [require(True, why = "w"), schematic(), p()],
                ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1021,8 +1109,8 @@ words_out_of_place.schi:7:55: `p(...)` can't stand here: `intents` takes an inte
     intents = [require(True, why = "w"), schematic(), p()],
                                                       ^^^
 words_out_of_place.schi:8:17: `mirrored(...)` can't stand here: `requires` takes `require(...)`
-    requires = [mirrored("M1", "M2"), True],
-                ^^^^^^^^^^^^^^^^^^^^
-words_out_of_place.schi:8:39: `requires` takes `require(...)`
-    requires = [mirrored("M1", "M2"), True],
-                                      ^^^^
+    requires = [mirrored(part("M1"), part("M2")), True],
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+words_out_of_place.schi:8:51: `requires` takes `require(...)`
+    requires = [mirrored(part("M1"), part("M2")), True],
+                                                  ^^^^

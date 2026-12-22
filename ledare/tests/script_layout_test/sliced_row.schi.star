@@ -18,6 +18,6 @@ ports(
 
 unit = dict(w = p().drawn.w, l = p().drawn.l, fingers = p().drawn.fingers)
 for i in range(3):
-    nmos("M%d" % i, "core", d = "d%d" % i, g = "g%d" % i, s = "vss", b = "vss", **unit)
+    nmos("M%d" % i, "core", d = net("d%d" % i), g = net("g%d" % i), s = net("vss"), b = net("vss"), **unit)
 
-instance("X3", child("drawn"), inp = "inp", inn = "inn", outp = "outp", outn = "outn", vss = "vss")
+instance("X3", child("drawn"), inp = net("inp"), inn = net("inn"), outp = net("outp"), outn = net("outn"), vss = net("vss"))

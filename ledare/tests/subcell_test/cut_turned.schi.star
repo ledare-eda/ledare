@@ -15,8 +15,8 @@ direction, as it should. It has no layout code of its own."""
 
 ports([inout("d"), inout("d1"), inout("d2"), inout("n"), inp("g"), ground("s")])
 
-nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = p().w, l = p().l, fingers = 2)
+nmos("M1", "core", d = net("d"), g = net("g"), s = net("s"), b = net("s"), w = p().w, l = p().l, fingers = 2)
 for name, drain in (("M2", "d1"), ("M3", "d2")):
-    nmos(name, "core", d = drain, g = "g", s = "n", b = "s", w = p().w, l = p().l)
+    nmos(name, "core", d = net(drain), g = net("g"), s = net("n"), b = net("s"), w = p().w, l = p().l)
 
-intents([minimal_match(["M2", "M3"])])
+intents([minimal_match([part("M2"), part("M3")])])

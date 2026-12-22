@@ -6,8 +6,8 @@ use crate::testing::outcome;
 #[test]
 fn a_pin_left_open_is_no_nearest_net() {
     let script = "ports([inp(\"a\"), out(\"b\")])\n\
-                  resistor(\"R1\", \"poly_high\", a = \"a\", b = \"b\", body = no_connect(\"spore\"), l = 1)\n\
-                  resistor(\"R2\", \"poly_high\", a = \"a\", b = \"b\", body = \"spare\", l = 1)\n";
+                  resistor(\"R1\", \"poly_high\", a = net(\"a\"), b = net(\"b\"), body = no_connect(\"spore\"), l = 1)\n\
+                  resistor(\"R2\", \"poly_high\", a = net(\"a\"), b = net(\"b\"), body = net(\"spare\"), l = 1)\n";
     assert!(
         outcome(script).contains("on two pins at least. A pin left open"),
         "{}",
@@ -18,7 +18,7 @@ fn a_pin_left_open_is_no_nearest_net() {
 #[test]
 fn a_port_and_a_pin_left_open_on_its_own_net_pass() {
     let script = "ports([inp(\"a\"), out(\"b\"), ground(\"vss\", no_connect = True)])\n\
-                  resistor(\"R1\", \"poly_high\", a = \"a\", b = \"b\", body = no_connect(), l = 1)\n";
+                  resistor(\"R1\", \"poly_high\", a = net(\"a\"), b = net(\"b\"), body = no_connect(), l = 1)\n";
     assert!(
         outcome(script).contains("part R1 resistor poly_high a=a b=b body=R1.body (open)"),
         "{}",
@@ -29,8 +29,8 @@ fn a_port_and_a_pin_left_open_on_its_own_net_pass() {
 #[test]
 fn names_that_differ_only_in_case_fail_at_the_later_spelling() {
     let script = "ports([inp(\"en\"), inp(\"a\"), supply(\"vdd\"), ground(\"vss\")])\n\
-                  pmos(\"M1\", \"core\", d = \"eN\", g = \"en\", s = \"vdd\", b = \"vdd\", w = 1000, l = 280)\n\
-                  nmos(\"m1\", \"core\", d = \"eN\", g = \"a\", s = \"vss\", b = \"vss\", w = 1000, l = 280)\n";
+                  pmos(\"M1\", \"core\", d = net(\"eN\"), g = net(\"en\"), s = net(\"vdd\"), b = net(\"vdd\"), w = 1000, l = 280)\n\
+                  nmos(\"m1\", \"core\", d = net(\"eN\"), g = net(\"a\"), s = net(\"vss\"), b = net(\"vss\"), w = 1000, l = 280)\n";
     let lines: Vec<String> = outcome(script)
         .lines()
         .filter(|line| line.starts_with("test.schi.star"))
@@ -55,9 +55,9 @@ fn a_clash_is_at_the_later_spelling_in_the_text_however_late_a_function_runs() {
     let script = concat!(
         "ports([inp(\"a\"), out(\"b\")])\n",
         "def helper():\n",
-        "    resistor(\"R1\", \"poly_high\", a = \"en\", b = \"a\", body = \"b\", l = 1)\n",
-        "resistor(\"r1\", \"poly_high\", a = \"eN\", b = \"a\", body = \"b\", l = 1)\n",
-        "resistor(\"R2\", \"poly_high\", a = \"en\", b = \"eN\", body = \"b\", l = 1)\n",
+        "    resistor(\"R1\", \"poly_high\", a = net(\"en\"), b = net(\"a\"), body = net(\"b\"), l = 1)\n",
+        "resistor(\"r1\", \"poly_high\", a = net(\"eN\"), b = net(\"a\"), body = net(\"b\"), l = 1)\n",
+        "resistor(\"R2\", \"poly_high\", a = net(\"en\"), b = net(\"eN\"), body = net(\"b\"), l = 1)\n",
         "helper()\n",
     );
     let lines: Vec<String> = outcome(script)
@@ -81,8 +81,8 @@ fn a_clash_is_at_the_later_spelling_in_the_text_however_late_a_function_runs() {
 #[test]
 fn two_failures_at_one_place_keep_the_pins_order() {
     let script = "ports([inp(\"a\")])\n\
-                  resistor(\"R1\", \"poly_high\", a = \"a\", b = \"zz\", body = \"yy\", l = 1)\n\
-                  resistor(\"R2\", \"poly_high\", a = \"a\", b = \"xx\", body = \"xx\", l = 1)\n";
+                  resistor(\"R1\", \"poly_high\", a = net(\"a\"), b = net(\"zz\"), body = net(\"yy\"), l = 1)\n\
+                  resistor(\"R2\", \"poly_high\", a = net(\"a\"), b = net(\"xx\"), body = net(\"xx\"), l = 1)\n";
     let lines: Vec<String> = outcome(script)
         .lines()
         .filter(|line| line.starts_with("test.schi.star"))
@@ -97,9 +97,9 @@ fn two_failures_at_one_place_keep_the_pins_order() {
 fn a_net_that_begins_with_an_extracted_devices_name_fails_where_it_is_first_stated() {
     // A NAND's series node `x2`, and a port `X1`; `mx` and `xx1` pass.
     let script = "ports([inp(\"a\"), inp(\"X1\"), inp(\"xx1\"), out(\"y\"), ground(\"vss\")])\n\
-                  nmos(\"MN1\", \"core\", d = \"y\", g = \"a\", s = \"x2\", b = \"vss\", w = 1000, l = 280)\n\
-                  nmos(\"MN2\", \"core\", d = \"x2\", g = \"X1\", s = \"mx\", b = \"vss\", w = 1000, l = 280)\n\
-                  nmos(\"MN3\", \"core\", d = \"mx\", g = \"xx1\", s = \"vss\", b = \"vss\", w = 1000, l = 280)\n";
+                  nmos(\"MN1\", \"core\", d = net(\"y\"), g = net(\"a\"), s = net(\"x2\"), b = net(\"vss\"), w = 1000, l = 280)\n\
+                  nmos(\"MN2\", \"core\", d = net(\"x2\"), g = net(\"X1\"), s = net(\"mx\"), b = net(\"vss\"), w = 1000, l = 280)\n\
+                  nmos(\"MN3\", \"core\", d = net(\"mx\"), g = net(\"xx1\"), s = net(\"vss\"), b = net(\"vss\"), w = 1000, l = 280)\n";
     let lines: Vec<String> = outcome(script)
         .lines()
         .filter(|line| line.starts_with("test.schi.star"))
@@ -125,9 +125,9 @@ fn a_net_that_begins_with_an_extracted_devices_name_fails_where_it_is_first_stat
 fn inverter_on(net: &str, intents: &str) -> String {
     format!(
         "ports([inp(\"a\"), out(\"y\"), supply(\"vdd\"), ground(\"vss\")])\n\
-         pmos(\"M1\", \"core\", d = \"{net}\", g = \"a\", s = \"vdd\", b = \"vdd\", w = 1000, l = 280)\n\
-         nmos(\"M2\", \"core\", d = \"{net}\", g = \"a\", s = \"vss\", b = \"vss\", w = 1000, l = 280)\n\
-         nmos(\"M3\", \"core\", d = \"y\", g = \"{net}\", s = \"vss\", b = \"vss\", w = 1000, l = 280)\n\
+         pmos(\"M1\", \"core\", d = net(\"{net}\"), g = net(\"a\"), s = net(\"vdd\"), b = net(\"vdd\"), w = 1000, l = 280)\n\
+         nmos(\"M2\", \"core\", d = net(\"{net}\"), g = net(\"a\"), s = net(\"vss\"), b = net(\"vss\"), w = 1000, l = 280)\n\
+         nmos(\"M3\", \"core\", d = net(\"y\"), g = net(\"{net}\"), s = net(\"vss\"), b = net(\"vss\"), w = 1000, l = 280)\n\
          intents([{intents}])\n"
     )
 }
@@ -142,7 +142,7 @@ fn failures(script: &str) -> Vec<String> {
 
 #[test]
 fn a_net_named_by_its_first_pin_passes() {
-    let script = inverter_on("M1.d", "sensitive(\"M1.d\")");
+    let script = inverter_on("M1.d", "sensitive(net(\"M1.d\"))");
     assert_eq!(
         failures(&script),
         Vec::<String>::new(),
@@ -170,9 +170,8 @@ fn a_dotted_net_is_held_to_its_first_pin_where_the_text_first_states_it() {
     assert_eq!(
         failures(&inverter_on("a.b.c", "")),
         [
-            "test.schi.star:2:1: net `a.b.c` has a dot, which a net's name has only as a pin's: a \
-          part, `.` and a pin of it that is on the net and is the first of the net's pins in \
-          alphabetical order, `M1.d`"
+            "test.schi.star:2:24: `net(\"a.b.c\")` names no net: it has a dot only where a pin \
+             names it, `M1.d`"
         ]
     );
 }
@@ -182,24 +181,24 @@ fn an_intent_that_names_a_net_by_another_pin_is_told_the_name_to_write() {
     assert_eq!(
         failures(&inverter_on(
             "M1.d",
-            "sensitive(\"M3.g\"), sensitive(\"M3.s\")"
+            "sensitive(net(\"M3.g\")), sensitive(net(\"M3.s\"))"
         )),
         [
             "test.schi.star:5:10: `sensitive` names `M3.g`, which is on the net `M1.d`; write \
              `M1.d`",
-            "test.schi.star:5:29: `sensitive` names `M3.s`, which is on the net `vss`; write \
+            "test.schi.star:5:34: `sensitive` names `M3.s`, which is on the net `vss`; write \
              `vss`",
         ]
     );
     assert_eq!(
         failures(&inverter_on(
             "out",
-            "sensitive(\"M1.d\"), sensitive(\"zz\")"
+            "sensitive(net(\"M1.d\")), sensitive(net(\"zz\"))"
         )),
         [
             "test.schi.star:5:10: `sensitive` names `M1.d`, which is on the net `out`; write \
              `out`",
-            "test.schi.star:5:29: `sensitive` names `zz`, which is no net of the module",
+            "test.schi.star:5:34: `sensitive` names `zz`, which is no net of the module",
         ]
     );
 }

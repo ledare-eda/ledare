@@ -685,16 +685,16 @@ fn main() {
     std::fs::write(
         &alpha_script,
         "ports([inp(\"a\"), out(\"y\"), ground(\"vss\")])\n\
-         resistor(\"R1\", \"poly_high\", a = \"a\", b = \"y\", body = \"vss\", l = 2000)\n\
-         symbol(box(left = [\"a\"], right = [\"y\"], bottom = [\"vss\"], label = \"ALPHA\"))\n",
+         resistor(\"R1\", \"poly_high\", a = net(\"a\"), b = net(\"y\"), body = net(\"vss\"), l = 2000)\n\
+         symbol(box(left = [port(\"a\")], right = [port(\"y\")], bottom = [port(\"vss\")], label = \"ALPHA\"))\n",
     )
     .expect("write alpha script");
     let beta_script = directory.join("beta.schi.star");
     std::fs::write(
         &beta_script,
         "ports([inp(\"a\"), out(\"y\"), ground(\"vss\")])\n\
-         resistor(\"R1\", \"poly_high\", a = \"a\", b = \"y\", body = \"vss\", l = 4000)\n\
-         symbol(box(left = [\"a\"], right = [\"y\"], bottom = [\"vss\"], label = \"BETA\"))\n",
+         resistor(\"R1\", \"poly_high\", a = net(\"a\"), b = net(\"y\"), body = net(\"vss\"), l = 4000)\n\
+         symbol(box(left = [port(\"a\")], right = [port(\"y\")], bottom = [port(\"vss\")], label = \"BETA\"))\n",
     )
     .expect("write beta script");
 
@@ -939,8 +939,8 @@ fn main() {
             &big_sym_script,
             format!(
                 "ports([inp(\"a\"), out(\"y\"), ground(\"vss\")])\n\
-                 resistor(\"R1\", \"poly_high\", a = \"a\", b = \"y\", body = \"vss\", l = 2000)\n\
-                 symbol(box(left = [\"a\"], right = [\"y\"], bottom = [\"vss\"], size = (6, 4), art = '{art_lines}'))\n"
+                 resistor(\"R1\", \"poly_high\", a = net(\"a\"), b = net(\"y\"), body = net(\"vss\"), l = 2000)\n\
+                 symbol(box(left = [port(\"a\")], right = [port(\"y\")], bottom = [port(\"vss\")], size = (6, 4), art = '{art_lines}'))\n"
             ),
         )
         .expect("write big_sym script");

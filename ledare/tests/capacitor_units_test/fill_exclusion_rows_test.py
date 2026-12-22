@@ -115,7 +115,7 @@ _TINY_CELL = schematic_script(
     "tiny_cell",
     """
     ports([inout("d"), inp("g"), ground("vss")])
-    nmos("M1", "core", d = "d", g = "g", s = "vss", b = "vss", w = 1000, l = 280)
+    nmos("M1", "core", d = net("d"), g = net("g"), s = net("vss"), b = net("vss"), w = 1000, l = 280)
     """,
     parameters=UnitsParameters,
     module=__name__,
@@ -147,8 +147,8 @@ _SPLIT_ACROSS_CELLS = schematic_script(
     "split_across_cells",
     """
     ports([inout("top"), inout("b1"), inout("cell_d"), inp("cell_g"), ground("vss")])
-    capacitor("C1", "mim", a = "top", b = "b1", w = 5000, l = 5000, multiplier = 2)
-    instance("XCELL", child("tiny_cell"), d = "cell_d", g = "cell_g", vss = "vss")
+    capacitor("C1", "mim", a = net("top"), b = net("b1"), w = 5000, l = 5000, multiplier = 2)
+    instance("XCELL", child("tiny_cell"), d = net("cell_d"), g = net("cell_g"), vss = net("vss"))
     """,
     parameters=UnitsParameters,
     children={"tiny_cell": _tiny_cell_child},
@@ -164,16 +164,16 @@ _MIXED_CLEARING_MIDDLE = schematic_script(
         inout("x_top"), inout("x_b0"), inout("x_b1"), inout("x_bd"),
         ground("vss"),
     ])
-    capacitor("C1", "mim", a = "a1", b = "b1", w = 5000, l = 5000)
-    capacitor("C2", "mim", a = "a2", b = "b2", w = 5000, l = 5000)
+    capacitor("C1", "mim", a = net("a1"), b = net("b1"), w = 5000, l = 5000)
+    capacitor("C2", "mim", a = net("a2"), b = net("b2"), w = 5000, l = 5000)
     instance(
         "X1",
         child("two_bit"),
-        top = "x_top",
-        b0 = "x_b0",
-        b1 = "x_b1",
-        bd = "x_bd",
-        vss = "vss",
+        top = net("x_top"),
+        b0 = net("x_b0"),
+        b1 = net("x_b1"),
+        bd = net("x_bd"),
+        vss = net("vss"),
     )
     """,
     parameters=UnitsParameters,
@@ -186,7 +186,7 @@ _ONE_CAP_TWO_UNITS = schematic_script(
     "one_cap_two_units",
     """
     ports([inout("top"), inout("b1"), ground("vss", no_connect = True)])
-    capacitor("C1", "mim", a = "top", b = "b1", w = 5000, l = 5000, multiplier = 2)
+    capacitor("C1", "mim", a = net("top"), b = net("b1"), w = 5000, l = 5000, multiplier = 2)
     """,
     parameters=UnitsParameters,
     module=__name__,
@@ -196,7 +196,7 @@ _ONE_CAP_THREE_UNITS = schematic_script(
     "one_cap_three_units",
     """
     ports([inout("top"), inout("b1"), ground("vss", no_connect = True)])
-    capacitor("C1", "mim", a = "top", b = "b1", w = 5000, l = 5000, multiplier = 3)
+    capacitor("C1", "mim", a = net("top"), b = net("b1"), w = 5000, l = 5000, multiplier = 3)
     """,
     parameters=UnitsParameters,
     module=__name__,
@@ -210,9 +210,9 @@ _THREE_CAPS = schematic_script(
         inout("a2"), inout("b2"),
         inout("a3"), inout("b3"),
     ])
-    capacitor("C1", "mim", a = "a1", b = "b1", w = 5000, l = 5000)
-    capacitor("C2", "mim", a = "a2", b = "b2", w = 5000, l = 5000)
-    capacitor("C3", "mim", a = "a3", b = "b3", w = 5000, l = 5000)
+    capacitor("C1", "mim", a = net("a1"), b = net("b1"), w = 5000, l = 5000)
+    capacitor("C2", "mim", a = net("a2"), b = net("b2"), w = 5000, l = 5000)
+    capacitor("C3", "mim", a = net("a3"), b = net("b3"), w = 5000, l = 5000)
     """,
     parameters=UnitsParameters,
     module=__name__,
@@ -227,10 +227,10 @@ _FOUR_CAPS = schematic_script(
         inout("a3"), inout("b3"),
         inout("a4"), inout("b4"),
     ])
-    capacitor("C1", "mim", a = "a1", b = "b1", w = 5000, l = 5000)
-    capacitor("C2", "mim", a = "a2", b = "b2", w = 5000, l = 5000)
-    capacitor("C3", "mim", a = "a3", b = "b3", w = 5000, l = 5000)
-    capacitor("C4", "mim", a = "a4", b = "b4", w = 5000, l = 5000)
+    capacitor("C1", "mim", a = net("a1"), b = net("b1"), w = 5000, l = 5000)
+    capacitor("C2", "mim", a = net("a2"), b = net("b2"), w = 5000, l = 5000)
+    capacitor("C3", "mim", a = net("a3"), b = net("b3"), w = 5000, l = 5000)
+    capacitor("C4", "mim", a = net("a4"), b = net("b4"), w = 5000, l = 5000)
     """,
     parameters=UnitsParameters,
     module=__name__,
@@ -240,8 +240,8 @@ _TWO_CAPS = schematic_script(
     "two_caps",
     """
     ports([inout("a1"), inout("b1"), inout("a2"), inout("b2")])
-    capacitor("C1", "mim", a = "a1", b = "b1", w = 6000, l = 5000)
-    capacitor("C2", "mim", a = "a2", b = "b2", w = 6000, l = 5000)
+    capacitor("C1", "mim", a = net("a1"), b = net("b1"), w = 6000, l = 5000)
+    capacitor("C2", "mim", a = net("a2"), b = net("b2"), w = 6000, l = 5000)
     """,
     parameters=UnitsParameters,
     module=__name__,
@@ -256,16 +256,16 @@ _CAPS_AROUND_BLOCK = schematic_script(
         inout("x_top"), inout("x_b0"), inout("x_b1"), inout("x_bd"),
         ground("vss"),
     ])
-    capacitor("C1", "mim", a = "a1", b = "b1", w = 5000, l = 5000)
-    capacitor("C2", "mim", a = "a2", b = "b2", w = 5000, l = 5000)
+    capacitor("C1", "mim", a = net("a1"), b = net("b1"), w = 5000, l = 5000)
+    capacitor("C2", "mim", a = net("a2"), b = net("b2"), w = 5000, l = 5000)
     instance(
         "X1",
         child("two_bit"),
-        top = "x_top",
-        b0 = "x_b0",
-        b1 = "x_b1",
-        bd = "x_bd",
-        vss = "vss",
+        top = net("x_top"),
+        b0 = net("x_b0"),
+        b1 = net("x_b1"),
+        bd = net("x_bd"),
+        vss = net("vss"),
     )
     """,
     parameters=UnitsParameters,
@@ -281,15 +281,15 @@ _CAP_OVER_BLOCK = schematic_script(
         inout("x_top"), inout("x_b0"), inout("x_b1"), inout("x_bd"),
         ground("vss"),
     ])
-    capacitor("C1", "mim", a = "cap_a", b = "cap_b", w = 5000, l = 5000)
+    capacitor("C1", "mim", a = net("cap_a"), b = net("cap_b"), w = 5000, l = 5000)
     instance(
         "X1",
         child("two_bit"),
-        top = "x_top",
-        b0 = "x_b0",
-        b1 = "x_b1",
-        bd = "x_bd",
-        vss = "vss",
+        top = net("x_top"),
+        b0 = net("x_b0"),
+        b1 = net("x_b1"),
+        bd = net("x_bd"),
+        vss = net("vss"),
     )
     """,
     parameters=UnitsParameters,
@@ -306,24 +306,24 @@ _BLOCKS_AROUND_CAP = schematic_script(
         inout("x2_top"), inout("x2_b0"), inout("x2_b1"), inout("x2_bd"),
         ground("vss"),
     ])
-    capacitor("C1", "mim", a = "cap_a", b = "cap_b", w = 5000, l = 5000)
+    capacitor("C1", "mim", a = net("cap_a"), b = net("cap_b"), w = 5000, l = 5000)
     instance(
         "X1",
         child("two_bit"),
-        top = "x1_top",
-        b0 = "x1_b0",
-        b1 = "x1_b1",
-        bd = "x1_bd",
-        vss = "vss",
+        top = net("x1_top"),
+        b0 = net("x1_b0"),
+        b1 = net("x1_b1"),
+        bd = net("x1_bd"),
+        vss = net("vss"),
     )
     instance(
         "X2",
         child("two_bit"),
-        top = "x2_top",
-        b0 = "x2_b0",
-        b1 = "x2_b1",
-        bd = "x2_bd",
-        vss = "vss",
+        top = net("x2_top"),
+        b0 = net("x2_b0"),
+        b1 = net("x2_b1"),
+        bd = net("x2_bd"),
+        vss = net("vss"),
     )
     """,
     parameters=UnitsParameters,

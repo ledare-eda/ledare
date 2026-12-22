@@ -84,8 +84,8 @@ def held(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     length = pdk.device_class("core").min_length_nm
     return f"""
         ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
-        pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = {width}, l = {length})
-        nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = {width}, l = {length})
+        pmos("MP", "core", d = net("y"), g = net("a"), s = net("vdd"), b = net("vdd"), w = {width}, l = {length})
+        nmos("MN", "core", d = net("y"), g = net("a"), s = net("vss"), b = net("vss"), w = {width}, l = {length})
     """
 
 
@@ -123,7 +123,7 @@ held_pair = schematic_script(
         ] + [ground("vss")],
     )
     for k in ("1", "2"):
-        instance("X" + k, child("held"), a = "a" + k, y = "y" + k, vdd = "vdd" + k, vss = "vss")
+        instance("X" + k, child("held"), a = net("a" + k), y = net("y" + k), vdd = net("vdd" + k), vss = net("vss"))
     """,
     parameters=units_pb2.Length,
     children={"held": held},

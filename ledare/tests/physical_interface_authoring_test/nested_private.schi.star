@@ -12,5 +12,5 @@ ports([
     ground("vss"),
 ])
 
-instance("XB1", child("buf"), a = "a_l", y = "y_l", vdd = "vdd", vss = "vss")
-instance("XB2", child("buf"), a = "a_r", y = "y_r", vdd = "vdd", vss = "vss")
+instance("XB1", child("buf"), a = net("a_l"), y = net("y_l"), vdd = net("vdd"), vss = net("vss"))
+instance("XB2", child("buf"), a = net("a_r"), y = net("y_r"), vdd = net("vdd"), vss = net("vss"))

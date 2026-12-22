@@ -142,7 +142,7 @@ pub enum PortRole {
     Clock,
 }
 
-/// Reference to a named pin on a named part (`"M1.g"`).
+/// Reference to a named pin on a named part (`pin("M1.g")`).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PinRef {
     /// Part name.
@@ -176,7 +176,7 @@ impl fmt::Display for PinRef {
     }
 }
 
-/// Where a port's flag is placed (`at = (x, y)` or `at = "M1.g"`).
+/// Where a port's flag is placed (`at = (x, y)` or `at = pin("M1.g")`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PortAt {
     /// Free grid point; reached by one wire naming `WireStep::Port`.
@@ -358,7 +358,7 @@ impl fmt::Display for Track {
 /// One step in a wire's `steps` list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WireStep {
-    /// Start or end at a part's pin (`"M1.g"`).
+    /// Start or end at a part's pin (`pin("M1.g")`).
     Pin(PinRef),
     /// Start or end at a port's flag (`port("a")`).
     Port(String),
@@ -380,7 +380,7 @@ pub struct WireInput {
     pub source: Option<SourceSpan>,
 }
 
-/// Where a label is placed (`at = "MP.b"` or `at = (x, y)`).
+/// Where a label is placed (`at = pin("MP.b")` or `at = (x, y)`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LabelAt {
     /// Attached to a part's pin, putting that pin on the label's net.

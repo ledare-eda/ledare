@@ -5,4 +5,4 @@
 
 ports([inout("a"), inout("c")])
 
-noted = {"1 µm²": diode("D1", "ndiod", a = "a", c = "c", w = 1000, l = 1000)}
+noted = {"1 µm²": diode("D1", "ndiod", a = net("a"), c = net("c"), w = 1000, l = 1000)}

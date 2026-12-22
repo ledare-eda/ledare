@@ -279,8 +279,8 @@ def marked(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     length = pdk.device_class("core").min_length_nm
     return f"""
         ports([supply("vdd"), inout("g"), ground("vss")])
-        nmos("M1", "core", d = "vdd", g = "g", s = "vss", b = "vss", w = 2000, l = {length}, fingers = 2)
-        intents([forward_biased("M1", "d", why = "a test's")])
+        nmos("M1", "core", d = net("vdd"), g = net("g"), s = net("vss"), b = net("vss"), w = 2000, l = {length}, fingers = 2)
+        intents([forward_biased(pin("M1.d"), why = "a test's")])
     """
 
 
@@ -307,8 +307,8 @@ def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     length = pdk.device_class("core").min_length_nm
     return f"""
         ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
-        pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = 1460, l = {length})
-        nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = 1000, l = {length})
+        pmos("MP", "core", d = net("y"), g = net("a"), s = net("vdd"), b = net("vdd"), w = 1460, l = {length})
+        nmos("MN", "core", d = net("y"), g = net("a"), s = net("vss"), b = net("vss"), w = 1000, l = {length})
     """
 
 
@@ -326,8 +326,8 @@ children = schematic_script(
     "children",
     """
     ports([supply("vdd"), inout("g"), ground("vss"), inp("a"), out("y")])
-    instance("X1", child("marked"), vdd = "vdd", g = "g", vss = "vss")
-    instance("X2", child("inv"), a = "a", y = "y", vdd = "vdd", vss = "vss")
+    instance("X1", child("marked"), vdd = net("vdd"), g = net("g"), vss = net("vss"))
+    instance("X2", child("inv"), a = net("a"), y = net("y"), vdd = net("vdd"), vss = net("vss"))
     """,
     parameters=units_pb2.Length,
     children={"marked": marked, "inv": inverter},
@@ -342,9 +342,9 @@ def beside(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     length = pdk.device_class("core").min_length_nm
     return f"""
         ports([supply("vdd"), inout("g"), ground("vss"), inp("a"), out("y")])
-        nmos("M1", "core", d = "vdd", g = "g", s = "vss", b = "vss", w = 2000, l = {length}, fingers = 2)
-        instance("X2", child("inv"), a = "a", y = "y", vdd = "vdd", vss = "vss")
-        intents([forward_biased("M1", "d", why = "a test's")])
+        nmos("M1", "core", d = net("vdd"), g = net("g"), s = net("vss"), b = net("vss"), w = 2000, l = {length}, fingers = 2)
+        instance("X2", child("inv"), a = net("a"), y = net("y"), vdd = net("vdd"), vss = net("vss"))
+        intents([forward_biased(pin("M1.d"), why = "a test's")])
     """
 
 

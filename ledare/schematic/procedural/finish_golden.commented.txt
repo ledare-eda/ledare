@@ -29,8 +29,8 @@ caller: a device of no kind that the finish knows (9); the declarations aren't t
 
 == electrical_names_no_intent.schi.star on gf180mcuD and sky130A
 electrical_names_no_intent.schi.star:11:10: moderate_match: `electrical` names `drop`, which is no electrical intent: they are wiring_drop_match and equal_coupling_per_unit
-intents([moderate_match(["C1", "C2"], electrical = ["wiring_drop_match", "drop"])])
-         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+intents([moderate_match([part("C1"), part("C2")], electrical = ["wiring_drop_match", "drop"])])
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == every_other_word.schi.star on gf180mcuD
 module every_other_word_7f37ea22a9f3
@@ -150,7 +150,7 @@ floating_gate.schi.star: invalid circuit:
 
 == group_of_no_kind.txtpb on gf180mcuD and sky130A
 group_of_no_kind.schi.star:8:10: a group of no property that the finish knows (centroid); the declarations aren't the host's
-capacitor("C1", "mim", a = "a", b = "b", w = 6000, l = 6000)
+capacitor("C1", "mim", a = net("a"), b = net("b"), w = 6000, l = 6000)
          ^^^^^^^^^^^^^^^^^^^^^^
 
 == intent_of_no_word.txtpb on gf180mcuD and sky130A
@@ -163,13 +163,13 @@ ports([inp("a"), out("b"), ground("vss")])
 
 == mosfet_size.schi.star on gf180mcuD
 mosfet_size.schi.star:8:1: nfet_03v3 length 150 nm is below the minimum 280 nm
-nmos("M1", "core", d = "d", g = "g", s = "vss", b = "vss", w = 300, l = 150)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+nmos("M1", "core", d = net("d"), g = net("g"), s = net("vss"), b = net("vss"), w = 300, l = 150)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == mosfet_size.schi.star on sky130A
 mosfet_size.schi.star:8:1: sky130_fd_pr__nfet_01v8 finger width 300 nm is below the minimum 420 nm
-nmos("M1", "core", d = "d", g = "g", s = "vss", b = "vss", w = 300, l = 150)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+nmos("M1", "core", d = net("d"), g = net("g"), s = net("vss"), b = net("vss"), w = 300, l = 150)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == nets_rule.txtpb on gf180mcuD and sky130A
 nets_rule.schi.star: pin b of R1 is left open, no_connect("b"), on b, which is a port of nets_rule
@@ -179,33 +179,33 @@ pin b of R3 is connected to nothing else: its net, lone, is no port of nets_rule
 
 == no_capacitor_class.schi.star on gf180mcuD
 no_capacitor_class.schi.star:8:1: gf180mcuD has no capacitor class 'mimm' (mim)
-capacitor("C1", "mimm", a = "a", b = "b", w = 6000, l = 6000)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+capacitor("C1", "mimm", a = net("a"), b = net("b"), w = 6000, l = 6000)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == no_capacitor_class.schi.star on sky130A
 no_capacitor_class.schi.star:8:1: sky130A has no capacitor class 'mimm' (mim)
-capacitor("C1", "mimm", a = "a", b = "b", w = 6000, l = 6000)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+capacitor("C1", "mimm", a = net("a"), b = net("b"), w = 6000, l = 6000)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == no_device_class.schi.star on gf180mcuD
 no_device_class.schi.star:8:1: gf180mcuD has no device class 'core_3v' (it has: core, thick_oxide)
-pmos("M1", "core_3v", d = "d", g = "g", s = "vss", b = "vss", w = 1000, l = 500)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+pmos("M1", "core_3v", d = net("d"), g = net("g"), s = net("vss"), b = net("vss"), w = 1000, l = 500)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == no_device_class.schi.star on sky130A
 no_device_class.schi.star:8:1: sky130A has no device class 'core_3v' (it has: core, thick_oxide)
-pmos("M1", "core_3v", d = "d", g = "g", s = "vss", b = "vss", w = 1000, l = 500)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+pmos("M1", "core_3v", d = net("d"), g = net("g"), s = net("vss"), b = net("vss"), w = 1000, l = 500)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == no_diode_class.schi.star on gf180mcuD
 no_diode_class.schi.star:8:19: gf180mcuD has no diode class 'ndiod' (ndiode, pdiode)
-noted = {"1 µm²": diode("D1", "ndiod", a = "a", c = "c", w = 1000, l = 1000)}
-                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+noted = {"1 µm²": diode("D1", "ndiod", a = net("a"), c = net("c"), w = 1000, l = 1000)}
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == no_diode_class.schi.star on sky130A
 no_diode_class.schi.star:8:19: sky130A has no diode class 'ndiod' (ndiode, pdiode)
-noted = {"1 µm²": diode("D1", "ndiod", a = "a", c = "c", w = 1000, l = 1000)}
-                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+noted = {"1 µm²": diode("D1", "ndiod", a = net("a"), c = net("c"), w = 1000, l = 1000)}
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == no_resistor_class.schi.star on gf180mcuD
 no_resistor_class.schi.star:8:1: gf180mcuD has no resistor class 'poly_hi' (poly_high, poly_p)
@@ -245,21 +245,21 @@ port_on_no_pin.schi.star: port x, y of port_on_no_pin is not connected to anythi
 
 == ratio_not_positive.schi.star on gf180mcuD and sky130A
 ratio_not_positive.schi.star:17:10: MD's ratio is -1/2, not positive
-intents([dummy_switch("MD", switch = "MS", node = "vout", ratio = (-2, 4))])
-         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+intents([dummy_switch(part("MD"), switch = part("MS"), node = net("vout"), ratio = (-2, 4))])
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == ratio_over_0.txtpb on gf180mcuD and sky130A
 caller: C1's ratio is 1/0, over 0; the declarations aren't the host's
 
 == ratio_past_64_bits.schi.star on gf180mcuD and sky130A
 ratio_past_64_bits.schi.star:17:10: MD's ratio is 9223372036854775808, of a term past 64 bits, which a circuit can't hold
-intents([dummy_switch("MD", switch = "MS", node = "vout", ratio = (-9223372036854775807 - 1, -1))])
-         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+intents([dummy_switch(part("MD"), switch = part("MS"), node = net("vout"), ratio = (-9223372036854775807 - 1, -1))])
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == size_in_a_function.schi.star on gf180mcuD
 size_in_a_function.schi.star:9:5: cap_mim_2f0fF must be at least 5000 by 5000 nm
-    capacitor("C%d" % k, "mim", a = "top", b = "bottom", w = 3000, l = 3000)
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    capacitor("C%d" % k, "mim", a = net("top"), b = net("bottom"), w = 3000, l = 3000)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 size_in_a_function.schi.star:14:9: called here
         unit(k)
         ^^^^^^^
@@ -287,10 +287,10 @@ without_leaves_out_all.schi.star:12:5: minimal_match: `without` leaves out every
 
 == without_names_no_intent.schi.star on gf180mcuD and sky130A
 without_names_no_intent.schi.star:11:10: precise_match: `without` names `dummies`, which is no geometric intent but the matching report's former name for `end_dummies`: write `end_dummies`; they are unit_devices, gate_direction, proximity, same_well, same_contact_positions, current_direction, interdigitation, end_dummies, equal_diffusion_lengths, equal_metal_coverage, no_mim_above, non_minimum_size, equal_wiring, common_centroid, equal_second_moments, compact_placement, equal_well_edges, no_unrelated_conductors
-intents([precise_match(["C1", "C2"], without = ["dummies"])])
-         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+intents([precise_match([part("C1"), part("C2")], without = ["dummies"])])
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == without_not_the_presets.schi.star on gf180mcuD and sky130A
 without_not_the_presets.schi.star:11:10: minimal_match: `without` names `end_dummies`, which isn't one of its geometric intents: they are unit_devices, gate_direction, proximity, same_well, same_contact_positions
-intents([minimal_match(["C1", "C2"], without = ["proximity", "end_dummies"])])
-         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+intents([minimal_match([part("C1"), part("C2")], without = ["proximity", "end_dummies"])])
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -451,8 +451,8 @@ def stage(p: Stage, pdk: pdk_lib.Pdk) -> str:
     length = pdk.device_class("core").min_length_nm
     return f"""
         ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
-        pmos("MP", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = {2 * w}, l = {length})
-        nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = {w}, l = {length})
+        pmos("MP", "core", d = net("y"), g = net("a"), s = net("vdd"), b = net("vdd"), w = {2 * w}, l = {length})
+        nmos("MN", "core", d = net("y"), g = net("a"), s = net("vss"), b = net("vss"), w = {w}, l = {length})
     """
 
 
@@ -468,7 +468,7 @@ staged = schematic_script(
     "staged",
     """
     ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
-    instance("X1", child("stage"), a = "a", y = "y", vdd = "vdd", vss = "vss")
+    instance("X1", child("stage"), a = net("a"), y = net("y"), vdd = net("vdd"), vss = net("vss"))
     """,
     parameters=Parameters,
     children={"stage": stage},

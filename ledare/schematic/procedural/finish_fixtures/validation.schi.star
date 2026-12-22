@@ -5,11 +5,11 @@
 
 ports([inout("a"), inout("b"), supply("vdd"), ground("vss")])
 
-capacitor("C1", "mim", a = "a", b = "b", w = 6000, l = 6000)
-capacitor("C2", "mim", a = "a", b = "vdd", w = 6000, l = 6000)
-instance("XL", child("left"), a = "a", b = "b", vss = "vss")
+capacitor("C1", "mim", a = net("a"), b = net("b"), w = 6000, l = 6000)
+capacitor("C2", "mim", a = net("a"), b = net("vdd"), w = 6000, l = 6000)
+instance("XL", child("left"), a = net("a"), b = net("b"), vss = net("vss"))
 
 intents([
-    minimal_match(["C1", "XL"]),
-    sensitive("vdd"),
+    minimal_match([part("C1"), part("XL")]),
+    sensitive(net("vdd")),
 ])

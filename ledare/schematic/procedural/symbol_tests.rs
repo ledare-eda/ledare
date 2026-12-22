@@ -15,8 +15,8 @@ use crate::{declare, declare_with_symbol};
 fn base_circuit(extra: &str) -> String {
     format!(
         "ports([inp(\"a\"), out(\"y\"), supply(\"vdd\"), ground(\"vss\")])\n\
-         nmos(\"MN\", \"core\", d = \"y\", g = \"a\", s = \"vss\", b = \"vss\", w = 1000, l = 180)\n\
-         pmos(\"MP\", \"core\", d = \"y\", g = \"a\", s = \"vdd\", b = \"vdd\", w = 2000, l = 180)\n\
+         nmos(\"MN\", \"core\", d = net(\"y\"), g = net(\"a\"), s = net(\"vss\"), b = net(\"vss\"), w = 1000, l = 180)\n\
+         pmos(\"MP\", \"core\", d = net(\"y\"), g = net(\"a\"), s = net(\"vdd\"), b = net(\"vdd\"), w = 2000, l = 180)\n\
          {extra}\n"
     )
 }
@@ -40,8 +40,8 @@ ports([
     supply(\"vdd\"),
     ground(\"vss\", no_connect = True),
 ])
-nmos(\"M1\", \"core\", d = \"y\", g = \"a\", s = \"io\", b = \"io\", w = 1000, l = 180)
-nmos(\"M2\", \"core\", d = \"io\", g = \"clk\", s = \"ibias\", b = \"vdd\", w = 1000, l = 180)
+nmos(\"M1\", \"core\", d = net(\"y\"), g = net(\"a\"), s = net(\"io\"), b = net(\"io\"), w = 1000, l = 180)
+nmos(\"M2\", \"core\", d = net(\"io\"), g = net(\"clk\"), s = net(\"ibias\"), b = net(\"vdd\"), w = 1000, l = 180)
 ";
     let (_, sym) = declare_with_symbol(&inputs(script)).expect("default_box builds");
     let bx = sym.r#box.as_option().expect("symbol box");
@@ -72,12 +72,12 @@ fn outline_symbols_build_and_do_not_alter_declarations_bytes() {
     for (extra, expected_shape, expected_box, expected_label) in [
         (
             "symbol(box(\n\
-             left = [\"a\"],\n\
-             right = [\"y\"],\n\
-             top = [\"vdd\"],\n\
-             bottom = [\"vss\"],\n\
+             left = [port(\"a\")],\n\
+             right = [port(\"y\")],\n\
+             top = [port(\"vdd\")],\n\
+             bottom = [port(\"vss\")],\n\
              size = (6, 4),\n\
-             names = {\"a\": \"in\", \"y\": \"\"},\n\
+             names = {port(\"a\"): \"in\", port(\"y\"): \"\"},\n\
              label = \"INV\",\n\
              art = '<circle cx=\"1\" cy=\"0\" r=\"0.2\" class=\"mark\"/>',\n\
              ))",
@@ -87,10 +87,10 @@ fn outline_symbols_build_and_do_not_alter_declarations_bytes() {
         ),
         (
             "symbol(triangle(\n\
-             left = [\"a\", None],\n\
-             right = [\"y\"],\n\
-             top = [\"vdd\"],\n\
-             bottom = [\"vss\"],\n\
+             left = [port(\"a\"), None],\n\
+             right = [port(\"y\")],\n\
+             top = [port(\"vdd\")],\n\
+             bottom = [port(\"vss\")],\n\
              size = (8, 6),\n\
              names = None,\n\
              label = None,\n\
@@ -102,10 +102,10 @@ fn outline_symbols_build_and_do_not_alter_declarations_bytes() {
         ),
         (
             "symbol(trapezoid(\n\
-             left = [\"a\"],\n\
-             right = [\"y\"],\n\
-             top = [\"vdd\"],\n\
-             bottom = [\"vss\"],\n\
+             left = [port(\"a\")],\n\
+             right = [port(\"y\")],\n\
+             top = [port(\"vdd\")],\n\
+             bottom = [port(\"vss\")],\n\
              label = \"MUX\",\n\
              ))",
             "polygon",
@@ -147,11 +147,11 @@ array = child(\"left\")
 bits = [\"b%d\" % k for k in range(p().count)]
 ports([out(\"top\")] + [inp(b) for b in bits] + [ground(\"vss\", no_connect = True)])
 for b in bits:
-    capacitor(\"C_\" + b, \"mim\", a = \"top\", b = b, w = 5000, l = 5000)
+    capacitor(\"C_\" + b, \"mim\", a = net(\"top\"), b = net(b), w = 5000, l = 5000)
 symbol(trapezoid(
-    left = [b for b in bits] + ([None] if len(array.ports) > 0 else []),
-    right = [\"top\"],
-    bottom = [\"vss\"],
+    left = [port(b) for b in bits] + ([None] if len(array.ports) > 0 else []),
+    right = [port(\"top\")],
+    bottom = [port(\"vss\")],
     size = (8, 2 * (len(bits) + 1) + 2),
     label = \"ARR\",
 ))
@@ -172,10 +172,10 @@ fn drawn_symbol_builds_and_preserves_declarations_bytes() {
         "symbol(drawn(\n\
              box = ((-3, -2), (3, 2)),\n\
              pins = {\n\
-                 \"a\": pin((-3, 0), \"left\"),\n\
-                 \"y\": pin((3, 0), \"right\"),\n\
-                 \"vdd\": pin((0, -2), \"up\"),\n\
-                 \"vss\": pin((0, 2), \"down\"),\n\
+                 port(\"a\"): symbol_pin((-3, 0), \"left\"),\n\
+                 port(\"y\"): symbol_pin((3, 0), \"right\"),\n\
+                 port(\"vdd\"): symbol_pin((0, -2), \"up\"),\n\
+                 port(\"vss\"): symbol_pin((0, 2), \"down\"),\n\
              },\n\
              art = r\"\"\"\n\
                  <polygon points=\"-2,-2 -2,2 2,0\" class=\"outline\"/>\n\
@@ -198,9 +198,9 @@ fn drawn_symbol_builds_and_preserves_declarations_bytes() {
 #[test]
 fn symbol_before_ports_succeeds() {
     let script = "\
-symbol(box(left = [\"a\"], right = [\"y\"], bottom = [\"vss\"], label = \"R\"))
+symbol(box(left = [port(\"a\")], right = [port(\"y\")], bottom = [port(\"vss\")], label = \"R\"))
 ports([inp(\"a\"), out(\"y\"), ground(\"vss\")])
-resistor(\"R1\", \"poly_high\", a = \"a\", b = \"y\", body = \"vss\", l = 2000)
+resistor(\"R1\", \"poly_high\", a = net(\"a\"), b = net(\"y\"), body = net(\"vss\"), l = 2000)
 ";
     let (_, sym) = declare_with_symbol(&inputs(script)).expect("symbol before ports builds");
     assert_eq!(sym.pins.len(), 3);
@@ -220,8 +220,8 @@ fn symbol_words_refuse_invalid_arguments_in_host_words() {
             "`symbol` takes no `extra`: it takes no keywords",
         ),
         (
-            "symbol(box(left = [\"a\"], right = [\"y\"], top = [\"vdd\"], bottom = [\"vss\"]))\n\
-             symbol(box(left = [\"a\"], right = [\"y\"], top = [\"vdd\"], bottom = [\"vss\"]))",
+            "symbol(box(left = [port(\"a\")], right = [port(\"y\")], top = [port(\"vdd\")], bottom = [port(\"vss\")]))\n\
+             symbol(box(left = [port(\"a\")], right = [port(\"y\")], top = [port(\"vdd\")], bottom = [port(\"vss\")]))",
             "`symbol` is called once at most, and was at line 4",
         ),
         (
@@ -230,12 +230,12 @@ fn symbol_words_refuse_invalid_arguments_in_host_words() {
              `names`, `label` and `art`",
         ),
         (
-            "triangle(left = (\"a\",))",
-            "`left` is a tuple: a list of port names or None",
+            "triangle(left = (port(\"a\"),))",
+            "`left` is a tuple: a list of ports or None",
         ),
         (
             "trapezoid(right = [1])",
-            "`right` holds an int: a list of port names or None",
+            "`right` takes a port, not an int: write `port(\"inp\")`",
         ),
         (
             "box(size = 4)",
@@ -259,15 +259,15 @@ fn symbol_words_refuse_invalid_arguments_in_host_words() {
         ),
         (
             "box(names = [\"a\"])",
-            "`names` is a list: a dict from port name to display text",
+            "`names` is a list: a dict from port to display text",
         ),
         (
             "box(names = {1: \"x\"})",
-            "`names` has key an int: a dict from port name to display text",
+            "a key of `names` takes a port, not an int: write `port(\"inp\")`",
         ),
         (
-            "box(names = {\"a\": 1})",
-            "`names` maps `a` to an int: a dict from port name to display text",
+            "box(names = {port(\"a\"): 1})",
+            "`names` maps `a` to an int: a dict from port to display text",
         ),
         (
             "box(label = 1)",
@@ -275,28 +275,33 @@ fn symbol_words_refuse_invalid_arguments_in_host_words() {
         ),
         ("box(art = 1)", "`art` is an int: SVG artwork, a str"),
         (
-            "pin((0, 0), \"left\", extra = 1)",
-            "`pin` takes no `extra`: it takes no keywords",
+            "symbol_pin((0, 0), \"left\", extra = 1)",
+            "`symbol_pin` takes no `extra`: it takes no keywords",
         ),
         (
-            "pin(0, \"left\")",
+            "symbol_pin(0, \"left\")",
             "`at` is an int: an integer pair `(x, y)`",
         ),
         (
-            "pin([0, 0], \"left\")",
+            "symbol_pin([0, 0], \"left\")",
             "`at` is a list: an integer pair `(x, y)`",
         ),
         (
-            "pin((0, 1.5), \"left\")",
+            "symbol_pin((0, 1.5), \"left\")",
             "`at` holds a float: an integer pair `(x, y)`",
         ),
         (
-            "pin((0, 0), \"sideways\")",
+            "symbol_pin((0, 0), \"sideways\")",
             "`direction` is \"sideways\": a direction is \"left\", \"right\", \"up\" or \"down\"",
         ),
         (
-            "pin((0, 0), 1)",
+            "symbol_pin((0, 0), 1)",
             "`direction` is an int: a direction is \"left\", \"right\", \"up\" or \"down\"",
+        ),
+        (
+            "pin((0, 0), \"left\")",
+            "`pin` names a pin of a part, `pin(\"M1.d\")`: a drawn symbol's pin is \
+             `symbol_pin((x, y), \"left\")`",
         ),
         (
             "drawn(extra = 1)",
@@ -332,15 +337,15 @@ fn symbol_words_refuse_invalid_arguments_in_host_words() {
         ),
         (
             "drawn(box = ((-2, -2), (2, 2)), pins = [], art = \"\")",
-            "`pins` is a list: a dict from port name to `pin((x, y), direction)`",
+            "`pins` is a list: a dict from port to `symbol_pin((x, y), direction)`",
         ),
         (
-            "drawn(box = ((-2, -2), (2, 2)), pins = {1: pin((-2, 0), \"left\")}, art = \"\")",
-            "`pins` has key an int: a dict from port name to `pin((x, y), direction)`",
+            "drawn(box = ((-2, -2), (2, 2)), pins = {1: symbol_pin((-2, 0), \"left\")}, art = \"\")",
+            "a key of `pins` takes a port, not an int: write `port(\"inp\")`",
         ),
         (
-            "drawn(box = ((-2, -2), (2, 2)), pins = {\"a\": (-2, 0)}, art = \"\")",
-            "`pins` maps `a` to a tuple: a dict from port name to `pin((x, y), direction)`",
+            "drawn(box = ((-2, -2), (2, 2)), pins = {port(\"a\"): (-2, 0)}, art = \"\")",
+            "`pins` maps `a` to a tuple: a dict from port to `symbol_pin((x, y), direction)`",
         ),
         (
             "drawn(box = ((-2, -2), (2, 2)), pins = {}, art = None)",
@@ -354,11 +359,11 @@ fn symbol_words_refuse_invalid_arguments_in_host_words() {
 #[test]
 fn unused_symbol_and_pin_values_are_reported_at_their_call_places() {
     let script = base_circuit(
-        "s1 = box(left = [\"a\"], right = [\"y\"], top = [\"vdd\"], bottom = [\"vss\"])\n\
-         p1 = pin((-2, 0), \"left\")\n\
+        "s1 = box(left = [port(\"a\")], right = [port(\"y\")], top = [port(\"vdd\")], bottom = [port(\"vss\")])\n\
+         p1 = symbol_pin((-2, 0), \"left\")\n\
          s2 = triangle()\n\
          s3 = trapezoid()\n\
-         s4 = drawn(box = ((-2, -2), (2, 2)), pins = {\"a\": pin((-2, 0), \"left\")}, art = \"\")",
+         s4 = drawn(box = ((-2, -2), (2, 2)), pins = {port(\"a\"): symbol_pin((-2, 0), \"left\")}, art = \"\")",
     );
     let rendered = outcome(&script);
     assert!(
@@ -370,8 +375,8 @@ fn unused_symbol_and_pin_values_are_reported_at_their_call_places() {
     );
     assert!(
         rendered.contains(
-            "test.schi.star:5:6: this `pin` is in no `drawn(pins = ...)`: `pin` states nothing \
-             until `drawn` takes its value"
+            "test.schi.star:5:6: this `symbol_pin` is in no `drawn(pins = ...)`: `symbol_pin` states \
+             nothing until `drawn` takes its value"
         ),
         "{rendered}"
     );
@@ -390,7 +395,7 @@ fn unused_symbol_and_pin_values_are_reported_at_their_call_places() {
     // The pin consumed by `s4 = drawn(...)` must not produce a second unused-pin error.
     assert_eq!(
         rendered
-            .matches("this `pin` is in no `drawn(pins = ...)`")
+            .matches("this `symbol_pin` is in no `drawn(pins = ...)`")
             .count(),
         1,
         "{rendered}"
@@ -401,47 +406,47 @@ fn unused_symbol_and_pin_values_are_reported_at_their_call_places() {
 fn schematic_geometry_errors_point_to_symbol_call_place() {
     for (call, fragment) in [
         (
-            "symbol(box(left = [\"a\"], right = [\"y\"], top = [\"vdd\"]))",
+            "symbol(box(left = [port(\"a\")], right = [port(\"y\")], top = [port(\"vdd\")]))",
             "outline is missing port `vss`",
         ),
         (
-            "symbol(box(left = [\"a\", \"bogus\"], right = [\"y\"], top = [\"vdd\"], bottom = [\"vss\"]))",
+            "symbol(box(left = [port(\"a\"), port(\"bogus\")], right = [port(\"y\")], top = [port(\"vdd\")], bottom = [port(\"vss\")]))",
             "outline names `bogus`, which is not a port of the block",
         ),
         (
-            "symbol(box(left = [\"a\", \"a\"], right = [\"y\"], top = [\"vdd\"], bottom = [\"vss\"]))",
+            "symbol(box(left = [port(\"a\"), port(\"a\")], right = [port(\"y\")], top = [port(\"vdd\")], bottom = [port(\"vss\")]))",
             "outline names port `a` more than once",
         ),
         (
-            "symbol(box(left = [\"a\"], right = [\"y\"], top = [\"vdd\"], bottom = [\"vss\"], size = (5, 4)))",
+            "symbol(box(left = [port(\"a\")], right = [port(\"y\")], top = [port(\"vdd\")], bottom = [port(\"vss\")], size = (5, 4)))",
             "outline size (5, 4) must be positive and even both ways",
         ),
         (
-            "symbol(box(left = [\"a\"], right = [\"y\"], top = [\"vdd\"], bottom = [\"vss\"], size = (-4, 4)))",
+            "symbol(box(left = [port(\"a\")], right = [port(\"y\")], top = [port(\"vdd\")], bottom = [port(\"vss\")], size = (-4, 4)))",
             "outline size (-4, 4) must be positive and even both ways",
         ),
         (
-            "symbol(box(left = [\"a\"], right = [\"y\"], top = [\"vdd\"], bottom = [\"vss\"], names = {\"nope\": \"+\"}))",
+            "symbol(box(left = [port(\"a\")], right = [port(\"y\")], top = [port(\"vdd\")], bottom = [port(\"vss\")], names = {port(\"nope\"): \"+\"}))",
             "outline `names` entry `nope` is not a port of the block",
         ),
         (
-            "symbol(box(left = [\"a\"], right = [\"y\"], top = [\"vdd\"], bottom = [\"vss\"], label = \"   \"))",
+            "symbol(box(left = [port(\"a\")], right = [port(\"y\")], top = [port(\"vdd\")], bottom = [port(\"vss\")], label = \"   \"))",
             "outline `label` must not be empty or blank",
         ),
         (
-            "symbol(box(left = [\"a\"], right = [\"y\"], top = [\"vdd\"], bottom = [\"vss\"], art = '<rect x=\"0\" y=\"0\" width=\"1\" height=\"1\" fill=\"red\"/>'))",
+            "symbol(box(left = [port(\"a\")], right = [port(\"y\")], top = [port(\"vdd\")], bottom = [port(\"vss\")], art = '<rect x=\"0\" y=\"0\" width=\"1\" height=\"1\" fill=\"red\"/>'))",
             "attribute `fill`",
         ),
         (
-            "symbol(drawn(box = ((2, 2), (-2, -2)), pins = {\"a\": pin((-2, 0), \"left\"), \"y\": pin((2, 0), \"right\"), \"vdd\": pin((0, -2), \"up\"), \"vss\": pin((0, 2), \"down\")}, art = \"\"))",
+            "symbol(drawn(box = ((2, 2), (-2, -2)), pins = {port(\"a\"): symbol_pin((-2, 0), \"left\"), port(\"y\"): symbol_pin((2, 0), \"right\"), port(\"vdd\"): symbol_pin((0, -2), \"up\"), port(\"vss\"): symbol_pin((0, 2), \"down\")}, art = \"\"))",
             "symbol box",
         ),
         (
-            "symbol(drawn(box = ((-2, -2), (2, 2)), pins = {\"a\": pin((-2, 0), \"right\"), \"y\": pin((2, 0), \"right\"), \"vdd\": pin((0, -2), \"up\"), \"vss\": pin((0, 2), \"down\")}, art = \"\"))",
+            "symbol(drawn(box = ((-2, -2), (2, 2)), pins = {port(\"a\"): symbol_pin((-2, 0), \"right\"), port(\"y\"): symbol_pin((2, 0), \"right\"), port(\"vdd\"): symbol_pin((0, -2), \"up\"), port(\"vss\"): symbol_pin((0, 2), \"down\")}, art = \"\"))",
             "does not point out of the box",
         ),
         (
-            "symbol(drawn(box = ((-2, -2), (2, 2)), pins = {\"a\": pin((-2, 0), \"left\"), \"y\": pin((2, 0), \"right\"), \"vdd\": pin((0, -2), \"up\")}, art = \"\"))",
+            "symbol(drawn(box = ((-2, -2), (2, 2)), pins = {port(\"a\"): symbol_pin((-2, 0), \"left\"), port(\"y\"): symbol_pin((2, 0), \"right\"), port(\"vdd\"): symbol_pin((0, -2), \"up\")}, art = \"\"))",
             "symbol is missing port `vss`",
         ),
     ] {
@@ -459,9 +464,9 @@ fn schematic_geometry_errors_point_to_symbol_call_place() {
 #[test]
 fn symbol_errors_and_other_check_errors_sort_in_text_order() {
     let script = "\
-symbol(box(left = [\"a\"], right = [\"y\"]))
+symbol(box(left = [port(\"a\")], right = [port(\"y\")]))
 ports([inp(\"a\"), out(\"y\"), ground(\"vss\")])
-resistor(\"R1\", \"poly_high\", a = \"a\", b = \"yy\", body = \"vss\", l = 2000)
+resistor(\"R1\", \"poly_high\", a = net(\"a\"), b = net(\"yy\"), body = net(\"vss\"), l = 2000)
 ";
     let lines: Vec<String> = outcome(script)
         .lines()

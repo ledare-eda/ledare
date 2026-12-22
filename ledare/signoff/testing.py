@@ -41,8 +41,8 @@ def loaded(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     length = pdk.device_class("core").min_length_nm
     return f"""
         ports([inp("a"), out("y"), supply("vdd"), ground("vss")])
-        nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = {width}, l = {length})
-        resistor("R1", "poly_high", a = "vdd", b = "y", body = "vss", l = {LOAD_LENGTH_UM * 1000})
+        nmos("MN", "core", d = net("y"), g = net("a"), s = net("vss"), b = net("vss"), w = {width}, l = {length})
+        resistor("R1", "poly_high", a = net("vdd"), b = net("y"), body = net("vss"), l = {LOAD_LENGTH_UM * 1000})
     """
 
 

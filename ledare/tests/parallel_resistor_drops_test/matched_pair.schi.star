@@ -13,7 +13,7 @@ ports([
 ])
 
 unit = dict(w = p().w, l = p().l)
-resistor("R1", "poly_high", a = "a", b = "b", body = "vss", **unit)
-resistor("R2", "poly_high", a = "a", b = "b", body = "vss", **unit)
+resistor("R1", "poly_high", a = net("a"), b = net("b"), body = net("vss"), **unit)
+resistor("R2", "poly_high", a = net("a"), b = net("b"), body = net("vss"), **unit)
 
-intents([wiring_drop_match(["R1", "R2"])])
+intents([wiring_drop_match([part("R1"), part("R2")])])

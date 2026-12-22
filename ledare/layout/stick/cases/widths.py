@@ -49,7 +49,7 @@ def width_switch(p: CaseParameters, pdk: Pdk) -> str:
     least = pdk.device_class("core").min_length_nm
     return f"""
     ports([inout("out"), inout("g"), ground("vss")])
-    nmos("M0", "core", d = "out", g = "g", s = "vss", b = "vss", w = 2000 * p().fingers, l = {least}, fingers = p().fingers)
+    nmos("M0", "core", d = net("out"), g = net("g"), s = net("vss"), b = net("vss"), w = 2000 * p().fingers, l = {least}, fingers = p().fingers)
     """
 
 

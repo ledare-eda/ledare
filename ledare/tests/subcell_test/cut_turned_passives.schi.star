@@ -16,6 +16,6 @@ their pins through. It has no layout code of its own."""
 
 ports([inout("in1"), inout("out1"), inout("in2"), inout("out2"), ground("vss")])
 
-resistor("R1", "poly_high", a = "out1", b = "in1", body = "vss", l = p().r_length)
-capacitor("C1", "mim", a = "out1", b = "vss", w = p().c_width, l = p().c_length)
-capacitor("C2", "mim", a = "in2", b = "out2", w = p().c_width, l = p().c_length)
+resistor("R1", "poly_high", a = net("out1"), b = net("in1"), body = net("vss"), l = p().r_length)
+capacitor("C1", "mim", a = net("out1"), b = net("vss"), w = p().c_width, l = p().c_length)
+capacitor("C2", "mim", a = net("in2"), b = net("out2"), w = p().c_width, l = p().c_length)

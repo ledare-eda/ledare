@@ -11,11 +11,11 @@ schematic(
         ground("vss"),
     ],
     symbol = triangle(
-        left = ["inp", "inn"],
-        right = ["out"],
-        top = ["vdd"],
-        bottom = ["ibias", "vss"],
-        names = {"inp": "+", "inn": "−", "out": ""},
+        left = [port("inp"), port("inn")],
+        right = [port("out")],
+        top = [port("vdd")],
+        bottom = [port("ibias"), port("vss")],
+        names = {port("inp"): "+", port("inn"): "−", port("out"): ""},
     ),
     parts = {
         "M1": pmos("core", size = p().input, at = (16, 18)),
@@ -46,55 +46,55 @@ schematic(
         ),
     },
     wires = [
-        wire("vdd", ["M8.s", y(4), "M7.s"]),
-        wire("vdd", ["M5.s", y(4)]),
-        wire("ibias", ["M8.d", port("ibias")]),
-        wire("ibias", ["M8.g", "M5.g"]),
-        wire("ibias", [(8, 12), x(44), "M7.g"]),
-        wire("ibias", [(14, 12), y(8)]),
-        wire("tail", ["M1.s", y(14), "M2.s"]),
-        wire("tail", ["M5.d", y(14)]),
-        wire("inn", [port("inn"), "M1.g"]),
-        wire("inp", ["M2.g", port("inp")]),
-        wire("x", ["M1.d", "M3.d"]),
-        wire("x", ["M3.g", "M4.g"]),
-        wire("x", [(16, 22), x(20), y(26)]),
-        wire("y", ["M2.d", "M4.d"]),
-        wire("y", [(24, 22), x(30), "M6.g"]),
-        wire("y", ["RZ.a", y(26)]),
-        wire("n", ["RZ.b", "CC.a"]),
-        wire("out", ["M7.d", "M6.d"]),
-        wire("out", ["CC.b", x(48)]),
-        wire("out", [(48, 18), port("out")]),
-        wire("vss", ["M3.s", y(30), "M6.s"]),
-        wire("vss", ["M4.s", y(30)]),
+        wire(net("vdd"), [pin("M8.s"), y(4), pin("M7.s")]),
+        wire(net("vdd"), [pin("M5.s"), y(4)]),
+        wire(net("ibias"), [pin("M8.d"), port("ibias")]),
+        wire(net("ibias"), [pin("M8.g"), pin("M5.g")]),
+        wire(net("ibias"), [(8, 12), x(44), pin("M7.g")]),
+        wire(net("ibias"), [(14, 12), y(8)]),
+        wire(net("tail"), [pin("M1.s"), y(14), pin("M2.s")]),
+        wire(net("tail"), [pin("M5.d"), y(14)]),
+        wire(net("inn"), [port("inn"), pin("M1.g")]),
+        wire(net("inp"), [pin("M2.g"), port("inp")]),
+        wire(net("x"), [pin("M1.d"), pin("M3.d")]),
+        wire(net("x"), [pin("M3.g"), pin("M4.g")]),
+        wire(net("x"), [(16, 22), x(20), y(26)]),
+        wire(net("y"), [pin("M2.d"), pin("M4.d")]),
+        wire(net("y"), [(24, 22), x(30), pin("M6.g")]),
+        wire(net("y"), [pin("RZ.a"), y(26)]),
+        wire(net("n"), [pin("RZ.b"), pin("CC.a")]),
+        wire(net("out"), [pin("M7.d"), pin("M6.d")]),
+        wire(net("out"), [pin("CC.b"), x(48)]),
+        wire(net("out"), [(48, 18), port("out")]),
+        wire(net("vss"), [pin("M3.s"), y(30), pin("M6.s")]),
+        wire(net("vss"), [pin("M4.s"), y(30)]),
     ],
     labels = [
-        label("tail", at = (18, 14), side = "top"),
-        label("x", at = (18, 22), side = "top"),
-        label("y", at = (28, 22), side = "top"),
-        label("n", at = (37, 16), side = "top"),
-        label("vdd", at = (28, 4)),
-        label("vdd", at = "M8.b"),
-        label("vdd", at = "M5.b"),
-        label("vdd", at = "M7.b"),
-        label("vdd", at = "M1.b"),
-        label("vdd", at = "M2.b"),
-        label("vss", at = "M3.b"),
-        label("vss", at = "M4.b"),
-        label("vss", at = "M6.b"),
-        label("vss", at = "RZ.body"),
-        label("vss", at = (32, 30)),
+        label(net("tail"), at = (18, 14), side = "top"),
+        label(net("x"), at = (18, 22), side = "top"),
+        label(net("y"), at = (28, 22), side = "top"),
+        label(net("n"), at = (37, 16), side = "top"),
+        label(net("vdd"), at = (28, 4)),
+        label(net("vdd"), at = pin("M8.b")),
+        label(net("vdd"), at = pin("M5.b")),
+        label(net("vdd"), at = pin("M7.b")),
+        label(net("vdd"), at = pin("M1.b")),
+        label(net("vdd"), at = pin("M2.b")),
+        label(net("vss"), at = pin("M3.b")),
+        label(net("vss"), at = pin("M4.b")),
+        label(net("vss"), at = pin("M6.b")),
+        label(net("vss"), at = pin("RZ.body")),
+        label(net("vss"), at = (32, 30)),
     ],
     intents = [
         mirrored(
-            "M1",
-            "M2",
+            part("M1"),
+            part("M2"),
             doc = "The input pair sets the offset, so the layout mirrors it about the axis.",
         ),
         mirrored(
-            "M3",
-            "M4",
+            part("M3"),
+            part("M4"),
             doc = """
                 The mirror load sets the offset with the input pair, so the layout mirrors it about
                 the axis too, though its diode, M3, makes the circuit itself asymmetric.
@@ -107,7 +107,7 @@ schematic(
             """,
         ),
         precise_match(
-            ["M1", "M2"],
+            [part("M1"), part("M2")],
             doc = """
                 Precise, because the input pair's mismatch sets the amplifier's offset. On sky130A
                 the random part of that offset alone comes close to the limit, which leaves little
@@ -117,7 +117,7 @@ schematic(
             """,
         ),
         precise_match(
-            ["M3", "M4"],
+            [part("M3"), part("M4")],
             doc = """
                 Precise, because the mirror load's mismatch sets the amplifier's offset, as the
                 input pair's does. On sky130A the random part of that offset alone comes close to
@@ -127,14 +127,14 @@ schematic(
             """,
         ),
         minimal_match(
-            ["M8", "M5"],
+            [part("M8"), part("M5")],
             doc = """
                 Minimal, because this mirror only sets a current: M5, the tail, copies M8's, and an
                 error in it moves both sides of the input pair alike.
             """,
         ),
         minimal_match(
-            ["M8", "M5", "M7"],
+            [part("M8"), part("M5"), part("M7")],
             without = ["same_well"],
             doc = """
                 Minimal, without the same well. M7, the second stage's current source, copies M8 as

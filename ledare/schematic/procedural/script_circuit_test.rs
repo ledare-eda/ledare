@@ -177,10 +177,10 @@ fn main() {
         &shifted_script,
         format!(
             "symbol(box(\n\
-                 left = [\"inp\", \"inn\", \"bias\"],\n\
-                 right = [\"outp\", \"outn\"],\n\
-                 top = [\"vdd\"],\n\
-                 bottom = [\"vss\"],\n\
+                 left = [port(\"inp\"), port(\"inn\"), port(\"bias\")],\n\
+                 right = [port(\"outp\"), port(\"outn\")],\n\
+                 top = [port(\"vdd\")],\n\
+                 bottom = [port(\"vss\")],\n\
                  label = \"DIFF\",\n\
              ))\n\n\
              {reads_source}"
@@ -288,8 +288,8 @@ fn main() {
     assert_eq!(
         out,
         "blocks/fixture/fixture.schi.star:8:1: sky130A has no capacitor class 'mimm' (mim)\n\
-         capacitor(\"C1\", \"mimm\", a = \"a\", b = \"b\", w = 6000, l = 6000)\n\
-         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+         capacitor(\"C1\", \"mimm\", a = net(\"a\"), b = net(\"b\"), w = 6000, l = 6000)\n\
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
     );
     assert!(refused.stderr.is_empty(), "{refused:?}");
     assert!(

@@ -19,8 +19,8 @@ schematic(
         "M8": pmos("core", size = dummy_switch_size(p().input, p().optional_leg.ratio), at = (10, 10)),
     },
     intents = [
-        dummy_switch("M1", switch = "M2", node = "a", ratio = p().optional_leg.ratio),
-        dummy_switch("M1", switch = "M2", node = "a", ratio = p().spare_ratio, when = leg),
-        dummy_switch("M1", switch = "M2", node = "a", ratio = p().optional_leg.ratio, when = leg),
+        dummy_switch(part("M1"), switch = part("M2"), node = net("a"), ratio = p().optional_leg.ratio),
+        dummy_switch(part("M1"), switch = part("M2"), node = net("a"), ratio = p().spare_ratio, when = leg),
+        dummy_switch(part("M1"), switch = part("M2"), node = net("a"), ratio = p().optional_leg.ratio, when = leg),
     ],
 )

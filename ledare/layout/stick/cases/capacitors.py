@@ -33,8 +33,8 @@ GUARDED_SIDE = units.um(85)
 
 _OVER = """
 ports([inout("out"), inout("x"), ground("vss")])
-capacitor("CC", "mim", a = "z", b = "out", w = 6000, l = 5000)
-resistor("RZ", "poly_high", a = "x", b = "z", body = "vss", l = 4000)
+capacitor("CC", "mim", a = net("z"), b = net("out"), w = 6000, l = 5000)
+resistor("RZ", "poly_high", a = net("x"), b = net("z"), body = net("vss"), l = 4000)
 """
 
 # Named as `over` names its block.
@@ -61,9 +61,9 @@ def capacitor_among(p: CaseParameters, pdk: Pdk) -> str:
     least = pdk.device_class("core").min_length_nm
     return f"""
     ports([supply("vdd"), inp("bias"), inp("inp"), out("out"), ground("vss")])
-    pmos("MP", "core", d = "out", g = "bias", s = "vdd", b = "vdd", w = 2000, l = {least}, fingers = 2)
-    nmos("MN", "core", d = "out", g = "inp", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
-    capacitor("CC", "mim", a = "out", b = "inp", w = 6000, l = 5000)
+    pmos("MP", "core", d = net("out"), g = net("bias"), s = net("vdd"), b = net("vdd"), w = 2000, l = {least}, fingers = 2)
+    nmos("MN", "core", d = net("out"), g = net("inp"), s = net("vss"), b = net("vss"), w = 2000, l = {least}, fingers = 2)
+    capacitor("CC", "mim", a = net("out"), b = net("inp"), w = 6000, l = 5000)
     """
 
 
@@ -75,6 +75,6 @@ def guarded_input(p: CaseParameters, pdk: Pdk) -> str:
     side = units.length_nm(GUARDED_SIDE)
     return f"""
     ports([inp("inp"), out("out"), ground("vss")])
-    nmos("MN", "core", d = "out", g = "inp", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
-    capacitor("CC", "mim", a = "out", b = "inp", w = {side}, l = {side})
+    nmos("MN", "core", d = net("out"), g = net("inp"), s = net("vss"), b = net("vss"), w = 2000, l = {least}, fingers = 2)
+    capacitor("CC", "mim", a = net("out"), b = net("inp"), w = {side}, l = {side})
     """

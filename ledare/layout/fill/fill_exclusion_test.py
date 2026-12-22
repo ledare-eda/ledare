@@ -476,7 +476,7 @@ def capacitor(p: units_pb2.Length, pdk: Pdk) -> str:
     side = units.length_nm(p)
     return f"""
         ports([inout("top"), inout("bottom")])
-        capacitor("C", "mim", a = "top", b = "bottom", w = {side}, l = {side})
+        capacitor("C", "mim", a = net("top"), b = net("bottom"), w = {side}, l = {side})
     """
 
 
@@ -512,7 +512,7 @@ def plain_capacitor(p: units_pb2.Length, pdk: Pdk) -> str:
     side = units.length_nm(p)
     return f"""
         ports([inout("top"), inout("bottom")])
-        capacitor("C", "mim", a = "top", b = "bottom", w = {side}, l = {side})
+        capacitor("C", "mim", a = net("top"), b = net("bottom"), w = {side}, l = {side})
     """
 
 
@@ -535,9 +535,9 @@ beside = schematic_script(
         inout("top3"),
         inout("bottom3"),
     ])
-    instance("X1", child("cap"), top = "top", bottom = "bottom")
-    instance("X2", child("cap"), top = "top2", bottom = "bottom2")
-    instance("X3", child("plain"), top = "top3", bottom = "bottom3")
+    instance("X1", child("cap"), top = net("top"), bottom = net("bottom"))
+    instance("X2", child("cap"), top = net("top2"), bottom = net("bottom2"))
+    instance("X3", child("plain"), top = net("top3"), bottom = net("bottom3"))
     """,
     parameters=units_pb2.Length,
     children={"cap": capacitor, "plain": plain_capacitor},
@@ -557,9 +557,9 @@ mixed = schematic_script(
         inout("ca"),
         inout("cb"),
     ])
-    instance("X1", child("cap"), top = "top", bottom = "bottom")
-    instance("X2", child("cap"), top = "top2", bottom = "bottom2")
-    capacitor("C", "mim", a = "ca", b = "cb", w = 6000, l = 6000)
+    instance("X1", child("cap"), top = net("top"), bottom = net("bottom"))
+    instance("X2", child("cap"), top = net("top2"), bottom = net("bottom2"))
+    capacitor("C", "mim", a = net("ca"), b = net("cb"), w = 6000, l = 6000)
     """,
     parameters=units_pb2.Length,
     children={"cap": capacitor},
@@ -571,8 +571,8 @@ placed = schematic_script(
     "placed",
     """
     ports([inout("top"), inout("bottom"), inout("top2"), inout("bottom2")])
-    instance("X1", child("cap"), top = "top", bottom = "bottom")
-    instance("X2", child("cap"), top = "top2", bottom = "bottom2")
+    instance("X1", child("cap"), top = net("top"), bottom = net("bottom"))
+    instance("X2", child("cap"), top = net("top2"), bottom = net("bottom2"))
     """,
     parameters=units_pb2.Length,
     children={"cap": capacitor},
@@ -1011,7 +1011,7 @@ def rect_capacitor(p: units_pb2.Length, pdk: Pdk) -> str:
     length = units.length_nm(p)
     return f"""
         ports([inout("top"), inout("bottom")])
-        capacitor("C", "mim", a = "top", b = "bottom", w = 6000, l = {length})
+        capacitor("C", "mim", a = net("top"), b = net("bottom"), w = 6000, l = {length})
     """
 
 
@@ -1019,7 +1019,7 @@ wrapped_capacitor = schematic_script(
     "wrapped_capacitor",
     """
     ports([inout("top"), inout("bottom")])
-    instance("inner", child("cap"), top = "top", bottom = "bottom")
+    instance("inner", child("cap"), top = net("top"), bottom = net("bottom"))
     """,
     parameters=units_pb2.Length,
     children={"cap": capacitor},
@@ -1031,8 +1031,8 @@ nested_placed = schematic_script(
     "nested_placed",
     """
     ports([inout("top"), inout("bottom"), inout("top2"), inout("bottom2")])
-    instance("X1", child("cap"), top = "top", bottom = "bottom")
-    instance("X2", child("wrap"), top = "top2", bottom = "bottom2")
+    instance("X1", child("cap"), top = net("top"), bottom = net("bottom"))
+    instance("X2", child("wrap"), top = net("top2"), bottom = net("bottom2"))
     """,
     parameters=units_pb2.Length,
     children={"cap": capacitor, "wrap": wrapped_capacitor},

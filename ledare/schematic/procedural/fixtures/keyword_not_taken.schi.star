@@ -4,4 +4,4 @@
 """A keyword that the word doesn't take."""
 
 ports([inp("a"), out("b")])
-capacitor("C1", "mim", a = "a", b = "b", c = "a", w = 5000, l = 5000)
+capacitor("C1", "mim", a = net("a"), b = net("b"), c = "a", w = 5000, l = 5000)

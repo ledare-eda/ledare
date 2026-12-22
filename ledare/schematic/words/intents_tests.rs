@@ -170,7 +170,7 @@ fn each_word_takes_what_its_table_says() {
             "aggressor(net)",
             "speed_critical(net)",
             "resistance_critical(net)",
-            "forward_biased(device, terminal; why)",
+            "forward_biased(junction; why)",
             "mirrored(a, b)",
             "dummy_switch(dummy; switch, node, ratio)",
             "differential_pair(a, b)",

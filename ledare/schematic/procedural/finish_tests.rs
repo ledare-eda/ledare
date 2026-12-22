@@ -15,11 +15,11 @@ const PATH: &str = "x/finished.schi.star";
 /// line would.
 const TEXT: &str = "\"\"\"A fixture of the finish's tests.\"\"\"
 ports([inout(\"a\"), inout(\"b\"), ground(\"vss\")])
-resistor(\"R1\", \"poly\", a = \"a\", b = \"m\", body = \"vss\", l = 1000)
+resistor(\"R1\", \"poly\", a = net(\"a\"), b = net(\"m\"), body = net(\"vss\"), l = 1000)
 def unit(name):
-    resistor(name, \"poly\", a = \"m\", b = \"b\", body = \"vss\", l = 1000)
+    resistor(name, \"poly\", a = net(\"m\"), b = net(\"b\"), body = net(\"vss\"), l = 1000)
 unit(\"R2\")
-intents([minimal_match([\"R1\", \"R2\"]), sensitive(\"m\")])
+intents([minimal_match([part(\"R1\"), part(\"R2\")]), sensitive(net(\"m\"))])
 ";
 
 /// A PDK of a 5 nm grid with the resistor class `poly`.
@@ -198,7 +198,7 @@ fn a_class_that_the_pdk_lacks_at_its_part_with_its_callers() {
         ],
         vec![],
     ));
-    let line = "    resistor(name, \"poly\", a = \"m\", b = \"b\", body = \"vss\", l = 1000)";
+    let line = "    resistor(name, \"poly\", a = net(\"m\"), b = net(\"b\"), body = net(\"vss\"), l = 1000)";
     assert_eq!(
         words,
         format!(
@@ -222,8 +222,11 @@ fn an_intent_that_its_words_refuse_at_its_place() {
     );
     assert!(
         words.ends_with(&format!(
-            "\nintents([minimal_match([\"R1\", \"R2\"]), sensitive(\"m\")])\n{}\n",
-            "^".repeat(54)
+            "\nintents([minimal_match([part(\"R1\"), part(\"R2\")]), sensitive(net(\"m\"))])\n{}\n",
+            "^".repeat(
+                "intents([minimal_match([part(\"R1\"), part(\"R2\")]), sensitive(net(\"m\"))])"
+                    .len()
+            )
         )),
         "{words}"
     );

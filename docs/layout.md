@@ -1099,11 +1099,11 @@ placed = place_rows([
   plate or enclosure of the whole plate.
 
 A row of a capacitor has no axis, so it pictures no pair of its own. A symmetric
-pair of capacitors, `symmetric("C1", "C2")`, is drawn as two rows of a capacitor
-that a top-to-bottom symmetry statement of their frame makes each other's
-images: a stick diagram's `mirror_y`, or its `half_turn` about the frame's axis,
-whose bands pair off in reverse order, so that the rows' order under the
-statement states the pair (see
+pair of capacitors, `symmetric(part("C1"), part("C2"))`, is drawn as two rows of
+a capacitor that a top-to-bottom symmetry statement of their frame makes each
+other's images: a stick diagram's `mirror_y`, or its `half_turn` about the
+frame's axis, whose bands pair off in reverse order, so that the rows' order
+under the statement states the pair (see
 [stick_format.md, Symmetry](stick_format.md#symmetry)):
 
 ```python
@@ -2001,9 +2001,10 @@ net and its cathode the well's, a supply.
 ```
 
 among a drawn schematic's `parts`, with `wires` or `labels` connecting its anode
-`"D1.a"` and cathode `"D1.c"` (for example `label("vss", at = "D1.a")` and
-`label("g", at = "D1.c")`, [schematic_format.md](schematic_format.md)), or, in a
-script, `diode("D1", "ndiode", a = "vss", c = "g", w = 2000, l = 2000)`.
+`pin("D1.a")` and cathode `pin("D1.c")` (for example
+`label(net("vss"), at = pin("D1.a"))` and `label(net("g"), at = pin("D1.c"))`,
+[schematic_format.md](schematic_format.md)), or, in a script,
+`diode("D1", "ndiode", a = net("vss"), c = net("g"), w = 2000, l = 2000)`.
 
 - A row of a diode draws the diode's diffusion, its width along x and its length
   along y, in its implant, under the class's marker (GF180MCU's DIODE_MK,

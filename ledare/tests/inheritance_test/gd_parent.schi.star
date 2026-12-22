@@ -6,4 +6,4 @@ guideline inheritance (`DMF.1_Metal4` on gf180mcuD)."""
 
 ports([supply("vdd"), inout("d"), inp("g")])
 
-instance("X1", child("leaf"), vdd = "vdd", d = "d", g = "g")
+instance("X1", child("leaf"), vdd = net("vdd"), d = net("d"), g = net("g"))

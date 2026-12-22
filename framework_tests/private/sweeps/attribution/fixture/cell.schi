@@ -11,10 +11,10 @@ schematic(
     symbol = drawn(
         box = ((-3, -2), (3, 2)),
         pins = {
-            "a": pin((-3, 0), "left"),
-            "y": pin((3, 0), "right"),
-            "vdd": pin((0, -2), "up"),
-            "vss": pin((0, 2), "down"),
+            port("a"): symbol_pin((-3, 0), "left"),
+            port("y"): symbol_pin((3, 0), "right"),
+            port("vdd"): symbol_pin((0, -2), "up"),
+            port("vss"): symbol_pin((0, 2), "down"),
         },
         art = r"""
             <polygon points="-2,-2 -2,2 2,0" class="outline"/>
@@ -26,16 +26,16 @@ schematic(
         "MN": nmos("core", w = 1000, l = 280, at = (10, 12)),
     },
     wires = [
-        wire("a", [port("a"), x(6), "MP.g"]),
-        wire("a", [(6, 9), "MN.g"]),
-        wire("y", ["MP.d", "MN.d"]),
-        wire("y", [(10, 9), port("y")]),
+        wire(net("a"), [port("a"), x(6), pin("MP.g")]),
+        wire(net("a"), [(6, 9), pin("MN.g")]),
+        wire(net("y"), [pin("MP.d"), pin("MN.d")]),
+        wire(net("y"), [(10, 9), port("y")]),
     ],
     labels = [
-        label("vdd", at = "MP.s"),
-        label("vdd", at = "MP.b"),
-        label("vss", at = "MN.s"),
-        label("vss", at = "MN.b"),
+        label(net("vdd"), at = pin("MP.s")),
+        label(net("vdd"), at = pin("MP.b")),
+        label(net("vss"), at = pin("MN.s")),
+        label(net("vss"), at = pin("MN.b")),
     ],
     doc = "Minimal gf180mcuD inverter for sweep attribution fixture.",
 )

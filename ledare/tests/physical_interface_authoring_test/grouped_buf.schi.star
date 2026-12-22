@@ -9,5 +9,5 @@ ports([
     ground("vss"),
 ])
 
-instance("X1", child("inv"), a = "a", y = "mid", vdd = "vdd", vss = "vss")
-instance("X2", child("inv"), a = "mid", y = "y", vdd = "vdd", vss = "vss")
+instance("X1", child("inv"), a = net("a"), y = net("mid"), vdd = net("vdd"), vss = net("vss"))
+instance("X2", child("inv"), a = net("mid"), y = net("y"), vdd = net("vdd"), vss = net("vss"))

@@ -4,10 +4,10 @@
 """A symmetric pair of MIM capacitors, C1 and C2, drawn from rows of capacitor
 units by pair_units.stk.star: their top plates on `top` and their bottom plates
 on `bn` and `bp`, with `vss` for the substrate tie (`no_connect`), declaring
-`symmetric("C1", "C2")` and `parasitic_symmetry()`. Each capacitor's multiplier
+`symmetric(part("C1"), part("C2"))` and `parasitic_symmetry()`. Each capacitor's multiplier
 is the count of places naming it across `p().upper` and `p().lower`. Where two
 distinct rows each hold both capacitors, the pair also declares
-`common_centroid(["C1", "C2"])` so the matching test verifies their common
+`common_centroid([part("C1"), part("C2")])` so the matching test verifies their common
 centroid."""
 
 def _count(pattern, name):
@@ -25,8 +25,8 @@ ports([inout("top"), inout("bn"), inout("bp"), ground("vss", no_connect = m3 == 
 capacitor(
     "C1",
     "mim",
-    a = "top",
-    b = "bn",
+    a = net("top"),
+    b = net("bn"),
     w = p().unit_width,
     l = p().unit_length,
     multiplier = m,
@@ -34,8 +34,8 @@ capacitor(
 capacitor(
     "C2",
     "mim",
-    a = "top",
-    b = "bp",
+    a = net("top"),
+    b = net("bp"),
     w = p().unit_width,
     l = p().unit_length,
     multiplier = m,
@@ -45,8 +45,8 @@ if m3 > 0:
     capacitor(
         "C3",
         "mim",
-        a = "top",
-        b = "vss",
+        a = net("top"),
+        b = net("vss"),
         w = p().unit_width,
         l = p().unit_length,
         multiplier = m3,
@@ -57,14 +57,14 @@ if ms > 0:
     capacitor(
         "CS",
         "mim",
-        a = "bn",
-        b = "bp",
+        a = net("bn"),
+        b = net("bp"),
         w = p().unit_width,
         l = p().unit_length,
         multiplier = ms,
     )
 
-paired = [symmetric("C1", "C2"), parasitic_symmetry()]
+paired = [symmetric(part("C1"), part("C2")), parasitic_symmetry()]
 if (
     lower and
     upper != lower and
@@ -73,5 +73,5 @@ if (
     _count(lower, "C1") > 0 and
     _count(lower, "C2") > 0
 ):
-    paired.append(common_centroid(["C1", "C2"]))
+    paired.append(common_centroid([part("C1"), part("C2")]))
 intents(paired)

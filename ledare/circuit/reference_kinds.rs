@@ -17,7 +17,7 @@
 use std::fmt;
 
 use circuit_names::is_name;
-use circuit_references::{INSIDE, Leaf, Reference as Path, Refusal};
+use circuit_references::{INSIDE, Leaf, Reference as Path, Refusal, Why};
 use ledare_literals::quoted;
 
 /// What a reference identifies.
@@ -41,6 +41,9 @@ pub enum Kind {
     /// A net that only the extracted circuit names.
     ExtractedNet,
 }
+
+/// The form of a name of no dot or brackets, as a refusal words it.
+const NAME_FORM: &str = "a name is a letter or `_`, then letters, digits and `_`";
 
 /// How far a reference may reach where it stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -171,7 +174,17 @@ impl Kind {
             Kind::Net | Kind::Port => match Leaf::parse(leaf) {
                 Ok(Leaf::Identifier(_) | Leaf::Pin(_)) => Ok(()),
                 Ok(Leaf::Group(_)) => Err("`+` joins a matched group's members".to_string()),
-                Err(Refusal { why, .. }) => Err(why.to_string()),
+                Err(Refusal { why, .. }) => Err(match why {
+                    Why::Part(_) | Why::PinName(_) => {
+                        "it has a dot only where a pin names it, `M1.d`".to_string()
+                    }
+                    Why::Identifier if self == Kind::Port => NAME_FORM.to_string(),
+                    Why::Identifier => {
+                        "a name is a letter or `_`, then letters, digits, `_`, `[` and `]`"
+                            .to_string()
+                    }
+                    other => other.to_string(),
+                }),
             },
             Kind::Pin => match Leaf::parse(leaf) {
                 Ok(Leaf::Pin(_)) => Ok(()),
@@ -182,7 +195,7 @@ impl Kind {
                 if is_name(leaf) {
                     Ok(())
                 } else {
-                    Err("a name is a letter or `_`, then letters, digits and `_`".to_string())
+                    Err(NAME_FORM.to_string())
                 }
             }
             // The extraction's own names, of which nothing here knows the

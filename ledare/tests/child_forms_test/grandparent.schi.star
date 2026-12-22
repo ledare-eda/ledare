@@ -5,4 +5,4 @@
 
 ports([inout("d"), inp("g"), ground("s")])
 
-instance("XP", child("parent"), d = "d", g = "g", s = "s")
+instance("XP", child("parent"), d = net("d"), g = net("g"), s = net("s"))

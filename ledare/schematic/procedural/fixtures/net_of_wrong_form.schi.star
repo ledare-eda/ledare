@@ -4,4 +4,4 @@
 """A net's name of the wrong form, on a pin."""
 
 ports([inp("a"), out("b")])
-resistor("R1", "poly_high", a = "a", b = "b", body = "b-1", l = 2000)
+resistor("R1", "poly_high", a = net("a"), b = net("b"), body = net("b-1"), l = 2000)

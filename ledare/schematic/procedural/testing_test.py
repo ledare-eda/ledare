@@ -35,8 +35,8 @@ bank = schematic_script(
     """
     ports([inout("a"), inout("b"), ground("vss")])
     for k in range(p().bits):
-        capacitor("C%d" % k, "mim", a = "a", b = "b", w = 5000, l = 5000)
-    resistor("R1", "poly_high", a = "a", b = "vss", body = "vss", l = 2000)
+        capacitor("C%d" % k, "mim", a = net("a"), b = net("b"), w = 5000, l = 5000)
+    resistor("R1", "poly_high", a = net("a"), b = net("vss"), body = net("vss"), l = 2000)
     """,
     parameters=procedural_test_pb2.Child,
     module=__name__,
@@ -45,31 +45,31 @@ bank = schematic_script(
 _PLACING = '''\
 """Places both children."""
 ports([inout("a"), inout("b"), ground("vss")])
-instance("XL", child("left"), a = "a", b = "b", vss = "vss")
-instance("XR", child("right"), a = "a", b = "b", vss = "vss")
+instance("XL", child("left"), a = net("a"), b = net("b"), vss = net("vss"))
+instance("XR", child("right"), a = net("a"), b = net("b"), vss = net("vss"))
 '''
 
 _WITH_INTENTS = """
 ports([inp("inp"), out("out"), ground("vss")])
-nmos("M1", "core", d = "out", g = "inp", s = "vss", b = "vss", w = 2000, l = 500)
-nmos("M2", "core", d = "out", g = "inp", s = "vss", b = "vss", w = 2000, l = 500)
+nmos("M1", "core", d = net("out"), g = net("inp"), s = net("vss"), b = net("vss"), w = 2000, l = 500)
+nmos("M2", "core", d = net("out"), g = net("inp"), s = net("vss"), b = net("vss"), w = 2000, l = 500)
 intents([
-    precise_match(["M1", "M2"]),
-    sensitive("inp"),
+    precise_match([part("M1"), part("M2")]),
+    sensitive(net("inp")),
 ])
 """
 
 _MISTYPED = '''\
 """A mistyped net."""
 ports([inout("a"), inout("b"), ground("vss")])
-instance("XL", child("left"), a = "a", b = "bb", vss = "vss")
-instance("XR", child("right"), a = "a", b = "b", vss = "vss")
+instance("XL", child("left"), a = net("a"), b = net("bb"), vss = net("vss"))
+instance("XR", child("right"), a = net("a"), b = net("b"), vss = net("vss"))
 '''
 
 _NO_CLASS = '''\
 """A class that the PDK lacks."""
 ports([inout("a"), inout("b")])
-capacitor("C1", "mimm", a = "a", b = "b", w = 5000, l = 5000)
+capacitor("C1", "mimm", a = net("a"), b = net("b"), w = 5000, l = 5000)
 '''
 
 
@@ -147,14 +147,14 @@ class TestingHelperTest(unittest.TestCase):
             l = pdk.device_class("core").min_length_nm
             return f"""
             ports([inp("inp"), out("out"), ground("vss")])
-            nmos("M1", "core", d = "out", g = "inp", s = "vss", b = "vss", w = 2000, l = {l}, fingers = {p.bits})
+            nmos("M1", "core", d = net("out"), g = net("inp"), s = net("vss"), b = net("vss"), w = 2000, l = {l}, fingers = {p.bits})
             """
 
         @schematic_script
         def bare_cap(_p: NoParameters, pdk: Pdk) -> str:
             return """
             ports([inout("a"), inout("b")])
-            capacitor("C1", "mim", a = "a", b = "b", w = 5000, l = 5000)
+            capacitor("C1", "mim", a = net("a"), b = net("b"), w = 5000, l = 5000)
             """
 
         stage_block = dynamic_stage(procedural_test_pb2.Child(bits=2), self.pdk)
@@ -176,14 +176,14 @@ class TestingHelperTest(unittest.TestCase):
             "leaf",
             """
             ports([inout("a"), inout("b")])
-            capacitor("C1", "mim", a = "a", b = "b", w = 5000, l = 5000)
+            capacitor("C1", "mim", a = net("a"), b = net("b"), w = 5000, l = 5000)
             """,
         )
         parent = schematic_script(
             "parent",
             """
             ports([inout("a"), inout("b")])
-            instance("X1", child("leaf"), a = "a", b = "b")
+            instance("X1", child("leaf"), a = net("a"), b = net("b"))
             """,
             children={"leaf": leaf},
         )
@@ -195,7 +195,7 @@ class TestingHelperTest(unittest.TestCase):
             "sub",
             """
             ports([inout("a"), inout("b")])
-            capacitor("C1", "mim", a = "a", b = "b", w = 5000, l = 5000)
+            capacitor("C1", "mim", a = net("a"), b = net("b"), w = 5000, l = 5000)
             """,
             self.pdk,
         )
@@ -203,7 +203,7 @@ class TestingHelperTest(unittest.TestCase):
             "top",
             """
             ports([inout("a"), inout("b")])
-            instance("X1", child("sub"), a = "a", b = "b")
+            instance("X1", child("sub"), a = net("a"), b = net("b"))
             """,
             self.pdk,
             children={"sub": child_block},
@@ -222,7 +222,7 @@ class TestingHelperTest(unittest.TestCase):
         )
         with self.assertRaises(ScriptError) as raised:
             mistyped(self.parameters, self.pdk)
-        line = 'instance("XL", child("left"), a = "a", b = "bb", vss = "vss")'
+        line = 'instance("XL", child("left"), a = net("a"), b = net("bb"), vss = net("vss"))'
         self.assertEqual(
             str(raised.exception),
             "x/mistyped.schi.star:3:1: the net `bb` is on one pin, `b` of `XL`, and a "
@@ -239,7 +239,9 @@ class TestingHelperTest(unittest.TestCase):
         )
         with self.assertRaises(ScriptError) as raised_finish:
             no_class(self.parameters, self.pdk)
-        finish_line = 'capacitor("C1", "mimm", a = "a", b = "b", w = 5000, l = 5000)'
+        finish_line = (
+            'capacitor("C1", "mimm", a = net("a"), b = net("b"), w = 5000, l = 5000)'
+        )
         self.assertEqual(
             str(raised_finish.exception),
             "x/no_class.schi.star:3:1: gf180mcuD has no capacitor class 'mimm' (mim)\n"
@@ -261,7 +263,7 @@ class TestingHelperTest(unittest.TestCase):
             "bad_child",
             """
             ports([inout("a"), inout("b")])
-            instance("X1", child("missing"), a = "a", b = "b")
+            instance("X1", child("missing"), a = net("a"), b = net("b"))
             """,
             children={"missing": bank},
         )
@@ -271,7 +273,7 @@ class TestingHelperTest(unittest.TestCase):
     def test_static_dedent_preserves_extra_leading_newline(self) -> None:
         source = (
             '\n\nports([inout("a"), inout("b")])\n'
-            'capacitor("C1", "mimm", a = "a", b = "b", w = 5000, l = 5000)\n'
+            'capacitor("C1", "mimm", a = net("a"), b = net("b"), w = 5000, l = 5000)\n'
         )
         gen = schematic_script("dup", source)
         with self.assertRaises(ScriptError) as gen_err:
@@ -286,7 +288,7 @@ class TestingHelperTest(unittest.TestCase):
             "wrapper",
             """
             ports([inout("a"), inout("b"), ground("vss")])
-            instance("X1", child("sub"), a = "a", b = "b", vss = "vss")
+            instance("X1", child("sub"), a = net("a"), b = net("b"), vss = net("vss"))
             """,
             parameters=procedural_test_pb2.Child,
             children={"sub": bank},
@@ -299,7 +301,7 @@ class TestingHelperTest(unittest.TestCase):
             "fixed",
             """
             ports([inout("a"), inout("b"), ground("vss")])
-            instance("X1", child("sub"), a = "a", b = "b", vss = "vss")
+            instance("X1", child("sub"), a = net("a"), b = net("b"), vss = net("vss"))
             """,
             children={"sub": lambda _p, pdk: bank(child_params, pdk)},
         )

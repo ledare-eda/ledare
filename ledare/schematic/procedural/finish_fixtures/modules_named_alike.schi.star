@@ -5,5 +5,5 @@
 
 ports([inp("a"), out("b"), ground("vss")])
 
-instance("XL", child("left"), a = "a", b = "b", vss = "vss")
-instance("XT", child("twin"), a = "a", b = "b", vss = "vss")
+instance("XL", child("left"), a = net("a"), b = net("b"), vss = net("vss"))
+instance("XT", child("twin"), a = net("a"), b = net("b"), vss = net("vss"))

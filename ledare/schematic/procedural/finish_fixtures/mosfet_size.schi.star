@@ -5,4 +5,4 @@
 
 ports([inp("g"), inout("d"), ground("vss")])
 
-nmos("M1", "core", d = "d", g = "g", s = "vss", b = "vss", w = 300, l = 150)
+nmos("M1", "core", d = net("d"), g = net("g"), s = net("vss"), b = net("vss"), w = 300, l = 150)

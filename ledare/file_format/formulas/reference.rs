@@ -48,8 +48,10 @@ fn kind_called(expr: &Py) -> Option<(Kind, &ExprCall)> {
 
 /// The reference that `expr` writes, of a kind that `wanted` takes, or
 /// `None` after the diagnostic of why it is none, which `host` takes. Its
-/// kind and its name's form are held only where `checking`, as a formatter
-/// reads a file's shape alone.
+/// name's form is held only where `checking`, as a formatter reads a file's
+/// shape alone. Its kind is part of that shape: a front end's tree holds the
+/// name at an argument of one kind, so that a formatter which took another
+/// would write the reference as the kind that the argument takes.
 pub fn reference(
     host: &mut impl Host,
     expr: &Py,
@@ -75,6 +77,13 @@ pub fn reference(
             format!("`{}` takes one name, by position", kind.word()),
         );
     };
+    if !wanted.kinds.contains(&kind) {
+        let given = Reference {
+            kind,
+            name: host.string_literal(argument, wanted.what)?.value,
+        };
+        return fail(host, range, wanted.refusal(Given::Reference(&given)));
+    }
     let name = host.string_literal(argument, &format!("`{}`'s name", kind.word()))?;
     let written = Written { kind, name, range };
     if checking && let Err(why) = wanted.check(&written.reference()) {

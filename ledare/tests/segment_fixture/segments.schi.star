@@ -8,6 +8,6 @@ shapes: a branch, bends, a change of layer and a dogleg. Each resistor is
 
 ports([inout("link"), ground("vss"), inout("b0"), inout("b1"), inout("b2")])
 
-resistor("R0", "poly_high", a = "link", b = "b0", body = "vss", l = 6000)
-resistor("R1", "poly_high", a = "link", b = "b1", body = "vss", l = 6000)
-resistor("R2", "poly_high", a = "link", b = "b2", body = "vss", l = 6000)
+resistor("R0", "poly_high", a = net("link"), b = net("b0"), body = net("vss"), l = 6000)
+resistor("R1", "poly_high", a = net("link"), b = net("b1"), body = net("vss"), l = 6000)
+resistor("R2", "poly_high", a = net("link"), b = net("b2"), body = net("vss"), l = 6000)

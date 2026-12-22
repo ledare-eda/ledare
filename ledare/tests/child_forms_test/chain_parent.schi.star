@@ -5,4 +5,4 @@
 
 ports([inp("a"), out("y"), ground("vss")])
 
-instance("XC", child("chain"), a = "a", y = "y", vss = "vss")
+instance("XC", child("chain"), a = net("a"), y = net("y"), vss = net("vss"))

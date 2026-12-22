@@ -42,11 +42,11 @@ def resistor_pair(p: CaseParameters, pdk: Pdk) -> str:
         inout("tail"),
         ground("vss"),
     ])
-    nmos("M1", "core", d = "outn", g = "inp", s = "tail", b = "vss", w = 2000, l = {least}, fingers = 2)
-    nmos("M2", "core", d = "outp", g = "inn", s = "tail", b = "vss", w = 2000, l = {least}, fingers = 2)
-    resistor("R1", "poly_high", a = "vdd", b = "outn", body = "vss", l = 5000)
-    resistor("R2", "poly_high", a = "vdd", b = "outp", body = "vss", l = 5000)
-    intents([symmetric("M1", "M2"), symmetric("R1", "R2")])
+    nmos("M1", "core", d = net("outn"), g = net("inp"), s = net("tail"), b = net("vss"), w = 2000, l = {least}, fingers = 2)
+    nmos("M2", "core", d = net("outp"), g = net("inn"), s = net("tail"), b = net("vss"), w = 2000, l = {least}, fingers = 2)
+    resistor("R1", "poly_high", a = net("vdd"), b = net("outn"), body = net("vss"), l = 5000)
+    resistor("R2", "poly_high", a = net("vdd"), b = net("outp"), body = net("vss"), l = 5000)
+    intents([symmetric(part("M1"), part("M2")), symmetric(part("R1"), part("R2"))])
     """
 
 
@@ -56,7 +56,7 @@ resistor_chain = schematic_script(
     ports([inp("vin"), out("out"), ground("vss")])
     nets = ["vin", "top1", "out", "bottom1", "vss"]
     for k in range(len(nets) - 1):
-        resistor("R%d" % k, "poly_high", a = nets[k], b = nets[k + 1], body = "vss", l = 2000)
+        resistor("R%d" % k, "poly_high", a = net(nets[k]), b = net(nets[k + 1]), body = net("vss"), l = 2000)
     """,
     parameters=CaseParameters,
     module=__name__,
@@ -79,11 +79,11 @@ def resistors_between(p: CaseParameters, pdk: Pdk) -> str:
         out("xb"),
         ground("vss"),
     ])
-    pmos("MP1", "core", d = "xa", g = "bias", s = "vdd", b = "vdd", w = 2000, l = {least}, fingers = 2)
-    pmos("MP2", "core", d = "xb", g = "bias", s = "vdd", b = "vdd", w = 2000, l = {least}, fingers = 2)
-    resistor("R1", "poly_high", a = "y1", b = "xa", body = "vss", l = 2000, multiplier = 2)
-    resistor("R2", "poly_high", a = "y2", b = "xb", body = "vss", l = 2000, multiplier = 2)
-    nmos("MN1", "core", d = "y1", g = "inp", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
-    nmos("MN2", "core", d = "y2", g = "inn", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
-    intents([symmetric("MP1", "MP2"), symmetric("R1", "R2"), symmetric("MN1", "MN2")])
+    pmos("MP1", "core", d = net("xa"), g = net("bias"), s = net("vdd"), b = net("vdd"), w = 2000, l = {least}, fingers = 2)
+    pmos("MP2", "core", d = net("xb"), g = net("bias"), s = net("vdd"), b = net("vdd"), w = 2000, l = {least}, fingers = 2)
+    resistor("R1", "poly_high", a = net("y1"), b = net("xa"), body = net("vss"), l = 2000, multiplier = 2)
+    resistor("R2", "poly_high", a = net("y2"), b = net("xb"), body = net("vss"), l = 2000, multiplier = 2)
+    nmos("MN1", "core", d = net("y1"), g = net("inp"), s = net("vss"), b = net("vss"), w = 2000, l = {least}, fingers = 2)
+    nmos("MN2", "core", d = net("y2"), g = net("inn"), s = net("vss"), b = net("vss"), w = 2000, l = {least}, fingers = 2)
+    intents([symmetric(part("MP1"), part("MP2")), symmetric(part("R1"), part("R2")), symmetric(part("MN1"), part("MN2"))])
     """

@@ -13,4 +13,4 @@ ports([
     ground("vss", no_connect = True),
 ])
 
-capacitor("CA", "mim", a = "top", b = "ba", multiplier = 4, l = p().unit_length, w = p().unit_width)
+capacitor("CA", "mim", a = net("top"), b = net("ba"), multiplier = 4, l = p().unit_length, w = p().unit_width)

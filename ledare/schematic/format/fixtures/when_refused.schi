@@ -20,7 +20,7 @@ schematic(
         "M8": nmos("core", size = dummy_switch_size(p().input, 1, when = on), at = (10, 10)),
     },
     intents = [
-        sensitive("a", when = on > 1),
+        sensitive(net("a"), when = on > 1),
     ],
     requires = [
         require(True, why = "w", when = on),

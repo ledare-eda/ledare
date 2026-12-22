@@ -16,15 +16,15 @@ cut's symmetry, which simulates nothing. It has no layout code of its own."""
 ports([inp("inp"), inp("inn"), inout("outp"), inout("outn"), ground("vss")])
 
 unit = dict(w = p().w, l = p().l, fingers = p().fingers)
-nmos("M1", "core", d = "xn", g = "inp", s = "vss", b = "vss", **unit)
-nmos("M2", "core", d = "xp", g = "inn", s = "vss", b = "vss", **unit)
-nmos("M3", "core", d = "outn", g = "xn", s = "vss", b = "vss", **unit)
-nmos("M4", "core", d = "outp", g = "xp", s = "vss", b = "vss", **unit)
+nmos("M1", "core", d = net("xn"), g = net("inp"), s = net("vss"), b = net("vss"), **unit)
+nmos("M2", "core", d = net("xp"), g = net("inn"), s = net("vss"), b = net("vss"), **unit)
+nmos("M3", "core", d = net("outn"), g = net("xn"), s = net("vss"), b = net("vss"), **unit)
+nmos("M4", "core", d = net("outp"), g = net("xp"), s = net("vss"), b = net("vss"), **unit)
 
 intents([
-    symmetric("M1", "M2"),
-    symmetric("M3", "M4"),
+    symmetric(part("M1"), part("M2")),
+    symmetric(part("M3"), part("M4")),
     parasitic_symmetry(),
-    minimal_match(["M1", "M2"]),
-    minimal_match(["M3", "M4"]),
+    minimal_match([part("M1"), part("M2")]),
+    minimal_match([part("M3"), part("M4")]),
 ])

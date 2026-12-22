@@ -228,9 +228,9 @@ def pair_block(p: units_pb2.Length, pdk: Pdk) -> str:
     length = 2 * pdk.device_class("core").min_length_nm
     return f"""
     ports([inp("g1"), inp("g2"), out("d1"), out("d2"), ground("b")])
-    nmos("M1", "core", d = "d1", g = "g1", s = "b", b = "b", w = 1000, l = {length})
-    nmos("M2", "core", d = "d2", g = "g2", s = "b", b = "b", w = 1000, l = {length})
-    intents([moderate_match(["M1", "M2"])])
+    nmos("M1", "core", d = net("d1"), g = net("g1"), s = net("b"), b = net("b"), w = 1000, l = {length})
+    nmos("M2", "core", d = net("d2"), g = net("g2"), s = net("b"), b = net("b"), w = 1000, l = {length})
+    intents([moderate_match([part("M1"), part("M2")])])
     """
 
 
@@ -282,8 +282,8 @@ two_pairs_block = schematic_script(
         out("d1"), out("d2"), out("d3"), out("d4"),
         ground("b"),
     ])
-    instance("X1", child("pair"), g1 = "g1", g2 = "g2", d1 = "d1", d2 = "d2", b = "b")
-    instance("X2", child("pair"), g1 = "g3", g2 = "g4", d1 = "d3", d2 = "d4", b = "b")
+    instance("X1", child("pair"), g1 = net("g1"), g2 = net("g2"), d1 = net("d1"), d2 = net("d2"), b = net("b"))
+    instance("X2", child("pair"), g1 = net("g3"), g2 = net("g4"), d1 = net("d3"), d2 = net("d4"), b = net("b"))
     """,
     parameters=units_pb2.Length,
     children={"pair": pair_block},
@@ -328,7 +328,7 @@ parent_block = schematic_script(
     "parent_block",
     """
     ports([inp("g1"), inp("g2"), out("d1"), out("d2"), ground("b")])
-    instance("X1", child("pair"), g1 = "g1", g2 = "g2", d1 = "d1", d2 = "d2", b = "b")
+    instance("X1", child("pair"), g1 = net("g1"), g2 = net("g2"), d1 = net("d1"), d2 = net("d2"), b = net("b"))
     """,
     parameters=units_pb2.Length,
     children={"pair": pair_block},

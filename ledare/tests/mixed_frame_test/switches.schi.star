@@ -18,7 +18,7 @@ ports([
     ground("vss"),
 ])
 
-nmos("T1", "thick_oxide", d = "y1", g = "clk1", s = "a1", b = "vss", w = 1000, l = 700)
-nmos("TD1", "thick_oxide", d = "y1", g = "clkb1", s = "y1", b = "vss", w = 500, l = 700)
-nmos("M1", "core", d = "y2", g = "clk2", s = "a2", b = "vss", w = 1000, l = 280)
-nmos("MD1", "core", d = "y2", g = "clkb2", s = "y2", b = "vss", w = 500, l = 280)
+nmos("T1", "thick_oxide", d = net("y1"), g = net("clk1"), s = net("a1"), b = net("vss"), w = 1000, l = 700)
+nmos("TD1", "thick_oxide", d = net("y1"), g = net("clkb1"), s = net("y1"), b = net("vss"), w = 500, l = 700)
+nmos("M1", "core", d = net("y2"), g = net("clk2"), s = net("a2"), b = net("vss"), w = 1000, l = 280)
+nmos("MD1", "core", d = net("y2"), g = net("clkb2"), s = net("y2"), b = net("vss"), w = 500, l = 280)

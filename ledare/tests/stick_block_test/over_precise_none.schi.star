@@ -15,4 +15,4 @@ ports([
     inout("n", no_connect = True),
 ])
 
-instance("X1", child("precise"), d1 = "d1", d2 = "d2", g = "g", s = "s")
+instance("X1", child("precise"), d1 = net("d1"), d2 = net("d2"), g = net("g"), s = net("s"))

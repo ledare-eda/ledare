@@ -13,6 +13,6 @@ ports([inout("d1"), inout("d2"), inp("g"), ground("s")])
 
 unit = dict(w = p().w, l = p().l, fingers = p().fingers)
 for name, drain in (("M1", "d1"), ("M2", "d2")):
-    nmos(name, "core", d = drain, g = "g", s = "s", b = "s", **unit)
+    nmos(name, "core", d = net(drain), g = net("g"), s = net("s"), b = net("s"), **unit)
 
-intents([symmetric("M1", "M2"), precise_match(["M1", "M2"])])
+intents([symmetric(part("M1"), part("M2")), precise_match([part("M1"), part("M2")])])

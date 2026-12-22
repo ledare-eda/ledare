@@ -32,9 +32,9 @@ mirrored = schematic_script(
     "mirrored",
     """
     ports([inout("iin"), inout("iout"), ground("vss")])
-    nmos("M1", "core", d = "iin", g = "iin", s = "vss", b = "vss", w = 2000, l = 1000)
-    nmos("M2", "core", d = "iout", g = "iin", s = "vss", b = "vss", w = 2000, l = 1000, multiplier = 2)
-    intents([moderate_match(["M1", "M2"])])
+    nmos("M1", "core", d = net("iin"), g = net("iin"), s = net("vss"), b = net("vss"), w = 2000, l = 1000)
+    nmos("M2", "core", d = net("iout"), g = net("iin"), s = net("vss"), b = net("vss"), w = 2000, l = 1000, multiplier = 2)
+    intents([moderate_match([part("M1"), part("M2")])])
     """,
     module=__name__,
 )

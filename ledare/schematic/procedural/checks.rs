@@ -120,9 +120,11 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
                 "the `{word}` symbol is in no `symbol(...)`: a symbol's word states nothing \
                  until `symbol` takes its value"
             ),
-            Gave::Pin => "this `pin` is in no `drawn(pins = ...)`: `pin` states nothing until \
+            Gave::Pin => {
+                "this `symbol_pin` is in no `drawn(pins = ...)`: `symbol_pin` states nothing until \
                           `drawn` takes its value"
-                .to_string(),
+                    .to_string()
+            }
         };
         fail(&given.place, message);
     }

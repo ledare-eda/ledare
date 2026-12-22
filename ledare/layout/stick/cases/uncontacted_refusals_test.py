@@ -94,8 +94,8 @@ def _series_on(net: str) -> Generator[CaseParameters]:
         w, l = p.width, uncontacted.length(p, pdk)
         return f"""
         ports([inout("y"), inout("a"), inout("b"), ground("vss")])
-        nmos("MNA", "core", d = "{net}", g = "a", s = "vss", b = "vss", w = {w}, l = {l})
-        nmos("MNB", "core", d = "y", g = "b", s = "{net}", b = "vss", w = {w}, l = {l})
+        nmos("MNA", "core", d = net("{net}"), g = net("a"), s = net("vss"), b = net("vss"), w = {w}, l = {l})
+        nmos("MNB", "core", d = net("y"), g = net("b"), s = net("{net}"), b = net("vss"), w = {w}, l = {l})
         """
 
     return series

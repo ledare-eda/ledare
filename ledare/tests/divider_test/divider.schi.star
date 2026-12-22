@@ -10,5 +10,5 @@ populations that say which devices draw mismatch
 
 ports([inout("a"), inout("m"), ground("b")])
 
-resistor("R1", "poly_high", a = "a", b = "m", body = "b", l = 10000)
-resistor("R2", "poly_high", a = "m", b = "b", body = "b", l = 10000)
+resistor("R1", "poly_high", a = net("a"), b = net("m"), body = net("b"), l = 10000)
+resistor("R2", "poly_high", a = net("m"), b = net("b"), body = net("b"), l = 10000)

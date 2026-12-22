@@ -5,5 +5,5 @@
 
 ports([inp("al"), inp("ar"), out("yl"), out("yr"), supply("vdd"), ground("vss")])
 
-instance("XL", child("buf"), a = "al", y = "yl", vdd = "vdd", vss = "vss")
-instance("XR", child("buf"), a = "ar", y = "yr", vdd = "vdd", vss = "vss")
+instance("XL", child("buf"), a = net("al"), y = net("yl"), vdd = net("vdd"), vss = net("vss"))
+instance("XR", child("buf"), a = net("ar"), y = net("yr"), vdd = net("vdd"), vss = net("vss"))

@@ -10,10 +10,10 @@ schematic(
         ground("vss"),
     ],
     symbol = box(
-        left = ["pg", "ng"],
-        right = ["lx"],
-        top = ["vdd"],
-        bottom = ["vss"],
+        left = [port("pg"), port("ng")],
+        right = [port("lx")],
+        top = [port("vdd")],
+        bottom = [port("vss")],
         size = (6, 6),
         label = "BUCK",
     ),
@@ -22,21 +22,20 @@ schematic(
         "MN": nmos("core", size = p().low_side, at = (10, 12)),
     },
     wires = [
-        wire("pg", [port("pg"), "MP.g"]),
-        wire("ng", [port("ng"), "MN.g"]),
-        wire("lx", ["MP.d", "MN.d"]),
-        wire("lx", [(10, 9), port("lx")]),
+        wire(net("pg"), [port("pg"), pin("MP.g")]),
+        wire(net("ng"), [port("ng"), pin("MN.g")]),
+        wire(net("lx"), [pin("MP.d"), pin("MN.d")]),
+        wire(net("lx"), [(10, 9), port("lx")]),
     ],
     labels = [
-        label("vdd", at = "MP.s"),
-        label("vdd", at = "MP.b"),
-        label("vss", at = "MN.s"),
-        label("vss", at = "MN.b"),
+        label(net("vdd"), at = pin("MP.s")),
+        label(net("vdd"), at = pin("MP.b")),
+        label(net("vss"), at = pin("MN.s")),
+        label(net("vss"), at = pin("MN.b")),
     ],
     intents = [
         forward_biased(
-            "MN",
-            "d",
+            pin("MN.d"),
             why = """
                 lx falls below vss in each dead time, as the inductor's current commutates through
                 MN's body diode
@@ -50,7 +49,7 @@ schematic(
             """,
         ),
         aging_critical(
-            "MN",
+            part("MN"),
             doc = """
                 MN, at its class's least length on both PDKs, conducts the load's current in its
                 linear region, and its drop is a limit of the spec: "The drops are from pin to pin,

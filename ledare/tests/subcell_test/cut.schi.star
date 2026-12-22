@@ -12,5 +12,5 @@ parameters from that target's. It has no layout code of its own."""
 
 ports([inout("d"), inp("g"), ground("s")])
 
-nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = p().w, l = p().l, fingers = 2)
-instance("X1", child("drawn"), d = "d", g = "g", s = "s")
+nmos("M1", "core", d = net("d"), g = net("g"), s = net("s"), b = net("s"), w = p().w, l = p().l, fingers = 2)
+instance("X1", child("drawn"), d = net("d"), g = net("g"), s = net("s"))

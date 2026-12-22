@@ -6,7 +6,7 @@ schematic(
     parts = {
         "X1": instance("leg", at = (10, 10)),
         "X2": instance(child(1), at = (10, 10)),
-        "X3": instance(child("leg"), a = "a", at = (10, 10)),
+        "X3": instance(child("leg"), a = net("a"), at = (10, 10)),
         "X4": instance(p().leg, at = (10, 10)),
         "X5": instance(child(), at = (10, 10)),
         "X6": instance(child("leg", "other"), at = (10, 10)),

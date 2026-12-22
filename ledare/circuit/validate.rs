@@ -971,7 +971,7 @@ fn check_complements(module: &Module, problems: &mut Vec<String>) {
         match by.as_slice() {
             [one] => problems.push(format!(
                 "{}: port {one} states {name} as its complement, but {name} states none: state \
-                 it on both ports, each naming the other (clock(\"{name}\", complement=\"{one}\"))",
+                 it on both ports, each naming the other, {one} as {name}'s complement too",
                 module.name
             )),
             [rest @ .., last] => problems.push(format!(

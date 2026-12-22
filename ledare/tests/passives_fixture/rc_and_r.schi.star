@@ -8,5 +8,5 @@ rc_and_r.stk."""
 
 ports([inout("a"), inout("b"), inout("c"), inout("d"), ground("vss")])
 
-instance("X1", child("rc"), a = "a", b = "b", vss = "vss")
-resistor("R", "poly_high", a = "c", b = "d", body = "vss", l = 5000)
+instance("X1", child("rc"), a = net("a"), b = net("b"), vss = net("vss"))
+resistor("R", "poly_high", a = net("c"), b = net("d"), body = net("vss"), l = 5000)

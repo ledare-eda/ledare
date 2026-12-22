@@ -5,10 +5,8 @@ SPDX-License-Identifier: Apache-2.0
 
 # Explicit references in Ledare's authored languages
 
-**Draft for review.** This proposes a change to the source languages. No reader
-implements it yet. The work starts once the
-[physical interface](done/physical_interface.md) project is complete, as both
-change the same readers and layouts. The same migration
+**In progress.** This changes the source languages. Schematics take references.
+Benches, specs, looks and layouts still take strings. The same migration
 [renames five words](#five-words-to-rename) that readers misunderstand. See the
 [order of work](#order-of-work) and the [appendix](#appendix) for worked
 examples.
@@ -1416,7 +1414,7 @@ helper that never calls the constructor can stay.
    reader can parse and print again. Never guess by punctuation or case. Report
    an owner whose joins disagree on their net and leave it alone. The program
    can be rerun as `main` moves, and a review can cover the table and a sample.
-   Delete it once the last reader has switched.
+   It serves this migration alone, so it stays out of the repository.
 5. **Edit the rest by hand or with agents.** Scripts, snippets inside Rust and
    Python tests, and guides need judgment. A string may be compared, sorted or
    used to build another name. Never repair a fixture that is wrong on purpose.
@@ -1438,11 +1436,6 @@ helper that never calls the constructor can stay.
 
 ### Order of work
 
-Start when the physical interface project has merged its last change. It is
-removing schematic port edges and the old `export`, `pin =` and `pass_through`
-syntax from the readers and fixtures that this proposal rewrites. Repeat the
-inventory then.
-
 Build two chains of pull requests. Run focused tests, the format check and the
 lint build on each change. An independent reviewer approves each one. Hand
 approved pull requests to the merge train in chain order. The train runs the
@@ -1450,8 +1443,8 @@ full suite and merges them.
 
 | Chain | Change | Contents |
 | -- | -- | -- |
-| 1 | Vocabulary | The kinds, spelling checks and wrong-kind messages. Reference values for scripts, with the refused comparisons |
-| 1 | Schematics | Drawn schematics and schematic scripts. The rewriting program |
+| 1 | Vocabulary (done) | The kinds, spelling checks and wrong-kind messages. Reference values for scripts, with the refused comparisons |
+| 1 | Schematics (done) | Drawn schematics and schematic scripts |
 | 1 | Benches and specs | Fixtures, roles, drivers, steering and grouped sources |
 | 1 | Looks | Kinds through planning, tables and captures, with `extracted_net` |
 | 2 | Names | The [five renamed words](#five-words-to-rename), in both layout languages, messages and reports |

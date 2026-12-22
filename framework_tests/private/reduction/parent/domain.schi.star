@@ -5,5 +5,5 @@
 
 ports([inp("wake"), supply("vdd"), supply("vvdd"), ground("vss")])
 
-instance("XINV", child("controller"), a = "wake", y = "sleep", vdd = "vdd", vss = "vss")
-instance("XHEADER", child("header"), sleep = "sleep", vdd = "vdd", vvdd = "vvdd", vss = "vss")
+instance("XINV", child("controller"), a = net("wake"), y = net("sleep"), vdd = net("vdd"), vss = net("vss"))
+instance("XHEADER", child("header"), sleep = net("sleep"), vdd = net("vdd"), vvdd = net("vvdd"), vss = net("vss"))

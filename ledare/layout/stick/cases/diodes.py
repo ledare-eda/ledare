@@ -29,7 +29,7 @@ diode_alone = schematic_script(
     "diode_alone",
     """
     ports([inout("g"), ground("vss")])
-    diode("D1", "ndiode", a = "vss", c = "g", w = 1000, l = 1000)
+    diode("D1", "ndiode", a = net("vss"), c = net("g"), w = 1000, l = 1000)
     """,
     parameters=CaseParameters,
     module=__name__,
@@ -39,8 +39,8 @@ diodes_both = schematic_script(
     "diodes_both",
     """
     ports([inout("g"), inout("w"), ground("vss")])
-    diode("D1", "ndiode", a = "vss", c = "g", w = 1000, l = 1000)
-    diode("D2", "pdiode", a = "g", c = "w", w = 1000, l = 1000)
+    diode("D1", "ndiode", a = net("vss"), c = net("g"), w = 1000, l = 1000)
+    diode("D2", "pdiode", a = net("g"), c = net("w"), w = 1000, l = 1000)
     """,
     parameters=CaseParameters,
     module=__name__,
@@ -54,6 +54,6 @@ def diode_among(p: CaseParameters, pdk: Pdk) -> str:
     least = pdk.device_class("core").min_length_nm
     return f"""
     ports([inp("g"), out("out"), ground("vss")])
-    nmos("M1", "core", d = "out", g = "g", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
-    diode("D1", "ndiode", a = "vss", c = "g", w = 1000, l = 1000)
+    nmos("M1", "core", d = net("out"), g = net("g"), s = net("vss"), b = net("vss"), w = 2000, l = {least}, fingers = 2)
+    diode("D1", "ndiode", a = net("vss"), c = net("g"), w = 1000, l = 1000)
     """

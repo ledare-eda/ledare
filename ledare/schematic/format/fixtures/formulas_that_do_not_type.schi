@@ -16,10 +16,10 @@ schematic(
         "C1": capacitor("mim", w = choice, l = partial, multiplier = by_bool, at = (10, 10)),
     },
     intents = [
-        preset_match(["M1"], level = "precis"),
-        preset_match(["M1"], level = p().label),
-        preset_match(["M1"], level = p().crossing),
-        preset_match(["M1"], level = sum),
+        preset_match([part("M1")], level = "precis"),
+        preset_match([part("M1")], level = p().label),
+        preset_match([part("M1")], level = p().crossing),
+        preset_match([part("M1")], level = sum),
     ],
     requires = [
         require(p().width, why = "a width"),

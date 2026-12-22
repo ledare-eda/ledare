@@ -5,11 +5,11 @@
 
 ports([inp("a"), out("b"), inout("c"), supply("vdd"), ground("vss"), bias("nb"), clock("clk")])
 
-nmos("M1", "core", d = "b", g = "a", s = "vss", b = "vss", w = 1000, l = 180)
-pmos("M2", "core", d = "b", g = "nb", s = "vdd", b = "vdd", w = 2000, l = 180)
-resistor("R1", "poly_high", a = "c", b = "b", body = "vss", l = 4000)
-resistor("R2", "poly_high", a = "c", b = "b", body = "vss", l = 4000, w = None)
-capacitor("C1", "mim", a = "clk", b = "vss", w = 5000, l = 5000)
-diode("D1", "ndiode", a = "vss", c = "a", w = 500, l = 500)
+nmos("M1", "core", d = net("b"), g = net("a"), s = net("vss"), b = net("vss"), w = 1000, l = 180)
+pmos("M2", "core", d = net("b"), g = net("nb"), s = net("vdd"), b = net("vdd"), w = 2000, l = 180)
+resistor("R1", "poly_high", a = net("c"), b = net("b"), body = net("vss"), l = 4000)
+resistor("R2", "poly_high", a = net("c"), b = net("b"), body = net("vss"), l = 4000, w = None)
+capacitor("C1", "mim", a = net("clk"), b = net("vss"), w = 5000, l = 5000)
+diode("D1", "ndiode", a = net("vss"), c = net("a"), w = 500, l = 500)
 
-intents([precise_match(["R1", "R2"]), parasitic_symmetry()])
+intents([precise_match([part("R1"), part("R2")]), parasitic_symmetry()])

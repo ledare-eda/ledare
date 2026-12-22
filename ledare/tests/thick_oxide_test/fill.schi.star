@@ -7,5 +7,5 @@ foundry's fill (fill_plain.stk)."""
 
 ports([inp("a1"), inp("a2"), out("y1"), out("y2"), ground("vss")])
 
-nmos("MN1", "thick_oxide", d = "y1", g = "a1", s = "vss", b = "vss", w = 200000, l = 700, fingers = 40)
-nmos("MN2", "core", d = "y2", g = "a2", s = "vss", b = "vss", w = 400000, l = 280, fingers = 80)
+nmos("MN1", "thick_oxide", d = net("y1"), g = net("a1"), s = net("vss"), b = net("vss"), w = 200000, l = 700, fingers = 40)
+nmos("MN2", "core", d = net("y2"), g = net("a2"), s = net("vss"), b = net("vss"), w = 400000, l = 280, fingers = 80)

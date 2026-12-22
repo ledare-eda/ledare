@@ -33,7 +33,7 @@ def dummies_two(p: CaseParameters, pdk: Pdk) -> str:
     least = pdk.device_class("core").min_length_nm
     return f"""
     ports([inout("a"), inout("g"), ground("vss")])
-    nmos("M1", "core", d = "a", g = "g", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
+    nmos("M1", "core", d = net("a"), g = net("g"), s = net("vss"), b = net("vss"), w = 2000, l = {least}, fingers = 2)
     """
 
 
@@ -44,6 +44,6 @@ def dummies_one_finger(p: CaseParameters, pdk: Pdk) -> str:
     least = pdk.device_class("core").min_length_nm
     return f"""
     ports([inout("y"), inout("b"), inout("c"), ground("vss")])
-    nmos("M2", "core", d = "y", g = "b", s = "vss", b = "vss", w = 1000, l = {least})
-    nmos("M3", "core", d = "y", g = "c", s = "vss", b = "vss", w = 1000, l = {least})
+    nmos("M2", "core", d = net("y"), g = net("b"), s = net("vss"), b = net("vss"), w = 1000, l = {least})
+    nmos("M3", "core", d = net("y"), g = net("c"), s = net("vss"), b = net("vss"), w = 1000, l = {least})
     """

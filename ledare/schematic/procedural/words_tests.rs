@@ -33,7 +33,7 @@ fn a_port_word_refuses_its_arguments_in_its_words() {
             "`3a` is no port's name: a letter or `_`, then letters, digits and `_`",
         ),
         (
-            "inp(\"a\", complement = \"b\")",
+            "inp(\"a\", complement = port(\"b\"))",
             "`inp` takes no `complement`: its keyword is `no_connect`",
         ),
         (
@@ -46,11 +46,12 @@ fn a_port_word_refuses_its_arguments_in_its_words() {
         ),
         (
             "clock(\"a\", complement = 1)",
-            "`complement` is an int: None or a port's name",
+            "`complement` takes a port, not an int: write `port(\"inp\")`",
         ),
         (
-            "clock(\"a\", complement = \"a b\")",
-            "`a b` is no port's name: a letter or `_`, then letters, digits and `_`",
+            "clock(\"a\", complement = port(\"a b\"))",
+            "`port(\"a b\")` names no port: a name is a letter or `_`, then letters, digits and \
+             `_`",
         ),
         (
             "inp(\"a\", no_connect = 1)",
@@ -85,7 +86,7 @@ fn ports_refuses_what_is_no_list_of_ports() {
 
 #[test]
 fn a_device_word_refuses_its_arguments_in_its_words() {
-    let mos = "d = \"b\", g = \"a\", s = \"vss\", b = \"vss\"";
+    let mos = "d = net(\"b\"), g = net(\"a\"), s = net(\"vss\"), b = net(\"vss\")";
     for (call, message) in [
         (
             format!("nmos(3, \"core\", {mos}, w = 1, l = 1)"),
@@ -102,13 +103,13 @@ fn a_device_word_refuses_its_arguments_in_its_words() {
              `fingers` and `multiplier`, or `size` and `copies`",
         ),
         (
-            "resistor(\"R1\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", c = 1)"
+            "resistor(\"R1\", \"poly_high\", a = net(\"a\"), b = net(\"b\"), body = net(\"vss\"), c = 1)"
                 .to_string(),
             "`resistor` takes no `c`: its pins are `a`, `b` and `body`, and its size `l`, `w` \
              and `multiplier`",
         ),
         (
-            "diode(\"D1\", \"ndiode\", a = \"a\", c = \"b\", w = 1, l = 1, multiplier = 2)"
+            "diode(\"D1\", \"ndiode\", a = net(\"a\"), c = net(\"b\"), w = 1, l = 1, multiplier = 2)"
                 .to_string(),
             "`diode` takes no `multiplier`: its pins are `a` and `c`, and its size `w` and `l`",
         ),
@@ -117,11 +118,11 @@ fn a_device_word_refuses_its_arguments_in_its_words() {
             "`nmos` takes `w = `, which is left out",
         ),
         (
-            "resistor(\"R1\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\")".to_string(),
+            "resistor(\"R1\", \"poly_high\", a = net(\"a\"), b = net(\"b\"), body = net(\"vss\"))".to_string(),
             "`resistor` takes `l = `, which is left out",
         ),
         (
-            "capacitor(\"C1\", \"mim\", a = \"a\", b = \"b\", w = None, l = 1)".to_string(),
+            "capacitor(\"C1\", \"mim\", a = net(\"a\"), b = net(\"b\"), w = None, l = 1)".to_string(),
             "`w` is None: a size is an int of nm, as `p()` reads a length",
         ),
         (
@@ -152,8 +153,9 @@ fn a_device_word_refuses_its_arguments_in_its_words() {
              `multiplier` too",
         ),
         (
-            "capacitor(\"C1\", \"mim\", a = 1, b = \"b\", w = 1, l = 1)".to_string(),
-            "`a` is an int: a pin is a net's name, or `no_connect()` for one left open",
+            "capacitor(\"C1\", \"mim\", a = 1, b = net(\"b\"), w = 1, l = 1)".to_string(),
+            "`a` is an int: a pin is on a net, `net(\"...\")`, or `no_connect()` where it is \
+             left open",
         ),
     ] {
         assert_eq!(refusal(&call), message, "{call}");
@@ -162,7 +164,7 @@ fn a_device_word_refuses_its_arguments_in_its_words() {
 
 #[test]
 fn copies_scale_a_sizes_multiplier() {
-    let mos = "d = \"b\", g = \"a\", s = \"vss\", b = \"vss\"";
+    let mos = "d = net(\"b\"), g = net(\"a\"), s = net(\"vss\"), b = net(\"vss\")";
     let script = after_ports(&format!(
         "nmos(\"M1\", \"core\", {mos}, size = p().header, copies = 3)\n\
          nmos(\"M2\", \"core\", {mos}, size = p().header, copies = 1)\n\
@@ -180,7 +182,7 @@ fn copies_scale_a_sizes_multiplier() {
 
 #[test]
 fn copies_are_refused_in_the_hosts_words() {
-    let mos = "d = \"b\", g = \"a\", s = \"vss\", b = \"vss\"";
+    let mos = "d = net(\"b\"), g = net(\"a\"), s = net(\"vss\"), b = net(\"vss\")";
     for (call, message) in [
         (
             format!("nmos(\"M1\", \"core\", {mos}, w = 1, l = 1, copies = 2)"),
@@ -212,7 +214,7 @@ fn copies_are_refused_in_the_hosts_words() {
              dummy is, and its multiplier is its switch's",
         ),
         (
-            "resistor(\"R1\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 1, \
+            "resistor(\"R1\", \"poly_high\", a = net(\"a\"), b = net(\"b\"), body = net(\"vss\"), l = 1, \
              copies = 2)"
                 .to_string(),
             "`resistor` takes no `copies`: its pins are `a`, `b` and `body`, and its size `l`, \
@@ -225,7 +227,7 @@ fn copies_are_refused_in_the_hosts_words() {
 
 #[test]
 fn a_dummy_switch_size_is_its_switchs_at_its_ratio() {
-    let mos = "d = \"b\", g = \"a\", s = \"b\", b = \"vss\"";
+    let mos = "d = net(\"b\"), g = net(\"a\"), s = net(\"b\"), b = net(\"vss\")";
     // p().header is 2000 nm in two fingers, 500 nm long.
     let script = after_ports(&format!(
         "nmos(\"MD1\", \"core\", {mos}, size = dummy_switch_size(p().header, (1, 2)))\n\
@@ -294,9 +296,9 @@ fn a_dummy_switch_size_is_refused_in_the_vocabularys_words() {
 #[test]
 fn a_resistor_takes_its_width_or_none() {
     let script = after_ports(
-        "resistor(\"R1\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 2000, \
+        "resistor(\"R1\", \"poly_high\", a = net(\"a\"), b = net(\"b\"), body = net(\"vss\"), l = 2000, \
          w = None, multiplier = 2)\n\
-         resistor(\"R2\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 2000)",
+         resistor(\"R2\", \"poly_high\", a = net(\"a\"), b = net(\"b\"), body = net(\"vss\"), l = 2000)",
     );
     let described = outcome(&script);
     assert!(
@@ -311,15 +313,15 @@ fn a_resistor_takes_its_width_or_none() {
 fn an_instance_and_no_connect_refuse_their_arguments_in_their_words() {
     for (call, message) in [
         (
-            "instance(\"XL\", child(\"left\"), a = \"a\", b = None, vss = \"vss\")",
-            "`b` is None: a pin is a net's name, or `no_connect()` for one left open",
+            "instance(\"XL\", child(\"left\"), a = net(\"a\"), b = None, vss = net(\"vss\"))",
+            "`b` is None: a pin is on a net, `net(\"...\")`, or `no_connect()` where it is left open",
         ),
         (
-            "instance(\"XL\", child(\"left\"), a = \"a\", b = no_connect(3), vss = \"vss\")",
+            "instance(\"XL\", child(\"left\"), a = net(\"a\"), b = no_connect(3), vss = net(\"vss\"))",
             "`name` is an int: a net's name, a str",
         ),
         (
-            "instance(\"XL\", child(\"left\"), a = \"a\", b = no_connect(\"1x\"), vss = \"vss\")",
+            "instance(\"XL\", child(\"left\"), a = net(\"a\"), b = no_connect(\"1x\"), vss = net(\"vss\"))",
             "`1x` is no net's name: a letter or `_`, then letters, digits, `_`, `.`, `[` and `]`",
         ),
         ("child(3)", "`field` is an int: a field's name, a str"),
@@ -335,7 +337,7 @@ fn an_instance_and_no_connect_refuse_their_arguments_in_their_words() {
 #[test]
 fn no_connect_with_none_names_no_net() {
     let script = "ports([inp(\"a\"), out(\"b\")])\n\
-                  instance(\"XL\", child(\"left\"), a = \"a\", b = \"b\", vss = no_connect(None))\n";
+                  instance(\"XL\", child(\"left\"), a = net(\"a\"), b = net(\"b\"), vss = no_connect(None))\n";
     assert!(
         outcome(script).contains("vss=XL.vss (open)"),
         "{}",
@@ -347,26 +349,26 @@ fn no_connect_with_none_names_no_net() {
 fn an_intent_refuses_its_arguments_in_its_words() {
     for (call, message) in [
         (
-            "precise_match([\"R1\", 2])",
-            "`members` holds an int: a list of parts' names",
+            "precise_match([part(\"R1\"), 2])",
+            "`members` takes a part, not an int: write `part(\"M1\")`",
         ),
         (
-            "moderate_match([\"R1\"], electrical = \"wiring_drop_match\")",
+            "moderate_match([part(\"R1\")], electrical = \"wiring_drop_match\")",
             "`electrical` is a str: None, for the preset's own, or a list of electrical \
              intents' names",
         ),
         (
-            "minimal_match([\"R1\"], without = [1])",
+            "minimal_match([part(\"R1\")], without = [1])",
             "`without` holds an int: a list of geometric intents' names",
         ),
         (
-            "precise_match([\"R1\"], electric = [])",
+            "precise_match([part(\"R1\")], electric = [])",
             "`precise_match` takes no `electric`: its keywords are `electrical` and \
              `without`",
         ),
         (
-            "symmetric(\"R1\", 2)",
-            "`b` is an int: a part's name, a str",
+            "symmetric(part(\"R1\"), 2)",
+            "`b` takes a part, not an int: write `part(\"M1\")`",
         ),
         (
             "parasitic_symmetry(net = [\"a\"])",
@@ -374,31 +376,43 @@ fn an_intent_refuses_its_arguments_in_its_words() {
              `capacitance`, `resistance` and `exclude_capacitances`",
         ),
         (
-            "parasitic_symmetry(nets = \"a\")",
-            "`nets` is a str: a list of nets",
+            "parasitic_symmetry(nets = net(\"a\"))",
+            "`nets` takes a list of nets, not a net",
         ),
         (
             "parasitic_symmetry(capacitance = None)",
             "`capacitance` is None: True or False",
         ),
         (
-            "parasitic_symmetry(exclude_capacitances = (\"a\", \"b\"))",
+            "parasitic_symmetry(exclude_capacitances = (net(\"a\"), net(\"b\")))",
             "`exclude_capacitances` is a tuple: a list of pairs of nets, each a tuple or a \
              list of two",
         ),
         (
-            "parasitic_symmetry(exclude_capacitances = [(\"a\", \"b\", \"vss\")])",
-            "`exclude_capacitances` holds (\"a\", \"b\", \"vss\"): a list of pairs of nets, \
-             each a tuple or a list of two",
+            "parasitic_symmetry(exclude_capacitances = [(net(\"a\"), net(\"b\"), net(\"vss\"))])",
+            "`exclude_capacitances` holds (net(\"a\"), net(\"b\"), net(\"vss\")): a list of pairs \
+             of nets, each a tuple or a list of two",
         ),
         (
-            "parasitic_symmetry(exclude_capacitances = [\"ab\"])",
-            "`exclude_capacitances` holds a str: a list of pairs of nets, each a tuple or a \
+            "parasitic_symmetry(exclude_capacitances = [net(\"ab\")])",
+            "`exclude_capacitances` holds a net: a list of pairs of nets, each a tuple or a \
              list of two",
         ),
         (
+            "parasitic_symmetry(exclude_capacitances = [(net(\"a\"), \"b\")])",
+            "a pair of `exclude_capacitances` takes a net, not a string: write `net(\"b\")`",
+        ),
+        (
             "aging_critical(None)",
-            "`device` is None: a MOSFET's name, a str",
+            "`device` takes a part, not None: write `part(\"M1\")`",
+        ),
+        (
+            "aging_critical(\"R1\")",
+            "`device` takes a part, not a string: write `part(\"R1\")`",
+        ),
+        (
+            "aging_critical(net(\"a\"))",
+            "`device` takes a part, and `net(\"a\")` is a net",
         ),
     ] {
         assert_eq!(refusal(call), message, "{call}");
@@ -408,87 +422,96 @@ fn an_intent_refuses_its_arguments_in_its_words() {
 #[test]
 fn the_new_intents_refuse_their_arguments_in_their_words() {
     for (call, message) in [
-        ("sensitive(1)", "`net` is an int: a net's name, a str"),
         (
-            "aggressor(\"a\", swing = 1)",
+            "sensitive(1)",
+            "`net` takes a net, not an int: write `net(\"tail\")`",
+        ),
+        (
+            "aggressor(net(\"a\"), swing = 1)",
             "`aggressor` takes no `swing`: it takes no keywords",
         ),
-        ("speed_critical(None)", "`net` is None: a net's name, a str"),
         (
-            "resistance_critical([\"a\"])",
-            "`net` is a list: a net's name, a str",
+            "speed_critical(None)",
+            "`net` takes a net, not None: write `net(\"tail\")`",
         ),
-        ("mirrored(\"R1\", 2)", "`b` is an int: a part's name, a str"),
         (
-            "mirrored(\"R1\", \"R2\", axis = 1)",
+            "resistance_critical([net(\"a\")])",
+            "`net` takes a net, not a list: write `net(\"tail\")`",
+        ),
+        (
+            "mirrored(part(\"R1\"), 2)",
+            "`b` takes a part, not an int: write `part(\"M1\")`",
+        ),
+        (
+            "mirrored(part(\"R1\"), part(\"R2\"), axis = 1)",
             "`mirrored` takes no `axis`: it takes no keywords",
         ),
         (
-            "forward_biased(\"M1\", \"d\")",
+            "forward_biased(pin(\"M1.d\"))",
             "`forward_biased` takes `why = `, which is left out",
         ),
         (
-            "forward_biased(\"M1\", \"d\", why = \"x\", because = \"y\")",
+            "forward_biased(pin(\"M1.d\"), why = \"x\", because = \"y\")",
             "`forward_biased` takes no `because`: its keyword is `why`",
         ),
         (
-            "forward_biased(\"M1\", 1, why = \"x\")",
-            "`terminal` is an int: a terminal, \"d\" or \"s\", a str",
+            "forward_biased(part(\"M1\"), why = \"x\")",
+            "`junction` takes a pin, and `part(\"M1\")` is a part",
         ),
         (
-            "forward_biased(\"M1\", \"d\", why = None)",
+            "forward_biased(pin(\"M1.d\"), why = None)",
             "`why` is None: a reason, a str",
         ),
         (
-            "dummy_switch(\"MD\", node = \"a\", ratio = 1)",
+            "dummy_switch(part(\"MD\"), node = net(\"a\"), ratio = 1)",
             "`dummy_switch` takes `switch = `, which is left out",
         ),
         (
-            "dummy_switch(\"MD\", switch = \"MS\", ratio = 1)",
+            "dummy_switch(part(\"MD\"), switch = part(\"MS\"), ratio = 1)",
             "`dummy_switch` takes `node = `, which is left out",
         ),
         (
-            "dummy_switch(\"MD\", switch = \"MS\", node = \"a\")",
+            "dummy_switch(part(\"MD\"), switch = part(\"MS\"), node = net(\"a\"))",
             "`dummy_switch` takes `ratio = `, which is left out",
         ),
         (
-            "dummy_switch(\"MD\", switch = \"MS\", node = \"a\", ratio = 1, width = 2)",
+            "dummy_switch(part(\"MD\"), switch = part(\"MS\"), node = net(\"a\"), ratio = 1, width = 2)",
             "`dummy_switch` takes no `width`: its keywords are `switch`, `node` and `ratio`",
         ),
         (
-            "dummy_switch(\"MD\", switch = \"MS\", node = \"a\", ratio = 0.5)",
+            "dummy_switch(part(\"MD\"), switch = part(\"MS\"), node = net(\"a\"), ratio = 0.5)",
             "`ratio` is a float: a ratio is an int, or a pair of ints, its numerator and its \
              denominator, as `(1, 2)`",
         ),
         (
-            "dummy_switch(\"MD\", switch = \"MS\", node = \"a\", ratio = True)",
+            "dummy_switch(part(\"MD\"), switch = part(\"MS\"), node = net(\"a\"), ratio = True)",
             "`ratio` is a bool: a ratio is an int, or a pair of ints, its numerator and its \
              denominator, as `(1, 2)`",
         ),
         (
-            "dummy_switch(\"MD\", switch = \"MS\", node = \"a\", ratio = (1, 2, 3))",
+            "dummy_switch(part(\"MD\"), switch = part(\"MS\"), node = net(\"a\"), ratio = (1, 2, 3))",
             "`ratio` is (1, 2, 3): a ratio is an int, or a pair of ints, its numerator and its \
              denominator, as `(1, 2)`",
         ),
         (
-            "dummy_switch(\"MD\", switch = \"MS\", node = \"a\", ratio = (1, 2.0))",
+            "dummy_switch(part(\"MD\"), switch = part(\"MS\"), node = net(\"a\"), ratio = (1, 2.0))",
             "`ratio` holds a float: a ratio is an int, or a pair of ints, its numerator and its \
              denominator, as `(1, 2)`",
         ),
         (
-            "dummy_switch(\"MD\", switch = \"MS\", node = \"a\", ratio = (1, 0))",
+            "dummy_switch(part(\"MD\"), switch = part(\"MS\"), node = net(\"a\"), ratio = (1, 0))",
             "`ratio` is (1, 0), whose denominator is 0",
         ),
         (
-            "dummy_switch(\"MD\", switch = \"MS\", node = \"a\", ratio = 1 << 64)",
+            "dummy_switch(part(\"MD\"), switch = part(\"MS\"), node = net(\"a\"), ratio = 1 << 64)",
             "`ratio` is 18446744073709551616, beyond the 64 bits that a circuit holds",
         ),
         (
-            "common_centroid(\"R1\")",
-            "`members` is a str: a list of parts' names",
+            "common_centroid(part(\"R1\"))",
+            "`members` takes a list of parts, not a part",
         ),
         (
-            "wiring_drop_match([\"R1\"], members = [])",
+            "wiring_drop_match([part(\"R1\")], members = [])",
             "`wiring_drop_match` takes no `members`: it takes no keywords",
         ),
     ] {
@@ -499,11 +522,11 @@ fn the_new_intents_refuse_their_arguments_in_their_words() {
 #[test]
 fn a_ratio_is_an_int_or_a_pair_as_given() {
     let script = after_ports(
-        "nmos(\"MS\", \"core\", d = \"a\", g = \"b\", s = \"vss\", b = \"vss\", w = 1, l = 1)\n\
-         nmos(\"MD\", \"core\", d = \"a\", g = \"b\", s = \"a\", b = \"vss\", w = 1, l = 1)\n\
+        "nmos(\"MS\", \"core\", d = net(\"a\"), g = net(\"b\"), s = net(\"vss\"), b = net(\"vss\"), w = 1, l = 1)\n\
+         nmos(\"MD\", \"core\", d = net(\"a\"), g = net(\"b\"), s = net(\"a\"), b = net(\"vss\"), w = 1, l = 1)\n\
          intents([\n\
-         dummy_switch(\"MD\", switch = \"MS\", node = \"a\", ratio = 2),\n\
-         dummy_switch(\"MD\", switch = \"MS\", node = \"a\", ratio = [2, 4]),\n\
+         dummy_switch(part(\"MD\"), switch = part(\"MS\"), node = net(\"a\"), ratio = 2),\n\
+         dummy_switch(part(\"MD\"), switch = part(\"MS\"), node = net(\"a\"), ratio = [2, 4]),\n\
          ])",
     );
     let described = outcome(&script);
@@ -523,11 +546,11 @@ fn a_word_copies_what_it_records_at_its_call() {
     // A list that the script changes after it gave it to a word changes no
     // declaration, though `intents` takes the word's value after.
     let script = after_ports(
-        "resistor(\"R1\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 2000)\n\
-         resistor(\"R2\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 2000)\n\
-         members = [\"R1\", \"R2\"]\n\
+        "resistor(\"R1\", \"poly_high\", a = net(\"a\"), b = net(\"b\"), body = net(\"vss\"), l = 2000)\n\
+         resistor(\"R2\", \"poly_high\", a = net(\"a\"), b = net(\"b\"), body = net(\"vss\"), l = 2000)\n\
+         members = [part(\"R1\"), part(\"R2\")]\n\
          matched = precise_match(members)\n\
-         members.append(\"R3\")\n\
+         members.append(part(\"R3\"))\n\
          intents([matched])",
     );
     assert!(
@@ -541,17 +564,17 @@ fn a_word_copies_what_it_records_at_its_call() {
 fn intents_refuses_what_is_no_list_of_intents() {
     for (call, message) in [
         (
-            "intents((symmetric(\"a\", \"b\"),))",
-            "`intents` is a tuple: a list of intents, as `symmetric(\"a\", \"b\")` gives one",
+            "intents((symmetric(part(\"a\"), part(\"b\")),))",
+            "`intents` is a tuple: a list of intents, as `symmetric(part(\"M1\"), part(\"M2\"))` gives one",
         ),
         (
             "intents([\"a\"])",
-            "`intents` holds a str at index 0: a list of intents, as `symmetric(\"a\", \"b\")` \
+            "`intents` holds a str at index 0: a list of intents, as `symmetric(part(\"M1\"), part(\"M2\"))` \
              gives one",
         ),
         (
-            "intents([symmetric(\"a\", \"b\"), inp(\"c\")])",
-            "`intents` holds a port at index 1: a list of intents, as `symmetric(\"a\", \"b\")` \
+            "intents([symmetric(part(\"a\"), part(\"b\")), inp(\"c\")])",
+            "`intents` holds a port at index 1: a list of intents, as `symmetric(part(\"M1\"), part(\"M2\"))` \
              gives one",
         ),
         (
@@ -562,22 +585,22 @@ fn intents_refuses_what_is_no_list_of_intents() {
         assert_eq!(refusal(call), message, "{call}");
     }
     assert!(
-        error("ports([symmetric(\"a\", \"b\")])").ends_with(
+        error("ports([symmetric(part(\"a\"), part(\"b\"))])").ends_with(
             "`ports` holds an intent: a list of ports or port groups, as `inp(\"a\")` or \
              `port_group(\"g\", [...])` gives one"
         ),
         "{}",
-        error("ports([symmetric(\"a\", \"b\")])")
+        error("ports([symmetric(part(\"a\"), part(\"b\"))])")
     );
 }
 
 #[test]
 fn intents_states_its_list_in_its_order_and_none_without_it() {
     let script = after_ports(
-        "resistor(\"R1\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 2000)\n\
-         resistor(\"R2\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 2000)\n\
-         later = symmetric(\"R1\", \"R2\")\n\
-         intents([minimal_match([\"R1\", \"R2\"]), later])",
+        "resistor(\"R1\", \"poly_high\", a = net(\"a\"), b = net(\"b\"), body = net(\"vss\"), l = 2000)\n\
+         resistor(\"R2\", \"poly_high\", a = net(\"a\"), b = net(\"b\"), body = net(\"vss\"), l = 2000)\n\
+         later = symmetric(part(\"R1\"), part(\"R2\"))\n\
+         intents([minimal_match([part(\"R1\"), part(\"R2\")]), later])",
     );
     let described = outcome(&script);
     let intents: Vec<&str> = described
@@ -594,7 +617,7 @@ fn intents_states_its_list_in_its_order_and_none_without_it() {
     );
     // An empty list states none, as no call does.
     let none = after_ports(
-        "resistor(\"R1\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 2000)",
+        "resistor(\"R1\", \"poly_high\", a = net(\"a\"), b = net(\"b\"), body = net(\"vss\"), l = 2000)",
     );
     assert!(!outcome(&none).contains("intent "), "{}", outcome(&none));
     let empty = format!("{none}intents([])\n");
@@ -744,12 +767,12 @@ fn a_child_reads_its_port_groups() {
 }
 
 /// The host's own words, which no table of the vocabulary holds: `p`,
-/// `child`, `port_group`, `instance`, `box`, `triangle`, `trapezoid`, `drawn`
-/// and `pin`, which a drawn schematic's front end takes by the same names but
+/// `child`, `port_group`, `instance`, `box`, `triangle`, `trapezoid`, `drawn`,
+/// `symbol_pin` and the kinds of reference, which a drawn schematic's front end takes by the same names but
 /// which take no table; and `value_in`, `ports`, `intents`, `symbol` and
 /// `no_connect`, a script's alone (proposals/done/schematic_format.md, "Words,
 /// keywords and names"; proposals/done/schematic_geometry.md, Step 5A).
-const OWN: [&str; 14] = [
+const OWN: [&str; 18] = [
     "p",
     "value_in",
     "child",
@@ -761,7 +784,11 @@ const OWN: [&str; 14] = [
     "triangle",
     "trapezoid",
     "drawn",
+    "symbol_pin",
+    "net",
     "pin",
+    "part",
+    "port",
     "instance",
     "no_connect",
 ];
@@ -807,7 +834,7 @@ fn each_device_word_declares_its_tables_kind_and_pins() {
         let pins: String = word
             .pins
             .iter()
-            .map(|pin| format!(", {pin} = \"a\""))
+            .map(|pin| format!(", {pin} = net(\"a\")"))
             .collect();
         let script = format!(
             "ports([inp(\"a\")])\n{}(\"X\", \"class\"{pins}, w = 1, l = 1)\n",
@@ -833,7 +860,7 @@ fn each_mosfet_word_takes_its_tables_sizes_as_one() {
         let pins: String = word
             .pins
             .iter()
-            .map(|pin| format!(", {pin} = \"a\""))
+            .map(|pin| format!(", {pin} = net(\"a\")"))
             .collect();
         let mut calls = vec![format!(
             "{}(\"X0\", \"core\"{pins}, size = p().header, copies = 2)",
@@ -860,32 +887,49 @@ fn each_mosfet_word_takes_its_tables_sizes_as_one() {
 fn each_intent_word_declares_the_intent_of_its_word() {
     // A call of each intent's word, in its table's order.
     let calls = [
-        ("precise_match", "precise_match([\"R1\", \"R2\"])"),
-        ("moderate_match", "moderate_match([\"R1\", \"R2\"])"),
-        ("minimal_match", "minimal_match([\"R1\", \"R2\"])"),
-        ("symmetric", "symmetric(\"R1\", \"R2\")"),
+        (
+            "precise_match",
+            "precise_match([part(\"R1\"), part(\"R2\")])",
+        ),
+        (
+            "moderate_match",
+            "moderate_match([part(\"R1\"), part(\"R2\")])",
+        ),
+        (
+            "minimal_match",
+            "minimal_match([part(\"R1\"), part(\"R2\")])",
+        ),
+        ("symmetric", "symmetric(part(\"R1\"), part(\"R2\"))"),
         ("parasitic_symmetry", "parasitic_symmetry()"),
-        ("aging_critical", "aging_critical(\"R1\")"),
-        ("sensitive", "sensitive(\"a\")"),
-        ("aggressor", "aggressor(\"a\")"),
-        ("speed_critical", "speed_critical(\"a\")"),
-        ("resistance_critical", "resistance_critical(\"a\")"),
+        ("aging_critical", "aging_critical(part(\"R1\"))"),
+        ("sensitive", "sensitive(net(\"a\"))"),
+        ("aggressor", "aggressor(net(\"a\"))"),
+        ("speed_critical", "speed_critical(net(\"a\"))"),
+        ("resistance_critical", "resistance_critical(net(\"a\"))"),
         (
             "forward_biased",
-            "forward_biased(\"R1\", \"d\", why = \"x\")",
+            "forward_biased(pin(\"R1.d\"), why = \"x\")",
         ),
-        ("mirrored", "mirrored(\"R1\", \"R2\")"),
+        ("mirrored", "mirrored(part(\"R1\"), part(\"R2\"))"),
         (
             "dummy_switch",
-            "dummy_switch(\"R1\", switch = \"R2\", node = \"a\", ratio = 1)",
+            "dummy_switch(part(\"R1\"), switch = part(\"R2\"), node = net(\"a\"), ratio = 1)",
         ),
-        ("differential_pair", "differential_pair(\"R1\", \"R2\")"),
+        (
+            "differential_pair",
+            "differential_pair(part(\"R1\"), part(\"R2\"))",
+        ),
     ];
     let words: Vec<&str> = calls.iter().map(|(word, _)| *word).collect();
     assert_eq!(words, INTENT_WORDS.map(|word| word.word));
     let groups: Vec<(&str, String)> = GROUP_WORDS
         .iter()
-        .map(|group| (group.word, format!("{}([\"R1\", \"R2\"])", group.word)))
+        .map(|group| {
+            (
+                group.word,
+                format!("{}([part(\"R1\"), part(\"R2\")])", group.word),
+            )
+        })
         .collect();
     let every: Vec<(&str, String)> = calls
         .iter()
@@ -894,8 +938,8 @@ fn each_intent_word_declares_the_intent_of_its_word() {
         .collect();
     let stated: Vec<String> = every.iter().map(|(_, call)| format!("{call},\n")).collect();
     let script = after_ports(&format!(
-        "resistor(\"R1\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 2000)\n\
-         resistor(\"R2\", \"poly_high\", a = \"a\", b = \"b\", body = \"vss\", l = 2000)\n\
+        "resistor(\"R1\", \"poly_high\", a = net(\"a\"), b = net(\"b\"), body = net(\"vss\"), l = 2000)\n\
+         resistor(\"R2\", \"poly_high\", a = net(\"a\"), b = net(\"b\"), body = net(\"vss\"), l = 2000)\n\
          intents([\n{}])",
         stated.concat()
     ));
@@ -919,12 +963,12 @@ fn port_group_expands_in_place_and_preserves_member_and_group_places() {
         "        inp(\"b0\"),\n",
         "        inp(\"b1\"),\n",
         "    ]),\n",
-        "    port_group(\"solo\", [clock(\"clk\", complement = \"clkb\")]),\n",
-        "    clock(\"clkb\", complement = \"clk\"),\n",
+        "    port_group(\"solo\", [clock(\"clk\", complement = port(\"clkb\"))]),\n",
+        "    clock(\"clkb\", complement = port(\"clk\")),\n",
         "    ground(\"vss\", no_connect = True),\n",
         "])\n",
-        "resistor(\"R0\", \"poly_high\", a = \"b0\", b = \"top\", body = \"clk\", l = 2000)\n",
-        "resistor(\"R1\", \"poly_high\", a = \"b1\", b = \"top\", body = \"clkb\", l = 2000)\n",
+        "resistor(\"R0\", \"poly_high\", a = net(\"b0\"), b = net(\"top\"), body = net(\"clk\"), l = 2000)\n",
+        "resistor(\"R1\", \"poly_high\", a = net(\"b1\"), b = net(\"top\"), body = net(\"clkb\"), l = 2000)\n",
     );
     let declarations = declare(&inputs(script)).expect("grouped script declares");
     let names: Vec<(&str, &str)> = declarations

@@ -15,11 +15,11 @@ drawn schematic states them in its `.schi` file
 schematic(
     ...
     intents = [
-        symmetric("M1", "M2"),
-        symmetric("M3", "M4"),
+        symmetric(part("M1"), part("M2")),
+        symmetric(part("M3"), part("M4")),
         parasitic_symmetry(),
-        precise_match(["M1", "M2"]),
-        moderate_match(["M3", "M4"]),
+        precise_match([part("M1"), part("M2")]),
+        moderate_match([part("M3"), part("M4")]),
     ],
 )
 ```
@@ -36,13 +36,13 @@ parts the layout must mirror in an asymmetric circuit. Both preserve the
 physical relationship; neither implies electrical equality. A ratioed mirror can
 be a matched group without either structural declaration.
 
-Use `differential_pair("M1", "M2")` to name two same-polarity MOSFETs that form
-a source-coupled differential pair independently of symmetry or matching — for
-example, an intentionally mismatched input pair that cannot be `symmetric` or
-`mirrored`. Validation checks topology alone: two distinct MOSFETs of one
-polarity with distinct gates, exactly one shared source or drain net that is
-neither a supply, ground nor gate of the pair, distinct opposite ends (neither
-device's drain and source shorted), and each MOSFET in at most one
+Use `differential_pair(part("M1"), part("M2"))` to name two same-polarity
+MOSFETs that form a source-coupled differential pair independently of symmetry
+or matching — for example, an intentionally mismatched input pair that cannot be
+`symmetric` or `mirrored`. Validation checks topology alone: two distinct
+MOSFETs of one polarity with distinct gates, exactly one shared source or drain
+net that is neither a supply, ground nor gate of the pair, distinct opposite
+ends (neither device's drain and source shorted), and each MOSFET in at most one
 `differential_pair`. It allows unequal widths, lengths, device classes or
 models, imposes no layout mirroring or matching rule, establishes no mirror map
 for `parasitic_symmetry`, and may overlap freely with `symmetric` or `mirrored`
@@ -79,7 +79,7 @@ An electrical override selects the preset's electrical contribution, naming the
 group properties by their words:
 
 ```python
-precise_match(["M1", "M2"], electrical = ["wiring_drop_match"])
+precise_match([part("M1"), part("M2")], electrical = ["wiring_drop_match"])
 ```
 
 This emits all precise geometric requirements and matched wiring drops.
@@ -90,7 +90,7 @@ A geometric override leaves some of the preset's geometric intents out, by their
 words:
 
 ```python
-minimal_match(["M8", "M5", "M7"], without = ["same_well"])
+minimal_match([part("M8"), part("M5"), part("M7")], without = ["same_well"])
 ```
 
 This emits minimal's `unit_devices`, `gate_direction`, `proximity` and
@@ -128,9 +128,9 @@ Individual properties can also be stated directly, each over its members:
 
 ```python
 intents = [
-    minimal_match(["M1", "M2"]),
-    common_centroid(["M1", "M2"]),
-    wiring_drop_match(["M1", "M2"]),
+    minimal_match([part("M1"), part("M2")]),
+    common_centroid([part("M1"), part("M2")]),
+    wiring_drop_match([part("M1"), part("M2")]),
 ],
 ```
 
@@ -241,25 +241,26 @@ between corresponding nets and resistances between corresponding terminals.
 `parasitic_symmetry()` requests both capacitance and wiring resistance symmetry.
 `parasitic_symmetry(capacitance = False)` requests only resistance;
 `parasitic_symmetry(resistance = False)` requests only capacitance. Both false
-is an error. `nets = ["inp", "inn"]` selects comparisons touching either named
-local net, on either side of the mirror comparison. Unknown nets are errors. An
-empty selection means the entire flattened circuit. Separate declarations
-combine additively. These scopes select equality requirements, not behavioral
-budgets.
+is an error. `nets = [net("inp"), net("inn")]` selects comparisons touching
+either named local net, on either side of the mirror comparison. Unknown nets
+are errors. An empty selection means the entire flattened circuit. Separate
+declarations combine additively. These scopes select equality requirements, not
+behavioral budgets.
 
 For symmetry everywhere except particular capacitance comparisons, name the
 exceptions directly:
 
 ```python
-parasitic_symmetry(exclude_capacitances = [("outp", "vdd"), ("outp", "vss")])
+parasitic_symmetry(exclude_capacitances = [(net("outp"), net("vdd")), (net("outp"), net("vss"))])
 ```
 
 Each unordered pair identifies its comparison with its mirror image. Naming
-`("vdd", "outn")` means the same exception as `("outp", "vdd")` when `outp` and
-`outn` are mirror images and `vdd` is its own. All resistance comparisons and
-all other capacitance comparisons remain required, including coupling to newly
-introduced nets and extraction-only substrate nodes. With a `nets` selection,
-the exclusions refine only that selected scope.
+`(net("vdd"), net("outn"))` means the same exception as
+`(net("outp"), net("vdd"))` when `outp` and `outn` are mirror images and `vdd`
+is its own. All resistance comparisons and all other capacitance comparisons
+remain required, including coupling to newly introduced nets and extraction-only
+substrate nodes. With a `nets` selection, the exclusions refine only that
+selected scope.
 
 Exclusions apply to the declaration that contains them. Another declaration can
 still require the comparison, and an independent `equal_coupling_per_unit`
@@ -351,10 +352,10 @@ intents.
 
 ## Sensitive nets and aggressors
 
-`sensitive("inp")` and `aggressor("out")` classify local nets for extracted
-wiring-coupling measurements. Add them to the schematic's `intents`, with a
-`when` where only some variants have the net. A net can be both; the double
-tail's integrating nodes and outputs are examples.
+`sensitive(net("inp"))` and `aggressor(net("out"))` classify local nets for
+extracted wiring-coupling measurements. Add them to the schematic's `intents`,
+with a `when` where only some variants have the net. A net can be both; the
+double tail's integrating nodes and outputs are examples.
 
 `Block.sensitive` includes bias ports and `Block.aggressors` includes clock
 ports. These defaults are read from port roles, not stored as added intents.
@@ -384,15 +385,16 @@ benches still check the resulting kickback, offset or settling.
 
 ## Speed-critical nets
 
-`speed_critical("clk")` states that the block's use needs a net's edges fast, as
-a comparator's clock, whose edge starts the decision that its spec times. Add it
-to the schematic's `intents` where the block's README, spec or requirements say
-so, with a `doc` that quotes them; no port's role implies it, a clock's neither:
+`speed_critical(net("clk"))` states that the block's use needs a net's edges
+fast, as a comparator's clock, whose edge starts the decision that its spec
+times. Add it to the schematic's `intents` where the block's README, spec or
+requirements say so, with a `doc` that quotes them; no port's role implies it, a
+clock's neither:
 
 ```python
 intents = [
     ...
-    speed_critical("clk", doc = "The clock, whose edge its use times: ..."),
+    speed_critical(net("clk"), doc = "The clock, whose edge its use times: ..."),
 ],
 ```
 
@@ -421,15 +423,15 @@ speed: clk: speed-critical (from SpeedCritical)
 
 ## Resistance-critical nets
 
-`resistance_critical("isense")` states that the block's use needs the resistance
-of a net's cuts to vary little, as a sense resistor's, a reference's or a
-degeneration's. Add it to the schematic's `intents` where the block's README,
-spec or requirements say so:
+`resistance_critical(net("isense"))` states that the block's use needs the
+resistance of a net's cuts to vary little, as a sense resistor's, a reference's
+or a degeneration's. Add it to the schematic's `intents` where the block's
+README, spec or requirements say so:
 
 ```python
 intents = [
     ...
-    resistance_critical("isense"),
+    resistance_critical(net("isense")),
 ],
 ```
 
@@ -455,10 +457,10 @@ resistance: isense: resistance-critical (from ResistanceCritical)
 
 ## Forward-biased junctions
 
-`forward_biased("M1", "d", why = "a pad drives the output beyond the supplies")`
+`forward_biased(pin("M1.d"), why = "a pad drives the output beyond the supplies")`
 states that the circuit may forward-bias a MOSFET's junction with its body, at
-its drain (`"d"`) or its source (`"s"`), with why, where the block's sources say
-so. The layout marks the junction's run of diffusion by the PDK's layer for it
+its drain or its source, `d` or `s`, with why, where the block's sources say so.
+The layout marks the junction's run of diffusion by the PDK's layer for it
 (GF180MCU's Latchup_MK) and refuses the device unless its row stands in a guard
 ring (`ring`, see layout.md), and on gf180mcuD in a second ring of the other
 region's taps around that, with the other polarity's diffusion near it close to
@@ -476,17 +478,17 @@ can't be stated: the diode bias check holds every diode reverse-biased.
 
 ## Aging-critical devices
 
-`aging_critical("MN")` states that the block's use needs a MOSFET's parameters,
-its linear-region drive current or its transconductance, stable over its life.
-Review each device that works in its linear region, as a switch or a bias
-stack's transistor does, and each whose transconductance sets a figure of the
-spec, and state those whose use needs them stable, each with a `doc` that says
-why:
+`aging_critical(part("MN"))` states that the block's use needs a MOSFET's
+parameters, its linear-region drive current or its transconductance, stable over
+its life. Review each device that works in its linear region, as a switch or a
+bias stack's transistor does, and each whose transconductance sets a figure of
+the spec, and state those whose use needs them stable, each with a `doc` that
+says why:
 
 ```python
 intents = [
     ...
-    aging_critical("MN", doc = "The switch whose drive sets ..."),
+    aging_critical(part("MN"), doc = "The switch whose drive sets ..."),
 ],
 ```
 
@@ -514,8 +516,8 @@ dummies = p().dummy_switches != None
 schematic(
     ports = [
         ...
-        clock("clk", complement = "clkb"),
-        clock("clkb", complement = "clk"),
+        clock("clk", complement = port("clkb")),
+        clock("clkb", complement = port("clk")),
         ...
     ],
     parts = {
@@ -531,20 +533,20 @@ schematic(
     },
     wires = [
         ...
-        wire("tail2", ["MD11.s", y(5), x(60), y(15)], when = dummies),
-        wire("tail2", ["MD11.d", y(11), x(60)], when = dummies),
+        wire(net("tail2"), [pin("MD11.s"), y(5), x(60), y(15)], when = dummies),
+        wire(net("tail2"), [pin("MD11.d"), y(11), x(60)], when = dummies),
     ],
     labels = [
         ...
-        label("clk", at = "MD11.g", when = dummies),
-        label("vdd", at = "MD11.b", when = dummies),
+        label(net("clk"), at = pin("MD11.g"), when = dummies),
+        label(net("vdd"), at = pin("MD11.b"), when = dummies),
     ],
     intents = [
         ...
         dummy_switch(
-            "MD11",
-            switch = "M11",
-            node = "tail2",
+            part("MD11"),
+            switch = part("M11"),
+            node = net("tail2"),
             ratio = p().dummy_switches,
             when = dummies,
         ),
@@ -628,7 +630,7 @@ identity.
 
 Where a parameter chooses a group's preset, state it with `preset_match`, as the
 OTA's [ota.schi](../blocks/ota/ota.schi) does:
-`preset_match(["M1", "M2"], level = p().input_matching)`, a level of
+`preset_match([part("M1"), part("M2")], level = p().input_matching)`, a level of
 `ledare.MatchGroup.Level`
 ([schematic_format.md, Intents](schematic_format.md#intents)). An intent that
 only some variants have takes a `when`. A script states its intents as one list,

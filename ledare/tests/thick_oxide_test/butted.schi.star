@@ -6,4 +6,4 @@ sources, at both its ends, are on its body (butted.stk)."""
 
 ports([inp("g"), out("d"), ground("vss")])
 
-nmos("M1", "thick_oxide", d = "d", g = "g", s = "vss", b = "vss", w = 2000, l = 700, fingers = 2)
+nmos("M1", "thick_oxide", d = net("d"), g = net("g"), s = net("vss"), b = net("vss"), w = 2000, l = 700, fingers = 2)

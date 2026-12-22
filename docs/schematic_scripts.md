@@ -118,7 +118,7 @@ classifying ports by exclusion:
 
 ```python
 array = child("dac")
-plates = [port.name for port in array.port_group("bottom_plates")]
+plates = [member.name for member in array.port_group("bottom_plates")]
 ```
 
 Nothing else: no PDK, no file, no clock, no environment, no `print` and no
@@ -131,6 +131,30 @@ divides two ints to a float, `3 / 2` to 1.5, and `//` to their floor, 1.
 warning would write `//` and change what the script means, but its check warns
 of a `/` between ints: write `float(a) / b` for a true division, or `a // b` for
 a floor.
+
+## References
+
+An argument that names something of the circuit takes a reference, which says
+what kind of thing the name is of:
+
+| Reference | What it names |
+| -- | -- |
+| `net("tail")` | A net of the module |
+| `pin("M1.d")` | A device's terminal, or a pin of an instance |
+| `part("M1")` | A device or an instance |
+| `port("inp")` | A port of the module |
+
+A name that a call declares stays a string: a port's in `inp("a")`, a part's in
+`nmos("M1", ...)`, an open net's in `no_connect("spare")`. So does a value, as a
+class or a direction. A string where a reference belongs, or a reference of
+another kind, is refused with what to write. A reference declares nothing, so it
+may stand before what it names.
+
+A reference is a value of the script's: `net("b" + bit)` names a net by a
+computed name, and `.name` is the name, a str. Two are equal, and one key of a
+dict, where their kinds and names are, so `net("M1.d")` and `pin("M1.d")` are
+two. To compare one with a string by `==`, `!=`, `in` or `not in` is an error,
+as the two are never equal: compare it with a reference, or its `.name`.
 
 ## The words
 
@@ -153,7 +177,8 @@ group properties' words.
 | `symbol` | a symbol (`box`, `triangle`, `trapezoid` or `drawn`), once at most |  |
 | `box`, `triangle`, `trapezoid` |  | `left = None`, `right = None`, `top = None`, `bottom = None`, `size = None`, `names = None`, `label = None`, `art = None` |
 | `drawn` |  | `box`, `pins`, `art` |
-| `pin` | `(x, y)`, direction (`"left"`, `"right"`, `"up"` or `"down"`) |  |
+| `net`, `pin`, `part`, `port` | a name ([References](#references)) |  |
+| `symbol_pin` | `(x, y)`, direction (`"left"`, `"right"`, `"up"` or `"down"`) |  |
 | `nmos`, `pmos` | the part's name, its class | `d`, `g`, `s`, `b`; `w`, `l`, `fingers = 1`, `multiplier = 1`, or `size`, `copies = 1` |
 | `resistor` | the part's name, its class | `a`, `b`, `body`; `l`, `w = None`, `multiplier = 1` |
 | `capacitor` | the part's name, its class | `a`, `b`; `w`, `l`, `multiplier = 1` |
@@ -161,14 +186,14 @@ group properties' words.
 | `instance` | the part's name, a child | each of the child's ports |
 | `no_connect` | a net's name, optional |  |
 | `intents` | a list of intents, once at most |  |
-| `precise_match`, `moderate_match`, `minimal_match` | a list of parts' names | `electrical = None`, `without = []` |
-| `unit_devices`, `common_centroid` and each other group property | a list of parts' names |  |
-| `symmetric`, `mirrored`, `differential_pair` | two parts' names |  |
+| `precise_match`, `moderate_match`, `minimal_match` | a list of parts | `electrical = None`, `without = []` |
+| `unit_devices`, `common_centroid` and each other group property | a list of parts |  |
+| `symmetric`, `mirrored`, `differential_pair` | two parts |  |
 | `parasitic_symmetry` |  | `nets = []`, `capacitance = True`, `resistance = True`, `exclude_capacitances = []` |
-| `sensitive`, `aggressor`, `speed_critical`, `resistance_critical` | a net's name |  |
-| `aging_critical` | a MOSFET's name |  |
-| `forward_biased` | a MOSFET's name, its terminal, `"d"` or `"s"` | `why` |
-| `dummy_switch` | the dummy's name | `switch`, `node`, `ratio` |
+| `sensitive`, `aggressor`, `speed_critical`, `resistance_critical` | a net |  |
+| `aging_critical` | a MOSFET, a part |  |
+| `forward_biased` | a MOSFET's drain or source, a pin | `why` |
+| `dummy_switch` | the dummy, a part | `switch`, `node`, `ratio` |
 | `dummy_switch_size` | a switch's `ledare.MosfetSize`, a ratio |  |
 
 - **Ports** are one list, the module's interface in the order of its SPICE pins:
@@ -197,24 +222,25 @@ group properties' words.
   words as a `.schi` file
   ([schematic_format.md, Block symbols](schematic_format.md#block-symbols);
   [schematic_symbols.md](schematic_symbols.md)): `box`, `triangle`, `trapezoid`,
-  or `drawn` with `pin`. An outline's side lists (`left`, `right`, `top`,
-  `bottom`) are lists of port-name strings or `None` for spacing slots and may
-  be computed in Starlark from `p()` or `child(...).ports`; `size` is an
-  optional `(w, h)` integer tuple, `names` an optional dict of display-name
-  overrides (`""` hides a pin label), `label` an optional interior label, and
-  `art` optional SVG subset artwork.
+  or `drawn` with `symbol_pin`. An outline's side lists (`left`, `right`, `top`,
+  `bottom`) are lists of ports, with `None` for a spacing slot, and may be
+  computed in Starlark from `p()` or `child(...).ports`; `size` is an optional
+  `(w, h)` integer tuple, `names` an optional dict from port to display name
+  (`""` hides a pin label), `label` an optional interior label, and `art`
+  optional SVG subset artwork.
   `drawn(box = ((x1, y1), (x2, y2)), pins = {...}, art = "...")` takes all three
-  by keyword, with tuple corners and each pin a `pin((x, y), direction)` whose
-  coordinate is an integer tuple. When `symbol(...)` is omitted, Ledare builds
-  the default `box` from the declared ports. The symbol is validated against the
-  declared ports when the script runs and written to its own file beside the
-  declarations, never in `Declarations`, `Package`, or `NetImages` and never as
-  an input to the finish. Editing `symbol(...)` still reruns the front end, the
-  finish (which reads the script text for diagnostics), and the block's
-  generator file (which embeds the script text, so the Python that builds the
-  schematic from it reruns), while `circuit.binpb` and `net_images.binpb` stay
-  byte-identical so downstream actions that depend only on the circuit or net
-  images keep their cache entries.
+  by keyword, with tuple corners and each port's pin a
+  `symbol_pin((x, y), direction)` whose coordinate is an integer tuple. When
+  `symbol(...)` is omitted, Ledare builds the default `box` from the declared
+  ports. The symbol is validated against the declared ports when the script runs
+  and written to its own file beside the declarations, never in `Declarations`,
+  `Package`, or `NetImages` and never as an input to the finish. Editing
+  `symbol(...)` still reruns the front end, the finish (which reads the script
+  text for diagnostics), and the block's generator file (which embeds the script
+  text, so the Python that builds the schematic from it reruns), while
+  `circuit.binpb` and `net_images.binpb` stay byte-identical so downstream
+  actions that depend only on the circuit or net images keep their cache
+  entries.
 
 - **A device** is its kind's word, the part's name and its class, the PDK's by
   the name that its descriptor gives it (`"core"`, `"thick_oxide"`,
@@ -245,9 +271,9 @@ group properties' words.
   states none doesn't call it. Each declaration of ledare/schematic/intents.py
   is a word, its class's name in snake case, which takes what the class takes
   ([intents.md](intents.md)): `Symmetric(("M1", "M2"))` is
-  `symmetric("M1", "M2")`, and a helper, `precise_match`, is its own name. A
-  group property alone is the word of its class over the members, as
-  `common_centroid(["C0", "C1"])`, `no_mim_above(...)` or
+  `symmetric(part("M1"), part("M2"))`, and a helper, `precise_match`, is its own
+  name. A group property alone is the word of its class over the members, as
+  `common_centroid([part("C0"), part("C1")])`, `no_mim_above(...)` or
   `wiring_drop_match(...)`, one for each of the eighteen geometric and two
   electrical properties, and combines with a preset on the same members as
   `netlist.add_intents` combines them. A preset's `without` names the geometric
@@ -269,8 +295,8 @@ group properties' words.
   it. Half as wide as its switch:
 
   ```python
-  nmos("MS", "core", d = "x", g = "clk", s = "y", b = "vss", size = p().switch)
-  nmos("MD", "core", d = "x", g = "clkb", s = "x", b = "vss", size = dummy_switch_size(p().switch, (1, 2)))
+  nmos("MS", "core", d = net("x"), g = net("clk"), s = net("y"), b = net("vss"), size = p().switch)
+  nmos("MD", "core", d = net("x"), g = net("clkb"), s = net("x"), b = net("vss"), size = dummy_switch_size(p().switch, (1, 2)))
   ```
 
   Validation holds the dummy's width to the ratio, which counts the multiplier
@@ -296,13 +322,13 @@ ports(
 )
 
 for k, bit in enumerate(bits):
-    capacitor("C" + bit, "mim", a = "top", b = "b" + bit, multiplier = 1 << k, **unit)
-capacitor("CD", "mim", a = "top", b = "bd", **unit)
+    capacitor("C" + bit, "mim", a = net("top"), b = net("b" + bit), multiplier = 1 << k, **unit)
+capacitor("CD", "mim", a = net("top"), b = net("bd"), **unit)
 
 intents([
     # Precise: the units' ratios set the DAC's linearity, and the layout
     # places them as a common centroid.
-    precise_match(["C" + bit for bit in bits] + ["CD"]),
+    precise_match([part("C" + bit) for bit in bits] + [part("CD")]),
 ])
 ```
 
@@ -315,8 +341,8 @@ than vanishes.
 
 ## Nets
 
-A net is a str, and exists by being named: what a bench, a spec, a stick diagram
-and an intent call it.
+A net exists by being named, `net("tail")`: what a bench, a spec, a stick
+diagram and an intent call it.
 
 - **A net that is no port is on two pins at least, and a port's net on one.** A
   mistyped name is otherwise a second net. The error names the part and its pin,
@@ -343,11 +369,12 @@ and an intent call it.
   net. A part named `X1` leaves a pin open with `no_connect("spare")`.
 - **A net's name with a dot is a pin's:** a part, `.` and a pin of it that is on
   the net and is the first of the net's pins in alphabetical order, as a drawing
-  names an unlabelled net (`d = "M1.d"` of M1's drain and M3's source together).
-  A dotted name of another pin, of no pin on the net (`"a.b"`) or of two dots
-  (`"a.b.c"`) is refused at the first pin on the net. An intent names a net by
-  that one name: another pin on it is refused with the name to write,
-  "`sensitive` names `M3.s`, which is on the net `M1.d`; write `M1.d`".
+  names an unlabelled net (`d = net("M1.d")` of M1's drain and M3's source
+  together). A dotted name of another pin, or of no pin on the net (`a.b`) is
+  refused at the first pin on the net, and one of two dots (`a.b.c`) at its
+  reference. An intent names a net by that one name: another pin on it is
+  refused with the name to write, "`sensitive` names `M3.s`, which is on the net
+  `M1.d`; write `M1.d`".
 
 A gate left open still fails the floating gates' check.
 
@@ -359,7 +386,7 @@ own functions that made it, the innermost first, as `called here`:
 
 ```text
 blocks/x/x.schi.star:9:5: the net `tpo` is on one pin, `b` of `C3`, and a net that is no port is on two pins at least; the nearest of the module's nets is `top`. A pin left open is `no_connect()`.
-    capacitor("C3", "mim", a = "top", b = "tpo", w = 5000, l = 5000)
+    capacitor("C3", "mim", a = net("top"), b = net("tpo"), w = 5000, l = 5000)
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 blocks/x/x.schi.star:14:1: called here
 bit(3)

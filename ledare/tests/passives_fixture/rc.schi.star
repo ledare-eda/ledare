@@ -9,5 +9,5 @@ parent's tracks over it."""
 
 ports([inout("a"), inout("b"), ground("vss")])
 
-resistor("R", "poly_high", a = "a", b = "b", body = "vss", l = 40000)
-capacitor("C", "mim", a = "b", b = "vss", w = p().size, l = p().size)
+resistor("R", "poly_high", a = net("a"), b = net("b"), body = net("vss"), l = 40000)
+capacitor("C", "mim", a = net("b"), b = net("vss"), w = p().size, l = p().size)

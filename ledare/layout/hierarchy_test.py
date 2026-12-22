@@ -218,8 +218,8 @@ strips = schematic_script(
     "strips",
     """
     ports([inout("a"), inout("b")])
-    instance("X1", child("strip"), p = "a")
-    instance("X2", child("strip"), p = "b")
+    instance("X1", child("strip"), p = net("a"))
+    instance("X2", child("strip"), p = net("b"))
     """,
     parameters=units_pb2.Length,
     children={"strip": lambda _p, pdk: strip(units.um(1), pdk)},
@@ -284,7 +284,7 @@ lands = schematic_script(
     "lands",
     """
     ports([inout("p")])
-    instance("X1", child("landed"), p = "p")
+    instance("X1", child("landed"), p = net("p"))
     """,
     parameters=units_pb2.Length,
     children={"landed": lambda _p, pdk: landed(units.um(1), pdk)},
@@ -339,7 +339,7 @@ rails = schematic_script(
     "rails",
     """
     ports([inout("p")])
-    instance("X1", child("railed"), p = "p")
+    instance("X1", child("railed"), p = net("p"))
     """,
     parameters=units_pb2.Length,
     children={"railed": lambda _p, pdk: railed(units.um(1), pdk)},
@@ -403,7 +403,7 @@ crowded_rails = schematic_script(
     "crowded_rails",
     """
     ports([inout("p"), inout("q", no_connect = True)])
-    instance("X1", child("railed"), p = "p")
+    instance("X1", child("railed"), p = net("p"))
     """,
     parameters=units_pb2.Length,
     children={"railed": lambda _p, pdk: railed(units.um(1), pdk)},
@@ -568,7 +568,7 @@ passed_child = schematic_script(
     "passed_child",
     """
     ports([inout("p"), inout("q")])
-    instance("X1", child("close_pins"), p = "p", q = "q")
+    instance("X1", child("close_pins"), p = net("p"), q = net("q"))
     """,
     parameters=units_pb2.Length,
     children={"close_pins": lambda _p, pdk: close_pins(units.um(1), pdk)},

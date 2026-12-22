@@ -5,7 +5,7 @@
 
 ports([inout("a"), inout("b")])
 
-capacitor("C1", "mim", a = "a", b = "b", w = 6000, l = 6000)
-capacitor("C2", "mim", a = "a", b = "b", w = 6000, l = 6000)
+capacitor("C1", "mim", a = net("a"), b = net("b"), w = 6000, l = 6000)
+capacitor("C2", "mim", a = net("a"), b = net("b"), w = 6000, l = 6000)
 
-intents([precise_match(["C1", "C2"], without = ["dummies"])])
+intents([precise_match([part("C1"), part("C2")], without = ["dummies"])])

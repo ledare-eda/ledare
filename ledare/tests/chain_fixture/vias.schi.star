@@ -9,4 +9,4 @@ it to a stack up to an m5 wire, and its input's pin passed through."""
 
 ports([inp("a"), out("y"), ground("vss")])
 
-instance("X1", child("stage"), a = "a", y = "y", vss = "vss")
+instance("X1", child("stage"), a = net("a"), y = net("y"), vss = net("vss"))

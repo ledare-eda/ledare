@@ -5,4 +5,4 @@
 
 ports([inout("a"), inout("b"), ground("vss")])
 
-resistor("R1", "poly_high", a = "", b = "b", l = 4000)
+resistor("R1", "poly_high", a = net(""), b = net("b"), l = 4000)

@@ -12,4 +12,4 @@ side by side. It has no layout code of its own."""
 ports([inout("d"), inp("g"), ground("s")])
 
 for name in ("X1", "X2"):
-    instance(name, child("parent"), d = "d", g = "g", s = "s")
+    instance(name, child("parent"), d = net("d"), g = net("g"), s = net("s"))

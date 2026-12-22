@@ -5,6 +5,6 @@
 
 ports([inp("a"), inp("b"), out("y"), supply("vdd"), ground("vss")])
 
-pmos("MP1", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = p().wp, l = p().l, fingers = 1)
-pmos("MP2", "core", d = "y", g = "b", s = "vdd", b = "vdd", w = p().wp, l = p().l, fingers = 1)
-nmos("MN", "core", d = "y", g = "a", s = "vss", b = "vss", w = p().wn, l = p().l, fingers = 1)
+pmos("MP1", "core", d = net("y"), g = net("a"), s = net("vdd"), b = net("vdd"), w = p().wp, l = p().l, fingers = 1)
+pmos("MP2", "core", d = net("y"), g = net("b"), s = net("vdd"), b = net("vdd"), w = p().wp, l = p().l, fingers = 1)
+nmos("MN", "core", d = net("y"), g = net("a"), s = net("vss"), b = net("vss"), w = p().wn, l = p().l, fingers = 1)

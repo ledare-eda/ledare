@@ -24,8 +24,8 @@ def untaken_series(p: CaseParameters, pdk: Pdk) -> str:
     least = pdk.device_class("core").min_length_nm
     return f"""
     ports([inout("y"), inout("a"), inout("b"), ground("vss")])
-    nmos("MNA", "core", d = "x", g = "a", s = "vss", b = "vss", w = {p.width}, l = {least})
-    nmos("MNB", "core", d = "y", g = "b", s = "x", b = "vss", w = {p.width}, l = {least})
+    nmos("MNA", "core", d = net("x"), g = net("a"), s = net("vss"), b = net("vss"), w = {p.width}, l = {least})
+    nmos("MNB", "core", d = net("y"), g = net("b"), s = net("x"), b = net("vss"), w = {p.width}, l = {least})
     """
 
 
@@ -58,9 +58,9 @@ def untaken_pair(p: CaseParameters, pdk: Pdk) -> str:
     least = pdk.device_class("core").min_length_nm
     return f"""
     ports([inp("g"), ground("vss")])
-    nmos("MNA", "core", s = "vss", d = no_connect(), g = "g", b = "vss", w = {p.width}, l = {least})
-    nmos("MNB", "core", s = "vss", d = no_connect(), g = "g", b = "vss", w = {p.width}, l = {least})
-    intents([symmetric("MNA", "MNB")])
+    nmos("MNA", "core", s = net("vss"), d = no_connect(), g = net("g"), b = net("vss"), w = {p.width}, l = {least})
+    nmos("MNB", "core", s = net("vss"), d = no_connect(), g = net("g"), b = net("vss"), w = {p.width}, l = {least})
+    intents([symmetric(part("MNA"), part("MNB"))])
     """
 
 
@@ -72,9 +72,9 @@ def untaken_one_side(p: CaseParameters, pdk: Pdk) -> str:
     least = pdk.device_class("core").min_length_nm
     return f"""
     ports([inp("g"), ground("vss")])
-    nmos("MNA", "core", s = "vss", d = no_connect(), g = "g", b = "vss", w = {p.width}, l = {least})
-    nmos("MNB", "core", s = "vss", d = no_connect(), g = "g", b = "vss", w = {p.width}, l = {least})
-    intents([symmetric("MNA", "MNB")])
+    nmos("MNA", "core", s = net("vss"), d = no_connect(), g = net("g"), b = net("vss"), w = {p.width}, l = {least})
+    nmos("MNB", "core", s = net("vss"), d = no_connect(), g = net("g"), b = net("vss"), w = {p.width}, l = {least})
+    intents([symmetric(part("MNA"), part("MNB"))])
     """
 
 
@@ -86,8 +86,8 @@ def untaken_step(p: CaseParameters, pdk: Pdk) -> str:
     wide = 2 * p.width - pdk.descriptor.grid_nm
     return f"""
     ports([inout("y"), inout("a"), inout("b"), ground("vss")])
-    nmos("MNA", "core", d = "x", g = "a", s = "vss", b = "vss", w = {p.width}, l = {least})
-    nmos("MNB", "core", d = "y", g = "b", s = "x", b = "vss", w = {wide}, l = {least})
+    nmos("MNA", "core", d = net("x"), g = net("a"), s = net("vss"), b = net("vss"), w = {p.width}, l = {least})
+    nmos("MNB", "core", d = net("y"), g = net("b"), s = net("x"), b = net("vss"), w = {wide}, l = {least})
     """
 
 
@@ -99,9 +99,9 @@ def untaken_break(p: CaseParameters, pdk: Pdk) -> str:
     least = pdk.device_class("core").min_length_nm
     return f"""
     ports([inout("a"), inout("b"), inout("c"), ground("vss")])
-    nmos("MNA", "core", d = "x", g = "a", s = "vss", b = "vss", w = {p.width}, l = {least})
-    nmos("MNB", "core", d = no_connect(), g = "b", s = "x", b = "vss", w = {p.width}, l = {least})
-    nmos("MNC", "core", d = no_connect(), g = "c", s = "vss", b = "vss", w = {p.width}, l = {least})
+    nmos("MNA", "core", d = net("x"), g = net("a"), s = net("vss"), b = net("vss"), w = {p.width}, l = {least})
+    nmos("MNB", "core", d = no_connect(), g = net("b"), s = net("x"), b = net("vss"), w = {p.width}, l = {least})
+    nmos("MNC", "core", d = no_connect(), g = net("c"), s = net("vss"), b = net("vss"), w = {p.width}, l = {least})
     """
 
 

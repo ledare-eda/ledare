@@ -11,7 +11,7 @@ ports([
     ground("vss"),
 ])
 
-instance("X1", child("first"), top = "top", b0 = "b0", b1 = "b1", vss = "vss")
-instance("X2", child("second"), top = "top", b0 = "b0", b1 = "b1", vss = "vss")
+instance("X1", child("first"), top = net("top"), b0 = net("b0"), b1 = net("b1"), vss = net("vss"))
+instance("X2", child("second"), top = net("top"), b0 = net("b0"), b1 = net("b1"), vss = net("vss"))
 
-intents([symmetric("X1", "X2")])
+intents([symmetric(part("X1"), part("X2"))])

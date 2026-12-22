@@ -453,7 +453,7 @@ def transistor(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     length = 2 * pdk.device_class("core").min_length_nm
     return f"""
         ports([inout("d"), inp("g"), ground("s")])
-        nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = {w}, l = {length})
+        nmos("M1", "core", d = net("d"), g = net("g"), s = net("s"), b = net("s"), w = {w}, l = {length})
     """
 
 

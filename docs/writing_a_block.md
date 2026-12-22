@@ -302,16 +302,16 @@ schematic(
         "MN": nmos("core", w = p().wn, l = p().l, at = (10, 12)),
     },
     wires = [
-        wire("a", [port("a"), x(6), "MP.g"]),
-        wire("a", [(6, 9), "MN.g"]),
-        wire("y", ["MP.d", "MN.d"]),
-        wire("y", [(10, 9), port("y")]),
+        wire(net("a"), [port("a"), x(6), pin("MP.g")]),
+        wire(net("a"), [(6, 9), pin("MN.g")]),
+        wire(net("y"), [pin("MP.d"), pin("MN.d")]),
+        wire(net("y"), [(10, 9), port("y")]),
     ],
     labels = [
-        label("vdd", at = "MP.s"),
-        label("vdd", at = "MP.b"),
-        label("vss", at = "MN.s"),
-        label("vss", at = "MN.b"),
+        label(net("vdd"), at = pin("MP.s")),
+        label(net("vdd"), at = pin("MP.b")),
+        label(net("vss"), at = pin("MN.s")),
+        label(net("vss"), at = pin("MN.b")),
     ],
     doc = "A CMOS inverter.",
 )
@@ -345,8 +345,8 @@ description
   sizes and the grid.
 - Other blocks are parts too: `instance(child("first"), at = (10, 9))` places
   the circuit of the child that the BUILD names for that field, and `wires` and
-  `labels` connect its ports by pin reference such as `"X1.a"` and `"X1.y"`
-  ([Blocks of blocks](#blocks-of-blocks)).
+  `labels` connect its ports by their pins, such as `pin("X1.a")` and
+  `pin("X1.y")` ([Blocks of blocks](#blocks-of-blocks)).
 - Use a drawing when its arrangement and wires help a reader follow the
   topology. For structure that follows from parameters (arrays, chains), or
   wiring that only connects pins to named nets where a picture adds no topology,
@@ -379,24 +379,24 @@ description
 - Declare schematic requirements in the file's `intents`, a list of the
   vocabulary's words
   ([schematic_format.md, Intents](schematic_format.md#intents)).
-  `symmetric("M1", "M2")` names two parts related by a symmetry of the circuit.
-  `mirrored("M1", "M2")` names alike parts the layout mirrors even in an
-  asymmetric circuit, as an OTA's load is. Rows must mirror declared pairs, and
-  every pair the rows mirror must be declared. `differential_pair("M1", "M2")`
-  names two same-polarity source-coupled MOSFETs independently of symmetry —
-  useful for an intentionally mismatched input pair — without requiring layout
-  mirroring, and may overlap with `symmetric` or `mirrored`. Add
-  `parasitic_symmetry()` to require their mirror-related wiring capacitances and
-  resistances to agree; structural declarations alone do not impose electrical
-  equality.
-- Use `precise_match(["M1", "M2"])`, `moderate_match(...)` or
+  `symmetric(part("M1"), part("M2"))` names two parts related by a symmetry of
+  the circuit. `mirrored(part("M1"), part("M2"))` names alike parts the layout
+  mirrors even in an asymmetric circuit, as an OTA's load is. Rows must mirror
+  declared pairs, and every pair the rows mirror must be declared.
+  `differential_pair(part("M1"), part("M2"))` names two same-polarity
+  source-coupled MOSFETs independently of symmetry — useful for an intentionally
+  mismatched input pair — without requiring layout mirroring, and may overlap
+  with `symmetric` or `mirrored`. Add `parasitic_symmetry()` to require their
+  mirror-related wiring capacitances and resistances to agree; structural
+  declarations alone do not impose electrical equality.
+- Use `precise_match([part("M1"), part("M2")])`, `moderate_match(...)` or
   `minimal_match(...)` in `intents` for the standard matching combinations, each
   of which expands into explicit requirements. Moderate includes
   `wiring_drop_match`; precise also includes `equal_coupling_per_unit`. To keep
   precise geometry but ask only for matched wiring drops, write
-  `precise_match(["M1", "M2"], electrical = ["wiring_drop_match"])`. Omitting
-  the argument uses the preset; `electrical = []` contributes no electrical
-  requirements. Requirements contributed elsewhere still apply.
+  `precise_match([part("M1"), part("M2")], electrical = ["wiring_drop_match"])`.
+  Omitting the argument uses the preset; `electrical = []` contributes no
+  electrical requirements. Requirements contributed elsewhere still apply.
 - A matched group has two or more parts of one kind and one unit: MOSFETs of one
   polarity, cell, finger width and length; resistors or capacitors of one cell
   and size; or instances of one module. Different counts state a ratio. Groups
@@ -839,8 +839,8 @@ The notes below say what each part of a spec states
 
 ### Extracted wiring coupling
 
-Classify victims with `sensitive("net")` and switching nets with
-`aggressor("net")` in the schematic's `intents`; bias ports and clock ports
+Classify victims with `sensitive(net("net"))` and switching nets with
+`aggressor(net("net"))` in the schematic's `intents`; bias ports and clock ports
 supply those defaults. A spec reads a victim's coupling as
 `layout().coupling["ibias"]`, a pure query, with no declared solver work, as the
 mirror bank's spec adds its aggressors':
@@ -2870,16 +2870,16 @@ schematic(
         "X2": instance(child("second"), at = (20, 9)),
     },
     wires = [
-        wire("vdd", ["X1.vdd", y(4), "X2.vdd"]),
-        wire("a", [port("a"), "X1.a"]),
-        wire("mid", ["X1.y", "X2.a"]),
-        wire("y", ["X2.y", port("y")]),
-        wire("vss", ["X1.vss", y(13), "X2.vss"]),
+        wire(net("vdd"), [pin("X1.vdd"), y(4), pin("X2.vdd")]),
+        wire(net("a"), [port("a"), pin("X1.a")]),
+        wire(net("mid"), [pin("X1.y"), pin("X2.a")]),
+        wire(net("y"), [pin("X2.y"), port("y")]),
+        wire(net("vss"), [pin("X1.vss"), y(13), pin("X2.vss")]),
     ],
     labels = [
-        label("vdd", at = (15, 4)),
-        label("mid", at = (15, 9), side = "top"),
-        label("vss", at = (15, 13)),
+        label(net("vdd"), at = (15, 4)),
+        label(net("mid"), at = (15, 9), side = "top"),
+        label(net("vss"), at = (15, 13)),
     ],
     ...
 )

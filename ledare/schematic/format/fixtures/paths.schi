@@ -16,9 +16,9 @@ schematic(
         "MA": nmos("core", size = p().leg.ratio, at = (10, 10)),
     },
     intents = [
-        dummy_switch("M1", switch = "M2", node = "a", ratio = p().input),
-        dummy_switch("M1", switch = "M2", node = "a", ratio = p().spare_ratio),
-        dummy_switch("M1", switch = "M2", node = "a", ratio = p().dummies.numerator),
-        dummy_switch("M1", switch = "M2", node = "a", ratio = p().gain),
+        dummy_switch(part("M1"), switch = part("M2"), node = net("a"), ratio = p().input),
+        dummy_switch(part("M1"), switch = part("M2"), node = net("a"), ratio = p().spare_ratio),
+        dummy_switch(part("M1"), switch = part("M2"), node = net("a"), ratio = p().dummies.numerator),
+        dummy_switch(part("M1"), switch = part("M2"), node = net("a"), ratio = p().gain),
     ],
 )

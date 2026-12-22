@@ -641,7 +641,7 @@ schematic(
     fn ignores_starlark_scripts_for_static_mosfet_hints() {
         let star = r#"
 ports([inp("inp"), out("outp")])
-nmos("MN", "core", d = "outp", g = "inp", s = "vss", b = "vss", size = p().input)
+nmos("MN", "core", d = net("outp"), g = net("inp"), s = net("vss"), b = net("vss"), size = p().input)
 "#;
         let pkg = simple_pkg(
             "script_block",

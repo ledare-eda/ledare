@@ -122,7 +122,7 @@ repository."""
 
 ports([inout("d"), inp("g"), ground("s")])
 
-nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = 1000, l = 500)
+nmos("M1", "core", d = net("d"), g = net("g"), s = net("s"), b = net("s"), w = 1000, l = 500)
 '''
 
 _DIAGRAM = """layout(

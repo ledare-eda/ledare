@@ -26,7 +26,7 @@ ports([
 
 unit = dict(l = p().unit_length, w = p().unit_width)
 for k in range(8):
-    capacitor("C%d" % k, "mim", a = "top", b = "b%d" % k, multiplier = 1 << k, **unit)
-capacitor("CD", "mim", a = "top", b = "bd", multiplier = 1, **unit)
+    capacitor("C%d" % k, "mim", a = net("top"), b = net("b%d" % k), multiplier = 1 << k, **unit)
+capacitor("CD", "mim", a = net("top"), b = net("bd"), multiplier = 1, **unit)
 
-intents([precise_match(["C%d" % k for k in range(8)] + ["CD"])])
+intents([precise_match([part("C%d" % k) for k in range(8)] + [part("CD")])])

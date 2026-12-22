@@ -302,5 +302,5 @@ impl fmt::Display for PinValue {
     }
 }
 
-#[starlark_value(type = "pin")]
+#[starlark_value(type = "symbol_pin")]
 impl<'v> StarlarkValue<'v> for PinValue {}

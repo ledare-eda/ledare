@@ -331,7 +331,7 @@ fn make_port(name: &str, direction: port::Direction, role: port::Role) -> Port {
 }
 
 /// Returns a copy of `pair()` with M2 wider than M1 (intentional mismatch),
-/// symmetric/mirrored intents removed, and `differential_pair("M1", "M2")`
+/// symmetric/mirrored intents removed, and `differential_pair(part("M1"), part("M2"))`
 /// declared instead.
 fn mismatched_pair() -> Package {
     let mut mismatched = pair();
@@ -1147,8 +1147,8 @@ fn wrapper_topology_changes_invalidate_lifted_pair_and_deep_hierarchy_succeeds()
     );
 }
 
-/// A matched child declaring both `symmetric("M1", "M2")` and
-/// `differential_pair("M1", "M2")` is also dropped when an enclosing wrapper
+/// A matched child declaring both `symmetric(part("M1"), part("M2"))` and
+/// `differential_pair(part("M1"), part("M2"))` is also dropped when an enclosing wrapper
 /// grounds its exposed tail or shorts its drains — `coupled` does not
 /// resurrect it, and a sibling valid explicit pair on those inputs succeeds
 /// without spurious conflict.

@@ -50,19 +50,20 @@ geometry `.schi` files.
   **exactly one** `ground` port (for NMOS and PDK resistors, or a single bench
   `ground_net`), every MOSFET whose `b` pin — and every PDK `resistor` whose
   `body` pin — has no attached wire or port flag and is labeled with that
-  default rail (`label("vdd", at = "M3.b")`, `label("vss", at = "M1.b")`,
-  `label("vss", at = "R1.body")`) automatically renders without its substrate
-  terminal (`device:pmos_3t` / `device:nmos_3t` / `device:resistor_2t`) and
-  suppresses the repetitive substrate label. Connectivity, pin tables, and
-  interactive SVG pin tooltips still preserve `"b"` / `"body"` and its net, and
-  a quiet bottom-left legend records the convention
-  (`Bulk: PMOS = vdd, NMOS = vss`, `Bulk: PMOS = vdd, NMOS = vss, R = vss`, or
-  `Body: R = vss` when only resistors are implicit; appending `(unless drawn)`
-  only when at least one device of a listed kind draws its bulk/body
-  explicitly). Any MOSFET or resistor with a non-default substrate net (isolated
-  well, body-to-source tie, n-well shield, wired or flagged bulk/body, or a
-  multi-supply/multi-ground block) automatically keeps its explicit substrate
-  terminal drawn.
+  default rail (`label(net("vdd"), at = pin("M3.b"))`,
+  `label(net("vss"), at = pin("M1.b"))`,
+  `label(net("vss"), at = pin("R1.body"))`) automatically renders without its
+  substrate terminal (`device:pmos_3t` / `device:nmos_3t` /
+  `device:resistor_2t`) and suppresses the repetitive substrate label.
+  Connectivity, pin tables, and interactive SVG pin tooltips still preserve
+  `"b"` / `"body"` and its net, and a quiet bottom-left legend records the
+  convention (`Bulk: PMOS = vdd, NMOS = vss`,
+  `Bulk: PMOS = vdd, NMOS = vss, R = vss`, or `Body: R = vss` when only
+  resistors are implicit; appending `(unless drawn)` only when at least one
+  device of a listed kind draws its bulk/body explicitly). Any MOSFET or
+  resistor with a non-default substrate net (isolated well, body-to-source tie,
+  n-well shield, wired or flagged bulk/body, or a multi-supply/multi-ground
+  block) automatically keeps its explicit substrate terminal drawn.
 - **Bare-µm MOSFET sizing + legend.** `.schi` MOSFET sizes display in bare
   micrometres without repetitive `µ` suffixes (`2/0.5`, `4/0.5 ×2`, `2/1 ×4`)
   paired with `W/L in µm` in the bottom-left legend, while SVG `<title>` hover
@@ -136,8 +137,8 @@ Ledare's (`box`, `triangle`, `trapezoid`) or custom artwork (`drawn`).
 - **Signal flow left to right:** signal inputs on `left`, outputs on `right`.
   For differential amplifiers and comparators, put the non-inverting input
   (`inp`) above the inverting input (`inn`) and label them `+` and `−`
-  (`U+2212`) via `names = {"inp": "+", "inn": "−"}`. Suppress redundant
-  single-output apex labels with `"out": ""`.
+  (`U+2212`) via `names = {port("inp"): "+", port("inn"): "−"}`. Suppress
+  redundant single-output apex labels with `port("out"): ""`.
 - **Supplies above, grounds below:** place `supply` ports on `top` and `ground`
   ports on `bottom`.
 - **Biases and clocks out of the signal path:** place `bias` on `bottom` (next
@@ -184,11 +185,11 @@ hide redundant single-ended output labels with `""`:
 
 ```python
 symbol = triangle(
-    left = ["inp", "inn"],
-    right = ["out"],
-    top = ["vdd"],
-    bottom = ["ibias", "vss"],
-    names = {"inp": "+", "inn": "−", "out": ""},
+    left = [port("inp"), port("inn")],
+    right = [port("out")],
+    top = [port("vdd")],
+    bottom = [port("ibias"), port("vss")],
+    names = {port("inp"): "+", port("inn"): "−", port("out"): ""},
 )
 ```
 
@@ -212,10 +213,10 @@ wires and supply/ground labels connect cleanly on the box edge:
 symbol = drawn(
     box = ((-3, -2), (3, 2)),
     pins = {
-        "a": pin((-3, 0), "left"),
-        "y": pin((3, 0), "right"),
-        "vdd": pin((0, -2), "up"),
-        "vss": pin((0, 2), "down"),
+        port("a"): symbol_pin((-3, 0), "left"),
+        port("y"): symbol_pin((3, 0), "right"),
+        port("vdd"): symbol_pin((0, -2), "up"),
+        port("vss"): symbol_pin((0, 2), "down"),
     },
     art = r"""
         <polygon points="-2,-2 -2,2 2,0" class="outline"/>
@@ -234,10 +235,10 @@ symbol = drawn(
 symbol = drawn(
     box = ((-3, -2), (3, 2)),
     pins = {
-        "a": pin((-3, 0), "left"),
-        "y": pin((3, 0), "right"),
-        "vdd": pin((0, -2), "up"),
-        "vss": pin((0, 2), "down"),
+        port("a"): symbol_pin((-3, 0), "left"),
+        port("y"): symbol_pin((3, 0), "right"),
+        port("vdd"): symbol_pin((0, -2), "up"),
+        port("vss"): symbol_pin((0, 2), "down"),
     },
     art = r"""
         <polygon points="-2,-2 -2,2 2,0" class="outline"/>
@@ -259,19 +260,21 @@ picture check and style note cleanly.
 
 - **Shared horizontal `vdd`/`vss` rails.** When multiple top devices share `vdd`
   or multiple bottom devices share `vss`, join their sources with one horizontal
-  rail wire (e.g. `wire("vdd", ["M3.s", y(4), "M4.s"])`) and attach a single
-  centered upright `label("vdd", at = (18, 4))` / `label("vss", at = (14, 24))`
-  instead of repeating a separate supply/ground bar on every transistor.
+  rail wire (e.g. `wire(net("vdd"), [pin("M3.s"), y(4), pin("M4.s")])`) and
+  attach a single centered upright `label(net("vdd"), at = (18, 4))` /
+  `label(net("vss"), at = (14, 24))` instead of repeating a separate
+  supply/ground bar on every transistor.
 - **Let default-rail MOSFET bulks hide automatically.** Keep the electrical
-  `label("vdd", at = "M3.b")` and `label("vss", at = "M1.b")` statements in
-  `labels`; on single-supply/single-ground blocks, Ledare hides them into
-  compact 3-terminal symbols and adds the corner legend automatically.
+  `label(net("vdd"), at = pin("M3.b"))` and
+  `label(net("vss"), at = pin("M1.b"))` statements in `labels`; on
+  single-supply/single-ground blocks, Ledare hides them into compact 3-terminal
+  symbols and adds the corner legend automatically.
 - **Tight same-part bulk-to-source/drain ties.** When a MOSFET's bulk ties to
   its own source or drain (for example, an isolated-well body tie), write the
-  direct 2-step wire `wire("tail", ["M1.b", "M1.s"])` with no tracks. Ledare
-  keeps the 4-terminal MOSFET symbol, routes a tight 1-step outer box-perimeter
-  L-hook automatically, and places a junction dot on `M1.s` whenever another
-  wire of `"tail"` joins it.
+  direct 2-step wire `wire(net("tail"), [pin("M1.b"), pin("M1.s")])` with no
+  tracks. Ledare keeps the 4-terminal MOSFET symbol, routes a tight 1-step outer
+  box-perimeter L-hook automatically, and places a junction dot on `M1.s`
+  whenever another wire of `"tail"` joins it.
 - **No label-driven detours.** Never route a signal wire out of its way to dodge
   a default-rail bulk or label; implicit bulks keep the channel clear, and net
   labels belong on unobstructed wire segments.

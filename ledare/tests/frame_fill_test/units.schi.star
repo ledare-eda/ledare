@@ -19,9 +19,9 @@ ports([
     ground("vss", no_connect = True),
 ])
 
-capacitor("C1", "mim", a = "top_a", b = "bn_a", w = 5000, l = 5000)
-capacitor("C2", "mim", a = "top_a", b = "bp_a", w = 5000, l = 5000)
-capacitor("C3", "mim", a = "top_b", b = "bn_b", w = 5000, l = 5000)
-capacitor("C4", "mim", a = "top_b", b = "bp_b", w = 5000, l = 5000)
+capacitor("C1", "mim", a = net("top_a"), b = net("bn_a"), w = 5000, l = 5000)
+capacitor("C2", "mim", a = net("top_a"), b = net("bp_a"), w = 5000, l = 5000)
+capacitor("C3", "mim", a = net("top_b"), b = net("bn_b"), w = 5000, l = 5000)
+capacitor("C4", "mim", a = net("top_b"), b = net("bp_b"), w = 5000, l = 5000)
 
-intents([symmetric("C1", "C2"), symmetric("C3", "C4"), parasitic_symmetry()])
+intents([symmetric(part("C1"), part("C2")), symmetric(part("C3"), part("C4")), parasitic_symmetry()])

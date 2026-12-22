@@ -77,8 +77,8 @@ def series(p: CaseParameters, pdk: Pdk) -> str:
     """MNA and MNB in series through x, of one finger `p.width` nm wide."""
     return f"""
     ports([inout("y"), inout("a"), inout("b"), ground("vss")])
-    nmos("MNA", "core", d = "x", g = "a", s = "vss", b = "vss", w = {p.width}, l = {length(p, pdk)})
-    nmos("MNB", "core", d = "y", g = "b", s = "x", b = "vss", w = {p.width}, l = {length(p, pdk)})
+    nmos("MNA", "core", d = net("x"), g = net("a"), s = net("vss"), b = net("vss"), w = {p.width}, l = {length(p, pdk)})
+    nmos("MNB", "core", d = net("y"), g = net("b"), s = net("x"), b = net("vss"), w = {p.width}, l = {length(p, pdk)})
     """
 
 
@@ -89,9 +89,9 @@ def matched(p: CaseParameters, pdk: Pdk) -> str:
     x with its contact (rule 8)."""
     return f"""
     ports([inout("y"), inout("a"), inout("b"), ground("vss")])
-    nmos("MNA", "core", d = "x", g = "a", s = "vss", b = "vss", w = {p.width}, l = {length(p, pdk)})
-    nmos("MNB", "core", d = "y", g = "b", s = "x", b = "vss", w = {p.width}, l = {length(p, pdk)})
-    intents([minimal_match(["MNA", "MNB"])])
+    nmos("MNA", "core", d = net("x"), g = net("a"), s = net("vss"), b = net("vss"), w = {p.width}, l = {length(p, pdk)})
+    nmos("MNB", "core", d = net("y"), g = net("b"), s = net("x"), b = net("vss"), w = {p.width}, l = {length(p, pdk)})
+    intents([minimal_match([part("MNA"), part("MNB")])])
     """
 
 
@@ -100,9 +100,9 @@ def chain(p: CaseParameters, pdk: Pdk) -> str:
     """MNA, MNB and MNC in series through x and z, gated by a, b and c."""
     return f"""
     ports([inout("y"), inout("a"), inout("b"), inout("c"), ground("vss")])
-    nmos("MNA", "core", d = "x", g = "a", s = "vss", b = "vss", w = {p.width}, l = {length(p, pdk)})
-    nmos("MNB", "core", d = "z", g = "b", s = "x", b = "vss", w = {p.width}, l = {length(p, pdk)})
-    nmos("MNC", "core", d = "y", g = "c", s = "z", b = "vss", w = {p.width}, l = {length(p, pdk)})
+    nmos("MNA", "core", d = net("x"), g = net("a"), s = net("vss"), b = net("vss"), w = {p.width}, l = {length(p, pdk)})
+    nmos("MNB", "core", d = net("z"), g = net("b"), s = net("x"), b = net("vss"), w = {p.width}, l = {length(p, pdk)})
+    nmos("MNC", "core", d = net("y"), g = net("c"), s = net("z"), b = net("vss"), w = {p.width}, l = {length(p, pdk)})
     """
 
 
@@ -115,10 +115,10 @@ def stacks(p: CaseParameters, pdk: Pdk) -> str:
     w, l = p.width, length(p, pdk)
     return f"""
     ports([inout("y"), inout("a"), inout("b"), ground("vss")])
-    nmos("MNA0", "core", d = "xa", g = "a", s = "vss", b = "vss", w = {w}, l = {l})
-    nmos("MNB0", "core", d = "y", g = "b", s = "xa", b = "vss", w = {w}, l = {l})
-    nmos("MNA1", "core", d = "xb", g = "a", s = "vss", b = "vss", w = {w}, l = {l})
-    nmos("MNB1", "core", d = "y", g = "b", s = "xb", b = "vss", w = {w}, l = {l})
+    nmos("MNA0", "core", d = net("xa"), g = net("a"), s = net("vss"), b = net("vss"), w = {w}, l = {l})
+    nmos("MNB0", "core", d = net("y"), g = net("b"), s = net("xa"), b = net("vss"), w = {w}, l = {l})
+    nmos("MNA1", "core", d = net("xb"), g = net("a"), s = net("vss"), b = net("vss"), w = {w}, l = {l})
+    nmos("MNB1", "core", d = net("y"), g = net("b"), s = net("xb"), b = net("vss"), w = {w}, l = {l})
     """
 
 
@@ -128,8 +128,8 @@ def pmos_series(p: CaseParameters, pdk: Pdk) -> str:
     MPB from x to y, gated by b, of one finger `p.width` nm wide."""
     return f"""
     ports([inout("y"), inout("a"), inout("b"), inout("vdd")])
-    pmos("MPA", "core", d = "x", g = "a", s = "vdd", b = "vdd", w = {p.width}, l = {length(p, pdk)})
-    pmos("MPB", "core", d = "y", g = "b", s = "x", b = "vdd", w = {p.width}, l = {length(p, pdk)})
+    pmos("MPA", "core", d = net("x"), g = net("a"), s = net("vdd"), b = net("vdd"), w = {p.width}, l = {length(p, pdk)})
+    pmos("MPB", "core", d = net("y"), g = net("b"), s = net("x"), b = net("vdd"), w = {p.width}, l = {length(p, pdk)})
     """
 
 
@@ -140,9 +140,9 @@ def ring_beside(p: CaseParameters, pdk: Pdk) -> str:
     w, l = p.width, length(p, pdk)
     return f"""
     ports([inout("y"), inout("a"), inout("b"), inout("g"), inout("d"), ground("vss")])
-    nmos("MNA", "core", d = "x", g = "a", s = "vss", b = "vss", w = {w}, l = {l})
-    nmos("MNB", "core", d = "y", g = "b", s = "x", b = "vss", w = {w}, l = {l})
-    nmos("MNC", "core", d = "d", g = "g", s = "vss", b = "vss", w = {w}, l = {l})
+    nmos("MNA", "core", d = net("x"), g = net("a"), s = net("vss"), b = net("vss"), w = {w}, l = {l})
+    nmos("MNB", "core", d = net("y"), g = net("b"), s = net("x"), b = net("vss"), w = {w}, l = {l})
+    nmos("MNC", "core", d = net("d"), g = net("g"), s = net("vss"), b = net("vss"), w = {w}, l = {l})
     """
 
 
@@ -153,9 +153,9 @@ def pmos_ring_beside(p: CaseParameters, pdk: Pdk) -> str:
     w, l = p.width, length(p, pdk)
     return f"""
     ports([inout("y"), inout("a"), inout("b"), inout("g"), inout("d"), inout("vdd")])
-    pmos("MPA", "core", d = "x", g = "a", s = "vdd", b = "vdd", w = {w}, l = {l})
-    pmos("MPB", "core", d = "y", g = "b", s = "x", b = "vdd", w = {w}, l = {l})
-    pmos("MPC", "core", d = "d", g = "g", s = "vdd", b = "vdd", w = {w}, l = {l})
+    pmos("MPA", "core", d = net("x"), g = net("a"), s = net("vdd"), b = net("vdd"), w = {w}, l = {l})
+    pmos("MPB", "core", d = net("y"), g = net("b"), s = net("x"), b = net("vdd"), w = {w}, l = {l})
+    pmos("MPC", "core", d = net("d"), g = net("g"), s = net("vdd"), b = net("vdd"), w = {w}, l = {l})
     """
 
 
@@ -168,11 +168,11 @@ def stacks_matched(p: CaseParameters, pdk: Pdk) -> str:
     w, l = p.width, length(p, pdk)
     return f"""
     ports([inout("y"), inout("a"), inout("b"), ground("vss")])
-    nmos("MNA0", "core", d = "xa", g = "a", s = "vss", b = "vss", w = {w}, l = {l})
-    nmos("MNB0", "core", d = "y", g = "b", s = "xa", b = "vss", w = {w}, l = {l})
-    nmos("MNA1", "core", d = "xb", g = "a", s = "vss", b = "vss", w = {w}, l = {l})
-    nmos("MNB1", "core", d = "y", g = "b", s = "xb", b = "vss", w = {w}, l = {l})
-    intents([minimal_match(["MNA0", "MNA1"]), minimal_match(["MNB0", "MNB1"])])
+    nmos("MNA0", "core", d = net("xa"), g = net("a"), s = net("vss"), b = net("vss"), w = {w}, l = {l})
+    nmos("MNB0", "core", d = net("y"), g = net("b"), s = net("xa"), b = net("vss"), w = {w}, l = {l})
+    nmos("MNA1", "core", d = net("xb"), g = net("a"), s = net("vss"), b = net("vss"), w = {w}, l = {l})
+    nmos("MNB1", "core", d = net("y"), g = net("b"), s = net("xb"), b = net("vss"), w = {w}, l = {l})
+    intents([minimal_match([part("MNA0"), part("MNA1")]), minimal_match([part("MNB0"), part("MNB1")])])
     """
 
 
@@ -185,10 +185,10 @@ def nand(p: CaseParameters, pdk: Pdk) -> str:
     l = length(p, pdk)
     return f"""
     ports([inp("a"), inp("b"), out("y"), supply("vdd"), ground("vss")])
-    pmos("MPA", "core", d = "y", g = "a", s = "vdd", b = "vdd", w = 1200, l = {l})
-    pmos("MPB", "core", d = "y", g = "b", s = "vdd", b = "vdd", w = 1200, l = {l})
-    nmos("MNB", "core", d = "y", g = "b", s = "x", b = "vss", w = 600, l = {l})
-    nmos("MNA", "core", d = "x", g = "a", s = "vss", b = "vss", w = 600, l = {l})
+    pmos("MPA", "core", d = net("y"), g = net("a"), s = net("vdd"), b = net("vdd"), w = 1200, l = {l})
+    pmos("MPB", "core", d = net("y"), g = net("b"), s = net("vdd"), b = net("vdd"), w = 1200, l = {l})
+    nmos("MNB", "core", d = net("y"), g = net("b"), s = net("x"), b = net("vss"), w = 600, l = {l})
+    nmos("MNA", "core", d = net("x"), g = net("a"), s = net("vss"), b = net("vss"), w = 600, l = {l})
     """
 
 
@@ -200,9 +200,9 @@ def mirrored(p: CaseParameters, pdk: Pdk) -> str:
     w, l = p.width, length(p, pdk)
     return f"""
     ports([inout("outl"), inout("outr"), inout("inp"), inout("inn"), inout("casc"), inout("tail"), ground("vss")])
-    nmos("MIL", "core", d = "xl", g = "inp", s = "tail", b = "vss", w = {w}, l = {l})
-    nmos("MCL", "core", d = "outl", g = "casc", s = "xl", b = "vss", w = {w}, l = {l})
-    nmos("MIR", "core", d = "xr", g = "inn", s = "tail", b = "vss", w = {w}, l = {l})
-    nmos("MCR", "core", d = "outr", g = "casc", s = "xr", b = "vss", w = {w}, l = {l})
-    intents([symmetric("MIL", "MIR"), symmetric("MCL", "MCR")])
+    nmos("MIL", "core", d = net("xl"), g = net("inp"), s = net("tail"), b = net("vss"), w = {w}, l = {l})
+    nmos("MCL", "core", d = net("outl"), g = net("casc"), s = net("xl"), b = net("vss"), w = {w}, l = {l})
+    nmos("MIR", "core", d = net("xr"), g = net("inn"), s = net("tail"), b = net("vss"), w = {w}, l = {l})
+    nmos("MCR", "core", d = net("outr"), g = net("casc"), s = net("xr"), b = net("vss"), w = {w}, l = {l})
+    intents([symmetric(part("MIL"), part("MIR")), symmetric(part("MCL"), part("MCR"))])
     """

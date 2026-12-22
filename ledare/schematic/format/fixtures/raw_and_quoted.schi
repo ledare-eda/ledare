@@ -6,13 +6,13 @@ schematic(
     symbol = drawn(
         box = ((-2, -2), (2, 2)),
         pins = {
-            'a': pin((-2, 0), 'left'),
-            'vss': pin((0, 2), 'down'),
+            port('a'): symbol_pin((-2, 0), 'left'),
+            port('vss'): symbol_pin((0, 2), 'down'),
         },
         art = r'''
             <rect x="-2" y="-2" width="4" height="4" class="outline"/>
         ''',
     ),
     parts = {"M1": nmos("core", size = p().input, at = (10, 10), doc = 'It\'s "quoted".')},
-    labels = [label('a', at = 'M1.g'), label('vss', at = 'M1.b')],
+    labels = [label(net('a'), at = pin('M1.g')), label(net('vss'), at = pin('M1.b'))],
 )

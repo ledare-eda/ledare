@@ -10,4 +10,4 @@ that the activity kicks past a rail."""
 
 ports([ground("b"), inp("g")])
 
-nmos("M1", "core", d = "b", g = "g", s = "b", b = "b", w = p().w, l = p().l)
+nmos("M1", "core", d = net("b"), g = net("g"), s = net("b"), b = net("b"), w = p().w, l = p().l)

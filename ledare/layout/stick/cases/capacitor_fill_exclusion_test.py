@@ -68,20 +68,20 @@ PDK = MAGIC = NETGEN = ""
 
 _TWO_CAPS_NO_RAIL = """
 ports([inout("a1"), inout("a2"), inout("b1"), inout("b2")])
-capacitor("C1", "mim", a = "a1", b = "b1", w = 6000, l = 5000)
-capacitor("C2", "mim", a = "a2", b = "b2", w = 6000, l = 5000)
+capacitor("C1", "mim", a = net("a1"), b = net("b1"), w = 6000, l = 5000)
+capacitor("C2", "mim", a = net("a2"), b = net("b2"), w = 6000, l = 5000)
 """
 
 _TWO_CAPS_WITH_RAIL = """
 ports([inout("a1"), inout("a2"), inout("b1"), inout("b2"), ground("vss", no_connect = True)])
-capacitor("C1", "mim", a = "a1", b = "b1", w = 6000, l = 5000)
-capacitor("C2", "mim", a = "a2", b = "b2", w = 6000, l = 5000)
+capacitor("C1", "mim", a = net("a1"), b = net("b1"), w = 6000, l = 5000)
+capacitor("C2", "mim", a = net("a2"), b = net("b2"), w = 6000, l = 5000)
 """
 
 _CAP_OVER_RESISTOR = """
 ports([inout("out"), inout("x"), ground("vss")])
-capacitor("CC", "mim", a = "z", b = "out", w = 6000, l = 5000)
-resistor("RZ", "poly_high", a = "x", b = "z", body = "vss", l = 4000)
+capacitor("CC", "mim", a = net("z"), b = net("out"), w = 6000, l = 5000)
+resistor("RZ", "poly_high", a = net("x"), b = net("z"), body = net("vss"), l = 4000)
 """
 
 two_caps = schematic_script(
@@ -103,10 +103,10 @@ two_caps_with_rail = schematic_script(
 # space from the last one below folds into a gap too.
 _WELLS_BETWEEN_CAPS = """
 ports([inp("inn"), out("outp"), out("outn"), ground("vss"), supply("vdd")])
-pmos("M1", "core", d = "outn", g = "outn", s = "vdd", b = "vdd", w = 1000, l = 1000, fingers = 2)
-pmos("M2", "core", d = "outp", g = "inn", s = "vdd", b = "vdd", w = 1000, l = 1000, fingers = 2)
-capacitor("C1", "mim", a = "outn", b = "vss", w = 5000, l = 5000)
-capacitor("C2", "mim", a = "outp", b = "vss", w = 5000, l = 5000)
+pmos("M1", "core", d = net("outn"), g = net("outn"), s = net("vdd"), b = net("vdd"), w = 1000, l = 1000, fingers = 2)
+pmos("M2", "core", d = net("outp"), g = net("inn"), s = net("vdd"), b = net("vdd"), w = 1000, l = 1000, fingers = 2)
+capacitor("C1", "mim", a = net("outn"), b = net("vss"), w = 5000, l = 5000)
+capacitor("C2", "mim", a = net("outp"), b = net("vss"), w = 5000, l = 5000)
 """
 
 wells_between_caps = schematic_script(
@@ -178,10 +178,10 @@ layout(
 _WELLS_BESIDE_CAPS = """
 
 ports([inp("inn"), out("outp"), out("outn"), ground("vss", no_connect = True), supply("vdd"), inout("a1"), inout("a2"), inout("b1"), inout("b2")])
-pmos("M1", "core", d = "outn", g = "outn", s = "vdd", b = "vdd", w = 1000, l = 1000, fingers = 2)
-pmos("M2", "core", d = "outp", g = "inn", s = "vdd", b = "vdd", w = 1000, l = 1000, fingers = 2)
-capacitor("C1", "mim", a = "a1", b = "b1", w = 6000, l = 5000)
-capacitor("C2", "mim", a = "a2", b = "b2", w = 6000, l = 5000)
+pmos("M1", "core", d = net("outn"), g = net("outn"), s = net("vdd"), b = net("vdd"), w = 1000, l = 1000, fingers = 2)
+pmos("M2", "core", d = net("outp"), g = net("inn"), s = net("vdd"), b = net("vdd"), w = 1000, l = 1000, fingers = 2)
+capacitor("C1", "mim", a = net("a1"), b = net("b1"), w = 6000, l = 5000)
+capacitor("C2", "mim", a = net("a2"), b = net("b2"), w = 6000, l = 5000)
 """
 
 wells_beside_caps = schematic_script(
@@ -269,12 +269,12 @@ layout(
 _PAIRS = """
 ports([inp("inp"), inp("inn"), out("outp"), out("outn"), ground("vss")])
 
-nmos("M1", "core", d = "outn", g = "inp", s = "vss", b = "vss", w = 4000, l = 1000, fingers = 2)
-nmos("M2", "core", d = "outp", g = "inn", s = "vss", b = "vss", w = 4000, l = 1000, fingers = 2)
-capacitor("C1", "mim", a = "outn", b = "vss", w = 5000, l = 5000)
-capacitor("C2", "mim", a = "outp", b = "vss", w = 5000, l = 5000)
+nmos("M1", "core", d = net("outn"), g = net("inp"), s = net("vss"), b = net("vss"), w = 4000, l = 1000, fingers = 2)
+nmos("M2", "core", d = net("outp"), g = net("inn"), s = net("vss"), b = net("vss"), w = 4000, l = 1000, fingers = 2)
+capacitor("C1", "mim", a = net("outn"), b = net("vss"), w = 5000, l = 5000)
+capacitor("C2", "mim", a = net("outp"), b = net("vss"), w = 5000, l = 5000)
 
-intents([symmetric("M1", "M2"), symmetric("C1", "C2"), parasitic_symmetry()])
+intents([symmetric(part("M1"), part("M2")), symmetric(part("C1"), part("C2")), parasitic_symmetry()])
 """
 
 pairs = schematic_script(

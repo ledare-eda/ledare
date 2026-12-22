@@ -19,9 +19,9 @@ ports([
     ground("vss"),
 ])
 
-nmos("M1", "core", d = "outn", g = "inp", s = "vss", b = "vss", w = 40000, l = 1000, fingers = 8)
-nmos("M2", "core", d = "outp", g = "inn", s = "vss", b = "vss", w = 40000, l = 1000, fingers = 8)
-nmos("M5", "core", d = "bias1", g = "bias1", s = "vss", b = "vss", w = 40000, l = 1000, fingers = 8)
-nmos("M6", "core", d = "bias2", g = "bias2", s = "vss", b = "vss", w = 40000, l = 1000, fingers = 10)
+nmos("M1", "core", d = net("outn"), g = net("inp"), s = net("vss"), b = net("vss"), w = 40000, l = 1000, fingers = 8)
+nmos("M2", "core", d = net("outp"), g = net("inn"), s = net("vss"), b = net("vss"), w = 40000, l = 1000, fingers = 8)
+nmos("M5", "core", d = net("bias1"), g = net("bias1"), s = net("vss"), b = net("vss"), w = 40000, l = 1000, fingers = 8)
+nmos("M6", "core", d = net("bias2"), g = net("bias2"), s = net("vss"), b = net("vss"), w = 40000, l = 1000, fingers = 10)
 
-intents([symmetric("M1", "M2"), parasitic_symmetry()])
+intents([symmetric(part("M1"), part("M2")), parasitic_symmetry()])

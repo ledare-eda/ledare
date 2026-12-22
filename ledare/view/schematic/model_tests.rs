@@ -80,7 +80,7 @@ fn the_model_joins_the_scene_the_declarations_and_the_file() {
     );
     let pair = &model.intents[0];
     assert_eq!(pair.kind, "Symmetric pair");
-    assert_eq!(pair.declaration, "symmetric(\"M1\", \"M2\")");
+    assert_eq!(pair.declaration, "symmetric(part(\"M1\"), part(\"M2\"))");
     assert_eq!(pair.reason, "The two sides are mirror images.");
     assert_eq!(pair.parts, ["M1", "M2"]);
     assert_eq!(pair.line, 13);
@@ -103,7 +103,7 @@ fn the_model_joins_the_scene_the_declarations_and_the_file() {
     let junction = &model.intents[2];
     assert_eq!(
         junction.declaration,
-        "forward_biased(\"M1\", \"d\", why = \"\u{2026}\")"
+        "forward_biased(pin(\"M1.d\"), why = \"\u{2026}\")"
     );
     assert_eq!(junction.reason, "x falls below vss");
     assert_eq!(junction.parts, ["M1"]);
@@ -114,7 +114,10 @@ fn the_model_joins_the_scene_the_declarations_and_the_file() {
     assert!(!aging.present);
     assert!(aging.parts.is_empty() && aging.boxes.is_empty());
     assert_eq!(aging.when, "long");
-    assert_eq!(aging.declaration, "aging_critical(\"M2\", when = long)");
+    assert_eq!(
+        aging.declaration,
+        "aging_critical(part(\"M2\"), when = long)"
+    );
     assert_eq!(aging.reason, "A long use.");
 
     // A reason of two paragraphs keeps them.
@@ -144,7 +147,7 @@ fn the_model_joins_the_scene_the_declarations_and_the_file() {
 #[test]
 fn a_preset_match_is_grouped_by_the_preset_that_its_variant_chose() {
     let text = "schematic(\n    ports = [inp(\"a\")],\n    parts = {},\n    intents = [\n        \
-                preset_match([\"M1\", \"M2\"], level = p().level),\n    ],\n)\n";
+                preset_match([part(\"M1\"), part(\"M2\")], level = p().level),\n    ],\n)\n";
     let offset = text.find("preset_match(").unwrap();
     let (line, column) = line_and_column(text, offset);
     let declarations = Declarations {
@@ -173,7 +176,7 @@ fn a_preset_match_is_grouped_by_the_preset_that_its_variant_chose() {
     assert_eq!(intent.kind, "Matched group, precise");
     assert_eq!(
         intent.declaration,
-        "preset_match([\"M1\", \"M2\"], level = p().level)"
+        "preset_match([part(\"M1\"), part(\"M2\")], level = p().level)"
     );
     assert_eq!(model.groups[0].label, "Matched, precise");
 }
@@ -463,7 +466,7 @@ fn port_items_follow_declaration_order_with_groups_lines_and_no_connect_ports() 
 #[test]
 fn a_differential_pair_marks_its_parts_without_an_axis() {
     let text = "schematic(\n    ports = [inp(\"a\")],\n    parts = {},\n    intents = [\n        \
-                differential_pair(\"M1\", \"M2\", doc = \"The mismatched input pair.\"),\n    ],\n)\n";
+                differential_pair(part(\"M1\"), part(\"M2\"), doc = \"The mismatched input pair.\"),\n    ],\n)\n";
     let offset = text.find("differential_pair(").unwrap();
     let (line, column) = line_and_column(text, offset);
     let declarations = Declarations {
@@ -493,7 +496,10 @@ fn a_differential_pair_marks_its_parts_without_an_axis() {
     assert_eq!(intent.word, "differential_pair");
     assert_eq!(intent.kind, "Differential pair");
     assert_eq!(intent.label, "M1 \u{21c4} M2");
-    assert_eq!(intent.declaration, "differential_pair(\"M1\", \"M2\")");
+    assert_eq!(
+        intent.declaration,
+        "differential_pair(part(\"M1\"), part(\"M2\"))"
+    );
     assert_eq!(intent.reason, "The mismatched input pair.");
     assert_eq!(intent.parts, ["M1", "M2"]);
     assert_eq!(intent.boxes.len(), 2);
