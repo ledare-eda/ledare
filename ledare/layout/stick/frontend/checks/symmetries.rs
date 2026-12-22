@@ -1,14 +1,142 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The checks of a symmetry statement that read its columns' `over` and its
-//! `axis`. What its points' images are is [`crate::symmetry`]'s.
+//! The checks of what a symmetry statement names
+//! ([`Checker::symmetries`]): its frame's lines and columns, the columns
+//! that it pairs, and its `axis`. What its points' images are is
+//! [`crate::symmetry`]'s.
 
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::document::Span;
 use crate::variant::*;
 
-use super::Checker;
+use super::forced_apart::ForcedApart;
+use super::{Checker, all_symmetry};
 
 impl<'a> Checker<'a> {
+    /// Checks what each symmetry statement names: its sets, the parts that
+    /// its paired columns stand over, that its lines and columns are its
+    /// frame's, the columns that a `mirror_y` holds at one x, one pair at a
+    /// time and then all of a frame's together, and its `axis`.
+    pub(super) fn symmetries(&mut self) {
+        let mut mirror_y_equalities: BTreeMap<usize, Vec<(Id, Id, Span)>> = BTreeMap::new();
+        for (f, symmetry) in all_symmetry(self.v) {
+            if let Some((a, b)) = &symmetry.about {
+                self.contact_set(a);
+                self.contact_set(b);
+            }
+            self.over_parts(symmetry);
+            self.names_its_frame(f, symmetry);
+            if symmetry.kind == SymmetryKind::MirrorY {
+                let held = self.mirror_y_columns(symmetry);
+                mirror_y_equalities.entry(f).or_default().extend(held);
+            }
+            if let Some(row) = symmetry.axis_cells {
+                self.axis_cells(f, symmetry, row);
+            }
+        }
+        for (f, equalities) in mirror_y_equalities {
+            for (span, message) in self.ix.mirror_y_transitive_conflicts(f, &equalities) {
+                self.fail(span, message);
+            }
+        }
+    }
+
+    /// A statement speaks of its frame, `f`: the lines and the columns that
+    /// it names are its frame's.
+    fn names_its_frame(&mut self, f: usize, symmetry: &Symmetry) {
+        let named = symmetry
+            .within
+            .iter()
+            .flat_map(|&(a, b)| [a, b])
+            .chain(symmetry.about_track);
+        for line in named {
+            if self.ix.height(line).is_some_and(|(lf, _)| lf != f) {
+                self.fail(
+                    symmetry.range,
+                    format!(
+                        "{} is a line of another frame than this statement's, which speaks \
+                         of its own",
+                        self.name(line)
+                    ),
+                );
+            }
+        }
+        let mut other_frame_cols: BTreeSet<Id> = BTreeSet::new();
+        for &(a, b) in &symmetry.columns {
+            for col in [a, b] {
+                if self.ix.column.get(&col).is_some_and(|&(cf, _)| cf != f)
+                    && other_frame_cols.insert(col)
+                {
+                    self.fail(
+                        symmetry.range,
+                        format!(
+                            "{} is a column of another frame than this statement's, which \
+                             speaks of its own",
+                            self.name(col)
+                        ),
+                    );
+                }
+            }
+        }
+    }
+
+    /// Refuses each pair of columns that `symmetry`, a `mirror_y`, holds at
+    /// one x where the order forces the two apart. Returns the other pairs
+    /// that it holds so, each with the statement's place.
+    fn mirror_y_columns(&mut self, symmetry: &Symmetry) -> Vec<(Id, Id, Span)> {
+        let mut held = Vec::new();
+        for &(a, b) in &symmetry.columns {
+            // Only pairs that actually matched at least one point pair
+            // (interior join or top/bottom edge) hold a.x == b.x.
+            let effective = a != b
+                && symmetry.judged.images.iter().any(|(p, q)| {
+                    matches!(
+                        (&p.place, &q.place),
+                        (Place::Column(x), Place::Column(y))
+                            if (*x == a && *y == b) || (*x == b && *y == a)
+                    )
+                });
+            if !effective {
+                continue;
+            }
+            let Some((left, right, why)) = self.ix.columns_forced_apart(a, b) else {
+                held.push((a, b, symmetry.range));
+                continue;
+            };
+            let reason = match why {
+                ForcedApart::Overlap(layers) => format!(
+                    "their metal on {} overlaps in height, so `columns` orders {} \
+                     left of {}",
+                    layers.join(", "),
+                    self.name(left),
+                    self.name(right)
+                ),
+                ForcedApart::LeftOf => format!(
+                    "a `left_of` statement orders {} left of {}",
+                    self.name(left),
+                    self.name(right)
+                ),
+                ForcedApart::BoundChain => format!(
+                    "the bound order forces {} left of {}",
+                    self.name(left),
+                    self.name(right)
+                ),
+            };
+            self.fail(
+                symmetry.range,
+                format!(
+                    "{} and {} are paired by this `mirror_y`, which holds them at \
+                     one x, but {reason}",
+                    self.name(a),
+                    self.name(b)
+                ),
+            );
+        }
+        held
+    }
+
     /// Under a statement centred on the frame's axis, which swaps left and
     /// right, a `mirror_x` or a `half_turn` without `about`, a part's image
     /// is the image set's part of the same word and count, as the axis is
@@ -16,7 +144,7 @@ impl<'a> Checker<'a> {
     /// two columns that it pairs stand over parts alike, or neither over a
     /// part. Under a `half_turn` about two sets, whose centre may stand off
     /// the axis, the expansion checks them on the placed rows.
-    pub(super) fn over_parts(&mut self, symmetry: &Symmetry) {
+    fn over_parts(&mut self, symmetry: &Symmetry) {
         if symmetry.about.is_some() {
             return;
         }
@@ -74,7 +202,7 @@ impl<'a> Checker<'a> {
     /// which lays the subcell's axis across; and where the statement's lines
     /// don't make the row its own image, the middle band of an odd number,
     /// as the frame's axis then stands elsewhere than the subcell's.
-    pub(super) fn axis_cells(&mut self, f: usize, symmetry: &Symmetry, row: Id) {
+    fn axis_cells(&mut self, f: usize, symmetry: &Symmetry, row: Id) {
         let name = self.name(row);
         let says = "`axis` names a row of cells, alone in it a subcell whose diagram is its own \
                     image top to bottom, whose own axis height its frame's fill is mirrored about";

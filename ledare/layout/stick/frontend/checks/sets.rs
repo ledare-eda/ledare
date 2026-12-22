@@ -13,12 +13,6 @@ use crate::variant::*;
 use super::Checker;
 
 impl<'a> Checker<'a> {
-    /// Checks whose contacts or gate straps: a half only of a row whose
-    /// pattern has a `|`, and a net that the devices there have such a
-    /// terminal on (`gate`: gates, and the row's bulk where it has dummies).
-    /// A row of cells' contacts are its instances' pins, on the nets of
-    /// their connections, whatever the port, or a subcell's row's its
-    /// subcell's pins, on their nets, and it has no gate straps.
     /// Whether `band` supports `only`/`without` pin filters: a row of schematic
     /// instances (`cells(...)` with a pattern, not a subcell) or a passive row.
     pub(super) fn filterable_row(&self, band: Id) -> bool {
@@ -115,6 +109,13 @@ impl<'a> Checker<'a> {
 
     /// Checks a join or set of contacts or gate straps (and its `only`/`without`
     /// pin filter, if any). Returns whether all checks succeeded.
+    ///
+    /// Checks whose contacts or gate straps: a half only of a row whose
+    /// pattern has a `|`, and a net that the devices there have such a
+    /// terminal on (`gate`: gates, and the row's bulk where it has dummies).
+    /// A row of cells' contacts are its instances' pins, on the nets of
+    /// their connections, whatever the port, or a subcell's row's its
+    /// subcell's pins, on their nets, and it has no gate straps.
     pub(super) fn set(
         &mut self,
         of: Of,
