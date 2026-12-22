@@ -13,6 +13,10 @@ use crate::variant::*;
 
 use super::Checker;
 
+#[cfg(test)]
+#[path = "line_expressions_tests.rs"]
+mod tests;
+
 impl<'a> Checker<'a> {
     /// Resolve a `Landmark` reference through `interface.landmarks`, returning
     /// the resolved non-landmark `LineExpr` if it exists and is acyclic.

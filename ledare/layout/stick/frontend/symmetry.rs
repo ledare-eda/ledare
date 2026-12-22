@@ -32,6 +32,10 @@ use crate::document::Span;
 use crate::facts::Facts;
 use crate::variant::*;
 
+#[cfg(test)]
+#[path = "symmetry_tests.rs"]
+mod tests;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Dir {
     Left,

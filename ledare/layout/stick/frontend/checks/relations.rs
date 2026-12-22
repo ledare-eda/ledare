@@ -9,6 +9,10 @@ use crate::variant::*;
 
 use super::{Checker, column_width};
 
+#[cfg(test)]
+#[path = "relations_tests.rs"]
+mod tests;
+
 impl<'a> Checker<'a> {
     /// Checks a `meet(a, b)` (stick_format.md, "Rows of cells"): two sets
     /// of rows of cells, each of which exists, of one net, `b` no whole row

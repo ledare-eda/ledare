@@ -22,6 +22,10 @@ use crate::document::kinds::{self, Kind, RefKind};
 use crate::document::types::{self, FormulaType};
 use crate::document::*;
 
+#[cfg(test)]
+#[path = "read_tests.rs"]
+mod tests;
+
 /// Parsed entries and overall span of a literal identifier-keyed dict.
 type LiteralIdDict<T> = (Vec<(Spanned<String>, T)>, Span);
 

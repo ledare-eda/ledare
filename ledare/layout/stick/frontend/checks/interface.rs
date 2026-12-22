@@ -16,6 +16,10 @@ use crate::variant::*;
 
 use super::Checker;
 
+#[cfg(test)]
+#[path = "interface_tests.rs"]
+mod tests;
+
 /// Summary of one resolved private subcell's explicit `interface(...)` used
 /// by enclosing scopes to enforce whole-forward chains and produce rich
 /// diagnostics when an enclosing layout tries to reach through a private cut.

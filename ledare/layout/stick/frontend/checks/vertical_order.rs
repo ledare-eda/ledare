@@ -13,6 +13,10 @@ use crate::variant::*;
 use super::all_straps;
 use super::index::Index;
 
+#[cfg(test)]
+#[path = "vertical_order_tests.rs"]
+mod tests;
+
 /// A node of the authored vertical relation graph ([`VerticalOrder`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum VNode {
