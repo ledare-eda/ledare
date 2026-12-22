@@ -370,8 +370,9 @@ word takes `when`, for a part that only some variants have
   a variant refuses where it isn't positive, or where the part's multiplier
   would pass the 32 bits that a circuit holds. Where a part takes its four sizes
   by keyword, `multiplier` says it.
-- **Two MOSFETs alike in parallel** are one part with their fingers added up, or
-  `copies`, also where the layout draws them apart
+- **Two MOSFETs alike in parallel** are one part, also where the layout draws
+  them apart: with their `w` and their `fingers` both added up, as `w` is the
+  total width, or `copies = 2` of their `size`
   ([layout.md, A transistor in parts](layout.md#a-transistor-in-parts)). A block
   with a layout can't have two of one polarity on the same gate, source and
   drain, whatever their sizes: sign-off and post-layout simulation refuse them.

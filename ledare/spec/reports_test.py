@@ -238,7 +238,8 @@ class SpecTestTest(unittest.TestCase):
         self,
     ) -> None:
         """`--test` judges the selected methods and the check's own errors,
-        which are of no method: transistors that match no drawn finger."""
+        which are of no method: transistors that match no drawn finger, in
+        a report made here, as no check records that error now."""
         report = _passing()
         report.errors.add(
             test="places",

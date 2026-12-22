@@ -19,10 +19,11 @@ from __future__ import annotations
 
 from ledare.spec import _reports, measurement_pb2, spec_report_pb2
 
-# The errors that a check records of itself, by the test that they name,
-# rather than of one of the spec's methods: that the extracted transistors
-# don't match the drawn fingers. The spec test judges them whichever methods it
-# selects.
+# The tests that a report's errors can name that are none of the spec's
+# methods: "places", that the extracted transistors don't match the drawn
+# fingers. The spec test judges such an error whichever methods it selects. No
+# check records one now, as the block under test's program fails instead
+# (ledare/spec/dut/block_under_test.rs).
 CHECKS = ("places",)
 
 
