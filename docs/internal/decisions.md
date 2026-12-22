@@ -846,7 +846,8 @@ every passive corner, the worst taken wire by wire, the current split over a
 mesh of each net's drawn metal, and a wire held to its limit at its
 cross-sections, a current that reverses by the figures that the PDK's source
 gives, a block of blocks flat; a wire over its limit fails unless the block
-lists its net and layer, with the worst ratio accepted, in a child's cell too.
+lists its net and layer, with the worst ratio accepted, or, in a child's cell,
+inherits it from the child.
 [Details](decisions/signoff.md#the-electromigration-test).
 
 **A block's devices are held to the PDK's voltage figures at its use's

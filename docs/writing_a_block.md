@@ -3046,10 +3046,11 @@ own part alone. Items of `tap_contacts`, `routing_over_resistors`,
 `mos_capacitor_area` and `speed_critical_fanout` aren't split: each is inherited
 whole or is wholly the parent's, whose `at_most` then covers all of it. So the
 parent lists `substrate` where that region also holds devices or taps of its own
-or of another child, and `MOS capacitors` where the capacitors aren't all in one
-placed child. An entry for an item that is wholly inherited fails as stale,
-naming the child. Where the child measures the same finding at a better value,
-the parent's test shows the child's figure beside the parent's.
+or of another placed child, a second placement of the same one included, and
+`MOS capacitors` where the capacitors aren't all in one placed child. An entry
+for an item that is wholly inherited fails as stale, naming the child. Where the
+child measures the same finding at a better value, the parent's test shows the
+child's figure beside the parent's.
 
 Inheritance compares measurements and never reads the child's exceptions file,
 so the parent's verdict takes for granted that the child's own sign-off passes.

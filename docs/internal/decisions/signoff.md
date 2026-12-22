@@ -8909,36 +8909,38 @@ accepts ("A finding keeps every node that may put it where it is worst, ...";
 `schematic_only` sweep runs its check, its program's `measure`, without a
 layout, and reads no listing: specs.md, "A sweep has two sign-off columns,
 ..."); a parent's devices are measured flat, a child's among them, and the
-parent lists what falls short of them, as its states are its own. A target whose
-spec declares no DC state and no activity, or that has no spec, states no
-lifetime, and its opt-out is the electromigration check's, which the check
-follows and the test requires there and refuses elsewhere, as the
-electromigration test does ("The checks that read the electromigration check's
-pool, ..."). The test judges an activity's items as it does a DC state's, an
-item held by its worst at either (`judged`), and where it fails, prints what the
-target would list to accept every item as a `known_violation` entry (and any
-existing items needing higher bounds separately), ready to paste into its
-exceptions file (`to_list`; "A switching block lists each node that its
-activities kick past a rail, ..."). The schematic's voltages, not the layout's:
-at DC the wiring, passive too, moves a node only by its drop, within the
-supplies' bound; in a transient the schematic has its devices' capacitances and
-its capacitors but not the wiring's, which waits for a block whose wiring
-couples a node near a figure (proposals/done/signoff.md, "The schematic's
-voltages, not the layout's"). *Rejected:* simulations of its own (each DC state
-simulated twice, its requests the pool's but for what it saves); the check in
-the electromigration check's action (one program for two checks, an edit of
-either rerunning both, and a report with another check's items); the extracted
-layout's voltages (simulations of their own for every layout and a sweep's every
-variant, as their results would depend on the layout); the signed ranges that
-SKY130 states (a switch whose gate is below its source, or a MOSFET whose drain
-and source swap, is outside "0 to 1.95 V", where its models still hold:
-proposals/done/signoff.md); part 1 alone (it can't bound the forward bias, nor a
-bench that drives an input beyond the supplies); ngspice's own check and CVC
-(proposals/done/signoff.md, "Safe operating voltages"); an activity's first
-periods, from the initial operating point, held too (they start from a state
-that the use never holds, which the electromigration check leaves out for the
-same reason; "A switching block's wires are held over the period that each
-activity's transient ends with, ...").
+parent lists what falls short of them, as its states are its own, unless it
+inherits it ("Pool checks and electromigration inherit measured shortfalls of
+verified direct tested children ...", above). A target whose spec declares no DC
+state and no activity, or that has no spec, states no lifetime, and its opt-out
+is the electromigration check's, which the check follows and the test requires
+there and refuses elsewhere, as the electromigration test does ("The checks that
+read the electromigration check's pool, ..."). The test judges an activity's
+items as it does a DC state's, an item held by its worst at either (`judged`),
+and where it fails, prints what the target would list to accept every item as a
+`known_violation` entry (and any existing items needing higher bounds
+separately), ready to paste into its exceptions file (`to_list`; "A switching
+block lists each node that its activities kick past a rail, ..."). The
+schematic's voltages, not the layout's: at DC the wiring, passive too, moves a
+node only by its drop, within the supplies' bound; in a transient the schematic
+has its devices' capacitances and its capacitors but not the wiring's, which
+waits for a block whose wiring couples a node near a figure
+(proposals/done/signoff.md, "The schematic's voltages, not the layout's").
+*Rejected:* simulations of its own (each DC state simulated twice, its requests
+the pool's but for what it saves); the check in the electromigration check's
+action (one program for two checks, an edit of either rerunning both, and a
+report with another check's items); the extracted layout's voltages (simulations
+of their own for every layout and a sweep's every variant, as their results
+would depend on the layout); the signed ranges that SKY130 states (a switch
+whose gate is below its source, or a MOSFET whose drain and source swap, is
+outside "0 to 1.95 V", where its models still hold: proposals/done/signoff.md);
+part 1 alone (it can't bound the forward bias, nor a bench that drives an input
+beyond the supplies); ngspice's own check and CVC (proposals/done/signoff.md,
+"Safe operating voltages"); an activity's first periods, from the initial
+operating point, held too (they start from a state that the use never holds,
+which the electromigration check leaves out for the same reason; "A switching
+block's wires are held over the period that each activity's transient ends with,
+...").
 
 **A block's statements of its forward-biased junctions are held to the voltage
 check's simulations, on a PDK that marks such a diffusion: a stated junction
