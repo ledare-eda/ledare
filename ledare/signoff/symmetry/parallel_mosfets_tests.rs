@@ -73,6 +73,9 @@ const BOTH: &[Electrical] = &[
     Electrical::EQUAL_COUPLING_PER_UNIT,
 ];
 
+/// A comparison over its limit: each side by its label, and its value.
+type Short = (String, f64, String, f64);
+
 /// A layout and its extraction: the circuit's devices, intents and ports,
 /// and each device's current at the operating point, from its drain to its
 /// source, or from its first end to its second; the top cell's dummies; each
@@ -305,7 +308,7 @@ impl Layout {
     /// Of its one group's rule `rule`: why it isn't checked, how many
     /// comparisons it made, and each that is over its limit, its sides and
     /// their values.
-    fn rule(&self, rule: &str) -> (String, i64, Vec<(String, f64, String, f64)>) {
+    fn rule(&self, rule: &str) -> (String, i64, Vec<Short>) {
         let found = self.report().unwrap();
         let [group] = &found.groups[..] else {
             panic!("one group: {found:?}")
