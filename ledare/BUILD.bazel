@@ -864,6 +864,7 @@ _PROTO_MODULES = {
     "ledare.tests.known_failure_test.mismatched_parent_pb2": "//ledare/tests/known_failure_test:mismatched_parent_py_pb2",
     "ledare.tests.known_failure_test.unfinished_pb2": "//ledare/tests/known_failure_test:unfinished_py_pb2",
     "ledare.tests.paired_tiles_test.paired_pb2": "//ledare/tests/paired_tiles_test:paired_py_pb2",
+    "ledare.tests.parallel_mosfets_test.parallel_mosfets_pb2": "//ledare/tests/parallel_mosfets_test:parallel_mosfets_py_pb2",
     "ledare.tests.parallel_passives_test.parallel_caps_pb2": "//ledare/tests/parallel_passives_test:parallel_caps_py_pb2",
     "ledare.tests.parallel_resistor_drops_test.parallel_resistor_drops_pb2": "//ledare/tests/parallel_resistor_drops_test:parallel_resistor_drops_py_pb2",
     "ledare.tests.pdk_parameters_pb2": "//ledare/tests:pdk_parameters_py_pb2",

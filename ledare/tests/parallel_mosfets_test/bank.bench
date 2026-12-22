@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+pulled = fixture(
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (12, 12)),
+        "VG": vsource(condition().vdd / 3, at = (4, 20)),
+        "VY": vsource(condition().vdd / 2, at = (24, 20)),
+        "VZ": vsource(condition().vdd / 2, at = (32, 20)),
+    },
+    labels = [
+        label("g", at = "DUT.g"),
+        label("g", at = "VG.p"),
+        label("y", at = "DUT.y"),
+        label("y", at = "VY.p"),
+        label("z", at = "DUT.z"),
+        label("z", at = "VZ.p"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "VG.n"),
+        label("vss", at = "VY.n"),
+        label("vss", at = "VZ.n"),
+    ],
+    doc = "The bank, its gates at a third of the supply and its drains at half.",
+)
+
+bench(
+    measurements = {
+        "on": operating_point(
+            pulled,
+            currents = ["VY"],
+            doc = "What the two members in parallel sink from y.",
+        ),
+    },
+)
