@@ -16,7 +16,7 @@ use super::fit::Fit;
 // and negative coefficients of the voltage difference give ordinary
 // positive capacitors. This is exact for two taps. More generally the
 // projection can require negative capacitors, which we omit.
-fn excess<'a>(left: &[(&'a str, f64)], right: &[(&str, f64)]) -> Vec<(&'a str, f64)> {
+fn excess<'a>(left: &[(&'a str, f64)], right: &[(&str, f64)], floor: f64) -> Vec<(&'a str, f64)> {
     left.iter()
         .filter_map(|&(node, share)| {
             let common = right
@@ -24,35 +24,210 @@ fn excess<'a>(left: &[(&'a str, f64)], right: &[(&str, f64)]) -> Vec<(&'a str, f
                 .find(|&&(n, _)| n == node)
                 .map_or(0., |&(_, f)| f);
             let delta = share - common;
-            (delta > 1e-14).then_some((node, delta))
+            (delta > floor).then_some((node, delta))
         })
         .collect()
 }
 
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Connection {
+    Contact(usize, usize),
+    Weight(usize, usize),
+    Resistor(usize, usize),
+}
+
 #[derive(Default)]
 pub(super) struct Rewrite<'a> {
+    complete: bool,
     terminals: BTreeMap<&'a str, &'a str>,
     resistors: Vec<(&'a str, &'a str, f64)>,
     weights: BTreeMap<&'a str, Vec<(&'a str, f64)>>,
 }
 
 impl<'a> Rewrite<'a> {
-    pub(super) fn insert(&mut self, names: &[&'a str], fit: Fit) {
-        for (i, j) in fit.terminals {
-            self.terminals.insert(names[i], names[j]);
-        }
-        for (i, j, r) in fit.resistors {
-            self.resistors.push((names[i], names[j], r));
-        }
-        for (&name, shares) in names.iter().zip(fit.weights) {
-            self.weights.insert(
-                name,
-                shares.into_iter().map(|(i, f)| (names[i], f)).collect(),
-            );
+    // The energy estimate for the interior pass uses the complete
+    // difference of the harmonic interpolation rows. Keep every share.
+    pub(super) fn interior() -> Self {
+        Self {
+            complete: true,
+            ..Default::default()
         }
     }
 
+    // Compare a proposed rewrite using electrical positions within the
+    // wire. A tap named after a surviving contact is identified instead
+    // by the first device contact that drives it. Otherwise choosing a
+    // different alias for the same tap would invalidate the comparison.
+    fn signature(
+        &self,
+        names: &[&str],
+        pins: &super::Pins,
+        adjacency: &BTreeMap<&str, Vec<(&str, f64)>>,
+    ) -> Option<Vec<(Connection, f64)>> {
+        let mut ids = BTreeMap::new();
+        ids.insert(names[0], 0usize);
+        for (i, &n) in names.iter().enumerate().skip(1) {
+            if pins.contains_key(n) {
+                ids.entry(self.terminals.get(n).copied().unwrap_or(n))
+                    .or_insert(i);
+            }
+        }
+        for (i, &n) in names.iter().enumerate().skip(1) {
+            ids.entry(n).or_insert(names.len() + i);
+        }
+        let mut out = Vec::new();
+        for (i, &n) in names.iter().enumerate() {
+            if pins.contains_key(n) {
+                let mapped = self.terminals.get(n).copied().unwrap_or(n);
+                out.push((Connection::Contact(i, *ids.get(mapped)?), 1.));
+            }
+            if let Some(row) = self.weights.get(n) {
+                for &(dst, f) in row {
+                    if f > 1e-6 {
+                        out.push((Connection::Weight(i, *ids.get(dst)?), f));
+                    }
+                }
+            }
+            if let Some(ends) = adjacency.get(n) {
+                for &(b, r) in ends {
+                    let j = *ids.get(b)?;
+                    let h = ids[n];
+                    if j > h {
+                        out.push((Connection::Resistor(h, j), r));
+                    }
+                }
+            }
+        }
+        out.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        Some(out)
+    }
+
+    // If the reductions disagree, withdraw all of them before moving
+    // any capacitor. Preserve the differences in the source circuit.
+    // Sibling fits need only agree within screening tolerances. No
+    // resistance or interpolation coefficient is averaged across wires.
+    pub(super) fn reconcile(&mut self, plan: &super::Plan) {
+        if plan.order.peers.is_empty() || self.weights.is_empty() {
+            return;
+        }
+        let mut connected = BTreeMap::<_, Vec<_>>::new();
+        let mut pending = Vec::new();
+        let mut adjacency = BTreeMap::<_, Vec<_>>::new();
+        for &(a, b, x) in &self.resistors {
+            adjacency.entry(a).or_default().push((b, x));
+            adjacency.entry(b).or_default().push((a, x));
+        }
+        for group in &plan.order.peers {
+            let first = group.wires[0][0];
+            for names in &group.wires[1..] {
+                connected.entry(first).or_default().push(names[0]);
+                connected.entry(names[0]).or_default().push(first);
+            }
+            let same = || {
+                // Check the whole range. Comparing to just one arm
+                // could let its name break a three-way near tie.
+                let mark = |wire: &[&str]| self.signature(wire, &plan.pins, &adjacency);
+                let mut range: Vec<_> = mark(&group.wires[0])?
+                    .into_iter()
+                    .map(|(key, x)| (key, x, x))
+                    .collect();
+                for names in &group.wires[1..] {
+                    let other = mark(names)?;
+                    if range.len() != other.len() {
+                        return None;
+                    }
+                    for ((key, lo, hi), (other, y)) in range.iter_mut().zip(other) {
+                        if *key != other {
+                            return None;
+                        }
+                        *lo = lo.min(y);
+                        *hi = hi.max(y);
+                        let tolerance = match key {
+                            Connection::Weight(_, _) => 5e-5,
+                            Connection::Resistor(_, _) => 5e-5 * *hi,
+                            Connection::Contact(_, _) => 0.,
+                        };
+                        if *hi - *lo > tolerance {
+                            return None;
+                        }
+                    }
+                }
+                Some(())
+            };
+            if group.tied || same().is_none() {
+                pending.push(first);
+            }
+        }
+        // A group on the original circuit may overlap a group on the
+        // partially reduced circuit. A withdrawal must reach both,
+        // independent of which comparison happened to run first.
+        let mut excluded = BTreeSet::new();
+        while let Some(root) = pending.pop() {
+            if excluded.contains(root) {
+                continue;
+            }
+            pending.extend(connected.remove(root).unwrap_or_default());
+            for &n in &plan.nets[root] {
+                excluded.insert(n);
+                if let Some(tap) = self.terminals.remove(n) {
+                    excluded.insert(tap);
+                }
+                if let Some(row) = self.weights.remove(n) {
+                    excluded.extend(row.into_iter().map(|(a, _)| a));
+                }
+            }
+        }
+        self.resistors
+            .retain(|(a, b, _)| !excluded.contains(a) && !excluded.contains(b));
+    }
+
+    pub(super) fn insert(&mut self, names: &[&'a str], fit: Fit) {
+        self.insert_onto(names, names, fit);
+    }
+
+    pub(super) fn insert_onto(&mut self, names: &[&'a str], to: &[&'a str], fit: Fit) {
+        for (i, j) in fit.terminals {
+            self.terminals.insert(names[i], to[j]);
+        }
+        for (i, j, r) in fit.resistors {
+            self.resistors.push((to[i], to[j], r));
+        }
+        for (&name, shares) in names.iter().zip(fit.weights) {
+            self.weights
+                .insert(name, shares.into_iter().map(|(i, f)| (to[i], f)).collect());
+        }
+    }
+
+    // A whole wire can be held by the measurement. Leave its passive
+    // cards in place. A coupling to another wire may still move at the
+    // far end. The caller supplies complete resistor-connected wires.
+    pub(super) fn retain_wires(&mut self, held: &BTreeSet<&str>) {
+        if held.is_empty() {
+            return;
+        }
+        for &name in held {
+            debug_assert!(!self.terminals.contains_key(name));
+            self.weights.remove(name);
+        }
+        debug_assert!(
+            self.resistors
+                .iter()
+                .all(|(a, b, _)| !held.contains(a) && !held.contains(b))
+        );
+    }
+
     pub(super) fn finish(self, original: &Cards) -> Result<Cards, String> {
+        self.finish_with(original, |_| {})
+    }
+
+    pub(super) fn finish_with<'b>(
+        self,
+        original: &'b Cards,
+        pack: impl FnOnce(&mut BTreeMap<(&'b str, &'b str), Vec<f64>>),
+    ) -> Result<Cards, String>
+    where
+        'a: 'b,
+    {
         if self.weights.is_empty() {
             return Ok(original.clone());
         }
@@ -95,8 +270,9 @@ impl<'a> Rewrite<'a> {
                     let (at_a, at_b) = ([(a, 1.)], [(b, 1.)]);
                     let wa = wa.map_or(&at_a[..], Vec::as_slice);
                     let wb = wb.map_or(&at_b[..], Vec::as_slice);
-                    let positive = excess(wa, wb);
-                    let negative = excess(wb, wa);
+                    let floor = if self.complete { 0. } else { 1e-14 };
+                    let positive = excess(wa, wb, floor);
+                    let negative = excess(wb, wa, floor);
                     let Some(rest) = budget.checked_sub(positive.len() * negative.len()) else {
                         return Ok(original.clone());
                     };
@@ -114,6 +290,7 @@ impl<'a> Rewrite<'a> {
                 }
             }
         }
+        pack(&mut caps);
         if out.cards.len() + self.resistors.len() + caps.len() >= original.cards.len() {
             return Ok(original.clone());
         }

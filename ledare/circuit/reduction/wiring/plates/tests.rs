@@ -264,3 +264,80 @@ fn emitted_loss_matrix_with_two_distinct_returns() {
     assert!((model.loss - normalized).abs() < 1e-11);
     assert!((model.seconds - seconds).abs() < 1e-22);
 }
+
+#[test]
+fn require_an_unambiguous_order_on_every_plate() {
+    // Both terminals have their own port. The same two extracted units
+    // and their total load now occupy the ends of two equal branches.
+    let mut line = Line::new();
+    let mut deck = String::new();
+    for (node, x) in [("u", 1), ("v", 2)] {
+        deck.push_str(&format!("R{node}0 a {node}1 1\n"));
+        for i in 1..120 {
+            deck.push_str(&format!("R{node}{i} {node}{i} {node}{} 1\n", i + 1));
+        }
+        deck.push_str(&format!(
+            "X{x} {node}120 b metal w=2u l=3u\nC{x} {node}120 b 1f\n"
+        ));
+    }
+    line.dut.body = Some(module::Body::from(cards(&deck)));
+    let src = Source {
+        schematic: &line.schematic,
+        observed: &line.observed,
+        fingers: &BTreeMap::new(),
+    };
+    let plan = src.plan(&line.dut, Guard::None).unwrap();
+    assert!(plan.order.families.contains_key("a"));
+    assert!(line.reduce().unwrap().is_none());
+}
+
+#[test]
+fn keep_matching_plate_networks_together() {
+    // Two arrays sharing a return. Distinguish the repeated networks
+    // by their input resistors only. A 1% difference is resolvable.
+    for (r, matched) in [("2.02", false), ("2.00001", true), ("2", true)] {
+        let mut line = Line::new();
+        let other = Port {
+            name: "c".into(),
+            ..Default::default()
+        };
+        line.dut.ports.push(other.clone());
+        let schema = &mut line.schematic.modules[0];
+        schema.ports.push(other);
+        let Some(module::Body::Netlist(net)) = &mut schema.body else {
+            panic!()
+        };
+        let mut cap = net.devices[0].clone();
+        cap.name = "other".into();
+        let Some(device::Kind::PdkCapacitor(ref mut p)) = cap.kind else {
+            panic!()
+        };
+        p.a = "c".into();
+        net.devices.push(cap);
+        let mut deck = String::new();
+        for (root, wire, first, x) in [("a", "u", "2", 1), ("c", "v", r, 3)] {
+            deck.push_str(&format!("R{wire}0 {root} {wire}1 {first}\n"));
+            for i in 1..120 {
+                deck.push_str(&format!("R{wire}{i} {wire}{i} {wire}{} 1\n", i + 1));
+            }
+            for index in x..x + 2 {
+                deck.push_str(&format!("X{index} {wire}120 b metal w=2u l=3u\n"));
+            }
+            deck.push_str(&format!("C{x} {wire}120 b 2f\n"));
+        }
+        line.dut.body = Some(module::Body::from(cards(&deck)));
+        for i in 3..=4 {
+            line.units.insert(format!("X{i}"), "other".into());
+        }
+        let src = Source {
+            schematic: &line.schematic,
+            observed: &line.observed,
+            fingers: &BTreeMap::new(),
+        };
+        let plan = src.plan(&line.dut, Guard::None).unwrap();
+        assert!(plan.order.families.is_empty());
+        assert_eq!(plan.order.between.contains("c"), matched);
+        assert_eq!(!plan.order.peers.is_empty(), r == "2.00001");
+        assert_eq!(line.reduce().unwrap().is_none(), matched, "{r}");
+    }
+}

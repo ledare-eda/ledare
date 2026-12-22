@@ -33,15 +33,19 @@ rust_library(
     tags = ["manual"],
     visibility = ["//scratch:__subpackages__"],
     deps = [
-        "//framework_tests/private/reduction:experiment_rust",
-        "//framework_tests/private/reduction/array:array_model",
-        "//ledare/sim:simulations_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
         "//ledare/spec/dut:records_rust",
+        "//ledare/spec/dut:reduction_model",
         "//ledare/spec/runner:dut_rust_proto",
     ],
 )
 
 sizing_runner(name = "sizing")
+
+sizing_runner(
+    name = "aggressive",
+    aggressive = True,
+)
 
 # A few synthetic components, index entries and readings. No block
 # or simulator dependency.

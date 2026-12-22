@@ -4,12 +4,10 @@
 //! Try the passive reduction on a copy of a flat DUT. The caller must
 //! check the planned stimuli and observations before accepting a trial.
 
-use std::collections::BTreeMap;
-
-use circuit_rust_proto::ledare::{cards::card::Element, device, module};
+use circuit_rust_proto::ledare::module;
 use compile_rust_proto::ledare::sim::Fixture;
 use pdk_rust_proto::ledare::Pdk;
-use rc_reduction::wiring::{Source, plates::Class};
+use reduction_model::Array;
 
 /// Which path to take in the private sizing experiment.
 pub enum Trial {
@@ -36,73 +34,16 @@ pub fn apply(fixture: &mut Fixture, pdk: &Pdk) -> Trial {
         .iter()
         .find(|m| m.module == dut.name)
         .unwrap();
-    // The mismatch map can contain resistors and omit devices of
-    // classes without a mismatch model. Dispatch on the schematic.
-    let schematic = a.schematic.as_option().unwrap();
-    if !a.places.places.is_empty()
-        || !schematic.modules.iter().all(|m| {
-            let Some(module::Body::Netlist(b)) = &m.body else {
-                return false;
-            };
-            b.devices
-                .iter()
-                .all(|d| matches!(&d.kind, Some(device::Kind::PdkCapacitor(_))))
-        })
-    {
-        return Trial::Wiring;
-    }
-    let units: BTreeMap<_, _> = a
-        .units
-        .units
-        .iter()
-        .map(|u| (u.instance.clone(), u.device.clone()))
-        .collect();
-    assert_eq!(units.len(), a.units.units.len());
-    let Some(module::Body::Cards(cards)) = &dut.body else {
-        unreachable!()
-    };
-    if units.is_empty()
-        || cards
-            .cards
-            .iter()
-            .any(|c| matches!(&c.element, Some(Element::Device(_))) && !units.contains_key(&c.name))
-    {
-        return Trial::Full;
-    }
-    let classes = pdk
-        .capacitor_classes
-        .iter()
-        .map(|c| {
-            let density = quantity::value_in(&c.density, "F/m^2").expect("capacitor density");
-            (
-                c.name.clone(),
-                Class {
-                    cell: c.cell.clone(),
-                    extracted_cell: c.extracted_cell.clone(),
-                    density,
-                },
-            )
-        })
-        .collect();
-    let observed = a
-        .pins
-        .iter()
-        .flat_map(|p| &p.points)
-        .flat_map(|p| &p.nodes)
-        .map(|p| p.node.clone())
-        .collect();
-    let source = Source {
-        schematic,
-        fingers: &BTreeMap::new(),
-        observed: &observed,
-    };
-    let Some(model) = source.plates(dut, &units, &classes).unwrap() else {
-        return Trial::Full;
-    };
-    dut.body = Some(module::Body::Cards(Box::new(model.cards)));
-    Trial::Reduced {
-        loss: model.loss,
-        seconds: model.seconds,
+    match reduction_model::array(dut, a, pdk).unwrap() {
+        Array::Other => Trial::Wiring,
+        Array::Full => Trial::Full,
+        Array::Reduced(model) => {
+            dut.body = Some(module::Body::Cards(Box::new(model.cards)));
+            Trial::Reduced {
+                loss: model.loss,
+                seconds: model.seconds,
+            }
+        }
     }
 }
 
@@ -111,6 +52,7 @@ mod tests {
     use super::*;
     use circuit_rust_proto::ledare::{
         Cards, Device, Module, Mosfet, Netlist, PdkCapacitor, PdkResistor, cards,
+        cards::card::Element, device,
     };
     use compile_rust_proto::ledare::sim::{Annotated, Place, Unit};
 

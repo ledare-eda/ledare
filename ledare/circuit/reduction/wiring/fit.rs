@@ -27,14 +27,14 @@ pub(super) struct Fit {
     pub weights: Vec<Vec<(usize, f64)>>,
 }
 
-fn average(group: &Group, values: &[f64]) -> f64 {
+pub(super) fn average(group: &Group, values: &[f64]) -> f64 {
     let sum: f64 = group.iter().map(|&(i, w)| values[i] * w as f64).sum();
     sum / group.iter().map(|&(_, w)| w).sum::<usize>() as f64
 }
 
 // Partition by voltage under uniform current per contact. Equal drops
 // stay together, even across a wide plateau in a symmetric layout.
-fn bands(group: &Group, drop: &[f64], count: usize) -> Vec<Group> {
+pub(super) fn bands(group: &Group, drop: &[f64], count: usize) -> Vec<Group> {
     let (mut lo, mut hi) = (f64::INFINITY, 0_f64);
     for &(i, _) in group {
         lo = lo.min(drop[i]);

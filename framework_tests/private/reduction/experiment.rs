@@ -20,6 +20,8 @@ pub enum Method {
     Guarded,
     Interior,
     Automatic,
+    Logic,
+    Aggressive,
     Terminals,
     Matched,
     Mean,
@@ -41,6 +43,8 @@ pub fn methods(args: &BTreeMap<String, Vec<String>>, defaults: &[Method]) -> Vec
                 "guarded" => Method::Guarded,
                 "interior" => Method::Interior,
                 "automatic" => Method::Automatic,
+                "logic" => Method::Logic,
+                "aggressive" => Method::Aggressive,
                 "terminals" => Method::Terminals,
                 "matched" => Method::Matched,
                 "mean" => Method::Mean,
@@ -143,6 +147,18 @@ pub fn apply_observed(
                 Method::Bounded => run(M::Contract(Policy::Bounded(10.)), Plain),
                 Method::Guarded => run(M::Contract(Policy::Bounded(10.)), Matched),
                 Method::Interior => run(M::Interior, Plain),
+                Method::Logic => {
+                    assert!(held.is_empty(), "logic trial needs boundary measurements");
+                    source.sizing_with_logic(dut).unwrap().cards
+                }
+                Method::Aggressive => {
+                    let preserve = if held.is_empty() {
+                        wiring::Preserve::Taps
+                    } else {
+                        wiring::Preserve::Wires
+                    };
+                    source.aggressive(dut, preserve).unwrap().cards
+                }
                 Method::Automatic => source.sizing(dut).unwrap().cards,
                 Method::Terminals => run(M::Terminals, Plain),
                 Method::Mean => run(M::Mean, Plain),

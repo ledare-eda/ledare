@@ -47,10 +47,9 @@ rust_library(
     ],
     deps = [
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/circuit/reduction:reduction_rust",
         "//ledare/pdk:pdk_rust_proto",
-        "//ledare/quantity:quantity_rust",
         "//ledare/sim/compile:compile_rust_proto",
+        "//ledare/spec/dut:reduction_model",
     ],
 )
 

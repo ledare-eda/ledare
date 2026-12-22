@@ -275,6 +275,33 @@ no_judging_test(
     actions = [":block_under_test"],
 )
 
+# The wiring that a simulation takes of an extraction, on a copy of it: the
+# extraction, LVS and the checks of the layout read the original cards.
+rust_library(
+    name = "reduction_model",
+    srcs = ["reduction_model.rs"],
+    crate_root = "reduction_model.rs",
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare/circuit:cards_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:net_names_rust",
+        "//ledare/circuit/reduction:reduction_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/sim/compile:compile_rust_proto",
+    ],
+)
+
+# Synthetic cards and placement metadata only.
+rust_test(
+    name = "reduction_model_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":reduction_model",
+    edition = RUST_EDITION,
+)
+
 # Splices stated extracted children's `BlockUnderTest` circuits into a
 # layoutless variant's schematic `BlockUnderTest` (proposals/done/child_forms.md,
 # "The splice").

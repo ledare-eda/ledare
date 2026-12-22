@@ -12,13 +12,20 @@ use circuit_rust_proto::ledare::{Cards, Module, Package, device, intent, match_g
 
 use crate::Policy;
 
+mod cells;
 mod emit;
 mod fit;
 mod interior;
 mod joint;
+mod logic;
 pub mod plates;
+mod rank;
 mod solve;
+mod sparse;
 
+#[cfg(test)]
+#[path = "wiring/random_tests.rs"]
+mod random_tests;
 #[cfg(test)]
 #[path = "wiring/tests.rs"]
 mod tests;
@@ -63,11 +70,20 @@ pub enum Selection {
     /// Also eliminate fast interior nodes on otherwise unreduced wires.
     /// May keep extra contacts on symmetric wires.
     Hybrid,
+    /// Eliminate weakly loaded contacts in complementary MOS logic.
+    Logic,
+    /// A matched fit picked only by the aggressive savings test.
+    CompactMatched,
+    /// Local moves, including weakly loaded channel contacts.
+    Local,
+    /// Approximate the impedance of the remaining terminal groups.
+    Sparse,
 }
 
 /// Simulation candidate and the strategy used to produce it.
 pub struct Sizing {
-    /// A subset of the original nodes with the original device models.
+    /// The original device models with their candidate wiring. A group of
+    /// interchangeable contacts can share a new tap.
     pub cards: Cards,
     /// Full means the cards are exactly those of the input.
     pub selection: Selection,
@@ -89,11 +105,18 @@ pub struct Source<'a> {
 // Include groups in placed blocks, and keep a group's members distinct
 // from one another even when both are instances. The three non-body
 // terminals of a matched MOS device can meet at a shared source, gate,
-// drain or some combination of these.
-fn shared(schematic: &Package, flat: &[net_names::SchematicDevice<'_>]) -> BTreeSet<String> {
+// drain or some combination of these. Separately identify the common
+// source of a pair driven by two sensitive signals. Current imbalance
+// in that wire can change the input offset even at very low DC drops.
+fn shared(
+    schematic: &Package,
+    flat: &[net_names::SchematicDevice<'_>],
+) -> (BTreeSet<String>, BTreeSet<String>) {
     let modules: BTreeMap<_, _> = schematic.modules.iter().map(|m| (&m.name, m)).collect();
     let mut first = BTreeMap::new();
     let mut shared = BTreeSet::new();
+    let mut gates = BTreeMap::new();
+    let mut sources = BTreeSet::new();
     for d in flat {
         let count = match d.message.kind {
             Some(device::Kind::Mosfet(_)) => 3,
@@ -126,6 +149,25 @@ fn shared(schematic: &Package, flat: &[net_names::SchematicDevice<'_>]) -> BTree
                         .iter()
                         .any(|e| e.to_i32() == match_group::Electrical::WIRING_DROP_MATCH as i32)
                 {
+                    // Require the transistor itself to be a member. Its
+                    // local source is unambiguous in the schematic even
+                    // if extraction interchanges drain and source.
+                    if rest.is_empty()
+                        && let Some(device::Kind::Mosfet(mos)) = &d.message.kind
+                        && !module.ports.iter().any(|p| p.name == mos.s)
+                        && netlist.intents.iter().any(|intent| {
+                            matches!(&intent.kind, Some(intent::Kind::Sensitive(s)) if s.net == mos.g)
+                        })
+                    {
+                        let source = &d.device.nets[2];
+                        let gate = &d.device.nets[1];
+                        if gates
+                            .insert((prefix, i, source), gate)
+                            .is_some_and(|other| other != gate)
+                        {
+                            sources.insert(source.clone());
+                        }
+                    }
                     for net in d.device.nets.iter().take(count) {
                         let found = first.entry((prefix, i, net)).or_insert(member);
                         if *found != member {
@@ -146,7 +188,7 @@ fn shared(schematic: &Package, flat: &[net_names::SchematicDevice<'_>]) -> BTree
             path = rest;
         }
     }
-    shared
+    (shared, sources)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -203,7 +245,9 @@ fn contacts<'a>(
             };
             let pin = pins.entry(node).or_insert((device, role, 0));
             if pin.0 != device || pin.1 != role {
-                *pin = (node, Role::Separate, 0);
+                // Even if this pin becomes a singleton group, keep the full
+                // multiplicity independent of the order of the device cards.
+                *pin = (node, Role::Separate, pin.2);
             }
             pin.2 += 1;
         }
@@ -259,6 +303,25 @@ struct Plan<'a> {
     nets: BTreeMap<&'a str, Vec<&'a str>>,
     observed: &'a BTreeSet<String>,
     protected: BTreeSet<String>,
+    sources: BTreeSet<String>,
+    order: rank::Order<'a>,
+}
+
+/// How a caller of [Source::aggressive] supplied the observed node names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Preserve {
+    /// Retain the named taps on their wires, including placed pins.
+    Taps,
+    /// Also preserve original passive cards within fully observed wires.
+    /// Include every node of a probed or broken wire in [Source::observed].
+    Wires,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Search {
+    Standard,
+    Logic,
+    Aggressive(Preserve),
 }
 
 impl Source<'_> {
@@ -271,9 +334,11 @@ impl Source<'_> {
     /// Refuses malformed cards, invalid hierarchies, unresolved observations,
     /// ambiguous resistor components and inconsistent finger metadata.
     pub fn model(&self, module: &Module, method: Method, guard: Guard) -> Result<Cards, String> {
+        if let Method::Contract(policy) = method {
+            return self.unordered(module, guard)?.0.contract(policy);
+        }
         let plan = self.plan(module, guard)?;
         match method {
-            Method::Contract(policy) => plan.contract(policy),
             Method::Interior => plan.interior(plan.cards, guard),
             _ => plan.fit(method),
         }
@@ -290,43 +355,153 @@ impl Source<'_> {
     ///
     /// As for [Self::model]. Unusable numerical fits leave the wire intact.
     pub fn sizing(&self, module: &Module) -> Result<Sizing, String> {
-        let plan = self.plan(module, Guard::Matched)?;
+        self.choose(module, Search::Standard)
+    }
+
+    /// Also try moving weakly loaded contacts in complementary MOS logic
+    /// if [Self::sizing] would return the full extraction. This can move
+    /// clock edges even when every timing check passes.
+    ///
+    /// [Self::observed] keeps individual taps. This rewrites
+    /// passive cards even on wires where every tap remains. Do not use it
+    /// when a probe or loop break requires the original passive cards.
+    ///
+    /// # Errors
+    ///
+    /// As for [Self::sizing].
+    pub fn sizing_with_logic(&self, module: &Module) -> Result<Sizing, String> {
+        self.choose(module, Search::Logic)
+    }
+
+    /// Also try moving weakly loaded channel terminals and using a
+    /// sparse approximation to the wire impedances. Select among
+    /// passive models by size. This can spend matching accuracy,
+    /// alter clock edges and change settling or pass/fail results.
+    ///
+    /// Keeps the names in [Self::observed]. For probes and loop breaks
+    /// include the whole wire and request [Preserve::Wires].
+    ///
+    /// # Errors
+    ///
+    /// As for [Self::sizing].
+    pub fn aggressive(&self, module: &Module, preserve: Preserve) -> Result<Sizing, String> {
+        self.choose(module, Search::Aggressive(preserve))
+    }
+
+    fn choose(&self, module: &Module, search: Search) -> Result<Sizing, String> {
+        let (plan, anchors) = self.unordered(module, Guard::Matched)?;
+        let n = plan.graph.len();
+        let lower = plan.nets.len().max(self.observed.len());
+        // Every root and every observed node has to survive.
+        if (!matches!(search, Search::Aggressive(_)) && n < 100 + lower) || 5 * lower > 4 * n {
+            return Ok(plan.full());
+        }
+        let plan = plan.ordered(anchors);
+        let matched = plan.fit(Method::Distributed)?;
+        let default = if n < 100 + lower {
+            plan.full()
+        } else {
+            plan.standard(self, &matched, search)?
+        };
+        if let Search::Aggressive(preserve) = search {
+            self.smaller(&plan, &matched, default, preserve)
+        } else {
+            Ok(default)
+        }
+    }
+
+    fn smaller(
+        &self,
+        plan: &Plan,
+        matched: &Cards,
+        default: Sizing,
+        preserve: Preserve,
+    ) -> Result<Sizing, String> {
+        // Prefer the simpler approximation only for a material further
+        // saving. This is a work estimate, not a simulator cost bound.
         let n = plan.graph.len();
         let k = plan.cards.cards.len();
-        let nodes = |cards: &Cards| circuit_cards::nodes(module, cards);
-        // At least the schematic roots and all observed nodes must survive.
-        if n >= 100 + plan.nets.len().max(self.observed.len()) {
-            let matched = plan.fit(Method::Distributed)?;
-            let present = nodes(&matched);
-            if worth_using(n, k, present.len(), matched.cards.len()) {
-                if let Some(cards) = plan.with_symmetry(self.schematic, &matched, &present)? {
-                    return Ok(Sizing {
-                        cards,
-                        selection: Selection::Hybrid,
-                    });
+        let nodes = |cards: &Cards| circuit_cards::nodes(plan.module, cards).len();
+        let cost = |cards: &Cards| 4 * nodes(cards) + cards.cards.len();
+        let mut best = cost(&default.cards);
+        let limit = 9 * best;
+        let mut result = default;
+        let logic = result.selection == Selection::Logic;
+        let mut consider = |cards: Cards, selection| {
+            let count = nodes(&cards);
+            let score = 4 * count + cards.cards.len();
+            if 5 * count <= 4 * n
+                && 10 * cards.cards.len() <= 9 * k
+                && 10 * score <= limit
+                && score < best
+            {
+                best = score;
+                result = Sizing { cards, selection };
+            }
+        };
+        if logic {
+            if let Some(cards) = logic::local(self, plan, preserve) {
+                consider(cards, Selection::Local);
+            }
+        } else {
+            // Apply one of two alternatives to what the distributed
+            // model left. Even a match-protected wire can change here.
+            // Use the new circuit to weigh terminal and capacitor moves.
+            let mut input = plan.module.clone();
+            input.body = Some(module::Body::Cards(Box::new(matched.clone())));
+            let mut remaining = self.plan(&input, Guard::None)?;
+            remaining.sources.clone_from(&plan.sources);
+            remaining.protected.extend(plan.sources.iter().cloned());
+            for (&wire, original) in &plan.nets {
+                if remaining
+                    .nets
+                    .get(wire)
+                    .is_some_and(|new| new.len() < original.len())
+                {
+                    remaining.protected.insert(wire.to_string());
                 }
-                return Ok(Sizing {
-                    cards: matched,
-                    selection: Selection::Matched,
-                });
             }
-            // On shared matched nets we may still eliminate wire interiors
-            // while preserving DC exactly between all original contacts.
-            let hybrid = plan.interior(&matched, Guard::None)?;
-            if worth_using(n, k, nodes(&hybrid).len(), hybrid.cards.len()) {
-                return Ok(Sizing {
-                    cards: hybrid,
-                    selection: Selection::Hybrid,
-                });
+            // The first pass can change an adjacent wire's signature.
+            // Keep the original comparisons on untouched wires too.
+            // Include the fitted wires in the packing guard. Although
+            // there is no second resistive fit for them, capacitor
+            // packing could still change their transferred charges.
+            remaining.order.between.extend(&plan.order.between);
+            for group in &plan.order.peers {
+                if group.wires.iter().all(|a| {
+                    remaining.nets.get(a[0]).is_some_and(|b| {
+                        b.len() == a.len() && a.iter().all(|&n| remaining.graph.contains_key(n))
+                    })
+                }) {
+                    remaining.order.peers.push(group.clone());
+                }
             }
+            if let Some(cards) = logic::local(self, &remaining, preserve) {
+                consider(cards, Selection::Local);
+            }
+            let sparse = sparse::extend(self, plan, matched)?;
+            let method = if sparse == *matched {
+                Selection::CompactMatched
+            } else {
+                Selection::Sparse
+            };
+            consider(sparse, method);
         }
-        Ok(Sizing {
-            cards: plan.cards.clone(),
-            selection: Selection::Full,
-        })
+        Ok(result)
     }
 
     fn plan<'a>(&'a self, module: &'a Module, guard: Guard) -> Result<Plan<'a>, String> {
+        let (plan, anchors) = self.unordered(module, guard)?;
+        Ok(plan.ordered(anchors))
+    }
+
+    // Validate even a circuit that will fail the cheap size screen.
+    // Wait with electrical ordering until we know we can use it.
+    fn unordered<'a>(
+        &'a self,
+        module: &'a Module,
+        guard: Guard,
+    ) -> Result<(Plan<'a>, std::collections::HashSet<String>), String> {
         let cards = circuit_cards::body(module).ok_or("expected an extraction")?;
         let graph = graph(module, cards)?;
         let flat = net_names::schematic_devices_with_paths(self.schematic).map_err(|e| e.words)?;
@@ -369,8 +544,8 @@ impl Source<'_> {
         }
         let mut roots = BTreeMap::new();
         let mut nets = BTreeMap::new();
-        let protected = match guard {
-            Guard::None => BTreeSet::new(),
+        let (protected, sources) = match guard {
+            Guard::None => (BTreeSet::new(), BTreeSet::new()),
             Guard::Matched => shared(self.schematic, &flat),
         };
         // Require an exact schematic seed, then follow resistors only.
@@ -388,6 +563,8 @@ impl Source<'_> {
                 nodes.push(i);
                 todo.extend(graph[i].iter().map(|&(j, _)| j));
             }
+            // Establish the same input to the electrical ranking for any
+            // order of the cards. The ranking records unresolved ties.
             nodes[1..].sort_unstable();
             nets.insert(root, nodes);
         }
@@ -402,15 +579,20 @@ impl Source<'_> {
             return Err(format!("missing observed node {node}"));
         }
         let pins = contacts(cards, self.fingers, &flat, &roots)?;
-        Ok(Plan {
-            module,
-            cards,
-            graph,
-            pins,
-            nets,
-            observed: self.observed,
-            protected,
-        })
+        Ok((
+            Plan {
+                order: rank::Order::default(),
+                module,
+                cards,
+                graph,
+                pins,
+                nets,
+                observed: self.observed,
+                protected,
+                sources,
+            },
+            anchors,
+        ))
     }
 }
 
@@ -421,12 +603,67 @@ fn worth_using(n: usize, k: usize, nodes: usize, cards: usize) -> bool {
 }
 
 impl Plan<'_> {
+    fn ordered(mut self, anchors: std::collections::HashSet<String>) -> Self {
+        self.order = rank::sort(
+            &mut self.nets,
+            &self.pins,
+            self.observed,
+            self.cards,
+            &anchors,
+        );
+        self
+    }
+
+    fn full(&self) -> Sizing {
+        Sizing {
+            cards: self.cards.clone(),
+            selection: Selection::Full,
+        }
+    }
+
+    fn standard(&self, source: &Source, matched: &Cards, search: Search) -> Result<Sizing, String> {
+        let n = self.graph.len();
+        let k = self.cards.cards.len();
+        let nodes = |cards: &Cards| circuit_cards::nodes(self.module, cards).len();
+        let present = circuit_cards::nodes(self.module, matched);
+        if worth_using(n, k, present.len(), matched.cards.len()) {
+            if let Some(cards) = self.with_symmetry(source.schematic, matched, &present)? {
+                return Ok(Sizing {
+                    cards,
+                    selection: Selection::Hybrid,
+                });
+            }
+            return Ok(Sizing {
+                cards: matched.clone(),
+                selection: Selection::Matched,
+            });
+        }
+        // On shared matched nets we may still eliminate wire interiors
+        // while preserving DC exactly between all original contacts.
+        let hybrid = self.interior(matched, Guard::None)?;
+        if worth_using(n, k, nodes(&hybrid), hybrid.cards.len()) {
+            return Ok(Sizing {
+                cards: hybrid,
+                selection: Selection::Hybrid,
+            });
+        }
+        if matches!(search, Search::Logic | Search::Aggressive(Preserve::Taps))
+            && let Some(cards) = logic::trial(source, self)
+            && worth_using(n, k, nodes(&cards), cards.cards.len())
+        {
+            return Ok(Sizing {
+                cards,
+                selection: Selection::Logic,
+            });
+        }
+        Ok(self.full())
+    }
+
     // Try preserving the individual contacts on both members of each
     // top-level net pair. The extra interior pass can pay for them, often
-    // on other wires. This consumes the plan so a failed alternative
-    // cannot change the guard used by the original fit.
+    // on other wires. Keep the extra guards local to this alternative.
     fn with_symmetry(
-        mut self,
+        &self,
         schematic: &Package,
         base: &Cards,
         present: &std::collections::HashSet<String>,
@@ -452,6 +689,7 @@ impl Plan<'_> {
             // The mapping is optional. Do not guess missing pairs.
             return Ok(None);
         };
+        let mut protected = self.protected.clone();
         // A declared pair alone must not enable an extra pass over
         // unrelated wires. Pay for a second fit only when the first
         // actually removed a contact on one of the paired nets.
@@ -461,7 +699,7 @@ impl Plan<'_> {
                 continue;
             }
             if let Some(nodes) = self.nets.get(wire.as_str())
-                && self.protected.insert(wire)
+                && protected.insert(wire)
             {
                 lost_contact |= nodes
                     .iter()
@@ -471,7 +709,7 @@ impl Plan<'_> {
         if !lost_contact {
             return Ok(None);
         }
-        let held = self.fit(Method::Distributed)?;
+        let held = self.fit_except(Method::Distributed, &protected)?;
         // Interior preserves every remaining contact, including those
         // on the protected wires. Their internal RC nodes may still go.
         let candidate = self.interior(&held, Guard::None)?;
@@ -544,6 +782,10 @@ impl Plan<'_> {
     }
 
     fn fit(&self, method: Method) -> Result<Cards, String> {
+        self.fit_except(method, &self.protected)
+    }
+
+    fn fit_except(&self, method: Method, protected: &BTreeSet<String>) -> Result<Cards, String> {
         let mut result = emit::Rewrite::default();
         let geometry = std::cell::OnceCell::new();
         let mut meshes = Vec::new();
@@ -555,7 +797,13 @@ impl Plan<'_> {
             method
         };
         for (&root, nodes) in &self.nets {
-            if nodes.len() < 3 || self.protected.contains(root) {
+            if nodes.len() < 3 || protected.contains(root) {
+                continue;
+            }
+            if let Some(family) = self.order.families.get(root) {
+                if ordinary == Method::Ladder {
+                    family.project(self, nodes, &mut result, false);
+                }
                 continue;
             }
             let mut groups = BTreeMap::<_, solve::Group>::new();
@@ -571,15 +819,17 @@ impl Plan<'_> {
                 }
             }
             let edges = self.edges(nodes);
+            let mut groups: Vec<_> = groups.into_iter().collect();
+            groups.sort_unstable_by_key(|((_, role), pins)| (*role, pins[0].0));
             let distribution = paired.as_ref().and_then(|devices| {
-                let mut keys = groups.keys().copied();
+                let mut keys = groups.iter().map(|(key, _)| *key);
                 let channels = match (keys.next(), keys.next(), keys.next()) {
                     (Some((_, Role::Channel)), None, None) => 1,
                     (Some((a, Role::Channel)), Some((b, Role::Body)), None) if a == b => 1,
                     (Some((_, Role::Channel)), Some((_, Role::Channel)), None) => 2,
                     _ => return None,
                 };
-                let pair = groups.keys().any(|(name, _)| devices.contains(name));
+                let pair = groups.iter().any(|((name, _), _)| devices.contains(name));
                 Some((channels, pair))
             });
             // A gate bank can have its own branch while the single
@@ -593,7 +843,7 @@ impl Plan<'_> {
             } else {
                 None
             };
-            let groups: Vec<_> = groups.into_values().collect();
+            let groups: Vec<_> = groups.into_iter().map(|(_, pins)| pins).collect();
             if let Some((channels, pair)) = distribution
                 && let Some(special) =
                     fit::distributed(nodes, &edges, &groups, channels, pair, || {
@@ -623,7 +873,8 @@ impl Plan<'_> {
         for (nodes, model) in models {
             result.insert(nodes, model);
         }
-        result.finish(self.cards)
+        result.reconcile(self);
+        self.finish(result, self.cards)
     }
 
     fn interior(&self, cards: &Cards, guard: Guard) -> Result<Cards, String> {
@@ -637,7 +888,7 @@ impl Plan<'_> {
                 }
             }
         }
-        let mut result = emit::Rewrite::default();
+        let mut result = emit::Rewrite::interior();
         for (&root, nodes) in &self.nets {
             // A successful fit removes at least one node, and has no
             // remaining interiors. All other wires retain their original
@@ -669,13 +920,24 @@ impl Plan<'_> {
                 result.insert(nodes, fit);
             }
         }
-        let candidate = result.finish(cards)?;
-        let after = circuit_cards::nodes(self.module, &candidate);
-        if self.nets.keys().any(|&n| !after.contains(n))
-            || self.observed.iter().any(|n| !after.contains(n))
-        {
+        result.reconcile(self);
+        self.finish(result, cards)
+    }
+
+    // Even a root with no device terminals can be named in a later
+    // pass. Losing the last capacitor on a shield would remove the root
+    // from the graph supplied to that pass.
+    fn finish(&self, rewrite: emit::Rewrite<'_>, cards: &Cards) -> Result<Cards, String> {
+        let candidate = rewrite.finish(cards)?;
+        if candidate.cards.len() < cards.cards.len() && !self.keeps_nodes(&candidate) {
             return Ok(cards.clone());
         }
         Ok(candidate)
+    }
+
+    fn keeps_nodes(&self, cards: &Cards) -> bool {
+        let after = circuit_cards::nodes(self.module, cards);
+        self.nets.keys().all(|&n| after.contains(n))
+            && self.observed.iter().all(|n| after.contains(n))
     }
 }

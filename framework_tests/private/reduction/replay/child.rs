@@ -35,7 +35,7 @@ fn main() {
                     build_decode::decode(&fs::read(input).unwrap()).unwrap();
                 assert!(block.report.lvs.is_set());
                 // Splice keeps the parent's table and ignores child coupling tables.
-                trial::reduce(&mut block, false);
+                trial::reduce(&mut block, false, trial::Level::Default, &BTreeSet::new());
                 let path = dir.0.join(format!("{i}.binpb"));
                 fs::write(&path, block.encode_to_vec()).unwrap();
                 command.arg(format!(

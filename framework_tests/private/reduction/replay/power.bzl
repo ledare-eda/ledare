@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Fresh geometry panels in rc_reduction.md, including the refused inputs."""
+"""Panels of switch and buck stage geometries, including refused inputs."""
 
 visibility(["//scratch/..."])
 
