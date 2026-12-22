@@ -100,7 +100,9 @@ def _look_arguments(ctx, block):
         ] + [
             "--reads=" + pool
             for pool in ctx.attr.reads
-        ] + (["--plans"] if ctx.attr.plans else []) + (["--postlayout"] if ctx.attr.postlayout else []),
+        ] + (["--plans"] if ctx.attr.plans else []) + (["--postlayout"] if ctx.attr.postlayout else []) + (
+            ["--spliced"] if getattr(info, "carries_forms", False) else []
+        ),
         inputs = [ctx.file.src, data.bench, data.spec, data.descriptors, block] + [found.description for found in data.types],
     )
 
@@ -149,9 +151,9 @@ def _look_check_impl(ctx):
     # first round writes before it plans, before its children's forms are
     # spliced into it, of a variant that carries them: built alone, it plans
     # nothing, solves nothing and draws nothing, as the spliced one would
-    # draw each child whose form is extracted. A path inside the block that
-    # only the spliced netlist has the check leaves to the tables' action,
-    # which reads the pool (`--spliced`).
+    # draw each child whose form is extracted. A net that only an extracted
+    # child has the check leaves to the tables' action, which reads the pool
+    # (`--spliced`).
     pool = ctx.attr.spec_pool[RunnerPoolInfo]
     given = _look_arguments(ctx, pool.unspliced_block_under_test)
 
@@ -171,9 +173,7 @@ def _look_check_impl(ctx):
     single_cpu_action(
         ctx,
         runner = ctx.attr._look[DefaultInfo].files_to_run,
-        args = ["check"] + given.args + (
-            ["--spliced"] if getattr(info, "carries_forms", False) else []
-        ) + _selection_arguments(ctx, info) + [
+        args = ["check"] + given.args + _selection_arguments(ctx, info) + [
             "--first-simulations=" + found.path
             for found in first
         ] + [
@@ -525,6 +525,7 @@ def _ledare_look_impl(name, visibility, src, block, pdk, reads, plans, simulatio
             block = block,
             pdk = pdk,
             look = src,
+            look_postlayout = postlayout,
             circuit = block.same_package_label(schematic_circuit_name(checks)),
             tags = ["manual"],
             visibility = visibility,

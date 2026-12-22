@@ -6,7 +6,7 @@ look(
         "falling": query(
             activity = "cycling_a",
             where = corners("ff") * supplies(1.1),
-            columns = [v("in"), v("out"), v("DUT/mid"), i("VDD")],
+            columns = [v(net("in")), v(net("out")), v(net("DUT/mid")), i(source("VDD"))],
             doc = """
                 The gate driven through a at ff and the highest supply, as sign-off simulated it:
                 each passive corner a call, which one stored entry simulates.
@@ -15,14 +15,14 @@ look(
         "edge": query(
             activity = "cycling_a",
             where = corners("ff") * passive_corners("tt") * supplies(1.1),
-            columns = [v("DUT/mid")],
+            columns = [v(net("DUT/mid"))],
             window = (q("12 ns"), q("13 ns")),
             doc = "The input's rising edge of the last period, in the transient's own time.",
         ),
         "sits": query(
             activity = "cycling_b",
             where = corners("tt") * passive_corners("tt") * supplies(1.0),
-            columns = [v("DUT/mid"), i("VDD")],
+            columns = [v(net("DUT/mid")), i(source("VDD"))],
             keep_bias_point = True,
             doc = "The operating point that the stored entry's session kept.",
         ),
@@ -34,10 +34,10 @@ look(
             activity = "cycling_a",
             where = corners("ff") * supplies(1.1),
             columns = [
-                v("out"),
-                drop := v("out") - v("DUT/mid"),
-                relative := v("out") / condition().vdd,
-                drawn := -v("vdd") * i("VDD"),
+                v(net("out")),
+                drop := v(net("out")) - v(net("DUT/mid")),
+                relative := v(net("out")) / condition().vdd,
+                drawn := -v(net("vdd")) * i(source("VDD")),
             ],
             doc = """
                 Columns computed of the stored entry's transient: the voltage across the upper NMOS,
@@ -47,14 +47,18 @@ look(
         "computed_sits": query(
             activity = "cycling_b",
             where = corners("tt") * passive_corners("tt") * supplies(1.0),
-            columns = [v("out"), v("DUT/mid"), above := v("out") - v("DUT/mid")],
+            columns = [
+                v(net("out")),
+                v(net("DUT/mid")),
+                above := v(net("out")) - v(net("DUT/mid")),
+            ],
             keep_bias_point = True,
             doc = "A column computed of the operating point that the stored entry's session kept.",
         ),
         "sits_windowed": query(
             activity = "cycling_b",
             where = corners("tt") * passive_corners("tt") * supplies(1.0),
-            columns = [v("DUT/mid")],
+            columns = [v(net("DUT/mid"))],
             window = (q("13 ns"), q("12 ns")),
             keep_bias_point = True,
             doc = """
@@ -66,7 +70,12 @@ look(
         "terminals": query(
             activity = "cycling_a",
             where = corners("ff") * passive_corners("tt") * supplies(1.1),
-            columns = [v("DUT/mid"), v("DUT/MNA.d"), v("DUT/MNB.s"), v("DUT/MNA.s")],
+            columns = [
+                v(net("DUT/mid")),
+                v(pin("DUT/MNA.d")),
+                v(pin("DUT/MNB.s")),
+                v(pin("DUT/MNA.s")),
+            ],
             doc = """
                 The voltage at the terminals on mid, MNA's drain and MNB's source, the net that each
                 is on, and at MNA's source, on the ground.
@@ -75,7 +84,7 @@ look(
         "terminals_sit": query(
             activity = "cycling_b",
             where = corners("tt") * passive_corners("tt") * supplies(1.0),
-            columns = [v("DUT/mid"), v("DUT/MNA.d"), v("DUT/MNA.s")],
+            columns = [v(net("DUT/mid")), v(pin("DUT/MNA.d")), v(pin("DUT/MNA.s"))],
             keep_bias_point = True,
             doc = "The voltage at the terminals of the operating point that the session kept.",
         ),

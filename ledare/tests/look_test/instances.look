@@ -5,7 +5,7 @@ look(
     queries = {
         "warmer": query(
             simulate = [warm := altered(bench().current, at = pvt(temperature = 40))],
-            columns = [v("a"), i("VA")],
+            columns = [v(net("a")), i(source("VA"))],
             doc = """
                 The resistor's current at the nominal condition, measured at 40 degC by the bench's
                 instance altered: the session that the block's check plans for its test
@@ -15,7 +15,7 @@ look(
         "written": query(
             simulate = [own := operating_point(bench().biased, currents = [source("VA")])],
             conditions = temperatures(40),
-            columns = [i("VA")],
+            columns = [i(source("VA"))],
             doc = """
                 The same current at 40 degC, by an instance that the look writes whole, which
                 measures as the bench's does: the same session again.
@@ -28,7 +28,7 @@ look(
                     samples = 5,
                 ),
             ],
-            columns = [i("VA")],
+            columns = [i(source("VA"))],
             seeds = [2],
             doc = """
                 The second of a population of 5 of the altered instance, at 40 degC: the PDK's chunk

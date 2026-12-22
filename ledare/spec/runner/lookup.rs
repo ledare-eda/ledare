@@ -9,11 +9,11 @@
 //! the cards against it where it writes them, so that a body that it refuses
 //! fails the compile, not the runner's planning.
 //!
-//! A probe's path as an author writes it whose leaf is a pin's form,
-//! `DUT/M1.g` or `DUT/X1.out`, names a device's terminal or an instance's
-//! pin where the schematic does (`sim_compile_reading::names_pin`), whose
-//! voltage is read where it is named (`reading_probe`; proposals/done/names_and_terminals.md, "Only what an author
-//! writes is read so"): its fixture's view marks it a reading, which a
+//! A pin that an author probes, a device's terminal or an instance's pin,
+//! `DUT/M1.g` or `DUT/X1.out`, is read where it is named (`reading_probe`;
+//! proposals/done/names_and_terminals.md, "Only what an author writes is read
+//! so"). A view that is built of paths alone tells one from a net where the
+//! schematic does (`sim_compile_reading::names_pin`): its fixture's view marks it a reading, which a
 //! type's program carries among its simulation's readings, and the reading's
 //! walk refuses what it doesn't read before any type runs.
 

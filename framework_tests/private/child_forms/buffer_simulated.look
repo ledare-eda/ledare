@@ -5,7 +5,7 @@ look(
     queries = {
         "curve": query(
             simulate = [bench().transfer_curve],
-            columns = [v("out")],
+            columns = [v(net("out"))],
             doc = "The buffer's transfer curve, in a pool of the look's own after layout.",
         ),
     },

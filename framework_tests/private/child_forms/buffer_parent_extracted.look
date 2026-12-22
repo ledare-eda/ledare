@@ -7,7 +7,7 @@ look(
             test = "mid_probe",
             where = corners("ss"),
             measure = "low",
-            columns = [v("out"), v("DUT/XBUF/mid")],
+            columns = [v(net("out")), v(net("DUT/XBUF/mid"))],
             doc = "The buffer's output and its first stage's at ss, its input low.",
         ),
     },

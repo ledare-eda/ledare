@@ -22,13 +22,12 @@
 //!   that it reads (columns.rs), on each fixture whose plots the query
 //!   reads: a net's voltage, a voltage source's current, and of a path
 //!   inside the block under test, its first part the fixture's element of
-//!   the block, which the look's program walks on the block's schematic
-//!   (`Inside`), a net's or the voltage at a device's terminal or an
-//!   instance's pin, of a pin's form, which no query of a bias point but an
-//!   activity's reads; a terminal's current of an activity's query, whose
-//!   testbench meters each terminal on laid-out blocks (and PDK resistors
-//!   alone on layout-less targets), and of a query that simulates but not
-//!   of its bias point, as its pool meters what its analyses' columns read
+//!   the block, which is walked on the block's schematic (`Inside`), a net's
+//!   or an extracted net's voltage or that at a pin, which no query of a
+//!   bias point but an activity's reads; a terminal's current of an
+//!   activity's query, whose testbench meters each terminal on laid-out
+//!   blocks (and PDK resistors alone on layout-less targets), and of a query
+//!   that simulates but not of its bias point, as its pool meters what its analyses' columns read
 //!   (proposals/done/looks.md, step 15), and of no test's query, as no test's
 //!   pool meters one;
 //! - each column and column formula typed, as a formula is
@@ -54,13 +53,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::MessageField;
+use circuit_references::INSIDE;
+use reference_kinds::Kind;
 
 use super::{Checker, FixtureFacts, Owned, Scope, at, converts};
 use crate::axes::TestAxes;
 use crate::columns::{self, value_formulas};
 use crate::diagnostic::{At, Diagnostic, File, listed};
-use crate::expression::{self, vector_of};
-use crate::expression::{CURRENT, VOLTAGE};
+use crate::expression::{self, CURRENT, VOLTAGE, Vector, vector_of};
 use crate::formulas::{Expanded, Formulas, read_in_bench, read_in_look};
 use crate::model::{
     Altered, Bench, Conditions, Formula, Instance, Look, Query, Reference, Simulate, Spec, Test,
@@ -75,27 +75,34 @@ use crate::structure;
 /// What a look's target states of its sources (proposals/done/looks.md, "The
 /// target"): of `reads`, the spec's pool, `"spec"`, and the
 /// electromigration pool, `"electromigration"`; `plans`, a pool of the
-/// look's own; and `postlayout`, the extracted netlist's.
+/// look's own; `postlayout`, the extracted netlist's; and `spliced`, that
+/// the block's pools splice its children's forms into its netlist, some of
+/// which may be extracted, which the block says and no target does.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Sources {
     pub spec: bool,
     pub electromigration: bool,
     pub plans: bool,
     pub postlayout: bool,
+    pub spliced: bool,
 }
 
-/// A path inside the block under test that a query's column reads, which
-/// the look's program walks on the block's schematic: the query, the term
-/// as the look writes it, `v("DUT/X1/mid")`, its word, `v` or `i`, the
-/// block under test's element that it starts at, `DUT`, and its path below
-/// it, `X1/mid`; of `i`, a device's terminal, `X1/M1.d`.
+impl Sources {
+    /// Whether what the look's queries of tests and that simulate read may
+    /// hold a net that only an extracted circuit names.
+    pub fn extracted(self) -> bool {
+        self.postlayout || self.spliced
+    }
+}
+
+/// A path inside the block under test that a query's column reads, which is
+/// walked on the block's schematic (ledare/spec/runner/look_paths.rs): the
+/// query, and the vector as its column writes it, `v(net("DUT/X1/mid"))`, whose
+/// path starts at the block under test's element.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Inside {
     pub query: String,
-    pub term: String,
-    pub word: &'static str,
-    pub element: String,
-    pub path: String,
+    pub vector: Vector,
     pub at: Option<At>,
 }
 
@@ -110,47 +117,20 @@ pub struct LookChecked {
 
 /// What a query reads, by its source.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
+enum Source {
     Test,
     Activity,
     Simulate,
 }
 
 /// Checks `look` against `bench` and `spec`, the block's, which `schema`
-/// checks, and against `sources`, its target's, a pin's form told from a
-/// net's path by its syntax alone (`pin_form`).
+/// checks, and against `sources`, its target's.
 pub fn check_look(
     look: &Look,
     bench: &Bench,
     spec: &Spec,
     schema: &Schema,
     sources: Sources,
-) -> LookChecked {
-    check_look_with(look, bench, spec, schema, sources, &pin_form)
-}
-
-/// Whether `path`, a path inside the block under test, `DUT/M1.d`, has a
-/// pin's form for its leaf, a device's terminal's or an instance's pin's,
-/// by its syntax alone, where a net's is an identifier.
-pub fn pin_form(path: &str) -> bool {
-    path.rsplit('/')
-        .next()
-        .is_some_and(|last| last.contains('.'))
-}
-
-/// `check_look`, of `pins`, which says whether a path inside the block under
-/// test names a device's terminal or an instance's pin of the block's
-/// schematic, by which a query of the bias point is refused the voltage at
-/// one, where an extracted block's node of a pin's form, which the
-/// schematic names nothing by, is a net's that the capture holds
-/// (proposals/done/names_and_terminals.md, "In a look").
-pub fn check_look_with(
-    look: &Look,
-    bench: &Bench,
-    spec: &Spec,
-    schema: &Schema,
-    sources: Sources,
-    pins: &dyn Fn(&str) -> bool,
 ) -> LookChecked {
     let mut checker = Checker {
         diagnostics: structure::look(look),
@@ -169,7 +149,7 @@ pub fn check_look_with(
     checker.sources(look, sources);
     let mut inside = Vec::new();
     for asked in &look.queries {
-        checker.query(look, asked, bench, spec, &fixtures, &mut inside, pins);
+        checker.query(look, asked, bench, spec, &fixtures, &mut inside);
         checker.query_columns(look, asked, &column_formulas);
     }
     checker.unused(File::Look, &look.formulas, &read_in_look(look));
@@ -273,10 +253,10 @@ impl Checker<'_> {
     /// that none reads, which would build a pool for nothing.
     fn sources(&mut self, look: &Look, sources: Sources) {
         let file = File::Look;
-        let reads = |kind: Kind| {
+        let reads = |source: Source| {
             look.queries
                 .iter()
-                .any(|asked| kind_of(asked) == Some(kind))
+                .any(|asked| source_of(asked) == Some(source))
         };
         for asked in &look.queries {
             let (stated, missing) = match &asked.source {
@@ -307,28 +287,28 @@ impl Checker<'_> {
                 self.error(file, at(&asked.place), missing);
             }
         }
-        for (stated, kind, message) in [
+        for (stated, source, message) in [
             (
                 sources.spec,
-                Kind::Test,
+                Source::Test,
                 "the target reads \"spec\", the spec's pool, and no query reads a test: remove it from reads, as it would build a pool for nothing",
             ),
             (
                 sources.electromigration,
-                Kind::Activity,
+                Source::Activity,
                 "the target reads \"electromigration\", the electromigration pool, and no query reads an activity: remove it from reads, as it would build a pool for nothing",
             ),
             (
                 sources.plans,
-                Kind::Simulate,
+                Source::Simulate,
                 "the target plans a pool of the look's own, and no query simulates: unset plans, as it would build a pool for nothing",
             ),
         ] {
-            if stated && !reads(kind) {
+            if stated && !reads(source) {
                 self.error(file, None, message);
             }
         }
-        if sources.postlayout && !reads(Kind::Test) && !reads(Kind::Simulate) {
+        if sources.postlayout && !reads(Source::Test) && !reads(Source::Simulate) {
             self.error(
                 file,
                 None,
@@ -339,10 +319,7 @@ impl Checker<'_> {
 
     /// `asked`'s names, conditions, columns and window, of `look`, against
     /// `bench`, `spec` and `fixtures`, the bench's fixtures' facts; each path
-    /// inside the block that a column reads added to `inside`; a path that
-    /// `pins` says names a device's terminal or an instance's pin refused
-    /// its voltage of a bias point.
-    #[allow(clippy::too_many_arguments)]
+    /// inside the block that a column reads added to `inside`.
     fn query(
         &mut self,
         look: &Look,
@@ -351,7 +328,6 @@ impl Checker<'_> {
         spec: &Spec,
         fixtures: &BTreeMap<String, FixtureFacts>,
         inside: &mut Vec<Inside>,
-        pins: &dyn Fn(&str) -> bool,
     ) {
         let file = File::Look;
         let name = &asked.name;
@@ -365,7 +341,7 @@ impl Checker<'_> {
         // The fixtures whose plots the query reads, by their names, each
         // once, in the order that its measures read them.
         let mut read: Vec<String> = Vec::new();
-        let kind = match &asked.source {
+        let source = match &asked.source {
             Some(query::Source::Test(test)) => {
                 match spec.tests.iter().find(|found| found.name == test.name) {
                     None => {
@@ -416,7 +392,7 @@ impl Checker<'_> {
                         }
                     }
                 }
-                Kind::Test
+                Source::Test
             }
             Some(query::Source::Activity(activity)) => {
                 match spec
@@ -439,7 +415,7 @@ impl Checker<'_> {
                     }
                     Some(found) => read.push(found.fixture.fixture.name.clone()),
                 }
-                Kind::Activity
+                Source::Activity
             }
             Some(query::Source::Simulate(planned)) => {
                 for measure in &planned.measures {
@@ -455,7 +431,7 @@ impl Checker<'_> {
                     };
                     read.extend(fixture);
                 }
-                Kind::Simulate
+                Source::Simulate
             }
             None => return,
         };
@@ -482,7 +458,7 @@ impl Checker<'_> {
                 Some(Err(Some((place, why)))) => self.error(file, place, why),
                 Some(Ok(expanded)) => {
                     self.swept_once(name, &expanded);
-                    if kind == Kind::Activity {
+                    if source == Source::Activity {
                         self.use_axes(name, &expanded, written);
                     }
                 }
@@ -492,36 +468,55 @@ impl Checker<'_> {
         // Each vector that its columns read, themselves or through the
         // column formulas that they read, a term of each fixture that it
         // reads, at its place.
-        let mut read_vectors: Vec<(&'static str, String, Option<At>)> = Vec::new();
+        let mut read_vectors: Vec<(Vector, Option<At>)> = Vec::new();
         for step in columns::computed(look, asked) {
             let Ok(converted) = expression::look_tree(step.value) else {
                 continue;
             };
             for (path, location) in expression::names(&converted.tree) {
-                if let Some((word, term)) = vector_of(path) {
-                    read_vectors.push((
-                        word,
-                        term.to_string(),
-                        expression::at(step.value, location),
-                    ));
+                if let Some(vector) = vector_of(path) {
+                    read_vectors.push((vector, expression::at(step.value, location)));
                 }
             }
         }
-        let mut walked: BTreeSet<(&'static str, String)> = BTreeSet::new();
-        for (word, term, place) in read_vectors {
-            let written = format!("{word}({})", crate::print::quote(&term));
-            let Some((element, path)) = term.split_once('/') else {
+        let mut walked: BTreeSet<Vector> = BTreeSet::new();
+        for (vector, place) in read_vectors {
+            let written = vector.written();
+            let Some((element, _)) = vector.name.split_once(INSIDE) else {
+                // A net or a source of the fixture's: a pin of an element's
+                // is on a net of it, which its nets' names read.
+                if vector.kind == Kind::Pin {
+                    self.error(
+                        file,
+                        place,
+                        format!(
+                            "{written} names a pin of the fixture's own, and `{}` reads a pin inside the block under test, by its path, as {}: {}",
+                            vector.word,
+                            Vector {
+                                name: "DUT/M1.d".to_string(),
+                                ..vector.clone()
+                            }
+                            .written(),
+                            if vector.word == CURRENT {
+                                "read the current of a voltage source of the fixture's, as i(source(\"VDD\"))"
+                            } else {
+                                "read the net that it is on, as v(net(\"out\"))"
+                            }
+                        ),
+                    );
+                    continue;
+                }
                 for fixture in &read {
-                    self.term(word, &term, &written, place, fixture, fixtures);
+                    self.term(&vector, place, fixture, fixtures);
                 }
                 continue;
             };
-            if element.is_empty() || path.split('/').any(str::is_empty) {
+            if vector.kind == Kind::Source {
                 self.error(
                     file,
                     place,
                     format!(
-                        "{written} names a path inside the block under test by its element's name and the names inside it, each after a slash, as v(\"DUT/X1/mid\")"
+                        "{written} names a source inside the block under test, and `i` reads a voltage source of the fixture's, as i(source(\"VDD\")), or the current into a device's terminal inside the block, as i(pin(\"DUT/M1.d\"))"
                     ),
                 );
                 continue;
@@ -547,58 +542,44 @@ impl Checker<'_> {
                     );
                 }
             }
-            // Its leaf a pin's form, a device's terminal or an instance's
-            // pin, `M1.d`, `X1.out`, where a net's is an identifier.
-            let terminal = path
-                .rsplit('/')
-                .next()
-                .is_some_and(|last| last.contains('.'));
-            // The voltage at a device's terminal or an instance's pin, which
-            // the capture of a test's bias point or the look's own doesn't
-            // hold; an activity's capture holds the net that it is on, as
-            // its stored entry publishes it
-            // (proposals/done/names_and_terminals.md, "In a look").
-            if word == VOLTAGE && pins(&term) && asked.keep_bias_point && kind != Kind::Activity {
-                self.error(
-                    file,
-                    place,
-                    format!(
-                        "{written} reads the voltage at a device's terminal or an instance's pin, which a query of the bias point doesn't hold: its capture holds the block's nets, each at its named node, and no unit's or pin's; read the net that it is on by its name, or read it of the query's analyses, without keep_bias_point"
-                    ),
-                );
+            let refusal = match (vector.word, source) {
+                // An activity's pool simulates the schematic-level circuit,
+                // whatever the target reads.
+                (_, Source::Activity) if vector.kind == Kind::ExtractedNet => Some(
+                    "names a net of an extracted circuit, and an activity's query reads the schematic's: read a net of the schematic, as v(net(\"DUT/tail\")), or a pin, as v(pin(\"DUT/M1.d\"))",
+                ),
+                // The voltage at a pin, which the capture of a test's bias
+                // point or the look's own doesn't hold; an activity's capture
+                // holds the net that it is on, as its stored entry publishes
+                // it (proposals/done/names_and_terminals.md, "In a look").
+                (VOLTAGE, Source::Test | Source::Simulate)
+                    if vector.kind == Kind::Pin && asked.keep_bias_point =>
+                {
+                    Some(
+                        "reads the voltage at a device's terminal or an instance's pin, which a query of the bias point doesn't hold: its capture holds the block's nets, each at its named node, and no unit's or pin's; read the net that it is on by its name, or read it of the query's analyses, without keep_bias_point",
+                    )
+                }
+                (CURRENT, Source::Test) => Some(
+                    "reads the current into a device's terminal, which no test's pool meters: query the test's measure with simulate, whose pool meters it, or read it of an activity's query on a laid-out block, whose testbench meters each terminal",
+                ),
+                // A pool of the look's own meters it in its analyses; a query
+                // of the bias point plans no meter, as one can carry an
+                // internal node of the block, the one that its pin was on, up
+                // to the testbench, out of the block's nets by which the
+                // capture's terms are bound (proposals/done/looks.md, step 15).
+                (CURRENT, Source::Simulate) if asked.keep_bias_point => Some(
+                    "reads the current into a device's terminal, which a query of the bias point plans no meter for: a meter can carry an internal node of the block up to the testbench, out of the block's nets by which the bias point's terms are found; read it of the query's analyses, without keep_bias_point",
+                ),
+                _ => None,
+            };
+            if let Some(why) = refusal {
+                self.error(file, place, format!("{written} {why}"));
                 continue;
             }
-            if word == CURRENT {
-                let refusal = match kind {
-                    Kind::Test => Some(
-                        "reads the current into a device's terminal, which no test's pool meters: query the test's measure with simulate, whose pool meters it, or read it of an activity's query on a laid-out block, whose testbench meters each terminal",
-                    ),
-                    Kind::Activity | Kind::Simulate if !terminal => Some(
-                        "reads a current inside the block, which is the current into a device's terminal, the device by its path and the terminal as a pin is written, as i(\"DUT/M1.d\")",
-                    ),
-                    // A pool of the look's own meters it in its analyses;
-                    // a query of the bias point plans no meter, as one can
-                    // carry an internal node of the block, the one that its
-                    // pin was on, up to the testbench, out of the block's
-                    // nets by which the capture's terms are bound
-                    // (proposals/done/looks.md, step 15).
-                    Kind::Simulate if asked.keep_bias_point => Some(
-                        "reads the current into a device's terminal, which a query of the bias point plans no meter for: a meter can carry an internal node of the block up to the testbench, out of the block's nets by which the bias point's terms are found; read it of the query's analyses, without keep_bias_point",
-                    ),
-                    Kind::Simulate | Kind::Activity => None,
-                };
-                if let Some(why) = refusal {
-                    self.error(file, place, format!("{written} {why}"));
-                    continue;
-                }
-            }
-            if walked.insert((word, path.to_string())) {
+            if walked.insert(vector.clone()) {
                 inside.push(Inside {
                     query: name.clone(),
-                    term: written,
-                    word,
-                    element: element.to_string(),
-                    path: path.to_string(),
+                    vector,
                     at: place,
                 });
             }
@@ -614,7 +595,7 @@ impl Checker<'_> {
                 };
                 // An activity's bound that reads an axis of the block's own
                 // itself is refused as such, whatever sweeps it.
-                if kind == Kind::Activity
+                if source == Source::Activity
                     && let Ok(converted) = expression::tree(bound, false)
                 {
                     let axes: BTreeSet<String> = expression::names(&converted.tree)
@@ -636,7 +617,7 @@ impl Checker<'_> {
                 // which state no axis of the block's own: a bound reads
                 // none, itself or through a formula (proposals/done/looks.md,
                 // steps 7 and 13).
-                if kind == Kind::Activity {
+                if source == Source::Activity {
                     let axes: BTreeSet<String> = self.reads[read_before..]
                         .iter()
                         .map(|read| read.axis.clone())
@@ -664,7 +645,7 @@ impl Checker<'_> {
                     continue;
                 }
                 // An activity's one plot is its transient's.
-                if kind == Kind::Activity && !converts(&unit, "s") {
+                if source == Source::Activity && !converts(&unit, "s") {
                     self.error(
                         file,
                         at(&bound.place),
@@ -723,25 +704,24 @@ impl Checker<'_> {
         );
     }
 
-    /// That `term`, a column's bare term of `word`, `written` as the look
-    /// writes it, at `place`, is of `fixture`, whose plots a query reads: a
-    /// net's voltage, `v`, of a net of it but its ground, which is 0 V by
-    /// definition and which no simulation binds, and a voltage source's
-    /// current, `i`, of a voltage source of it.
+    /// That `vector`, a net or a source of the fixture's that a column reads
+    /// at `place`, is of `fixture`, whose plots a query reads: a net of it but
+    /// its ground, which is 0 V by definition and which no simulation binds,
+    /// or a voltage source of it.
     fn term(
         &mut self,
-        word: &str,
-        term: &str,
-        written: &str,
+        vector: &Vector,
         place: Option<At>,
         fixture: &str,
         fixtures: &BTreeMap<String, FixtureFacts>,
     ) {
+        let written = vector.written();
+        let term = vector.name.as_str();
         let Some(facts) = fixtures.get(fixture) else {
             return;
         };
         let file = File::Look;
-        if word == VOLTAGE {
+        if vector.word == VOLTAGE {
             // Of a fixture whose geometry didn't resolve, the bench's check
             // says why.
             if term == facts.ground {
@@ -802,12 +782,12 @@ impl Checker<'_> {
     }
 }
 
-/// What `kind` a query reads, by its source.
-fn kind_of(asked: &Query) -> Option<Kind> {
+/// What a query reads, by its source.
+fn source_of(asked: &Query) -> Option<Source> {
     match &asked.source {
-        Some(query::Source::Test(_)) => Some(Kind::Test),
-        Some(query::Source::Activity(_)) => Some(Kind::Activity),
-        Some(query::Source::Simulate(_)) => Some(Kind::Simulate),
+        Some(query::Source::Test(_)) => Some(Source::Test),
+        Some(query::Source::Activity(_)) => Some(Source::Activity),
+        Some(query::Source::Simulate(_)) => Some(Source::Simulate),
         None => None,
     }
 }

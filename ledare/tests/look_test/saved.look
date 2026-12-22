@@ -5,7 +5,7 @@ look(
     queries = {
         "mid": query(
             simulate = [bench().delay_a],
-            columns = [v("in"), v("out"), v("DUT/mid")],
+            columns = [v(net("in")), v(net("out")), v(net("DUT/mid"))],
             doc = """
                 The gate's delay from a, in a pool of the look's own, with the net between its NMOS
                 in series, which the delay's type doesn't probe: the look saves it.
@@ -14,7 +14,7 @@ look(
         "checked": query(
             test = "driven",
             measure = "through_a",
-            columns = [v("in"), v("out")],
+            columns = [v(net("in")), v(net("out"))],
             doc = "The same delay as the block's check measured it, without the save.",
         ),
     },

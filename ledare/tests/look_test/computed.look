@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-drawn = -i("VA")
+drawn = -i(source("VA"))
 half = q("0.5 V")
 
 look(
@@ -11,11 +11,11 @@ look(
             where = temperatures(40),
             measure = "nominal",
             columns = [
-                v("a"),
-                resistance := to(v("a") / drawn, "ohm"),
-                power := v("a") * drawn,
-                above := to(v("a") - half, "mV"),
-                gain_db := amplitude_db(v("a") / q("1 V")),
+                v(net("a")),
+                resistance := to(v(net("a")) / drawn, "ohm"),
+                power := v(net("a")) * drawn,
+                above := to(v(net("a")) - half, "mV"),
+                gain_db := amplitude_db(v(net("a")) / q("1 V")),
             ],
             doc = """
                 The resistor's operating point at 40 degC, computed: its resistance, the power that
@@ -26,7 +26,7 @@ look(
             test = "keyed_statistic",
             where = temperatures(40),
             measure = "nominal",
-            columns = [power := v("a") * drawn],
+            columns = [power := v(net("a")) * drawn],
             keep_bias_point = True,
             doc = "The power that the resistor draws at the bias point, of its one row.",
         ),

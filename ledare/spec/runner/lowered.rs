@@ -53,8 +53,9 @@
 //! evaluates them (`spec_runner::plan::plan_kept`).
 //!
 //! A query's column that reads a net inside the block under test of its
-//! analyses' plots, `v("DUT/tail")`, a bare term or within an expression,
-//! itself or through a column formula, saves it (`Lowered::saves`, step 9):
+//! analyses' plots, `v(net("DUT/tail"))` or `v(extracted_net("DUT/tail.t1"))`,
+//! a bare term or within an expression, itself or through a column formula,
+//! saves it (`Lowered::saves`, step 9):
 //! each of its calls' simulations, of every stage, saves it beside its
 //! type's probes where its type doesn't probe it (`spec_runner::rounds::
 //! gathered`). A query of the bias point, `keep_bias_point = True`, reads
@@ -62,32 +63,28 @@
 //! nets, and saves none.
 //!
 //! A query's column that reads the current into a device's terminal inside
-//! the block, `i("DUT/M1.d")`, meters it (`Lowered::meters`, step 15): each
+//! the block, `i(pin("DUT/M1.d"))`, meters it (`Lowered::meters`, step 15): each
 //! of its calls' simulations, of every stage, meters it with 0 V sources
 //! that the deck compiler adds (`spec_runner::rounds::metering`). The
 //! look's check refuses it of a query of the bias point, whose capture the
 //! meters don't reach.
 //!
-//! A query's column that reads the voltage at a pin's form inside the block,
-//! a device's terminal, `v("DUT/M1.g")`, or an instance's pin,
-//! `v("DUT/X1.out")`, reads it (`Lowered::readings`;
-//! proposals/done/names_and_terminals.md, "In a look"), and a net's path, its
-//! leaf an identifier, is saved: each of its calls' simulations, of every
-//! stage, reads it where it is named (`spec_runner::rounds::reading`), and
-//! the planner saves it as a net's path instead where the block's schematic
-//! has no such terminal or pin, an extracted block's node of that name after
-//! layout, `v("DUT/XX1.mid")` (`spec_runner::plan`). The look's check refuses
-//! it of a query of the bias point, whose capture holds the block's nets
-//! alone.
+//! A query's column that reads the voltage at a pin inside the block, a
+//! device's terminal, `v(pin("DUT/M1.g"))`, or an instance's pin,
+//! `v(pin("DUT/X1.out"))`, reads it (`Lowered::readings`;
+//! proposals/done/names_and_terminals.md, "In a look"): each of its calls'
+//! simulations, of every stage, reads it where it is named
+//! (`spec_runner::rounds::reading`). The look's check refuses it of a query of
+//! the bias point, whose capture holds the block's nets alone.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use circuit_references::PinForm;
+use reference_kinds::Kind;
 use spec_format::columns::{computed, value_formulas, vectors};
 use spec_format::model::{
     Bench, Instance, Look, Measure, Query, Reference, Seeds, Spec, Test, measure, query, simulated,
 };
-use spec_format::{At, CURRENT, Owned, VOLTAGE, altered, look_tree};
+use spec_format::{At, CURRENT, Owned, VOLTAGE, Vector, altered, look_tree};
 
 /// A place in a look and what is refused there.
 pub type Refusal = (Option<At>, String);
@@ -103,8 +100,8 @@ pub struct Lowered {
     /// that the pool plans, which a query without them plans each of.
     pub seeds: BTreeMap<String, Vec<u32>>,
     /// Of each test whose query's columns read a net inside the block under
-    /// test of its analyses' plots, by its name, those nets' paths, each
-    /// once, sorted, `DUT/tail`: what each of its calls' simulations saves
+    /// test of its analyses' plots, its schematic's or an extracted circuit's,
+    /// by its name, those nets' paths, each once, sorted, `DUT/tail`: what each of its calls' simulations saves
     /// where its type doesn't probe it. Sorted, so that the order of the
     /// columns changes no simulation.
     pub saves: BTreeMap<String, Vec<String>>,
@@ -114,12 +111,11 @@ pub struct Lowered {
     /// each of its calls' simulations meters. Sorted, so that the order of
     /// the columns changes no simulation.
     pub meters: BTreeMap<String, Vec<String>>,
-    /// Of each test whose query's columns read the voltage at a pin's form
-    /// inside the block under test of its analyses' plots, by its name,
-    /// those paths, each once, sorted, `DUT/M1.g`, `DUT/X1.out`: what each
-    /// of its calls' simulations reads where it is named, or saves where the
-    /// block's schematic names no such terminal or pin. Sorted, so that the
-    /// order of the columns changes no simulation.
+    /// Of each test whose query's columns read the voltage at a pin inside
+    /// the block under test of its analyses' plots, by its name, those pins'
+    /// paths, each once, sorted, `DUT/M1.g`, `DUT/X1.out`: what each of its
+    /// calls' simulations reads where it is named. Sorted, so that the order
+    /// of the columns changes no simulation.
     pub readings: BTreeMap<String, Vec<String>>,
     /// The instances of a bench held in memory that the tests' measures
     /// read beside the bench's own, each `altered(...)` or written whole, in
@@ -150,32 +146,36 @@ pub fn held_name(query: &str, label: &str) -> String {
 
 /// The paths inside the block under test that `asked`, a query of `look`,
 /// reads of its analyses' plots, each once, sorted, so that the columns'
-/// order changes no simulation: each net's voltage of a path whose leaf is
-/// an identifier, `v("DUT/tail")`, that a column reads, itself or through
+/// order changes no simulation: each net's voltage, `v(net("DUT/tail"))` or
+/// `v(extracted_net("DUT/tail.t1"))`, that a column reads, itself or through
 /// the column formulas that it reads (`spec_format::columns::computed`), a
 /// bare term or within an expression; none of a query of the bias point,
 /// which reads the operating point that every simulation keeps, which holds
 /// them.
 pub fn saved(look: &Look, asked: &Query) -> Vec<String> {
-    voltages(look, asked, false)
+    vectors_of(look, asked, |found| {
+        found.word == VOLTAGE && found.kind != Kind::Pin
+    })
 }
 
-/// The paths of pins' forms inside the block under test whose voltages
-/// `asked`, a query of `look`, reads of its analyses' plots, each once,
-/// sorted, so that the columns' order changes no simulation: each voltage of
-/// a path whose leaf is a pin's form, a device's terminal, `v("DUT/M1.g")`,
-/// or an instance's pin, `v("DUT/X1.out")`, that a column reads, itself or
+/// The pins inside the block under test whose voltages `asked`, a query of
+/// `look`, reads of its analyses' plots, each once, sorted, so that the
+/// columns' order changes no simulation: each voltage at a device's terminal,
+/// `v(pin("DUT/M1.g"))`, or an instance's pin, `v(pin("DUT/X1.out"))`, that a
+/// column reads, itself or
 /// through the column formulas that it reads, a bare term or within an
 /// expression; none of a query of the bias point, whose capture holds the
 /// block's nets alone, and which the look's check refuses.
 pub fn read(look: &Look, asked: &Query) -> Vec<String> {
-    voltages(look, asked, true)
+    vectors_of(look, asked, |found| {
+        found.word == VOLTAGE && found.kind == Kind::Pin
+    })
 }
 
-/// The paths inside the block under test whose voltages `asked`, a query of
-/// `look`, reads of its analyses' plots, each once, sorted: of a pin's form
-/// where `pins`, else of an identifier; none of a query of the bias point.
-fn voltages(look: &Look, asked: &Query, pins: bool) -> Vec<String> {
+/// The paths inside the block under test of the vectors that `asked`, a query
+/// of `look`, reads of its analyses' plots and that `read` takes, each once,
+/// sorted; none of a query of the bias point.
+fn vectors_of(look: &Look, asked: &Query, read: impl Fn(&Vector) -> bool) -> Vec<String> {
     if asked.keep_bias_point {
         return Vec::new();
     }
@@ -184,46 +184,26 @@ fn voltages(look: &Look, asked: &Query, pins: bool) -> Vec<String> {
         let Ok(converted) = look_tree(step.value) else {
             continue;
         };
-        for (word, name) in vectors(&converted.tree) {
-            if word == VOLTAGE && name.contains('/') && is_pin(&name) == pins {
-                found.insert(name);
+        for vector in vectors(&converted.tree) {
+            if vector.inside() && read(&vector) {
+                found.insert(vector.name);
             }
         }
     }
     found.into_iter().collect()
 }
 
-/// Whether `path`'s leaf is a pin's form, `M1.g` of `DUT/M1.g`, which a
-/// look's `v` reads where it is named, where a net's is an identifier.
-fn is_pin(path: &str) -> bool {
-    PinForm::split(circuit_references::Reference::split(path).leaf).is_some()
-}
-
 /// The terminals of devices inside the block under test whose currents
 /// `asked`, a query of `look`, reads of its analyses' plots, each once,
 /// sorted, so that the columns' order changes no simulation: each current
-/// of a path, `i("DUT/M1.d")`, that a column reads, itself or through the
+/// of a pin's, `i(pin("DUT/M1.d"))`, that a column reads, itself or through the
 /// column formulas that it reads, a bare term or within an expression; none
 /// of a query of the bias point, which plans no meter, as one can carry an
 /// internal node of the block, the one that its pin was on, up to the
 /// testbench, out of the block's nets by which the capture's terms are bound;
 /// the look's check refuses it.
 pub fn metered(look: &Look, asked: &Query) -> Vec<String> {
-    if asked.keep_bias_point {
-        return Vec::new();
-    }
-    let mut found: BTreeSet<String> = BTreeSet::new();
-    for step in computed(look, asked) {
-        let Ok(converted) = look_tree(step.value) else {
-            continue;
-        };
-        for (word, name) in vectors(&converted.tree) {
-            if word == CURRENT && name.contains('/') {
-                found.insert(name);
-            }
-        }
-    }
-    found.into_iter().collect()
+    vectors_of(look, asked, |found| found.word == CURRENT)
 }
 
 /// Each refusal of `seeds`, those of the query named `query`, of the Monte
@@ -272,7 +252,7 @@ fn measure_name<'m>(planned: &'m spec_format::model::Simulated, instance: &'m st
 /// `look`'s queries that state `simulate`, each a test of the spec that
 /// this returns, in their order, beside the look's formulas of values and
 /// of conditions, the seeds that each keeps, the nets that each saves, the
-/// terminals that each meters, the pins' forms whose voltages each reads,
+/// terminals that each meters, the pins whose voltages each reads,
 /// and the instances held in memory that their measures read, of `bench`, the
 /// block's; or each measure of an instance that the bench lacks, which the
 /// look's check refuses first, and each seed that no population of a

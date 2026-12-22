@@ -426,11 +426,10 @@ pub fn diode_side(pdk: &Pdk, cell: &str) -> Result<Option<DiodeSide>, String> {
 /// that `records` gives of it: its leaf a pin's form, `M1.g` or `X1.out`,
 /// whose part is a device of the module that its instances reach with a
 /// terminal of that name, a body's too, or an instance there whose module
-/// has a port of that name. A look's `v` of a pin's form that names none
-/// is the extracted block's node of that name, which the cards' walk finds
-/// (proposals/done/names_and_terminals.md, "A postlayout look's node keeps its
-/// spelling"); one that names one is read where it is named, or refused
-/// there (`reading_with`).
+/// has a port of that name. A path that names one is read where it is named,
+/// or refused there (`reading_with`), and as no net, whatever net has the
+/// name (proposals/explicit_references.md, "Measuring the same object in
+/// different ways").
 pub fn names_pin<'a, R>(package: &'a Package, records: R, path: &str) -> bool
 where
     R: Fn(&str) -> Option<Records<'a>>,
@@ -464,11 +463,8 @@ where
 /// alone, by which a path inside the block, as a look or a probe writes
 /// one, its first part the block's element, `DUT/M1.d`, is told a device's
 /// terminal or an instance's pin of the schematic (`names_pin`) from a net's
-/// path: the classification of a pin's form by the schematic, so that an
-/// extracted block's node of a pin's form, `DUT/XX1.mid`, which the
-/// schematic names nothing by, is a net's
-/// (proposals/done/names_and_terminals.md, "In a look"). It is placed once, as
-/// a look classifies each term of each call by it.
+/// path, as a refusal of a look's that offers a path that it found itself
+/// asks. It is placed once, for each term of each call.
 pub struct PinsInside {
     placed: Package,
 }

@@ -680,11 +680,11 @@ message MonteCarlo {
   // place is the keyword's value; a sample crosses to the compiler as
   // `ledare.sim.MismatchMask`.
   oneof mask {
-    // `only = ["DUT/MFN", "DUT/MFP"]`: the devices at or under these paths
-    // alone; `only = []`, none, the matched baseline (`none`).
+    // `only = [part("DUT/MFN"), part("DUT/MFP")]`: the devices at or under
+    // these paths alone; `only = []`, none, the matched baseline (`none`).
     References only = 3;
-    // `without = ["DUT/XC"]`: every device but those at or under these
-    // paths, one or more.
+    // `without = [part("DUT/XC")]`: every device but those at or under
+    // these paths, one or more.
     References without = 4;
   }
 }
@@ -939,11 +939,12 @@ message Altered {
 
 // A column of a query's tables: an expression over the vectors of one plot,
 // evaluated row by row (proposals/done/looks.md, step 13). A bare term names one
-// vector and is named by it: `v("outp")`, a net's voltage, `v("DUT/tail")`,
-// a net's inside the block by its path, `i("VDD")`, a voltage source's
-// current, and of an activity's query `i("DUT/M1.d")`, the current into a
+// vector and is named by it: `v(net("outp"))`, a net's voltage,
+// `v(net("DUT/tail"))`, a net's inside the block by its path,
+// `v(pin("DUT/M1.d"))`, the voltage at a pin inside it, `i(source("VDD"))`, a
+// voltage source's current, and `i(pin("DUT/M1.d"))`, the current into a
 // device's terminal. A computed one is labelled with its name,
-// `vod := v("outp") - v("outn")`.
+// `vod := v(net("outp")) - v(net("outn"))`.
 message Column {
   Expression value = 1;
   // Its label, which names a computed column; empty of a bare term.

@@ -6,7 +6,7 @@ look(
         "levels": query(
             test = "static_levels",
             where = corners("ss") + temperatures(125),
-            columns = [v("out")],
+            columns = [v(net("out"))],
             doc = """
                 The buffer's transfer curve at ss, at each temperature, and at 125 degC, at each
                 corner, which its spec pool before layout simulated: each branch of where chooses by

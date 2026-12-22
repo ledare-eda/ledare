@@ -27,18 +27,22 @@
 //!
 //! A look's columns and formulas are converted in a mode of their own
 //! (`look_tree`; proposals/done/looks.md, step 3), which alone admits `v` and
-//! `i`: each takes a string and names a vector of a plot, a net's voltage,
-//! `v("outp")`, or a source's or a terminal's current, `i("VDD")`. They are
-//! no functions of the evaluator's (`FUNCTIONS`), as a statistic is none:
-//! each becomes a name of the tree that no file can write, `v()` and the
-//! string as a key (`vector_of`), so that a spec's and a bench's expressions
-//! refuse them as any name of no function. The mode alone admits too the
+//! `i`: each takes a reference and names a vector of a plot, a net's or a
+//! pin's voltage, `v(net("outp"))`, or a source's or a terminal's current,
+//! `i(source("VDD"))`. They are no functions of the evaluator's
+//! (`FUNCTIONS`), as a statistic is none: each becomes a name of the tree that
+//! no file can write, `v()`, `net()` and the name as a key (`vector_of`), so
+//! that a spec's and a bench's expressions refuse them as any name of no
+//! function. The mode alone admits too the
 //! three words of a complex value's, `phase(x)`, `real(x)` and `imag(x)`
 //! (`PARTS`; step 13), calls of the evaluator's that `FUNCTIONS` doesn't
 //! list.
 
+use circuit_references::INSIDE;
+use formulas::reference::{Shape, malformed, shape};
 use quantity::evaluator::{Binary, Expr, FUNCTIONS, MOST_DEPTH, Node, PARTS, Unary};
 use quantity_from_python::{CONVERT, Location, MOST_LENGTH, MOST_NESTING, QUANTITY, convert};
+use reference_kinds::{Given, Kind, Reach, Reference, Wanted};
 use ruff_python_ast::{Expr as Py, Operator, UnaryOp};
 use ruff_python_parser::Mode;
 use ruff_text_size::{Ranged, TextRange, TextSize};
@@ -66,23 +70,69 @@ pub const PROCESS: &str = "process()";
 /// alike, before and after layout: `schematic().mosfets["M0"].multiplier`.
 pub const SCHEMATIC: &str = "schematic()";
 
-/// A look's word for a net's voltage, `v("outp")`, which only a look's
+/// A look's word for a voltage, `v(net("outp"))`, which only a look's
 /// columns and formulas read (`look_tree`).
 pub const VOLTAGE: &str = "v";
-/// A look's word for a current, a voltage source's, `i("VDD")`, or into a
-/// device's terminal, `i("DUT/M1.d")`.
+/// A look's word for a current, a voltage source's, `i(source("VDD"))`, or
+/// into a device's terminal, `i(pin("DUT/M1.d"))`.
 pub const CURRENT: &str = "i";
 
+/// The kinds of what `word`, `v` or `i`, reads.
+fn read_by(word: &str) -> &'static [Kind] {
+    if word == CURRENT {
+        &[Kind::Source, Kind::Pin]
+    } else {
+        &[Kind::Net, Kind::Pin, Kind::ExtractedNet]
+    }
+}
+
+/// A vector that a look reads, `v(net("outp"))` or `i(pin("DUT/M1.d"))`: its
+/// word and the reference in it. Two kinds of one name are two vectors, as
+/// `v(pin("DUT/M1.d"))` is the voltage at a drain and
+/// `v(extracted_net("DUT/M1.d"))` that of a net.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Vector {
+    /// `v` or `i`.
+    pub word: &'static str,
+    pub kind: Kind,
+    /// A name of the fixture's, `outp` or `VDD`, or a path inside the block
+    /// under test, `DUT/tail`.
+    pub name: String,
+}
+
+impl Vector {
+    /// The vector as the look writes it: `v(net("outp"))`.
+    pub fn written(&self) -> String {
+        format!("{}({})", self.word, self.kind.written(&self.name))
+    }
+
+    /// Its column's name in a plot's table, which says no kind: `v(outp)`,
+    /// `i(VDD)`, `v(DUT/tail)`.
+    pub fn column(&self) -> String {
+        format!("{}({})", self.word, self.name)
+    }
+
+    /// Whether it names a path inside the block under test.
+    pub fn inside(&self) -> bool {
+        self.name.contains(INSIDE)
+    }
+}
+
 /// The vector that `path`, a name of a look's tree, names, where it names
-/// one: the word, `v` or `i`, and its string, `outp` of `v("outp")`.
-pub fn vector_of(path: &[String]) -> Option<(&'static str, &str)> {
-    let [root, key] = path else {
+/// one: its word and its kind's, each with its brackets, and its name as a
+/// key.
+pub fn vector_of(path: &[String]) -> Option<Vector> {
+    let [root, kind, key] = path else {
         return None;
     };
     let word = [VOLTAGE, CURRENT]
         .into_iter()
         .find(|word| root.strip_suffix("()") == Some(*word))?;
-    Some((word, key_of(key)?))
+    Some(Vector {
+        word,
+        kind: Kind::named(kind.strip_suffix("()")?)?,
+        name: key_of(key)?.to_string(),
+    })
 }
 
 /// The words that an expression reads by their fields, each the root of a
@@ -268,7 +318,7 @@ fn placed(expression: &Expression, location: &Location) -> Option<At> {
 /// What a conversion admits beside `quantity_from_python`'s: the words'
 /// paths, which every mode reads; the statistics and the keys of a
 /// measure's result, which a spec's tests' own expressions alone read; or
-/// a look's vectors, `v("outp")` and `i("VDD")`, which a look's columns
+/// a look's vectors, `v(net("outp"))` and `i(source("VDD"))`, which its columns
 /// and formulas alone read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Reading {
@@ -297,8 +347,8 @@ pub fn tree(
 }
 
 /// `expression`, a look's column or formula, converted as `tree` converts
-/// one without statistics, and `v("outp")` and `i("VDD")` each a name of
-/// the vector that it names (`vector_of`), which no other mode admits.
+/// one without statistics, and `v(net("outp"))` and `i(source("VDD"))` each a
+/// name of the vector that it names (`vector_of`), which no other mode admits.
 pub fn look_tree(expression: &Expression) -> Result<Converted, Vec<(Option<At>, String)>> {
     converted(expression, Reading::Look)
 }
@@ -445,7 +495,7 @@ struct Converter<'a> {
 /// axis or of the block's schematic, `schematic().mosfets["M0"]`; and with
 /// `statistics`, what only a spec's expectations read, a call of a
 /// statistic, or a map's key, as `currents["VDD"]`; of a look's, a call of
-/// a vector's word, `v("outp")`, or of a complex value's, `phase(x)`; at
+/// a vector's word, `v(net("outp"))`, or of a complex value's, `phase(x)`; at
 /// most `MOST_DEPTH` deep.
 fn holds_own(expr: &Py, mode: Reading, depth: usize) -> bool {
     if depth > MOST_DEPTH {
@@ -966,37 +1016,67 @@ impl Converter<'_> {
         }
     }
 
-    /// A look's vector, `v("outp")` or `i("VDD")`, of `word`: a name of the
-    /// tree, the word's and its one string as a key, as `vector_of` reads
-    /// it, at the call's place.
+    /// A look's vector, `v(net("outp"))` or `i(source("VDD"))`, of `word`: a
+    /// name of the tree, as `vector_of` reads it, at the call's place.
     fn vector(
         &mut self,
         word: &'static str,
         call: &ruff_python_ast::ExprCall,
     ) -> Option<Expr<Location>> {
-        let takes = || {
-            format!(
-                "{word} takes one string, a net's name or its path inside the block, as {word}(\"outp\") or {word}(\"DUT/tail\")"
-            )
+        let what = format!("`{word}`");
+        let wanted = Wanted {
+            what: &what,
+            kinds: read_by(word),
+            reach: Reach::Inside,
         };
-        let ([Py::StringLiteral(literal)], []) =
-            (&call.arguments.args[..], &call.arguments.keywords[..])
-        else {
-            return self.fail(call.range(), takes());
-        };
-        if literal.value.is_implicit_concatenated() {
+        let ([argument], []) = (&call.arguments.args[..], &call.arguments.keywords[..]) else {
             return self.fail(
-                literal.range,
-                format!("strings written side by side: {}", takes()),
+                call.range(),
+                format!(
+                    "{what} takes one reference, by position, as {}",
+                    if word == CURRENT {
+                        "i(source(\"VDD\")) or i(pin(\"DUT/M1.d\"))"
+                    } else {
+                        "v(net(\"outp\")) or v(pin(\"DUT/M1.d\"))"
+                    }
+                ),
             );
-        }
-        let name = literal.value.to_str();
-        if name.is_empty() {
-            return self.fail(literal.range, takes());
+        };
+        let whole = argument.range();
+        let (kind, argument) = match (shape(argument), argument) {
+            (Shape::Reference(kind, name), _) => (kind, name),
+            (Shape::Malformed(kind), _) => return self.fail(argument.range(), malformed(kind)),
+            (Shape::Str, Py::StringLiteral(literal)) => {
+                let why = wanted.refusal(Given::Str(literal.value.to_str()));
+                return self.fail(argument.range(), why);
+            }
+            (Shape::Str, _) => unreachable!("a string is a string literal"),
+            (Shape::Other(other), _) => {
+                return self.fail(argument.range(), wanted.refusal(Given::Other(other)));
+            }
+        };
+        let name = match argument {
+            Py::StringLiteral(literal) if !literal.value.is_implicit_concatenated() => {
+                literal.value.to_str().to_string()
+            }
+            _ => {
+                return self.fail(
+                    argument.range(),
+                    format!("`{}` takes one string literal", kind.word()),
+                );
+            }
+        };
+        let reference = Reference { kind, name };
+        if let Err(why) = wanted.check(&reference) {
+            return self.fail(whole, why);
         }
         Some(Expr {
             at: self.location(call.range()),
-            node: Node::Name(vec![format!("{word}()"), key_part(name)]),
+            node: Node::Name(vec![
+                format!("{word}()"),
+                format!("{}()", kind.word()),
+                key_part(&reference.name),
+            ]),
         })
     }
 

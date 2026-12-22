@@ -27,8 +27,8 @@
 //!   check can't prove it, as the conditions are the pool's own outputs:
 //!   the tables and `<name>_plan` hold it, each where it reads them.
 //! - **A term inside the block is what the stored entry publishes of its
-//!   path** ([`published`]): of `v("DUT/X1/mid")`, the testbench's net that
-//!   the metered copy gives it; of `i("DUT/M1.d")`, the 0 V source that
+//!   path** ([`published`]): of `v(net("DUT/X1/mid"))`, the testbench's net that
+//!   the metered copy gives it; of `i(pin("DUT/M1.d"))`, the 0 V source that
 //!   meters the terminal, whose current is into it. The StrongARM's
 //!   `DUT/M1.d` is both a net and M1's drain, which the term's word tells
 //!   apart. A net on the testbench's ground, which no vector holds, is 0 V.
@@ -36,6 +36,7 @@
 use entries_rust_proto::ledare::ElectromigrationEntries;
 use entries_rust_proto::ledare::electromigration_entries::{self as published, path};
 use pdk_rust_proto::ledare::Pdk;
+use reference_kinds::Kind;
 use spec_fixtures::conditions::{Condition, resolve};
 use spec_format::axes::TestAxes;
 use spec_format::model::{Look, Query, query};
@@ -290,10 +291,8 @@ pub enum Published<'e> {
     Source(&'e str),
 }
 
-/// What `entry` publishes of `term`, a path inside the block: of `v` of a
-/// net's path, its leaf an identifier, the net of its path; of `v` of a
-/// pin's form, a device's terminal's or an instance's pin's, the net that it
-/// is on (proposals/done/names_and_terminals.md, "In a look"); of `i`, the
+/// What `entry` publishes of `term`, a path inside the block: of the voltage
+/// of a net, the net of its path; of that at a pin, the net that it is on (proposals/done/names_and_terminals.md, "In a look"); of `i`, the
 /// meter of the terminal of its path; none where it publishes neither, as of a
 /// net that no device of the block connects, a body or a pin that its walk
 /// refuses.
@@ -303,10 +302,10 @@ pub fn published<'e>(entry: &'e published::Stored, term: &Term) -> Option<Publis
             return None;
         }
         match (&found.vector, term.word) {
-            (Some(path::Vector::Net(net)), VOLTAGE) if !term.pin() => {
+            (Some(path::Vector::Net(net)), VOLTAGE) if term.kind == Kind::Net => {
                 Some(Published::Net(net.as_str()))
             }
-            (Some(path::Vector::Reading(net)), VOLTAGE) if term.pin() => {
+            (Some(path::Vector::Reading(net)), VOLTAGE) if term.kind == Kind::Pin => {
                 Some(Published::Net(net.as_str()))
             }
             (Some(path::Vector::Source(source)), CURRENT) => {
@@ -320,11 +319,11 @@ pub fn published<'e>(entry: &'e published::Stored, term: &Term) -> Option<Publis
 /// Why `entry` publishes nothing of `term`, as the tables refuse it.
 pub fn unpublished(entry: &published::Stored, term: &Term) -> String {
     let kind = if term.word == CURRENT {
-        "the current into each metered device's terminal, the device by its path and the terminal as a pin is written, as i(\"DUT/M1.d\") (every device for a laid-out block, or PDK resistors alone for a layout-less target's circuit-only pool; query the test's measure with simulate for unmetered devices)"
-    } else if term.pin() {
-        "the voltage at each terminal of each device of the block but a body, as v(\"DUT/M1.g\"), and at each pin of each instance inside it that is on a net, as v(\"DUT/X1.out\"), each the net that it is on"
+        "the current into each metered device's terminal, the device by its path and the terminal as a pin is written, as i(pin(\"DUT/M1.d\")) (every device for a laid-out block, or PDK resistors alone for a layout-less target's circuit-only pool; query the test's measure with simulate for unmetered devices)"
+    } else if term.kind == Kind::Pin {
+        "the voltage at each terminal of each device of the block but a body, as v(pin(\"DUT/M1.g\")), and at each pin of each instance inside it that is on a net, as v(pin(\"DUT/X1.out\")), each the net that it is on"
     } else {
-        "a net that the block's devices connect, by the path of the module that holds it, as v(\"DUT/X1/mid\"), where a port of an instance inside the block is the net that it is on"
+        "a net that the block's devices connect, by the path of the module that holds it, as v(net(\"DUT/X1/mid\")), where a port of an instance inside the block is the net that it is on"
     };
     format!(
         "activity {}'s stored entry {} publishes no {}: of a path inside the block, the electromigration pool publishes {kind}",

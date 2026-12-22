@@ -8,7 +8,13 @@ look(
         "read": query(
             simulate = [bench().recovery],
             conditions = nominal,
-            columns = [v("DUT/tail"), v("DUT/M0.d"), v("ibias"), v("DUT/M0.g"), i("DUT/M0.d")],
+            columns = [
+                v(net("DUT/tail")),
+                v(pin("DUT/M0.d")),
+                v(net("ibias")),
+                v(pin("DUT/M0.g")),
+                i(pin("DUT/M0.d")),
+            ],
             doc = """
                 The preamplifier's recovery from a large input, reading the voltage at its tail
                 source's drain, M0's, which sits on the tail that the measure probes, and at its

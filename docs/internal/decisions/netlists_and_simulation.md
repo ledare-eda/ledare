@@ -516,19 +516,17 @@ joined by a slash, `DUT/X1/mid`: the last part is the net, and the parts before
 it are instances (proposals/done/looks.md, step 1). A net's name may hold a dot
 and never a slash (ledare/circuit/names.rs), so a net named after a terminal is
 `DUT/X1/M1.d` in the compile contract, and an instance's name is an identifier.
-An author probes a net or a pin, a device's terminal or an instance's. A bench's
-`ledare.Probe` says which by its kind, `net("DUT/X1/mid")` or
-`pin("DUT/X1/M1.d")`, and a look's `v` by its path's last part, a net's
-identifier or a pin's form. A pin is read where it is named ("A voltage at a
-device's terminal or an instance's pin is a reading of weighted nodes, ...",
-below), so the walk of a net by its name, dotted or not, is the compile
-contract's, of the probes that a type's simulation states, a look's saves and
-the nets that Ledare's own planners probe
-(proposals/done/names_and_terminals.md, step 5, "Only what an author writes is
-read so"). The path was written with dots before, `DUT.X1.mid`, and the walk
-then tried a net of the whole rest of the path before an instance of its first
-part, at each level, as a path split at dots made a net named after a terminal
-(`DUT.M1.d`) instance M1's net `d`. The walk, `probed`
+A probe as an author writes it, a bench's `ledare.Probe` or a look's `v`, says
+whether it is of a net or of a pin, a device's terminal or an instance's, and a
+pin is read where it is named ("A voltage at a device's terminal or an
+instance's pin is a reading of weighted nodes, ...", below), so the walk of a
+net by its name, dotted or not, is the compile contract's, of the probes that a
+type's simulation states, a look's saves and the nets that Ledare's own planners
+probe (proposals/done/names_and_terminals.md, step 5, "Only what an author
+writes is read so"). The path was written with dots before, `DUT.X1.mid`, and
+the walk then tried a net of the whole rest of the path before an instance of
+its first part, at each level, as a path split at dots made a net named after a
+terminal (`DUT.M1.d`) instance M1's net `d`. The walk, `probed`
 (ledare/sim/compile/probed.rs, which `spec_decode::lookup` re-exports, and the
 pool gate's `sim_names::probed`, ledare/sim/names/probe.rs, of the same words),
 follows the instances that the path names to the module that holds its net; in a
@@ -590,25 +588,25 @@ loop names a terminal as a `ledare.Terminal` role does, `DUT/M11.g`
 
 - **The terminal's walk is its own** (ledare/sim/compile/terminal.rs), never the
   probe walk above. A terminal's path is written as a device's terminal is in a
-  path (proposals/done/looks.md, `i("DUT/M1.d")`): the instances that hold the
-  device, joined by a slash, and the terminal as a pin is written, the device's
-  name and the terminal's joined by a dot, `DUT/M11.g` and `DUT/X1/M3.g`. The
-  walk follows the instances, takes the device of the module that they reach and
-  the terminal of the device, and refuses anything else, so that `DUT/M1.d` is
-  M1's drain beside a net named `M1.d`, which the probe walk reads as that net
-  where the compile contract names it; an author's probe of the path reads the
-  drain too, by the reading's walk ("A voltage at a device's terminal or an
-  instance's pin is a reading of weighted nodes, ...", below). Instances' and
-  devices' names hold no dot or slash, so the parts are the path's own. Through
-  a module of cards it walks the extracted block's source schematic
-  (`Annotated.schematic`), the schematic identity that the block's places name
-  each finger by. It refuses a device that the module lacks, one that isn't a
-  MOSFET, and a terminal other than `d`, `g` or `s`: a body is a well that many
-  devices share after layout, and a passive's extracted card has no place.
-  `spec_runner plan` resolves each bound `ledare.Terminal` by it and refuses a
-  bad one in its words before any type runs, and the deck compiler finds the
-  terminal that it moves by it. A look's meter shares the walk, with rules of
-  its own (`metered_with`; the entry below).
+  path (proposals/done/looks.md, `i(pin("DUT/M1.d"))`): the instances that hold
+  the device, joined by a slash, and the terminal as a pin is written, the
+  device's name and the terminal's joined by a dot, `DUT/M11.g` and
+  `DUT/X1/M3.g`. The walk follows the instances, takes the device of the module
+  that they reach and the terminal of the device, and refuses anything else, so
+  that `DUT/M1.d` is M1's drain beside a net named `M1.d`, which the probe walk
+  reads as that net where the compile contract names it; an author's probe of
+  the path reads the drain too, by the reading's walk ("A voltage at a device's
+  terminal or an instance's pin is a reading of weighted nodes, ...", below).
+  Instances' and devices' names hold no dot or slash, so the parts are the
+  path's own. Through a module of cards it walks the extracted block's source
+  schematic (`Annotated.schematic`), the schematic identity that the block's
+  places name each finger by. It refuses a device that the module lacks, one
+  that isn't a MOSFET, and a terminal other than `d`, `g` or `s`: a body is a
+  well that many devices share after layout, and a passive's extracted card has
+  no place. `spec_runner plan` resolves each bound `ledare.Terminal` by it and
+  refuses a bad one in its words before any type runs, and the deck compiler
+  finds the terminal that it moves by it. A look's meter shares the walk, with
+  rules of its own (`metered_with`; the entry below).
 
 - **The edit is the deck compiler's**, on the driven fixture's copy
   (ledare/toolbox/ngspice/compile/adapt.rs, `broken`): the terminal moves onto a
@@ -785,10 +783,10 @@ channel pin, and a PDK resistor's or capacitor's of each of its cards, a pool's
 of several by their places, or refused (proposals/done/looks.md, step 15, "A
 device's terminal current"; proposals/done/names_and_terminals.md, step 6).** A
 look's query that simulates names the terminals whose currents its columns read,
-`i("DUT/M1.d")`, in the compile contract beside its saves, each once, sorted
-(`Simulation.meters`, compile.proto; specs.md, "A look's query that simulates
-meters each device's terminal ..."), and the ngspice simulator's compile program
-meters them on the driven fixture's copy
+`i(pin("DUT/M1.d"))`, in the compile contract beside its saves, each once,
+sorted (`Simulation.meters`, compile.proto; specs.md, "A look's query that
+simulates meters each device's terminal ..."), and the ngspice simulator's
+compile program meters them on the driven fixture's copy
 (ledare/toolbox/ngspice/compile/meters.rs, `metered`):
 
 - **The pins.** The terminal is found by the walk that a break's shares
@@ -942,7 +940,7 @@ names read what they read.
   `pin(...)`, which the runner walks by the reading's walk before any type runs
   and marks a reading in the fixture's view, and the type's program carries
   among its simulation's readings (specs.md, "A type's roles are the fields of
-  its parameters message ..."); and a look's `v` of a pin's form, which a query
+  its parameters message ..."); and a look's `v` of a `pin(...)`, which a query
   that simulates reads beside its type's (specs.md, "A look's query reads the
   voltage at a device's terminal or an instance's pin ..."). Every kind is read
   so at once, from one change, so that no kind is read as a terminal while
