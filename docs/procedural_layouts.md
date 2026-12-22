@@ -434,9 +434,8 @@ terminal as the rows place it, as Stick's expansion orders a column against a
 cell's pin ([Holds](#holds)). `export` of a cell's pin passes it through as the
 block's pin of its net's port, as a diagram's `pass_through` does: the drawing
 draws a copy of the pin's metal, pinned as the port, where the rows stand once
-the graph is lowered; of a port that the schematic places at an edge, only the
-pins that reach that edge of the drawn cell, where one does, as `stacked` passes
-`q`'s four pins and the drawing pins X1's two, at the top edge. `paired` lands
+the graph is lowered, so the script chooses which pins it passes through (as
+`stacked` exports `q`'s two pins from `upper`, at the top edge). `paired` lands
 each net's pins on m4, X2's routes the image of X1's, and passes each child's
 ground pin through:
 
@@ -887,17 +886,16 @@ def layout():
   keeps left-to-right fill in its parent); a paired subcell is turned no quarter
   itself (a quarter turn lays a vertical axis across or a horizontal axis
   upright); a subcell is named after no device or instance of the circuit,
-  states no `pins_at`, as its pins are its placer's to join, at no edge of the
-  block's, waives (`allow_unrelated_conductors`) only a matched group that it
-  draws whole itself, and states the same metal (`same_metal`) of its own rows'
-  devices alone, of the devices that it names directly, where the block's own
-  layout may name any: of a group whole, or, at `"none"`, of every member that
-  its rows draw of a group that other layouts draw too, as a diagram's subcell
-  may ([stick_format.md, Subcells](stick_format.md#subcells)); a part at
-  `"equal"` is refused at its statement, and one that leaves out a member that
-  its rows draw after its run. A subcell's run doesn't see the block's own
-  layout's statements, which the plan stops at its rows, so that the block's own
-  layout states such a group whole at `"none"` is its `finish` check, from the
+  waives (`allow_unrelated_conductors`) only a matched group that it draws whole
+  itself, and states the same metal (`same_metal`) of its own rows' devices
+  alone, of the devices that it names directly, where the block's own layout may
+  name any: of a group whole, or, at `"none"`, of every member that its rows
+  draw of a group that other layouts draw too, as a diagram's subcell may
+  ([stick_format.md, Subcells](stick_format.md#subcells)); a part at `"equal"`
+  is refused at its statement, and one that leaves out a member that its rows
+  draw after its run. A subcell's run doesn't see the block's own layout's
+  statements, which the plan stops at its rows, so that the block's own layout
+  states such a group whole at `"none"` is its `finish` check, from the
   subcell's cell's record of its statement and of the groups that it may mean,
   as the call tree's checks find them (`Geometry.partial_same_metal`), of which
   the block states any one whole
@@ -1425,10 +1423,9 @@ what its diagram, `over_precise`, draws.
 A script states the layout's other statements with Stick's words, each checked
 at its call by the statements' check (`statements::stating`): `spacing`,
 `min_width`, `same_metal`, `least_spaces`, `least_widths`, `no_end_pads`
-(below), `clear`, `shield`, `allow_unrelated_conductors`, `abut` and `pins_at`
-(`pins_at(p().pins)`, the parameters' `ledare.EdgePin`s); and the values of
-choices that the lowering leaves open,
-`order(first, second, relation, layers = [])` and
+(below), `clear`, `shield`, `allow_unrelated_conductors`, `abut`, and
+`statement(line_at(...))`; and the values of choices that the lowering leaves
+open, `order(first, second, relation, layers = [])` and
 `side(via, other, relation, layer =, shape = None)`, whose things are a node, a
 segment or a rows' object, as an order's. A statement's nets, a `shield`'s net
 and its `by` among them, are the schematic's: the check refuses any other,

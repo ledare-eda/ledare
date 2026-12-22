@@ -66,11 +66,12 @@ message Placed {
   repeated ledare.Placement instances = 17;
   // The cells that rows of cells placed, as placed (`_row_cells`).
   repeated RowCell row_cells = 18;
+  // Field 20 held legacy `EdgePin` positions (`_positions`), now retired.
+  reserved 20;
+  reserved "positions";
+
   // The edges at which the cell abuts, by name, sorted (`_abutting`).
   repeated string abutting = 19;
-  // Where its pins stand along their edges, nm, by port, in their order
-  // (`_positions`).
-  repeated Count positions = 20;
   // How many lowerings drew (`_lowerings`).
   int64 lowerings = 21;
   // Why they kept vias at one cut, by group, in their order (`_cuts_kept`).

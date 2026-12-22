@@ -47,8 +47,8 @@ The inverter's,
 ```python
 schematic(
     ports = [
-        inp("a", edge = "top", at = (4, 9)),
-        out("y", edge = "top", at = (14, 9)),
+        inp("a", at = (4, 9)),
+        out("y", at = (14, 9)),
         supply("vdd"),
         ground("vss"),
     ],
@@ -107,8 +107,8 @@ As in a stick diagram
   `multiplier = tail`.
 
 A quoted string is a fixed value or a name from outside the file's formulas: a
-port, a net, a part, a pin reference (`"M1.g"`), a device's class, an edge. The
-words are the scripts', with the same arguments in the same order
+port, a net, a part, a pin reference (`"M1.g"`), or a device's class. The words
+are the scripts', with the same arguments in the same order
 ([schematic_scripts.md, The words](schematic_scripts.md#the-words)), but for
 what a drawing and data make other: a part takes no name and no pins' nets
 ([Parts](#parts)); `schematic`, `wire`, `label`, `port`, `x`, `y`, `box`,
@@ -153,20 +153,17 @@ scripts' port words:
 
 | Word | By position | By keyword |
 | -- | -- | -- |
-| `inp`, `out`, `inout`, `supply`, `ground`, `bias` | the port's name | `edge = None`, `no_connect = False`, `at = None` |
-| `clock` | the port's name | `edge = None`, `complement = None`, `no_connect = False`, `at = None` |
+| `inp`, `out`, `inout`, `supply`, `ground`, `bias` | the port's name | `no_connect = False`, `at = None` |
+| `clock` | the port's name | `complement = None`, `no_connect = False`, `at = None` |
 | `port_group` | the group's name, a list of member ports |  |
 
 `inp` is an input signal, `out` an output signal, `inout` an inout signal,
 `supply` and `ground` inout supplies, `bias` an input bias and `clock` an input
 clock, as a script's and `ledare.schematic.schematic`'s. A port is the
 schematic's net of its name, so its name is letters and digits, as a label's is.
-`edge` is the edge of the cell where a parent joins the port, `"top"`,
-`"bottom"`, `"left"` or `"right"`
-([writing_a_block.md, Schematic](writing_a_block.md#schematic)); `complement`
-names a clock's complement, another port. Every argument is a literal: no drawn
-block's ports follow from its parameters, and neither a port nor a `port_group`
-takes `when`.
+`complement` names a clock's complement, another port. Every argument is a
+literal: no drawn block's ports follow from its parameters, and neither a port
+nor a `port_group` takes `when`.
 
 `port_group("name", [...])` declares a named ordered collection of ports in
 place without changing the module's flat SPICE pin order:

@@ -11,14 +11,14 @@ if tail_ua <= 0:
     fail("the tail current is %r uA, and a tail's current is positive" % tail_ua)
 
 ports([
-    inp("inp", edge = "bottom"),
-    inp("inn", edge = "bottom"),
-    out("outp", edge = "top"),
-    out("outn", edge = "top"),
-    inout("mid", edge = "left"),
-    bias("vb", edge = "right"),
-    clock("clk", edge = "top", complement = "clkb"),
-    clock("clkb", edge = "top", complement = "clk"),
+    inp("inp"),
+    inp("inn"),
+    out("outp"),
+    out("outn"),
+    inout("mid"),
+    bias("vb"),
+    clock("clk", complement = "clkb"),
+    clock("clkb", complement = "clk"),
     supply("vdd"),
     ground("vss"),
     ground("sub", no_connect = True),

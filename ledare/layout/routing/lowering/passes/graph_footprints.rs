@@ -5000,13 +5000,7 @@ fn anchored_nodes<S: Solver + Clone>(
     held_rows: &RowsHeld,
     constraints: &mut Constraints<S>,
 ) -> Result<(), Error> {
-    for (node, axis, value, reason) in graph_rows::anchors(
-        read.request,
-        &read.graph,
-        &read.nodes,
-        &read.runs,
-        &read.continuation_anchors,
-    ) {
+    for (node, axis, value, reason) in graph_rows::anchors(&read.continuation_anchors) {
         let variable = format!("{node}.{axis}");
         // A wire that continues a strip or rail starts at the strip's middle
         // across (moving with its row or frame) and inset along its end.

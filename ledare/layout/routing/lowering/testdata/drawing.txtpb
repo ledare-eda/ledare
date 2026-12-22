@@ -23,12 +23,10 @@ first {
     module {
       name: "pair"
       kind: MANUFACTURABLE
-      ports { name: "a" direction: INOUT edge: LEFT }
-      ports { name: "b" direction: INOUT edge: RIGHT }
+      ports { name: "a" direction: INOUT }
+      ports { name: "b" direction: INOUT }
       ports { name: "vss" direction: INOUT role: GROUND }
     }
-    edges { port: "a" edge: LEFT }
-    edges { port: "b" edge: RIGHT }
   }
   stated { shielded { net: "a" by: "vss" } }
   stated { two_cuts { at: "v" along: X } }
@@ -53,8 +51,6 @@ first {
     extent { x0: -700 y0: 50 x1: 700 y1: 950 }
     abutting: TOP
     abutting: LEFT
-    pin_positions { port: "b" at: 400 }
-    pin_positions { port: "a" at: -400 }
     matched_terminals {
       layer: "m1"
       net: "a"

@@ -685,8 +685,8 @@ fn geometry_port_groups_declare_shift_and_places_preserve_members() {
         port_group(
             "io",
             [
-                inp("a", edge = "left", at = (4, 10)),
-                out("y", edge = "right", at = (18, 10)),
+                inp("a", at = (4, 10)),
+                out("y", at = (18, 10)),
             ],
         ),
         supply("vdd"),
@@ -742,14 +742,8 @@ fn geometry_port_groups_declare_shift_and_places_preserve_members() {
 
     // `shift` shifts `at = (x, y)` on ports inside a port_group too.
     let shifted = shift(grouped, Axis::X, 10, 4).expect("shift succeeds");
-    assert!(
-        shifted.contains("inp(\"a\", edge = \"left\", at = (4, 10))"),
-        "{shifted}"
-    );
-    assert!(
-        shifted.contains("out(\"y\", edge = \"right\", at = (22, 10))"),
-        "{shifted}"
-    );
+    assert!(shifted.contains("inp(\"a\", at = (4, 10))"), "{shifted}");
+    assert!(shifted.contains("out(\"y\", at = (22, 10))"), "{shifted}");
 
     // `places` includes grouped ports cleanly.
     let report = places(&inputs).expect("places succeeds");
@@ -761,10 +755,10 @@ fn geometry_port_groups_declare_shift_and_places_preserve_members() {
 fn geometry_differential_pair_declares_without_requiring_mirrored_drawing() {
     let text = r#"schematic(
     ports = [
-        inp("inp", edge = "left", at = (4, 10)),
-        inp("inn", edge = "left", at = (4, 18)),
-        out("outp", edge = "right", at = (26, 6)),
-        out("outn", edge = "right", at = (26, 14)),
+        inp("inp", at = (4, 10)),
+        inp("inn", at = (4, 18)),
+        out("outp", at = (26, 6)),
+        out("outn", at = (26, 14)),
         ground("vss"),
     ],
     parts = {

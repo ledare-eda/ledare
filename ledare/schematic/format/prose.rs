@@ -5,8 +5,8 @@
 //! and `forward_biased`'s `why`, written as a `"""` block wrapped to the
 //! lines' width where that is lossless, by the rule that benches, specs and
 //! Stick share (docs/bench_format.md, "Prose"; the crate `prose_blocks`).
-//! Nothing else is prose: a name, a net, a class and an edge are `"..."`
-//! strings, and symbol `art` is a raw block.
+//! Nothing else is prose: a name, a net, and a class are `"..."` strings, and
+//! symbol `art` is a raw block.
 //!
 //! This module lays a block out at the format's width and indent, and words
 //! the reader's refusals of prose.

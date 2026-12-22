@@ -34,19 +34,15 @@ fn a_port_word_refuses_its_arguments_in_its_words() {
         ),
         (
             "inp(\"a\", complement = \"b\")",
-            "`inp` takes no `complement`: its keywords are `edge` and `no_connect`",
+            "`inp` takes no `complement`: its keyword is `no_connect`",
         ),
         (
-            "clock(\"a\", edg = \"top\")",
-            "`clock` takes no `edg`: its keywords are `edge`, `complement` and `no_connect`",
+            "inp(\"a\", edge = \"top\")",
+            "`inp` takes no `edge`: its keyword is `no_connect`",
         ),
         (
-            "inp(\"a\", edge = \"middle\")",
-            "`edge` is \"middle\": an edge is None, \"top\", \"bottom\", \"left\" or \"right\"",
-        ),
-        (
-            "inp(\"a\", edge = 1)",
-            "`edge` is an int: an edge is None, \"top\", \"bottom\", \"left\" or \"right\"",
+            "clock(\"a\", edge = \"top\")",
+            "`clock` takes no `edge`: its keywords are `complement` and `no_connect`",
         ),
         (
             "clock(\"a\", complement = 1)",
@@ -620,7 +616,7 @@ fn a_child_reads_its_ports() {
     assert_eq!(
         error(script),
         "test.schi.star:1:1: fail: struct(name=\"clk\", direction=\"input\", role=\"clock\", \
-         edge=None, complement=\"clkb\", group=None) [\"port_group\", \"ports\"]"
+         complement=\"clkb\", group=None) [\"port_group\", \"ports\"]"
     );
 }
 
@@ -636,13 +632,12 @@ fn a_child_reads_its_port_groups() {
         group: group.to_string(),
         ..Default::default()
     };
-    let mut b0 = make_port(
+    let b0 = make_port(
         "b0",
         port::Direction::INPUT,
         port::Role::SIGNAL,
         "bottom_plates",
     );
-    b0.edge = EnumValue::from(port::Edge::LEFT);
     let mut child_pkg = Package {
         top: "array".to_string(),
         modules: vec![Module {
@@ -700,15 +695,15 @@ fn a_child_reads_its_port_groups() {
     let inspect = concat!(
         "c = child(\"dac\")\n",
         "g = c.port_group(\"bottom_plates\")\n",
-        "fail(repr([(p.name, p.direction, p.role, p.edge, p.group) for p in g]) + \" | \" + \
+        "fail(repr([(p.name, p.direction, p.role, p.group) for p in g]) + \" | \" + \
          repr([(p.name, p.group) for p in c.ports]))\n",
     );
     assert_eq!(
         run(inspect, &kids),
         "test.schi.star:3:1: fail: \
-         [(\"b0\", \"input\", \"signal\", \"left\", \"bottom_plates\"), \
-          (\"b1\", \"input\", \"signal\", None, \"bottom_plates\"), \
-          (\"bd\", \"input\", \"signal\", None, \"bottom_plates\")] | \
+         [(\"b0\", \"input\", \"signal\", \"bottom_plates\"), \
+          (\"b1\", \"input\", \"signal\", \"bottom_plates\"), \
+          (\"bd\", \"input\", \"signal\", \"bottom_plates\")] | \
          [(\"top\", None), (\"b0\", \"bottom_plates\"), (\"b1\", \"bottom_plates\"), \
           (\"bd\", \"bottom_plates\"), (\"en\", None), (\"vss\", None)]"
     );
@@ -921,8 +916,8 @@ fn port_group_expands_in_place_and_preserves_member_and_group_places() {
         "ports([\n",
         "    out(\"top\"),\n",
         "    port_group(\"bottom_plates\", [\n",
-        "        inp(\"b0\", edge = \"bottom\"),\n",
-        "        inp(\"b1\", edge = \"bottom\"),\n",
+        "        inp(\"b0\"),\n",
+        "        inp(\"b1\"),\n",
         "    ]),\n",
         "    port_group(\"solo\", [clock(\"clk\", complement = \"clkb\")]),\n",
         "    clock(\"clkb\", complement = \"clk\"),\n",

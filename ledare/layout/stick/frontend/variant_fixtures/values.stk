@@ -29,7 +29,6 @@ layout(
         min_width(["out"], p().width, when = wide),
         min_width(["vss"], p().gap, layers = ["m2"] if gf180 else ["m2", "m3"]),
         spacing(["out"], ["vss"], times = fingers),
-        pins_at(p().pins),
         require(
             floor == -4 and remainder == 1 and negative_remainder == -1 and least_remainder == 0,
             why = "`//` and `%` round as Python's do",

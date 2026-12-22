@@ -22,7 +22,7 @@ use std::fmt;
 
 use circuit::{canonical, devices, names, validate};
 use circuit_rust_proto::ledare::{
-    Connection, Device, Instance, Module, Netlist as Body, Package, Port, device, module, port,
+    Connection, Device, Instance, Module, Netlist as Body, Package, Port, device, module,
 };
 use declarations_rust_proto::ledare::procedural::DeclaredPort;
 use ledare_literals::quoted;
@@ -405,21 +405,13 @@ fn listed(on: &[(String, String)]) -> String {
 }
 
 /// The port that `declared` states, built anew as `PortSpec.proto` builds
-/// it: its name, direction, role and complement, and its edge where it
-/// names one, which an unknown value doesn't.
+/// it: its name, direction, role, complement, and optional group.
 fn port_of(declared: &DeclaredPort) -> Port {
     let given = &declared.port;
-    let edge = match given.edge.as_known() {
-        Some(port::Edge::TOP | port::Edge::BOTTOM | port::Edge::LEFT | port::Edge::RIGHT) => {
-            given.edge
-        }
-        Some(port::Edge::EDGE_UNSPECIFIED) | None => Default::default(),
-    };
     Port {
         name: given.name.clone(),
         direction: given.direction,
         role: given.role,
-        edge,
         complement: given.complement.clone(),
         group: given.group.clone(),
         ..Default::default()

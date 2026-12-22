@@ -32,7 +32,7 @@ use devices::primitives::{Around, Stack, row_regions, via};
 use draw_finishing::{Checked, checked, checked_pad_passes, transform_of};
 use draw_inputs::{Failure, Inputs, Source};
 use draw_lowering::{Refusal, Said, applied, request, snapshot_of, state_of};
-use draw_rows::Drawing;
+use draw_rows::{Drawing, Object};
 use draw_state::Edge;
 use expansion_rust_proto::ledare::stick::{Expanded, FillExclusion, PassedPin};
 use geometry::{Rect, Transform};
@@ -147,12 +147,11 @@ fn pin_msg(net: &str, layer: &str, r: Rect, scope: &str) -> Pin {
     }
 }
 
-fn port_msg(name: &str, dir: port::Direction, role: port::Role, edge: port::Edge) -> Port {
+fn port_msg(name: &str, dir: port::Direction, role: port::Role) -> Port {
     Port {
         name: name.into(),
         direction: EnumValue::from(dir),
         role: EnumValue::from(role),
-        edge: EnumValue::from(edge),
         ..Default::default()
     }
 }
@@ -504,7 +503,6 @@ fn least_spaces_stmt(nets: &[&str], layers: &[&str], why: &str) -> Statement {
 struct ChainConfig<'a> {
     pdk_env: &'a str,
     areas: bool,
-    edged: bool,
     passed: bool,
     doubled: bool,
     extra_p_rect: Option<Rect>,
@@ -517,7 +515,6 @@ impl<'a> ChainConfig<'a> {
         Self {
             pdk_env,
             areas: false,
-            edged: false,
             passed: false,
             doubled: false,
             extra_p_rect: None,
@@ -552,18 +549,8 @@ impl ChainFixture {
             name: "unit".into(),
             kind: EnumValue::from(module::Kind::MANUFACTURABLE),
             ports: vec![
-                port_msg(
-                    "p",
-                    port::Direction::OUTPUT,
-                    port::Role::SIGNAL,
-                    port::Edge::EDGE_UNSPECIFIED,
-                ),
-                port_msg(
-                    "q",
-                    port::Direction::OUTPUT,
-                    port::Role::SIGNAL,
-                    port::Edge::EDGE_UNSPECIFIED,
-                ),
+                port_msg("p", port::Direction::OUTPUT, port::Role::SIGNAL),
+                port_msg("q", port::Direction::OUTPUT, port::Role::SIGNAL),
             ],
             body: Some(module::Body::Netlist(Box::new(Netlist {
                 nets: vec!["p".into(), "q".into()],
@@ -628,28 +615,13 @@ impl ChainFixture {
             ..Default::default()
         };
         let unit_bytes = unit_lib.encode_to_vec();
-        let a_edge = if cfg.edged {
-            port::Edge::TOP
-        } else {
-            port::Edge::EDGE_UNSPECIFIED
-        };
         let chain_mod = Module {
             name: "chain".into(),
             kind: EnumValue::from(module::Kind::MANUFACTURABLE),
             ports: vec![
-                port_msg("a", port::Direction::OUTPUT, port::Role::SIGNAL, a_edge),
-                port_msg(
-                    "mid",
-                    port::Direction::OUTPUT,
-                    port::Role::SIGNAL,
-                    port::Edge::EDGE_UNSPECIFIED,
-                ),
-                port_msg(
-                    "b",
-                    port::Direction::OUTPUT,
-                    port::Role::SIGNAL,
-                    port::Edge::EDGE_UNSPECIFIED,
-                ),
+                port_msg("a", port::Direction::OUTPUT, port::Role::SIGNAL),
+                port_msg("mid", port::Direction::OUTPUT, port::Role::SIGNAL),
+                port_msg("b", port::Direction::OUTPUT, port::Role::SIGNAL),
             ],
             body: Some(module::Body::Netlist(Box::new(Netlist {
                 nets: vec!["a".into(), "b".into(), "mid".into()],
@@ -1655,40 +1627,28 @@ fn no_file_holds_a_subcells_drawing_or_its_cell() {
 
 #[test]
 fn the_drawing_keeps_the_ports_of_its_part_as_given() {
-    // Declare a top edge on port `a` so clearing both `circuit.edges` and port-level `edge` on
-    // the subcell's cut is non-vacuous.
-    let mut cfg = ChainConfig::new("SKY130A");
-    cfg.edged = true;
+    let cfg = ChainConfig::new("SKY130A");
     let chain = ChainFixture::new(&cfg);
     let decls = frame_decls(vec![instances_row("one", &["X1"], &[], &[])], Vec::new());
     let inputs = chain.inputs(decls, Some(chain.part.clone()), Vec::new());
     let (mut drawing, inputs, _, placed) = place_inputs(inputs, "part_ports");
 
-    // Lowering's first request carries only the part's ports, with cut=true, empty edges, and
-    // cleared port-level edge fields.
+    // Lowering's first request carries only the part's ports, with cut=true.
     let snap = snapshot_of(&drawing, &inputs, &placed, &placed).expect("snapshot");
     let req = request::first(&snap, &Graph::default());
     let circuit = req.circuit.as_option().expect("circuit");
     assert!(circuit.cut);
-    assert!(circuit.edges.is_empty());
-    let req_ports: Vec<(&str, Option<port::Edge>)> = circuit
+    let req_ports: Vec<&str> = circuit
         .module
         .as_option()
         .expect("module")
         .ports
         .iter()
-        .map(|p| (p.name.as_str(), p.edge.as_known()))
+        .map(|p| p.name.as_str())
         .collect();
-    assert_eq!(
-        req_ports,
-        vec![
-            ("a", Some(port::Edge::EDGE_UNSPECIFIED)),
-            ("mid", Some(port::Edge::EDGE_UNSPECIFIED)),
-        ]
-    );
+    assert_eq!(req_ports, vec!["a", "mid"]);
 
-    // Independent root baseline: without `part`, `request::first` keeps both `circuit.edges` and
-    // port `a`'s top edge.
+    // Independent root baseline: without `part`, `request::first` keeps all block ports.
     let root_decls = frame_decls(
         vec![
             instances_row("one", &["X1"], &[], &[]),
@@ -1703,28 +1663,15 @@ fn the_drawing_keeps_the_ports_of_its_part_as_given() {
     let root_req = request::first(&root_snap, &Graph::default());
     let root_circuit = root_req.circuit.as_option().expect("root circuit");
     assert!(!root_circuit.cut);
-    let root_edges: Vec<(&str, Option<port::Edge>)> = root_circuit
-        .edges
-        .iter()
-        .map(|e| (e.port.as_str(), e.edge.as_known()))
-        .collect();
-    assert_eq!(root_edges, vec![("a", Some(port::Edge::TOP))]);
-    let root_ports: Vec<(&str, Option<port::Edge>)> = root_circuit
+    let root_ports: Vec<&str> = root_circuit
         .module
         .as_option()
         .expect("root module")
         .ports
         .iter()
-        .map(|p| (p.name.as_str(), p.edge.as_known()))
+        .map(|p| p.name.as_str())
         .collect();
-    assert_eq!(
-        root_ports,
-        vec![
-            ("a", Some(port::Edge::TOP)),
-            ("mid", Some(port::Edge::EDGE_UNSPECIFIED)),
-            ("b", Some(port::Edge::EDGE_UNSPECIFIED)),
-        ]
-    );
+    assert_eq!(root_ports, vec!["a", "mid", "b"]);
 
     // Attempting to pass a pin onto a non-part port ("b") is refused whole.
     let bad = Expanded {
@@ -2832,9 +2779,8 @@ fn a_pin_that_a_block_passed_is_of_its_drawing_within_it() {
 }
 
 #[test]
-fn a_subcells_drawing_finishes_by_no_edges() {
-    let mut cfg = ChainConfig::new("GF180MCUD");
-    cfg.edged = true;
+fn abutting_edges_require_meeting_wires_for_abutment_and_g13() {
+    let cfg = ChainConfig::new("GF180MCUD");
     let chain = ChainFixture::new(&cfg);
     let (mut drawing, mut inputs) = chain.subcell_drawing(None, false, "no_edges_sub");
     // Add a 400 nm tall BLOCK m3 pin pad on `a` flush with the top edge (y = 1.2..1.6 um, not
@@ -2861,25 +2807,24 @@ fn a_subcells_drawing_finishes_by_no_edges() {
     let crowded_m2 = "m2 (-0.8, 1.2)-(0.8, 1.6) um, a is 0 um from the cell's top edge, where \
                       the cell abuts its neighbours (Layout.abut): it keeps 0.155 um, half its \
                       layer's spacing or what it needs beyond the half that a neighbour's shape \
-                      keeps, unless the routing ends it at that edge as a pin or a rail, or it \
-                      is the pin of a port that the schematic joins there";
+                      keeps, unless the routing ends it at that edge as a pin or a rail";
     let crowded_m3_pad = "m3 (-0.8, 1.2)-(0.8, 1.6) um, a is 0 um from the cell's top edge, \
                           where the cell abuts its neighbours (Layout.abut): it keeps 0.155 um, \
                           half its layer's spacing or what it needs beyond the half that a \
                           neighbour's shape keeps, unless the routing ends it at that edge as a \
-                          pin or a rail, or it is the pin of a port that the schematic joins there";
+                          pin or a rail";
     let crowded_m3_strip = "m3 (-0.14, 0.4)-(0.14, 1.52) um, a is 0.08 um from the cell's top \
                             edge, where the cell abuts its neighbours (Layout.abut): it keeps \
                             0.155 um, half its layer's spacing or what it needs beyond the half \
                             that a neighbour's shape keeps, unless the routing ends it at that \
-                            edge as a pin or a rail, or it is the pin of a port that the \
-                            schematic joins there";
+                            edge as a pin or a rail";
     assert_eq!(
         step_problems(&res, "abutment"),
         &[crowded_m2, crowded_m3_pad, crowded_m3_strip, crowded_m2]
     );
-    // G13 `relax` ran before `abutment` and also received empty edges: widening `sub_strip` is
-    // blocked by "no room: the margin at an abutting edge", with no relaxed m3 strip drawn.
+    // G13 `relax` ran before `abutment` and also received empty meeting wires: widening
+    // `sub_strip` is blocked by "no room: the margin at an abutting edge", with no relaxed m3
+    // strip drawn.
     assert_eq!(step_problems(&res, "relax"), &[] as &[String]);
     let sub_g13_outcomes: Vec<(&str, Rect, &str)> = drawing
         .cell
@@ -2907,8 +2852,8 @@ fn a_subcells_drawing_finishes_by_no_edges() {
         "subcell G13 must not widen m3 at the abutting top edge"
     );
 
-    // Independent baseline: the same port `a` with edge=TOP on a root block (`part: None`)
-    // abutting at "top" gives BOTH `abutment` and G13 `relax` port `a`'s top edge shapes, so
+    // Independent baseline: adding top-edge meeting wires for `a` on a root block (`part: None`)
+    // abutting at "top" gives BOTH `abutment` and G13 `relax` `a`'s top edge shapes, so
     // `abutment` passes and G13 widens the vertical m3 strip symmetrically instead of blocking it
     // at the abutting edge.
     let decls = frame_decls(
@@ -2939,6 +2884,16 @@ fn a_subcells_drawing_finishes_by_no_edges() {
         Rect::new(-130, top_a.y1 - 400, 130, top_a.y1 - 140),
         "a",
     );
+    for (layer, rect) in [("m2", top_a), ("m3", root_pad)] {
+        root_drawing.own.meeting.push(Object::Lowered(
+            lowering_rust_proto::ledare::lowering::Meeting {
+                side: EnumValue::from(port::Edge::TOP),
+                shape: MessageField::some(shape_msg(layer, rect, "a", ShapeSource::BLOCK)),
+                ..Default::default()
+            }
+            .encode_to_vec(),
+        ));
+    }
     let upper = rect_of(rows_pin(rows, "one.X1.q").rect.as_option());
     let lower = rect_of(rows_pin(rows, "two.X2.p").rect.as_option());
     add_block_shape(
@@ -3046,18 +3001,8 @@ fn capacitor_module(tech: &Tech, name: &str, size_nm: i64) -> Module {
         name: name.into(),
         kind: EnumValue::from(module::Kind::MANUFACTURABLE),
         ports: vec![
-            port_msg(
-                "top",
-                port::Direction::INOUT,
-                port::Role::SIGNAL,
-                port::Edge::EDGE_UNSPECIFIED,
-            ),
-            port_msg(
-                "bottom",
-                port::Direction::INOUT,
-                port::Role::SIGNAL,
-                port::Edge::EDGE_UNSPECIFIED,
-            ),
+            port_msg("top", port::Direction::INOUT, port::Role::SIGNAL),
+            port_msg("bottom", port::Direction::INOUT, port::Role::SIGNAL),
         ],
         body: Some(module::Body::Netlist(Box::new(Netlist {
             nets: vec!["bottom".into(), "top".into()],
@@ -3148,30 +3093,10 @@ fn an_area_reaching_a_blocks_fill_in_a_subcell_names_the_block() {
         name: "beside".into(),
         kind: EnumValue::from(module::Kind::MANUFACTURABLE),
         ports: vec![
-            port_msg(
-                "top",
-                port::Direction::INOUT,
-                port::Role::SIGNAL,
-                port::Edge::EDGE_UNSPECIFIED,
-            ),
-            port_msg(
-                "bottom",
-                port::Direction::INOUT,
-                port::Role::SIGNAL,
-                port::Edge::EDGE_UNSPECIFIED,
-            ),
-            port_msg(
-                "ca",
-                port::Direction::INOUT,
-                port::Role::SIGNAL,
-                port::Edge::EDGE_UNSPECIFIED,
-            ),
-            port_msg(
-                "cb",
-                port::Direction::INOUT,
-                port::Role::SIGNAL,
-                port::Edge::EDGE_UNSPECIFIED,
-            ),
+            port_msg("top", port::Direction::INOUT, port::Role::SIGNAL),
+            port_msg("bottom", port::Direction::INOUT, port::Role::SIGNAL),
+            port_msg("ca", port::Direction::INOUT, port::Role::SIGNAL),
+            port_msg("cb", port::Direction::INOUT, port::Role::SIGNAL),
         ],
         body: Some(module::Body::Netlist(Box::new(Netlist {
             nets: vec!["bottom".into(), "ca".into(), "cb".into(), "top".into()],
@@ -3311,14 +3236,7 @@ fn the_drawings_devices_are_sorted_by_name() {
     // (`--drawing`) holds them by name.
     for &pdk_env in PDKS {
         let tech = tech_of(pdk_env);
-        let port = |name: &str| {
-            port_msg(
-                name,
-                port::Direction::INOUT,
-                port::Role::SIGNAL,
-                port::Edge::EDGE_UNSPECIFIED,
-            )
-        };
+        let port = |name: &str| port_msg(name, port::Direction::INOUT, port::Role::SIGNAL);
         let pkg = Package {
             top: "pair".into(),
             modules: vec![Module {
@@ -3393,18 +3311,8 @@ fn what_a_subcell_draws_is_drawn_in_the_block() {
                 name: "mim".into(),
                 kind: EnumValue::from(module::Kind::MANUFACTURABLE),
                 ports: vec![
-                    port_msg(
-                        "ca",
-                        port::Direction::INOUT,
-                        port::Role::SIGNAL,
-                        port::Edge::EDGE_UNSPECIFIED,
-                    ),
-                    port_msg(
-                        "cb",
-                        port::Direction::INOUT,
-                        port::Role::SIGNAL,
-                        port::Edge::EDGE_UNSPECIFIED,
-                    ),
+                    port_msg("ca", port::Direction::INOUT, port::Role::SIGNAL),
+                    port_msg("cb", port::Direction::INOUT, port::Role::SIGNAL),
                 ],
                 body: Some(module::Body::Netlist(Box::new(Netlist {
                     nets: vec!["ca".into(), "cb".into()],
@@ -3513,36 +3421,11 @@ fn switch_package(tech: &Tech) -> Package {
             name: "switch".into(),
             kind: EnumValue::from(module::Kind::MANUFACTURABLE),
             ports: vec![
-                port_msg(
-                    "a",
-                    port::Direction::INOUT,
-                    port::Role::SIGNAL,
-                    port::Edge::EDGE_UNSPECIFIED,
-                ),
-                port_msg(
-                    "y",
-                    port::Direction::INOUT,
-                    port::Role::SIGNAL,
-                    port::Edge::EDGE_UNSPECIFIED,
-                ),
-                port_msg(
-                    "clk",
-                    port::Direction::INPUT,
-                    port::Role::SIGNAL,
-                    port::Edge::EDGE_UNSPECIFIED,
-                ),
-                port_msg(
-                    "clkb",
-                    port::Direction::INPUT,
-                    port::Role::SIGNAL,
-                    port::Edge::EDGE_UNSPECIFIED,
-                ),
-                port_msg(
-                    "vss",
-                    port::Direction::INOUT,
-                    port::Role::GROUND,
-                    port::Edge::EDGE_UNSPECIFIED,
-                ),
+                port_msg("a", port::Direction::INOUT, port::Role::SIGNAL),
+                port_msg("y", port::Direction::INOUT, port::Role::SIGNAL),
+                port_msg("clk", port::Direction::INPUT, port::Role::SIGNAL),
+                port_msg("clkb", port::Direction::INPUT, port::Role::SIGNAL),
+                port_msg("vss", port::Direction::INOUT, port::Role::GROUND),
             ],
             body: Some(module::Body::Netlist(Box::new(Netlist {
                 nets: vec![
@@ -3816,18 +3699,8 @@ fn fill_exclusion_limit_keeps_flattened_subcell_scope() {
         name: "mim".into(),
         kind: EnumValue::from(module::Kind::MANUFACTURABLE),
         ports: vec![
-            port_msg(
-                "ca",
-                port::Direction::INOUT,
-                port::Role::SIGNAL,
-                port::Edge::EDGE_UNSPECIFIED,
-            ),
-            port_msg(
-                "cb",
-                port::Direction::INOUT,
-                port::Role::SIGNAL,
-                port::Edge::EDGE_UNSPECIFIED,
-            ),
+            port_msg("ca", port::Direction::INOUT, port::Role::SIGNAL),
+            port_msg("cb", port::Direction::INOUT, port::Role::SIGNAL),
         ],
         body: Some(module::Body::Netlist(Box::new(Netlist {
             nets: vec!["ca".into(), "cb".into()],
@@ -3978,18 +3851,8 @@ fn fill_exclusion_limit_keeps_flattened_subcell_scope() {
         name: "parent".into(),
         kind: EnumValue::from(module::Kind::MANUFACTURABLE),
         ports: vec![
-            port_msg(
-                "pa",
-                port::Direction::INOUT,
-                port::Role::SIGNAL,
-                port::Edge::EDGE_UNSPECIFIED,
-            ),
-            port_msg(
-                "pb",
-                port::Direction::INOUT,
-                port::Role::SIGNAL,
-                port::Edge::EDGE_UNSPECIFIED,
-            ),
+            port_msg("pa", port::Direction::INOUT, port::Role::SIGNAL),
+            port_msg("pb", port::Direction::INOUT, port::Role::SIGNAL),
         ],
         body: Some(module::Body::Netlist(Box::new(Netlist {
             nets: vec!["pa".into(), "pb".into()],
@@ -4069,18 +3932,8 @@ fn overlapping_keeps_flattened_subcell_scope() {
     let tech = tech_of("GF180MCUD");
     let cap_ports = |a: &str, b: &str| {
         vec![
-            port_msg(
-                a,
-                port::Direction::INOUT,
-                port::Role::SIGNAL,
-                port::Edge::EDGE_UNSPECIFIED,
-            ),
-            port_msg(
-                b,
-                port::Direction::INOUT,
-                port::Role::SIGNAL,
-                port::Edge::EDGE_UNSPECIFIED,
-            ),
+            port_msg(a, port::Direction::INOUT, port::Role::SIGNAL),
+            port_msg(b, port::Direction::INOUT, port::Role::SIGNAL),
         ]
     };
 

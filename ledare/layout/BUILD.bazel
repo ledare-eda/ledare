@@ -1804,63 +1804,6 @@ py_test(
     ],
 )
 
-# Parameters that state where pins stand, for abutting_pins_test.
-proto_library(
-    name = "stated_pins_test_proto",
-    srcs = ["stated_pins_test.proto"],
-    deps = ["//ledare:parameters_proto"],
-)
-
-py_proto_library(
-    name = "stated_pins_test_py_pb2",
-    deps = [":stated_pins_test_proto"],
-)
-
-# The descriptor set that types abutting_pins_test's diagrams: the cases'
-# parameters, which its rows read, and its stated pins', which its drawn
-# pair's read.
-descriptor_set(
-    name = "abutting_pins_descriptors",
-    testonly = True,
-    deps = [
-        ":stated_pins_test_proto",
-        "//ledare/layout/stick/cases:cases_proto",
-    ],
-)
-
-# A stated-pin stick diagram drawn through `stick_declarations`, `place_rows`,
-# `stick_expand`, and `draw` (abutting_pins_test.py). The boundary rules, the
-# lowering's and `finish`'s checks on the kept graphs, live in
-# `//ledare/layout/draw:draw_abutting_pins_test`.
-py_test(
-    name = "abutting_pins_test",
-    size = "small",
-    srcs = ["abutting_pins_test.py"],
-    data = [
-        "testdata/abutting_stated.stk",
-        ":abutting_pins_descriptors",
-        "//ledare/layout/stick:stick_expand",
-    ],
-    python_version = PYTHON_VERSION,
-    deps = [
-        ":cell_py_pb2",
-        ":cells",
-        ":errors",
-        ":placed_rows_testing",
-        ":stated_pins_test_py_pb2",
-        "//ledare:parameters_py_pb2",
-        "//ledare:runfiles",
-        "//ledare:units_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:testing",
-        "//ledare/schematic",
-        "//ledare/schematic/procedural:testing",
-        "//pdks/gf180mcuD:gf180mcuD_descriptor",
-        "//pdks/sky130A:sky130A_descriptor",
-        "//third_party/python:protobuf",
-    ],
-)
-
 # Parameters that state single cuts, for layout_test.
 proto_library(
     name = "layout_test_proto",
@@ -1889,9 +1832,7 @@ py_test(
     data = [
         "testdata/pinning_inverter.stk.star",
         "testdata/pinning_stage.stk.star",
-        "testdata/pinning_stage_unexported.stk.star",
         ":layout_test_descriptors",
-        "//ledare/layout/draw:finish_placed",
     ],
     python_version = PYTHON_VERSION,
     deps = [

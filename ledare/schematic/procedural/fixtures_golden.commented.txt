@@ -221,12 +221,12 @@ resistor("R2", "poly_high", a = "a", b = "b", body = "vs", l = 2000)
 == every_word.schi.star
 module every_word of every_word.schi.star
 ports at 12:1
-port inp input signal edge=bottom at 13:5
-port out output signal edge=top at 14:5
-port io inout signal edge=left at 15:5
-port clk input clock edge=top complement=clkb group=clocks at 19:13
-port clkb input clock edge=top complement=clk group=clocks at 20:13
-port nbias input bias edge=right at 23:5
+port inp input signal at 13:5
+port out output signal at 14:5
+port io inout signal at 15:5
+port clk input clock complement=clkb group=clocks at 19:13
+port clkb input clock complement=clk group=clocks at 20:13
+port nbias input bias at 23:5
 port vdd inout supply at 24:5
 port vss inout ground at 25:5
 port sub inout ground no_connect at 26:5

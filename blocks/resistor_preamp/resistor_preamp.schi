@@ -6,11 +6,11 @@ replica_fingers = p().input.fingers // p().tail_ratio
 
 schematic(
     ports = [
-        inp("inp", edge = "bottom", at = (26, 13)),
-        inp("inn", edge = "bottom", at = (46, 13)),
-        out("outp", edge = "top", at = (46, 10)),
-        out("outn", edge = "top", at = (26, 10)),
-        bias("ibias", edge = "bottom", at = (4, 9)),
+        inp("inp", at = (26, 13)),
+        inp("inn", at = (46, 13)),
+        out("outp", at = (46, 10)),
+        out("outn", at = (26, 10)),
+        bias("ibias", at = (4, 9)),
         supply("vdd"),
         ground("vss"),
     ],

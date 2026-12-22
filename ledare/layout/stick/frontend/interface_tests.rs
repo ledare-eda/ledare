@@ -51,15 +51,7 @@ fn simple_facts(port_names: &[&str], instances: &[(&str, &[(&str, &str)])]) -> F
     }
     let ports = port_names
         .iter()
-        .map(|p| {
-            (
-                (*p).to_string(),
-                Port {
-                    role: Role::Signal,
-                    edge: None,
-                },
-            )
-        })
+        .map(|p| ((*p).to_string(), Port { role: Role::Signal }))
         .collect();
     let metals = vec!["m1".into(), "m2".into(), "m3".into(), "m4".into()];
     let mut facts = Facts {
@@ -2327,6 +2319,23 @@ layout(
 
     let resolved = resolve_text(nested_ok, &facts)
         .unwrap_or_else(|e| panic!("valid nested private subcells with forwards must pass: {e:?}"));
+
+    // Private subcell accepts both guaranteed `line_at(landmark(...), ...)` and local
+    // `statements = [line_at(...)]`.
+    let nested_with_line_at = nested_ok
+        .replace(
+            "            landmarks = {\"mid_line\": midline(mid_col)},\n",
+            "            landmarks = {\"mid_line\": midline(mid_col)},\n            guarantees = [line_at(landmark(\"mid_line\"), x = 0)],\n",
+        )
+        .replace(
+            "        ],\n    )\n\ndef mid_sub():",
+            "        ],\n        statements = [line_at(midline(b2_col), x = 0)],\n    )\n\ndef mid_sub():",
+        );
+    let doc_la = read(&nested_with_line_at, &test_schema()).expect("private line_at parses");
+    assert!(print(&doc_la).contains("line_at(midline(b2_col), x = 0)"));
+    resolve_text(&nested_with_line_at, &facts).unwrap_or_else(|e| {
+        panic!("private subcell must allow both guaranteed and local line_at: {e:?}")
+    });
     let iface = resolved.interface.as_ref().expect("resolved interface");
     let fwd_names: Vec<(&str, bool)> = iface
         .ports

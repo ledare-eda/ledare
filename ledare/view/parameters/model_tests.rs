@@ -3,10 +3,10 @@
 
 use super::*;
 use parameters_view_rust_proto::ledare::view::parameters::{
-    ChildBlockValue, EdgePinEntry, EdgePinsValue, FieldDiff, FieldOrigin, LengthValue,
-    LifetimeValue, MapEntry, MapValue, MatchLevelValue, MosfetSizeValue, NestedMessageValue,
-    NoMatchedEnclosuresEntry, NoMatchedEnclosuresListValue, OriginKind, QuantityValue, RatioValue,
-    ScalarValue, SingleCutsEntry, SingleCutsListValue, scalar_value,
+    ChildBlockValue, FieldDiff, FieldOrigin, LengthValue, LifetimeValue, MapEntry, MapValue,
+    MatchLevelValue, MosfetSizeValue, NestedMessageValue, NoMatchedEnclosuresEntry,
+    NoMatchedEnclosuresListValue, OriginKind, QuantityValue, RatioValue, ScalarValue,
+    SingleCutsEntry, SingleCutsListValue, scalar_value,
 };
 
 fn sample_variant_data() -> ParametersViewData {
@@ -122,34 +122,6 @@ fn sample_variant_data() -> ParametersViewData {
             numerator: 1,
             denominator: 2,
             parts: vec!["MD1".into()],
-            ..Default::default()
-        }))),
-        ..Default::default()
-    });
-    params.fields.push(FieldView {
-        name: "pins".into(),
-        number: 6,
-        type_name: "repeated ledare.EdgePin".into(),
-        repeated: true,
-        is_set: true,
-        is_active: true,
-        value: Some(field_view::Value::EdgePins(Box::new(EdgePinsValue {
-            pins: vec![
-                EdgePinEntry {
-                    port: "inp".into(),
-                    at_nm: -650,
-                    given_in_nm: true,
-                    edge: "bottom".into(),
-                    ..Default::default()
-                },
-                EdgePinEntry {
-                    port: "inn".into(),
-                    at_nm: 650,
-                    given_in_nm: true,
-                    edge: "bottom".into(),
-                    ..Default::default()
-                },
-            ],
             ..Default::default()
         }))),
         ..Default::default()
@@ -302,23 +274,6 @@ fn builds_mosfet_metrics_lifetime_voltages_quantities_diffs_and_unset_fields() {
     assert_eq!(tail.w_eff_text, "8 \u{b5}m");
     assert_eq!(tail.bar_pct, "50.0%");
 
-    assert_eq!(page.parameters.edge_pins.len(), 1);
-    assert_eq!(page.parameters.edge_pins[0].edge_label, "bottom edge");
-    assert_eq!(
-        page.parameters.edge_pins[0].detail.probe_targets,
-        vec![
-            ProbeTargetModel {
-                kind: "net".into(),
-                name: "inp".into(),
-                group: "//demo:demo_fast@pdkA".into(),
-            },
-            ProbeTargetModel {
-                kind: "net".into(),
-                name: "inn".into(),
-                group: "//demo:demo_fast@pdkA".into(),
-            },
-        ]
-    );
     assert_eq!(
         inp.detail.probe_targets,
         vec![
@@ -333,15 +288,6 @@ fn builds_mosfet_metrics_lifetime_voltages_quantities_diffs_and_unset_fields() {
                 group: "//demo:demo_fast@pdkA".into(),
             },
         ]
-    );
-    assert_eq!(page.parameters.edge_pins[0].rulers.len(), 1);
-    assert_eq!(
-        page.parameters.edge_pins[0].rulers[0].ticks[0].coord_text,
-        "\u{2212}650 nm"
-    );
-    assert_eq!(
-        page.parameters.edge_pins[0].rulers[0].ticks[1].coord_text,
-        "+650 nm"
     );
 
     assert_eq!(page.parameters.unset_optional.len(), 1);
@@ -877,33 +823,33 @@ fn preserves_diff_literals_precision_invalid_lengths_and_nested_extensions_and_m
 }
 
 #[test]
-fn handles_extreme_int64_pin_coordinates_and_grid_quantity_diff_precision() {
+fn handles_extreme_int64_length_and_grid_quantity_diff_precision() {
     let mut params = MessageView {
         short_name: "EdgeParams".into(),
         ..Default::default()
     };
     params.fields.push(FieldView {
-        name: "pins".into(),
+        name: "min_offset".into(),
         number: 1,
-        type_name: "repeated ledare.EdgePin".into(),
-        repeated: true,
+        type_name: "ledare.Length".into(),
         is_set: true,
         is_active: true,
-        value: Some(field_view::Value::EdgePins(Box::new(EdgePinsValue {
-            pins: vec![
-                EdgePinEntry {
-                    port: "min_pin".into(),
-                    at_nm: i64::MIN,
-                    given_in_nm: true,
-                    ..Default::default()
-                },
-                EdgePinEntry {
-                    port: "max_pin".into(),
-                    at_nm: i64::MAX,
-                    given_in_nm: true,
-                    ..Default::default()
-                },
-            ],
+        value: Some(field_view::Value::Length(Box::new(LengthValue {
+            nm: i64::MIN,
+            given_in_nm: true,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    params.fields.push(FieldView {
+        name: "max_offset".into(),
+        number: 2,
+        type_name: "ledare.Length".into(),
+        is_set: true,
+        is_active: true,
+        value: Some(field_view::Value::Length(Box::new(LengthValue {
+            nm: i64::MAX,
+            given_in_nm: true,
             ..Default::default()
         }))),
         ..Default::default()
@@ -956,12 +902,15 @@ fn handles_extreme_int64_pin_coordinates_and_grid_quantity_diff_precision() {
         ..Default::default()
     };
     let page = build(&data, None);
-    let ticks = &page.parameters.edge_pins[0].rulers[0].ticks;
-    assert_eq!(ticks.len(), 2);
-    assert_eq!(ticks[0].port, "min_pin");
-    assert_eq!(ticks[0].coord_text, "\u{2212}9223372036854775.808 \u{b5}m");
-    assert_eq!(ticks[1].port, "max_pin");
-    assert_eq!(ticks[1].coord_text, "+9223372036854775.807 \u{b5}m");
+    assert_eq!(page.parameters.options.len(), 2);
+    assert_eq!(
+        page.parameters.options[0].value_text,
+        "\u{2212}9223372036854775.808 \u{b5}m"
+    );
+    assert_eq!(
+        page.parameters.options[1].value_text,
+        "9223372036854775.807 \u{b5}m"
+    );
 
     let req_cell = &page.requirements.as_ref().unwrap().quantities[0];
     assert_eq!(req_cell.old_value_text, "1.0000001 V");
@@ -1268,76 +1217,4 @@ fn disambiguated_cross_repo_child_preserves_unqualified_probe_group() {
     assert_eq!(wn_probes.len(), 1);
     assert_eq!(wn_probes[0].group, "//cell:cell@sky130A");
     assert_eq!(wn_probes[0].name, "MN");
-}
-
-#[test]
-fn groups_mixed_edge_pins_into_labeled_per_edge_rulers() {
-    let mut params = MessageView {
-        short_name: "MixedEdgeParams".into(),
-        ..Default::default()
-    };
-    params.fields.push(FieldView {
-        name: "pins".into(),
-        number: 1,
-        type_name: "repeated ledare.EdgePin".into(),
-        repeated: true,
-        is_set: true,
-        is_active: true,
-        value: Some(field_view::Value::EdgePins(Box::new(EdgePinsValue {
-            pins: vec![
-                EdgePinEntry {
-                    port: "inn".into(),
-                    at_nm: 2000,
-                    given_in_nm: true,
-                    edge: "left".into(),
-                    ..Default::default()
-                },
-                EdgePinEntry {
-                    port: "inp".into(),
-                    at_nm: -650,
-                    given_in_nm: true,
-                    edge: "bottom".into(),
-                    ..Default::default()
-                },
-                EdgePinEntry {
-                    port: "aux".into(),
-                    at_nm: 300,
-                    given_in_nm: true,
-                    edge: String::new(),
-                    ..Default::default()
-                },
-            ],
-            ..Default::default()
-        }))),
-        ..Default::default()
-    });
-    let data = ParametersViewData {
-        block: "//demo:mixed".into(),
-        name: "mixed".into(),
-        pdk: "pdkA".into(),
-        parameters: Some(params).into(),
-        ..Default::default()
-    };
-    let page = build(&data, None);
-    let ep = &page.parameters.edge_pins[0];
-    assert_eq!(ep.edge_label, "");
-    assert_eq!(ep.rulers.len(), 3);
-    assert_eq!(ep.rulers[0].edge_label, "bottom edge (x)");
-    assert_eq!(ep.rulers[0].ticks.len(), 1);
-    assert_eq!(ep.rulers[0].ticks[0].port, "inp");
-    // Scaled independently to bottom edge's own max_abs (650), not left edge's 2000.
-    assert!((ep.rulers[0].ticks[0].x - (160.0 - 82.0)).abs() < 1e-6);
-
-    assert_eq!(ep.rulers[1].edge_label, "left edge (y)");
-    assert_eq!(ep.rulers[1].ticks.len(), 1);
-    assert_eq!(ep.rulers[1].ticks[0].port, "inn");
-    assert!((ep.rulers[1].ticks[0].x - (160.0 + 82.0)).abs() < 1e-6);
-
-    assert_eq!(ep.rulers[2].edge_label, "unspecified edge");
-    assert_eq!(ep.rulers[2].ticks.len(), 1);
-    assert_eq!(ep.rulers[2].ticks[0].port, "aux");
-
-    assert!(ep.aria_label.contains("bottom edge (x): inp"));
-    assert!(ep.aria_label.contains("left edge (y): inn"));
-    assert!(ep.aria_label.contains("unspecified edge: aux"));
 }

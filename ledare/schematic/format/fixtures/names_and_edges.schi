@@ -5,12 +5,11 @@ schematic(
     ports = [
         inp("3a"),
         inp("a.b"),
-        out("o", edge = "middle"),
-        out("p", edge = 1),
+        out("o", edge = "top"),
         clock("clk", complement = "clk b"),
         clock("clk2", complement = 2),
         inp("a1"),
-        inp("a1", edge = "top"),
+        inp("a1"),
         ground("vss"),
     ],
     parts = {

@@ -55,9 +55,8 @@ segment where the cell's bounding box ends on that side: beyond every shape
 drawn so far, wells included, and the rest of the routing, or as far as the
 wire's minimum area needs. It proves the wire clear of the others over its whole
 length, and `finish` refuses a cell that something drawn after the lowering
-extends past it. Exported, it is a pin that reaches the edge where the schematic
-says a parent joins the port (`out("y", edge="top")`). A stick diagram writes
-one as a wire's or a column's `to`
+extends past it. Exported, it is a pin that reaches that edge of the cell. A
+stick diagram writes one as a wire's or a column's `to`
 ([stick_format.md](stick_format.md#edges-and-pins)). Where the cell abuts its
 neighbours on that side (`abut`, see
 [layout.md](layout.md#cells-that-abut-their-neighbours)), everything else keeps
@@ -134,12 +133,10 @@ pin on the rail, which is all of the rail's metal; and a wire's or a strap's pin
 between two columns landed among a set is the run from the set's first via to
 its last so, held a pad long as a whole, from the first member's start to the
 last's end, as a `run` export is, not each piece. Each member is the export's: a
-pin among them needs no wire, and a member's boundary at the port's edge stands
-where `pins_at` states the pin. An exported wire that a boundary ends at the
-edge where the schematic joins its port stands where the block's parameters
-state the port's pin (`pins_at(p().pins)`): the lowering puts the boundary
-there, in its own solve, and a place that the other relations can't meet makes
-it infeasible. No other coordinate is stated rather than solved.
+pin among them needs no wire. A line constrained by `line_at(...)` is lowered as
+a `BoundLine` equality in exact quarter-nm in the block's own solve, and a
+coordinate that the other relations can't meet makes it infeasible. No other
+coordinate is stated rather than solved.
 
 An exported pin is long enough for a parent to land on, wherever it is wide
 enough. The lowering holds each export's piece, its segment or with `run` its

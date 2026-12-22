@@ -84,8 +84,6 @@ pub enum Reading {
         /// Whether it is marked `LEGACY_REQUIRED`, so always set.
         required: bool,
     },
-    /// `repeated ledare.EdgePin`: `Pins`.
-    Pins,
     /// Another message, whose fields a further `.field` reads, of
     /// [`Schema`]'s messages at `index`.
     Message {
@@ -102,7 +100,6 @@ pub enum Reading {
 }
 
 const LENGTH: &str = "ledare.Length";
-const EDGE_PIN: &str = "ledare.EdgePin";
 /// A ratio, which a formula can't read (stick_format.md, "Typing from the
 /// parameters' descriptor"), though its fields are integers.
 const RATIO: &str = "ledare.Ratio";
@@ -264,11 +261,6 @@ impl Builder<'_> {
                             required,
                         }
                     }
-                }
-                FieldKind::List(SingularKind::Message(message_index))
-                    if pool.message(message_index).full_name() == EDGE_PIN =>
-                {
-                    Reading::Pins
                 }
                 FieldKind::List(_) => Reading::Unreadable {
                     what: "a repeated field".to_string(),

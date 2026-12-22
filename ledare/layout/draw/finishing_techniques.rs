@@ -261,8 +261,7 @@ impl Finishing<'_, '_> {
 
     /// The shapes that may reach each side, in the order of the sides
     /// (`SIDES`): the wires that the routing ended
-    /// there to meet a neighbour's, then the pins of the ports that the
-    /// schematic joins at an edge, each its layer, rectangle and net.
+    /// there to meet a neighbour's, each its layer, rectangle and net.
     pub(crate) fn edge_shapes(&self) -> Result<Vec<(Side, Reaching)>, Stop> {
         let allowed = self.allowed_shapes()?;
         Ok(SIDES
@@ -274,7 +273,6 @@ impl Finishing<'_, '_> {
 
     /// The shapes that may reach each side, by the sides' places in `SIDES`.
     fn allowed_shapes(&self) -> Result<Vec<Reaching>, Stop> {
-        let edges: HashMap<String, &'static str> = self.edges().into_iter().collect();
         let mut allowed: Vec<Reaching> = vec![Vec::new(); 4];
         let at = |word: &str| SIDES.iter().position(|(w, _)| *w == word);
         for object in &self.drawing.own.meeting {
@@ -296,15 +294,6 @@ impl Finishing<'_, '_> {
                     shape.layer.clone(),
                     cell_tree::rect(shape.rect.as_option()),
                     shape.net.clone(),
-                ));
-            }
-        }
-        for pin in &self.drawing.cell.pins {
-            if let Some(k) = edges.get(&pin.net).and_then(|w| at(w)) {
-                allowed[k].push((
-                    pin.layer.clone(),
-                    cell_tree::rect(pin.rect.as_option()),
-                    pin.net.clone(),
                 ));
             }
         }
@@ -471,8 +460,7 @@ impl Finishing<'_, '_> {
                     "{} {}{net} is {} um from the cell's {word} edge, where the cell abuts its \
                      neighbours (Layout.abut): it keeps {} um, half its layer's spacing or what \
                      it needs beyond the half that a neighbour's shape keeps, unless the routing \
-                     ends it at that edge as a pin or a rail, or it is the pin of a port that \
-                     the schematic joins there",
+                     ends it at that edge as a pin or a rail",
                     shape.layer,
                     shape.rect,
                     um_wide(distance),

@@ -211,20 +211,9 @@ fn parts_of(message: &lowering::Parts) -> Parts {
 
 fn circuit_of(message: &lowering::Circuit, field: &str) -> Result<Circuit, String> {
     let module = required(message.module.as_option(), "module", field)?;
-    let edges = unique(
-        &format!("{field}.edges"),
-        message.edges.iter().enumerate().map(|(i, e)| {
-            Ok((
-                e.port.clone(),
-                edge_of(&e.edge, &format!("{field}.edges[{i}].edge"))?,
-            ))
-        }),
-        |k| quoted(k),
-    )?;
     Ok(Circuit {
         name: message.name.clone(),
         module: module.clone(),
-        edges,
         cut: message.cut,
     })
 }
@@ -244,14 +233,6 @@ fn placed_of(message: &lowering::Placed, field: &str) -> Result<Placed, String> 
             .enumerate()
             .map(|(i, e)| edge_of(e, &format!("{field}.abutting[{i}]"))),
         |e| quoted(e.name()),
-    )?;
-    let pin_positions = unique(
-        &format!("{field}.pin_positions"),
-        message
-            .pin_positions
-            .iter()
-            .map(|p| Ok((p.port.clone(), p.at))),
-        |k| quoted(k),
     )?;
     // Every shape read, and refused where it is, before a member that comes
     // twice, as messages.py reads them.
@@ -279,7 +260,6 @@ fn placed_of(message: &lowering::Placed, field: &str) -> Result<Placed, String> 
         shapes,
         extent,
         abutting: abutting.into_iter().collect(),
-        pin_positions,
         matched_terminals: matched_terminals.into_iter().collect(),
         frozen: message.frozen,
         native_rows,

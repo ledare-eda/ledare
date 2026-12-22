@@ -55,8 +55,8 @@ message SampleParams {
   ledare.Ratio coupling = 3;
   // Optional matching level.
   ledare.MatchGroup.Level match_level = 4;
-  // Edge pins along cell boundary.
-  repeated ledare.EdgePin pins = 5;
+  reserved 5;
+  reserved pins;
   // Single-cut via waivers.
   repeated ledare.SingleCuts single_cuts = 6;
   // Matched enclosure waivers.

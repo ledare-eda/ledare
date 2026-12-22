@@ -8,7 +8,7 @@ layout is its stick diagram, crossed.stk."""
 
 ports([
     inout("a"),
-    inout("t", edge = "left"),
+    inout("t"),
     inout("n"),
     inout("y"),
     ground("vss"),

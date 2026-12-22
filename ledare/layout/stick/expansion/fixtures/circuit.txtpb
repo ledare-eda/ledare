@@ -14,9 +14,8 @@
 # vss, the centroids' fixtures', which ask for a common centroid (MA, MB),
 # for equal second moments (MC, MD) and for neither (ME, MF); the pair,
 # which asks for no unrelated conductors over its gates, and the loads,
-# which ask for the same metal over theirs, the statements' fixtures'. A
-# parent joins inp at the left edge and inn at the right, which pins_at.stk
-# places. Instances of child blocks, which the rows of cells' fixtures
+# which ask for the same metal over theirs, the statements' fixtures'.
+# Instances of child blocks, which the rows of cells' fixtures
 # (cells_*.stk) place as library.txtpb's cells: two of stage, of ports a, y,
 # vdd and vss, X1 from bias to mid and X2 from mid to tail; X3 of plug, X4 of
 # bar and X6 of tab, each of a port vss; X5 of big, of a port p, on bias;
@@ -33,8 +32,8 @@ top: "fixture"
 modules {
   name: "fixture"
   kind: MANUFACTURABLE
-  ports { name: "inp" direction: INPUT role: SIGNAL edge: LEFT }
-  ports { name: "inn" direction: INPUT role: SIGNAL edge: RIGHT }
+  ports { name: "inp" direction: INPUT role: SIGNAL }
+  ports { name: "inn" direction: INPUT role: SIGNAL }
   ports { name: "outp" direction: OUTPUT role: SIGNAL }
   ports { name: "outn" direction: OUTPUT role: SIGNAL }
   ports { name: "mid" direction: OUTPUT role: SIGNAL }

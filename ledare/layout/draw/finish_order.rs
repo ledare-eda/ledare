@@ -40,8 +40,6 @@ pub enum Fact {
     WideStubs,
     /// The PDK declares MOSFET marker layers (`LayoutRules.mos_markers`).
     MosMarkers,
-    /// The layout draws a block, not a subcell's own drawing.
-    Block,
     /// The cell abuts its neighbours.
     Abutting,
     /// The layout has native rows.
@@ -74,7 +72,6 @@ impl Fact {
             Fact::SharedPlate => "shared_plate",
             Fact::WideStubs => "wide_stubs",
             Fact::MosMarkers => "mos_markers",
-            Fact::Block => "block",
             Fact::Abutting => "abutting",
             Fact::NativeRows => "native_rows",
             Fact::Stated => "stated",
@@ -155,9 +152,7 @@ pub const CHECKS: &[(Step, When)] = &[
     (Step("wide_stubs"), When::All(&[Fact::WideStubs])),
     (Step("mos_markers"), When::All(&[Fact::MosMarkers])),
     (Step("unfound_names"), When::Always),
-    (Step("unreached"), When::All(&[Fact::Block])),
     (Step("short_of_edges"), When::Always),
-    (Step("misplaced"), When::All(&[Fact::Block])),
     (Step("abutment"), When::All(&[Fact::Abutting])),
     (Step("rows_techniques"), When::All(&[Fact::NativeRows])),
     (

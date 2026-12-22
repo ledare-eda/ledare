@@ -8,7 +8,7 @@ use std::fmt::Write;
 
 use circuit_rust_proto::ledare::port;
 use declarations_rust_proto::ledare::procedural::{self as proto, declared_intent::Intent, part};
-use schematic_words::{DeviceWord, edge_word, word_of};
+use schematic_words::{DeviceWord, word_of};
 
 /// `place` as `line:column`, its callers' after `via`.
 fn place(place: &buffa::MessageField<proto::Place, buffa::Inline<proto::Place>>) -> String {
@@ -121,9 +121,6 @@ pub fn describe(declarations: &proto::Declarations) -> String {
             _ => "unspecified",
         };
         let _ = write!(out, "port {} {direction} {role}", port.name);
-        if let Some(edge) = port.edge.as_known().and_then(edge_word) {
-            let _ = write!(out, " edge={edge}");
-        }
         if !port.complement.is_empty() {
             let _ = write!(out, " complement={}", port.complement);
         }

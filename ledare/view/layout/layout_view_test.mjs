@@ -189,7 +189,6 @@ function sampleSceneData() {
         name: "x",
         role: "INT",
         dir: "",
-        edge: "",
         color: "#f59e0b",
         mate: "out",
         rules: ["single_cuts"],
@@ -1793,7 +1792,7 @@ test("empty layers are hidden, disabled, and tagged 'empty' in Logical/Prop and 
   assert.equal(maskRows[1].querySelector("input").disabled, true);
 });
 
-test("Mask mode highlights full net polygons (including shared-track wires) and net-only statements like single_cuts and pins_at", async () => {
+test("Mask mode highlights full net polygons (including shared-track wires), net-only statements like single_cuts, and entity-scoped badge statements like cut_rooms", async () => {
   const scene = sampleSceneData();
   // Shared multi-net track (`ent.net = null`, matching StrongARM's `t_outp_outn`):
   // `t_x` carries net 0 on the left half and symmetry mate net 1 (`out`) on the right.
@@ -1802,11 +1801,34 @@ test("Mask mode highlights full net polygons (including shared-track wires) and 
     name: "out",
     role: "OUT",
     dir: "out",
-    edge: "top",
     color: "#38bdf8",
     mate: "x",
     rules: [],
     devices: [],
+  });
+  scene.entities.push({
+    name: "v0",
+    kind: "via",
+    title: "Via `v0` (x)",
+    source: "",
+    net: 0,
+    device: null,
+    layer: 2,
+    anchored: false,
+    freedom: "free",
+    lBox: [-59, 86, -51, 94],
+    // Deliberately wider than the lowered polygon below so the gold-edge check
+    // at (-800, 2600) verifies polygon highlighting rather than the pBox fallback.
+    pBox: [-1100, 2250, -200, 2950],
+    detail: "Via v0.",
+    heldBy: [],
+    leftOpen: [],
+    propNote: "Cut choice: 2×X (free, `c0`).",
+    mates: [],
+    nbrs: [],
+    unord: [],
+    statements: [],
+    overlays: [],
   });
   scene.pPolys = [
     [0, [[-2500, 300, 2500, 300, 2500, 1500, -2500, 1500]], null, 0, 0],
@@ -1814,6 +1836,8 @@ test("Mask mode highlights full net polygons (including shared-track wires) and 
     [2, [[-1500, 2400, 200, 2400, 200, 2800, -1500, 2800]], 0, null, 1],
     // Net 1 (`out`, symmetry mate) lowered M2 track spanning x = 800..2200, y = 2400..2800:
     [2, [[800, 2400, 2200, 2400, 2200, 2800, 800, 2800]], 1, null, 1],
+    // Via `v0` (entity 3) lowered M2 pad spanning x = -800..-500, y = 2450..2750:
+    [2, [[-800, 2450, -500, 2450, -500, 2750, -800, 2750]], 0, null, 3],
   ];
   scene.pMerged = [
     [0, [[-2500, 300, 2500, 300, 2500, 1500, -2500, 1500]], null, 0, null],
@@ -1835,22 +1859,22 @@ test("Mask mode highlights full net polygons (including shared-track wires) and 
       overlays: [],
     },
     {
-      id: "pins-at",
-      kind: "pins_at",
-      badge: "PIN",
-      title: "pins_at(x=-0.65 µm)",
+      id: "solver-rooms",
+      kind: "cut_rooms",
+      badge: "CUT",
+      title: "Solver via-cut choices (1)",
       source: "",
       why: "",
-      detail: "Fixes boundary port pin coordinate(s): x=-0.65 µm.",
-      nets: [0],
+      detail: "Lowering decided 1 via cut room(s): c0: 2×X (free).",
+      nets: [],
       devices: [],
-      entities: [],
+      entities: [3],
       overlays: [
         {
           k: "badge",
           l: [-55, 90],
           p: [-650, 2600],
-          label: "x=-0.65 µm",
+          label: "2×X",
           tone: "info",
         },
       ],
@@ -1903,16 +1927,16 @@ test("Mask mode highlights full net polygons (including shared-track wires) and 
     "Mask single_cuts statement highlights its target nets' lowered polygons",
   );
 
-  // 3. `pins_at` statement highlights net 0 AND places its coordinate badge in Mask mode.
-  //    Sample the wire edge at x=150 (away from the `x=-0.65 µm` badge at x=-650).
+  // 3. `cut_rooms` statement highlights its via entity AND places its cut-choice badge in Mask mode.
+  //    Sample the via pad edge at (-800, 2600).
   api.pin({ kind: "statement", index: 2 });
   assert.equal(
-    hasColorNear(150, 2800, isGold),
+    hasColorNear(-800, 2600, isGold),
     true,
-    "Mask pins_at statement highlights its pinned net's lowered polygons",
+    "Mask cut_rooms statement highlights its via entity's lowered polygon",
   );
   assert.equal(api.view.lastOverlayTags.length, 1);
-  assert.equal(api.view.lastOverlayTags[0].text, "x=-0.65 µm");
+  assert.equal(api.view.lastOverlayTags[0].text, "2×X");
 });
 
 test("Proportional <-> Mask preserves exact camera without vertical shift and via hover keeps nearby traces seamless", async () => {
@@ -1923,7 +1947,6 @@ test("Proportional <-> Mask preserves exact camera without vertical shift and vi
     name: "y",
     role: "INT",
     dir: "",
-    edge: "",
     color: "#38bdf8",
     mate: "",
     rules: [],
@@ -2741,7 +2764,6 @@ test("mask-only mode with devices and nets shows Layers/Devices/Nets tabs and hi
         name: "out",
         role: "SIG",
         dir: "OUT",
-        edge: "right",
         color: "#f59e0b",
         mate: "",
         rules: [],
@@ -2892,7 +2914,6 @@ test("mask highlights suppress hidden geometry under wildcard .lyp entries witho
         name: "out",
         role: "SIG",
         dir: "OUT",
-        edge: "",
         color: "#f59e0b",
         mate: "",
         rules: [],
@@ -5030,7 +5051,6 @@ test("Ports tab lists ordered groups and ungrouped ports, collapses, draws split
       name: "vdd",
       role: "PWR",
       dir: "",
-      edge: "top",
       color: "#ef4444",
       mate: "",
       rules: [],
@@ -5040,7 +5060,6 @@ test("Ports tab lists ordered groups and ungrouped ports, collapses, draws split
       name: "b0",
       role: "SIG",
       dir: "IN",
-      edge: "bottom",
       color: "#f59e0b",
       mate: "",
       rules: [],
@@ -5050,7 +5069,6 @@ test("Ports tab lists ordered groups and ungrouped ports, collapses, draws split
       name: "b1",
       role: "SIG",
       dir: "IN",
-      edge: "bottom",
       color: "#10b981",
       mate: "",
       rules: [],
@@ -5060,7 +5078,6 @@ test("Ports tab lists ordered groups and ungrouped ports, collapses, draws split
       name: "out",
       role: "SIG",
       dir: "OUT",
-      edge: "right",
       color: "#ec4899",
       mate: "",
       rules: [],
@@ -5070,7 +5087,6 @@ test("Ports tab lists ordered groups and ungrouped ports, collapses, draws split
       name: "x",
       role: "INT",
       dir: "",
-      edge: "",
       color: "#a855f7",
       mate: "",
       rules: [],
@@ -5084,7 +5100,6 @@ test("Ports tab lists ordered groups and ungrouped ports, collapses, draws split
       name: "vdd",
       role: "PWR",
       dir: "",
-      edge: "top",
       net: 0,
       pins: [{ layer: "m2", rect: [-2000, 2600, 2000, 2800] }],
     },
@@ -5092,7 +5107,6 @@ test("Ports tab lists ordered groups and ungrouped ports, collapses, draws split
       name: "b0",
       role: "SIG",
       dir: "IN",
-      edge: "bottom",
       group: "bits",
       net: 1,
       pins: [
@@ -5104,7 +5118,6 @@ test("Ports tab lists ordered groups and ungrouped ports, collapses, draws split
       name: "b1",
       role: "SIG",
       dir: "IN",
-      edge: "bottom",
       group: "bits",
       net: 2,
       pins: [],
@@ -5113,7 +5126,6 @@ test("Ports tab lists ordered groups and ungrouped ports, collapses, draws split
       name: "out",
       role: "SIG",
       dir: "OUT",
-      edge: "right",
       net: 3,
       pins: [{ layer: "m1", rect: [2400, 1000, 2800, 1400] }],
     },
@@ -5478,7 +5490,6 @@ function sampleInterfaceSceneData() {
       name: "busy",
       role: "SIG",
       dir: "IN",
-      edge: "left",
       color: "#38bdf8",
       mate: "",
       rules: [],
@@ -5488,7 +5499,6 @@ function sampleInterfaceSceneData() {
       name: "clk",
       role: "SIG",
       dir: "IN",
-      edge: "right",
       color: "#ec4899",
       mate: "",
       rules: [],
@@ -5498,7 +5508,6 @@ function sampleInterfaceSceneData() {
       name: "b0",
       role: "SIG",
       dir: "IN",
-      edge: "bottom",
       color: "#f59e0b",
       mate: "",
       rules: [],
@@ -5508,7 +5517,6 @@ function sampleInterfaceSceneData() {
       name: "b1",
       role: "SIG",
       dir: "IN",
-      edge: "bottom",
       color: "#10b981",
       mate: "",
       rules: [],
@@ -5518,7 +5526,6 @@ function sampleInterfaceSceneData() {
       name: "vref",
       role: "PWR",
       dir: "",
-      edge: "top",
       color: "#f97316",
       mate: "",
       rules: [],
@@ -5528,7 +5535,6 @@ function sampleInterfaceSceneData() {
       name: "int_bus",
       role: "INT",
       dir: "",
-      edge: "",
       color: "#a855f7",
       mate: "",
       rules: [],
@@ -7202,7 +7208,6 @@ test("Proportional and Logical views render placed child boundaries, cavity-excl
       name: "topp",
       role: "SIG",
       dir: "OUT",
-      edge: "bottom",
       color: "#38bdf8",
       mate: "",
       rules: [],
@@ -7212,7 +7217,6 @@ test("Proportional and Logical views render placed child boundaries, cavity-excl
       name: "vdd",
       role: "PWR",
       dir: "",
-      edge: "top",
       color: "#ef4444",
       mate: "",
       rules: [],
@@ -7757,7 +7761,6 @@ test("Interface sidebar exposes placed child portGroups with collapsed warnings 
       name: "o0_net",
       role: "SIG",
       dir: "OUT",
-      edge: "bottom",
       color: "#38bdf8",
       mate: "",
       rules: [],
@@ -7767,7 +7770,6 @@ test("Interface sidebar exposes placed child portGroups with collapsed warnings 
       name: "o1_net",
       role: "SIG",
       dir: "OUT",
-      edge: "bottom",
       color: "#f59e0b",
       mate: "",
       rules: [],
@@ -8531,7 +8533,6 @@ test("Hiding a layer hides placed child metal, overlays, and hit targets and kee
       name: "topp",
       role: "SIG",
       dir: "OUT",
-      edge: "bottom",
       color: "#38bdf8",
       mate: "",
       rules: [],
@@ -8902,7 +8903,6 @@ test("Empty report-only interface preserves ordinary circuit Ports list and keyb
       name: "inp",
       role: "SIG",
       dir: "IN",
-      edge: "left",
       group: "diff_in",
       net: 0,
       pins: [{ layer: "m1", rect: [-1500, 1500, -1200, 2600] }],
@@ -8911,7 +8911,6 @@ test("Empty report-only interface preserves ordinary circuit Ports list and keyb
       name: "inn",
       role: "SIG",
       dir: "IN",
-      edge: "right",
       group: "diff_in",
       net: 0,
       pins: [{ layer: "m1", rect: [1200, 1500, 1500, 2600] }],
@@ -8920,7 +8919,6 @@ test("Empty report-only interface preserves ordinary circuit Ports list and keyb
       name: "vdd",
       role: "PWR",
       dir: "",
-      edge: "top",
       group: "",
       net: 0,
       pins: [{ layer: "m2", rect: [-1500, 2500, 1500, 2800] }],
@@ -9093,7 +9091,6 @@ test("Logical selection distinguishes distinct forwarded sites and own-metal bus
       name: "vdd",
       role: "PWR",
       dir: "",
-      edge: "top",
       color: "#f59e0b",
       mate: "",
       rules: [],
@@ -9581,7 +9578,6 @@ test("Direct vertical and horizontal mating seams render and hit-test in Proport
       name: "vdd",
       role: "PWR",
       dir: "",
-      edge: "",
       color: "#fff",
       mate: "",
       rules: [],
@@ -12526,7 +12522,6 @@ function comparatorSceneData() {
     name,
     role: "SIG",
     dir: "",
-    edge: "",
     color: "#38bdf8",
     mate: "",
     rules: [],

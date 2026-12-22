@@ -267,20 +267,19 @@ bazel build --output_groups=fragment //blocks/strongarm:strongarm_four_tracks_sk
 It renders a standalone interactive HTML page (or composable fragment) of the
 target's effective parameters and requirements on that PDK, with structured
 treatments for Ledare's built-in types (`ledare.MosfetSize`, `ledare.Lifetime`,
-`ledare.EdgePin`, `ledare.SingleCuts`, `ledare.NoMatchedEnclosures`,
-`ledare.Ratio`, `ledare.MatchGroup.Level`, `ledare.Length`, `ledare.Quantity`),
-recursive child block cards, per-field provenance (`file`, `BUILD`, `variant`,
-`default`, child target), inline fold drawers with `.proto` docstrings and
-derived values, a **Diff** tab for variants, and a **.txtpb** tab with the
-canonical merged textproto sources. From the PDK descriptor it adds nominal
-supply voltages to `Lifetime`; from the block's elaborated circuit protobuf
+`ledare.SingleCuts`, `ledare.NoMatchedEnclosures`, `ledare.Ratio`,
+`ledare.MatchGroup.Level`, `ledare.Length`, `ledare.Quantity`), recursive child
+block cards, per-field provenance (`file`, `BUILD`, `variant`, `default`, child
+target), inline fold drawers with `.proto` docstrings and derived values, a
+**Diff** tab for variants, and a **.txtpb** tab with the canonical merged
+textproto sources. From the PDK descriptor it adds nominal supply voltages to
+`Lifetime`; from the block's elaborated circuit protobuf
 (`<name>_<pdk>_schematic_circuit.binpb`, and for schematic-file parents its
-existing `children_circuits` hierarchy) it adds authoritative cell edges on
-`EdgePin` and validates device references; and when a block or child has a drawn
-`.schi` schematic it adds MOSFET polarity and part names (cross-probing with
-other views under the same `data-probe-group`) and dummy-switch parts on
-`Ratio`. It runs no layout or simulation action and works on schematic-file
-blocks without a layout or spec as well.
+existing `children_circuits` hierarchy) it validates device references; and when
+a block or child has a drawn `.schi` schematic it adds MOSFET polarity and part
+names (cross-probing with other views under the same `data-probe-group`) and
+dummy-switch parts on `Ratio`. It runs no layout or simulation action and works
+on schematic-file blocks without a layout or spec as well.
 
 ## Schematic
 
@@ -293,8 +292,8 @@ optional block symbol, placed parts sized by the parameters `p()`, and explicit
 ```python
 schematic(
     ports = [
-        inp("a", edge = "top", at = (4, 9)),
-        out("y", edge = "top", at = (14, 9)),
+        inp("a", at = (4, 9)),
+        out("y", at = (14, 9)),
         supply("vdd"),
         ground("vss"),
     ],
@@ -423,17 +422,10 @@ description
   spec tests remain mandatory before and after layout. Geometric/electrical
   checks of resistor, capacitor and instance matching are still unimplemented
   and reported as unchecked where applicable.
-- A port whose parent joins it at an edge of the cell says so:
-  `out("y", edge = "top")`, `inp("a", edge = "bottom")`, or `"left"` or
-  `"right"`, which a diagram's or a script's pins reach. That is intent, like
-  the pairs: the layout's pins must reach that edge (`finish` checks), and need
-  reach no other (see
+- Edge reach and mating sides are declared on the layout's physical interface
+  (`interface(...)`, `reaches(...)`, `continuable(...)`), not on schematic ports
+  (see
   [Pins and the edges a parent joins](layout.md#pins-and-the-edges-a-parent-joins)).
-  A port without an edge promises a parent none: a parent joins it where its
-  pins are, and explain notes one whose pins reach one edge only, the edge to
-  declare once a parent is to join it there. The edge is part of the circuit, so
-  declaring one changes the module's hash, and so its cell's name: a block
-  declared with other edges is another module, with a cell of its own.
 - Nets that a drawing doesn't label are named after a device's terminal
   (`M1.d`). Label the ones benches probe or that you will read about in reports:
   a probe of `DUT/M1.d` reads M1's drain itself, the mean of its fingers' after
@@ -2945,13 +2937,14 @@ layout(
   within each side.
 - Blocks can also meet edge to edge, their pins joined by abutment: a block
   whose layout states where it abuts its neighbours (`abut(edge, ...)`) keeps
-  its shapes from its edges but for its pins and rails there, and states where
-  its pins stand (`pins_at`); the parent's diagram stands two rows of cells edge
-  to edge (`exact_gap(upper, lower, 0)`) and moves the lower so that the pins
-  meet (`meet`), mirroring a half of a row where its schematic pairs the cells,
-  as `blocks/dac_comparator` stands the capacitor arrays under the comparator,
-  their top plates' pins under its inputs (see "Cells that abut their
-  neighbours" in [layout.md](layout.md#cells-that-abut-their-neighbours), and
+  its shapes from its edges except for its offered mating ends and rails there,
+  and can fix line positions with `line_at(...)`; the parent's diagram stands
+  two rows of cells edge to edge (`exact_gap(upper, lower, 0)`) and moves the
+  lower so that the pins meet (`meet`), mirroring a half of a row where its
+  schematic pairs the cells, as `blocks/dac_comparator` stands the capacitor
+  arrays under the comparator, their top plates' pins under its inputs (see
+  "Cells that abut their neighbours" in
+  [layout.md](layout.md#cells-that-abut-their-neighbours), and
   [stick_format.md, Rows of cells](stick_format.md#rows-of-cells)).
 - The GDS has a cell per module: the buffer's, with references to the inverters'
   cells (one cell, if both are the same size). LVS compares each cell with its

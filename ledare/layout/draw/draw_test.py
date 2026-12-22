@@ -39,7 +39,6 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ledare import block as block_lib
-from ledare import parameters_pb2, units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, layout_test_pb2
 from ledare.layout.cell import CellError
@@ -68,7 +67,7 @@ from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.rows.placed_pb2 import Rows
 from ledare.layout.statements_pb2 import Statement, Statements
 from ledare.layout.stick import diagram
-from ledare.layout.stick.drawer_fixtures import cut, pinned, twice_pinned
+from ledare.layout.stick.drawer_fixtures import cut
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import TechError
 from ledare.literals import quoted
@@ -76,7 +75,6 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
-from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block, Generator
 from ledare.tests.stick_block_test.drawn_pb2 import DrawnParameters
 from ledare.units import nm
@@ -3275,35 +3273,6 @@ class LoweringTest(_Expected):
         found = self.assertLoweredAlike(argv)
         self.assertEqual(found.status, 0, found)
 
-    def test_a_pins_length_is_read_as_python_reads_it(self) -> None:
-        # d's pin at the top edge, its place unset, or no whole number of
-        # nm: refused alike, before the lowering is asked.
-        for at, words in (
-            (units_pb2.Length(), b"length is unset"),
-            (units_pb2.Length(um=0.0001), b"0.0001 um is not a whole number of"),
-        ):
-            with self.subTest(at=str(at)):
-                argv = self.line("transistor")
-                circuit = self.work / "circuit.binpb"
-                package = circuit_pb2.Package.FromString(circuit.read_bytes())
-                top = next(m for m in package.modules if m.name == package.top)
-                next(p for p in top.ports if p.name == "d").edge = circuit_pb2.Port.TOP
-                circuit.write_bytes(package.SerializeToString())
-
-                def placed(expanded: Any, at: Any = at) -> None:
-                    del expanded.pins_at[:]
-                    expanded.pins_at.add(port="d").at.CopyFrom(at)
-
-                self.expansion(placed)
-                found, record = self.assertRecordedAlike(argv)
-                self.assertEqual(found.requests, ())
-                self.assertIn(words, found.stderr)
-                # units.py's ValueError, which its record names.
-                self.assertEqual(
-                    (record.stage, record.refusal_class),
-                    (DrawFailure.LOWERING, "ValueError"),
-                )
-
     def test_a_within_by_its_points_is_refused_before_the_request(self) -> None:
         # A within that holds its item's points at an end, or on layers,
         # which graph_messages.py's `_within_message` refuses as the first
@@ -3340,63 +3309,6 @@ class LoweringTest(_Expected):
                 self.assertEqual(
                     (record.stage, record.refusal_class), (DrawFailure.LOWERING, "")
                 )
-
-    def test_an_infinite_stated_pin_ends_alike(self) -> None:
-        # The parameters' pin of d at infinite µm, or at µm whose nm overflow
-        # a double: `round`'s OverflowError, which ended the Python before
-        # it placed the rows, alike, class and words; and the program's
-        # record of it, which a drawer in a tool's process raises again as
-        # the OverflowError (Sol's second re-check of commit d5eedcf6d).
-        argv = self.line("transistor")
-        descriptors = _runfile("STATED_DESCRIPTORS")
-        written = self.work / "failure.binpb"
-        for um in (float("inf"), float("-inf"), 1e306):
-            with self.subTest(um=um):
-                pinned = layout_test_pb2.Pinned(
-                    pins=[parameters_pb2.EdgePin(port="d", at=units_pb2.Length(um=um))]
-                )
-                binary = self.work / "pinned.binpb"
-                binary.write_bytes(pinned.SerializeToString())
-                text = self.work / "pinned.txtpb"
-                text.write_text("# proto-message: ledare.layout_test.Pinned\n")
-                words = [
-                    os.fsencode(f"--descriptors={descriptors}")
-                    if w.startswith(b"--descriptors=")
-                    else os.fsencode(f"--parameters-text={text}")
-                    if w.startswith(b"--parameters-text=")
-                    else os.fsencode(f"--parameters={binary}")
-                    if w.startswith(b"--parameters=")
-                    else w
-                    for w in argv
-                ]
-                found = self.assertLoweredAlike(words)
-                self.assertEqual(
-                    (found.failed and found.failed[0], found.said),
-                    ("OverflowError", "cannot convert float infinity to integer"),
-                )
-                written.unlink(missing_ok=True)
-                ran = subprocess.run(
-                    [_runfile("DRAW"), *words, b"--failure=" + os.fsencode(written)],
-                    capture_output=True,
-                    check=False,
-                )
-                self.assertEqual(ran.returncode, 1, ran.stderr)
-                record = DrawFailure.FromString(written.read_bytes())
-                (block,) = (w[8:] for w in words if w.startswith(b"--block="))
-                self.assertEqual(
-                    (record.kind, record.error_class, record.at, record.words),
-                    (
-                        DrawFailure.RAISED,
-                        "OverflowError",
-                        block,
-                        "cannot convert float infinity to integer",
-                    ),
-                )
-                with self.assertRaises(OverflowError) as caught:
-                    diagram_drawer.run_drawing(
-                        Path(_runfile("DRAW")), [os.fsdecode(w) for w in words]
-                    )
-                self.assertEqual(str(caught.exception), found.said)
 
     def test_an_apply_that_fails_partway_ends_alike(self) -> None:
         # What the lowering drew applied step by step, each as the Python's
@@ -3577,27 +3489,20 @@ class LoweringTest(_Expected):
         self.assertIsNotNone(lowered)
         self.assertIsNotNone(chose)
 
-    def test_the_lowering_is_given_the_edges_and_pins_and_a_refusal_writes_none(
+    def test_the_lowering_is_given_the_edges_and_a_refusal_writes_none(
         self,
     ) -> None:
-        # pinned.stk, its drain's pin's place stated by the parameters, its
-        # expansion abutting its top and bottom edges, as a diagram's `abut`
-        # gives them: the first request carries both, whole; and with
-        # `finish` refused, two markers of the fill exclusion 10 um apart
-        # (`crowded`), in its words and, by its record, at its stage, so that
-        # no refusal before `finish` passes, the program, run whole, writes
-        # none of its files, so that neither stays of a refused drawing, as
-        # the Python's drawing step kept neither (`Layout.transaction`, whose
-        # cases went from stick's diagram_test). Run outside the comparison,
-        # the stand-in keeping each request (draw_runs.written), so that no
-        # expectation records it.
-        given = layout_test_pb2.Pinned(
-            pins=[parameters_pb2.EdgePin(port="d", at=nm(560))]
-        )
-        argv = self.line("pinned", schematic_at=(pinned, given))
+        # transistor.stk, its expansion abutting its top and bottom edges, as a
+        # diagram's `abut` gives them: the first request carries the abutting
+        # edges, whole; and with `finish` refused, two markers of the fill
+        # exclusion 10 um apart (`crowded`), in its words and, by its record,
+        # at its stage, so that no refusal before `finish` passes, the program,
+        # run whole, writes none of its files, so that neither stays of a
+        # refused drawing. Run outside the comparison, the stand-in keeping
+        # each request (draw_runs.written), so that no expectation records it.
+        argv = self.line("transistor")
 
         def abutted(expanded: Any) -> None:
-            self.assertEqual([p.port for p in expanded.pins_at], ["d"])
             expanded.abut[:] = ["top", "bottom"]
 
         self.expansion(abutted)
@@ -3612,7 +3517,7 @@ class LoweringTest(_Expected):
         self.assertEqual(
             said[0],
             "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can't "
-            "be drawn from its stick diagram, pinned.stk (step draw): nothing that "
+            "be drawn from its stick diagram, transistor.stk (step draw): nothing that "
             "reads the layout can be built until it can.",
         )
         self.assertIn(
@@ -3648,9 +3553,6 @@ class LoweringTest(_Expected):
         placed = lowering_pb2.LoweringRequest.FromString(found.requests[0]).first.placed
         self.assertEqual(
             list(placed.abutting), [circuit_pb2.Port.TOP, circuit_pb2.Port.BOTTOM]
-        )
-        self.assertEqual(
-            list(placed.pin_positions), [lowering_pb2.PinPosition(port="d", at=560)]
         )
 
     def test_a_crowded_fill_exclusion_is_found_alike(self) -> None:
@@ -4493,22 +4395,6 @@ class LoweringTest(_Expected):
         self.assertIn(b"contradictory geometry constraints", found.stderr)
 
 
-@schematic_script(parameters=layout_test_pb2.Stated)
-def cut_at_edges(p: layout_test_pb2.Stated, pdk: Pdk) -> str:
-    """stick/drawer_fixtures.py's `cut`, its two transistors in a chain, M1's
-    drain on mid, M2's gate, its drain's and gate's ports at the edges that
-    `EDGE_PORTS` takes them to: a subcell that draws M1 alone crosses its
-    cut on mid, g and s, and M2, outside it, stays in the block's
-    netlist."""
-    del p
-    length = pdk.device_class("core").min_length_nm
-    return f"""
-        ports([inout("d", edge = "top"), inp("g", edge = "bottom"), ground("s")])
-        nmos("M1", "core", d = "mid", g = "g", s = "s", b = "s", w = {2 * length}, l = {length})
-        nmos("M2", "core", d = "d", g = "mid", s = "s", b = "s", w = {2 * length}, l = {length})
-    """
-
-
 def _stated_drawer(
     name: str,
     schematic: Generator[Any],
@@ -4628,40 +4514,6 @@ class SubcellDrawingTest(_Expected):
         (top,) = [c for c in library.cells if c.name == library.top]
         return top
 
-    def test_a_subcells_drawing_reads_none_of_the_blocks_pins_places(self) -> None:
-        # Parameters whose pins the block's placement refuses, stated in two
-        # fields, and whose pin its drawing refuses, at a place off the grid,
-        # draw the subcell whose part owns the transistor alike, and as the
-        # block draws without pins stated.
-        pdk = pdk_testing.load("gf180mcuD")
-        twice = layout_test_pb2.TwicePinned(
-            first=[parameters_pb2.EdgePin(port="d", at=nm(560))],
-            second=[parameters_pb2.EdgePin(port="d", at=nm(560))],
-        )
-        off_grid = layout_test_pb2.Pinned(
-            pins=[parameters_pb2.EdgePin(port="d", at=nm(561))]
-        )
-        with self.assertRaisesRegex(LayoutError, r"2 fields of stated pins"):
-            _stated_drawer("transistor", twice_pinned).draw(twice, pdk)
-        with self.assertRaisesRegex(
-            LayoutError, r"d's pin is stated at 561 nm, off the \d+ nm grid"
-        ):
-            _stated_drawer("pinned", pinned).draw(off_grid, pdk)
-        unpinned = _stated_drawer("transistor", pinned).draw(
-            layout_test_pb2.Pinned(), pdk
-        )
-        (block_cell,) = [
-            c for c in unpinned.library.cells if c.name == unpinned.library.top
-        ]
-        for schematic, parameters in ((twice_pinned, twice), (pinned, off_grid)):
-            with self.subTest(schematic=schematic.name):
-                argv, _ = self.part_line(
-                    "transistor", schematic, parameters, ("d", "g", "s")
-                )
-                top = self.drawn_part(argv)
-                self.assertTrue(top.name.endswith("/half"), top.name)
-                self.assertCountEqual(top.geometry.shapes, block_cell.geometry.shapes)
-
     def test_a_subcell_pins_a_net_inside_the_block_that_crosses_its_cut(
         self,
     ) -> None:
@@ -4705,23 +4557,16 @@ class SubcellDrawingTest(_Expected):
         top = self.drawn_part(argv)
         self.assertIn("mid", {p.net for p in top.geometry.pins})
 
-    def test_a_subcells_request_names_no_edges(self) -> None:
+    def test_a_subcells_request_keeps_part_ports_and_whole_netlist(self) -> None:
         # The first request of a subcell's own drawing, as the program hands
         # it the lowering's program (through the shared stand-in,
         # lower_stand_in, which records each request and forwards it to the
-        # lowering's program itself, no run of the Python's replayed), of
-        # fixtures/cut.stk's M1 in the block of two transistors whose drain
-        # and gate ports stand at its top and bottom edges: its module's
-        # ports its part's, the nets that cross its cut, g among them, at no
-        # edge, as the block's ports' edges stand where its pins don't; and
-        # its netlist whole, M2 outside the part among it, for the pairs'
-        # checks.
+        # lowering's program itself), of fixtures/cut.stk's M1 in the block of
+        # two transistors: its module's ports are its part's, the nets that
+        # cross its cut, and its netlist stays whole, M2 outside the part among
+        # it, for the pairs' checks.
         argv, block = self.part_line(
-            "cut", cut_at_edges, layout_test_pb2.Stated(), ("g", "mid", "s")
-        )
-        self.assertEqual(
-            {p.name: p.edge for p in block.module.ports if p.edge},
-            {"d": circuit_pb2.Port.TOP, "g": circuit_pb2.Port.BOTTOM},
+            "cut", cut, layout_test_pb2.Stated(), ("g", "mid", "s")
         )
         files, record = self.work / "lower_files", self.work / "lower_record"
         lower_stand_in.proxy(files, record)
@@ -4737,11 +4582,7 @@ class SubcellDrawingTest(_Expected):
         self.assertTrue(requests, ran.stderr)
         first = requests[0].first
         module = first.circuit.module
-        self.assertEqual([(e.port, e.edge) for e in first.circuit.edges], [])
-        self.assertEqual(
-            [(p.name, p.edge) for p in module.ports],
-            [("g", 0), ("mid", 0), ("s", 0)],
-        )
+        self.assertEqual([p.name for p in module.ports], ["g", "mid", "s"])
         self.assertEqual(module.netlist, block.module.netlist)
         self.assertEqual(sorted(d.name for d in module.netlist.devices), ["M1", "M2"])
 

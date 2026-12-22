@@ -3,10 +3,10 @@
 
 schematic(
     ports = [
-        inp("inp", edge = "top", at = (28, 18)),
-        inp("inn", edge = "top", at = (12, 18)),
+        inp("inp", at = (28, 18)),
+        inp("inn", at = (12, 18)),
         out("out", at = (52, 18)),
-        bias("ibias", edge = "top", at = (8, 14)),
+        bias("ibias", at = (8, 14)),
         supply("vdd"),
         ground("vss"),
     ],

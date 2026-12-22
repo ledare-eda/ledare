@@ -512,7 +512,7 @@ class PassivesCheckTest(unittest.TestCase):
         )
         wired = schematic_script(
             "plate_wire",
-            'ports([inout("b"), ground("vss", edge = "left")])\n'
+            'ports([inout("b"), ground("vss")])\n'
             'instance("X1", child("cap"), b = "b", vss = "vss")\n',
             parameters=PlatedParameters,
             children={"cap": cap},
@@ -566,7 +566,7 @@ class PassivesCheckTest(unittest.TestCase):
         )
         across = schematic_script(
             "plate_straddle",
-            'ports([inout("b"), inout("n", edge = "left", no_connect = True), ground("vss")])\n'
+            'ports([inout("b"), inout("n", no_connect = True), ground("vss")])\n'
             'instance("X1", child("cap"), b = "b", vss = "vss")\n',
             parameters=PlatedParameters,
             children={"cap": cap},
@@ -708,10 +708,7 @@ class PassivesCheckTest(unittest.TestCase):
         cap = schematic_script(
             "plate_cap", f"ports({ports}])\n" + devices, module=__name__
         )
-        parent_ports = '[inout("b1"), inout("b2")'
-        parent_ports += (
-            ', ground("vss", edge = "left")' if join == "across" else ', ground("vss")'
-        )
+        parent_ports = '[inout("b1"), inout("b2"), ground("vss")'
         parameters: NoParameters | PlatedParameters = NoParameters()
         if join == "inner":
             parent_ports += ', inout("p1"), inout("p2"), inout("n1"), inout("n2")'

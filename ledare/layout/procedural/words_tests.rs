@@ -11,7 +11,7 @@ use crate::testing::{error, top_level};
 /// (cells.rs), the routing's (routing.rs, images.rs, correspondences.rs),
 /// the holds' (holds.rs) and the statements' (stating.rs), every one that a
 /// script is given.
-const WORDS: [&str; 76] = [
+const WORDS: [&str; 75] = [
     "pdk",
     "rules",
     "matched_nets",
@@ -68,7 +68,6 @@ const WORDS: [&str; 76] = [
     "shield",
     "allow_unrelated_conductors",
     "abut",
-    "pins_at",
     "order",
     "side",
     "site",
@@ -172,22 +171,19 @@ fn port_group_and_instance_port_group_read_declared_groups_without_placement() {
         module, port,
     };
 
-    let make_port =
-        |name: &str, dir: port::Direction, role: port::Role, edge: port::Edge, group: &str| Port {
-            name: name.to_string(),
-            direction: EnumValue::from(dir),
-            role: EnumValue::from(role),
-            edge: EnumValue::from(edge),
-            group: group.to_string(),
-            ..Default::default()
-        };
+    let make_port = |name: &str, dir: port::Direction, role: port::Role, group: &str| Port {
+        name: name.to_string(),
+        direction: EnumValue::from(dir),
+        role: EnumValue::from(role),
+        group: group.to_string(),
+        ..Default::default()
+    };
 
     // Child module with 11+ ordered bottom plates (b10 after b9) plus a clock pair.
     let mut child_ports = vec![make_port(
         "top",
         port::Direction::OUTPUT,
         port::Role::SIGNAL,
-        port::Edge::TOP,
         "",
     )];
     for k in 0..11 {
@@ -195,7 +191,6 @@ fn port_group_and_instance_port_group_read_declared_groups_without_placement() {
             &format!("b{k}"),
             port::Direction::INPUT,
             port::Role::SIGNAL,
-            port::Edge::LEFT,
             "bottom_plates",
         ));
     }
@@ -203,24 +198,11 @@ fn port_group_and_instance_port_group_read_declared_groups_without_placement() {
         "bd",
         port::Direction::INPUT,
         port::Role::SIGNAL,
-        port::Edge::LEFT,
         "bottom_plates",
     ));
-    let mut clk = make_port(
-        "clk",
-        port::Direction::INPUT,
-        port::Role::CLOCK,
-        port::Edge::TOP,
-        "clocks",
-    );
+    let mut clk = make_port("clk", port::Direction::INPUT, port::Role::CLOCK, "clocks");
     clk.complement = "clkb".to_string();
-    let mut clkb = make_port(
-        "clkb",
-        port::Direction::INPUT,
-        port::Role::CLOCK,
-        port::Edge::TOP,
-        "clocks",
-    );
+    let mut clkb = make_port("clkb", port::Direction::INPUT, port::Role::CLOCK, "clocks");
     clkb.complement = "clk".to_string();
     child_ports.push(clk);
     child_ports.push(clkb);
@@ -228,7 +210,6 @@ fn port_group_and_instance_port_group_read_declared_groups_without_placement() {
         "vss",
         port::Direction::INOUT,
         port::Role::GROUND,
-        port::Edge::EDGE_UNSPECIFIED,
         "",
     ));
 
@@ -265,20 +246,8 @@ fn port_group_and_instance_port_group_read_declared_groups_without_placement() {
         conn("vss", "vss"),
     ];
     let mut parent_ports = vec![
-        make_port(
-            "topp",
-            port::Direction::INPUT,
-            port::Role::SIGNAL,
-            port::Edge::BOTTOM,
-            "",
-        ),
-        make_port(
-            "topn",
-            port::Direction::INPUT,
-            port::Role::SIGNAL,
-            port::Edge::BOTTOM,
-            "",
-        ),
+        make_port("topp", port::Direction::INPUT, port::Role::SIGNAL, ""),
+        make_port("topn", port::Direction::INPUT, port::Role::SIGNAL, ""),
     ];
     let mut parent_nets = vec![
         "XN.bd".to_string(),
@@ -296,7 +265,6 @@ fn port_group_and_instance_port_group_read_declared_groups_without_placement() {
             &pnet,
             port::Direction::INPUT,
             port::Role::SIGNAL,
-            port::Edge::BOTTOM,
             "positive",
         ));
         parent_nets.push(pnet.clone());
@@ -312,7 +280,6 @@ fn port_group_and_instance_port_group_read_declared_groups_without_placement() {
                 &n,
                 port::Direction::INPUT,
                 port::Role::SIGNAL,
-                port::Edge::BOTTOM,
                 "negative",
             ));
             n
@@ -325,28 +292,24 @@ fn port_group_and_instance_port_group_read_declared_groups_without_placement() {
         "tied",
         port::Direction::INPUT,
         port::Role::SIGNAL,
-        port::Edge::BOTTOM,
         "topp",
     ));
     parent_ports.push(make_port(
         "clk",
         port::Direction::INPUT,
         port::Role::CLOCK,
-        port::Edge::TOP,
         "",
     ));
     parent_ports.push(make_port(
         "clkb",
         port::Direction::INPUT,
         port::Role::CLOCK,
-        port::Edge::TOP,
         "",
     ));
     parent_ports.push(make_port(
         "vss",
         port::Direction::INOUT,
         port::Role::GROUND,
-        port::Edge::EDGE_UNSPECIFIED,
         "",
     ));
     parent_nets.sort();
@@ -429,16 +392,16 @@ fn port_group_and_instance_port_group_read_declared_groups_without_placement() {
     // Own port_group preserves b10 after b9 and exposes local metadata at top level (no rows placed).
     let own = concat!(
         "pos = port_group(\"positive\")\n",
-        "fail(repr([p.name for p in pos]) + \" | \" + repr((pos[0].direction, pos[0].role, pos[0].edge, pos[0].complement, pos[0].group)))\n",
+        "fail(repr([p.name for p in pos]) + \" | \" + repr((pos[0].direction, pos[0].role, pos[0].complement, pos[0].group)))\n",
     );
     assert_eq!(
         run_top(own),
         "test.stk.star:2:1: fail: [\"b0p\", \"b1p\", \"b2p\", \"b3p\", \"b4p\", \"b5p\", \
-         \"b6p\", \"b7p\", \"b8p\", \"b9p\", \"b10p\"] | (\"input\", \"signal\", \"bottom\", \
+         \"b6p\", \"b7p\", \"b8p\", \"b9p\", \"b10p\"] | (\"input\", \"signal\", \
          None, \"positive\")"
     );
 
-    // Direct schematic instance handle works before place_rows, keeps local .name/.edge/.complement,
+    // Direct schematic instance handle works before place_rows, keeps local .name/.complement,
     // exposes selector-ready .pin, resolves .net == None for open pins, and keeps tied pins as two records.
     let inst = concat!(
         "xp = instance(\"XP\")\n",
@@ -446,14 +409,14 @@ fn port_group_and_instance_port_group_read_declared_groups_without_placement() {
         "xp_bp = xp.port_group(\"bottom_plates\")\n",
         "xn_bp = xn.port_group(\"bottom_plates\")\n",
         "xp_clk = xp.port_group(\"clocks\")\n",
-        "fail(repr((xp.name, xp_bp[0].name, xp_bp[0].net, xp_bp[0].pin, xp_bp[0].edge, xp_bp[0].group, xp_bp[-1].name, xp_bp[-1].net, xp_bp[-1].pin)) + \" | \" + ",
+        "fail(repr((xp.name, xp_bp[0].name, xp_bp[0].net, xp_bp[0].pin, xp_bp[0].group, xp_bp[-1].name, xp_bp[-1].net, xp_bp[-1].pin)) + \" | \" + ",
         "repr([(p.name, p.net, p.pin) for p in xn_bp[:2]]) + \" | \" + ",
         "repr((xn_bp[-1].name, xn_bp[-1].net, xp_clk[0].complement)) + \" | \" + ",
         "repr(dir(xp)))\n",
     );
     assert_eq!(
         run_top(inst),
-        "test.stk.star:6:1: fail: (\"XP\", \"b0\", \"b0p\", \"XP.b0\", \"left\", \
+        "test.stk.star:6:1: fail: (\"XP\", \"b0\", \"b0p\", \"XP.b0\", \
          \"bottom_plates\", \"bd\", None, \"XP.bd\") | \
          [(\"b0\", \"tied\", \"XN.b0\"), (\"b1\", \"tied\", \"XN.b1\")] | \
          (\"bd\", None, \"clkb\") | [\"name\", \"port_group\"]"
@@ -558,11 +521,11 @@ fn instance_port_group_order_is_invariant_under_mirrored_cell_placement() {
 
     let script = concat!(
         "def layout():\n",
-        "    before_p = [(p.name, p.net, p.pin, p.edge) for p in instance(\"XP\").port_group(\"pins\")]\n",
-        "    before_n = [(p.name, p.net, p.pin, p.edge) for p in instance(\"XN\").port_group(\"pins\")]\n",
+        "    before_p = [(p.name, p.net, p.pin) for p in instance(\"XP\").port_group(\"pins\")]\n",
+        "    before_n = [(p.name, p.net, p.pin) for p in instance(\"XN\").port_group(\"pins\")]\n",
         "    place_rows([cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])])\n",
-        "    after_p = [(p.name, p.net, p.pin, p.edge) for p in instance(\"XP\").port_group(\"pins\")]\n",
-        "    after_n = [(p.name, p.net, p.pin, p.edge) for p in instance(\"XN\").port_group(\"pins\")]\n",
+        "    after_p = [(p.name, p.net, p.pin) for p in instance(\"XP\").port_group(\"pins\")]\n",
+        "    after_n = [(p.name, p.net, p.pin) for p in instance(\"XN\").port_group(\"pins\")]\n",
         "    if before_p != after_p or before_n != after_n:\n",
         "        fail(\"order changed under placement\")\n",
         "    if [p[0] for p in after_p] != [p[0] for p in after_n]:\n",

@@ -13422,7 +13422,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "2c3cc53a607421e4ae06f184e5515c51fd7cb5d0958a138f4a448b77e47e26f5"
+    sha256: "bd937a8b57a6a8411bc61e6cd63a3ce7f139dc9f236f2860b71dce954fc13b1d"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -13462,9 +13462,7 @@ cases {
     checked { name: "wide_stubs" }
     checked { name: "mos_markers" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" count: 2 }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "stated_techniques" }
     checked { name: "unstated_partials" }
@@ -13666,7 +13664,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "3e742496f92fcff4138d04d37d5e09efa66e2bb05ae8a5327850eba6b90fc286"
+    sha256: "e9959414a1667f241f9e46b79940b9b3ecc7860f360084e00e157fb9c3c623ef"
     rows: "y"
     cell {
       shapes { name: "m3" count: 9 }
@@ -13693,9 +13691,7 @@ cases {
     checked { name: "wide_stubs" }
     checked { name: "mos_markers" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "unstated_partials" }
     refusal: "drawn_4904cf8cd96f:\n  exclude_fill(\"held\", why=\'Keep the fill out of the held transistor\'): held states no area of its own, which the statement would merge with the others\'\n\nRows:\nNative rows (top to bottom):\ninstances(\'held\', name=\'y\'): active y = 0 to 2.815 um\nminimum gaps (nm): ()"
@@ -13708,7 +13704,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "3e742496f92fcff4138d04d37d5e09efa66e2bb05ae8a5327850eba6b90fc286"
+    sha256: "e9959414a1667f241f9e46b79940b9b3ecc7860f360084e00e157fb9c3c623ef"
     rows: "y"
     cell {
       shapes { name: "m3" count: 9 }
@@ -13735,9 +13731,7 @@ cases {
     checked { name: "wide_stubs" }
     checked { name: "mos_markers" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "unstated_partials" }
     refusal: "drawn_4904cf8cd96f:\n  exclude_fill(\"held\", why=\'Keep the fill out of the held transistor\'): held states no area of its own, which the statement would merge with the others\'\n\nRows:\nNative rows (top to bottom):\ninstances(\'held\', name=\'y\'): active y = 0 to 2.815 um\nminimum gaps (nm): ()"
@@ -13776,7 +13770,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "63aed224c5b4ffe1204cc051be54302b23d43b088de13b2faa23a98f0b9be7e2"
+    sha256: "67df4a94a5d9ae7992cd517cbb8b946bd0723642dae1f940f88378dcdde2cefe"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -13815,9 +13809,7 @@ cases {
     checked { name: "wide_stubs" }
     checked { name: "mos_markers" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" count: 2 }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "stated_techniques" }
     checked { name: "unstated_partials" }
@@ -13865,22 +13857,6 @@ cases {
     whole: "The layout of //test:dac on gf180mcuD can\'t be drawn from its stick diagram, dac.stk (step draw): nothing that reads the layout can be built until it can.\nno row of this placement has contact \'comparator.XC.missing\'\n"
   }
   requests: "317a57a5968a9cb2a7c920216e02f8d7aa2b6a868d07656e9fdcec20ae9c611c"
-}
-cases {
-  name: "__main__.LoweringTest.test_a_pins_length_is_read_as_python_reads_it#0"
-  status: 1
-  stdout {}
-  stderr {
-    whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram, transistor.stk (step draw): nothing that reads the layout can be built until it can.\nlength is unset\n"
-  }
-}
-cases {
-  name: "__main__.LoweringTest.test_a_pins_length_is_read_as_python_reads_it#1"
-  status: 1
-  stdout {}
-  stderr {
-    whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram, transistor.stk (step draw): nothing that reads the layout can be built until it can.\n0.0001 um is not a whole number of nanometers\n"
-  }
 }
 cases {
   name: "__main__.LoweringTest.test_a_place_within_a_character_is_refused_alike#0"
@@ -14103,7 +14079,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "e105ed7f0925c3b4ad7d440c14a353c7b729cca853239292b8304c58a4553601"
+    sha256: "26bb81fac30b3da53e1fdbf638e5094da5135c42c14b4e8623ae105b068bf8e3"
     stated: 1
     drawn { name: "M1" count: 4 }
     drawn { name: "M2" count: 4 }
@@ -14142,9 +14118,7 @@ cases {
     checked { name: "wide_stubs" }
     checked { name: "mos_markers" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "stated_techniques" }
     checked { name: "covered" }
@@ -14764,7 +14738,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "0e51d83813b14bc850e93d1684bcddbec3e7fbf2f425c4588063ad263894696d"
+    sha256: "181cd58188dfdd10ccf2191a5c8ae2560341100fb97b7156b9469c90fce3a22a"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -14800,9 +14774,7 @@ cases {
     checked { name: "wide_stubs" }
     checked { name: "mos_markers" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
@@ -14842,7 +14814,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "9407ecaf287d5ba06a3f5f8b26ed975c411a6dd2ac4e9363da8b572d7f7e6478"
+    sha256: "621cb5d9b9cadb111ebdbabb7470b665564d05d6cc1c9792ed8292b736a96490"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -14878,9 +14850,7 @@ cases {
     checked { name: "wide_stubs" }
     checked { name: "mos_markers" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
@@ -14920,7 +14890,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "f90c026db0cab2b15d3b2a6573c6f3c27329f88d506c6406dad44d9531b688b1"
+    sha256: "06fa4a375e3c91eec64845243254b6d9632aef96adbd2b837cfc97a9f9eec578"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -14956,9 +14926,7 @@ cases {
     checked { name: "wide_stubs" }
     checked { name: "mos_markers" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
@@ -14998,7 +14966,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "36689e56802af350137142fab87d0bb632a64fd5055b53aebb9bfa3367579aed"
+    sha256: "4c3c54e6508a00d1f051b91be8fe96a75fbfe84549f63a20341e58b75aaf4b54"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -15034,9 +15002,7 @@ cases {
     checked { name: "wide_stubs" }
     checked { name: "mos_markers" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
@@ -15076,7 +15042,7 @@ cases {
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
   placed {
-    sha256: "01fd1bde4f1b20c384d280f8985f1e91f6038773fa44f352ac3156fc47ae6b1a"
+    sha256: "51db9750abd4b4d71f7021996c86e9319d9a3907499812d246d172a714edef87"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -15112,9 +15078,7 @@ cases {
     checked { name: "wide_stubs" }
     checked { name: "mos_markers" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
@@ -15175,7 +15139,7 @@ cases {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram\'s own layout, apart from its subcells (step draw): nothing that reads the layout can be built until it can.\nValue out of range: 2147483648\n"
   }
   placed {
-    sha256: "cf308989e0ec2d60849fe6828c006e977b0aab7e8456a725c552001c069eb0b8"
+    sha256: "70419e2861b0a9e73fac4ad8691eb0ebb480e437d1a29adb5eeddca6fb498d4b"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -15211,9 +15175,7 @@ cases {
     checked { name: "wide_stubs" }
     checked { name: "mos_markers" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
@@ -15383,44 +15345,11 @@ cases {
   requests: "c54aa2224d85089b13c111b7876f895046990de6ef1bbcf4183e8792fea56ce7"
 }
 cases {
-  name: "__main__.LoweringTest.test_an_infinite_stated_pin_ends_alike#0"
-  status: 1
-  stdout {}
-  stderr {
-    whole: "draw: //ledare/tests/stick_block_test:drawn: OverflowError: cannot convert float infinity to integer\n"
-  }
-  failed_class: "OverflowError"
-  failed_input: "//ledare/tests/stick_block_test:drawn"
-  said: "cannot convert float infinity to integer"
-}
-cases {
-  name: "__main__.LoweringTest.test_an_infinite_stated_pin_ends_alike#1"
-  status: 1
-  stdout {}
-  stderr {
-    whole: "draw: //ledare/tests/stick_block_test:drawn: OverflowError: cannot convert float infinity to integer\n"
-  }
-  failed_class: "OverflowError"
-  failed_input: "//ledare/tests/stick_block_test:drawn"
-  said: "cannot convert float infinity to integer"
-}
-cases {
-  name: "__main__.LoweringTest.test_an_infinite_stated_pin_ends_alike#2"
-  status: 1
-  stdout {}
-  stderr {
-    whole: "draw: //ledare/tests/stick_block_test:drawn: OverflowError: cannot convert float infinity to integer\n"
-  }
-  failed_class: "OverflowError"
-  failed_input: "//ledare/tests/stick_block_test:drawn"
-  said: "cannot convert float infinity to integer"
-}
-cases {
   name: "__main__.LoweringTest.test_finishs_checks_find_alike#0"
   stdout {}
   stderr {}
   placed {
-    sha256: "1de747d5eb6363b1f725a28daec80078933513e1b43e4d769e5723aec21bcde8"
+    sha256: "d7e931d7c0ce9bee5bd7ce1b3902e9e0f4a76d5ee35dbcd9bd20443fa706df0f"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15458,9 +15387,7 @@ cases {
     checked { name: "plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "stated_techniques" }
     checked { name: "unstated_partials" }
@@ -15476,7 +15403,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "2819adacc9db152d56df3ebdc2ddc14716aa6520b85d00bf5b44c316435ac5cb"
+    sha256: "7d854260385536c0a8f51564bfba3cb5eb58f6b829c0e002e9a2abefcd76401d"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15513,9 +15440,7 @@ cases {
     checked { name: "plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "stated_techniques" }
     checked { name: "unstated_partials" }
@@ -15530,7 +15455,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "490808b89e2899a11e6bd36c9ada7b9cf3bb221da862d44acc55f6bfc3061052"
+    sha256: "0786bcaed7114a57cce64cade89a2cb7e6f04664f7f7d16d680dac9dab418739"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15568,9 +15493,7 @@ cases {
     checked { name: "plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "stated_techniques" }
     checked { name: "unstated_partials" }
@@ -15585,7 +15508,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "9076bddc1425a9136247b1a67aa60d305d1367e4d7a3369d703b51accac16b87"
+    sha256: "0c54ed4af8de28ce4d6499fe5729a7717b631bf801ae740bb9dddbb292cceba9"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15623,9 +15546,7 @@ cases {
     checked { name: "plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "stated_techniques" }
     checked { name: "unstated_partials" }
@@ -15641,7 +15562,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "dfced5acad1d209e604773075e29a7c81237a0b7ae5775ca682edb51b9a437ca"
+    sha256: "f0de8e84ee689e4144c78f700822a046ca96e1d25f2d12e0040e540c03812a02"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15679,9 +15600,7 @@ cases {
     checked { name: "plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "stated_techniques" }
     checked { name: "unstated_partials" }
@@ -15697,7 +15616,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "1de747d5eb6363b1f725a28daec80078933513e1b43e4d769e5723aec21bcde8"
+    sha256: "d7e931d7c0ce9bee5bd7ce1b3902e9e0f4a76d5ee35dbcd9bd20443fa706df0f"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15735,9 +15654,7 @@ cases {
     checked { name: "plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "stated_techniques" }
     checked { name: "unstated_partials" }
@@ -15753,7 +15670,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "effd76fe9ebaece8a7280377402f02ade29fbe8b006527f11b2b4e52d5307184"
+    sha256: "29ee9fd9de7c44f82ab73513061fcebccf6b735eedc95c1e61f33a88b716eb44"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15792,9 +15709,7 @@ cases {
     checked { name: "wide_stubs" }
     checked { name: "mos_markers" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "stated_techniques" }
     checked { name: "unstated_partials" }
@@ -15810,7 +15725,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "effd76fe9ebaece8a7280377402f02ade29fbe8b006527f11b2b4e52d5307184"
+    sha256: "29ee9fd9de7c44f82ab73513061fcebccf6b735eedc95c1e61f33a88b716eb44"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -15849,9 +15764,7 @@ cases {
     checked { name: "wide_stubs" }
     checked { name: "mos_markers" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "stated_techniques" }
     checked { name: "unstated_partials" }
@@ -15867,7 +15780,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "0bc22d9386833629ae3d4f8b95bb89c0768219b86a038f5eda320ef4bc53fd1f"
+    sha256: "39e560c68660f86569cc2f0d3d269506b3f4e017f5241a5cc97cb7628d2b334b"
     drawn { name: "M1" count: 1 }
     rows: "ground"
     rows: "m1"
@@ -15905,9 +15818,7 @@ cases {
     checked { name: "wide_stubs" }
     checked { name: "mos_markers" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
@@ -15959,7 +15870,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "cdbb76bea7d70b97dda88376df7b6434184d39d47afb3e975a36dba0e2764d80"
+    sha256: "2bd2ee86164b9b504f335647d0a279f9a01bd20245377d0034e52795d0671b70"
     drawn { name: "M1" count: 1 }
     rows: "y"
     cell {
@@ -15996,9 +15907,7 @@ cases {
     checked { name: "wide_stubs" }
     checked { name: "mos_markers" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
@@ -16012,7 +15921,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "5eab542b7266c161a4e5ae4d8e0c94ca1ff62cf229276e177145d776e3428e84"
+    sha256: "a4071f05854accbad6d4ffc8d879713c53844214d6323104b515dd08616016fd"
     drawn { name: "M1" count: 1 }
     rows: "y"
     cell {
@@ -16049,9 +15958,7 @@ cases {
     checked { name: "wide_stubs" }
     checked { name: "mos_markers" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
@@ -16068,7 +15975,7 @@ cases {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram\'s own layout, apart from its subcells (step draw): nothing that reads the layout can be built until it can.\nrotation must be a multiple of 90, not 1\n"
   }
   placed {
-    sha256: "ba0f575a45e01a8724719385b89bfaa176eb3fc52672e156ec041f7886d2b2ec"
+    sha256: "48bdc5fb3cd2655f0b99008dc5820eb55f18a9f9814e45b108923b8a0106785d"
     rows: "y"
     cell {
       shapes { name: "contact" count: 6 }
@@ -16104,9 +16011,7 @@ cases {
     checked { name: "wide_stubs" }
     checked { name: "mos_markers" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "unstated_partials" }
     checked { name: "connectivity" }
@@ -16515,7 +16420,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "dd84d765c5a39fd758624712631aebc1435e6fd157b91d52a763eee33fffd58a"
+    sha256: "e0dd55be61138246a5f0ba645ef12745907309efc7006a3f7dbaea3d6e3c4653"
     stated: 1
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -16553,9 +16458,7 @@ cases {
     checked { name: "plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "abutment" count: 7 }
     checked { name: "rows_techniques" }
     checked { name: "stated_techniques" }
@@ -16571,7 +16474,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "395cedc6ec5975a869639b95a68064991f7f8769f61f6de6d4f6cbd79749bb66"
+    sha256: "9d746fc170c7ae1e87ac0af68f847b6495b754db592e91e30e00d36fe12dae87"
     stated: 2
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -16609,9 +16512,7 @@ cases {
     checked { name: "plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "stated_techniques" }
     checked { name: "spaced" }
@@ -16628,7 +16529,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "0cd5832adf324ea40dcb5093cc1d5716c010fdd3aeca130d9d341961fa28140d"
+    sha256: "add0c3804c6c87d9cc10203fa6659a1f546e5725e3e7e080983f0cde8d8df419"
     stated: 2
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -16666,9 +16567,7 @@ cases {
     checked { name: "plates" }
     checked { name: "wide_stubs" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "stated_techniques" }
     checked { name: "widened" count: 1 }
@@ -16684,7 +16583,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "3dd333748e97de2375754ba3bbe68e7e04fb6af5194eb009f2b4033a611c4141"
+    sha256: "97a4863c0cac583e2b02114da1e213bbb1b0f254a7af203a422f6b69fc9ab05f"
     stated: 2
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -16723,9 +16622,7 @@ cases {
     checked { name: "wide_stubs" }
     checked { name: "mos_markers" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "stated_techniques" }
     checked { name: "unstated_partials" }
@@ -16741,7 +16638,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "d33f1028284ab14ad4e286a70111d25b94b7e943acc68f76b0b926e6c38723d8"
+    sha256: "7567b17c21fddf12348841afc8ff00a751afb4e63746ee26cd7d4b2a5b391ce1"
     stated: 2
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -16780,9 +16677,7 @@ cases {
     checked { name: "wide_stubs" }
     checked { name: "mos_markers" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "stated_techniques" }
     checked { name: "unstated_partials" }
@@ -16798,7 +16693,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "8e81d368af3514f550901d86bdc9e33bd6fe292d4dd4790c418aa5c1439b2185"
+    sha256: "3e929e5d2e4dbddf493b52906769c0d5bb96919d3e8030e9aeb48c8c4b035036"
     stated: 2
     drawn { name: "M1" count: 1 }
     rows: "ground"
@@ -16837,9 +16732,7 @@ cases {
     checked { name: "wide_stubs" }
     checked { name: "mos_markers" }
     checked { name: "unfound_names" }
-    checked { name: "unreached" }
     checked { name: "short_of_edges" }
-    checked { name: "misplaced" }
     checked { name: "rows_techniques" }
     checked { name: "stated_techniques" }
     checked { name: "unstated_partials" }

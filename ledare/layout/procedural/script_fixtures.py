@@ -4,7 +4,7 @@
 """The blocks of the tests that draw a procedural layout in a test's
 process, script_test's and draw/'s drawers_test's, which copy no block: a
 transistor below the tap of its source and body at parameters that state
-single cuts or their pins' places, two mirrored rows' facing gate straps,
+single cuts, two mirrored rows' facing gate straps,
 a diode-connected transistor on a net that no port takes beside one that
 none of its terminals shares (`internal_gate`),
 two transistors, each its own gate's and drain's (`two_gates`),
@@ -13,16 +13,12 @@ each typed by layout_test.proto's messages but the last."""
 
 from __future__ import annotations
 
-from ledare.layout.layout_test_pb2 import Pinned, Stated
+from ledare.layout.layout_test_pb2 import Stated
 from ledare.layout.tech import Tech
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.procedural.testing import schematic_script
 
 BLOCK = "//ledare/layout/procedural:transistor"
-
-# Where the parameters state the drain's pin, along the top edge: over the
-# drain's contact, from which its column rises straight.
-PIN_NM = 400
 
 
 def _transistor(pdk: Pdk, ports_decl: str) -> str:
@@ -38,14 +34,6 @@ def _transistor(pdk: Pdk, ports_decl: str) -> str:
 def stated(p: Stated, pdk: Pdk) -> str:
     """The transistor, at parameters that may state single cuts."""
     return _transistor(pdk, 'inout("d"), inp("g"), ground("s")')
-
-
-@schematic_script(parameters=Pinned)
-def pinned(p: Pinned, pdk: Pdk) -> str:
-    """The transistor, at parameters that may state its pins' places."""
-    return _transistor(
-        pdk, 'inout("d", edge = "top"), inp("g", edge = "bottom"), ground("s")'
-    )
 
 
 facing = schematic_script(

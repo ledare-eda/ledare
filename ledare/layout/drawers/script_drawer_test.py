@@ -48,7 +48,7 @@ from ledare.layout.errors import LayoutError
 from ledare.layout.layout_test_pb2 import Stated
 from ledare.layout.model import _physical_interface
 from ledare.layout.procedural import script_layout
-from ledare.layout.procedural.script_fixtures import BLOCK, PIN_NM, stated
+from ledare.layout.procedural.script_fixtures import BLOCK, stated
 from ledare.layout.routing.lowering import messages
 from ledare.layout.routing.lowering.results import Drawn
 from ledare.layout.stick import diagram
@@ -60,7 +60,6 @@ from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Generator
 
 _BLOCK = BLOCK
-_PIN_NM = PIN_NM
 
 
 def _runfile(rlocation: str) -> Path:

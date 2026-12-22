@@ -5,13 +5,13 @@
 //!
 //! All user-facing typography (`µm`, `µm²`, `°C`, `°`, `−`, SI prefixes via
 //! `view_common::display`), derived MOSFET metrics (`W_finger`, `W_eff`,
-//! `W_eff / L`, relative bar percentages), EdgePin SVG coordinates, Lifetime
+//! `W_eff / L`, relative bar percentages), Lifetime
 //! supply voltages, inline detail drawers, base-vs-variant diffs, and
 //! highlighted `.txtpb` documents are precomputed here so HTML templates and
 //! Alpine expressions contain zero formatting logic or string concatenation.
 
 use parameters_view_rust_proto::ledare::view::parameters::{
-    ChildBlockValue, EdgePinsValue, FieldView, LifetimeValue, MessageView, MosfetSizeValue,
+    ChildBlockValue, FieldView, LifetimeValue, MessageView, MosfetSizeValue,
     NoMatchedEnclosuresListValue, OriginKind, ParametersViewData, Polarity, QuantityValue,
     RawTextproto, SingleCutsListValue, field_view,
 };
@@ -108,15 +108,13 @@ pub struct MessageSectionModel {
     pub options_type_pill: String,
     /// Subtitle for the options panel header.
     pub options_sub: String,
-    /// `repeated ledare.EdgePin` fields (each rendered as a miniature axis ruler).
-    pub edge_pins: Vec<EdgePinsModel>,
     /// `repeated ledare.SingleCuts` and `repeated ledare.NoMatchedEnclosures` waivers.
     pub waivers: Vec<WaiverGroupModel>,
-    /// Title for the pins/waivers companion panel.
+    /// Title for the waivers companion panel.
     pub layout_state_title: String,
-    /// Type pill for the pins/waivers panel.
+    /// Type pill for the waivers panel.
     pub layout_state_pill: String,
-    /// Subtitle for the pins/waivers panel.
+    /// Subtitle for the waivers panel.
     pub layout_state_sub: String,
     /// Recursive child block parameter cards (`BufferParameters.{first, second}`).
     pub children: Vec<ChildCardModel>,
@@ -237,62 +235,6 @@ pub struct KvRowModel {
     pub origin_class: String,
     /// True when changed from base variant.
     pub changed: bool,
-    /// Inline fold drawer content.
-    pub detail: DetailModel,
-}
-
-/// One pin tick plotted on the `EdgePin` SVG ruler.
-#[derive(Clone, Debug, Serialize)]
-pub struct EdgePinTickModel {
-    /// Port name, e.g. `"inp"`.
-    pub port: String,
-    /// Formatted signed coordinate, e.g. `"−650 nm"` or `"+650 nm"`.
-    pub coord_text: String,
-    /// Optional schematic edge (`"bottom"`, `"top"`, `"left"`, `"right"`).
-    pub edge: String,
-    /// SVG x coordinate in `0..=320`.
-    pub x: f64,
-    /// Combined label under tick (`"inp −650 nm"`).
-    pub label: String,
-}
-
-/// One per-edge axis ruler inside an [`EdgePinsModel`].
-#[derive(Clone, Debug, Serialize)]
-pub struct EdgePinRulerModel {
-    /// Edge label shown above this ruler when pins span multiple edges
-    /// (e.g. `"bottom edge (x)"`, `"left edge (y)"`, `"unspecified edge"`),
-    /// or empty when a single ruler inherits the strip header's `edge_label`.
-    pub edge_label: String,
-    /// Accessible aria-label describing the plotted pins on this edge.
-    pub aria_label: String,
-    /// SVG x position of the `0` origin dashed tick (typically `160.0`).
-    pub zero_x: f64,
-    /// Plotted pin ticks on this edge, scaled independently to this edge's range.
-    pub ticks: Vec<EdgePinTickModel>,
-}
-
-/// Miniature axis ruler(s) for one `repeated ledare.EdgePin` field.
-#[derive(Clone, Debug, Serialize)]
-pub struct EdgePinsModel {
-    /// Unique toggle id.
-    pub id: String,
-    /// Field name (usually `"pins"`).
-    pub name: String,
-    /// Common edge label if all pins share one known schematic edge (e.g. `"bottom edge"`).
-    pub edge_label: String,
-    /// Origin badge text.
-    pub origin_badge: String,
-    /// Origin pill CSS class.
-    pub origin_class: String,
-    /// True when changed from base variant.
-    pub changed: bool,
-    /// Accessible aria-label summarizing all plotted pins and their edges.
-    pub aria_label: String,
-    /// Per-edge rulers (one per distinct edge so coordinates from different
-    /// edges or axes never share an unlabeled scale).
-    pub rulers: Vec<EdgePinRulerModel>,
-    /// True when the field was explicitly cleared to empty in a variant.
-    pub is_cleared: bool,
     /// Inline fold drawer content.
     pub detail: DetailModel,
 }
@@ -614,7 +556,6 @@ fn empty_section(heading: &str, heading_hint: &str) -> MessageSectionModel {
         options_title: String::new(),
         options_type_pill: String::new(),
         options_sub: String::new(),
-        edge_pins: Vec::new(),
         waivers: Vec::new(),
         layout_state_title: String::new(),
         layout_state_pill: String::new(),
@@ -670,19 +611,6 @@ fn origin_location(field: &FieldView) -> String {
 #[must_use]
 pub fn format_length_nm(nm: i64, given_in_nm: bool) -> String {
     display::length_nm(nm, given_in_nm)
-}
-
-/// Formats a signed coordinate with explicit `+` / `−` for `EdgePin` rulers.
-fn format_signed_nm(nm: i64, given_in_nm: bool) -> String {
-    if nm == 0 {
-        return "0".to_owned();
-    }
-    let formatted = format_length_nm(nm, given_in_nm);
-    if nm < 0 {
-        formatted
-    } else {
-        format!("+{formatted}")
-    }
 }
 
 fn format_non_finite(val: f64) -> &'static str {
@@ -1225,7 +1153,6 @@ fn build_message_section(
     let mut quantity_fields: Vec<(&FieldView, &QuantityValue)> = Vec::new();
     let mut options: Vec<KvRowModel> = Vec::new();
     let mut option_kinds: Vec<&'static str> = Vec::new();
-    let mut edge_pins: Vec<EdgePinsModel> = Vec::new();
     let mut waivers: Vec<WaiverGroupModel> = Vec::new();
     let mut children: Vec<ChildCardModel> = Vec::new();
     let mut unset_optional: Vec<UnsetFieldModel> = Vec::new();
@@ -1305,15 +1232,6 @@ fn build_message_section(
                         &mut option_kinds,
                     );
                 }
-            }
-            Some(field_view::Value::EdgePins(ep)) => {
-                edge_pins.push(build_edge_pins(
-                    field,
-                    ep,
-                    &fid,
-                    diff_base,
-                    section_probe_group,
-                ));
             }
             Some(field_view::Value::SingleCuts(sc)) => {
                 waivers.push(build_single_cuts(field, sc, &fid, diff_base));
@@ -1510,32 +1428,22 @@ fn build_message_section(
         plural(options.len(), "field", "fields")
     );
 
-    let ls_count = edge_pins.len() + waivers.len();
-    let (layout_state_title, layout_state_pill) = match (!edge_pins.is_empty(), !waivers.is_empty())
-    {
-        (true, true) => (
-            "Pins & layout state".to_owned(),
-            "EdgePin \u{b7} Waivers".to_owned(),
-        ),
-        (true, false) => (
-            "Stated pin positions".to_owned(),
-            "ledare.EdgePin".to_owned(),
-        ),
-        (false, true) => {
-            let has_sc = waivers
-                .iter()
-                .any(|w| w.detail.type_name.contains("SingleCuts"));
-            let has_nm = waivers
-                .iter()
-                .any(|w| w.detail.type_name.contains("NoMatchedEnclosures"));
-            let pill = match (has_sc, has_nm) {
-                (true, false) => "ledare.SingleCuts",
-                (false, true) => "ledare.NoMatchedEnclosures",
-                _ => "SingleCuts \u{b7} Enclosures",
-            };
-            ("Layout waivers".to_owned(), pill.to_owned())
-        }
-        (false, false) => (String::new(), String::new()),
+    let ls_count = waivers.len();
+    let (layout_state_title, layout_state_pill) = if !waivers.is_empty() {
+        let has_sc = waivers
+            .iter()
+            .any(|w| w.detail.type_name.contains("SingleCuts"));
+        let has_nm = waivers
+            .iter()
+            .any(|w| w.detail.type_name.contains("NoMatchedEnclosures"));
+        let pill = match (has_sc, has_nm) {
+            (true, false) => "ledare.SingleCuts",
+            (false, true) => "ledare.NoMatchedEnclosures",
+            _ => "SingleCuts \u{b7} Enclosures",
+        };
+        ("Layout waivers".to_owned(), pill.to_owned())
+    } else {
+        (String::new(), String::new())
     };
     let layout_state_sub = format!("{ls_count} {}", plural(ls_count, "field", "fields"));
 
@@ -1571,7 +1479,6 @@ fn build_message_section(
         options_title,
         options_type_pill,
         options_sub,
-        edge_pins,
         waivers,
         layout_state_title,
         layout_state_pill,
@@ -1790,150 +1697,6 @@ fn build_lifetime(
         origin_class: cls,
         changed: field.diff.is_set(),
         detail: build_detail(field, diff_base, supply_note, Vec::new()),
-    }
-}
-
-fn edge_group_sort_key(edge: &str) -> (u8, &str) {
-    match edge {
-        "top" => (0, edge),
-        "bottom" => (1, edge),
-        "left" => (2, edge),
-        "right" => (3, edge),
-        "" => (5, edge),
-        other => (4, other),
-    }
-}
-
-fn format_edge_axis_label(edge: &str) -> String {
-    match edge {
-        "top" => "top edge (x)".to_owned(),
-        "bottom" => "bottom edge (x)".to_owned(),
-        "left" => "left edge (y)".to_owned(),
-        "right" => "right edge (y)".to_owned(),
-        "" => "unspecified edge".to_owned(),
-        other => format!("{other} edge"),
-    }
-}
-
-fn build_edge_pins(
-    field: &FieldView,
-    ep: &EdgePinsValue,
-    fid: &str,
-    diff_base: &str,
-    section_probe_group: &str,
-) -> EdgePinsModel {
-    let (badge, cls) = origin_badge_and_class(field);
-    // Map [-max_abs, +max_abs] onto [78, 242] around zero_x = 160 so pin labels
-    // at both ends stay safely inside the 320-wide SVG viewBox.
-    let zero_x = 160.0;
-    let half_span = 82.0;
-
-    // Group pins by schematic edge so coordinates from different edges or axes
-    // (x along top/bottom vs y along left/right) never share one scale.
-    let mut group_order: Vec<&str> = Vec::new();
-    for pin in &ep.pins {
-        let e = pin.edge.as_str();
-        if !group_order.contains(&e) {
-            group_order.push(e);
-        }
-    }
-    group_order.sort_by_key(|&e| edge_group_sort_key(e));
-
-    let multi_edge = group_order.len() > 1;
-    let edge_label = if !multi_edge
-        && let Some(&single_edge) = group_order.first()
-        && !single_edge.is_empty()
-    {
-        format!("{single_edge} edge")
-    } else {
-        String::new()
-    };
-
-    let mut rulers: Vec<EdgePinRulerModel> = Vec::with_capacity(group_order.len());
-    let mut probe_ports: Vec<String> = Vec::with_capacity(ep.pins.len());
-
-    for edge in group_order {
-        let group_pins: Vec<_> = ep.pins.iter().filter(|p| p.edge == edge).collect();
-        let max_abs = group_pins
-            .iter()
-            .map(|p| p.at_nm.unsigned_abs())
-            .max()
-            .unwrap_or(1)
-            .max(1) as f64;
-        let mut ticks: Vec<EdgePinTickModel> = group_pins
-            .iter()
-            .map(|p| {
-                let (coord_text, x) = if !p.at_invalid_display.is_empty() {
-                    (p.at_invalid_display.clone(), zero_x)
-                } else {
-                    (
-                        format_signed_nm(p.at_nm, p.given_in_nm),
-                        zero_x + (p.at_nm as f64 / max_abs) * half_span,
-                    )
-                };
-                EdgePinTickModel {
-                    port: p.port.clone(),
-                    label: format!("{} {coord_text}", p.port),
-                    coord_text,
-                    edge: p.edge.clone(),
-                    x,
-                }
-            })
-            .collect();
-        ticks.sort_by(|a, b| a.x.total_cmp(&b.x));
-        for tk in &ticks {
-            probe_ports.push(tk.port.clone());
-        }
-        let items: Vec<&str> = ticks.iter().map(|t| t.label.as_str()).collect();
-        let ruler_edge_label = if multi_edge {
-            format_edge_axis_label(edge)
-        } else {
-            String::new()
-        };
-        let ruler_aria = if multi_edge {
-            format!("{}: {}", ruler_edge_label, items.join(", "))
-        } else if !edge.is_empty() {
-            format!(
-                "Edge pins ({}): {}",
-                format_edge_axis_label(edge),
-                items.join(", ")
-            )
-        } else {
-            format!("Edge pins: {}", items.join(", "))
-        };
-        rulers.push(EdgePinRulerModel {
-            edge_label: ruler_edge_label,
-            aria_label: ruler_aria,
-            zero_x,
-            ticks,
-        });
-    }
-
-    let aria_label = if rulers.is_empty() {
-        format!("{}: cleared", field.name)
-    } else if rulers.len() == 1 {
-        rulers[0].aria_label.clone()
-    } else {
-        let parts: Vec<&str> = rulers.iter().map(|r| r.aria_label.as_str()).collect();
-        format!("Edge pins: {}", parts.join("; "))
-    };
-
-    EdgePinsModel {
-        id: fid.to_owned(),
-        name: field.name.clone(),
-        edge_label,
-        origin_badge: badge,
-        origin_class: cls,
-        changed: field.diff.is_set(),
-        aria_label,
-        is_cleared: rulers.is_empty(),
-        rulers,
-        detail: build_detail(
-            field,
-            diff_base,
-            String::new(),
-            make_probe_targets(&probe_ports, "net", section_probe_group),
-        ),
     }
 }
 

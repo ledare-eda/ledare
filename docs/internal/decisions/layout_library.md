@@ -2669,36 +2669,33 @@ subcell's own answer for. A subcell's own drawing (`draw --part`) is of the
 block's whole circuit, masked by its part, and its cell is named
 `<block>/<def>`. Its ports are the part's, the nets that cross its cut; it draws
 and places what the part owns alone, and refuses a device or an instance that it
-doesn't. It reads none of the block's edges (its drawing is given none: no pins
-checked at an edge, no abutment's exceptions or G13's at one, and no edges in
-its lowering's request, whose module's ports are the part's, its netlist and
-intents whole for the pairs' checks), places no pins (`pins_at`) and reads none
-of the block's stated pins, nor do the stick diagram's steps (`place`, `draw`).
-Of a port's net in pieces, it finds no open where each piece overlaps a pin of
-that net on its own layer (`connectivity.check`'s `exports`), as its placer
-joins them; shorts and floating pieces stay checked. No layout's file holds a
-subcell's own drawing or its cell, which is marked a subcell as its drawing
-makes it (`Cell.subcell`, `Geometry.subcell` in its Library): the drawing
-program refuses to write either (draw/finishing_files.rs), `gds.write` a
-subcell's cell, alone or placed, and a golden drawing a cell that places one,
-which no finished cell does, as `finish` flattens it last (next entry). The
-build writes them as intermediate files alone, a subcell's drawing step its
-cells' Library and its Drawing (draw/finishing_files.rs, into its level's
-`cells` and `drawings` directories; routing.md, "A diagram's subcells are drawn
-by chains of their own, ..."), of which its placer's steps read the cells and
-the `_stick` group shows both: never a GDS, a netlist or a circuit. **A subcell
-is never exported as a block:** no target gives its cells to another block or
-outside its placer's layout target (no `name_<pdk>_gds`, no LedareCellsInfo),
-and nothing checks or golden-tests it apart, as its placer's flattened cell is
-what its checks, golden and parents read; a part of a block that others are to
-place is a block of its own, a child. *Rejected:* a subcell skipped by the
-fill's checks (the blocks that it places would hide from the checks that their
-own fill needs); its native rows checked again by the placer (its own drawing
-checked them, and the placer's rows don't hold its devices); a subcell's drawing
-held to the block's edges and its opens (its pins stand at no edge, and its
-placer joins its pieces); the block's ports as a subcell's lowering's exports (a
-net inside the block that crosses the cut is one that the subcell pins); the
-root's opens relaxed alike (nothing joins them after it).
+doesn't. Its lowering's request carries only the part's ports, with the block's
+netlist and intents whole for the pairs' checks. Of a port's net in pieces, it
+finds no open where each piece overlaps a pin of that net on its own layer
+(`connectivity.check`'s `exports`), as its placer joins them; shorts and
+floating pieces stay checked. No layout's file holds a subcell's own drawing or
+its cell, which is marked a subcell as its drawing makes it (`Cell.subcell`,
+`Geometry.subcell` in its Library): the drawing program refuses to write either
+(draw/finishing_files.rs), `gds.write` a subcell's cell, alone or placed, and a
+golden drawing a cell that places one, which no finished cell does, as `finish`
+flattens it last (next entry). The build writes them as intermediate files
+alone, a subcell's drawing step its cells' Library and its Drawing
+(draw/finishing_files.rs, into its level's `cells` and `drawings` directories;
+routing.md, "A diagram's subcells are drawn by chains of their own, ..."), of
+which its placer's steps read the cells and the `_stick` group shows both: never
+a GDS, a netlist or a circuit. **A subcell is never exported as a block:** no
+target gives its cells to another block or outside its placer's layout target
+(no `name_<pdk>_gds`, no LedareCellsInfo), and nothing checks or golden-tests it
+apart, as its placer's flattened cell is what its checks, golden and parents
+read; a part of a block that others are to place is a block of its own, a child.
+*Rejected:* a subcell skipped by the fill's checks (the blocks that it places
+would hide from the checks that their own fill needs); its native rows checked
+again by the placer (its own drawing checked them, and the placer's rows don't
+hold its devices); a subcell's drawing held to the block's edges and its opens
+(its pins stand at no edge, and its placer joins its pieces); the block's ports
+as a subcell's lowering's exports (a net inside the block that crosses the cut
+is one that the subcell pins); the root's opens relaxed alike (nothing joins
+them after it).
 
 **A layout flattens each subcell of its stick diagram as `finish`'s last step,
 after its checks and before `freeze`, so that its block is one cell; each record
@@ -3132,100 +3129,58 @@ cell that states `abut` does: "A cell states that it abuts its neighbours,
 ..."); keep-outs around capacitors carried in the cell's data (a new kind of
 shape, where the rules already say it from the shapes).
 
-**Where a parent joins a port is the schematic's, on the port, and a layout's
-pins must keep it.** A port declares the edge where a parent joins it,
-`out("outp", edge="top")` (`Port.edge` in circuit.proto, `TOP`, `BOTTOM`, `LEFT`
-or `RIGHT`); a port that declares none promises a parent no edge, and a parent
-joins it where its pins are, which its layout chooses, at one edge or none, as
-explain notes
-(`@out: port out, reaching only the cell's top edge, which the schematic doesn't declare: ...`).
-The edges are the cell's own, before a parent turns it. That is intent, which
-the layout's technique must keep, so it is in the schematic, as symmetric and
-mirrored pairs are (the schematic declares what must hold and the layout chooses
-techniques that satisfy it; see
-[concepts.md](../../concepts.md#symmetry-and-matching)): a search varies how far
-pins reach within the edges that the schematic declares, and can't settle on
-pins that serve no parent; a port without an edge has the pins that its layout
-draws, which a sweep changes only by choosing another layout. A parent reads it
-from the module of the block it places (`Block.edges`), as it reads the ports.
-It is part of the circuit and its hash, so a block that declares other edges is
-another module, with a cell of its own: two parents that join one block at
-different edges get two cells, as "A module has one layout" requires. `finish`
-checks from the drawn cell that each port with an edge has a pin that reaches
-it, whoever drew the pins (a diagram, a script or `pin`), so a block that draws
-above its rows, or a block of blocks whose port is a wire across it, can't
-declare an edge that its pins don't reach. *Rejected:* the edge in the layout
-generator, as an argument of `@layout` or a call of `Layout` (one module could
-then have two layouts, which one GDS can't hold, and a parent would ask the
-child's layout generator rather than its module); the block's parameters (a
-sweep would vary the intent that is to bound it); the parent saying where it
-joins each instance (a block's cell is drawn once, from its own module, for
-every instance); an `Intent` in the circuit, as pairs are (a port has one edge,
-and on the port nothing needs checking: no second declaration, no port that
-doesn't exist); refusing a pin that reaches one edge only of a port that
-declares none, as the rows engine did, which proposals/framework_feedback.md
-proposed of a picture's arrow in `draw` once the resistor preamplifier's review
-had asked for its edges (commit 64b0fff25): it would refuse blocks that no
-parent places for what only a parent can judge; the blocks that draw one, the
-power switch's `sleep`, `vdd` and `vvdd` and the divider's `out`, no parent
-places, and the divider's `out` reaches the edge on its joint's side, which the
-bottom leg's parity decides; and the edge is a parent's intent, which a block
-without a parent would make up, where a block whose parent is known declares it
-in one word.
+**Where a parent joins a port belongs to the layout's physical interface, not
+the schematic.** Schematic `Port.edge` (`edge = ...` in `.schi`/`.schi.star`,
+field 4 / `"edge"` now reserved on `ledare.Port`, and `Circuit.edges` /
+`PortEdge`, field 3 / `"edges"` now reserved on `ledare.lowering.Circuit`) is
+retired. Edge reach and mating side are layout guarantees declared in the
+layout's `interface(...)` (`reaches(...)`, `continuable(...)`) rather than
+schematic port metadata, so a schematic stays pure circuit topology and intent
+while layouts express physical access and abutment contracts directly.
+*Rejected:* keeping `Port.edge` on schematic ports alongside physical-interface
+guarantees (duplicates side declarations across schematic and layout and forces
+unrelated schematic hashes to depend on floorplan edge choices).
 
-**`finish` checks the pins from the drawn cell.** The crate `pinning`'s
-`unreached` checks that each port with an edge has a pin that reaches that edge
-of the cell's bounding box, and its `misplaced` that a pin whose place the
-parameters state (the drawing program's `pins_at`) is centred there. They read
-the cell's pins, not the routing's data, so that they hold whoever chose the
-technique, and take milliseconds, so they run on every cell. They are
-finish/pinning.rs, which the drawing program's `finish` calls, given each pin's
-net and rectangle. Their binding in `_core` takes `Pin`s, a `Rect`, and the
-edges and places as exact dicts of str to str and to int, names valid Unicode
-and places ints of 64 bits, and refuses any other value, a None edge among them,
-with a TypeError, UnicodeEncodeError or OverflowError. The crate's tests
-(finish/pinning_tests.rs) break each rule (a pin short of its top, bottom, left
-or right edge, one off its stated place) and find each, and `pinning_test` finds
-it in `finish` whoever drew the pin. *Rejected:* checking in the code that draws
-the pins (it would check what it just drew from its own data, which a check from
-the cell is meant not to trust); a Bazel test per block (the check takes
-milliseconds); taking any mapping by its items, or a None edge for none (each a
-reading that the Python's dict lookups weren't, made silently).
+**`finish` checks authored interface guarantees and abutment margins from the
+drawn cell.** The legacy `finish` checks `unreached` and `misplaced` (and
+`Fact::Block` in `finish_order.rs`) and `pinning::misplaced` are retired along
+with schematic `Port.edge` and `EdgePin`/`pins_at`. Authored physical interfaces
+check `reaches(...)`, `continuable(...)`, and `line_at(...)` in exact quarter-nm
+directly on the finished cell geometry, and abutment checks verify edge margins
+against offered mating ends (on checked blocks) or routed meeting wires.
+(`pinning::unreached` remains an internal test helper for lowering test cases.)
 
 ## Composition
 
-**A child's layout never depends on its parent: its pins are fixed and stated,
-and the parent adapts locally.** Blocks compose as a designer composes them by
-hand. A block's layout puts its pins where its own layout's choices put them,
-reaching the edges that its schematic declares, before any parent exists; where
-the parent that it is drawn for needs them at given places, the block's
-parameters state them (`repeated ledare.EdgePin pins`, passed to the drawing
-program's `pins_at`), as the StrongARM's do for the DAC under it. An arrangement
-for another consumer is a variant of the block, which states the pins that the
-consumer needs in its `parameters` (decisions.md, "A block at other sizes, or
-for another use, is a variant of it"), made only when a real consumer needs one,
-and in another package only if the block exposes them (schematics.md, "A variant
-states its parameters as what differs from its block's, ..."). The lowering puts
-the boundary of each stated port's exported wire there, as a constraint of the
-block's own solve, and `finish` checks from the drawn cell that a pin of each
-stated port is centred there along its edge (`pinning::misplaced`). A diagram's
-and a script's drawing state the parameters' places by `pins_at`, and refuse
-parameters that state them in two fields (rows/stated_parameters.rs,
-`stated_pins`), so that a layout of the block that can't place them refuses them
-rather than ignoring them. The parent places the children, the cells that their
-own layouts drew, which it is given as data ("A placed block's cell is the one
-that its own layout drew, ..."), moving and mirroring them, so that their pins
-meet, by abutment where they line up, or draws a short route of its own where
-they don't; it solves only its own routing, with the children fixed, as the DAC
-and the comparator compose (blocks/dac_comparator). *Rejected:* solving across
-the hierarchy, the parent choosing where a child's pins go and the child laid
-out for it (a cell would no longer be drawn once from its own parameters, its
-own tests wouldn't check the cell that a parent places, and a solve over a whole
-hierarchy grows with it); places in the schematic, as edges are (where a parent
-joins a port is intent; where along the edge its pin stands is the layout's
-technique, which a variant may choose otherwise); a place for every port of
-every block (most blocks have one consumer, whose parent can place them as they
-are).
+**A child's layout never depends on its parent: its pins and landmarks are fixed
+and stated, and the parent adapts locally.** Blocks compose as a designer
+composes them by hand. A block's layout puts its pins where its own layout's
+choices put them before any parent exists; where the parent that it is drawn for
+needs conductors or landmarks at given places, the block's parameters use
+ordinary length fields and formulas passed to `line_at(...)` (as StrongARM's
+`input_offset` does for the DAC under it; legacy `ledare.EdgePin`, `pins_at`,
+`PinPosition`, and `strongarm.proto` tag 13 / `pins` are retired and reserved).
+An arrangement for another consumer is a variant of the block, which states the
+parameters that the consumer needs in its `parameters` (decisions.md, "A block
+at other sizes, or for another use, is a variant of it"), made only when a real
+consumer needs one, and in another package only if the block exposes them
+(schematics.md, "A variant states its parameters as what differs from its
+block's, ..."). The lowering holds each `line_at(...)` via a `BoundLine`
+constraint in the block's own solve (available in both top-level and private
+subcell drawings), and post-lowering verification checks each `line_at(...)` in
+exact quarter-nm on the drawn cell. The parent places the children, the cells
+that their own layouts drew, which it is given as data ("A placed block's cell
+is the one that its own layout drew, ..."), moving and mirroring them, so that
+their pins meet, by abutment where they line up, or draws a short route of its
+own where they don't; it solves only its own routing, with the children fixed,
+as the DAC and the comparator compose (blocks/dac_comparator). *Rejected:*
+solving across the hierarchy, the parent choosing where a child's pins go and
+the child laid out for it (a cell would no longer be drawn once from its own
+parameters, its own tests wouldn't check the cell that a parent places, and a
+solve over a whole hierarchy grows with it); a special `ledare.EdgePin`
+parameter type coupled to schematic `Port.edge` (replaced by ordinary length
+parameters and `line_at(...)`); a place for every port of every block (most
+blocks have one consumer, whose parent can place them as they are).
 
 **A cell states that it abuts its neighbours, and then keeps a margin from those
 edges.** Two cells placed edge to edge keep the rules' spacing across the edge
@@ -3239,9 +3194,9 @@ a shape that needs more space around it (wide metal, a MIM capacitor's bottom
 plate: the crate `spacing`'s `obstacles_of`), what it needs less the half that a
 neighbour's narrow shape keeps. Exempt are the wires that the routing ends at
 that edge and exports (a wire exported as a port's pin, a strap) or that take a
-rail on to it, and a pin of a port that the schematic joins there, whose extent
-along the edge an allowed shape covers: a wire at the edge that is no pin meets
-nothing. The lowering keeps the margins where it places the edges that its
+rail on to it, and offered mating ends on checked physical interfaces, whose
+extent along the edge an allowed shape covers: a wire at the edge that is no pin
+meets nothing. The lowering keeps the margins where it places the edges that its
 boundaries reach, and `finish` checks them from the drawn cell
 (draw/finishing_techniques.rs's `abutment`), and records the sides in the cell
 (`Geometry.abutting`), so that a parent that places it reads from the child's

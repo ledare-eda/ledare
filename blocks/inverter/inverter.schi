@@ -3,8 +3,8 @@
 
 schematic(
     ports = [
-        inp("a", edge = "top", at = (4, 9)),
-        out("y", edge = "top", at = (14, 9)),
+        inp("a", at = (4, 9)),
+        out("y", at = (14, 9)),
         supply("vdd"),
         ground("vss"),
     ],

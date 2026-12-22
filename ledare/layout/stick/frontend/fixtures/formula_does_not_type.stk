@@ -30,7 +30,6 @@ layout(
         require(a > 0 and b and c and d and e > 0 and f and g < 0 and h and i, why = "w"),
         min_width(["vss"], "wide"),
         spacing(["a"], ["b"], times = p().width),
-        pins_at(["a"]),
         same_metal(["M1"], coverage = "all"),
         abut("up"),
         require(p().count, why = "w"),

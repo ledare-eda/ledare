@@ -78,12 +78,12 @@ dummy_size_not_whole.schi:13:35: a dummy switch 2/3 as wide as 2 fingers 2000 nm
 == every_word.schi
 module every_word of every_word.schi
 ports at 9:13
-port inp input signal edge=bottom at 10:9
-port out output signal edge=top at 11:9
-port mid inout signal edge=left at 12:9
-port vb input bias edge=right at 13:9
-port clk input clock edge=top complement=clkb group=clocks at 16:14
-port clkb input clock complement=clk group=clocks at 16:63
+port inp input signal at 10:9
+port out output signal at 11:9
+port mid inout signal at 12:9
+port vb input bias at 13:9
+port clk input clock complement=clkb group=clocks at 16:14
+port clkb input clock complement=clk group=clocks at 16:49
 port vdd inout supply at 18:9
 port vss inout ground at 19:9
 port sub inout ground no_connect at 20:9

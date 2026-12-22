@@ -10,12 +10,12 @@ top: "right_ba9876543210"
 modules {
   name: "right_ba9876543210"
   kind: MANUFACTURABLE
-  ports { name: "inp" direction: INPUT role: SIGNAL edge: BOTTOM }
-  ports { name: "out" direction: OUTPUT role: SIGNAL edge: TOP }
+  ports { name: "inp" direction: INPUT role: SIGNAL }
+  ports { name: "out" direction: OUTPUT role: SIGNAL }
   ports { name: "clk" direction: INPUT role: CLOCK complement: "clkb" }
   ports { name: "clkb" direction: INPUT role: CLOCK complement: "clk" }
-  ports { name: "nbias" direction: INPUT role: BIAS edge: LEFT }
-  ports { name: "vdd" direction: INOUT role: SUPPLY edge: RIGHT }
+  ports { name: "nbias" direction: INPUT role: BIAS }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
   ports { name: "vss" direction: INOUT role: GROUND }
   netlist {
     nets: [ "clk", "clkb", "inp", "nbias", "out", "vdd", "vss" ]

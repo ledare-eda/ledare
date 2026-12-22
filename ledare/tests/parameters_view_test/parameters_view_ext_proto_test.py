@@ -87,9 +87,10 @@ class ParametersViewExtProtoTest(unittest.TestCase):
         self.assertEqual(len(mosfets), 1)
         self.assertEqual(mosfets[0]["pol_letter"], "N")
         self.assertEqual(mosfets[0]["parts_text"], "M1")
-        edge_pins = leaf["body"]["edge_pins"]
-        self.assertEqual(len(edge_pins), 1)
-        self.assertEqual(edge_pins[0]["edge_label"], "bottom edge")
+        options = leaf["body"]["options"]
+        self.assertEqual(len(options), 1)
+        self.assertEqual(options[0]["name"], "input_offset")
+        self.assertEqual(options[0]["value_text"], "650 nm")
 
     def test_automatic_block_and_variant_binpb_targets_and_partial_overlay(
         self,
@@ -106,36 +107,34 @@ class ParametersViewExtProtoTest(unittest.TestCase):
 
         # Partial raw variant overlay `.binpb` compiled via
         # `binary_proto --allow_partial --allow_extensions` omits
-        # `LEGACY_REQUIRED` `input` while keeping `pins` and the extension.
+        # `LEGACY_REQUIRED` `input` while keeping `input_offset` and the extension.
         raw_overlay = aliased_hierarchy_pb2.AliasedLeafParameters()
         raw_overlay.ParseFromString(
             _rlocation("ALIASED_WIDE_PARAM_FILE_BIN").read_bytes()
         )
         self.assertFalse(raw_overlay.HasField("input"))
-        self.assertEqual(len(raw_overlay.pins), 1)
-        self.assertEqual(raw_overlay.pins[0].port, "vin")
-        self.assertEqual(raw_overlay.pins[0].at.nm, -400)
+        self.assertEqual(raw_overlay.input_offset.nm, 400)
         self.assertEqual(
             raw_overlay.Extensions[aliased_hierarchy_pb2.layout_variant_tag], 7
         )
 
-        # Merged variant `.binpb` has inherited `input`, overridden `pins`, and extension.
+        # Merged variant `.binpb` has inherited `input`, overridden `input_offset`, and extension.
         merged = aliased_hierarchy_pb2.AliasedLeafParameters.FromString(
             _rlocation("ALIASED_WIDE_PARAM_BIN").read_bytes()
         )
         self.assertEqual(merged.input.w.um, 2.0)
-        self.assertEqual(merged.pins[0].at.nm, -400)
+        self.assertEqual(merged.input_offset.nm, 400)
         self.assertEqual(merged.Extensions[aliased_hierarchy_pb2.layout_variant_tag], 7)
 
         # `collect_data` preserves file provenance and diffs purely from `.binpb`.
         view_data = pv_pb2.ParametersViewData()
         view_data.ParseFromString(_rlocation("ALIASED_WIDE_DATA").read_bytes())
         by_name = {f.name: f for f in view_data.parameters.fields}
-        pins = by_name["pins"]
-        self.assertEqual(pins.origin.kind, pv_pb2.ORIGIN_VARIANT_FILE)
-        self.assertIn("aliased_leaf_wide.txtpb", pins.origin.location)
-        self.assertTrue(pins.HasField("diff"))
-        self.assertEqual(pins.edge_pins.pins[0].at_nm, -400)
+        offset = by_name["input_offset"]
+        self.assertEqual(offset.origin.kind, pv_pb2.ORIGIN_VARIANT_FILE)
+        self.assertIn("aliased_leaf_wide.txtpb", offset.origin.location)
+        self.assertTrue(offset.HasField("diff"))
+        self.assertEqual(offset.length.nm, 400)
 
         # The block's own values, a dict that `ledare_values` wrote, are its
         # BUILD file's, by way of the block.

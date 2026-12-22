@@ -118,57 +118,6 @@ fn rejects_invalid_id() {
 }
 
 #[test]
-fn renders_mixed_edge_pins_with_separate_labeled_rulers_in_live_data() {
-    use parameters_view_rust_proto::ledare::view::parameters::{EdgePinEntry, EdgePinsValue};
-
-    let mut params = MessageView {
-        short_name: "MixedPins".into(),
-        ..Default::default()
-    };
-    params.fields.push(FieldView {
-        name: "pins".into(),
-        number: 1,
-        type_name: "repeated ledare.EdgePin".into(),
-        repeated: true,
-        is_set: true,
-        is_active: true,
-        value: Some(field_view::Value::EdgePins(Box::new(EdgePinsValue {
-            pins: vec![
-                EdgePinEntry {
-                    port: "inp".into(),
-                    at_nm: -650,
-                    given_in_nm: true,
-                    edge: "bottom".into(),
-                    ..Default::default()
-                },
-                EdgePinEntry {
-                    port: "inn".into(),
-                    at_nm: 650,
-                    given_in_nm: true,
-                    edge: "left".into(),
-                    ..Default::default()
-                },
-            ],
-            ..Default::default()
-        }))),
-        ..Default::default()
-    });
-    let data = ParametersViewData {
-        block: "//demo:mixed".into(),
-        name: "mixed".into(),
-        pdk: "pdkA".into(),
-        parameters: Some(params).into(),
-        ..Default::default()
-    };
-
-    let page = render(&data, &Enrichment::default(), &Options::default(), false).unwrap();
-    let live_idx = page.find("<template class=\"live\">").unwrap();
-    let live_part = &page[live_idx..];
-    assert!(live_part.contains("\"edge_label\":\"bottom edge (x)\""));
-    assert!(live_part.contains("\"edge_label\":\"left edge (y)\""));
-}
-
-#[test]
 fn escapes_asset_scanner_sequences_across_complete_fragment_and_inline_json() {
     use parameters_view_rust_proto::ledare::view::parameters::{ScalarValue, scalar_value};
 

@@ -684,20 +684,21 @@ fingers throughout (finding 4) in 363 ps.
 
 In a SAR ADC, the capacitor DAC below the comparator joins its inputs at the
 cell's bottom edge, and the SAR logic above it its outputs and its clock at the
-top, which the schematic declares on the ports (`edge="bottom"`, `edge="top"`).
-The rows engine drew every pin over the cell's height, so that a parent could
-join it anywhere; three parameters chose otherwise: how far the outputs' pins
-reach (`outputs_reach`: `FULL`, or `TOP`, from the NMOS latch's drains, in the
-channel between the pair and the NMOS latch, up to the top edge), how far the
-inputs' (`inputs_reach`: `FULL`, or `BOTTOM`, from the pair's gates down to the
-bottom edge), and whether each output, as it crosses the axis, has a pin on one
-of its two columns or on both (`outputs_pins`: `ONE` or `BOTH`). A sweep
-compared them: the worst decision over the spec's 20 conditions after layout,
-and each net's capacitance summed from the extracted netlist, as the critique
-and the findings below sum it (every capacitor on any node of the net's resistor
-network, its terminals' included): an output's and an input's own, the mean of
-the net's and its mirror image's, which are within 0.01 fF; between the outputs;
-and between `inn` and `outp`. All pass DRC, LVS and the symmetry test.
+top, which the layout's physical interface declares on the ports
+(`reaches("inp", to = "bottom")`, `reaches("outp", to = "top")`, and so on). The
+rows engine drew every pin over the cell's height, so that a parent could join
+it anywhere; three parameters chose otherwise: how far the outputs' pins reach
+(`outputs_reach`: `FULL`, or `TOP`, from the NMOS latch's drains, in the channel
+between the pair and the NMOS latch, up to the top edge), how far the inputs'
+(`inputs_reach`: `FULL`, or `BOTTOM`, from the pair's gates down to the bottom
+edge), and whether each output, as it crosses the axis, has a pin on one of its
+two columns or on both (`outputs_pins`: `ONE` or `BOTH`). A sweep compared them:
+the worst decision over the spec's 20 conditions after layout, and each net's
+capacitance summed from the extracted netlist, as the critique and the findings
+below sum it (every capacitor on any node of the net's resistor network, its
+terminals' included): an output's and an input's own, the mean of the net's and
+its mirror image's, which are within 0.01 fF; between the outputs; and between
+`inn` and `outp`. All pass DRC, LVS and the symmetry test.
 
 On sky130A:
 
@@ -1240,25 +1241,26 @@ unset; the picture's layout, which the lowering keeps off the pair's gates,
 meets the rule without it (Matching).
 
 Most of the metal that clear keeps off the pair is `vdd`'s pin, which spans the
-cell because the schematic lets a parent join the supplies anywhere, though
-`vdd` joins only the PMOS row and its tap row, at the top. A scratch layout of
-the parameter files' rows with `vdd`'s pin reaching the top edge only
-(`plan.port("vdd", reach="top")`, with the schematic's `vdd` given
-`edge="top"`), which `finish` passes (DRC, LVS and the spec after layout weren't
-run), leaves the pair none of other nets' metal on gf180mcuD, and on sky130A the
-clock's 1.04 % of each member's gate area, in the same cells. With clear as
-well, the cells are 10.77 × 16.12 µm, 174 µm², on sky130A, within its limit, and
-14.58 × 19.71 µm, 287 µm², on gf180mcuD, as `vdd`'s columns no longer stand
-beside the pair. So a `vdd` pin at the top edge meets the rule on gf180mcuD, and
-on sky130A comes within 0.04 % of it (1.04 % against 1 %), in the cells as
-drawn, where clear takes 20 to 25 % more area. What it costs is a promise to
-every parent: that it joins `vdd` at the top edge, where the SAR logic joins the
-outputs and the clock, and not along the cell's sides or at its bottom, beside
-the DAC. Where a parent's supply grid meets the comparator is the parent's to
-say, as the inputs' and outputs' edges are the SAR ADC's, and the schematic
-declares no edge for the supplies, as no block here does; so the block doesn't
-take it, but it is the cheaper way to the rule, and the one to sweep, through
-DRC, LVS and the spec after layout, once a parent says where it joins `vdd`.
+cell because the layout lets a parent join the supplies anywhere, though `vdd`
+joins only the PMOS row and its tap row, at the top. A scratch layout of the
+parameter files' rows with `vdd`'s pin reaching the top edge only
+(`plan.port("vdd", reach="top")`, before physical interfaces replaced the old
+schematic `edge=` attribute), which `finish` passes (DRC, LVS and the spec after
+layout weren't run), leaves the pair none of other nets' metal on gf180mcuD, and
+on sky130A the clock's 1.04 % of each member's gate area, in the same cells.
+With clear as well, the cells are 10.77 × 16.12 µm, 174 µm², on sky130A, within
+its limit, and 14.58 × 19.71 µm, 287 µm², on gf180mcuD, as `vdd`'s columns no
+longer stand beside the pair. So a `vdd` pin at the top edge meets the rule on
+gf180mcuD, and on sky130A comes within 0.04 % of it (1.04 % against 1 %), in the
+cells as drawn, where clear takes 20 to 25 % more area. What it costs is a
+promise to every parent: that it joins `vdd` at the top edge, where the SAR
+logic joins the outputs and the clock, and not along the cell's sides or at its
+bottom, beside the DAC. Where a parent's supply grid meets the comparator is the
+parent's to say, as the inputs' and outputs' edges are the SAR ADC's, and the
+layout declares no single edge for the supplies, as no block here does; so the
+block doesn't take it, but it is the cheaper way to the rule, and the one to
+sweep, through DRC, LVS and the spec after layout, once a parent says where it
+joins `vdd`.
 
 ### Critique of the drawn layout
 

@@ -3022,7 +3022,6 @@ impl<'a> Checker<'a> {
         }
         self.continues_joins();
         self.statements();
-        self.port_edges();
         self.drawable();
     }
 
@@ -3580,90 +3579,6 @@ impl<'a> Checker<'a> {
         }
         for (range, message) in self.v.aligned_rail_column_problems(&self.ix.aligned_groups) {
             self.fail(range, message);
-        }
-    }
-
-    /// Checks that each port which the schematic says a parent joins at an
-    /// edge, and which the diagram makes a pin of, has a pin that reaches
-    /// that edge: `pin = edge`, or `pin = True` on a thing whose `to` runs
-    /// it on to the edge; a strap's pin, which reaches none, is refused
-    /// unless another does. A port of which the diagram makes no pin is
-    /// checked by [`ports_pinned`].
-    fn port_edges(&mut self) {
-        let mut pins: BTreeMap<&str, Vec<(Id, bool)>> = BTreeMap::new();
-        for (id, thing) in self.v.things.iter().enumerate() {
-            let (net, pin, to) = match &thing.def {
-                Def::Wire(w) => (&w.net, &w.pin, &w.to),
-                Def::Rail(r) => (&r.net, &r.pin, &r.to),
-                Def::Column(c) => (&c.net, &c.pin, &c.to),
-                _ => continue,
-            };
-            let Some(pin) = pin else { continue };
-            let Some(edge) = self
-                .facts
-                .ports
-                .get(net.as_str())
-                .and_then(|port| port.edge)
-                .and_then(Edge::new)
-            else {
-                continue;
-            };
-            let reaches = match pin {
-                Pin::Edge(e) => *e == edge,
-                Pin::Whole => to.contains(&edge),
-                Pin::Between(..) => false,
-            };
-            pins.entry(net.as_str())
-                .or_default()
-                .push((Id(id as u32), reaches));
-        }
-        // A strap's pin reaches no edge, as a strap runs on to none.
-        let mut straps: BTreeMap<&str, Vec<Span>> = BTreeMap::new();
-        for strap in all_straps(self.v) {
-            if strap.pin.is_some()
-                && self
-                    .facts
-                    .ports
-                    .get(strap.net.as_str())
-                    .and_then(|port| port.edge)
-                    .and_then(Edge::new)
-                    .is_some()
-            {
-                straps
-                    .entry(strap.net.as_str())
-                    .or_default()
-                    .push(strap.range);
-                pins.entry(strap.net.as_str()).or_default();
-            }
-        }
-        for (net, found) in pins {
-            if found.iter().any(|&(_, reaches)| reaches) {
-                continue;
-            }
-            let edge = self.facts.ports[net].edge.unwrap_or_default();
-            for &range in straps.get(net).into_iter().flatten() {
-                self.fail(
-                    range,
-                    format!(
-                        "this strap's pin of {net:?} reaches no edge, as a strap runs on to none, \
-                         where the schematic says that a parent joins {net:?} at the {edge} edge, \
-                         and no other pin of {net:?} that the diagram makes does: run a wire or a \
-                         column on to that edge (`to`) and make it, or its piece there, the pin"
-                    ),
-                );
-            }
-            for (id, _) in found {
-                self.fail(
-                    self.v.thing(id).range,
-                    format!(
-                        "{}'s pin doesn't reach the {edge} edge, where the schematic says that a \
-                         parent joins {net:?}, and no other pin of {net:?} that the diagram makes \
-                         does: run one on to that edge (`to`) and make it, or its piece there, \
-                         the pin",
-                        self.name(id)
-                    ),
-                );
-            }
         }
     }
 
@@ -5934,28 +5849,6 @@ impl<'a> Checker<'a> {
                                 range,
                                 format!("{net:?} is named by another `single_cuts` too"),
                             );
-                        }
-                    }
-                }
-                StatementKind::PinsAt { pins } => {
-                    let mut seen = BTreeSet::new();
-                    for pin in pins {
-                        match self.facts.ports.get(&pin.port) {
-                            None => self.fail(
-                                range,
-                                format!("the pin {:?} is of no port of the schematic", pin.port),
-                            ),
-                            Some(port) if port.edge.is_none() => self.fail(
-                                range,
-                                format!(
-                                    "the port {:?} declares no edge, along which its pin would stand",
-                                    pin.port
-                                ),
-                            ),
-                            Some(_) => {}
-                        }
-                        if !seen.insert(&pin.port) {
-                            self.fail(range, format!("the port {:?} is placed twice", pin.port));
                         }
                     }
                 }

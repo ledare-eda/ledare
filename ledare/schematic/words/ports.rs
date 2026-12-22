@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The port words, and the edges that a port's `edge` names.
+//! The port words.
 
 use circuit_rust_proto::ledare::{Port, port};
 
@@ -86,14 +86,10 @@ pub const PORT_WORDS: [PortWord; 7] = [INP, OUT, INOUT, SUPPLY, GROUND, BIAS, CL
 pub const PORT_GROUP: &str = "port_group";
 
 /// A port word's keywords, but a clock's.
-const KEYWORDS: &[Keyword] = &[
-    Keyword::optional("edge", DefaultValue::Unset),
-    Keyword::optional("no_connect", DefaultValue::Bool(false)),
-];
+const KEYWORDS: &[Keyword] = &[Keyword::optional("no_connect", DefaultValue::Bool(false))];
 
 /// A clock's keywords.
 const CLOCK_KEYWORDS: &[Keyword] = &[
-    Keyword::optional("edge", DefaultValue::Unset),
     Keyword::optional("complement", DefaultValue::Unset),
     Keyword::optional("no_connect", DefaultValue::Bool(false)),
 ];
@@ -104,9 +100,9 @@ impl PortWord {
         PORT_WORDS.iter().find(|port| port.word == word)
     }
 
-    /// Its keywords, in their order: `edge`, a clock's `complement`, and
-    /// `no_connect`, which says that nothing in the module connects the
-    /// port, and is the declared port's, not the circuit's.
+    /// Its keywords, in their order: a clock's `complement`, and `no_connect`,
+    /// which says that nothing in the module connects the port, and is the
+    /// declared port's, not the circuit's.
     pub fn keywords(&self) -> &'static [Keyword] {
         if self.complement {
             CLOCK_KEYWORDS
@@ -115,47 +111,17 @@ impl PortWord {
         }
     }
 
-    /// The port that it states, named `name`, at `edge` and with
-    /// `complement`, each unset where a call leaves it out, `None`. A word
-    /// that takes no complement is given none: its caller refuses the
-    /// keyword.
-    pub fn port(&self, name: Name, edge: Option<port::Edge>, complement: Option<Name>) -> Port {
+    /// The port that it states, named `name`, and with `complement` unset
+    /// where a call leaves it out, `None`. A word that takes no complement is
+    /// given none: its caller refuses the keyword.
+    pub fn port(&self, name: Name, complement: Option<Name>) -> Port {
         Port {
             name: name.into(),
             direction: self.direction.into(),
             role: self.role.into(),
-            edge: edge.unwrap_or(port::Edge::EDGE_UNSPECIFIED).into(),
             complement: complement.map(String::from).unwrap_or_default(),
             ..Default::default()
         }
-    }
-}
-
-/// The edges that a port's `edge` names, by their words.
-pub const EDGES: [(&str, port::Edge); 4] = [
-    ("top", port::Edge::TOP),
-    ("bottom", port::Edge::BOTTOM),
-    ("left", port::Edge::LEFT),
-    ("right", port::Edge::RIGHT),
-];
-
-/// The edge that `word` names, if it names one.
-pub fn edge_named(word: &str) -> Option<port::Edge> {
-    EDGES
-        .iter()
-        .find(|(name, _)| *name == word)
-        .map(|(_, edge)| *edge)
-}
-
-/// The word of `edge`, its name in lower case; none for an edge
-/// unspecified, which a port leaves out.
-pub fn edge_word(edge: port::Edge) -> Option<&'static str> {
-    match edge {
-        port::Edge::TOP => Some("top"),
-        port::Edge::BOTTOM => Some("bottom"),
-        port::Edge::LEFT => Some("left"),
-        port::Edge::RIGHT => Some("right"),
-        port::Edge::EDGE_UNSPECIFIED => None,
     }
 }
 

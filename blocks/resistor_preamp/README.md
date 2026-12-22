@@ -398,11 +398,10 @@ pin reaches from the lower one's gate, through its row, to the bottom edge.
 
 Every port's pin is an `m3` column: `vdd`'s and `vss`'s a strap over the cell's
 height on each side; the outputs' from the loads to the top edge; the inputs'
-and `ibias`'s from the rows to the bottom edge. The schematic declares those
-edges (`edge="top"` and `edge="bottom"`), as a parent joins the ports there: in
-the SAR ADC the capacitor array stands below the preamplifier and the comparator
-above it ([sar_adc.bzl](../cdac/requirements/sar_adc.bzl)). Two parents in
-`resistor_preamp_layout_test.py` join them: a diagram parent,
+and `ibias`'s from the rows to the bottom edge, as a parent joins the ports
+there: in the SAR ADC the capacitor array stands below the preamplifier and the
+comparator above it ([sar_adc.bzl](../cdac/requirements/sar_adc.bzl)). Two
+parents in `resistor_preamp_layout_test.py` join them: a diagram parent,
 `resistor_preamp_parent.stk`, routes the five ports of one pin each, the inputs,
 the outputs and `ibias`, each by an `m3` column from the pin's end beyond the
 edge to an `m4` track, and passes the supplies' two pins each through

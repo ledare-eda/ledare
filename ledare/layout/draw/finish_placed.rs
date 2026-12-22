@@ -227,9 +227,6 @@ fn drawing_of(placed: Placed, declarations: Option<Declarations>) -> Result<Draw
         let parsed = Edge::named(&edge).ok_or_else(|| format!("unknown edge {edge:?}"))?;
         drawing.own.abutting.insert(parsed);
     }
-    for count in placed.positions {
-        drawing.own.positions.insert(count.name, count.count);
-    }
     for count in placed.drawn {
         drawing.own.drawn.insert(count.name, count.count);
     }

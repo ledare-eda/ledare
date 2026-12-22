@@ -3588,26 +3588,6 @@ parameters_single_cuts_refused.stk.star: the parameters' `single_cuts`: single_c
 == parameters_single_cuts_without_image.stk.star
 parameters_single_cuts_without_image.stk.star: the parameters' `single_cuts`: fixture: single_cuts("outp", why='outp\'s track has room for one cut'): outp's image under the schematic's symmetry, outn, keeps two cuts: state it too, as mirror images take their cuts alike
 
-== pins_at_no_edge.stk.star
-pins_at_no_edge.stk.star:14:5: the schematic declares no edge for inp, so it promises a parent none: where its pin stands along an edge means nothing; declare edge= on the port, or don't state inp
-    pins_at(p().pins)
-    ^^^^^^^^^^^^^^^^^
-
-== pins_at_off_grid.stk.star
-pins_at_off_grid.stk.star:14:5: outp's pin is stated at 1003 nm, off the 5 nm grid
-    pins_at(p().pins)
-    ^^^^^^^^^^^^^^^^^
-
-== pins_at_twice.stk.star
-pins_at_twice.stk.star:15:5: the place of outp's pin is stated twice
-    pins_at(p().pins)
-    ^^^^^^^^^^^^^^^^^
-
-== pins_at_unknown_port.stk.star
-pins_at_unknown_port.stk.star:14:5: fixture has no port 'outq' to state the place of
-    pins_at(p().pins)
-    ^^^^^^^^^^^^^^^^^
-
 == place_rows_twice.stk.star
 place_rows_twice.stk.star:16:5: `place_rows` is called once, and was at line 9
     place_rows([spare])
@@ -4410,11 +4390,11 @@ statement_refused_alone.stk.star:15:5: spacing("outp", "outn", times=1): times=1
 == statements.stk.star
 declarations:
   frame ""
-    tap("vdd", name="top") at statements.stk.star:15
-    row("M3 M4", sd="down", name="loads") at statements.stk.star:16
-    row("M1 M2", sd="up", name="pair") at statements.stk.star:17
-    row("M0", sd="up", name="tail") at statements.stk.star:18
-    tap("vss", name="ground") at statements.stk.star:19
+    tap("vdd", name="top") at statements.stk.star:14
+    row("M3 M4", sd="down", name="loads") at statements.stk.star:15
+    row("M1 M2", sd="up", name="pair") at statements.stk.star:16
+    row("M0", sd="up", name="tail") at statements.stk.star:17
+    tap("vss", name="ground") at statements.stk.star:18
 rows' statements:
   single cuts [bias]: the bias divider's current is well within one cut's
   no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
@@ -4479,27 +4459,24 @@ statements:
   sided outn_reach.via above row.pair on m2
   sided outp_reach.via above existing geometry on m2, its shape 0
 abut: top, bottom
-pins at:
-  outp at 1000 nm
-  outn at -1000 nm
 provenance:
-  pair.outp.sd.3: statements.stk.star:35:14: one of the contacts of `pair` on "outp"
-  pair.outn.sd.2: statements.stk.star:36:14: one of the contacts of `pair` on "outn"
-  outn_reach.via: statements.stk.star:37:12: the via `outn_reach.via`, the landing of the access `outn_reach`
-  outp_reach.via: statements.stk.star:38:13: the via `outp_reach.via`, the landing of the access `outp_reach`
-  outn_reach.escape: statements.stk.star:37:12: the segment `outn_reach.escape`, the escape of the access `outn_reach`
-  outp_reach.escape: statements.stk.star:38:13: the segment `outp_reach.escape`, the escape of the access `outp_reach`
-  outn_reach: statements.stk.star:37:12: the access `outn_reach` of `pair.outn.sd.2`, up to m2
-  outp_reach: statements.stk.star:38:13: the access `outp_reach` of `pair.outp.sd.3`, up to m2
-  spacing("outp", "outn", times=2): statements.stk.star:22:5: the statement spacing("outp", "outn", times=2)
-  min_width(("outp", "outn"), 400, layers="m2"): statements.stk.star:23:5: the statement min_width(("outp", "outn"), 400, layers="m2")
-  min_width("bias", 300): statements.stk.star:24:5: the statement min_width("bias", 300)
-  same_metal("M1", "M2", coverage="equal"): statements.stk.star:25:5: the statement same_metal("M1", "M2", coverage="equal")
-  row.top: statements.stk.star:15:9: the bound of the row `top`, as the rows place it
-  row.loads: statements.stk.star:16:9: the bound of the row `loads`, as the rows place it
-  row.pair: statements.stk.star:17:9: the bound of the row `pair`, as the rows place it
-  row.tail: statements.stk.star:18:9: the bound of the row `tail`, as the rows place it
-  row.ground: statements.stk.star:19:9: the bound of the row `ground`, as the rows place it
+  pair.outp.sd.3: statements.stk.star:33:14: one of the contacts of `pair` on "outp"
+  pair.outn.sd.2: statements.stk.star:34:14: one of the contacts of `pair` on "outn"
+  outn_reach.via: statements.stk.star:35:12: the via `outn_reach.via`, the landing of the access `outn_reach`
+  outp_reach.via: statements.stk.star:36:13: the via `outp_reach.via`, the landing of the access `outp_reach`
+  outn_reach.escape: statements.stk.star:35:12: the segment `outn_reach.escape`, the escape of the access `outn_reach`
+  outp_reach.escape: statements.stk.star:36:13: the segment `outp_reach.escape`, the escape of the access `outp_reach`
+  outn_reach: statements.stk.star:35:12: the access `outn_reach` of `pair.outn.sd.2`, up to m2
+  outp_reach: statements.stk.star:36:13: the access `outp_reach` of `pair.outp.sd.3`, up to m2
+  spacing("outp", "outn", times=2): statements.stk.star:21:5: the statement spacing("outp", "outn", times=2)
+  min_width(("outp", "outn"), 400, layers="m2"): statements.stk.star:22:5: the statement min_width(("outp", "outn"), 400, layers="m2")
+  min_width("bias", 300): statements.stk.star:23:5: the statement min_width("bias", 300)
+  same_metal("M1", "M2", coverage="equal"): statements.stk.star:24:5: the statement same_metal("M1", "M2", coverage="equal")
+  row.top: statements.stk.star:14:9: the bound of the row `top`, as the rows place it
+  row.loads: statements.stk.star:15:9: the bound of the row `loads`, as the rows place it
+  row.pair: statements.stk.star:16:9: the bound of the row `pair`, as the rows place it
+  row.tail: statements.stk.star:17:9: the bound of the row `tail`, as the rows place it
+  row.ground: statements.stk.star:18:9: the bound of the row `ground`, as the rows place it
 
 == statements_of_sets.stk.star
 declarations:
@@ -5134,9 +5111,6 @@ level 1: tail: devices ["M0"], instances [], subcells [], ports ["bias", "tail",
 subcells_statements.stk.star:10:5: `allow_unrelated_conductors` in the subcell `tail` waives a matched group whose "M1" the block's own layout draws: a group that several layouts draw is waived by the block's own layout alone, as matching measures it on the block's cell, and a subcell's waiver covers its own drawing
     allow_unrelated_conductors(["M1", "M2"], why = "the pair's own")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-subcells_statements.stk.star:17:5: `pins_at` in the subcell `tail`: a subcell's pins are its placer's to join, at no edge of the block's, and the block's own layout places the block's pins
-    pins_at([])
-    ^^^^^^^^^^^
 
 == subcells_stray_export.stk.star
 level_1/core/part.binpb

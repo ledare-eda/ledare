@@ -24,7 +24,6 @@ import "ledare/layout/physical_interface.proto";
 import "ledare/layout/routing/graph.proto";
 import "ledare/layout/routing/lowering/lowering.proto";
 import "ledare/layout/statements.proto";
-import "ledare/parameters.proto";
 
 message Expanded {
   // Its nodes and segments in the order of the diagram's text.
@@ -44,7 +43,7 @@ message Expanded {
   // The statements that the caller states on the layout, as `Layout.state`
   // states a picture's, before the graph is lowered: the diagram's
   // statements in the order of the text, but those that the rows draw by,
-  // the orders, the gaps, `abut` and `pins_at`; then the
+  // the orders, the gaps and `abut`; then the
   // vias' cuts that its joins state, a statement of single cuts for each net
   // and of two cuts for each axis, in the order of their first joins; then each set of
   // gaps between rows that its symmetry statements keep each other's
@@ -53,9 +52,9 @@ message Expanded {
   // The edges on which the cell abuts its neighbours (`abut`), which the
   // caller states as `Layout.abut`: "top", "bottom", "left" or "right".
   repeated string abut = 4;
-  // Where the ports' pins stand along their edges (`pins_at`), which the
-  // caller states as `Layout.pins_at`, each place in nm.
-  repeated ledare.EdgePin pins_at = 5;
+  // Formerly `repeated ledare.EdgePin pins_at = 5;`.
+  reserved 5;
+  reserved "pins_at";
   // Each frame's tracks and columns that exist in the variant, frames left
   // to right, each with the names of the graph's nodes that it made, so
   // that a report of a lowering, which places the graph's nodes, can say

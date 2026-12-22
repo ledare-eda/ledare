@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 schematic(
-    ports = [inp('a', edge = r"top"), ground("vss")],
+    ports = [inp(r'a'), ground("vss")],
     symbol = drawn(
         box = ((-2, -2), (2, 2)),
         pins = {

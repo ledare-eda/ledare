@@ -83,10 +83,7 @@ pub use keywords::{DefaultValue, Keyword};
 pub use names::{NAME_FORM, NET_FORM, Name, Net, NotOfItsForm, extracted_device_name};
 pub use nets::{dotted_net_problem, on_the_net, pin_on_net};
 pub use parts::{instance, open_pin, pin};
-pub use ports::{
-    BIAS, CLOCK, EDGES, GROUND, INOUT, INP, OUT, PORT_GROUP, PORT_WORDS, PortWord, SUPPLY,
-    edge_named, edge_word,
-};
+pub use ports::{BIAS, CLOCK, GROUND, INOUT, INP, OUT, PORT_GROUP, PORT_WORDS, PortWord, SUPPLY};
 
 /// Every word of the tables: the ports', the devices', the sizes', the
 /// intents' and the group properties', in that order, each in its table's.

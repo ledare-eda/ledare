@@ -614,7 +614,6 @@ fn native_request(
                 body: Some(module::Body::Netlist(Box::new(netlist))),
                 ..Default::default()
             },
-            edges: Ordered::new(),
             cut: false,
         },
         stated: Vec::new(),
@@ -622,7 +621,6 @@ fn native_request(
             shapes: Vec::new(),
             extent: None,
             abutting: Default::default(),
-            pin_positions: Ordered::new(),
             matched_terminals: Default::default(),
             frozen: false,
             native_rows: Some(Rows {

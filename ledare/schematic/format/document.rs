@@ -157,7 +157,6 @@ fn erase_symbol(symbol: &mut BlockSymbol) {
 
 fn erase_port(port: &mut Port) {
     spanned(&mut port.name);
-    optional(&mut port.edge);
     optional(&mut port.complement);
     if let Some(at) = &mut port.at {
         match at {
@@ -438,9 +437,6 @@ pub struct Port {
     pub word: &'static PortWord,
     /// The port's name.
     pub name: Spanned<String>,
-    /// The edge of the block's cell that it stands at, `"top"`; none where
-    /// it says `edge = None` or nothing.
-    pub edge: Option<Spanned<String>>,
     /// A clock's other phase, by its port's name.
     pub complement: Option<Spanned<String>>,
     /// `no_connect = True`: nothing in the module connects it.

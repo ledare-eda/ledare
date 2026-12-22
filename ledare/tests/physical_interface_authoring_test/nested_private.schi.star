@@ -8,7 +8,7 @@ ports([
     out("y_l"),
     inp("a_r"),
     out("y_r"),
-    supply("vdd", edge = "left"),
+    supply("vdd"),
     ground("vss"),
 ])
 

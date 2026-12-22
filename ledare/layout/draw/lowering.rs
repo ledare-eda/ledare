@@ -3,9 +3,8 @@
 
 //! The routing lowering of the drawing program (proposals/done/layout_in_rust.md,
 //! step 6c): what the Python drawing's `draw` did once the rows were placed, up to
-//! applying what the lowering drew. The cell's edges that abut and its
-//! pins' places are stated, as `Layout.abut` and `Layout.pins_at` state
-//! them, those of the parameters first held to the expansion's; the
+//! applying what the lowering drew. The cell's edges that abut are stated, as
+//! `Layout.abut` states them; the
 //! expansion's statements stated, as `Layout.state` states them; and the
 //! expansion's graph lowered on a snapshot of the drawing, as routing/
 //! lowered.py's `lower` lowers it: each request (`request`) handed to the
@@ -68,7 +67,7 @@ use cell_rust_proto::ledare::{Placement as PlacementMessage, Rect as RectMessage
 use circuit_rust_proto::ledare::{Module, port};
 use draw_inputs::{Failure, Inputs, Raised, os_unread, raised};
 use draw_rows::{Drawing, Object};
-use draw_state::{Edge, Named, Record};
+use draw_state::{Edge, Record};
 use expansion_rust_proto::ledare::stick::Expanded;
 use failure_words::drawing_parts::DrawingParts;
 use failure_words::{Asked, RoomFound};
@@ -195,14 +194,6 @@ pub struct Said<'a> {
 }
 
 impl Said<'_> {
-    fn kind(&self) -> &'static str {
-        if self.script {
-            "procedural layout"
-        } else {
-            "stick diagram"
-        }
-    }
-
     fn writer(&self) -> &'static str {
         if self.script { "script" } else { "diagram" }
     }
@@ -227,7 +218,7 @@ pub fn lowered(
         graph,
         given,
         placed,
-    } = prepare(drawing, inputs, module, expanded, said)?;
+    } = prepare(drawing, inputs, module, expanded)?;
     let snapshot = snapshot(drawing, inputs, module, &placed, &given)?;
     withins(&graph)?;
     let mut first = request::first(&snapshot, &graph);
@@ -439,17 +430,14 @@ pub(crate) fn slots_resolved(
 }
 
 /// The setup `lowered` does on `drawing` before building its snapshot:
-/// `stated_pins`, graph check and `request::known`, `abut`, `pins_at`, and
-/// `state`, returning the checked graph and the rows `given` and `placed`
-/// that `snapshot` takes.
+/// graph check and `request::known`, `abut`, and `state`, returning the
+/// checked graph and the rows `given` and `placed` that `snapshot` takes.
 fn prepare(
     drawing: &mut Drawing,
     inputs: &Inputs,
     module: &Module,
     expanded: &Expanded,
-    said: &Said<'_>,
 ) -> Result<Prepared, Refusal> {
-    stated_pins(inputs, expanded, said)?;
     // The graph as graph_messages.py's `graph_of_message` reads it, before
     // the cell's edges, as the Python drawing's `draw` read it, and as its
     // `message_of` writes it again: of the fields that graph.proto knows.
@@ -463,7 +451,6 @@ fn prepare(
     // statements of single cuts place them again.
     let given = placed(drawing)?;
     abut(drawing, expanded)?;
-    pins_at(drawing, inputs, module, expanded, said)?;
     let heads = state(drawing, inputs, module, expanded)?;
     let placed = placed(drawing)?;
     // Of rows placed again for the heads that the expansion's statements
@@ -682,123 +669,6 @@ fn top(inputs: &Inputs) -> Result<&Module, Failure> {
         .ok_or_else(|| Failure::Unread(format!("the circuit has no module {}", package.top)))
 }
 
-/// A pin's place as the Python drawing's `_pin` read it: its port and its place
-/// in nm, as the decimal of Python's int, None where it states none.
-type Placed_ = (String, Option<String>);
-
-/// The expansion's pins' places held to those that the parameters state,
-/// where they state any (the Python drawing's `draw`): the same ports in the same
-/// order at the same places, refused in its words otherwise. A subcell's
-/// own drawing reads none of the block's. The parameters' own refusals,
-/// of two fields of pins or a place of no whole nm, the rows' step makes
-/// first (`draw_rows::placed`), so none reaches here.
-fn stated_pins(inputs: &Inputs, expanded: &Expanded, said: &Said<'_>) -> Result<(), Refusal> {
-    if inputs.part.is_some() {
-        return Ok(());
-    }
-    let stated =
-        stated_parameters::pins(&inputs.parameters, said.block).map_err(
-            |refused| match refused {
-                stated_parameters::PinsRefused::Refused(words)
-                | stated_parameters::PinsRefused::Value(words) => Failure::Refused(words),
-                stated_parameters::PinsRefused::Raised(class, words) => {
-                    raised(said.block, class, words)
-                }
-            },
-        )?;
-    if stated.is_empty() {
-        return Ok(());
-    }
-    let mut given: Vec<Placed_> = Vec::new();
-    for pin in &expanded.pins_at {
-        let at = match pin.at.as_option() {
-            Some(at) => Some(nm_text(length_nm(at, said.block)?)),
-            None => None,
-        };
-        given.push((pin.port.clone(), at));
-    }
-    if given == stated {
-        return Ok(());
-    }
-    Err(Failure::Refused(format!(
-        "{}: the parameters state where its pins stand, but its {}, {}, doesn't place them \
-         there (`pins_at`): give the parameters' pins to the {}'s `pins_at`",
-        said.block,
-        said.kind(),
-        said.name,
-        said.writer()
-    ))
-    .into())
-}
-
-/// A length in nm as Python's int holds it: within 64 bits, or past them,
-/// the integral value of the double that `round` rounded.
-enum Nm {
-    Whole(i64),
-    Beyond(f64),
-}
-
-/// `nm` as the decimal of Python's int.
-fn nm_text(nm: Nm) -> String {
-    match nm {
-        Nm::Whole(nm) => nm.to_string(),
-        Nm::Beyond(nm) => format!("{nm:.0}"),
-    }
-}
-
-/// `length` in nm, as `units.length_nm` reads it: refused in its words
-/// where it is unset or no whole number of nm, and where `round` refused
-/// it, NaN in its words, each a ValueError, as units.py raises it; an
-/// infinity as its OverflowError, which the step didn't catch, a traceback
-/// naming `block`.
-fn length_nm(length: &units_rust_proto::ledare::Length, block: &str) -> Result<Nm, Refusal> {
-    use units_rust_proto::ledare::length::Value;
-    // 2^63, the least magnitude past a 64-bit integer, which a double
-    // holds exactly.
-    const BEYOND: f64 = 9_223_372_036_854_775_808.0;
-    let value = |words: String| Refusal::raised_as("ValueError", words);
-    match length.value {
-        Some(Value::Nm(nm)) => Ok(Nm::Whole(nm)),
-        Some(Value::Um(um)) => {
-            let scaled = um * 1000.0;
-            if scaled.is_nan() {
-                return Err(value("cannot convert float NaN to integer".to_string()));
-            }
-            if scaled.is_infinite() {
-                return Err(raised(
-                    block,
-                    "OverflowError",
-                    "cannot convert float infinity to integer",
-                )
-                .into());
-            }
-            let rounded = round_half_even(scaled);
-            if (scaled - rounded).abs() > 1e-6 {
-                return Err(value(format!(
-                    "{} um is not a whole number of nanometers",
-                    ledare_literals::float(um)
-                )));
-            }
-            Ok(if (-BEYOND..BEYOND).contains(&rounded) {
-                Nm::Whole(rounded as i64)
-            } else {
-                Nm::Beyond(rounded)
-            })
-        }
-        None => Err(value("length is unset".to_string())),
-    }
-}
-
-/// `x` rounded as Python's `round` rounds a float: half to even.
-fn round_half_even(x: f64) -> f64 {
-    let rounded = x.round();
-    if (x - x.trunc()).abs() == 0.5 && rounded % 2.0 != 0.0 {
-        rounded - x.signum()
-    } else {
-        rounded
-    }
-}
-
 /// The edges at which the expansion says that the cell abuts, stated as
 /// `Layout.abut` states them, a word of no edge refused as diagram.py's
 /// `_edges` refuses it.
@@ -814,60 +684,6 @@ fn abut(drawing: &mut Drawing, expanded: &Expanded) -> Result<(), Failure> {
         edges.push(edge);
     }
     drawing.own.abutting.extend(edges);
-    Ok(())
-}
-
-/// The places of the pins that the expansion places, stated as
-/// `Layout.pins_at` states them: refused in a subcell's drawing, and each
-/// as the statements' crate's checks refuse it.
-fn pins_at(
-    drawing: &mut Drawing,
-    inputs: &Inputs,
-    module: &Module,
-    expanded: &Expanded,
-    said: &Said<'_>,
-) -> Result<(), Refusal> {
-    if expanded.pins_at.is_empty() {
-        return Ok(());
-    }
-    if let Some(part) = &inputs.part {
-        return Err(Failure::Refused(format!(
-            "{}: pins_at in a subcell's drawing: a subcell's pins are its placer's to join, at \
-             no edge of the block's",
-            part.name
-        ))
-        .into());
-    }
-    let mut positions = Named::default();
-    let mut placed: Vec<String> = Vec::new();
-    for pin in &expanded.pins_at {
-        let at = pin.at.as_option();
-        if let Some(wrong) =
-            statements::pin_problem(module, &module.name, &pin.port, &placed, at.is_some())
-        {
-            return Err(Failure::Refused(wrong).into());
-        }
-        let nm = match at.map(|at| length_nm(at, said.block)).transpose()? {
-            Some(Nm::Whole(nm)) => nm,
-            // Python's int past 64 bits, which the statements' crate's
-            // check took as its 64-bit integer.
-            Some(Nm::Beyond(_)) => {
-                return Err(raised(
-                    said.block,
-                    "OverflowError",
-                    "Python int too large to convert to C long",
-                )
-                .into());
-            }
-            None => 0,
-        };
-        if let Some(wrong) = statements::pin_grid_problem(&pin.port, nm, inputs.tech.grid()) {
-            return Err(Failure::Refused(wrong).into());
-        }
-        placed.push(pin.port.clone());
-        positions.insert(pin.port.clone(), nm);
-    }
-    drawing.own.positions = positions;
     Ok(())
 }
 
@@ -1342,19 +1158,6 @@ fn snapshot<'a>(
         rules: inputs.tech.pdk(),
         name: &inputs.package.top,
         module,
-        edges: module
-            .ports
-            .iter()
-            .filter_map(|p| match p.edge.as_known() {
-                Some(
-                    e @ (port::Edge::TOP
-                    | port::Edge::BOTTOM
-                    | port::Edge::LEFT
-                    | port::Edge::RIGHT),
-                ) => Some((p.name.clone(), e.to_i32())),
-                _ => None,
-            })
-            .collect(),
         ports: inputs.part.as_ref().map(|part| part.ports.as_slice()),
         stated: lowered_stated(drawing)?
             .iter()
@@ -1363,13 +1166,6 @@ fn snapshot<'a>(
         shapes,
         extent,
         abutting,
-        positions: drawing
-            .own
-            .positions
-            .entries()
-            .iter()
-            .map(|(port, at)| (port.clone(), *at))
-            .collect(),
         placed: Some(placed),
         given: Some(given),
         cells,
@@ -2244,10 +2040,10 @@ pub fn prepared_of(
     drawing: &mut Drawing,
     inputs: &Inputs,
     expanded: &Expanded,
-    said: &Said<'_>,
+    _said: &Said<'_>,
 ) -> Result<Prepared, Refusal> {
     let module = top(inputs)?;
-    let prepared = prepare(drawing, inputs, module, expanded, said)?;
+    let prepared = prepare(drawing, inputs, module, expanded)?;
     let _ = snapshot(drawing, inputs, module, &prepared.placed, &prepared.given)?;
     withins(&prepared.graph)?;
     Ok(prepared)

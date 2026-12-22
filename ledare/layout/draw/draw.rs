@@ -880,16 +880,6 @@ fn placed_of(drawing: Drawing) -> Result<Placed, buffa::DecodeError> {
             .collect(),
         cell: MessageField::some(cell),
         abutting,
-        positions: own
-            .positions
-            .entries()
-            .iter()
-            .map(|(name, count)| Count {
-                name: name.clone(),
-                count: *count,
-                ..Default::default()
-            })
-            .collect(),
         lowerings: own.lowerings as i64,
         cuts_kept: own
             .cuts_kept

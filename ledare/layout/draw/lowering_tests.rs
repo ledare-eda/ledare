@@ -198,44 +198,6 @@ fn an_os_error_is_of_its_errnos_class() {
 }
 
 #[test]
-fn a_lengths_refusal_is_of_the_pythons_class() {
-    // A pin's place unset, NaN or no whole number of nm, each units.py's
-    // ValueError, refused in its words of that class, which the failure's
-    // record holds (draw_failure.proto's `refusal_class`); an infinity
-    // `round`'s OverflowError, a traceback of no refusal's class.
-    use units_rust_proto::ledare::{Length, length::Value};
-    let refused = |value: Option<Value>| {
-        let length = Length {
-            value,
-            ..Default::default()
-        };
-        match length_nm(&length, "b") {
-            Err(refusal) => (refusal.failure, refusal.class),
-            Ok(_) => panic!("{length:?} taken"),
-        }
-    };
-    for (value, words) in [
-        (None, "length is unset"),
-        (
-            Some(Value::Um(f64::NAN)),
-            "cannot convert float NaN to integer",
-        ),
-        (
-            Some(Value::Um(0.0001)),
-            "0.0001 um is not a whole number of nanometers",
-        ),
-    ] {
-        assert_eq!(
-            refused(value),
-            (Failure::Refused(words.to_string()), "ValueError")
-        );
-    }
-    let (failure, class) = refused(Some(Value::Um(f64::INFINITY)));
-    assert!(matches!(failure, Failure::Raised(_)), "{failure:?}");
-    assert_eq!(class, "");
-}
-
-#[test]
 fn what_the_statements_check_raised_is_refused_of_its_class() {
     // A statement's ValueError and the rules' TechError, each said after
     // the step's banner, of its class; an IndexError a traceback, of no
@@ -528,7 +490,7 @@ fn lowered_from_the_request_that_lowered_builds_lowers_as_lowered_does() {
     let said = bare_said();
     let mut built = bare_drawing();
     let module = top(&inputs).expect("the module");
-    let prepared = prepare(&mut built, &inputs, module, &expanded, &said)
+    let prepared = prepare(&mut built, &inputs, module, &expanded)
         .unwrap_or_else(|r| panic!("prepared: {}", r.failure.said()));
     let snapshot = snapshot(&built, &inputs, module, &prepared.placed, &prepared.given)
         .unwrap_or_else(|f| panic!("the snapshot: {}", f.said()));
@@ -572,7 +534,7 @@ fn lowered_from_draws_between_pins_that_no_drawing_holds() {
     };
     let mut drawing = bare_drawing();
     let module = top(&inputs).expect("the module");
-    let prepared = prepare(&mut drawing, &inputs, module, &expanded, &said)
+    let prepared = prepare(&mut drawing, &inputs, module, &expanded)
         .unwrap_or_else(|r| panic!("prepared: {}", r.failure.said()));
     let snapshot = snapshot(&drawing, &inputs, module, &prepared.placed, &prepared.given)
         .unwrap_or_else(|f| panic!("the snapshot: {}", f.said()));

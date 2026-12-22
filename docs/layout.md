@@ -1550,7 +1550,7 @@ placed = place_rows([first, second, compensation], align = "top")
   difference in `2 * y` must be a multiple of `2 * grid`), or placement refuses
   them. None is the natural alignment; the layout states it. The first frame
   stands where `place_rows` would put its rows, its axis at x = 0 and its bottom
-  row's diffusion from y = 0, from which `pins_at`'s places count.
+  row's diffusion from y = 0, from which `line_at` coordinates count.
 - Each frame stands as near the frames before it as the rules between their
   shapes allow, as a row of cells places blocks (`spacing.clearance`, implants
   and wells among them; a passive row's drawing's clearance kept from its
@@ -1720,29 +1720,23 @@ spacing `spacing.py`, in the crate `spacing`, both through the extension
 
 ## Pins
 
-A cell's pins are where a parent joins its ports: at the edges that the
-schematic declares, and along them where the block's parameters may state.
+A cell's pins are where a parent joins its ports, with edge reach, mating ends,
+and fixed line positions declared in the layout's physical interface.
 
 ### Pins and the edges a parent joins
 
-Where a parent joins a port is intent, which the schematic declares on the port:
-`out("outp", edge="top")` says that a parent joins `outp` at the cell's top
-edge, and `edge="bottom"`, `"left"` or `"right"` at its bottom, left or right; a
-port that declares no edge promises none, and a parent joins it where its pins
-are, which may be at one edge only (explain notes such a port). The edges are
-the cell's own, before a parent turns it. A port's `edge` is part of the
-circuit, so a block that declares one is another module than one that doesn't,
-with a cell of its own.
-
-Which wires are a port's pins, and how far they reach, is technique, which the
-layout states: a stick diagram's `to` takes a wire or a column on to an edge of
-the cell, which its `pin` exports, as a procedural layout's `boundary` ends a
-port's wire there ([lowering.md](lowering.md#the-graphs-things)), and a column
-with `pin = True` is a pin over its whole length, wherever its ends are: from
-the bottom edge to the top, from the join where it starts to an edge, or between
-two joins ([stick_format.md](stick_format.md#edges-and-pins)). A pin beyond the
-places that its wire joins is only pin, which a parent joins at one height: the
-rest of it adds capacitance, and couples to the wires beside it.
+Which edges a port reaches and offers for abutment is declared by the layout's
+physical interface (`interface(...)` with `reaches(...)` / `continuable(...)`),
+not on schematic ports. Which wires are a port's pins, and how far they reach,
+is technique, which the layout states: a stick diagram's `to` takes a wire or a
+column on to an edge of the cell, which its `pin` or `interface(...)` exports,
+as a procedural layout's `boundary` ends a port's wire there
+([lowering.md](lowering.md#the-graphs-things)), and a column with `pin = True`
+is a pin over its whole length, wherever its ends are: from the bottom edge to
+the top, from the join where it starts to an edge, or between two joins
+([stick_format.md](stick_format.md#edges-and-pins)). A pin beyond the places
+that its wire joins is only pin, which a parent joins at one height: the rest of
+it adds capacitance, and couples to the wires beside it.
 
 In standalone parasitic extraction, each top-cell pin rectangle attaches to its
 net's resistor network at one point: its centre (rounded on Magic's internal
@@ -1757,49 +1751,31 @@ is placed in a parent, its pins are replaced by the parent's drawn connections,
 so any resistance difference from where a parent actually lands along a strap is
 captured by the parent's own flat extraction.
 
-`finish` checks the intent from the drawn cell
-(`ledare/layout/finish/pinning.rs`): that each port with an edge has a pin that
-reaches that edge of the cell, whoever drew it (a diagram or a script), naming
-the port, the edge and how far its pins reach instead.
+For blocks with an authored `interface(...)`, post-lowering checks verify every
+declared `reaches(...)`, `continuable(...)`, and `line_at(...)` guarantee
+directly on the finished cell geometry.
 
 ### Stated pin positions
 
-Where a pin stands along its edge is part of the block's layout, fixed before
-any parent exists: a parent never changes it, and places the block so that its
-pins meet a neighbour's. A block that a parent needs to meet at a given place
-states it in its parameters, in a repeated field of the framework's
-`ledare.EdgePin` (`parameters.proto`), named `pins`, and passes it to `pins_at`
-(`pins_at(p().pins)` in a stick diagram or procedural layout):
+Where a pin or landmark stands is part of the block's layout, fixed before any
+parent exists: a parent never changes it, and places the block so that its pins
+meet a neighbour's. A block that a parent needs to meet at a given coordinate
+states ordinary length parameters in its parameters proto and constrains the
+relevant line with `line_at(...)` (either in `statements` or in `interface`
+`guarantees`, in both top-level and private subcell drawings).
 
-```text
-pins { port: "inp" at { nm: -560 } }
-pins { port: "inn" at { nm: 560 } }
-```
-
-Each place is along the edge where the schematic says a parent joins the port,
-in the cell's own frame: x for the top and bottom edges, from the axis (x = 0)
-for rows; y for the left and right, from the bottom of the lowest row's
-diffusion (y = 0) for rows; for frames of rows side by side, the first frame's
-axis and its lowest row's. `pins_at` refuses a port without an edge, where a
-place along one means nothing. The lowering puts the boundary that ends each
-stated port's exported wire at its edge there, as a constraint of the block's
-own solve ([lowering.md](lowering.md#the-graphs-things)), and `finish` checks
-from the drawn cell that a pin of each stated port at its edge is centred there.
-A block has one such field, at the top level of its parameters message: the
-framework finds it by its type and refuses a message with two (one in a nested
-message, such as a child block's parameters, is the child's, which drawing the
-child checks). A layout drawn from parameters that set it must pass them to
-`pins_at`, or drawing it fails, so that a layout of the block that can't place
-them refuses them rather than ignoring them. A block's parameter files state the
-places that the parent it is drawn for needs, as the StrongARM's do for the SAR
-ADC's DAC under it
+Coordinates are in the cell's own frame: x from the axis (x = 0) for rows, y
+from the bottom of the lowest row's diffusion (y = 0) for rows; for frames of
+rows side by side, the first frame's axis and its lowest row's. The lowering
+enforces each `line_at(...)` as a `BoundLine` constraint in the block's own
+solve ([lowering.md](lowering.md#the-graphs-things)), and post-lowering
+verification checks it in exact quarter-nm on the drawn cell. A block's
+parameter files state the coordinates that the parent it is drawn for needs, as
+the StrongARM's `input_offset` does for the SAR ADC's DAC under it
 ([blocks/strongarm](../blocks/strongarm/README.md#standing-on-the-dac)); an
 arrangement for another consumer is a variant of the block, which states what
 differs from its block's parameters in its files (see
-[writing_a_block.md](writing_a_block.md#variants)). A variant's file merges over
-its block's by the fields that it sets, so it can't empty the pins that its
-base's files state; an arrangement that leaves its pins to the lowering is a
-block with files of its own.
+[writing_a_block.md](writing_a_block.md#variants)).
 
 ## Blocks of blocks
 
@@ -1845,11 +1821,11 @@ the divider's m3 pins at its edges (`blocks/voltage_divider`'s
 
 Blocks compose the way a designer composes them by hand. A child's layout never
 depends on its parent: its pins are where its own layout puts them, reaching the
-edges where its schematic says a parent joins them, at places that its
-parameters may state ([Stated pin positions](#stated-pin-positions)). The parent
-adapts locally: it places the children, moving and mirroring them, so that their
-pins meet, or draws a short route of its own between pins that don't line up.
-Nothing is solved across the hierarchy.
+edges its physical interface offers, at coordinates that its parameters may
+state via `line_at(...)` ([Stated pin positions](#stated-pin-positions)). The
+parent adapts locally: it places the children, moving and mirroring them, so
+that their pins meet, or draws a short route of its own between pins that don't
+line up. Nothing is solved across the hierarchy.
 
 Pins meet best by abutment, the children edge to edge with nothing between them.
 A stick diagram or procedural layout states the abutting sides:
@@ -1874,17 +1850,16 @@ metal, a MIM capacitor's bottom plate), what it needs less the half that a
 neighbour's narrow shape keeps. So two such cells keep the rules' spacing across
 them, but for the shapes that are to meet a neighbour's: a wire that the routing
 ends at that edge and exports (a wire to a pin at the edge, a strap) or that
-takes a rail on to it, and a pin of a port that the schematic joins there. The
-lowering of a diagram or a script keeps that margin where it places the edges
-that its wires reach, and `finish` checks it from the drawn cell, naming each
-shape too near an abutting edge. Rules between two layers are DRC's. The cell
-records the sides where it abuts (`Geometry.abutting` in
-`ledare/layout/cell.proto`), so that a parent reads them in the child's library.
-A cell that abuts is larger by its margins (the StrongARM, drawn to abut on
-every side with its inputs' jogs, is 16 % larger on gf180mcuD, whose wells keep
-0.7 um from its edges, and 20 % on sky130A), and a parent that places cells by
-their clearance, as a row of cells does, needs none, so the rule holds only for
-the cells that state it.
+takes a rail on to it. The lowering of a diagram or a script keeps that margin
+where it places the edges that its wires reach, and `finish` checks it from the
+drawn cell, naming each shape too near an abutting edge. Rules between two
+layers are DRC's. The cell records the sides where it abuts (`Geometry.abutting`
+in `ledare/layout/cell.proto`), so that a parent reads them in the child's
+library. A cell that abuts is larger by its margins (the StrongARM, drawn to
+abut on every side with its inputs' jogs, is 16 % larger on gf180mcuD, whose
+wells keep 0.7 um from its edges, and 20 % on sky130A), and a parent that places
+cells by their clearance, as a row of cells does, needs none, so the rule holds
+only for the cells that state it.
 
 Supplies compose by abutment and straps, by a convention of each PDK: a tap
 row's `m1` rail drawn on to the cell's left and right edges continues into an
@@ -2318,8 +2293,7 @@ fails, and on both the extraction's capacitances shift (an OTA's from 36.2 fF to
 ## Checks
 
 `finish` (called after the generator returns) checks that every port has a pin
-on a shape of its net, that a port's pins reach the edge where the schematic
-says that a parent joins it (see
+on a shape of its net (see
 [Pins and the edges a parent joins](#pins-and-the-edges-a-parent-joins)), each
 row has the dummies at its ends that its declaration states (the outermost
 fingers of its band of diffusion, their gates on its bulk and their diffusion of
@@ -2327,7 +2301,7 @@ one net, the innermost sharing it with the row's end finger), the techniques
 that the routing states hold in the drawn cell (rows kept clear, shields,
 spacings and widths: see
 [stick_format.md](stick_format.md#intents-and-where-each-statement-is-checked)),
-the pins that the parameters state are where they state (see
+authored physical-interface guarantees (`reaches`, `continuable`, `line_at`, see
 [Stated pin positions](#stated-pin-positions)), a cell that abuts its neighbours
 keeps its shapes from those edges (see
 [Cells that abut their neighbours](#cells-that-abut-their-neighbours)), every

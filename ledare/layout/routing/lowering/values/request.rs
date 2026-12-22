@@ -6,7 +6,7 @@
 //! drawing request (`Drawing`) and a room's request (`RoomRequest`), as
 //! lowering.proto's messages hold them, with the rule by which a
 //! request completes the orders that the graph leaves open (`Rule`); the
-//! edge of a cell that a port declares or that the cell abuts at is the
+//! edge of a cell that it abuts at is the
 //! crate `shapes`' (`Edge`, cell.py's). The PDK's descriptor, the
 //! schematic's module and the graph are their messages, which the lowering
 //! reads as they are; the statements are the crate `statements`' `Stated`,
@@ -58,14 +58,13 @@ impl Rule {
 /// The schematic that a request draws (`Circuit`): its name; its module,
 /// whose netlist gives the nets in their order and the devices and intents
 /// that the statements read, and whose ports the lowering checks its exports
-/// against; the edges that its ports declare, by port; and whether it draws
-/// a subcell's own drawing, a cut of the block's circuit, whose statement
-/// of the same metal may name part of a matched group (`cut`).
+/// against; and whether it draws a subcell's own drawing, a cut of the
+/// block's circuit, whose statement of the same metal may name part of a
+/// matched group (`cut`).
 #[derive(Clone, Debug)]
 pub struct Circuit {
     pub name: String,
     pub module: Module,
-    pub edges: Ordered<String, Edge>,
     pub cut: bool,
 }
 
@@ -310,17 +309,14 @@ pub fn bound_lines_big_nm(
 
 /// What is drawn before the routing that a request draws (`Placed`): every
 /// shape drawn so far and their extent, None where nothing is; the edges at
-/// which the cell abuts its neighbours; the parameters' pins' places on the
-/// edges, by port; the terminals of the matched passives, each once, a
-/// set; whether the cell is finished; the native rows, None where there
-/// are none; and any bound line positions (`bound_lines`, additive to
-/// `pin_positions`).
+/// which the cell abuts its neighbours; the terminals of the matched passives,
+/// each once, a set; whether the cell is finished; the native rows, None where
+/// there are none; and any bound line positions (`bound_lines`).
 #[derive(Clone, Debug)]
 pub struct Placed {
     pub shapes: Vec<Shape>,
     pub extent: Option<Rect>,
     pub abutting: BTreeSet<Edge>,
-    pub pin_positions: Ordered<String, i64>,
     pub matched_terminals: HashSet<Shape>,
     pub frozen: bool,
     pub native_rows: Option<Rows>,

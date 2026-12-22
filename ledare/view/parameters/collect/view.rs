@@ -12,11 +12,11 @@ use buffa_descriptor::reflect::{DynamicMessage, MapKey, ReflectMessage, Value, V
 use buffa_descriptor::{DescriptorPool, FieldDescriptor, FieldKind, ScalarType, SingularKind};
 use file_format::{LengthError, length_nm};
 use parameters_view_rust_proto::ledare::view::parameters::{
-    ChildBlockValue, EdgePinEntry, EdgePinsValue, FieldDiff, FieldOrigin, FieldView, LengthValue,
-    LifetimeValue, MapEntry, MapValue, MatchLevelValue, MessageView, MosfetSizeValue,
-    NestedMessageValue, NoMatchedEnclosuresEntry, NoMatchedEnclosuresListValue, OriginKind,
-    QuantityValue, RatioValue, RepeatedNestedValue, RepeatedScalarValue, ScalarValue,
-    SingleCutsEntry, SingleCutsListValue, field_view, scalar_value,
+    ChildBlockValue, FieldDiff, FieldOrigin, FieldView, LengthValue, LifetimeValue, MapEntry,
+    MapValue, MatchLevelValue, MessageView, MosfetSizeValue, NestedMessageValue,
+    NoMatchedEnclosuresEntry, NoMatchedEnclosuresListValue, OriginKind, QuantityValue, RatioValue,
+    RepeatedNestedValue, RepeatedScalarValue, ScalarValue, SingleCutsEntry, SingleCutsListValue,
+    field_view, scalar_value,
 };
 
 use crate::origins::{Origin, compute_origins};
@@ -33,7 +33,6 @@ const LENGTH: &str = "ledare.Length";
 const RATIO: &str = "ledare.Ratio";
 const LIFETIME: &str = "ledare.Lifetime";
 const MATCH_LEVEL: &str = "ledare.MatchGroup.Level";
-const EDGE_PIN: &str = "ledare.EdgePin";
 const SINGLE_CUTS: &str = "ledare.SingleCuts";
 const NO_MATCHED_ENCLOSURES: &str = "ledare.NoMatchedEnclosures";
 
@@ -43,14 +42,7 @@ const NO_MATCHED_ENCLOSURES: &str = "ledare.NoMatchedEnclosures";
 pub fn is_atomic_message(full_name: &str) -> bool {
     matches!(
         full_name,
-        MOSFET_SIZE
-            | QUANTITY
-            | LENGTH
-            | RATIO
-            | LIFETIME
-            | EDGE_PIN
-            | SINGLE_CUTS
-            | NO_MATCHED_ENCLOSURES
+        MOSFET_SIZE | QUANTITY | LENGTH | RATIO | LIFETIME | SINGLE_CUTS | NO_MATCHED_ENCLOSURES
     )
 }
 
@@ -667,20 +659,6 @@ fn field_summary(
             }
             if let SingularKind::Message(sub_idx) = elem_kind {
                 let full = pool.message(sub_idx).full_name();
-                if full == EDGE_PIN {
-                    let parts: Vec<String> = items
-                        .iter()
-                        .filter_map(|it| match it {
-                            Value::Message(pin) => {
-                                let port = read_string_field(pin, "port");
-                                let at = read_submessage(pin, "at");
-                                Some(format!("{port} @ {}", format_length_summary(at.as_ref())))
-                            }
-                            _ => None,
-                        })
-                        .collect();
-                    return parts.join(", ");
-                }
                 if full == SINGLE_CUTS {
                     let unit = if items.len() == 1 { "entry" } else { "entries" };
                     return format!("{} {unit}", items.len());
@@ -1326,27 +1304,7 @@ pub fn build_message_view(
                 match elem_kind {
                     SingularKind::Message(sub_idx) => {
                         let m_full = pool.message(sub_idx).full_name();
-                        if m_full == EDGE_PIN {
-                            let mut pins = Vec::with_capacity(items.len());
-                            for item in items {
-                                if let Value::Message(pin) = item {
-                                    let port = read_string_field(&pin, "port");
-                                    let at = read_submessage(&pin, "at");
-                                    let (nm, gnm, invalid) = parse_length_nm(at.as_ref());
-                                    pins.push(EdgePinEntry {
-                                        port,
-                                        at_nm: nm.unwrap_or(0),
-                                        given_in_nm: gnm,
-                                        at_invalid_display: invalid,
-                                        ..Default::default()
-                                    });
-                                }
-                            }
-                            fv.value = Some(field_view::Value::EdgePins(Box::new(EdgePinsValue {
-                                pins,
-                                ..Default::default()
-                            })));
-                        } else if m_full == SINGLE_CUTS {
+                        if m_full == SINGLE_CUTS {
                             let mut entries = Vec::with_capacity(items.len());
                             for item in items {
                                 if let Value::Message(sc) = item {

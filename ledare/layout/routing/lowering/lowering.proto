@@ -99,10 +99,12 @@ message Part {
 
 // The schematic that a request draws.
 message Circuit {
+  // Field 3 held schematic port edges (`PortEdge`), now retired.
+  reserved 3;
+  reserved "edges";
+
   string name = 1;
   ledare.Module module = 2;
-  // The edges that its ports declare, by port, in their order.
-  repeated PortEdge edges = 3;
   // Whether the request draws a subcell's own drawing, a cut of the
   // block's circuit, whose module stays whole with the part's ports
   // (`Snapshot.ports`): its statement of the same metal may name part of a
@@ -111,13 +113,13 @@ message Circuit {
   bool cut = 4;
 }
 
-message PortEdge {
-  string port = 1;
-  ledare.Port.Edge edge = 2;
-}
-
 // What is drawn before the routing that a request draws.
 message Placed {
+  // Field 4 held legacy `EdgePin` positions (`PinPosition`), replaced by
+  // `bound_lines`.
+  reserved 4;
+  reserved "pin_positions";
+
   // Every shape drawn so far, in its order.
   repeated ledare.Shape shapes = 1;
   // Their extent; unset where nothing is drawn.
@@ -125,8 +127,6 @@ message Placed {
   // The edges at which the cell abuts its neighbours, sorted by the enum's
   // numbers.
   repeated ledare.Port.Edge abutting = 3;
-  // The parameters' pins' places on their edges, by port, in their order.
-  repeated PinPosition pin_positions = 4;
   // The matched passives' terminals, sorted by layer, net, rectangle
   // (x0, y0, x1, y1), source and strip.
   repeated ledare.Shape matched_terminals = 5;
@@ -134,16 +134,10 @@ message Placed {
   bool frozen = 6;
   // The native rows; unset where there are none.
   ledare.rows.Rows native_rows = 7;
-  // Bound line positions (additive to `pin_positions`). Each binds a single
-  // conductor, a bisector of two parallel conductors, a placed native/child
-  // line, or a mirror axis to an integer nm coordinate along its transverse
-  // axis.
+  // Bound line positions. Each binds a single conductor, a bisector of two
+  // parallel conductors, a placed native/child line, or a mirror axis to an
+  // integer nm coordinate along its transverse axis.
   repeated BoundLine bound_lines = 8;
-}
-
-message PinPosition {
-  string port = 1;
-  int64 at = 2;
 }
 
 // The transverse axis of a bound line: a vertical line fixes an x coordinate

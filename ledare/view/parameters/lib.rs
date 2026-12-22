@@ -6,7 +6,7 @@
 //! `ledare.view.parameters.ParametersViewData`.
 //!
 //! Treats Ledare's built-in parameter and requirement types (`ledare.MosfetSize`,
-//! `ledare.Lifetime`, `ledare.EdgePin`, `ledare.SingleCuts`,
+//! `ledare.Lifetime`, `ledare.SingleCuts`,
 //! `ledare.NoMatchedEnclosures`, `ledare.Ratio`, `ledare.MatchGroup.Level`,
 //! `ledare.Length`, `ledare.Quantity`, and recursive child blocks) with
 //! domain-specific layouts, inline fold drawers matching `spec_view` and

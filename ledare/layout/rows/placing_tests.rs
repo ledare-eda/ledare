@@ -211,15 +211,6 @@ fn place(
     place_with(package, declarations, parameters, statements, &[])
 }
 
-/// A `ledare.EdgePin` of port `port` at `um`, a `ledare.Length`'s `um`.
-fn pin(port: &str, um: f64) -> Vec<u8> {
-    let mut length = vec![0x11];
-    length.extend_from_slice(&um.to_le_bytes());
-    let mut found = field(1, port.as_bytes());
-    found.extend(field(2, &length));
-    found
-}
-
 /// [`place`]'s rows of a subcell's, whose part is `part`, where given.
 fn place_of(
     package: &Package,
@@ -275,23 +266,6 @@ fn core(devices: &[&str]) -> Part {
 }
 
 #[test]
-fn a_subcells_rows_are_placed_without_the_blocks_stated_pins() {
-    // A pin that the block's parameters state at 0.5 nm, no whole number:
-    // the block's rows are refused it, and a subcell's, whose pins are its
-    // part's ports, aren't.
-    let declared = declarations(&[row("tail", &["M0"], None), tap("vss")]);
-    let pinned = || parameters("Pinned", &[(1, pin("vb", 0.0005))]);
-    assert_eq!(
-        place_of(&pair(), &declared, pinned(), None),
-        Err(Failed::RefusedAs(
-            "ValueError",
-            "0.0005 um is not a whole number of nanometers".to_string()
-        ))
-    );
-    assert!(place_of(&pair(), &declared, pinned(), Some(&core(&["M0"]))).is_ok());
-}
-
-#[test]
 fn a_subcells_rows_are_checked_against_the_whole_circuits_pairs() {
     // The schematic pairs M1 with M2, and the subcell's rows mirror M1 to
     // M0: refused, as the block's rows would be, its part a cut of the
@@ -311,7 +285,7 @@ fn a_subcells_rows_are_checked_against_the_whole_circuits_pairs() {
     ]);
     let part = core(&["M0", "M1", "M2"]);
     let Err(Failed::Unplaced(found)) =
-        place_of(&package, &declared, parameters("Pinned", &[]), Some(&part))
+        place_of(&package, &declared, parameters("Stated", &[]), Some(&part))
     else {
         panic!("a subcell's rows that mirror a pair to the wrong image are placed");
     };
@@ -330,7 +304,7 @@ fn place_with(
     statements: Vec<Statement>,
     cells: &[Library],
 ) -> Result<Rows, Failed> {
-    let parameters = parameters.unwrap_or_else(|| self::parameters("Pinned", &[]));
+    let parameters = parameters.unwrap_or_else(|| self::parameters("Stated", &[]));
     placement(
         &Inputs {
             block: BLOCK,
@@ -881,7 +855,7 @@ fn a_subcell_of_an_empty_name_is_named_by_none() {
     );
     let declared = declarations(&[row("core", &["M0"], None), tap("vss")]);
     let part = Part::default();
-    let parameters = parameters("Pinned", &[]);
+    let parameters = parameters("Stated", &[]);
     let statements = Statements {
         statements: vec![Statement::default()],
         ..Default::default()
@@ -913,7 +887,7 @@ fn a_subcell_of_an_empty_name_is_named_by_none() {
 #[test]
 fn the_placement_is_its_reading_then_its_placing() {
     let declared = declarations(&[row("core", &["M0", "M1", "M2"], None), tap("vss")]);
-    let parameters = parameters("Pinned", &[]);
+    let parameters = parameters("Stated", &[]);
     let statements = Statements::default();
     let tech = tech();
     let inputs = Inputs {
@@ -955,7 +929,7 @@ fn placed_with(
     declarations: &Declarations,
     statements: Vec<Statement>,
 ) -> Result<Placement, Failed> {
-    let parameters = parameters("Pinned", &[]);
+    let parameters = parameters("Stated", &[]);
     placement(
         &Inputs {
             block: BLOCK,

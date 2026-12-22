@@ -173,7 +173,6 @@ fn schema_reads_each_kind_of_field() {
         Some(&Reading::Length { required: false })
     );
     assert_eq!(root.field("gap"), Some(&Reading::Length { required: true }));
-    assert_eq!(root.field("pins"), Some(&Reading::Pins));
     assert!(matches!(
         root.field("unit"),
         Some(Reading::Message { required: true, .. })

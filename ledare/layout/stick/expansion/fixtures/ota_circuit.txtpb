@@ -13,8 +13,8 @@ top: "fixture"
 modules {
   name: "fixture"
   kind: MANUFACTURABLE
-  ports { name: "inp" direction: INPUT role: SIGNAL edge: LEFT }
-  ports { name: "inn" direction: INPUT role: SIGNAL edge: RIGHT }
+  ports { name: "inp" direction: INPUT role: SIGNAL }
+  ports { name: "inn" direction: INPUT role: SIGNAL }
   ports { name: "outp" direction: OUTPUT role: SIGNAL }
   ports { name: "outn" direction: OUTPUT role: SIGNAL }
   ports { name: "bias" direction: INPUT role: BIAS }

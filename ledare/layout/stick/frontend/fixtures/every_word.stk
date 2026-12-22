@@ -128,7 +128,6 @@ layout(
         shield("bias", by = "vss"),
         allow_unrelated_conductors(["M0"], why = "a reason"),
         abut("top", "left"),
-        pins_at(p().pins),
         require(p().count >= 1, why = "a count"),
         single_cuts(["vss"]),
         left_of(tail_via, tail_wire, layers = ["m2"]),

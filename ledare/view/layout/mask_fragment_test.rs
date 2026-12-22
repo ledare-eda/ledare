@@ -293,14 +293,12 @@ fn mask_only_bare_gds_and_hierarchical_cell_metadata() {
                         name: "inp".to_owned(),
                         direction: EnumValue::from(port::Direction::INPUT),
                         role: EnumValue::from(port::Role::SIGNAL),
-                        edge: EnumValue::from(port::Edge::LEFT),
                         ..Default::default()
                     },
                     Port {
                         name: "out".to_owned(),
                         direction: EnumValue::from(port::Direction::OUTPUT),
                         role: EnumValue::from(port::Role::SIGNAL),
-                        edge: EnumValue::from(port::Edge::RIGHT),
                         ..Default::default()
                     },
                 ],

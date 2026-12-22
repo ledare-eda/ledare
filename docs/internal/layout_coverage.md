@@ -51,10 +51,10 @@ choices, or the missing PDK device classes.
   construction are not supplied by this API; a frame's rows may stand in guard
   rings. The old `Beside` allowed nested compositions; that interface has been
   removed and has no general native-frame replacement.
-- **Side-edge pin coordinates need care with top-aligned frames.** `pins_at`
+- **Side-edge coordinates need care with top-aligned frames.** `line_at`
   measures y from the first frame's bottom row, which moves when its gaps widen
   while the room calculation holds the top row. No current block combines these
-  features; tying the rows to such a pin waits for a block that states one
+  features; tying the rows to such a bound waits for a block that states one
   ([routing decisions][room-decision], "A lowering that can't hold on native
   rows says what room ..."), so this is no general fixed-pin composition
   contract.

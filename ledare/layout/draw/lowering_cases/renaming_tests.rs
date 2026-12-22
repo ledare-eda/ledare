@@ -463,49 +463,6 @@ fn the_vias_that_keep_one_cut_are_renamed() {
     );
 }
 
-/// A port's edge and its pin's position, which a request names by the
-/// port's net, renamed with it (`renamed_request`): supply_wires' rail
-/// taken on to the left edge and exported, vss stated at the left edge and
-/// its pin at the rail's middle, which draws, and off the rail's line,
-/// which the rail's rows contradict; each lowers the same renamed, so that
-/// the edge's constraint holds the renamed pin as it holds the named one.
-#[test]
-fn a_ports_edge_and_its_pins_position_are_renamed_with_its_net() {
-    use circuit_rust_proto::ledare::port;
-    use lowering_rust_proto::ledare::lowering;
-    let placed = rows_cases::supply_wires::placed("gf180mcuD");
-    let rail = placed.pin(rows_cases::supply_wires::RAIL);
-    let middle = (rail.y0 + rail.y1) / 2;
-    let mut endings = Vec::new();
-    for at in [middle, middle + 1000] {
-        let mut request = placed.request(&rows_cases::supply_wires::continued(), &[], &[]);
-        request
-            .circuit
-            .get_or_insert_default()
-            .edges
-            .push(lowering::PortEdge {
-                port: "vss".into(),
-                edge: port::Edge::LEFT.into(),
-                ..Default::default()
-            });
-        request
-            .placed
-            .get_or_insert_default()
-            .pin_positions
-            .push(lowering::PinPosition {
-                port: "vss".into(),
-                at,
-                ..Default::default()
-            });
-        let (named, renamed) = lowered_renamed(&request);
-        assert_eq!(renamed, named, "at {at}");
-        endings.push(matches!(named, Summary::Drawn { .. }));
-    }
-    // The edge holds the pin: at the rail's middle it draws, off its line
-    // nothing does.
-    assert_eq!(endings, vec![true, false]);
-}
-
 /// The cases whose requests a renaming makes lower otherwise, by design,
 /// each by its Python test's id and its request's place, with why, and how
 /// each lowering ends, the named one's and the renamed one's, its names

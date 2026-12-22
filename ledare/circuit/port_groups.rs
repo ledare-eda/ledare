@@ -120,7 +120,7 @@ pub fn lookup<'a>(ports: &'a [Port], name: &str) -> Result<&'a [Port], MissingGr
 /// parent module's connectivity.
 ///
 /// `port` is the child's own port declaration (in canonical flat `Module.ports`
-/// order, with child-local `name`, `direction`, `role`, `edge`, `complement`,
+/// order, with child-local `name`, `direction`, `role`, `complement`,
 /// and `group`). `net` is the connected parent net, or `None` when the pin is
 /// unconnected or, in a `MANUFACTURABLE` parent, deliberately open
 /// (`no_connect`, identified as a non-port net connected to at most one pin).

@@ -44,7 +44,7 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ledare import block as block_lib
-from ledare import units, units_pb2
+from ledare import units
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, connectivity
 from ledare.layout.cell import Cell, Instance, Shape, from_library
@@ -61,7 +61,7 @@ from ledare.layout.drawers import (
 from ledare.layout.drawers.diagram_edits import TestEdits
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect, Transform, regions
-from ledare.layout.layout_test_pb2 import Pinned, Stated, TwicePinned
+from ledare.layout.layout_test_pb2 import Stated
 from ledare.layout.procedural import script_fixtures as scripts
 from ledare.layout.procedural import script_layout
 from ledare.layout.routing.derived_gaps import placed
@@ -74,14 +74,14 @@ from ledare.layout.statements import single_cuts
 from ledare.layout.stick import diagram
 from ledare.layout.stick import drawer_fixtures as diagrams
 from ledare.layout.tech import Tech
-from ledare.parameters_pb2 import EdgePin, NoParameters, SingleCuts
+from ledare.parameters_pb2 import NoParameters, SingleCuts
 from ledare.pdk import pdk_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.intents import Symmetric
 from ledare.schematic.schematic import Block, Generator, Netlist, ground, inp, out
 from ledare.tests.stick_block_test.drawn_pb2 import DrawnParameters
-from ledare.units import nm, um
+from ledare.units import nm
 
 _DRAWN_BLOCK = block_lib.load("//ledare/tests/stick_block_test:drawn")
 drawn = _DRAWN_BLOCK.generator
@@ -90,7 +90,6 @@ _DRAWN_GENERATOR = _DRAWN_BLOCK.generator_file()
 
 _BLOCK = diagrams.BLOCK
 _DRAWN = diagrams.DRAWN
-_PIN_NM = diagrams.PIN_NM
 
 # The drawn block's parameters on each PDK: sky130A's least finger is wider
 # than half of gf180mcuD's transistor, and its channel sky130A's least
@@ -142,8 +141,6 @@ def _diagram(
     typed = (
         diagrams.stated,
         diagrams.mirrored,
-        diagrams.pinned,
-        diagrams.twice_pinned,
         diagrams.cut,
     )
     descriptors = _Files.stated if schematic in typed else _Files.parameters
@@ -370,43 +367,6 @@ class DiagramDrawerTest(unittest.TestCase):
             _diagram("transistor", diagrams.stated).draw(given, _gf180())
         self.assertIs(type(refused.exception), LayoutError)
         _diagram("transistor", diagrams.stated).draw(Stated(), _gf180())
-
-    def test_the_stated_pins_are_held_in_nm(self) -> None:
-        """The parameters' pins' places, which the diagram gives to
-        `pins_at`, are held to the expansion's by their places in nm, as it
-        writes them: 1 um is the place of 1000 nm, and the layouts are the
-        same. A diagram that places no pins where the parameters state
-        some is refused."""
-        pdk = _gf180()
-        cells = [
-            _diagram("pinned", diagrams.pinned).draw(
-                Pinned(pins=[EdgePin(port="d", at=at)]), pdk
-            )
-            for at in (nm(_PIN_NM), um(_PIN_NM / 1000))
-        ]
-        self.assertEqual(cells[0].cell.fingerprint(), cells[1].cell.fingerprint())
-        with self.assertRaisesRegex(
-            LayoutError,
-            r"//ledare/tests/stick_block_test:drawn: the parameters state where its "
-            r"pins stand, but its stick diagram, transistor.stk, doesn't place "
-            r"them there",
-        ):
-            _diagram("transistor", diagrams.pinned).draw(
-                Pinned(pins=[EdgePin(port="d", at=um(_PIN_NM / 1000))]), pdk
-            )
-
-    def test_parameters_that_state_pins_in_two_fields_are_refused(self) -> None:
-        """Parameters that state their pins' places in two fields are
-        refused before the rows are placed, as a procedural layout's are,
-        rather than one field read and the other ignored: here the
-        first is empty, and the diagram places no pins."""
-        given = TwicePinned(second=[EdgePin(port="d", at=nm(_PIN_NM))])
-        with self.assertRaisesRegex(
-            LayoutError,
-            r"//ledare/tests/stick_block_test:drawn: the parameters have 2 fields of "
-            r"stated pins \(first, second\)",
-        ):
-            _diagram("transistor", diagrams.twice_pinned).draw(given, _gf180())
 
     def test_a_whole_frames_mirror_y_marks_the_cell_top_to_bottom(self) -> None:
         """A one-frame diagram with a `mirror_y` without `within`
@@ -2169,25 +2129,6 @@ layout(
                     said,
                 )
 
-    def test_the_stated_pins_are_held_to_the_scripts(self) -> None:
-        """The parameters' pins' places, which the script gives to
-        `pins_at`, are those that the drawing places; a script that places
-        no pins where the parameters state some is refused, in a script's
-        words."""
-        pdk = _gf180()
-        given = Pinned(pins=[EdgePin(port="d", at=nm(scripts.PIN_NM))])
-        layout = _script("pinned", scripts.pinned).draw(given, pdk)
-        (pin,) = [p for p in layout.cell.pins if p.net == "d"]
-        self.assertEqual(pin.rect.cx, scripts.PIN_NM)
-        with self.assertRaisesRegex(
-            LayoutError,
-            r"//ledare/layout/procedural:transistor: the parameters state where "
-            r"its pins stand, but its procedural layout, transistor.stk.star, doesn't "
-            r"place them there \(`pins_at`\): give the parameters' pins to the "
-            r"script's `pins_at`",
-        ):
-            _script("transistor", scripts.pinned).draw(given, pdk)
-
     def test_a_parent_is_given_its_childrens_cells(self) -> None:
         """A script whose schematic places blocks, drawn without their
         cells, is refused before anything runs, naming what to pass, as a
@@ -2365,24 +2306,6 @@ class DrawerRowsTest(unittest.TestCase):
                 (unplaced.exception.stage, unplaced.exception.subcell),
                 ("placement", ""),
             )
-        pdk = _gf180()
-        with rows_parity.held(self, _Files.place_rows) as held:
-            twice = TwicePinned(second=[EdgePin(port="d", at=nm(_PIN_NM))])
-            with self.assertRaisesRegex(
-                LayoutError, r"2 fields of stated pins"
-            ) as pins:
-                _diagram("transistor", diagrams.twice_pinned).draw(twice, pdk)
-            found: list[type[BaseException]] = []
-            # Lengths that `units.um` refuses to make, and the schematic's
-            # own generator before the rows step, so given to the step alone.
-            for given in (0.0005, float("nan")):
-                off = Pinned(pins=[EdgePin(port="d", at=units_pb2.Length(um=given))])
-                with self.assertRaises(ValueError) as length:
-                    _rows_step(_diagram("pinned", diagrams.pinned), Pinned(), off, pdk)
-                found.append(type(length.exception))
-        self.assertEqual(held, ["<block>: refused"] * 3)
-        self.assertIs(type(pins.exception), LayoutError)
-        self.assertEqual(found, [ValueError, ValueError])
 
     def test_a_pdk_whose_rules_make_no_tech_is_refused_as_before(self) -> None:
         # A copy of gf180mcuD's descriptor, the temperature of a column of

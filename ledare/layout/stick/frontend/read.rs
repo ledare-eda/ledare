@@ -121,7 +121,6 @@ const WORDS: &[&str] = &[
     "shield",
     "allow_unrelated_conductors",
     "abut",
-    "pins_at",
     "require",
     "single_cuts",
     "left_of",
@@ -169,7 +168,6 @@ const STATEMENTS: &[&str] = &[
     "shield",
     "allow_unrelated_conductors",
     "abut",
-    "pins_at",
     "require",
     "single_cuts",
     "left_of",
@@ -1539,8 +1537,7 @@ impl<'t> Reader<'t> {
     }
 
     /// Reject mixing explicit `interface(...)` with legacy inline `pin = ...`,
-    /// `pass_through(...)`, top-level `abut(...)`, or `pins_at(...)` in the
-    /// same layout.
+    /// `pass_through(...)`, or top-level `abut(...)` in the same layout.
     fn check_no_legacy_mixing(&mut self, layout: &Layout) {
         let mut check_pin = |range: Span, what: &str| {
             self.error(
@@ -1612,11 +1609,6 @@ impl<'t> Reader<'t> {
                     stmt.range,
                     "top-level `abut` cannot be mixed with `interface(...)` in the same layout: \
                      move `abut(...)` into `interface(guarantees = [...])` instead",
-                ),
-                StatementKind::PinsAt { .. } => self.error(
-                    stmt.range,
-                    "`pins_at` cannot be mixed with `interface(...)` in the same layout: use \
-                     `landmarks` and `line_at` instead",
                 ),
                 _ => {}
             }
@@ -4327,7 +4319,6 @@ impl<'t> Reader<'t> {
             "shield" => sig(&["net"], None, &[("by", true)], true),
             "allow_unrelated_conductors" => sig(&["devices"], None, &[], true),
             "abut" => sig(&[], Some("edges"), &[], true),
-            "pins_at" => sig(&["pins"], None, &[], true),
             "require" => sig(&["test"], None, &[], true),
             "single_cuts" => sig(&["nets"], None, &[], true),
             "left_of" | "above" => sig(&["a", "b"], None, &[("layers", false)], true),
@@ -4440,9 +4431,6 @@ impl<'t> Reader<'t> {
                 }
                 StatementKind::Abut { edges }
             }
-            "pins_at" => StatementKind::PinsAt {
-                pins: self.formula(p[0], &what("pins"))?,
-            },
             "require" => StatementKind::Require {
                 test: self.formula(p[0], &what("test"))?,
             },

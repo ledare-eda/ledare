@@ -52,7 +52,6 @@ proto_library(
     name = "expansion_proto",
     srcs = ["expansion.proto"],
     deps = [
-        "//ledare:parameters_proto",
         "//ledare/layout:cell_proto",
         "//ledare/layout:physical_interface_proto",
         "//ledare/layout:statements_proto",
@@ -101,7 +100,6 @@ buffa_rust_library(
         "//ledare/view/layout:__pkg__",
     ],
     deps = [
-        "//ledare:parameters_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:physical_interface_rust_proto",
         "//ledare/layout:statements_rust_proto",
@@ -147,7 +145,6 @@ rust_library(
     deps = [
         ":expansion_rust_proto",
         "//ledare:parameters_rust_proto",
-        "//ledare:units_rust_proto",
         "//ledare/circuit:references_rust",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:physical_interface_rust_proto",
@@ -188,7 +185,6 @@ rust_library(
     ],
     deps = [
         ":expansion_rust_proto",
-        "//ledare:units_rust_proto",
         "//ledare/layout:statements_rust_proto",
         "//ledare/layout/routing:graph_rust_proto",
     ],
@@ -236,7 +232,6 @@ proto_library(
     srcs = ["expansion_test.proto"],
     visibility = ["//visibility:private"],
     deps = [
-        "//ledare:parameters_proto",
         "//ledare:units_proto",
     ],
 )
@@ -870,8 +865,8 @@ _LOWERED = [
 ]
 
 # Subcell rows placed by `stick_declarations` and `place_rows` alone, with no
-# Python `Layout`: `PlaceRequest.subcells`, child-cell order invariance, and
-# `--part` bypassing block-level stated pins (subcells_place_rows_test.py).
+# Python `Layout`: `PlaceRequest.subcells` and child-cell order invariance
+# (subcells_place_rows_test.py).
 py_test(
     name = "subcells_place_rows_test",
     size = "small",
@@ -885,7 +880,6 @@ py_test(
         "--diagram=$(rlocationpath testdata/subcells.stk)",
         "--circuit=$(rlocationpath //ledare/layout/rows:testdata/cells_circuit.txtpb)",
         "--cells=$(rlocationpath //ledare/layout/rows:testdata/cells.txtpb)",
-        "--stated=$(rlocationpath //ledare/layout/stick:stated_descriptors)",
     ],
     data = [
         "testdata/subcells.stk",
@@ -894,7 +888,6 @@ py_test(
         "//ledare/layout/rows:place_rows",
         "//ledare/layout/rows:testdata/cells.txtpb",
         "//ledare/layout/rows:testdata/cells_circuit.txtpb",
-        "//ledare/layout/stick:stated_descriptors",
         "//ledare/layout/stick/frontend:pdk_descriptors",
         "//pdks/sky130A:sky130A_descriptor_binpb",
     ],
@@ -902,7 +895,6 @@ py_test(
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
-        "//ledare/layout:layout_test_py_pb2",
         "//ledare/layout/rows:placement_py_pb2",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",

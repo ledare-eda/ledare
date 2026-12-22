@@ -144,9 +144,6 @@ pub fn render(scene: &Scene, has_mask: bool) -> String {
             if !n.direction.is_empty() {
                 meta.push(n.direction.as_str());
             }
-            if !n.edge.is_empty() {
-                meta.push(n.edge.as_str());
-            }
             let mate = if n.mate.is_empty() {
                 String::new()
             } else {

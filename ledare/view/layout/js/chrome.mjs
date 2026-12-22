@@ -126,7 +126,6 @@ export function accentClassForStatement(kind) {
   if (
     kind === "meet" ||
     kind === "abut" ||
-    kind === "pins_at" ||
     kind === "pass_through" ||
     kind === "guard_ring"
   ) {
@@ -492,12 +491,9 @@ export function buildInspectorModel(view) {
     return {
       ...empty,
       title: `Net ${net.name}`,
-      tags: [
-        net.role,
-        net.dir,
-        net.edge ? `edge: ${net.edge}` : "",
-        net.mate ? `mate: ${net.mate}` : "",
-      ].filter(Boolean),
+      tags: [net.role, net.dir, net.mate ? `mate: ${net.mate}` : ""].filter(
+        Boolean,
+      ),
       desc: parts.length > 0 ? parts.join(" ") : "Connected routing net.",
     };
   }
@@ -519,7 +515,6 @@ export function buildInspectorModel(view) {
     const tags = [
       port.role,
       port.dir,
-      port.edge ? `edge: ${port.edge}` : "",
       port.group ? `group: ${port.group}` : "",
       pins.length > 0
         ? `${pins.length} ${pins.length === 1 ? "pin" : "pins"}`

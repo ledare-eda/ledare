@@ -1168,7 +1168,7 @@ fn unrowed_in(
 /// device or instance of the circuit; it pins, or passes through, each net
 /// that crosses its cut, and pins no other, at every level; one that draws
 /// a pair, itself or through its callees, has a real axis ([`Part::axis`])
-/// and is turned no quarter; and it states no `pins_at`, and waives only a
+/// and is turned no quarter; and it waives only a
 /// matched group that it draws whole itself.
 ///
 /// Only the subcells of the call tree in the variant are checked there
@@ -1279,9 +1279,6 @@ fn summary(
                         .iter()
                         .map(|port| cuts::Item::new(port, statement.range)),
                 ),
-                StatementKind::PinsAt { .. } => {
-                    statements.push(cuts::Statement::PinsAt(statement.range))
-                }
                 StatementKind::AllowUnrelatedConductors { devices } => {
                     statements.push(cuts::Statement::Waiver {
                         members: devices.clone(),

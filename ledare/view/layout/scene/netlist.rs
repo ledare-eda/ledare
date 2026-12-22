@@ -37,7 +37,7 @@ pub(super) fn collect(ctx: &SceneInput<'_>) -> NetlistData {
     // 1. Collect Nets (from schematic module + rows + logical columns/tracks)
     // -------------------------------------------------------------------------
     let mut net_names: BTreeSet<String> = BTreeSet::new();
-    let mut port_meta: BTreeMap<String, (String, String, String)> = BTreeMap::new();
+    let mut port_meta: BTreeMap<String, (String, String)> = BTreeMap::new();
     if let Some(mod_) = top_module {
         for p in &mod_.ports {
             net_names.insert(p.name.clone());
@@ -54,17 +54,7 @@ pub(super) fn collect(ctx: &SceneInput<'_>) -> NetlistData {
                 Some(port::Direction::INOUT) => "IO",
                 _ => "",
             };
-            let edge = match p.edge.as_known() {
-                Some(port::Edge::TOP) => "top",
-                Some(port::Edge::BOTTOM) => "bottom",
-                Some(port::Edge::LEFT) => "left",
-                Some(port::Edge::RIGHT) => "right",
-                _ => "",
-            };
-            port_meta.insert(
-                p.name.clone(),
-                (role.to_owned(), dir.to_owned(), edge.to_owned()),
-            );
+            port_meta.insert(p.name.clone(), (role.to_owned(), dir.to_owned()));
         }
         if let Some(module::Body::Netlist(nl)) = &mod_.body {
             for net in &nl.nets {
@@ -92,7 +82,7 @@ pub(super) fn collect(ctx: &SceneInput<'_>) -> NetlistData {
 
     let mut ordered_nets: Vec<String> = net_names.into_iter().collect();
     ordered_nets.sort_by_key(|name| {
-        let rank = match port_meta.get(name).map(|(r, _, _)| r.as_str()) {
+        let rank = match port_meta.get(name).map(|(r, _)| r.as_str()) {
             Some("PWR") => 0,
             Some("GND") => 1,
             Some("SIG") => 2,
@@ -112,15 +102,14 @@ pub(super) fn collect(ctx: &SceneInput<'_>) -> NetlistData {
         .iter()
         .enumerate()
         .map(|(i, name)| {
-            let (role, direction, edge) = port_meta
+            let (role, direction) = port_meta
                 .get(name)
                 .cloned()
-                .unwrap_or_else(|| ("INT".to_owned(), String::new(), String::new()));
+                .unwrap_or_else(|| ("INT".to_owned(), String::new()));
             NetItem {
                 name: name.clone(),
                 role,
                 direction,
-                edge,
                 color: net_accent_color(i, name),
                 mate: String::new(),
                 rules: Vec::new(),
@@ -469,19 +458,11 @@ pub(super) fn collect_ports(
             Some(port::Direction::INOUT) => "IO",
             _ => "",
         };
-        let edge = match p.edge.as_known() {
-            Some(port::Edge::TOP) => "top",
-            Some(port::Edge::BOTTOM) => "bottom",
-            Some(port::Edge::LEFT) => "left",
-            Some(port::Edge::RIGHT) => "right",
-            _ => "",
-        };
         let port_idx = ports.len();
         ports.push(PortItem {
             name: p.name.clone(),
             role: role.to_owned(),
             direction: direction.to_owned(),
-            edge: edge.to_owned(),
             group: p.group.clone(),
             net: net_index.get(&p.name).copied(),
             pins: pins_by_net
@@ -575,14 +556,12 @@ mod tests {
                 Port {
                     name: "vdd".to_owned(),
                     role: EnumValue::from(port::Role::SUPPLY),
-                    edge: EnumValue::from(port::Edge::TOP),
                     ..Default::default()
                 },
                 Port {
                     name: "b0".to_owned(),
                     direction: EnumValue::from(port::Direction::INPUT),
                     role: EnumValue::from(port::Role::SIGNAL),
-                    edge: EnumValue::from(port::Edge::BOTTOM),
                     group: "bits".to_owned(),
                     ..Default::default()
                 },
@@ -590,7 +569,6 @@ mod tests {
                     name: "b1".to_owned(),
                     direction: EnumValue::from(port::Direction::INPUT),
                     role: EnumValue::from(port::Role::SIGNAL),
-                    edge: EnumValue::from(port::Edge::BOTTOM),
                     group: "bits".to_owned(),
                     ..Default::default()
                 },
@@ -598,7 +576,6 @@ mod tests {
                     name: "out".to_owned(),
                     direction: EnumValue::from(port::Direction::OUTPUT),
                     role: EnumValue::from(port::Role::SIGNAL),
-                    edge: EnumValue::from(port::Edge::RIGHT),
                     ..Default::default()
                 },
             ],

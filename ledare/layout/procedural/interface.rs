@@ -2383,19 +2383,12 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
             // Returned `interface(...)` execution!
             let iface = recorder.interfaces[returned_id].clone();
 
-            // 1. Reject mixing legacy `export(...)` / `pins_at(...)` with returned `interface(...)`.
+            // 1. Reject mixing legacy `export(...)` with returned `interface(...)`.
             for (_, place) in &recorder.exports {
                 errors.push(Diagnostic::at(
                     place,
                     "cannot mix legacy `export(...)` with a returned `interface(...)`: declare \
                      every port inside `interface(ports = [...])`",
-                ));
-            }
-            for place in &recorder.pins_at_calls {
-                errors.push(Diagnostic::at(
-                    place,
-                    "cannot mix legacy `pins_at(...)` with a returned `interface(...)`: use \
-                     `line_at(...)` in `interface(guarantees = [...])` instead",
                 ));
             }
 

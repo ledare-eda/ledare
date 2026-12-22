@@ -7,13 +7,13 @@ whole = p().width % p().fingers == 0
 
 schematic(
     ports = [
-        inp("inp", edge = "bottom", at = (4, 14), doc = "The input, whose rise the output follows."),
-        out("out", edge = "top", at = (26, 10)),
-        inout("mid", edge = "left"),
-        bias("vb", edge = "right"),
+        inp("inp", at = (4, 14), doc = "The input, whose rise the output follows."),
+        out("out", at = (26, 10)),
+        inout("mid"),
+        bias("vb"),
         port_group(
             "clocks",
-            [clock("clk", edge = "top", complement = "clkb"), clock("clkb", complement = "clk")],
+            [clock("clk", complement = "clkb"), clock("clkb", complement = "clk")],
         ),
         supply("vdd"),
         ground("vss"),

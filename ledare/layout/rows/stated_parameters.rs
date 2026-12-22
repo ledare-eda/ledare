@@ -3,8 +3,8 @@
 
 //! The crate `stated_parameters`: what a block's built parameters state of
 //! its layout, found by their messages' types, never by a field's name, as
-//! layout.py's `parameters_single_cuts`, `parameters_no_matched_enclosures`
-//! and the Python drawing's `stated_pins` found them, for the Rust programs that
+//! layout.py's `parameters_single_cuts` and `parameters_no_matched_enclosures`
+//! found them, for the Rust programs that
 //! place a block's rows without Python: Stick's rows step (place_rows.rs)
 //! and the procedural layout's host (ledare/layout/procedural/), which
 //! state them before the rows are placed (proposals/done/procedural_layouts.md,
@@ -19,8 +19,6 @@
 //!   [`parameters_single_cuts`] and [`parameters_no_matched_enclosures`]
 //!   give a field's statements so checked, as layout.py's functions of
 //!   those names give them.
-//! - [`stated_pins`]: the pins' places of the one top-level repeated
-//!   `ledare.EdgePin` field, checked as whole numbers of nm.
 
 use std::collections::BTreeSet;
 
@@ -102,130 +100,6 @@ fn items<M: Message + Default>(message: &DynamicMessage, number: u32) -> Result<
             _ => None,
         })
         .collect()
-}
-
-/// Why the pins' places that the parameters state are refused, each a
-/// refusal that the drawing step says: in a LayoutError's words, of two
-/// fields of stated pins (`Refused`); or in a bare ValueError's, of
-/// `units.length_nm`, of a place of no whole nm, NaN or unset (`Value`);
-/// or as the Python raised an error of another class, which ended it
-/// (`Raised`), its class and its words: `round`'s OverflowError of a place
-/// whose nm are infinite.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum PinsRefused {
-    Refused(String),
-    Value(String),
-    Raised(&'static str, String),
-}
-
-/// Checks the pins' places that `parameters` state, in their one top-level
-/// repeated `ledare.EdgePin` field: refused, naming `block`, where they
-/// have two such fields, and where a pin's place is no whole number of nm
-/// (as the Python drawing's `stated_pins` did before its `place` placed them).
-pub fn stated_pins(parameters: &DynamicMessage, block: &str) -> Result<(), PinsRefused> {
-    let field = stated_field(parameters, "ledare.EdgePin", |count, fields| {
-        format!(
-            "{block}: the parameters have {count} fields of stated pins ({fields}): a block \
-             states where its pins stand in one top-level repeated ledare.EdgePin field"
-        )
-    })
-    .map_err(PinsRefused::Refused)?;
-    let Some((_, number)) = field else {
-        return Ok(());
-    };
-    let Some(Value::List(pins)) = parameters.field_by_number(number) else {
-        return Ok(());
-    };
-    for pin in pins {
-        let Value::Message(pin) = pin else {
-            continue;
-        };
-        let at = pin
-            .message_descriptor()
-            .field_by_name("at")
-            .and_then(|field| pin.field_by_number(field.number()));
-        if let Some(Value::Message(at)) = at {
-            length_nm(at)?;
-        }
-    }
-    Ok(())
-}
-
-/// The pins' places that `parameters` state (as the Python drawing's `stated_pins` gave them),
-/// each its port and its place in nm as the decimal of Python's int, past
-/// 64 bits too, None where it states none, in their field's order; refused
-/// as [`stated_pins`] refuses them.
-pub fn pins(
-    parameters: &DynamicMessage,
-    block: &str,
-) -> Result<Vec<(String, Option<String>)>, PinsRefused> {
-    stated_pins(parameters, block)?;
-    let field = stated_field(parameters, "ledare.EdgePin", |_, _| String::new())
-        .map_err(PinsRefused::Refused)?;
-    let Some((_, number)) = field else {
-        return Ok(Vec::new());
-    };
-    let Some(Value::List(pins)) = parameters.field_by_number(number) else {
-        return Ok(Vec::new());
-    };
-    let mut found = Vec::new();
-    for pin in pins {
-        let Value::Message(pin) = pin else {
-            continue;
-        };
-        let field = |name: &str| {
-            pin.message_descriptor()
-                .field_by_name(name)
-                .and_then(|field| pin.field_by_number(field.number()))
-        };
-        let port = match field("port") {
-            Some(Value::String(port)) => port.to_string(),
-            _ => String::new(),
-        };
-        let at = match field("at") {
-            Some(Value::Message(at)) => Some(match file_format::length_nm(at) {
-                Ok(nm) => nm.to_string(),
-                // Past 64 bits, Python's int of the rounded double.
-                Err(file_format::LengthError::Beyond64Bits(um)) => {
-                    format!("{:.0}", (um * 1000.0).round())
-                }
-                // What `stated_pins` refused already.
-                Err(_) => String::new(),
-            }),
-            _ => None,
-        };
-        found.push((port, at));
-    }
-    Ok(found)
-}
-
-/// Whether `length`, a `ledare.Length`, is a whole number of nm, refused as
-/// Python's `units.length_nm` refuses it, which a pin's place is read by: a
-/// number of nm beyond a 64-bit integer, which Python's ints hold, is one;
-/// but not µm whose nm are infinite, infinite µm or µm whose nm overflow a
-/// double, of which Python's `round` raised an OverflowError, nor NaN, of
-/// which it raised a ValueError.
-fn length_nm(length: &DynamicMessage) -> Result<(), PinsRefused> {
-    use file_format::LengthError;
-    let infinite = || {
-        PinsRefused::Raised(
-            "OverflowError",
-            "cannot convert float infinity to integer".to_string(),
-        )
-    };
-    match file_format::length_nm(length) {
-        Err(LengthError::Beyond64Bits(um)) if (um * 1000.0).is_infinite() => Err(infinite()),
-        Ok(_) | Err(LengthError::Beyond64Bits(_)) => Ok(()),
-        Err(LengthError::NoValue) => Err(PinsRefused::Value("length is unset".to_string())),
-        Err(LengthError::NotWhole(um)) => Err(PinsRefused::Value(format!(
-            "{} um is not a whole number of nanometers",
-            ledare_literals::float(um)
-        ))),
-        Err(LengthError::NotFinite(um)) if um.is_nan() => Err(PinsRefused::Value(
-            "cannot convert float NaN to integer".to_string(),
-        )),
-        Err(LengthError::NotFinite(_)) => Err(infinite()),
-    }
 }
 
 /// `values` as statements.py's `_side` writes a side of a statement: sorted,

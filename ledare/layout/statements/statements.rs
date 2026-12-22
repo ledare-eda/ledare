@@ -59,7 +59,7 @@ use std::fmt;
 use std::rc::Rc;
 
 use circuit_rust_proto::ledare::{
-    MatchGroup, Module, Mosfet, Netlist, device, intent, match_group, module, port,
+    MatchGroup, Module, Mosfet, Netlist, device, intent, match_group, module,
 };
 use devices::Error as DrawError;
 use devices::primitives::{Stack, via};
@@ -2716,55 +2716,6 @@ pub fn mosfets(module: &Module) -> Vec<(String, Mosfet)> {
         }
     }
     found
-}
-
-/// Why the pin of port `port` can't be placed along its edge in block
-/// `name`, whose module is `module`, the ports of `placed` placed before it
-/// in the same call, and `at` whether it states its place, as
-/// `Layout.pins_at` refuses it, in its order: a port that the module lacks,
-/// one that declares no edge, one placed twice, a place left out; None if it
-/// can be. Its place's grid is [`pin_grid_problem`]'s, which the caller asks
-/// once it has read the place in nm. A procedural layout's host asks them of
-/// each pin at `pins_at`'s call, so that the drawing's `Layout.pins_at`,
-/// which asks them too, refuses none of them.
-pub fn pin_problem(
-    module: &Module,
-    name: &str,
-    port: &str,
-    placed: &[String],
-    at: bool,
-) -> Option<String> {
-    let Some(found) = module.ports.iter().find(|p| p.name == port) else {
-        return Some(format!(
-            "{name} has no port {} to state the place of",
-            quoted(port)
-        ));
-    };
-    let edged = matches!(
-        found.edge.as_known(),
-        Some(port::Edge::TOP | port::Edge::BOTTOM | port::Edge::LEFT | port::Edge::RIGHT)
-    );
-    if !edged {
-        return Some(format!(
-            "the schematic declares no edge for {port}, so it promises a parent none: where its \
-             pin stands along an edge means nothing; declare edge= on the port, or don't state \
-             {port}"
-        ));
-    }
-    if placed.iter().any(|p| p == port) {
-        return Some(format!("the place of {port}'s pin is stated twice"));
-    }
-    if !at {
-        return Some(format!("{port}'s pin states no place: give at"));
-    }
-    None
-}
-
-/// Why the pin of port `port` can't stand `nm` nm along its edge on a grid
-/// of `grid` nm: off the grid; None if it can (`Layout.pins_at`).
-pub fn pin_grid_problem(port: &str, nm: i64, grid: i64) -> Option<String> {
-    (grid != 0 && nm.rem_euclid(grid) != 0)
-        .then(|| format!("{port}'s pin is stated at {nm} nm, off the {grid} nm grid"))
 }
 
 /// Why `statement` isn't stated of block `name`, whose schematic's module

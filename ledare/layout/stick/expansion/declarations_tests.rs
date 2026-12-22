@@ -122,7 +122,7 @@ fn facts() -> Facts {
     .map(|(name, device)| (name.to_string(), device))
     .collect();
     let module = schematic(&devices);
-    let port = |role| Port { role, edge: None };
+    let port = |role| Port { role };
     let ports = [("vdd", port(Role::Supply)), ("vss", port(Role::Ground))]
         .into_iter()
         .map(|(name, port)| (name.to_string(), port))
@@ -972,7 +972,7 @@ fn a_subcells_row_in_exclude_fill_keeps_mains_members() {
     .map(|(n, d)| (n.to_string(), d))
     .into();
     let module = schematic(&devices);
-    let port = |role| Port { role, edge: None };
+    let port = |role| Port { role };
     let ports: BTreeMap<String, Port> = [
         ("bias", port(Role::Bias)),
         ("mid", port(Role::Signal)),

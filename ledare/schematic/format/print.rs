@@ -563,7 +563,6 @@ fn port(port: &Port) -> P {
         .iter()
         .map(|keyword| {
             let value = match keyword.name {
-                "edge" => optional(&port.edge),
                 "complement" => optional(&port.complement),
                 "no_connect" => bool(port.no_connect),
                 other => unreachable!("a port's word takes no `{other}`"),

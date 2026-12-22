@@ -4,7 +4,7 @@
 //! A word's keywords, and what a call that leaves one out gives.
 
 /// What a keyword is where a call leaves it out, as the guides write it
-/// beside the keyword, `edge = None`.
+/// beside the keyword, `complement = None`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DefaultValue {
     /// `None`: unset.
@@ -35,7 +35,7 @@ impl DefaultValue {
 /// call gives it always.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Keyword {
-    /// The keyword, `edge`.
+    /// The keyword, `complement`.
     pub name: &'static str,
     /// What a call that leaves it out gives; `None` where it can't.
     pub default: Option<DefaultValue>,
@@ -59,7 +59,7 @@ impl Keyword {
     }
 
     /// The keyword as the guides write it in a word's signature: `why`, or
-    /// `edge = None`.
+    /// `complement = None`.
     pub fn written(&self) -> String {
         match self.default {
             None => self.name.to_string(),

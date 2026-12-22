@@ -9,8 +9,8 @@ reach its top edge, each at its own place across, as each child stands on
 the frame's axis. The drains' pins of `q` join on m4: X2's, at the bottom
 edge, collected on a track within them, and X1's, at the top edge, each
 accessed down within it and dropped to X2's below it. Every pin of the
-cells' is passed through as the block's, but those of `q` only where they
-reach the top edge, where the schematic places the port: X1's.
+cells' is passed through as the block's, except for `q`, whose pins are
+exported only from `upper` at the top edge (X1's).
 """
 
 def layout():
@@ -30,9 +30,11 @@ def layout():
         reach = access("q_reach%d" % i, pin, layer = "m4", side = "down")
         segment("q_drop%d" % i, reach.landing, track.taps[i], layer = "m4", direction = "down")
 
-    # Every pin of the cells', passed through: the drawing pins those of `q`
-    # that reach the top edge alone.
+    # Every pin of the cells', passed through; of `q`, only `upper`'s pins,
+    # which reach the top edge.
     for row in ["upper", "lower"]:
         for net in ["g1", "g2", "q", "vss"]:
+            if net == "q" and row != "upper":
+                continue
             for pin in contacts(row, net):
                 export(net, pin)

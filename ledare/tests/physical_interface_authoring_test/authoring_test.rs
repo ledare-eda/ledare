@@ -549,10 +549,9 @@ fn nested_private_subcells_whole_forwards_landmarks_and_exact_sites_on_both_pdks
             );
 
             // 1. Multi-level whole-forward `XB1.vdd` survives across `inner` -> `mid` -> `outer`
-            //    even though `vdd` declares `edge = "left"` on the schematic AND local wires
-            //    tap `XB1.vdd` inside both `inner` and `outer`: ALL 3 sites (`left`, `right`,
-            //    optional `bus`) are preserved with zero silent edge filtering and direct-child
-            //    SiteOrigin `XB1` (never leaking `inner` or `mid`).
+            //    even when local wires tap `XB1.vdd` inside both `inner` and `outer`: ALL 3 sites
+            //    (`left`, `right`, optional `bus`) are preserved with zero silent edge filtering
+            //    and direct-child SiteOrigin `XB1` (never leaking `inner` or `mid`).
             let vdd = iface.ports.iter().find(|p| p.name == "vdd").expect("vdd");
             assert!(!vdd.single_unnamed_site, "{block}/{pdk}");
             let vdd_keys: Vec<(&str, bool)> = vdd

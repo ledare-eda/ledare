@@ -368,7 +368,7 @@ fn live_waiver_entries(w_var: &str) -> Markup {
 /// every collected child block level up to `max_depth`.
 fn live_message_section(sec: &str, spaced: bool, depth: usize, max_depth: usize) -> Markup {
     let has_opt = format!("{sec}.options.length > 0");
-    let has_ls = format!("({sec}.edge_pins.length > 0 || {sec}.waivers.length > 0)");
+    let has_ls = format!("{sec}.waivers.length > 0");
     let lt = format!("{sec}.lifetime");
     let r_var = format!("r{depth}");
     let q_var = format!("q{depth}");
@@ -565,7 +565,7 @@ fn live_message_section(sec: &str, spaced: bool, depth: usize, max_depth: usize)
             }
 
             // 4. Companion panels: Options (Lengths / Ratios / Match / Scalars)
-            //    and Pins & Layout State (EdgePin + Waivers) — 2-col when both exist.
+            //    and Layout Waivers — 2-col when both exist.
             template x-if=(format!("{has_opt} && {has_ls}")) {
                 div.grid-2 {
                     (live_options_panel(sec, depth))
@@ -697,7 +697,6 @@ fn live_options_panel(sec: &str, depth: usize) -> Markup {
 }
 
 fn live_layout_state_panel(sec: &str, depth: usize) -> Markup {
-    let ep_var = format!("ep{depth}");
     let w_var = format!("w{depth}");
     html! {
         div.panel {
@@ -706,32 +705,6 @@ fn live_layout_state_panel(sec: &str, depth: usize) -> Markup {
                 span.sub x-text=(format!("{sec}.layout_state_sub")) {}
                 template x-if=(format!("{sec}.layout_state_pill")) {
                     span.type-pill x-text=(format!("{sec}.layout_state_pill")) {}
-                }
-            }
-            template x-for=(format!("{ep_var} in {sec}.edge_pins")) x-bind:key=(format!("{ep_var}.id")) {
-                div.pin-block {
-                    div.pin-strip.pv-row
-                        x-bind:data-field=(format!("{ep_var}.id"))
-                        x-bind:class=(format!("{{ 'is-open': isOpen({ep_var}.id), changed: {ep_var}.changed }}"))
-                        x-on:click=(format!("toggle({ep_var}.id, $event)")) {
-                        div.pin-head {
-                            button.pv-disc type="button"
-                                x-bind:aria-expanded=(format!("expandedAttr({ep_var}.id)"))
-                                x-bind:aria-label=(format!("{ep_var}.name")) {
-                                (chev_svg())
-                            }
-                            span.kv-name x-text=(format!("{ep_var}.name")) {}
-                            template x-if=(format!("{ep_var}.edge_label")) {
-                                span.tag.dim x-text=(format!("{ep_var}.edge_label")) {}
-                            }
-                            template x-if=(format!("{ep_var}.origin_badge")) {
-                                span x-bind:class=(format!("{ep_var}.origin_class ? 'tag ' + {ep_var}.origin_class : 'tag'"))
-                                    x-text=(format!("{ep_var}.origin_badge")) {}
-                            }
-                        }
-                        div.pin-svg-slot x-effect=(format!("mountPinRuler($el, {ep_var})")) {}
-                    }
-                    (live_detail_box(&format!("{ep_var}.detail"), &format!("{ep_var}.id"), false))
                 }
             }
             template x-for=(format!("{w_var} in {sec}.waivers")) x-bind:key=(format!("{w_var}.id")) {

@@ -304,7 +304,6 @@ rust_library(
         "//ledare:parameters_rust_proto",
         "//ledare:python_format_rust",
         "//ledare:runfiles_rust",
-        "//ledare:units_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:physical_interface_rust_proto",
@@ -328,7 +327,6 @@ rust_library(
         "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/rows:rows_inputs_rust",
         "//ledare/layout/rows:rows_rust",
-        "//ledare/layout/rows:stated_parameters",
         "//ledare/layout/statements:statements_rust",
         "//ledare/layout/stick/expansion:expansion_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
@@ -430,7 +428,6 @@ rust_library(
         "//ledare/layout/finish:joined_rust",
         "//ledare/layout/finish:latchup_rust",
         "//ledare/layout/finish:mos_markers_rust",
-        "//ledare/layout/finish:pinning_rust",
         "//ledare/layout/finish:relaxed_caps_rust",
         "//ledare/layout/finish:relaxed_fill_rust",
         "//ledare/layout/finish:relaxed_pads_rust",
@@ -612,9 +609,8 @@ rust_test(
     ],
 )
 
-# Standalone test of `Layout.abut` and `Layout.pins_at` lowering and finishing
-# checks on the kept graphs in `ledare/layout/testdata/` (moved from
-# ledare/layout/abutting_pins_test.py).
+# Standalone test of `Layout.abut` lowering and finishing checks on the kept
+# graphs in `ledare/layout/testdata/`.
 rust_test(
     name = "draw_abutting_pins_test",
     size = "small",
@@ -624,9 +620,7 @@ rust_test(
     args = ["--test-threads=1"],
     data = [
         "//ledare/layout:edges_sides_graph_binpb",
-        "//ledare/layout:supplies_jogged_graph_binpb",
         "//ledare/layout:supplies_rails_graph_binpb",
-        "//ledare/layout:supplies_rails_plain_graph_binpb",
         "//ledare/layout:supplies_rails_unarrowed_graph_binpb",
         "//ledare/layout:supplies_strap_graph_binpb",
         "//ledare/layout:supplies_strap_unexported_graph_binpb",
@@ -639,9 +633,7 @@ rust_test(
         "EDGES_SIDES": "$(rlocationpath //ledare/layout:edges_sides_graph_binpb)",
         "GF180MCUD": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
         "SKY130A": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
-        "SUPPLIES_JOGGED": "$(rlocationpath //ledare/layout:supplies_jogged_graph_binpb)",
         "SUPPLIES_RAILS": "$(rlocationpath //ledare/layout:supplies_rails_graph_binpb)",
-        "SUPPLIES_RAILS_PLAIN": "$(rlocationpath //ledare/layout:supplies_rails_plain_graph_binpb)",
         "SUPPLIES_RAILS_UNARROWED": "$(rlocationpath //ledare/layout:supplies_rails_unarrowed_graph_binpb)",
         "SUPPLIES_STRAP": "$(rlocationpath //ledare/layout:supplies_strap_graph_binpb)",
         "SUPPLIES_STRAP_UNEXPORTED": "$(rlocationpath //ledare/layout:supplies_strap_unexported_graph_binpb)",
@@ -652,9 +644,7 @@ rust_test(
         ":draw_inputs_rust",
         ":draw_lowering_rust",
         ":draw_rows_rust",
-        "//ledare:parameters_rust_proto",
         "//ledare:python_format_rust",
-        "//ledare:units_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:statements_rust_proto",
@@ -1113,6 +1103,7 @@ rust_test(
         "//ledare/layout/model:part_rust_proto",
         "//ledare/layout/model:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
         "//ledare/layout/rows:placed_rust_proto",
         "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/rows:rows_placing_rust",

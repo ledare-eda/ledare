@@ -1,11 +1,9 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Tests `Layout.abut` and `Layout.pins_at` through `rows_placing::placement`,
-//! `draw_rows::placed`, `draw_lowering::lowered`, `draw_lowering::applied::applied`,
-//! and `draw_finishing::checked` on the kept graphs in `ledare/layout/testdata/`
-//! (moved from `ledare/layout/abutting_pins_test.py`,
-//! `docs/proposals/done/layout_in_rust.md` step 17).
+//! Tests `Layout.abut` through `rows_placing::placement`, `draw_rows::placed`,
+//! `draw_lowering::lowered`, `draw_lowering::applied::applied`, and
+//! `draw_finishing::checked` on the kept graphs in `ledare/layout/testdata/`.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -25,12 +23,11 @@ use circuit_rust_proto::ledare::{
 };
 use draw_inputs::{Failure, Inputs, Source};
 use draw_lowering::{Refusal, Said};
-use draw_rows::Drawing;
+use draw_rows::{Drawing, Object};
 use expansion_rust_proto::ledare::stick::Expanded;
 use geometry::Rect;
 use graph_rust_proto::ledare::routing::Graph;
-use lowering_rust_proto::ledare::lowering::failure::Failure as LoweringFailure;
-use parameters_rust_proto::ledare::EdgePin;
+use lowering_rust_proto::ledare::lowering::Meeting;
 use pdk_rust_proto::ledare::Pdk;
 use placement_rust_proto::ledare::rows::{
     Declarations, DeclaredFrame, DeclaredRow, Names, StatedGap, Taps, Transistors, Value,
@@ -38,16 +35,8 @@ use placement_rust_proto::ledare::rows::{
 };
 use statements_rust_proto::ledare::Statements;
 use tech::{LeastRows, Tech};
-use units_rust_proto::ledare::{Length, length};
 
 const ALL_SIDES: &[&str] = &["left", "right", "top", "bottom"];
-
-const DEFAULT_EDGES: &[(&str, port::Edge)] = &[
-    ("ina", port::Edge::TOP),
-    ("inb", port::Edge::TOP),
-    ("outa", port::Edge::BOTTOM),
-    ("outb", port::Edge::BOTTOM),
-];
 
 fn runfile_bytes(env_var: &str) -> Vec<u8> {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
@@ -110,14 +99,7 @@ fn rect_of(r: Option<&cell_rust_proto::ledare::Rect>) -> Rect {
     Rect::new(r.x0, r.y0, r.x1, r.y1)
 }
 
-fn edge_of(edges: &[(&str, port::Edge)], name: &str) -> port::Edge {
-    edges
-        .iter()
-        .find(|(n, _)| *n == name)
-        .map_or(port::Edge::EDGE_UNSPECIFIED, |(_, e)| *e)
-}
-
-fn supplies_package(tech: &Tech, edges: &[(&str, port::Edge)]) -> Package {
+fn supplies_package(tech: &Tech) -> Package {
     let core = tech
         .pdk()
         .device_classes
@@ -147,7 +129,6 @@ fn supplies_package(tech: &Tech, edges: &[(&str, port::Edge)]) -> Package {
         name: name.into(),
         direction: EnumValue::from(dir),
         role: EnumValue::from(role),
-        edge: EnumValue::from(edge_of(edges, name)),
         ..Default::default()
     };
     Package {
@@ -187,9 +168,9 @@ fn supplies_package(tech: &Tech, edges: &[(&str, port::Edge)]) -> Package {
     }
 }
 
-fn placed_pair(pdk_env: &str, edges: &[(&str, port::Edge)], tag: &str) -> (Drawing, Inputs) {
+fn placed_pair(pdk_env: &str, tag: &str) -> (Drawing, Inputs) {
     let tech = tech_of(pdk_env);
-    let package = supplies_package(&tech, edges);
+    let package = supplies_package(&tech);
     let declarations = Declarations {
         frames: vec![DeclaredFrame {
             rows: vec![
@@ -270,16 +251,13 @@ fn placed_pair(pdk_env: &str, edges: &[(&str, port::Edge)], tag: &str) -> (Drawi
 fn try_draw(
     pdk_env: &str,
     graph_env: &str,
-    edges: &[(&str, port::Edge)],
     abut: &[&str],
-    stated: &[EdgePin],
     tag: &str,
 ) -> Result<(Drawing, Inputs), Refusal> {
-    let (mut drawing, inputs) = placed_pair(pdk_env, edges, tag);
+    let (mut drawing, inputs) = placed_pair(pdk_env, tag);
     let expanded = Expanded {
         graph: MessageField::some(graph_of(graph_env)),
         abut: abut.iter().map(|s| (*s).into()).collect(),
-        pins_at: stated.to_vec(),
         ..Default::default()
     };
     let src_file = std::env::temp_dir().join(format!(
@@ -307,14 +285,8 @@ fn try_draw(
     Ok((drawing, inputs))
 }
 
-fn drawn(
-    pdk_env: &str,
-    graph_env: &str,
-    abut: &[&str],
-    stated: &[EdgePin],
-    tag: &str,
-) -> (Drawing, Inputs) {
-    match try_draw(pdk_env, graph_env, DEFAULT_EDGES, abut, stated, tag) {
+fn drawn(pdk_env: &str, graph_env: &str, abut: &[&str], tag: &str) -> (Drawing, Inputs) {
+    match try_draw(pdk_env, graph_env, abut, tag) {
         Ok(done) => done,
         Err(refusal) => panic!(
             "{tag}: unexpected refusal ({:?}): {:?}",
@@ -358,27 +330,6 @@ fn cell_bbox(drawing: &Drawing) -> Rect {
     Rect::bounding(rects).expect("non-empty cell")
 }
 
-fn pins_of(drawing: &Drawing, net: &str) -> Vec<Rect> {
-    drawing
-        .cell
-        .pins
-        .iter()
-        .filter(|p| p.net == net)
-        .map(|p| rect_of(p.rect.as_option()))
-        .collect()
-}
-
-fn edge_pin(port: &str, nm: i64) -> EdgePin {
-    EdgePin {
-        port: port.into(),
-        at: MessageField::some(Length {
-            value: Some(length::Value::Nm(nm)),
-            ..Default::default()
-        }),
-        ..Default::default()
-    }
-}
-
 fn fmt_um(nm: i64) -> String {
     python_format::format_g(nm as f64 / 1000.0)
 }
@@ -390,7 +341,6 @@ fn an_abutting_cell_keeps_its_shapes_from_its_edges() {
             pdk_env,
             "SUPPLIES_RAILS",
             ALL_SIDES,
-            &[],
             &format!("abut_all_{pdk_env}"),
         );
         finish_ok(&mut drawing, &mut inputs, &format!("abut_all_{pdk_env}"));
@@ -431,13 +381,7 @@ fn an_abutting_cell_keeps_its_shapes_from_its_edges() {
             );
         }
         // Without the margins, the cell is smaller.
-        let (plain, _) = drawn(
-            pdk_env,
-            "SUPPLIES_RAILS",
-            &[],
-            &[],
-            &format!("plain_{pdk_env}"),
-        );
+        let (plain, _) = drawn(pdk_env, "SUPPLIES_RAILS", &[], &format!("plain_{pdk_env}"));
         let plain_box = cell_bbox(&plain);
         assert!(
             plain_box.area() < box_.area(),
@@ -454,7 +398,6 @@ fn finish_refuses_a_shape_at_an_abutting_edge() {
         "GF180MCUD",
         "SUPPLIES_RAILS",
         ALL_SIDES,
-        &[],
         "abut_nwell_refused",
     );
     let box_ = cell_bbox(&drawing);
@@ -484,7 +427,6 @@ fn finish_refuses_a_shape_at_an_abutting_edge() {
         "GF180MCUD",
         "SUPPLIES_RAILS",
         &["top", "bottom"],
-        &[],
         "abut_nwell_free",
     );
     let fbox = cell_bbox(&free);
@@ -514,33 +456,28 @@ fn metal(layer: &str, rect: Rect, net: &str) -> Shape {
     }
 }
 
-/// A pin of the test's, `layer` at `rect` of `net`.
-fn pin(layer: &str, rect: Rect, net: &str) -> cell_rust_proto::ledare::Pin {
-    cell_rust_proto::ledare::Pin {
-        net: net.into(),
-        layer: layer.into(),
-        rect: rect_msg(rect),
-        ..Default::default()
-    }
+/// A meeting wire of the test's, reaching `side` on `layer` at `rect` of `net`.
+fn meeting_wire(side: port::Edge, layer: &str, rect: Rect, net: &str) -> Object {
+    Object::Lowered(
+        Meeting {
+            side: EnumValue::from(side),
+            shape: MessageField::some(metal(layer, rect, net)),
+            ..Default::default()
+        }
+        .encode_to_vec(),
+    )
 }
 
 #[test]
 fn only_an_edges_own_shapes_reach_it_and_others_keep_their_margin() {
-    // abutting_pins_test.py's `test_only_an_edges_own_wires_may_reach_it`,
-    // on the drawn cell abutting at every side: m3, which keeps 155 nm
-    // (half the 310 nm that the layout draws two nets' metal at), at the
-    // cell's top and bottom edges, ina's pins joined at the top, outa's at
-    // the bottom (`DEFAULT_EDGES`). Each case is apart from the others and
-    // from the cell's own pins of ina and inb, and the refusal names each
-    // shape that comes too near its edge, and no other, as `finish` lists
-    // every problem.
-    let (mut drawing, mut inputs) = drawn(
-        "GF180MCUD",
-        "SUPPLIES_RAILS",
-        ALL_SIDES,
-        &[],
-        "abut_own_shapes",
-    );
+    // On the drawn cell abutting at every side: m3, which keeps 155 nm (half
+    // the 310 nm that the layout draws two nets' metal at), at the cell's top
+    // and bottom edges, with meeting wires declared on the edge they belong
+    // to. Each case is apart from the others and from the cell's own pins of
+    // ina and inb, and the refusal names each shape that comes too near its
+    // edge, and no other, as `finish` lists every problem.
+    let (mut drawing, mut inputs) =
+        drawn("GF180MCUD", "SUPPLIES_RAILS", ALL_SIDES, "abut_own_shapes");
     let b = cell_bbox(&drawing);
     let pins: Vec<Rect> = drawing
         .cell
@@ -573,52 +510,54 @@ fn only_an_edges_own_shapes_reach_it_and_others_keep_their_margin() {
     );
     let top = |x: i64, short: i64| Rect::new(x, b.y1 - 1000, x + 280, b.y1 - short);
     let bottom = |x: i64| Rect::new(x, b.y0, x + 280, b.y0 + 1000);
-    let mut add = |shape: Rect, net: &str, pinned: Option<(Rect, &str)>| {
+    let mut add = |shape: Rect, net: &str, met: Option<(port::Edge, Rect, &str)>| {
         drawing.cell.shapes.push(metal("m3", shape, net));
-        if let Some((rect, port)) = pinned {
-            drawing.cell.pins.push(pin("m3", rect, port));
+        if let Some((side, rect, port)) = met {
+            drawing
+                .own
+                .meeting
+                .push(meeting_wire(side, "m3", rect, port));
         }
         shape
     };
-    // Its port's pin at the edge where the schematic joins it lets it reach.
+    // A meeting wire at the top edge lets its own shape reach the top.
     let own = add(
         top(free_top[0], 0),
         "ina",
-        Some((top(free_top[0], 0), "ina")),
+        Some((port::Edge::TOP, top(free_top[0], 0), "ina")),
     );
-    // Not at another edge: outa is joined at the bottom.
+    // Not at another edge: a meeting wire on bottom does not allow reaching top.
     let elsewhere = add(
         top(free_top[1], 0),
         "outa",
-        Some((top(free_top[1], 0), "outa")),
+        Some((port::Edge::BOTTOM, top(free_top[1], 0), "outa")),
     );
-    // Nor a wider shape there, 100 nm past its pin's left end.
+    // Nor a wider shape there, 100 nm past its meeting wire's left end.
     let pinned = top(free_top[2], 0);
     let wider = Rect::new(pinned.x0 - 100, pinned.y0, pinned.x1, pinned.y1);
-    let wider = add(wider, "ina", Some((pinned, "ina")));
-    // Nor another net's on its pin.
+    let wider = add(wider, "ina", Some((port::Edge::TOP, pinned, "ina")));
+    // Nor another net's on its meeting wire.
     let other = add(
         top(free_top[3], 0),
         "zz",
-        Some((top(free_top[3], 0), "ina")),
+        Some((port::Edge::TOP, top(free_top[3], 0), "ina")),
     );
-    // A pin that stops short of the edge, by 10 nm, lets nothing reach it.
+    // A meeting wire that stops short of the edge, by 10 nm, lets nothing reach it.
     let short = add(
         top(free_top[4], 10),
         "ina",
-        Some((top(free_top[4], 10), "ina")),
+        Some((port::Edge::TOP, top(free_top[4], 10), "ina")),
     );
-    // A port's pin at its own edge, the bottom, and ina's at the bottom, not
-    // its own.
+    // A meeting wire at its own edge, the bottom, and ina's at the top, not bottom.
     let at_own = add(
         bottom(free_bottom[0]),
         "outa",
-        Some((bottom(free_bottom[0]), "outa")),
+        Some((port::Edge::BOTTOM, bottom(free_bottom[0]), "outa")),
     );
     let not_own = add(
         bottom(free_bottom[1]),
         "ina",
-        Some((bottom(free_bottom[1]), "ina")),
+        Some((port::Edge::TOP, bottom(free_bottom[1]), "ina")),
     );
     // 155 nm away is far enough; a grid step less isn't.
     let away = add(top(free_top[5], 155), "zz", None);
@@ -653,13 +592,8 @@ fn only_an_edges_own_shapes_reach_it_and_others_keep_their_margin() {
 
 #[test]
 fn a_cell_that_doesnt_abut_isnt_checked() {
-    let (mut drawing, mut inputs) = drawn(
-        "GF180MCUD",
-        "SUPPLIES_RAILS_UNARROWED",
-        &[],
-        &[],
-        "unarrowed",
-    );
+    let (mut drawing, mut inputs) =
+        drawn("GF180MCUD", "SUPPLIES_RAILS_UNARROWED", &[], "unarrowed");
     finish_ok(&mut drawing, &mut inputs, "unarrowed");
 }
 
@@ -669,7 +603,6 @@ fn a_wire_to_an_edge_that_meets_nothing_keeps_its_margin() {
         "GF180MCUD",
         "SUPPLIES_STRAP_UNEXPORTED",
         &[],
-        &[],
         "unexported_plain",
     );
     finish_ok(&mut plain, &mut plain_inputs, "unexported_plain");
@@ -678,7 +611,6 @@ fn a_wire_to_an_edge_that_meets_nothing_keeps_its_margin() {
         "GF180MCUD",
         "SUPPLIES_STRAP_UNEXPORTED",
         &["bottom"],
-        &[],
         "unexported_bottom",
     );
     let refusal = finish_refused(&mut abutted, &mut abutted_inputs, "unexported_bottom");
@@ -687,26 +619,14 @@ fn a_wire_to_an_edge_that_meets_nothing_keeps_its_margin() {
         "unexpected refusal: {refusal}"
     );
 
-    let (mut strap, mut strap_inputs) = drawn(
-        "GF180MCUD",
-        "SUPPLIES_STRAP",
-        &["bottom"],
-        &[],
-        "strap_bottom",
-    );
+    let (mut strap, mut strap_inputs) =
+        drawn("GF180MCUD", "SUPPLIES_STRAP", &["bottom"], "strap_bottom");
     finish_ok(&mut strap, &mut strap_inputs, "strap_bottom");
 }
 
 #[test]
 fn abut_names_edges() {
-    let err = match try_draw(
-        "GF180MCUD",
-        "SUPPLIES_RAILS",
-        DEFAULT_EDGES,
-        &["middle"],
-        &[],
-        "abut_middle",
-    ) {
+    let err = match try_draw("GF180MCUD", "SUPPLIES_RAILS", &["middle"], "abut_middle") {
         Ok(_) => panic!("'middle' must be refused"),
         Err(refusal) => refusal.failure,
     };
@@ -721,7 +641,7 @@ fn abut_names_edges() {
 
 #[test]
 fn finish_refuses_what_extends_the_cell_past_a_pin() {
-    let (mut drawing, mut inputs) = drawn("GF180MCUD", "SUPPLIES_RAILS", &[], &[], "extend_rails");
+    let (mut drawing, mut inputs) = drawn("GF180MCUD", "SUPPLIES_RAILS", &[], "extend_rails");
     let box_ = cell_bbox(&drawing);
     drawing.cell.shapes.push(Shape {
         layer: "nwell".into(),
@@ -741,7 +661,7 @@ fn finish_refuses_what_extends_the_cell_past_a_pin() {
         "expected {expected:?} in {refusal:?}"
     );
 
-    let (mut ok_rails, mut ok_inputs) = drawn("GF180MCUD", "SUPPLIES_RAILS", &[], &[], "ok_rails");
+    let (mut ok_rails, mut ok_inputs) = drawn("GF180MCUD", "SUPPLIES_RAILS", &[], "ok_rails");
     finish_ok(&mut ok_rails, &mut ok_inputs, "ok_rails");
 
     for extend in [false, true] {
@@ -750,7 +670,7 @@ fn finish_refuses_what_extends_the_cell_past_a_pin() {
         } else {
             "sides_plain"
         };
-        let (mut drawing, mut inputs) = drawn("GF180MCUD", "EDGES_SIDES", &[], &[], tag);
+        let (mut drawing, mut inputs) = drawn("GF180MCUD", "EDGES_SIDES", &[], tag);
         let box_ = cell_bbox(&drawing);
         if extend {
             drawing.cell.shapes.push(Shape {
@@ -786,216 +706,6 @@ fn finish_refuses_what_extends_the_cell_past_a_pin() {
 }
 
 #[test]
-fn the_lowering_fixes_stated_pins_where_they_are() {
-    // Literal unstated `ina` centres and stated positions (two m3 column
-    // pitches further out, mirrored) from base Python `abutting_pins_test.py`
-    // (gf180mcuD: -1525 - 2*590 = -2705 nm; sky130A: -1285 - 2*630 = -2545 nm).
-    for (pdk_env, unstated_x, stated_x) in [
-        ("GF180MCUD", -1_525_i64, -2_705_i64),
-        ("SKY130A", -1_285_i64, -2_545_i64),
-    ] {
-        let (drawing, _) = drawn(
-            pdk_env,
-            "SUPPLIES_JOGGED",
-            &[],
-            &[],
-            &format!("jogged_base_{pdk_env}"),
-        );
-        let ina_pins = pins_of(&drawing, "ina");
-        assert_eq!(ina_pins.len(), 1);
-        let ina = ina_pins[0];
-        assert_eq!(
-            ina.x0 + ina.x1,
-            2 * unstated_x,
-            "{pdk_env}: unexpected unstated ina pin {ina:?}"
-        );
-        let (mut moved, mut moved_inputs) = drawn(
-            pdk_env,
-            "SUPPLIES_JOGGED",
-            &[],
-            &[edge_pin("ina", stated_x), edge_pin("inb", -stated_x)],
-            &format!("jogged_moved_{pdk_env}"),
-        );
-        let moved_ina = pins_of(&moved, "ina");
-        let moved_inb = pins_of(&moved, "inb");
-        assert_eq!(moved_ina.len(), 1);
-        assert_eq!(moved_inb.len(), 1);
-        assert_eq!(moved_ina[0].x0 + moved_ina[0].x1, 2 * stated_x);
-        assert_eq!(moved_inb[0].x0 + moved_inb[0].x1, -2 * stated_x);
-        finish_ok(
-            &mut moved,
-            &mut moved_inputs,
-            &format!("jogged_moved_{pdk_env}"),
-        );
-    }
-}
-
-#[test]
-fn a_stated_place_that_the_graph_cant_take_is_infeasible() {
-    let refusal = match try_draw(
-        "GF180MCUD",
-        "SUPPLIES_RAILS_PLAIN",
-        DEFAULT_EDGES,
-        &[],
-        &[edge_pin("ina", -20_000)],
-        "infeasible_stated",
-    ) {
-        Ok(_) => panic!("infeasible stated pin must fail"),
-        Err(refusal) => refusal,
-    };
-    let lowering = refusal
-        .lowering
-        .as_ref()
-        .expect("infeasible stated pin must carry a lowering refusal");
-    let failure_msg = lowering
-        .failure
-        .as_ref()
-        .expect("lowering refusal must carry a structured Failure");
-    let Some(LoweringFailure::Conflict(conflict)) = &failure_msg.failure else {
-        panic!(
-            "expected structured Conflict (ConstraintError), got {:?}",
-            failure_msg.failure
-        );
-    };
-    assert!(
-        conflict.conflict.as_option().is_some(),
-        "expected a conflict record, got {conflict:?}"
-    );
-    match refusal.failure {
-        Failure::Refused(words) => {
-            assert!(
-                words.contains("contradictory geometry constraints")
-                    && words.contains(
-                        "ina's pin at the cell's top edge, where the parameters state it, x = -20 um"
-                    ),
-                "unexpected constraint refusal: {words}"
-            );
-        }
-        other => panic!("expected Refused constraint error, got {other:?}"),
-    }
-}
-
-#[test]
-fn finish_checks_the_stated_places() {
-    let (mut drawing, mut inputs) = drawn("GF180MCUD", "SUPPLIES_RAILS", &[], &[], "stated_off");
-    let ina_pins = pins_of(&drawing, "ina");
-    assert_eq!(ina_pins.len(), 1);
-    let ina = ina_pins[0];
-    let x = (ina.x0 + ina.x1) / 2;
-
-    drawing.own.positions.insert("ina".to_string(), x + 1000);
-    let refusal = finish_refused(&mut drawing, &mut inputs, "stated_off_1000");
-    let expected = format!(
-        "port ina's pins at the cell's top edge are centred at x = {} um, but the parameters state x = {} um",
-        fmt_um(x),
-        fmt_um(x + 1000),
-    );
-    assert!(
-        refusal.contains(&expected),
-        "expected {expected:?} in {refusal:?}"
-    );
-
-    assert!(ina.width() > 2 * inputs.tech.grid());
-    let (mut off_grid, mut off_inputs) =
-        drawn("GF180MCUD", "SUPPLIES_RAILS", &[], &[], "stated_off_grid");
-    off_grid
-        .own
-        .positions
-        .insert("ina".to_string(), x + off_inputs.tech.grid());
-    let refusal = finish_refused(&mut off_grid, &mut off_inputs, "stated_off_grid");
-    assert!(
-        refusal.contains("port ina's pins at the cell's top"),
-        "unexpected refusal: {refusal}"
-    );
-
-    let (mut exact, mut exact_inputs) =
-        drawn("GF180MCUD", "SUPPLIES_RAILS", &[], &[], "stated_exact");
-    exact.own.positions.insert("ina".to_string(), x);
-    finish_ok(&mut exact, &mut exact_inputs, "stated_exact");
-}
-
-#[test]
-fn pins_at_refuses_what_means_nothing() {
-    type EdgeDecl<'a> = (&'a str, port::Edge);
-    let cases: &[(&[EdgeDecl<'_>], Vec<EdgePin>, &str)] = &[
-        (DEFAULT_EDGES, vec![edge_pin("vdd", 0)], "has no port 'vdd'"),
-        (
-            &[],
-            vec![edge_pin("ina", 0)],
-            "the schematic declares no edge for ina",
-        ),
-        (DEFAULT_EDGES, vec![edge_pin("ina", 3)], "off the 5 nm grid"),
-        (
-            DEFAULT_EDGES,
-            vec![EdgePin {
-                port: "ina".into(),
-                ..Default::default()
-            }],
-            "states no place",
-        ),
-        (
-            DEFAULT_EDGES,
-            vec![edge_pin("ina", 0), edge_pin("ina", 10)],
-            "stated twice",
-        ),
-    ];
-    for (k, (edges, stated, expected)) in cases.iter().enumerate() {
-        let err = match try_draw(
-            "GF180MCUD",
-            "SUPPLIES_RAILS",
-            edges,
-            &[],
-            stated,
-            &format!("pins_at_bad_{k}"),
-        ) {
-            Ok(_) => panic!("case {k} ({expected}) must be refused"),
-            Err(refusal) => refusal.failure,
-        };
-        match err {
-            Failure::Refused(words) => assert!(
-                words.contains(expected),
-                "case {k}: expected {expected:?} in {words:?}"
-            ),
-            other => panic!("case {k}: expected Refused, got {other:?}"),
-        }
-    }
-}
-
-#[test]
-fn pins_at_takes_a_place_that_an_i64_of_nm_holds() {
-    let beyond = EdgePin {
-        port: "ina".into(),
-        at: MessageField::some(Length {
-            value: Some(length::Value::Um(1e20)),
-            ..Default::default()
-        }),
-        ..Default::default()
-    };
-    let err = match try_draw(
-        "GF180MCUD",
-        "SUPPLIES_RAILS",
-        DEFAULT_EDGES,
-        &[],
-        &[beyond],
-        "pins_at_overflow",
-    ) {
-        Ok(_) => panic!("1e20 um must overflow"),
-        Err(refusal) => refusal.failure,
-    };
-    match err {
-        Failure::Raised(raised) => {
-            assert_eq!(raised.class, "OverflowError");
-            assert!(
-                raised.words.contains("too large to convert"),
-                "unexpected words: {}",
-                raised.words
-            );
-        }
-        other => panic!("expected Raised OverflowError, got {other:?}"),
-    }
-}
-
-#[test]
 fn checked_abutment_exemption_requires_offered_mating_end_on_that_side_on_both_pdks() {
     use draw_finishing::{CheckedAbutment, EligibleEnd, checked_with_abutment, pre_relax_bbox};
     use geometry::Side;
@@ -1006,7 +716,6 @@ fn checked_abutment_exemption_requires_offered_mating_end_on_that_side_on_both_p
             pdk_env,
             "SUPPLIES_RAILS",
             ALL_SIDES,
-            &[],
             &format!("checked_no_offers_{pdk_env}"),
         );
         let (res, failure) = checked_with_abutment(
@@ -1034,7 +743,6 @@ fn checked_abutment_exemption_requires_offered_mating_end_on_that_side_on_both_p
             pdk_env,
             "SUPPLIES_RAILS",
             ALL_SIDES,
-            &[],
             &format!("checked_offered_{pdk_env}"),
         );
         let bbox = pre_relax_bbox(&mut offered, &mut inputs_ok)
@@ -1123,7 +831,6 @@ fn checked_abutment_exemption_requires_offered_mating_end_on_that_side_on_both_p
             pdk_env,
             "SUPPLIES_RAILS",
             ALL_SIDES,
-            &[],
             &format!("checked_drop_outa_{pdk_env}"),
         );
         let (res_drop, failure_drop) = checked_with_abutment(
@@ -1150,7 +857,6 @@ fn checked_abutment_exemption_requires_offered_mating_end_on_that_side_on_both_p
             pdk_env,
             "SUPPLIES_RAILS",
             ALL_SIDES,
-            &[],
             &format!("checked_behind_{pdk_env}"),
         );
         let ina_top = all_sides

@@ -565,15 +565,14 @@ voltages on `ledare.Lifetime`, matching `ledare/spec/conditions.py`), the
 elaborated circuit protobufs of the root block and its recursive children
 (`<name>_<pdk>_schematic_circuit.binpb`, read from the block's own circuit and
 its existing `LedareBlockInfo.children` / `_BlockCircuitsInfo` without adding
-view-only sibling dependencies to `_block`, for authoritative `Port.edge` and
-device validation), and drawn `.schi` schematics (parsed by
-`schematic_format::read_shape` for MOSFET polarity, part names, and dummy-switch
-`Ratio` parts) and renders a Declarative Shadow DOM standalone page plus a
-composable `fragment` output group (for `//ledare/view/tabs:tab_view`) with
-inline fold drawers matching `verification_view` and `signoff_view`, a `Diff`
-tab for variants, and a `.txtpb` tab of the canonical merged textprotos. Neither
-program links any library tagged `judges`, which every block's
-`name_judging_imports_test` and
+view-only sibling dependencies to `_block`, for device validation), and drawn
+`.schi` schematics (parsed by `schematic_format::read_shape` for MOSFET
+polarity, part names, and dummy-switch `Ratio` parts) and renders a Declarative
+Shadow DOM standalone page plus a composable `fragment` output group (for
+`//ledare/view/tabs:tab_view`) with inline fold drawers matching
+`verification_view` and `signoff_view`, a `Diff` tab for variants, and a
+`.txtpb` tab of the canonical merged textprotos. Neither program links any
+library tagged `judges`, which every block's `name_judging_imports_test` and
 `//ledare/tests/turned_passives_test:views_judging_imports_test` enforce with no
 exemption. *Rejected:* a uniform flat field table (hides Ledare's built-in
 types' structure); putting spec-derived figures in a hero banner or splitting
@@ -4573,38 +4572,38 @@ and the tail's track between their tracks above each quad row. `vss`'s straps
 stand over the quad, landing on every tap's rail and fed from the loads' rail's
 ends, and `ibias`'s pin is a column on the axis from the replica's drains to the
 bottom edge. The inputs' and `ibias`'s pins reach the bottom edge and the
-outputs' the top, which the schematic declares (`edge="bottom"`, `edge="top"`),
-as in the SAR ADC the capacitor array stands below the preamplifier and the
-comparator above it. The diagram is written for the parameter file's tail ratio
-and finger counts, which its `require` refuses otherwise by name, as the folded
-cascode's does: other counts order the replica's and the tail rows' widths
-otherwise than the tail's and the supplies' columns stand within and beside
-them, which its expansion or the lowering would refuse. The tail's columns stand
-over the upper tail row's outer tail contacts and are unordered against the
-replica's and the reference's rows (proposals/done/stick_column_places.md, step
-2), which the tail rows outgrow where the bias devices are longer: so it draws
-the bias devices twice as long, 2 of the framework's 6 size variants, as its
-picture did, where it drew 1 while it wrote the columns within the replica's
-ends and beside the reference's. The picture refused one strip a load too, which
-its two landings a terminal couldn't stand on; the diagram draws it. The
-picture's cell was larger than the rows engine's layout, wider by the columns
-beside the quad, and its bandwidth after layout lower (its README's "Layout" and
-"Verification"). *Rejected:* the inputs' and outputs' columns over the quad, as
-the rows engine drew them and the preamplifier's diagram draws its inputs' (on
-sky130A an `m3` column on a contact covers the edges of the gates beside it, 0.8
-% of a member's gate area for each of its rows that the column crosses, against
-the precise level's 1 %); the two outputs' columns side by side, and their
-tracks next to each other (3.51 fF between the outputs, against the rows
-engine's 2.36 fF and 1.65 fF as built, and 775.4 MHz after layout); `vss`'s
-strap on the axis and `ibias`'s each side, as composition.md drew them (a column
-more each side); the reference's drain joined to the replica's source by a join
-(`ref.sd↕`), which the lowering's proof can't keep apart from the via of the
-collector that takes that source (proposals/done/routing_pictures.md, gap 18);
-the lower tail row's gate below it, which left `ibias`'s pin 0.99 µm tall, too
-short for `Layout.connect` to find a height for a parent's wire on it; the
-inputs and `ibias` drawn to the bottom edge with no edge in the schematic, as
-this picture first had them, which promised a parent none (layout_library.md,
-"Where a parent joins a port is the schematic's, on the port, ...").
+outputs' the top, as in the SAR ADC the capacitor array stands below the
+preamplifier and the comparator above it. The diagram is written for the
+parameter file's tail ratio and finger counts, which its `require` refuses
+otherwise by name, as the folded cascode's does: other counts order the
+replica's and the tail rows' widths otherwise than the tail's and the supplies'
+columns stand within and beside them, which its expansion or the lowering would
+refuse. The tail's columns stand over the upper tail row's outer tail contacts
+and are unordered against the replica's and the reference's rows
+(proposals/done/stick_column_places.md, step 2), which the tail rows outgrow
+where the bias devices are longer: so it draws the bias devices twice as long, 2
+of the framework's 6 size variants, as its picture did, where it drew 1 while it
+wrote the columns within the replica's ends and beside the reference's. The
+picture refused one strip a load too, which its two landings a terminal couldn't
+stand on; the diagram draws it. The picture's cell was larger than the rows
+engine's layout, wider by the columns beside the quad, and its bandwidth after
+layout lower (its README's "Layout" and "Verification"). *Rejected:* the inputs'
+and outputs' columns over the quad, as the rows engine drew them and the
+preamplifier's diagram draws its inputs' (on sky130A an `m3` column on a contact
+covers the edges of the gates beside it, 0.8 % of a member's gate area for each
+of its rows that the column crosses, against the precise level's 1 %); the two
+outputs' columns side by side, and their tracks next to each other (3.51 fF
+between the outputs, against the rows engine's 2.36 fF and 1.65 fF as built, and
+775.4 MHz after layout); `vss`'s strap on the axis and `ibias`'s each side, as
+composition.md drew them (a column more each side); the reference's drain joined
+to the replica's source by a join (`ref.sd↕`), which the lowering's proof can't
+keep apart from the via of the collector that takes that source
+(proposals/done/routing_pictures.md, gap 18); the lower tail row's gate below
+it, which left `ibias`'s pin 0.99 µm tall, too short for `Layout.connect` to
+find a height for a parent's wire on it; the inputs and `ibias` drawn to the
+bottom edge with no edge in the schematic, as this picture first had them, which
+promised a parent none (layout_library.md, "Where a parent joins a port is the
+schematic's, on the port, ...").
 
 **The resistor-load preamplifier's loads are left on `m2` by one landing of two
 cuts on each terminal, each output's `m2` strap to its load is 170 nm wide by
@@ -4888,7 +4887,7 @@ the first unit's free terminal, and `vss`'s to the last unit's end, on SKY130 by
 from a via at its end. `out`'s is an `m3` column from a via on the joint between
 the legs to the nearer edge. `m3` is the layer of the supplies' straps, which an
 abutting neighbour's continue, and of the pins that other blocks draw to their
-edges. The schematic declares no edge for them. The straps widen the cell by
+edges. The block declares no single edge for them. The straps widen the cell by
 0.61 µm on GF180MCU, where they are 0.46 µm wide, and 0.66 µm on SKY130, and the
 vias between the chain and the `vin` and `vss` pins move the ratio after layout,
 at 2 + 1 by +0.012 % on both PDKs (+0.046 % on SKY130 with 5 µm units; the

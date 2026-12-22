@@ -334,15 +334,15 @@ clocks); a complement that either port states, or both (a statement on one port
 reads as a relation one way, clkb clk's complement but clk not clkb's, and which
 port states it is arbitrary; one circuit would have three spellings, each its
 own hash); a helper that makes both ports at once (it needs a splat in
-`ports=[...]` and an edge for each port, for what the two `clock` calls state
-and validation's message spells out); a dummy switch on an internal clock net
-(nothing in the circuit says which net is a clock and which its complement); a
-check of the dummy's place in the sign-off checks, with a listable shortfall (no
-block would accept a dummy switch apart from its switch: it would then state
-none); naming it after the rows' dummies; the ratio unset for none in every
-block, where the block's own port is the complement (the StrongARM's `clkb`
-would have nothing to drive in the schematic without its dummies, a port of no
-use that every variant still has).
+`ports=[...]`, for what the two `clock` calls state and validation's message
+spells out); a dummy switch on an internal clock net (nothing in the circuit
+says which net is a clock and which its complement); a check of the dummy's
+place in the sign-off checks, with a listable shortfall (no block would accept a
+dummy switch apart from its switch: it would then state none); naming it after
+the rows' dummies; the ratio unset for none in every block, where the block's
+own port is the complement (the StrongARM's `clkb` would have nothing to drive
+in the schematic without its dummies, a port of no use that every variant still
+has).
 
 **A block states the junctions that its circuit may forward-bias as intents,
 `ForwardBiased(device, terminal, why)`, a MOSFET's junction with its body at its

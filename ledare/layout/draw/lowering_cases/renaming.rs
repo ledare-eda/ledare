@@ -206,9 +206,6 @@ pub fn renamed_request(request: &lowering::Request) -> (lowering::Request, Names
         rename_statement_nets(s, &names);
     }
     let circuit = renamed.circuit.as_option_mut().expect("a circuit");
-    for edge in &mut circuit.edges {
-        edge.port = net_of(nets, &edge.port);
-    }
     let module = circuit.module.as_option_mut().expect("a circuit's module");
     for p in &mut module.ports {
         p.name = net_of(nets, &p.name);
@@ -269,9 +266,6 @@ pub fn renamed_request(request: &lowering::Request) -> (lowering::Request, Names
     }
     for s in &mut placed.matched_terminals {
         rename_shape(s, nets);
-    }
-    for p in &mut placed.pin_positions {
-        p.port = net_of(nets, &p.port);
     }
     if let Some(rows) = placed.native_rows.as_option_mut() {
         assert!(rows.matched_groups.is_empty(), "no matched group");

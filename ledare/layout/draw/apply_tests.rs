@@ -47,7 +47,6 @@ fn origin() -> Origin<i64, Vec<i64>> {
         drawing: vec![1, 2, 3],
         stated: vec![10, 11],
         abutting: [Edge::Top].into_iter().collect(),
-        positions: vec![("a".into(), 100)],
         frozen: false,
         lowerings: 2,
     }
@@ -73,7 +72,6 @@ fn an_origin_matches_its_state_alone() {
         |o| o.stated.push(12),
         |o| o.stated[1] = 12,
         |o| o.abutting.clear(),
-        |o| o.positions[0].1 = 200,
         |o| o.frozen = true,
         |o| o.lowerings = 3,
     ];

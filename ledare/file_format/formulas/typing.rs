@@ -30,8 +30,6 @@ pub struct Expect {
     pub int: bool,
     /// `None`.
     pub none: bool,
-    /// `Pins`.
-    pub pins: bool,
     /// A string type.
     pub str: Option<Strings>,
     /// A list of a string type.
@@ -77,7 +75,6 @@ pub struct Type {
     pub(crate) bool: bool,
     pub(crate) int: bool,
     pub(crate) none: bool,
-    pub(crate) pins: bool,
     pub(crate) str: Option<StrSet>,
     pub(crate) list: Option<StrSet>,
 }
@@ -123,7 +120,6 @@ impl Type {
             bool: self.bool || other.bool,
             int: self.int || other.int,
             none: self.none || other.none,
-            pins: self.pins || other.pins,
             str: either(&self.str, &other.str),
             list: either(&self.list, &other.list),
         }
@@ -139,16 +135,10 @@ impl Type {
 
     /// The kinds of values that it has, `None` aside.
     fn categories(&self) -> usize {
-        [
-            self.bool,
-            self.int,
-            self.pins,
-            self.str.is_some(),
-            self.list.is_some(),
-        ]
-        .iter()
-        .filter(|set| **set)
-        .count()
+        [self.bool, self.int, self.str.is_some(), self.list.is_some()]
+            .iter()
+            .filter(|set| **set)
+            .count()
     }
 
     /// Whether it is `Bool` and nothing else.
@@ -172,7 +162,6 @@ impl Type {
         (!self.bool || expect.bool)
             && (!self.int || expect.int)
             && (!self.none || expect.none)
-            && (!self.pins || expect.pins)
             && strings(&self.str, expect.str)
             && strings(&self.list, expect.list)
     }
@@ -208,9 +197,6 @@ impl fmt::Display for Type {
         }
         if let Some(set) = &self.list {
             parts.push(format!("List[{}]", DisplayStrings(set)));
-        }
-        if self.pins {
-            parts.push("Pins".to_string());
         }
         match (parts.len(), self.none) {
             (0, _) => f.write_str("None"),
@@ -571,10 +557,6 @@ impl<'a> Typer<'a> {
                     none: !required,
                     ..Type::int()
                 },
-                Reading::Pins => Type {
-                    pins: true,
-                    ..Type::default()
-                },
                 Reading::Message {
                     index: inner,
                     required,
@@ -736,7 +718,6 @@ impl<'a> Typer<'a> {
                     let (a, b) = (left_type.some(), right_type.some());
                     a.categories() == 1
                         && b.categories() == 1
-                        && !a.pins
                         && match (&a, &b) {
                             (
                                 Type {

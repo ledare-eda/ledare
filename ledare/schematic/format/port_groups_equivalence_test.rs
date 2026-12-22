@@ -74,8 +74,8 @@ fn equivalent_drawn_and_scripted_port_groups_produce_identical_circuits() {
         port_group(
             "outputs",
             [
-                out("outa", edge = "right", at = (16, 4)),
-                out("outb", edge = "right", at = (22, 4)),
+                out("outa", at = (16, 4)),
+                out("outb", at = (22, 4)),
             ],
         ),
         ground("vss"),
@@ -107,8 +107,8 @@ fn equivalent_drawn_and_scripted_port_groups_produce_identical_circuits() {
     let script_grouped = r#"ports([
     bias("ibias"),
     port_group("outputs", [
-        out("outa", edge = "right"),
-        out("outb", edge = "right"),
+        out("outa"),
+        out("outb"),
     ]),
     ground("vss"),
 ])
@@ -119,8 +119,8 @@ nmos("MB", "core", d = "outb", g = "ibias", s = "vss", b = "vss", w = 1000, l = 
 
     let script_ungrouped = r#"ports([
     bias("ibias"),
-    out("outa", edge = "right"),
-    out("outb", edge = "right"),
+    out("outa"),
+    out("outb"),
     ground("vss"),
 ])
 nmos("M0", "core", d = "ibias", g = "ibias", s = "vss", b = "vss", w = 1000, l = 500)
@@ -132,7 +132,7 @@ nmos("MB", "core", d = "outb", g = "ibias", s = "vss", b = "vss", w = 1000, l = 
     let drawn_one = r#"schematic(
     ports = [
         bias("ibias", at = (4, 10)),
-        port_group("outputs", [out("outa", edge = "right", at = (16, 4))]),
+        port_group("outputs", [out("outa", at = (16, 4))]),
         ground("vss"),
     ],
     parts = {
@@ -156,7 +156,7 @@ nmos("MB", "core", d = "outb", g = "ibias", s = "vss", b = "vss", w = 1000, l = 
 
     let script_one = r#"ports([
     bias("ibias"),
-    port_group("outputs", [out("outa", edge = "right")]),
+    port_group("outputs", [out("outa")]),
     ground("vss"),
 ])
 nmos("M0", "core", d = "ibias", g = "ibias", s = "vss", b = "vss", w = 1000, l = 500)

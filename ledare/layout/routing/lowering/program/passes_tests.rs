@@ -9440,31 +9440,28 @@ mod cell_rails {
 
     #[test]
     fn a_pin_first_exports_edge_is_held_by_the_decided_point_that_the_drawing_checks() {
-        // r1 first and c1 among the parts, vss joined at the cell's left
-        // edge, its pin stated at y = 170, the rail's middle (0 to 340): the
-        // decide pass holds c1's boundary there, a row of its model as of
-        // the draw pass's, and the drawing request draws its point, checked
-        // against every row (`Constraints::check`), node by node. Stated at
-        // y = 500, off the rail's line, the row conflicts with the rail's,
-        // and nothing draws: the export's edge is held, not left to
-        // `finish`.
-        use circuit_rust_proto::ledare::port;
+        // r1 first and c1 among the parts, vss continued to the cell's left
+        // edge, with its boundary node `w` bound at y = 170, the rail's middle
+        // (0 to 340): the decide pass holds c1's boundary there, a row of its
+        // model as of the draw pass's, and the drawing request draws its point,
+        // checked against every row (`Constraints::check`), node by node. Bound
+        // at y = 500, off the rail's line, the row conflicts with the rail's,
+        // and nothing draws: the export's edge is held, not left to `finish`.
+        use lowering::__buffa::oneof::bound_line::Source as BoundSource;
+        use lowering::__buffa::oneof::line_term::Kind as TermKind;
         for (at, draws) in [(170, true), (500, false)] {
             let mut m = rail_export(true, "r1", &["c1"]);
-            m.circuit
-                .get_or_insert_default()
-                .edges
-                .push(lowering::PortEdge {
-                    port: "vss".into(),
-                    edge: buffa::EnumValue::from(port::Edge::LEFT),
-                    ..Default::default()
-                });
             m.placed
                 .get_or_insert_default()
-                .pin_positions
-                .push(lowering::PinPosition {
-                    port: "vss".into(),
-                    at,
+                .bound_lines
+                .push(lowering::BoundLine {
+                    label: "vss_left".into(),
+                    axis: buffa::EnumValue::from(lowering::LineAxis::Y),
+                    at_nm: at,
+                    source: Some(BoundSource::Single(Box::new(lowering::LineTerm {
+                        kind: Some(TermKind::Node("w".into())),
+                        ..Default::default()
+                    }))),
                     ..Default::default()
                 });
             match drawn_where_they_stand(m) {

@@ -5,7 +5,6 @@ schematic(
     ports = [
         inp(
             "inp",
-            edge = "bottom",
             at = (20, 26),
             doc = """
                 In a SAR ADC, the capacitor DAC below the comparator joins its inputs at its bottom
@@ -14,7 +13,6 @@ schematic(
         ),
         inp(
             "inn",
-            edge = "bottom",
             at = (40, 26),
             doc = """
                 In a SAR ADC, the capacitor DAC below the comparator joins its inputs at its bottom
@@ -23,7 +21,6 @@ schematic(
         ),
         clock(
             "clk",
-            edge = "top",
             complement = "clkb",
             at = (25, 34),
             doc = """
@@ -32,7 +29,6 @@ schematic(
         ),
         clock(
             "clkb",
-            edge = "top",
             complement = "clk",
             doc = """
                 In a SAR ADC, the SAR logic above the comparator joins its clock at its top edge.
@@ -40,7 +36,6 @@ schematic(
         ),
         out(
             "outp",
-            edge = "top",
             at = (56, 13),
             doc = """
                 In a SAR ADC, the SAR logic above the comparator joins its outputs at its top edge.
@@ -48,7 +43,6 @@ schematic(
         ),
         out(
             "outn",
-            edge = "top",
             at = (4, 13),
             doc = """
                 In a SAR ADC, the SAR logic above the comparator joins its outputs at its top edge.

@@ -23,7 +23,7 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any, Generic, Literal, TypeVar
+from typing import Any, Generic, TypeVar
 
 from google.protobuf.message import Message
 
@@ -39,16 +39,8 @@ from ledare.sim.mismatch import Units
 
 Direction = circuit_pb2.Port.Direction
 Role = circuit_pb2.Port.Role
-# Where a parent joins a port in a layout (see `PortSpec`).
-Edge = Literal["top", "bottom", "left", "right"]
 
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-_EDGES: Mapping[Edge, circuit_pb2.Port.Edge] = {
-    "top": circuit_pb2.Port.TOP,
-    "bottom": circuit_pb2.Port.BOTTOM,
-    "left": circuit_pb2.Port.LEFT,
-    "right": circuit_pb2.Port.RIGHT,
-}
 
 
 class SchematicError(ValueError):
@@ -57,12 +49,7 @@ class SchematicError(ValueError):
 
 @dataclass(frozen=True)
 class PortSpec:
-    """A port: its name, direction and role, and where a parent joins it in
-    a layout (`edge`): at the cell's top, bottom, left or right edge, or, if
-    None, where the layout's pins are, at no edge promised. The edge is
-    intent, which the
-    block's layout must keep (its pins must reach it) and a parent may rely
-    on; it has no effect on simulation. A clock port may state its
+    """A port: its name, direction and role. A clock port may state its
     `complement`, the clock port that is high while it is low, which states
     it back, as a dummy switch's gate is on its switch's clock's
     (`clock`). A port that no pin of its module is on states it with
@@ -74,76 +61,60 @@ class PortSpec:
     name: str
     direction: Direction = circuit_pb2.Port.INOUT
     role: Role = circuit_pb2.Port.SIGNAL
-    edge: Edge | None = None
     complement: str = ""
     no_connect: bool = False
     group: str = ""
 
     def proto(self) -> circuit_pb2.Port:
-        port = circuit_pb2.Port(
+        return circuit_pb2.Port(
             name=self.name,
             direction=self.direction,
             role=self.role,
             complement=self.complement,
             group=self.group,
         )
-        if self.edge is not None:
-            if self.edge not in _EDGES:
-                raise SchematicError(
-                    f"port {self.name}'s edge is {self.edge!r}; a port's edge is "
-                    '"top", "bottom", "left" or "right", or None for none'
-                )
-            port.edge = _EDGES[self.edge]
-        return port
 
 
-def inp(name: str, *, edge: Edge | None = None, no_connect: bool = False) -> PortSpec:
+def inp(name: str, *, no_connect: bool = False) -> PortSpec:
     """An input signal port."""
     return PortSpec(
-        name, circuit_pb2.Port.INPUT, circuit_pb2.Port.SIGNAL, edge, "", no_connect
+        name, circuit_pb2.Port.INPUT, circuit_pb2.Port.SIGNAL, "", no_connect
     )
 
 
-def out(name: str, *, edge: Edge | None = None, no_connect: bool = False) -> PortSpec:
+def out(name: str, *, no_connect: bool = False) -> PortSpec:
     """An output signal port."""
     return PortSpec(
-        name, circuit_pb2.Port.OUTPUT, circuit_pb2.Port.SIGNAL, edge, "", no_connect
+        name, circuit_pb2.Port.OUTPUT, circuit_pb2.Port.SIGNAL, "", no_connect
     )
 
 
-def inout(name: str, *, edge: Edge | None = None, no_connect: bool = False) -> PortSpec:
+def inout(name: str, *, no_connect: bool = False) -> PortSpec:
     """A bidirectional signal port."""
     return PortSpec(
-        name, circuit_pb2.Port.INOUT, circuit_pb2.Port.SIGNAL, edge, "", no_connect
+        name, circuit_pb2.Port.INOUT, circuit_pb2.Port.SIGNAL, "", no_connect
     )
 
 
-def supply(
-    name: str, *, edge: Edge | None = None, no_connect: bool = False
-) -> PortSpec:
+def supply(name: str, *, no_connect: bool = False) -> PortSpec:
     return PortSpec(
-        name, circuit_pb2.Port.INOUT, circuit_pb2.Port.SUPPLY, edge, "", no_connect
+        name, circuit_pb2.Port.INOUT, circuit_pb2.Port.SUPPLY, "", no_connect
     )
 
 
-def ground(
-    name: str, *, edge: Edge | None = None, no_connect: bool = False
-) -> PortSpec:
+def ground(name: str, *, no_connect: bool = False) -> PortSpec:
     return PortSpec(
-        name, circuit_pb2.Port.INOUT, circuit_pb2.Port.GROUND, edge, "", no_connect
+        name, circuit_pb2.Port.INOUT, circuit_pb2.Port.GROUND, "", no_connect
     )
 
 
-def bias(name: str, *, edge: Edge | None = None, no_connect: bool = False) -> PortSpec:
-    return PortSpec(
-        name, circuit_pb2.Port.INPUT, circuit_pb2.Port.BIAS, edge, "", no_connect
-    )
+def bias(name: str, *, no_connect: bool = False) -> PortSpec:
+    return PortSpec(name, circuit_pb2.Port.INPUT, circuit_pb2.Port.BIAS, "", no_connect)
 
 
 def clock(
     name: str,
     *,
-    edge: Edge | None = None,
     complement: str = "",
     no_connect: bool = False,
 ) -> PortSpec:
@@ -160,7 +131,6 @@ def clock(
         name,
         circuit_pb2.Port.INPUT,
         circuit_pb2.Port.CLOCK,
-        edge,
         complement,
         no_connect,
     )
@@ -509,18 +479,6 @@ class Block(Part):
     def port_group(self, name: str) -> tuple[circuit_pb2.Port, ...]:
         """The ordered ports of port group `name` on this block's module."""
         return circuit_port_groups.lookup(self.module.ports, name)
-
-    @property
-    def edges(self) -> dict[str, Edge]:
-        """The edges that the ports declare, by port: where a parent joins
-        them in a layout (see `PortSpec`). Ports that declare none, which
-        promise a parent no edge, are left out."""
-        named = {value: edge for edge, value in _EDGES.items()}
-        return {
-            port.name: named[port.edge]
-            for port in self.module.ports
-            if port.edge in named
-        }
 
     @property
     def ideal(self) -> bool:

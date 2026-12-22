@@ -11,7 +11,7 @@ modules {
   name: "left_0123456789ab"
   kind: MANUFACTURABLE
   ports { name: "a" direction: INPUT role: SIGNAL }
-  ports { name: "b" direction: OUTPUT role: SIGNAL edge: TOP }
+  ports { name: "b" direction: OUTPUT role: SIGNAL }
   ports { name: "vss" direction: INOUT role: GROUND }
   netlist {
     nets: [ "a", "b", "vss" ]
