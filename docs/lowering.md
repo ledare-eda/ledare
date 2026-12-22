@@ -7,11 +7,14 @@ SPDX-License-Identifier: Apache-2.0
 
 The lowering sizes and places a chosen routing construction, the routing IR, on
 geometry already placed, by the PDK's rules, and proves its modelled clearances:
-it never chooses a detour, a layer or a topology. Its clients write the IR: a
-stick diagram's expansion ([stick_format.md](stick_format.md)) and a procedural
-layout's script ([procedural_layouts.md](procedural_layouts.md)). Each client's
-guide says how it writes it; this guide says what the lowering does with it, for
-every client.
+it never makes up a detour, a layer or a topology of its own. Where a client
+offers several constructions for one place, as a stick diagram's expansion does
+for two rows' joins that face each other
+([Wires and joins](stick_format.md#wires-and-joins)), it chooses among those
+alone. Its clients write the IR: a stick diagram's expansion
+([stick_format.md](stick_format.md)) and a procedural layout's script
+([procedural_layouts.md](procedural_layouts.md)). Each client's guide says how
+it writes it; this guide says what the lowering does with it, for every client.
 
 The rows are placed first, by the rows' placement
 ([layout.md, Rows](layout.md#rows)): native rows of transistors, of resistors
@@ -524,8 +527,8 @@ order keeps the one from all of the other's shapes on its layers and the
 differences are only some of the rows. Contradictory coordinate constraints
 raise `ConstraintError` with the few of them that contradict (see
 [When constraints contradict](#when-constraints-contradict)). The caller can add
-an order or edit the chosen path; lowering does not choose a detour. A fault of
-the metric solver's or of the lowering's own raises a `Fault`, a `LayoutError`,
+an order or edit the chosen path; lowering makes up no detour. A fault of the
+metric solver's or of the lowering's own raises a `Fault`, a `LayoutError`,
 instead, which asks for no edit: a solve after the first, or a clearance query,
 called infeasible, whose rows a point already found meets. A separation is
 sought only on the sides on which the chosen coordinates keep the two shapes

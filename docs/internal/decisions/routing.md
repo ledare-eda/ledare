@@ -43,25 +43,28 @@ value at its word, and a stick diagram is text, which Stick's expansion compiles
 into the IR (proposals/done/procedural_layouts.md, step 8). Lowering sizes and
 places that construction on already placed geometry (`place_rows` for
 transistors) by the PDK's rules, and checks its modelled clearances: it never
-chooses a detour, a layer or a topology. Placement reserves no routing space
-beyond its explicit gaps, and lowering widens only the gaps that the layout
-states, between rows or between frames, as `auto` (normally) or `at_least(n)`,
-to the room that its constraints need, every row's order and its x within its
-frame kept, a frame moving across as a whole, which a pinned gap between frames,
-set again by the rules at the rows' new heights, may let move nearer ("A gap
-between native rows is pinned, or at least a value, ..."); a construction fails
-where no gaps fit it, or only gaps that the layout pins, saying what room it
-needs, for its author to change the routing or the gaps. Reflecting a
-construction is a geometric constraint, not a claim that its parasitics match.
-Intents may help select what to route (a script's `matched_nets`), optionally,
-without making physical choices. Higher-level helpers, including ones that take
-hints from intents, and a quick automatic default are to be built on this IR;
-stick diagrams, which expand into it, are the first (blocks.md, "A block's
-default layout is a stick diagram wherever a diagram can state it, ..."). Blocks
-adopted it one at a time, each qualified against its unchanged spec, and kept
-their rows-engine layouts until then. *Rejected:* further tuning of the
-automatic router; topology search inside lowering; a joint placement and routing
-solver before a concrete need; adopting blocks without their own qualification.
+makes up a detour, a layer or a topology of its own, and chooses only among the
+constructions that the IR offers for a place ("A graph's sites are places where
+the lowering chooses one of several constructions, ..."). Placement reserves no
+routing space beyond its explicit gaps, and lowering widens only the gaps that
+the layout states, between rows or between frames, as `auto` (normally) or
+`at_least(n)`, to the room that its constraints need, every row's order and its
+x within its frame kept, a frame moving across as a whole, which a pinned gap
+between frames, set again by the rules at the rows' new heights, may let move
+nearer ("A gap between native rows is pinned, or at least a value, ..."); a
+construction fails where no gaps fit it, or only gaps that the layout pins,
+saying what room it needs, for its author to change the routing or the gaps.
+Reflecting a construction is a geometric constraint, not a claim that its
+parasitics match. Intents may help select what to route (a script's
+`matched_nets`), optionally, without making physical choices. Higher-level
+helpers, including ones that take hints from intents, and a quick automatic
+default are to be built on this IR; stick diagrams, which expand into it, are
+the first (blocks.md, "A block's default layout is a stick diagram wherever a
+diagram can state it, ..."). Blocks adopted it one at a time, each qualified
+against its unchanged spec, and kept their rows-engine layouts until then.
+*Rejected:* further tuning of the automatic router; topology search inside
+lowering; a joint placement and routing solver before a concrete need; adopting
+blocks without their own qualification.
 
 **G13 finishes metal after the routing on placed terminals and direct drawing
 have joined the same cell.** It measures the complete local geometry, including
