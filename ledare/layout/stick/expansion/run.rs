@@ -31,9 +31,10 @@
 //! run's layer, or on it where it is on the run's own layer, never by a via
 //! down to it: the front end relies on it, as it doesn't know on which
 //! layers a cell's pins stand, to read a landing on them as metal on the
-//! run's layer for certain and on those below it maybe (frontend/checks.rs,
-//! `Index::pinned`), and a landing from above would leave a net's and its
-//! partner's widths on the pins' layers checked by nothing.
+//! run's layer for certain and on those below it maybe
+//! (frontend/checks/index.rs, `Index::pinned`), and a landing from above
+//! would leave a net's and its partner's widths on the pins' layers checked
+//! by nothing.
 //!
 //! A cell's rail pin that lies across, on the run's own layer, which no via
 //! stands on, is continued (decisions/routing.md, "A wire that continues a

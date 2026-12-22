@@ -358,7 +358,7 @@ today's reader accepts.
 
 | Edit | Result on both PDKs |
 | -- | -- |
-| Exchange joins with the original explicit names attached | Both fail the [net agreement check](../../ledare/layout/stick/frontend/checks.rs) at declaration time |
+| Exchange joins with the original explicit names attached | Both fail the [net agreement check](../../ledare/layout/stick/frontend/checks/joins.rs) at declaration time |
 | Exchange joins and rebind to the destination | Both drawings succeed. Expansion moves the single-cut instruction from `X1.vdd` and `X2.vdd` to `X1.vss` and `X2.vss`. Drawn GDS changes |
 | Select `only = [pin("X1.vdd"), pin("X2.vdd")]` on the original join | Same drawn GDS bytes as the unfiltered single-cut request |
 | Carry those selectors to ground while rebinding | Rejected at declaration time. Both pins belong to `vdd` |
@@ -384,8 +384,8 @@ identical unqualified joins on the same row makes no change. The real loss is a
 diagnostic on moving a join with a different row, selector, label or technique.
 A valid destination can silently change the affected pins. A join still fails
 where its row or half has
-[no contact of the new net](../../ledare/layout/stick/frontend/checks.rs), so
-the silent case needs both nets on the same row, as the buffer's two supplies
+[no contact of the new net](../../ledare/layout/stick/frontend/checks/sets.rs),
+so the silent case needs both nets on the same row, as the buffer's two supplies
 are. That risk remains for hand edits. Accept that cost. Do not add a second
 spelling or an optional `expect` assertion to a join.
 
