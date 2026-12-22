@@ -524,39 +524,11 @@ fn check_bindings_match_circuit(
     ok
 }
 
-/// Refuses inferring synthetic site keys (`pin_0`, `pin_1`, ...) from raw cell
-/// pin record order on checked ports with multiple pin records; checked
-/// multi-record ports must declare explicit authored site identities.
-fn check_no_inferred_multi_pin_ports(
-    expected_ports: &[InterfacePort],
-    entries: &mut Vec<InterfaceCheckEntry>,
-) -> bool {
-    let mut ok = true;
-    for port in expected_ports {
-        if !port.single_unnamed_site && port.sites.len() > 1 {
-            ok = false;
-            let mut entry = violated_entry(
-                format!("declaration:multi_pin_sites:{}", port.name),
-                InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                "site_identity",
-                format!(
-                    "checked port `{}` has {} pin records in the drawn cell and must declare \
-                     explicit authored site identities rather than inferring names from pin order",
-                    port.name,
-                    port.sites.len()
-                ),
-            );
-            entry.port = port.name.clone();
-            entries.push(entry);
-        }
-    }
-    ok
-}
-
 /// Cross-checks authored `outline`, `ports`, and `port_groups` against the
 /// actual drawn cell bounds (`bbox(&tree)`) and the resolved schematic
-/// (`Package` + `SchematicBindings`), populating omitted defaults without ever
-/// silently trusting mismatched authored values.
+/// (`Package` + `SchematicBindings`), rejecting missing authored `ports` on any
+/// block whose schematic has ports and populating only omitted `outline` or
+/// `port_groups` defaults without silently trusting mismatched values.
 fn check_and_fill_authored_boundary(
     authored: &mut PhysicalInterface,
     bounds: Rect,
@@ -611,11 +583,7 @@ fn check_and_fill_authored_boundary(
         })
         .collect();
 
-    if authored.ports.is_empty() {
-        if !check_no_inferred_multi_pin_ports(expected_ports, entries) {
-            ok = false;
-        }
-        authored.ports = expected_ports.to_vec();
+    if authored.ports.is_empty() && expected_ports.is_empty() {
         if authored.port_groups.is_empty() {
             authored.port_groups = expected_groups.to_vec();
         } else {

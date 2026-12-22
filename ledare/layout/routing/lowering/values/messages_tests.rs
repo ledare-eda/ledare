@@ -4724,6 +4724,22 @@ fn standalone_rows_refuse_missing_gap_kinds_bad_sources_duplicates_and_empty_rec
             Box::new(|m| drop(m.objects[4].rect.take())),
             "objects[4].rect: empty rectangle (0, 0)-(0, 0) um",
         ),
+        (
+            "a checked contact without canonical site_region is refused rather than using its bbox",
+            Box::new(|m| {
+                m.rows[0].contacts[0].checked_site = true;
+                m.rows[0].contacts[0].site_region.take();
+            }),
+            "rows[0].contacts[0].site_region: checked site is missing canonical site_region",
+        ),
+        (
+            "a checked contact with an empty site_region is refused",
+            Box::new(|m| {
+                m.rows[0].contacts[0].checked_site = true;
+                m.rows[0].contacts[0].site_region.get_or_insert_default();
+            }),
+            "rows[0].contacts[0].site_region: site region is empty",
+        ),
     ];
     assert_format_refusals(&written_rows(), rows_messages::rows_of_message, cases);
 }

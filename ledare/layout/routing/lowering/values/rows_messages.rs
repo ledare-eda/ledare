@@ -478,12 +478,11 @@ fn contact_of(m: &view::Contact, field: &str) -> Result<Contact, String> {
         None
     };
     let checked_site = if m.checked_site || m.site_region.as_option().is_some() {
-        let site_region = match m.site_region.as_option() {
-            Some(proto) => physical_interface::Region::from_proto_normalized(proto)
-                .map_err(|e| format!("{field}.site_region: {e}"))?,
-            None => physical_interface::Region::from_rects([shape.rect])
-                .map_err(|e| format!("{field}.shape: {e}"))?,
-        };
+        let proto = m.site_region.as_option().ok_or_else(|| {
+            format!("{field}.site_region: checked site is missing canonical site_region")
+        })?;
+        let site_region = physical_interface::Region::from_proto_normalized(proto)
+            .map_err(|e| format!("{field}.site_region: {e}"))?;
         if site_region.is_empty() {
             return Err(format!("{field}.site_region: site region is empty"));
         }

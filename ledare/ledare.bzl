@@ -3802,6 +3802,8 @@ def _block_impl(ctx):
     # Its `block` holds no repository, which this target's label does.
     target_label = Label("@@%s%s" % (ctx.label.repo_name, ctx.attr.block))
 
+    if (ctx.attr.interface_declarations or (base and not ctx.attr.layoutless and base.interface_declarations)) and not _of_ledare_tests(ctx.label):
+        fail("%s: `interface_declarations` is for Ledare's fixtures alone, under %s: author interfaces in the block's layout file instead" % (ctx.attr.block, LEDARE_FIXTURES))
     if ctx.attr.interface_declarations and (ctx.attr.layoutless or not shared.layout):
         fail("%s: interface_declarations requires a layout" % ctx.attr.block)
     if base and not ctx.attr.layoutless:

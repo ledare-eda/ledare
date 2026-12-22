@@ -144,22 +144,23 @@ its own for each of its subcells ([Subcells](#subcells))
    (`@ledare//ledare/layout/rows:place_rows`), a parent's rows of cells given
    its children's cells;
 3. **expand**: Stick's expansion, `stick_expand`, on the rows: the routing IR's
-   graph, its statements, the cell's abutting edges and its pins' places; and of
-   its rows of cells, the cells' pins that a `pass_through` passes, each
-   `meet`'s two sets of pins and each `exclude_fill`'s instances and passive
-   devices (`Expanded.passed`, `meets`, `fill_exclusions`);
+   graph, its statements, the authored physical interface (`authored_interface`,
+   including forwarded child sites, abutting edges, landmarks, guarantees, and
+   parent requirements), and of its rows of cells, each `meet`'s two sets of
+   pins and each `exclude_fill`'s instances and passive devices
+   (`Expanded.meets`, `fill_exclusions`);
 4. **draw**: the drawing program (`@ledare//ledare/layout/draw:draw`) places the
    rows again, placing a row of cells' cells as instances of its cell, checks
    them against step 2's rows, states the expansion's abutting edges, pin
    positions and statements, lowers the graph once, applies what the lowering
    drew and copies the expansion's fill-mirroring flag onto the cell where the
    expansion says so; then, where the rows stand once lowered, draws and pins a
-   copy of each passed pin's metal as its port, checks each meet's pins touching
-   on the drawn cell (refused at the meet's line where they don't), records each
-   fill exclusion, and runs `finish`. `draw` writes the finished cell and its
-   GDS (and the other layout files that the block's checks, golden, tables and
-   parents read) after `finish` succeeds. On refusal, a caller can request
-   diagnostic records.
+   copy of each forwarded child site's metal as its port, checks each meet's
+   pins touching on the drawn cell (refused at the meet's line where they
+   don't), records each fill exclusion, and runs `finish`. `draw` writes the
+   finished cell and its GDS (and the other layout files that the block's
+   checks, golden, tables and parents read) after `finish` succeeds. On refusal,
+   a caller can request diagnostic records.
 
 `bazel build :<block>_<pdk>_stick` shows what the first three wrote, the
 expansion as text too (`<block>_<pdk>_stick_expanded.txt`), and
@@ -1541,7 +1542,7 @@ placed = place_rows([first, second, compensation], align = "top")
   with its tap, `align=("ground", "rz")`), a single-subcell row of cells whose
   subcell records a horizontal axis (not quarter-turned), or a self-image
   passive row (`DeclaredFrame.images` with `a == b`) — or, in a stick diagram
-  combining `align_axes(...)` on a subset of frames with `align="top"` /
+  combining `align_lines(...)` on a subset of frames with `align="top"` /
   `"bottom"` or inter-frame rail straps, a spanning tree of single-row links
   across the frames. Named rails stand with their middles level, so that a run
   along one line joins them: a resistor row's envelope holds its tap's implant,
@@ -1633,31 +1634,32 @@ placed = place_rows([first, second, compensation], align = "top")
   under that frame's statement is what states the pair, and two capacitors in
   two frames are no pair. Nothing but the frames' alignment puts one frame's
   axis at the height of another's. Aligning them at their horizontal axes — by
-  `align_axes(...)` in a stick diagram (taking frames whose `mirror_y` has a
+  `align_lines(...)` in a stick diagram (taking frames whose `mirror_y` has a
   rail, a single-subcell row of cells, or a self-image passive row on its axis,
-  and rails of any net), by naming those rows in a procedural layout's
-  `align = (...)`, or by an inter-frame strap between two axis rails — stands
-  both axes at one height whatever the frames' heights. Aligned at their tops or
-  bottoms, two axes stand at one height where each stands as far from the
-  aligned edge: for frames each its own image as a whole, where their heights
-  match, and otherwise, as where a `mirror_y(within = ...)` leaves bands of a
-  frame outside its region, where the distances happen to agree. So give a frame
-  of a pair of capacitors beside other frames a rail on its axis, a tie between
-  the two rows, to align on: without one, its axis stands where its rows and the
-  alignment at the frames' tops or bottoms put it, as in a fixture of Ledare's
-  1.76 µm from its transistors' frame's, whose gate and drain wires then coupled
-  0.176 and 0.205 fF, which the symmetry test refuses. Each frame's strip of the
-  fill is mirrored about its own axes ([Fill](#fill)), so a frame of a pair of
-  capacitors under its `mirror_y` gets fill mirrored top to bottom about the
-  height that its tie, its rows' images and its correspondence establish, and
-  needs no `exclude_fill` for the fill's symmetry. On gf180mcuD, state one
-  `exclude_fill` over the two rows of a capacitor where the matching's proximity
-  needs their fill exclusions merged across the tie: without it the stacking
-  keeps the two exclusions at least their space apart, which stood a fixture's
-  top plates 21.2 µm apart, past the matching's 20 µm proximity; with it the
-  fixture passes the symmetry test and the matching check on both PDKs. The
-  wires between the frames are judged by the symmetry test alone, so write them
-  as images, each frame's half of a wire under its frame's statement.
+  authored landmarks, and rails of any net), by naming those rows in a
+  procedural layout's `align = (...)`, or by an inter-frame strap between two
+  axis rails — stands both axes at one height whatever the frames' heights.
+  Aligned at their tops or bottoms, two axes stand at one height where each
+  stands as far from the aligned edge: for frames each its own image as a whole,
+  where their heights match, and otherwise, as where a `mirror_y(within = ...)`
+  leaves bands of a frame outside its region, where the distances happen to
+  agree. So give a frame of a pair of capacitors beside other frames a rail on
+  its axis, a tie between the two rows, to align on: without one, its axis
+  stands where its rows and the alignment at the frames' tops or bottoms put it,
+  as in a fixture of Ledare's 1.76 µm from its transistors' frame's, whose gate
+  and drain wires then coupled 0.176 and 0.205 fF, which the symmetry test
+  refuses. Each frame's strip of the fill is mirrored about its own axes
+  ([Fill](#fill)), so a frame of a pair of capacitors under its `mirror_y` gets
+  fill mirrored top to bottom about the height that its tie, its rows' images
+  and its correspondence establish, and needs no `exclude_fill` for the fill's
+  symmetry. On gf180mcuD, state one `exclude_fill` over the two rows of a
+  capacitor where the matching's proximity needs their fill exclusions merged
+  across the tie: without it the stacking keeps the two exclusions at least
+  their space apart, which stood a fixture's top plates 21.2 µm apart, past the
+  matching's 20 µm proximity; with it the fixture passes the symmetry test and
+  the matching check on both PDKs. The wires between the frames are judged by
+  the symmetry test alone, so write them as images, each frame's half of a wire
+  under its frame's statement.
 
 ### What the placed rows give
 
@@ -1729,14 +1731,14 @@ Which edges a port reaches and offers for abutment is declared by the layout's
 physical interface (`interface(...)` with `reaches(...)` / `continuable(...)`),
 not on schematic ports. Which wires are a port's pins, and how far they reach,
 is technique, which the layout states: a stick diagram's `to` takes a wire or a
-column on to an edge of the cell, which its `pin` or `interface(...)` exports,
-as a procedural layout's `boundary` ends a port's wire there
-([lowering.md](lowering.md#the-graphs-things)), and a column with `pin = True`
-is a pin over its whole length, wherever its ends are: from the bottom edge to
-the top, from the join where it starts to an edge, or between two joins
-([stick_format.md](stick_format.md#edges-and-pins)). A pin beyond the places
-that its wire joins is only pin, which a parent joins at one height: the rest of
-it adds capacitance, and couples to the wires beside it.
+column on to an edge of the cell, which `interface(ports = [...])` exports, as a
+procedural layout's `boundary` ends a port's wire there
+([lowering.md](lowering.md#the-graphs-things)), and exporting a column whole
+(`port(net, col)`) makes it a pin over its whole length, wherever its ends are:
+from the bottom edge to the top, from the join where it starts to an edge, or
+between two joins ([stick_format.md](stick_format.md#edges-and-pins)). A pin
+beyond the places that its wire joins is only pin, which a parent joins at one
+height: the rest of it adds capacitance, and couples to the wires beside it.
 
 In standalone parasitic extraction, each top-cell pin rectangle attaches to its
 net's resistor network at one point: its centre (rounded on Magic's internal
@@ -1865,8 +1867,8 @@ Supplies compose by abutment and straps, by a convention of each PDK: a tap
 row's `m1` rail drawn on to the cell's left and right edges continues into an
 abutting neighbour's rail at the same height, and a strap, a vertical `m3`
 column from the bottom edge to the top, exported whole, lets a parent's
-horizontal `m4` grid land anywhere along it. A stick diagram draws both, a
-rail's `to` and `pin` and a column's `pin = True`
+horizontal `m4` grid land anywhere along it. A stick diagram draws both and
+exports them in `interface(ports = [...])`
 ([stick_format.md](stick_format.md#edges-and-pins)).
 
 `blocks/dac_comparator` composes a SAR ADC's DAC and its comparator so, from its
@@ -2417,11 +2419,11 @@ group's pads are filled alike, or not at all. The pass pads only cuts marked
 The pass also pads a placed block's or subcell's end on a conductor where the
 cell's own unscoped metal draws or creates that end (reaching its far station,
 bridging foreign metal to create an end the foreign geometry alone lacked, or
-overlapping its cut for relaxed enclosures — excluding `pass_through` copies),
-or where the cell's own via lands on the block's line, and the block had no
-room; it leaves a child's other conductors at its cut as the child judged them.
-A statement of the cell's explains only an end that the cell's own metal alone
-draws. It keeps pads alike across the cell's own mirror images and matched
+overlapping its cut for relaxed enclosures — excluding forwarded child-site
+copies), or where the cell's own via lands on the block's line, and the block
+had no room; it leaves a child's other conductors at its cut as the child judged
+them. A statement of the cell's explains only an end that the cell's own metal
+alone draws. It keeps pads alike across the cell's own mirror images and matched
 groups alone: on a block's port that the cell's symmetry doesn't pair, it may
 pad one side of the block's matched pair. Matching may not see that pad:
 `equal_metal_coverage` sees it only over a member's gate, `equal_wiring` weighs

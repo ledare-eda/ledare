@@ -1453,8 +1453,10 @@ t_vdd := track(
 
 takes the comparator's vdd rail on at its own width to the cell's left and right
 edges, and
-`port("vdd", sites({"left": run_at_end(vdd_wire, "left"), "right": run_at_end(vdd_wire, "right")}))`
-in `interface(...)` makes each of the two sides an exported site. So the DAC
+`port("vdd", sites = {"left": run_at_end(vdd_wire, "left"), "right": run_at_end(vdd_wire, "right")})`
+in `interface(...)` makes each of the two sides an exported site (or
+`union(run_at_end(vdd_wire, "left"), site("XC.vdd"), run_at_end(vdd_wire, "right"))`
+combines them with the child's rail into one continuable site). So the DAC
 comparator's supplies are two sites each, and between them the comparator's
 rail, which no pin of its cell covers: a parent's rows read neither site as a
 full-cell rail and land on each by a via or mate at its outer edge
@@ -2091,8 +2093,8 @@ layers where a run changes layer.
 A column that nothing lists is drawn only from one edge to the other, both in
 `to`, and only as its net's exported port in `interface(ports = [...])`: a net
 that the cell passes through, which a parent joins at its edges.
-`port(net, col)` is the usual spelling; `run_at_end(col, "top")` or
-`run_at_end(col, "bottom")` names the same piece. Its metal reaches no terminal,
+`port(net, col)` is the usual spelling; `edge_part(col, "top")` or
+`edge_part(col, "bottom")` names the same piece. Its metal reaches no terminal,
 and the pin is what puts it on its net, so its net is a port of the cell: of the
 block, or of a subcell a net that crosses its cut. Without a pin it would be
 floating metal, and the front end refuses it at its place: list it in a wire,
@@ -2159,7 +2161,7 @@ via2 from below is 330 nm there, where m3's least width is 300 nm; on gf180mcuD
 both pads are 280 nm across, m3's least, and fit exactly. So the inverter writes
 `min_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]`. Its length the column
 doesn't write: the lowering holds each exported pin piece that is a pad wide a
-pad long, including a `run_at_end(col, "bottom")` piece from the column's edge
+pad long, including an `edge_part(col, "bottom")` piece from the column's edge
 to its nearest join, moving the join or the cell's edge as far as it lacks
 ([the lowering](lowering.md#the-graphs-things)).
 
@@ -2508,7 +2510,8 @@ A strap's `pin` makes it, or a piece of it, a pin of its net, as a wire's does
 side by side and each piece of a strap one above the other or of a diode, or
 `between_joins(s, a, b)` for its piece between two distinct columns that it
 joins. Its ends are the symmetry statements' pin ends, as a wire's are. A strap
-runs on to no edge, so it takes no edge in `run_at_end(...)`.
+runs on to no edge, so it takes no edge in `edge_part(...)` or
+`run_at_end(...)`.
 
 A strap whose one join is one terminal alone,
 `s := strap("y", contacts(rz, "y"))` exported by `port("y", s)` in
@@ -2545,12 +2548,13 @@ Exported port sites are declared in
 `layout(interface = interface(ports = [...]))` rather than by inline keywords on
 conductors:
 
-| Written inside `port(name, ...)` or `sites({...})` | The exported site is |
+| Written inside `port(name, ...)` or `port(name, sites = {...})` | The exported site is |
 | -- | -- |
 | `col`, `wire_lbl`, `rail_lbl`, or `strap_lbl` | The whole column, wire, rail or strap; of a strap on one terminal alone that holds a via's pad, the terminal's own metal. |
-| `run_at_end(thing, "top")` (or `"bottom"`, `"left"`, `"right"`) | The piece from that edge to the nearest thing joined to it. Needs the same edge in `to`. |
+| `edge_part(thing, "top")` (or `"bottom"`, `"left"`, `"right"`) | The single piece from that edge to the nearest thing joined to it. Needs the same edge in `to`. |
+| `run_at_end(thing, "top")` (or `"bottom"`, `"left"`, `"right"`) | The entire straight run touching that edge (for example, one side of a split or continued rail). Needs the same edge in `to`. |
 | `between_joins(thing, a, b)` | The piece between two things joined to it: two tracks or rails for a column (a rail counts as joined when a strap joins it to the column); two columns for a wire, a rail or a strap. Where a wire's or a strap's columns land among the sets in its brackets, which leaves where they stand to the lowering, the pin is the run from the first of the sets' vias that they land between to the last, one rectangle: it may reach beyond `a` and `b`, and a parent lands on it wherever its pad fits and the clearance allows. |
-| `forward(child_site)` / `contact_set(...)` | A forwarded site copied from a placed child cell or private subcell. |
+| `forward("inst.port")` / `site("inst.port")` / `contact_set(...)` | A forwarded site copied from a placed child cell or private subcell. |
 | `union(a, b, ...)` | One public site combining multiple exported conductor pieces on the same layer. |
 
 A wire or a column that ends at its pin alone, joined at one end and running to
@@ -2563,7 +2567,7 @@ Exporting a rail with both edges in its `to` (e.g. `port("vdd", vdd)`) makes one
 pin from the cell's left edge to its right, at the rail's height and as wide as
 it is across: its metal taken on beyond each end and the rail between. A
 parent's rows read such a pin as a continuable rail when the child interface
-publishes `mating_offer(..., continuable = True)` (see
+publishes `continuable("vdd")` in `guarantees` (see
 [Rows of cells](#rows-of-cells)), as the StrongARM's supplies are. With one edge
 in its `to`, its pin is its metal from its end to that edge; with none, the rail
 itself.
@@ -2635,7 +2639,7 @@ compare.
 - every `end()`;
 - the top end and the bottom end of every column, and the two ends of every
   exported pin piece inside the cell: of a whole column, its two ends; of
-  `run_at_end(col, "top")` or `"bottom"`, that edge and the join nearest it; of
+  `edge_part(col, "top")` or `"bottom"`, that edge and the join nearest it; of
   `between_joins(col, a, b)`, its joins on `a` and `b`;
 - every contact and every gate strap of every row.
 
@@ -3722,10 +3726,10 @@ schematic; a row of cells that calls a subcell places no instance, and its
   [Symmetry](#symmetry)).
 - **Pins and interface:** every port of the block's schematic is declared in
   `layout(interface = interface(ports = [...]))` (so an undeclared port fails
-  before lowering rather than in `Layout.finish`); an edge in `run_at_end` is in
-  `to`; `between_joins(thing, a, b)` names two distinct things joined to
-  `thing`, of a strap two columns among its joins; and forwarded child sites
-  must exist on their placed child interfaces.
+  before lowering rather than in `Layout.finish`); an edge in `edge_part` or
+  `run_at_end` is in `to`; `between_joins(thing, a, b)` names two distinct
+  things joined to `thing`, of a strap two columns among its joins; and
+  forwarded child sites must exist on their placed child interfaces.
 - **Widths:** a `min_width`'s `nets` name a net at least; its value is more than
   0 nm, and its `layers` are metals from m2 up, at least one where it is written
   (`layers = []` would read as every metal, so it is refused); one `min_width`

@@ -6613,8 +6613,8 @@ fn checked_multi_pin_port_refuses_inferred_pin_order_keys_and_whole_forward_enfo
         &simple_bindings("leaf", &[("a", false, ""), ("y", false, "")], &[]),
     );
 
-    // 1a. Authored declarations omitting `ports` and referencing inferred `pin_0`/`pin_1`
-    // must fail checked emission and validation.
+    // 1a. Authored declarations omitting `ports` (e.g. attempting to infer
+    // `pin_0`/`pin_1` from raw pins) must fail checked emission and validation.
     let inferred_auth = PhysicalInterface {
         format_version: FORMAT_VERSION,
         semantics_version: SEMANTICS_VERSION,
@@ -6656,8 +6656,8 @@ fn checked_multi_pin_port_refuses_inferred_pin_order_keys_and_whole_forward_enfo
         inf_report
             .entries
             .iter()
-            .any(|e| e.key == "declaration:multi_pin_sites:a"),
-        "expected declaration:multi_pin_sites:a, got: {:?}",
+            .any(|e| e.key == "declaration:ports"),
+        "expected declaration:ports, got: {:?}",
         inf_report.entries
     );
 
@@ -9209,4 +9209,156 @@ fn checked_emit_and_validate_require_authored_interface_while_external_gds_stays
         .is_err()
     );
     assert!(!Path::new(&ext_pub).exists());
+
+    // 4. A zero-byte `--authored-interface` file must NOT infer ports from drawn
+    //    pins on a block whose schematic has ports; both `emit` and `validate` refuse it.
+    let empty_auth = dir.write("empty_auth.binpb", &[]);
+    let empty_cand = dir.path_of("empty_cand.binpb");
+    let empty_rep = dir.path_of("empty_rep.binpb");
+    let empty_pub = dir.path_of("empty_pub.binpb");
+    run(&[
+        s("emit"),
+        s("--checked"),
+        format!("--cells={cells}"),
+        format!("--circuit={circuit}"),
+        format!("--bindings={bindings}"),
+        format!("--authored-interface={empty_auth}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--candidate={empty_cand}"),
+        format!("--report={empty_rep}"),
+    ])
+    .unwrap();
+    let empty_rep_msg: InterfaceReport =
+        build_decode::decode(&std::fs::read(&empty_rep).unwrap()).unwrap();
+    assert!(empty_rep_msg.checked);
+    assert!(!empty_rep_msg.passed);
+    assert!(
+        empty_rep_msg.entries.iter().any(|e| {
+            e.key == "declaration:ports"
+                && e.status
+                    == EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+        }),
+        "expected declaration:ports violation on zero-byte authored interface, got: {:?}",
+        empty_rep_msg.entries
+    );
+    assert!(
+        run(&[
+            s("validate"),
+            format!("--candidate={empty_cand}"),
+            format!("--report={empty_rep}"),
+            format!("--cells={cells}"),
+            format!("--circuit={circuit}"),
+            format!("--bindings={bindings}"),
+            format!("--authored-interface={empty_auth}"),
+            format!("--pdk-descriptor={pdk_desc}"),
+            format!("--output={empty_pub}"),
+        ])
+        .is_err()
+    );
+    let mut forged_empty_cand: PhysicalInterface =
+        build_decode::decode(&std::fs::read(&empty_cand).unwrap()).unwrap();
+    let drawn_auth: PhysicalInterface =
+        build_decode::decode(&authored_from_cells(&cells, &circuit)).unwrap();
+    forged_empty_cand.ports = drawn_auth.ports;
+    for port in &mut forged_empty_cand.ports {
+        port.group = "sig".to_string();
+    }
+    let forged_empty_cand_path = dir.write(
+        "forged_empty_cand.binpb",
+        &forged_empty_cand.encode_to_vec(),
+    );
+    let mut forged_empty_rep = empty_rep_msg;
+    forged_empty_rep.candidate_digest = interface_digest(&forged_empty_cand);
+    forged_empty_rep.passed = true;
+    forged_empty_rep.entries.clear();
+    let forged_empty_rep_path =
+        dir.write("forged_empty_rep.binpb", &forged_empty_rep.encode_to_vec());
+    let err = run(&[
+        s("validate"),
+        format!("--candidate={forged_empty_cand_path}"),
+        format!("--report={forged_empty_rep_path}"),
+        format!("--cells={cells}"),
+        format!("--circuit={circuit}"),
+        format!("--bindings={bindings}"),
+        format!("--authored-interface={empty_auth}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        format!("--output={empty_pub}"),
+    ])
+    .unwrap_err();
+    assert!(
+        err.contains("authored ports"),
+        "expected validate error about missing authored ports, got: {err}"
+    );
+    assert!(!Path::new(&empty_pub).exists());
+
+    // 5. A legitimate zero-port circuit with empty authored `ports` still publishes cleanly.
+    let zero_lib = Library {
+        pdk: "gf180mcuD".to_string(),
+        top: "zero_leaf".to_string(),
+        cells: vec![Cell {
+            name: "zero_leaf".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: vec![Shape {
+                    layer: "m1".to_string(),
+                    rect: MessageField::some(rect_msg(0, 0, 200, 200)),
+                    net: "internal".to_string(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let zero_cells = dir.write("zero_cells.binpb", &zero_lib.encode_to_vec());
+    let zero_circuit = dir.write("zero_ckt.binpb", &simple_package("zero_leaf", &[]));
+    let zero_bindings = dir.write("zero_bind.binpb", &simple_bindings("zero_leaf", &[], &[]));
+    let zero_auth = dir.write(
+        "zero_auth.binpb",
+        &PhysicalInterface {
+            format_version: FORMAT_VERSION,
+            semantics_version: SEMANTICS_VERSION,
+            ..Default::default()
+        }
+        .encode_to_vec(),
+    );
+    let zero_cand = dir.path_of("zero_cand.binpb");
+    let zero_rep = dir.path_of("zero_rep.binpb");
+    let zero_pub = dir.path_of("zero_pub.binpb");
+    run(&[
+        s("emit"),
+        s("--checked"),
+        format!("--cells={zero_cells}"),
+        format!("--circuit={zero_circuit}"),
+        format!("--bindings={zero_bindings}"),
+        format!("--authored-interface={zero_auth}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/zero:zero"),
+        s("--pdk=gf180mcuD"),
+        format!("--candidate={zero_cand}"),
+        format!("--report={zero_rep}"),
+    ])
+    .unwrap();
+    let zero_rep_msg: InterfaceReport =
+        build_decode::decode(&std::fs::read(&zero_rep).unwrap()).unwrap();
+    assert!(
+        zero_rep_msg.checked && zero_rep_msg.passed,
+        "zero-port block must emit cleanly: {:?}",
+        zero_rep_msg.entries
+    );
+    run(&[
+        s("validate"),
+        format!("--candidate={zero_cand}"),
+        format!("--report={zero_rep}"),
+        format!("--cells={zero_cells}"),
+        format!("--circuit={zero_circuit}"),
+        format!("--bindings={zero_bindings}"),
+        format!("--authored-interface={zero_auth}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        format!("--output={zero_pub}"),
+    ])
+    .unwrap();
+    assert!(Path::new(&zero_pub).exists());
 }

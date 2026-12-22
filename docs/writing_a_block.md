@@ -1080,16 +1080,29 @@ sky130 = pdk() == "sky130A"
 well_tap = p().well_tap_between_rows
 
 layout(
+    interface = interface(
+        ports = [
+            port("a", a_pin),
+            port("y", y_pin),
+            port("vdd", vdd_pin),
+            port("vss", vss_pin),
+        ],
+        guarantees = [
+            abut("left", "right"),
+            reaches("a", to = "top"),
+            reaches("y", to = "top"),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                a_pin := column("a", to = ["top", "bottom"], pin = True),
-                vdd_pin := column("vdd", to = ["top", "bottom"], pin = True, when = sky130),
+                a_pin := column("a", to = ["top", "bottom"]),
+                vdd_pin := column("vdd", to = ["top", "bottom"], when = sky130),
                 left_end(vdd, pmos, well, nmos, vss),
-                vdd_pin := column("vdd", to = ["top", "bottom"], pin = True, when = gf180),
-                y_pin := column("y", to = "top", pin = "top"),
+                vdd_pin := column("vdd", to = ["top", "bottom"], when = gf180),
+                y_pin := column("y", to = "top"),
                 right_end(vdd, pmos, well, nmos, vss),
-                vss_pin := column("vss", to = ["top", "bottom"], pin = True),
+                vss_pin := column("vss", to = ["top", "bottom"]),
             ],
             rows = [
                 vdd := rail("vdd", contacts(pmos, "vdd"), vdd_pin, to = ["left", "right"]),
@@ -1117,7 +1130,6 @@ layout(
         ),
     ],
     statements = [
-        abut("left", "right"),
         single_cuts(["vdd"], when = gf180),
         single_cuts(["a", "vdd"], when = sky130 and well_tap),
     ],
@@ -1140,10 +1152,10 @@ layout(
   they stand aligned, as the inverter's gates do, and else are joined as the
   lowering chooses (see [Wires and joins](stick_format.md#wires-and-joins)).
 - `columns` are read left to right: `column(net)` is a vertical wire on m3, run
-  on to the cell's edges by `to` and made its net's pin by `pin`; `left_end` and
-  `right_end` are the rows' ends, which a column stands within or beyond as
-  written. A rail lands each column that it lists, and its metal 1 runs on to
-  one beyond its ends, and on to the cell's sides by `to`.
+  on to the cell's edges by `to` and exported in `interface(ports = [...])`;
+  `left_end` and `right_end` are the rows' ends, which a column stands within or
+  beyond as written. A rail lands each column that it lists, and its metal 1
+  runs on to one beyond its ends, and on to the cell's sides by `to`.
 - `when` makes an entry exist only in the variants where its condition holds, a
   formula bound at the top from the parameters (`p()`) and the PDK (`pdk()`):
   the well tap between the rows that `well_tap_between_rows` asks for, and
@@ -2893,12 +2905,11 @@ layout(
                             when = not wider,
                         ),
                         t_y := track(
-                            wire(
+                            y_run := wire(
                                 "y",
                                 contacts(stages, "y"),
                                 layer = "m4",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                         ...
@@ -2922,8 +2933,8 @@ layout(
   pins a parent lands on draws them a pad wide; the inverter's are `m3` columns
   that reach its top edge, or span its height, under the buffer's tracks over
   it, where its fill gives way to them in the buffer's layout.
-  `to = ["left", "right"]` and `pin = True` make a port's wire span the cell,
-  its pin.
+  `to = ["left", "right"]` makes a port's wire span the cell, and declaring it
+  in `interface(ports = [port("y", y_run), ...])` exports it as the port.
 - The tracks keep their written order, top to bottom, which the lowering doesn't
   change, and a wire stands where every pin that it lands on reaches. A diagram
   reads no child's height, so the order is chosen from the parameters by a

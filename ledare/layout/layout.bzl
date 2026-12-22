@@ -1393,6 +1393,8 @@ def _block_layout_impl(ctx):
     # The layout as drawn, which the fill action fills.
     stem = ctx.label.name.removesuffix("_layout")
     drawn = ctx.actions.declare_file(ctx.outputs.gds.basename.removesuffix(".gds") + "_drawn.gds")
+    if (ctx.file.interface_declarations or info.interface_declarations.get(pdk)) and (ctx.label.repo_name != Label("//ledare/layout:layout.bzl").repo_name or not info.block.startswith("//ledare/tests/")):
+        fail("%s: `interface_declarations` is for Ledare's fixtures alone, under //ledare/tests/" % info.block)
     authored_decl = ctx.file.interface_declarations or info.interface_declarations.get(pdk)
     authored_from_draw = ctx.actions.declare_file(stem + "_authored_interface.binpb")
     authored = authored_decl or authored_from_draw

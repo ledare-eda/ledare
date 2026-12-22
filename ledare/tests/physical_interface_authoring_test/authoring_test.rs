@@ -341,10 +341,20 @@ fn three_stop_column_between_joins_and_whole_preserve_physical_pins_gds_labels_a
             expected_label_centers(&authored_pins),
             "{pdk}: between_joins GDS labels must sit at exact centers of the 2 physical pins"
         );
+        let expected_m3_text = match pdk {
+            "gf180mcuD" => (42u16, 10u16),
+            "sky130A" => (70u16, 5u16),
+            other => panic!("unexpected pdk {other}"),
+        };
         assert_eq!(
             (authored_labels[0].0, authored_labels[0].1),
+            expected_m3_text,
+            "{pdk}: first between_joins GDS label must use the PDK's m3 text layer/type"
+        );
+        assert_eq!(
             (authored_labels[1].0, authored_labels[1].1),
-            "{pdk}: both between_joins GDS labels must share the m3 text layer/type"
+            expected_m3_text,
+            "{pdk}: second between_joins GDS label must use the PDK's m3 text layer/type"
         );
         let (iface, _, _) = load_published("inv_three_stop_authored", pdk);
         let y_port = iface.ports.iter().find(|p| p.name == "y").expect("y port");
@@ -429,8 +439,8 @@ fn three_stop_column_between_joins_and_whole_preserve_physical_pins_gds_labels_a
         );
         assert_eq!(
             (whole_authored_labels[0].0, whole_authored_labels[0].1),
-            (authored_labels[0].0, authored_labels[0].1),
-            "{pdk}: whole-column GDS label must use the same m3 text layer/type"
+            expected_m3_text,
+            "{pdk}: whole-column GDS label must use the PDK's m3 text layer/type"
         );
         assert_eq!(
             vec![(whole_authored_labels[0].2, whole_authored_labels[0].3)],
