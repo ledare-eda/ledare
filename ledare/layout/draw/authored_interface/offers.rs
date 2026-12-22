@@ -494,12 +494,9 @@ impl Declared<'_> {
 
     /// Holds `strip`, `across` nm wide and `depth` nm long, to what a router
     /// needs to continue it: the manufacturing grid, the layer's least width
-    /// and a centreline on the grid, where `rules` give them, and a length of
-    /// half its width.
-    ///
-    /// Router-support checks apply only to `continuable`: legal grid, legal
-    /// width, even grid steps across the strip (centre on grid), and
-    /// half-width depth (d >= w/2).
+    /// and a centreline on the grid (an even count of grid steps across),
+    /// where `rules` give them, and a length of half its width or more. Only
+    /// a `continuable` is held to these.
     fn supports_router(
         &self,
         strip: &Rect,
