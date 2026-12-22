@@ -394,6 +394,13 @@ message Origin {
   // default site of that pin belongs to the room without reintroducing excluded
   // sites.
   uint32 pin_default_sites = 10;
+  // Of the support of a row of transistors' contact or gate strap, that
+  // contact, by its name in the placed rows (`Contact.name`), and whether it
+  // is a gate strap; "" and false for every other name. A script leaves them
+  // empty. `draw/failure_words.rs` reads them to say how else a diode's
+  // contacts and gate straps may be joined.
+  string contact = 11;
+  bool gate = 12;
 }
 
 // A call of a script's own function, by its text range in bytes of the

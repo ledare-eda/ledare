@@ -803,6 +803,27 @@ fn every_object_of_the_placed_rows_has_its_bands_definition_as_its_provenance() 
             .any(|w| w.starts_with("the support of one of `pair`'s gate straps of")),
         "{supports:?}"
     );
+    // Each support of the row of transistors names its contact, or its gate
+    // strap as one; nothing else names any.
+    let mut kinds = std::collections::BTreeSet::new();
+    for origin in &found.provenance {
+        let of_support = origin
+            .what
+            .starts_with("the support of one of `pair`'s contacts of")
+            .then_some(false)
+            .or(origin
+                .what
+                .starts_with("the support of one of `pair`'s gate straps of")
+                .then_some(true));
+        let Some(gate) = of_support else {
+            assert_eq!((origin.contact.as_str(), origin.gate), ("", false));
+            continue;
+        };
+        assert_eq!(origin.name, format!("native.{}", origin.contact));
+        assert_eq!(origin.gate, gate, "{}", origin.name);
+        kinds.insert(gate);
+    }
+    assert_eq!(kinds, [false, true].into());
 }
 
 /// A node's name, of whatever kind.

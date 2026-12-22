@@ -1864,20 +1864,23 @@ Two rows' joins face each other on one wire where one is a contact of the row
 above, escaping down to the wire, and the other a contact of the row below,
 escaping up, or a gate strap of each, on one layer below the wire's, with no
 column of the wire written between their joins. A contact and a gate strap never
-pair: a diode's gate strap joins its drain by a `strap`. Where one via can stand
-on both, their windows overlapping across by at least the width of an escape,
-they share it, the upper one's, as the inverter's two rows' gates join on one
-via between the rows: `wire("a", a_pin, gate(pmos, "a"), gate(nmos, "a"))`.
-Several joins of the row below may share one of the row above's so. Two that
-stand aligned each with the other alone, neither in brackets with a column, are
-joined as the next paragraph says instead, with one via that both share among
-the choices, where their joins' `cuts` or `no_end_pads` ask their vias two ways
-(see **Cuts** below), or where another net's contact or gate strap of either
-row, escaping into their gap on their layer, stands within twice the pitch of
-the escapes' metal of where their windows overlap, and their windows differ
-across or the wire is the two joins alone. A pair that a symmetry statement maps
-to such a pair is joined so too, as its image. Aligned joins inside brackets
-with a column keep one shared plain via rather than opening as a site.
+pair: a diode's gate strap joins its drain by a `strap`, or each by a wire on a
+track of its own, one above its row and one below, and a column that both reach.
+Where the row leaves one form no room, the other may draw. Where one via can
+stand on both, their windows overlapping across by at least the width of an
+escape, they share it, the upper one's, as the inverter's two rows' gates join
+on one via between the rows:
+`wire("a", a_pin, gate(pmos, "a"), gate(nmos, "a"))`. Several joins of the row
+below may share one of the row above's so. Two that stand aligned each with the
+other alone, neither in brackets with a column, are joined as the next paragraph
+says instead, with one via that both share among the choices, where their joins'
+`cuts` or `no_end_pads` ask their vias two ways (see **Cuts** below), or where
+another net's contact or gate strap of either row, escaping into their gap on
+their layer, stands within twice the pitch of the escapes' metal of where their
+windows overlap, and their windows differ across or the wire is the two joins
+alone. A pair that a symmetry statement maps to such a pair is joined so too, as
+its image. Aligned joins inside brackets with a column keep one shared plain via
+rather than opening as a site.
 
 Two that face each other and can't share one via, each the other's nearest
 across of the other row's and either both in the same brackets with a column

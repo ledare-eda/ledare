@@ -1051,6 +1051,13 @@ impl Expander<'_> {
             };
             let mut origin = origin(&object.name, variant.thing(band).range, what);
             origin.row = object.row.clone();
+            if matches!(def, Def::Row(_))
+                && object.role.as_known() == Some(Role::SUPPORT)
+                && let Some(contact) = contacts.get(&object.name)
+            {
+                origin.contact = contact.name.clone();
+                origin.gate = contact.kind.as_known() == Some(Kind::GATE);
+            }
             found.push(origin);
         }
         found

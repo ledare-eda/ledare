@@ -1784,3 +1784,220 @@ fn a_conflict_of_anything_else_has_no_note_of_near_pins() {
     });
     NearPins::silent("no row of cells", |c| c.declared.frames[0].rows.clear());
 }
+
+/// A diode's two forms name each other (`diode_note`): a contact's via beside
+/// the row's gate strap of its net, which wires on tracks join, names the
+/// strap; the strap beside another net's gate strap names the wires; and
+/// neither is said of another pair or to a script.
+#[test]
+fn diode_note_names_the_diodes_other_form() {
+    use failures::Unseparated;
+    use graph_rust_proto::ledare::routing::{Graph, Junction, Node, Pin, Segment, Via, node};
+    use graph_rust_proto::ledare::routing::{segment, segment::Direction};
+
+    let node = |kind| Node {
+        kind: Some(kind),
+        ..Default::default()
+    };
+    let pin = |name: &str| {
+        node(node::Kind::Pin(Box::new(Pin {
+            name: name.into(),
+            source: format!("of.{name}"),
+            ..Default::default()
+        })))
+    };
+    let via = |name: &str| {
+        node(node::Kind::Via(Box::new(Via {
+            name: name.into(),
+            bottom: "m1".into(),
+            top: "m2".into(),
+            ..Default::default()
+        })))
+    };
+    let junction = |name: &str| {
+        node(node::Kind::Junction(Box::new(Junction {
+            name: name.into(),
+            layer: "m1".into(),
+            ..Default::default()
+        })))
+    };
+    let piece = |name: &str, start: &str, end: &str, direction: segment::Direction| Segment {
+        name: name.into(),
+        layer: "m1".into(),
+        start: start.into(),
+        end: end.into(),
+        direction: direction.into(),
+        ..Default::default()
+    };
+    let support = |contact: &str, row: &str, gate: bool| Origin {
+        name: format!("support of {contact}"),
+        what: "a support".into(),
+        row: row.into(),
+        contact: format!("of.{contact}"),
+        gate,
+        ..Default::default()
+    };
+    let expanded = |nodes: Vec<Node>, segments: Vec<Segment>| {
+        let mut expanded = Expanded {
+            provenance: vec![
+                support("drain", "ln", false),
+                support("gate", "ln", true),
+                support("other", "ln", true),
+                support("far", "lp", true),
+            ],
+            ..Default::default()
+        };
+        *expanded.graph.get_or_insert_default() = Graph {
+            nodes,
+            segments,
+            ..Default::default()
+        };
+        expanded
+    };
+    let corner = |first: &str, second: &str| {
+        Failure::Unproven(Unproven {
+            lacking: Lacking::Corner(Corner {
+                first: first.into(),
+                second: second.into(),
+                layer: "m1".into(),
+                net: "nb".into(),
+                distance: 207,
+                kind: CornerKind::Space,
+                figure: 230,
+            }),
+            lacks: Vec::new(),
+            others: 0,
+            ruled_out: None,
+        })
+    };
+    let said = |failure: &Failure, expanded: &Expanded, writer: &str| {
+        located(failure, expanded, b"", "f.stk", writer).expect("located")
+    };
+
+    let tracks = expanded(
+        vec![pin("drain"), pin("gate"), pin("far"), via("dv"), via("gv")],
+        vec![
+            piece("de", "drain", "dv", Direction::DOWN),
+            piece("ge", "gate", "gv", Direction::UP),
+        ],
+    );
+    let strap = "`strap(\"nb\", contacts(ln, \"nb\"), gate(ln, \"nb\"))`";
+    for (first, second) in [
+        ("support of gate", "dv"),
+        ("dv", "support of gate"),
+        ("de", "support of gate"),
+        ("gv", "support of drain"),
+        ("dv", "ge"),
+    ] {
+        let words = said(&corner(first, second), &tracks, "diagram");
+        assert!(words.contains(strap), "{first}, {second}: {words}");
+    }
+    // Another row's gate strap, and the contact's own support.
+    for (first, second) in [("dv", "support of far"), ("dv", "support of drain")] {
+        let words = said(&corner(first, second), &tracks, "diagram");
+        assert!(!words.contains("strap("), "{first}, {second}: {words}");
+    }
+    let words = said(&corner("dv", "support of gate"), &tracks, "script");
+    assert!(!words.contains("strap("), "{words}");
+
+    let strapped = expanded(
+        vec![pin("drain"), pin("gate"), junction("joint")],
+        vec![
+            piece("rise", "drain", "joint", Direction::UP),
+            piece("bus", "gate", "joint", Direction::RIGHT),
+        ],
+    );
+    let beside = |first: &str, net: &str| {
+        Failure::Unproven(Unproven {
+            lacking: Lacking::Unseparated(Unseparated {
+                first: first.into(),
+                first_layer: "m1".into(),
+                first_net: net.into(),
+                second: "support of other".into(),
+                second_layer: "m1".into(),
+                second_net: "eh".into(),
+                by: By::None,
+                gap: 0,
+                statement: String::new(),
+                one_net: false,
+            }),
+            lacks: Vec::new(),
+            others: 0,
+            ruled_out: None,
+        })
+    };
+    // A contact that faces its gate strap is joined to it by one piece.
+    let straight = expanded(
+        vec![pin("drain"), pin("gate"), via("dv")],
+        vec![
+            piece("link", "drain", "gate", Direction::UP),
+            piece("de", "drain", "dv", Direction::DOWN),
+        ],
+    );
+    // Where every contact faces a gate strap of its own, the bus runs straight
+    // from gate strap to gate strap, with no joint.
+    let facing = expanded(
+        vec![pin("drain"), pin("gate"), pin("drain2"), pin("gate2")],
+        vec![
+            piece("link", "drain", "gate", Direction::UP),
+            piece("link2", "drain2", "gate2", Direction::UP),
+            piece("bus", "gate", "gate2", Direction::RIGHT),
+        ],
+    );
+    let facing = |more: Vec<Segment>| {
+        let mut of = facing.clone();
+        of.provenance.push(support("drain2", "ln", false));
+        of.provenance.push(support("gate2", "ln", true));
+        let graph = of.graph.get_or_insert_default();
+        graph.nodes.push(pin("far"));
+        graph.segments.extend(more);
+        of
+    };
+    // A strap on to another row's gate strap is none of the row's own.
+    let on = facing(vec![piece("on", "gate", "far", Direction::UP)]);
+    let words = said(&beside("on", "nb"), &on, "diagram");
+    assert!(!words.contains("on tracks instead"), "{words}");
+    let facing = facing(Vec::new());
+    for (first, of) in [
+        ("bus", &strapped),
+        ("rise", &strapped),
+        ("joint", &strapped),
+        ("link", &straight),
+        ("bus", &facing),
+        ("link2", &facing),
+        ("bus", &on),
+    ] {
+        let words = said(&beside(first, "nb"), of, "diagram");
+        assert!(
+            words.contains("`wire(\"nb\", contacts(ln, \"nb\"), c)`")
+                && words.contains("`wire(\"nb\", gate(ln, \"nb\"), c)`"),
+            "{first}: {words}"
+        );
+    }
+    // A pair that a strap joins already is told of no strap; one of the row's
+    // that none joins is, whatever strap another has.
+    let words = said(&corner("dv", "support of gate"), &straight, "diagram");
+    assert!(!words.contains("strap(\"nb\""), "{words}");
+    let mut two = straight.clone();
+    two.provenance.push(support("drain2", "ln", false));
+    two.provenance.push(support("gate2", "ln", true));
+    let graph = two.graph.get_or_insert_default();
+    graph
+        .nodes
+        .extend([pin("drain2"), pin("gate2"), via("dv2")]);
+    graph
+        .segments
+        .push(piece("de2", "drain2", "dv2", Direction::DOWN));
+    // Nor is one whose gate strap no wire joins, as one on a rail.
+    let words = said(&corner("dv2", "support of gate2"), &two, "diagram");
+    assert!(!words.contains("strap(\"nb\""), "{words}");
+    let graph = two.graph.get_or_insert_default();
+    graph.nodes.push(via("gv2"));
+    graph
+        .segments
+        .push(piece("ge2", "gate2", "gv2", Direction::UP));
+    let words = said(&corner("dv2", "support of gate2"), &two, "diagram");
+    assert!(words.contains(strap), "{words}");
+    let words = said(&beside("dv", "nb"), &tracks, "diagram");
+    assert!(!words.contains("on tracks instead"), "{words}");
+}
