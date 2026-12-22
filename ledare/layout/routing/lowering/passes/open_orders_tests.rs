@@ -1211,6 +1211,7 @@ fn a_disconnected_native_piece_gets_a_holder_order_and_unheld_geometry_gets_none
                 one: &one,
                 given: &[],
                 relations: &relation,
+                rule: Rule::Rule,
                 run_ends: &Ordered::new(),
                 places: &places(&[("w", 0)]),
                 objects: &Ordered::new(),
@@ -1242,9 +1243,11 @@ fn a_disconnected_native_piece_gets_a_holder_order_and_unheld_geometry_gets_none
 }
 
 /// A pad and a native piece of its net that the proof takes as one conductor
-/// by a landing's joint alone are apart or meet along y or x; one that shares
-/// a joint of its own with the piece is no candidate, nor is one whose
-/// object is more than the piece, or a piece already far enough.
+/// by a landing's joint alone are apart or meet along y or x, the reversed
+/// rule's options the other way round; also where the piece's object names a
+/// pinned row, and where only a larger way of the via's cuts comes near. One
+/// that shares a joint of its own with the piece is no candidate, nor is one
+/// whose object is more than the piece, or one far enough at its largest.
 #[test]
 fn completion_keeps_a_landing_apart_from_its_nets_other_metal_or_has_them_meet() {
     let tech = Tech::new(request_testing::descriptor("gf180mcuD")).unwrap();
@@ -1263,76 +1266,96 @@ fn completion_keeps_a_landing_apart_from_its_nets_other_metal_or_has_them_meet()
             &["m1"],
         )])
     };
-    let strap = Rect::new(0, 0, 800, 260);
-    let wider = Rect::new(0, 0, 900, 260);
-    for (own, object, found) in [
-        (false, strap, true),
-        (true, strap, false),
-        (false, wider, false),
+    let pad_of = |half: i64| Shape::new("m1", Rect::new(-half, -190, half, 190), "n");
+    let strap = Rect::new(500, 0, 1300, 260);
+    let mut in_row = placing::fixed("strap", &Shape::new("m1", strap, "n"));
+    in_row.y0 = Expr::new("$row.r", -40);
+    in_row.y1 = Expr::new("$row.r", 220);
+    let whole = placing::fixed("strap", &Shape::new("m1", strap, "n"));
+    let wider = placing::fixed(
+        "strap",
+        &Shape::new("m1", Rect::new(500, 0, 1400, 260), "n"),
+    );
+    // Each: whether the pad shares a joint of its own with the piece, the
+    // piece's object, the pad's half width by one cut and by two, and
+    // whether the two are a candidate.
+    for (what, own, object, (small, large), found) in [
+        ("near", false, &whole, (300, 300), true),
+        ("in a pinned row", false, &in_row, (300, 300), true),
+        ("near by two cuts alone", false, &whole, (130, 390), true),
+        ("joined", true, &whole, (300, 300), false),
+        ("of a larger object", false, &wider, (300, 300), false),
+        ("far", false, &whole, (130, 130), false),
     ] {
-        let joined = |joins: &[&str]| Footprint {
-            joins: joins.iter().map(|j| j.to_string()).collect(),
-            ..placing::fixed("strap", &Shape::new("m1", strap, "n"))
-        };
-        let pad = at(
-            "w",
-            "w",
-            &Shape::new("m1", Rect::new(-130, -190, 130, 190), "n"),
-            BTreeSet::from(["w".into()]),
-        );
-        let mut extents = Ordered::new();
-        extents.insert(
-            "strap".to_string(),
-            vec![placing::fixed("strap", &Shape::new("m1", object, "n"))],
-        );
-        let mut cs = Constraints::new(tech.grid(), &[], metric::Native);
-        let (forced, choices) = order_candidates(
-            &mut cs,
-            &[pad],
-            &[],
-            &[joined(&["w"])],
-            &[joined(if own { &["w"] } else { &[] })],
-            &Candidating {
-                tech: &tech,
-                ways: &Ordered::new(),
-                room_ways: &Ordered::new(),
-                spaced: &Asked::default(),
-                clustered: &Clusters::default(),
-                one: &one,
-                given: &[],
-                relations: &relation,
-                run_ends: &Ordered::new(),
-                places: &places(&[("w", 0), ("strap", 1)]),
-                objects: &Ordered::new(),
-                extents: &extents,
-                object_joints: &Ordered::new(),
-                widths: &PieceWidths::default(),
-                deck: &[],
-                vias: &BTreeSet::new(),
-                skip_overlapping_netless_bounds: false,
-            },
-        )
-        .unwrap();
-        assert!(forced.is_empty());
-        let offered: Vec<Vec<(Option<Direction>, bool)>> = choices
-            .iter()
-            .map(|options| {
-                options
-                    .iter()
-                    .map(|o| (o.direction.as_known(), o.meets))
-                    .collect()
-            })
-            .collect();
-        let expected = vec![vec![
-            (Some(Direction::LEFT_TO_RIGHT), false),
-            (Some(Direction::BOTTOM_TO_TOP), true),
-            (Some(Direction::LEFT_TO_RIGHT), true),
-        ]];
-        assert_eq!(
-            offered,
-            if found { expected } else { Vec::new() },
-            "own joint {own}, object {object}"
-        );
+        for rule in [Rule::Rule, Rule::Reversed] {
+            let joined = |joins: &[&str]| Footprint {
+                joins: joins.iter().map(|j| j.to_string()).collect(),
+                ..whole.clone()
+            };
+            let pad = at("w", "w", &pad_of(small), BTreeSet::from(["w".into()]));
+            let mut of = Ordered::new();
+            of.insert(Way::One, vec![pad_of(small)]);
+            of.insert(Way::X, vec![pad_of(large)]);
+            let mut ways = Ordered::new();
+            ways.insert("w".to_string(), of);
+            let mut extents = Ordered::new();
+            extents.insert("strap".to_string(), vec![object.clone()]);
+            let mut cs = Constraints::new(tech.grid(), &[("$row.r", 40)], metric::Native);
+            // The pad right against the origin across, free by line.
+            cs.add("$zero", "w.x", 0, "at the origin", &[], "").unwrap();
+            cs.add("w.x", "$zero", 0, "at the origin", &[], "").unwrap();
+            let (forced, choices) = order_candidates(
+                &mut cs,
+                &[pad],
+                &[],
+                &[joined(&["w"])],
+                &[joined(if own { &["w"] } else { &[] })],
+                &Candidating {
+                    tech: &tech,
+                    ways: &ways,
+                    room_ways: &Ordered::new(),
+                    spaced: &Asked::default(),
+                    clustered: &Clusters::default(),
+                    one: &one,
+                    given: &[],
+                    relations: &relation,
+                    rule,
+                    run_ends: &Ordered::new(),
+                    places: &places(&[("w", 0), ("strap", 1)]),
+                    objects: &Ordered::new(),
+                    extents: &extents,
+                    object_joints: &Ordered::new(),
+                    widths: &PieceWidths::default(),
+                    deck: &[],
+                    vias: &BTreeSet::new(),
+                    skip_overlapping_netless_bounds: false,
+                },
+            )
+            .unwrap();
+            assert!(forced.is_empty(), "{what}");
+            let offered: Vec<Vec<(Option<Direction>, bool)>> = choices
+                .iter()
+                .map(|options| {
+                    options
+                        .iter()
+                        .map(|o| (o.direction.as_known(), o.meets))
+                        .collect()
+                })
+                .collect();
+            let mut expected = vec![
+                (Some(Direction::LEFT_TO_RIGHT), false),
+                (Some(Direction::BOTTOM_TO_TOP), true),
+                (Some(Direction::LEFT_TO_RIGHT), true),
+            ];
+            if rule == Rule::Reversed {
+                expected.reverse();
+            }
+            assert_eq!(
+                offered,
+                if found { vec![expected] } else { Vec::new() },
+                "{what}, {rule:?}"
+            );
+        }
     }
 }
 
@@ -1397,6 +1420,7 @@ fn completion_forces_the_held_old_array_relation_and_leaves_unheld_cuts_alone() 
                 one: &|_, _| false,
                 given: &[],
                 relations: &relations,
+                rule: Rule::Rule,
                 run_ends: &Ordered::new(),
                 places: &places,
                 objects: &Ordered::new(),
@@ -1470,6 +1494,7 @@ fn completion_holds_an_end_pads_room_off_the_grown_plate_whatever_its_net() {
                 one: &|_, _| true,
                 given: &[],
                 relations: &relations,
+                rule: Rule::Rule,
                 run_ends: &Ordered::new(),
                 places: &places,
                 objects: &Ordered::new(),
@@ -2226,6 +2251,7 @@ fn order_candidates_skips_given_orders_with_empty_or_matching_layers() {
                 one: &|_, _| false,
                 given: &given,
                 relations: &relations,
+                rule: Rule::Rule,
                 run_ends: &Ordered::new(),
                 places: &places,
                 objects: &Ordered::new(),
@@ -2329,6 +2355,7 @@ fn opposing_rail_straps_need_no_order_while_same_side_straps_still_do() {
             one: &one,
             given: &[],
             relations: &relation,
+            rule: Rule::Rule,
             run_ends: &Ordered::new(),
             places: &places(&[("top1", 0), ("top2", 1), ("bot", 2)]),
             objects: &Ordered::new(),
@@ -2429,6 +2456,7 @@ fn thin_cell_rail_below_wide_metal_space_keeps_opposing_straps_ordered() {
             one: &one,
             given: &[],
             relations: &relation,
+            rule: Rule::Rule,
             run_ends: &Ordered::new(),
             places: &places(&[("top", 0), ("bot", 1)]),
             objects: &Ordered::new(),
@@ -2605,6 +2633,7 @@ fn netless_bound_overlap_skips_bound_only_when_always_overlapping_and_keeps_base
                 one: &one,
                 given: &[],
                 relations: &relation,
+                rule: Rule::Rule,
                 run_ends: &Ordered::new(),
                 places: &places(&[("stub", 0), ("row.upper", 1)]),
                 objects: &objects,

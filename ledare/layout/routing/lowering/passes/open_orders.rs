@@ -34,7 +34,7 @@ use graph_rust_proto::ledare::routing::{Graph, Segment, SpatialOrder};
 use lowered_rows::Object;
 use metric::{Conflict, Row, Solver};
 use num_bigint::BigInt;
-use placing::{Footprint, PieceWidths, Wide, at};
+use placing::{Expr, Footprint, PieceWidths, Wide, at};
 use proofs::{facing, one_conductor, proven};
 use request::{Request, Rule};
 use results::{Candidates, Clusters, Ruled, RuledOut, RuledOutPair, Way};
@@ -346,6 +346,25 @@ fn every_relation(first: &str, second: &str) -> Vec<SpatialOrder> {
         }
     }
     found
+}
+
+/// The relations by which `first` and `second` meet on `layer`
+/// (`SpatialOrder.meets`), along y before along x, as [`every_relation`]
+/// takes by line first.
+fn meetings(first: &str, second: &str, layer: &str) -> [SpatialOrder; 2] {
+    [
+        (Direction::BOTTOM_TO_TOP, "y"),
+        (Direction::LEFT_TO_RIGHT, "x"),
+    ]
+    .map(|(direction, along)| SpatialOrder {
+        layers: vec![layer.to_string()],
+        meets: true,
+        ..order_of(
+            direction,
+            [first, second],
+            format!("completed: {first} meets {second} along {along}"),
+        )
+    })
 }
 
 /// The relations that the completion's `rule` offers between `first` and
@@ -1100,6 +1119,9 @@ pub struct Candidating<'a> {
     pub one: &'a dyn Fn(&Footprint, &Footprint) -> bool,
     pub given: &'a [SpatialOrder],
     pub relations: &'a dyn Fn(&Lack) -> Result<Vec<SpatialOrder>, Error>,
+    /// The completion's rule, by which the meetings go before or after the
+    /// relations.
+    pub rule: Rule,
     pub run_ends: &'a Ordered<String, Segment>,
     pub places: &'a Places,
     pub objects: &'a Ordered<String, Object>,
@@ -1444,22 +1466,12 @@ fn order_candidates<S: Solver + Clone>(
             return Ok(());
         }
         if meeting {
-            let (first, second) = (a.object(), b.object());
-            for direction in [Direction::BOTTOM_TO_TOP, Direction::LEFT_TO_RIGHT] {
-                let across = if direction == Direction::LEFT_TO_RIGHT {
-                    "x"
-                } else {
-                    "y"
-                };
-                options.push(SpatialOrder {
-                    layers: vec![first_layer.to_string()],
-                    meets: true,
-                    ..order_of(
-                        direction,
-                        [first, second],
-                        format!("completed: {first} meets {second} along {across}"),
-                    )
-                });
+            let meetings = meetings(a.object(), b.object(), first_layer);
+            // The rule reversed takes every option the other way round.
+            if given.rule == Rule::Reversed {
+                options.splice(0..0, meetings.into_iter().rev());
+            } else {
+                options.extend(meetings);
             }
         } else {
             unmet.insert(items_of(&options[0]));
@@ -1504,12 +1516,20 @@ fn order_candidates<S: Solver + Clone>(
     // Whether the object that holds `b`, which an order names, is `b`'s metal
     // and no more: a meeting with more of it needn't be one with `b`, so that
     // the pair stays the proof's.
+    let pinned = constraints.pinned.clone();
+    // Where `e` stands, of a pinned variable from the origin, as the object's
+    // edges name its row's or its frame's offset where the metal's don't.
+    let stands = |e: &Expr| match pinned.get(e.variable.as_str()) {
+        Some(&at) => ("$zero".to_string(), e.offset + i128::from(at)),
+        None => (e.variable.clone(), e.offset),
+    };
+    let edges_of = |f: &Footprint| [&f.x0, &f.y0, &f.x1, &f.y1].map(stands);
     let whole = |b: &Footprint| {
         given
             .extents
             .get(b.object())
             .is_some_and(|fs| match &fs[..] {
-                [f] => (&f.x0, &f.y0, &f.x1, &f.y1) == (&b.x0, &b.y0, &b.x1, &b.y1),
+                [f] => edges_of(f) == edges_of(b),
                 _ => false,
             })
     };
@@ -1543,6 +1563,9 @@ fn order_candidates<S: Solver + Clone>(
                 &wide_base[j],
                 true,
             )?;
+            // At its largest, a choice via's: the sides of its larger ways
+            // (`sides::near_sides`) read the two as one conductor.
+            let a = &at_way(&footprints[i], given.ways, None);
             offer(constraints, a, b, Some(gap), (&a.layer, &b.layer), true)?;
         }
     }
@@ -1962,6 +1985,7 @@ fn candidates_found<S: Solver + Clone>(
             one: &one,
             given: others,
             relations: &relations,
+            rule: request.completion,
             run_ends: &run_ends,
             places: given.places,
             objects: given.objects,

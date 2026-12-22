@@ -2538,7 +2538,7 @@ fn meeting_differences(
     label: &str,
 ) -> Result<Vec<Wide>, Error> {
     let [a, b] = &order.items[..] else {
-        panic!("a meeting of other than two items");
+        return Err(Error::Layout(format!("{label}: a meeting names two items")));
     };
     let shapes = |item: &str| -> &Vec<Footprint> {
         let own = order.own.then(|| spaces.own.get(item)).flatten();
@@ -2572,7 +2572,11 @@ fn meeting_differences(
             }
         }
     }
-    assert!(!out.is_empty(), "{label}: a meeting of no two shapes");
+    if out.is_empty() {
+        return Err(Error::Layout(format!(
+            "{label}: {a} and {b} have no shapes on one of its layers, on which they would meet"
+        )));
+    }
     Ok(out)
 }
 
