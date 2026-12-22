@@ -15,7 +15,7 @@
 //! block's own layout's or another subcell's that it doesn't call, or a
 //! port of the block. It is never a circuit: its subcell is resolved
 //! against the block's whole circuit, with the part's ports as the ports
-//! that `pin`, `pass_through` and the pin checks read ([`Facts::of_part`]).
+//! that the interface's ports and the pin checks read ([`Facts::of_part`]).
 //! A capacitor that rows of capacitor units draw may stand in part in
 //! several diagrams, each some of its units, as in a script: the part
 //! counts the units that its subtree draws of it where they are fewer than

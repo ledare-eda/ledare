@@ -325,6 +325,7 @@ pub(crate) fn inverter_facts() -> Facts {
     facts
 }
 
+/// The thing of `variant` labelled `label`.
 pub(crate) fn id(variant: &Variant, label: &str) -> variant::Id {
     let i = variant
         .things
@@ -332,16 +333,6 @@ pub(crate) fn id(variant: &Variant, label: &str) -> variant::Id {
         .position(|t| t.label.as_deref() == Some(label))
         .unwrap_or_else(|| panic!("nothing is labelled {label}"));
     variant::Id(i as u32)
-}
-
-/// The thing of `variant` labelled `label`.
-pub(crate) fn labelled_id(variant: &Variant, label: &str) -> Id {
-    let at = variant
-        .things
-        .iter()
-        .position(|t| t.label.as_deref() == Some(label))
-        .unwrap_or_else(|| panic!("nothing is labelled {label}"));
-    Id(at as u32)
 }
 
 pub(crate) fn edited(text: &str, edit: &str) -> Result<String, Vec<String>> {

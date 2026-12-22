@@ -2897,8 +2897,8 @@ impl<'a> Builder<'a> {
 
     /// That a row of resistors' or of a diode's body, `row`'s, states none
     /// of a tap row's own options (stick_format.md, "Passive rows"): it is
-    /// the row's own tap, which the row draws, and takes joins, `cuts`, `to`
-    /// and `pin` as any rail does, but no `contact_rows` or `width`, which
+    /// the row's own tap, which the row draws, and takes joins, `cuts` and
+    /// `to` as any rail does, but no `contact_rows` or `width`, which
     /// the row's tap has none of, nor `ring`, as a ring's rails are rows of
     /// taps.
     fn body_options(&mut self, body: &doc::Rail, row: &str) {

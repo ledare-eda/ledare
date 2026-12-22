@@ -535,7 +535,7 @@ impl Expander<'_> {
     }
 
     /// Minimum guaranteed y half-pad on each Pin node's native layer,
-    /// matching `graph_footprints::segment_footprints` (`placing::wide`) and
+    /// matching `graph_footprints::wires::segment_footprints` (`placing::wide`) and
     /// `PdkLayers.pads` (1-cut minimum pad side), of the segments that end at
     /// it, or at a via on it by `via_at`, and of those vias.
     fn pin_halves<'r>(

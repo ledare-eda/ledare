@@ -526,10 +526,10 @@ fn column_endpoint_line(p: &Points, ep: &JoinEndpoint) -> Option<Id> {
     }
 }
 
-/// Marks the ends of a column's pin piece: of `pin = True` or an active
-/// interface whole/run-at-end export, the column's two ends; of an edge part,
-/// that edge and the join nearest it; of `[a, b]` or `between_joins(c, a, b)`,
-/// its joins on the two lines.
+/// Marks the ends of a column's pin piece, by the access that `interface(...)`
+/// exports: of the whole column or a run at an end, the column's two ends; of
+/// an edge part, that edge and the join nearest it; of
+/// `between_joins(c, a, b)`, its joins on the two lines.
 fn column_pin_ends(p: &mut Points, id: Id, frame: usize) {
     let v = p.ix.variant;
     let column = v.column(id);
@@ -1692,11 +1692,11 @@ fn strap_points(p: &mut Points, strap: &Strap) {
             StrapJoin::Gate(g) => keys.push((i, set_key(g.of, &g.net, true))),
         }
     }
-    // Its pin's ends, as a wire's: of `pin = True` its first join and its
+    // Its pin's ends, as a wire's: of the whole strap its first join and its
     // last, a bracket's set where it stands at an end, and a whole row's
     // set of a row with halves its left half's at the start and its right
     // half's at the end, as those are the points that the row's halves
-    // have; of `pin = [a, b]` its joins of the two columns.
+    // have; of `between_joins(s, a, b)` its joins that the two name.
     let end_of = |item: Option<&Item<StrapJoin>>, last: bool| -> Option<Key> {
         let written = item?.joins();
         let set = |j: &&StrapJoin| matches!(j, StrapJoin::Contacts(_) | StrapJoin::Gate(_));

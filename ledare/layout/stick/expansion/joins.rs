@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! What the expansion makes of each wire, column, rail and strap, and of
-//! each `pin`: the wires' and the side-by-side straps' runs are
+//! What the expansion makes of each wire, column, rail and strap, and what a
+//! port of each exports: the wires' and the side-by-side straps' runs are
 //! [`super::run`]'s, which this gives their joins.
 //!
 //! - **A column** is a segment up from each place where something joins it
@@ -26,17 +26,18 @@
 //!   overlaps it across x, or else to a joint at the gate straps' height,
 //!   and the gate straps and joints by one bus on metal 1, left to right
 //!   (`_diode`).
-//! - **A pin**: `pin = True` exports the whole straight run of a column or
-//!   a wire, each of a wire's runs either side of a cell's rail pin that it
-//!   continues, a rail to both edges as one pin from edge to edge, its
-//!   pieces beyond its ends and its metal between (`Export.parts`), a
-//!   rail's piece to its one edge, or the rail itself where it runs to
-//!   none; `pin = edge` the piece that ends at that edge;
-//!   and `pin = [a, b]` each piece between the two things
-//!   (`Design.export`, `_exports`, `_rail_exports`). A strap's `pin = True`
-//!   exports each straight run of a strap side by side and each piece of a
-//!   strap one above the other or of a diode, and on one terminal alone the
-//!   terminal's own pin, with no segment (`Expander::lone_pin`).
+//! - **A pin**, by what a port of `interface(...)` names
+//!   ([`super::interface`]): a label alone exports the whole straight run of
+//!   a column or a wire, each of a wire's runs either side of a cell's rail
+//!   pin that it continues, a rail to both edges as one pin from edge to
+//!   edge, its pieces beyond its ends and its metal between
+//!   (`Export.parts`), a rail's piece to its one edge, or the rail itself
+//!   where it runs to none; `edge_part` the piece that ends at that edge;
+//!   `run_at_end` the straight run that does; and `between_joins` each piece
+//!   between the two things. A strap's label exports each straight run of a
+//!   strap side by side and each piece of a strap one above the other or of a
+//!   diode, and on one terminal alone the terminal's own pin, with no segment
+//!   (`Expander::lone_pin`).
 
 use std::collections::BTreeMap;
 

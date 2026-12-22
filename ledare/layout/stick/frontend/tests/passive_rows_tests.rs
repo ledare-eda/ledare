@@ -5,7 +5,7 @@
 //! images under a mirror, and their exclusion from the fill.
 
 use crate::tests::fixtures::{
-    capped_facts, cells_facts, labelled_id, resolved_with, schema, schematic, unset,
+    capped_facts, cells_facts, id, resolved_with, schema, schematic, unset,
 };
 use crate::*;
 
@@ -182,9 +182,9 @@ layout(
         statement.kind,
         StatementKind::ExcludeFill {
             rows: vec![
-                labelled_id(&resolved, "arrays"),
-                labelled_id(&resolved, "chain"),
-                labelled_id(&resolved, "cap"),
+                id(&resolved, "arrays"),
+                id(&resolved, "chain"),
+                id(&resolved, "cap"),
             ],
         }
     );

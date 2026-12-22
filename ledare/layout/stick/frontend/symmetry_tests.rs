@@ -5,7 +5,7 @@
 //! images, their lines and their centres.
 
 use crate::tests::fixtures::{
-    cells_facts, cells_resolved, id, labelled_id, pair_facts, schema, schematic, unset,
+    cells_facts, cells_resolved, id, pair_facts, schema, schematic, unset,
 };
 use crate::*;
 
@@ -220,7 +220,7 @@ fn a_mirror_x_takes_its_centre_from_a_lone_cells_pins_where_nothing_else_gives_i
     let Def::Frame(frame) = &variant.thing(variant.frames[0]).def else {
         panic!("a frame");
     };
-    let comparator = labelled_id(&variant, "comparator");
+    let comparator = id(&variant, "comparator");
     let set = |net: &str| Set {
         of: Of {
             band: comparator,
@@ -364,7 +364,7 @@ layout(
     let variant::Def::Frame(frame) = &variant.thing(variant.frames[0]).def else {
         panic!("a frame");
     };
-    let row = labelled_id(&variant, "row_c");
+    let row = id(&variant, "row_c");
     let set = |net: &str| variant::Set {
         of: variant::Of {
             band: row,
@@ -482,7 +482,7 @@ fn a_strap_between_rows_holds_its_layer_at_each_set_that_it_lands_on() {
     use variant::{Half, Line, Of, Place, Point, Set};
     let pair = |v: &Variant, row: &str, half: Half| {
         let on = |half: Half, net: &str| {
-            let band = labelled_id(v, row);
+            let band = id(v, row);
             Point {
                 line: Line::Line(band),
                 place: Place::Set(Set {

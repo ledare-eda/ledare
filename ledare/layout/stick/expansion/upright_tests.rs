@@ -39,7 +39,7 @@ fn a_column_on_a_cells_upright_rail_pins_own_metal_continues_it_from_its_ends() 
     // from the cell's top edge through a track above the row, down to its
     // bottom edge: the rail continued upward from a pin at its top end, the
     // station's, through the track's junction and on to the edge, and
-    // downward from one at its bottom end, each piece marked; `pin = True`
+    // downward from one at its bottom end, each piece marked; a port of the whole column
     // exports each of the two straight runs that the rail parts.
     let found = expanded(
         &upright(

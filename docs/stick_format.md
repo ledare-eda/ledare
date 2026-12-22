@@ -81,16 +81,11 @@ Each position takes one sublanguage, and its signature says which:
 So a reader knows from the signature alone whether a field is a value, a
 reference, or definitions.
 
-A few positions take a union of two sublanguages: a join is a reference to a
-column or a definition, and `pin` is a formula or two references. The branches
-of such a union differ in their syntax, so the front end knows which it reads
-before it resolves any name:
-
-- a bare name is a reference, and a call is read by its word;
-- at `pin`, a list of names is the two references, and anything else is a
-  formula. A formula of `pin`'s type is never a list.
-
-A union whose branches the syntax can't tell apart isn't allowed.
+A few positions take a union of two sublanguages, as a join is a reference to a
+column or a definition. The branches of such a union differ in their syntax, so
+the front end knows which it reads before it resolves any name: a bare name is a
+reference, and a call is read by its word. A union whose branches the syntax
+can't tell apart isn't allowed.
 
 ### Words, keywords and names
 
@@ -1150,15 +1145,14 @@ row top to bottom across its strips while keeping `turned`'s terminal
 orientations in the placed cell (terminal a at the top unflipped, b at the top
 turned 180, a at the left turned 90 and at the right turned 270), so two rows of
 resistors with opposite `tap` sides are top-to-bottom mirror images. `body`, a
-rail on the body's net, which each variant holds it to, takes joins, `cuts`,
-`to` and `pin` as any rail does, and none of a tap row's own options,
-`contact_rows`, `width` and `ring`, which each variant refuses on it: the row
-draws its tap, and a ring's rails are rows of taps, so a body is no ring's top
-or bottom. It is the row's own tap, not a tap row placed beside it, and a band
-of its own, below the strips for `tap = "down"` and above them for `tap = "up"`,
-which the frame's `left_end` and `right_end` name. A row of capacitors has none.
-`contacts(chain)` names the units' end terminals on its route's net, never the
-body.
+rail on the body's net, which each variant holds it to, takes joins, `cuts` and
+`to` as any rail does, and none of a tap row's own options, `contact_rows`,
+`width` and `ring`, which each variant refuses on it: the row draws its tap, and
+a ring's rails are rows of taps, so a body is no ring's top or bottom. It is the
+row's own tap, not a tap row placed beside it, and a band of its own, below the
+strips for `tap = "down"` and above them for `tap = "up"`, which the frame's
+`left_end` and `right_end` name. A row of capacitors has none. `contacts(chain)`
+names the units' end terminals on its route's net, never the body.
 
 A row of a diode holds one diode of the schematic, `pattern` its name alone,
 with no axis or mark, as a row of capacitors holds one capacitor: the diode
@@ -2542,10 +2536,10 @@ A piece that continues a cell's rail pin is as wide as the rail, and a
 `min_width` on a strap with one is refused. Where a piece stands on a terminal's
 own metal, the lowering holds it within the terminal's window, as any wire's.
 
-A strap's `pin` makes it, or a piece of it, a pin of its net, as a wire's does
-(see [Edges and pins](#edges-and-pins)): a whole strap (labelled, then named in
-`interface(ports = [...])` via `port(net, s)`), each straight run of a strap
-side by side and each piece of a strap one above the other or of a diode, or
+A port in `interface(ports = [...])` makes a labelled strap, or a piece of it, a
+pin of its net, as it does a wire (see [Edges and pins](#edges-and-pins)):
+`port(net, s)` the whole strap, each straight run of a strap side by side and
+each piece of a strap one above the other or of a diode, or
 `between_joins(s, a, b)` for its piece between two distinct joins of its own:
 columns, or a contact and the one that it faces or its gate strap, selected by
 their rows, as `between_joins(bridge, gate(left(bias)), contacts(left(bias)))`.
@@ -3834,12 +3828,12 @@ schematic; a row of cells that calls a subcell places no instance, and its
 - **Drawing:** what the expansion can't draw, which the text alone shows: a
   strap of columns alone, which stands at no height; a column that nothing joins
   and that doesn't run from one edge to the other; a column from edge to edge
-  that nothing joins and that has no `pin`, floating metal, which no terminal
-  and no interface export puts on its net; an exported column that has no
-  height, as its joins all stand on one line (or at one aligned rail height) and
-  it runs to no edge, or a `between_joins` naming two rails held at one aligned
-  height; a column joining two rails held level by `align_lines` or inter-frame
-  rail straps on the same side of the column, within one rail's ends alongside
+  that nothing joins and that `interface(...)` doesn't export, floating metal,
+  which nothing puts on its net; an exported column that has no height, as its
+  joins all stand on one line (or at one aligned rail height) and it runs to no
+  edge, or a `between_joins` naming two rails held at one aligned height; a
+  column joining two rails held level by `align_lines` or inter-frame rail
+  straps on the same side of the column, within one rail's ends alongside
   another aligned rail, continuing past the column into the opposing aligned
   rail, or via two same-side straps on the same layer; an `above` between two
   joins of one column on aligned rails; a column in brackets with contacts or
@@ -3853,45 +3847,42 @@ schematic; a row of cells that calls a subcell places no instance, and its
   another layer than m1; a strap on another layer than m1 over a transistor's
   contacts or gate straps, on which no via stands; a strap on m1 that lands on a
   rail; a strap that lists a rail between other joins, or alone, so that no end
-  of the rail stands on the one side where its other joins do; a second strap
-  that lands on one end of one rail, whose via would stand where the first's
-  does; a pin between a thing and itself; and a rail's pin between two columns
-  that it doesn't list itself, or that don't both stand beyond one of its ends,
-  as only there is a piece of its metal between them. What needs the placed rows
-  is the expansion's to refuse: a column written between two bands' ends that
-  the rows place the other way, of the bands that it isn't unordered against,
-  columns held at equal x by `mirror_y` (directly or across statements) whose
-  emitted left-to-right orders or placed band ends leave no valid x, a
-  track-only `mirror_y(..., about = track)` whose `about` track holds no matched
-  point and draws no wire or several separate horizontal runs that Stick does
-  not hold at one height, a `mirror_y` or `half_turn` whose derived equal gaps
-  make its paired native pins contradictory because image bands between or at
-  them differ in height, contacts between two columns that the rows place
-  against the written order, a contact of a strap between rows that faces none
-  or two, a landing among terminals on a run's own metal, a wire's pin that is
-  no piece of its run, a row of cells' pins of a join's net that the rows place
-  none of, a pin above its route's layer, which a via up from it can't reach, a
-  wire that takes a cell's rail pin alone on its own layer, which continues it
-  nowhere, a column in brackets with sets whose first and last contacts a
-  continued rail pin stands between, and a column on its run's own layer with
-  two pins or more in its brackets and no part of its `centred_on` to choose
-  one, a second column over a contact below their layer, as a via at the contact
-  rises to one alone, and a column `centred_on` a transistor's contacts that a
-  strap takes where they are odd in number as placed, as it would rise from a
-  via on the middle one, which its window can't hold; over an even number, it
-  rises from a via of the strap between the middle two. And of the parts of
-  sets, a part that takes more contacts than its set has as placed, or with `n`
-  negative as many, and two columns that a `half_turn` with `about` pairs, one
-  of them over a part, whose `centred_on`s don't name contacts at each other's
-  mirror places; a part's join that takes more contacts or gate straps than its
-  set has as placed, or with `n` negative as many; and a `centred_on` of a part
-  that names contacts that the joins in the column's brackets don't take as
-  placed. Two of these a script writes: a column that rises from a contact on
-  its run's own layer, which a diagram draws a layer higher, at two vias more,
-  is a `segment` on that layer from the contact's `access` landing; and a strap
-  of columns alone is a `segment` between two junctions on them, at a height
-  that an order holds
-  ([procedural_layouts.md](procedural_layouts.md#the-routing)).
+  of the rail stands on the one side where its other joins do; and a second
+  strap that lands on one end of one rail, whose via would stand where the
+  first's does. What needs the placed rows is the expansion's to refuse: a
+  column written between two bands' ends that the rows place the other way, of
+  the bands that it isn't unordered against, columns held at equal x by
+  `mirror_y` (directly or across statements) whose emitted left-to-right orders
+  or placed band ends leave no valid x, a track-only
+  `mirror_y(..., about = track)` whose `about` track holds no matched point and
+  draws no wire or several separate horizontal runs that Stick does not hold at
+  one height, a `mirror_y` or `half_turn` whose derived equal gaps make its
+  paired native pins contradictory because image bands between or at them differ
+  in height, contacts between two columns that the rows place against the
+  written order, a contact of a strap between rows that faces none or two, a
+  landing among terminals on a run's own metal, a wire's pin that is no piece of
+  its run, a row of cells' pins of a join's net that the rows place none of, a
+  pin above its route's layer, which a via up from it can't reach, a wire that
+  takes a cell's rail pin alone on its own layer, which continues it nowhere, a
+  column in brackets with sets whose first and last contacts a continued rail
+  pin stands between, and a column on its run's own layer with two pins or more
+  in its brackets and no part of its `centred_on` to choose one, a second column
+  over a contact below their layer, as a via at the contact rises to one alone,
+  and a column `centred_on` a transistor's contacts that a strap takes where
+  they are odd in number as placed, as it would rise from a via on the middle
+  one, which its window can't hold; over an even number, it rises from a via of
+  the strap between the middle two. And of the parts of sets, a part that takes
+  more contacts than its set has as placed, or with `n` negative as many, and
+  two columns that a `half_turn` with `about` pairs, one of them over a part,
+  whose `centred_on`s don't name contacts at each other's mirror places; a
+  part's join that takes more contacts or gate straps than its set has as
+  placed, or with `n` negative as many; and a `centred_on` of a part that names
+  contacts that the joins in the column's brackets don't take as placed. Two of
+  these a script writes: a column that rises from a contact on its run's own
+  layer, which a diagram draws a layer higher, at two vias more, is a `segment`
+  on that layer from the contact's `access` landing; and a strap of columns
+  alone is a `segment` between two junctions on them, at a height that an order
+  holds ([procedural_layouts.md](procedural_layouts.md#the-routing)).
 - **Parts:** a part's `n` isn't 0; the parts of one set that a wire joins cover
   it exactly once, each beside its complement (see
   [Joins on parts](#joins-on-parts)).

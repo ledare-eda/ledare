@@ -24,7 +24,7 @@
 //! A column is made before the runs that make its stations (`stations`),
 //! so the continuation is made after them, on the column's pieces as made:
 //! renamed in their direction, turned down below the rail, and marked.
-//! `pin = True` exports each of its straight runs as the lowering finds
+//! A port of the whole column exports each of its straight runs as the lowering finds
 //! them, which the rail parts, as a wire's.
 
 use std::collections::{BTreeMap, BTreeSet};

@@ -61,7 +61,8 @@
 //!   above the other one piece for each contact and the one that faces it;
 //!   and of a diode, each contact joined on metal 1 to the gate strap beside
 //!   it, or to a joint, on one bus;
-//! - of each `pin`, the export of its piece;
+//! - of each port of `interface(...)`, the export of what it names
+//!   ([`interface`]);
 //! - of each symmetry statement ([`symmetry`]), its correspondence, its
 //!   pairs the front end's images of its points taken to the nodes made of
 //!   them, and of each set of gaps between rows that the statements keep

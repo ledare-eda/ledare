@@ -1341,8 +1341,8 @@ fn scopes(
 }
 
 /// Every reference to the track `from` renamed `to`: in `within`, a
-/// `mirror_y`'s `about`, `left_of`, `above` and a column's `pin`, the
-/// positions that take a track.
+/// `mirror_y`'s `about`, `left_of`, `above` and a `between_joins` of the
+/// interface, the positions that take a track.
 fn rename(document: &mut Document, from: &str, to: &str) {
     fn one<K>(r: &mut Ref<K>, from: &str, to: &str) {
         if r.name == from {
