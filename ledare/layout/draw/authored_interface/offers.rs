@@ -1,18 +1,28 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The strips that `continuable(...)` and `reaches(...)` offer to a neighbour
-//! (`resolve_offer_seed`), each along one straight conductor of its site.
+//! The strips that `continuable(...)` and `reaches(...)` offer to a neighbour,
+//! each along one straight conductor of its site (`resolve_offer_seed`): read
+//! and reconciled by site (`read_offers`), then designated in the sites and
+//! guaranteed (`designate`).
 
+use std::collections::{BTreeMap, BTreeSet};
+
+use buffa::{EnumValue, MessageField};
 use circuit_rust_proto::ledare::port;
-use expansion_rust_proto::ledare::stick::{AuthoredAccessLeaf, authored_access_leaf};
+use expansion_rust_proto::ledare::stick::{
+    AuthoredAccessLeaf, AuthoredContinuable, AuthoredInterface, AuthoredReaches,
+    authored_access_leaf,
+};
 use geometry::Rect;
 use physical_interface::Region;
-use physical_interface_rust_proto::ledare::Axis;
+use physical_interface_rust_proto::ledare::{
+    Axis, DesignatedConductor, Guarantee, MatingEnd, MatingOfferGuarantee, guarantee,
+};
 
 use super::context::EvalContext;
-use super::sites::{LeafIdentity, SiteAssembly};
-use super::{edge_axis, edge_word, is_horizontal};
+use super::sites::{LeafIdentity, PortSites, SiteAssembly};
+use super::{OfferRules, edge_axis, edge_word, is_horizontal, parse_edge};
 
 impl EvalContext<'_> {
     /// Resolves an explicit `along = ...` source against the leaves that
@@ -272,11 +282,7 @@ impl EvalContext<'_> {
         to_edges: &[port::Edge],
         outline: Rect,
     ) -> Result<(Axis, Rect), String> {
-        let site_desc = if site_key.is_empty() {
-            format!("port {port:?}")
-        } else {
-            format!("port {port:?} site {site_key:?}")
-        };
+        let site_desc = site_desc(port, site_key);
         let axis_word = |a: Axis| match a {
             Axis::AXIS_HORIZONTAL => "horizontally",
             Axis::AXIS_VERTICAL => "vertically",
@@ -403,4 +409,474 @@ impl EvalContext<'_> {
             )),
         }
     }
+}
+
+/// A port's site as the offers' errors name it.
+fn site_desc(port: &str, site_key: &str) -> String {
+    if site_key.is_empty() {
+        format!("port {port:?}")
+    } else {
+        format!("port {port:?} site {site_key:?}")
+    }
+}
+
+/// How a strip along `axis` runs, as a conflict of designations words it.
+fn axis_name(axis: Axis) -> &'static str {
+    match axis {
+        Axis::AXIS_HORIZONTAL => "horizontal",
+        Axis::AXIS_VERTICAL => "vertical",
+        Axis::AXIS_UNSPECIFIED => "unspecified",
+    }
+}
+
+/// A declaration of an offer as its errors name it: its own words, its site
+/// and the site's layer.
+struct Declared<'a> {
+    what: &'a str,
+    site: &'a str,
+    layer: &'a str,
+}
+
+impl std::fmt::Display for Declared<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} on {} (layer {:?})", self.what, self.site, self.layer)
+    }
+}
+
+impl Declared<'_> {
+    /// The strip that the declaration designates in `region`: the longest
+    /// along `axis` of the full width of `seed`.
+    fn strip(&self, region: &Region, axis: Axis, seed: &Rect) -> Result<Rect, String> {
+        let strip = region.maximal_strip(axis, seed).ok_or_else(|| {
+            format!(
+                "{self}: selected strip ({}, {})-({}, {}) nm is not contained in the site's metal \
+                 region",
+                seed.x0, seed.y0, seed.x1, seed.y1
+            )
+        })?;
+        if strip.x0 >= strip.x1 || strip.y0 >= strip.y1 {
+            return Err(format!("{self}: designated strip has zero area"));
+        }
+        Ok(strip)
+    }
+
+    /// Holds `strip` to reaching the `outline` at each of `edges`, which are
+    /// `offered` as the word says.
+    fn reaches_edges(
+        &self,
+        strip: &Rect,
+        edges: &[port::Edge],
+        outline: &Rect,
+        offered: &str,
+    ) -> Result<(), String> {
+        for &edge in edges {
+            let (actual, expected) = match edge {
+                port::Edge::LEFT => (strip.x0, outline.x0),
+                port::Edge::RIGHT => (strip.x1, outline.x1),
+                port::Edge::BOTTOM => (strip.y0, outline.y0),
+                port::Edge::TOP => (strip.y1, outline.y1),
+                port::Edge::EDGE_UNSPECIFIED => continue,
+            };
+            if actual != expected {
+                return Err(format!(
+                    "{self}: strip ({}, {})-({}, {}) nm does not reach {offered} {:?} outline \
+                     edge (strip ends at {actual} nm, outline edge is {expected} nm)",
+                    strip.x0,
+                    strip.y0,
+                    strip.x1,
+                    strip.y1,
+                    edge_word(edge)
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Holds `strip`, `across` nm wide and `depth` nm long, to what a router
+    /// needs to continue it: the manufacturing grid, the layer's least width
+    /// and a centreline on the grid, where `rules` give them, and a length of
+    /// half its width.
+    ///
+    /// Router-support checks apply only to `continuable`: legal grid, legal
+    /// width, even grid steps across the strip (centre on grid), and
+    /// half-width depth (d >= w/2).
+    fn supports_router(
+        &self,
+        strip: &Rect,
+        across: i64,
+        depth: i64,
+        rules: Option<&OfferRules>,
+    ) -> Result<(), String> {
+        let at = format!(
+            "strip ({}, {})-({}, {}) nm",
+            strip.x0, strip.y0, strip.x1, strip.y1
+        );
+        if let Some(offer_rules) = rules
+            && offer_rules.grid_nm > 0
+        {
+            let g = offer_rules.grid_nm;
+            for (coord_name, val) in [
+                ("x0", strip.x0),
+                ("y0", strip.y0),
+                ("x1", strip.x1),
+                ("y1", strip.y1),
+            ] {
+                if val % g != 0 {
+                    return Err(format!(
+                        "{self}: strip {coord_name} = {val} nm is not on the {g} nm manufacturing \
+                         grid ({at})"
+                    ));
+                }
+            }
+            if let Some(&min_w) = offer_rules.min_widths.get(self.layer)
+                && across < min_w
+            {
+                return Err(format!(
+                    "{self}: strip width {across} nm is narrower than minimum width {min_w} nm \
+                     ({at})"
+                ));
+            }
+            if across % (2 * g) != 0 {
+                return Err(format!(
+                    "{self}: strip width {across} nm is not an even multiple of the {g} nm \
+                     manufacturing grid ({at}); continuation routing requires the strip \
+                     centreline to lie on a grid point"
+                ));
+            }
+        }
+        if 2 * i128::from(depth) < i128::from(across) {
+            return Err(format!(
+                "{self}: strip depth {depth} nm is less than half its width {across} nm (needs at \
+                 least {} nm; {at}); continuation anchoring requires depth >= width / 2",
+                (across + 1) / 2
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// What the declarations of a site offer together: its one straight strip,
+/// the declaration that first designated it, each side that it mates on, by
+/// its number, with whether a parent may continue it there, and the `reaches`
+/// that names each side.
+pub(super) struct SiteOffers {
+    strip: (Axis, Rect),
+    first_label: String,
+    merged_ends: BTreeMap<i32, (port::Edge, bool)>,
+    explicit_reaches: BTreeMap<i32, String>,
+}
+
+impl SiteOffers {
+    fn of(strip: (Axis, Rect), first_label: String) -> SiteOffers {
+        SiteOffers {
+            strip,
+            first_label,
+            merged_ends: BTreeMap::new(),
+            explicit_reaches: BTreeMap::new(),
+        }
+    }
+}
+
+/// The offers of the interface's sites, by port and site, in that order.
+pub(super) type OffersBySite = BTreeMap<(String, String), SiteOffers>;
+
+/// The reading of the offers' declarations: what each is held to, and the
+/// offers so far.
+struct Reading<'a> {
+    ctx: &'a EvalContext<'a>,
+    ports: &'a BTreeMap<String, PortSites>,
+    outline: Rect,
+    rules: Option<&'a OfferRules>,
+    offers: OffersBySite,
+    seen_continuables: BTreeSet<(String, String)>,
+}
+
+/// Resolves and reconciles all active `continuable(...)` and `reaches(...)`
+/// offers per `(port, site)`: designates the single straight strip, computes
+/// its maximal continuous full-width interval, verifies edge coverage (and
+/// router-support rules for `continuable` only), enforces single-designation
+/// agreement across declarations on the same site, and rejects duplicate
+/// explicit `reaches` offers on the same `(port, site, side)`.
+pub(super) fn read_offers(
+    ctx: &EvalContext<'_>,
+    authored: &AuthoredInterface,
+    ports: &BTreeMap<String, PortSites>,
+    outline: Rect,
+    rules: Option<&OfferRules>,
+) -> Result<OffersBySite, String> {
+    let mut reading = Reading {
+        ctx,
+        ports,
+        outline,
+        rules,
+        offers: BTreeMap::new(),
+        seen_continuables: BTreeSet::new(),
+    };
+    for ac in &authored.continuables {
+        reading.continuable(ac)?;
+    }
+    for ar in &authored.reaches {
+        reading.reaches(ar)?;
+    }
+    Ok(reading.offers)
+}
+
+impl Reading<'_> {
+    fn continuable(&mut self, ac: &AuthoredContinuable) -> Result<(), String> {
+        let site_desc = site_desc(&ac.port, &ac.site_key);
+        let decl_label = if ac.label.is_empty() {
+            format!("`continuable` on {site_desc}")
+        } else {
+            format!("`{}`", ac.label)
+        };
+        if !self
+            .seen_continuables
+            .insert((ac.port.clone(), ac.site_key.clone()))
+        {
+            return Err(format!(
+                "duplicate active `continuable` guarantee on {site_desc}: one site offers at most \
+                 one continuable conductor"
+            ));
+        }
+        let Some(port) = self.ports.get(&ac.port) else {
+            return Err(format!(
+                "`continuable` references unknown port {:?}",
+                ac.port
+            ));
+        };
+        let Some(assembly) = port.sites.iter().find(|a| a.site.key == ac.site_key) else {
+            return Err(format!(
+                "`continuable` on port {:?} references unknown site {:?}",
+                ac.port, ac.site_key
+            ));
+        };
+        let to_edges: Vec<port::Edge> = if ac.to_edge.is_empty() {
+            Vec::new()
+        } else {
+            vec![parse_edge(&ac.to_edge)?]
+        };
+        let (axis, seed_rect) = self.ctx.resolve_offer_seed(
+            "`continuable`",
+            &ac.port,
+            &ac.site_key,
+            ac.along.as_option(),
+            assembly,
+            &to_edges,
+            self.outline,
+        )?;
+        let declared = Declared {
+            what: "`continuable`",
+            site: &site_desc,
+            layer: &assembly.site.layer,
+        };
+        let strip = declared.strip(&assembly.region, axis, &seed_rect)?;
+        let (across, depth, both_ends) = match axis {
+            Axis::AXIS_HORIZONTAL => (
+                strip.y1 - strip.y0,
+                strip.x1 - strip.x0,
+                [port::Edge::LEFT, port::Edge::RIGHT],
+            ),
+            Axis::AXIS_VERTICAL => (
+                strip.x1 - strip.x0,
+                strip.y1 - strip.y0,
+                [port::Edge::BOTTOM, port::Edge::TOP],
+            ),
+            Axis::AXIS_UNSPECIFIED => {
+                return Err(format!(
+                    "`continuable` on {site_desc}: designated strip has unspecified orientation"
+                ));
+            }
+        };
+        let promised_edges = if to_edges.is_empty() {
+            both_ends.to_vec()
+        } else {
+            to_edges
+        };
+        declared.reaches_edges(&strip, &promised_edges, &self.outline, "promised")?;
+        declared.supports_router(&strip, across, depth, self.rules)?;
+
+        let state = self
+            .offers
+            .entry((ac.port.clone(), ac.site_key.clone()))
+            .or_insert_with(|| SiteOffers::of((axis, strip), decl_label));
+        for &side in &promised_edges {
+            state
+                .merged_ends
+                .insert(EnumValue::from(side).to_i32(), (side, true));
+        }
+        Ok(())
+    }
+
+    fn reaches(&mut self, ar: &AuthoredReaches) -> Result<(), String> {
+        let site_desc = site_desc(&ar.port, &ar.site_key);
+        let decl_label = if !ar.label.is_empty() {
+            format!("`{}`", ar.label)
+        } else if !ar.from_group.is_empty() {
+            format!(
+                "`reaches_group({:?})` (member {:?})",
+                ar.from_group, ar.port
+            )
+        } else {
+            format!("`reaches` on {site_desc}")
+        };
+        let Some(port) = self.ports.get(&ar.port) else {
+            return Err(format!(
+                "{decl_label} references unknown port {:?}",
+                ar.port
+            ));
+        };
+        let Some(assembly) = port.sites.iter().find(|a| a.site.key == ar.site_key) else {
+            return Err(format!(
+                "{decl_label} references unknown site {:?}",
+                ar.site_key
+            ));
+        };
+        if ar.to_edges.is_empty() {
+            return Err(format!(
+                "{decl_label} on {site_desc}: `to` must name at least one outline edge"
+            ));
+        }
+        let mut to_edges = Vec::with_capacity(ar.to_edges.len());
+        for word in &ar.to_edges {
+            let e = parse_edge(word)?;
+            if to_edges.contains(&e) {
+                return Err(format!(
+                    "{decl_label} on {site_desc}: `to` names edge {word:?} more than once"
+                ));
+            }
+            to_edges.push(e);
+        }
+        let (axis, seed_rect) = self.ctx.resolve_offer_seed(
+            &decl_label,
+            &ar.port,
+            &ar.site_key,
+            ar.along.as_option(),
+            assembly,
+            &to_edges,
+            self.outline,
+        )?;
+        let declared = Declared {
+            what: &decl_label,
+            site: &site_desc,
+            layer: &assembly.site.layer,
+        };
+        // Geometric mating check: full-width coverage by the site up to and
+        // including every offered local outline edge, with positive depth.
+        // Router-support depth/grid checks do NOT apply to plain `reaches`.
+        let strip = declared.strip(&assembly.region, axis, &seed_rect)?;
+        declared.reaches_edges(&strip, &to_edges, &self.outline, "offered")?;
+
+        let state = self
+            .offers
+            .entry((ar.port.clone(), ar.site_key.clone()))
+            .or_insert_with(|| SiteOffers::of((axis, strip), decl_label.clone()));
+        state.mate(&declared, (axis, strip), &to_edges)
+    }
+}
+
+impl SiteOffers {
+    /// Adds the `reaches` `declared` of `strip` at `edges`, which must be the
+    /// site's one strip, at sides that no other `reaches` names.
+    fn mate(
+        &mut self,
+        declared: &Declared<'_>,
+        strip: (Axis, Rect),
+        edges: &[port::Edge],
+    ) -> Result<(), String> {
+        let Declared {
+            what: decl_label,
+            site: site_desc,
+            layer,
+        } = declared;
+        // Reject duplicate explicit `reaches` offers on the same `(port, site, side)`.
+        for &edge in edges {
+            let code = EnumValue::from(edge).to_i32();
+            if let Some(prev_label) = self.explicit_reaches.get(&code) {
+                return Err(format!(
+                    "duplicate explicit mating offer on {site_desc} side {:?}: {decl_label} \
+                     conflicts with earlier {prev_label}",
+                    edge_word(edge)
+                ));
+            }
+        }
+        // Enforce single straight strip designation per site across all
+        // active `continuable` and `reaches` declarations.
+        if self.strip != strip {
+            let (prev_axis, prev_strip) = self.strip;
+            let (axis, strip) = strip;
+            return Err(format!(
+                "conflicting strip designations on {site_desc} (layer {layer:?}): {} designates \
+                 {} strip ({}, {})-({}, {}) nm, whereas {decl_label} designates {} strip ({}, \
+                 {})-({}, {}) nm: one site can designate at most one straight strip",
+                self.first_label,
+                axis_name(prev_axis),
+                prev_strip.x0,
+                prev_strip.y0,
+                prev_strip.x1,
+                prev_strip.y1,
+                axis_name(axis),
+                strip.x0,
+                strip.y0,
+                strip.x1,
+                strip.y1
+            ));
+        }
+        for &edge in edges {
+            let code = EnumValue::from(edge).to_i32();
+            self.explicit_reaches.insert(code, decl_label.to_string());
+            self.merged_ends.entry(code).or_insert((edge, false));
+        }
+        Ok(())
+    }
+}
+
+/// Designates each site's strip in the site (`Site.designated`), with the
+/// ends that it mates on: the guarantee of each end, by port, site and side.
+pub(super) fn designate(
+    offers: OffersBySite,
+    ports: &mut BTreeMap<String, PortSites>,
+) -> Vec<Guarantee> {
+    let mut mating_guarantees: Vec<Guarantee> = Vec::new();
+    for ((port_name, site_key), state) in offers {
+        let Some(port) = ports.get_mut(&port_name) else {
+            continue;
+        };
+        let Some(assembly) = port.sites.iter_mut().find(|a| a.site.key == site_key) else {
+            continue;
+        };
+        let (axis, strip) = state.strip;
+        let mating_ends: Vec<MatingEnd> = state
+            .merged_ends
+            .values()
+            .map(|&(side, continuable)| MatingEnd {
+                side: EnumValue::from(side),
+                continuable,
+                ..Default::default()
+            })
+            .collect();
+        assembly.site.designated = MessageField::some(DesignatedConductor {
+            x0: strip.x0,
+            y0: strip.y0,
+            x1: strip.x1,
+            y1: strip.y1,
+            orientation: EnumValue::from(axis),
+            mating_ends,
+            ..Default::default()
+        });
+        for &(side, continuable) in state.merged_ends.values() {
+            mating_guarantees.push(Guarantee {
+                kind: Some(guarantee::Kind::MatingOffer(Box::new(
+                    MatingOfferGuarantee {
+                        port: port_name.clone(),
+                        site_key: site_key.clone(),
+                        side: EnumValue::from(side),
+                        continuable,
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            });
+        }
+    }
+    mating_guarantees
 }

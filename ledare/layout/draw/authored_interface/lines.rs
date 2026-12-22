@@ -3,22 +3,26 @@
 
 //! Where the authored lines stand, in exact quarter-nm: a wire's, a rail's or a
 //! child's own line (`eval_line_source`), a mirror's axis (`eval_mirror`), and
-//! the landmarks and midpoints made of them (`eval_line_checked`).
+//! the landmarks and midpoints made of them (`eval_line_checked`); the
+//! landmarks that the interface publishes (`Landmarks`), and each `line_at` held
+//! to them (`verify_line_positions`).
 
 use std::collections::{BTreeSet, HashMap};
 
+use buffa::EnumValue;
 use expansion_rust_proto::ledare::stick::{
-    AuthoredLine, AuthoredLineSource, authored_line, authored_line_source,
+    AuthoredInterface, AuthoredLine, AuthoredLineAt, AuthoredLineSource, authored_line,
+    authored_line_source,
 };
 use geometry::Rect;
 use graph_rust_proto::ledare::routing::{Node, correspondence, node};
 use lowering_rust_proto::ledare::lowering::{MirrorAxis, MirrorSource, mirror_source};
 use physical_interface::format_quarter_nm;
-use physical_interface_rust_proto::ledare::Axis;
+use physical_interface_rust_proto::ledare::{Axis, Landmark};
 use placed_rust_proto::ledare::rows::Rows;
 
 use super::context::EvalContext;
-use super::{is_horizontal, rect_of};
+use super::{OfferRules, is_horizontal, rect_of};
 
 impl EvalContext<'_> {
     fn eval_line_source(&self, src: &AuthoredLineSource) -> Result<(Axis, i128), String> {
@@ -504,7 +508,7 @@ impl EvalContext<'_> {
         }
     }
 
-    pub(super) fn eval_line(
+    fn eval_line(
         &self,
         line: &AuthoredLine,
         landmark_defs: &HashMap<&str, &AuthoredLine>,
@@ -518,7 +522,7 @@ impl EvalContext<'_> {
             })
     }
 
-    pub(super) fn eval_line_checked(
+    fn eval_line_checked(
         &self,
         line: &AuthoredLine,
         landmark_defs: &HashMap<&str, &AuthoredLine>,
@@ -665,7 +669,7 @@ fn netted_row_box(rows: &Rows, row_name: &str) -> Option<Rect> {
     Rect::bounding(rects)
 }
 
-pub(super) enum LineEvalError {
+enum LineEvalError {
     MissingSupport(String),
     NonQuarterMidpoint {
         axis: Axis,
@@ -674,7 +678,7 @@ pub(super) enum LineEvalError {
     },
 }
 
-pub(super) fn format_eighth_nm(eighth_nm: i128) -> String {
+fn format_eighth_nm(eighth_nm: i128) -> String {
     let sign = if eighth_nm < 0 { "-" } else { "" };
     let mag = eighth_nm.unsigned_abs();
     let whole = mag / 8;
@@ -689,4 +693,155 @@ pub(super) fn format_eighth_nm(eighth_nm: i128) -> String {
         _ => ".875",
     };
     format!("{sign}{whole}{frac} nm")
+}
+
+/// The name of the coordinate at which a line along `axis` stands.
+fn coordinate(axis: Axis) -> &'static str {
+    if axis == Axis::AXIS_VERTICAL {
+        "x"
+    } else {
+        "y"
+    }
+}
+
+/// The interface's landmarks as its lines are evaluated: each one's
+/// definition by its name, those evaluated, each its axis and its place in
+/// quarter-nm, and those whose evaluation is under way, by which a cycle is
+/// found.
+pub(super) struct Landmarks<'a> {
+    defs: HashMap<&'a str, &'a AuthoredLine>,
+    resolved: HashMap<String, (Axis, i128)>,
+    visiting: BTreeSet<String>,
+}
+
+impl<'a> Landmarks<'a> {
+    /// Every landmark of `authored` evaluated, in their order, and as the
+    /// interface publishes them.
+    pub(super) fn evaluated(
+        ctx: &EvalContext<'_>,
+        authored: &'a AuthoredInterface,
+    ) -> Result<(Landmarks<'a>, Vec<Landmark>), String> {
+        let mut landmarks = Landmarks {
+            defs: authored
+                .landmarks
+                .iter()
+                .filter_map(|lm| lm.line.as_option().map(|line| (lm.name.as_str(), line)))
+                .collect(),
+            resolved: HashMap::new(),
+            visiting: BTreeSet::new(),
+        };
+        let mut emitted: Vec<Landmark> = Vec::with_capacity(authored.landmarks.len());
+        for lm in &authored.landmarks {
+            let line = lm
+                .line
+                .as_option()
+                .ok_or_else(|| format!("landmark {:?} has no line definition", lm.name))?;
+            let (axis, q) = ctx.eval_line(
+                line,
+                &landmarks.defs,
+                &mut landmarks.resolved,
+                &mut landmarks.visiting,
+            )?;
+            let q_i64 = i64::try_from(q).map_err(|_| {
+                format!(
+                    "landmark {:?} quarter-nm coordinate {q} exceeds 64-bit range",
+                    lm.name
+                )
+            })?;
+            landmarks.resolved.insert(lm.name.clone(), (axis, q));
+            emitted.push(Landmark {
+                name: lm.name.clone(),
+                axis: EnumValue::from(axis),
+                coordinate_quarter_nm: q_i64,
+                ..Default::default()
+            });
+        }
+        Ok((landmarks, emitted))
+    }
+
+    /// The axis of the landmark `name`, if it is one.
+    pub(super) fn axis_of(&self, name: &str) -> Option<Axis> {
+        self.resolved.get(name).map(|(axis, _)| *axis)
+    }
+}
+
+/// Holds every `line_at` of `authored`, both local and guaranteed, to where
+/// its line stands, in exact quarter-nm; `frame_desc` names the frame whose
+/// coordinates they give.
+pub(super) fn verify_line_positions(
+    ctx: &EvalContext<'_>,
+    authored: &AuthoredInterface,
+    landmarks: &mut Landmarks<'_>,
+    rules: Option<&OfferRules>,
+    frame_desc: &str,
+) -> Result<(), String> {
+    for la in &authored.line_positions {
+        let line = la.line.as_option().ok_or_else(|| {
+            format!(
+                "`line_at` on {} in {frame_desc} failed (missing support): no line definition",
+                la.label
+            )
+        })?;
+        let want_axis = la.axis.as_known().unwrap_or(Axis::AXIS_UNSPECIFIED);
+        if let Some(r) = rules
+            && r.grid_nm > 0
+            && la.at_nm % r.grid_nm != 0
+        {
+            let coord = coordinate(want_axis);
+            return Err(format!(
+                "`line_at` on {} in {frame_desc} failed: requested {coord} = {} nm is off the {} \
+                 nm manufacturing grid",
+                la.label, la.at_nm, r.grid_nm
+            ));
+        }
+        let evaluated = ctx.eval_line_checked(
+            line,
+            &landmarks.defs,
+            &mut landmarks.resolved,
+            &mut landmarks.visiting,
+        );
+        verify_line_at(la, want_axis, evaluated, frame_desc)?;
+    }
+    Ok(())
+}
+
+/// Holds the `line_at` `la` to its line as `evaluated`: along `want_axis`,
+/// where that is given, and at the coordinate that it requests.
+fn verify_line_at(
+    la: &AuthoredLineAt,
+    want_axis: Axis,
+    evaluated: Result<(Axis, i128), LineEvalError>,
+    frame_desc: &str,
+) -> Result<(), String> {
+    let mismatch = |axis: Axis| {
+        format!(
+            "`line_at` on {} in {frame_desc}: orientation mismatch (expected {want_axis:?}, got \
+             {axis:?})",
+            la.label
+        )
+    };
+    let elsewhere = |axis: Axis, measured: String| {
+        let coord = coordinate(axis);
+        format!(
+            "`line_at` on {} in {frame_desc} failed (wrong coordinate): requested {coord} = {} \
+             nm, measured {coord} = {measured}",
+            la.label, la.at_nm
+        )
+    };
+    let turned = |axis: Axis| want_axis != Axis::AXIS_UNSPECIFIED && axis != want_axis;
+    match evaluated {
+        Err(LineEvalError::MissingSupport(detail)) => Err(format!(
+            "`line_at` on {} in {frame_desc} failed (missing support): {detail}",
+            la.label
+        )),
+        Err(LineEvalError::NonQuarterMidpoint { axis, .. }) if turned(axis) => Err(mismatch(axis)),
+        Err(LineEvalError::NonQuarterMidpoint {
+            axis, eighth_nm, ..
+        }) => Err(elsewhere(axis, format_eighth_nm(eighth_nm))),
+        Ok((axis, _)) if turned(axis) => Err(mismatch(axis)),
+        Ok((axis, q)) if q != i128::from(la.at_nm) * 4 => {
+            Err(elsewhere(axis, format_quarter_nm(q)))
+        }
+        Ok(_) => Ok(()),
+    }
 }

@@ -3,12 +3,16 @@
 
 //! The authored ports' sites (`assemble_site`): the metal that each access leaf
 //! gives (`collect_leaf`), and its union on one layer, connected, with the
-//! straight conductor's way and the designated strip that it keeps.
+//! straight conductor's way and the designated strip that it keeps; and the
+//! ports with their sites, no two sites' metal overlapping (`assemble_ports`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use buffa::{EnumValue, MessageField};
-use expansion_rust_proto::ledare::stick::{AuthoredAccessLeaf, AuthoredSite, authored_access_leaf};
+use expansion_rust_proto::ledare::stick::{
+    AuthoredAccessLeaf, AuthoredChildSite, AuthoredInterface, AuthoredRail, AuthoredSegments,
+    AuthoredSite, authored_access_leaf,
+};
 use geometry::Rect;
 use graph_rust_proto::ledare::routing::node;
 use physical_interface::Region;
@@ -207,313 +211,333 @@ impl EvalContext<'_> {
         label: &str,
         leaf: &AuthoredAccessLeaf,
     ) -> Result<LeafContribData, String> {
+        let at = LeafAt {
+            port: port_name,
+            site: site_desc,
+            label,
+        };
         match &leaf.kind {
-            Some(authored_access_leaf::Kind::Segments(segs)) => {
-                if segs.segments.is_empty() {
-                    return Err(format!("{site_desc} ({label}): has no segments"));
-                }
-                let mut layer = String::new();
-                let mut rects = Vec::new();
-                let mut orient = segs
-                    .straight_orientation
-                    .as_known()
-                    .unwrap_or(Axis::AXIS_UNSPECIFIED);
-                let mut per_input_rect = BTreeMap::new();
-                for seg_name in &segs.segments {
-                    let (seg_layer, seg_net, seg_rects) =
-                        self.segment_shapes(seg_name, segs.expand_whole_run, Some(port_name))?;
-                    if !seg_net.is_empty() && seg_net != port_name {
-                        return Err(format!(
-                            "{site_desc} ({label}): segment `{seg_name}` is on net {seg_net:?}, \
-                             not declared port {port_name:?}"
-                        ));
-                    }
-                    if layer.is_empty() {
-                        layer = seg_layer;
-                    } else if layer != seg_layer {
-                        return Err(format!(
-                            "{site_desc} ({label}): segments mix layers {layer:?} and {seg_layer:?}"
-                        ));
-                    }
-                    if let Some(seg) = self.segments.get(seg_name.as_str()).copied() {
-                        let s_axis = if is_horizontal(seg) {
-                            Axis::AXIS_HORIZONTAL
-                        } else {
-                            Axis::AXIS_VERTICAL
-                        };
-                        if segs.segments.len() > 1
-                            && orient != Axis::AXIS_UNSPECIFIED
-                            && orient != s_axis
-                        {
-                            orient = Axis::AXIS_UNSPECIFIED;
-                        }
-                    }
-                    if let Some(r) = Rect::bounding(seg_rects.iter().copied()) {
-                        per_input_rect.insert(seg_name.clone(), r);
-                    }
-                    rects.extend(seg_rects);
-                }
-                let expanded_segments = self.expand_authored_segments(segs);
-                let mut rect_by_segment = BTreeMap::new();
-                if segs.segments.len() == 1 && !segs.expand_whole_run {
-                    if let Some(r) = Rect::bounding(rects.iter().copied()) {
-                        rect_by_segment.insert(segs.segments[0].clone(), r);
-                    }
-                } else {
-                    let fallback = Rect::bounding(rects.iter().copied());
-                    for s in &expanded_segments {
-                        let seg_rect = self
-                            .segment_shapes(s, false, None)
-                            .ok()
-                            .and_then(|(_, _, rs)| Rect::bounding(rs))
-                            .or_else(|| per_input_rect.get(s).copied())
-                            .or(fallback);
-                        if let Some(r) = seg_rect {
-                            rect_by_segment.insert(s.clone(), r);
-                        }
-                    }
-                }
-                Ok(LeafContribData {
-                    label: label.to_string(),
-                    layer,
-                    rects,
-                    orientation: orient,
-                    origins: Vec::new(),
-                    designated: None,
-                    identity: LeafIdentity::Segments {
-                        expanded_segments,
-                        rect_by_segment,
-                    },
-                })
-            }
-            Some(authored_access_leaf::Kind::Rail(rail)) => {
-                let row = self
-                    .row_by_name
-                    .get(rail.row.as_str())
-                    .copied()
-                    .ok_or_else(|| {
-                        format!("{site_desc} ({label}): placed row `{}` not found", rail.row)
-                    })?;
-                let rc = row.rail.as_option().ok_or_else(|| {
-                    format!("{site_desc} ({label}): row `{}` has no tap rail", rail.row)
-                })?;
-                let shape = rc.shape.as_option().ok_or_else(|| {
-                    format!("{site_desc} ({label}): rail `{}` has no shape", rail.row)
-                })?;
-                if shape.net != port_name {
-                    return Err(format!(
-                        "{site_desc} ({label}): rail `{}` carries net {:?}, not declared port \
-                         {port_name:?}",
-                        rail.row, shape.net
-                    ));
-                }
-                let rail_rect = rect_of(shape.rect.as_option()).ok_or_else(|| {
-                    format!(
-                        "{site_desc} ({label}): rail `{}` has no rectangle",
-                        rail.row
-                    )
-                })?;
-                let mut rects = vec![rail_rect];
-                let exact_extra = self.expand_segment_names(&rail.extra_segments, false);
-                let mut rect_by_segment = BTreeMap::new();
-                for seg_name in &exact_extra {
-                    let (seg_layer, seg_net, seg_rects) =
-                        self.segment_shapes(seg_name, false, None)?;
-                    if !seg_net.is_empty() && seg_net != port_name {
-                        return Err(format!(
-                            "{site_desc} ({label}): rail continuation `{seg_name}` carries net \
-                             {seg_net:?}, not {port_name:?}"
-                        ));
-                    }
-                    if seg_layer != shape.layer {
-                        return Err(format!(
-                            "{site_desc} ({label}): rail continuation `{seg_name}` is on layer \
-                             {seg_layer:?}, not rail layer {:?}",
-                            shape.layer
-                        ));
-                    }
-                    if let Some(r) = Rect::bounding(seg_rects.iter().copied()) {
-                        rect_by_segment.insert(seg_name.clone(), r);
-                    }
-                    rects.extend(seg_rects);
-                }
-                Ok(LeafContribData {
-                    label: label.to_string(),
-                    layer: shape.layer.clone(),
-                    rects,
-                    orientation: Axis::AXIS_HORIZONTAL,
-                    origins: Vec::new(),
-                    designated: None,
-                    identity: LeafIdentity::Rail {
-                        row: rail.row.clone(),
-                        rail_rect,
-                        extra_segments: exact_extra,
-                        rect_by_segment,
-                    },
-                })
-            }
-            Some(authored_access_leaf::Kind::ChildSite(cs)) => {
-                let (row, contact) =
-                    self.contacts
-                        .get(cs.contact.as_str())
-                        .copied()
-                        .ok_or_else(|| {
-                            format!(
-                                "{site_desc} ({label}): placed contact `{}` not found",
-                                cs.contact
-                            )
-                        })?;
-                let shape = contact.shape.as_option().ok_or_else(|| {
-                    format!(
-                        "{site_desc} ({label}): contact `{}` has no shape",
-                        cs.contact
-                    )
-                })?;
-                if shape.net != port_name {
-                    return Err(format!(
-                        "{site_desc} ({label}): child site `{}.{}` connects to net {:?}, not \
-                         declared port {port_name:?}",
-                        cs.instance, cs.child_port, shape.net
-                    ));
-                }
-                let (rects, is_rectangle, bounds) = if contact.checked_site {
-                    let proto_reg = contact.site_region.as_option().ok_or_else(|| {
-                        format!(
-                            "{site_desc} ({label}): checked child contact `{}` is missing \
-                             canonical site_region",
-                            cs.contact
-                        )
-                    })?;
-                    let reg = Region::from_proto_normalized(proto_reg).map_err(|e| {
-                        format!(
-                            "{site_desc} ({label}): invalid site region on `{}`: {e}",
-                            cs.contact
-                        )
-                    })?;
-                    let b = reg.bounds().ok_or_else(|| {
-                        format!(
-                            "{site_desc} ({label}): empty site region on `{}`",
-                            cs.contact
-                        )
-                    })?;
-                    (reg.rects().to_vec(), reg.is_rectangle(), b)
-                } else {
-                    let r = rect_of(shape.rect.as_option()).ok_or_else(|| {
-                        format!(
-                            "{site_desc} ({label}): contact `{}` has no rect",
-                            cs.contact
-                        )
-                    })?;
-                    (vec![r], true, r)
-                };
-                let orientation = contact
-                    .site_orientation
-                    .as_known()
-                    .unwrap_or(Axis::AXIS_UNSPECIFIED);
-                let is_subcell = self
-                    .is_subcell
-                    .get(&(row.name.as_str(), cs.instance.as_str()))
-                    .copied()
-                    .unwrap_or(false);
-                let origins = if !contact.site_origins.is_empty() {
-                    contact.site_origins.clone()
-                } else if contact.checked_site && !is_subcell {
-                    vec![SiteOrigin {
-                        instance: cs.instance.clone(),
-                        port: cs.child_port.clone(),
-                        site_key: contact.site_key.clone(),
-                        ..Default::default()
-                    }]
-                } else {
-                    Vec::new()
-                };
-                let designated = if contact.checked_site
-                    && let Some(dr) = rect_of(contact.site_designated_rect.as_option())
-                {
-                    let d_axis = contact
-                        .site_designated_orientation
-                        .as_known()
-                        .filter(|&a| a != Axis::AXIS_UNSPECIFIED)
-                        .unwrap_or(orientation);
-                    (d_axis != Axis::AXIS_UNSPECIFIED).then_some((d_axis, dr))
-                } else {
-                    None
-                };
-                let instance = if cs.instance.is_empty() {
-                    contact.device.clone()
-                } else {
-                    cs.instance.clone()
-                };
-                Ok(LeafContribData {
-                    label: label.to_string(),
-                    layer: shape.layer.clone(),
-                    rects,
-                    orientation,
-                    origins,
-                    designated,
-                    identity: LeafIdentity::ChildSite {
-                        contact: cs.contact.clone(),
-                        instance,
-                        designated,
-                        orientation,
-                        is_rectangle,
-                        bounds,
-                    },
-                })
-            }
+            Some(authored_access_leaf::Kind::Segments(segs)) => self.segments_leaf(&at, segs),
+            Some(authored_access_leaf::Kind::Rail(rail)) => self.rail_leaf(&at, rail),
+            Some(authored_access_leaf::Kind::ChildSite(cs)) => self.child_site_leaf(&at, cs),
             Some(authored_access_leaf::Kind::PinNode(node_name)) => {
-                if let Some(shape) =
-                    self.export_pins
-                        .get(&(port_name.to_string(), node_name.clone(), false))
-                {
-                    let r = rect_of(shape.rect.as_option()).ok_or_else(|| {
-                        format!("{site_desc} ({label}): pin node `{node_name}` has no rect")
-                    })?;
-                    return Ok(LeafContribData {
-                        label: label.to_string(),
-                        layer: shape.layer.clone(),
-                        rects: vec![r],
-                        orientation: Axis::AXIS_UNSPECIFIED,
-                        origins: Vec::new(),
-                        designated: None,
-                        identity: LeafIdentity::PinNode {
-                            node: node_name.clone(),
-                        },
-                    });
-                }
-                let source = match self
-                    .nodes
-                    .get(node_name.as_str())
-                    .and_then(|n| n.kind.as_ref())
-                {
-                    Some(node::Kind::Pin(p)) => p.source.as_str(),
-                    _ => node_name.as_str(),
-                };
-                let shape = self.pins_by_name.get(source).copied().ok_or_else(|| {
-                    format!("{site_desc} ({label}): pin node `{node_name}` not found")
-                })?;
-                if shape.net != port_name {
-                    return Err(format!(
-                        "{site_desc} ({label}): pin `{source}` carries net {:?}, not {port_name:?}",
-                        shape.net
-                    ));
-                }
-                let r = rect_of(shape.rect.as_option())
-                    .ok_or_else(|| format!("{site_desc} ({label}): pin `{source}` has no rect"))?;
-                Ok(LeafContribData {
-                    label: label.to_string(),
-                    layer: shape.layer.clone(),
-                    rects: vec![r],
-                    orientation: Axis::AXIS_UNSPECIFIED,
-                    origins: Vec::new(),
-                    designated: None,
-                    identity: LeafIdentity::PinNode {
-                        node: node_name.clone(),
-                    },
-                })
+                self.pin_node_leaf(&at, node_name)
             }
-            None => Err(format!("{site_desc} ({label}): missing leaf kind")),
+            None => Err(format!("{at}: missing leaf kind")),
         }
+    }
+
+    /// The metal of routing segments, or of their whole runs, with each
+    /// segment's own rectangle.
+    fn segments_leaf(
+        &self,
+        at: &LeafAt<'_>,
+        segs: &AuthoredSegments,
+    ) -> Result<LeafContribData, String> {
+        let port = at.port;
+        if segs.segments.is_empty() {
+            return Err(format!("{at}: has no segments"));
+        }
+        let mut layer = String::new();
+        let mut rects = Vec::new();
+        let mut orient = segs
+            .straight_orientation
+            .as_known()
+            .unwrap_or(Axis::AXIS_UNSPECIFIED);
+        let mut per_input_rect = BTreeMap::new();
+        for seg_name in &segs.segments {
+            let (seg_layer, seg_net, seg_rects) =
+                self.segment_shapes(seg_name, segs.expand_whole_run, Some(port))?;
+            if !seg_net.is_empty() && seg_net != port {
+                return Err(format!(
+                    "{at}: segment `{seg_name}` is on net {seg_net:?}, \
+                     not declared port {port:?}"
+                ));
+            }
+            if layer.is_empty() {
+                layer = seg_layer;
+            } else if layer != seg_layer {
+                return Err(format!(
+                    "{at}: segments mix layers {layer:?} and {seg_layer:?}"
+                ));
+            }
+            if let Some(seg) = self.segments.get(seg_name.as_str()).copied() {
+                let s_axis = if is_horizontal(seg) {
+                    Axis::AXIS_HORIZONTAL
+                } else {
+                    Axis::AXIS_VERTICAL
+                };
+                if segs.segments.len() > 1 && orient != Axis::AXIS_UNSPECIFIED && orient != s_axis {
+                    orient = Axis::AXIS_UNSPECIFIED;
+                }
+            }
+            if let Some(r) = Rect::bounding(seg_rects.iter().copied()) {
+                per_input_rect.insert(seg_name.clone(), r);
+            }
+            rects.extend(seg_rects);
+        }
+        let expanded_segments = self.expand_authored_segments(segs);
+        let mut rect_by_segment = BTreeMap::new();
+        if segs.segments.len() == 1 && !segs.expand_whole_run {
+            if let Some(r) = Rect::bounding(rects.iter().copied()) {
+                rect_by_segment.insert(segs.segments[0].clone(), r);
+            }
+        } else {
+            let fallback = Rect::bounding(rects.iter().copied());
+            for s in &expanded_segments {
+                let seg_rect = self
+                    .segment_shapes(s, false, None)
+                    .ok()
+                    .and_then(|(_, _, rs)| Rect::bounding(rs))
+                    .or_else(|| per_input_rect.get(s).copied())
+                    .or(fallback);
+                if let Some(r) = seg_rect {
+                    rect_by_segment.insert(s.clone(), r);
+                }
+            }
+        }
+        Ok(LeafContribData {
+            label: at.label.to_string(),
+            layer,
+            rects,
+            orientation: orient,
+            origins: Vec::new(),
+            designated: None,
+            identity: LeafIdentity::Segments {
+                expanded_segments,
+                rect_by_segment,
+            },
+        })
+    }
+
+    /// The metal of a row's tap rail and of the segments that continue it.
+    fn rail_leaf(&self, at: &LeafAt<'_>, rail: &AuthoredRail) -> Result<LeafContribData, String> {
+        let port = at.port;
+        let row = self
+            .row_by_name
+            .get(rail.row.as_str())
+            .copied()
+            .ok_or_else(|| format!("{at}: placed row `{}` not found", rail.row))?;
+        let rc = row
+            .rail
+            .as_option()
+            .ok_or_else(|| format!("{at}: row `{}` has no tap rail", rail.row))?;
+        let shape = rc
+            .shape
+            .as_option()
+            .ok_or_else(|| format!("{at}: rail `{}` has no shape", rail.row))?;
+        if shape.net != port {
+            return Err(format!(
+                "{at}: rail `{}` carries net {:?}, not declared port \
+                 {port:?}",
+                rail.row, shape.net
+            ));
+        }
+        let rail_rect = rect_of(shape.rect.as_option())
+            .ok_or_else(|| format!("{at}: rail `{}` has no rectangle", rail.row))?;
+        let mut rects = vec![rail_rect];
+        let exact_extra = self.expand_segment_names(&rail.extra_segments, false);
+        let mut rect_by_segment = BTreeMap::new();
+        for seg_name in &exact_extra {
+            let (seg_layer, seg_net, seg_rects) = self.segment_shapes(seg_name, false, None)?;
+            if !seg_net.is_empty() && seg_net != port {
+                return Err(format!(
+                    "{at}: rail continuation `{seg_name}` carries net \
+                     {seg_net:?}, not {port:?}"
+                ));
+            }
+            if seg_layer != shape.layer {
+                return Err(format!(
+                    "{at}: rail continuation `{seg_name}` is on layer \
+                     {seg_layer:?}, not rail layer {:?}",
+                    shape.layer
+                ));
+            }
+            if let Some(r) = Rect::bounding(seg_rects.iter().copied()) {
+                rect_by_segment.insert(seg_name.clone(), r);
+            }
+            rects.extend(seg_rects);
+        }
+        Ok(LeafContribData {
+            label: at.label.to_string(),
+            layer: shape.layer.clone(),
+            rects,
+            orientation: Axis::AXIS_HORIZONTAL,
+            origins: Vec::new(),
+            designated: None,
+            identity: LeafIdentity::Rail {
+                row: rail.row.clone(),
+                rail_rect,
+                extra_segments: exact_extra,
+                rect_by_segment,
+            },
+        })
+    }
+
+    /// The metal of a placed child's site: its exact region where the child's
+    /// interface is checked, else its contact's rectangle; with where it came
+    /// from and the strip that it designates.
+    fn child_site_leaf(
+        &self,
+        at: &LeafAt<'_>,
+        cs: &AuthoredChildSite,
+    ) -> Result<LeafContribData, String> {
+        let port = at.port;
+        let (row, contact) = self
+            .contacts
+            .get(cs.contact.as_str())
+            .copied()
+            .ok_or_else(|| format!("{at}: placed contact `{}` not found", cs.contact))?;
+        let shape = contact
+            .shape
+            .as_option()
+            .ok_or_else(|| format!("{at}: contact `{}` has no shape", cs.contact))?;
+        if shape.net != port {
+            return Err(format!(
+                "{at}: child site `{}.{}` connects to net {:?}, not \
+                 declared port {port:?}",
+                cs.instance, cs.child_port, shape.net
+            ));
+        }
+        let (rects, is_rectangle, bounds) = if contact.checked_site {
+            let proto_reg = contact.site_region.as_option().ok_or_else(|| {
+                format!(
+                    "{at}: checked child contact `{}` is missing \
+                     canonical site_region",
+                    cs.contact
+                )
+            })?;
+            let reg = Region::from_proto_normalized(proto_reg)
+                .map_err(|e| format!("{at}: invalid site region on `{}`: {e}", cs.contact))?;
+            let b = reg
+                .bounds()
+                .ok_or_else(|| format!("{at}: empty site region on `{}`", cs.contact))?;
+            (reg.rects().to_vec(), reg.is_rectangle(), b)
+        } else {
+            let r = rect_of(shape.rect.as_option())
+                .ok_or_else(|| format!("{at}: contact `{}` has no rect", cs.contact))?;
+            (vec![r], true, r)
+        };
+        let orientation = contact
+            .site_orientation
+            .as_known()
+            .unwrap_or(Axis::AXIS_UNSPECIFIED);
+        let is_subcell = self
+            .is_subcell
+            .get(&(row.name.as_str(), cs.instance.as_str()))
+            .copied()
+            .unwrap_or(false);
+        let origins = if !contact.site_origins.is_empty() {
+            contact.site_origins.clone()
+        } else if contact.checked_site && !is_subcell {
+            vec![SiteOrigin {
+                instance: cs.instance.clone(),
+                port: cs.child_port.clone(),
+                site_key: contact.site_key.clone(),
+                ..Default::default()
+            }]
+        } else {
+            Vec::new()
+        };
+        let designated = if contact.checked_site
+            && let Some(dr) = rect_of(contact.site_designated_rect.as_option())
+        {
+            let d_axis = contact
+                .site_designated_orientation
+                .as_known()
+                .filter(|&a| a != Axis::AXIS_UNSPECIFIED)
+                .unwrap_or(orientation);
+            (d_axis != Axis::AXIS_UNSPECIFIED).then_some((d_axis, dr))
+        } else {
+            None
+        };
+        let instance = if cs.instance.is_empty() {
+            contact.device.clone()
+        } else {
+            cs.instance.clone()
+        };
+        Ok(LeafContribData {
+            label: at.label.to_string(),
+            layer: shape.layer.clone(),
+            rects,
+            orientation,
+            origins,
+            designated,
+            identity: LeafIdentity::ChildSite {
+                contact: cs.contact.clone(),
+                instance,
+                designated,
+                orientation,
+                is_rectangle,
+                bounds,
+            },
+        })
+    }
+
+    /// The metal of a pin of the graph: as exported, or as the rows placed
+    /// it.
+    fn pin_node_leaf(&self, at: &LeafAt<'_>, node_name: &str) -> Result<LeafContribData, String> {
+        let port = at.port;
+        if let Some(shape) = self
+            .export_pins
+            .get(&(port.to_string(), node_name.to_string(), false))
+        {
+            let r = rect_of(shape.rect.as_option())
+                .ok_or_else(|| format!("{at}: pin node `{node_name}` has no rect"))?;
+            return Ok(LeafContribData {
+                label: at.label.to_string(),
+                layer: shape.layer.clone(),
+                rects: vec![r],
+                orientation: Axis::AXIS_UNSPECIFIED,
+                origins: Vec::new(),
+                designated: None,
+                identity: LeafIdentity::PinNode {
+                    node: node_name.to_string(),
+                },
+            });
+        }
+        let source = match self.nodes.get(node_name).and_then(|n| n.kind.as_ref()) {
+            Some(node::Kind::Pin(p)) => p.source.as_str(),
+            _ => node_name,
+        };
+        let shape = self
+            .pins_by_name
+            .get(source)
+            .copied()
+            .ok_or_else(|| format!("{at}: pin node `{node_name}` not found"))?;
+        if shape.net != port {
+            return Err(format!(
+                "{at}: pin `{source}` carries net {:?}, not {port:?}",
+                shape.net
+            ));
+        }
+        let r = rect_of(shape.rect.as_option())
+            .ok_or_else(|| format!("{at}: pin `{source}` has no rect"))?;
+        Ok(LeafContribData {
+            label: at.label.to_string(),
+            layer: shape.layer.clone(),
+            rects: vec![r],
+            orientation: Axis::AXIS_UNSPECIFIED,
+            origins: Vec::new(),
+            designated: None,
+            identity: LeafIdentity::PinNode {
+                node: node_name.to_string(),
+            },
+        })
+    }
+}
+
+/// An access leaf as its errors name it: the port and the site that it is a
+/// leaf of, and its label.
+struct LeafAt<'a> {
+    port: &'a str,
+    site: &'a str,
+    label: &'a str,
+}
+
+impl std::fmt::Display for LeafAt<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} ({})", self.site, self.label)
     }
 }
 
@@ -592,4 +616,90 @@ fn compute_straight_orientation(region: &Region, contribs: &[LeafContribData]) -
     } else {
         Axis::AXIS_UNSPECIFIED
     }
+}
+
+/// A port's sites, and whether they are one without a name.
+pub(super) struct PortSites {
+    pub(super) single_unnamed_site: bool,
+    pub(super) sites: Vec<SiteAssembly>,
+}
+
+/// The child's port that a port of the interface forwards whole, by the
+/// child's instance, and the keys of the port's sites.
+pub(super) struct WholeForward {
+    pub(super) instance: String,
+    pub(super) child_port: String,
+    pub(super) site_keys: Vec<String>,
+}
+
+/// The interface's ports assembled: each one's sites, by its name, and what
+/// each whole-forwarded one forwards.
+pub(super) struct Ports {
+    pub(super) sites: BTreeMap<String, PortSites>,
+    pub(super) forwards: HashMap<String, WholeForward>,
+}
+
+/// Every port's sites assembled, each site's region held to its invariants,
+/// and no two sites' interiors overlapping on a layer, within a port and
+/// across ports.
+pub(super) fn assemble_ports(
+    ctx: &EvalContext<'_>,
+    authored: &AuthoredInterface,
+) -> Result<Ports, String> {
+    let mut ports = Ports {
+        sites: BTreeMap::new(),
+        forwards: HashMap::new(),
+    };
+    let mut sites_by_layer: HashMap<String, Vec<(String, String, Region)>> = HashMap::new();
+    for ap in &authored.ports {
+        let mut assemblies: Vec<SiteAssembly> = Vec::with_capacity(ap.sites.len());
+        for asite in &ap.sites {
+            let assembly = ctx.assemble_site(&ap.name, asite)?;
+            let same_layer = sites_by_layer
+                .entry(assembly.site.layer.clone())
+                .or_default();
+            for (prev_port, prev_key, prev_reg) in same_layer.iter() {
+                if prev_reg.overlaps_interior(&assembly.region) {
+                    if *prev_port == ap.name {
+                        return Err(format!(
+                            "port `{}`: sites {:?} and {:?} have intersecting interiors on layer \
+                             {:?}",
+                            ap.name, prev_key, assembly.site.key, assembly.site.layer
+                        ));
+                    }
+                    return Err(format!(
+                        "port `{prev_port}` site {prev_key:?} and port `{}` site {:?} have \
+                         intersecting interiors on layer {:?}",
+                        ap.name, assembly.site.key, assembly.site.layer
+                    ));
+                }
+            }
+            same_layer.push((
+                ap.name.clone(),
+                assembly.site.key.clone(),
+                assembly.region.clone(),
+            ));
+            assemblies.push(assembly);
+        }
+        if let Some(wf) = ap.whole_forward.as_option() {
+            ports.forwards.insert(
+                ap.name.clone(),
+                WholeForward {
+                    instance: wf.instance.clone(),
+                    child_port: wf.child_port.clone(),
+                    site_keys: assemblies.iter().map(|a| a.site.key.clone()).collect(),
+                },
+            );
+        }
+        ports.sites.insert(
+            ap.name.clone(),
+            PortSites {
+                single_unnamed_site: !ap.named_sites
+                    && assemblies.len() == 1
+                    && assemblies[0].site.key.is_empty(),
+                sites: assemblies,
+            },
+        );
+    }
+    Ok(ports)
 }
