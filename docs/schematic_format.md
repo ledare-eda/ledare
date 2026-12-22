@@ -370,6 +370,11 @@ word takes `when`, for a part that only some variants have
   a variant refuses where it isn't positive, or where the part's multiplier
   would pass the 32 bits that a circuit holds. Where a part takes its four sizes
   by keyword, `multiplier` says it.
+- **Two MOSFETs alike in parallel** are one part with their fingers added up, or
+  `copies`, also where the layout draws them apart
+  ([layout.md, A transistor in parts](layout.md#a-transistor-in-parts)). A block
+  with a layout can't have two of one polarity on the same gate, source and
+  drain, whatever their sizes: sign-off and post-layout simulation refuse them.
 - **`size = dummy_switch_size(size, ratio)`** is a dummy switch's size, from its
   switch's, a path to its `ledare.MosfetSize`, and the ratio that its
   `dummy_switch` intent states, written alike ([Intents](#intents)): at the

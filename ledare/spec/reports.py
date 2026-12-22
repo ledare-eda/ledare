@@ -20,8 +20,8 @@ from __future__ import annotations
 from ledare.spec import _reports, measurement_pb2, spec_report_pb2
 
 # The errors that a check records of itself, by the test that they name,
-# rather than of one of the spec's methods: that a gradient can't place the
-# extracted netlist's fingers. The spec test judges them whichever methods it
+# rather than of one of the spec's methods: that the extracted transistors
+# don't match the drawn fingers. The spec test judges them whichever methods it
 # selects.
 CHECKS = ("places",)
 
