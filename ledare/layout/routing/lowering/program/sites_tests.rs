@@ -4414,12 +4414,13 @@ mod open_sites {
             let conflict = room.conflict.expect("what no gap cures");
             let sites = conflict.sites.expect("the site's");
             assert_eq!(sites.site, "w", "{pdk}");
-            let said: Vec<(&str, bool)> = sites
+            let said: Vec<(&str, &str)> = sites
                 .alternatives
                 .iter()
-                .map(|a| (a.alternative.as_str(), a.conflict.is_some()))
+                .map(|a| (a.alternative.as_str(), a.excluded.as_str()))
                 .collect();
-            assert_eq!(said, [("wide", true), ("narrow", true)], "{pdk}");
+            let why = "contradictory constraints";
+            assert_eq!(said, [("wide", why), ("narrow", why)], "{pdk}");
         }
     }
 
