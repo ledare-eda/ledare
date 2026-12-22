@@ -4,4 +4,4 @@
 """Parent block placing `:child`, used to test parent/child PDK identity."""
 
 ports([inp("a"), out("y")])
-place("U1", child("child"), a = "a", y = "y")
+instance("U1", child("child"), a = net("a"), y = net("y"))

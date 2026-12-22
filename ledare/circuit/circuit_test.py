@@ -1283,8 +1283,8 @@ class DummySwitchTest(unittest.TestCase):
             self.problems(clk_alone),
             [
                 "switch: port clk states clkb as its complement, but clkb states "
-                'none: state it on both ports, each naming the other (clock("clkb", '
-                'complement="clk"))'
+                "none: state it on both ports, each naming the other, "
+                "clk as clkb's complement too"
             ],
         )
 
@@ -1297,8 +1297,8 @@ class DummySwitchTest(unittest.TestCase):
             self.problems(clkb_alone),
             [
                 "switch: port clkb states clk as its complement, but clk states "
-                'none: state it on both ports, each naming the other (clock("clk", '
-                'complement="clkb"))',
+                "none: state it on both ports, each naming the other, "
+                "clkb as clk's complement too",
                 f"{_MD1}: the switch's clock, clk, states no complement: state it "
                 'on both ports, each naming the other (clock("clk", '
                 "complement=...))",

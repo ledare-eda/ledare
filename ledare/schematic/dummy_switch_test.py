@@ -124,15 +124,15 @@ class DummySwitchTest(unittest.TestCase):
                 "",
                 "clk",
                 "port clkb states clk as its complement, but clk states none: "
-                'state it on both ports, each naming the other (clock("clk", '
-                'complement="clkb"))',
+                "state it on both ports, each naming the other, "
+                "clkb as clk's complement too",
             ),
             (
                 "clkb",
                 "",
                 "port clk states clkb as its complement, but clkb states none: "
-                'state it on both ports, each naming the other (clock("clkb", '
-                'complement="clk"))',
+                "state it on both ports, each naming the other, "
+                "clk as clkb's complement too",
             ),
         ):
             with (
