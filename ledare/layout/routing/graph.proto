@@ -444,7 +444,7 @@ message CoverEdge {
 }
 
 // A place where the lowering chooses one of several constructions of the
-// routing (`Site`, proposals/lowering_construction_choices.md, §1 and §2):
+// routing (`Site`, proposals/done/lowering_construction_choices.md, §1 and §2):
 // each alternative a subgraph of its own, the lowering's choice of one of
 // them made with every other choice of its solve, and the graph that the
 // chosen alternatives make, with no site, what it draws and proves. Its

@@ -449,7 +449,7 @@ impl Collector {
 }
 
 /// A case of a collector of two pins wider across than the escapes' ends
-/// (proposals/lowering_construction_choices.md, "Step 5, family 2"): its
+/// (proposals/done/lowering_construction_choices.md, "Step 5, family 2"): its
 /// request, and what its test reads.
 pub struct WideCollector {
     pub pdk: &'static str,

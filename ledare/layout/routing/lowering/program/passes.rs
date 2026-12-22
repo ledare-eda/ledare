@@ -282,7 +282,7 @@ pub fn first(
 }
 
 /// A first request whose graph has construction sites (`sites_first`;
-/// proposals/lowering_construction_choices.md, §2): validates sites and
+/// proposals/done/lowering_construction_choices.md, §2): validates sites and
 /// object shadowing, runs one unconditional base census (with fallback and
 /// `site_nets` coverage), solves all orbits' alternatives jointly in one
 /// `site_decide::decided` pass, materializes the winning plain graph and
@@ -616,7 +616,7 @@ fn filter_pending_bound_lines(
 /// that holds an item that the site's alternatives name (a segment's end,
 /// an access's pin or envelope, a via's `at` or `on`, a copper group's
 /// member or a cover's owner or edge) or one of its slots, together with each alternative's own items (`sited_parts`;
-/// proposals/lowering_construction_choices.md, §4): so that a site's rows,
+/// proposals/done/lowering_construction_choices.md, §4): so that a site's rows,
 /// by its binaries (`conflicts::point_of`) or by its items, are of the parts
 /// of what it joins, which a conflict's narrowing keeps or drops whole, and
 /// those of a part of none of its items are of no part of that level, which

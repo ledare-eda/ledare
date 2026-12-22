@@ -393,7 +393,7 @@ native_clippy(
 )
 
 # The construction catalogue's joint-enumeration oracle
-# (proposals/lowering_construction_choices.md, §5, layer 2;
+# (proposals/done/lowering_construction_choices.md, §5, layer 2;
 # catalogue_oracle_tests.rs): small requests whose sites the catalogue
 # instantiates, each lowered jointly and against every choice that the
 # images keep, materialized and lowered plainly, on both PDKs. Here rather

@@ -294,7 +294,7 @@ rust_library(
 )
 
 # A routing graph's construction sites (graph.proto's `Site`;
-# proposals/lowering_construction_choices.md, step 2): their checks as
+# proposals/done/lowering_construction_choices.md, step 2): their checks as
 # stated, their images' orbits, the alternatives that the graph and the
 # statements leave no choice, and the graph and statements that a choice of
 # alternatives makes, the crate `sites`, which the passes and the drawing

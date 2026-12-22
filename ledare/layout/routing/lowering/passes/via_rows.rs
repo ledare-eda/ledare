@@ -733,7 +733,7 @@ fn joint_rows_guarded<S: Solver + Clone>(
 }
 
 /// `made`, held only where `guard`, a site's alternative's binary, is 1
-/// (`guarded`; proposals/lowering_construction_choices.md, "Conditional
+/// (`guarded`; proposals/done/lowering_construction_choices.md, "Conditional
 /// encoding: ..."), or always where there is none.
 fn guarded(made: Row, guard: Option<&str>) -> Row {
     match guard {
@@ -857,7 +857,7 @@ pub fn merge_coupled_component(
 
 /// The binaries of the sites' alternatives that hold some of the choices
 /// of vias' cuts and of the pads' sides (`Guards`;
-/// proposals/lowering_construction_choices.md, "Simplified `SingleCut` +
+/// proposals/done/lowering_construction_choices.md, "Simplified `SingleCut` +
 /// `CutChoice`"): a site-owned via's choice by its name, taken exactly
 /// where its alternative is (`sum_k c[v, k] == b[S, alt]`), its rows held
 /// only there; and a near pair, by its place, whose pad or shape is a

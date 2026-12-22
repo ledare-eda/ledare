@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The construction catalogue's joint-enumeration oracle
-//! (proposals/lowering_construction_choices.md, §5, layer 2): small
+//! (proposals/done/lowering_construction_choices.md, §5, layer 2): small
 //! requests whose sites the catalogue instantiates (`constructions::site`,
 //! `images`, `self_image`), never written by hand, each on both PDKs, each
 //! lowered jointly (`passes::first`) and checked against an oracle that
@@ -1645,7 +1645,7 @@ fn feet_row(pdk: &str, n: usize, offsets: &[i64], mirrored: bool) -> lowering::R
     m
 }
 
-/// The branching benchmark of the feet's family (proposals/lowering_
+/// The branching benchmark of the feet's family (proposals/done/lowering_
 /// construction_choices.md, "Step 5, family 3"): rows of 1 to 16 pairs of
 /// facing feet on one track, each pair a site, lowered jointly, on both
 /// PDKs, printing each one's wall time, its CP-SAT work in all and the most

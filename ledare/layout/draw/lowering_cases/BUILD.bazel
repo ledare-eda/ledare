@@ -1059,7 +1059,7 @@ _OPPOSING_DEPS = [
 
 # Two rows' gate straps of one wire that Stick's expansion makes a
 # construction of the catalogue's (opposing_joins_tests.rs;
-# proposals/lowering_construction_choices.md, step 4), placed on real rows,
+# proposals/done/lowering_construction_choices.md, step 4), placed on real rows,
 # expanded, lowered through production `draw_lowering` and finished: the
 # latch's wire at four offsets each way on each PDK, a `mirror_x` of two
 # pairs, a `half_turn` about a pair's own middle, which the lowering refuses,
@@ -1094,7 +1094,7 @@ rust_test(
 # A gate strap's join to a wire on m3 that another net's wire on m1 crosses
 # between the strap's row and the wire's track, which Stick's expansion makes
 # a construction of the catalogue's `stepped_via_stack`
-# (stepped_via_stack_tests.rs; proposals/lowering_construction_choices.md,
+# (stepped_via_stack_tests.rs; proposals/done/lowering_construction_choices.md,
 # "Step 5, family 5a"), placed on real rows, expanded, lowered through
 # production `draw_lowering`, finished and checked by DRC on each PDK: one
 # strap crossed and clear, and a `mirror_x` of two. Medium: six cases placed,
@@ -1124,7 +1124,7 @@ rust_test(
 # Two rows of capacitor units' feet facing each other across a channel, one
 # wire taking them, that the expansion makes a construction of the
 # catalogue's `facing_feet_on_track` (facing_feet_tests.rs;
-# proposals/lowering_construction_choices.md, "Step 5, family 3"), placed on
+# proposals/done/lowering_construction_choices.md, "Step 5, family 3"), placed on
 # real rows of MIM units, expanded, lowered through production
 # `draw_lowering`, finished and checked by DRC on each PDK. Medium: twelve
 # cases placed, expanded, lowered and finished, and ten DRC runs, 10.3 s alone
@@ -1151,7 +1151,7 @@ rust_test(
 # A strap that lands on a rail's end beyond which the rail is taken on to
 # columns that the strap doesn't list, which Stick's expansion makes a site
 # of the catalogue's `rail_end_strap_join` (rail_end_joins_tests.rs;
-# proposals/lowering_construction_choices.md, step 5, family 4), placed on
+# proposals/done/lowering_construction_choices.md, step 5, family 4), placed on
 # real rows, expanded, lowered through production `draw_lowering`, finished
 # and checked by DRC on each PDK: `fd_ota`'s draft of three frames with its
 # columns on m2 and on m3, two frames whose rails a strap on m3 joins 10 um

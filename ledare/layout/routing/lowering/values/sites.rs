@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! A routing graph's construction sites (graph.proto's `Site`;
-//! proposals/lowering_construction_choices.md, §1 and §2): the places where
+//! proposals/done/lowering_construction_choices.md, §1 and §2): the places where
 //! the lowering chooses one of several constructions, each an alternative
 //! subgraph of its own. The crate checks them as stated (`checked`): their
 //! names, their alternatives' items and the slots that they bind, and their

@@ -494,7 +494,7 @@ class GraphMessagesTest(unittest.TestCase):
     def test_landings_overhangs_copper_groups_and_sites_go_both_ways(self) -> None:
         # A landing's track layer, a segment's free-end overhangs, the
         # copper groups and the construction sites, which Python carries
-        # whole (proposals/lowering_construction_choices.md, step 4).
+        # whole (proposals/done/lowering_construction_choices.md, step 4).
         self.assert_both_ways(
             Graph(
                 (

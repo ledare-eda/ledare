@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The construction catalogue's finite-grid qualification of a PDK, which the
-PDK's package calls (proposals/lowering_construction_choices.md, §5, layer 3;
+PDK's package calls (proposals/done/lowering_construction_choices.md, §5, layer 3;
 construction_qualification_tests.rs)."""
 
 load("@rules_rust//rust:defs.bzl", "rust_test")

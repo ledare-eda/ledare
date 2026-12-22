@@ -621,7 +621,7 @@ fn describe_kept(
 
 /// What a conflict's text says of the construction sites that it
 /// implicates, after its rows (metric.py's `SiteConflict.lines`;
-/// proposals/lowering_construction_choices.md, §4): of one site whose
+/// proposals/done/lowering_construction_choices.md, §4): of one site whose
 /// alternatives the lowering tried alone, each alternative and why it
 /// fails, ruled out before the solve or by its own conflict's rows, said
 /// as a conflict is; else the sites whose alternatives its rows rule out

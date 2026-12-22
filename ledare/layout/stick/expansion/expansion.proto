@@ -122,7 +122,7 @@ message Expanded {
   // Of each two rows' joins on one wire that took a via each where their
   // windows stood too far off for one shared via, what a failure to keep
   // them apart said, which the lowering's choice among a construction's
-  // alternatives replaced (proposals/lowering_construction_choices.md,
+  // alternatives replaced (proposals/done/lowering_construction_choices.md,
   // step 4).
   reserved 14;
   reserved "apart";
@@ -130,7 +130,7 @@ message Expanded {
   // is taken on to columns that the strap doesn't list, the names on each
   // side and what to write, which a failure that named one of each said,
   // and which the lowering's choice of the construction catalogue's
-  // `rail_end_strap_join` replaced (proposals/lowering_construction_
+  // `rail_end_strap_join` replaced (proposals/done/lowering_construction_
   // choices.md, step 5, family 4).
   reserved 16;
   reserved "run_on";

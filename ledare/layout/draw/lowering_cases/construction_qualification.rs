@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The construction catalogue's finite-grid qualification on a PDK
-//! (proposals/lowering_construction_choices.md, §5, layer 3): rows' gate
+//! (proposals/done/lowering_construction_choices.md, §5, layer 3): rows' gate
 //! straps facing each other across a channel, two of a net, placed
 //! `offset` nm apart across by the rows' spacers, joined by a site that the
 //! catalogue instantiates (`constructions::site`) where the offset lies

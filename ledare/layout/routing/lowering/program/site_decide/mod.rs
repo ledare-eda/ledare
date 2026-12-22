@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The decide pass of a graph of sites, in one solve
-//! (proposals/lowering_construction_choices.md, §2; decisions/routing.md,
+//! (proposals/done/lowering_construction_choices.md, §2; decisions/routing.md,
 //! "A graph's sites are chosen in the decide pass's one solve, ..."): the
 //! graph without sites assembled once, its differences frozen (`D_uncond`);
 //! each orbit's alternative's own model, assembled once against it

@@ -3,7 +3,7 @@
 
 //! Two rows' joins that face each other across a wire, joined as the
 //! construction catalogue offers (routing/constructions.rs;
-//! proposals/lowering_construction_choices.md, step 4; decisions/routing.md,
+//! proposals/done/lowering_construction_choices.md, step 4; decisions/routing.md,
 //! "Two rows' contacts, or two rows' gate straps, that face each other on
 //! one wire are joined as the construction catalogue offers, ...").
 //!

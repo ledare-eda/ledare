@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The sites' binaries and what binds them (proposals/lowering_construction
+//! The sites' binaries and what binds them (proposals/done/lowering_construction
 //! _choices.md, "Conditional encoding: ..."): each site's alternatives' binaries
 //! (`sites::binary`), exactly one of them 1 (`one_of_each`); the sites that
 //! images join, an orbit, chosen together, each orbit's alternative one

@@ -5,7 +5,7 @@
 //! metal 1 is taken on to columns that the strap doesn't list, which the
 //! expansion makes a site of the construction catalogue's
 //! `rail_end_strap_join` (stick/expansion/rail_end.rs;
-//! proposals/lowering_construction_choices.md, step 5, family 4), each
+//! proposals/done/lowering_construction_choices.md, step 5, family 4), each
 //! diagram placed on real rows, expanded, lowered through production
 //! `draw_lowering`, finished and checked by the repository's DRC on both
 //! PDKs: `fd_ota`'s left-to-right draft, three frames whose rails two

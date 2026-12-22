@@ -1179,7 +1179,7 @@ impl<S: Solver + Clone> Constraints<S> {
 
     /// `lower <= terms <= upper` in nm, no upper where None, where the
     /// binary `enforcement.0` is 1, or 0 where `enforcement.1`, and nothing
-    /// where it isn't (`enforced`; proposals/lowering_construction_choices.md,
+    /// where it isn't (`enforced`; proposals/done/lowering_construction_choices.md,
     /// "Conditional encoding: ..."): one row of the solve with that
     /// enforcement literal, never a difference, so that the differences, their
     /// longest paths and every proof that they give hold whatever the literal
@@ -1299,7 +1299,7 @@ impl<S: Solver + Clone> Constraints<S> {
     /// their own that answers bounds (`copy_of_differences`): frozen as
     /// they stand, whatever rows this one is given later, so that a pass
     /// that holds rows of the solve's own reads the bounds that hold
-    /// wherever those rows are taken (proposals/lowering_construction
+    /// wherever those rows are taken (proposals/done/lowering_construction
     /// _choices.md, "Sound pre-solve pruning + exact CP-SAT enforcement").
     pub fn copy_of_differences(&self) -> Constraints<S> {
         let pinned: Vec<(&str, i64)> = self.pinned.iter().map(|(n, &v)| (n.as_str(), v)).collect();
@@ -1316,7 +1316,7 @@ impl<S: Solver + Clone> Constraints<S> {
     /// `made`, a row of the solve's in grid steps as [`row`] made it,
     /// held always, or only where its enforcement literal holds
     /// (`add_row`): a construction site's own row, its one-hot, its images'
-    /// and its guarded rows (proposals/lowering_construction_choices.md,
+    /// and its guarded rows (proposals/done/lowering_construction_choices.md,
     /// "Conditional encoding: ..."), which `settle` keeps, as it keeps any
     /// row that it isn't given to drop.
     pub fn add_row(&mut self, made: Row) {

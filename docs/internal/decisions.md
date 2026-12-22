@@ -686,10 +686,11 @@ layout and the framework's build actions draw, are the default where they can
 state the construction; a procedural layout, a script that builds the same IR by
 a program, which the same actions draw, complements them where a diagram can't
 state a construction; a block's layout is a diagram or a script, one of them,
-never Python. The lowering sizes and places it by the PDK's rules without
-choosing a topology, layer or detour. It preserves stated orders and moves only
-within the placement freedoms that the layout declares. A block adopts it once
-qualified against its unchanged spec.
+never Python. The lowering sizes and places it by the PDK's rules. It makes up
+no topology, layer or detour of its own, and chooses only among the
+constructions that the IR offers for a place. It preserves stated orders and
+moves only within the placement freedoms that the layout declares. A block
+adopts it once qualified against its unchanged spec.
 [Details](decisions/routing.md#routing-on-placed-terminals);
 [stick diagrams](decisions/routing.md#stick-diagrams);
 [procedural layouts](decisions/routing.md#procedural-layouts).

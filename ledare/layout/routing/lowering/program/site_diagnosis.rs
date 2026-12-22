@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Why a graph of sites can't hold, alternative by alternative
-//! (proposals/lowering_construction_choices.md, §4, "Failure explanation
+//! (proposals/done/lowering_construction_choices.md, §4, "Failure explanation
 //! across disjunctions"; decisions/routing.md, "A conflict of a graph of
 //! sites says why each alternative of the one site that it implicates
 //! fails, ..."). The joint solve's conflict, narrowed by the request's parts

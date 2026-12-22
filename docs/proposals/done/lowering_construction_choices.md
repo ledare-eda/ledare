@@ -5,44 +5,57 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: declarative construction catalogues chosen by the lowering
 
-Status: proposed on 2026-12-07 (decided on 2026-12-08) against `main`, following
-[shared_via_any_offset.md](done/shared_via_any_offset.md) (PR #320,
-`280275b08`), [frame_fill.md](done/frame_fill.md), the exact 128-bit bound
-propagation landed in PR #312 (`bfad44e52`), and the `cpsat.cc` exact
-simplification landed in PR #330 (`2acd0bf36`). Design choices are recorded in
-[Decided](#decided); with PR #320 and PR #330 on `main`, Step 0 is ready to
-start. Step 1 (PR #382) and step 2a, the rows' enforcement literals (PR #379),
-are on `main`; step 2b-1a adds `Graph.sites`, `Decision.site_choices`,
-`Choices.sites`, site validation, symmetry orbits, renaming, and pure
-materialization into `passes::drawing`
-([decisions/routing.md](../internal/decisions/routing.md), "A graph's sites are
-places where the lowering chooses ..."); step 2b-1b wires the single-pass joint
-`decide` solve; step 2b-2 opens sites in `room_of` / `needed_room` and explains
-disjunctive failures across alternatives (§2, "Cleaner, better `room_of`", and
-§4). Step 3 adds the catalogue (`ledare/layout/routing/constructions.*`), its
-structural tests, the joint-enumeration oracle
-(`routing/lowering/program/catalogue_oracle_tests.rs`) and each PDK's
-`construction_qualification_test`
-([decisions/routing.md](../internal/decisions/routing.md), "A site's writer
-instantiates it from the construction catalogue, ..."). Step 4a switches Stick's
-expansion to the catalogue ([Step 4a](#step-4a)). Step 5's first family opens
-aligned pairs where a trigger says one plain via may be wrong or crowded
-([Step 5, family 1](#step-5-family-1)), and its second lifts the fixed lane of a
-native access, so that a window wider than the escape's end takes its landing
-anywhere across it that native metal beside it leaves clear
-([Step 5, family 2](#step-5-family-2)); its third joins two rows of capacitor
-units' facing feet ([Step 5, family 3](#step-5-family-3)); and family 5a lets a
-join's via stack two metals or more tall step on the metal between
-([Step 5, family 5a](#step-5-family-5a)).
+Status: done on 2026-12-22 (proposed on 2026-12-07, decided on 2026-12-08).
+Steps 1 to 4 and step 5's families are built and merged on main, and the main
+decisions are recorded in
+[decisions/routing.md](../../internal/decisions/routing.md), the principle below
+as "Where a routing topology is a design choice, the layout states it; ...". No
+result of step 0, a throwaway prototype, was recorded. Three things are left out
+([Left out](#left-out)): a jog of one pin's drop, local m1 jogs as a family of
+their own, and the full grid of qualification for families other than two rows'
+facing joins. The sections below keep the proposal's text as written before and
+during the work, its citations of the code as they stood then.
+
+Built across these pull requests, in step order:
+
+- **#314 (`a275ebfb8`):** the proposal.
+- **#382 (`c09b29c99`), step 1:** copper groups, bounded overhang of a free end
+  and a landing's layer.
+- **#379 (`d2d5bc247`), step 2a:** the rows' enforcement literals.
+- **#391 (`26efc1bb4`), step 2b-1a:** `Graph.sites`, their validation, symmetry
+  orbits and materialization.
+- **#393 (`fd824c4d6`), step 2b-1b:** the joint `decide` solve.
+- **#394 (`7e5bc6580`), step 2b-2:** rooms with the sites open, and a conflict
+  explained by alternative.
+- **#398 (`317721b54`) and #401 (`52aa21636`), step 3:** the catalogue, its
+  oracle and the per-PDK qualification, and the dead zones that it found
+  ([Step 3's qualification](#step-3s-qualification)).
+- **#417 (`d253656e2`) and #419 (`eed7d9de3`), step 4a:** Stick's expansion on
+  the catalogue ([Step 4a](#step-4a)).
+- **#433 (`cdce9d689`), step 4b:** `Junction.joint` retired
+  ([Step 4b](#step-4b)).
+- **#440 (`e68184733`), after step 4:** `stick_pin` and
+  `cut_choices("heuristic")` retired ([After step 4](#after-step-4)).
+- **#441 (`11ea4a4cc`), step 5, family 1:** aligned pairs where one plain via
+  may be wrong or crowded ([below](#step-5-family-1)).
+- **#443 (`759a6611a`), step 5, family 2:** a landing anywhere across a wide
+  window ([below](#step-5-family-2)).
+- **#445 (`71ca6043e`), step 5, family 3:** capacitor units' facing feet
+  ([below](#step-5-family-3)).
+- **#447 (`c596e38a0`), step 5, family 5a:** a join's stepped via stack
+  ([below](#step-5-family-5a)).
+- **#448 (`58fb14954`), step 5, family 4:** a rail's end joined to a strap
+  ([below](#step-5-family-4)).
+- **#550 (`118bd55c0`), a follow-up:** facing pairs in one wire's brackets.
 
 Stick diagrams state topology and design intent, while the lowering solves exact
 coordinates against a PDK's actual rules
-([stick_format.md](../stick_format.md#what-a-stick-diagram-does-not-say)). Today
-that boundary leaks in two places: stick expansion commits to local routing
-topologies before geometry is known (re-deriving PDK lower bounds, hand-picked
-margins, and re-expansion fallbacks), and the lowering's proof and area rules
-special-case individual graph patterns (such as `Junction.joint`) rather than
-general geometric primitives.
+([stick_format.md](../../stick_format.md#what-a-stick-diagram-does-not-say)).
+Today that boundary leaks in two places: stick expansion commits to local
+routing topologies before geometry is known (re-deriving PDK lower bounds,
+hand-picked margins, and re-expansion fallbacks), and the lowering's proof and
+area rules special-case individual graph patterns (such as `Junction.joint`)
+rather than general geometric primitives.
 
 This proposal moves geometric construction choices into the lowering's solve
 through a **declarative construction catalogue**:
@@ -63,10 +76,9 @@ through a **declarative construction catalogue**:
 
 ## Why
 
-The history of [shared_via_any_offset.md](done/shared_via_any_offset.md) (PRs
-#206, #247, #254, #266, #270, #272, and PR #320) and
-[frame_fill.md](done/frame_fill.md) (Step 5b) shows the same structural failure
-mode repeating across features:
+The history of [shared_via_any_offset.md](shared_via_any_offset.md) (PRs #206,
+#247, #254, #266, #270, #272, and PR #320) and [frame_fill.md](frame_fill.md)
+(Step 5b) shows the same structural failure mode repeating across features:
 
 1. **Expansion guesses geometry before geometry exists.** Every rule added for
    two rows' joins on one wire approximated the lowering's rules from PDK
@@ -83,12 +95,12 @@ mode repeating across features:
    | Rail-end / strap check (Step 5b) | "metal 1 stays separate" | Needed another `Expanded` failure note (`RunOnUnder`) |
 
    PR #320 (the Rule-E follow-up to
-   [shared_via_any_offset.md](done/shared_via_any_offset.md)) simplified the
-   keeper rule to "stops alone decide" and closed the 15,316-placement sweep,
-   yet still hit the fundamental ceiling of expansion-time keeper selection on
-   two refused corner cases: a matched pair with `cuts = "two_x"` next to
-   another net's gate strap (where *any* fixed keeper rule puts the wide via in
-   the cramped lane for one mirror orientation), and a 4-row
+   [shared_via_any_offset.md](shared_via_any_offset.md)) simplified the keeper
+   rule to "stops alone decide" and closed the 15,316-placement sweep, yet still
+   hit the fundamental ceiling of expansion-time keeper selection on two refused
+   corner cases: a matched pair with `cuts = "two_x"` next to another net's gate
+   strap (where *any* fixed keeper rule puts the wide via in the cramped lane
+   for one mirror orientation), and a 4-row
    `mirror_y(columns = {c1: c2, d1: d2})` layout with paired columns on both
    sides (where the stops tie-breaker maps a keeping strap to a reaching strap
    and refuses all four joins). Each fix added another approximation or
@@ -98,7 +110,7 @@ mode repeating across features:
 
 2. **Lowering legality rules are pattern-enumerated instead of general.** When a
    plain L-turn (`junction` + `segment`) was tried directly in
-   [shared_via_any_offset.md](done/shared_via_any_offset.md#a-turn-as-the-graph-can-already-say-it),
+   [shared_via_any_offset.md](shared_via_any_offset.md#a-turn-as-the-graph-can-already-say-it),
    it failed in three places inside the lowering: `one_conductor` did not join
    two escapes connected through a piece, notch fill was asymmetric, and least
    area was checked on the short piece alone. Step 2 worked around all three
@@ -163,7 +175,7 @@ separates today's local-routing rules cleanly into three buckets:
 
 ## The principle
 
-Record in [decisions/routing.md](../internal/decisions/routing.md):
+Record in [decisions/routing.md](../../internal/decisions/routing.md):
 
 > **Where a routing topology is a design choice, the diagram states it; where it
 > is a geometric consequence of placement and PDK rules, the expansion offers a
@@ -379,7 +391,7 @@ vias, or MOL bridges).
 Ledare already separates `decide` (which solves discrete choices and coordinates
 and writes a `Decision`) from `draw` (which checks the solved point in exact
 integers, runs `proofs::lacks` and `realization::filled`, and solves nothing;
-[lowering.md](../internal/lowering.md#lowering-a-request)). That split lets
+[lowering.md](../../internal/lowering.md#lowering-a-request)). That split lets
 optional constructions live **exclusively before `draw`**, with five clean
 components:
 
@@ -687,7 +699,7 @@ language rather than adding syntax to it:
 - **Deleting lowering heuristics from the Stick spec:** the ~165 lines of
   PDK-specific nm bounds (`520–960 nm` on `gf180mcuD`, `400–540 nm` on
   `sky130A`), two-pass rules, keeper tie-breakers, and `.tail` workarounds in
-  [Wires and joins](../stick_format.md#wires-and-joins) collapse to one rule:
+  [Wires and joins](../../stick_format.md#wires-and-joins) collapse to one rule:
   opposing joins on one wire share an aligned via, reach a shared via, or take a
   via each—chosen by the lowering subject to symmetry, matching,
   `resistance_critical`, and `cuts`.
@@ -739,10 +751,10 @@ Three sets of measurements informed this proposal:
    - Exact gating (`sum(z) == b_active`) eliminated the 3×–11× tie-break
      inflation seen when inactive neighbor-order binaries were left
      unconstrained.
-3. **Multi-frame scaling lesson ([frame_fill.md](done/frame_fill.md), Step
-   4b):** lowering five frames of `fd_ota` flat stalled on thousands of
-   cross-frame `open_orders` choices, showing why symmetry-orbit coarse envelope
-   gating and hierarchical subcells (`frame_fill.md`, Steps 6–7) are essential.
+3. **Multi-frame scaling lesson ([frame_fill.md](frame_fill.md), Step 4b):**
+   lowering five frames of `fd_ota` flat stalled on thousands of cross-frame
+   `open_orders` choices, showing why symmetry-orbit coarse envelope gating and
+   hierarchical subcells (`frame_fill.md`, Steps 6–7) are essential.
 
 ## What it deletes, and what stays
 
@@ -756,7 +768,7 @@ Step 4 switches `stick/expansion/` over to the catalogue:
   track-order search), and PR #320's synthetic `.tail` segment plumbing in
   `run.rs` / `symmetry.rs`; `Expanded.apart` and its consumer plumbing
   (`failure_words.rs`, `diagram.py`); ~165 lines of PDK-threshold and keeper
-  rules in [stick_format.md](../stick_format.md#wires-and-joins); and bespoke
+  rules in [stick_format.md](../../stick_format.md#wires-and-joins); and bespoke
   `Junction.joint` / `j.piece` lowering checks once superseded by `CopperGroup`
   (with `stick_pin` and solver-steering `cuts` evaluated for retirement after
   Step 4).
@@ -877,10 +889,10 @@ as the runfiles give it.
 
 Step 4a (2026-12-10) switches Stick's expansion to the catalogue
 (stick/expansion/opposing.rs;
-[decisions/routing.md](../internal/decisions/routing.md), "Two rows' contacts,
-or two rows' gate straps, that face each other on one wire are joined as the
-construction catalogue offers, ..."): two rows' facing joins that can't share
-one aligned via, each the other's nearest, are a site of
+[decisions/routing.md](../../internal/decisions/routing.md), "Two rows'
+contacts, or two rows' gate straps, that face each other on one wire are joined
+as the construction catalogue offers, ..."): two rows' facing joins that can't
+share one aligned via, each the other's nearest, are a site of
 `opposing_joins_on_track`, or of `opposing_joins_direct` for a wire of the two
 alone, its envelope judged by symmetry orbit, its intents by
 `resistance_critical` and matched groups, and its via slots named by the joins'
@@ -936,10 +948,10 @@ Step 4b, a separate change after this one, retires the lowering's
 ## Step 4b
 
 Step 4b (2026-12-11) retires the joint's mark
-([decisions/routing.md](../internal/decisions/routing.md), "A reach of two rows'
-joins on one via is drawn with one cover, ..."). A script's `reach`, the last
-word that marked a turn, writes a plain junction and the copper group of the
-catalogue's reach of its ways, `<name>.group` (procedural/things.rs,
+([decisions/routing.md](../../internal/decisions/routing.md), "A reach of two
+rows' joins on one via is drawn with one cover, ..."). A script's `reach`, the
+last word that marked a turn, writes a plain junction and the copper group of
+the catalogue's reach of its ways, `<name>.group` (procedural/things.rs,
 `copper_group`; decisions/routing.md, "A script writes a reach with one word,
 `reach`, ..."): the keeping access's escape, the reach's escape, its piece and
 the via, the piece in `area_waived`, and the turn's cover, whose edges are
@@ -976,8 +988,8 @@ solve was `folded_cascode`'s, 4.35 of the build's 50.0 CP-SAT units;
 `fd_ota_top_to_bottom`'s subcell `input_stage` without its pins drew in 1.63 s
 on gf180mcuD and 4.27 s on sky130A, and the slowest subcell in 6.91 s; and no
 block in `blocks/` used `stick_pin` or `cut_choices("heuristic")`. So both are
-retired ([decisions/routing.md](../internal/decisions/routing.md), "No tool pins
-what a free lowering chose back into a diagram, ..."): a block's
+retired ([decisions/routing.md](../../internal/decisions/routing.md), "No tool
+pins what a free lowering chose back into a diagram, ..."): a block's
 `<block>_stick_pin` and its package `ledare/layout/stick/pin`, and the statement
 `cut_choices` with its heuristic mode, the exact solve now the only one.
 statements.proto reserves `Statement`'s field 18, and lowering.proto
@@ -990,15 +1002,15 @@ moves.
 
 Step 5's first family (2026-12-11) opens the catalogue's `aligned` and
 `aligned_m1` where one plain via may be wrong or crowded
-([decisions/routing.md](../internal/decisions/routing.md), "Two rows' contacts,
-or two rows' gate straps, that face each other on one wire are joined as the
-construction catalogue offers, ..."). An aligned pair, each with the other
-alone, pairs as any two do where its joins' `cuts` differ (which the expansion
-previously refused as one via stated two ways) or their effective `no_end_pads`
-releases on the via's stack differ (which previously merged onto the shared
-via), or where another net's escape into the gap stands within twice the
-escapes' pitch of the overlap and the windows differ across or the wire is the
-two alone; else it keeps one plain via. A symmetry partner of an opened pair
+([decisions/routing.md](../../internal/decisions/routing.md), "Two rows'
+contacts, or two rows' gate straps, that face each other on one wire are joined
+as the construction catalogue offers, ..."). An aligned pair, each with the
+other alone, pairs as any two do where its joins' `cuts` differ (which the
+expansion previously refused as one via stated two ways) or their effective
+`no_end_pads` releases on the via's stack differ (which previously merged onto
+the shared via), or where another net's escape into the gap stands within twice
+the escapes' pitch of the overlap and the windows differ across or the wire is
+the two alone; else it keeps one plain via. A symmetry partner of an opened pair
 opens with it, and a pair whose orbit can't open keeps its via, by another pass
 of the expansion (stick/expansion/opposing.rs, `Aligned`). No block's expansion
 or layout golden moves.
@@ -1015,7 +1027,7 @@ finds no room for, its conflict naming them (`opposing_joins_tests.rs`).
 
 Step 5's second family (2026-12-11) lifts the fixed lane of a native access
 (section 3's "Interval `access_lane`";
-[decisions/routing.md](../internal/decisions/routing.md), "A native access's
+[decisions/routing.md](../../internal/decisions/routing.md), "A native access's
 landing stands anywhere across its window that the escape's end fits, ...").
 `access_lane` gives the landing's x as an interval, the pin's window shrunk by
 the escape's end pad, and refuses only a window narrower than that pad. Rather
@@ -1053,7 +1065,7 @@ both PDKs).
 
 Step 5's third family (2026-12-11) joins two rows of capacitor units' facing
 feet as the catalogue offers
-([decisions/routing.md](../internal/decisions/routing.md), "Two rows of
+([decisions/routing.md](../../internal/decisions/routing.md), "Two rows of
 capacitor units' feet that face each other on one wire are joined as the
 construction catalogue offers, ..."). The catalogue's `facing_feet_on_track` is
 `opposing_joins_on_track`'s six alternatives on `$plate`, the bottom plates'
@@ -1129,8 +1141,8 @@ overlapping.
 
 Step 5's fourth family (2026-12-11) is the rail-end / strap join,
 `rail_end_strap_join`, which Per chose as Option A
-([decisions/routing.md](../internal/decisions/routing.md), "A strap that lands
-on a rail's end, where the rail's metal 1 is taken on beyond that end to a
+([decisions/routing.md](../../internal/decisions/routing.md), "A strap that
+lands on a rail's end, where the rail's metal 1 is taken on beyond that end to a
 column that the strap doesn't list, standing under the strap's run, is a site of
 the construction catalogue's `rail_end_strap_join`, ..."). Its alternatives are
 the text's own pieces, `separate_left` or `separate_right` at tier 0, and the
@@ -1194,13 +1206,14 @@ and on m3, 10 µm apart and with no gap stated (`rail_end_joins_test`).
 ## Step 5, family 5a
 
 Step 5's family 5a (2026-12-11) is the catalogue's first family of one join,
-`stepped_via_stack` ([decisions/routing.md](../internal/decisions/routing.md),
-"A join's escape up to a track two metals or more above its contact stacks its
-vias, ..."): an escape from `$pin` on `$bottom` to a track on `$top`, two metals
-or more above, past `$mid`, by one stacked via (`stacked_down`, tier 0) or by
-two vias, the lower onto `$mid` and the upper onto the track, joined by a step
-on `$mid`: the lower via lifted toward the pin and the step running on to the
-track (`lifted_down`), or both vias on the track and the step along it
+`stepped_via_stack`
+([decisions/routing.md](../../internal/decisions/routing.md), "A join's escape
+up to a track two metals or more above its contact stacks its vias, ..."): an
+escape from `$pin` on `$bottom` to a track on `$top`, two metals or more above,
+past `$mid`, by one stacked via (`stacked_down`, tier 0) or by two vias, the
+lower onto `$mid` and the upper onto the track, joined by a step on `$mid`: the
+lower via lifted toward the pin and the step running on to the track
+(`lifted_down`), or both vias on the track and the step along it
 (`step_right_down`, `step_left_down`), each step a copper group on `$mid` with
 the step in `area_waived` and no cover, and requiring the new intent
 `STEP_ALLOWED`. Each comes again for a pin below its track (`*_up`). The
@@ -1235,6 +1248,33 @@ image, each cell clean by DRC on both PDKs. No block's layout golden moved (the
 33 `*_layout_golden` targets, their expansions byte for byte), nor any of
 Stick's fixtures, as none writes another net's wire on a contact's metal between
 a row and a track two metals above it.
+
+## Left out
+
+- **A jog of one pin's drop** isn't planned. Where two child pins on one metal
+  stand too near for a straight drop each, one drop could step aside on its own
+  metal first. The downstream SAR ADC's logic (`sar_logic` and its `control`)
+  writes such jogs on m5 by hand in its scripts, which measure the pins to
+  choose which drop jogs and which way, by widths and spaces that the scripts
+  state themselves (`control` jogs every pin too short to hold a drop, near
+  another's or not); with `sar_logic`'s jogs left out, the lowering refuses its
+  straight drops as the script states them (2026-12-22, on gf180mcuD, at the
+  ADC's pin of Ledare, `5ecc22b17`): the pins of `t0b` and `up` in a bit slice
+  let two stand at most 1.04 um apart, and the relaxed space and the end pads'
+  room ask 1.17 um. Whether they draw with `no_end_pads` there wasn't tried. A
+  family of one pin, a straight drop or a jog left or right, would make this
+  choice without the script, but the user judged against it (2026-12-22): where
+  two drops don't fit, moving the child's pins or changing the order of the
+  tracks may be the right answer, which a jog that the lowering takes unasked
+  would hide. The refusal names the pins and what they lack, and a script can
+  then write the jog (`junction` and `segment`).
+- **Local m1 jogs**, which step 5 lists, get no family of their own. A wire of
+  two facing joins alone has them (`opposing_joins_direct`'s `jog_left` and
+  `jog_right`), other facing pairs have the reaches, and no design met so far
+  jogs a single contact's or gate strap's escape on m1.
+- **The full grid of qualification for the later families**, which §5 asks for
+  every family, isn't planned: the user judged the structural tests, the oracle
+  and the drawn cases checked by DRC enough for them (2026-12-22).
 
 ## Decided
 
