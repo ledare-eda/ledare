@@ -201,7 +201,9 @@ impl Kind {
             // The extraction's own names, of which nothing here knows the
             // form.
             Kind::ExtractedNet => {
-                if leaf.is_empty() || leaf.chars().any(char::is_whitespace) {
+                if path.is_empty() {
+                    Err("it is inside a block, by its path, `DUT/bias.t1`".to_string())
+                } else if leaf.is_empty() || leaf.chars().any(char::is_whitespace) {
                     Err("a net's name is one word".to_string())
                 } else {
                     Ok(())

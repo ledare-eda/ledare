@@ -8,7 +8,7 @@ look(
         "rising": query(
             test = "code_transition",
             where = corners("tt") * temperatures(27) * supplies(1.0),
-            columns = [i("AP"), scaled := i("AP") * settle / q("1 ns")],
+            columns = [i(source("AP")), scaled := i(source("AP")) * settle / q("1 ns")],
             window = (condition()["before"] * q("1 ns"), q("2 ns")),
             named = ["code 0 to 7"],
             doc = """

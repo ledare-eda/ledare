@@ -6,7 +6,7 @@ look(
         "sits": query(
             test = "decisions",
             where = corners("ss") * temperatures(125),
-            columns = [v("DUT/tail"), v("outp")],
+            columns = [v(net("DUT/tail")), v(net("outp"))],
             keep_bias_point = True,
             doc = """
                 Where the comparator sits at ss and 125 degC: the operating point that each

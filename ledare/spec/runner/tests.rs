@@ -2810,17 +2810,13 @@ spec(
             ["DUT/R1.a".to_string()].as_slice()
         )
     );
-    // A look's voltages at pins' forms (proposals/done/names_and_terminals.md,
-    // "In a look"): a terminal of the schematic's is read, each call's
-    // compile inputs carrying it; a pin's form that the schematic names no
-    // terminal or pin by, an extracted block's node of that name after
-    // layout, is saved as a net's path is, among the saves, sorted; and a
-    // body is refused before any type runs, by the reading's walk.
+    // A look's voltages at pins (proposals/done/names_and_terminals.md, "In a
+    // look"): a terminal of the schematic's is read, each call's compile
+    // inputs carrying it, and a pin that the schematic lacks is refused before
+    // any type runs, never saved as a net of its spelling, as is a body, by
+    // the reading's walk.
     let reading = Own {
-        readings: BTreeMap::from([(
-            "own".to_string(),
-            vec!["DUT/R1.b".to_string(), "DUT/XX1.mid".to_string()],
-        )]),
+        readings: BTreeMap::from([("own".to_string(), vec!["DUT/R1.b".to_string()])]),
         ..own.clone()
     };
     let read = plan_kept(&check, &reading).expect("plans");
@@ -2829,8 +2825,19 @@ spec(
         (call.readings.as_slice(), call.saves.as_slice()),
         (
             ["DUT/R1.b".to_string()].as_slice(),
-            ["DUT/XX1.mid".to_string(), "DUT/tail".to_string()].as_slice()
+            ["DUT/tail".to_string()].as_slice()
         )
+    );
+    let missing = Own {
+        readings: BTreeMap::from([("own".to_string(), vec!["DUT/XX1.mid".to_string()])]),
+        ..own.clone()
+    };
+    let errors = plan_kept(&check, &missing).expect_err("no pin");
+    assert!(
+        errors
+            .iter()
+            .any(|why| why.contains("has no device or instance 'XX1'")),
+        "{errors:?}"
     );
     let body = Own {
         readings: BTreeMap::from([("own".to_string(), vec!["DUT/R1.body".to_string()])]),

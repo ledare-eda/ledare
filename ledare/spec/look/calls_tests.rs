@@ -87,17 +87,6 @@ fn typed(
 
 /// The faults that `round` shows of `look`'s queries, a window `window`.
 fn held_by(look: &str, round: &StageSimulations, window: Option<Window>) -> Vec<String> {
-    held_classified(look, round, window, &spec_format::pin_form)
-}
-
-/// As `held_by`, a terminal's or a pin's path told from a net's by `pins`,
-/// as the block's schematic tells it.
-fn held_classified(
-    look: &str,
-    round: &StageSimulations,
-    window: Option<Window>,
-    pins: &dyn Fn(&str) -> bool,
-) -> Vec<String> {
     chosen_of(look, false, |read, chosen| {
         messages(held(
             read,
@@ -106,7 +95,6 @@ fn held_classified(
             |_, _| Ok(window),
             |_, _| false,
             typed,
-            pins,
         ))
     })
     .0
@@ -284,10 +272,17 @@ fn held_of(keywords: &str, round: &StageSimulations, window: Option<Window>) -> 
 fn a_first_round_holds_a_querys_terms_window_and_kinds() {
     let tran = || analysis(analysis::Kind::Tran(Default::default()));
     let saved = round_of(vec![tran()], &["DUT/tail"]);
-    assert!(held_of("columns = [v(\"DUT/tail\"), v(\"a\")]", &saved, None).is_empty());
+    assert!(
+        held_of(
+            "columns = [v(net(\"DUT/tail\")), v(net(\"a\"))]",
+            &saved,
+            None
+        )
+        .is_empty()
+    );
     let unsaved = round_of(vec![tran()], &["DUT/mid"]);
     assert_eq!(
-        held_of("columns = [v(\"DUT/tail\")]", &unsaved, None),
+        held_of("columns = [v(net(\"DUT/tail\"))]", &unsaved, None),
         [
             "query q: call keyed/1/nominal/0's simulation 0 of stage 0 saves no v(DUT/tail): its type probes DUT/mid; a query that simulates saves it: query the test's measure with simulate"
         ]
@@ -300,34 +295,31 @@ fn a_first_round_holds_a_querys_terms_window_and_kinds() {
         .simulation
         .get_or_insert_default()
         .readings = vec!["DUT/M1.g".to_string()];
-    assert!(held_of("columns = [v(\"DUT/M1.g\")]", &read, None).is_empty());
+    assert!(held_of("columns = [v(pin(\"DUT/M1.g\"))]", &read, None).is_empty());
     assert_eq!(
-        held_of("columns = [v(\"DUT/M1.d\")]", &read, None),
+        held_of("columns = [v(pin(\"DUT/M1.d\"))]", &read, None),
         [
             "query q: call keyed/1/nominal/0's simulation 0 of stage 0 saves no v(DUT/M1.d), the voltage at a device's terminal or an instance's pin, which its simulation doesn't read, and which no probe or save of a net of that name is: its type probes DUT/mid, DUT/M1.g; a query that simulates saves it: query the test's measure with simulate"
         ]
     );
     // A type that probes a net named as M1's drain, `DUT/M1.d`, as the
     // StrongARM has one, through the raw compile interface, saves the net's
-    // vector: a query of the terminal, which the block's schematic names, is
-    // refused, never read of the net's; where the schematic names nothing by
-    // it, an extracted block's node of that name, it is the net's.
+    // vector, which a query of the pin is never read of, and one of an
+    // extracted net of that name is.
     let net = round_of(vec![tran()], &["DUT/M1.d"]);
-    let look =
-        query("where = temperatures(40), measure = \"nominal\", columns = [v(\"DUT/M1.d\")]");
     assert_eq!(
-        held_classified(&look, &net, None, &|path: &str| path == "DUT/M1.d"),
+        held_of("columns = [v(pin(\"DUT/M1.d\"))]", &net, None),
         [
             "query q: call keyed/1/nominal/0's simulation 0 of stage 0 saves no v(DUT/M1.d), the voltage at a device's terminal or an instance's pin, which its simulation doesn't read, and which no probe or save of a net of that name is: its type probes DUT/M1.d; a query that simulates saves it: query the test's measure with simulate"
         ]
     );
-    assert!(held_classified(&look, &net, None, &|_| false).is_empty());
+    assert!(held_of("columns = [v(extracted_net(\"DUT/M1.d\"))]", &net, None).is_empty());
     let noise = round_of(
         vec![analysis(analysis::Kind::Noise(Default::default()))],
         &[],
     );
     assert_eq!(
-        held_of("columns = [v(\"a\")]", &noise, None),
+        held_of("columns = [v(net(\"a\"))]", &noise, None),
         [
             "query q: it states columns, and call keyed/1/nominal/0 runs noise alone, whose spectra and totals hold no vector that a term names: state no columns, which gives its calls and figures"
         ]
@@ -340,19 +332,18 @@ fn a_first_round_holds_a_querys_terms_window_and_kinds() {
         axis: Axis::Time,
     };
     assert_eq!(
-        held_of("columns = [v(\"a\")]", &ac, Some(seconds)),
+        held_of("columns = [v(net(\"a\"))]", &ac, Some(seconds)),
         [
             "query q: its window is in s, and call keyed/1/nominal/0 runs an ac analysis, whose axis isn't: narrow the query to the measures of one kind of analysis, usually with measure"
         ]
     );
     // An operating point is exported whole, whatever the window.
     let op = round_of(vec![analysis(analysis::Kind::Op(Default::default()))], &[]);
-    assert!(held_of("columns = [v(\"a\")]", &op, Some(seconds)).is_empty());
+    assert!(held_of("columns = [v(net(\"a\"))]", &op, Some(seconds)).is_empty());
     // A column that refuses a complex value, of a call that runs an AC
     // analysis, whose vectors are complex (proposals/done/looks.md, step 13); of
     // an operating point, real, it checks.
-    let biggest =
-        "columns = [big := max(v(\"a\"), q(\"1 V\")), gain := abs(v(\"a\") / q(\"1 V\"))]";
+    let biggest = "columns = [big := max(v(net(\"a\")), q(\"1 V\")), gain := abs(v(net(\"a\")) / q(\"1 V\"))]";
     assert_eq!(
         held_of(biggest, &ac, None),
         [
@@ -360,7 +351,14 @@ fn a_first_round_holds_a_querys_terms_window_and_kinds() {
         ]
     );
     assert!(held_of(biggest, &op, None).is_empty());
-    assert!(held_of("columns = [gain := abs(v(\"a\") / q(\"1 V\"))]", &ac, None).is_empty());
+    assert!(
+        held_of(
+            "columns = [gain := abs(v(net(\"a\")) / q(\"1 V\"))]",
+            &ac,
+            None
+        )
+        .is_empty()
+    );
 }
 
 #[test]
@@ -372,14 +370,14 @@ fn a_first_round_holds_nothing_of_a_query_of_the_bias_point() {
     let unsaved = round_of(vec![tran], &[]);
     assert!(
         held_of(
-            "columns = [v(\"DUT/tail\")], keep_bias_point = True",
+            "columns = [v(net(\"DUT/tail\"))], keep_bias_point = True",
             &unsaved,
             None
         )
         .is_empty()
     );
     assert_eq!(
-        held_of("columns = [v(\"DUT/tail\")]", &unsaved, None),
+        held_of("columns = [v(net(\"DUT/tail\"))]", &unsaved, None),
         [
             "query q: call keyed/1/nominal/0's simulation 0 of stage 0 saves no v(DUT/tail): its type probes none; a query that simulates saves it: query the test's measure with simulate"
         ]
@@ -420,7 +418,6 @@ fn held_named(keywords: &str, round: &StageSimulations, search: bool) -> Vec<Str
             |_, _| Ok(None),
             |_, _| search,
             typed,
-            &spec_format::pin_form,
         ))
     })
     .0
@@ -433,21 +430,21 @@ fn a_first_round_holds_a_querys_names_and_what_they_keep() {
     // operating point, which doesn't.
     assert!(
         held_named(
-            "columns = [v(\"DUT/tail\")], named = [\"fine scan\"]",
+            "columns = [v(net(\"DUT/tail\"))], named = [\"fine scan\"]",
             &round,
             false
         )
         .is_empty()
     );
     assert_eq!(
-        held_named("columns = [v(\"DUT/tail\")]", &round, false),
+        held_named("columns = [v(net(\"DUT/tail\"))]", &round, false),
         [
             "query q: call keyed/1/nominal/0's simulation 1 of stage 0 saves no v(DUT/tail): its type probes none; a query that simulates saves it: query the test's measure with simulate"
         ]
     );
     assert_eq!(
         held_named(
-            "columns = [v(\"DUT/tail\")], named = [\"settled\"]",
+            "columns = [v(net(\"DUT/tail\"))], named = [\"settled\"]",
             &round,
             false
         ),
@@ -608,7 +605,7 @@ fn a_masked_populations_calls_are_simulated_with_its_mask() {
     // device's; its condition as written has none, and a population that
     // says nothing none either; and the plan's listing says it.
     let look = simulating(
-        "simulate = [full := monte_carlo(bench().current, samples = 2), pair := monte_carlo(bench().current, samples = 2, only = [\"DUT/M2\", \"DUT/M1\"]), matched := monte_carlo(bench().current, samples = 2, only = []), rest := monte_carlo(bench().current, samples = 2, without = [\"DUT/X1\"])], seeds = [2]",
+        "simulate = [full := monte_carlo(bench().current, samples = 2), pair := monte_carlo(bench().current, samples = 2, only = [part(\"DUT/M2\"), part(\"DUT/M1\")]), matched := monte_carlo(bench().current, samples = 2, only = []), rest := monte_carlo(bench().current, samples = 2, without = [part(\"DUT/X1\")])], seeds = [2]",
     );
     let (found, faults) = chosen_with(&look, false, |chosen| {
         chosen[0]
@@ -676,7 +673,7 @@ fn own_round(probes: &[&str], saves: &[&str]) -> StageSimulations {
 
 #[test]
 fn a_query_that_simulates_reads_what_its_type_probes_or_the_look_saves() {
-    let look = simulating("simulate = [bench().current], columns = [v(\"DUT/tail\")]");
+    let look = simulating("simulate = [bench().current], columns = [v(net(\"DUT/tail\"))]");
     // A round of another look, which saved none of it, which a build of the
     // look's own pool doesn't give.
     let held_faults = held_by(&look, &own_round(&[], &[]), None);
@@ -694,7 +691,7 @@ fn a_query_that_simulates_reads_what_its_type_probes_or_the_look_saves() {
     // Of the bias point, the capture holds the net, which needs no save:
     // the round holds none of an analysis's rules of it.
     let bias = simulating(
-        "simulate = [bench().current], columns = [v(\"DUT/tail\")], keep_bias_point = True",
+        "simulate = [bench().current], columns = [v(net(\"DUT/tail\"))], keep_bias_point = True",
     );
     let held_faults = held_by(&bias, &own_round(&[], &[]), None);
     assert!(held_faults.is_empty(), "{held_faults:?}");
@@ -821,7 +818,7 @@ fn each_exported_call_is_held_to_the_axes_that_its_columns_read() {
     // check types it of the axes that the query sweeps (proposals/done/looks.md,
     // step 13).
     let look = simulating(
-        "simulate = [bench().current], conditions = sweep(\"level\", q(\"1 V\"), q(\"2 V\")) + temperatures(40), columns = [shifted := v(\"a\") - condition()[\"level\"]]",
+        "simulate = [bench().current], conditions = sweep(\"level\", q(\"1 V\"), q(\"2 V\")) + temperatures(40), columns = [shifted := v(net(\"a\")) - condition()[\"level\"]]",
     );
     let (faults, _) = chosen_of(&look, false, |read, chosen| {
         messages(crate::read_at_each_call(read, chosen, &Axes, (None, None)))
@@ -829,12 +826,12 @@ fn each_exported_call_is_held_to_the_axes_that_its_columns_read() {
     assert_eq!(
         faults,
         [
-            "query own: at call own/2/current/0, its columns read what has no value at its condition: look:1:159: the condition has no value of level"
+            "query own: at call own/2/current/0, its columns read what has no value at its condition: look:1:164: the condition has no value of level"
         ]
     );
     // Where every call sweeps it, none.
     let swept = simulating(
-        "simulate = [bench().current], conditions = sweep(\"level\", q(\"1 V\"), q(\"2 V\")), columns = [shifted := v(\"a\") - condition()[\"level\"]]",
+        "simulate = [bench().current], conditions = sweep(\"level\", q(\"1 V\"), q(\"2 V\")), columns = [shifted := v(net(\"a\")) - condition()[\"level\"]]",
     );
     let (faults, _) = chosen_of(&swept, false, |read, chosen| {
         messages(crate::read_at_each_call(read, chosen, &Axes, (None, None)))
@@ -855,7 +852,7 @@ fn a_column_is_held_to_the_analyses_of_the_simulations_that_named_keeps() {
         ..Default::default()
     }
     .into();
-    let biggest = "columns = [big := max(v(\"a\"), q(\"1 V\"))]";
+    let biggest = "columns = [big := max(v(net(\"a\")), q(\"1 V\"))]";
     let faults = held_named(&format!("{biggest}, named = [\"bias\"]"), &round, false);
     assert!(faults.is_empty(), "{faults:?}");
     let faults = held_named(
@@ -898,7 +895,7 @@ fn a_call_that_named_keeps_nothing_of_is_held_to_no_column() {
     // first round shows none of the names, it exports no plot, and is left
     // to the tables (proposals/done/looks.md, steps 10 and 13).
     let look = simulating(
-        "simulate = [bench().current], conditions = sweep(\"level\", q(\"1 V\"), q(\"2 V\")) + temperatures(40), columns = [shifted := v(\"a\") - condition()[\"level\"]], named = [\"swept\"]",
+        "simulate = [bench().current], conditions = sweep(\"level\", q(\"1 V\"), q(\"2 V\")) + temperatures(40), columns = [shifted := v(net(\"a\")) - condition()[\"level\"]], named = [\"swept\"]",
     );
     let held = |round: &StageSimulations| {
         chosen_of(&look, false, |read, chosen| {
@@ -938,7 +935,7 @@ fn a_window_is_evaluated_where_a_simulation_that_named_keeps_runs_its_axis() {
     let round = named_round(Some("rising"), Some("settled"));
     let windowed = |named: &str| {
         let look = query(&format!(
-            "where = temperatures(40), measure = \"nominal\", columns = [v(\"a\")], named = [\"{named}\"]"
+            "where = temperatures(40), measure = \"nominal\", columns = [v(net(\"a\"))], named = [\"{named}\"]"
         ));
         chosen_of(&look, false, |read, chosen| {
             messages(held(
@@ -948,7 +945,6 @@ fn a_window_is_evaluated_where_a_simulation_that_named_keeps_runs_its_axis() {
                 |_, _| Err("its window starts at 7e-09 s after it stops at 2e-09 s".to_string()),
                 |_, _| false,
                 typed,
-                &spec_format::pin_form,
             ))
         })
         .0
@@ -1024,7 +1020,6 @@ look(
                 |_, _| Ok(None),
                 |asked, call| crate::searches(&bench, lowered, &types, asked, call),
                 typed,
-                &spec_format::pin_form,
             ))
         })
         .0

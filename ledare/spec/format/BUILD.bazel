@@ -76,9 +76,7 @@ rust_library(
     deps = [
         ":format_rust_proto",
         "//ledare:build_decode_rust",
-        "//ledare:literals_rust",
         "//ledare/circuit:circuit_rust_proto",
-        "//ledare/circuit:names_rust",
         "//ledare/circuit:reference_kinds_rust",
         "//ledare/circuit:references_rust",
         "//ledare/file_format",

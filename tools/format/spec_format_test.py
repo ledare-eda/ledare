@@ -49,7 +49,7 @@ _SPEC_FORMATTED = """spec(
 """
 
 
-_LOOK = """look(queries={"t":query(test='t',where=corners( 'ss' ),columns=[v( "out" )])})
+_LOOK = """look(queries={"t":query(test='t',where=corners( 'ss' ),columns=[v( net("out") )])})
 """
 
 _LOOK_FORMATTED = """look(
@@ -57,7 +57,7 @@ _LOOK_FORMATTED = """look(
         "t": query(
             test = "t",
             where = corners("ss"),
-            columns = [v("out")],
+            columns = [v(net("out"))],
         ),
     },
 )

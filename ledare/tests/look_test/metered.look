@@ -6,14 +6,14 @@ look(
         "metered": query(
             simulate = [bench().delay_a],
             columns = [
-                v("in"),
-                v("out"),
-                v("DUT/mid"),
-                i("DUT/MNA.d"),
-                i("DUT/MNA.g"),
-                i("DUT/MNA.s"),
-                i("DUT/MNA.b"),
-                i("DUT/MNB.s"),
+                v(net("in")),
+                v(net("out")),
+                v(net("DUT/mid")),
+                i(pin("DUT/MNA.d")),
+                i(pin("DUT/MNA.g")),
+                i(pin("DUT/MNA.s")),
+                i(pin("DUT/MNA.b")),
+                i(pin("DUT/MNB.s")),
             ],
             doc = """
                 The gate's delay from a, in a pool of the look's own, metering the currents into the
@@ -24,7 +24,7 @@ look(
         "checked": query(
             test = "driven",
             measure = "through_a",
-            columns = [v("in"), v("out")],
+            columns = [v(net("in")), v(net("out"))],
             doc = "The same delay as the block's check measured it, without meters.",
         ),
     },

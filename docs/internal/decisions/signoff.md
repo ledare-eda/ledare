@@ -1659,7 +1659,7 @@ than `layout`, Starlark passes `--circuit-only`, which:
   ledare/toolbox/ngspice/docs/decisions.md, "An activity's metered transient
   solves on SPARSE ...");
 - publishes `MeteredVector::Source` in `ElectromigrationEntries` only for
-  metered devices (refusing unmetered `i("DUT/...")` terms in looks of
+  metered devices (refusing unmetered `i(pin("DUT/..."))` terms in looks of
   layout-less activities);
 - restricts `_pool_readings` (`_listed_readings(..., circuit_only = True)`) to
   `circuit_mode` checks, refuses `readings = "electromigration"` with

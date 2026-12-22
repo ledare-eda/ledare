@@ -8,6 +8,8 @@
 //! kind and once; and each part one that a file could write, so that a
 //! model and a file are refused alike.
 
+use reference_kinds::Wanted;
+
 use super::Structure;
 use crate::columns::{AXES, bare, read_as};
 use crate::diagnostic::{Diagnostic, File};
@@ -15,8 +17,9 @@ use crate::model::{Argument, Conditions, Look, Place, Query, monte_carlo, query,
 use crate::names::{self, Key, LEAST_SAMPLES};
 use crate::print;
 use crate::read::{
-    UNLABELLED, WITHOUT_NONE, mask_listed_refusal, mask_path_refusal, named_refusal, simulated_name,
+    MASKED, UNLABELLED, WITHOUT_NONE, mask_listed_refusal, named_refusal, simulated_name,
 };
+use crate::references::held_to;
 
 /// The words of a query's `simulate`, which a measure written whole names no
 /// type by, as a file reads each as itself.
@@ -293,8 +296,7 @@ impl Structure {
     }
 
     /// That `mask`, a Monte Carlo population's `only` or `without`, is as
-    /// the reader reads one: each path of a device's or an instance's form,
-    /// each once and none under another, and no `without = []`.
+    /// the reader reads one: each a part, each once and none under another, and no `without = []`.
     fn mask(&mut self, mask: Option<&monte_carlo::Mask>) {
         let (word, found) = match mask {
             Some(monte_carlo::Mask::Only(found)) => ("only", found),
@@ -305,8 +307,13 @@ impl Structure {
             self.error(&found.place, WITHOUT_NONE);
         }
         let mut listed: Vec<&str> = Vec::new();
+        let what = format!("each of {word}");
+        let wanted = Wanted {
+            what: &what,
+            ..MASKED
+        };
         for path in &found.names {
-            match mask_path_refusal(&path.name)
+            match (held_to(&wanted, path).err())
                 .or_else(|| mask_listed_refusal(word, &path.name, &listed))
             {
                 Some(why) => self.error(&path.place, why),

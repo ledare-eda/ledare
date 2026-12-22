@@ -36,7 +36,7 @@ use crate::conditions::{
 use crate::groups;
 use crate::hooks::fixture_of;
 use crate::limit_units;
-use crate::lookup::{LookupCache, base_fixture_view, insert_view_probe, net_refusal, records};
+use crate::lookup::{LookupCache, base_fixture_view, insert_view_probe, net_refusal};
 use crate::protocol;
 use crate::scope::{Messages, Owner, Scope, evaluated, evaluated_list, number_of};
 use crate::testbench::built;
@@ -411,13 +411,11 @@ pub struct Own {
     /// simulations; each is walked of each call's fixture before any type
     /// runs, and one that no look meters is refused there.
     pub meters: BTreeMap<String, Vec<String>>,
-    /// Of each test whose calls read the voltage at a pin's form inside the
-    /// block under test, by its name, their paths: each that names a
-    /// device's terminal or an instance's pin of the block's schematic is
-    /// walked of each call's fixture before any type runs, which each call's
-    /// compile inputs hold (`CompileCall.readings`) and `gather` gives each
-    /// of its simulations; any other, an extracted block's node of that name
-    /// after layout, is saved as a net's path is (`CompileCall.saves`).
+    /// Of each test whose calls read the voltage at a pin inside the block
+    /// under test, by its name, the pins' paths: each is walked of each
+    /// call's fixture before any type runs, which each call's compile inputs
+    /// hold (`CompileCall.readings`) and `gather` gives each of its
+    /// simulations.
     pub readings: BTreeMap<String, Vec<String>>,
     /// Of each instance of the check's bench that a look writes or alters,
     /// by its name, the parts that are the look's, which read the spec's
@@ -634,7 +632,7 @@ impl Planner<'_> {
 
     /// The plan's call `id` on `instance`, of `measurement`, at `condition`,
     /// saving the nets, metering the terminals and reading the voltages at
-    /// the pins' forms of `looked`, a look's, beside its type's probes: the
+    /// the pins of `looked`, a look's, beside its type's probes: the
     /// parts of the instance that a look writes or alters evaluated by the
     /// spec's formulas, the look's, and the rest by the bench's.
     fn call(
@@ -753,38 +751,16 @@ impl Planner<'_> {
                 ..Default::default()
             });
         }
-        // A look's voltages at pins' forms: of a device's terminal or an
-        // instance's pin of the block's schematic, a reading, walked before
-        // any type runs; of any other, the extracted block's node of that
-        // name, a save (proposals/done/names_and_terminals.md, "A postlayout
-        // look's node keeps its spelling").
-        let mut saves = saves.to_vec();
-        let mut read = Vec::with_capacity(readings.len());
-        {
-            let package = testbench
-                .testbench
-                .as_option()
-                .ok_or("a fixture without its testbench")?;
-            for path in readings {
-                if sim_compile_reading::names_pin(
-                    package,
-                    |module| records(&testbench, module),
-                    path,
-                ) {
-                    self.lookups.resolve_reading(
-                        &measurement.name,
-                        &fixture_name,
-                        &testbench,
-                        path,
-                        side,
-                    )?;
-                    read.push(path.clone());
-                } else {
-                    saves.push(path.clone());
-                }
-            }
+        // A look's voltages at pins, each walked before any type runs.
+        for path in readings {
+            self.lookups.resolve_reading(
+                &measurement.name,
+                &fixture_name,
+                &testbench,
+                path,
+                side,
+            )?;
         }
-        saves.sort();
         let entry = self
             .planned
             .get_mut(&measurement.name)
@@ -818,9 +794,9 @@ impl Planner<'_> {
             id: id.to_string(),
             fixture: fixture_name,
             condition: MessageField::some(condition.proto()),
-            saves,
+            saves: saves.to_vec(),
             meters: meters.to_vec(),
-            readings: read,
+            readings: readings.to_vec(),
             ..Default::default()
         });
         Ok(())

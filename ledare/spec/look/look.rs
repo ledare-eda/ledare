@@ -29,16 +29,13 @@
 //!   branches, the products that its sum adds, agrees with a call of the
 //!   test's that the pool runs on each axis that the branch names
 //!   (`chosen`, `branches`);
-//! - each path inside the block that a column reads, walked on the block's
-//!   source schematic: a net's by the walk that a probe's path takes
-//!   (`sim_names::probed`), and a device's terminal by its instances, its
-//!   device and the terminal's name (`walked`). Of a query of a test or one
-//!   that simulates, whose pool reads a netlist that the schematic isn't, an
-//!   extracted one after layout or the block's with its children's forms
-//!   spliced into it, a net's path that the schematic lacks is left to the
-//!   look's tables, which read that netlist (proposals/done/looks.md, step 4), and
-//!   the check says so; an activity's, whose circuit is never extracted, is
-//!   refused.
+//! - each path inside the block that a column reads, held to what its kind
+//!   says that it names on the block's source schematic
+//!   (`spec_look_paths::walked`), by the check, the plan's listing and the
+//!   tables alike, as each can run without the others. An extracted net of a
+//!   look whose queries read an extracted circuit, after layout or a child's
+//!   that its pools splice in, is left to the look's tables, which read that
+//!   circuit (proposals/done/looks.md, step 4), and the check says so.
 //!
 //! Where the target gives it the schematic's spec pool's first planning
 //! round, the check holds each test's query's terms and window to the
@@ -68,17 +65,17 @@
 //! publishes them with the stored entry that simulates each, chosen by its
 //! `where`, which the check can't prove, as they are the pool's own
 //! outputs: `<name>_plan`, given the pool's first round, and the tables
-//! hold it. Its paths inside the block the check walks on the schematic,
-//! strictly, as the pool simulates the schematic-level circuit.
+//! hold it. It reads no extracted net, as the pool simulates the
+//! schematic-level circuit.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use circuit_references::{PinForm, Reference};
-use circuit_rust_proto::ledare::{Module, Package, module};
+use circuit_rust_proto::ledare::Package;
 use entries_rust_proto::ledare::ElectromigrationEntries;
 use index_rust_proto::ledare::sim::Compiled;
 use pdk_rust_proto::ledare::Pdk;
+use reference_kinds::Kind;
 use simulations_rust_proto::ledare::sim::StageSimulations;
 use spec_fixtures::conditions::{Condition, resolve};
 use spec_fixtures::load::{Block, Loaded, Text, loaded};
@@ -87,9 +84,10 @@ use spec_format::columns::value_formulas;
 use spec_format::model::Axis;
 use spec_format::model::{Bench, Look, Spec, measure, query};
 use spec_format::{
-    At, Diagnostic, Expanded, Factor, File, Formulas, Inside, MeasurementType, Sources, VOLTAGE,
-    check_look_with, read_look,
+    At, Diagnostic, Expanded, Factor, File, Formulas, MeasurementType, Sources, check_look,
+    read_look,
 };
+use spec_look_paths::{Fault, Walked, schematic_of, walked};
 use spec_runner::plan::{checked, effective_test};
 
 pub mod activities;
@@ -106,10 +104,6 @@ mod activities_tests;
 mod calls_tests;
 #[cfg(test)]
 mod tests;
-
-/// A place in a look and what fails there, which a reader renders in the
-/// look's text.
-pub type Fault = (Option<At>, String);
 
 /// What the pool that a look's queries of tests read, the block's spec
 /// pool before layout or, of a look after layout, its pool after layout,
@@ -169,15 +163,7 @@ fn read_checked(
 ) -> Result<(Look, spec_format::LookChecked), Vec<String>> {
     let render = |diagnostics: &[Diagnostic]| rendered(diagnostics, look, bench, spec);
     let read = read_look(look.text).map_err(|errors| render(&errors))?;
-    let pins = pins_of(schematic_of(loaded));
-    let found = check_look_with(
-        &read,
-        &loaded.bench,
-        &loaded.spec,
-        &loaded.schema,
-        sources,
-        &pins,
-    );
+    let found = check_look(&read, &loaded.bench, &loaded.spec, &loaded.schema, sources);
     if !found.diagnostics.is_empty() {
         return Err(render(&found.diagnostics));
     }
@@ -226,52 +212,13 @@ impl Lowered {
     }
 }
 
-/// The schematic of `loaded`'s block under test, on which a look's paths
-/// inside it are walked and classified, or of none its fixture's testbench.
-pub(crate) fn schematic_of(loaded: &Loaded) -> Option<&Package> {
-    loaded.block.schematic.as_option().or_else(|| {
-        loaded
-            .block
-            .dut
-            .as_option()
-            .and_then(|dut| dut.testbench.as_option())
-    })
-}
-
 /// Whether a path inside the block under test, `DUT/M1.d`, names a device's
 /// terminal or an instance's pin of `schematic`, the block's
-/// (`sim_compile_reading::PinsInside`), where a pin's form that it names
-/// nothing by is an extracted block's node, a net's; by the path's syntax
-/// alone where the block has no schematic.
+/// (`sim_compile_reading::PinsInside`), by which a refusal says what to write
+/// of a path that it found itself; none of a block that has no schematic.
 pub(crate) fn pins_of(schematic: Option<&Package>) -> impl Fn(&str) -> bool + use<> {
     let inside = schematic.map(sim_compile_reading::PinsInside::new);
-    move |path: &str| match &inside {
-        Some(inside) => inside.names(path),
-        None => spec_format::pin_form(path),
-    }
-}
-
-/// The faults of the walk of the paths of `inside` that `look`'s activities'
-/// queries read, strictly, on `schematic`, as the check walks them
-/// (`walked`): an activity's pool simulates the schematic-level circuit, so
-/// that its tables refuse a body, a diode's other side and a path of the
-/// block's own port as its check does, of what the stored entry publishes.
-pub fn activities_walked(
-    look: &Look,
-    inside: &[Inside],
-    schematic: &Package,
-    pdk: &Pdk,
-) -> Vec<Fault> {
-    let activities: Vec<Inside> = (inside.iter())
-        .filter(|found| {
-            look.queries.iter().any(|asked| {
-                asked.name == found.query
-                    && matches!(asked.source, Some(query::Source::Activity(_)))
-            })
-        })
-        .cloned()
-        .collect();
-    walked(&activities, schematic, pdk, &|_| false).faults
+    move |path: &str| inside.as_ref().is_some_and(|inside| inside.names(path))
 }
 
 /// The PDK of `loaded`'s block under test.
@@ -285,9 +232,8 @@ fn pdk_of(loaded: &Loaded) -> Result<&Pdk, Vec<String>> {
 
 /// Checks `look`, a look's text, against `bench` and `spec`, its block's,
 /// and `block`, what the block's spec check reads of it before its
-/// children's forms are spliced into it, where `spliced` says that its pool
-/// splices them, its target stating `sources`, its queries of tests reading
-/// `pool`, and where it is given each, `round`, the schematic's spec pool's
+/// children's forms are spliced into it, its target stating `sources`, its
+/// queries of tests reading `pool`, and where it is given each, `round`, the schematic's spec pool's
 /// first planning round, of which it holds each test's query's terms and
 /// window to the simulations that it plans of its calls, and `own_round`,
 /// the look's own pool's on the schematic, of which it holds each query's
@@ -301,7 +247,6 @@ pub fn check(
     spec: Text,
     block: Block,
     sources: Sources,
-    spliced: bool,
     pool: &Pool,
     round: Option<&StageSimulations>,
     own_round: Option<&StageSimulations>,
@@ -322,22 +267,7 @@ pub fn check(
         pool,
     );
     faults.extend(chosen_faults);
-    let schematic = schematic_of(&loaded)
-        .ok_or_else(|| vec!["the block under test has no schematic".to_string()])?;
-    let pins = pins_of(Some(schematic));
-    // A query whose pool reads another netlist than the schematic, of a
-    // test or one that simulates, after layout or of a block whose
-    // children's forms its pool splices in; never an activity's. A query of
-    // the bias point among them, whose capture's reader reads an extracted
-    // block's flat node of a binding of its name (bias.rs).
-    let elsewhere = |found: &Inside| {
-        (sources.postlayout || spliced)
-            && read.queries.iter().any(|asked| {
-                asked.name == found.query
-                    && !matches!(asked.source, Some(query::Source::Activity(_)))
-            })
-    };
-    let walk = walked(&found.inside, schematic, pdk, &elsewhere);
+    let walk = walked_of(&found, &loaded, pdk, sources)?;
     faults.extend(walk.faults);
     // Each query's to the first round of the pool that it reads. The
     // formulas of values, which a window and a column read.
@@ -366,7 +296,6 @@ pub fn check(
                 window,
                 |asked, call| searches(&loaded.bench, &lowered.bench, &loaded.types, asked, call),
                 typed,
-                &pins,
             ));
         }
     }
@@ -478,24 +407,37 @@ pub(crate) fn read_at_each_call(
 }
 
 /// `bench`, `spec` and `block` loaded and `look` read and checked by the
-/// format's check, its target stating `sources`, and its queries that
-/// simulate lowered; or every diagnostic of them. A path inside the block
-/// isn't walked on the schematic: what reads a pool finds it by the pool's
-/// bindings.
+/// format's check, its target stating `sources`, its queries that simulate
+/// lowered and its paths inside the block walked on the schematic, as its
+/// check walks them, which may not have run; or every diagnostic of them.
 fn loaded_look(
     look: Text,
     bench: Text,
     spec: Text,
     block: Block,
     sources: Sources,
-) -> Result<(Loaded, Look, Lowered, Vec<Inside>), Vec<String>> {
+) -> Result<(Loaded, Look, Lowered), Vec<String>> {
     let loaded = loaded(bench, spec, block)?;
     let (read, found) = read_checked(look, bench, spec, &loaded, sources)?;
-    let (lowered, faults) = Lowered::of(&read, &loaded.bench, look.path);
+    let (lowered, mut faults) = Lowered::of(&read, &loaded.bench, look.path);
+    faults.extend(walked_of(&found, &loaded, pdk_of(&loaded)?, sources)?.faults);
     if !faults.is_empty() {
         return Err(rendered_faults(faults, look, bench, spec));
     }
-    Ok((loaded, read, lowered, found.inside))
+    Ok((loaded, read, lowered))
+}
+
+/// The paths inside `loaded`'s block that `found`, a look checked, reads,
+/// walked on the block's schematic, its target stating `sources`.
+fn walked_of(
+    found: &spec_format::LookChecked,
+    loaded: &Loaded,
+    pdk: &Pdk,
+    sources: Sources,
+) -> Result<Walked, Vec<String>> {
+    let schematic = schematic_of(&loaded.block)
+        .ok_or_else(|| vec!["the block under test has no schematic".to_string()])?;
+    Ok(walked(&found.inside, schematic, pdk, sources.extracted()))
 }
 
 /// The first planning round of a look's own pool, as `<name>_plan` lists
@@ -542,7 +484,7 @@ pub fn plan(
     own: Option<OwnRound>,
     activities: Option<ActivityRound>,
 ) -> Result<String, Vec<String>> {
-    let (loaded, read, lowered, _) = loaded_look(look, bench, spec, block, sources)?;
+    let (loaded, read, lowered) = loaded_look(look, bench, spec, block, sources)?;
     let pdk = pdk_of(&loaded)?;
     let (selected, mut faults) = calls::chosen_calls(
         &read,
@@ -644,7 +586,7 @@ pub unsafe fn write_tables(
     given: &tables::Given,
     out: &Path,
 ) -> Result<(), Vec<String>> {
-    let (loaded, read, lowered, inside) = loaded_look(look, bench, spec, block, sources)?;
+    let (loaded, read, lowered) = loaded_look(look, bench, spec, block, sources)?;
     let pdk = pdk_of(&loaded)?;
     let (selected, mut faults) = calls::chosen_calls(
         &read,
@@ -653,11 +595,6 @@ pub unsafe fn write_tables(
         sources.postlayout,
         given.pool,
     );
-    // Its activities' paths, refused as the check refuses them, whatever the
-    // stored entry publishes of them.
-    if let Some(schematic) = schematic_of(&loaded) {
-        faults.extend(activities_walked(&read, &inside, schematic, pdk));
-    }
     // What the electromigration pool published of its entries, which an
     // activity's query's calls are chosen of.
     let entries: Option<ElectromigrationEntries> = match &electromigration {
@@ -1129,87 +1066,6 @@ fn listed<S: AsRef<str>>(items: &[S]) -> String {
     }
 }
 
-/// The paths inside the block that a look's columns read, walked: those
-/// that the schematic refuses, and those that it lacks and the check leaves
-/// to the look's tables.
-#[derive(Debug, Default)]
-pub struct Walked {
-    pub faults: Vec<Fault>,
-    pub left: Vec<Fault>,
-}
-
-/// `inside`, the paths inside the block that a look's columns read, walked
-/// on `schematic`, the block's source schematic: a net's voltage, of a net
-/// inside the block, which the walk of a probe's path finds; the voltage at
-/// a device's terminal or an instance's pin that the schematic names, of a
-/// pin's form, which the reading's walk reads, of `pdk`'s diodes' sides, and
-/// refuses of a body or a diode's other side
-/// (proposals/done/names_and_terminals.md, "In a look"); and a device's
-/// terminal's current, of a device by its path and a terminal of it. A net's
-/// path that the schematic lacks, or a pin's form that it names no terminal or
-/// pin by, an extracted block's node of that name, of a query whose pool reads
-/// another netlist, which `elsewhere` says, is left to the look's tables, which
-/// read that netlist; any other that it lacks is refused.
-pub fn walked(
-    inside: &[Inside],
-    schematic: &Package,
-    pdk: &Pdk,
-    elsewhere: &dyn Fn(&Inside) -> bool,
-) -> Walked {
-    let mut found_walked = Walked::default();
-    for found in inside {
-        // The reading's refusal of a pin's form, which a voltage's that the
-        // schematic lacks is told in where none is left to the tables.
-        let mut unread = None;
-        let walk = if found.word == VOLTAGE {
-            let placed = placed(schematic, &found.element);
-            let path = format!("{}/{}", found.element, found.path);
-            let reading = sim_compile_reading::reading_with(
-                &placed,
-                |_| None,
-                &path,
-                |cell| sim_compile_reading::diode_side(pdk, cell),
-            );
-            if sim_compile_reading::names_pin(&placed, |_| None, &path) {
-                if let Err(why) = reading {
-                    found_walked
-                        .faults
-                        .push((found.at, format!("{} is refused: {why}", found.term)));
-                }
-                continue;
-            }
-            if PinForm::split(Reference::split(&path).leaf).is_some() {
-                unread = reading.err();
-            }
-            sim_names::probed(&placed, &path).map(|_| ())
-        } else {
-            terminal(schematic, &found.path)
-        };
-        let Err(why) = walk else {
-            continue;
-        };
-        if found.word == VOLTAGE && elsewhere(found) {
-            found_walked.left.push((
-                found.at,
-                format!(
-                    "{} of query {} isn't of the block's schematic, and is left to the look's tables, which read the netlist that its pool simulates: {why}",
-                    found.term, found.query
-                ),
-            ));
-        } else {
-            found_walked.faults.push((
-                found.at,
-                format!(
-                    "{} names nothing of the block's schematic: {}",
-                    found.term,
-                    unread.unwrap_or(why)
-                ),
-            ));
-        }
-    }
-    found_walked
-}
-
 /// The nested spellings of `path`, a path inside the block whose leaf is an
 /// extracted block's flat node, `DUT/XX1.mid`: its leaf read as instances'
 /// cards, each `X` and an instance's name, then a net, joined by the deck's
@@ -1248,109 +1104,7 @@ pub(crate) fn nested_spellings(path: &str) -> Vec<Vec<String>> {
 pub(crate) fn capture_hint(nested: &[String]) -> String {
     let path = nested.join("/");
     format!(
-        "a query of the bias point reads its capture, which holds the block's nets by their paths in its schematic, after layout too, and this one as {path}: write v(\"{path}\")"
+        "a query of the bias point reads its capture, which holds the block's nets by their paths in its schematic, after layout too, and this one as {path}: write v({})",
+        Kind::Net.written(&path)
     )
-}
-
-/// `schematic`, a block's, placed as `element` in a testbench of it alone,
-/// so that a path inside it walks as a probe's does inside a fixture's block
-/// under test: each of its ports on a net of the testbench of the port's
-/// name, and its ground's ports the testbench's ground, so that the
-/// reading's walk carries a terminal on a port's net up to the testbench.
-fn placed(schematic: &Package, element: &str) -> Package {
-    let mut placed = schematic.clone();
-    let mut name = "look".to_string();
-    while placed.modules.iter().any(|found| found.name == name) {
-        name.push('_');
-    }
-    let ports: &[circuit_rust_proto::ledare::Port] = schematic
-        .modules
-        .iter()
-        .find(|found| found.name == schematic.top)
-        .map_or(&[], |top| &top.ports);
-    placed.modules.push(Module {
-        name: name.clone(),
-        ports: ports
-            .iter()
-            .filter(|found| {
-                found.role.as_known() == Some(circuit_rust_proto::ledare::port::Role::GROUND)
-            })
-            .cloned()
-            .collect(),
-        body: Some(module::Body::Netlist(Box::new(
-            circuit_rust_proto::ledare::Netlist {
-                nets: ports.iter().map(|found| found.name.clone()).collect(),
-                instances: vec![circuit_rust_proto::ledare::Instance {
-                    name: element.to_string(),
-                    module: schematic.top.clone(),
-                    connections: ports
-                        .iter()
-                        .map(|found| circuit_rust_proto::ledare::Connection {
-                            port: found.name.clone(),
-                            net: found.name.clone(),
-                            ..Default::default()
-                        })
-                        .collect(),
-                    ..Default::default()
-                }],
-                ..Default::default()
-            },
-        ))),
-        ..Default::default()
-    });
-    placed.top = name;
-    placed
-}
-
-/// That `path`, of a device's terminal inside `schematic`'s top module,
-/// `X1/M1.d`, names one: each instance before its last part, its last a
-/// device of the module that they reach and, after the last dot, a terminal
-/// of it, as a pin is written.
-fn terminal(schematic: &Package, path: &str) -> Result<(), String> {
-    let modules: HashMap<&str, &Module> = schematic
-        .modules
-        .iter()
-        .map(|found| (found.name.as_str(), found))
-        .collect();
-    let mut module = *modules
-        .get(schematic.top.as_str())
-        .ok_or_else(|| format!("the schematic has no top module {}", schematic.top))?;
-    let parts: Vec<&str> = path.split('/').collect();
-    let (last, instances) = parts.split_last().ok_or("the path is empty")?;
-    let netlist = |module: &Module| match &module.body {
-        Some(module::Body::Netlist(netlist)) => Ok((**netlist).clone()),
-        _ => Err(format!("{} has no netlist to walk", module.name)),
-    };
-    for part in instances {
-        let found = netlist(module)?;
-        let instance = found
-            .instances
-            .iter()
-            .find(|instance| instance.name == *part)
-            .ok_or_else(|| format!("{} has no instance {part}", module.name))?;
-        module = *modules
-            .get(instance.module.as_str())
-            .ok_or_else(|| format!("the schematic has no module {}", instance.module))?;
-    }
-    let (device, pin) = last
-        .rsplit_once('.')
-        .ok_or_else(|| format!("{last} names no terminal, as M1.d"))?;
-    let found = netlist(module)?;
-    let Some(placed) = found.devices.iter().find(|found| found.name == device) else {
-        let devices: Vec<&str> = found.devices.iter().map(|d| d.name.as_str()).collect();
-        return Err(format!(
-            "{} has no device {device}: its devices are {}",
-            module.name,
-            listed(&devices)
-        ));
-    };
-    let terminals = circuit::devices::terminals(placed).map_err(|error| error.0)?;
-    if !terminals.iter().any(|(name, _)| *name == pin) {
-        let names: Vec<&str> = terminals.iter().map(|(name, _)| *name).collect();
-        return Err(format!(
-            "{device} has no terminal {pin}: its terminals are {}",
-            listed(&names)
-        ));
-    }
-    Ok(())
 }

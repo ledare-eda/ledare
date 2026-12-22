@@ -53,7 +53,7 @@ look(
         "slow": query(
             test = "decisions",
             where = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
-            columns = [v("clk"), v("outp"), v("outn")],
+            columns = [v(net("clk")), v(net("outp")), v(net("outn"))],
             doc = """
                 The decisions at ss, 125 degC and a common mode of 0.8 of the supply, as the check
                 simulated them.
@@ -126,7 +126,7 @@ canonical text keeps:
 | `where = corners("ss")` | Of a test's or an activity's query, which of its calls are exported. It chooses, and plans nothing. Without it, every call. |
 | `conditions = corners("ss")` | Of a query that simulates, where its pool plans its calls, as a test's conditions are written. Without it, the nominal condition. |
 | `measure = "cycles"` | Of a test's query, one of the test's measures, by the label that the test gives it. Without it, each. |
-| `columns = [v("outp"), vod := ...]` | What each exported plot's table holds: terms, and columns computed of them ([Columns](#columns)). Without it, no plot's table. |
+| `columns = [v(net("outp")), vod := ...]` | What each exported plot's table holds: terms, and columns computed of them ([Columns](#columns)). Without it, no plot's table. |
 | `window = (start, stop)` | The range of a transient's time or an AC analysis's frequency that a plot's table keeps. |
 | `keep_bias_point = True` | The operating point that each simulation kept, in place of its analyses' plots ([The bias point](#the-bias-point)). |
 | `seeds = [17]` | Which samples of each Monte Carlo population are kept: of a test's query exported, of a query that simulates planned. An activity's calls are of none. |
@@ -283,7 +283,7 @@ look(
         "warm": query(
             simulate = [bench().decisions],
             conditions = corners("ss") * temperatures(85) * sweep("common_mode", q("0.8 1")),
-            columns = [v("clk"), v("outp"), v("outn")],
+            columns = [v(net("clk")), v(net("outp")), v(net("outn"))],
             doc = """
                 The decisions at ss, 85 degC and a common mode of 0.8 of the supply, a temperature
                 that the check's test decisions doesn't run.
@@ -291,7 +291,7 @@ look(
         ),
         "sample_17": query(
             simulate = [offsets := monte_carlo(bench().offset, samples = 30)],
-            columns = [v("inp"), v("inn"), v("outp"), v("outn")],
+            columns = [v(net("inp")), v(net("inn")), v(net("outp")), v(net("outn"))],
             seeds = [17],
             doc = "Monte Carlo sample 17 of the offset's 30, the only one that the pool plans.",
         ),
@@ -324,26 +324,25 @@ ledare_look(
   the measures read: `decisions` reads `common_mode`, so `warm` states it.
 
 - **`only` and `without` say which devices vary.** After `samples`,
-  `monte_carlo(bench().offset, samples = 30, only = ["DUT/M1", "DUT/M2"])` deals
-  mismatch to the devices at or under those paths alone, and
-  `without = ["DUT/XC"]` to every device but those. `only = []` deals none on
-  the mismatch models, the matched baseline. Without either, every device
-  varies, as in the check's samples. A path is a reference from the testbench,
-  as a column's terms write one: `DUT/M1` is a device of the block, `DUT/XC` a
-  placed child and every device under it, `DUT/XC/M1` a device of the child, and
-  a fixture's devices are under their element, `XDRIVER/M1`. Each device that
-  varies draws at each seed what the check's sample of that seed deals it, so
-  the queries pair seed for seed.
+  `monte_carlo(bench().offset, samples = 30, only = [part("DUT/M1"), part("DUT/M2")])`
+  deals mismatch to the devices at or under those paths alone, and
+  `without = [part("DUT/XC")]` to every device but those. `only = []` deals none
+  on the mismatch models, the matched baseline. Without either, every device
+  varies, as in the check's samples. A part is named by its path from the
+  testbench: `DUT/M1` is a device of the block, `DUT/XC` a placed child and
+  every device under it, `DUT/XC/M1` a device of the child, and a fixture's
+  devices are under their element, `XDRIVER/M1`. Each device that varies draws
+  at each seed what the check's sample of that seed deals it, so the queries
+  pair seed for seed.
 
   The reader sorts the paths and refuses both keywords together, `without = []`
   (which says what leaving it out says), a path given twice, a path under
-  another of the same list, and a path of no device's or instance's form: a
-  pin's (`DUT/M1.d`), a group's (`DUT/M1+M2`) or a net's (`DUT/d[3]`).
-  `<name>_check` holds that much. A path that names nothing in the testbench,
-  and `only` that selects no device that varies, are refused when the pool
-  compiles, as `<name>_plan` and the tables build it. After layout, a mask must
-  take or leave the whole of each pool of an extracted block's passives or
-  diodes. A spec's `monte_carlo(...)` takes neither keyword.
+  another of the same list, and anything but a `part(...)`. `<name>_check` holds
+  that much. A path that names nothing in the testbench, and `only` that selects
+  no device that varies, are refused when the pool compiles, as `<name>_plan`
+  and the tables build it. After layout, a mask must take or leave the whole of
+  each pool of an extracted block's passives or diodes. A spec's
+  `monte_carlo(...)` takes neither keyword.
 
 - **`seeds` choose the samples that are planned.** `sample_17` plans one call of
   the 30, of `offset`'s one transient. A kept sample of a search, as of the
@@ -408,7 +407,7 @@ look(
         "tail": query(
             simulate = [bench().decisions],
             conditions = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
-            columns = [v("clk"), v("outp"), v("outn"), v("DUT/tail")],
+            columns = [v(net("clk")), v(net("outp")), v(net("outn")), v(net("DUT/tail"))],
             doc = """
                 What the tail did in the decisions at ss, 125 degC and a common mode of 0.8 of the
                 supply. The decisions' type doesn't probe it, so the look saves it.
@@ -420,9 +419,9 @@ look(
 
 - **A column saves each net inside the block that it reads**: a bare term, or a
   term that a computed column reads, itself or through a formula,
-  `drop := v("outp") - v("DUT/tail")` ([Computed columns](#computed-columns)).
-  The nets are saved in one order, whatever the columns', so reordering them
-  solves nothing.
+  `drop := v(net("outp")) - v(net("DUT/tail"))`
+  ([Computed columns](#computed-columns)). The nets are saved in one order,
+  whatever the columns', so reordering them solves nothing.
 
 - **Each of the query's calls' simulations saves it**, in every stage of a
   search, beside the type's probes and apart from them. The type is given what
@@ -452,28 +451,32 @@ look(
 - **A query of the bias point saves nothing**: the capture holds the block's
   nets ([The bias point](#the-bias-point)).
 
-- **After layout a path may name a node that only the extracted netlist has**, a
-  piece of a wire such as `DUT/opb.t3`, which the walk of the extracted block's
-  cards finds, or a flat net such as `DUT/XX1.mid`, of a pin's form that the
-  schematic names no terminal or pin by. `<name>_check` can't walk it on the
-  schematic and names it as left to the tables; one that the extracted netlist
-  lacks fails the build of the look's pool, which the tables build. A query of
-  the bias point reads such a node only where its capture binds that name, as a
-  type's probe or a look's save of it does ([The bias point](#the-bias-point)).
+- **`extracted_net` names a net that only the extracted circuit has**, a piece
+  of a wire, `v(extracted_net("DUT/opb.t3"))`, or a net inside a placed block by
+  its flat name, `v(extracted_net("DUT/XX1.mid"))`. A look reads one after
+  layout, or of a variant that simulates its
+  [children's extracted netlists](writing_a_block.md#variants), and a change of
+  the layout can remove it. A path that the schematic names is refused with the
+  `net` or the `pin` to write. `<name>_check` can't tell whether the extraction
+  has the net and names it as left to the tables; one that it lacks fails the
+  build of the look's pool, which the tables build. A query of the bias point
+  reads one only where its capture binds that name, as a type's probe or a
+  look's save of it does ([The bias point](#the-bias-point)).
 
-- **A device's terminal's or an instance's pin's voltage**, `v("DUT/M1.g")`, is
-  read where it is named, not saved: each of the query's calls' simulations
-  reads it, as a probe of the path would, and `<name>_plan` lists it as
-  `reads DUT/M1.g` beside the probes
+- **A device's terminal's or an instance's pin's voltage**,
+  `v(pin("DUT/M1.g"))`, is read where it is named, not saved: each of the
+  query's calls' simulations reads it, as a probe of the path would, and
+  `<name>_plan` lists it as `reads DUT/M1.g` beside the probes
   ([A terminal's or a pin's voltage](bench_format.md#a-terminals-or-a-pins-voltage)).
 
-- **A device's terminal current**, `i("DUT/M1.d")`, is read from meters that the
-  look adds ([A device's terminal current](#a-devices-terminal-current)).
+- **A device's terminal current**, `i(pin("DUT/M1.d"))`, is read from meters
+  that the look adds
+  ([A device's terminal current](#a-devices-terminal-current)).
 
 ### A device's terminal current
 
-A column of the current into a device's terminal, `i("DUT/M1.d")`, meters the
-terminal:
+A column of the current into a device's terminal, `i(pin("DUT/M1.d"))`, meters
+the terminal:
 
 <!-- example: metered.look -->
 
@@ -483,7 +486,13 @@ look(
         "input": query(
             simulate = [bench().decisions],
             conditions = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
-            columns = [v("clk"), i("DUT/M1.d"), i("DUT/M1.g"), i("DUT/M1.s"), v("DUT/tail")],
+            columns = [
+                v(net("clk")),
+                i(pin("DUT/M1.d")),
+                i(pin("DUT/M1.g")),
+                i(pin("DUT/M1.s")),
+                v(net("DUT/tail")),
+            ],
             doc = """
                 The currents into M1's drain, gate and source in the decisions at ss, 125 degC and a
                 common mode of 0.8 of the supply, each read from meters of 0 V that the look adds,
@@ -499,8 +508,8 @@ look(
   by a dot, `DUT/X1/M3.g`. A look meters a MOSFET's `d`, `g`, `s` and `b`, a PDK
   resistor's `a`, `b` and `body`, and a PDK capacitor's `a` and `b`; any other
   device's terminal is refused when the pool plans, before layout and after it,
-  as `<name>_check` shows of the schematic. `v("DUT/M1.d")` is the voltage at
-  the same terminal ([Columns](#columns)).
+  as `<name>_check` shows of the schematic. `v(pin("DUT/M1.d"))` is the voltage
+  at the same terminal ([Columns](#columns)).
 
 - **A meter is a source of 0 V in the testbench.** The deck moves each pin that
   makes up the terminal onto a node of its own and joins it to the node that it
@@ -563,9 +572,9 @@ look(
 
 - **A probe or a saved net that a meter carries up keeps its name.** A meter
   carries the node that a pin was on up to the testbench, through ports of the
-  modules on its way: `v("DUT/tail")` above is the tail that M1's source sits
-  on. The type's probe of such a node, and the look's save of it, read it there
-  under their own names.
+  modules on its way: `v(net("DUT/tail"))` above is the tail that M1's source
+  sits on. The type's probe of such a node, and the look's save of it, read it
+  there under their own names.
 
 - **A query of the look's own of the bias point refuses a terminal's current**,
   as it plans no meter: a meter can carry an internal node of the block, the one
@@ -598,7 +607,7 @@ look(
                 ),
             ],
             conditions = temperatures(125) * sweep("common_mode", q("0.8 1")),
-            columns = [v("clk"), v("outp"), v("outn")],
+            columns = [v(net("clk")), v(net("outp")), v(net("outn"))],
             doc = """
                 The decisions of two cycles of ten times the smallest input, with clkb 100 ps late,
                 at ss: the bench's instance with those parameters replaced.
@@ -626,7 +635,7 @@ look(
                     commit_fraction = 0.1,
                 ),
             ],
-            columns = [v("clk"), v("outp"), v("outn")],
+            columns = [v(net("clk")), v(net("outp")), v(net("outn"))],
             doc = "One cycle at a common mode of 0.3 of the supply, by an instance written whole.",
         ),
     },
@@ -684,7 +693,7 @@ look(
         "heaviest": query(
             activity = "positive_at_0_8_of_supply",
             where = corners("ff") * supplies(1.1),
-            columns = [v("outp"), v("DUT/tail"), i("DUT/M1.d")],
+            columns = [v(net("outp")), v(net("DUT/tail")), i(pin("DUT/M1.d"))],
             doc = """
                 What sign-off simulated of the activity that draws the most, at ff and the highest
                 supply: an output, the tail inside the block and the current into M1's drain.
@@ -747,16 +756,17 @@ ledare_look(
   terminals with 0 V sources, whereas for a layout-less target's circuit-only
   pool it meters only PDK resistors (so MOSFET, capacitor and diode terminal
   currents are published only for laid-out blocks; use a metered query on a test
-  to read them without a layout). `v("DUT/X1/mid")` reads any net that the
-  block's devices connect, and `i("DUT/M1.d")` reads the current into a metered
-  device's terminal, from its net, as `<name>_check` finds the path on the
-  schematic: positive into an NMOS's drain while it conducts. `v("DUT/M1.g")`
-  reads the voltage at a device's terminal, and `v("DUT/X1.out")` at an
-  instance's pin, the net that it is on: the StrongARM's `DUT/M1.d` is M1's
-  drain by either word, `v` its net and `i` the current into it. A body and a
-  diode's other side are refused by `<name>_check`. A port of the block is the
-  fixture's net, `v("outp")`, as for a test. A path that the pool doesn't save
-  is refused when the tables are written, by its name.
+  to read them without a layout). `v(net("DUT/X1/mid"))` reads any net that the
+  block's devices connect, and `i(pin("DUT/M1.d"))` reads the current into a
+  metered device's terminal, from its net, as `<name>_check` finds the path on
+  the schematic: positive into an NMOS's drain while it conducts.
+  `v(pin("DUT/M1.g"))` reads the voltage at a device's terminal, and
+  `v(pin("DUT/X1.out"))` at an instance's pin, the net that it is on: the
+  StrongARM's `DUT/M1.d` is M1's drain by either word, `v` its net and `i` the
+  current into it. A body and a diode's other side are refused by
+  `<name>_check`. A port of the block is the fixture's net, `v(net("outp"))`, as
+  for a test. A path that the pool doesn't save is refused when the tables are
+  written, by its name.
 
 - **Its plot is its transient's, stored from before its last period**: from two
   of its greatest steps before the period's start, the transient's `stop` less
@@ -811,34 +821,36 @@ layout where it isn't built.
 A column is an expression over the vectors of one plot, evaluated row by row: a
 **bare term**, one vector of a plot as ngspice saved it, or a column
 **computed** of terms, which a label names
-([Computed columns](#computed-columns)).
+([Computed columns](#computed-columns)). `v` reads a voltage and `i` a current,
+each of a [reference](schematic_scripts.md#references), which says what kind of
+thing the name in it is of.
 
-- **`v("outp")`** is a net's voltage, and **`i("VDD")`** a voltage source's
-  current, each of the fixture by its name. The fixture's ground is refused: it
-  is 0 V by definition, and no simulation saves it.
-- **`v("DUT/tail")`** is a net inside the block under test, by its path: the
-  instances from the fixture's, `DUT`, down, then the net, each joined by a
-  slash, so `v("DUT/X1/mid")` is net `mid` of the block's instance `X1`.
-- **`v("DUT/M1.g")`**, of a pin's form, is the voltage at a device's terminal,
-  and `v("DUT/X1.out")` at an instance's pin, as a probe of the path reads it
+- **`v(net("outp"))`** is a net's voltage, and **`i(source("VDD"))`** a voltage
+  source's current, each of the fixture by its name. The fixture's ground is
+  refused: it is 0 V by definition, and no simulation saves it.
+- **`v(net("DUT/tail"))`** is a net inside the block under test, by its path in
+  the schematic: the instances from the fixture's, `DUT`, down, then the net,
+  each joined by a slash, so `v(net("DUT/X1/mid"))` is net `mid` of the block's
+  instance `X1`.
+- **`v(pin("DUT/M1.g"))`** is the voltage at a device's terminal, and
+  `v(pin("DUT/X1.out"))` at an instance's pin, as a probe of the path reads it
   ([A terminal's or a pin's voltage](bench_format.md#a-terminals-or-a-pins-voltage)):
   a query that simulates reads it, a test's query where the measure's type
   probes it and an activity's query at the net that it is on; no query of the
   bias point but an activity's reads one, as the capture holds the block's nets
-  alone. So `v("DUT/M1.d")` is M1's drain, whatever net the schematic names
-  after it. After layout, a pin's form that the schematic names no terminal or
-  pin by is the extracted block's node of that name, `v("DUT/XX1.mid")`
-  ([A net that the type doesn't probe](#a-net-that-the-type-doesnt-probe)),
-  which a query of the bias point reads only where its capture binds that name
-  ([The bias point](#the-bias-point)). A terminal's current, `i("DUT/M1.d")`, is
-  a column of a query that simulates
+  alone. Where the schematic has a net named `M1.d` beside M1's drain,
+  `v(net("DUT/M1.d"))` is refused: the path reads the drain. A terminal's
+  current, `i(pin("DUT/M1.d"))`, is a column of a query that simulates
   ([A device's terminal current](#a-devices-terminal-current)) and of an
   activity's query ([A query of an activity](#a-query-of-an-activity)), never of
   a test's, whose pool meters nothing.
+- **`v(extracted_net("DUT/opb.t3"))`** is a net that only the extracted circuit
+  names
+  ([A net that the type doesn't probe](#a-net-that-the-type-doesnt-probe)).
 - **A term is the vector as ngspice saved it.** A source's current is the
   current into its positive terminal, so a supply's is negative while it sources
   ([simulations.md](simulations.md#what-every-simulation-keeps-of-its-operating-point)):
-  the power that the StrongARM draws is `-v("vdd") * i("VDD")`.
+  the power that the StrongARM draws is `-v(net("vdd")) * i(source("VDD"))`.
 
 A test's query reads what its pool saved: the fixture's nets and sources, and
 the nets inside the block that the measure's type probes. A net inside the block
@@ -856,7 +868,7 @@ computes of it, itself or through a formula
 query of the bias point reads it of the capture
 ([The bias point](#the-bias-point)).
 
-A bare term's column is named by its term, without its quotes: `v(outp)`,
+A bare term's column is named by its term, without the kind: `v(outp)`,
 `v(DUT/tail)`, `i(VDD)`. A computed column is named by its label. A complex
 vector of an AC plot is two columns, its real and its imaginary parts,
 `real(v(out))` and `imag(v(out))`, as a simulated plot writes one. Two columns
@@ -877,9 +889,9 @@ look(
             test = "decisions",
             where = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
             columns = [
-                v("clk"),
-                vod := v("outp") - v("outn"),
-                power := -v("vdd") * i("VDD"),
+                v(net("clk")),
+                vod := v(net("outp")) - v(net("outn")),
+                power := -v(net("vdd")) * i(source("VDD")),
                 milliwatts := to(power, "mW"),
             ],
             window = (period, 2 * period),
@@ -904,23 +916,23 @@ written again.
   `abs`, `exp`, `ln`, `log10`, `max`, `min`, `sqrt`, `to(...)` and the
   conversions of decibels, and its units. `<name>_check` types each column
   before anything simulates: `vod` in V, `power` in `V*A`, which
-  `to(power, "mW")` states in mW, and `v("out") + i("VDD")` refused. A unit is
-  what the operators give, as they write it: `v("out") / v("inp")` is in `V/V`,
-  of no dimension as like units cancel, so one less it is `1 - t`, in `1`, or
-  `q("1 V/V") - t`, in `V/V`.
+  `to(power, "mW")` states in mW, and `v(net("out")) + i(source("VDD"))`
+  refused. A unit is what the operators give, as they write it:
+  `v(net("out")) / v(net("inp"))` is in `V/V`, of no dimension as like units
+  cancel, so one less it is `1 - t`, in `1`, or `q("1 V/V") - t`, in `V/V`.
 - **Row *i* of a column reads row *i* of its operands and nothing else.** A
   crossing, a settling time, an integral, a derivative, a filter, a spectrum and
   an unwrapped phase read along the axis, so they are a script's
   ([Reading the tables](#reading-the-tables)) or a measurement type's. Nothing
   pairs two plots, as their solvers' rows differ.
 - **A column reads the formulas and the columns before it.** A formula that
-  reads a vector, `t = v("out") / v("inp")`, or another column's formula, as
-  `scaled = 2 * t`, or that calls `phase`, `real` or `imag`, is a column's
-  formula: a column reads it row by row, and no table exports it. Any other
-  formula, as `period = r().clock_period`, and the words' fields, `r()`, `p()`
-  and `condition()`, are one value that every row reads alike, at the condition
-  that the call simulated at, `calls.arrow`'s `simulated_*`. A label that a
-  formula names is refused, and so is a column that reads one after it.
+  reads a vector, `t = v(net("out")) / v(net("inp"))`, or another column's
+  formula, as `scaled = 2 * t`, or that calls `phase`, `real` or `imag`, is a
+  column's formula: a column reads it row by row, and no table exports it. Any
+  other formula, as `period = r().clock_period`, and the words' fields, `r()`,
+  `p()` and `condition()`, are one value that every row reads alike, at the
+  condition that the call simulated at, `calls.arrow`'s `simulated_*`. A label
+  that a formula names is refused, and so is a column that reads one after it.
 - **One formula can be one value in a window and another in a column.** A window
   reads its formulas at the call's condition as its test writes it, and a column
   at the condition that it simulated at. They differ where an instance states
@@ -938,12 +950,12 @@ written again.
   `layout()`, of the block that a check reads: `<name>_check` refuses them in a
   column, a formula and a window.
 - **A computed column is labelled, and a bare term needn't be.** A computed
-  column without a label is refused; `out := v("out")` names a term's column
-  `out`.
+  column without a label is refused; `out := v(net("out"))` names a term's
+  column `out`.
 - **A row out of an operation's domain is what IEEE arithmetic gives it**, as
   numpy gives it: a quotient by 0 is infinite or NaN, a logarithm of 0 is −∞. A
-  transient that starts from rest has `v("out") / v("inp")` NaN at its first
-  row, and the column the rest.
+  transient that starts from rest has `v(net("out")) / v(net("inp"))` NaN at its
+  first row, and the column the rest.
 - **A computed column's kind is `computed`** in its plot's table, where a bare
   term's is its vector's, `voltage` or `current`. A column of the bias point is
   of its one row ([The bias point](#the-bias-point)).
@@ -962,7 +974,7 @@ An AC analysis's vectors are complex. Of the OTA's loop gain
 <!-- example: loop.look -->
 
 ```python
-t = v("out") / v("inp")
+t = v(net("out")) / v(net("inp"))
 
 look(
     queries = {
@@ -999,9 +1011,9 @@ look(
   ([bench_format.md](bench_format.md#ratios-in-decibels)). `20 * log10(abs(x))`
   is the same figure as a number, in `1`, not a value in dB, which composes by
   ratio and is held to a limit in dB: `amplitude_db` is the word that gives dB.
-  `to(abs(v("out")), "dBV")` is a voltage's level against 1 V. A value in dB
-  composes by ratio at each row, as a formula's does: `gain_db * q("6 dB")` is 6
-  dB more, and `gain_db ** 2` twice its dB.
+  `to(abs(v(net("out"))), "dBV")` is a voltage's level against 1 V. A value in
+  dB composes by ratio at each row, as a formula's does: `gain_db * q("6 dB")`
+  is 6 dB more, and `gain_db ** 2` twice its dB.
 - **A complex column is two fields**, `real(loop_gain)` and `imag(loop_gain)`. A
   real column of an AC plot is two too, its imaginary part 0, as the frequency's
   is ([The tables](#the-tables)).
@@ -1019,7 +1031,7 @@ that refuses a complex value, to an AC analysis's plot. `<name>_check` refuses
 it where it plans the first round, and the tables' build otherwise, by the
 query's name. A call that the names keep no plot of is held to neither its
 columns nor its window, whose values its condition may not give. A first column
-`big := max(v("out"), v("inp"))` here is refused so:
+`big := max(v(net("out")), v(net("inp")))` here is refused so:
 
 ```text
 query loop: call frequency_response/1/loop/0 runs an AC analysis, whose vectors are complex, and
@@ -1085,7 +1097,7 @@ look(
         "bias": query(
             test = "decisions",
             where = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
-            columns = [v("DUT/tail"), v("outp")],
+            columns = [v(net("DUT/tail")), v(net("outp"))],
             keep_bias_point = True,
             doc = """
                 Where the comparator sits at that condition, and each device's quantities there.
@@ -1102,23 +1114,23 @@ look(
 - **It holds more nets than an analysis's plot**: the fixture's nets and
   sources, and every net inside the block that the deck could name, before
   layout each but those whose path is too long for ngspice, after layout the
-  schematic's nets that the extraction kept a node of. So `v("DUT/tail")` needs
-  no probe here, where the decisions' plots refuse it. It names each net inside
-  the block by its path in the schematic, after layout too, `v("DUT/X1/mid")`.
-  An extracted netlist's flat node, `v("DUT/XX1.mid")`, is read only where a
-  binding names it so, as a type's probe or a look's save of it. Otherwise it is
-  refused when the tables are written. The refusal names the nested path to
-  write, `DUT/X1/mid`, where that path is a net of the schematic, not a terminal
-  or a pin, that the capture binds. Where the capture's plot is stored, the plot
-  must also hold that net's vector. Where none is, as where the operating point
-  wasn't found, the binding alone is enough, and the nested path then reads the
-  placeholder's NaN. A term of the schematic that the capture doesn't hold is
-  refused when the tables are written, by its name; `<name>_check` can't prove
-  it.
-- **It holds no terminal's or pin's voltage**, `v("DUT/M1.g")`: its nets are
-  each at its named node, and no unit's or pin's, so `<name>_check` refuses one,
-  saying to read the net that it is on by its name, or the query's analyses. An
-  activity's capture reads it at its net
+  schematic's nets that the extraction kept a node of. So `v(net("DUT/tail"))`
+  needs no probe here, where the decisions' plots refuse it. It names each net
+  inside the block by its path in the schematic, after layout too,
+  `v(net("DUT/X1/mid"))`. An extracted netlist's flat node,
+  `v(extracted_net("DUT/XX1.mid"))`, is read only where a binding names it so,
+  as a type's probe or a look's save of it. Otherwise it is refused when the
+  tables are written. The refusal names the nested path to write, `DUT/X1/mid`,
+  where that path is a net of the schematic, not a terminal or a pin, that the
+  capture binds. Where the capture's plot is stored, the plot must also hold
+  that net's vector. Where none is, as where the operating point wasn't found,
+  the binding alone is enough, and the nested path then reads the placeholder's
+  NaN. A term of the schematic that the capture doesn't hold is refused when the
+  tables are written, by its name; `<name>_check` can't prove it.
+- **It holds no terminal's or pin's voltage**, `v(pin("DUT/M1.g"))`: its nets
+  are each at its named node, and no unit's or pin's, so `<name>_check` refuses
+  one, saying to read the net that it is on by its name, or the query's
+  analyses. An activity's capture reads it at its net
   ([A query of an activity](#a-query-of-an-activity)).
 - **`devices.arrow`** has each quantity of each device that the capture lists
   ([The tables](#the-tables)): here 12 of each of the StrongARM's 15 MOSFETs,
@@ -1141,7 +1153,7 @@ look(
 - **A query that simulates reads it too**, of its own pool's sessions
   ([A query of the look's own](#a-query-of-the-looks-own)):
   `simulate = [bench().decisions]` at a condition that no test runs, with
-  `keep_bias_point = True` and `columns = [v("DUT/tail")]`, gives where the
+  `keep_bias_point = True` and `columns = [v(net("DUT/tail"))]`, gives where the
   comparator sits there. A net inside the block that the type doesn't probe,
   which the query's analyses' plots refuse, needs no save here.
 
@@ -1211,16 +1223,15 @@ stages, is known only once it runs: the tables have each stage's plots.
 nothing. It checks the file's structure and formulas; each name, of a test, an
 activity, a measure, a seed and a simulation ([Names](#names)); each axis that
 `where` names, and of a test's query that each of its conditions matches a call
-that the pool runs; each term, a net or a source of the fixture or a path that
-the block's schematic has, of an activity's query strictly, as its pool
-simulates the schematic-level circuit; and, against the first planning round of
-the block's spec pool before layout, and of a query that simulates against its
-own pool's on the schematic, that each call's simulations save each term inside
-the block, by the type's probe or the look's save, and that the window is of
-each transient's or AC analysis's axis; of a query of the bias point, neither,
-as it reads the capture. Of a look that plans a pool, that round runs the pool's
-planning, so that a measure that it can't plan, as a search of too few stages,
-fails the check.
+that the pool runs; each term, a net or a source of the fixture, or a net or a
+pin inside the block that its schematic has; and, against the first planning
+round of the block's spec pool before layout, and of a query that simulates
+against its own pool's on the schematic, that each call's simulations save each
+term inside the block, by the type's probe or the look's save, and that the
+window is of each transient's or AC analysis's axis; of a query of the bias
+point, neither, as it reads the capture. Of a look that plans a pool, that round
+runs the pool's planning, so that a measure that it can't plan, as a search of
+too few stages, fails the check.
 
 It plans neither round where the round would draw a layout: of a variant whose
 children's forms are extracted, whose block under test is spliced of a child's
@@ -1443,7 +1454,11 @@ look(
         ),
         "input_pair": query(
             simulate = [
-                offsets := monte_carlo(bench().offset, samples = 30, only = ["DUT/M1", "DUT/M2"]),
+                offsets := monte_carlo(
+                    bench().offset,
+                    samples = 30,
+                    only = [part("DUT/M1"), part("DUT/M2")],
+                ),
             ],
             doc = "The input pair alone varying.",
         ),
@@ -1452,7 +1467,7 @@ look(
                 offsets := monte_carlo(
                     bench().offset,
                     samples = 30,
-                    only = ["DUT/M3", "DUT/M4", "DUT/M5", "DUT/M6"],
+                    only = [part("DUT/M3"), part("DUT/M4"), part("DUT/M5"), part("DUT/M6")],
                 ),
             ],
             doc = "The latch alone varying, its NMOS M3 and M4 and its PMOS M5 and M6.",
@@ -1462,7 +1477,14 @@ look(
                 offsets := monte_carlo(
                     bench().offset,
                     samples = 30,
-                    without = ["DUT/M1", "DUT/M2", "DUT/M3", "DUT/M4", "DUT/M5", "DUT/M6"],
+                    without = [
+                        part("DUT/M1"),
+                        part("DUT/M2"),
+                        part("DUT/M3"),
+                        part("DUT/M4"),
+                        part("DUT/M5"),
+                        part("DUT/M6"),
+                    ],
                 ),
             ],
             doc = """
@@ -1516,7 +1538,7 @@ ledare_look(
   other device varies.** A closed-loop or a nonlinear block wants it: where one
   group's offset moves the operating point that another works at, `only` of the
   second measures it at an operating point that the real part never sees.
-  `without = ["DUT/XC"]` of a comparator whose first stage `XA` drives a
+  `without = [part("DUT/XC")]` of a comparator whose first stage `XA` drives a
   cancelling charge pump `XC` keeps `XA`'s whole offset driving it. Its figures
   are the spread without g, `sigma(y_without_g)`, and the marginal effect,
   `d_g(k) = y_full(k) − y_without_g(k)`. A group's isolated spread and its
@@ -1777,7 +1799,13 @@ look(
         "second_period": query(
             test = "decisions",
             where = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
-            columns = [v("clk"), v("outp"), v("outn"), v("vdd"), i("VDD")],
+            columns = [
+                v(net("clk")),
+                v(net("outp")),
+                v(net("outn")),
+                v(net("vdd")),
+                i(source("VDD")),
+            ],
             window = (period, 2 * period),
             doc = """
                 The second clock period of those decisions, with the supply's voltage and current,
@@ -1892,7 +1920,7 @@ look(
     queries = {
         "sample_17": query(
             test = "offset",
-            columns = [v("inp"), v("inn"), v("outp"), v("outn")],
+            columns = [v(net("inp")), v(net("inn")), v(net("outp")), v(net("outn"))],
             seeds = [17],
             doc = "The cycles that gave Monte Carlo sample 17 its offset.",
         ),
@@ -1915,7 +1943,7 @@ look(
         "fine_scan": query(
             test = "systematic_offset",
             where = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
-            columns = [v("clk"), v("inp"), v("inn"), v("outp"), v("outn")],
+            columns = [v(net("clk")), v(net("inp")), v(net("inn")), v(net("outp")), v(net("outn"))],
             named = ["fine scan"],
             doc = """
                 The fine scan of the decision threshold's search at ss, 125 degC and a common mode
@@ -1941,7 +1969,7 @@ search's later stages have it.
 A look doesn't do these yet:
 
 - **A device's static channel current**, `sign(vd − vs)·|id|`, without its
-  capacitive currents. `i("DUT/M1.d")` is the whole current into the drain.
+  capacitive currents. `i(pin("DUT/M1.d"))` is the whole current into the drain.
 - **A device's terminal current in a test's query**, which no check meters.
   Query the test's measure with `simulate`.
 

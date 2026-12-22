@@ -269,6 +269,9 @@ fn read_of(
     read_stored(stored(name, with_ac), columns, window, own)
 }
 
+/// A schematic of no pins, for a reading that no refusal offers a path of.
+const NO_PINS: fn(&str) -> bool = |_| false;
+
 /// `read_of`, of `stored`, a pool's stored plots and their directory.
 fn read_stored(
     stored: (Stored, std::path::PathBuf),
@@ -276,18 +279,7 @@ fn read_stored(
     window: Option<Window>,
     own: bool,
 ) -> Result<Vec<Row>, String> {
-    read_classified(stored, columns, window, own, &spec_format::pin_form)
-}
-
-/// `read_stored`, a terminal's or a pin's path told from a net's by `pins`,
-/// as the block's schematic tells it.
-fn read_classified(
-    (stored, root): (Stored, std::path::PathBuf),
-    columns: &[&str],
-    window: Option<Window>,
-    own: bool,
-    pins: &dyn Fn(&str) -> bool,
-) -> Result<Vec<Row>, String> {
+    let (stored, root) = stored;
     let simulated = stored.stages.simulated(0, 0).expect("the simulation");
     let call = call();
     let columns = columns_of(columns);
@@ -302,7 +294,7 @@ fn read_classified(
         columns: &columns,
         context: &Plain,
         window,
-        pins,
+        pins: &NO_PINS,
     };
     let directory = root.join("plots");
     std::fs::create_dir_all(&directory).expect("the plots' directory");
@@ -323,7 +315,14 @@ fn a_net_inside_the_block_that_no_probe_saves_is_refused_with_what_to_do() {
     // Of a test's query, a query that simulates saves it; of a query that
     // simulates, whose pool saves it, a pool of another look's doesn't,
     // which the check says of the first stage too.
-    let test = read_of("unsaved_test", false, &["v(\"DUT/tail\")"], None, false).unwrap_err();
+    let test = read_of(
+        "unsaved_test",
+        false,
+        &["v(net(\"DUT/tail\"))"],
+        None,
+        false,
+    )
+    .unwrap_err();
     assert!(
         test.starts_with("call t/0/m/0's simulation 0 of stage 0 saves no v(DUT/tail): ")
             && test.ends_with(
@@ -331,7 +330,7 @@ fn a_net_inside_the_block_that_no_probe_saves_is_refused_with_what_to_do() {
             ),
         "{test}"
     );
-    let own = read_of("unsaved_own", false, &["v(\"DUT/tail\")"], None, true).unwrap_err();
+    let own = read_of("unsaved_own", false, &["v(net(\"DUT/tail\"))"], None, true).unwrap_err();
     assert!(
         own.ends_with(
             "; its type probes none; the look's own pool saves each net inside the block that a query's columns read, so this pool was planned of another look: build the look's pool again"
@@ -339,7 +338,7 @@ fn a_net_inside_the_block_that_no_probe_saves_is_refused_with_what_to_do() {
         "{own}"
     );
     // A fixture's net that no plot holds says nothing of a save.
-    let fixture = read_of("unsaved_net", false, &["v(\"nowhere\")"], None, true).unwrap_err();
+    let fixture = read_of("unsaved_net", false, &["v(net(\"nowhere\"))"], None, true).unwrap_err();
     assert!(!fixture.contains("saves it"), "{fixture}");
 }
 
@@ -354,9 +353,9 @@ fn a_net_that_the_look_saves_is_read_by_its_own_binding() {
     let found = read_stored(
         stored_saving("saved", false, true),
         &[
-            "v(\"DUT/tail\")",
-            "v(\"out\")",
-            "drop := v(\"DUT/tail\") - v(\"out\")",
+            "v(net(\"DUT/tail\"))",
+            "v(net(\"out\"))",
+            "drop := v(net(\"DUT/tail\")) - v(net(\"out\"))",
         ],
         None,
         true,
@@ -446,19 +445,17 @@ fn stored_net_named_as_a_terminal(name: &str) -> (Stored, std::path::PathBuf) {
     )
 }
 
-/// A query of a device's terminal that the block's schematic names is read
-/// of the simulation's reading of it alone, never of a net of its name that
-/// the type probes, which the tables refuse; of a pin's form that the
-/// schematic names nothing by, an extracted block's node, the net's vector
-/// is read (proposals/done/names_and_terminals.md, "In a look").
+/// A pin is read of the simulation's reading of it alone, never of a net of
+/// its name that the type probes, which the tables refuse; of an extracted
+/// net of that name, the net's vector is read
+/// (proposals/done/names_and_terminals.md, "In a look").
 #[test]
 fn a_terminal_is_read_of_its_reading_never_of_a_net_of_its_name() {
-    let refused = read_classified(
+    let refused = read_stored(
         stored_net_named_as_a_terminal("net_as_terminal"),
-        &["v(\"DUT/M1.d\")"],
+        &["v(pin(\"DUT/M1.d\"))"],
         None,
         false,
-        &|path: &str| path == "DUT/M1.d",
     )
     .unwrap_err();
     assert!(
@@ -466,12 +463,11 @@ fn a_terminal_is_read_of_its_reading_never_of_a_net_of_its_name() {
         "{refused}"
     );
     assert_eq!(
-        read_classified(
+        read_stored(
             stored_net_named_as_a_terminal("net_as_net"),
-            &["v(\"DUT/M1.d\")"],
+            &["v(extracted_net(\"DUT/M1.d\"))"],
             None,
             false,
-            &|_| false,
         ),
         Ok(vec![("tran", 5, Some("plots/0.arrow".to_string()))])
     );
@@ -486,7 +482,10 @@ fn a_terminals_voltage_is_the_weighted_sum_of_its_nodes() {
     let root = scratch("read");
     let found = read_stored(
         stored_reading("read"),
-        &["v(\"DUT/M1.g\")", "drop := v(\"DUT/M1.g\") - v(\"out\")"],
+        &[
+            "v(pin(\"DUT/M1.g\"))",
+            "drop := v(pin(\"DUT/M1.g\")) - v(net(\"out\"))",
+        ],
         None,
         false,
     )
@@ -514,7 +513,7 @@ fn a_terminals_voltage_is_the_weighted_sum_of_its_nodes() {
     assert_eq!(column("drop"), drop);
     // A terminal that the simulation reads not, of a test's query, is
     // refused as a net that its type doesn't save is, with what to do.
-    let unread = read_of("unread", false, &["v(\"DUT/M1.g\")"], None, false).unwrap_err();
+    let unread = read_of("unread", false, &["v(pin(\"DUT/M1.g\"))"], None, false).unwrap_err();
     assert!(
         unread.starts_with(
             "call t/0/m/0's simulation 0 of stage 0 saves no v(DUT/M1.g): the simulation reads no voltage at 'DUT/M1.g'"
@@ -528,10 +527,10 @@ fn a_terminals_voltage_is_the_weighted_sum_of_its_nodes() {
 #[test]
 fn a_window_keeps_the_rows_around_it_of_a_transient() {
     // From the last at or before 1.5 ns to the first at or after 2.5 ns.
-    let found = read("rows", false, &["v(\"out\")"], seconds(1.5e-9, 2.5e-9)).unwrap();
+    let found = read("rows", false, &["v(net(\"out\"))"], seconds(1.5e-9, 2.5e-9)).unwrap();
     assert_eq!(found, [("tran", 3, Some("plots/0.arrow".to_string()))]);
     // The AC analysis's frequency isn't a window in s.
-    let refused = read("axis", true, &["v(\"out\")"], seconds(0.0, 1e-9)).unwrap_err();
+    let refused = read("axis", true, &["v(net(\"out\"))"], seconds(0.0, 1e-9)).unwrap_err();
     assert!(
         refused.contains(
             "its window is in s, and call t/0/m/0's simulation 0 of stage 0 has a ac plot"
@@ -543,7 +542,7 @@ fn a_window_keeps_the_rows_around_it_of_a_transient() {
 #[test]
 fn a_query_without_columns_is_held_to_its_window_as_one_with_them() {
     // Outside what the transient stored, with or without columns.
-    for columns in [vec![], vec!["v(\"out\")"]] {
+    for columns in [vec![], vec!["v(net(\"out\"))"]] {
         let refused = read("outside", false, &columns, seconds(1e-6, 2e-6)).unwrap_err();
         assert!(
             refused.contains("lies outside what call t/0/m/0's simulation 0 of stage 0's tran plot stored, 0.0 s to 4e-09 s"),
@@ -576,7 +575,7 @@ fn a_plots_table_is_its_axis_and_its_columns_within_the_window() {
     let (stored, root) = stored("table", true);
     let simulated = stored.stages.simulated(0, 0).expect("the simulation");
     let call = call();
-    let columns = columns_of(&["v(\"out\")"]);
+    let columns = columns_of(&["v(net(\"out\"))"]);
     let reading = Reading {
         call: &call.id,
         condition: &call.simulated,
@@ -588,7 +587,7 @@ fn a_plots_table_is_its_axis_and_its_columns_within_the_window() {
         columns: &columns,
         context: &Plain,
         window: None,
-        pins: &spec_format::pin_form,
+        pins: &NO_PINS,
     };
     let directory = root.join("plots");
     std::fs::create_dir_all(&directory).expect("the plots' directory");
@@ -758,11 +757,11 @@ fn capture_of(
     solved: bool,
     columns: &[&str],
 ) -> Result<(PlotRow, Vec<DeviceRow>, std::path::PathBuf), String> {
-    capture_classified(name, solved, columns, &spec_format::pin_form, (&[], &[]))
+    capture_classified(name, solved, columns, &NO_PINS, (&[], &[]))
 }
 
-/// `capture_of`, a terminal's or a pin's path told from a net's by `pins`,
-/// as the block's schematic tells it.
+/// `capture_of`, the schematic's pins those that `pins` says, and with the
+/// probes and the saves that the simulation binds.
 fn capture_classified(
     name: &str,
     solved: bool,
@@ -819,9 +818,9 @@ fn values_of(directory: &std::path::Path, file: &str) -> Vec<(String, String, f6
 /// Of an extracted block, the capture holds a net inside a placed block by
 /// its nested path, as the compile program binds it (bindings.rs,
 /// `part_nets`), and a type's probe and a look's save by their own:
-/// `v("DUT/X1/mid")` is read; the flat node `v("DUT/XX1.mid")` is read of a
-/// probe or a save that binds it so, and of none refused, naming the nested
-/// path to write (`capture_hint`); a flat node whose nested path the
+/// `v(net("DUT/X1/mid"))` is read; the flat node
+/// `v(extracted_net("DUT/XX1.mid"))` is read of a probe or a save that binds it
+/// so, and of none refused, naming the nested path to write (`capture_hint`); a flat node whose nested path the
 /// schematic names a terminal by, `DUT/XX1.XY1.M0.d` of Y1's net `M0.d`
 /// beside its device M0's drain, is refused naming no path, as the bias
 /// point refuses that path too; and so is one whose nested path is bound
@@ -831,10 +830,10 @@ fn values_of(directory: &std::path::Path, file: &str) -> Vec<(String, String, f6
 #[test]
 fn a_bias_points_flat_node_is_read_of_a_binding_of_its_name_or_refused() {
     // The block's schematic names no terminal or pin by these paths.
-    let nets = |_: &str| false;
+    let nets = NO_PINS;
     let none: (&[&str], &[&str]) = (&[], &[]);
     let (_, _, directory) =
-        capture_classified("nested", true, &["v(\"DUT/X1/mid\")"], &nets, none).unwrap();
+        capture_classified("nested", true, &["v(net(\"DUT/X1/mid\"))"], &nets, none).unwrap();
     assert_eq!(
         values_of(&directory, "0.arrow"),
         [("v(DUT/X1/mid)".to_string(), "V".to_string(), 0.45)]
@@ -843,17 +842,30 @@ fn a_bias_points_flat_node_is_read_of_a_binding_of_its_name_or_refused() {
         ("probed", (&["DUT/XX1.mid"][..], &[][..])),
         ("saved", (&[][..], &["DUT/XX1.mid"][..])),
     ] {
-        let (_, _, directory) =
-            capture_classified(name, true, &["v(\"DUT/XX1.mid\")"], &nets, bound).unwrap();
+        let (_, _, directory) = capture_classified(
+            name,
+            true,
+            &["v(extracted_net(\"DUT/XX1.mid\"))"],
+            &nets,
+            bound,
+        )
+        .unwrap();
         assert_eq!(
             values_of(&directory, "0.arrow"),
             [("v(DUT/XX1.mid)".to_string(), "V".to_string(), 0.45)],
             "{name}"
         );
     }
-    let hinted = "call t/0/m/0's simulation 0 of stage 0's capture holds no v(DUT/XX1.mid): a query of the bias point reads its capture, which holds the block's nets by their paths in its schematic, after layout too, and this one as DUT/X1/mid: write v(\"DUT/X1/mid\")";
+    let hinted = "call t/0/m/0's simulation 0 of stage 0's capture holds no v(DUT/XX1.mid): a query of the bias point reads its capture, which holds the block's nets by their paths in its schematic, after layout too, and this one as DUT/X1/mid: write v(net(\"DUT/X1/mid\"))";
     assert_eq!(
-        capture_classified("flat", true, &["v(\"DUT/XX1.mid\")"], &nets, none).unwrap_err(),
+        capture_classified(
+            "flat",
+            true,
+            &["v(extracted_net(\"DUT/XX1.mid\"))"],
+            &nets,
+            none
+        )
+        .unwrap_err(),
         hinted
     );
     let unbound = |column: &str| {
@@ -863,28 +875,52 @@ fn a_bias_points_flat_node_is_read_of_a_binding_of_its_name_or_refused() {
     };
     let drain = |path: &str| path == "DUT/X1/Y1/M0.d";
     assert_eq!(
-        capture_classified("deep", true, &["v(\"DUT/XX1.XY1.M0.d\")"], &drain, none).unwrap_err(),
+        capture_classified(
+            "deep",
+            true,
+            &["v(extracted_net(\"DUT/XX1.XY1.M0.d\"))"],
+            &drain,
+            none
+        )
+        .unwrap_err(),
         unbound("v(DUT/XX1.XY1.M0.d)")
     );
     assert_eq!(
-        capture_classified("gone", true, &["v(\"DUT/XX1.gone\")"], &nets, none).unwrap_err(),
+        capture_classified(
+            "gone",
+            true,
+            &["v(extracted_net(\"DUT/XX1.gone\"))"],
+            &nets,
+            none
+        )
+        .unwrap_err(),
         unbound("v(DUT/XX1.gone)")
     );
     // Unsolved: the nested path's NaN, and the binding's hint.
     let (_, _, directory) =
-        capture_classified("unsolved", false, &["v(\"DUT/X1/mid\")"], &nets, none).unwrap();
+        capture_classified("unsolved", false, &["v(net(\"DUT/X1/mid\"))"], &nets, none).unwrap();
     let read = values_of(&directory, "0.arrow");
     assert!(read.len() == 1 && read[0].2.is_nan(), "{read:?}");
     assert_eq!(
-        capture_classified("unsolved_flat", false, &["v(\"DUT/XX1.mid\")"], &nets, none)
-            .unwrap_err(),
+        capture_classified(
+            "unsolved_flat",
+            false,
+            &["v(extracted_net(\"DUT/XX1.mid\"))"],
+            &nets,
+            none
+        )
+        .unwrap_err(),
         hinted
     );
 }
 
 #[test]
 fn a_query_of_the_bias_point_reads_each_term_of_its_capture_by_the_bindings() {
-    let columns = ["v(\"out\")", "v(\"DUT/tail\")", "i(\"VDD\")"];
+    let columns = [
+        "v(net(\"out\"))",
+        "v(net(\"DUT/tail\"))",
+        "i(source(\"VDD\"))",
+    ];
     let (row, _, directory) = capture_of("bias", true, &columns).unwrap();
     assert_eq!(
         (
@@ -910,21 +946,21 @@ fn a_query_of_the_bias_point_reads_each_term_of_its_capture_by_the_bindings() {
 #[test]
 fn a_term_that_the_capture_lacks_is_refused_by_its_name() {
     // No binding names it.
-    let refused = capture_of("bias_unbound", true, &["v(\"DUT/nowhere\")"]).unwrap_err();
+    let refused = capture_of("bias_unbound", true, &["v(net(\"DUT/nowhere\"))"]).unwrap_err();
     assert_eq!(
         refused,
         "call t/0/m/0's simulation 0 of stage 0's capture holds no v(DUT/nowhere): its bindings name no such net or voltage source of what the capture keeps"
     );
     // A binding names it, and the capture's plot hasn't it, as of a path too
     // long for ngspice.
-    let refused = capture_of("bias_unsaved", true, &["v(\"DUT/far\")"]).unwrap_err();
+    let refused = capture_of("bias_unsaved", true, &["v(net(\"DUT/far\"))"]).unwrap_err();
     assert_eq!(
         refused,
         "call t/0/m/0's simulation 0 of stage 0's capture holds no v(DUT/far): its plot has no vector v(DUT/far)"
     );
     // The voltage at a device's terminal, which the look's check refuses
     // first (proposals/done/names_and_terminals.md, "In a look").
-    let refused = capture_of("bias_terminal", true, &["v(\"DUT/M1.g\")"]).unwrap_err();
+    let refused = capture_of("bias_terminal", true, &["v(pin(\"DUT/M1.g\"))"]).unwrap_err();
     assert_eq!(
         refused,
         "call t/0/m/0's simulation 0 of stage 0's capture holds no v(DUT/M1.g), the voltage at a device's terminal or an instance's pin: it holds the block's nets, each at its named node, and no unit's or pin's"
@@ -1024,7 +1060,7 @@ fn devices_are_named_by_the_schematic_where_the_bindings_join_them() {
 #[test]
 fn a_capture_whose_operating_point_wasnt_found_has_its_row_and_no_values() {
     let (row, devices, directory) =
-        capture_of("bias_unfound", false, &["v(\"DUT/tail\")"]).unwrap();
+        capture_of("bias_unfound", false, &["v(net(\"DUT/tail\"))"]).unwrap();
     // Its row of plots.arrow says that it wasn't found, so that its NaN,
     // a placeholder, isn't taken for a value that the solver gave.
     assert_eq!(
@@ -1040,7 +1076,7 @@ fn a_capture_whose_operating_point_wasnt_found_has_its_row_and_no_values() {
     assert!(values[0].2.is_nan());
     assert!(devices.is_empty());
     // A term that no binding names is refused all the same.
-    assert!(capture_of("bias_unfound_unbound", false, &["v(\"DUT/nowhere\")"]).is_err());
+    assert!(capture_of("bias_unfound_unbound", false, &["v(net(\"DUT/nowhere\"))"]).is_err());
     // Without columns, the row still says so, where nothing else would.
     let (bare, _, _) = capture_of("bias_unfound_bare", false, &[]).unwrap();
     assert_eq!((bare.file.as_deref(), bare.solved), (None, Some(false)));
@@ -1224,7 +1260,7 @@ fn activity_read<T>(
         columns: &columns,
         context: &Plain,
         window: None,
-        pins: &spec_format::pin_form,
+        pins: &NO_PINS,
     };
     let directory = root.join("plots");
     std::fs::create_dir_all(&directory).expect("the plots' directory");
@@ -1242,11 +1278,11 @@ fn an_activitys_terms_are_what_its_stored_entry_publishes_of_their_paths() {
     // the net that it is on, and the current into it, and the ground, which
     // no vector holds, at 0 V.
     let columns = [
-        "v(\"outp\")",
-        "v(\"DUT/tail\")",
-        "v(\"DUT/M1.d\")",
-        "i(\"DUT/M1.d\")",
-        "v(\"DUT/vss\")",
+        "v(net(\"outp\"))",
+        "v(net(\"DUT/tail\"))",
+        "v(pin(\"DUT/M1.d\"))",
+        "i(pin(\"DUT/M1.d\"))",
+        "v(net(\"DUT/vss\"))",
     ];
     let (rows, directory) = activity_read("activity_plot", &columns, |reading, stored, files| {
         reading.plots(stored, files, &mut HashMap::new(), "q")
@@ -1292,17 +1328,17 @@ fn an_activitys_terms_are_what_its_stored_entry_publishes_of_their_paths() {
 fn an_activitys_term_that_its_stored_entry_lacks_is_refused_by_its_name() {
     let (refused, _) = activity_read(
         "activity_unpublished",
-        &["v(\"DUT/far\")"],
+        &["v(net(\"DUT/far\"))"],
         |reading, stored, files| reading.plots(stored, files, &mut HashMap::new(), "q"),
     );
     assert_eq!(
         refused.unwrap_err(),
-        "call swing/2's simulation 0 of stage 0 saves no v(DUT/far): activity swing's stored entry bench/0 publishes no v(DUT/far): of a path inside the block, the electromigration pool publishes a net that the block's devices connect, by the path of the module that holds it, as v(\"DUT/X1/mid\"), where a port of an instance inside the block is the net that it is on"
+        "call swing/2's simulation 0 of stage 0 saves no v(DUT/far): activity swing's stored entry bench/0 publishes no v(DUT/far): of a path inside the block, the electromigration pool publishes a net that the block's devices connect, by the path of the module that holds it, as v(net(\"DUT/X1/mid\")), where a port of an instance inside the block is the net that it is on"
     );
     // Published and bound, and not in the plot.
     let (refused, _) = activity_read(
         "activity_lost",
-        &["v(\"DUT/lost\")"],
+        &["v(net(\"DUT/lost\"))"],
         |reading, stored, files| reading.plots(stored, files, &mut HashMap::new(), "q"),
     );
     assert_eq!(
@@ -1314,11 +1350,11 @@ fn an_activitys_term_that_its_stored_entry_lacks_is_refused_by_its_name() {
 #[test]
 fn an_activitys_capture_holds_its_terms_by_its_stored_entrys_paths() {
     let columns = [
-        "v(\"DUT/tail\")",
-        "i(\"DUT/M1.d\")",
-        "v(\"DUT/vss\")",
-        "v(\"DUT/M1.d\")",
-        "v(\"DUT/M1.s\")",
+        "v(net(\"DUT/tail\"))",
+        "i(pin(\"DUT/M1.d\"))",
+        "v(net(\"DUT/vss\"))",
+        "v(pin(\"DUT/M1.d\"))",
+        "v(pin(\"DUT/M1.s\"))",
     ];
     let (found, directory) =
         activity_read("activity_capture", &columns, |reading, stored, files| {
@@ -1394,7 +1430,7 @@ fn a_plots_row_holds_the_name_that_its_type_gave_its_simulation() {
             columns: &columns,
             context: &Plain,
             window: None,
-            pins: &spec_format::pin_form,
+            pins: &NO_PINS,
         };
         rows.extend(
             reading
@@ -1445,7 +1481,7 @@ fn tables_of(
         columns: &columns,
         context: &Plain,
         window,
-        pins: &spec_format::pin_form,
+        pins: &NO_PINS,
     };
     let directory = root.join("plots");
     std::fs::create_dir_all(&directory).expect("the plots' directory");
@@ -1495,10 +1531,10 @@ fn a_computed_column_is_evaluated_over_a_transients_rows() {
     let directory = tables_of(
         "computed_tran",
         false,
-        &["scaled = 2 * v(\"out\")"],
+        &["scaled = 2 * v(net(\"out\"))"],
         &[
-            "v(\"out\")",
-            "below := v(\"out\") - vdd",
+            "v(net(\"out\"))",
+            "below := v(net(\"out\")) - vdd",
             "both := below + scaled",
         ],
         seconds(1.5e-9, 2.5e-9),
@@ -1549,9 +1585,9 @@ fn an_ac_plots_columns_are_each_two_parts() {
         true,
         &[],
         &[
-            "gain := v(\"out\") / q(\"1 V\")",
-            "magnitude := abs(v(\"out\"))",
-            "angle := phase(v(\"out\"))",
+            "gain := v(net(\"out\")) / q(\"1 V\")",
+            "magnitude := abs(v(net(\"out\")))",
+            "angle := phase(v(net(\"out\")))",
         ],
         None,
     )
@@ -1587,7 +1623,7 @@ fn a_column_that_refuses_a_complex_value_is_refused_of_an_ac_plot() {
         "computed_refused",
         true,
         &[],
-        &["big := max(v(\"out\"), q(\"1 V\"))"],
+        &["big := max(v(net(\"out\")), q(\"1 V\"))"],
         None,
     )
     .unwrap_err();
@@ -1602,19 +1638,22 @@ fn a_column_that_refuses_a_complex_value_is_refused_of_an_ac_plot() {
         "computed_unnamed",
         false,
         &[],
-        &["far := v(\"out\") - nowhere"],
+        &["far := v(net(\"out\")) - nowhere"],
         None,
     )
     .unwrap_err();
     assert_eq!(
         refused,
-        "call t/0/m/0: look:1:69: nothing is named nowhere here"
+        "call t/0/m/0: look:1:74: nothing is named nowhere here"
     );
 }
 
 #[test]
 fn a_computed_column_of_the_bias_point_is_of_its_one_row() {
-    let columns = ["v(\"out\")", "power := -v(\"out\") * i(\"VDD\")"];
+    let columns = [
+        "v(net(\"out\"))",
+        "power := -v(net(\"out\")) * i(source(\"VDD\"))",
+    ];
     let (row, _, directory) = capture_of("bias_computed", true, &columns).unwrap();
     assert_eq!(row.file.as_deref(), Some("plots/0.arrow"));
     assert_eq!(
@@ -1678,7 +1717,7 @@ fn two_supplies(
             columns: &columns,
             context: &BySupply,
             window: None,
-            pins: &spec_format::pin_form,
+            pins: &NO_PINS,
         };
         if bias {
             let (row, _) = reading
@@ -1701,7 +1740,7 @@ fn calls_of_one_stored_plot_share_its_table_only_where_their_columns_read_alike(
     // has two tables, each of its call's supply.
     let (files, directory) = two_supplies(
         "shared_by_supply",
-        &["normalized := v(\"out\") / vdd"],
+        &["normalized := v(net(\"out\")) / vdd"],
         false,
     );
     assert_eq!(
@@ -1721,7 +1760,7 @@ fn calls_of_one_stored_plot_share_its_table_only_where_their_columns_read_alike(
         );
     }
     // A column that reads no value of a call's condition is one table.
-    let (files, _) = two_supplies("shared_alike", &["v(\"out\")"], false);
+    let (files, _) = two_supplies("shared_alike", &["v(net(\"out\"))"], false);
     assert_eq!(
         files,
         [
@@ -1732,7 +1771,7 @@ fn calls_of_one_stored_plot_share_its_table_only_where_their_columns_read_alike(
     // And of the bias point alike.
     let (files, directory) = two_supplies(
         "shared_capture_by_supply",
-        &["normalized := v(\"out\") / vdd"],
+        &["normalized := v(net(\"out\")) / vdd"],
         true,
     );
     assert_eq!(
@@ -1750,7 +1789,8 @@ fn calls_of_one_stored_plot_share_its_table_only_where_their_columns_read_alike(
 fn a_columns_name_repeats_no_axis_of_its_plot() {
     // The format's check refuses a label of an axis's name; the tables hold
     // it of a plot's own axis.
-    let refused = tables_of("axis_named", false, &[], &["time := v(\"out\")"], None).unwrap_err();
+    let refused =
+        tables_of("axis_named", false, &[], &["time := v(net(\"out\"))"], None).unwrap_err();
     assert_eq!(
         refused,
         "call t/0/m/0's simulation 0 of stage 0's tran plot's axis is named time, as is a column of it: label it otherwise"
@@ -1763,8 +1803,8 @@ fn a_computed_column_of_an_activity_is_of_its_stored_entrys_rows() {
     // them, over its transient's rows, real, and of its capture's one row
     // (proposals/done/looks.md, step 13).
     let columns = [
-        "drop := v(\"DUT/tail\") - v(\"DUT/vss\")",
-        "power := v(\"DUT/M1.d\") * i(\"DUT/M1.d\")",
+        "drop := v(net(\"DUT/tail\")) - v(net(\"DUT/vss\"))",
+        "power := v(pin(\"DUT/M1.d\")) * i(pin(\"DUT/M1.d\"))",
     ];
     let (rows, directory) =
         activity_read("activity_computed", &columns, |reading, stored, files| {
@@ -1910,7 +1950,7 @@ fn failed_tables(
         columns: &columns,
         context: &Plain,
         window,
-        pins: &spec_format::pin_form,
+        pins: &NO_PINS,
     };
     let directory = root.join("plots");
     std::fs::create_dir_all(&directory).expect("the plots' directory");
@@ -1940,7 +1980,7 @@ fn failed_rows(name: &str, columns: &[&str], window: Option<Window>) -> Vec<Outc
 /// AC analysis's, which ngspice never wrote, none.
 #[test]
 fn a_failed_calls_plots_hold_what_was_stored_and_say_what_became_of_each() {
-    let out = ["v(\"out\")"];
+    let out = ["v(net(\"out\"))"];
     assert_eq!(
         failed_rows("failed_whole", &out, None),
         [
@@ -2148,7 +2188,7 @@ fn broken_rows(
         columns: &columns,
         context: &Plain,
         window,
-        pins: &spec_format::pin_form,
+        pins: &NO_PINS,
     };
     let plots = root.join("plots");
     std::fs::create_dir_all(&plots).expect("the plots' directory");
@@ -2192,7 +2232,7 @@ fn a_breaks_two_runs_keep_their_own_outcomes() {
     let after = Fate::After {
         abort: vec!["0_0_ac.arrow".to_string()],
     };
-    let out = ["v(\"out\")"];
+    let out = ["v(net(\"out\"))"];
     assert_eq!(
         broken_rows(
             "broken_series",
@@ -2283,7 +2323,10 @@ fn a_looks_save_on_a_cut_short_plot_holds_the_rows_that_were_stored() {
     };
     let simulated = stored.stages.simulated(0, 0).expect("the simulation");
     let call = call();
-    let columns = columns_of(&["v(\"DUT/tail\")", "drop := v(\"DUT/tail\") - v(\"out\")"]);
+    let columns = columns_of(&[
+        "v(net(\"DUT/tail\"))",
+        "drop := v(net(\"DUT/tail\")) - v(net(\"out\"))",
+    ]);
     let reading = Reading {
         call: &call.id,
         condition: &call.simulated,
@@ -2295,7 +2338,7 @@ fn a_looks_save_on_a_cut_short_plot_holds_the_rows_that_were_stored() {
         columns: &columns,
         context: &Plain,
         window: seconds(0.5e-9, 4e-9),
-        pins: &spec_format::pin_form,
+        pins: &NO_PINS,
     };
     let directory = root.join("plots");
     std::fs::create_dir_all(&directory).expect("the plots' directory");

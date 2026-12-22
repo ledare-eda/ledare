@@ -8,7 +8,13 @@ look(
         "second_period": query(
             test = "decisions",
             where = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
-            columns = [v("clk"), v("outp"), v("outn"), v("vdd"), i("VDD")],
+            columns = [
+                v(net("clk")),
+                v(net("outp")),
+                v(net("outn")),
+                v(net("vdd")),
+                i(source("VDD")),
+            ],
             window = (period, 2 * period),
             doc = """
                 The second clock period of those decisions, with the supply's voltage and current,

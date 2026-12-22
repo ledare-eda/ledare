@@ -2052,8 +2052,8 @@ impl Maker {
         }
     }
 
-    /// A column's bare term, untidy: `v( "out" )`, `i('VDD')`, a path inside
-    /// the block; now and then a computed one, a difference or a complex
+    /// A column's bare term, untidy: `v( net("out") )`, `i(source('VDD'))`, a path
+    /// inside the block; now and then a computed one, a difference or a complex
     /// value's phase (proposals/done/looks.md, step 13).
     fn term(&mut self) -> String {
         let word = *self.random.pick(&["v", "i"]);
@@ -2072,14 +2072,29 @@ impl Maker {
         } else {
             self.string()
         };
+        // Of a kind that the word reads and the name has the form of, of which
+        // a random string has none.
+        let kinds: &[Kind] = if word == "v" {
+            &[Kind::Pin, Kind::ExtractedNet, Kind::Net]
+        } else {
+            &[Kind::Pin, Kind::Source]
+        };
+        let formed: Vec<Kind> = (kinds.iter().copied())
+            .filter(|kind| kind.check(&name, Reach::Inside).is_ok())
+            .collect();
+        let (kind, name) = match formed.as_slice() {
+            [] => (Kind::Pin, "DUT/X1.out".to_string()),
+            several => (several[chosen(&name) % several.len()], name),
+        };
         let term = format!(
-            "{word}({}{}{})",
+            "{word}({}{}({}){})",
             self.space(),
+            kind.word(),
             self.literal(&name),
             self.space()
         );
         if self.chance(10) {
-            format!("{term} - v(\"out\")")
+            format!("{term} - v(net(\"out\"))")
         } else if self.chance(5) {
             format!("phase({term})")
         } else {
@@ -2267,6 +2282,7 @@ impl Maker {
         for path in ["DUT/M1", "DUT/X1/M3", "DUT/XC", "XDRIVER/M2"] {
             if self.chance(50) {
                 paths.push(Reference {
+                    kind: crate::references::held(Kind::Part),
                     name: path.to_string(),
                     place: self.place(),
                     ..Default::default()
@@ -2275,6 +2291,7 @@ impl Maker {
         }
         let paths = if paths.is_empty() && !only {
             vec![Reference {
+                kind: crate::references::held(Kind::Part),
                 name: "DUT/M1".to_string(),
                 place: self.place(),
                 ..Default::default()

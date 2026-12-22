@@ -27,22 +27,26 @@ look(
             """,
         ),
         "r1": query(
-            simulate = [delays := monte_carlo(bench().delay, samples = 8, only = ["DUT/R1"])],
+            simulate = [delays := monte_carlo(bench().delay, samples = 8, only = [part("DUT/R1")])],
             conditions = warm,
             doc = "R1 alone varying.",
         ),
         "r2": query(
-            simulate = [delays := monte_carlo(bench().delay, samples = 8, only = ["DUT/R2"])],
+            simulate = [delays := monte_carlo(bench().delay, samples = 8, only = [part("DUT/R2")])],
             conditions = warm,
             doc = "R2 alone varying.",
         ),
         "without_r1": query(
-            simulate = [delays := monte_carlo(bench().delay, samples = 8, without = ["DUT/R1"])],
+            simulate = [
+                delays := monte_carlo(bench().delay, samples = 8, without = [part("DUT/R1")]),
+            ],
             conditions = warm,
             doc = "Every device but R1 varying, which is R2 alone.",
         ),
         "without_r2": query(
-            simulate = [delays := monte_carlo(bench().delay, samples = 8, without = ["DUT/R2"])],
+            simulate = [
+                delays := monte_carlo(bench().delay, samples = 8, without = [part("DUT/R2")]),
+            ],
             conditions = warm,
             doc = "Every device but R2 varying, which is R1 alone.",
         ),
