@@ -241,11 +241,11 @@ between corresponding nets and resistances between corresponding terminals.
 `parasitic_symmetry()` requests both capacitance and wiring resistance symmetry.
 `parasitic_symmetry(capacitance = False)` requests only resistance;
 `parasitic_symmetry(resistance = False)` requests only capacitance. Both false
-is an error. `nets = [net("inp"), net("inn")]` selects comparisons touching either named
-local net, on either side of the mirror comparison. Unknown nets are errors. An
-empty selection means the entire flattened circuit. Separate declarations
-combine additively. These scopes select equality requirements, not behavioral
-budgets.
+is an error. `nets = [net("inp"), net("inn")]` selects comparisons touching
+either named local net, on either side of the mirror comparison. Unknown nets
+are errors. An empty selection means the entire flattened circuit. Separate
+declarations combine additively. These scopes select equality requirements, not
+behavioral budgets.
 
 For symmetry everywhere except particular capacitance comparisons, name the
 exceptions directly:
@@ -255,11 +255,12 @@ parasitic_symmetry(exclude_capacitances = [(net("outp"), net("vdd")), (net("outp
 ```
 
 Each unordered pair identifies its comparison with its mirror image. Naming
-`(net("vdd"), net("outn"))` means the same exception as `(net("outp"), net("vdd"))` when `outp` and
-`outn` are mirror images and `vdd` is its own. All resistance comparisons and
-all other capacitance comparisons remain required, including coupling to newly
-introduced nets and extraction-only substrate nodes. With a `nets` selection,
-the exclusions refine only that selected scope.
+`(net("vdd"), net("outn"))` means the same exception as
+`(net("outp"), net("vdd"))` when `outp` and `outn` are mirror images and `vdd`
+is its own. All resistance comparisons and all other capacitance comparisons
+remain required, including coupling to newly introduced nets and extraction-only
+substrate nodes. With a `nets` selection, the exclusions refine only that
+selected scope.
 
 Exclusions apply to the declaration that contains them. Another declaration can
 still require the comparison, and an independent `equal_coupling_per_unit`
