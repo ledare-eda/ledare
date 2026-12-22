@@ -14,7 +14,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-_SOURCE = """schematic(ports=[inp('a'), ground('vss')], parts={'C1': capacitor('mim', l=1000, w=1000, at=(10, 10))}, labels=[label('a', at='C1.a'), label('vss', at='C1.b')])
+_SOURCE = """schematic(ports=[inp('a'), ground('vss')], parts={'C1': capacitor('mim', l=1000, w=1000, at=(10, 10))}, labels=[label(net('a'), at=pin('C1.a')), label(net('vss'), at=pin('C1.b'))])
 """
 
 _FORMATTED = """schematic(
@@ -26,8 +26,8 @@ _FORMATTED = """schematic(
         "C1": capacitor("mim", w = 1000, l = 1000, at = (10, 10)),
     },
     labels = [
-        label("a", at = "C1.a"),
-        label("vss", at = "C1.b"),
+        label(net("a"), at = pin("C1.a")),
+        label(net("vss"), at = pin("C1.b")),
     ],
 )
 """
