@@ -501,7 +501,7 @@ fn staggered() -> (CellMessage, Module) {
 }
 
 /// A module `name` that places `inner`, an instance `instance`, alone.
-fn placing(name: &str, instance: &str, inner: &str) -> Module {
+pub(super) fn placing(name: &str, instance: &str, inner: &str) -> Module {
     module_of(
         name,
         &[],
