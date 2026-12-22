@@ -41,7 +41,8 @@ import {
   resolveSiteLayerStyle,
   traceInterfaceLoops,
 } from "./interface_geom.mjs";
-import { resolveSelectionFocus, selectionKeyId } from "./interface_model.mjs";
+import { selectionKeyId } from "./interface_model.mjs";
+import { resolveSelectionFocus } from "./interface_resolve.mjs";
 import { FOCUS_GOLD, portFocusNets, repelLabels } from "./labels.mjs";
 
 const CHILD_FILL = "rgba(25, 47, 70, 0.34)";

@@ -29,7 +29,10 @@ import {
   isMatingSeamRect,
   traceInterfaceLoops,
 } from "./interface_geom.mjs";
-import { resolveSelectionFocus, selectionShowsIn } from "./interface_model.mjs";
+import {
+  resolveSelectionFocus,
+  selectionShowsIn,
+} from "./interface_resolve.mjs";
 
 export function stipplePatternFrom(view, stipples, cache, index, colour) {
   const key = `${index} ${colour}`;
