@@ -24,6 +24,10 @@ pulled = fixture(
 
 bench(
     measurements = {
-        "on": operating_point(pulled, currents = [source("VY")], doc = "What the transistors sink from y."),
+        "on": operating_point(
+            pulled,
+            currents = [source("VY")],
+            doc = "What the transistors sink from y.",
+        ),
     },
 )
