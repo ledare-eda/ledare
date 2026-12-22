@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! What the proof lacks of one pair of shapes' space (`check_separation`,
-//! and `check_separation_cached`, as `lacks` asks it of many), and the forms
+//! and [`Pairs`], as `lacks` asks it of many), and the forms
 //! in which every part of the proof says what it lacks (`Lacked`) or why it
 //! couldn't be made (`Failed`).
 
 use std::cell::OnceCell;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 
 use constraints::Constraints;
 use failures::{By, Lack, Lacking, Unseparated};
@@ -108,6 +108,31 @@ pub(super) fn lacked(a: &Footprint, b: &Footprint, lacking: Lacking) -> Vec<Lack
     found
 }
 
+/// What the proof lacks of `a` and `b`, by their owners, that stand nearer
+/// than `gap`, which `by` asks, as `statement` says.
+pub(super) fn unseparated(
+    a: &Footprint,
+    b: &Footprint,
+    gap: i64,
+    by: By,
+    statement: String,
+    one_net: bool,
+) -> Vec<Lacked> {
+    let unseparated = Unseparated {
+        first: a.owner.clone(),
+        first_layer: a.layer.clone(),
+        first_net: a.net.clone(),
+        second: b.owner.clone(),
+        second_layer: b.layer.clone(),
+        second_net: b.net.clone(),
+        by,
+        gap,
+        statement,
+        one_net,
+    };
+    lacked(a, b, Lacking::Unseparated(unseparated))
+}
+
 /// What `check_separation` reads beyond its two shapes: the spacings that
 /// the statements ask (`spaced`), none for none; the space that a MIM
 /// capacitor's bottom plate keeps from the first, of another net, or of
@@ -125,8 +150,8 @@ pub struct Separation<'a> {
 }
 
 /// Lazy per-layer cache for `spacing::shapes_space` and `tech.is_conductor`
-/// inside [`lacks`], preserving first-error order by querying `tech` on demand.
-pub(super) struct LayerSpaceCache<'a> {
+/// inside [`Pairs`], preserving first-error order by querying `tech` on demand.
+struct LayerSpaceCache<'a> {
     tech: &'a Tech,
     ids: HashMap<String, usize>,
     names: Vec<String>,
@@ -135,7 +160,7 @@ pub(super) struct LayerSpaceCache<'a> {
 }
 
 impl<'a> LayerSpaceCache<'a> {
-    pub(super) fn new(tech: &'a Tech) -> Self {
+    fn new(tech: &'a Tech) -> Self {
         LayerSpaceCache {
             tech,
             ids: HashMap::new(),
@@ -145,7 +170,7 @@ impl<'a> LayerSpaceCache<'a> {
         }
     }
 
-    pub(super) fn id(&mut self, layer: &str) -> usize {
+    fn id(&mut self, layer: &str) -> usize {
         if let Some(&id) = self.ids.get(layer) {
             return id;
         }
@@ -173,158 +198,267 @@ impl<'a> LayerSpaceCache<'a> {
     }
 }
 
-/// Evaluates `at(f)` once into `cell`, returning its rectangle.
-#[inline]
-pub(super) fn rect_once(cell: &OnceCell<Rect>, f: &Footprint, at: At) -> Result<Rect, Failed> {
-    if let Some(&rect) = cell.get() {
-        return Ok(rect);
-    }
-    let rect = at(f).map_err(Failed::Layout)?.rect;
-    Ok(*cell.get_or_init(|| rect))
+/// Footprints as the proof of many pairs reads them ([`Pairs::placed`]): the
+/// layer of each, and what is found of each once, the first time that a pair
+/// asks it, where the solve put it and the wide metal's space at its width.
+pub(super) struct Placed<'f> {
+    pub(super) footprints: &'f [Footprint],
+    /// Each footprint's layer, as [`LayerSpaceCache`] numbers it.
+    layers: Vec<usize>,
+    rects: Vec<OnceCell<Rect>>,
+    wide: Vec<OnceCell<Option<i64>>>,
 }
 
-/// Evaluates `tech.wide_space` once into `cell` when `narrowest(rect)` fits in
-/// 64 bits; falls back to `placing::wide_space_of` with the pair's refusal
-/// message when it exceeds 64 bits.
-#[inline]
-fn wide_space_once(
-    cell: &OnceCell<Option<i64>>,
-    tech: &Tech,
-    f: &Footprint,
-    rect: &Rect,
-    what: impl FnOnce() -> String,
-) -> Result<i64, Failed> {
-    if let Some(cached) = cell.get() {
-        return match *cached {
-            Some(space) => Ok(space),
-            None => Ok(placing::wide_space_of(
-                tech,
-                &f.layer,
-                placing::narrowest(rect),
-                what,
-            )?),
+impl Placed<'_> {
+    /// The footprint at `i`, with what is found of it.
+    pub(super) fn shape(&self, i: usize) -> PlacedShape<'_> {
+        PlacedShape {
+            footprint: &self.footprints[i],
+            layer: self.layers[i],
+            rect: &self.rects[i],
+            wide: &self.wide[i],
+        }
+    }
+
+    /// Every footprint in turn ([`Placed::shape`]).
+    pub(super) fn shapes(&self) -> impl Iterator<Item = PlacedShape<'_>> {
+        (0..self.footprints.len()).map(|i| self.shape(i))
+    }
+}
+
+/// One footprint of a [`Placed`].
+#[derive(Clone, Copy)]
+pub(super) struct PlacedShape<'f> {
+    pub(super) footprint: &'f Footprint,
+    layer: usize,
+    rect: &'f OnceCell<Rect>,
+    wide: &'f OnceCell<Option<i64>>,
+}
+
+impl PlacedShape<'_> {
+    /// Its rectangle where the solve put it, which `at` is asked once.
+    #[inline]
+    pub(super) fn rect(&self, at: At) -> Result<Rect, Failed> {
+        if let Some(&rect) = self.rect.get() {
+            return Ok(rect);
+        }
+        let rect = at(self.footprint).map_err(Failed::Layout)?.rect;
+        Ok(*self.rect.get_or_init(|| rect))
+    }
+
+    /// The wide metal's space at its width, at `rect`: evaluates
+    /// `tech.wide_space` once when `narrowest(rect)` fits in 64 bits; falls
+    /// back to `placing::wide_space_of` with the pair's refusal message,
+    /// `what`, when it exceeds 64 bits.
+    #[inline]
+    fn wide_space(
+        &self,
+        tech: &Tech,
+        rect: &Rect,
+        what: impl FnOnce() -> String,
+    ) -> Result<i64, Failed> {
+        let layer = &self.footprint.layer;
+        if let Some(cached) = self.wide.get() {
+            return match *cached {
+                Some(space) => Ok(space),
+                None => Ok(placing::wide_space_of(
+                    tech,
+                    layer,
+                    placing::narrowest(rect),
+                    what,
+                )?),
+            };
+        }
+        let width = placing::narrowest(rect);
+        let Ok(taken) = i64::try_from(width) else {
+            let _ = self.wide.set(None);
+            return Ok(placing::wide_space_of(tech, layer, width, what)?);
         };
+        let space = tech.wide_space(layer, taken)?;
+        let _ = self.wide.set(Some(space));
+        Ok(space)
     }
-    let width = placing::narrowest(rect);
-    let Ok(taken) = i64::try_from(width) else {
-        let _ = cell.set(None);
-        return Ok(placing::wide_space_of(tech, &f.layer, width, what)?);
-    };
-    let space = tech.wide_space(&f.layer, taken)?;
-    let _ = cell.set(Some(space));
-    Ok(space)
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn check_separation_cached<S: Solver + Clone>(
-    tech: &Tech,
+/// The gap that the proof needs between two shapes, and what it is of, which
+/// its lack says: `shown` is the gap where `by` names more than the layers'
+/// space.
+struct Needed {
+    gap: i64,
+    by: By,
+    shown: i64,
+}
+
+impl Needed {
+    /// Takes `gap`, which `by` asks, where it is larger.
+    fn ask(&mut self, gap: i64, by: By) {
+        if gap > self.gap {
+            *self = Needed {
+                gap,
+                by,
+                shown: gap,
+            };
+        }
+    }
+}
+
+/// The proof of many pairs, by `constraints`, of shapes where the solve put
+/// them (`at`): the rules' space of each two layers, and the arrays' rule
+/// indexed, are found once for all of them.
+pub(super) struct Pairs<'p, 'a, S: Solver + Clone> {
+    pub(super) constraints: &'p mut Constraints<S>,
+    pub(super) at: At<'a>,
+    spaces: LayerSpaceCache<'a>,
+    /// The arrays' rule, which the pairs whose [`Separation`] gives it are
+    /// asked by.
+    clustered: Option<ClustersIndex<'a>>,
+}
+
+impl<'p, 'a, S: Solver + Clone> Pairs<'p, 'a, S> {
+    pub(super) fn new(
+        tech: &'a Tech,
+        constraints: &'p mut Constraints<S>,
+        clustered: Option<&'a Clusters>,
+        at: At<'a>,
+    ) -> Self {
+        Pairs {
+            constraints,
+            at,
+            spaces: LayerSpaceCache::new(tech),
+            clustered: clustered.map(Clusters::index),
+        }
+    }
+
+    /// `footprints` as these pairs read them.
+    pub(super) fn placed<'f>(&mut self, footprints: &'f [Footprint]) -> Placed<'f> {
+        Placed {
+            footprints,
+            layers: footprints
+                .iter()
+                .map(|f| self.spaces.id(&f.layer))
+                .collect(),
+            rects: vec![OnceCell::new(); footprints.len()],
+            wide: vec![OnceCell::new(); footprints.len()],
+        }
+    }
+
+    /// What the proof lacks of the pair ([`check_separation`]).
+    pub(super) fn lacked(
+        &mut self,
+        a: PlacedShape,
+        b: PlacedShape,
+        given: &Separation,
+    ) -> Result<Vec<Lacked>, Failed> {
+        let space = self.spaces.shapes_space(a.layer, b.layer)?;
+        if a.layer != b.layer && space == 0 {
+            return Ok(Vec::new());
+        }
+        let (r, s) = (a.rect(self.at)?, b.rect(self.at)?);
+        if given.edge && r.contains(&s) && encloses(self.constraints, a.footprint, b.footprint)? {
+            return Ok(Vec::new());
+        }
+        let needed = self.needed(space, (a, &r), (b, &s), given)?;
+        let (a, b) = (a.footprint, b.footprint);
+        if separated(self.constraints, a, b, needed.gap.into(), Some((&r, &s)))? {
+            return Ok(Vec::new());
+        }
+        let statement = match needed.by {
+            // Of the plate's own net, the plate as the decks measure it drawn,
+            // which they hold from every net's metal that doesn't touch it.
+            By::BottomPlate if a.net == b.net => "whatever the net".to_string(),
+            By::Spacing => given
+                .spaced
+                .and_then(|spaced| spacings::least(spaced, a, b))
+                .map_or_else(String::new, |l| l.by),
+            _ => String::new(),
+        };
+        let unseparated = Unseparated {
+            first: a.object().to_string(),
+            first_layer: a.layer.clone(),
+            first_net: a.net.clone(),
+            second: b.object().to_string(),
+            second_layer: b.layer.clone(),
+            second_net: b.net.clone(),
+            by: needed.by,
+            gap: needed.shown,
+            statement,
+            one_net: a.net == b.net && !given.edge,
+        };
+        Ok(lacked(a, b, Lacking::Unseparated(unseparated)))
+    }
+
+    /// The largest of the gaps that the pair is asked, each shape with where
+    /// the solve put it: its layers' `space` and the wide metal's at either's
+    /// width, or none where `b` is a top plate's projection; a bottom
+    /// plate's; the statements' distance; and the arrays' gap.
+    fn needed(
+        &self,
+        space: i64,
+        (a, r): (PlacedShape, &Rect),
+        (b, s): (PlacedShape, &Rect),
+        given: &Separation,
+    ) -> Result<Needed, Failed> {
+        let (first, second) = (a.footprint, b.footprint);
+        let (mut gap, mut by) = (space, By::None);
+        if given.edge {
+            (gap, by) = (0, By::TopPlate);
+        } else if a.layer == b.layer && self.spaces.is_conductor(a.layer) {
+            let what = |f: &Footprint, rect: &Rect| {
+                #[cfg(test)]
+                testing::count(|c| c.labels += 1);
+                format!(
+                    "the proof of {} and {}: {}'s {} {rect}",
+                    first.owner, second.owner, f.owner, f.layer
+                )
+            };
+            let tech = self.spaces.tech;
+            gap = gap
+                .max(a.wide_space(tech, r, || what(first, r))?)
+                .max(b.wide_space(tech, s, || what(second, s))?);
+        }
+        let mut needed = Needed { gap, by, shown: 0 };
+        needed.ask(given.plate, By::BottomPlate);
+        if given.edge {
+            return Ok(needed);
+        }
+        if let Some(spaced) = given.spaced {
+            needed.ask(spacings::least_distance(spaced, first, second), By::Spacing);
+        }
+        if given.clustered.is_some()
+            && let Some(arrays) = &self.clustered
+        {
+            let array = if given.drawn_before {
+                arrays.before_gap(first, second, None)
+            } else {
+                arrays.gap(first, second, None)
+            };
+            // A pass refuses its selection's gap past 64 bits before it draws
+            // and proves (`array_rule::gaps_held`), and a drawing's decision
+            // holds it in 64.
+            let array = i64::try_from(array).expect("an arrays' gap held in 64 bits");
+            needed.ask(array, By::Array);
+        }
+        Ok(needed)
+    }
+}
+
+/// Whether the relations hold `b` within `a`, by each edge in turn.
+fn encloses<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     a: &Footprint,
     b: &Footprint,
-    la: usize,
-    lb: usize,
-    cell_a: &OnceCell<Rect>,
-    cell_b: &OnceCell<Rect>,
-    wide_a: &OnceCell<Option<i64>>,
-    wide_b: &OnceCell<Option<i64>>,
-    layer_spaces: &mut LayerSpaceCache<'_>,
-    clustered_idx: Option<&ClustersIndex<'_>>,
-    at: At,
-    given: &Separation,
-) -> Result<Vec<Lacked>, Failed> {
-    let mut gap = layer_spaces.shapes_space(la, lb)?;
-    if la != lb && gap == 0 {
-        return Ok(Vec::new());
-    }
-    let (r, s) = (rect_once(cell_a, a, at)?, rect_once(cell_b, b, at)?);
-    let edge = given.edge;
-    if edge && r.contains(&s) {
-        let mut enclosed = true;
-        for (low, high) in [
-            (&b.x0, &a.x0),
-            (&a.x1, &b.x1),
-            (&b.y0, &a.y0),
-            (&a.y1, &b.y1),
-        ] {
-            if !proven(constraints, low, high, 0, true)? {
-                enclosed = false;
-                break;
-            }
-        }
-        if enclosed {
-            return Ok(Vec::new());
+) -> Result<bool, Failed> {
+    for (low, high) in [
+        (&b.x0, &a.x0),
+        (&a.x1, &b.x1),
+        (&b.y0, &a.y0),
+        (&a.y1, &b.y1),
+    ] {
+        if !proven(constraints, low, high, 0, true)? {
+            return Ok(false);
         }
     }
-    if edge {
-        gap = 0;
-    } else if la == lb && layer_spaces.is_conductor(la) {
-        let what = |f: &Footprint, rect: &Rect| {
-            #[cfg(test)]
-            testing::count(|c| c.labels += 1);
-            format!(
-                "the proof of {} and {}: {}'s {} {rect}",
-                a.owner, b.owner, f.owner, f.layer
-            )
-        };
-        gap = gap
-            .max(wide_space_once(wide_a, tech, a, &r, || what(a, &r))?)
-            .max(wide_space_once(wide_b, tech, b, &s, || what(b, &s))?);
-    }
-    let mut by = By::None;
-    let mut shown = 0;
-    if edge {
-        by = By::TopPlate;
-    }
-    if given.plate > gap {
-        gap = given.plate;
-        (by, shown) = (By::BottomPlate, given.plate);
-    }
-    if !edge && let Some(spaced) = given.spaced {
-        let dist = spacings::least_distance(spaced, a, b);
-        if dist > gap {
-            gap = dist;
-            (by, shown) = (By::Spacing, dist);
-        }
-    }
-    let array = match clustered_idx {
-        Some(idx) if !edge => {
-            if given.drawn_before {
-                idx.before_gap(a, b, None)
-            } else {
-                idx.gap(a, b, None)
-            }
-        }
-        _ => 0,
-    };
-    let array = i64::try_from(array).expect("an arrays' gap held in 64 bits");
-    if array > gap {
-        gap = array;
-        (by, shown) = (By::Array, array);
-    }
-    if separated(constraints, a, b, gap.into(), Some((&r, &s)))? {
-        return Ok(Vec::new());
-    }
-    let statement = match by {
-        By::BottomPlate if a.net == b.net => "whatever the net".to_string(),
-        By::Spacing => given
-            .spaced
-            .and_then(|spaced| spacings::least(spaced, a, b))
-            .map_or_else(String::new, |l| l.by),
-        _ => String::new(),
-    };
-    let unseparated = Unseparated {
-        first: a.object().to_string(),
-        first_layer: a.layer.clone(),
-        first_net: a.net.clone(),
-        second: b.object().to_string(),
-        second_layer: b.layer.clone(),
-        second_net: b.net.clone(),
-        by,
-        gap: shown,
-        statement,
-        one_net: a.net == b.net && !edge,
-    };
-    Ok(lacked(a, b, Lacking::Unseparated(unseparated)))
+    Ok(true)
 }
 
 /// Nothing, if the proof keeps `a` and `b` apart, by the rules or, for two
@@ -346,119 +480,10 @@ pub fn check_separation<S: Solver + Clone>(
     at: At,
     given: &Separation,
 ) -> Result<Vec<Lacked>, Failed> {
-    let mut gap = spacing::shapes_space(tech, &a.layer, &b.layer)?;
-    if a.layer != b.layer && gap == 0 {
-        return Ok(Vec::new());
-    }
-    let (r, s) = (
-        at(a).map_err(Failed::Layout)?.rect,
-        at(b).map_err(Failed::Layout)?.rect,
-    );
-    let edge = given.edge;
-    if edge && r.contains(&s) {
-        let mut enclosed = true;
-        for (low, high) in [
-            (&b.x0, &a.x0),
-            (&a.x1, &b.x1),
-            (&b.y0, &a.y0),
-            (&a.y1, &b.y1),
-        ] {
-            if !proven(constraints, low, high, 0, true)? {
-                enclosed = false;
-                break;
-            }
-        }
-        if enclosed {
-            return Ok(Vec::new());
-        }
-    }
-    if edge {
-        gap = 0;
-    } else if a.layer == b.layer && tech.is_conductor(&a.layer) {
-        let what = |f: &Footprint, rect: &Rect| {
-            #[cfg(test)]
-            testing::count(|c| c.labels += 1);
-            format!(
-                "the proof of {} and {}: {}'s {} {rect}",
-                a.owner, b.owner, f.owner, f.layer
-            )
-        };
-        gap = gap
-            .max(placing::wide_space_of(
-                tech,
-                &a.layer,
-                placing::narrowest(&r),
-                || what(a, &r),
-            )?)
-            .max(placing::wide_space_of(
-                tech,
-                &b.layer,
-                placing::narrowest(&s),
-                || what(b, &s),
-            )?);
-    }
-    // What the gap that the proof needs is of, which its lack says.
-    let mut by = By::None;
-    let mut shown = 0;
-    if edge {
-        by = By::TopPlate;
-    }
-    if given.plate > gap {
-        gap = given.plate;
-        (by, shown) = (By::BottomPlate, given.plate);
-    }
-    if !edge && let Some(spaced) = given.spaced {
-        let dist = spacings::least_distance(spaced, a, b);
-        if dist > gap {
-            gap = dist;
-            (by, shown) = (By::Spacing, dist);
-        }
-    }
-    let none = BTreeSet::new();
-    let array = match given.clustered {
-        Some(clustered) if !edge => {
-            if given.drawn_before {
-                clustered.before_gap(a, b, &none)
-            } else {
-                clustered.gap(a, b, &none)
-            }
-        }
-        _ => 0,
-    };
-    // A pass refuses its selection's gap past 64 bits before it draws and
-    // proves (`array_rule::gaps_held`), and a drawing's decision holds it
-    // in 64.
-    let array = i64::try_from(array).expect("an arrays' gap held in 64 bits");
-    if array > gap {
-        gap = array;
-        (by, shown) = (By::Array, array);
-    }
-    if separated(constraints, a, b, gap.into(), Some((&r, &s)))? {
-        return Ok(Vec::new());
-    }
-    let statement = match by {
-        // Of the plate's own net, the plate as the decks measure it drawn,
-        // which they hold from every net's metal that doesn't touch it.
-        By::BottomPlate if a.net == b.net => "whatever the net".to_string(),
-        By::Spacing => given
-            .spaced
-            .and_then(|spaced| spacings::least(spaced, a, b))
-            .map_or_else(String::new, |l| l.by),
-        _ => String::new(),
-    };
-    let unseparated = Unseparated {
-        first: a.object().to_string(),
-        first_layer: a.layer.clone(),
-        first_net: a.net.clone(),
-        second: b.object().to_string(),
-        second_layer: b.layer.clone(),
-        second_net: b.net.clone(),
-        by,
-        gap: shown,
-        statement,
-        one_net: a.net == b.net && !edge,
-    };
-    Ok(lacked(a, b, Lacking::Unseparated(unseparated)))
+    let mut pairs = Pairs::new(tech, constraints, given.clustered, at);
+    let first = pairs.placed(std::slice::from_ref(a));
+    let second = pairs.placed(std::slice::from_ref(b));
+    pairs.lacked(first.shape(0), second.shape(0), given)
 }
 
 #[cfg(test)]

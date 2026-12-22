@@ -4,7 +4,7 @@
 //! Physical cases derive plate enclosure, rooms and arrays' gaps, and ordered
 //! public lack diagnostics.
 
-use failures::{CornerKind, Lack};
+use failures::{CornerKind, Lack, Lacking};
 
 use crate::testing::request_testing::graph::pin::NativeArea;
 use crate::testing::request_testing::pin;

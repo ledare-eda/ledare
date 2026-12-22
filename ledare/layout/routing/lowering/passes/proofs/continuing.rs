@@ -11,7 +11,7 @@ use exact::{Ordered, floor_div_wide};
 use geometry::Rect;
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::segment::Direction;
-use graph_rust_proto::ledare::routing::{Graph, Node, Segment};
+use graph_rust_proto::ledare::routing::{Graph, Node, Pin, Segment};
 use lowered_rows::EndSide;
 use placing::um;
 use request::Request;
@@ -71,8 +71,6 @@ pub struct ContinuationAnchor {
     pub meets_pin: Option<(String, usize)>,
 }
 
-/// Where a segment that continues a rail ends: the rail that it continues,
-/// which way, how far across its length the rail is and its layer.
 /// Direction enum as a lowercase word, as refusals write it.
 fn dir_word(dir: Direction) -> &'static str {
     match dir {
@@ -141,6 +139,57 @@ struct ResolvedOffer {
     checked_site: bool,
 }
 
+impl ResolvedOffer {
+    /// How far the strip is across its length, in nm, which the wire takes as
+    /// its width.
+    fn across(&self) -> i128 {
+        lowered_rows::across(&self.strip, self.upright)
+    }
+
+    /// How far the strip is along its length, in nm.
+    fn depth(&self) -> i128 {
+        lowered_rows::across(&self.strip, !self.upright)
+    }
+
+    /// The width of a wire that continues the strip from `pin_name`, on a grid
+    /// of `step` for a width: refused where no wire is as wide, or where the
+    /// strip is too short to anchor one.
+    fn wire_width(&self, pin_name: &str, step: i128) -> Result<i64, Error> {
+        let (across, depth) = (self.across(), self.depth());
+        if !in_steps(across, step) {
+            return Err(Error::Layout(format!(
+                "{pin_name}: continues {}, which is {} um across, an odd number of grid steps, \
+                 which a wire centred on grid points cannot match",
+                self.offer_label,
+                um(across)
+            )));
+        }
+        let Ok(width) = i64::try_from(across) else {
+            return Err(Error::Layout(format!(
+                "{pin_name}: continues {}, which is {} um across, past the 64 bits of a wire's \
+                 width",
+                self.offer_label,
+                um(across)
+            )));
+        };
+        if 2 * depth < across {
+            return Err(Error::Layout(format!(
+                "{pin_name}: continues {}, which is {} um deep, under half its width ({} um): \
+                 continuation anchoring requires full-width depth of at least half the width",
+                self.offer_label,
+                um(depth),
+                um(across)
+            )));
+        }
+        Ok(width)
+    }
+}
+
+/// Whether `across` is a whole number of `step`s.
+fn in_steps(across: i128, step: i128) -> bool {
+    -floor_div_wide(-across, step) * step == across
+}
+
 /// One traced origin applied to a segment on a continued straight path.
 #[derive(Clone, Debug)]
 struct TracedOrigin {
@@ -177,75 +226,333 @@ pub(super) fn continuing(
     alias: &Ordered<String, String>,
     tech: &Tech,
 ) -> Result<(Graph, Continued, Vec<ContinuationAnchor>), Error> {
-    // Each rail's source, its contact, and whether it stands upright.
-    let rails: HashMap<&str, (&lowered_rows::Contact, bool)> = request
-        .placed
-        .native_rows
-        .iter()
-        .flat_map(|native| native.rails())
-        .map(|(c, upright)| (c.name.as_str(), (c, upright)))
-        .collect();
-    let contacts_by_name: HashMap<&str, &lowered_rows::Contact> = request
-        .placed
-        .native_rows
-        .iter()
-        .flat_map(|native| native.rows.iter())
-        .flat_map(|r| r.contacts.iter().chain(r.rail.iter()))
-        .map(|c| (c.name.as_str(), c))
-        .collect();
-    // A pin of a rail lands on the rail's metal, which everything that
-    // takes a rail's pin as the rail reads: its terminal is the rail's.
-    for (name, n) in nodes.iter() {
-        let Some(Kind::Pin(pin)) = &n.kind else {
-            continue;
-        };
-        let (Some((rail, _)), Some(terminal)) =
-            (rails.get(pin.source.as_str()), terminals.get(name))
-        else {
-            continue;
-        };
-        let (own, theirs) = (&rail.shape, terminal);
-        if (&own.layer, &own.net, own.rect) != (&theirs.layer, &theirs.net, theirs.rect) {
+    let given = Given::of(request, graph, nodes, alias, tech);
+    given.rail_pins_checked(terminals)?;
+    let mut traced = Traced::default();
+    let pins = given.pins_continued(terminals, &mut traced)?;
+    let legacy = given.segments_continued(terminals, &pins)?;
+    traced.take_legacy(&legacy)?;
+    let (segments, continued) = given.widened(terminals, &legacy, &mut traced)?;
+    Ok((
+        Graph {
+            segments,
+            ..graph.clone()
+        },
+        continued,
+        traced.met(),
+    ))
+}
+
+/// What the requests to continue have found, of both forms alike
+/// (`Pin.continues` and legacy `Segment.continues`), so that mixed syntax
+/// feeds the exact same duplicate-end, layer/width conflict, and anchor checks.
+#[derive(Default)]
+struct Traced {
+    /// The origins that reach each segment, in the order of their requests.
+    origins: HashMap<String, Vec<TracedOrigin>>,
+    /// The pin that asks for each offered end, by its source.
+    asked: HashMap<(String, EndSide), String>,
+    /// Each anchor, with the pin at which its path stops, if one does.
+    anchors: Vec<(ContinuationAnchor, Option<String>)>,
+}
+
+impl Traced {
+    /// Check duplicate offered-end requests for legacy starts against all
+    /// previously registered ends (both `Pin.continues` and legacy), and merge
+    /// every legacy segment's origin into the unified `origins` map.
+    fn take_legacy(&mut self, legacy: &Legacy) -> Result<(), Error> {
+        let mut registered: HashSet<&str> = HashSet::new();
+        for (seg_name, origin) in legacy.found.iter() {
+            if origin.from_explicit_pin {
+                continue;
+            }
+            if registered.insert(&origin.pin) {
+                register_continuation_end(
+                    &mut self.asked,
+                    &origin.source,
+                    dir_to_end_side(origin.dir),
+                    &origin.pin,
+                    &origin.source,
+                )?;
+            }
+            self.origins
+                .entry(seg_name.clone())
+                .or_default()
+                .push(TracedOrigin {
+                    pin: origin.pin.clone(),
+                    source: origin.source.clone(),
+                    offer_label: origin.source.clone(),
+                    across: origin.across,
+                    layer: origin.layer.clone(),
+                    from_pin: false,
+                    legacy_along: origin.along,
+                });
+        }
+        Ok(())
+    }
+
+    /// The anchors, opposing ones met along traced continuation paths linked
+    /// (both explicit `Pin.continues` and mixed explicit/legacy bridges).
+    fn met(self) -> Vec<ContinuationAnchor> {
+        let outward: HashMap<String, &'static str> = self
+            .anchors
+            .iter()
+            .map(|(a, _)| (a.pin.clone(), a.outward))
+            .collect();
+        self.anchors
+            .into_iter()
+            .map(|(mut anchor, stopped)| {
+                if let Some(dest_pin) = stopped
+                    && outward.get(&dest_pin) == Some(&opposite_dir(anchor.outward))
+                {
+                    anchor.meets_pin = Some((dest_pin, anchor.path_segments.len()));
+                }
+                anchor
+            })
+            .collect()
+    }
+}
+
+/// The legacy `Segment.continues == true` requests, each marked segment with
+/// the rail that it continues.
+#[derive(Default)]
+struct Legacy {
+    /// Each marked segment's origin, a chain's after the segment before it.
+    found: Ordered<String, LegacyOrigin>,
+    /// The origins of the segments that end at each node.
+    ends: HashMap<String, Vec<LegacyOrigin>>,
+    /// The segments of the chain from each legacy start, by its pin.
+    chains: HashMap<String, Vec<String>>,
+}
+
+impl Legacy {
+    /// Takes that `s` continues `origin`.
+    fn take(&mut self, s: &Segment, origin: LegacyOrigin) {
+        if !origin.from_explicit_pin {
+            self.chains
+                .entry(origin.pin.clone())
+                .or_default()
+                .push(s.name.clone());
+        }
+        self.found.insert(s.name.clone(), origin.clone());
+        self.ends.entry(s.end.clone()).or_default().push(origin);
+    }
+
+    /// Gives each other segment of `marked` the origin of the one that ends
+    /// where it starts, once every marked segment that ends there has its own;
+    /// refused where none does, or more than one, or where it turns off or
+    /// changes the layer.
+    fn propagate(&mut self, marked: &[&Segment]) -> Result<(), Error> {
+        let mut incoming_count: HashMap<&str, usize> = HashMap::new();
+        for s in marked {
+            *incoming_count.entry(s.end.as_str()).or_default() += 1;
+        }
+        let mut pending: Vec<&Segment> = marked
+            .iter()
+            .copied()
+            .filter(|s| !self.found.contains_key(s.name.as_str()))
+            .collect();
+        while let Some(&s) = pending.first() {
+            let following: Vec<&Segment> = pending
+                .iter()
+                .copied()
+                .filter(|s| {
+                    self.ends.get(&s.start).is_some_and(|inc| {
+                        inc.len() == incoming_count.get(s.start.as_str()).copied().unwrap_or(0)
+                    })
+                })
+                .collect();
+            if following.is_empty() {
+                if let Some(orphan) = pending
+                    .iter()
+                    .copied()
+                    .find(|s| !self.ends.contains_key(&s.start))
+                {
+                    return Err(Error::Layout(format!(
+                        "{}: continues a rail, but its start, {}, is no terminal's pin, nor the \
+                         end of a segment that continues one",
+                        orphan.name, orphan.start
+                    )));
+                }
+                return Err(Error::Layout(format!(
+                    "{}: continues a rail from {}, where {} rail continuations already meet",
+                    s.name,
+                    s.start,
+                    incoming_count.get(s.start.as_str()).copied().unwrap_or(0)
+                )));
+            }
+            for s in following {
+                let origin = self.followed(s)?;
+                self.take(s, origin);
+            }
+            pending.retain(|s| !self.found.contains_key(s.name.as_str()));
+        }
+        Ok(())
+    }
+
+    /// The origin that `s` takes on from the segments that end where it starts.
+    fn followed(&self, s: &Segment) -> Result<LegacyOrigin, Error> {
+        let incoming = &self.ends[&s.start];
+        if incoming.len() > 1 {
             return Err(Error::Layout(format!(
-                "{name}: a pin of {}, a rail of {} on {} at {}, but its pin is of {} on {} at {}: \
-                 a rail's pin is the rail's metal",
-                pin.source, own.net, own.layer, own.rect, theirs.net, theirs.layer, theirs.rect
+                "{}: continues a rail from {}, where {} rail continuations already meet",
+                s.name,
+                s.start,
+                incoming.len()
             )));
         }
+        let prev = incoming[0].clone();
+        if direction(s) != prev.dir {
+            return Err(Error::Layout(format!(
+                "{}: continues {} {}, from the end of a segment that continues it {}: a rail \
+                 is continued along it, one way",
+                s.name,
+                prev.source,
+                direction(s),
+                prev.dir
+            )));
+        }
+        if s.layer != prev.layer {
+            return Err(Error::Layout(format!(
+                "{}: continues {}, a rail on {}, on {}: a rail is continued on its own layer",
+                s.name, prev.source, prev.layer, s.layer
+            )));
+        }
+        Ok(LegacyOrigin {
+            along: None,
+            ..prev
+        })
     }
+}
 
-    let step = 2 * i128::from(tech.grid());
-    let mut seg_origins: HashMap<String, Vec<TracedOrigin>> = HashMap::new();
-    let mut anchors: Vec<ContinuationAnchor> = Vec::new();
-    let mut anchor_stopped_at: Vec<Option<String>> = Vec::new();
-    let mut seen_pin_requests: HashMap<(String, EndSide), String> = HashMap::new();
-    let mut explicit_pin_info: HashMap<String, (String, &'static str, i128, String)> =
-        HashMap::new();
-    let mut checked_strip_updates: Vec<(String, Rect)> = Vec::new();
+/// What the requests to continue are read of, the graph and its request.
+struct Given<'a> {
+    graph: &'a Graph,
+    nodes: &'a Ordered<String, Node>,
+    alias: &'a Ordered<String, String>,
+    /// Each rail's source, its contact, and whether it stands upright.
+    rails: HashMap<&'a str, (&'a lowered_rows::Contact, bool)>,
+    /// Every contact of the rows, by its source.
+    contacts: HashMap<&'a str, &'a lowered_rows::Contact>,
+    /// The first via standing at each node, so that one at a requesting
+    /// continuation pin is refused.
+    vias_at: HashMap<&'a str, &'a str>,
+    /// Two grid steps, in which a wire centred on grid points is wide.
+    step: i128,
+}
 
-    // Index vias standing at nodes so a via at a requesting continuation pin is refused.
-    let mut via_at_node: HashMap<&str, &str> = HashMap::new();
-    for n in &graph.nodes {
-        if let Some(Kind::Via(v)) = &n.kind
-            && let Some(at) = v.at.as_deref()
-        {
-            via_at_node.entry(at).or_insert(v.name.as_str());
+impl<'a> Given<'a> {
+    fn of(
+        request: &'a Request,
+        graph: &'a Graph,
+        nodes: &'a Ordered<String, Node>,
+        alias: &'a Ordered<String, String>,
+        tech: &Tech,
+    ) -> Given<'a> {
+        let native = request.placed.native_rows.as_ref();
+        let mut vias_at: HashMap<&str, &str> = HashMap::new();
+        for n in &graph.nodes {
+            if let Some(Kind::Via(v)) = &n.kind
+                && let Some(at) = v.at.as_deref()
+            {
+                vias_at.entry(at).or_insert(v.name.as_str());
+            }
+        }
+        Given {
+            graph,
+            nodes,
+            alias,
+            rails: native
+                .iter()
+                .flat_map(|native| native.rails())
+                .map(|(c, upright)| (c.name.as_str(), (c, upright)))
+                .collect(),
+            contacts: native
+                .iter()
+                .flat_map(|native| native.rows.iter())
+                .flat_map(|r| r.contacts.iter().chain(r.rail.iter()))
+                .map(|c| (c.name.as_str(), c))
+                .collect(),
+            vias_at,
+            step: 2 * i128::from(tech.grid()),
         }
     }
 
-    // 1. Validate every requesting terminal (`Pin.continues == true`) and trace its straight path
-    //    before `straight_runs` width grouping.
-    for (pin_name, n) in nodes.iter() {
-        let Some(Kind::Pin(pin)) = &n.kind else {
-            continue;
-        };
-        if !pin.continues {
-            continue;
+    /// The point at which node `n` stands, as the graph's alias names it.
+    fn root<'n>(&self, n: &'n str) -> &'n str
+    where
+        'a: 'n,
+    {
+        self.alias.get(n).map_or(n, String::as_str)
+    }
+
+    /// A pin of a rail lands on the rail's metal, which everything that
+    /// takes a rail's pin as the rail reads: its terminal is the rail's.
+    fn rail_pins_checked(&self, terminals: &Ordered<String, Shape>) -> Result<(), Error> {
+        for (name, n) in self.nodes.iter() {
+            let Some(Kind::Pin(pin)) = &n.kind else {
+                continue;
+            };
+            let (Some((rail, _)), Some(terminal)) =
+                (self.rails.get(pin.source.as_str()), terminals.get(name))
+            else {
+                continue;
+            };
+            let (own, theirs) = (&rail.shape, terminal);
+            if (&own.layer, &own.net, own.rect) != (&theirs.layer, &theirs.net, theirs.rect) {
+                return Err(Error::Layout(format!(
+                    "{name}: a pin of {}, a rail of {} on {} at {}, but its pin is of {} on {} at \
+                     {}: a rail's pin is the rail's metal",
+                    pin.source, own.net, own.layer, own.rect, theirs.net, theirs.layer, theirs.rect
+                )));
+            }
         }
-        let Some(terminal) = terminals.get(pin_name.as_str()) else {
-            continue;
-        };
-        let offer = if let Some(&contact) = contacts_by_name.get(pin.source.as_str()) {
+        Ok(())
+    }
+
+    /// Validate every requesting terminal (`Pin.continues == true`) and trace
+    /// its straight path before `straight_runs` width grouping; and give each
+    /// checked site's terminal the strip as its metal, once every request is
+    /// read. Each request's origin by its pin, for the segments that are
+    /// marked from there too.
+    fn pins_continued(
+        &self,
+        terminals: &mut Ordered<String, Shape>,
+        traced: &mut Traced,
+    ) -> Result<HashMap<String, LegacyOrigin>, Error> {
+        let mut origins: HashMap<String, LegacyOrigin> = HashMap::new();
+        let mut checked_strip_updates: Vec<(String, Rect)> = Vec::new();
+        for (pin_name, n) in self.nodes.iter() {
+            let Some(Kind::Pin(pin)) = &n.kind else {
+                continue;
+            };
+            if !pin.continues {
+                continue;
+            }
+            let Some(terminal) = terminals.get(pin_name.as_str()) else {
+                continue;
+            };
+            let offer = self.offered(pin_name, pin, terminal)?;
+            if offer.checked_site {
+                checked_strip_updates.push((pin_name.clone(), offer.strip));
+            }
+            let origin = self.pin_continued(terminals, pin_name, pin, offer, traced)?;
+            origins.insert(pin_name.clone(), origin);
+        }
+        for (pin_name, strip) in checked_strip_updates {
+            if let Some(t) = terminals.get_mut(pin_name.as_str()) {
+                t.rect = strip;
+            }
+        }
+        Ok(origins)
+    }
+
+    /// The strip that the source of `pin` offers to continue: a checked site's
+    /// as its interface states it, or a rail's metal, by both of its ends;
+    /// refused where it offers none, or where the site's layer or net isn't
+    /// the terminal's.
+    fn offered(&self, pin_name: &str, pin: &Pin, terminal: &Shape) -> Result<ResolvedOffer, Error> {
+        if let Some(&contact) = self.contacts.get(pin.source.as_str()) {
             if contact.checked_site.is_some() {
                 let Some(offer) = contact.continuable.as_ref() else {
                     let label = if contact.name.is_empty() {
@@ -266,43 +573,117 @@ pub(super) fn continuing(
                         terminal.layer
                     )));
                 }
-                ResolvedOffer {
+                Ok(ResolvedOffer {
                     strip: offer.strip,
                     upright: offer.upright,
                     layer: contact.shape.layer.clone(),
                     offered_ends: offer.ends.clone(),
                     offer_label: offer.label(&pin.source),
                     checked_site: true,
-                }
-            } else if let Some(&(rail, upright)) = rails.get(pin.source.as_str()) {
+                })
+            } else if let Some(&(rail, upright)) = self.rails.get(pin.source.as_str()) {
                 let offered_ends = if upright {
                     BTreeSet::from([EndSide::Top, EndSide::Bottom])
                 } else {
                     BTreeSet::from([EndSide::Left, EndSide::Right])
                 };
-                ResolvedOffer {
+                Ok(ResolvedOffer {
                     strip: rail.shape.rect,
                     upright,
                     layer: rail.shape.layer.clone(),
                     offered_ends,
                     offer_label: pin.source.clone(),
                     checked_site: false,
-                }
+                })
             } else {
-                return Err(Error::Layout(format!(
+                Err(Error::Layout(format!(
                     "{pin_name}: requests a continuation of {}, which offers no continuation \
                      (neither a checked `continuable(...)` site nor a rail)",
                     pin.source
-                )));
+                )))
             }
         } else {
-            return Err(Error::Layout(format!(
+            Err(Error::Layout(format!(
                 "{pin_name}: requests a continuation of {}, which offers no continuation",
                 pin.source
-            )));
-        };
+            )))
+        }
+    }
 
-        if let Some(&via_name) = via_at_node.get(pin_name.as_str()) {
+    /// Traces what the requesting terminal `pin_name` continues of `offer`: its
+    /// origin on each segment of the path and its anchor, taken in `traced`;
+    /// refused where no single segment leaves it by an offered end along the
+    /// strip, another pin asks for the end, no wire is as wide, or the path
+    /// meets others or itself.
+    fn pin_continued(
+        &self,
+        terminals: &Ordered<String, Shape>,
+        pin_name: &str,
+        pin: &Pin,
+        offer: ResolvedOffer,
+        traced: &mut Traced,
+    ) -> Result<LegacyOrigin, Error> {
+        let first_seg = self.leaving(pin_name, &offer)?;
+        let direction = self.departing(pin_name, &offer, first_seg)?;
+        let out_dir = dir_word(direction);
+        register_continuation_end(
+            &mut traced.asked,
+            &pin.source,
+            dir_to_end_side(out_dir),
+            pin_name,
+            &offer.offer_label,
+        )?;
+        let width = offer.wire_width(pin_name, self.step)?;
+        let trace = self.path(terminals, pin_name, &offer, first_seg, direction)?;
+        let (across, depth) = (offer.across(), offer.depth());
+        let origin = TracedOrigin {
+            pin: pin_name.to_string(),
+            source: pin.source.clone(),
+            offer_label: offer.offer_label.clone(),
+            across,
+            layer: offer.layer.clone(),
+            from_pin: true,
+            legacy_along: None,
+        };
+        for seg_name in &trace.segments {
+            traced
+                .origins
+                .entry(seg_name.clone())
+                .or_default()
+                .push(origin.clone());
+        }
+        let explicit = LegacyOrigin {
+            pin: pin_name.to_string(),
+            source: pin.source.clone(),
+            dir: out_dir,
+            across,
+            layer: offer.layer.clone(),
+            along: None,
+            from_explicit_pin: true,
+        };
+        let anchor = ContinuationAnchor {
+            pin: pin_name.to_string(),
+            source: pin.source.clone(),
+            offer_label: offer.offer_label,
+            strip: offer.strip,
+            upright: offer.upright,
+            layer: offer.layer,
+            outward: out_dir,
+            first_segment: first_seg.name.clone(),
+            width,
+            depth,
+            from_pin: true,
+            path_segments: trace.segments,
+            meets_pin: None,
+        };
+        traced.anchors.push((anchor, trace.stopped_at_pin));
+        Ok(explicit)
+    }
+
+    /// The one segment that leaves the requesting terminal `pin_name`, on the
+    /// layer of the strip `offer`, with no via standing there.
+    fn leaving(&self, pin_name: &str, offer: &ResolvedOffer) -> Result<&'a Segment, Error> {
+        if let Some(&via_name) = self.vias_at.get(pin_name) {
             return Err(Error::Layout(format!(
                 "{pin_name}: requests a continuation of {}, but via {via_name} stands at it; \
                  a continuation must leave directly on {} along the strip without a via at the \
@@ -311,10 +692,11 @@ pub(super) fn continuing(
             )));
         }
 
-        let incident: Vec<&Segment> = graph
+        let incident: Vec<&Segment> = self
+            .graph
             .segments
             .iter()
-            .filter(|s| s.start == *pin_name || s.end == *pin_name)
+            .filter(|s| s.start == pin_name || s.end == pin_name)
             .collect();
         if incident.is_empty() {
             return Err(Error::Layout(format!(
@@ -347,13 +729,22 @@ pub(super) fn continuing(
                 first_seg.name, offer.offer_label, offer.layer, first_seg.layer
             )));
         }
-        let (out_dir_enum, _) = straight_runs::depart_from(first_seg, pin_name, |n| {
-            alias.get(n).map_or(n, String::as_str)
-        })
-        .ok_or_else(|| {
+        Ok(first_seg)
+    }
+
+    /// The direction in which `first_seg` leaves `pin_name`, along the strip
+    /// `offer` and by an end that it offers.
+    fn departing(
+        &self,
+        pin_name: &str,
+        offer: &ResolvedOffer,
+        first_seg: &Segment,
+    ) -> Result<Direction, Error> {
+        let (out_dir_enum, _) = straight_runs::depart_from(first_seg, pin_name, |n| self.root(n))
+            .ok_or_else(|| {
             Error::Layout(format!(
                 "{pin_name}: continuation segment {} has an ambiguous departure at \
-                         {pin_name}",
+                 {pin_name}",
                 first_seg.name
             ))
         })?;
@@ -384,55 +775,28 @@ pub(super) fn continuing(
                 offered_list.join(", ")
             )));
         }
-        register_continuation_end(
-            &mut seen_pin_requests,
-            &pin.source,
-            out_end,
-            pin_name,
-            &offer.offer_label,
-        )?;
+        Ok(out_dir_enum)
+    }
 
-        let across = lowered_rows::across(&offer.strip, offer.upright);
-        let depth = lowered_rows::across(&offer.strip, !offer.upright);
-        if -floor_div_wide(-across, step) * step != across {
-            return Err(Error::Layout(format!(
-                "{pin_name}: continues {}, which is {} um across, an odd number of grid steps, \
-                 which a wire centred on grid points cannot match",
-                offer.offer_label,
-                um(across)
-            )));
-        }
-        let Ok(width_i64) = i64::try_from(across) else {
-            return Err(Error::Layout(format!(
-                "{pin_name}: continues {}, which is {} um across, past the 64 bits of a wire's \
-                 width",
-                offer.offer_label,
-                um(across)
-            )));
-        };
-        if 2 * depth < across {
-            return Err(Error::Layout(format!(
-                "{pin_name}: continues {}, which is {} um deep, under half its width ({} um): \
-                 continuation anchoring requires full-width depth of at least half the width",
-                offer.offer_label,
-                um(depth),
-                um(across)
-            )));
-        }
-
-        if offer.checked_site {
-            checked_strip_updates.push((pin_name.clone(), offer.strip));
-        }
-
-        // Trace the straight path from `pin_name` in `out_dir` on `offer.layer`.
-        let trace = straight_runs::trace_collinear_continuation(
-            &graph.segments,
+    /// The straight path from `pin_name` in `direction` on the strip's layer,
+    /// `first_seg` its first segment.
+    fn path(
+        &self,
+        terminals: &Ordered<String, Shape>,
+        pin_name: &str,
+        offer: &ResolvedOffer,
+        first_seg: &Segment,
+        direction: Direction,
+    ) -> Result<straight_runs::CollinearTrace, Error> {
+        let out_dir = dir_word(direction);
+        straight_runs::trace_collinear_continuation(
+            &self.graph.segments,
             first_seg,
-            out_dir_enum,
+            direction,
             pin_name,
             &offer.layer,
-            |n| nodes.get(n),
-            |n| alias.get(n).map_or(n, String::as_str),
+            |n| self.nodes.get(n),
+            |n| self.root(n),
             |n| terminals.get(n).is_some_and(|t| t.layer == offer.layer),
         )
         .map_err(|err| match err {
@@ -446,81 +810,63 @@ pub(super) fn continuing(
                 "{pin_name}: continuation of {} going {out_dir} cycles back onto {segment}",
                 offer.offer_label
             )),
-        })?;
-
-        let origin = TracedOrigin {
-            pin: pin_name.clone(),
-            source: pin.source.clone(),
-            offer_label: offer.offer_label.clone(),
-            across,
-            layer: offer.layer.clone(),
-            from_pin: true,
-            legacy_along: None,
-        };
-        for seg_name in &trace.segments {
-            seg_origins
-                .entry(seg_name.clone())
-                .or_default()
-                .push(origin.clone());
-        }
-        explicit_pin_info.insert(
-            pin_name.clone(),
-            (pin.source.clone(), out_dir, across, offer.layer.clone()),
-        );
-        anchors.push(ContinuationAnchor {
-            pin: pin_name.clone(),
-            source: pin.source.clone(),
-            offer_label: offer.offer_label,
-            strip: offer.strip,
-            upright: offer.upright,
-            layer: offer.layer,
-            outward: out_dir,
-            first_segment: first_seg.name.clone(),
-            width: width_i64,
-            depth,
-            from_pin: true,
-            path_segments: trace.segments,
-            meets_pin: None,
-        });
-        anchor_stopped_at.push(trace.stopped_at_pin);
+        })
     }
 
-    for (pin_name, strip) in checked_strip_updates {
-        if let Some(t) = terminals.get_mut(pin_name.as_str()) {
-            t.rect = strip;
+    /// Collect legacy `Segment.continues == true` requests without skipping
+    /// segments already reached by `Pin.continues == true` (`pins`, by the
+    /// pin), so mixed syntax meets the same checks ([`Traced`]).
+    fn segments_continued(
+        &self,
+        terminals: &Ordered<String, Shape>,
+        pins: &HashMap<String, LegacyOrigin>,
+    ) -> Result<Legacy, Error> {
+        let mut legacy = Legacy::default();
+        let marked: Vec<&Segment> = self.graph.segments.iter().filter(|s| s.continues).collect();
+        for &s in &marked {
+            if let Some(origin) = self.rail_start(terminals, pins, s)? {
+                legacy.take(s, origin);
+            }
         }
+        legacy.propagate(&marked)?;
+        let mut starts: HashMap<&str, usize> = HashMap::new();
+        for s in &marked {
+            *starts.entry(s.start.as_str()).or_default() += 1;
+        }
+        if let Some(twice) = starts
+            .iter()
+            .filter(|&(_, &n)| n > 1)
+            .map(|(&point, _)| point)
+            .min()
+        {
+            return Err(Error::Layout(format!(
+                "{twice}: starts two segments that continue a rail; a rail is continued one way \
+                 from each point"
+            )));
+        }
+        Ok(legacy)
     }
 
-    // 2. Collect legacy `Segment.continues == true` requests without skipping
-    //    segments already reached by `Pin.continues == true`, so mixed syntax
-    //    feeds the exact same duplicate-end, layer/width conflict, and anchor
-    //    checks.
-    let mut legacy_found: Ordered<String, LegacyOrigin> = Ordered::new();
-    let mut legacy_ends: HashMap<String, Vec<LegacyOrigin>> = HashMap::new();
-    let mut legacy_chains: HashMap<String, Vec<String>> = HashMap::new();
-    let marked: Vec<&Segment> = graph.segments.iter().filter(|s| s.continues).collect();
-    for &s in &marked {
-        let Some(Kind::Pin(pin)) = nodes.get(&s.start).and_then(|n| n.kind.as_ref()) else {
-            continue;
+    /// What the marked segment `s` continues from the pin that it starts at:
+    /// what the pin itself asks to continue (`pins`), or its rail; none where
+    /// it starts at no pin. Refused where the pin is of no rail, or `s` runs
+    /// across it or on another layer.
+    fn rail_start(
+        &self,
+        terminals: &Ordered<String, Shape>,
+        pins: &HashMap<String, LegacyOrigin>,
+        s: &Segment,
+    ) -> Result<Option<LegacyOrigin>, Error> {
+        let Some(Kind::Pin(pin)) = self.nodes.get(&s.start).and_then(|n| n.kind.as_ref()) else {
+            return Ok(None);
         };
-        if let Some((source, dir, across, layer)) = explicit_pin_info.get(&s.start) {
-            let origin = LegacyOrigin {
-                pin: s.start.clone(),
-                source: source.clone(),
-                dir,
-                across: *across,
-                layer: layer.clone(),
-                along: None,
-                from_explicit_pin: true,
-            };
-            legacy_found.insert(s.name.clone(), origin.clone());
-            legacy_ends.entry(s.end.clone()).or_default().push(origin);
-            continue;
+        if let Some(origin) = pins.get(&s.start) {
+            return Ok(Some(origin.clone()));
         }
         let Some(rail) = terminals.get(&s.start) else {
-            continue;
+            return Ok(None);
         };
-        let Some(&(_, upright)) = rails.get(pin.source.as_str()) else {
+        let Some(&(_, upright)) = self.rails.get(pin.source.as_str()) else {
             return Err(Error::Layout(format!(
                 "{}: continues {}, which is no rail, a tap row's or a cell's pin that spans the \
                  cell: only a rail is continued, on to the cell's edge",
@@ -548,7 +894,7 @@ pub(super) fn continuing(
         }
         let across = lowered_rows::across(&rail.rect, upright);
         let along = lowered_rows::across(&rail.rect, !upright);
-        let origin = LegacyOrigin {
+        Ok(Some(LegacyOrigin {
             pin: s.start.clone(),
             source: pin.source.clone(),
             dir: direction(s),
@@ -556,260 +902,29 @@ pub(super) fn continuing(
             layer: rail.layer.clone(),
             along: Some(along),
             from_explicit_pin: false,
-        };
-        legacy_chains
-            .entry(s.start.clone())
-            .or_default()
-            .push(s.name.clone());
-        legacy_found.insert(s.name.clone(), origin.clone());
-        legacy_ends.entry(s.end.clone()).or_default().push(origin);
+        }))
     }
-    let mut incoming_count: HashMap<&str, usize> = HashMap::new();
-    for s in &marked {
-        *incoming_count.entry(s.end.as_str()).or_default() += 1;
-    }
-    let mut pending: Vec<&Segment> = marked
-        .iter()
-        .copied()
-        .filter(|s| !legacy_found.contains_key(s.name.as_str()))
-        .collect();
-    while let Some(&s) = pending.first() {
-        let following: Vec<&Segment> = pending
-            .iter()
-            .copied()
-            .filter(|s| {
-                legacy_ends.get(&s.start).is_some_and(|inc| {
-                    inc.len() == incoming_count.get(s.start.as_str()).copied().unwrap_or(0)
-                })
-            })
-            .collect();
-        if following.is_empty() {
-            if let Some(orphan) = pending
-                .iter()
-                .copied()
-                .find(|s| !legacy_ends.contains_key(&s.start))
-            {
-                return Err(Error::Layout(format!(
-                    "{}: continues a rail, but its start, {}, is no terminal's pin, nor the end \
-                     of a segment that continues one",
-                    orphan.name, orphan.start
-                )));
-            }
-            return Err(Error::Layout(format!(
-                "{}: continues a rail from {}, where {} rail continuations already meet",
-                s.name,
-                s.start,
-                incoming_count.get(s.start.as_str()).copied().unwrap_or(0)
-            )));
-        }
-        for s in following {
-            let incoming = &legacy_ends[&s.start];
-            if incoming.len() > 1 {
-                return Err(Error::Layout(format!(
-                    "{}: continues a rail from {}, where {} rail continuations already meet",
-                    s.name,
-                    s.start,
-                    incoming.len()
-                )));
-            }
-            let prev = incoming[0].clone();
-            if direction(s) != prev.dir {
-                return Err(Error::Layout(format!(
-                    "{}: continues {} {}, from the end of a segment that continues it {}: a rail \
-                     is continued along it, one way",
-                    s.name,
-                    prev.source,
-                    direction(s),
-                    prev.dir
-                )));
-            }
-            if s.layer != prev.layer {
-                return Err(Error::Layout(format!(
-                    "{}: continues {}, a rail on {}, on {}: a rail is continued on its own layer",
-                    s.name, prev.source, prev.layer, s.layer
-                )));
-            }
-            let propagated = LegacyOrigin {
-                along: None,
-                ..prev
+
+    /// The graph's segments, each that continues a strip or a rail as wide as
+    /// it, and the sources that each such segment continues; each legacy
+    /// start's anchor is taken in `traced`.
+    fn widened(
+        &self,
+        terminals: &Ordered<String, Shape>,
+        legacy: &Legacy,
+        traced: &mut Traced,
+    ) -> Result<(Vec<Segment>, Continued), Error> {
+        let mut found: Continued = Ordered::new();
+        let mut segments = Vec::with_capacity(self.graph.segments.len());
+        for s in &self.graph.segments {
+            let Some(origins) = traced.origins.get(&s.name) else {
+                segments.push(s.clone());
+                continue;
             };
-            if !propagated.from_explicit_pin {
-                legacy_chains
-                    .entry(propagated.pin.clone())
-                    .or_default()
-                    .push(s.name.clone());
-            }
-            legacy_found.insert(s.name.clone(), propagated.clone());
-            legacy_ends
-                .entry(s.end.clone())
-                .or_default()
-                .push(propagated);
-        }
-        pending.retain(|s| !legacy_found.contains_key(s.name.as_str()));
-    }
-    let mut starts: HashMap<&str, usize> = HashMap::new();
-    for s in &marked {
-        *starts.entry(s.start.as_str()).or_default() += 1;
-    }
-    if let Some(twice) = starts
-        .iter()
-        .filter(|&(_, &n)| n > 1)
-        .map(|(&point, _)| point)
-        .min()
-    {
-        return Err(Error::Layout(format!(
-            "{twice}: starts two segments that continue a rail; a rail is continued one way \
-             from each point"
-        )));
-    }
-
-    // Check duplicate offered-end requests for legacy starts against all
-    // previously registered ends (both `Pin.continues` and legacy), and merge
-    // every legacy segment's origin into the unified `seg_origins` map.
-    let mut legacy_start_registered: HashSet<String> = HashSet::new();
-    for (seg_name, origin) in legacy_found.iter() {
-        if origin.from_explicit_pin {
-            continue;
-        }
-        if legacy_start_registered.insert(origin.pin.clone()) {
-            register_continuation_end(
-                &mut seen_pin_requests,
-                &origin.source,
-                dir_to_end_side(origin.dir),
-                &origin.pin,
-                &origin.source,
-            )?;
-        }
-        seg_origins
-            .entry(seg_name.clone())
-            .or_default()
-            .push(TracedOrigin {
-                pin: origin.pin.clone(),
-                source: origin.source.clone(),
-                offer_label: origin.source.clone(),
-                across: origin.across,
-                layer: origin.layer.clone(),
-                from_pin: false,
-                legacy_along: origin.along,
-            });
-    }
-
-    // 3. Validate width/layer agreement across all origins (explicit and legacy)
-    //    on every segment, set segment widths, and record legacy anchors.
-    let mut found: Continued = Ordered::new();
-    let mut segments = Vec::with_capacity(graph.segments.len());
-    for s in &graph.segments {
-        if let Some(origins) = seg_origins.get(&s.name) {
-            // Require equal layer & width across all origins reaching `s`, in order-independent form.
-            let first = &origins[0];
-            for other in &origins[1..] {
-                if other.layer != first.layer || other.across != first.across {
-                    let mut pair = [first, other];
-                    pair.sort_by(|a, b| (&a.offer_label, &a.pin).cmp(&(&b.offer_label, &b.pin)));
-                    return Err(Error::Layout(format!(
-                        "{}: shared continuation path cannot reconcile {} (terminal {}, {} on \
-                         {} um) with {} (terminal {}, {} on {} um): continued strips meeting on \
-                         one straight path must have equal layer and width",
-                        s.name,
-                        pair[0].offer_label,
-                        pair[0].pin,
-                        pair[0].layer,
-                        um(pair[0].across),
-                        pair[1].offer_label,
-                        pair[1].pin,
-                        pair[1].layer,
-                        um(pair[1].across)
-                    )));
-                }
-            }
-            let across = first.across;
-            if s.width != 0 && i128::from(s.width) != across {
-                return Err(Error::Layout(format!(
-                    "{}: continues {}, which is {} um across it, but is {} um wide",
-                    s.name,
-                    first.offer_label,
-                    um(across),
-                    um(i128::from(s.width))
-                )));
-            }
-            for origin in origins {
-                if origin.from_pin {
-                    continue;
-                }
-                if -floor_div_wide(-origin.across, step) * step != origin.across {
-                    return Err(Error::Layout(format!(
-                        "{}: continues {}, which is {} um across it, an odd number of grid \
-                         steps, which a wire centred on its points can't be",
-                        s.name,
-                        origin.source,
-                        um(origin.across)
-                    )));
-                }
-                if i64::try_from(origin.across).is_err() {
-                    return Err(Error::Layout(format!(
-                        "{}: continues {}, which is {} um across it, past the 64 bits of a \
-                         wire's width",
-                        s.name,
-                        origin.source,
-                        um(origin.across)
-                    )));
-                }
-                if let Some(along) = origin.legacy_along
-                    && 2 * along < origin.across
-                {
-                    return Err(Error::Layout(format!(
-                        "{}: continues {}, which is {} um long, under half as far as it is \
-                         across, {} um: a wire as wide would start past its other end",
-                        s.name,
-                        origin.source,
-                        um(along),
-                        um(origin.across)
-                    )));
-                }
-            }
-            let width = i64::try_from(across).expect("checked 64-bit continuation width");
-            if let Some(leg) = legacy_found.get(s.name.as_str())
-                && !leg.from_explicit_pin
-                && leg.pin == s.start
-                && let Some(terminal) = terminals.get(s.start.as_str())
-            {
-                let upright = rails.get(leg.source.as_str()).is_some_and(|&(_, u)| u);
-                let path_segments = legacy_chains
-                    .get(&leg.pin)
-                    .cloned()
-                    .unwrap_or_else(|| vec![s.name.clone()]);
-                let stopped = path_segments
-                    .last()
-                    .and_then(|last_name| graph.segments.iter().find(|seg| seg.name == *last_name))
-                    .map(|last_seg| {
-                        alias
-                            .get(last_seg.end.as_str())
-                            .map_or(last_seg.end.as_str(), String::as_str)
-                    })
-                    .filter(|end_name| {
-                        matches!(
-                            nodes.get(*end_name).and_then(|n| n.kind.as_ref()),
-                            Some(Kind::Pin(_))
-                        )
-                    })
-                    .map(String::from);
-                anchors.push(ContinuationAnchor {
-                    pin: s.start.clone(),
-                    source: leg.source.clone(),
-                    offer_label: leg.source.clone(),
-                    strip: terminal.rect,
-                    upright,
-                    layer: s.layer.clone(),
-                    outward: leg.dir,
-                    first_segment: s.name.clone(),
-                    width,
-                    depth: lowered_rows::across(&terminal.rect, !upright),
-                    from_pin: false,
-                    path_segments,
-                    meets_pin: None,
-                });
-                anchor_stopped_at.push(stopped);
-            }
+            let width = self.agreed_width(s, origins)?;
+            traced
+                .anchors
+                .extend(self.legacy_anchor(terminals, legacy, s, width));
             let mut sources: Vec<String> = Vec::new();
             for o in origins {
                 if !sources.contains(&o.source) {
@@ -818,31 +933,137 @@ pub(super) fn continuing(
             }
             found.insert(s.name.clone(), sources);
             segments.push(Segment { width, ..s.clone() });
-            continue;
         }
-        segments.push(s.clone());
+        Ok((segments, found))
     }
 
-    // 4. Link opposing anchors met along traced continuation paths (both
-    //    explicit `Pin.continues` and mixed explicit/legacy bridges).
-    let anchor_outward: HashMap<String, &'static str> =
-        anchors.iter().map(|a| (a.pin.clone(), a.outward)).collect();
-    for (anchor, stopped) in anchors.iter_mut().zip(anchor_stopped_at) {
-        if let Some(dest_pin) = stopped
-            && anchor_outward.get(&dest_pin) == Some(&opposite_dir(anchor.outward))
+    /// The width of `s` by its `origins`, explicit and legacy: refused where
+    /// they don't agree on it and on the layer, `s` states another, or a legacy
+    /// one gives no wire's.
+    fn agreed_width(&self, s: &Segment, origins: &[TracedOrigin]) -> Result<i64, Error> {
+        // Require equal layer & width across all origins reaching `s`, in order-independent form.
+        let first = &origins[0];
+        for other in &origins[1..] {
+            if other.layer != first.layer || other.across != first.across {
+                let mut pair = [first, other];
+                pair.sort_by(|a, b| (&a.offer_label, &a.pin).cmp(&(&b.offer_label, &b.pin)));
+                return Err(Error::Layout(format!(
+                    "{}: shared continuation path cannot reconcile {} (terminal {}, {} on \
+                     {} um) with {} (terminal {}, {} on {} um): continued strips meeting on \
+                     one straight path must have equal layer and width",
+                    s.name,
+                    pair[0].offer_label,
+                    pair[0].pin,
+                    pair[0].layer,
+                    um(pair[0].across),
+                    pair[1].offer_label,
+                    pair[1].pin,
+                    pair[1].layer,
+                    um(pair[1].across)
+                )));
+            }
+        }
+        let across = first.across;
+        if s.width != 0 && i128::from(s.width) != across {
+            return Err(Error::Layout(format!(
+                "{}: continues {}, which is {} um across it, but is {} um wide",
+                s.name,
+                first.offer_label,
+                um(across),
+                um(i128::from(s.width))
+            )));
+        }
+        for origin in origins.iter().filter(|o| !o.from_pin) {
+            self.legacy_width_checked(s, origin)?;
+        }
+        Ok(i64::try_from(across).expect("checked 64-bit continuation width"))
+    }
+
+    /// Refuse the legacy `origin` of `s` where no wire is as wide as its rail,
+    /// or the rail is too short to start one, as [`ResolvedOffer::wire_width`]
+    /// refuses a requesting pin's in its own words.
+    fn legacy_width_checked(&self, s: &Segment, origin: &TracedOrigin) -> Result<(), Error> {
+        if !in_steps(origin.across, self.step) {
+            return Err(Error::Layout(format!(
+                "{}: continues {}, which is {} um across it, an odd number of grid \
+                 steps, which a wire centred on its points can't be",
+                s.name,
+                origin.source,
+                um(origin.across)
+            )));
+        }
+        if i64::try_from(origin.across).is_err() {
+            return Err(Error::Layout(format!(
+                "{}: continues {}, which is {} um across it, past the 64 bits of a \
+                 wire's width",
+                s.name,
+                origin.source,
+                um(origin.across)
+            )));
+        }
+        if let Some(along) = origin.legacy_along
+            && 2 * along < origin.across
         {
-            anchor.meets_pin = Some((dest_pin, anchor.path_segments.len()));
+            return Err(Error::Layout(format!(
+                "{}: continues {}, which is {} um long, under half as far as it is \
+                 across, {} um: a wire as wide would start past its other end",
+                s.name,
+                origin.source,
+                um(along),
+                um(origin.across)
+            )));
         }
+        Ok(())
     }
 
-    Ok((
-        Graph {
-            segments,
-            ..graph.clone()
-        },
-        found,
-        anchors,
-    ))
+    /// The anchor of `s`, `width` wide, where it is a legacy start, with the
+    /// pin at which its chain stops, if one does.
+    fn legacy_anchor(
+        &self,
+        terminals: &Ordered<String, Shape>,
+        legacy: &Legacy,
+        s: &Segment,
+        width: i64,
+    ) -> Option<(ContinuationAnchor, Option<String>)> {
+        let leg = legacy
+            .found
+            .get(s.name.as_str())
+            .filter(|leg| !leg.from_explicit_pin && leg.pin == s.start)?;
+        let terminal = terminals.get(s.start.as_str())?;
+        let upright = self.rails.get(leg.source.as_str()).is_some_and(|&(_, u)| u);
+        let path_segments = legacy
+            .chains
+            .get(&leg.pin)
+            .cloned()
+            .unwrap_or_else(|| vec![s.name.clone()]);
+        let stopped = path_segments
+            .last()
+            .and_then(|last| self.graph.segments.iter().find(|seg| seg.name == *last))
+            .map(|last| self.root(last.end.as_str()))
+            .filter(|end| {
+                matches!(
+                    self.nodes.get(*end).and_then(|n| n.kind.as_ref()),
+                    Some(Kind::Pin(_))
+                )
+            })
+            .map(String::from);
+        let anchor = ContinuationAnchor {
+            pin: s.start.clone(),
+            source: leg.source.clone(),
+            offer_label: leg.source.clone(),
+            strip: terminal.rect,
+            upright,
+            layer: s.layer.clone(),
+            outward: leg.dir,
+            first_segment: s.name.clone(),
+            width,
+            depth: lowered_rows::across(&terminal.rect, !upright),
+            from_pin: false,
+            path_segments,
+            meets_pin: None,
+        };
+        Some((anchor, stopped))
+    }
 }
 
 #[cfg(test)]

@@ -5,12 +5,11 @@
 //! by pair in `facing`'s order, and what the MIM capacitors' bottom plates
 //! lack as the decks grow them (`deck_plates_lacked`).
 
-use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashMap};
 
 use constraints::Constraints;
 use exact::Ordered;
-use failures::{By, Lacking, Unseparated};
+use failures::By;
 use geometry::Rect;
 use graph_order::{Holders, Places, UNHELD};
 use lowered_rows::Object;
@@ -19,6 +18,7 @@ use placing::Footprint;
 use request::Request;
 use results::Clusters;
 use shapes::Shape;
+use spacing::DeckPlate;
 use spacings::Asked;
 use tech::Tech;
 
@@ -26,10 +26,7 @@ use super::declared::declared;
 use super::facing::facing;
 use super::merged_metal::{Metal, corners, unfilled};
 use super::separated;
-use super::separation::{
-    At, Failed, Lacked, LayerSpaceCache, One, Separation, check_separation_cached, lacked,
-    rect_once,
-};
+use super::separation::{At, Failed, Lacked, One, Pairs, Placed, Separation, unseparated};
 
 /// The row that owns each of `base_shapes`, the shapes drawn before the
 /// routing, by its place among them, of the request's rows' owners
@@ -75,270 +72,300 @@ pub fn lacks<S: Solver + Clone>(
     at: At,
     one: One,
 ) -> Result<(Vec<Lacked>, usize), Failed> {
-    let mut lacks: Vec<Lacked> = Vec::new();
-    // How many pairs lack one: a fill's lack is one for each of its objects.
-    let mut pairs = 0;
-    let metal = Metal::new(footprints, base_shapes, at);
-    let clustered_idx = clustered.index();
-    let mut layer_spaces = LayerSpaceCache::new(tech);
-    let placed_routed: Vec<OnceCell<Rect>> = vec![OnceCell::new(); footprints.len()];
-    let wide_routed: Vec<OnceCell<Option<i64>>> = vec![OnceCell::new(); footprints.len()];
-    let placed_rooms: Vec<OnceCell<Rect>> = vec![OnceCell::new(); rooms.len()];
-    let wide_rooms: Vec<OnceCell<Option<i64>>> = vec![OnceCell::new(); rooms.len()];
-    let routed_layers: Vec<usize> = footprints
-        .iter()
-        .map(|f| layer_spaces.id(&f.layer))
-        .collect();
-    let room_layers: Vec<usize> = rooms.iter().map(|f| layer_spaces.id(&f.layer)).collect();
-    for (i, j) in facing(tech, footprints, None)? {
-        let (a, b) = (&footprints[i], &footprints[j]);
-        let found = if one(a, b) {
-            unfilled(tech, a, b, at, &metal)?
-        } else {
-            let given = Separation {
-                spaced: Some(spaced),
-                clustered: Some(clustered),
-                ..Separation::default()
-            };
-            check_separation_cached(
-                tech,
-                constraints,
-                a,
-                b,
-                routed_layers[i],
-                routed_layers[j],
-                &placed_routed[i],
-                &placed_routed[j],
-                &wide_routed[i],
-                &wide_routed[j],
-                &mut layer_spaces,
-                Some(&clustered_idx),
-                at,
-                &given,
-            )?
-        };
-        pairs += usize::from(!found.is_empty());
-        lacks.extend(found);
-    }
-    let views: Vec<spacing::Shape> = base_shapes
-        .iter()
-        .map(|s| spacing::Shape {
-            layer: &s.layer,
-            rect: s.rect,
-            net: &s.net,
-        })
-        .collect();
-    let bottom: HashMap<usize, i64> = spacing::capacitor_spaces(tech, &views)
-        .into_iter()
-        .collect();
-    // Each top plate's projection onto a layer that it keeps shapes from
-    // straddling, as a shape of the plate's net on that layer.
-    let projected: Vec<Shape> = spacing::plate_obstacles(tech, &views)
-        .into_iter()
-        .map(|o| Shape::new(o.layer, o.rect, &base_shapes[o.of].net))
-        .collect();
-    // Whether the decks measure a capacitor's bottom plate on `layer` as
-    // drawn, of every net, as they don't grow it.
-    let drawn_plate = |layer: &str| {
-        tech.pdk()
-            .layout
-            .capacitors
-            .iter()
-            .any(|c| c.bottom == layer && c.plate_reach_nm == 0)
-    };
-    let mut base: Vec<Footprint> = Vec::new();
-    let mut plates: HashMap<usize, i64> = HashMap::new();
-    let holders = Holders::of(objects, places);
-    for (i, shape) in base_shapes.iter().chain(&projected).enumerate() {
-        let mut footprint = placing::fixed(holders.holder(shape), shape);
-        if i < base_shapes.len() {
-            footprint.joins = joints[i].clone();
-            if let Some(&space) = bottom.get(&i) {
-                plates.insert(i, space);
-            }
-        }
-        base.push(footprint);
-    }
-    let base_layers: Vec<usize> = base.iter().map(|f| layer_spaces.id(&f.layer)).collect();
-    let placed_base: Vec<OnceCell<Rect>> = vec![OnceCell::new(); base.len()];
-    let wide_base: Vec<OnceCell<Option<i64>>> = vec![OnceCell::new(); base.len()];
-    for (i, j) in facing(tech, footprints, Some(&base))? {
-        let (a, b) = (&footprints[i], &base[j]);
-        let edge = j >= base_shapes.len();
-        if edge && a.layer != b.layer {
-            continue;
-        }
-        // A shape drawn before the routing of the footprint's own net is
-        // held apart from it as another routed shape of its net is, the
-        // layer's space, unless the proof takes the two as one conductor,
-        // where a fill closes a notch that they leave, or the proof lacks
-        // it.
-        if !edge && a.net == b.net && one(a, b) {
-            let found = unfilled(tech, a, b, at, &metal)?;
-            pairs += usize::from(!found.is_empty());
-            lacks.extend(found);
-            continue;
-        }
-        // A MIM capacitor's bottom plate keeps its space from other nets,
-        // and, where the decks measure the plate as drawn, from its own net
-        // too, but for what the proof takes as one conductor with it, above:
-        // sky130A's capm.2b_a holds every met3 polygon that doesn't touch the
-        // plate 1.2 um from it, whatever its net. Where the decks grow the
-        // plate (`CapacitorLayout.plate_reach_nm`, gf180mcuD's MIMTM.1),
-        // `deck_plates_lacked` holds the grown plate from every shape.
-        let plate = if a.layer == b.layer && (a.net != b.net || drawn_plate(&b.layer)) {
-            plates.get(&j).copied().unwrap_or(0)
-        } else {
-            0
-        };
-        // A routed via's cut keeps the arrays' gap from the cuts drawn
-        // before the routing that the rule holds it apart from.
-        let given = Separation {
+    let mut proof = Proof {
+        tech,
+        pairs: Pairs::new(tech, constraints, Some(clustered), at),
+        one,
+        metal: Metal::new(footprints, base_shapes, at),
+        given: Separation {
             spaced: Some(spaced),
-            plate,
-            edge,
             clustered: Some(clustered),
-            drawn_before: true,
-        };
-        let found = check_separation_cached(
-            tech,
-            constraints,
+            ..Separation::default()
+        },
+        spaced,
+        lacks: Vec::new(),
+        lacking: 0,
+    };
+    let routed = proof.pairs.placed(footprints);
+    let rooms = proof.pairs.placed(rooms);
+    proof.routed(&routed)?;
+    let before = Before::of(tech, base_shapes, joints, &Holders::of(objects, places));
+    let base = proof.pairs.placed(&before.footprints);
+    proof.drawn_before(&routed, &before, &base)?;
+    let found = deck_plates_lacked(tech, &mut proof.pairs, &routed, &rooms, &before, one)?;
+    proof.each_lacks(found);
+    let mut apart = |a: &Footprint, b: &Footprint, gap: i64, r: &Rect, s: &Rect| {
+        Ok(separated(
+            proof.pairs.constraints,
             a,
             b,
-            routed_layers[i],
-            base_layers[j],
-            &placed_routed[i],
-            &placed_base[j],
-            &wide_routed[i],
-            &wide_base[j],
-            &mut layer_spaces,
-            Some(&clustered_idx),
-            at,
-            &given,
-        )?;
-        pairs += usize::from(!found.is_empty());
-        lacks.extend(found);
-    }
-    let found = deck_plates_lacked(
+            gap.into(),
+            Some((r, s)),
+        )?)
+    };
+    let found = declared(
         tech,
-        constraints,
         footprints,
-        rooms,
-        &placed_routed,
-        &placed_rooms,
-        base_shapes,
-        &base[..base_shapes.len()],
-        &views,
+        before.shaped(),
+        owned,
+        objects,
+        object_joints,
         at,
         one,
+        &mut apart,
     )?;
-    pairs += found.len();
-    lacks.extend(found);
-    let found = {
-        let mut apart = |a: &Footprint, b: &Footprint, gap: i64, r: &Rect, s: &Rect| {
-            Ok(separated(constraints, a, b, gap.into(), Some((r, s)))?)
-        };
-        declared(
-            tech,
-            footprints,
-            &base[..base_shapes.len()],
-            owned,
-            objects,
-            object_joints,
-            at,
-            one,
-            &mut apart,
-        )?
-    };
-    pairs += found.len();
-    lacks.extend(found);
-    let given = Separation {
-        spaced: Some(spaced),
-        ..Separation::default()
-    };
-    let mut others: Vec<Footprint> = footprints.to_vec();
-    others.extend(rooms.iter().cloned());
-    for (i, j) in facing(tech, rooms, Some(&others))? {
-        let (a, b) = (&rooms[i], &others[j]);
-        // Each pair of rooms once, the earlier first.
-        if a.net == b.net
-            || !spaced.room_kept(&a.net, &b.net)
-            || (j >= footprints.len() && j - footprints.len() <= i)
-        {
-            continue;
-        }
-        let (b_layer, b_placed, b_wide) = if j < footprints.len() {
-            (routed_layers[j], &placed_routed[j], &wide_routed[j])
-        } else {
-            let k = j - footprints.len();
-            (room_layers[k], &placed_rooms[k], &wide_rooms[k])
-        };
-        let found = check_separation_cached(
-            tech,
-            constraints,
-            a,
-            b,
-            room_layers[i],
-            b_layer,
-            &placed_rooms[i],
-            b_placed,
-            &wide_rooms[i],
-            b_wide,
-            &mut layer_spaces,
-            None,
-            at,
-            &given,
-        )?;
-        pairs += usize::from(!found.is_empty());
-        lacks.extend(found);
-    }
-    for (i, j) in facing(tech, rooms, Some(&base[..base_shapes.len()]))? {
-        let (a, b) = (&rooms[i], &base[j]);
-        // Of a shape drawn before the routing, one that a placed object
-        // holds, which an order can keep the room from: one that none holds
-        // is no order's (`graph_order::UNHELD`), and the room only as far
-        // from it as the solve happens to stand them.
-        if a.net == b.net || b.owner == UNHELD || !spaced.room_kept(&a.net, &b.net) {
-            continue;
-        }
-        let given = Separation {
-            drawn_before: true,
-            ..given
-        };
-        let found = check_separation_cached(
-            tech,
-            constraints,
-            a,
-            b,
-            room_layers[i],
-            base_layers[j],
-            &placed_rooms[i],
-            &placed_base[j],
-            &wide_rooms[i],
-            &wide_base[j],
-            &mut layer_spaces,
-            None,
-            at,
-            &given,
-        )?;
-        pairs += usize::from(!found.is_empty());
-        lacks.extend(found);
-    }
-    let found = corners(tech, footprints, &base[..base_shapes.len()], at)?;
+    proof.each_lacks(found);
+    proof.rooms(&rooms, &routed)?;
+    proof.rooms_from_before(&rooms, &before, &base)?;
+    let found = corners(tech, footprints, before.shaped(), at)?;
     let named: BTreeSet<(&str, &str)> = found
         .iter()
         .map(|(lack, _)| (lack.first.as_str(), lack.second.as_str()))
         .collect();
-    pairs += named.len();
-    lacks.extend(found);
-    Ok((lacks, pairs))
+    proof.lacking += named.len();
+    proof.lacks.extend(found);
+    Ok((proof.lacks, proof.lacking))
+}
+
+/// [`lacks`] as it asks its pairs in turn: what every pair is asked by, and
+/// what they lack so far.
+struct Proof<'p, 'a, S: Solver + Clone> {
+    tech: &'a Tech,
+    pairs: Pairs<'p, 'a, S>,
+    one: One<'a>,
+    /// Each net's metal, which closes a gap between two shapes of one
+    /// conductor.
+    metal: Metal<'a>,
+    /// What a pair of the routing's shapes is asked by.
+    given: Separation<'a>,
+    spaced: &'a Asked,
+    lacks: Vec<Lacked>,
+    /// How many pairs lack one: a fill's lack is one for each of its objects.
+    lacking: usize,
+}
+
+impl<'a, S: Solver + Clone> Proof<'_, 'a, S> {
+    /// Takes what one pair lacks.
+    fn pair_lacks(&mut self, found: Vec<Lacked>) {
+        self.lacking += usize::from(!found.is_empty());
+        self.lacks.extend(found);
+    }
+
+    /// Takes `found`, each of a pair of its own.
+    fn each_lacks(&mut self, found: Vec<Lacked>) {
+        self.lacking += found.len();
+        self.lacks.extend(found);
+    }
+
+    /// What a pair with an end pad's room is asked by: no arrays' gap, as a
+    /// room is a pad's metal.
+    fn room_given(&self) -> Separation<'a> {
+        Separation {
+            clustered: None,
+            ..self.given
+        }
+    }
+
+    /// Whether the room `a` is kept from `b`, another net's shape or room: but
+    /// where a shield statement pairs the nets (`Asked::room_kept`).
+    fn room_kept(&self, a: &Footprint, b: &Footprint) -> bool {
+        a.net != b.net && self.spaced.room_kept(&a.net, &b.net)
+    }
+
+    /// Each two of the routing's shapes: the gap that no fill closes of two
+    /// of one conductor, else their separation.
+    fn routed(&mut self, routed: &Placed) -> Result<(), Failed> {
+        for (i, j) in facing(self.tech, routed.footprints, None)? {
+            let (a, b) = (&routed.footprints[i], &routed.footprints[j]);
+            let found = if (self.one)(a, b) {
+                unfilled(self.tech, a, b, self.pairs.at, &self.metal)?
+            } else {
+                self.pairs
+                    .lacked(routed.shape(i), routed.shape(j), &self.given)?
+            };
+            self.pair_lacks(found);
+        }
+        Ok(())
+    }
+
+    /// Each of the routing's shapes from each shape drawn before it, and from
+    /// each top plate's projection on its layer.
+    fn drawn_before(
+        &mut self,
+        routed: &Placed,
+        before: &Before,
+        base: &Placed,
+    ) -> Result<(), Failed> {
+        for (i, j) in facing(self.tech, routed.footprints, Some(base.footprints))? {
+            let (a, b) = (&routed.footprints[i], &base.footprints[j]);
+            let edge = j >= before.shapes.len();
+            if edge && a.layer != b.layer {
+                continue;
+            }
+            // A shape drawn before the routing of the footprint's own net is
+            // held apart from it as another routed shape of its net is, the
+            // layer's space, unless the proof takes the two as one conductor,
+            // where a fill closes a notch that they leave, or the proof lacks
+            // it.
+            if !edge && a.net == b.net && (self.one)(a, b) {
+                let found = unfilled(self.tech, a, b, self.pairs.at, &self.metal)?;
+                self.pair_lacks(found);
+                continue;
+            }
+            // A routed via's cut keeps the arrays' gap from the cuts drawn
+            // before the routing that the rule holds it apart from.
+            let given = Separation {
+                plate: before.plate_space(self.tech, a, j),
+                edge,
+                drawn_before: true,
+                ..self.given
+            };
+            let found = self.pairs.lacked(routed.shape(i), base.shape(j), &given)?;
+            self.pair_lacks(found);
+        }
+        Ok(())
+    }
+
+    /// Each room of an end pad from the shapes and the rooms of other nets.
+    fn rooms(&mut self, rooms: &Placed, routed: &Placed) -> Result<(), Failed> {
+        let given = self.room_given();
+        let count = routed.footprints.len();
+        let others = [routed.footprints, rooms.footprints].concat();
+        for (i, j) in facing(self.tech, rooms.footprints, Some(&others))? {
+            let (a, b) = (&rooms.footprints[i], &others[j]);
+            // Each pair of rooms once, the earlier first.
+            if !self.room_kept(a, b) || (j >= count && j - count <= i) {
+                continue;
+            }
+            let other = if j < count {
+                routed.shape(j)
+            } else {
+                rooms.shape(j - count)
+            };
+            let found = self.pairs.lacked(rooms.shape(i), other, &given)?;
+            self.pair_lacks(found);
+        }
+        Ok(())
+    }
+
+    /// Each room of an end pad from the shapes of other nets drawn before the
+    /// routing.
+    fn rooms_from_before(
+        &mut self,
+        rooms: &Placed,
+        before: &Before,
+        base: &Placed,
+    ) -> Result<(), Failed> {
+        let given = Separation {
+            drawn_before: true,
+            ..self.room_given()
+        };
+        for (i, j) in facing(self.tech, rooms.footprints, Some(before.shaped()))? {
+            let (a, b) = (&rooms.footprints[i], &base.footprints[j]);
+            // Of a shape drawn before the routing, one that a placed object
+            // holds, which an order can keep the room from: one that none
+            // holds is no order's (`graph_order::UNHELD`), and the room only
+            // as far from it as the solve happens to stand them.
+            if b.owner == UNHELD || !self.room_kept(a, b) {
+                continue;
+            }
+            let found = self.pairs.lacked(rooms.shape(i), base.shape(j), &given)?;
+            self.pair_lacks(found);
+        }
+        Ok(())
+    }
+}
+
+/// The shapes drawn before the routing, `shapes`, as the proof reads them.
+struct Before<'a> {
+    shapes: &'a [Shape],
+    views: Vec<spacing::Shape<'a>>,
+    /// Each shape as a footprint of the object that holds it, with its joints,
+    /// then each top plate's projection onto a layer that it keeps shapes
+    /// from straddling, as a shape of the plate's net on that layer.
+    footprints: Vec<Footprint>,
+    /// The space that each shape that is a capacitor's bottom plate keeps, by
+    /// its place.
+    plates: HashMap<usize, i64>,
+}
+
+impl<'a> Before<'a> {
+    fn of(
+        tech: &Tech,
+        shapes: &'a [Shape],
+        joints: &[BTreeSet<String>],
+        holders: &Holders,
+    ) -> Before<'a> {
+        let views: Vec<spacing::Shape> = shapes
+            .iter()
+            .map(|s| spacing::Shape {
+                layer: &s.layer,
+                rect: s.rect,
+                net: &s.net,
+            })
+            .collect();
+        let plates = spacing::capacitor_spaces(tech, &views)
+            .into_iter()
+            .collect();
+        let footprint = |shape: &Shape| placing::fixed(holders.holder(shape), shape);
+        let mut footprints: Vec<Footprint> = shapes
+            .iter()
+            .enumerate()
+            .map(|(i, shape)| Footprint {
+                joins: joints[i].clone(),
+                ..footprint(shape)
+            })
+            .collect();
+        footprints.extend(
+            spacing::plate_obstacles(tech, &views)
+                .into_iter()
+                .map(|o| footprint(&Shape::new(o.layer, o.rect, &shapes[o.of].net))),
+        );
+        Before {
+            shapes,
+            views,
+            footprints,
+            plates,
+        }
+    }
+
+    /// The shapes' own footprints, without the projections.
+    fn shaped(&self) -> &[Footprint] {
+        &self.footprints[..self.shapes.len()]
+    }
+
+    /// The space that a MIM capacitor's bottom plate keeps, where the
+    /// footprint at `j` is one, from `a` on its layer: from other nets, and,
+    /// where the decks measure the plate as drawn, from its own net too, but
+    /// for what the proof takes as one conductor with it, which
+    /// [`Proof::drawn_before`] never asks of: sky130A's capm.2b_a holds every
+    /// met3 polygon that doesn't touch the plate 1.2 um from it, whatever its
+    /// net. Where the decks grow the plate (`CapacitorLayout.plate_reach_nm`,
+    /// gf180mcuD's MIMTM.1), `deck_plates_lacked` holds the grown plate from
+    /// every shape.
+    fn plate_space(&self, tech: &Tech, a: &Footprint, j: usize) -> i64 {
+        let b = &self.footprints[j];
+        // Whether the decks measure a capacitor's bottom plate on the layer
+        // as drawn, of every net, as they don't grow it.
+        let drawn_plate = || {
+            tech.pdk()
+                .layout
+                .capacitors
+                .iter()
+                .any(|c| c.bottom == b.layer && c.plate_reach_nm == 0)
+        };
+        if a.layer == b.layer && (a.net != b.net || drawn_plate()) {
+            self.plates.get(&j).copied().unwrap_or(0)
+        } else {
+            0
+        }
+    }
 }
 
 /// What the proof lacks of the MIM capacitors' bottom plates as the decks
 /// grow them (`spacing::deck_plates`, of the shapes drawn before the
-/// routing, `base_shapes`, as `views`, with their footprints, `base`):
-/// each of the routing's shapes, `footprints`, on a plate's layer, where
-/// the solve put it (`at`), the capacitor's space from each part of the
+/// routing, `before`): each of the routing's shapes, `routed`, on a plate's
+/// layer, where the solve put it, the capacitor's space from each part of the
 /// plate, whatever its net, the plate's own and one that the proof takes
 /// as one conductor with it (`one`) too, as gf180mcuD's MIMTM.1 holds every
 /// Metal4 1.2 um from its virtual bottom plate; but a shape of the plate's
@@ -357,130 +384,133 @@ pub fn lacks<S: Solver + Clone>(
 /// pad that G13 draws in it keeps the plate's space where an order against
 /// a bound doesn't hold the room. Each lack says the plate's space and
 /// reach, the second shape the plate's part, by the object that holds it.
-#[allow(clippy::too_many_arguments)]
 fn deck_plates_lacked<S: Solver + Clone>(
     tech: &Tech,
-    constraints: &mut Constraints<S>,
-    footprints: &[Footprint],
-    rooms: &[Footprint],
-    placed_routed: &[OnceCell<Rect>],
-    placed_rooms: &[OnceCell<Rect>],
-    base_shapes: &[Shape],
-    base: &[Footprint],
-    views: &[spacing::Shape],
-    at: At,
+    pairs: &mut Pairs<S>,
+    routed: &Placed,
+    rooms: &Placed,
+    before: &Before,
     one: One,
 ) -> Result<Vec<Lacked>, Failed> {
     let mut lacks = Vec::new();
     // The vias, whose pads never continue a part: a cut within the reach
     // stands where MIMTM.2 asks 0.4 um of Metal4 around it.
-    let vias: BTreeSet<&str> = footprints
+    let vias: BTreeSet<&str> = routed
+        .footprints
         .iter()
         .filter(|f| tech.is_cut(&f.layer))
         .map(|f| f.owner.as_str())
         .collect();
-    for plate in spacing::deck_plates(tech, views) {
-        let statement = format!(
-            "as the decks grow it {} um from its top plate, whatever the net",
-            placing::um(plate.reach.into())
-        );
-        let footprint_of = |i: usize, rect: &Rect| {
-            let shape = &base_shapes[i];
-            Footprint {
-                joins: base[i].joins.clone(),
-                ..placing::fixed(&base[i].owner, &Shape::new(&shape.layer, *rect, &shape.net))
-            }
-        };
-        let parts: Vec<Footprint> = plate
-            .parts
-            .iter()
-            .map(|(i, part, _)| footprint_of(*i, part))
-            .collect();
-        let routed = footprints
-            .iter()
-            .enumerate()
-            .map(|(idx, f)| (f, &placed_routed[idx], false));
-        let roomed = rooms
-            .iter()
-            .enumerate()
-            .map(|(idx, f)| (f, &placed_rooms[idx], true));
-        for (a, cell, room) in routed
-            .chain(roomed)
-            .filter(|(f, _, _)| f.layer == plate.layer)
+    for plate in spacing::deck_plates(tech, &before.views) {
+        let plate = GrownPlate::of(plate, before);
+        let shapes = routed.shapes().map(|a| (a, false));
+        for (a, room) in shapes
+            .chain(rooms.shapes().map(|a| (a, true)))
+            .filter(|(a, _)| a.footprint.layer == plate.plate.layer)
         {
-            let r = rect_once(cell, a, at)?;
+            let r = a.rect(pairs.at)?;
+            let a = a.footprint;
             // The reach of the part that the shape continues, if it does:
             // never a room's.
             let continued = if !room && !vias.contains(a.owner.as_str()) {
-                plate
-                    .parts
-                    .iter()
-                    .zip(&parts)
-                    .find(|((_, part, reach), p)| {
-                        spacing::continues(&r, part, reach)
-                            && one(a, p)
-                            && plate.piece.iter().any(|&j| base_shapes[j].rect.touches(&r))
-                    })
-                    .map(|((_, _, reach), _)| *reach)
+                plate.continued(a, &r, before.shapes, one)
             } else {
                 None
             };
-            // Out of the plate's every other reach, or the space from every
-            // part.
-            match continued {
-                Some(own) => {
-                    let owner = &parts[0];
-                    for reach in plate.reaches.iter().filter(|k| **k != own) {
-                        let b = Footprint {
-                            joins: owner.joins.clone(),
-                            ..placing::fixed(
-                                &owner.owner,
-                                &Shape::new(&owner.layer, *reach, &owner.net),
-                            )
-                        };
-                        if separated(constraints, a, &b, 0, Some((&r, reach)))? {
-                            continue;
-                        }
-                        let unseparated = Unseparated {
-                            first: a.owner.clone(),
-                            first_layer: a.layer.clone(),
-                            first_net: a.net.clone(),
-                            second: b.owner.clone(),
-                            second_layer: b.layer.clone(),
-                            second_net: b.net.clone(),
-                            by: By::BottomPlate,
-                            gap: plate.space,
-                            statement: statement.clone(),
-                            one_net: false,
-                        };
-                        lacks.extend(lacked(a, &b, Lacking::Unseparated(unseparated)));
-                    }
+            for (b, s, gap) in plate.asked(continued) {
+                if separated(pairs.constraints, a, b, gap.into(), Some((&r, s)))? {
+                    continue;
                 }
-                None => {
-                    let gap = i128::from(plate.space);
-                    for (b, (_, part, _)) in parts.iter().zip(&plate.parts) {
-                        if separated(constraints, a, b, gap, Some((&r, part)))? {
-                            continue;
-                        }
-                        let unseparated = Unseparated {
-                            first: a.owner.clone(),
-                            first_layer: a.layer.clone(),
-                            first_net: a.net.clone(),
-                            second: b.owner.clone(),
-                            second_layer: b.layer.clone(),
-                            second_net: b.net.clone(),
-                            by: By::BottomPlate,
-                            gap: plate.space,
-                            statement: statement.clone(),
-                            one_net: false,
-                        };
-                        lacks.extend(lacked(a, b, Lacking::Unseparated(unseparated)));
-                    }
-                }
+                let (space, statement) = (plate.plate.space, plate.statement.clone());
+                lacks.extend(unseparated(a, b, space, By::BottomPlate, statement, false));
             }
         }
     }
     Ok(lacks)
+}
+
+/// A MIM capacitor's bottom plate as the decks grow it, its parts and its
+/// reaches as footprints of the objects that hold them.
+struct GrownPlate<'a> {
+    plate: DeckPlate<'a>,
+    /// Each of the plate's parts, in their order.
+    parts: Vec<Footprint>,
+    /// Each of the plate's reaches, in their order, by the first part's
+    /// holder.
+    reaches: Vec<Footprint>,
+    /// What a lack says of the plate.
+    statement: String,
+}
+
+impl<'a> GrownPlate<'a> {
+    fn of(plate: DeckPlate<'a>, before: &Before) -> GrownPlate<'a> {
+        let footprint = |i: usize, rect: Rect| {
+            let shape = &before.shapes[i];
+            let base = &before.footprints[i];
+            Footprint {
+                joins: base.joins.clone(),
+                ..placing::fixed(&base.owner, &Shape::new(&shape.layer, rect, &shape.net))
+            }
+        };
+        let parts = plate
+            .parts
+            .iter()
+            .map(|&(i, part, _)| footprint(i, part))
+            .collect();
+        let reaches = plate
+            .parts
+            .first()
+            .into_iter()
+            .flat_map(|&(i, _, _)| plate.reaches.iter().map(move |&reach| (i, reach)))
+            .map(|(i, reach)| footprint(i, reach))
+            .collect();
+        let statement = format!(
+            "as the decks grow it {} um from its top plate, whatever the net",
+            placing::um(plate.reach.into())
+        );
+        GrownPlate {
+            plate,
+            parts,
+            reaches,
+            statement,
+        }
+    }
+
+    /// The reach of the part that `a`, at `r`, continues, if it does, of a
+    /// piece among `shapes`.
+    fn continued(&self, a: &Footprint, r: &Rect, shapes: &[Shape], one: One) -> Option<Rect> {
+        self.plate
+            .parts
+            .iter()
+            .zip(&self.parts)
+            .find(|((_, part, reach), p)| {
+                spacing::continues(r, part, reach)
+                    && one(a, p)
+                    && self.plate.piece.iter().any(|&j| shapes[j].rect.touches(r))
+            })
+            .map(|((_, _, reach), _)| *reach)
+    }
+
+    /// What a shape is held from, each with its rectangle and the gap: out of
+    /// the plate's every other reach where it continues the part of one,
+    /// `continued`, or the space from every part.
+    fn asked(&self, continued: Option<Rect>) -> Vec<(&Footprint, &Rect, i64)> {
+        match continued {
+            Some(own) => self
+                .reaches
+                .iter()
+                .zip(&self.plate.reaches)
+                .filter(|(_, reach)| **reach != own)
+                .map(|(b, reach)| (b, reach, 0))
+                .collect(),
+            None => self
+                .parts
+                .iter()
+                .zip(&self.plate.parts)
+                .map(|(b, (_, part, _))| (b, part, self.plate.space))
+                .collect(),
+        }
+    }
 }
 
 /// Each of `base_shapes`, a shape drawn before the routing, as a footprint

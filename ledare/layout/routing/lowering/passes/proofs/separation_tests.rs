@@ -5,6 +5,7 @@
 //! lacks say.
 
 use std::cell::Cell;
+use std::collections::BTreeSet;
 
 use placing::Expr;
 

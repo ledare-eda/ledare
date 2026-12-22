@@ -60,7 +60,7 @@ fn kind_word(kind: &Kind) -> &'static str {
 /// of whose edges is unset, names no member, or takes a member's edge
 /// across the other axis. Its members' nets and the owners' are checked
 /// once the nets are known (`copper_group_nets_checked`), and the shapes'
-/// union in the solve (graph_footprints.rs, `copper_groups`).
+/// union in the solve (graph_footprints/copper_groups.rs, `copper_groups`).
 pub(super) fn copper_groups_checked(
     tech: &Tech,
     graph: &Graph,
