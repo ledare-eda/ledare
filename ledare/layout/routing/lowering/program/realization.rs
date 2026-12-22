@@ -180,7 +180,7 @@ pub fn filled(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<One,
     // conductor, and so doesn't hold apart, where they face each other
     // across a gap under the space that the net's metal leaves open: two
     // via pads side by side on one straight run among them, which the run
-    // joins (graph_footprints.rs's `joins`), where its wire is less tall
+    // joins (graph_footprints/wires.rs's `joins`), where its wire is less tall
     // than they are.
     let sources = proofs::pin_sources(given.graph);
     let held = proofs::held(

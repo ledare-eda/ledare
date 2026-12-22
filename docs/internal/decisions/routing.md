@@ -167,38 +167,39 @@ within the bound (graph_rows.rs, `distance_differences`), its reasons saying
 "left of" across x and "below" across y. It depends on no width and no room for
 a via's cuts, so every pass states it alike, the discovery problem and the
 single-cut pass too, after the withins and before the orders, as a within by its
-points is stated (graph_footprints.rs, `distances`): the orders' completion, the
-keep-off, the arrays' selection and the decide pass's model read it with no code
-of their own, and the drawing request checks the decided point against it as
-against every row of its model. It keeps nothing apart, so the separation proof
-takes from it only what its differences prove: a bound on a distance proves no
-two shapes apart by itself, and may close a path of differences that does. A
-bound that the free drawing meets draws the same cell, as the best of a set is
-the best of any part of it that holds it; one that contradicts another relation,
-a window or an order, is the solve's conflict, its rows naming the two items and
-the distance as their source, by its label in their reasons; one that leaves two
-shapes no relation that keeps them apart, as two columns held nearer than their
-metal's space, fails as `Unproven`, naming the pair, the distance among the rows
-that rule out each relation, as a within that leaves a pair no relation does ("A
-column written within a band's ends is held there by the IR's own relation,
-..."). That one stays `Unproven` until the model holds the two items' shapes
-apart exactly: requiring an object-level order of them, which can be stricter
-than the shapes' legality, could make a legal layout a false conflict
-(proposals/done/stick_column_places.md, step 9). The conversions refuse a name
-that two distances share ("The routing graph's message (graph.proto, ..."); the
-reading (proofs.rs, `distances_checked`) an empty name, its rows' source, a
-bound under 0, one item twice, which states nothing, and an item that is a
-segment the other way, whose two points span the coordinate that it holds, a
-horizontal one across x and a vertical one across y, a boundary, at the cell's
-edge, or no item of the graph's. Its first client is Stick's `most_gap`
-(proposals/done/stick_column_places.md, step 4): the resistor preamp's two pairs
-of steps, held by it at 340 and 280 nm, or both at 600, draw the cell that its
-four `left_of`s against unrelated contacts draw, every track and column in its
-place, and at 335 nm the outputs' is the solve's conflict. A pin is an item
-because a Stick column may have no via, junction or vertical piece, only a
-station that is a child's pin, as a strap that stops on the pin through a
-bracketed column and goes on (commit 75e00fd90): its point is the column's x,
-free within the pin's window, which its terminal and what lands on it give.
+points is stated (graph_footprints/withins.rs, `distances`): the orders'
+completion, the keep-off, the arrays' selection and the decide pass's model read
+it with no code of their own, and the drawing request checks the decided point
+against it as against every row of its model. It keeps nothing apart, so the
+separation proof takes from it only what its differences prove: a bound on a
+distance proves no two shapes apart by itself, and may close a path of
+differences that does. A bound that the free drawing meets draws the same cell,
+as the best of a set is the best of any part of it that holds it; one that
+contradicts another relation, a window or an order, is the solve's conflict, its
+rows naming the two items and the distance as their source, by its label in
+their reasons; one that leaves two shapes no relation that keeps them apart, as
+two columns held nearer than their metal's space, fails as `Unproven`, naming
+the pair, the distance among the rows that rule out each relation, as a within
+that leaves a pair no relation does ("A column written within a band's ends is
+held there by the IR's own relation, ..."). That one stays `Unproven` until the
+model holds the two items' shapes apart exactly: requiring an object-level order
+of them, which can be stricter than the shapes' legality, could make a legal
+layout a false conflict (proposals/done/stick_column_places.md, step 9). The
+conversions refuse a name that two distances share ("The routing graph's message
+(graph.proto, ..."); the reading (proofs.rs, `distances_checked`) an empty name,
+its rows' source, a bound under 0, one item twice, which states nothing, and an
+item that is a segment the other way, whose two points span the coordinate that
+it holds, a horizontal one across x and a vertical one across y, a boundary, at
+the cell's edge, or no item of the graph's. Its first client is Stick's
+`most_gap` (proposals/done/stick_column_places.md, step 4): the resistor
+preamp's two pairs of steps, held by it at 340 and 280 nm, or both at 600, draw
+the cell that its four `left_of`s against unrelated contacts draw, every track
+and column in its place, and at 335 nm the outputs' is the solve's conflict. A
+pin is an item because a Stick column may have no via, junction or vertical
+piece, only a station that is a child's pin, as a strap that stops on the pin
+through a bracketed column and goes on (commit 75e00fd90): its point is the
+column's x, free within the pin's window, which its terminal and what lands on
+it give.
 
 Across y the bound holds heights, which the IR's frames' rows give and the
 lowering chooses within them: a join on a track, whose order the written order
@@ -213,19 +214,19 @@ its diagram held only by an `above` against an unrelated via 4 µm below the
 axis. Stick states it between two labelled joins ("`most_gap(a, b, length)` of
 two labelled joins holds their points at most a length apart up and down, ...").
 A pin's point's y is held as its x is, by its window, within its terminal less
-what lands on it, from its row's offset (graph_footprints.rs, `window`), and
-across a rail that a via lands on with its cuts across, at the rail's middle, so
-a pin is an item across y as across x. Across y the points of two rows, or of
-two frames, are held through the rows' offsets, which are the one solve's
-variables where the layout lets their gaps widen, and the frames' too ("Frames
-side by side are placed in the one solve, ..."): a bound between two frames'
-things is one more relation of their heights, with no code of its own. Where it
-needs a gap wider, the decide pass widens a free gap to it, and a pinned gap's
-room says how wide, as the room's solve takes the failed lowering's rows, the
-distance's among them ("A lowering that can't hold on native rows says what room
-between them it needs"); where only a narrower gap than the rows stand at would
-meet it, as two rows pinned further apart than the bound lets their things
-stand, the room, whose gaps are at least as placed, gives none, and its
+what lands on it, from its row's offset (graph_footprints/pin_windows.rs,
+`window`), and across a rail that a via lands on with its cuts across, at the
+rail's middle, so a pin is an item across y as across x. Across y the points of
+two rows, or of two frames, are held through the rows' offsets, which are the
+one solve's variables where the layout lets their gaps widen, and the frames'
+too ("Frames side by side are placed in the one solve, ..."): a bound between
+two frames' things is one more relation of their heights, with no code of its
+own. Where it needs a gap wider, the decide pass widens a free gap to it, and a
+pinned gap's room says how wide, as the room's solve takes the failed lowering's
+rows, the distance's among them ("A lowering that can't hold on native rows says
+what room between them it needs"); where only a narrower gap than the rows stand
+at would meet it, as two rows pinned further apart than the bound lets their
+things stand, the room, whose gaps are at least as placed, gives none, and its
 conflict, what can't hold whatever the gaps, names the distance and the gap's
 floor.
 
@@ -4754,11 +4755,11 @@ apart, so they stand no nearer, and a fill would join on the layer what the
 routing joins elsewhere, a connection that the construction doesn't state, as a
 fill beside an access's landing alone may (above). Two via pads side by side on
 one straight run are such shapes, as the lowering joins the pads at a run's
-points to the run (graph_footprints.rs's `joins`): their gap is filled where the
-run's wire is less tall than they are, and a wire as tall covers it. A fill, as
-every realization after the solve, is a function of the solved geometry alone,
-never of the order in which code makes shapes or of a name, so it takes no part
-in the tie-break ("The lowering's objective is lexicographic: ..."):
+points to the run (graph_footprints/wires.rs's `joins`): their gap is filled
+where the run's wire is less tall than they are, and a wire as tall covers it. A
+fill, as every realization after the solve, is a function of the solved geometry
+alone, never of the order in which code makes shapes or of a name, so it takes
+no part in the tie-break ("The lowering's objective is lexicographic: ..."):
 `joined_gaps`, among pairs as near, and `native_ends`, of two nested candidates,
 each order their candidates by the fill's own rectangle, its lowest x0, then y0,
 x1 and y1, before they choose or leave out any, which is the same fill wherever
@@ -4915,13 +4916,13 @@ held apart, forcing `open_orders` to separate them by `2*width + space` across
 `width = 700`). `proofs::rail_sides` inspects each straight run's low and high
 endpoints (through `Via.at` aliases too) and checks two geometric preconditions
 on both the rail and its pin window: all four edges lie on `tech.grid()` (so
-`graph_footprints::window` holds each end cap flush within the rail without
-off-grid downward snapping protruding past an edge), and the rail's thickness
-across (`y1 - y0` for a horizontal rail, `x1 - x0` for upright) is at least
-`max(min_space_nm, wide_space_nm)` on that layer (280 nm on `sky130A` `m1`, 400
-nm on `sky130A` `m3`, 300 nm on `gf180mcuD` `m1`–`m4`, 600 nm on `gf180mcuD`
-`m5`). Under those two conditions, for a run perpendicular to the rail
-(`horizontal == upright`) on the rail's layer, the run from `High` stays in
+`graph_footprints::pin_windows::window` holds each end cap flush within the rail
+without off-grid downward snapping protruding past an edge), and the rail's
+thickness across (`y1 - y0` for a horizontal rail, `x1 - x0` for upright) is at
+least `max(min_space_nm, wide_space_nm)` on that layer (280 nm on `sky130A`
+`m1`, 400 nm on `sky130A` `m3`, 300 nm on `gf180mcuD` `m1`–`m4`, 600 nm on
+`gf180mcuD` `m5`). Under those two conditions, for a run perpendicular to the
+rail (`horizontal == upright`) on the rail's layer, the run from `High` stays in
 `y >= R.y0` (or `x >= R.x0` for upright) and the run from `Low` stays in
 `y <= R.y1` (or `x <= R.x1`), both within the rail's span along it: their
 external shafts remain on opposite sides of the rail, any facing gap between
@@ -5100,17 +5101,18 @@ stated, or a member or a cover's owner of another net (proofs.rs,
 the graph's own relations are stated, proves by the differences that each cover
 spans a nanometre at least both ways and that the members' shapes, a segment's
 straight run's and a via's pads (its options' bounds where the solve chooses its
-cuts), and the covers overlap two by two into one piece (graph_footprints.rs,
-`copper_groups`). Only then do they share a join (`$copper:<name>`), which the
-separation proof, the fills and the drawing read as one conductor's; each cover
-takes its own `$copper:<name>:<index>` geometric identity (so it neither aliases
-a choice via's pads during cut realization nor bypasses separation against an
-unproved `cover.owner` node) while keeping its declared node owner for extents,
-orders, sides, keep-off and drawing. A pass that states more relations only
-keeps the proof, and where the differences hold no placement, the solve reports
-why. The cut census (via_choices.rs, `room_targets`), the matched vias' walk
-(cuts.rs, `joined_vias`, traversing `(node, layer)` edges so same-layer paths
-pass through an upper pad without crossing cut layers), wide-metal piece widths
+cuts), and the covers overlap two by two into one piece
+(graph_footprints/copper_groups.rs, `copper_groups`). Only then do they share a
+join (`$copper:<name>`), which the separation proof, the fills and the drawing
+read as one conductor's; each cover takes its own `$copper:<name>:<index>`
+geometric identity (so it neither aliases a choice via's pads during cut
+realization nor bypasses separation against an unproved `cover.owner` node)
+while keeping its declared node owner for extents, orders, sides, keep-off and
+drawing. A pass that states more relations only keeps the proof, and where the
+differences hold no placement, the solve reports why. The cut census
+(via_choices.rs, `room_targets`), the matched vias' walk (cuts.rs,
+`joined_vias`, traversing `(node, layer)` edges so same-layer paths pass through
+an upper pad without crossing cut layers), wide-metal piece widths
 (`PieceWidths::new`, propagating wide-metal spacing through group members and
 covers) and the cuts that a contact refuses (proofs.rs, `no_cuts_checked`) join
 the members on the layer, as a cover may join what nothing else of the graph
@@ -5150,25 +5152,26 @@ with the run. The far end is a variable of its own,
 twice, so that the solve stands the run's own ends apart before it stands the
 wire past them, and at least as far past the point as the end's pads reach past
 the wire's half width, by option where the solve chooses their cuts
-(graph_footprints.rs, `overhang_end`): the wire then adds no metal past the pads
-until the area asks it, and the run's least length between its far ends counts
-the wire, what the other end's pads stand past the wire there, and what one
-end's pads stand outside the wire's strip, which overlap nothing else wherever
-the points stand (graph_rows.rs, `least_overhung_length`). That is the run's own
-least length where the pads span the wire's strip, as via1's do on gf180mcuD's
-m2, and errs only long else. The run's segment's own footprint and its run's
-reach the far end, so the orders, their completion, the keep-off, the proofs,
-the fills, the drawing and an export's pin read it; the cell's box and the edges
-that boundaries reach hold it as they hold the nodes' pads, an exported piece is
-held long from it, and a correspondence holds each far end with its image's, as
-an image's wire stands past it as far. *Rejected:* a segment of its own past the
-via, as the expansion's `.tail` (a node and a name for metal that only the area
-asks for, held at a guessed length); lengthening the run between its vias (it
-moves the vias that the run joins); a far end free from the point, the run held
-long between its far ends by the wire alone (a run long enough with its pads
-would stand past them anyway); the far end at the point or past the pads, a
-choice of the solve's (a choice of the lowering's own kind, for one bound); a
-variable unbounded past the point (nothing but the wire length would hold it).
+(graph_footprints/wires.rs, `overhang_end`): the wire then adds no metal past
+the pads until the area asks it, and the run's least length between its far ends
+counts the wire, what the other end's pads stand past the wire there, and what
+one end's pads stand outside the wire's strip, which overlap nothing else
+wherever the points stand (graph_rows.rs, `least_overhung_length`). That is the
+run's own least length where the pads span the wire's strip, as via1's do on
+gf180mcuD's m2, and errs only long else. The run's segment's own footprint and
+its run's reach the far end, so the orders, their completion, the keep-off, the
+proofs, the fills, the drawing and an export's pin read it; the cell's box and
+the edges that boundaries reach hold it as they hold the nodes' pads, an
+exported piece is held long from it, and a correspondence holds each far end
+with its image's, as an image's wire stands past it as far. *Rejected:* a
+segment of its own past the via, as the expansion's `.tail` (a node and a name
+for metal that only the area asks for, held at a guessed length); lengthening
+the run between its vias (it moves the vias that the run joins); a far end free
+from the point, the run held long between its far ends by the wire alone (a run
+long enough with its pads would stand past them anyway); the far end at the
+point or past the pads, a choice of the solve's (a choice of the lowering's own
+kind, for one bound); a variable unbounded past the point (nothing but the wire
+length would hold it).
 
 **A landing names its track's layer, its via's bottom or top, and its track's
 ends may be junctions or boundaries.** `Landing.layer` is empty for the via's
@@ -6364,13 +6367,13 @@ layer (`completing`). The lowering reads which vias are so joined of the graph
 (`graph_rows::joined`), not of a client's text: two vias that end one segment,
 on its layer, and a landing, whose pad on its track's layer is the track's metal
 wherever along the track it stands, as the proof takes it
-(`graph_footprints::joins`), with every via of the track's run and every other
-landing on the track, on that layer. These pairs aren't a client's runs: they
-take in the vias that a collector's bus joins, of which no run names both ends,
-and join a landing to more than its neighbours along its track, which the graph
-doesn't order, as where each landing stands is the solve's. Yet on the 59 block
-layouts, drawn from pictures then, and in Ledare's and the framework's tests,
-every candidate took the options that the pictures' runs gave it. What a
+(`graph_footprints::wires::joins`), with every via of the track's run and every
+other landing on the track, on that layer. These pairs aren't a client's runs:
+they take in the vias that a collector's bus joins, of which no run names both
+ends, and join a landing to more than its neighbours along its track, which the
+graph doesn't order, as where each landing stands is the solve's. Yet on the 59
+block layouts, drawn from pictures then, and in Ledare's and the framework's
+tests, every candidate took the options that the pictures' runs gave it. What a
 completed order holds, of a straight run and of a wire's ends, is the next
 entry's. A row's own objects, its bound, its rail, its contacts' supports, its
 metal and the straps that the layout draws on it, are completed as any others,
@@ -7157,8 +7160,8 @@ item no longer uses the graph-wide maximum segment space: a named-layers order
 `spacing`, and `own_space == 0`), and an unscoped order (`order.is_empty()`)
 takes the maximum `drawn_space(l)` (or `layer_space(l, l)` on non-metal layers)
 computed once across the layered item's selected footprints.
-`OrderSpaces.default_space` (`graph_footprints.rs::orders`) remains solely for
-an unscoped order (`order.is_empty()`) between two layerless objects
+`OrderSpaces.default_space` (`graph_footprints/orders.rs::orders`) remains
+solely for an unscoped order (`order.is_empty()`) between two layerless objects
 (`(None, None)`), which occurs only for direct `lower` API clients and never for
 stick diagrams or completed orders. Before step 14 of
 [frame_fill.md](../../proposals/done/frame_fill.md), both `Lanes` and
@@ -7193,27 +7196,27 @@ end fits, and native metal beside the window bounds it to the side of that metal
 that it leaves clear, read against the whole window, whatever the order drawn.**
 `graph_rows::access_lane` gives the least and the most x of the landing's point,
 the pin's window shrunk by the escape's end pad on its layer, which the pin's
-window already holds the pin between (`graph_footprints.rs`'s `window`); it
-refuses a window narrower than that pad ("native access window is narrower than
-its escape pad") and no longer a wider one ("native access currently requires a
-fixed x lane"). `lane_metal` reads the landing's lane as its pads swept over
-that interval. Metal of another net beside the window, which a fixed lane
-refused as obstructing, is read against the whole interval: where the landing's
-pads keep the layer's drawn space from it on neither side at any x, it obstructs
-the lane, as before; where on both, the metal stands within the lane and splits
-it in two, refused too, as no drawn-clean bar over the window has such metal;
-where on one side alone, it bounds the landing to that side, graph.proto's
-`AccessBound.Side` `LEFT` or `RIGHT`, the tightest metal per frame on each side
-giving the bound (and a cross-frame obstacle to one side of the window whose
-placed offset leaves neither side clear at `dx = 0` emits that side's
-frame-relative bound rather than refusing before the solve). Opposite bounds in
-the same frame that cross leave no x between them at any frame offset and are
-refused, naming the tightest metal of each side; bounds from different frames
-are both emitted so the solver or room can widen the frame gap. Metal below or
-above the window is pruned against the narrowed part of the lane only when the
-side blockers and the vertical obstacle all move with the pin's frame (so they
-move rigidly together); cross-frame vertical obstacles and cross-frame side
-blockers keep the full window interval so frame motion can never uncover an
+window already holds the pin between (`graph_footprints/pin_windows.rs`'s
+`window`); it refuses a window narrower than that pad ("native access window is
+narrower than its escape pad") and no longer a wider one ("native access
+currently requires a fixed x lane"). `lane_metal` reads the landing's lane as
+its pads swept over that interval. Metal of another net beside the window, which
+a fixed lane refused as obstructing, is read against the whole interval: where
+the landing's pads keep the layer's drawn space from it on neither side at any
+x, it obstructs the lane, as before; where on both, the metal stands within the
+lane and splits it in two, refused too, as no drawn-clean bar over the window
+has such metal; where on one side alone, it bounds the landing to that side,
+graph.proto's `AccessBound.Side` `LEFT` or `RIGHT`, the tightest metal per frame
+on each side giving the bound (and a cross-frame obstacle to one side of the
+window whose placed offset leaves neither side clear at `dx = 0` emits that
+side's frame-relative bound rather than refusing before the solve). Opposite
+bounds in the same frame that cross leave no x between them at any frame offset
+and are refused, naming the tightest metal of each side; bounds from different
+frames are both emitted so the solver or room can widen the frame gap. Metal
+below or above the window is pruned against the narrowed part of the lane only
+when the side blockers and the vertical obstacle all move with the pin's frame
+(so they move rigidly together); cross-frame vertical obstacles and cross-frame
+side blockers keep the full window interval so frame motion can never uncover an
 omitted vertical bound. Metal of the access's net below or above the window
 bounds the landing where the pads would overlap it across by less than the
 layer's least width, but by something, at some x of that interval
@@ -7892,64 +7895,65 @@ reads it on the via's pads, the wires that the IR says leave the via, from its
 point on as the lowering draws them (half their width past it), as drawn and as
 G13 widens a least-wide one, and, at the far station of a side where a wire
 leaves, every metal that the routing the wire leads to may stand there wherever
-the solve sets it (`Leaving.far`, `open`; `graph_footprints::reached`): each
-subset of the spans about the line of the pads of the vias along its line, in
-every way and option of their cuts, and of the wires at its points, and, where a
-wire turns off the line or native metal (a pin's, a rail's, a track's) stands
-there, a span from the line as far as the reading pads, twice the cut's width
-from the lower of the cut's centre and the narrowest drawn wire's edge, as every
-metal through the cut's centre at the station holds the line and with it that
-edge, the lowering drawing a wire past its ends by half its width. So a run's
-end is one, and the far cut of two along a pad that no wire leaves, which G13
-reads as a line of its own; a run through a via, or a wide one, none; and a
-run's end whose wire turns off 630 nm on, which G13 pads as far as the turn's
-span reaches, its room on gf180mcuD's m2 reaching 0.455 um from the line on the
-turn's side rather than the run's 0.23 um: before the room read the far station,
-a wall of another net 0.54 um from such a line held its room and took G13's pad.
-Metal of the net's that no wire of the via leads to, a loop of its routing back
-to a station or a shape drawn before the routing, isn't read; nor are two vias
-of one line nearer than their cuts' space. The room is that box grown on every
-side by what G13's width pass, which runs before it reads the pads, widens each
-edge of a least-wide line, half the relaxed width's increase rounded up to the
-grid (`Tech::end_room_growth`: 15 nm on m2 to m4, 25 nm on m5), so that a line
-of another net that it widens toward the pad leaves the pad its space: without
-it, the current DAC's diagram kept 25 of its 27 pads at via2 blocked, each by a
-neighbouring column widened 15 nm into the pad's space. It is known before the
-solve, from the IR and each option's pads, once every via's pads are known. The
-decide pass reads it, and its decision carries each via's at the option that the
-solve took, which the draw pass holds rather than reading it again
-(`DecidedBounds.rooms`), as its choices, one option each, would read the routing
-that a wire leads to at that option alone: so read, the folded cascode's room on
-m2 at the via of `inp_pin@t_inn_inp_quad2` reached 230 nm below its point where
-every option's reached 325 nm or more, and an order kept a wire 95 nm nearer
-than the decide pass's model held it (proposals/done/lowering_objective.md, step
-2). A room is a footprint of the via's own, of its net and joins, which the
-solve keeps apart from other nets' shapes and rooms as it keeps any pad, at the
-drawn space, a spacing's distance, or the least where `least_spaces` covers the
-two: in the orders' differences, the completion's candidates, a choice via's at
-the bound of its options' rooms, so that an order keeps whichever the solve
-takes, the keep-off of matched gates and of the same metal, as routing metal,
-the cell's edges where a boundary reaches them, the room less its growth, so
-that the pad stays inside the box, and the proof, so that a room that no
-relation can keep fails, saying so; and from a MIM capacitor's bottom plate as
-its decks grow it, of its own net too, at the capacitor's space ("The proof
-holds a MIM capacitor's bottom plate as its decks grow it ..."). Where no
-boundary reaches a side, the cell's box that G13 reads holds the room less its
-growth (the drawing's reserved pads, draw/applied.rs's `reserved_pads`): the
-lowering reserved it as it reserves its pads, and G13's pad then grows the box
-no further than the room, where without it G13 left the pads of a lone run's
-ends out for the cell's boundary. An order against a placed object keeps a room
-off the object's box, whose nets it doesn't know, as it keeps a pad. But from a
-shape drawn before the routing that no placed object holds, which no order names
-("Every layout completes its orders in the lowering's solve, ..."), a room is
-kept only as far as the solve happens to stand the two apart: a lack there would
-refuse a layout over a pad that G13 merely leaves out, which no statement but
-`no_end_pads` could answer. Not from a part of a MIM capacitor's bottom plate as
-its decks grow it, held or not: the proof holds the room the capacitor's space
-from it, of its own net too, and refuses a room that no order keeps there ("The
-proof holds a MIM capacitor's bottom plate as its decks grow it ..."), as G13's
-pad in it would break MIMTM.1, not merely be left out. A shield and the net that
-it shields keep none from each other (`Asked::room_kept`): `shield` holds the
+the solve sets it (`Leaving.far`, `open`;
+`graph_footprints::end_rooms::reached`): each subset of the spans about the line
+of the pads of the vias along its line, in every way and option of their cuts,
+and of the wires at its points, and, where a wire turns off the line or native
+metal (a pin's, a rail's, a track's) stands there, a span from the line as far
+as the reading pads, twice the cut's width from the lower of the cut's centre
+and the narrowest drawn wire's edge, as every metal through the cut's centre at
+the station holds the line and with it that edge, the lowering drawing a wire
+past its ends by half its width. So a run's end is one, and the far cut of two
+along a pad that no wire leaves, which G13 reads as a line of its own; a run
+through a via, or a wide one, none; and a run's end whose wire turns off 630 nm
+on, which G13 pads as far as the turn's span reaches, its room on gf180mcuD's m2
+reaching 0.455 um from the line on the turn's side rather than the run's 0.23
+um: before the room read the far station, a wall of another net 0.54 um from
+such a line held its room and took G13's pad. Metal of the net's that no wire of
+the via leads to, a loop of its routing back to a station or a shape drawn
+before the routing, isn't read; nor are two vias of one line nearer than their
+cuts' space. The room is that box grown on every side by what G13's width pass,
+which runs before it reads the pads, widens each edge of a least-wide line, half
+the relaxed width's increase rounded up to the grid (`Tech::end_room_growth`: 15
+nm on m2 to m4, 25 nm on m5), so that a line of another net that it widens
+toward the pad leaves the pad its space: without it, the current DAC's diagram
+kept 25 of its 27 pads at via2 blocked, each by a neighbouring column widened 15
+nm into the pad's space. It is known before the solve, from the IR and each
+option's pads, once every via's pads are known. The decide pass reads it, and
+its decision carries each via's at the option that the solve took, which the
+draw pass holds rather than reading it again (`DecidedBounds.rooms`), as its
+choices, one option each, would read the routing that a wire leads to at that
+option alone: so read, the folded cascode's room on m2 at the via of
+`inp_pin@t_inn_inp_quad2` reached 230 nm below its point where every option's
+reached 325 nm or more, and an order kept a wire 95 nm nearer than the decide
+pass's model held it (proposals/done/lowering_objective.md, step 2). A room is a
+footprint of the via's own, of its net and joins, which the solve keeps apart
+from other nets' shapes and rooms as it keeps any pad, at the drawn space, a
+spacing's distance, or the least where `least_spaces` covers the two: in the
+orders' differences, the completion's candidates, a choice via's at the bound of
+its options' rooms, so that an order keeps whichever the solve takes, the
+keep-off of matched gates and of the same metal, as routing metal, the cell's
+edges where a boundary reaches them, the room less its growth, so that the pad
+stays inside the box, and the proof, so that a room that no relation can keep
+fails, saying so; and from a MIM capacitor's bottom plate as its decks grow it,
+of its own net too, at the capacitor's space ("The proof holds a MIM capacitor's
+bottom plate as its decks grow it ..."). Where no boundary reaches a side, the
+cell's box that G13 reads holds the room less its growth (the drawing's reserved
+pads, draw/applied.rs's `reserved_pads`): the lowering reserved it as it
+reserves its pads, and G13's pad then grows the box no further than the room,
+where without it G13 left the pads of a lone run's ends out for the cell's
+boundary. An order against a placed object keeps a room off the object's box,
+whose nets it doesn't know, as it keeps a pad. But from a shape drawn before the
+routing that no placed object holds, which no order names ("Every layout
+completes its orders in the lowering's solve, ..."), a room is kept only as far
+as the solve happens to stand the two apart: a lack there would refuse a layout
+over a pad that G13 merely leaves out, which no statement but `no_end_pads`
+could answer. Not from a part of a MIM capacitor's bottom plate as its decks
+grow it, held or not: the proof holds the room the capacitor's space from it, of
+its own net too, and refuses a room that no order keeps there ("The proof holds
+a MIM capacitor's bottom plate as its decks grow it ..."), as G13's pad in it
+would break MIMTM.1, not merely be left out. A shield and the net that it
+shields keep none from each other (`Asked::room_kept`): `shield` holds the
 shield's columns as near the net's as the rules let, which a room would push
 apart. No fill, cut or drawing reads a room; the drawing reports it
 (`Drawn.end_rooms`). A choice via's rooms are its options', with edges of the
@@ -7958,45 +7962,45 @@ solve's own where they differ (`$room.<via>.<layer>.<edge>`), as its pads' are
 
 The room holds the via stacked on its via to its own axis
 (proposals/done/lowering_objective.md, question 7 and step 8). The IR stands two
-vias at one point (`graph_footprints::stack_point`) where both stand at one pin
-or junction, or where one lands on the track of the other alone (`Via.on`, both
-its ends that via, `Track.run` None); a chain of such landings, each on the one
-below, stands at its first via's point; and a landing on a track of several
-vias, which stands wherever the solve sets it between the track's ends, has a
-point of its own, which a landing on its track alone shares. Of two such vias of
-one net, the one's top the other's bottom, where either keeps its room on that
-metal and each is a choice of the solve at its cut next to it, the solve takes
-no pick of the lower's two cuts along x with the upper's along y, nor y with x
-(`graph_footprints::crossed_stacks`, rows of barred picks, `OptionRows.barred`,
-as native metal bars a pick): their pads would cross on the metal, where G13
-pads the ends of neither line, for a same-net corner neck or the room that two
-of its pads want. One cut either side stays an option, and two vias of one
-choice take their cuts alike already. A cross that the statements give is
-refused, naming the `no_end_pads` that would release it, every via's that keeps
-a room there (`graph_rows::releasing`); `no_end_pads` releases it as it releases
-the rooms, a landing keeping none on its track's metal, so that a statement of
-the landing's alone leaves its via's room holding it. No level of the objective
-reads it. Commit f6c15779c found the first reading, a landing's point one link
-down and none on a track of several vias, missed a chain of three landings,
-whose four m3 ends G13 then left padless, and a stack on a collector's landing;
-no block layout has either, so the reading moved none. Measured on main at
-5968a7e91 (commit f6c15779c): the gf180mcuD layouts drew 36 such stacks crossed,
-all on m2, each an access's via1 two cuts along its escape under the via2 of a
-column that lands on the access's track of one contact, along the track, as the
-line ends' level keeps each, 94 of their cut ends padless; held, the 15 layouts
-that had them draw none, each cell as small or smaller, to 7.5 % less (the
-current mirror's), the gf180mcuD layouts' padless ends from 528 to 474, the 15's
-DMF.5 findings from 204 to 182, and no other layout moved. Where the stacks now
-stand along one axis, G13 still leaves some of their ends padless for other
-reasons, which the deck reads: the current DAC's 8 on m2, where G13 widens xc's
-track 30 nm toward the room on one side alone, past the room's growth of 15 nm
-(below), its "Route end pads" from OK to Not OK, its DMF.5 findings from 0 to 8,
-which the user accepted on 2026-11-22; at its crosses before, G13 had padded the
-16 via1 ends through the pads of the via2s stacked on them, which the pass's
-outcomes there, kept from its first reading, didn't say, so the OK hid nothing
-(signoff.md, "G13's check reads the finished cell ..."); the low-offset OTA's 8
-on m3, its findings from 14 to 22, an objective's trade-off (the later stages);
-others on m1, which keeps no room.
+vias at one point (`graph_footprints::end_rooms::stack_point`) where both stand
+at one pin or junction, or where one lands on the track of the other alone
+(`Via.on`, both its ends that via, `Track.run` None); a chain of such landings,
+each on the one below, stands at its first via's point; and a landing on a track
+of several vias, which stands wherever the solve sets it between the track's
+ends, has a point of its own, which a landing on its track alone shares. Of two
+such vias of one net, the one's top the other's bottom, where either keeps its
+room on that metal and each is a choice of the solve at its cut next to it, the
+solve takes no pick of the lower's two cuts along x with the upper's along y,
+nor y with x (`graph_footprints::end_rooms::crossed_stacks`, rows of barred
+picks, `OptionRows.barred`, as native metal bars a pick): their pads would cross
+on the metal, where G13 pads the ends of neither line, for a same-net corner
+neck or the room that two of its pads want. One cut either side stays an option,
+and two vias of one choice take their cuts alike already. A cross that the
+statements give is refused, naming the `no_end_pads` that would release it,
+every via's that keeps a room there (`graph_rows::releasing`); `no_end_pads`
+releases it as it releases the rooms, a landing keeping none on its track's
+metal, so that a statement of the landing's alone leaves its via's room holding
+it. No level of the objective reads it. Commit f6c15779c found the first
+reading, a landing's point one link down and none on a track of several vias,
+missed a chain of three landings, whose four m3 ends G13 then left padless, and
+a stack on a collector's landing; no block layout has either, so the reading
+moved none. Measured on main at 5968a7e91 (commit f6c15779c): the gf180mcuD
+layouts drew 36 such stacks crossed, all on m2, each an access's via1 two cuts
+along its escape under the via2 of a column that lands on the access's track of
+one contact, along the track, as the line ends' level keeps each, 94 of their
+cut ends padless; held, the 15 layouts that had them draw none, each cell as
+small or smaller, to 7.5 % less (the current mirror's), the gf180mcuD layouts'
+padless ends from 528 to 474, the 15's DMF.5 findings from 204 to 182, and no
+other layout moved. Where the stacks now stand along one axis, G13 still leaves
+some of their ends padless for other reasons, which the deck reads: the current
+DAC's 8 on m2, where G13 widens xc's track 30 nm toward the room on one side
+alone, past the room's growth of 15 nm (below), its "Route end pads" from OK to
+Not OK, its DMF.5 findings from 0 to 8, which the user accepted on 2026-11-22;
+at its crosses before, G13 had padded the 16 via1 ends through the pads of the
+via2s stacked on them, which the pass's outcomes there, kept from its first
+reading, didn't say, so the OK hid nothing (signoff.md, "G13's check reads the
+finished cell ..."); the low-offset OTA's 8 on m3, its findings from 14 to 22,
+an objective's trade-off (the later stages); others on m1, which keeps no room.
 
 `no_end_pads(nets, layers, why)`, which G13 reads, releases the room of its nets
 on its metals, a paired net's covering its image, as the statements' check
@@ -10932,8 +10936,8 @@ along m3, taller than a turned 330 nm pin. So the lowering lays a via's pads on
 a pin's layer along the pin where they fit only so, each of its ways alike, one
 cut and two along either axis, as the solve chooses among them: where that way's
 pad on the pin's layer, as its layer runs, is wider or taller than the pin and
-the pad turned a quarter isn't (graph_footprints.rs, `fits_pin`, its spans in
-128 bits, as a pin's edges within 64 bits may span past them), and
+the pad turned a quarter isn't (graph_footprints/via_pads.rs, `fits_pin`, its
+spans in 128 bits, as a pin's edges within 64 bits may span past them), and
 `pads_drawable` reads the way that it chose; else as its layer runs, so that no
 pad that fits its pin today turns, and the pin's width across, which the column
 states, holds it either way. So a gf180mcuD m3 pin 380 nm wide and 800 nm tall
@@ -10945,57 +10949,57 @@ each exported pin piece, a column's or a wire's, the export's segment or with
 via of one cut from the conductor next above, wherever the piece is wide enough
 to hold that pad across, laid along it, and as long as the pad is wide where the
 piece is as wide as the pad is long, which it then holds either way round
-(graph_footprints.rs, `pin_length`, `pin_lengths`). The length is the PDK's
-figure, as the pad is, which the lowering reads; the expansion and `stick_check`
-read none of it. It is one difference between the piece's two ends along it, the
-pad's length less the piece's width, as the wire stands half its width past each
-end, stated in every pass, the discovery problem's, the single-cut pass's, the
-decide pass's and the drawing request's, whose check holds it as any row: a row
-of the model, with no level and no tie. Each piece's own width says whether it
-applies, so two pins that a symmetry statement pairs are held alike. An export
-with `parts`, a rail's pin and its continuations, is held whole, as the one
-rectangle that it draws: its outer ends along the rail, each the far edge of the
-last member segment that goes that way, or the rail's own end, which moves with
-the rail's row and frame, at least the pad's length apart wherever the rail is a
-pad wide across (`rail_pin_length`), as commit 0a1bfd2bd found a gf180mcuD m2
-rail 285 nm long, continued 5 nm, drawn a pin 290 nm long that no parent's via2
-lands on. A pin of the rows alone, a terminal or a rail that no segment
-continues, takes none, as the lowering draws none of it. Where the piece lacks
-length, its join or the cell's edge moves a nm for each nm: on gf180mcuD, where
-m2's least width is a via2 pad's width across, the input pins' m2 stubs of the
-OTA, the fast OTA and the double tail, 285 nm from the cell's edge to their
-joins, grew 95 nm, to 380 nm; no column's pin piece moved, nor anything on
-sky130A, where no pin at its layer's least width holds a pad across
-(proposals/done/stick_column_places.md, step 6). On sky130A Ledare's fixture
-`drawn` took its `g` pin column across the cell, beyond the row, as its piece
-below its gate's track was 335 nm, shorter than a via3's pad; at its 330 nm the
-rule holds that piece 380 nm long, so the fixture writes it `pin = "bottom"`,
-within the row's ends as on gf180mcuD, which leaves its cell 0.63 um narrower
-and as tall: the parents that place it unturned narrower with it, and those that
-turn it a quarter shorter. *Rejected:* a length that the diagram states (each
-child's tables gain a figure of the PDK's via rules, which the lowering knows,
-and a lack shows only in the parent's lowering, as a conflict); every exported
-pin piece held a pad long, whatever its width (it asks 1.18 um of every sky130A
-m4 pin for a via4 whose pad a 300 nm pin can't hold across, and moves the input
-stubs of the three blocks on both PDKs and a fixture's m4 pins, where no
-parent's via could land on them); a parent's pad that overhangs the child's pin,
-which the lowering proves apart from what faces it (the entry on resistors'
-terminals rejects it for the same proof; Python's `Layout.connect`, until
-stick_hierarchy.md's step 9 deleted it, landed such a pad on the inverter's pin:
-the buffer's middle node's via on the first inverter's output pin stood 0.195 µm
-above the pad of the via that the pin starts at, both 15 nm wider than the pin,
-a notch between them that failed met3.2; the overhang would also stand over the
-child's own fill, which the child's fill gives way to on `m1` to `m5`
-(proposals/done/fill_under_parents.md, step 2), where `over_reserved` refused it
-before); every `pin` column at least a pad wide, as Python's are (it would move
-the sky130A goldens of ten blocks and two framework diagrams that no parent
-lands on); the `width` statement on the pins' nets (it sizes all of a net's
-metal on a layer, and is the lowering's technique, where this is a pin's drawn
-width); a pad always along its pin's longer side (resistors' heads and other
-pins that hold today's pads would turn theirs, and their blocks' goldens move);
-a child's pin drawn a pad's length across too (a column then is wider than a
-parent needs while upright, and every turned child's column a parameter of its
-turn).
+(graph_footprints/pin_lengths.rs, `pin_length`, `pin_lengths`). The length is
+the PDK's figure, as the pad is, which the lowering reads; the expansion and
+`stick_check` read none of it. It is one difference between the piece's two ends
+along it, the pad's length less the piece's width, as the wire stands half its
+width past each end, stated in every pass, the discovery problem's, the
+single-cut pass's, the decide pass's and the drawing request's, whose check
+holds it as any row: a row of the model, with no level and no tie. Each piece's
+own width says whether it applies, so two pins that a symmetry statement pairs
+are held alike. An export with `parts`, a rail's pin and its continuations, is
+held whole, as the one rectangle that it draws: its outer ends along the rail,
+each the far edge of the last member segment that goes that way, or the rail's
+own end, which moves with the rail's row and frame, at least the pad's length
+apart wherever the rail is a pad wide across (`rail_pin_length`), as commit
+0a1bfd2bd found a gf180mcuD m2 rail 285 nm long, continued 5 nm, drawn a pin 290
+nm long that no parent's via2 lands on. A pin of the rows alone, a terminal or a
+rail that no segment continues, takes none, as the lowering draws none of it.
+Where the piece lacks length, its join or the cell's edge moves a nm for each
+nm: on gf180mcuD, where m2's least width is a via2 pad's width across, the input
+pins' m2 stubs of the OTA, the fast OTA and the double tail, 285 nm from the
+cell's edge to their joins, grew 95 nm, to 380 nm; no column's pin piece moved,
+nor anything on sky130A, where no pin at its layer's least width holds a pad
+across (proposals/done/stick_column_places.md, step 6). On sky130A Ledare's
+fixture `drawn` took its `g` pin column across the cell, beyond the row, as its
+piece below its gate's track was 335 nm, shorter than a via3's pad; at its 330
+nm the rule holds that piece 380 nm long, so the fixture writes it
+`pin = "bottom"`, within the row's ends as on gf180mcuD, which leaves its cell
+0.63 um narrower and as tall: the parents that place it unturned narrower with
+it, and those that turn it a quarter shorter. *Rejected:* a length that the
+diagram states (each child's tables gain a figure of the PDK's via rules, which
+the lowering knows, and a lack shows only in the parent's lowering, as a
+conflict); every exported pin piece held a pad long, whatever its width (it asks
+1.18 um of every sky130A m4 pin for a via4 whose pad a 300 nm pin can't hold
+across, and moves the input stubs of the three blocks on both PDKs and a
+fixture's m4 pins, where no parent's via could land on them); a parent's pad
+that overhangs the child's pin, which the lowering proves apart from what faces
+it (the entry on resistors' terminals rejects it for the same proof; Python's
+`Layout.connect`, until stick_hierarchy.md's step 9 deleted it, landed such a
+pad on the inverter's pin: the buffer's middle node's via on the first
+inverter's output pin stood 0.195 µm above the pad of the via that the pin
+starts at, both 15 nm wider than the pin, a notch between them that failed
+met3.2; the overhang would also stand over the child's own fill, which the
+child's fill gives way to on `m1` to `m5` (proposals/done/fill_under_parents.md,
+step 2), where `over_reserved` refused it before); every `pin` column at least a
+pad wide, as Python's are (it would move the sky130A goldens of ten blocks and
+two framework diagrams that no parent lands on); the `width` statement on the
+pins' nets (it sizes all of a net's metal on a layer, and is the lowering's
+technique, where this is a pin's drawn width); a pad always along its pin's
+longer side (resistors' heads and other pins that hold today's pads would turn
+theirs, and their blocks' goldens move); a child's pin drawn a pad's length
+across too (a column then is wider than a parent needs while upright, and every
+turned child's column a parameter of its turn).
 
 **A column's exported pin geometry is stated explicitly in
 `interface(ports = [...])` — whole column (`col`), edge piece
@@ -11599,10 +11603,10 @@ shapes': each held point at or right of the object's left edge and at or left of
 its right edge. A via's pads, and with them where an end holds its point, depend
 on its room for its cuts, which the passes learn in turn, so each pass states a
 within of the item's shapes in the form that holds every layout that a later
-pass's does (graph_footprints.rs, `withins`): a segment's wire, which no room
-changes, exactly in every pass; a via in the single-cut pass, which draws every
-via at one cut before it knows which take two, by its point alone, within the
-object, as every room's pads and cuts stand about the point, their outermost
+pass's does (graph_footprints/withins.rs, `withins`): a segment's wire, which no
+room changes, exactly in every pass; a via in the single-cut pass, which draws
+every via at one cut before it knows which take two, by its point alone, within
+the object, as every room's pads and cuts stand about the point, their outermost
 edges either side of it, where one cut's pads would be no bound of the final
 ones (one cut's may be wider along x, gf180mcuD's unlanded m2 pad 520 nm at one
 cut and 380 at two along y) and an end's place would be one cut's; a via whose
@@ -12125,32 +12129,32 @@ their written order strictly, which took them to 167 alone; the within leaves
 them at 167, and at 183 on sky130A, as the passes that find the completion's
 candidates hold a landing's via by its point within the rail, the single-cut
 pass, or by the least that any of its rooms asks, the discovery problem
-(graph_footprints.rs, `withins`), neither at the end. No block's area moved with
-it, and only the Miller OTA's cell. The end is the one on the side where the
-strap's other joins stand, counted among its joins one after another, an empty
-bracket as none (`Strap::landing_end`), which the front end's checks and points
-and the expansion all read, so that none of them can take another end; a rail
-with joins on both sides, or with none, has no such side, and the front end
-refuses it at its place until the format defines one, rather than holding it at
-an end that the format doesn't give, as the symmetry points' convention of its
-left end would. One end of a rail takes one strap: two straps that landed on it
-would put their vias, each flush with the end on m1, and so their cuts, in one
-place, which no diagram needs; so the front end refuses the second at its place,
-as the text alone decides it, where each strap stands in a variant and which end
-it lands on (stick_format.md, "Each variant checks", "Drawing"), until a diagram
-needs it, which then lists the joins of both in one strap. *Rejected for the
-second strap:* the refusal in the expansion (it needs no placed rows, and
-`stick_check` would pass a diagram that the expansion always refuses); the
-second landing held at the end too (the lowering would have to draw two vias of
-one net with their cuts at one place, which no diagram asks and no test of the
-lowering's holds). *Rejected:* the rail's m1 taken on past its end to the
-landing, as a column beyond the rail's end lands ("A landing's pad on a rail is
-the rail's metal, ...": it changes the drawn cell, and the strap would land
-beyond the rail, against the format's text); orders of the landing's via against
-what stands near it, a row's bound or the rail's straps (stricter than the end
-that the format says, as for a column within a band's ends); `anchors`' hold of
-a segment that continues a rail (it holds only a segment on the rail's own
-layer, m1, and a probe that held a strap's pin there failed the Miller OTA,
+(graph_footprints/withins.rs, `withins`), neither at the end. No block's area
+moved with it, and only the Miller OTA's cell. The end is the one on the side
+where the strap's other joins stand, counted among its joins one after another,
+an empty bracket as none (`Strap::landing_end`), which the front end's checks
+and points and the expansion all read, so that none of them can take another
+end; a rail with joins on both sides, or with none, has no such side, and the
+front end refuses it at its place until the format defines one, rather than
+holding it at an end that the format doesn't give, as the symmetry points'
+convention of its left end would. One end of a rail takes one strap: two straps
+that landed on it would put their vias, each flush with the end on m1, and so
+their cuts, in one place, which no diagram needs; so the front end refuses the
+second at its place, as the text alone decides it, where each strap stands in a
+variant and which end it lands on (stick_format.md, "Each variant checks",
+"Drawing"), until a diagram needs it, which then lists the joins of both in one
+strap. *Rejected for the second strap:* the refusal in the expansion (it needs
+no placed rows, and `stick_check` would pass a diagram that the expansion always
+refuses); the second landing held at the end too (the lowering would have to
+draw two vias of one net with their cuts at one place, which no diagram asks and
+no test of the lowering's holds). *Rejected:* the rail's m1 taken on past its
+end to the landing, as a column beyond the rail's end lands ("A landing's pad on
+a rail is the rail's metal, ...": it changes the drawn cell, and the strap would
+land beyond the rail, against the format's text); orders of the landing's via
+against what stands near it, a row's bound or the rail's straps (stricter than
+the end that the format says, as for a column within a band's ends); `anchors`'
+hold of a segment that continues a rail (it holds only a segment on the rail's
+own layer, m1, and a probe that held a strap's pin there failed the Miller OTA,
 whose `ground` continues on m1 from that end already); the via's point at the
 end (its pad would overhang the rail, against the pin's window and the format's
 text); the landing beyond every other join of the rail (stricter than the end
@@ -12755,11 +12759,11 @@ via on it, over what stands on `$bottom` between; and `step_right_*` and
 `STEP_ALLOWED`) is a copper group on `$mid` of the two vias and the step, the
 step in `area_waived`, with no cover: the step runs straight between the vias'
 pads on their axis, so the group's shapes overlap into one piece without one,
-which the lowering proves (graph_footprints.rs, `copper_groups`) as it proves
-any group's. Each via takes its own cuts: the lowering's cut choices, end pads
-and rooms are each node's, so a statement of two cuts along x at `low_via` and
-along y at `high_via` draws them so, and leaves out the stacked via, one node
-bound to both slots of which the statements ask conflicting cuts
+which the lowering proves (graph_footprints/copper_groups.rs, `copper_groups`)
+as it proves any group's. Each via takes its own cuts: the lowering's cut
+choices, end pads and rooms are each node's, so a statement of two cuts along x
+at `low_via` and along y at `high_via` draws them so, and leaves out the stacked
+via, one node bound to both slots of which the statements ask conflicting cuts
 (`Sites::excluded`), as does `no_end_pads` at one slot alone. The lowering
 needed no change: the joint-enumeration oracle
 (program/catalogue_oracle_tests.rs) holds the family on both PDKs, m1 to m3 and

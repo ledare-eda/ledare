@@ -2821,7 +2821,7 @@ impl<S: Solver + Clone> Constraints<S> {
     /// differences alone is a wire's length, `after - before`, whose own
     /// difference, `after >= before + grid`, bounds it, so that a flow of
     /// one unit along each wire's difference is its dual's
-    /// (graph_footprints.rs, `segment_footprints`), or K times the cell's
+    /// (graph_footprints/wires.rs, `segment_footprints`), or K times the cell's
     /// box's height or width, which the pads and the shapes within it
     /// bound, so that a flow of K from its low edge to its high one through
     /// any of them is its dual's (graph_rows.rs, `edges`).

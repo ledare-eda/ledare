@@ -705,7 +705,7 @@ struct ContactBox {
 }
 
 /// Whether `b` contains at least one point on `grid` relative to
-/// `(frame_at, row_at)` (matching `graph_footprints::rect_bounds_for_footprint`).
+/// `(frame_at, row_at)` (matching site_fit.rs's `rect_bounds_for_footprint`).
 fn box_on_grid(b: ContactBox, frame_at: i128, row_at: i128, grid: i128) -> bool {
     let ceil_div = |n: i128| -floor_div_wide(-n, grid);
     ceil_div(b.lx - frame_at) + ceil_div(frame_at - b.hx) <= 0
@@ -2532,7 +2532,7 @@ pub fn order_differences_with(
 /// The differences by which the two items of `order`, of one net, share at
 /// least their layer's least width along its axis (`SpatialOrder.meets`), on
 /// each of its layers: each item's own shape there, a via's pad, the first of
-/// its extents (`graph_footprints::extents`), and not the caps of the wires
+/// its extents (`graph_footprints::orders::extents`), and not the caps of the wires
 /// that end at it, narrower than the pad that covers them, which needn't
 /// share the width too. Refused where an order names other than two items, or
 /// an item without a shape on a layer.
@@ -4059,9 +4059,9 @@ pub fn least_length(
 /// (`least_overhung_length`): its wire, `wide` wide; at an end that it
 /// stands past (`overhung`, its low end's and its high end's), nothing
 /// more along it, as its far end there reaches at least as far as the end's
-/// pads do (graph_footprints.rs, `overhang_end`); at an end that it doesn't,
-/// what its pads there, `before` or `after` about its point, stand past the
-/// wire's end within its strip; and what stands of the two ends' pads
+/// pads do (graph_footprints/wires.rs, `overhang_end`); at an end that it
+/// doesn't, what its pads there, `before` or `after` about its point, stand
+/// past the wire's end within its strip; and what stands of the two ends' pads
 /// outside the wire's strip across it, of the end that holds more of it
 /// alone, as the two ends' may overlap one another where the points stand
 /// near. Each of those parts overlaps no other, wherever along the wire

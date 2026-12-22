@@ -122,7 +122,7 @@ fn it_goes_on_one_way_from_a_wire_that_continues_the_rail() {
 /// A via's pad on a rail 1 um tall, taller than the pad, that no width
 /// widens stands at the rail's middle across it, though its run down to the
 /// bottom edge would be shorter with the pad lower in the rail
-/// (graph_footprints.rs's `centred`).
+/// (graph_footprints/pin_windows.rs's `centred`).
 #[test]
 fn a_pad_on_a_rail_stands_at_its_middle_across_it() {
     let mut placed = placed_on_a_wide_rail();
