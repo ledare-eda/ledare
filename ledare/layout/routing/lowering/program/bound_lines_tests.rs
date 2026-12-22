@@ -2533,7 +2533,7 @@ struct SolvedCore {
 
 /// Exact whole-frame alignment shift `(a - b) / 4` nm aligning a second frame's
 /// landmark `b` (in quarter nm) to a reference frame's landmark `a` (in quarter
-/// nm), per `docs/proposals/physical_interface_checks.md`. Requires `(a - b)`
+/// nm), per `docs/proposals/done/physical_interface_checks.md`. Requires `(a - b)`
 /// divisible by `4 * grid` without rounding.
 fn exact_align_shift_nm(
     ref_name: &str,

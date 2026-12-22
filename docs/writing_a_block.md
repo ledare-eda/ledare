@@ -1343,10 +1343,13 @@ without resetting the camera or switching mode):
 
 For blocks drawn from a stick diagram (`.stk`) or procedural layout
 (`.stk.star`), `:<block>_<pdk>_view` writes an interactive layout view,
-`<block>_<pdk>_view.html`, that morphs between **Logical**, **Proportional**,
-and **Mask** modes on one Canvas 2D viewport with KLayout layers, statements,
-devices, nets, and lowering choices (and a plain-text summary in its `summary`
-output group):
+`<block>_<pdk>_view.html`, that transitions between **Logical**,
+**Proportional**, **Mask**, and **Interface** modes on one Canvas 2D viewport
+with KLayout layers, devices, nets, **Ports** (declared sites, port groups,
+forwarding, and `connect` / `MUST BRIDGE` requirements), **Iface** (published
+landmarks, abutting edges, mating offers, continuable ends, and placed child
+boundaries), statements, and lowering choices (and a plain-text summary in its
+`summary` output group):
 
 ```sh
 bazel build //blocks/ota:ota_sky130A_view
@@ -1441,8 +1444,8 @@ bazel build --output_groups=all_curves //blocks/double_tail:double_tail_gf180mcu
 ```
 
 `@ledare//ledare/view/layout:layout_view_png` renders any generated HTML view
-headlessly to PNG (`--html=... --output=... --mode=logical|prop|mask`, plus
-optional `--focus=<json>` to apply a host focus before rendering).
+headlessly to PNG (`--html=... --output=... --mode=logical|prop|mask|interface`,
+plus optional `--focus=<json>` to apply a host focus before rendering).
 
 ## BUILD
 

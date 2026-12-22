@@ -5,11 +5,45 @@ SPDX-License-Identifier: Apache-2.0
 
 # Physical interfaces for hierarchical layouts
 
-**Draft for review.** The examples below propose a language change. Today
-[Stick](../stick_format.md#edges-and-pins) exports pins on the objects that draw
-them. This draft builds on
-[ordered schematic port groups](https://github.com/ledare-eda/ledare/pull/543).
-It changes no implementation or block.
+Status: implemented on 2026-12-22 (proposed in #537, building on ordered
+schematic port groups in #543 / #544 / #546 / #548 / #552). The text below is
+the proposal as approved, so "today" describes `main` before the work. The
+decisions recorded in
+[decisions/layout_library.md](../../internal/decisions/layout_library.md) and
+[decisions/routing.md](../../internal/decisions/routing.md) and the public
+guides ([stick_format.md](../../stick_format.md),
+[procedural_layouts.md](../../procedural_layouts.md),
+[layout.md](../../layout.md), and
+[writing_a_block.md](../../writing_a_block.md)) state what was built:
+
+- **Bound-line positioning solver and independent verification:** #557.
+- **Physical interface schema, canonical regions, child bindings, and Bazel
+  boundary:** #558.
+- **Pre-union `DrawingBindings` provenance and subcell flattening:** #562.
+- **Stick and procedural `interface(...)` authoring, unions, line operations,
+  and site filters:** #565.
+- **Private subcell interfaces, whole-pin forwarding, and exact-site
+  forwarding:** #572.
+- **Continuable child rails, straight-path tracing, and two-end anchors:** #574.
+- **Mating offers, checked abutment gating, facing-end `meet`, and `line_at`
+  verification:** #576.
+- **External wiring graph, `connect` coverage, `no_connect`, private-site, and
+  witness checks:** #578 and #584.
+- **Corpus migration across blocks, framework tests, and layout fixtures:**
+  #582, #583, and #586.
+- **Exact nonrectangular access-site routing, escape lanes, cut clipping, and
+  symmetry:** #587.
+- **Interactive layout viewer Interface mode, placed child boundaries, and
+  refreshed README screenshots:** #588 and #589.
+- **Retirement of `EdgePin`, `pins_at`, schematic `Port.edge`, legacy layout
+  syntax (`pin = ...`, `pass_through`, `align_axes`, imperative `export`,
+  standalone `abut`), `checked_interface`, and non-checked fallbacks:** #590 and
+  #602.
+
+Unchecked projections remain only for `ExternalGds` (which publication and child
+validation unconditionally refuse). Syntax renames such as `expose(port(...))`
+and `reaches(port_group(...))` are intentionally deferred to the separate
+[explicit references proposal](../explicit_references.md).
 
 Review the [complete layout examples](physical_interface_examples.md) alongside
 the six design cases. The [implementation study](physical_interface_checks.md)
@@ -29,9 +63,9 @@ layout checks.
 
 ## Reading a block's interface
 
-Start with [the inverter](../../blocks/inverter/inverter.stk). Its author
+Start with [the inverter](../../../blocks/inverter/inverter.stk). Its author
 already sizes the pin columns for the pads of vias that **another block** will
-draw. Its [buffer](../../blocks/buffer/buffer.stk) places two inverters and
+draw. Its [buffer](../../../blocks/buffer/buffer.stk) places two inverters and
 joins their pins from m4. The inverter checks that its exported columns exist on
 the right nets, that its signal pins reach the top and that it can abut its
 neighbours. The buffer checks whether its m4 route fits both instances. Keep the
@@ -140,7 +174,7 @@ the destination and both sources, regardless of declaration order.
 
 ### One pin can have several connection sites
 
-The [naming rules](../concepts.md#names-inside-a-block) stay as they are. A
+The [naming rules](../../concepts.md#names-inside-a-block) stay as they are. A
 block declares a **port**. An instance of that block has a **pin** of that name.
 A **connection site** is a place on that pin the parent can address separately.
 Each site offers **one contiguous region of conductor on one layer**. A join
@@ -159,7 +193,7 @@ contacts(pump, "busy", only = [site("XC.busy", "lower")])
 - Keep the circuit reference and the site in separate fields in the API, build
   products, diagnostics and viewer. A report might say
   `X1/XC.busy: missing attachment at site lower`. Only `X1/XC.busy` is the
-  reference. The [reference grammar](../../ledare/circuit/references.rs)
+  reference. The [reference grammar](../../../ledare/circuit/references.rs)
   reserves the dot for a device terminal or instance pin and rejects a second
   dot. Brackets already occur in net names.
 - A site name is an identifier local to a port, stable under rotation,
@@ -167,13 +201,13 @@ contacts(pump, "busy", only = [site("XC.busy", "lower")])
   before mapping that pin to a parent net. Two pins tied together still have
   distinct sites. A parent can select only the sites the direct child exports.
   Keep a forwarded site's origin for diagnostics.
-- The [row's numbered pins](../layout.md), such as `stages.X1.a.0`, are local
+- The [row's numbered pins](../../layout.md), such as `stages.X1.a.0`, are local
   layout handles. Their order supplies no public identity. A procedural
   `terminal` is a routing graph node. A single site may need two such nodes to
   continue a rail in opposite directions. Keep the solver's existing
   construction choices (`Site`) independent of these public connection sites.
 - Leave `v("DUT/XC.busy")` and the
-  [mean over the pin's points](../bench_format.md#a-terminals-or-a-pins-voltage)
+  [mean over the pin's points](../../bench_format.md#a-terminals-or-a-pins-voltage)
   unchanged. Naming or regrouping access to unchanged pin shapes must neither
   move nor reweight extraction points. Measuring a voltage at one site would
   require separate semantics.
@@ -184,7 +218,7 @@ Build on [per-pin selection](https://github.com/ledare-eda/ledare/pull/535).
 Keep the row and parent net. A bare pin selects all its non-optional sites. A
 `site` selects one named site. Both forms work in `contacts` and `contact_set`.
 This extends Stick to selections
-[previously left to scripts](../internal/decisions/routing.md#stick-diagrams).
+[previously left to scripts](../../internal/decisions/routing.md#stick-diagrams).
 Assume both sites below are non-optional.
 
 ```python
@@ -225,10 +259,10 @@ pins. Strings in `only_sites` and `without_sites` always name sites.
 
 ### Private subcells
 
-A [subcell](../stick_format.md#subcells) partitions the drawing of one circuit.
-Its immediate caller needs to know where it can make a connection, just as a
-block placing a child does. Use the same `interface`, `ports`, `landmarks` and
-`guarantees` in both places. The circuit determines the block ports. The
+A [subcell](../../stick_format.md#subcells) partitions the drawing of one
+circuit. Its immediate caller needs to know where it can make a connection, just
+as a block placing a child does. Use the same `interface`, `ports`, `landmarks`
+and `guarantees` in both places. The circuit determines the block ports. The
 existing cut determines the private ports, exactly the nets crossing the cut in
 that variant, including internal nets. A private port adds no schematic name.
 Use `optional_sites` here too. A private layout can add access to a ground rail
@@ -367,7 +401,7 @@ their common metal. Use the whole column as one site if either end will do.
 Use either one positional region (an unnamed site) or a nonempty dictionary of
 named sites. In Stick require a literal dictionary with string literals as keys.
 Reject duplicate keys at the second occurrence before constructing the mapping,
-as [Stick does for turns](../../ledare/layout/stick/frontend/read.rs). Keep
+as [Stick does for turns](../../../ledare/layout/stick/frontend/read.rs). Keep
 declaration order for editing and source locations for each key and value. Order
 assigns no priority, geometry or identity. Scripts can build dictionaries
 dynamically and return the same `port` values.
@@ -378,7 +412,7 @@ through overlap or shared edges of positive length. A corner alone does not
 connect two pieces. Preserve notches and holes. Never follow unselected metal to
 bridge a gap. On one layer the interiors of distinct sites must be disjoint.
 
-Consider [the OTA](../../blocks/ota/ota.stk). Give the bias strap a label and
+Consider [the OTA](../../../blocks/ota/ota.stk). Give the bias strap a label and
 use the same declaration for every finger count.
 
 ```python
@@ -451,12 +485,12 @@ right columns wired only to each other. LVS can pass through the internal
 shorts. Under `all_of` the right branch fails at both instances. Each right
 column reaches a sibling but neither reaches the feed.
 
-The [Miller OTA](../../blocks/miller_ota/README.md) illustrates when to keep one
-site. Its output serves a feedback capacitor above and an array below. Expose
-the [GF180 output column](../../blocks/miller_ota/miller_ota.stk) as one site.
-The parent can attach at both ends and use the column to carry the signal.
-Splitting it into two sites and requiring both would demand a path around the
-amplifier.
+The [Miller OTA](../../../blocks/miller_ota/README.md) illustrates when to keep
+one site. Its output serves a feedback capacitor above and an array below.
+Expose the [GF180 output column](../../../blocks/miller_ota/miller_ota.stk) as
+one site. The parent can attach at both ends and use the column to carry the
+signal. Splitting it into two sites and requiring both would demand a path
+around the amplifier.
 
 **Repeat `connect` when several requirements apply to the same port.** For a
 bank with a choice of two feeds per bit, write one line per bit.
@@ -533,15 +567,15 @@ obstructs a route. Whole forwards, script enumeration and the viewer retain
   connected metal.
 
 **`connect` describes how to wire a pin when used.** A parent using
-[`outn = no_connect()`](../schematic_scripts.md) can still leave an unused
+[`outn = no_connect()`](../../schematic_scripts.md) can still leave an unused
 output open after its author adds a second access site. Check that the block can
 meet its internal obligations without help on that port. Ledare derives
 [whether a port can be left open](physical_interface_checks.md#leaving-a-pin-open).
 A wrapper can make this possible by joining the branches itself. A transparent
 forward alone preserves the child's answer. The child's own
-[`no_connect = True`](../schematic_format.md#ports) means zero schematic pins on
-that port inside the child. Its layout still exports the port and its substrate
-taps still need checking.
+[`no_connect = True`](../../schematic_format.md#ports) means zero schematic pins
+on that port inside the child. Its layout still exports the port and its
+substrate taps still need checking.
 
 ### Evidence of a connection
 
@@ -570,7 +604,7 @@ time of checking determines where a declaration belongs.
 | `connect` | `requires_from_parent`. Check the placement or carry the duty forward |
 | `continuable` | `guarantees`. The caller decides whether to use the offered end |
 | Inline `pin` and `pass_through` | Replace both with explicit interface exports at every level of Stick |
-| Other [implementation statements](../stick_format.md#other-statements) | Keep their existing locations, order, reasons and checks. Keep symmetry declarations in their own section |
+| Other [implementation statements](../../stick_format.md#other-statements) | Keep their existing locations, order, reasons and checks. Keep symmetry declarations in their own section |
 
 For example, `exact_gap` and `single_cuts` both fix choices the solver would
 otherwise make. Splitting them between `constraints` and `statements` would make
@@ -588,13 +622,13 @@ actual position as the design changes. A private conductor alone is never an
 attachment site.
 
 **Abutment.** Check
-[the existing margins](../layout.md#cells-that-abut-their-neighbours) on the
+[the existing margins](../../layout.md#cells-that-abut-their-neighbours) on the
 named local edges. Preserve `Geometry.abutting` and verify it agrees with the
-published sides. The [placer](../../ledare/layout/rows/instances.rs) checks both
-facing declarations and the actual seam after placement. An edge that happens to
-have enough clearance supplies no such promise. The parent may leave a gap. Keep
-private subcell abutment local to its placer. No example needs a mandatory
-neighbour or a special termination cell.
+published sides. The [placer](../../../ledare/layout/rows/instances.rs) checks
+both facing declarations and the actual seam after placement. An edge that
+happens to have enough clearance supplies no such promise. The parent may leave
+a gap. Keep private subcell abutment local to its placer. No example needs a
+mandatory neighbour or a special termination cell.
 
 On a declared abutting side an exported pin needs an offered end there to
 qualify for the margin exception. For example, a column offered only at the top
@@ -615,8 +649,9 @@ positions.
 
 ### Promising access at an edge
 
-Move the [schematic port's edge](../layout.md#pins-and-the-edges-a-parent-joins)
-to the physical interface. In the schematic write `out("y")`. The inverter's
+Move the
+[schematic port's edge](../../layout.md#pins-and-the-edges-a-parent-joins) to
+the physical interface. In the schematic write `out("y")`. The inverter's
 `port("y", y_pin)` exposes the entire column. With `reaches("y", to = "top")`
 the child offers its top end for `meet`. The buffer can still land partway up
 it.
@@ -712,15 +747,15 @@ site. A parent can use `midline(site("X.vref"))` for that strip and
 strip. Reoffer its ends and republish any landmarks and positions explicitly. An
 identically named landmark and port carry no implicit association.
 
-Keep the [existing local coordinates](../layout.md#stated-pin-positions) at each
-level, including private subcells. `line_at` constrains only the freedom the
-layout already has. The first frame's axis and the native origin of its bottom
-row stay fixed. A parent can move a placed child where placement permits. It
-cannot change the drawing inside it. See
+Keep the [existing local coordinates](../../layout.md#stated-pin-positions) at
+each level, including private subcells. `line_at` constrains only the freedom
+the layout already has. The first frame's axis and the native origin of its
+bottom row stay fixed. A parent can move a placed child where placement permits.
+It cannot change the drawing inside it. See
 [position checks](physical_interface_checks.md#conductors-and-positions).
 
 Use relative constraints when the implementation only needs a bound. The
-[FD OTA](../../blocks/fd_ota/fd_ota.stk) uses
+[FD OTA](../../../blocks/fd_ota/fd_ota.stk) uses
 `most_gap(outp_p, outn_p, out_pin_gap)` to let the solver bring symmetric
 outputs closer together. Fix a coordinate when that degree of freedom really is
 gone.
@@ -825,7 +860,7 @@ tests. Reproducing them must not require a separate project.
 ### 1. Inverter and buffer
 
 For the inverter above, leave the
-[buffer's two-stage row](../../blocks/buffer/buffer.stk) and its
+[buffer's two-stage row](../../../blocks/buffer/buffer.stk) and its
 `wire("mid", contacts(stages, "mid"), layer = "m4")` intact. Bind an exported
 wire itself, e.g. `y_out := wire("y", ..., to = ["left", "right"])`, then
 `port("y", y_out)`. A track can contain multiple wires.
@@ -860,9 +895,9 @@ feasible heights.
 
 ### 3. StrongARM on the two DAC arrays
 
-Move [the StrongARM's](../../blocks/strongarm/strongarm.stk) existing edge and
-position commitments into its interface. The
-[two clock columns](../../blocks/strongarm/README.md) already join on an
+Move [the StrongARM's](../../../blocks/strongarm/strongarm.stk) existing edge
+and position commitments into its interface. The
+[two clock columns](../../../blocks/strongarm/README.md) already join on an
 internal track. Give the parent a name for each feed and require both in this
 design.
 
@@ -911,13 +946,13 @@ the input ends still have to reach the bottom. Each CDAC offers
 straight rectangle. The wrapper can offer its other end at the bottom after
 checking the column against its own outline. The CDAC cannot promise
 `abut("top")` for the whole side. Its
-[top margin](../../blocks/dac_comparator/README.md) contains other metal. Keep
-the existing spacing checks between actual shapes at zero gap and DRC on the
-assembled cell. The assembly checks its own
+[top margin](../../../blocks/dac_comparator/README.md) contains other metal.
+Keep the existing spacing checks between actual shapes at zero gap and DRC on
+the assembled cell. The assembly checks its own
 [forwarded ports](physical_interface_examples.md#dac-comparator) afresh. It uses
 actual end positions without hard-coding the input pitch.
 
-The [assembly](../../blocks/dac_comparator/dac_comparator.stk) owns these
+The [assembly](../../../blocks/dac_comparator/dac_comparator.stk) owns these
 implementation statements.
 
 ```python
@@ -939,7 +974,7 @@ clock attachment of its own.
 
 The assembly requests both extensions with
 `contacts(comparator, "vdd", continues = True)`. Today
-[Stick exports just the two wings](../stick_format.md#rows-of-cells). To give
+[Stick exports just the two wings](../../stick_format.md#rows-of-cells). To give
 the next parent one continuous rail, include XC's public rail too.
 
 ```python
@@ -972,12 +1007,12 @@ sites of the same child cannot short them together.
 
 #### A variable number of bottom plates
 
-The [array's schematic](../../blocks/cdac/cdac.schi.star) declares
+The [array's schematic](../../../blocks/cdac/cdac.schi.star) declares
 `bottom_plates` under the
 [port group proposal](https://github.com/ledare-eda/ledare/pull/543). Its
-[parent schematic](../../blocks/dac_comparator/dac_comparator.schi.star) reads
-`array.port_group("bottom_plates")`. The fixed Stick parent selects that same
-group on each instance.
+[parent schematic](../../../blocks/dac_comparator/dac_comparator.schi.star)
+reads `array.port_group("bottom_plates")`. The fixed Stick parent selects that
+same group on each instance.
 
 ```python
 ports = [
@@ -1009,20 +1044,20 @@ its ports are grouped. Mirroring XP changes physical order and preserves group
 order.
 
 The study uses the GF180 outer dimensions from the
-[array](../../blocks/cdac/cdac_layout_golden.txtpb),
-[comparator](../../blocks/strongarm/golden/strongarm_layout_golden.txtpb) and
-[assembly](../../blocks/dac_comparator/dac_comparator_layout_golden.txtpb)
-goldens, and the [documented seam](../../blocks/dac_comparator/README.md). The
-seam detail enlarges the pitch. Neither pin widths nor fault drawings are
+[array](../../../blocks/cdac/cdac_layout_golden.txtpb),
+[comparator](../../../blocks/strongarm/golden/strongarm_layout_golden.txtpb) and
+[assembly](../../../blocks/dac_comparator/dac_comparator_layout_golden.txtpb)
+goldens, and the [documented seam](../../../blocks/dac_comparator/README.md).
+The seam detail enlarges the pitch. Neither pin widths nor fault drawings are
 measurements.
 
 ### 4. Resistor preamp and a wrapper
 
-Give [the preamp](../../blocks/resistor_preamp/resistor_preamp.stk) the two-site
-`vdd` example above, and likewise for `vss`. Choose `all_of` for both supplies
-to exercise forwarding through a wrapper. In
-[the wrapper](../../blocks/resistor_preamp/resistor_preamp_parent.stk), name the
-wires on the signal tracks and forward the supplies.
+Give [the preamp](../../../blocks/resistor_preamp/resistor_preamp.stk) the
+two-site `vdd` example above, and likewise for `vss`. Choose `all_of` for both
+supplies to exercise forwarding through a wrapper. In
+[the wrapper](../../../blocks/resistor_preamp/resistor_preamp_parent.stk), name
+the wires on the signal tracks and forward the supplies.
 
 ```python
 ports = [
@@ -1049,7 +1084,7 @@ Suppose X requires both left and right. Extend each independently to a new
 wrapper site, A and B respectively. Requiring both works. Offering either fails
 because the next parent could legally use A alone, leaving right fed only
 through X. Join the extensions with a strap and either choice works. The
-[procedural parent](../../blocks/resistor_preamp/resistor_preamp_supply_parent.stk.star)
+[procedural parent](../../../blocks/resistor_preamp/resistor_preamp_supply_parent.stk.star)
 already joins two feeds and exports one site on the strap.
 
 The wrapper can also expose one child site directly and a new track serving the
@@ -1261,13 +1296,13 @@ for a case where merely wiring a branch to two more loads would be insufficient.
 A broad m3 column and m4 track can still produce too few cuts. Inspect the
 actual cut count at each attachment. Feeding every column does **not** establish
 equal current per feed. Keep the existing conservative
-[electromigration checks](../writing_a_block.md) until a separate proposal can
-justify different current assumptions from verified electrical evidence.
+[electromigration checks](../../writing_a_block.md) until a separate proposal
+can justify different current assumptions from verified electrical evidence.
 
 ## What a human should be able to review
 
 Put **Interface** before **Logical**, **Proportional** and **Mask** in the
-[layout viewer](../writing_a_block.md#looking-at-a-layout). Keep the existing
+[layout viewer](../../writing_a_block.md#looking-at-a-layout). Keep the existing
 Mask-only path. Use one drawing of a block's interface in three contexts.
 
 - **Interface** shows this block's outline, exported resources, promises and
@@ -1276,8 +1311,8 @@ Mask-only path. Use one drawing of a block's interface in three contexts.
   Distinguish a promised alignment from an incidental one. Leave electrical
   symbols to the schematic viewer.
 - **Logical** opens this block one level. Draw each placed child's interface in
-  place of its [instance rectangle](../../ledare/view/layout/scene/rows.rs). Use
-  the parent's logical coordinates for shared attachment points. Allocate
+  place of its [instance rectangle](../../../ledare/view/layout/scene/rows.rs).
+  Use the parent's logical coordinates for shared attachment points. Allocate
   readable space for other features in order. Never independently rescale a pin
   away from the wire attached to it. A parent's internal `busy` appears here and
   disappears when the assembly is collapsed.
@@ -1336,9 +1371,9 @@ picture.
 
 ## Proposed build boundary
 
-Follow [hierarchical matching](done/hierarchical_matching.md) in keeping
-interface, evidence and judgment separate. The build remains bottom up. A change
-to a parent never asks its children to redraw.
+Follow [hierarchical matching](hierarchical_matching.md) in keeping interface,
+evidence and judgment separate. The build remains bottom up. A change to a
+parent never asks its children to redraw.
 
 1. Resolve the authored declarations per variant and PDK. Keep public names,
    local support handles, locations and policy in typed data. Keep child
@@ -1346,7 +1381,7 @@ to a parent never asks its children to redraw.
    selections against declared targets at placement. Lower Stick and scripts
    through the same representation.
 2. Emit a versioned `physical_interface.binpb` alongside the drawn block for
-   each PDK. Reuse [cell](../../ledare/layout/cell.proto) and placement
+   each PDK. Reuse [cell](../../../ledare/layout/cell.proto) and placement
    identities. Bind to the exact target, PDK, cell fingerprint and resolved
    declaration inputs. Changing policy alone must invalidate consumers. Store
    local bounds, exact line landmarks, ports with group membership and order
@@ -1495,7 +1530,7 @@ language while it is still easy to change.
   different arms on one site, including perpendicular ones. Test an incidental
   end at an abutting side and an explicitly offered end with finishing metal.
 - **Unused outputs.** Add a second site to the
-  [open output fixture](../../ledare/tests/script_layout_test/open_pin.schi.star).
+  [open output fixture](../../../ledare/tests/script_layout_test/open_pin.schi.star).
   Leave the output open directly and through a wrapper. Contrast a forward that
   would strand internal loads with the same wrapper after it joins the branches
   locally.
@@ -1554,7 +1589,7 @@ Leave that routing change separate. Improving the router should expand the
 offers it accepts without changing the language or stored strip.
 
 A physical connection requirement plays the same role as a geometric
-[matching intent](../intents.md). A designer can require both supply columns
+[matching intent](../../intents.md). A designer can require both supply columns
 without proving that one would fail. Passing a simulation cannot waive a missing
 feed. Feeding both establishes neither the voltage at each column nor the
 performance of the circuit.

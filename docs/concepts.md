@@ -58,11 +58,13 @@ from that target, whose own suite qualifies it at those sizes and requirements.
 A different size or use is a declared variant. The parent's spec also checks the
 assembled circuit as a whole.
 
-Each child draws its own layout and pins independently of its parent. The parent
-places and connects those cells. A block without a spec, or that lists a
-shortfall that a foundry or its use would reject, of DRC, of a foundry's rule
-that Ledare checks, or of its spec after layout, is unfinished, and cannot be
-used by another block. See
+Each child draws its own layout and publishes a checked physical interface
+(`interface(...)`) independently of its parent, declaring its exported sites,
+landmarks, abutment and continuation offers, and parent connection requirements.
+The parent places and connects those cells against their published interfaces. A
+block without a spec, or that lists a shortfall that a foundry or its use would
+reject, of DRC, of a foundry's rule that Ledare checks, or of its spec after
+layout, is unfinished, and cannot be used by another block. See
 [Blocks of blocks](writing_a_block.md#blocks-of-blocks).
 
 ## What block code may not do

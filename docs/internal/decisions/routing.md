@@ -5958,8 +5958,8 @@ rows or two-rail midpoints before `room_of` can free the gaps).
 **Bound-line positioning lowers exact `i128` quarter-nm equations additively on
 `Placed.bound_lines` (`graph_rows::bound_lines`) and verifies finished geometry
 independently without reopening child solves (see
-[physical_interface.md](../../proposals/physical_interface.md) and
-[physical_interface_checks.md](../../proposals/physical_interface_checks.md)).**
+[physical_interface.md](../../proposals/done/physical_interface.md) and
+[physical_interface_checks.md](../../proposals/done/physical_interface_checks.md)).**
 Every physical line source along axis `X` (vertical line) or `Y` (horizontal
 line) evaluates to an exact affine expression in quarter nm,
 `4 * L = c_0 + sum(k_i * v_i)` over solver coordinates `v_i` in nm (keeping

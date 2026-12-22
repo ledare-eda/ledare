@@ -231,7 +231,7 @@ ports = [
 These three operations produce entries on the same boundary. An exposure names
 its destination and supplies access. Forwarding names the source and gets the
 destination from connectivity. Preserve the
-[whole-forward rule](physical_interface.md#private-subcells). Re-exposing
+[whole-forward rule](done/physical_interface.md#private-subcells). Re-exposing
 identical metal still ends a forwarding chain.
 
 Use `expose(port("inp"), input_column)` throughout. The spelling
@@ -239,7 +239,7 @@ Use `expose(port("inp"), input_column)` throughout. The spelling
 one meaning for `port` across exposure, geometry and wiring requirements.
 
 This is a proposed change to the spelling in
-[physical interfaces](physical_interface.md). That project can proceed
+[physical interfaces](done/physical_interface.md). That project can proceed
 independently. Preserve its ownership, site identity, default selection,
 optional access and attachment checks. If references land first, write
 `export(port("vdd"), trunk)` in layout scripts while `export` exists. Check the
@@ -397,9 +397,9 @@ alongside the default join. The default already omits it.
 
 In declarative Stick both `contacts` and `gate` take their net from the route.
 In a strap declaration they request joins. In
-[`between_joins`](physical_interface_checks.md) they select existing joins on
-the named route. Suppose the left half of a row has one bias contact facing its
-gate strap.
+[`between_joins`](done/physical_interface_checks.md) they select existing joins
+on the named route. Suppose the left half of a row has one bias contact facing
+its gate strap.
 
 ```python
 # In straps
@@ -681,11 +681,11 @@ selected child group.
 
 Replace the proposed `reaches_group` spelling with this second form of
 `reaches`. Its argument distinguishes one port from a whole group. Keep the
-[existing expansion](physical_interface_checks.md) with only `to` and `when` on
-the group form. Require one site per member, check duplicates across individual
-and expanded promises, and name the group and member on failure. A private cut
-has no local schematic group. It can forward a child's group. A group is never a
-single net, pin or port.
+[existing expansion](done/physical_interface_checks.md) with only `to` and
+`when` on the group form. Require one site per member, check duplicates across
+individual and expanded promises, and name the group and member on failure. A
+private cut has no local schematic group. It can forward a child's group. A
+group is never a single net, pin or port.
 
 In a layout script `port_group(name)` always reads the enclosing block's
 schematic. A private subcell can use that information to plan its rows. Check
@@ -896,7 +896,7 @@ geometry without any corresponding circuit part.
 
 This replaces `placed.instance(...)` in the physical interface proposal. Keep
 its
-[visibility rules](physical_interface_checks.md#resolving-private-interfaces).
+[visibility rules](done/physical_interface_checks.md#resolving-private-interfaces).
 The key to `placed.cell(x3).port("vss")` belongs to the selected child. For
 `placed.cell(middle).port("d1")` it belongs to the selected private cut. Keep
 both keys as strings, even if a net of the same name exists locally. A schematic
@@ -1247,8 +1247,8 @@ helper that never calls the constructor can stay.
    arguments and overloaded operations by hand. Keep each reader, formatter,
    guides, fixtures and examples in sync. Migrate the physical interface
    spellings once that API is available. Update the
-   [placement examples](physical_interface_examples.md) and
-   [landmark and endpoint checks](physical_interface_checks.md) together,
+   [placement examples](done/physical_interface_examples.md) and
+   [landmark and endpoint checks](done/physical_interface_checks.md) together,
    including bound calls for parameterless private subcells.
 4. **Compare before removing old readers.** Compare canonical modules, port
    order, intents, hashes and schematic scenes. Compare resolved joins by owner,
@@ -1384,11 +1384,11 @@ schematic(
 #### Stick
 
 Compare the [layout](../../blocks/rc_lowpass/rc_lowpass.stk). First apply
-[physical interfaces](physical_interface.md) by moving the three whole-column
-exports into one interface. Then apply the reference changes. The example makes
-no additional promises about edge access. The strings in the two row patterns
-still use the pattern grammar. The key of `turned` selects a part. Both straps
-on `out` keep their original order and layers.
+[physical interfaces](done/physical_interface.md) by moving the three
+whole-column exports into one interface. Then apply the reference changes. The
+example makes no additional promises about edge access. The strings in the two
+row patterns still use the pattern grammar. The key of `turned` selects a part.
+Both straps on `out` keep their original order and layers.
 
 ```python
 top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
@@ -1505,7 +1505,7 @@ unchanged.
 ### Procedural supply wrapper
 
 Compare the
-[procedural example](physical_interface_examples.md#procedural-supply-wrapper).
+[procedural example](done/physical_interface_examples.md#procedural-supply-wrapper).
 The script needs a spelling for its generated via names, a net for each contact
 lookup and a logical port for each exposure. A helper argument named `net` or a
 loop variable named `pin` could hide a constructor. Call them `name` and
@@ -1682,12 +1682,13 @@ wire(
 
 #### DAC comparator
 
-Compare the [complete assembly](physical_interface_examples.md#dac-comparator)
-with the same layout below. Use `cell` for XC and keep the pattern for the two
-arrays in `cells`. The `mirrored` list names a part. In `forward_group` the part
-selects the child whose group supplies the pins. In `reaches`, `port` and
-`port_group` select an individual port and an ordered group on the assembly. The
-first positive plate is `b0` on XP and `b0p` on the assembly. The corresponding
+Compare the
+[complete assembly](done/physical_interface_examples.md#dac-comparator) with the
+same layout below. Use `cell` for XC and keep the pattern for the two arrays in
+`cells`. The `mirrored` list names a part. In `forward_group` the part selects
+the child whose group supplies the pins. In `reaches`, `port` and `port_group`
+select an individual port and an ordered group on the assembly. The first
+positive plate is `b0` on XP and `b0p` on the assembly. The corresponding
 negative plate belongs to XN and reaches the same edge as `b0n`.
 
 ```python
