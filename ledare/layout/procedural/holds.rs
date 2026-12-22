@@ -9,7 +9,7 @@
 //!   object, by its points, as Stick holds a column written between a
 //!   band's ends within the band (expansion/orders.rs, `column_within`), or
 //!   by its shapes on some layers, flush with an end, as Stick holds a
-//!   strap's landing at its rail's end (expansion/run.rs, `rail_end`).
+//!   strap's landing at its rail's end (expansion/run/stops.rs, `rail_end`).
 //! - `rail_bound` and `support`: the rows' objects that orders and withins
 //!   name beside a row's bound (`bound`, routing.rs): a tap row's rail as
 //!   the rows place it, `native.<row>.rail`, which Stick holds and orders
