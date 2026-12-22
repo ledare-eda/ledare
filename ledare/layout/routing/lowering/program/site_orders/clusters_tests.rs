@@ -200,18 +200,22 @@ fn cross_clusters_drops_unenforced_empty_witness_so_bridge_survives() {
     let probe_of = HashMap::from([(0usize, 0usize), (1usize, 1usize)]);
     let mut ordering = Ordering::default();
     let cross_cl = cross_clusters(
-        &tech,
+        &Among {
+            tech: &tech,
+            rows_at: &Ordered::new(),
+            base_footprints: &base_footprints,
+            base_before: &[],
+            base_clusters: &Clusters::default(),
+            locals: &locals,
+            live: &live,
+            all_choices: &[],
+        },
         &mut constraints,
-        &mut uncond_probe,
-        &Ordered::new(),
-        &base_footprints,
-        &[],
-        &Clusters::default(),
-        &locals,
-        &live,
-        &mut probes,
-        &probe_of,
-        &[],
+        &mut Probes {
+            uncond: &mut uncond_probe,
+            each: &mut probes,
+            probe_of: &probe_of,
+        },
         &mut ordering,
     )
     .expect("cross_clusters");
@@ -307,18 +311,22 @@ fn cross_clusters_selects_single_column_and_rectangular_arrays_across_orbits() {
     let probe_of = HashMap::from([(0usize, 0usize), (1usize, 1usize)]);
     let mut ordering = Ordering::default();
     let cross_cl = cross_clusters(
-        &tech,
+        &Among {
+            tech: &tech,
+            rows_at: &Ordered::new(),
+            base_footprints: &[],
+            base_before: &[],
+            base_clusters: &Clusters::default(),
+            locals: &locals,
+            live: &live,
+            all_choices: &[],
+        },
         &mut constraints,
-        &mut uncond_probe,
-        &Ordered::new(),
-        &[],
-        &[],
-        &Clusters::default(),
-        &locals,
-        &live,
-        &mut probes,
-        &probe_of,
-        &[],
+        &mut Probes {
+            uncond: &mut uncond_probe,
+            each: &mut probes,
+            probe_of: &probe_of,
+        },
         &mut ordering,
     )
     .expect("cross_clusters");
@@ -415,18 +423,22 @@ fn cross_clusters_selects_mixed_block_component_near_completion_with_single_cut(
     let probe_of = HashMap::from([(0usize, 0usize), (1usize, 1usize)]);
     let mut ordering = Ordering::default();
     let cross_cl = cross_clusters(
-        &tech,
+        &Among {
+            tech: &tech,
+            rows_at: &Ordered::new(),
+            base_footprints: &base_footprints,
+            base_before: &[],
+            base_clusters: &Clusters::default(),
+            locals: &locals,
+            live: &live,
+            all_choices: &[],
+        },
         &mut constraints,
-        &mut uncond_probe,
-        &Ordered::new(),
-        &base_footprints,
-        &[],
-        &Clusters::default(),
-        &locals,
-        &live,
-        &mut probes,
-        &probe_of,
-        &[],
+        &mut Probes {
+            uncond: &mut uncond_probe,
+            each: &mut probes,
+            probe_of: &probe_of,
+        },
         &mut ordering,
     )
     .expect("cross_clusters");
@@ -518,18 +530,22 @@ fn cross_clusters_selects_single_cut_bridging_two_orbit_blocks() {
     let probe_of = HashMap::from([(0usize, 0usize), (1usize, 1usize)]);
     let mut ordering = Ordering::default();
     let cross_cl = cross_clusters(
-        &tech,
+        &Among {
+            tech: &tech,
+            rows_at: &Ordered::new(),
+            base_footprints: &base_footprints,
+            base_before: &[],
+            base_clusters: &Clusters::default(),
+            locals: &locals,
+            live: &live,
+            all_choices: &[],
+        },
         &mut constraints,
-        &mut uncond_probe,
-        &Ordered::new(),
-        &base_footprints,
-        &[],
-        &Clusters::default(),
-        &locals,
-        &live,
-        &mut probes,
-        &probe_of,
-        &[],
+        &mut Probes {
+            uncond: &mut uncond_probe,
+            each: &mut probes,
+            probe_of: &probe_of,
+        },
         &mut ordering,
     )
     .expect("cross_clusters");

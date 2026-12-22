@@ -215,6 +215,7 @@ rust_library(
         "site_orders/clusters.rs",
         "site_orders/clusters/vias.rs",
         "site_orders/clusters/vias_tests.rs",
+        "site_orders/clusters/witnesses.rs",
         "site_orders/clusters_tests.rs",
         "site_orders_tests.rs",
         "site_symmetry.rs",

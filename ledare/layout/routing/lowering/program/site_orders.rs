@@ -45,7 +45,7 @@ use tech::Tech;
 use crate::Error;
 use crate::site_locals::Local;
 use crate::site_symmetry::{OWN, both};
-pub(crate) use clusters::{CrossClusters, cross_clusters};
+pub(crate) use clusters::{Among, CrossClusters, Probes, cross_clusters};
 
 /// Terms for `b - a` after `unpinned`, returning empty terms when `a == b`.
 fn diff_terms(a: &str, b: &str) -> Vec<(String, i128)> {
@@ -1231,17 +1231,17 @@ fn merge_clusters(dst: &mut Clusters, more: &Clusters) {
         dst.tight.insert(t.clone());
     }
     for (key, before) in more.before.iter() {
-        let had = dst.before.get(key).cloned().unwrap_or_default();
-        let mut holders = had.holders;
-        holders.extend(before.holders.iter().cloned());
-        dst.before.insert(
-            key.clone(),
-            Before {
-                holders,
-                crowded: had.crowded || before.crowded,
-            },
-        );
+        merge_before(dst, key.clone(), before);
     }
+}
+
+/// Merge `before`, the cuts drawn before the routing that a via is held
+/// apart from on a layer, into what `dst` holds that via and layer (`key`)
+/// apart from.
+fn merge_before(dst: &mut Clusters, key: (String, String), before: &Before) {
+    let had = dst.before.setdefault(key, Before::default);
+    had.holders.extend(before.holders.iter().cloned());
+    had.crowded |= before.crowded;
 }
 
 #[cfg(test)]
