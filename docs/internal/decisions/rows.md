@@ -578,7 +578,7 @@ an object that the proof doesn't take as one conductor (docs/lowering.md,
 "Orders, withins and correspondences"). That holds of those graphs alone: one
 pinned too near was refused, and the final proof keeps no space between a
 route's shape and a netless bound that it overlaps
-(routing/lowering/passes/proofs.rs), so a script's host still refuses a stub
+(lowering/passes/proofs/declared.rs), so a script's host still refuses a stub
 whose via no order holds off its row's bound (step 3). `turned` turns a
 capacitor's units, each about its own centre, 90, 180 or 270 (the user's
 decision of 2026-11-23, where the proposal recommended waiting for a block with

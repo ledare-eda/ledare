@@ -468,7 +468,7 @@ fn gap_of(
 /// same-layer only): `None` when Draw skips the pair (an unkept room pair or a
 /// layer mismatch against `layers`), else `Some(kept)` combining Draw's
 /// `order_differences` floor (`graph_rows.rs:1577`) with Draw's physical
-/// `shapes_space` clearance (`proofs.rs:3928`) for unjoined pairs.
+/// `shapes_space` clearance (`proofs::check_separation`) for unjoined pairs.
 fn order_draw_gap(
     spacing: &Spacing<'_>,
     layers: &[String],

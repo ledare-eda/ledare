@@ -186,12 +186,12 @@ model holds the two items' shapes apart exactly: requiring an object-level order
 of them, which can be stricter than the shapes' legality, could make a legal
 layout a false conflict (proposals/done/stick_column_places.md, step 9). The
 conversions refuse a name that two distances share ("The routing graph's message
-(graph.proto, ..."); the reading (proofs.rs, `distances_checked`) an empty name,
-its rows' source, a bound under 0, one item twice, which states nothing, and an
-item that is a segment the other way, whose two points span the coordinate that
-it holds, a horizontal one across x and a vertical one across y, a boundary, at
-the cell's edge, or no item of the graph's. Its first client is Stick's
-`most_gap` (proposals/done/stick_column_places.md, step 4): the resistor
+(graph.proto, ..."); the reading (proofs/relations.rs, `distances_checked`) an
+empty name, its rows' source, a bound under 0, one item twice, which states
+nothing, and an item that is a segment the other way, whose two points span the
+coordinate that it holds, a horizontal one across x and a vertical one across y,
+a boundary, at the cell's edge, or no item of the graph's. Its first client is
+Stick's `most_gap` (proposals/done/stick_column_places.md, step 4): the resistor
 preamp's two pairs of steps, held by it at 340 and 280 nm, or both at 600, draw
 the cell that its four `left_of`s against unrelated contacts draw, every track
 and column in its place, and at 335 nm the outputs' is the solve's conflict. A
@@ -5096,7 +5096,7 @@ step 1): a construction's alternatives state which metal is one conductor, and
 the lowering checks it rather than trusting a mark. As `one_conductor` takes a
 shared join as one conductor before it reads a net or a layer, the reading
 refuses a group whose name, layer, net, members or covers don't hold together as
-stated, or a member or a cover's owner of another net (proofs.rs,
+stated, or a member or a cover's owner of another net (proofs/copper_groups.rs,
 `copper_groups_checked`, `copper_group_nets_checked`); and the assembly, once
 the graph's own relations are stated, proves by the differences that each cover
 spans a nanometre at least both ways and that the members' shapes, a segment's
@@ -5114,25 +5114,25 @@ differences hold no placement, the solve reports why. The cut census
 `joined_vias`, traversing `(node, layer)` edges so same-layer paths pass through
 an upper pad without crossing cut layers), wide-metal piece widths
 (`PieceWidths::new`, propagating wide-metal spacing through group members and
-covers) and the cuts that a contact refuses (proofs.rs, `no_cuts_checked`) join
-the members on the layer, as a cover may join what nothing else of the graph
-does. A member segment named in `area_waived` takes its run's minimum area from
-the group's other metal where some of it meets the area alone, a member run with
-an independent area guarantee (never another waived run), a member via's pads in
-every option, native metal that a member stands on or a cover proved as large;
-the run is then held a grid step long, and otherwise as long as its own pads
-need. A union proved one is as large as any of its parts, so the bound is sound,
-and a waiver that the proof doesn't grant only keeps the run's own length. The
-joint's mark (`Junction.joint`) that the groups generalize is retired, as
-nothing writes it ("A reach of two rows' joins on one via is drawn with one
-cover, ..."). *Rejected:* the group's members taken as one by the graph's word
-alone, as the joint's mark was (a member of another layer or net, or a cover
-whose edges cross, would be one conductor to the proof while the drawing leaves
-a gap or a short); connectivity by the graph's topology alone, as the prototype
-checked (a cover's edges from members that the solve may move apart pass it);
-the lowering choosing which runs to waive (two runs each waived for the other's
-area hold neither); a run's area waived unconditionally where it is a member (a
-group of short pieces would meet no area).
+covers) and the cuts that a contact refuses (proofs/no_cuts.rs,
+`no_cuts_checked`) join the members on the layer, as a cover may join what
+nothing else of the graph does. A member segment named in `area_waived` takes
+its run's minimum area from the group's other metal where some of it meets the
+area alone, a member run with an independent area guarantee (never another
+waived run), a member via's pads in every option, native metal that a member
+stands on or a cover proved as large; the run is then held a grid step long, and
+otherwise as long as its own pads need. A union proved one is as large as any of
+its parts, so the bound is sound, and a waiver that the proof doesn't grant only
+keeps the run's own length. The joint's mark (`Junction.joint`) that the groups
+generalize is retired, as nothing writes it ("A reach of two rows' joins on one
+via is drawn with one cover, ..."). *Rejected:* the group's members taken as one
+by the graph's word alone, as the joint's mark was (a member of another layer or
+net, or a cover whose edges cross, would be one conductor to the proof while the
+drawing leaves a gap or a short); connectivity by the graph's topology alone, as
+the prototype checked (a cover's edges from members that the solve may move
+apart pass it); the lowering choosing which runs to waive (two runs each waived
+for the other's area hold neither); a run's area waived unconditionally where it
+is a member (a group of short pieces would meet no area).
 
 **A wire stands past a free end of its straight run only where the graph allows
 it, to a far end of the solve's that reaches at least as far as the end's pads
@@ -5177,8 +5177,8 @@ length would hold it).
 ends may be junctions or boundaries.** `Landing.layer` is empty for the via's
 bottom, as every landing was, and the reading refuses another than the bottom or
 the top; a track's ends are vias, junctions or boundaries of that layer, and a
-track of no run one via (proofs.rs, `nodes_checked`). So a via from a row's
-metal lands on a wire's track above it, which may end at a junction or the
+track of no run one via (proofs/checked.rs, `nodes_checked`). So a via from a
+row's metal lands on a wire's track above it, which may end at a junction or the
 cell's edge, and the wire stays one straight run that the exports, the withins
 and the orders name, whatever stands on it
 ([lowering_construction_choices.md](../../proposals/done/lowering_construction_choices.md),
@@ -6759,7 +6759,7 @@ was, in the order in which reading every object or shape against every routing
 shape asked it, so that each answer and refusal is that reading's; a routing
 shape is placed once, the first time that a pair asks or else for the wide
 metal, and the rules' space by which the proof pairs shapes is asked once of
-each two layers (`proofs::facing`) (proofs_declared_tests.rs and
+each two layers (`proofs::facing`) (proofs/{declared,facing}\_tests.rs and
 open_orders_tests.rs hold the readings to copies of reading every pair, over
 generated objects and shapes, with failures, and count the pairs read). A layout
 that places blocks has an object and a shape drawn before the routing for each
@@ -6827,7 +6827,7 @@ pdks_and_tools.md, "A MIM capacitor whose decks read its bottom plate grown
 of the bottom plate's layer that overlaps the top plate, drawn before the
 routing, the plate and its legs (`spacing::deck_plates`); and the proof holds
 each routed shape of that layer the capacitor's space from each part of it, of
-the plate's own net too, one conductor with it or not (proofs.rs's
+the plate's own net too, one conductor with it or not (proofs/lacks.rs's
 `deck_plates_lacked`), but a segment of the plate's net that runs on from a part
 out of the reach, within the part's width, from no further in than the part, as
 a run from a leg's foot does (`spacing::continues`), which is held out of the
@@ -6836,7 +6836,7 @@ side. Never a via's pad: its cut would then stand within the reach. Nor a room
 of an end pad ("The lowering keeps the room of the end pad ..."), which the
 proof holds as it holds a pad, so that the pad that G13 draws in it keeps the
 plate's space where no order against a bound holds the room; the proof held a
-room from other nets' shapes alone before (proofs_tests.rs,
+room from other nets' shapes alone before (proofs/lacks_tests.rs,
 `an_end_pads_room_keeps_the_grown_plates_space_...`). The order completion
 offers the same pairs, each part held by the object that holds its shape, a
 via's pad's even where the proof takes it as one conductor with the plate, a
@@ -14860,7 +14860,7 @@ one, are refused at their calls: a pad on the foot stands within the plate's
 space, as the proposal's first probe's did. The lowering takes a pad and the
 plate that its stub joins as one conductor, and its last proof keeps no space
 between a route's shape and a netless bound that the shape overlaps
-(routing/lowering/passes/proofs.rs), so the order is what holds the pad; the
+(lowering/passes/proofs/declared.rs), so the order is what holds the pad; the
 probe on a placed row (draw/lowering_cases/capacitor_units_tests.rs) found that
 the lowering completed that order itself where none or one of the tracks' metal
 alone held it, on those graphs alone, as it completes any object's space, and

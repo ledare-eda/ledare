@@ -18,7 +18,7 @@
 # cell's own shapes on the routing's metals, and gives its cells, X1's box -5000
 # to -1000 and X2's 1000 to 5000 across, both 0 to 4000 up, which the layout
 # view draws and the lowering doesn't read. The lowering's tests continue
-# the rails to the cell's edges (proofs_tests.rs,
+# the rails to the cell's edges (proofs/checked_tests.rs,
 # graph_rows_relations_tests.rs, passes_tests.rs).
 
 rows {

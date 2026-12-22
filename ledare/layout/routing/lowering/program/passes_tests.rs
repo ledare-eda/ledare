@@ -2731,10 +2731,10 @@ pub(super) mod rooms {
 
 #[test]
 fn a_drawings_single_cuts_are_held_to_the_single_cut_pass() {
-    // `drew_checked` on proofs_tests.rs's hand-made drawing on sky130A, via
-    // v's one cut joining a's m1 and m2: where the single-cut pass's targets
-    // count v, it is drawn as it is; where they don't, a fault of the
-    // lowering's own (`proofs::check_single_cuts`), which the drawing
+    // `drew_checked` on proofs/single_cuts_tests.rs's hand-made drawing on
+    // sky130A, via v's one cut joining a's m1 and m2: where the single-cut
+    // pass's targets count v, it is drawn as it is; where they don't, a fault
+    // of the lowering's own (`proofs::check_single_cuts`), which the drawing
     // raises before what statements of cuts name.
     let mut m = request_testing::first("sky130A");
     m.placed.get_or_insert_default().shapes.clear();

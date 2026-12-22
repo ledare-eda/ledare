@@ -354,8 +354,8 @@ def _within_message(within: Within) -> graph_pb2.Within:
     """``within`` as a message: an `Unheld` where its end is no word of
     the enum's, and a LayoutError where it holds its item's points at an
     end or on layers, which the lowering's reading refuses
-    (proofs.rs, `withins_checked`), in its words, at the within's label:
-    a point flush with an edge would put half the item past it, and a
+    (proofs/relations.rs, `withins_checked`), in its words, at the within's
+    label: a point flush with an edge would put half the item past it, and a
     point has no layer. A client meets it before its request is set."""
     end = _to(_ENDS, within.end, "within end")
     if within.points:

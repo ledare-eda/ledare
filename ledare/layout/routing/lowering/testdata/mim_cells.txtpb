@@ -21,7 +21,8 @@
 # keeps on m4 the bottom plate's space, 1.2 um (MIMTM.1), flush with the
 # strip at its right edge; the top plate, 0.9 um in, asks via4 0.4 um less
 # that, nothing. The lowering's tests refuse the cuts at the pins and on
-# the routing's metal joined to them (proofs_tests.rs, passes_tests.rs).
+# the routing's metal joined to them (proofs/no_cuts_tests.rs,
+# passes_tests.rs).
 
 rows {
   name: "caps"
