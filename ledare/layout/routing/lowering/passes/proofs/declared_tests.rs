@@ -8,8 +8,10 @@
 
 use std::cell::{Cell, RefCell};
 
+use failures::{Lacking, Unseparated};
 use graph_order::UNHELD;
 
+use crate::separation::lacked;
 use crate::testing::{COUNTS, Counts, Stream, boxed, tech};
 
 use super::*;
