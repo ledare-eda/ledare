@@ -193,6 +193,16 @@ _CASES = [
     for case in _CASES
 ]
 
+# The provenance of what each half of `halves` draws.
+[
+    filegroup(
+        name = "halves_%s_drawing_bindings" % pdk,
+        srcs = [":halves_%s_layout" % pdk],
+        output_group = "drawing_bindings",
+    )
+    for pdk in _PDKS
+]
+
 # At coordinates written in the test, whose the cell's record, the
 # extraction's cards and the Monte Carlo units say that each fixture's fingers
 # are. Small: it reads built files.
@@ -210,11 +220,15 @@ rust_test(
             "classes",
             "over_bank",
         ]
+    ] + [
+        ":halves_%s_drawing_bindings" % pdk
+        for pdk in _PDKS
     ],
     edition = RUST_EDITION,
     env = {"PACKAGE": "_main/" + package_name()},
     deps = [
         "//ledare/circuit:extraction_rust_proto",
+        "//ledare/layout:physical_interface_rust_proto",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:placed_passives_rust",

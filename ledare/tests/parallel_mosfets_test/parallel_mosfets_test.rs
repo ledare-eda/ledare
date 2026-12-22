@@ -17,6 +17,7 @@ use cell_tree::Tree;
 use dut_rust_proto::ledare::dut::BlockUnderTest;
 use extraction_rust_proto::ledare::Extraction;
 use geometry::Rect;
+use physical_interface_rust_proto::ledare::DrawingBindings;
 use placed_passives::Walk;
 
 /// A fixture on a PDK, and each finger that it draws of a schematic device:
@@ -248,6 +249,35 @@ fn each_finger_is_of_the_device_whose_row_draws_it() {
                 units.insert((device, unit.index)),
                 "{at}: a unit of its own"
             );
+        }
+    }
+}
+
+/// The drawing's provenance names each half's gates and diffusion by the
+/// half whose row draws them, MA's in the upper row and MB's in the lower.
+#[test]
+fn the_provenance_names_each_halfs_own_terminals() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let drawn = DrawingBindings::decode_from_slice(&bytes(&format!(
+            "halves_{pdk}_drawing_bindings.binpb"
+        )))
+        .expect("the bindings decode");
+        let recorded = recorded(&tree("halves", pdk));
+        for (half, terminals) in [
+            ("MA", ["MA.d", "MA.g", "MA.s"]),
+            ("MB", ["MB.d", "MB.g", "MB.s"]),
+        ] {
+            let channels = recorded.iter().filter(|(_, device)| device == half);
+            let row = Rect::bounding(channels.map(|(channel, _)| *channel)).expect("its fingers");
+            let named: BTreeSet<&str> = (drawn.terminal_pieces.iter())
+                .filter(|piece| matches!(piece.layer.as_str(), "diff" | "poly"))
+                .filter(|piece| {
+                    let rect = cell_tree::rect(piece.rect.as_option());
+                    rect.y0 < row.y1 && row.y0 < rect.y1
+                })
+                .flat_map(|piece| piece.endpoints.iter().map(String::as_str))
+                .collect();
+            assert_eq!(named, BTreeSet::from(terminals), "{half} on {pdk}");
         }
     }
 }

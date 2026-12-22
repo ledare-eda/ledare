@@ -20,8 +20,8 @@ use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::{Shape, shape::Source as ShapeSource};
 use child_cells::Children;
 use circuit_rust_proto::ledare::{
-    Device, DummySwitch, Intent, MirrorParasitics, Module, Mosfet, Netlist, Package, PdkResistor,
-    Polarity, Port, SymmetryPair, device, intent, module, port,
+    Device, DummySwitch, ForwardBiased, Intent, MatchGroup, MirrorParasitics, Module, Mosfet,
+    Netlist, Package, PdkResistor, Polarity, Port, SymmetryPair, device, intent, module, port,
 };
 use draw_finishing::Checked;
 use draw_inputs::{Inputs, Source};
@@ -29,8 +29,8 @@ use draw_rows::{Drawing, Object};
 use geometry::Rect;
 use pdk_rust_proto::ledare::Pdk;
 use placement_rust_proto::ledare::rows::{
-    Declarations, DeclaredFrame, DeclaredRow, Names, Placed, Resistors, Taps, Transistors, Value,
-    declared_row, value,
+    Declarations, DeclaredFrame, DeclaredRow, Names, Placed, Resistors, StatedGap, Taps,
+    Transistors, Value, declared_row, stated_gap, value,
 };
 use statements_rust_proto::ledare::Statements;
 use tech::Tech;
@@ -1138,6 +1138,121 @@ fn fingers_one_above_the_other() {
              with diffusion of y between them"
         ]
     );
+}
+
+/// `switch_package`'s switch and its dummy each written as two halves in
+/// parallel, M1 and M2 and MD1 and MD2, which nothing but the rows' record of
+/// their fingers tells apart: MD1 is the dummy of M1 and MD2 of M2, M1 and
+/// M2 are a matched group, and M1 alone is stated forward-biased.
+fn halved_switch_package(tech: &Tech) -> Package {
+    let mut package = switch_package(tech, 2);
+    let Some(module::Body::Netlist(netlist)) = &mut package.modules[0].body else {
+        unreachable!("a netlist");
+    };
+    for (whole, half) in [("M1", "M2"), ("MD1", "MD2")] {
+        let whole = netlist.devices.iter().find(|d| d.name == whole);
+        let mut half_device = whole.expect("the switch or its dummy").clone();
+        half_device.name = half.into();
+        netlist.devices.push(half_device);
+    }
+    let mut second = netlist.intents[0].clone();
+    if let Some(intent::Kind::DummySwitch(s)) = &mut second.kind {
+        (s.dummy, s.switch) = ("MD2".into(), "M2".into());
+    }
+    let others = [
+        intent::Kind::Match(Box::new(MatchGroup {
+            members: vec!["M1".into(), "M2".into()],
+            ..Default::default()
+        })),
+        intent::Kind::ForwardBiased(Box::new(ForwardBiased {
+            device: "M1".into(),
+            ..Default::default()
+        })),
+    ];
+    netlist.intents.push(second);
+    (netlist.intents).extend(others.map(|kind| Intent {
+        kind: Some(kind),
+        ..Default::default()
+    }));
+    netlist.nets.push("vdd".into());
+    let vdd = port_msg("vdd", port::Direction::INOUT, port::Role::SUPPLY);
+    package.modules[0].ports.push(vdd);
+    package
+}
+
+#[test]
+fn devices_in_parallel_are_told_apart_by_the_rows_record() {
+    let ringed = |name: &str, net: &str, ring: &str, around: &str| -> DeclaredRow {
+        let mut row = tap_row(name, net);
+        if let Some(declared_row::Row::Taps(taps)) = &mut row.row {
+            (taps.ring, taps.around) = (ring.into(), around.into());
+        }
+        row
+    };
+    // A second ring that must stand nearer than any does, so that the check
+    // names each device whose diffusion it finds.
+    let mut pdk = tech_of("GF180MCUD").pdk().clone();
+    let rules = pdk.layout.get_or_insert_default();
+    rules.second_ring.get_or_insert_default().space_nm = 1;
+    let mut decls = single_frame(vec![
+        ringed("outer_top", "vdd", "outer", "inner"),
+        ringed("inner_top", "vss", "inner", ""),
+        transistors_row("upper", "MD1 M1", "up", None),
+        transistors_row("lower", "MD2 M2", "down", None),
+        ringed("inner_bottom", "vss", "inner", ""),
+        ringed("outer_bottom", "vdd", "outer", "inner"),
+    ]);
+    // Room over the upper row alone for longer end caps.
+    decls.frames[0].gaps = [0, 1_000, 0, 0, 0]
+        .map(|nm| StatedGap {
+            gap: Some(stated_gap::Gap::AtLeast(nm)),
+            ..Default::default()
+        })
+        .to_vec();
+    let (mut drawing, mut inputs, _) = place_drawing(
+        Tech::new(pdk).expect("PDK tech"),
+        halved_switch_package,
+        decls,
+        "halved_switch",
+    );
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    assert!(failure.is_none(), "finish failed: {failure:?}");
+    assert_eq!(
+        step_problems(&checked, "dummy_switches"),
+        Vec::<String>::new()
+    );
+    let [distance] = step_problems(&checked, "second_rings") else {
+        panic!("{:?}", step_problems(&checked, "second_rings"));
+    };
+    assert!(
+        distance.starts_with("M1's marked diffusion in row 'upper' stands "),
+        "{distance}"
+    );
+    let drawn = |layer: &str, relaxed: bool| -> Vec<(&str, Rect)> {
+        (drawing.cell.shapes.iter())
+            .filter(|s| s.layer == layer && s.relaxed_strip == relaxed)
+            .map(|s| (s.net.as_str(), rect_of(s.rect.as_option())))
+            .collect()
+    };
+    let diffusion = drawn("diff", false);
+    let upper = diffusion.iter().map(|(_, r)| r.y1).max().expect("the rows");
+    // The mark covers the upper row's diffusion, M1's, whole, and no more.
+    let marked: Vec<Rect> = (drawn("latchup_mk", false).iter())
+        .map(|(_, r)| *r)
+        .collect();
+    let mut of_m1: Vec<Rect> = (diffusion.iter())
+        .map(|(_, r)| *r)
+        .filter(|r| r.y1 == upper)
+        .collect();
+    of_m1.sort_by_key(|r| r.x0);
+    assert_eq!(marked, of_m1);
+    // MD1's end cap is lengthened, and M1's beside it is not, as the group's
+    // other member, M2, has no room for its own.
+    let capped: Vec<&str> = (drawn("poly", true).iter())
+        .filter(|(_, r)| r.y0 > upper)
+        .map(|(net, _)| *net)
+        .collect();
+    assert_eq!(capped, ["clkb"]);
 }
 
 // --- MarksTest ---------------------------------------------------------------
