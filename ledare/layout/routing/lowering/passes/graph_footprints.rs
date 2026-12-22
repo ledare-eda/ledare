@@ -82,7 +82,7 @@ use cell_edges::{cell_edges, overhang_edges};
 use copper_groups::copper_groups;
 use end_rooms::{crossed_stacks, end_rooms};
 use orders::{extents, orders, room_extents};
-use pad_sets::pads;
+use pad_sets::{Padded, pads};
 use pin_lengths::pin_lengths;
 use pin_windows::{anchored_nodes, windows};
 use via_pads::{via_pads, via_placed};
@@ -285,6 +285,103 @@ pub fn pinned(held_rows: &RowsHeld) -> Vec<(String, i64)> {
         .collect()
 }
 
+/// The Constraints that `solver` solves before any relation is stated, which
+/// hold `pinned`.
+fn none_stated<S: Solver + Clone>(
+    read: &Read,
+    pinned: &[(String, i64)],
+    solver: S,
+) -> Constraints<S> {
+    let given: Vec<(&str, i64)> = pinned.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+    let mut constraints = Constraints::new(read.tech.grid(), &given, solver);
+    // Ties in the metric solve's objective go by the graph's order, which a
+    // picture gives in reading order and authored code as it adds things:
+    // the same whatever the objects are called.
+    constraints.ties = read
+        .graph
+        .nodes
+        .iter()
+        .flat_map(|n| ["x", "y"].map(|axis| format!("{}.{axis}", proofs::name(n))))
+        .collect();
+    constraints
+}
+
+/// What the vias give the assembly (`vias_placed`): their pads at each node
+/// and of each choice, what else their pads read (`Padded`), the rows of each
+/// option of their cuts and their footprints.
+struct Vias {
+    pad_sets: Pads,
+    padded: Padded,
+    option_rows: OptionRows,
+    footprints: Vec<Footprint>,
+}
+
+/// Each via's pads and where they stand (`via_pads`, `via_placed`), in the
+/// graph's order, the rooms of their end pads, `held_rooms` in the draw pass,
+/// and the crossed stacks that those hold.
+fn vias_placed<S: Solver + Clone>(
+    read: &mut Read,
+    pins: &Ordered<String, Shape>,
+    choices: &[CutChoice],
+    held_rooms: Option<&[(String, Shape)]>,
+    constraints: &mut Constraints<S>,
+) -> Result<Vias, Error> {
+    let mut footprints: Vec<Footprint> = Vec::new();
+    let (mut pad_sets, padded, mut option_rows) = pads(read, pins, choices)?;
+    let vias: Vec<Via> = read
+        .graph
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Some(Kind::Via(via)) => Some(via.as_ref().clone()),
+            _ => None,
+        })
+        .collect();
+    for n in &vias {
+        let drawn = via_pads(read, &mut pad_sets, n, &padded)?;
+        pad_sets.own.insert(n.name.clone(), drawn.pads.clone());
+        via_placed(
+            read,
+            &mut pad_sets,
+            n,
+            drawn,
+            constraints,
+            &mut footprints,
+            &mut option_rows,
+        )?;
+    }
+    // The rooms of the end pads, once every via's pads are known, as a
+    // wire's room reads the pads of the vias that it leads to.
+    let held_rooms = held_rooms.map(|rooms| {
+        let mut by: Ordered<String, Vec<Shape>> = Ordered::new();
+        for (via, shape) in rooms {
+            by.setdefault(via.clone(), Vec::new).push(shape.clone());
+        }
+        by
+    });
+    for n in &vias {
+        let pads = of(&pad_sets.own, &n.name).clone();
+        let chosen = pad_sets.chosen_of.get(n.name.as_str()).cloned();
+        end_rooms(
+            read,
+            &mut pad_sets,
+            n,
+            &pads,
+            chosen.as_ref().map(|(c, _)| c),
+            held_rooms.as_ref(),
+            constraints,
+            &mut option_rows,
+        )?;
+    }
+    crossed_stacks(read, &pad_sets, &vias, &mut option_rows)?;
+    Ok(Vias {
+        pad_sets,
+        padded,
+        option_rows,
+        footprints,
+    })
+}
+
 /// The graph's relations in the one solve, with the footprints and the
 /// pads that they place (`Assembled`), in the graph's order; its stated
 /// orders held as a pass that completes the graph's open orders holds them,
@@ -314,83 +411,23 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
 ) -> Result<Assembled<'a, 'r, S>, Error> {
     let tech = read.tech;
     let pinned = pinned(held_rows);
-    let given: Vec<(&str, i64)> = pinned.iter().map(|(k, v)| (k.as_str(), *v)).collect();
-    let mut constraints = Constraints::new(tech.grid(), &given, solver);
-    // Ties in the metric solve's objective go by the graph's order, which a
-    // picture gives in reading order and authored code as it adds things:
-    // the same whatever the objects are called.
-    constraints.ties = read
-        .graph
-        .nodes
-        .iter()
-        .flat_map(|n| ["x", "y"].map(|axis| format!("{}.{axis}", proofs::name(n))))
-        .collect();
-    let mut footprints: Vec<Footprint> = Vec::new();
-    let (mut pad_sets, padded, mut option_rows) = pads(read, pins, choices)?;
-    let vias: Vec<Via> = read
-        .graph
-        .nodes
-        .iter()
-        .filter_map(|n| match &n.kind {
-            Some(Kind::Via(via)) => Some(via.as_ref().clone()),
-            _ => None,
-        })
-        .collect();
-    for n in &vias {
-        let (pads, sized, stated_regions) = via_pads(read, &mut pad_sets, n, &padded)?;
-        pad_sets.own.insert(n.name.clone(), pads.clone());
-        via_placed(
-            read,
-            &mut pad_sets,
-            n,
-            pads,
-            sized,
-            &stated_regions,
-            &mut constraints,
-            &mut footprints,
-            &mut option_rows,
-        )?;
-    }
-    // The rooms of the end pads, once every via's pads are known, as a
-    // wire's room reads the pads of the vias that it leads to.
-    let held_rooms = held_rooms.map(|rooms| {
-        let mut by: Ordered<String, Vec<Shape>> = Ordered::new();
-        for (via, shape) in rooms {
-            by.setdefault(via.clone(), Vec::new).push(shape.clone());
-        }
-        by
-    });
-    for n in &vias {
-        let pads = of(&pad_sets.own, &n.name).clone();
-        let chosen = pad_sets.chosen_of.get(n.name.as_str()).cloned();
-        end_rooms(
-            read,
-            &mut pad_sets,
-            n,
-            &pads,
-            chosen.as_ref().map(|(c, _)| c),
-            held_rooms.as_ref(),
-            &mut constraints,
-            &mut option_rows,
-        )?;
-    }
-    crossed_stacks(read, &pad_sets, &vias, &mut option_rows)?;
+    let mut constraints = none_stated(read, &pinned, solver);
+    let Vias {
+        mut pad_sets,
+        padded,
+        mut option_rows,
+        mut footprints,
+    } = vias_placed(read, pins, choices, held_rooms, &mut constraints)?;
     ends_widened(read);
     segment_footprints(read, &mut pad_sets, &mut constraints, &mut footprints)?;
-    let Runs {
-        physical: mut footprints,
-        mut local_segments,
-        overhangs,
-        waived,
-        area_backed,
-    } = run_footprints(
+    let mut runs = run_footprints(
         read,
         &pad_sets,
         &mut constraints,
         &footprints,
         &mut option_rows,
     )?;
-    joins(read, &mut footprints)?;
+    joins(read, &mut runs.physical)?;
     let mut handled_withins = windows(
         read,
         held_rows,
@@ -417,7 +454,7 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
         &mut constraints,
         &mut option_rows,
     )?;
-    overhang_edges(read, &overhangs, &mut constraints)?;
+    overhang_edges(read, &runs.overhangs, &mut constraints)?;
     // Once the graph's own relations are stated, by which the groups'
     // shapes are proved one.
     copper_groups(
@@ -425,11 +462,14 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
         &pad_sets,
         &mut constraints,
         &mut option_rows,
-        &mut footprints,
-        &mut local_segments,
-        &waived,
-        &area_backed,
+        &mut runs,
     )?;
+    let Runs {
+        physical: footprints,
+        local_segments,
+        overhangs,
+        ..
+    } = runs;
     let (extents, own) = extents(read, held_rows, &pad_sets, &footprints, &local_segments);
     let rooms = room_extents(read, &pad_sets);
     withins(

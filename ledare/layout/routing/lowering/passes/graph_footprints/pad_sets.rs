@@ -11,6 +11,7 @@ use std::collections::{BTreeSet, HashMap};
 use devices::primitives::Around;
 use exact::Ordered;
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
+use graph_rust_proto::ledare::routing::Via;
 use graph_rust_proto::ledare::routing::pin::NativeArea;
 use placing::{Coordinates, Footprint, Region, Wide};
 use reading::Read;
@@ -89,6 +90,16 @@ pub struct Pads {
     pub(super) array_at: BTreeSet<String>,
 }
 
+/// A placed via whose pads the solve runs either way (`Pads::turning`), by
+/// option of its cuts, one where it chooses none of them, and then by way:
+/// its pads (`ways`) and the rows that put its pads' edges there (`rows`); and
+/// its footprints, whose edges those are (`fps`).
+pub(super) struct Turning<'a> {
+    pub(super) ways: &'a [Vec<Vec<Shape>>],
+    pub(super) rows: &'a [Vec<Vec<Wide>>],
+    pub(super) fps: &'a [Footprint],
+}
+
 impl Pads {
     /// `shape` among `node`'s pads, last; `chosen` where it is a pad of a
     /// via whose cuts the solve chooses, and `fixed_orient` where it is a pad
@@ -155,6 +166,31 @@ impl Pads {
             .enumerate()
             .filter(move |&(i, _)| !self.of_choice(node, i) && !self.of_fixed_orient(node, i))
             .map(|(_, s)| s)
+    }
+
+    /// `via`, whose pads may run either way at its pin or the pin that it
+    /// lands an access from, as the solve chooses it; None of another via.
+    pub(super) fn turning(&self, via: &str) -> Option<Turning<'_>> {
+        if let Some(ways) = self.option_orientations.get(via) {
+            return Some(Turning {
+                ways,
+                rows: self
+                    .option_orient_rows
+                    .get(via)
+                    .expect("option orient rows"),
+                fps: self.choice_fps.get(via).expect("choice footprints"),
+            });
+        }
+        let ways = self.fixed_orient_pads.get(via)?;
+        let rows = self.fixed_orient_rows.get(via).expect("fixed orient rows");
+        Some(Turning {
+            ways: std::slice::from_ref(ways),
+            rows: std::slice::from_ref(rows),
+            fps: self
+                .fixed_orient_fps
+                .get(via)
+                .expect("fixed orient footprints"),
+        })
     }
 
     /// `caps[node]`, with the pads of each via whose choice `pick` names as
@@ -510,6 +546,14 @@ impl Pads {
             }
         }
         found.iter().map(|(_, c)| c.clone()).collect()
+    }
+}
+
+/// Via `n` among the vias that `at` holds at each node: at the via and at its
+/// pin or junction.
+pub(super) fn stands_at(at: &mut Ordered<String, Vec<String>>, n: &Via) {
+    for node in std::iter::once(&n.name).chain(&n.at) {
+        at.setdefault(node.clone(), Vec::new).push(n.name.clone());
     }
 }
 

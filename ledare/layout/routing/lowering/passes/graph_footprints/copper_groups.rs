@@ -10,8 +10,8 @@ use std::collections::{BTreeSet, HashMap};
 use constraints::Constraints;
 use exact::Ordered;
 use geometry::Rect;
-use graph_rust_proto::ledare::routing::CoverEdge;
 use graph_rust_proto::ledare::routing::cover_edge::Side as CoverSide;
+use graph_rust_proto::ledare::routing::{CopperGroup, CoverEdge};
 use metric::Solver;
 use placing::{Expr, Footprint};
 use reading::Read;
@@ -19,7 +19,7 @@ use shapes::Shape;
 use via_rows::OptionRows;
 
 use super::pad_sets::Pads;
-use super::wires::{RunKey, Waived, run_least};
+use super::wires::{RunKey, Runs, run_least};
 use super::{Error, of};
 
 /// The least that `b - a` can be by the differences stated so far
@@ -155,6 +155,223 @@ fn area_on(shapes: &[Shape], layer: &str) -> i128 {
     geometry::union_area(&rects).expect("an area of 128 bits")
 }
 
+/// A copper group of the graph as it is proved and joined: the reading, the
+/// group, the name that its shapes share (`copper_token`), and the run that
+/// each segment is drawn in, by its place among the runs (`run_of`).
+struct Group<'a> {
+    read: &'a Read<'a>,
+    group: &'a CopperGroup,
+    token: String,
+    run_of: &'a HashMap<&'a str, usize>,
+}
+
+impl Group<'_> {
+    fn refused(&self, why: String) -> Error {
+        Error::Layout(format!("copper group {}: {why}", self.group.name))
+    }
+
+    /// The members' footprints on the layer, by their places in `footprints`,
+    /// each once, in the members' order: a segment's run's, which its first
+    /// segment owns, and a via's pads.
+    fn member_shapes(&self, footprints: &[Footprint]) -> Result<Vec<usize>, Error> {
+        let layer = &self.group.layer;
+        let mut shapes: Vec<usize> = Vec::new();
+        for member in &self.group.members {
+            let owner = match self.run_of.get(member.as_str()) {
+                Some(&i) => &self.read.runs[i][0].name,
+                None => member,
+            };
+            let mut drawn = false;
+            for (k, f) in footprints.iter().enumerate() {
+                if f.owner != *owner || f.layer != *layer {
+                    continue;
+                }
+                drawn = true;
+                if !shapes.contains(&k) {
+                    shapes.push(k);
+                }
+            }
+            if !drawn {
+                return Err(self.refused(format!("{member} draws no shape on {layer}")));
+            }
+        }
+        Ok(shapes)
+    }
+
+    /// The group's covers, each a footprint whose edges are its members'
+    /// (`member_edge`).
+    fn covers(&self, runs: &Runs) -> Result<Vec<Footprint>, Error> {
+        let Group { group, token, .. } = self;
+        // The reading holds each edge set, of a member and a side.
+        let edge = |field: Option<&CoverEdge>| -> Result<Expr, Error> {
+            let edge = field.expect("a cover's edge");
+            member_edge(
+                &runs.physical,
+                &runs.local_segments,
+                &group.name,
+                &group.layer,
+                &edge.member,
+                edge.side.as_known().expect("a cover edge's side"),
+            )
+        };
+        let mut covers: Vec<Footprint> = Vec::new();
+        for (k, cover) in group.covers.iter().enumerate() {
+            // Each cover has its own `$copper:<group>:<k>` geometric identity
+            // (so it never aliases a choice via's pads or bypasses separation
+            // with an unproved `cover.owner`) and carries its declared owner
+            // in `of` for extents, orders, sides, keep-off and drawing.
+            covers.push(Footprint {
+                owner: format!("{token}:{k}"),
+                layer: group.layer.clone(),
+                net: group.net.clone(),
+                x0: edge(cover.left.as_option())?,
+                y0: edge(cover.bottom.as_option())?,
+                x1: edge(cover.right.as_option())?,
+                y1: edge(cover.top.as_option())?,
+                joins: BTreeSet::from([token.clone()]),
+                of: vec![cover.owner.clone()],
+            });
+        }
+        Ok(covers)
+    }
+
+    /// Each cover at least a nanometre across both ways, and the shapes,
+    /// `members` and `covers`, one piece, in every placement: the first refusal
+    /// where not, none where so, and anything, Err(()), where no placement
+    /// holds.
+    fn unproven<'f, S: Solver + Clone>(
+        &self,
+        members: impl Iterator<Item = &'f Footprint>,
+        covers: &'f [Footprint],
+        constraints: &mut Constraints<S>,
+    ) -> Result<Option<Error>, ()> {
+        for (k, cover) in covers.iter().enumerate() {
+            for (low, high, way) in [
+                (&cover.x0, &cover.x1, "left to right"),
+                (&cover.y0, &cover.y1, "bottom to top"),
+            ] {
+                if !proved_apart(constraints, low, high, 1)? {
+                    return Ok(Some(self.refused(format!(
+                        "its cover {k}, owned by {}, isn't proved to span {way} in every \
+                         placement: its edges, as the solve may place them, may meet or cross",
+                        cover.object()
+                    ))));
+                }
+            }
+        }
+        let all: Vec<&Footprint> = members.chain(covers).collect();
+        let mut reached = vec![false; all.len()];
+        reached[0] = true;
+        let mut pending = vec![0];
+        while let Some(i) = pending.pop() {
+            for j in 0..all.len() {
+                if !reached[j] && proved_overlap(constraints, all[i], all[j])? {
+                    reached[j] = true;
+                    pending.push(j);
+                }
+            }
+        }
+        Ok(reached.iter().position(|r| !r).map(|j| {
+            self.refused(format!(
+                "{}'s shape on {} isn't proved to overlap the group's others, nor through them, in \
+                 every placement and every way of the vias' cuts, as one conductor's shapes do",
+                all[j].object(),
+                self.group.layer
+            ))
+        }))
+    }
+
+    /// Joined: the members' shapes, `shapes` among the footprints, and their
+    /// runs' segments' own, by the name that the covers have.
+    fn join(&self, shapes: &[usize], runs: &mut Runs) {
+        for &k in shapes {
+            runs.physical[k].joins.insert(self.token.clone());
+        }
+        for member in &self.group.members {
+            if let Some(&i) = self.run_of.get(member.as_str()) {
+                for s in &self.read.runs[i] {
+                    runs.local_segments
+                        .get_mut(s.name.as_str())
+                        .expect("a segment's footprint")
+                        .joins
+                        .insert(self.token.clone());
+                }
+            }
+        }
+    }
+
+    /// Whether some one metal of the group's, without its waived runs, meets
+    /// its layer's minimum area. Only runs with an independent area guarantee
+    /// (`area_backed`) count, never waived runs.
+    fn meets_area<S: Solver + Clone>(
+        &self,
+        pad_sets: &Pads,
+        area_backed: &BTreeSet<usize>,
+        covers: &[Footprint],
+        constraints: &mut Constraints<S>,
+    ) -> Result<bool, Error> {
+        let Group { read, group, .. } = self;
+        let layer = group.layer.as_str();
+        let need = i128::from(read.tech.area(layer)?);
+        if group.members.iter().any(|m| {
+            self.run_of
+                .get(m.as_str())
+                .is_some_and(|i| area_backed.contains(i))
+        }) {
+            return Ok(true);
+        }
+        let native = |node: &str| {
+            read.native_area
+                .contains(&(of(&read.alias, node).clone(), group.layer.clone()))
+        };
+        for member in &group.members {
+            let meets = match self.run_of.get(member.as_str()) {
+                Some(&i) => read.runs[i]
+                    .iter()
+                    .any(|s| native(&s.start) || native(&s.end)),
+                None => {
+                    native(member)
+                        || least_pads_area(pad_sets, member, layer).is_some_and(|a| a >= need)
+                }
+            };
+            if meets {
+                return Ok(true);
+            }
+        }
+        for cover in covers {
+            let across = (
+                apart(constraints, &cover.x0, &cover.x1),
+                apart(constraints, &cover.y0, &cover.y1),
+            );
+            if let (Apart::At(w), Apart::At(h)) = across
+                && w > 0
+                && h > 0
+                && w * h >= need
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+}
+
+/// The least area on `layer` of a via's pads in every way and feasible
+/// orientation of its cuts, where the solve chooses them, else as they stand.
+fn least_pads_area(pad_sets: &Pads, via: &str, layer: &str) -> Option<i128> {
+    if let Some(turning) = pad_sets.turning(via) {
+        return turning
+            .ways
+            .iter()
+            .flatten()
+            .map(|o| area_on(o, layer))
+            .min();
+    }
+    match pad_sets.option_pads.get(via) {
+        Some(options) => options.iter().map(|o| area_on(o, layer)).min(),
+        None => pad_sets.own.get(via).map(|p| area_on(p, layer)),
+    }
+}
+
 /// Each copper group of the graph (graph.proto's `CopperGroup`; the
 /// reading's `copper_groups_checked`) proved one conductor in every
 /// placement and joined as one (`copper_groups`; decisions/routing.md, "A
@@ -182,22 +399,16 @@ fn area_on(shapes: &[Shape], layer: &str) -> i128 {
 /// (`Read::native_area`); or a cover proved as large. Else it is held as
 /// long as its own pads need (`run_least`). Refused, in the group's words,
 /// where a proof fails.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn copper_groups<S: Solver + Clone>(
     read: &Read,
     pad_sets: &Pads,
     constraints: &mut Constraints<S>,
     option_rows: &mut OptionRows,
-    footprints: &mut Vec<Footprint>,
-    local_segments: &mut Ordered<String, Footprint>,
-    waived: &[Waived],
-    area_backed: &BTreeSet<usize>,
+    runs: &mut Runs,
 ) -> Result<(), Error> {
     if read.graph.copper_groups.is_empty() {
         return Ok(());
     }
-    let tech = read.tech;
-    // The run that each segment is drawn in, by its place among the runs.
     let mut run_of: HashMap<&str, usize> = HashMap::new();
     for (i, run) in read.runs.iter().enumerate() {
         for s in run {
@@ -207,196 +418,28 @@ pub(super) fn copper_groups<S: Solver + Clone>(
     // The runs that each group grants its other metal's area.
     let mut granted: BTreeSet<usize> = BTreeSet::new();
     for group in &read.graph.copper_groups {
-        let (name, layer) = (group.name.as_str(), group.layer.as_str());
-        let refused = |why: String| Error::Layout(format!("copper group {name}: {why}"));
-        // The members' footprints on the layer, each once, in the
-        // members' order: a segment's run's, which its first segment owns,
-        // and a via's pads.
-        let mut shapes: Vec<usize> = Vec::new();
-        for member in &group.members {
-            let owned: Vec<usize> = match run_of.get(member.as_str()) {
-                Some(&i) => {
-                    let owner = read.runs[i][0].name.as_str();
-                    footprints
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, f)| f.owner == owner && f.layer == layer)
-                        .map(|(k, _)| k)
-                        .collect()
-                }
-                None => footprints
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, f)| f.owner == *member && f.layer == layer)
-                    .map(|(k, _)| k)
-                    .collect(),
-            };
-            if owned.is_empty() {
-                return Err(refused(format!("{member} draws no shape on {layer}")));
-            }
-            for k in owned {
-                if !shapes.contains(&k) {
-                    shapes.push(k);
-                }
-            }
-        }
-        let token = copper_token(name);
-        let mut covers: Vec<Footprint> = Vec::new();
-        for (k, cover) in group.covers.iter().enumerate() {
-            // The reading holds each edge set, of a member and a side.
-            let edge = |field: Option<&CoverEdge>| -> Result<Expr, Error> {
-                let edge = field.expect("a cover's edge");
-                member_edge(
-                    footprints,
-                    local_segments,
-                    name,
-                    layer,
-                    &edge.member,
-                    edge.side.as_known().expect("a cover edge's side"),
-                )
-            };
-            // Each cover has its own `$copper:<group>:<k>` geometric identity
-            // (so it never aliases a choice via's pads or bypasses separation
-            // with an unproved `cover.owner`) and carries its declared owner
-            // in `of` for extents, orders, sides, keep-off and drawing.
-            covers.push(Footprint {
-                owner: format!("{token}:{k}"),
-                layer: layer.to_string(),
-                net: group.net.clone(),
-                x0: edge(cover.left.as_option())?,
-                y0: edge(cover.bottom.as_option())?,
-                x1: edge(cover.right.as_option())?,
-                y1: edge(cover.top.as_option())?,
-                joins: BTreeSet::from([token.clone()]),
-                of: vec![cover.owner.clone()],
-            });
-        }
-        // Each cover at least a nanometre across both ways, and the shapes
-        // one piece, in every placement: the first refusal where not, none
-        // where so, and anything, Err(()), where no placement holds.
-        let unproven = (|| -> Result<Option<Error>, ()> {
-            for (k, cover) in covers.iter().enumerate() {
-                for (low, high, way) in [
-                    (&cover.x0, &cover.x1, "left to right"),
-                    (&cover.y0, &cover.y1, "bottom to top"),
-                ] {
-                    if !proved_apart(constraints, low, high, 1)? {
-                        return Ok(Some(refused(format!(
-                            "its cover {k}, owned by {}, isn't proved to span {way} in every \
-                             placement: its edges, as the solve may place them, may meet or \
-                             cross",
-                            cover.object()
-                        ))));
-                    }
-                }
-            }
-            let all: Vec<&Footprint> = shapes
-                .iter()
-                .map(|&k| &footprints[k])
-                .chain(covers.iter())
-                .collect();
-            let mut reached = vec![false; all.len()];
-            reached[0] = true;
-            let mut pending = vec![0];
-            while let Some(i) = pending.pop() {
-                for j in 0..all.len() {
-                    if !reached[j] && proved_overlap(constraints, all[i], all[j])? {
-                        reached[j] = true;
-                        pending.push(j);
-                    }
-                }
-            }
-            Ok(reached.iter().position(|r| !r).map(|j| {
-                refused(format!(
-                    "{}'s shape on {layer} isn't proved to overlap the group's others, nor \
-                     through them, in every placement and every way of the vias' cuts, as \
-                     one conductor's shapes do",
-                    all[j].object()
-                ))
-            }))
-        })();
-        if let Ok(Some(refusal)) = unproven {
+        let group = Group {
+            read,
+            group,
+            token: copper_token(&group.name),
+            run_of: &run_of,
+        };
+        let shapes = group.member_shapes(&runs.physical)?;
+        let covers = group.covers(runs)?;
+        let members = shapes.iter().map(|&k| &runs.physical[k]);
+        if let Ok(Some(refusal)) = group.unproven(members, &covers, constraints) {
             return Err(refusal);
         }
-        // Joined: the members' shapes, their runs' segments' own and the
-        // covers.
-        for &k in &shapes {
-            footprints[k].joins.insert(token.clone());
-        }
-        for member in &group.members {
-            if let Some(&i) = run_of.get(member.as_str()) {
-                for s in &read.runs[i] {
-                    local_segments
-                        .get_mut(s.name.as_str())
-                        .expect("a segment's footprint")
-                        .joins
-                        .insert(token.clone());
-                }
-            }
-        }
-        // The area that the group's metal meets without its waived runs.
-        // Only runs with an independent area guarantee (`area_backed`) count,
-        // never waived runs.
-        let need = i128::from(tech.area(layer)?);
-        let mut meets = group.members.iter().any(|m| {
-            run_of
-                .get(m.as_str())
-                .is_some_and(|i| area_backed.contains(i))
-        });
-        let native = |node: &str| {
-            read.native_area
-                .contains(&(of(&read.alias, node).clone(), group.layer.clone()))
-        };
-        for member in &group.members {
-            if meets {
-                break;
-            }
-            match run_of.get(member.as_str()) {
-                Some(&i) => {
-                    meets = read.runs[i]
-                        .iter()
-                        .any(|s| native(&s.start) || native(&s.end));
-                }
-                None => {
-                    // A via's pads in every way and feasible orientation of its
-                    // cuts, where the solve chooses them, else as they stand.
-                    let least = match pad_sets.option_orientations.get(member.as_str()) {
-                        Some(by_opt) => by_opt.iter().flatten().map(|o| area_on(o, layer)).min(),
-                        None => match pad_sets.option_pads.get(member.as_str()) {
-                            Some(options) => options.iter().map(|o| area_on(o, layer)).min(),
-                            None => match pad_sets.fixed_orient_pads.get(member.as_str()) {
-                                Some(orients) => orients.iter().map(|o| area_on(o, layer)).min(),
-                                None => {
-                                    pad_sets.own.get(member.as_str()).map(|p| area_on(p, layer))
-                                }
-                            },
-                        },
-                    };
-                    meets = native(member) || least.is_some_and(|a| a >= need);
-                }
-            }
-        }
-        for cover in &covers {
-            if meets {
-                break;
-            }
-            let across = (
-                apart(constraints, &cover.x0, &cover.x1),
-                apart(constraints, &cover.y0, &cover.y1),
-            );
-            if let (Apart::At(w), Apart::At(h)) = across {
-                meets = w > 0 && h > 0 && w * h >= need;
-            }
-        }
-        if meets {
-            for w in &group.area_waived {
+        group.join(&shapes, runs);
+        if group.meets_area(pad_sets, &runs.area_backed, &covers, constraints)? {
+            for w in &group.group.area_waived {
                 granted.insert(*run_of.get(w.as_str()).expect("a segment's run"));
             }
         }
-        footprints.extend(covers);
+        runs.physical.extend(covers);
     }
     let mut least_lengths: HashMap<RunKey, i128> = HashMap::new();
-    for w in waived.iter().filter(|w| !granted.contains(&w.run)) {
+    for w in runs.waived.iter().filter(|w| !granted.contains(&w.run)) {
         run_least(
             read,
             pad_sets,

@@ -415,6 +415,47 @@ fn overhang_end<S: Solver + Clone>(
     })
 }
 
+/// Straight run `run` as one footprint, from its segments' own
+/// (`local_segments`), joined to every point that it passes.
+fn run_footprint(
+    read: &Read,
+    run: &[Segment],
+    local_segments: &Ordered<String, Footprint>,
+) -> Footprint {
+    let (first, last) = (&run[0], &run[run.len() - 1]);
+    let towards = direction(first);
+    let head = of(local_segments, &first.name);
+    let tail = of(local_segments, &last.name);
+    let mut joins = BTreeSet::new();
+    for s in run {
+        joins.insert(of(&read.alias, &s.start).clone());
+        joins.insert(of(&read.alias, &s.end).clone());
+    }
+    Footprint {
+        x0: if towards == "left" {
+            &tail.x0
+        } else {
+            &head.x0
+        }
+        .clone(),
+        x1: if towards == "right" {
+            &tail.x1
+        } else {
+            &head.x1
+        }
+        .clone(),
+        y0: if towards == "down" {
+            &tail.y0
+        } else {
+            &head.y0
+        }
+        .clone(),
+        y1: if towards == "up" { &tail.y1 } else { &head.y1 }.clone(),
+        joins,
+        ..head.clone()
+    }
+}
+
 /// `footprints` with each straight run's segments as one footprint, each
 /// run as long as its pads' area needs, by option where the solve chooses
 /// its pads (`run_least`); each segment's own footprint; the wires' far
@@ -471,7 +512,6 @@ pub(super) fn run_footprints<S: Solver + Clone>(
         let wide = placing::wide(tech, first.width, &first.layer)?;
         let half = floor_div_wide(wide, 2);
         let (before, after, along) = run_ends(run);
-        let towards = direction(first);
         let (run_names, area) = run_named(run);
         let native = run.iter().any(|s| {
             [&s.start, &s.end].iter().any(|n| {
@@ -484,52 +524,36 @@ pub(super) fn run_footprints<S: Solver + Clone>(
         // points.
         let mut from = format!("{before}.{along}");
         let mut to = format!("{after}.{along}");
-        if first.start_overhang {
+        for (high, segment, node, stands_past) in [
+            (false, first, before, first.start_overhang),
+            (true, last, after, last.end_overhang),
+        ] {
+            if !stands_past {
+                continue;
+            }
             let end = overhang_end(
                 read,
                 pad_sets,
                 constraints,
                 option_rows,
                 &run_names,
-                first,
-                before,
+                segment,
+                node,
                 along,
-                false,
+                high,
                 wide,
             )?;
-            let head = local_segments
-                .get_mut(first.name.as_str())
+            let own = local_segments
+                .get_mut(segment.name.as_str())
                 .expect("a segment's footprint");
-            if along == "x" {
-                head.x0 = Expr::new(&end.variable, -half);
-            } else {
-                head.y0 = Expr::new(&end.variable, -half);
-            }
-            from.clone_from(&end.variable);
-            overhangs.push(end);
-        }
-        if last.end_overhang {
-            let end = overhang_end(
-                read,
-                pad_sets,
-                constraints,
-                option_rows,
-                &run_names,
-                last,
-                after,
-                along,
-                true,
-                wide,
-            )?;
-            let tail = local_segments
-                .get_mut(last.name.as_str())
-                .expect("a segment's footprint");
-            if along == "x" {
-                tail.x1 = Expr::new(&end.variable, half);
-            } else {
-                tail.y1 = Expr::new(&end.variable, half);
-            }
-            to.clone_from(&end.variable);
+            let (edge, far) = match (high, along) {
+                (false, "x") => (&mut own.x0, &mut from),
+                (false, _) => (&mut own.y0, &mut from),
+                (true, "x") => (&mut own.x1, &mut to),
+                (true, _) => (&mut own.y1, &mut to),
+            };
+            *edge = Expr::new(&end.variable, if high { half } else { -half });
+            far.clone_from(&end.variable);
             overhangs.push(end);
         }
         let overhung = (first.start_overhang, last.end_overhang);
@@ -560,36 +584,7 @@ pub(super) fn run_footprints<S: Solver + Clone>(
             )?;
             area_backed.insert(index);
         }
-        let head = of(&local_segments, &first.name);
-        let tail = of(&local_segments, &last.name);
-        let mut joins = BTreeSet::new();
-        for s in run {
-            joins.insert(of(&read.alias, &s.start).clone());
-            joins.insert(of(&read.alias, &s.end).clone());
-        }
-        physical.push(Footprint {
-            x0: if towards == "left" {
-                &tail.x0
-            } else {
-                &head.x0
-            }
-            .clone(),
-            x1: if towards == "right" {
-                &tail.x1
-            } else {
-                &head.x1
-            }
-            .clone(),
-            y0: if towards == "down" {
-                &tail.y0
-            } else {
-                &head.y0
-            }
-            .clone(),
-            y1: if towards == "up" { &tail.y1 } else { &head.y1 }.clone(),
-            joins,
-            ..head.clone()
-        });
+        physical.push(run_footprint(read, run, &local_segments));
     }
     Ok(Runs {
         physical,

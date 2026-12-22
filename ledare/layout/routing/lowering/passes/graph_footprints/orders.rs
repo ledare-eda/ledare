@@ -110,40 +110,41 @@ pub(super) fn extents(
             .expect("a segment's extents")
             .extend(ends);
     }
-    for (name, o) in read.objects.iter() {
-        // Across the rows, from the offset of the row that the object is
-        // of; across the frames, from its frame's.
-        let rect = o.rect;
-        let row = held_rows
-            .object_rows
-            .get(name.as_str())
-            .filter(|r| !r.is_empty());
-        let at = row.map_or(0, |r| {
-            held_rows.rows_at.get(r.as_str()).copied().unwrap_or(0)
-        });
-        let across = held_rows
-            .object_frames
-            .get(name.as_str())
-            .map_or("$zero", String::as_str);
-        let dx = i128::from(held_rows.rows_at.get(across).copied().unwrap_or(0));
-        let at = i128::from(at);
-        let up = row.map_or("$zero", String::as_str);
-        extents.insert(
-            name.clone(),
-            vec![Footprint {
-                owner: name.clone(),
-                layer: String::new(),
-                net: String::new(),
-                x0: Expr::new(across, i128::from(rect.x0) - dx),
-                y0: Expr::new(up, i128::from(rect.y0) - at),
-                x1: Expr::new(across, i128::from(rect.x1) - dx),
-                y1: Expr::new(up, i128::from(rect.y1) - at),
-                joins: BTreeSet::new(),
-                of: Vec::new(),
-            }],
-        );
+    for (name, _) in read.objects.iter() {
+        let footprint = object_footprint(read, held_rows, name);
+        extents.insert(name.clone(), vec![footprint]);
     }
     (extents, own)
+}
+
+/// Footprint of placed object `name` moving with its frame and row: across the
+/// rows, from the offset of the row that the object is of; across the frames,
+/// from its frame's.
+pub(super) fn object_footprint(read: &Read, held_rows: &RowsHeld, name: &str) -> Footprint {
+    let o = read.objects.get(name).expect("an object's box");
+    let rect = o.rect;
+    let row = held_rows.object_rows.get(name).filter(|r| !r.is_empty());
+    let at = row.map_or(0, |r| {
+        held_rows.rows_at.get(r.as_str()).copied().unwrap_or(0)
+    });
+    let across = held_rows
+        .object_frames
+        .get(name)
+        .map_or("$zero", String::as_str);
+    let dx = i128::from(held_rows.rows_at.get(across).copied().unwrap_or(0));
+    let at = i128::from(at);
+    let up = row.map_or("$zero", String::as_str);
+    Footprint {
+        owner: name.to_string(),
+        layer: String::new(),
+        net: String::new(),
+        x0: Expr::new(across, i128::from(rect.x0) - dx),
+        y0: Expr::new(up, i128::from(rect.y0) - at),
+        x1: Expr::new(across, i128::from(rect.x1) - dx),
+        y1: Expr::new(up, i128::from(rect.y1) - at),
+        joins: BTreeSet::new(),
+        of: Vec::new(),
+    }
 }
 
 /// The rooms of the end pads of each node and segment, which the orders
@@ -194,43 +195,17 @@ pub(super) fn room_extents(read: &Read, pad_sets: &Pads) -> Ordered<String, Vec<
     rooms
 }
 
-/// The graph's orders (`graph_orders`), its correspondences, with the
-/// wires' far ends past the runs' free ends (`overhangs`), and its
-/// reaching ends' pulls, which break the solve's ties after the cell's
-/// edges; the space that a layerless object keeps, what the orders keep
-/// apart by, and the orders that the layout states of those that a picture
-/// leaves open (`held_orders`).
-#[allow(clippy::too_many_arguments)]
-pub(super) fn orders<'a, S: Solver + Clone>(
-    read: &'a Read,
-    held_rows: &RowsHeld,
-    constraints: &mut Constraints<S>,
-    extents: Ordered<String, Vec<Footprint>>,
-    own: Ordered<String, Vec<Footprint>>,
-    rooms: Ordered<String, Vec<Footprint>>,
-    overhangs: &[OverhangEnd],
-    clustered: Option<&Clusters>,
-    choices: &[CutChoice],
-    completing: bool,
-) -> Result<(OrderSpaces<'a>, Vec<SpatialOrder>), Error> {
-    let tech = read.tech;
-    // The space that a layerless object keeps from everything, as the
-    // layout draws two nets' shapes apart (`Tech::drawn_space`).
-    let mut default_space: Option<i64> = None;
-    for s in &read.graph.segments {
-        let space = tech.drawn_space(&s.layer, None, LeastRows::default())?;
-        default_space = Some(default_space.map_or(space, |most| most.max(space)));
-    }
-    let default_space = default_space.unwrap_or(tech.grid());
-    // The arrays' rule, held by the rooms that the pass takes.
-    let clusters = clustered.cloned().unwrap_or_default().held(choices);
-    // The routing's pieces of metal as the graph joins them, on the layers
-    // whose decks hold a wide piece wide whole.
-    // A segment joins the nodes at its ends on its layer; a via at a pin or
-    // a junction (`Via.at`) is that point's metal on each of its layers, as
-    // a stub that ends at the junction ends at the via; a track landing
-    // (`Via.on`) joins its track's ends on its track's layer (`landing_layer`);
-    // and a copper group joins its members and covers on its layer.
+/// The routing's pieces of metal as the graph joins them, on the layers
+/// whose decks hold a wide piece wide whole.
+/// A segment joins the nodes at its ends on its layer; a via at a pin or
+/// a junction (`Via.at`) is that point's metal on each of its layers, as
+/// a stub that ends at the junction ends at the via; a track landing
+/// (`Via.on`) joins its track's ends on its track's layer (`landing_layer`);
+/// and a copper group joins its members and covers on its layer.
+fn piece_widths(
+    read: &Read,
+    extents: &Ordered<String, Vec<Footprint>>,
+) -> Result<PieceWidths, Error> {
     let aliased: Vec<(&str, &str, &str)> = read
         .alias
         .iter()
@@ -278,7 +253,7 @@ pub(super) fn orders<'a, S: Solver + Clone>(
             .map(move |member| (first, member.as_str(), member.as_str(), layer))
     });
     let widths = PieceWidths::new(
-        tech,
+        read.tech,
         read.graph
             .segments
             .iter()
@@ -304,6 +279,40 @@ pub(super) fn orders<'a, S: Solver + Clone>(
             ),
         extents.iter().flat_map(|(_, fs)| fs.iter()),
     )?;
+    Ok(widths)
+}
+
+/// The graph's orders (`graph_orders`), its correspondences, with the
+/// wires' far ends past the runs' free ends (`overhangs`), and its
+/// reaching ends' pulls, which break the solve's ties after the cell's
+/// edges; the space that a layerless object keeps, what the orders keep
+/// apart by, and the orders that the layout states of those that a picture
+/// leaves open (`held_orders`).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn orders<'a, S: Solver + Clone>(
+    read: &'a Read,
+    held_rows: &RowsHeld,
+    constraints: &mut Constraints<S>,
+    extents: Ordered<String, Vec<Footprint>>,
+    own: Ordered<String, Vec<Footprint>>,
+    rooms: Ordered<String, Vec<Footprint>>,
+    overhangs: &[OverhangEnd],
+    clustered: Option<&Clusters>,
+    choices: &[CutChoice],
+    completing: bool,
+) -> Result<(OrderSpaces<'a>, Vec<SpatialOrder>), Error> {
+    let tech = read.tech;
+    // The space that a layerless object keeps from everything, as the
+    // layout draws two nets' shapes apart (`Tech::drawn_space`).
+    let mut default_space: Option<i64> = None;
+    for s in &read.graph.segments {
+        let space = tech.drawn_space(&s.layer, None, LeastRows::default())?;
+        default_space = Some(default_space.map_or(space, |most| most.max(space)));
+    }
+    let default_space = default_space.unwrap_or(tech.grid());
+    // The arrays' rule, held by the rooms that the pass takes.
+    let clusters = clustered.cloned().unwrap_or_default().held(choices);
+    let widths = piece_widths(read, &extents)?;
     let order_spaces = OrderSpaces {
         tech,
         extents,

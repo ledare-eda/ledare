@@ -9,7 +9,7 @@
 use std::collections::BTreeSet;
 
 use constraints::Constraints;
-use devices::primitives::{self, Stack};
+use devices::primitives::{self, Around, Stack};
 use exact::Ordered;
 use geometry::Rect;
 use graph_rows::{Track, landing_layer};
@@ -18,12 +18,13 @@ use metric::Solver;
 use placing::{Footprint, Region, Wide};
 use proofs::um;
 use reading::Read;
-use results::{Way, way};
+use results::{CutChoice, Way, way};
 use shapes::Shape;
+use tech::Tech;
 use via_rows::OptionRows;
 
 use super::drawable::{pads_drawable_as, pads_held, regions_held};
-use super::pad_sets::{Padded, Pads};
+use super::pad_sets::{Padded, Pads, stands_at};
 use super::site_fit::{pad_box_on_layer, rect_bounds_for_footprint, round_out_region};
 use super::{Error, add, names, of};
 
@@ -36,23 +37,179 @@ fn shapes_of(drawn: Vec<devices::Shape>) -> Vec<Shape> {
         .collect()
 }
 
-/// A via's pads, the layer of the native pin whose landing it sizes, and
-/// the regions that its cuts fill with arrays.
-type ViaPads = (Vec<Shape>, Option<String>, Ordered<String, widths::Region>);
+/// A via's pads, its first option's where the solve chooses its cuts; the
+/// layer of the native pin whose landing it sizes, if it does (`sized`); and
+/// the regions that its cuts fill with arrays (`regions`).
+pub(super) struct ViaPads {
+    pub(super) pads: Vec<Shape>,
+    sized: Option<String>,
+    regions: Ordered<String, widths::Region>,
+}
 
-/// Via `n`'s pads, its first option's where the solve chooses its cuts,
-/// with its pads for each of the kind's ways and by option (`pad_sets`);
-/// the layer of the native pin whose landing it sizes, if it does; and the
-/// regions that its cuts fill with arrays.
-pub(super) fn via_pads(
-    read: &Read,
-    pad_sets: &mut Pads,
-    n: &Via,
-    padded: &Padded,
-) -> Result<ViaPads, Error> {
-    let tech = read.tech;
-    let alias = of(&read.alias, &n.name);
-    let net = of(&read.nets, &n.name);
+/// A pin that takes part in choosing the ways that a via's pads run
+/// (`participating_pins`): its metal, its site's maximal rectangles where its
+/// checked site isn't a rectangle (`cover`), and whether the via lands an
+/// access from it rather than standing at it (`of_access`).
+struct ParticipatingPin<'a> {
+    pin: &'a Shape,
+    cover: Option<Vec<Rect>>,
+    of_access: bool,
+}
+
+/// What draws via `n`'s pads in each way of its cuts and each way that its
+/// pads may run: the metals where they meet area without an area of their
+/// own (`landed`), its cuts' figures at a matched device's metal (`around`)
+/// and the pins that its pads must fit (`pins`).
+struct Drawing<'a> {
+    tech: &'a Tech,
+    n: &'a Via,
+    net: &'a str,
+    landed: Vec<String>,
+    around: Option<&'a Around>,
+    pins: Vec<ParticipatingPin<'a>>,
+    grid: i128,
+}
+
+impl Drawing<'_> {
+    /// The via's pads and cuts about its point with its cuts filling
+    /// `regions` and its pads running as `horizontal` says on its layers.
+    fn draw(
+        &self,
+        regions: &[(String, Rect)],
+        horizontal: primitives::Horizontal,
+    ) -> Result<Vec<Shape>, Error> {
+        let (tech, n) = (self.tech, self.n);
+        pads_drawable_as(tech, n, regions, self.around, &horizontal)?;
+        let stack = Stack {
+            horizontal,
+            landed: self.landed.clone(),
+            regions: regions.to_vec(),
+            around: self.around.cloned().unwrap_or_default(),
+            ..Stack::default()
+        };
+        Ok(shapes_of(primitives::via(
+            tech, &n.bottom, &n.top, 0, 0, self.net, &stack,
+        )?))
+    }
+
+    /// One way of the via's cuts, filling `regions`, in each feasible
+    /// orientation of its pads: evaluate each participating pin layer
+    /// independently and take the Cartesian product of feasible orientations
+    /// across layers (usually 1 or 2, at most 4 when two overlying checked
+    /// sites both admit two orientations).
+    fn orientations(&self, regions: &Ordered<String, Region>) -> Result<Vec<Vec<Shape>>, Error> {
+        let regions = regions_held(self.n, regions)?;
+        pads_held(self.tech, self.n, &regions, self.around)?;
+        let pads = self.draw(&regions, Vec::new())?;
+        if self.pins.is_empty() {
+            return Ok(vec![pads]);
+        }
+        let mut combos: Vec<primitives::Horizontal> = vec![Vec::new()];
+        for at in &self.pins {
+            let layer = &at.pin.layer;
+            let turned = (
+                layer.clone(),
+                !primitives::default_horizontal(self.tech, layer),
+            );
+            let flags = self.turns_at(at, &pads, &regions, &turned)?;
+            let mut next = Vec::with_capacity(combos.len() * flags.len());
+            for combo in &combos {
+                for &turn in &flags {
+                    let mut entry = combo.clone();
+                    if turn {
+                        entry.push(turned.clone());
+                    }
+                    next.push(entry);
+                }
+            }
+            combos = next;
+        }
+        let mut out = Vec::with_capacity(combos.len());
+        for combo in combos {
+            if combo.is_empty() {
+                out.push(pads.clone());
+            } else {
+                out.push(self.draw(&regions, combo)?);
+            }
+        }
+        Ok(out)
+    }
+
+    /// The ways, turned or not, that the via's pad on the layer of pin `at`
+    /// may run there, `pads` being drawn as its layers run and `turned` turning
+    /// it on that layer. At a rectangular pin, as its layer runs where that
+    /// fits, the turned pad being tried only where it doesn't; at a checked
+    /// site of another shape, each that fits, both only where their boxes
+    /// differ. Where the turned pad alone fits an access's pin and its box
+    /// differs, both, as that pad may escape its site. As its layer runs where
+    /// neither fits.
+    fn turns_at(
+        &self,
+        at: &ParticipatingPin,
+        pads: &[Shape],
+        regions: &[(String, Rect)],
+        turned: &(String, bool),
+    ) -> Result<Vec<bool>, Error> {
+        let pin = at.pin;
+        let pads_distinct = |along: &[Shape]| match (
+            pad_box_on_layer(pads, &pin.layer),
+            pad_box_on_layer(along, &pin.layer),
+        ) {
+            (Some(a), Some(b)) => round_out_region(a, self.grid) != round_out_region(b, self.grid),
+            _ => false,
+        };
+        let Some(rects) = &at.cover else {
+            if fits_pin(pads, pin) {
+                return Ok(vec![false]);
+            }
+            let along = self.draw(regions, vec![turned.clone()])?;
+            return Ok(if !fits_pin(&along, pin) {
+                vec![false]
+            } else if at.of_access && pads_distinct(&along) {
+                vec![false, true]
+            } else {
+                vec![true]
+            });
+        };
+        let along = self.draw(regions, vec![turned.clone()])?;
+        let def_fits = fits_pin_region(pads, pin, rects, self.grid);
+        let rot_fits = fits_pin_region(&along, pin, rects, self.grid);
+        let distinct = pads_distinct(&along);
+        Ok(match (def_fits, rot_fits) {
+            (true, true) if distinct => vec![false, true],
+            (false, true) if at.of_access && distinct => vec![false, true],
+            (true, _) => vec![false],
+            (false, true) => vec![true],
+            (false, false) => vec![false],
+        })
+    }
+
+    /// The layers of the pins on which the pads of some set of orientations
+    /// in `sets` differ.
+    fn varying_layers(&self, sets: &[&[Vec<Shape>]]) -> Vec<String> {
+        let mut varying = Vec::new();
+        for at in &self.pins {
+            let layer = &at.pin.layer;
+            let rounded = |shapes: &[Shape]| {
+                pad_box_on_layer(shapes, layer).map(|r| round_out_region(r, self.grid))
+            };
+            let differs = sets.iter().any(|orients| {
+                orients
+                    .split_first()
+                    .is_some_and(|(first, rest)| rest.iter().any(|o| rounded(o) != rounded(first)))
+            });
+            if differs {
+                varying.push(layer.clone());
+            }
+        }
+        varying
+    }
+}
+
+/// The metals on which via `n`'s pads need no area of their own, `meeting` the
+/// segments at its point; not `sized`, the layer of the native pin whose
+/// landing it sizes.
+fn landed_layers(read: &Read, n: &Via, meeting: &[Segment], sized: Option<&String>) -> Vec<String> {
     // Incident runs meet area directly or through checked native metal.
     // Pads need enclosure, not another independent area rectangle.
     let mut landed: BTreeSet<String> = match &n.at {
@@ -67,12 +224,73 @@ pub(super) fn via_pads(
         // The track's metal, which meets area.
         landed.insert(layer.to_string());
     }
-    let meeting: &[Segment] = read.incident.get(alias.as_str()).map_or(&[], Vec::as_slice);
     landed.extend(meeting.iter().map(|s| s.layer.clone()));
-    let sized = padded.sized_landings.get(n.name.as_str()).cloned();
-    if let Some(sized) = &sized {
+    if let Some(sized) = sized {
         landed.remove(sized);
     }
+    landed.into_iter().collect()
+}
+
+/// The pins that via `n`'s pads must fit: the one that it stands at, and of
+/// the accesses that it lands, one on each other layer.
+fn participating_pins<'a>(read: &'a Read, n: &Via) -> Vec<ParticipatingPin<'a>> {
+    // Track participating pin constraints independently per conductor layer so
+    // a via standing directly at an upper-layer terminal while also serving as
+    // an `access()` landing from a lower-layer checked site evaluates pad
+    // orientations on both layers independently.
+    let cover = |pin: &str| {
+        read.nonrectangular_site(pin)
+            .map(|site| site.region.maximal_rectangles())
+    };
+    let direct_pin =
+        n.at.as_deref()
+            .filter(|at| read.terminals.contains_key(*at));
+    let mut participating: Vec<ParticipatingPin> = Vec::new();
+    if let Some(at) = direct_pin
+        && let Some(pin) = read.terminals.get(at)
+    {
+        participating.push(ParticipatingPin {
+            pin,
+            cover: cover(at),
+            of_access: false,
+        });
+    }
+    for acc in &read.graph.accesses {
+        if acc.landing != n.name
+            || Some(acc.pin.as_str()) == direct_pin
+            || !read.pin_sites.contains_key(acc.pin.as_str())
+        {
+            continue;
+        }
+        let Some(pin) = read.terminals.get(acc.pin.as_str()) else {
+            continue;
+        };
+        if participating.iter().any(|p| p.pin.layer == pin.layer) {
+            continue;
+        }
+        participating.push(ParticipatingPin {
+            pin,
+            cover: cover(&acc.pin),
+            of_access: true,
+        });
+    }
+    participating
+}
+
+/// Via `n`'s pads (`ViaPads`), with its pads for each of the kind's ways and
+/// by option where the solve chooses its cuts, and by the ways that they may
+/// run where there are several (`pad_sets`).
+pub(super) fn via_pads(
+    read: &Read,
+    pad_sets: &mut Pads,
+    n: &Via,
+    padded: &Padded,
+) -> Result<ViaPads, Error> {
+    let tech = read.tech;
+    let alias = of(&read.alias, &n.name);
+    let net = of(&read.nets, &n.name);
+    let meeting: &[Segment] = read.incident.get(alias.as_str()).map_or(&[], Vec::as_slice);
+    let sized = padded.sized_landings.get(n.name.as_str()).cloned();
     let around = padded.around.get(n.name.as_str());
     let continued: BTreeSet<String> = read.continued.iter().map(|(s, _)| s.clone()).collect();
     let left = padded
@@ -94,242 +312,144 @@ pub(super) fn via_pads(
         left,
         around,
     )?;
-    let landed: Vec<String> = landed.into_iter().collect();
-    // Track participating pin constraints independently per conductor layer so
-    // a via standing directly at an upper-layer terminal while also serving as
-    // an `access()` landing from a lower-layer checked site evaluates pad
-    // orientations on both layers independently.
-    let direct_pin =
-        n.at.as_deref()
-            .filter(|at| read.terminals.contains_key(*at));
-    let mut participating_pins: Vec<(&Shape, Option<Vec<Rect>>, bool)> = Vec::new();
-    if let Some(at) = direct_pin
-        && let Some(pin) = read.terminals.get(at)
-    {
-        let cover = read
-            .nonrectangular_site(at)
-            .map(|site| site.region.maximal_rectangles());
-        participating_pins.push((pin, cover, false));
-    }
-    for acc in &read.graph.accesses {
-        if acc.landing != n.name
-            || Some(acc.pin.as_str()) == direct_pin
-            || !read.pin_sites.contains_key(acc.pin.as_str())
-        {
-            continue;
-        }
-        let Some(pin) = read.terminals.get(acc.pin.as_str()) else {
-            continue;
-        };
-        if participating_pins
-            .iter()
-            .any(|(existing, _, _)| existing.layer == pin.layer)
-        {
-            continue;
-        }
-        let cover = read
-            .nonrectangular_site(acc.pin.as_str())
-            .map(|site| site.region.maximal_rectangles());
-        participating_pins.push((pin, cover, true));
-    }
-    let grid = i128::from(tech.grid());
-    // Each way's feasible pad orientations, one cut or two along either axis:
-    // evaluate each participating pin layer independently and take the
-    // Cartesian product of feasible orientations across layers (usually 1 or 2,
-    // at most 4 when two overlying checked sites both admit two orientations).
-    let drawn_orientations = |regions: &Ordered<String, Region>| -> Result<Vec<Vec<Shape>>, Error> {
-        let regions = regions_held(n, regions)?;
-        pads_held(tech, n, &regions, around)?;
-        let draw = |horizontal: primitives::Horizontal| -> Result<Vec<Shape>, Error> {
-            pads_drawable_as(tech, n, &regions, around, &horizontal)?;
-            let stack = Stack {
-                horizontal,
-                landed: landed.clone(),
-                regions: regions.clone(),
-                around: around.cloned().unwrap_or_default(),
-                ..Stack::default()
-            };
-            Ok(shapes_of(primitives::via(
-                tech, &n.bottom, &n.top, 0, 0, net, &stack,
-            )?))
-        };
-        let pads = draw(Vec::new())?;
-        if participating_pins.is_empty() {
-            return Ok(vec![pads]);
-        }
-        let mut per_layer_turns: Vec<(&str, Vec<bool>)> = Vec::new();
-        for (pin, nonrect_cover, is_access_pin) in &participating_pins {
-            let turned = vec![(
-                pin.layer.clone(),
-                !primitives::default_horizontal(tech, &pin.layer),
-            )];
-            let pads_distinct = |along: &[Shape]| match (
-                pad_box_on_layer(&pads, &pin.layer),
-                pad_box_on_layer(along, &pin.layer),
-            ) {
-                (Some(a), Some(b)) => round_out_region(a, grid) != round_out_region(b, grid),
-                _ => false,
-            };
-            let flags: Vec<bool> = match nonrect_cover {
-                None => {
-                    if fits_pin(&pads, pin) {
-                        vec![false]
-                    } else {
-                        let along = draw(turned)?;
-                        if fits_pin(&along, pin) {
-                            if *is_access_pin && pads_distinct(&along) {
-                                vec![false, true]
-                            } else {
-                                vec![true]
-                            }
-                        } else {
-                            vec![false]
-                        }
-                    }
-                }
-                Some(rects) => {
-                    let along = draw(turned)?;
-                    let def_fits = fits_pin_region(&pads, pin, rects, grid);
-                    let rot_fits = fits_pin_region(&along, pin, rects, grid);
-                    let distinct = pads_distinct(&along);
-                    match (def_fits, rot_fits) {
-                        (true, true) if distinct => vec![false, true],
-                        (false, true) if *is_access_pin && distinct => vec![false, true],
-                        (true, _) => vec![false],
-                        (false, true) => vec![true],
-                        (false, false) => vec![false],
-                    }
-                }
-            };
-            per_layer_turns.push((pin.layer.as_str(), flags));
-        }
-        let mut combos: Vec<primitives::Horizontal> = vec![Vec::new()];
-        for (layer, flags) in per_layer_turns {
-            let mut next = Vec::with_capacity(combos.len() * flags.len());
-            for combo in &combos {
-                for &turn in &flags {
-                    let mut entry = combo.clone();
-                    if turn {
-                        entry.push((
-                            layer.to_string(),
-                            !primitives::default_horizontal(tech, layer),
-                        ));
-                    }
-                    next.push(entry);
-                }
-            }
-            combos = next;
-        }
-        let mut out = Vec::with_capacity(combos.len());
-        for combo in combos {
-            if combo.is_empty() {
-                out.push(pads.clone());
-            } else {
-                out.push(draw(combo)?);
-            }
-        }
-        Ok(out)
+    let drawing = Drawing {
+        tech,
+        n,
+        net,
+        landed: landed_layers(read, n, meeting, sized.as_ref()),
+        around,
+        pins: participating_pins(read, n),
+        grid: i128::from(tech.grid()),
     };
-    let varying_layers_in = |sets: &[&[Vec<Shape>]]| -> Vec<String> {
-        let mut varying = Vec::new();
-        for (pin, _, _) in &participating_pins {
-            let differs = sets.iter().any(|orients| {
-                if orients.len() <= 1 {
-                    return false;
-                }
-                let first =
-                    pad_box_on_layer(&orients[0], &pin.layer).map(|r| round_out_region(r, grid));
-                orients[1..].iter().any(|shapes| {
-                    pad_box_on_layer(shapes, &pin.layer).map(|r| round_out_region(r, grid)) != first
-                })
-            });
-            if differs {
-                varying.push(pin.layer.clone());
-            }
-        }
-        varying
-    };
-    let base_orients = drawn_orientations(&regions)?;
-    let mut pads = base_orients[0].clone();
-    if let Some((choice, mine)) = pad_sets.chosen_of.get(n.name.as_str()).cloned() {
-        // Its pads for each of the kind's ways, one cut or two along either
-        // axis, whatever its options, which name the ways.
-        let mut way_orients: Ordered<Way, Vec<Vec<Shape>>> = Ordered::new();
-        way_orients.insert(Way::One, base_orients);
-        let mut inside: Ordered<Way, Option<Region>> = Ordered::new();
-        inside.insert(Way::One, None);
-        for axis in [Way::X, Way::Y] {
-            let mut axes: Ordered<String, Way> = Ordered::new();
-            for cut in &mine {
-                axes.insert(cut.clone(), axis);
-            }
-            let at = n.at.as_deref();
-            let mut squares: Ordered<String, Vec<Region>> = Ordered::new();
-            if let Some(at) = at.filter(|at| padded.within.contains_key(*at)) {
-                squares.insert(at.to_string(), Vec::new());
-            }
-            via_rows::within_two(tech, n, &read.terminals, &axes, &mut squares)?;
-            let square = at
-                .and_then(|at| squares.get(at))
-                .and_then(|found| found.first())
-                .copied();
-            inside.insert(axis, square);
-            let two = via_rows::two_cuts(tech, n, &regions, &axes, around)?;
-            way_orients.insert(axis, drawn_orientations(&two)?);
-        }
-        let all_way_slices: Vec<&[Vec<Shape>]> =
-            way_orients.iter().map(|(_, os)| os.as_slice()).collect();
-        let varying_layers = varying_layers_in(&all_way_slices);
-        let mut ways: Ordered<Way, Vec<Shape>> = Ordered::new();
-        for (w, orients) in way_orients.iter() {
-            if orients.len() == 1 {
-                ways.insert(*w, orients[0].clone());
-            } else {
-                // Combine all feasible orientations on `varying_layers` into the
-                // way's shape list so `open_orders` and `sides` (which take
-                // `Rect::bounding` per layer) cover both default and rotated pads.
-                let mut combined = orients[0].clone();
-                combined.extend(
-                    orients[1..]
-                        .iter()
-                        .flat_map(|o| o.iter().filter(|s| varying_layers.contains(&s.layer)))
-                        .cloned(),
-                );
-                ways.insert(*w, combined);
-            }
-        }
-        let by_option_orients: Vec<Vec<Vec<Shape>>> = choice
-            .options
-            .iter()
-            .map(|o| way_orients.get(&way(o)).expect("a way's pads").clone())
-            .collect();
-        let by_option: Vec<Vec<Shape>> = by_option_orients.iter().map(|os| os[0].clone()).collect();
-        let within: Vec<Option<Region>> = choice
-            .options
-            .iter()
-            .map(|o| *inside.get(&way(o)).expect("a way's square"))
-            .collect();
-        pads = by_option[0].clone();
-        if by_option_orients.iter().any(|os| os.len() > 1) {
-            let opt_slices: Vec<&[Vec<Shape>]> =
-                by_option_orients.iter().map(Vec::as_slice).collect();
-            let opt_varying = varying_layers_in(&opt_slices);
+    let base_orients = drawing.orientations(&regions)?;
+    let pads = if let Some((choice, mine)) = pad_sets.chosen_of.get(n.name.as_str()).cloned() {
+        let squares_within = n.at.as_deref().filter(|at| padded.within.contains_key(*at));
+        let ways = ways_drawn(
+            read,
+            &drawing,
+            &mine,
+            &regions,
+            base_orients,
+            squares_within,
+        )?;
+        chosen_pads(pad_sets, &drawing, &choice, &ways)
+    } else {
+        let pads = base_orients[0].clone();
+        if base_orients.len() > 1 {
+            let varying = drawing.varying_layers(&[&base_orients]);
             pad_sets
-                .option_orientations
-                .insert(n.name.clone(), by_option_orients);
-            pad_sets.orient_layers.insert(n.name.clone(), opt_varying);
+                .fixed_orient_pads
+                .insert(n.name.clone(), base_orients);
+            pad_sets.orient_layers.insert(n.name.clone(), varying);
         }
-        pad_sets.kind_pads.insert(n.name.clone(), ways);
-        pad_sets.option_pads.insert(n.name.clone(), by_option);
-        pad_sets.option_within.insert(n.name.clone(), within);
-    } else if base_orients.len() > 1 {
-        let varying = varying_layers_in(&[base_orients.as_slice()]);
-        pad_sets
-            .fixed_orient_pads
-            .insert(n.name.clone(), base_orients);
-        pad_sets.orient_layers.insert(n.name.clone(), varying);
+        pads
+    };
+    Ok(ViaPads {
+        pads,
+        sized,
+        regions,
+    })
+}
+
+/// A way of a via's cuts: its pads by the ways that they may run, and the
+/// square within its pin that its first cut keeps, if it keeps one.
+struct WayDrawn {
+    orients: Vec<Vec<Shape>>,
+    square: Option<Region>,
+}
+
+/// The pads of `drawing`'s via for each of the kind's ways, one cut, drawn as
+/// `one`, or two along either axis of the cuts `mine` of its stack, whatever
+/// its options, which name the ways; `regions` those that its other cuts
+/// fill; and the square that two cuts keep within its pin `at`, where that is
+/// a matched device's.
+fn ways_drawn(
+    read: &Read,
+    drawing: &Drawing,
+    mine: &BTreeSet<String>,
+    regions: &Ordered<String, widths::Region>,
+    one: Vec<Vec<Shape>>,
+    at: Option<&str>,
+) -> Result<Ordered<Way, WayDrawn>, Error> {
+    let (tech, n) = (drawing.tech, drawing.n);
+    let mut ways: Ordered<Way, WayDrawn> = Ordered::new();
+    ways.insert(
+        Way::One,
+        WayDrawn {
+            orients: one,
+            square: None,
+        },
+    );
+    for axis in [Way::X, Way::Y] {
+        let mut axes: Ordered<String, Way> = Ordered::new();
+        for cut in mine {
+            axes.insert(cut.clone(), axis);
+        }
+        let mut squares: Ordered<String, Vec<Region>> = Ordered::new();
+        if let Some(at) = at {
+            squares.insert(at.to_string(), Vec::new());
+        }
+        via_rows::within_two(tech, n, &read.terminals, &axes, &mut squares)?;
+        let square = at
+            .and_then(|at| squares.get(at))
+            .and_then(|found| found.first())
+            .copied();
+        let two = via_rows::two_cuts(tech, n, regions, &axes, drawing.around)?;
+        let orients = drawing.orientations(&two)?;
+        ways.insert(axis, WayDrawn { orients, square });
     }
-    Ok((pads, sized, regions))
+    Ok(ways)
+}
+
+/// The pads of `drawing`'s via, whose cuts the solve chooses by `choice`,
+/// into `pad_sets` by way and by option, as `ways` draws them; its first
+/// option's, which is given.
+fn chosen_pads(
+    pad_sets: &mut Pads,
+    drawing: &Drawing,
+    choice: &CutChoice,
+    ways: &Ordered<Way, WayDrawn>,
+) -> Vec<Shape> {
+    let name = &drawing.n.name;
+    let sets: Vec<&[Vec<Shape>]> = ways.iter().map(|(_, way)| way.orients.as_slice()).collect();
+    let varying_layers = drawing.varying_layers(&sets);
+    let mut kind_pads: Ordered<Way, Vec<Shape>> = Ordered::new();
+    for (w, WayDrawn { orients, .. }) in ways.iter() {
+        // Combine all feasible orientations on `varying_layers` into the
+        // way's shape list so `open_orders` and `sides` (which take
+        // `Rect::bounding` per layer) cover both default and rotated pads.
+        let mut combined = orients[0].clone();
+        combined.extend(
+            orients[1..]
+                .iter()
+                .flat_map(|o| o.iter().filter(|s| varying_layers.contains(&s.layer)))
+                .cloned(),
+        );
+        kind_pads.insert(*w, combined);
+    }
+    let by_option: Vec<&WayDrawn> = choice
+        .options
+        .iter()
+        .map(|o| ways.get(&way(o)).expect("a way's pads"))
+        .collect();
+    if by_option.iter().any(|way| way.orients.len() > 1) {
+        let sets: Vec<&[Vec<Shape>]> = by_option.iter().map(|way| way.orients.as_slice()).collect();
+        let varying = drawing.varying_layers(&sets);
+        pad_sets.option_orientations.insert(
+            name.clone(),
+            by_option.iter().map(|way| way.orients.clone()).collect(),
+        );
+        pad_sets.orient_layers.insert(name.clone(), varying);
+    }
+    let pads: Vec<Vec<Shape>> = by_option.iter().map(|way| way.orients[0].clone()).collect();
+    let first = pads[0].clone();
+    pad_sets.kind_pads.insert(name.clone(), kind_pads);
+    pad_sets.option_pads.insert(name.clone(), pads);
+    pad_sets.option_within.insert(
+        name.clone(),
+        by_option.iter().map(|way| way.square).collect(),
+    );
+    first
 }
 
 /// Whether `pads`, a via's at `pin`, its point at the origin, fit the pin on
@@ -368,178 +488,65 @@ fn area(r: &Rect) -> u128 {
     span(r.x0, r.x1) * span(r.y0, r.y1)
 }
 
-/// Via `n`'s `pads` as footprints and at the nodes that hold them, by
+/// Via `n`'s pads, `drawn`, as footprints and at the nodes that hold them, by
 /// option where the solve chooses its cuts, at its pin or junction and on
 /// its track; and why its pads are as wide as they are, and whether a
 /// landing's pad meets its pin's native area.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn via_placed<S: Solver + Clone>(
     read: &mut Read,
     pad_sets: &mut Pads,
     n: &Via,
-    pads: Vec<Shape>,
-    sized: Option<String>,
-    stated_regions: &Ordered<String, widths::Region>,
+    drawn: ViaPads,
     constraints: &mut Constraints<S>,
     footprints: &mut Vec<Footprint>,
     option_rows: &mut OptionRows,
 ) -> Result<(), Error> {
-    let tech = read.tech;
+    let ViaPads {
+        pads,
+        sized,
+        regions,
+    } = drawn;
+    if !regions.is_empty() {
+        widened_by_arrays(read, pad_sets, n, &regions);
+    }
     let alias = of(&read.alias, &n.name).clone();
-    let net = of(&read.nets, &n.name).clone();
-    if !stated_regions.is_empty() {
-        // Its arrays' pads, which a width makes, as a conflict says.
-        let across = stated_regions
-            .iter()
-            .map(|(_, r)| (r.x1 - r.x0).max(r.y1 - r.y0))
-            .max()
-            .expect("a region");
-        let why = format!(
-            "its cuts arrays, its pads up to {} um across by {}",
-            um(across),
-            widths::named(&read.graph.widths, &net)
-        );
-        read.widened_by.insert(n.name.clone(), why);
-        if let Some(at) = n.at.as_deref()
-            && let Some(terminal) = read.terminals.get(at)
-            && stated_regions.iter().any(|(cut, _)| {
-                tech.connects(cut)
-                    .is_ok_and(|layers| layers.iter().any(|l| l == &terminal.layer))
-            })
-        {
-            pad_sets.array_at.insert(at.to_string());
-        }
+    if let Some(sized) = &sized
+        && meets_area(read.tech, &pads, sized)?
+    {
+        read.native_area.insert((alias.clone(), sized.clone()));
     }
-    if let Some(sized) = &sized {
-        let mut meets = false;
-        for s in pads.iter().filter(|s| s.layer == *sized) {
-            let need = tech.area(sized)?;
-            if need <= 0 || area(&s.rect) >= need.unsigned_abs().into() {
-                meets = true;
-                break;
-            }
-        }
-        if meets {
-            read.native_area.insert((alias.clone(), sized.clone()));
-        }
-    }
+    let net = of(&read.nets, &n.name);
     let chosen = pad_sets.chosen_of.get(n.name.as_str()).cloned();
-    let mut is_fixed_orient = false;
-    if let Some((choice, _)) = &chosen {
-        pad_sets
-            .choice_at
-            .setdefault(n.name.clone(), Vec::new)
-            .push(n.name.clone());
-        if let Some(at) = &n.at {
-            pad_sets
-                .choice_at
-                .setdefault(at.clone(), Vec::new)
-                .push(n.name.clone());
-        }
-        if let Some(by_opt_orients) = pad_sets.option_orientations.get(n.name.as_str()).cloned() {
-            let mut flat_options: Vec<Vec<Shape>> = Vec::new();
-            let mut ranges: Vec<(usize, usize)> = Vec::with_capacity(by_opt_orients.len());
-            for orients in &by_opt_orients {
-                let start = flat_options.len();
-                flat_options.extend(orients.iter().cloned());
-                ranges.push((start, orients.len()));
-            }
-            let (fps, variables, flat_rows) = via_rows::choice_footprints(
-                &n.name,
-                &net,
-                &flat_options,
-                &alias,
-                tech.grid(),
-                "pad",
-            );
-            let pin_prefixes: Vec<String> = pad_sets
-                .orient_layers
-                .get(n.name.as_str())
-                .expect("orient layers")
-                .iter()
-                .map(|l| format!("$pad.{}.{l}.", n.name))
-                .collect();
-            let mut orient_rows: Vec<Vec<Vec<Wide>>> = Vec::with_capacity(ranges.len());
-            let by = option_rows
-                .by
-                .get_mut(choice.name.as_str())
-                .expect("a choice's options");
-            for (k, &(start, len)) in ranges.iter().enumerate() {
-                let slice = &flat_rows[start..start + len];
-                if len == 1 {
-                    by[k].extend(slice[0].iter().cloned());
-                } else {
-                    by[k].extend(via_rows::edge_bounds(slice));
-                }
-                let pin_only: Vec<Vec<Wide>> = slice
-                    .iter()
-                    .map(|rows| {
-                        rows.iter()
-                            .filter(|d| {
-                                pin_prefixes
-                                    .iter()
-                                    .any(|p| d.before.starts_with(p) || d.after.starts_with(p))
-                            })
-                            .cloned()
-                            .collect()
-                    })
-                    .collect();
-                orient_rows.push(pin_only);
-            }
-            for difference in via_rows::edge_bounds(&flat_rows) {
-                add(constraints, &difference)?;
-            }
-            let determined_vars: Vec<String> = variables
-                .into_iter()
-                .filter(|var| !pin_prefixes.iter().any(|p| var.starts_with(p)))
-                .collect();
-            footprints.extend(fps.iter().cloned());
-            pad_sets.choice_fps.insert(n.name.clone(), fps);
-            pad_sets.edge_vars.insert(n.name.clone(), determined_vars);
-            pad_sets
-                .option_orient_rows
-                .insert(n.name.clone(), orient_rows);
-        } else {
-            let options = pad_sets
-                .option_pads
-                .get(n.name.as_str())
-                .expect("a via's pads by option");
-            let (fps, variables, rows) =
-                via_rows::choice_footprints(&n.name, &net, options, &alias, tech.grid(), "pad");
-            let by = option_rows
-                .by
-                .get_mut(choice.name.as_str())
-                .expect("a choice's options");
-            for (k, differences) in rows.iter().enumerate() {
-                by[k].extend(differences.iter().cloned());
-            }
-            for difference in via_rows::edge_bounds(&rows) {
-                add(constraints, &difference)?;
-            }
-            footprints.extend(fps.iter().cloned());
-            pad_sets.choice_fps.insert(n.name.clone(), fps);
-            pad_sets.edge_vars.insert(n.name.clone(), variables);
-        }
-    } else if let Some(orients) = pad_sets.fixed_orient_pads.get(n.name.as_str()).cloned() {
-        is_fixed_orient = true;
-        pad_sets
-            .fixed_orient_at
-            .setdefault(n.name.clone(), Vec::new)
-            .push(n.name.clone());
-        if let Some(at) = &n.at {
-            pad_sets
-                .fixed_orient_at
-                .setdefault(at.clone(), Vec::new)
-                .push(n.name.clone());
-        }
-        let (fps, _, rows) =
-            via_rows::choice_footprints(&n.name, &net, &orients, &alias, tech.grid(), "pad");
+    // The pads that the solve chooses among: of each option of its cuts, each
+    // in every way that its pads may run, or of those ways alone.
+    let options: Option<Vec<Vec<Shape>>> = match pad_sets.option_orientations.get(n.name.as_str()) {
+        Some(by_option) => Some(by_option.iter().flatten().cloned().collect()),
+        None => pad_sets
+            .option_pads
+            .get(n.name.as_str())
+            .or_else(|| pad_sets.fixed_orient_pads.get(n.name.as_str()))
+            .cloned(),
+    };
+    let is_fixed_orient = chosen.is_none() && options.is_some();
+    if let Some(options) = options {
+        let grid = read.tech.grid();
+        let (fps, variables, rows) =
+            via_rows::choice_footprints(&n.name, net, &options, &alias, grid, "pad");
         for difference in via_rows::edge_bounds(&rows) {
             add(constraints, &difference)?;
         }
         footprints.extend(fps.iter().cloned());
-        pad_sets.fixed_orient_fps.insert(n.name.clone(), fps);
-        pad_sets.fixed_orient_rows.insert(n.name.clone(), rows);
+        if let Some((choice, _)) = &chosen {
+            let by = option_rows
+                .by
+                .get_mut(choice.name.as_str())
+                .expect("a choice's options");
+            chosen_held(pad_sets, n, fps, variables, rows, by);
+        } else {
+            stands_at(&mut pad_sets.fixed_orient_at, n);
+            pad_sets.fixed_orient_fps.insert(n.name.clone(), fps);
+            pad_sets.fixed_orient_rows.insert(n.name.clone(), rows);
+        }
     } else {
         let joins = BTreeSet::from([alias.clone()]);
         footprints.extend(
@@ -566,34 +573,144 @@ pub(super) fn via_placed<S: Solver + Clone>(
             pad_sets.push_marked(at, s.clone(), of_choice, is_fixed_orient);
         }
     }
-    if n.on.as_option().is_some() {
-        // On the track's line, at or between its ends' x, the left one
-        // first along the track's run.
-        let Track {
-            ends: (first, last),
-            ..
-        } = of(&read.tracks, &n.name);
-        constraints.equal(
-            &format!("{}.y", n.name),
-            &format!("{first}.y"),
-            &format!("{}: on the track of {first} and {last}", n.name),
-            &names(&[&n.name, first]),
+    on_its_track(read, n, constraints)
+}
+
+/// Why via `n`'s pads are as wide as they are, whose cuts fill
+/// `stated_regions`, one or more; and its pin, where those cuts touch the
+/// pin's own layer (`Pads::array_at`).
+fn widened_by_arrays(
+    read: &mut Read,
+    pad_sets: &mut Pads,
+    n: &Via,
+    stated_regions: &Ordered<String, widths::Region>,
+) {
+    // Its arrays' pads, which a width makes, as a conflict says.
+    let across = stated_regions
+        .iter()
+        .map(|(_, r)| (r.x1 - r.x0).max(r.y1 - r.y0))
+        .max()
+        .expect("a region");
+    let why = format!(
+        "its cuts arrays, its pads up to {} um across by {}",
+        um(across),
+        widths::named(&read.graph.widths, of(&read.nets, &n.name))
+    );
+    read.widened_by.insert(n.name.clone(), why);
+    if let Some(at) = n.at.as_deref()
+        && let Some(terminal) = read.terminals.get(at)
+        && stated_regions.iter().any(|(cut, _)| {
+            read.tech
+                .connects(cut)
+                .is_ok_and(|layers| layers.iter().any(|l| l == &terminal.layer))
+        })
+    {
+        pad_sets.array_at.insert(at.to_string());
+    }
+}
+
+/// Whether one of `pads` on `layer` meets the layer's minimum area alone.
+fn meets_area(tech: &Tech, pads: &[Shape], layer: &str) -> Result<bool, Error> {
+    for s in pads.iter().filter(|s| s.layer == layer) {
+        let need = tech.area(layer)?;
+        if need <= 0 || area(&s.rect) >= need.unsigned_abs().into() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Via `n`, whose cuts the solve chooses, with its footprints `fps`, whose
+/// edges are `variables`, at the nodes where it stands (`pad_sets`), and each
+/// option's rows into `by`: `rows` by option, or by option and way where its
+/// pads may run either way at its pin, whose ways then hold the edges on the
+/// layers that they vary on, and an option of several ways only the least of
+/// them.
+fn chosen_held(
+    pad_sets: &mut Pads,
+    n: &Via,
+    fps: Vec<Footprint>,
+    variables: Vec<String>,
+    rows: Vec<Vec<Wide>>,
+    by: &mut [Vec<Wide>],
+) {
+    stands_at(&mut pad_sets.choice_at, n);
+    pad_sets.choice_fps.insert(n.name.clone(), fps);
+    let Some(ways) = pad_sets.option_orientations.get(n.name.as_str()) else {
+        for (k, differences) in rows.into_iter().enumerate() {
+            by[k].extend(differences);
+        }
+        pad_sets.edge_vars.insert(n.name.clone(), variables);
+        return;
+    };
+    let pin_prefixes: Vec<String> = pad_sets
+        .orient_layers
+        .get(n.name.as_str())
+        .expect("orient layers")
+        .iter()
+        .map(|l| format!("$pad.{}.{l}.", n.name))
+        .collect();
+    let of_pin = |variable: &str| pin_prefixes.iter().any(|p| variable.starts_with(p));
+    let mut orient_rows: Vec<Vec<Vec<Wide>>> = Vec::with_capacity(ways.len());
+    let mut rest = rows.as_slice();
+    for (k, orients) in ways.iter().enumerate() {
+        let (by_way, after) = rest.split_at(orients.len());
+        rest = after;
+        if let [only] = by_way {
+            by[k].extend(only.iter().cloned());
+        } else {
+            by[k].extend(via_rows::edge_bounds(by_way));
+        }
+        let pin_only = |rows: &Vec<Wide>| {
+            rows.iter()
+                .filter(|d| of_pin(&d.before) || of_pin(&d.after))
+                .cloned()
+                .collect()
+        };
+        orient_rows.push(by_way.iter().map(pin_only).collect());
+    }
+    let determined_vars: Vec<String> = variables.into_iter().filter(|var| !of_pin(var)).collect();
+    pad_sets.edge_vars.insert(n.name.clone(), determined_vars);
+    pad_sets
+        .option_orient_rows
+        .insert(n.name.clone(), orient_rows);
+}
+
+/// Via `n` held on its track, where it lands on one (`Via.on`).
+fn on_its_track<S: Solver + Clone>(
+    read: &Read,
+    n: &Via,
+    constraints: &mut Constraints<S>,
+) -> Result<(), Error> {
+    if n.on.as_option().is_none() {
+        return Ok(());
+    }
+    // On the track's line, at or between its ends' x, the left one
+    // first along the track's run.
+    let Track {
+        ends: (first, last),
+        ..
+    } = of(&read.tracks, &n.name);
+    constraints.equal(
+        &format!("{}.y", n.name),
+        &format!("{first}.y"),
+        &format!("{}: on the track of {first} and {last}", n.name),
+        &names(&[&n.name, first]),
+        "",
+    )?;
+    for (low, high, word) in [
+        (first, &n.name, format!("no further left than {first}")),
+        (&n.name, last, format!("no further right than {last}")),
+    ] {
+        let end = if low == first { first } else { last };
+        constraints.add(
+            &format!("{low}.x"),
+            &format!("{high}.x"),
+            0,
+            &format!("{}: on its track, {word}", n.name),
+            &names(&[&n.name, end]),
             "",
         )?;
-        for (low, high, word) in [
-            (first, &n.name, format!("no further left than {first}")),
-            (&n.name, last, format!("no further right than {last}")),
-        ] {
-            let end = if low == first { first } else { last };
-            constraints.add(
-                &format!("{low}.x"),
-                &format!("{high}.x"),
-                0,
-                &format!("{}: on its track, {word}", n.name),
-                &names(&[&n.name, end]),
-                "",
-            )?;
-        }
     }
     Ok(())
 }

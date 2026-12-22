@@ -24,7 +24,7 @@ use shapes::Shape;
 use tech::Tech;
 use via_rows::{Leaving, OptionRows};
 
-use super::pad_sets::Pads;
+use super::pad_sets::{Pads, stands_at};
 use super::{Error, add, of};
 
 /// Whether `n` is a legacy bottom-layer track landing between two vias on
@@ -442,7 +442,7 @@ pub(super) fn end_rooms<S: Solver + Clone>(
                 .collect();
             pad_sets.end_rooms.insert(n.name.clone(), fps);
             pad_sets.room_shapes.insert(n.name.clone(), shapes);
-            rooms_stand(pad_sets, n);
+            stands_at(&mut pad_sets.room_at, n);
         }
     };
     if let Some(held) = held {
@@ -554,19 +554,8 @@ fn chosen_rooms<S: Solver + Clone>(
     }
     pad_sets.end_rooms.insert(n.name.clone(), fps);
     pad_sets.room_options.insert(n.name.clone(), by_option);
-    rooms_stand(pad_sets, n);
+    stands_at(&mut pad_sets.room_at, n);
     Ok(())
-}
-
-/// Via `n`'s rooms stand at the via and at its pin or junction
-/// (`Pads::room_at`).
-fn rooms_stand(pad_sets: &mut Pads, n: &Via) {
-    for node in std::iter::once(&n.name).chain(&n.at) {
-        pad_sets
-            .room_at
-            .setdefault(node.clone(), Vec::new)
-            .push(n.name.clone());
-    }
 }
 
 /// `ways`' shapes of `way`. Panics where it lacks it: a via whose cuts the
