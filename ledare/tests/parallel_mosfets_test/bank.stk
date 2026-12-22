@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    M1, M3 and M2 in one row, M3 between the two in parallel, its own metal kept off all of their
+    gates.
+"""
+
+pin_width = {"gf180mcuD": 600, "sky130A": 330}[pdk()]
+
+layout(
+    interface = interface(
+        ports = [
+            port("vss", vss_col),
+            port("g", g_col),
+            port("y", y_col),
+            port("z", z_col),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                z_col := column("z", min_width = pin_width, to = ["top", "bottom"]),
+                vss_col := column("vss", min_width = pin_width, to = ["top", "bottom"]),
+                left_end(ground, bank),
+                right_end(ground, bank),
+                g_col := column("g", min_width = pin_width, to = ["top", "bottom"]),
+                y_col := column("y", min_width = pin_width, to = ["top", "bottom"]),
+            ],
+            rows = [
+                ground := rail("vss", contacts(bank, "vss"), vss_col),
+                t_y := track(wire("y", contacts(bank, "y"), y_col)),
+                t_z := track(wire("z", z_col, contacts(bank, "z"))),
+                bank := row("M1 M3 M2", sd = "up"),
+                t_g := track(wire("g", gate(bank, "g"), g_col)),
+            ],
+        ),
+    ],
+    statements = [
+        same_metal(["M1", "M2", "M3"], coverage = "none"),
+    ],
+)

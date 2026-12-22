@@ -978,6 +978,7 @@ impl Finishing<'_, '_> {
             .map(|d| d.iter().map(metal).collect())
             .collect();
         let mosfets = self.mosfets();
+        let record = self.drawn_fingers()?;
         let groups = self.placed_groups()?;
         let gates = self.placed_gates()?;
         let mut found = Vec::new();
@@ -1009,9 +1010,14 @@ impl Finishing<'_, '_> {
                 },
             };
             let mut checked = || -> Result<(), Stop> { Ok(()) };
-            let places =
-                techniques::matched_gates::drawn_gates(&views, &stated, &mosfets, &mut checked)
-                    .map_err(|r| self.techniques_refused(r))?;
+            let places = techniques::matched_gates::drawn_gates(
+                &views,
+                &stated,
+                &record,
+                &mosfets,
+                &mut checked,
+            )
+            .map_err(|r| self.techniques_refused(r))?;
             for (_, at) in places {
                 for (d, i) in at {
                     found.push(KeepOff {
@@ -1053,7 +1059,7 @@ impl Finishing<'_, '_> {
         if !members.is_empty() {
             for shapes in &drawings {
                 let viewed: Vec<spacing::Shape<'_>> = crate::checks::spacing_shapes(shapes);
-                for (device, channel) in fingers::channels(&viewed, &mosfets) {
+                for (device, channel) in fingers::channels(&viewed, &record, &mosfets) {
                     if let Some((_, m)) = members.iter().find(|(n, _)| *n == device) {
                         let mut nets: Vec<String> =
                             [&m.d, &m.g, &m.s, &m.b].into_iter().cloned().collect();
@@ -2055,7 +2061,7 @@ impl Finishing<'_, '_> {
         let mosfets = self.mosfets();
         let own_now = self.own_shapes();
         let viewed_now = crate::checks::spacing_shapes(&own_now);
-        let channels = fingers::channels(&viewed_now, &mosfets);
+        let channels = fingers::channels(&viewed_now, &self.drawn_fingers()?, &mosfets);
         let matched_channels: Vec<Vec<Rect>> = intents(self.module)
             .iter()
             .filter_map(|intent| match &intent.kind {

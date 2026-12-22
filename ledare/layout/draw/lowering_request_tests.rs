@@ -69,7 +69,7 @@ fn a_duplicated_shape_is_owned_at_its_first_place() {
         owners: vec![owner(2, "later"), owner(1, "r1"), owner(0, "first")],
         ..Default::default()
     };
-    let found = request_rows(&placed(rows), &[]);
+    let found = request_rows(&placed(rows), &[], &[]);
     let owners: Vec<(i32, &str)> = found
         .owners
         .iter()
@@ -103,7 +103,7 @@ fn a_cells_shape_is_owned_where_none_of_its_value_is() {
         (shape("m1", "x", 0, 10, Source::BLOCK), "cells".to_string()),
         (shape("m2", "z", 0, 10, Source::BLOCK), "cells".to_string()),
     ];
-    let found = request_rows(&placed(rows), &cells);
+    let found = request_rows(&placed(rows), &cells, &[]);
     let owners: Vec<(i32, &str)> = found
         .owners
         .iter()
@@ -159,7 +159,7 @@ fn a_frames_shapes_are_its_rows_own_then_its_rows_of_cells_cells() {
         (right_cell.clone(), "arrays".to_string()),
         (left_cell.clone(), "stages".to_string()),
     ];
-    let found = request_rows(&placed(rows), &cells);
+    let found = request_rows(&placed(rows), &cells, &[]);
     let shapes: Vec<Vec<(String, i64, i32)>> = (found.frames.iter())
         .map(|f| {
             (f.shapes.iter())
@@ -219,7 +219,7 @@ fn a_contacts_shape_is_its_pins_and_a_pin_given_again_keeps_its_place() {
         pins: vec![pin("c", 0), pin("d", 50), pin("c", 100)],
         ..Default::default()
     };
-    let found = request_rows(&placed(rows), &[]);
+    let found = request_rows(&placed(rows), &[], &[]);
     let pins: Vec<(&str, i64)> = found
         .pins
         .iter()
@@ -391,12 +391,38 @@ fn a_requests_rows_carry_the_placed_blocks_records_whole() {
         placed_channels: channels.clone(),
         ..Default::default()
     };
-    let rows = request_rows(&placed(given), &[]);
+    let rows = request_rows(&placed(given), &[], &[]);
     assert_eq!(rows.matched_groups, groups);
     assert_eq!(rows.placed_channels, channels);
     let back = Rows::decode_from_slice(&rows.encode_to_vec()).expect("the request's rows decode");
     assert_eq!(back.matched_groups, groups);
     assert_eq!(back.placed_channels, channels);
+}
+
+/// The rows' own fingers reach the request's rows as the placement gave
+/// them, a dummy's of no name among them, and then its subcells', where they
+/// stand.
+#[test]
+fn a_requests_rows_carry_the_rows_fingers_and_then_the_subcells() {
+    let finger = |device: &str, x: i64| DeviceRect {
+        device: device.to_string(),
+        rect: MessageField::some(RectMessage {
+            x0: x,
+            y0: 0,
+            x1: x + 150,
+            y1: 1000,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let own = vec![finger("M1", 0), finger("", 400), finger("M2", 800)];
+    let subcells = vec![finger("M3", 5000)];
+    let given = Placed {
+        finger_units: own.clone(),
+        ..placed(Rows::default())
+    };
+    let rows = request_rows(&given, &[], &subcells);
+    assert_eq!(rows.fingers, [own, subcells].concat());
 }
 
 #[test]
@@ -449,7 +475,7 @@ fn checked_site_contact_preserves_exact_site_region_and_metadata() {
         }],
         ..Default::default()
     };
-    let found = request_rows(&placed(rows), &[]);
+    let found = request_rows(&placed(rows), &[], &[]);
     let c = &found.rows[0].contacts[0];
     assert!(c.checked_site);
     assert_eq!(c.device, "X1");

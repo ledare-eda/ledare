@@ -27,7 +27,7 @@ from ledare import block as block_lib
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, placed_rows_testing, rows_check_test
 from ledare.layout import fingers as fingers_lib
-from ledare.layout.cell import Cell, from_library
+from ledare.layout.cell import Cell, DeviceRectRecord, from_library
 from ledare.layout.devices import mos
 from ledare.layout.fingers import Edge, Finger, FingerError, Side
 from ledare.layout.geometry import Rect, Transform
@@ -35,6 +35,7 @@ from ledare.layout.rows import placement_pb2, testing
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters
+from ledare.pdk import pdk_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.runfiles import own_path
@@ -271,7 +272,7 @@ class RowsTest(unittest.TestCase):
         devices: Mapping[str, circuit_pb2.Mosfet],
         declared_butted: Sequence[bool],
     ) -> list[Finger]:
-        found = fingers_lib.fingers(cell, package)
+        found = fingers_lib.fingers(cell, package, tech.pdk.descriptor.layout)
         self.assertEqual(
             _counts(found), {c.name: c.count for c in placed.fingers}, name
         )
@@ -424,7 +425,7 @@ class RowsTest(unittest.TestCase):
             self._check(name, tech, cell, package, placed, devices, declared_butted)
             return
         with self.assertRaises(FingerError) as raised:
-            fingers_lib.fingers(cell, package)
+            fingers_lib.fingers(cell, package, tech.pdk.descriptor.layout)
         for names in parallel:
             self.assertIn(
                 f"is {' or '.join(names)}, which are on the same nets",
@@ -474,7 +475,11 @@ class RowsTest(unittest.TestCase):
                     continue
                 with self.subTest(pdk=pdk_name, case=name):
                     case = make()
-                    self.assertTrue(fingers_lib.fingers(case.cell, case.block.package))
+                    self.assertTrue(
+                        fingers_lib.fingers(
+                            case.cell, case.block.package, pdk.descriptor.layout
+                        )
+                    )
 
     def test_exact_runs(self) -> None:
         """SA and SB as the rows' dimensions give them: in rows_check_test's
@@ -553,7 +558,7 @@ class RowsTest(unittest.TestCase):
                     shared_chain.built("chain", pdk_name).cells.read_bytes()
                 )
             )
-            found = fingers_lib.fingers(cell, block.package)
+            found = fingers_lib.fingers(cell, block.package, pdk.descriptor.layout)
             self.assertEqual(
                 _counts(found),
                 {"X1/M1": 1, "X1/M2": 1, "X2/M1": 1, "X2/M2": 1},
@@ -568,7 +573,7 @@ def _placed(pdk: Pdk, rows: rows_check_test._Rows) -> list[Finger]:
     """The fingers of a rows_check_test case's rows, placed on `pdk` as it
     places them, with the dummies that the cell reports."""
     cell, _ = rows_check_test._placed(rows, pdk)
-    return fingers_lib.fingers(cell, rows.block.package)
+    return fingers_lib.fingers(cell, rows.block.package, pdk.descriptor.layout)
 
 
 def _rows_check(pdk: Pdk) -> Iterator[tuple[str, rows_check_test._Rows]]:
@@ -638,7 +643,12 @@ class ShapesTest(unittest.TestCase):
         cell.add("nwell", Rect(5000, -1000, 8000, 3000))
         _along_y(cell, 6000, "vdd", "c", "w")
         cell.freeze()
-        found = {f.device: f for f in fingers_lib.fingers(cell, block.package)}
+        found = {
+            f.device: f
+            for f in fingers_lib.fingers(
+                cell, block.package, self.pdk.descriptor.layout
+            )
+        }
         ma, mb, mc = found["MA"], found["MB"], found["MC"]
         self.assertEqual(
             (ma.channel, ma.direction, ma.source, ma.length, ma.width),
@@ -684,7 +694,7 @@ class ShapesTest(unittest.TestCase):
         cell.add("nwell", Rect(-22000, 0, -19400, 1000))
         cell.add("nwell", Rect(21800, 0, 25000, 1000))
         cell.freeze()
-        (ma,) = fingers_lib.fingers(cell, block.package)
+        (ma,) = fingers_lib.fingers(cell, block.package, self.pdk.descriptor.layout)
         self.assertEqual(
             ma.wells,
             (
@@ -709,7 +719,12 @@ class ShapesTest(unittest.TestCase):
         _along_x(cell, 3000, "z", "b", "vss")
         cell.add("poly", Rect(2700, 500, 4300, 1200), "b")
         cell.freeze()
-        found = {f.device: f for f in fingers_lib.fingers(cell, block.package)}
+        found = {
+            f.device: f
+            for f in fingers_lib.fingers(
+                cell, block.package, self.pdk.descriptor.layout
+            )
+        }
         self.assertEqual((found["MA"].direction, found["MA"].source), ("y", "left"))
         self.assertEqual((found["MB"].direction, found["MB"].source), ("x", "top"))
 
@@ -725,7 +740,12 @@ class ShapesTest(unittest.TestCase):
         cell.add("diff", Rect(2200, 0, 2800, 1000), "vss")
         cell.add("poly", Rect(1700, -300, 2200, 1300), "b")
         cell.freeze()
-        found = {f.device: f for f in fingers_lib.fingers(cell, block.package)}
+        found = {
+            f.device: f
+            for f in fingers_lib.fingers(
+                cell, block.package, self.pdk.descriptor.layout
+            )
+        }
         self.assertEqual(found["MA"].diffusion, Rect(0, 0, 2800, 1000))
         self.assertEqual((found["MA"].sa, found["MA"].sb), (600, 1700))
         self.assertEqual((found["MB"].sa, found["MB"].sb), (1700, 600))
@@ -751,7 +771,9 @@ class ShapesTest(unittest.TestCase):
                 _along_y(cell, 0, "vss", "a", "y")
                 cell.add("diff", Rect(-500, 0, 0, 1000), "vss", scope=scope)
                 cell.freeze()
-                (ma,) = fingers_lib.fingers(cell, block.package)
+                (ma,) = fingers_lib.fingers(
+                    cell, block.package, self.pdk.descriptor.layout
+                )
                 self.assertEqual((ma.source, ma.diffusion, ma.sa), ("left", run, sa))
 
     def test_source_and_drain_on_one_net(self) -> None:
@@ -759,7 +781,7 @@ class ShapesTest(unittest.TestCase):
         cell = Cell(block.name)
         _along_y(cell, 0, "vss", "a", "vss")
         cell.freeze()
-        (ma,) = fingers_lib.fingers(cell, block.package)
+        (ma,) = fingers_lib.fingers(cell, block.package, self.pdk.descriptor.layout)
         self.assertIsNone(ma.source)
         # The source's diffusion is the one on the left.
         self.assertEqual((ma.source_diffusion, ma.drain_diffusion), (0, 2))
@@ -775,7 +797,7 @@ class ErrorTest(unittest.TestCase):
     def _problems(self, block: Block, cell: Cell) -> list[str]:
         cell.freeze()
         with self.assertRaises(FingerError) as raised:
-            fingers_lib.fingers(cell, block.package)
+            fingers_lib.fingers(cell, block.package, self.pdk.descriptor.layout)
         return raised.exception.problems
 
     def test_parallel_devices(self) -> None:
@@ -829,7 +851,7 @@ class ErrorTest(unittest.TestCase):
         _along_y(cell, 6000, "y", "vss", "y")
         cell.dummy(dummy)
         cell.freeze()
-        found = fingers_lib.fingers(cell, block.package)
+        found = fingers_lib.fingers(cell, block.package, self.pdk.descriptor.layout)
         self.assertEqual(
             [(f.device, f.dummy, f.source) for f in found],
             [("MA", False, "left"), ("dummy1", True, None), ("dummy1", True, None)],
@@ -894,7 +916,7 @@ class ErrorTest(unittest.TestCase):
                 )
             )
         cell.freeze()
-        found = fingers_lib.fingers(cell, block.package)
+        found = fingers_lib.fingers(cell, block.package, self.pdk.descriptor.layout)
         self.assertEqual([f.device for f in found], ["MA", "dummy1", "dummy2"])
 
     def test_an_nmos_and_a_pmos_dummy_of_one_size_by_their_implants(self) -> None:
@@ -940,7 +962,7 @@ class ErrorTest(unittest.TestCase):
         )
         cell = drawn(True, pmos, nmos)
         cell.freeze()
-        found = fingers_lib.fingers(cell, block.package)
+        found = fingers_lib.fingers(cell, block.package, self.pdk.descriptor.layout)
         self.assertEqual(
             [(f.device, f.channel.x0) for f in found],
             [("MA", 600), ("dummy2", 3600), ("dummy1", 6600)],
@@ -1017,6 +1039,99 @@ class ErrorTest(unittest.TestCase):
 
 
 # --- Blocks placed mirrored and turned --------------------------------------
+
+
+class RecordTest(unittest.TestCase):
+    """Cells that record their fingers, as their rows drew them
+    (`Cell.fingers`), read through this module: each way that a record is
+    wrong is the crate's to test (devices/fingers_tests.rs)."""
+
+    def setUp(self) -> None:
+        self.pdk = pdk_testing.load("gf180mcuD")
+        self.rules = self.pdk.descriptor.layout
+
+    def _drawn(self) -> tuple[Block, Cell]:
+        """MA and MB in parallel, and beside them a core and a thick-oxide
+        dummy of one size on vss, each recorded."""
+        block = _transistors(
+            self.pdk, ("MA", "y", "a", "vss", False), ("MB", "y", "a", "vss", False)
+        )
+        core = block.module.netlist.devices[0].mosfet
+        (thick,) = (
+            c for c in self.pdk.descriptor.device_classes if c.name == "thick_oxide"
+        )
+        markers = {c.device_class: c.markers for c in self.rules.mos_classes}
+        cell = Cell(block.name)
+        for x, device, device_class in (
+            (0, "MB", "core"),
+            (3000, "MA", "core"),
+            (6000, "", "thick_oxide"),
+            (9000, "", "core"),
+        ):
+            nets = ("vss", "a", "y") if device else ("vss", "vss", "vss")
+            _along_y(cell, x, *nets)
+            for layer in ("nplus", *markers[device_class]):
+                cell.add(layer, Rect(x - 200, -400, x + 1900, 1400))
+            cell.fingers.append(
+                DeviceRectRecord(device, Rect(x + 600, 0, x + 1100, 1000))
+            )
+        for name, device_class, model in (
+            ("dummy1", "core", core.cell),
+            ("dummy2", "thick_oxide", thick.nmos.cell),
+        ):
+            dummy = circuit_pb2.Device(name=name)
+            dummy.mosfet.CopyFrom(core)
+            dummy.mosfet.MergeFrom(
+                circuit_pb2.Mosfet(
+                    d="vss", g="vss", s="vss", device_class=device_class, cell=model
+                )
+            )
+            cell.dummy(dummy)
+        return block, cell
+
+    def test_parallel_devices_and_dummies_of_two_classes(self) -> None:
+        """MA from MB by the record, which stands them right to left, and
+        the dummies by the marker over each."""
+        block, cell = self._drawn()
+        cell.freeze()
+        found = fingers_lib.fingers(cell, block.package, self.rules)
+        self.assertEqual(
+            [(f.device, f.channel.x0) for f in found],
+            [("MB", 600), ("MA", 3600), ("dummy2", 6600), ("dummy1", 9600)],
+        )
+
+    def test_a_placed_cells_record_stands_where_it_is_placed(self) -> None:
+        """The cell placed mirrored and turned a quarter: each finger where
+        its placement puts it, of the device that the record gives there."""
+        block, cell = self._drawn()
+        cell.freeze()
+        netlist = Netlist()
+        netlist.add("X1", block, a="a", vss="vss", y="y")
+        parent = fragment(netlist, "parent")
+        top = Cell(parent.name)
+        turn = Transform(5000, 7000, rotation=90, mirror=True)
+        top.place("X1", cell).transform = turn
+        top.freeze()
+        found = fingers_lib.fingers(top, parent.package, self.rules)
+        self.assertEqual(
+            {(f.name, f.channel) for f in found if not f.dummy},
+            {
+                ("X1/MB", turn.rect(Rect(600, 0, 1100, 1000))),
+                ("X1/MA", turn.rect(Rect(3600, 0, 4100, 1000))),
+            },
+        )
+
+    def test_a_wrong_record_is_a_finger_error(self) -> None:
+        block, cell = self._drawn()
+        cell.fingers[2] = DeviceRectRecord("MA", cell.fingers[2].rect)
+        cell.freeze()
+        with self.assertRaises(FingerError) as raised:
+            fingers_lib.fingers(cell, block.package, self.rules)
+        self.assertIn(
+            f"channel at {cell.fingers[2].rect} (gate vss, between vss and vss) is "
+            "recorded as a finger of MA, whose gate is a, between vss and y",
+            raised.exception.problems[0],
+        )
 
 
 @schematic_script
@@ -1099,7 +1214,9 @@ class PlacedTest(unittest.TestCase):
         pdk = pdk_testing.load("sky130A")
         block = stages(NoParameters(), pdk)
         child = _stage_cell(pdk)
-        own = fingers_lib.fingers(child, stage(NoParameters(), pdk).package)
+        own = fingers_lib.fingers(
+            child, stage(NoParameters(), pdk).package, pdk.descriptor.layout
+        )
         # MN's two fingers share their drain, between their sources.
         mn = sorted((f for f in own if f.device == "MN"), key=lambda f: f.channel.x0)
         self.assertEqual([f.source for f in mn], ["left", "right"])
@@ -1110,7 +1227,7 @@ class PlacedTest(unittest.TestCase):
             instance.move(k * 20000, 0)
             transforms[name] = instance.transform
         cell.freeze()
-        found = fingers_lib.fingers(cell, block.package)
+        found = fingers_lib.fingers(cell, block.package, pdk.descriptor.layout)
         for name, transform in transforms.items():
             with self.subTest(instance=name):
                 placed = sorted(
@@ -1160,7 +1277,10 @@ class PlacedTest(unittest.TestCase):
         above = Rect(0, 5000, 2000, 7000)
         cell.add("nwell", above)
         cell.freeze()
-        found = {f.name: f for f in fingers_lib.fingers(cell, block.package)}
+        found = {
+            f.name: f
+            for f in fingers_lib.fingers(cell, block.package, pdk.descriptor.layout)
+        }
         x1, x2 = found["X1/MA"], found["X2/MA"]
         self.assertEqual(
             (x1.diffusion, x1.sa, x1.sb), (Rect(0, 0, 2300, 1000), 600, 1200)
@@ -1212,38 +1332,46 @@ class Unprintable:
 
 class BoundaryTest(unittest.TestCase):
     def test_they_take_exactly_the_types_that_they_state(self) -> None:
-        """A Cell and a Package, as protobuf's serializer writes it, each
-        refused otherwise with the error that names it, never read another
+        """A Cell, a Package and a LayoutRules, as protobuf's serializer
+        writes them, each refused otherwise with the error that names it, never read another
         way, nor printed, as its `__repr__` could raise in the TypeError's
         place."""
         cell = Cell("empty")
         cell.freeze()
         package = circuit_pb2.Package(top="empty")
         package.modules.add(name="empty")
+        rules = pdk_pb2.LayoutRules()
         refused: list[tuple[type[Exception], str, Callable[[], object]]] = [
             (
                 TypeError,
                 "cell must be a Cell, not Unprintable",
-                lambda: fingers_lib.fingers(cast(Any, Unprintable()), package),
+                lambda: fingers_lib.fingers(cast(Any, Unprintable()), package, rules),
             ),
             (
                 TypeError,
                 "package must be a Package, not Module",
-                lambda: fingers_lib.fingers(cell, cast(Any, package.modules[0])),
+                lambda: fingers_lib.fingers(cell, cast(Any, package.modules[0]), rules),
             ),
             (
                 ValueError,
                 "package's bytes don't decode and encode back to themselves",
                 lambda: fingers_lib.fingers(
-                    cell, circuit_pb2.Package.FromString(bytes.fromhex("a0068100"))
+                    cell,
+                    circuit_pb2.Package.FromString(bytes.fromhex("a0068100")),
+                    rules,
                 ),
             ),
             (
                 ValueError,
                 "package's bytes don't decode and encode back to themselves",
                 lambda: fingers_lib.fingers(
-                    cell, circuit_pb2.Package.FromString(bytes.fromhex("0801"))
+                    cell, circuit_pb2.Package.FromString(bytes.fromhex("0801")), rules
                 ),
+            ),
+            (
+                TypeError,
+                "rules must be a LayoutRules, not Package",
+                lambda: fingers_lib.fingers(cell, package, cast(Any, package)),
             ),
         ]
         for error, words, call in refused:
@@ -1251,7 +1379,7 @@ class BoundaryTest(unittest.TestCase):
                 with self.assertRaises(error) as raised:
                     call()
                 self.assertIn(words, str(raised.exception))
-        self.assertEqual(fingers_lib.fingers(cell, package), [])
+        self.assertEqual(fingers_lib.fingers(cell, package, rules), [])
 
     def test_a_name_that_no_check_reads_refuses_nothing(self) -> None:
         """A net that the recognition doesn't read, on a layer of none of
@@ -1273,7 +1401,7 @@ class BoundaryTest(unittest.TestCase):
         cell.add("diff", Rect(length, 0, length + 500, 1000), "d")
         cell.add("m1", Rect(0, 2000, 500, 2500), "unused\ud800net")
         cell.freeze()
-        (finger,) = fingers_lib.fingers(cell, block.package)
+        (finger,) = fingers_lib.fingers(cell, block.package, pdk.descriptor.layout)
         self.assertEqual((finger.device, finger.source), ("M1", "left"))
 
 

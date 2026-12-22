@@ -416,7 +416,7 @@ def _entry(
             return Entry(name, error=without_listing(refused.error))
         return refused
     try:
-        fingers.fingers(layout.cell, layout.schematic.package)
+        fingers.fingers(layout.cell, layout.schematic.package, pdk.descriptor.layout)
     except fingers.FingerError as error:
         unrecognised.append(f"{name}: {error}")
     return drawn(name, layout.drawing)

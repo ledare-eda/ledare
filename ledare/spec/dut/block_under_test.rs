@@ -589,6 +589,7 @@ fn build(args: &Args) -> Result<BlockUnderTest, Error> {
                 dut_module,
                 &tree,
                 &schematic,
+                &pdk.layout,
                 extracted_block.as_ref().map(|e| &e.points),
             )
             .map_err(|error| {

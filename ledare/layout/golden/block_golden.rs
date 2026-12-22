@@ -5,7 +5,8 @@
 //! `_block_golden_test`), as block_golden.py's `--drawing` half once ran
 //! it: the Drawing, the cells and the circuit that the
 //! block's layout action wrote on each process, read, held to each other,
-//! their fingers recognised (tree_fingers.rs), and compared with the golden
+//! their fingers recognised (tree_fingers.rs) with the process's descriptor,
+//! for its MOSFET classes, and compared with the golden
 //! file, or written into it with `--update` (the crate `golden`). It draws
 //! nothing. And the runner of the size variants' golden tests
 //! (`layout_golden_test`), whose drawing half, block_golden.py, draws each
@@ -13,7 +14,8 @@
 //! (`--entries`, drawn_entries.proto), which it compares alike.
 //!
 //!     block_golden --drawing=<pdk>=<rlocation> --cells=<pdk>=<rlocation>
-//!                  --circuit=<pdk>=<rlocation> ...
+//!                  --circuit=<pdk>=<rlocation>
+//!                  --pdk-descriptor=<pdk>=<rlocation> ...
 //!                  --golden=<rlocation> --source=<path> --target=<label>
 //!                  [--update [--written=<file>]] [--dump=<dir>] [@<rlocation>]
 //!     block_golden --entries=<path>
@@ -31,7 +33,7 @@
 //! to stderr and exit 2. Its
 //! runfiles are a Python program's (`eda::Runfiles`), each file named as
 //! Python's runfiles take a name, and its environment's variables are as
-//! Python's `os.environ` gives them. It reads the three files as protobuf
+//! Python's `os.environ` gives them. It reads the files as protobuf
 //! reads them, but in what no writer of protobuf writes (`decoded`), and
 //! the golden file as Python's `read_text` reads it.
 //! block_golden.py's drawing half, `--layout` with its parameters, changes
@@ -53,6 +55,7 @@ use drawn_entries_rust_proto::ledare::{DrawnEntries, drawn_entry};
 use golden::{Args, Entry, Place, Raised, Shard};
 use golden_rust_proto::ledare::Drawing;
 use lexopt::Arg;
+use pdk_rust_proto::ledare::Pdk;
 
 #[cfg(test)]
 #[path = "block_golden_tests.rs"]
@@ -78,7 +81,8 @@ const USAGE: &str = "usage: block_golden [-h] [--golden=GOLDEN] --source=SOURCE 
                      [--repository=REPOSITORY] [--spdx-header=RLOCATION] [--update] \
                      [--written=WRITTEN] [--dump=DUMP] \
                      [--drawing=PDK=RLOCATION] [--cells=PDK=RLOCATION] \
-                     [--circuit=PDK=RLOCATION] [--entries=ENTRIES]";
+                     [--circuit=PDK=RLOCATION] [--pdk-descriptor=PDK=RLOCATION] \
+                     [--entries=ENTRIES]";
 
 /// Why the test stopped: a usage error (exit 2), a runtime error (exit 1), or
 /// `-h`/`--help` (exit 0).
@@ -114,6 +118,7 @@ struct Options {
     drawing: Vec<String>,
     cells: Vec<String>,
     circuit: Vec<String>,
+    pdk_descriptor: Vec<String>,
     entries: Option<PathBuf>,
 }
 
@@ -235,6 +240,7 @@ fn parsed(args: Vec<OsString>) -> Result<Options, Stop> {
                     "drawing" => "--drawing",
                     "cells" => "--cells",
                     "circuit" => "--circuit",
+                    "pdk-descriptor" => "--pdk-descriptor",
                     "entries" => "--entries",
                     other => {
                         return Err(Stop::Usage(format!(
@@ -294,6 +300,7 @@ fn parsed(args: Vec<OsString>) -> Result<Options, Stop> {
                             "--drawing" => found.drawing.push(value),
                             "--cells" => found.cells.push(value),
                             "--circuit" => found.circuit.push(value),
+                            "--pdk-descriptor" => found.pdk_descriptor.push(value),
                             _ => unreachable!("known flags handled above"),
                         }
                     }
@@ -328,13 +335,16 @@ fn parsed(args: Vec<OsString>) -> Result<Options, Stop> {
 }
 
 /// What a block's layout action wrote on a process: the layout's Drawing,
-/// its cells and its circuit, by their paths (block_golden.py's `Drawn`).
+/// its cells and its circuit, by their paths (block_golden.py's `Drawn`); and
+/// the process's descriptor, whose MOSFET classes the cells' fingers are
+/// held to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Drawn {
     pdk: String,
     drawing: PathBuf,
     cells: PathBuf,
     circuit: PathBuf,
+    descriptor: PathBuf,
 }
 
 /// `values`, each `<pdk>=<rlocation>`, by process, in their order; a
@@ -351,9 +361,9 @@ fn by_pdk(flag: &str, values: &[String]) -> Result<Vec<(String, String)>, Stop> 
     Ok(found)
 }
 
-/// The three files of each process that `--drawing`, `--cells` and
-/// `--circuit` name, which each flag must name alike (`_drawn`), each found
-/// in the runfiles (`runfile`).
+/// The files of each process that `--drawing`, `--cells`, `--circuit` and
+/// `--pdk-descriptor` name, which each flag must name alike (`_drawn`), each
+/// found in the runfiles (`runfile`).
 fn drawn_files(
     options: &Options,
     runfile: &dyn Fn(&str) -> Result<PathBuf, Stop>,
@@ -361,6 +371,7 @@ fn drawn_files(
     let drawings = by_pdk("--drawing", &options.drawing)?;
     let cells = by_pdk("--cells", &options.cells)?;
     let circuits = by_pdk("--circuit", &options.circuit)?;
+    let descriptors = by_pdk("--pdk-descriptor", &options.pdk_descriptor)?;
     fn names(set: &[(String, String)]) -> Vec<&str> {
         set.iter().map(|(p, _)| p.as_str()).collect()
     }
@@ -372,6 +383,7 @@ fn drawn_files(
     if drawings.is_empty()
         || sorted(&drawings) != sorted(&cells)
         || sorted(&drawings) != sorted(&circuits)
+        || sorted(&drawings) != sorted(&descriptors)
     {
         let listed = |set: &[(String, String)]| {
             let joined = names(set).join(", ");
@@ -382,11 +394,12 @@ fn drawn_files(
             }
         };
         return Err(Stop::Usage(format!(
-            "--drawing, --cells and --circuit name a layout action's files on the same PDKs, not \
-             on {}, {} and {}",
+            "--drawing, --cells, --circuit and --pdk-descriptor name a layout action's files on \
+             the same PDKs, not on {}, {}, {} and {}",
             listed(&drawings),
             listed(&cells),
-            listed(&circuits)
+            listed(&circuits),
+            listed(&descriptors)
         )));
     }
     let of = |set: &[(String, String)], pdk: &str| {
@@ -403,6 +416,7 @@ fn drawn_files(
                 drawing: runfile(drawing)?,
                 cells: runfile(&of(&cells, pdk))?,
                 circuit: runfile(&of(&circuits, pdk))?,
+                descriptor: runfile(&of(&descriptors, pdk))?,
             })
         })
         .collect()
@@ -625,7 +639,8 @@ fn read_entry(drawn: &Drawn, unrecognised: &mut Vec<String>) -> Result<Entry, Ra
             ),
         ));
     }
-    match tree_fingers::of_tree(&tree, &package) {
+    let pdk: Pdk = decoded(&read(&drawn.descriptor)?, "ledare.Pdk", &drawn.descriptor)?;
+    match tree_fingers::of_tree(&tree, &package, &pdk.layout) {
         Ok(_) => {}
         Err(tree_fingers::Refused::Fingers(error)) => {
             unrecognised.push(format!("{}: {error}", drawn.pdk));
@@ -695,11 +710,12 @@ fn test(
             || !options.drawing.is_empty()
             || !options.cells.is_empty()
             || !options.circuit.is_empty()
+            || !options.pdk_descriptor.is_empty()
         {
             return Err(Stop::Usage(
                 "--entries hands over what block_golden.py drew, which neither \
                  --layout, --parameters-file, --changes and --child-layout nor --drawing, \
-                 --cells and --circuit come with"
+                 --cells, --circuit and --pdk-descriptor come with"
                     .into(),
             ));
         }

@@ -168,14 +168,16 @@ fn groups(ordered: &[Rect], node: &Node) -> Vec<Vec<usize>> {
 /// a dummy that shares that diffusion with its switch; and a dummy or a switch
 /// with none of its fingers in the cell. A finger is named by its channel's
 /// lower left corner. The fingers are the channels of each device of
-/// `mosfets`, as the fingers' recognition reads them (`fingers::channels`).
+/// `mosfets`, as `record`, the fingers that the cell's rows drew, gives them
+/// (`fingers::channels`).
 pub fn stray_dummy_switches(
     shapes: &[Drawn<'_>],
     statements: &[DummySwitch<'_>],
+    record: &[(Rect, String)],
     mosfets: &[(String, Mosfet)],
 ) -> Vec<String> {
     let mut by_device: HashMap<String, Vec<Rect>> = HashMap::new();
-    for (device, channel) in fingers::channels(shapes, mosfets) {
+    for (device, channel) in fingers::channels(shapes, record, mosfets) {
         by_device.entry(device).or_default().push(channel);
     }
     let fingers_of = |name: &str| -> &[Rect] { by_device.get(name).map_or(&[], Vec::as_slice) };

@@ -112,7 +112,7 @@ fn the_checks_are_the_pythons_on_each_case() {
         match (case.check, &case.expected) {
             ("marks", Ok(Answer::Marks(expected))) => {
                 assert_eq!(
-                    marks(&drawn, &mosfets, &members),
+                    marks(&drawn, &[], &mosfets, &members),
                     expected.to_vec(),
                     "{}",
                     case.name
@@ -127,7 +127,7 @@ fn the_checks_are_the_pythons_on_each_case() {
                 );
             }
             ("second_rings", Ok(Answer::Problems(expected))) => {
-                let found = second_rings(&drawn, native.as_ref(), &mosfets, &stated, &figures);
+                let found = second_rings(&drawn, native.as_ref(), &[], &mosfets, &stated, &figures);
                 assert_eq!(
                     found,
                     Ok(expected.iter().map(|p| (*p).to_owned()).collect()),
@@ -144,7 +144,7 @@ fn the_checks_are_the_pythons_on_each_case() {
                 );
             }
             ("second_rings", Err((kind, words))) => {
-                let found = second_rings(&drawn, native.as_ref(), &mosfets, &stated, &figures);
+                let found = second_rings(&drawn, native.as_ref(), &[], &mosfets, &stated, &figures);
                 let refusal = match found {
                     Err(Refusal::NoBound) => ("ValueError", "no rectangles to bound".to_owned()),
                     other => panic!("{}: {other:?}", case.name),
@@ -249,7 +249,7 @@ fn a_ring_whose_tap_row_no_row_names_is_the_pythons_key_error() {
             },
         ],
     };
-    let found = second_rings(&[], Some(&native), &[], &stated, &figures);
+    let found = second_rings(&[], Some(&native), &[], &[], &stated, &figures);
     assert_eq!(found, Err(Refusal::NoRow("nowhere".to_owned())));
 }
 

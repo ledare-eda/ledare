@@ -425,6 +425,7 @@ fn prepared_of_keeps_lowereds_snapshot_before_withins_error_precedence() {
                 row: "r".into(),
                 shapes: Vec::new(),
                 bbox: Rect::new(0, 0, 10, 10),
+                fingers: Vec::new(),
                 own_axis: draw_rows::row_cells::OwnAxis::Block,
             })));
         drawing.cell.placements.push(PlacementMessage {

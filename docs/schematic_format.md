@@ -375,9 +375,9 @@ word takes `when`, for a part that only some variants have
 - **Two MOSFETs alike in parallel** are one part, also where the layout draws
   them apart: with their `w` and their `fingers` both added up, as `w` is the
   total width, or `copies = 2` of their `size`
-  ([layout.md, A transistor in parts](layout.md#a-transistor-in-parts)). A block
-  with a layout can't have two of one polarity on the same gate, source and
-  drain, whatever their sizes: sign-off and post-layout simulation refuse them.
+  ([layout.md, A transistor in parts](layout.md#a-transistor-in-parts)). That is
+  the simpler way to write two alike, unless something needs them apart, as a
+  `symmetric` does.
 - **`size = dummy_switch_size(size, ratio)`** is a dummy switch's size, from its
   switch's, a path to its `ledare.MosfetSize`, and the ratio that its
   `dummy_switch` intent states, written alike ([Intents](#intents)): at the

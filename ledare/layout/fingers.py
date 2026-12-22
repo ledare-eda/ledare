@@ -6,15 +6,16 @@
 `cell.proto` says how a transistor is drawn: diffusion under a gate has no
 net. So a finger is a `diff` shape without a net, its channel; its gate is
 the net of the `poly` that crosses the channel, past it on two opposite
-sides, which gives the gate's direction; its source and drain are the nets
-of the `diff` shapes that touch the channel on the other two sides; and its
-device is the MOSFET of the cell's module with that gate and those two
-nets, or the dummy that the cell reports with them (`Cell.dummies`: the
-rows' dummy fingers at their ends, which the schematic doesn't have).
-`fingers` finds every finger of a cell and of the cells placed in it,
-flat, where it is in the cell: rows, transistors drawn with shapes and
-blocks placed in a cell alike. It reads the cell as drawn, not what the
-code that drew it says it drew, so that the matching test, which measures
+sides, which gives the gate's direction; and its source and drain are the
+nets of the `diff` shapes that touch the channel on the other two sides.
+Its device is the MOSFET of the cell's module, or the dummy that the cell
+reports (`Cell.dummies`: the rows' dummy fingers at their ends, which the
+schematic doesn't have), that the cell's record of its fingers gives the
+channel (`Cell.fingers`), or, of a cell that records none, the one with
+that gate and those two nets. `fingers` finds every finger of a cell and of the
+cells placed in it, flat, where it is in the cell: rows, transistors drawn with
+shapes and blocks placed in a cell alike. It holds the record of the code that
+drew the cell to the cell as drawn, so that the matching test, which measures
 fingers (ledare/signoff/matching/matching.py), doesn't trust the code it checks.
 
 With each finger come what that test measures: which side its source is
@@ -25,20 +26,31 @@ of a placed block is found from its own cell's shapes, with its module's
 nets; its diffusion and wells are anyone's, as a parent's shapes beside a
 block's rows change them.
 
-A channel is an error if no device of its module, and no dummy of its
-cell, has its gate and its two nets, or more than one does: parallel
-devices of one polarity on the same nets can't be told apart, whatever
-their cell (LVS merges those of one cell and length), and nor can a dummy
-and a device of its polarity on its nets. Dummies on one set of nets are
-told apart by their size, as the cell reports one per key (cell.proto's
-`dummies`); and candidates of two polarities, devices or dummies, by the
-implant that covers the channel whole, and the other none of it, which
-the finger's own cell draws: an NMOS's `nplus`, a PMOS's `pplus`; but not
-dummies none of which is the channel's size (decisions/layout_library.md,
-"A layout flattens each subcell ..."). So is a device or a dummy of which
-the cell has other than its fingers times its multiplier. The shapes of
-cells drawn elsewhere (external GDS) aren't known, so neither are their
-fingers.
+In a cell that records any finger that its rows drew, each channel must
+have an entry of its own at its rectangle, and the device that it names
+must be a MOSFET of the cell's module with the channel's gate and its two
+nets, of its width and length, whose implant and whose class's markers are
+those over it. An entry of no name is one of the cell's dummies, that of
+all of those. An entry that no channel takes is an error, and nothing falls
+back to the nets, so that parallel devices are told apart by what the rows
+meant and no wrong record is made up for.
+
+A cell that records none, drawn before the record or built by hand, is
+read by its nets. A channel is then an error if no device of its module,
+and no dummy of its cell, has its gate and its two nets, or more than one
+does: parallel devices of one polarity on the same nets can't be told
+apart, whatever their cell (LVS merges those of one cell and length), and
+nor can a dummy and a device of its polarity on its nets. Dummies on one
+set of nets are told apart by their size, as the cell reports one per key
+(cell.proto's `dummies`); and candidates of two polarities, devices or
+dummies, by the implant that covers the channel whole, and the other none
+of it, which the finger's own cell draws: an NMOS's `nplus`, a PMOS's
+`pplus`; but not dummies none of which is the channel's size
+(decisions/layout_library.md, "A layout flattens each subcell ...").
+
+In either, a device or a dummy of which the cell has other than its fingers
+times its multiplier is an error. The shapes of cells drawn elsewhere
+(external GDS) aren't known, so neither are their fingers.
 
 `fingers` is the crate `fingers` (fingers.rs, `recognised`), which this
 module calls through ledare.layout._core (proposals/layout_in_rust.md,
@@ -46,12 +58,13 @@ step 3), as the recognition of each channel already was.
 It takes exactly what it states: `cell` a `Cell`, whose shapes and cells
 it reads by `Cell.flat` and `Cell.walk`, Ledare's own code, as the Python
 read them, each of them a `Shape` and a `Cell` and each dummy a circuit_pb2
-`Device`; and `package` a circuit_pb2 `Package`. Each message is taken as
-protobuf's serializer writes it: one whose bytes don't decode and encode
-back to themselves is a ValueError. Anything else is a TypeError that names
-its type. Names are valid Unicode text: a lone surrogate is a
-UnicodeEncodeError. The n-wells' edges near a channel are ordered and
-bounded by their squared distances in ints, which order them as
+`Device`; `package` a circuit_pb2 `Package`; and `rules` a pdk_pb2
+`LayoutRules`, the PDK's, whose MOSFET classes a recorded channel is held
+to. Each message is taken as protobuf's serializer writes it: one whose
+bytes don't decode and encode back to themselves is a ValueError. Anything
+else is a TypeError that names its type. Names are valid Unicode text: a lone
+surrogate is a UnicodeEncodeError. The n-wells' edges near a channel are ordered
+and bounded by their squared distances in ints, which order them as
 `Edge.distance`, Python's `math.hypot`, did, exactly, at these distances.
 `Finger`'s and `Edge`'s own accessors stay here, as the values' own.
 """
@@ -66,6 +79,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import _core
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect, Within
+from ledare.pdk import pdk_pb2
 
 # Which way a gate runs over its channel: "y" for a gate along y (as rows
 # draw every gate), with the source and drain left and right of it; "x" for
@@ -73,6 +87,7 @@ from ledare.layout.geometry import Rect, Within
 Direction = Literal["x", "y"]
 # A side of a channel.
 Side = Literal["left", "right", "bottom", "top"]
+_Box = tuple[int, int, int, int]
 
 # How far from a channel the n-wells' edges are given (`Finger.wells`): as
 # far as the matching checks look for the well-proximity effect
@@ -186,12 +201,27 @@ class Finger:
         return self.diffusion.y1 - self.channel.y1
 
 
-def fingers(cell: Cell, package: circuit_pb2.Package) -> list[Finger]:
+def fingers(
+    cell: Cell, package: circuit_pb2.Package, rules: pdk_pb2.LayoutRules
+) -> list[Finger]:
     """Every MOSFET finger of finished `cell` and of the cells placed in
     it, flat, by path and then from the bottom left, the dummies that the
     cells report among them; `package` has the modules of the circuit,
-    which the cells are named after. Raises a FingerError listing every
-    channel that isn't a finger of exactly one device or dummy, and every
-    device and dummy of a cell whose fingers there are other than its
-    fingers times its multiplier."""
-    return _core.fingers_of(cell, package)
+    which the cells are named after, and `rules` are the PDK's layout
+    rules. Raises a FingerError listing every channel that isn't a finger
+    of exactly one device or dummy, every way in which a cell's record of
+    its fingers falls short, and every device and dummy of a cell whose
+    fingers there are other than its fingers times its multiplier."""
+    return _core.fingers_of(cell, package, rules, _recorded)
+
+
+def _recorded(cell: Cell) -> dict[str, list[tuple[_Box, str]]]:
+    """The fingers that each cell placed in `cell`, at every level, and
+    `cell` itself record, by its path, "" for `cell`: each its channel where
+    it is in `cell` and its device, "" of a dummy's."""
+    placements = cell.placements()
+    found = {}
+    for path, part in cell.walk():
+        moved = [(placements[path].rect(f.rect), f.device) for f in part.fingers]
+        found[path] = [((r.x0, r.y0, r.x1, r.y1), device) for r, device in moved]
+    return found

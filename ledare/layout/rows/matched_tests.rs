@@ -428,8 +428,8 @@ fn the_records_move_with_their_rows_when_placed_again() {
 
 #[test]
 fn a_dummys_and_parallel_devices_fingers_are_channels_that_no_member_holds() {
-    // parallel: its dummy's finger and M3's and M4's, which can't be told
-    // apart, among its channels, seven in all; its group of M1 and M2, which
+    // parallel: its dummy's finger and M3's and M4's, which are in parallel,
+    // among its channels, seven in all; its group of M1 and M2, which
     // asks for equal metal coverage alone, held with their four; M3 and
     // M4's, which asks for neither, not recorded.
     let found =
@@ -465,29 +465,106 @@ fn a_dummys_and_parallel_devices_fingers_are_channels_that_no_member_holds() {
     assert_eq!(held, [("XQ/M1", 2), ("XQ/M2", 2)]);
 }
 
-#[test]
-fn a_member_whose_fingers_cant_be_told_apart_is_refused() {
-    // parallel's M3 and M4 asking for no unrelated conductors: neither's
-    // finger is recognised as its own, so the group can't be held.
+/// The netlist of the request's module `parallel`.
+fn parallel_netlist(asked: &mut message::PlaceRequest) -> &mut circuit_rust_proto::ledare::Netlist {
+    let module = asked.modules.iter_mut().find(|m| m.name == "parallel");
+    match module.and_then(|m| m.body.as_mut()) {
+        Some(module::Body::Netlist(netlist)) => netlist,
+        _ => panic!("parallel's netlist"),
+    }
+}
+
+/// XQ's row's request, parallel's M3 and M4 asking for no unrelated
+/// conductors.
+fn asking_for_m3_and_m4() -> message::PlaceRequest {
     let mut asked = request(&[("", vec![cells("r1", &["XQ"], &[], &[])])]);
-    for m in &mut asked.modules {
-        if m.name != "parallel" {
-            continue;
-        }
-        let Some(module::Body::Netlist(netlist)) = m.body.as_mut() else {
-            panic!("parallel's netlist");
-        };
-        for i in &mut netlist.intents {
-            if let Some(intent::Kind::Match(group)) = i.kind.as_mut()
-                && group.members == ["M3", "M4"]
-            {
-                group.geometry.push(EnumValue::from(
-                    match_group::Geometry::NO_UNRELATED_CONDUCTORS,
-                ));
-            }
+    for i in &mut parallel_netlist(&mut asked).intents {
+        if let Some(intent::Kind::Match(group)) = i.kind.as_mut()
+            && group.members == ["M3", "M4"]
+        {
+            group.geometry.push(EnumValue::from(
+                match_group::Geometry::NO_UNRELATED_CONDUCTORS,
+            ));
         }
     }
-    let words = placed(&asked).expect_err("the group can't be held");
+    asked
+}
+
+#[test]
+fn members_in_parallel_are_held_by_their_cells_record() {
+    // As above, parallel's cell recording its fingers, M4's drawn left of
+    // M3's, under the n implant: each member's gate is where the record says,
+    // in the row that places XQ mirrored and turned.
+    let mut asked = asking_for_m3_and_m4();
+    asked.declarations.get_or_insert_default().frames[0].rows =
+        vec![row_message(&cells("r1", &["XQ"], &["XQ"], &[("XQ", 90)]))];
+    for d in &mut parallel_netlist(&mut asked).devices {
+        if let Some(device::Kind::Mosfet(m)) = d.kind.as_mut() {
+            m.polarity = circuit_rust_proto::ledare::Polarity::NMOS.into();
+            m.device_class = "core".into();
+        }
+    }
+    let library = asked.cells.iter_mut().find(|l| l.top == "parallel");
+    let cell = &mut library.expect("parallel's cells").cells[0];
+    let Some(cell_rust_proto::ledare::cell::Body::Geometry(geometry)) = cell.body.as_mut() else {
+        panic!("parallel's geometry");
+    };
+    for d in &mut geometry.dummies {
+        if let Some(device::Kind::Mosfet(m)) = d.kind.as_mut() {
+            m.polarity = circuit_rust_proto::ledare::Polarity::NMOS.into();
+            m.device_class = "core".into();
+        }
+    }
+    let message = |r: Rect| cell_rust_proto::ledare::Rect {
+        x0: r.x0,
+        y0: r.y0,
+        x1: r.x1,
+        y1: r.y1,
+        ..Default::default()
+    };
+    geometry.shapes.push(cell_rust_proto::ledare::Shape {
+        layer: "nplus".into(),
+        rect: MessageField::some(message(Rect::new(-1000, -300, 4500, 800))),
+        ..Default::default()
+    });
+    let (dummy, m1, m2) = pair_channels();
+    let (m4, m3) = (Rect::new(3300, 0, 3450, 500), Rect::new(3750, 0, 3900, 500));
+    let fingers = [
+        (dummy, ""),
+        (m1[0], "M1"),
+        (m1[1], "M1"),
+        (m2[0], "M2"),
+        (m2[1], "M2"),
+        (m4, "M4"),
+        (m3, "M3"),
+    ];
+    geometry.fingers = (fingers.iter())
+        .map(|&(at, device)| cell_rust_proto::ledare::DeviceRect {
+            device: device.into(),
+            rect: MessageField::some(message(at)),
+            ..Default::default()
+        })
+        .collect();
+    let found = placed(&asked).expect("XQ's row places");
+    let rows = found.rows.as_option().expect("rows");
+    let xq = placement(&found, "XQ");
+    let held: Vec<(&str, Vec<Rect>)> = (rows.matched_groups.iter())
+        .filter(|g| g.group == "XQ/M3+M4")
+        .flat_map(|g| &g.held)
+        .map(|m| (m.member.as_str(), rects(&m.channels)))
+        .collect();
+    assert_eq!(
+        held,
+        [("XQ/M3", vec![xq.rect(&m3)]), ("XQ/M4", vec![xq.rect(&m4)])]
+    );
+}
+
+#[test]
+fn a_member_whose_fingers_cant_be_told_apart_is_refused() {
+    // parallel's M3 and M4 asking for no unrelated conductors, its cell
+    // recording no finger: neither's finger is recognised as its own, so the
+    // group can't be held.
+    let words = placed(&asking_for_m3_and_m4()).expect_err("the group can't be held");
     assert!(
         words.starts_with("host.stk:3: instances('XQ', name='r1'): "),
         "{words}"

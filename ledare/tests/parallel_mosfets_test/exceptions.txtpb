@@ -1,0 +1,78 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "bank"
+target: "classes"
+target: "halves"
+target: "over_bank"
+target: "turned"
+target: "unlike"
+
+unchecked {
+  check: "electromigration"
+  target: "over_bank"
+  why: "a fixture of a placed matched group's keep-off, whose spec declares no "
+       "DC state and no activity: its child is measured on its own"
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "bank"
+  why: "a fixture of transistors in parallel: each row's sources are tied to "
+       "their body by the tap rail beside it"
+  item { name: "M1" }
+  item { name: "M2" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "classes"
+  why: "a fixture of transistors in parallel: each row's sources are tied to "
+       "their body by the tap rail beside it"
+  item { name: "MC" }
+  item { name: "MT" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "halves"
+  why: "a fixture of transistors in parallel: each row's sources are tied to "
+       "their body by the tap rail beside it"
+  item { name: "MA" }
+  item { name: "MB" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "turned"
+  why: "a fixture of transistors in parallel: each row's sources are tied to "
+       "their body by the tap rail beside it"
+  item { name: "MA" }
+  item { name: "MB" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "unlike"
+  why: "a fixture of transistors in parallel: each row's sources are tied to "
+       "their body by the tap rail beside it"
+  item { name: "M1" }
+  item { name: "M2" }
+  item { name: "M3" }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  target: "turned"
+  why: "the subcell's pin of g holds one cut from the block's track, and no DC "
+       "current crosses the gates"
+  item { name: "g: via3" at_most: 1 }
+}

@@ -28,6 +28,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.fingers import fingers
+from ledare.pdk import testing as pdk_testing
 
 
 def _runfile(rlocation: str) -> Path:
@@ -93,7 +94,8 @@ class OtaLayoutTest(unittest.TestCase):
         for key in sorted(_Files.cells):
             with self.subTest(variant=key[0], pdk=key[1]):
                 cell, package = _drawn(key)
-                found = fingers(cell, package)
+                rules = pdk_testing.load(key[1]).descriptor.layout
+                found = fingers(cell, package, rules)
                 (module,) = (m for m in package.modules if m.name == cell.name)
                 self.assertEqual(
                     Counter(f.device for f in found if not f.dummy),

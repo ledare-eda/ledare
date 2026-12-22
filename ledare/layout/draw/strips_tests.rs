@@ -421,6 +421,7 @@ fn placing(row: &str, own_axis: OwnAxis, x: i64, y: i64, rotation: i32, mirror: 
             row: row.to_string(),
             shapes: Vec::new(),
             bbox: Rect::new(0, 0, 100, 100),
+            fingers: Vec::new(),
             own_axis,
         })));
     drawing

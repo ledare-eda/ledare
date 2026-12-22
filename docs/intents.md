@@ -315,8 +315,8 @@ group's members even where the shortfall is an element's:
 
 The symmetry test doesn't compare every group yet. It leaves a group of
 instances uncompared, and a group of MOSFETs with a member in parallel with
-another device on the same nets, which no record of the drawing tells apart. Its
-report says why. Such a group fails the symmetry test unless the target's
+another device on the same nets, whose geometry the matching test does measure.
+Its report says why. Such a group fails the symmetry test unless the target's
 exceptions file lists the group alone under `symmetry`, by its members in any
 order, with why the block accepts it unchecked:
 

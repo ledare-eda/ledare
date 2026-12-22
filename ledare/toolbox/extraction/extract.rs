@@ -671,7 +671,7 @@ pub fn extract_parasitics(
             .map_err(refused)?;
         placed = pins::in_netlist(read, &spice).map_err(refused)?;
     }
-    let found = readers::points(&spice, &res_ext_text, scale)?;
+    let found = readers::points(&spice, &res_ext_text, scale, cards)?;
     let plates = readers::plate_points(&spice, &ext, &res_ext_text, scale, pdk, cards)?;
     let junctions = readers::diode_junctions(&spice, &ext, &res_ext_text, scale, pdk)?;
     if let Some(words) = readers::check_plates(&spice, &plates, &schematic.turned, pdk)? {

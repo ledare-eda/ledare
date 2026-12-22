@@ -29,6 +29,7 @@ fn spice(pins: &str, cards: &[&str]) -> Spice {
     let vocabulary = Vocabulary {
         subcircuits: [
             cell("nfet", &["w"]),
+            cell("nfet_03v3", &["w", "l"]),
             cell("cap_x", &["w", "l"]),
             cell("dio", &["area", "pj"]),
             cell("res_fixed", &["l"]),
@@ -78,19 +79,54 @@ device mosfet nfet 5 5 4 2 \"vss\" \"g\" \"a\" 1
 ";
     let netlist = spice(
         "a b",
-        &[
-            "XM2 a g b vss nfet w=1",
-            "XM1 b g a vss nfet w=1",
-            "R1 a b 5",
-        ],
+        &["XM2 a g b vss nfet", "XM1 b g a vss nfet", "R1 a b 5"],
     );
-    let found = readers::points(&netlist, res_ext, 0.5).expect("points");
+    let found = readers::points(&netlist, res_ext, 0.5, &simulation()).expect("points");
     // 0.5 um a unit: (10, 30) is (5000, 15000) nm.
     assert_eq!(
         found,
         [
             ("XM1".to_string(), 5000, 15000),
             ("XM2".to_string(), 10000, 5000)
+        ]
+    );
+}
+
+#[test]
+fn transistors_in_parallel_are_paired_by_their_width_and_length() {
+    // The lines that Magic writes of gf180mcuD's devices at 5 nm a unit:
+    // four in parallel on one gate, source and drain, two alike, one twice as
+    // wide and one twice as long, one of them with its gate along x and its
+    // terminals the other way round. By their nodes alone the wide one, X0,
+    // would take the first corner, X1's.
+    let res_ext = "\
+scale 1000 1 0.5
+device msubckt nfet_03v3 -860 341 -859 342  \"vss\" \"g\" 400 0 \"vss\" 200 35200,976 \"y\" 200 20800,504
+device msubckt nfet_03v3 -556 341 -555 342  \"vss\" \"g\" 400 0 \"y\" 200 20800,504 \"vss\" 200 20800,504
+device msubckt nfet_03v3 -252 341 -251 342  \"vss\" \"g\" 400 0 \"y\" 400 20800,504 \"vss\" 400 20800,504
+device msubckt nfet_03v3 52 341 53 342  \"vss\" \"g\" 800 0 \"vss\" 200 20800,504 \"y\" 200 20800,504
+";
+    let netlist = spice(
+        "vss g y",
+        &[
+            "X0 y g vss vss nfet_03v3 w=2u l=1u",
+            "X1 vss g y vss nfet_03v3 w=1u l=2u",
+            "X2 y g vss vss nfet_03v3 w=1u l=1u",
+            "X3 vss g y vss nfet_03v3 w=1u l=1u",
+        ],
+    );
+    let cards = CardFormat {
+        length_unit_m: 1.0,
+        ..Default::default()
+    };
+    let found = readers::points(&netlist, res_ext, 0.005, &cards).expect("points");
+    assert_eq!(
+        found,
+        [
+            ("X0".to_string(), -1260, 1705),
+            ("X1".to_string(), 260, 1705),
+            ("X2".to_string(), -4300, 1705),
+            ("X3".to_string(), -2780, 1705),
         ]
     );
 }

@@ -643,6 +643,7 @@ fn native_request(
                 shapes: Vec::new(),
                 matched_groups: Vec::new(),
                 placed_channels: Vec::new(),
+                fingers: Vec::new(),
             }),
             bound_lines: Vec::new(),
         },

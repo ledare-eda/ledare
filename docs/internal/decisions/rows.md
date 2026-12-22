@@ -2245,20 +2245,20 @@ devices that stay off and load the nets they share. The extraction's names check
 takes an extracted device on a reported dummy's nets as that dummy, through the
 instances' connections in a placed block, and reports a dummy that isn't
 extracted and a device that is "no schematic device or dummy". The fingers'
-recognition takes a channel on a reported dummy's nets as a dummy finger
-(`Finger.dummy`), dummies on one set of nets told apart by their size, and
-checks each dummy's count as it checks a device's; the matching test's dummies
-rule counts their gates as neighbours, its diffusion lengths their diffusion,
-and compactness lets them into an array as it does the schematic's. The places
-of a block's fingers for simulations under a gradient
-(`ledare/spec/dut/places/places.rs`) leave dummies out: the schematic has none
-to shift before layout, and after it the device in a dummy's channel must be
-that dummy, on its nets, and stays as it is, off. `finish` checks them from the
-drawn cell (`techniques::undummied`): each row of transistors has as many at
-each outer end of its band as its declaration states, none where it states none:
-the outermost fingers, their gates on the row's bulk, their diffusion of one
-net, the innermost sharing it with the next finger in, which is the end
-device's, with its gate and its source and drain.
+recognition takes a channel that the cell records as a dummy's as a finger of
+the reported dummy on its nets (`Finger.dummy`), dummies on one set of nets told
+apart by their size, implant and class, and checks each dummy's count as it
+checks a device's; the matching test's dummies rule counts their gates as
+neighbours, its diffusion lengths their diffusion, and compactness lets them
+into an array as it does the schematic's. The places of a block's fingers for
+simulations under a gradient (`ledare/spec/dut/places/places.rs`) leave dummies
+out: the schematic has none to shift before layout, and after it the device in a
+dummy's channel must be that dummy, on its nets, and stays as it is, off.
+`finish` checks them from the drawn cell (`techniques::undummied`): each row of
+transistors has as many at each outer end of its band as its declaration states,
+none where it states none: the outermost fingers, their gates on the row's bulk,
+their diffusion of one net, the innermost sharing it with the next finger in,
+which is the end device's, with its gate and its source and drain.
 
 Dummies at a row's ends don't reach every diffusion end that the rule finds: at
 an axis where the halves' nets differ (the StrongARM's NMOS latch, a quad of a

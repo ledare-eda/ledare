@@ -127,7 +127,9 @@ class ExtractionFingersTest(unittest.TestCase):
                         continue
                     with self.subTest(pdk=pdk_name, case=name):
                         cell, _ = rows_check_test._placed(rows, pdk)
-                        found = fingers_lib.fingers(cell, rows.block.package)
+                        found = fingers_lib.fingers(
+                            cell, rows.block.package, pdk.descriptor.layout
+                        )
                         taps = [s.rect for _, s in cell.flat() if s.layer == "tap"]
                         extracted = _extracted(cell, pdk, found)
                         for k, finger in enumerate(found):

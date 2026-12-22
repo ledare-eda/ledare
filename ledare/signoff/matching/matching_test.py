@@ -2688,7 +2688,9 @@ class PlacedTest(unittest.TestCase):
         (own,) = _report(x1.cell, package, "gf180mcuD", status=1).groups
         self.assertTrue(_rules_of(own)["no_unrelated_conductors"].passed)
         middle = max(
-            f.channel.cy for f in fingers(x1.cell, package) if f.device == "M1"
+            f.channel.cy
+            for f in fingers(x1.cell, package, pdk.descriptor.layout)
+            if f.device == "M1"
         )
         _wire_across(cell, tech, x1, "bias", tech.snap_down(middle))
         cell.freeze()

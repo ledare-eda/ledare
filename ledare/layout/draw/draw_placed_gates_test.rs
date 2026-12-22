@@ -753,7 +753,7 @@ fn flat_channels_by_path(cells_bytes: &[u8], package: &Package) -> BTreeMap<Stri
                 net,
             })
             .collect();
-        for (dev, rect) in fingers::channels(&viewed, &mosfets) {
+        for (dev, rect) in fingers::channels(&viewed, &[], &mosfets) {
             let member = if path.is_empty() {
                 dev
             } else {
@@ -801,7 +801,7 @@ fn unrotated_pair_channels(pair_lib: &Library, pair_mod: &Module) -> BTreeMap<St
         })
         .collect();
     let mut found: BTreeMap<String, Vec<Rect>> = BTreeMap::new();
-    for (dev, rect) in fingers::channels(&viewed, &mosfets) {
+    for (dev, rect) in fingers::channels(&viewed, &[], &mosfets) {
         if dev == "M1" || dev == "M2" {
             found.entry(dev).or_default().push(rect);
         }
@@ -1456,6 +1456,7 @@ fn covered_gates_by_member_paths_and_missing_or_incomplete_gates() {
             &own,
             &stmt_none,
             &[],
+            &[],
             &placed_map,
             &mut noop,
             &mut words_none
@@ -1482,7 +1483,7 @@ fn covered_gates_by_member_paths_and_missing_or_incomplete_gates() {
         let label = format!("same_metal(\"XC/M1\", \"XC/M2\", coverage=\"{cov}\")");
         let mut words = |_: usize| -> Result<String, ()> { Ok(label.clone()) };
         assert_eq!(
-            covered_gates(&[], &over, &stmts, &[], &[], &mut noop, &mut words)
+            covered_gates(&[], &over, &stmts, &[], &[], &[], &mut noop, &mut words)
                 .expect("covered_gates missing"),
             vec![format!(
                 "{label}: XC/M1 and XC/M2 have no gates that the layout reads: no row of cells \
@@ -1501,6 +1502,7 @@ fn covered_gates_by_member_paths_and_missing_or_incomplete_gates() {
             &[],
             &[],
             &stmt_none,
+            &[],
             &[],
             &partial,
             &mut noop,

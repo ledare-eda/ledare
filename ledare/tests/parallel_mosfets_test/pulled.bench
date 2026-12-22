@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+pulled = fixture(
+    ground = net("vss"),
+    elements = {
+        "DUT": dut(at = (12, 12)),
+        "VG": vsource(condition().vdd / 3, at = (4, 20)),
+        "VY": vsource(condition().vdd / 2, at = (24, 20)),
+    },
+    labels = [
+        label(net("g"), at = pin("DUT.g")),
+        label(net("g"), at = pin("VG.p")),
+        label(net("y"), at = pin("DUT.y")),
+        label(net("y"), at = pin("VY.p")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = pin("VG.n")),
+        label(net("vss"), at = pin("VY.n")),
+    ],
+    doc = """
+        The transistors in parallel, their gate at a third of the supply and their drain at half.
+    """,
+)
+
+bench(
+    measurements = {
+        "on": operating_point(
+            pulled,
+            currents = [source("VY")],
+            doc = "What the transistors sink from y.",
+        ),
+    },
+)
