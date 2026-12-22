@@ -527,7 +527,7 @@ impl<'a> InterfaceContext<'a> {
             .unwrap_or_default()
     }
 
-    /// The status of a resource that no report entry is of.
+    /// The status of a resource that the report says nothing against.
     fn unreported_status(&self) -> String {
         if self.checked {
             "passed".to_owned()
@@ -1390,6 +1390,7 @@ fn build_designated_strip(
 
 /// The ordered port groups of an interface at `occ`, matching the schematic
 /// inspector, bubbling up any missing feeds so collapsed groups stay truthful.
+/// A placed child's keep its order however it is reflected or turned.
 /// `is_violated` says whether the port at a place in the interface's list is.
 pub(super) fn build_port_groups(
     iface: &PhysicalInterface,
@@ -2565,8 +2566,9 @@ pub(super) struct RowSummary {
 }
 
 impl RowSummary {
-    /// Adds what `entry` says that no earlier one did, with those of its
-    /// attachment events that `is_of_row` accepts. Leaves the status.
+    /// Adds what `entry` says that no earlier one did, and all its
+    /// diagnostics, repeated ones too, with those of its attachment events
+    /// that `is_of_row` accepts. Leaves the status.
     pub(super) fn add_entry(
         &mut self,
         entry: &InterfaceCheckEntry,

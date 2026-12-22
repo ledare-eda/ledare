@@ -1220,7 +1220,7 @@ fn build_child_port<'a>(
 
 /// The feeds that a child's port misses where its obligation is violated: its
 /// violated sites', or where none is, the first required site's without an
-/// attachment.
+/// attachment, or where each has one, its first site's.
 fn child_port_missing_feeds(
     inst: &str,
     bound: &BoundPort<'_>,
