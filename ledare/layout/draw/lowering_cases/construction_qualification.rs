@@ -264,7 +264,22 @@ struct Join {
     right_edge: bool,
 }
 
+/// The neighbour's wire of "h" in the diagram (`Neighbour`), and what the
+/// name of each of its items starts with, by which a conflict names it.
+const NEIGHBOUR: &str = "w_h";
+const NEIGHBOUR_ITEMS: &str = "w_h/";
+
 impl Join {
+    /// Its wire's name in the diagram of `family`, which starts its items'
+    /// names: its label where the family keeps a track, as its port takes
+    /// it, else its track's label and its net.
+    fn wire(&self, family: Family) -> String {
+        match family {
+            Family::Direct => format!("{}.{}", self.track, self.net),
+            Family::OnTrack => format!("w_{}", self.net),
+        }
+    }
+
     /// The device diode-connected on its net, which carries its current.
     fn diodes(&self, config: &Config) -> Vec<&'static str> {
         if config.pairing == Pairing::Single {
@@ -314,21 +329,13 @@ fn diagram(config: &Config) -> String {
     // that the expansion makes the run whose orders hold the track there.
     let mut ports: Vec<String> = vec!["port(\"vss\", ground),".to_string()];
     let wire = |j: &Join, ports: &mut Vec<String>| {
-        let (label, to) = match (config.family, j.right_edge) {
-            (Family::Direct, _) => (String::new(), String::new()),
-            (Family::OnTrack, true) => {
-                ports.push(format!("port(\"{n}\", w_{n}),", n = j.net));
-                (
-                    format!("w_{n} := ", n = j.net),
-                    ", to = [\"right\"]".to_string(),
-                )
-            }
-            (Family::OnTrack, false) => {
-                ports.push(format!("port(\"{n}\", w_{n}),", n = j.net));
-                (
-                    format!("w_{n} := ", n = j.net),
-                    ", to = [\"left\"]".to_string(),
-                )
+        let (label, to) = match config.family {
+            Family::Direct => (String::new(), String::new()),
+            Family::OnTrack => {
+                let name = j.wire(config.family);
+                let side = if j.right_edge { "right" } else { "left" };
+                ports.push(format!("port(\"{}\", {name}),", j.net));
+                (format!("{name} := "), format!(", to = [\"{side}\"]"))
             }
         };
         format!(
@@ -339,8 +346,8 @@ fn diagram(config: &Config) -> String {
         )
     };
     let h = |row: &str, ports: &mut Vec<String>| {
-        ports.push("port(\"h\", edge_part(w_h, \"right\")),".to_string());
-        format!("h := track(w_h := wire(\"h\", gate({row}, \"h\"), to = [\"right\"])),")
+        ports.push(format!("port(\"h\", edge_part({NEIGHBOUR}, \"right\")),"));
+        format!("h := track({NEIGHBOUR} := wire(\"h\", gate({row}, \"h\"), to = [\"right\"])),")
     };
     let (rows, ends) = if config.pairing.four_rows() {
         for (row, spacer) in [("r1", "sa"), ("r2", "sb"), ("r3", "sd"), ("r4", "sc")] {
@@ -688,15 +695,14 @@ pub fn prepare(config: &Config) -> Prepared {
         config.label()
     );
     let mut base = placed.expand();
-    // Each joined wire's own items, which its track's label and its net
-    // name (`t.g/`): not the straps' pins, nor the diodes' straps.
+    // Each joined wire's own items, which its name starts (`w_g/`, `t.g/`):
+    // not the straps' pins, nor the diodes' straps.
     let joins = config.joins();
-    // Of the wire's run, its ends' nodes and their holds too (`t.g.left`,
-    // `t.g.left/<pin>`).
+    // Of the wire's run, its ends' nodes and their holds too (`w_g.left`,
+    // `w_g.left/<pin>`).
     let join_of = |name: &str| {
         joins.iter().position(|j| {
-            let wire = format!("{}.{}", j.track, j.net);
-            name.strip_prefix(&wire)
+            name.strip_prefix(&j.wire(config.family))
                 .is_some_and(|rest| rest.starts_with('/') || rest.starts_with('.'))
         })
     };
@@ -729,6 +735,15 @@ pub fn prepare(config: &Config) -> Prepared {
             .filter(|n| join_of(n).is_some())
             .collect()
     };
+    // One left in would route its straps beside the harness's own site.
+    for (k, join) in joins.iter().enumerate() {
+        assert!(
+            names.iter().any(|n| join_of(n) == Some(k)),
+            "{}: the expansion names no item of the wire {}",
+            config.label(),
+            join.wire(config.family)
+        );
+    }
     let orders = base
         .graph
         .as_option()
@@ -867,7 +882,7 @@ fn alternative_references(alternative: &lowering::AlternativeConflict, needle: &
 }
 
 /// Whether a live (non-excluded) alternative's conflict in a neighbour case
-/// has an expected cause: either it implicates the neighbour `"h.h/"`, or
+/// has an expected cause: either it implicates the neighbour's wire, or
 /// it is `two_vias` failing between its own two vias while the straps stand
 /// closer than two vias fit.
 fn neighbour_alternative_explained(alternative: &lowering::AlternativeConflict) -> bool {
@@ -877,7 +892,7 @@ fn neighbour_alternative_explained(alternative: &lowering::AlternativeConflict) 
     if !alternative.excluded.is_empty() {
         return true;
     }
-    alternative_references(alternative, "h.h/")
+    alternative_references(alternative, NEIGHBOUR_ITEMS)
         || (alternative.alternative == "two_vias"
             && alternative_references(alternative, "g.joins.two_vias."))
 }
@@ -895,10 +910,10 @@ fn neighbour_alternative_explained(alternative: &lowering::AlternativeConflict) 
 ///   - inside the envelope (`opens == true`), `conflict.sites` must be present
 ///     for `g.joins` and cover every alternative of `opposing_joins_on_track`,
 ///     each either geometrically excluded (`"contradictory constraints"`) or
-///     backed by a clean conflict implicating `"h.h/"` (or `g.joins.two_vias.`
-///     for `two_vias`), with at least one `"h.h/"` reference;
+///     backed by a clean conflict implicating the neighbour's wire (or `g.joins.two_vias.`
+///     for `two_vias`), with at least one naming the neighbour's wire;
 ///   - past the envelope (`opens == false`), `conflict.sites` must be unset
-///     and the plain conflict must implicate `"h.h/"`;
+///     and the plain conflict must implicate the neighbour's wire;
 /// - all other configurations accept no conflict.
 pub fn no_construction(config: &Config, opens: bool, failure: &Failed) -> bool {
     let Failed::Conflict { conflict, .. } = failure else {
@@ -940,13 +955,14 @@ pub fn no_construction(config: &Config, opens: bool, failure: &Failed) -> bool {
             {
                 return false;
             }
-            return clean_conflict(conflict, Some("h.h/"))
+            return clean_conflict(conflict, Some(NEIGHBOUR_ITEMS))
                 || sites
                     .alternatives
                     .iter()
-                    .any(|a| alternative_references(a, "h.h/"));
+                    .any(|a| alternative_references(a, NEIGHBOUR_ITEMS));
         }
-        return conflict.sites.as_option().is_none() && clean_conflict(conflict, Some("h.h/"));
+        return conflict.sites.as_option().is_none()
+            && clean_conflict(conflict, Some(NEIGHBOUR_ITEMS));
     }
     false
 }
