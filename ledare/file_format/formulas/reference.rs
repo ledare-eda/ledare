@@ -47,9 +47,9 @@ fn kind_called(expr: &Py) -> Option<(Kind, &ExprCall)> {
 }
 
 /// The reference that `expr` writes, of a kind that `wanted` takes, or
-/// `None` after the diagnostic of why it is none, which `host` takes. The
-/// form of its name is held only where `checking`, as a formatter reads a
-/// file's shape alone.
+/// `None` after the diagnostic of why it is none, which `host` takes. Its
+/// kind and its name's form are held only where `checking`, as a formatter
+/// reads a file's shape alone.
 pub fn reference(
     host: &mut impl Host,
     expr: &Py,

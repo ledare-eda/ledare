@@ -1468,11 +1468,12 @@ different types as unequal, so `contact.net in ["vdd"]` would be False of every
 net and the script would take the wrong branch silently. The string on the left
 answers for the pair, and no value of the host's can refuse it. The host
 replaces `==`, `!=`, `in` and `not in` in the parsed script by functions of its
-own (`AstModule::replace_binary_operators`), named by the operators, which no
-script can write. Each refuses a reference beside a string, member by member of
-lists and tuples and among a dict's keys, and otherwise does what the operator
-does. A replaced comparison counts as a step. A dict's `.get` still misses
-silently, as a string and a reference are different keys. *Rejected:* a patch of
+own (`AstModule::replace_binary_operators`), under names that no script can
+write and Starlark suggests for no misspelt one. Each refuses a reference beside
+a string, member by member of lists and tuples and among a dict's keys, and
+otherwise does what the operator does. A replaced comparison counts as a step. A
+dict's `.get` still misses silently, as a string and a reference are different
+keys, and two dicts whose values differ so are unequal. *Rejected:* a patch of
 the `starlark` crate (its label in the crates' lockfile breaks a project that
 uses Ledare as a module, and a dict's lookup panics on an error of equality); a
 reference that equals its spelling (a net and a pin of one name would be one
@@ -1532,13 +1533,14 @@ would drop the module's intents unseen).
 **The host bounds a script's calls' depth and its steps, and not its memory.**
 The crate allows recursion, which Starlark doesn't, and the host gives no
 `while`, so the host sets the crate's bounds: 50 frames, the crate's default,
-set so that an upgrade changes no outcome, and 1,000,000 steps, a step a call or
-a turn of a loop, which the crate checks every 1,000 and at the run's end, so
-the outcome is the same in every run; the step bound's error has no place. Each
-of the five schematics in code takes under two hundred steps. *Rejected:* a
-bound on memory (the crate checks it only every 1,000 steps, by a measure that
-it calls no stable API, so a script could pass on one version and fail on the
-next); a clock or cancellation (the outcome would depend on the machine).
+set so that an upgrade changes no outcome, and 1,000,000 steps, a step a call, a
+comparison by `==`, `!=`, `in` or `not in`, or a turn of a loop, which the crate
+checks every 1,000 and at the run's end, so the outcome is the same in every
+run; the step bound's error has no place. Each of the five schematics in code
+takes under two hundred steps. *Rejected:* a bound on memory (the crate checks
+it only every 1,000 steps, by a measure that it calls no stable API, so a script
+could pass on one version and fail on the next); a clock or cancellation (the
+outcome would depend on the machine).
 
 **A net is a string; a net that is no port is on two pins at least, and a pin
 left open is `no_connect()`.** A net's name is what a bench, a spec, a stick

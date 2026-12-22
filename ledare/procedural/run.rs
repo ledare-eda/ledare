@@ -264,8 +264,8 @@ fn crate_error(error: &starlark::Error) -> Diagnostic {
 /// crate raises at no place.
 pub fn steps_error() -> Diagnostic {
     Diagnostic::nowhere(format!(
-        "the script takes more than {MAX_STEPS} steps, the host's bound: a step is a call or a \
-         turn of a loop"
+        "the script takes more than {MAX_STEPS} steps, the host's bound: a step is a call, a \
+         comparison or a turn of a loop"
     ))
 }
 

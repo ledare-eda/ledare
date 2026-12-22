@@ -101,6 +101,23 @@ fn other_comparisons_are_the_operators_own() {
 }
 
 #[test]
+fn a_misspelt_name_is_told_no_operator() {
+    let shown = error("note(inp)\n");
+    assert!(
+        shown.starts_with("test.star:1:6: Variable `inp` not found") && !shown.contains("`in`"),
+        "{shown}"
+    );
+    assert!(!shown.contains("operator"), "{shown}");
+}
+
+#[test]
+fn a_list_that_holds_itself_is_compared_as_starlark_compares_it() {
+    assert_eq!(outcome("a = []\na.append(a)\nnote(a == a)\n"), "True\n");
+    let shown = error("a = []\na.append(a)\nb = []\nb.append(b)\nnote(a == b)\n");
+    assert!(shown.starts_with("test.star:"), "{shown}");
+}
+
+#[test]
 fn an_operand_is_evaluated_once_from_the_left() {
     assert_eq!(
         outcome("def f(x):\n    note(x)\n    return x\nnote(f(1) == f(2))\nnote(f(3) in [f(4)])\n"),

@@ -642,10 +642,10 @@ capacitor("C1", "mim", a = "a", b = "b", w = 5000 * 1.5, l = 5000)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == steps_at_end.schi.star
-steps_at_end.schi.star: the script takes more than 1000000 steps, the host's bound: a step is a call or a turn of a loop
+steps_at_end.schi.star: the script takes more than 1000000 steps, the host's bound: a step is a call, a comparison or a turn of a loop
 
 == steps_in_loop.schi.star
-steps_in_loop.schi.star: the script takes more than 1000000 steps, the host's bound: a step is a call or a turn of a loop
+steps_in_loop.schi.star: the script takes more than 1000000 steps, the host's bound: a step is a call, a comparison or a turn of a loop
 
 == syntax_error.schi.star
 syntax_error.schi.star:7:1: Parse error: unexpected identifier 'resistor', expected symbol ')'

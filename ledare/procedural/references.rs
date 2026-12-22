@@ -170,20 +170,26 @@ const OPERATORS: [(&str, &str); 4] = [
     ("not in", "absent"),
 ];
 
+/// The global that does `operator`, `operator ==`: no name that a script can
+/// write or bind, nor one so near to a name that a script may misspell that
+/// Starlark would suggest it, as it would `in` for `inp`.
+fn global(operator: &str) -> String {
+    format!("operator {operator}")
+}
+
 /// `ast` with each `==`, `!=`, `in` and `not in` made a call of the global of
-/// the operator's own name, which [`operators`] gives. A script can't write
-/// or bind such a name.
+/// the operator ([`global`]), which [`operators`] gives.
 pub(crate) fn checked(mut ast: AstModule) -> AstModule {
     let names: HashMap<String, String> = OPERATORS
         .iter()
-        .map(|(operator, _)| ((*operator).to_string(), (*operator).to_string()))
+        .map(|(operator, _)| ((*operator).to_string(), global(operator)))
         .collect();
     ast.replace_binary_operators(&names);
     ast
 }
 
 /// Gives `builder` the function of each operator that [`checked`] replaces,
-/// under the operator as its name.
+/// as its global.
 pub(crate) fn operators(builder: &mut GlobalsBuilder) {
     let own = GlobalsBuilder::new().with(functions).build();
     builder.frozen_heap().add_reference(own.heap());
@@ -191,14 +197,19 @@ pub(crate) fn operators(builder: &mut GlobalsBuilder) {
         let (_, function) = (own.iter())
             .find(|(name, _)| *name == function)
             .expect("an operator has its function");
-        builder.set(operator, function);
+        builder.set(&global(operator), function);
     }
 }
 
+/// How deep in lists and tuples a comparison looks for a reference beside a
+/// string.
+const DEPTH: usize = 8;
+
 /// A reference and a string that a comparison would hold against each
 /// other, in `left` and `right` themselves or in the lists and tuples that
-/// they are, member by member.
-fn mixed<'v>(left: Value<'v>, right: Value<'v>) -> Option<(&'v Reference, &'v str)> {
+/// they are, member by member, `depth` lists deep at most, as a list may hold
+/// itself. A list deeper than that is the operator's to compare.
+fn mixed<'v>(left: Value<'v>, right: Value<'v>, depth: usize) -> Option<(&'v Reference, &'v str)> {
     fn pair<'v>(reference: Value<'v>, text: Value<'v>) -> Option<(&'v Reference, &'v str)> {
         Some((
             &ReferenceValue::from_value(reference)?.0,
@@ -206,6 +217,10 @@ fn mixed<'v>(left: Value<'v>, right: Value<'v>) -> Option<(&'v Reference, &'v st
         ))
     }
     pair(left, right).or_else(|| pair(right, left)).or_else(|| {
+        // A value equals itself, whatever it holds.
+        if depth == 0 || left.ptr_eq(right) {
+            return None;
+        }
         let (left, right) = match (ListRef::from_value(left), ListRef::from_value(right)) {
             (Some(left), Some(right)) => (left.content(), right.content()),
             _ => (
@@ -215,7 +230,11 @@ fn mixed<'v>(left: Value<'v>, right: Value<'v>) -> Option<(&'v Reference, &'v st
         };
         // Lists of different lengths are unequal whatever they hold.
         (left.len() == right.len())
-            .then(|| left.iter().zip(right).find_map(|(l, r)| mixed(*l, *r)))
+            .then(|| {
+                left.iter()
+                    .zip(right)
+                    .find_map(|(l, r)| mixed(*l, *r, depth - 1))
+            })
             .flatten()
     })
 }
@@ -237,7 +256,7 @@ fn equals<'v>(
     left: Value<'v>,
     right: Value<'v>,
 ) -> starlark::Result<bool> {
-    match mixed(left, right) {
+    match mixed(left, right, DEPTH) {
         Some(pair) => Err(never_equal(eval, pair)),
         None => left.equals(right),
     }
@@ -252,11 +271,13 @@ fn contains<'v>(
     container: Value<'v>,
 ) -> starlark::Result<bool> {
     let found = if let Some(list) = ListRef::from_value(container) {
-        list.content().iter().find_map(|other| mixed(item, *other))
+        list.content()
+            .iter()
+            .find_map(|other| mixed(item, *other, DEPTH))
     } else if let Some(tuple) = TupleRef::from_value(container) {
-        tuple.content().iter().find_map(|other| mixed(item, *other))
+        (tuple.content().iter()).find_map(|other| mixed(item, *other, DEPTH))
     } else if let Some(dict) = DictRef::from_value(container) {
-        dict.keys().find_map(|other| mixed(item, other))
+        dict.keys().find_map(|other| mixed(item, other, DEPTH))
     } else {
         None
     };
