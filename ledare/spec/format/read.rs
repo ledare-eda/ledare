@@ -3682,7 +3682,6 @@ fn is_conditions(value: &Py, conditions: &[String]) -> bool {
     false
 }
 
-/// The word that `call` calls, where it is a name.
 /// Whether `expr` is a kind's word's call, `net(...)`, whatever it is around.
 fn refers(expr: &Py) -> bool {
     matches!(shape(expr), Shape::Reference(..) | Shape::Malformed(_))
@@ -3693,6 +3692,7 @@ fn names_one(expr: &Py) -> bool {
     refers(expr) || matches!(expr, Py::StringLiteral(_))
 }
 
+/// The word that `call` calls, where it is a name.
 fn word_of(call: &ExprCall) -> Option<&str> {
     match &*call.func {
         Py::Name(name) => Some(name.id.as_str()),

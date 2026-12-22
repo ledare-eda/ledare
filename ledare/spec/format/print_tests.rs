@@ -145,7 +145,7 @@ fn the_format_s_fixtures_print_as_texts_that_read_back() {
 
 const UNTIDY_BENCH: &str = r#"follower=fixture(ground=net('vss'),labels=[label(net('vdd'),at=pin("VDD.p")),label(net("vdd"),at=pin('DUT.vdd')),label(net("vss"),at=pin("VDD.n")),label(net("vss"),at=pin("VIN.n")),label(net("vss"),at=pin("DUT.vss"))],wires=[wire(net('inp'),[pin("VIN.p"),pin("DUT.inp")]),wire(net("inp"),[pin("DUT.out")])],elements={"DUT":dut(at=(16,10),flip=False,turn=0),"VDD":vsource((condition().vdd),at=(6,4)),'VIN':vsource(condition() . vdd/2,ac=q('1 V'),at=(6,14),),},parameters=[common_mode:=parameter( 'V' )],doc='A follower.')
 bench(measurements={"offset":amplifier_offset(follower,inp=net("inp"),held=net('out'),at=pvt(supply=1,temperature=27.0,corner="tt")),
-"gain":loop_gain(testbench(follower,common_mode=(condition().vdd)/2),currents=['VDD'],start=q("1 Hz")*1E0,per_decade=0x14,),})
+"gain":loop_gain(testbench(follower,common_mode=(condition().vdd)/2),currents=[source('VDD')],start=q("1 Hz")*1E0,per_decade=0x14,),})
 "#;
 
 const TIDY_BENCH: &str = r#"follower = fixture(
@@ -180,7 +180,7 @@ bench(
         ),
         "gain": loop_gain(
             testbench(follower, common_mode = condition().vdd / 2),
-            currents = ["VDD"],
+            currents = [source("VDD")],
             start = q("1 Hz") * 1.0,
             per_decade = 20,
         ),

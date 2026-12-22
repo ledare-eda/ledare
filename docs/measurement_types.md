@@ -785,10 +785,10 @@ response = testing.call(
 )
 ```
 
-A probe of a net is a path whose leaf is an identifier, `DUT/mid`; a probe whose
-leaf is a pin's form, `DUT/R1.b`, is the voltage at that device's terminal or
-instance's pin, which `testing.call` resolves as a reading, so its synthetic
-values go in `readings=`, not in `probes=`.
+The testbench decides what a probe's path names. `DUT/mid` is a net. Where R1 is
+a device or an instance of the block's schematic and `b` its terminal or pin,
+`DUT/R1.b` is the voltage at that pin, which `testing.call` resolves as a
+reading, so its synthetic values go in `readings=`, not in `probes=`.
 
 A synthetic plot names its vectors as a solve program names a simulated one, by
 Ledare's labels (version 3 of the Arrow plot format): the plot is named by its

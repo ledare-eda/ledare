@@ -785,9 +785,9 @@ The notes below say what each part of a spec states
   driven in the activity by gates, `COPIES` copies of the gate that it drives,
   between the bench's ideal source and the input, a fixture's element
   `driver(dut())`, as the inverter's `cycling` places it, or of a child of the
-  block that the input drives, `driver(dut(), child = "X1")`, as the buffer's
-  places its first stage's. A gate of several inputs names the input that the
-  activity cycles, through which its copies are chained,
+  block that the input drives, `driver(dut(), child = part("X1"))`, as the
+  buffer's places its first stage's. A gate of several inputs names the input
+  that the activity cycles, through which its copies are chained,
   `driver(dut(), input = "a")`, and its fixture holds each copy's other inputs
   with the block's own, on one net, at the level where the cycled input decides
   the output: a NAND2's `b` high, a NOR2's low
@@ -998,19 +998,19 @@ block's limits and where they come from.
 
 - **Power.** A bench measures it, and the spec bounds it with a fixed limit: the
   supply current where the block idles (the folded cascode's bench measures it
-  with an OperatingPoint of the testbench's supply source, `currents = ["VDD"]`,
-  the source's current into the circuit, ngspice's negated); for a block that
-  switches, the energy that a cycle takes from the supply, its current
-  (`result.i("VDD")`) over the cycle of a transient (`analysis.integral`) at the
-  supply's voltage, and for a clocked block from its clocks' drivers too, the
-  charge that each clock's source drives in (ComparatorCycles' `other_clocks`);
-  and for a block without a supply, what it costs what drives it, the current
-  that it draws through its ports or the capacitance that it presents. A limit
-  relative to the parameters, such as the OTA's supply current within 20 % of
-  its bias current times 1 + `tail_ratio`, checks that the bias works, but a
-  variant with twice the bias passes it; keep it for that, and add the budget,
-  as the OTA's spec does, 33 µA in its requirement files
-  ([ota.spec](../blocks/ota/ota.spec)):
+  with an OperatingPoint of the testbench's supply source,
+  `currents = [source("VDD")]`, the source's current into the circuit, ngspice's
+  negated); for a block that switches, the energy that a cycle takes from the
+  supply, its current (`result.i("VDD")`) over the cycle of a transient
+  (`analysis.integral`) at the supply's voltage, and for a clocked block from
+  its clocks' drivers too, the charge that each clock's source drives in
+  (ComparatorCycles' `other_clocks`); and for a block without a supply, what it
+  costs what drives it, the current that it draws through its ports or the
+  capacitance that it presents. A limit relative to the parameters, such as the
+  OTA's supply current within 20 % of its bias current times 1 + `tail_ratio`,
+  checks that the bias works, but a variant with twice the bias passes it; keep
+  it for that, and add the budget, as the OTA's spec does, 33 µA in its
+  requirement files ([ota.spec](../blocks/ota/ota.spec)):
 
   ```python
   at_most(
