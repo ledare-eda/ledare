@@ -5,7 +5,7 @@
 //! joins that take their route's net resolve to.
 
 use crate::tests::fixtures::{
-    cells_resolved, inverter_facts, labelled_id, resolve_text, schema, simple_facts,
+    cells_resolved, id, inverter_facts, resolve_text, schema, simple_facts,
 };
 use crate::*;
 
@@ -69,10 +69,7 @@ fn a_row_of_cells_statements_resolve_to_their_sets_rows_ports_and_pairs() {
 )
 ";
     let variant = cells_resolved(text).unwrap();
-    let (comparator, arrays) = (
-        labelled_id(&variant, "comparator"),
-        labelled_id(&variant, "arrays"),
-    );
+    let (comparator, arrays) = (id(&variant, "comparator"), id(&variant, "arrays"));
     let Def::Frame(frame) = &variant.thing(variant.frames[0]).def else {
         panic!("a frame");
     };
@@ -143,10 +140,7 @@ fn a_line_up_resolves_to_its_two_sets() {
 )
 ";
     let variant = cells_resolved(text).unwrap();
-    let (comparator, arrays) = (
-        labelled_id(&variant, "comparator"),
-        labelled_id(&variant, "arrays"),
-    );
+    let (comparator, arrays) = (id(&variant, "comparator"), id(&variant, "arrays"));
     let sets: Vec<(Of, &str, Of, &str)> = (variant.statements.iter())
         .map(|s| match &s.kind {
             StatementKind::LineUp { a, b } => (a.of, a.net.as_str(), b.of, b.net.as_str()),

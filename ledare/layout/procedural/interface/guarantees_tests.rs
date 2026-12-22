@@ -379,50 +379,64 @@ fn procedural_reaches_reaches_group_abut_segment_alias_and_line_at_parity() {
         "{err}"
     );
 
-    // 5. `reaches_group` in private subcell is refused!
-    let priv_sub = "\
+    // 5. `reaches_group` in private subcell is refused! Each script exports
+    // every net that crosses the cut, so that this is what it is refused for.
+    let private = |before: &str, more: &str| {
+        format!(
+            "\
 def sub():
     comp = cells(\"comparator\", \"XC\")
     arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])
     rvss = rail(\"vss\", \"vss\")
     placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(comp, arrays, 0)])
     xc = placed.instance(\"XC\")
-    return interface(
-        ports = [port(\"vdd\", xc.port(\"vdd\").site(\"left\")), port(\"vss\", rvss)],
-        guarantees = [reaches_group(\"supplies\", to = \"left\")],
-    )
+{before}    return interface(
+        ports = [
+            port(\"vdd\", xc.port(\"vdd\").site(\"left\")),
+            port(\"vss\", rvss),
+            port(\"topp\", xc.port(\"inp\").site()),
+            port(\"topn\", xc.port(\"inn\").site()),
+        ],
+{more}    )
 
 def layout():
     sub_r = cells(\"sub_r\", subcell(sub))
     place_rows([sub_r])
-";
-    let plan = crate::plan(&make_grouped_inputs(priv_sub)).expect("subcell plan");
+"
+        )
+    };
+    let priv_sub = private(
+        "",
+        "        guarantees = [reaches_group(\"supplies\", to = \"left\")],\n",
+    );
+    let plan = crate::plan(&make_grouped_inputs(&priv_sub)).expect("subcell plan");
     let (_, sub_part) = plan
         .subcells
         .iter()
         .find(|(_, p)| p.name == "sub")
         .expect("planned subcell part");
     let err = err_text(
-        priv_sub,
-        &make_grouped_inputs(priv_sub).of_subcell(sub_part.clone()),
+        &priv_sub,
+        &make_grouped_inputs(&priv_sub).of_subcell(sub_part.clone()),
     );
-    assert!(err.contains("private subcell"), "{err}");
+    assert!(
+        err.contains("`reaches_group(\"supplies\")` cannot be used in a private subcell"),
+        "{err}"
+    );
 
     // Private subcell allows both `statement(line_at(...))` and
     // `guarantees = [line_at(landmark(...), ...)]`.
     for (label, sub_src) in [
         (
             "local statement(line_at(...))",
-            priv_sub.replace(
-                "    return interface(\n        ports = [port(\"vdd\", xc.port(\"vdd\").site(\"left\")), port(\"vss\", rvss)],\n        guarantees = [reaches_group(\"supplies\", to = \"left\")],\n    )",
-                "    statement(line_at(midline(rvss), y = 0))\n    return interface(\n        ports = [\n            port(\"vdd\", xc.port(\"vdd\").site(\"left\")),\n            port(\"vss\", rvss),\n            port(\"topp\", xc.port(\"inp\").site()),\n            port(\"topn\", xc.port(\"inn\").site()),\n        ],\n    )",
-            ),
+            private("    statement(line_at(midline(rvss), y = 0))\n", ""),
         ),
         (
             "guaranteed line_at(landmark(...))",
-            priv_sub.replace(
-                "    return interface(\n        ports = [port(\"vdd\", xc.port(\"vdd\").site(\"left\")), port(\"vss\", rvss)],\n        guarantees = [reaches_group(\"supplies\", to = \"left\")],\n    )",
-                "    return interface(\n        ports = [\n            port(\"vdd\", xc.port(\"vdd\").site(\"left\")),\n            port(\"vss\", rvss),\n            port(\"topp\", xc.port(\"inp\").site()),\n            port(\"topn\", xc.port(\"inn\").site()),\n        ],\n        landmarks = {\"vss_y\": midline(rvss)},\n        guarantees = [line_at(landmark(\"vss_y\"), y = 0)],\n    )",
+            private(
+                "",
+                "        landmarks = {\"vss_y\": midline(rvss)},
+        guarantees = [line_at(landmark(\"vss_y\"), y = 0)],\n",
             ),
         ),
     ] {

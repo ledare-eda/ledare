@@ -161,9 +161,9 @@ impl<'a> Checker<'a> {
     /// Checks what Stick's expansion can't draw, which the text alone shows
     /// (stick_format.md, "Each variant checks", "Drawing"): a strap of
     /// columns alone; a column that nothing joins, unless it runs from edge
-    /// to edge as its net's pin, as a net that the cell passes through (one
-    /// without `pin` is floating metal, which no terminal or export puts on
-    /// its net), or whose `pin = True` has no piece; a column in brackets
+    /// to edge and `interface(...)` exports it, as a net that the cell passes
+    /// through (one that isn't exported is floating metal, which no terminal
+    /// or export puts on its net); a column in brackets
     /// with sets that something else joins at that height, or that isn't
     /// above its run's layer, but on it where the sets are a row of cells'
     /// pins alone, which it stands on; a `centred_on` that no run places, or a
@@ -172,9 +172,9 @@ impl<'a> Checker<'a> {
     /// over a transistor's contacts, on another layer than m1; a strap on m1
     /// that lands on a rail; a strap that lists a rail alone, or between
     /// other joins, so that no end of it stands on the side where its other
-    /// joins do; two straps that land on one end of one rail; a pin between
-    /// a thing and itself; and a rail's pin between two columns that it
-    /// doesn't list itself, or that don't both stand beyond one of its ends.
+    /// joins do; two straps that land on one end of one rail; and what a
+    /// column can't join of rails held at one height
+    /// (`Variant::aligned_rail_column_problems`).
     pub(super) fn drawable(&mut self) {
         let v = self.v;
         let mut landed = Landed::default();
