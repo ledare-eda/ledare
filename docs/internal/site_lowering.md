@@ -163,7 +163,9 @@ leaves the statements as they are.
 ## Failure explanation across disjunctions
 
 `site_diagnosis::diagnosed` rewrites the joint solve's narrowed conflict before
-`sites_first` reports it. A conflict whose narrowing stopped stays as it is.
+`sites_first` reports it. A conflict whose narrowing stopped stays as it is. A
+room of no gaps has its conflict explained the same way, on the rows that the
+room solved (`passes::site_least_room`, `site_diagnosis::explained`).
 
 - **Provenance:** `conflicts::point_of` reads `$site.<S>.<k>` as site `S`'s
   point (`conflicts::site_of`; the sites' own `$site.$*` binaries are no

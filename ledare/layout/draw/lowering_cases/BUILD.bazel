@@ -7,7 +7,7 @@ load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:descriptor_set.bzl", "descriptor_set")
-load(":construction_qualification_test.bzl", "construction_qualification_binary")
+load(":construction_qualification_test.bzl", "construction_qualification_binary", "construction_qualification_sample_test")
 
 # The routing's cases that placed rows from declarations and lowered a graph
 # on them through lowered.py, built in Rust (proposals/done/layout_in_rust.md,
@@ -1429,6 +1429,19 @@ rust_test(
 # here, sized and sharded there.
 [
     construction_qualification_binary(pdk = pdk)
+    for pdk in ("gf180mcuD", "sky130A")
+]
+
+# A coarse part of it in the regular suite, which runs the harness on each kind
+# of its diagrams. Medium: the slowest of four shards took 23 to 40 s on
+# gf180mcuD and 14 s on sky130A at 10 jobs (2026-12-22).
+[
+    construction_qualification_sample_test(
+        name = "construction_qualification_sample_test_" + pdk,
+        size = "medium",
+        pdk = pdk,
+        shard_count = 4,
+    )
     for pdk in ("gf180mcuD", "sky130A")
 ]
 

@@ -4398,6 +4398,33 @@ mod open_sites {
     }
 
     #[test]
+    fn a_room_of_no_gaps_says_why_each_alternative_of_its_site_fails() {
+        // The track below the lower row and above the upper one, which no
+        // gap between them lets either width be: the room's conflict, which
+        // the drawing says in place of the first where the gaps may widen,
+        // says why each alternative fails, as the first does.
+        for pdk in PDKS {
+            let mut m = two_widths(pdk);
+            the_graph(&mut m).orders = vec![order(&["row.lower", "w.mid", "row.upper"])];
+            let joint = failed(&request_testing::request(&m));
+            let Ok(Lowered::Room(room)) = room_of(&joint, Limits::DEFAULT, &mut Untraced) else {
+                panic!("{pdk}: a room");
+            };
+            assert!(room.gaps.is_none(), "{pdk}: {room:?}");
+            let conflict = room.conflict.expect("what no gap cures");
+            let sites = conflict.sites.expect("the site's");
+            assert_eq!(sites.site, "w", "{pdk}");
+            let said: Vec<(&str, &str)> = sites
+                .alternatives
+                .iter()
+                .map(|a| (a.alternative.as_str(), a.excluded.as_str()))
+                .collect();
+            let why = "contradictory constraints";
+            assert_eq!(said, [("wide", why), ("narrow", why)], "{pdk}");
+        }
+    }
+
+    #[test]
     fn a_failure_of_no_sites_rows_is_said_as_it_is() {
         // The track of the graph's own, which no site's row bears on, and a
         // site elsewhere: the conflict names no site.
@@ -4511,12 +4538,12 @@ mod open_sites {
         let tried = [
             assembly::site_diagnosis::Tried {
                 orbit: 0,
-                alternative: "first",
+                alternative: "first".into(),
                 excluded: None,
             },
             assembly::site_diagnosis::Tried {
                 orbit: 0,
-                alternative: "second",
+                alternative: "second".into(),
                 excluded: None,
             },
         ];
@@ -5553,6 +5580,7 @@ mod dead_zones {
         else {
             panic!("a room's build");
         };
+        let built = built.constraints;
         (built.sums().to_vec(), built.variables.clone())
     }
 

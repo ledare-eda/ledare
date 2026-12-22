@@ -75,16 +75,16 @@ fn non_conflict_and_stopped_refusals_are_never_accepted() {
     let cramped = config(Family::OnTrack, Cuts::TwoX, Neighbour::Cramped);
 
     let other =
-        Failed::Other("the lowering refused: contradictory geometry constraints: h.h/".into());
+        Failed::Other("the lowering refused: contradictory geometry constraints: w_h/".into());
     for cfg in [conflicting, crossing, cramped] {
         assert!(!no_construction(&cfg, true, &other));
         assert!(!no_construction(&cfg, false, &other));
     }
 
-    // Stopped outer conflict is rejected even when every row names h.h/.
+    // Stopped outer conflict is rejected even when every row names w_h/.
     let stopped_outer = conflict(
         vec![row(
-            "h.h/escape and g.joins.two_vias.vl: no order",
+            "w_h/escape and g.joins.two_vias.vl: no order",
             &["g.joins"],
         )],
         "narrowing hit its work limit",
@@ -93,7 +93,7 @@ fn non_conflict_and_stopped_refusals_are_never_accepted() {
             sites: vec!["g.joins".into()],
             alternatives: vec![alt_conflict(
                 "two_vias",
-                vec![row("h.h/escape and g.joins.two_vias.vl", &["g.joins"])],
+                vec![row("w_h/escape and g.joins.two_vias.vl", &["g.joins"])],
                 "",
             )],
             ..Default::default()
@@ -104,7 +104,7 @@ fn non_conflict_and_stopped_refusals_are_never_accepted() {
     // Stopped inner per-alternative conflict is rejected even when the outer
     // conflict completed cleanly.
     let stopped_inner = conflict(
-        vec![row("h.h/escape and g.joins.two_vias.vl", &["g.joins"])],
+        vec![row("w_h/escape and g.joins.two_vias.vl", &["g.joins"])],
         "",
         Some(SiteConflict {
             site: "g.joins".into(),
@@ -113,7 +113,7 @@ fn non_conflict_and_stopped_refusals_are_never_accepted() {
                 alt_excluded("aligned", "contradictory constraints"),
                 alt_conflict(
                     "two_vias",
-                    vec![row("h.h/escape and g.joins.two_vias.vl", &["g.joins"])],
+                    vec![row("w_h/escape and g.joins.two_vias.vl", &["g.joins"])],
                     "narrowing hit its work limit",
                 ),
             ],
@@ -124,7 +124,7 @@ fn non_conflict_and_stopped_refusals_are_never_accepted() {
 
     // Diagnostic fallback with empty site/alternatives is rejected.
     let undiagnosed = conflict(
-        vec![row("h.h/escape and g.joins.two_vias.vl", &["g.joins"])],
+        vec![row("w_h/escape and g.joins.two_vias.vl", &["g.joins"])],
         "",
         Some(SiteConflict {
             site: String::new(),
@@ -201,7 +201,7 @@ fn neighbour_classifier_checks_every_alternative_and_rejects_clear_or_direct() {
             alt_conflict(
                 "reach_upper_right",
                 vec![row(
-                    "g.joins.reach_upper_right.el and h.h/upper.h.gate.1.escape: no order",
+                    "g.joins.reach_upper_right.el and w_h/upper.h.gate.1.escape: no order",
                     &["g.joins"],
                 )],
                 "",
@@ -211,7 +211,7 @@ fn neighbour_classifier_checks_every_alternative_and_rejects_clear_or_direct() {
             alt_conflict(
                 "reach_lower_left",
                 vec![row(
-                    "h.h/upper.h.gate.1.escape and g.joins.reach_lower_left.v: no order",
+                    "w_h/upper.h.gate.1.escape and g.joins.reach_lower_left.v: no order",
                     &["g.joins"],
                 )],
                 "",
@@ -221,7 +221,7 @@ fn neighbour_classifier_checks_every_alternative_and_rejects_clear_or_direct() {
 
     let clean_site = conflict(
         vec![row(
-            "h.h/upper.h.gate.1.escape and g.joins.two_vias.vl: no order",
+            "w_h/upper.h.gate.1.escape and g.joins.two_vias.vl: no order",
             &["g.joins"],
         )],
         "",
@@ -244,7 +244,7 @@ fn neighbour_classifier_checks_every_alternative_and_rejects_clear_or_direct() {
     partial.pop();
     let incomplete_site = conflict(
         vec![row(
-            "h.h/upper.h.gate.1.escape and g.joins.two_vias.vl: no order",
+            "w_h/upper.h.gate.1.escape and g.joins.two_vias.vl: no order",
             &["g.joins"],
         )],
         "",
@@ -263,7 +263,7 @@ fn neighbour_classifier_checks_every_alternative_and_rejects_clear_or_direct() {
     malformed[0] = alt_excluded("aligned", "missing selected straight native escape");
     let malformed_site = conflict(
         vec![row(
-            "h.h/upper.h.gate.1.escape and g.joins.two_vias.vl: no order",
+            "w_h/upper.h.gate.1.escape and g.joins.two_vias.vl: no order",
             &["g.joins"],
         )],
         "",
@@ -282,7 +282,7 @@ fn neighbour_classifier_checks_every_alternative_and_rejects_clear_or_direct() {
     let fallback_h = conflict(
         vec![row(
             "kept apart",
-            &["h.h/lower.h.gate.1.escape", "g.joins.vl"],
+            &["w_h/lower.h.gate.1.escape", "g.joins.vl"],
         )],
         "",
         None,
@@ -290,8 +290,8 @@ fn neighbour_classifier_checks_every_alternative_and_rejects_clear_or_direct() {
     assert!(no_construction(&crossing, false, &fallback_h));
     assert!(!no_construction(&crossing, true, &fallback_h));
 
-    // A live reach alternative failing for an unrelated cause (not h.h/) is
-    // rejected even when all 6 alternatives are present and others name h.h/.
+    // A live reach alternative failing for an unrelated cause (not w_h/) is
+    // rejected even when all 6 alternatives are present and others name w_h/.
     let mut bad = full_alternatives();
     bad[2] = alt_conflict(
         "reach_upper_right",
@@ -303,7 +303,7 @@ fn neighbour_classifier_checks_every_alternative_and_rejects_clear_or_direct() {
     );
     let bad_reach = conflict(
         vec![row(
-            "h.h/upper.h.gate.1.escape and g.joins.two_vias.vl: no order",
+            "w_h/upper.h.gate.1.escape and g.joins.two_vias.vl: no order",
             &["g.joins"],
         )],
         "",

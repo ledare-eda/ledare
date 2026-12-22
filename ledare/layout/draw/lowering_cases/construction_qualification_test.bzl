@@ -66,6 +66,14 @@ def _env():
         "STICK_EXPAND": path("//ledare/layout/stick:stick_expand"),
     }
 
+_DEPS = [
+    ":drc_cases",
+    ":expansion_cases",
+    ":rows_cases",
+    "//ledare/layout:cell_rust_proto",
+    "//ledare/layout/model:tech_rust",
+]
+
 def construction_qualification_binary(pdk):
     """The qualification's test binary of the PDK `pdk`, manual, which its package runs.
 
@@ -84,13 +92,41 @@ def construction_qualification_binary(pdk):
         env = _env() | {"QUALIFICATION_PDK": pdk},
         tags = ["manual"],
         visibility = ["//pdks/%s:__pkg__" % pdk],
-        deps = [
-            ":drc_cases",
-            ":expansion_cases",
-            ":rows_cases",
-            "//ledare/layout:cell_rust_proto",
-            "//ledare/layout/model:tech_rust",
-        ],
+        deps = _DEPS,
+    )
+
+def construction_qualification_sample_test(name, pdk, **kwargs):
+    """The qualification of the PDK `pdk` on a coarse grid of a part of its matrix.
+
+    Every 500 nm of the configurations whose diagrams differ in kind: each
+    family alone, each neighbour, whose refusals the test reads, and each
+    pairing on tracks. It holds the harness and the refusals' words between
+    runs of the whole grid, which is manual.
+
+    Args:
+      name: The test's name.
+      pdk: The PDK's name, "gf180mcuD" or "sky130A".
+      **kwargs: Passed to the test.
+    """
+    rust_test(
+        name = name,
+        srcs = ["construction_qualification_tests.rs"],
+        args = ["--test-threads=1"],
+        crate_root = "construction_qualification_tests.rs",
+        data = _DATA,
+        edition = RUST_EDITION,
+        env = _env() | {
+            "QUALIFICATION_ONLY": "|".join([
+                "Direct UpperRight marked Neither cuts Free Clear Single",
+                "OnTrack UpperRight marked Neither cuts Free",
+                "OnTrack UpperRight marked Neither cuts Conflicting",
+                "OnTrack UpperRight marked Both cuts TwoX Cramped",
+            ]),
+            "QUALIFICATION_PDK": pdk,
+            "QUALIFICATION_STEP": "500",
+        },
+        deps = _DEPS,
+        **kwargs
     )
 
 def _forwarded_impl(ctx):

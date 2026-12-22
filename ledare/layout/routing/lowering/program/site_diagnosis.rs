@@ -32,10 +32,10 @@ use crate::Error;
 /// An orbit's alternative as the joint solve stated it (`Tried`): its
 /// orbit, its name (its first site's alternative's), and why it was ruled
 /// out before the solve, where it was.
-pub struct Tried<'a> {
+pub struct Tried {
     pub orbit: usize,
-    pub alternative: &'a str,
-    pub excluded: Option<&'a str>,
+    pub alternative: String,
+    pub excluded: Option<String>,
 }
 
 /// `error`, the joint solve's, with why each alternative of the one orbit
@@ -49,7 +49,7 @@ pub fn diagnosed<S: Solver + Clone>(
     error: Error,
     constraints: &Constraints<S>,
     sites: &Sites<'_>,
-    tried: &[Tried<'_>],
+    tried: &[Tried],
     solver: &S,
 ) -> Result<Error, Error> {
     let Error::Constraint {
@@ -66,12 +66,7 @@ pub fn diagnosed<S: Solver + Clone>(
     else {
         return Ok(error);
     };
-    let conflict = *conflict;
-    let said = if conflict.stopped.is_empty() {
-        explained(conflict, constraints, sites, tried, solver)?
-    } else {
-        conflict
-    };
+    let said = explained(*conflict, constraints, sites, tried, solver)?;
     Ok(match metric::Error::of(said) {
         error @ metric::Error::Constraint { .. } => Error::Constraint {
             error,
@@ -125,14 +120,19 @@ fn site_names(sites: &Sites<'_>, orbits: &BTreeSet<usize>) -> Vec<String> {
         .collect()
 }
 
-/// `conflict` with its sites (`explained`; module docs).
-fn explained<S: Solver + Clone>(
+/// `conflict`, of `constraints`, with its sites (`explained`; module docs):
+/// the joint solve's, or a room's, which says what can't hold whatever the
+/// gaps. As it is where its narrowing stopped.
+pub fn explained<S: Solver + Clone>(
     conflict: Conflict,
     constraints: &Constraints<S>,
     sites: &Sites<'_>,
-    tried: &[Tried<'_>],
+    tried: &[Tried],
     solver: &S,
 ) -> Result<Conflict, Error> {
+    if !conflict.stopped.is_empty() {
+        return Ok(conflict);
+    }
     let orbits = implicated(&conflict, sites);
     let names = site_names(sites, &orbits);
     let joint = |conflict: Conflict| Conflict {
@@ -152,16 +152,16 @@ fn explained<S: Solver + Clone>(
     let own: HashSet<&str> = names.iter().map(String::as_str).collect();
     let slice = slice(&rows, &conflict, &own, solver);
     let orbit = &sites.orbits[o];
-    let alternatives: Vec<&Tried<'_>> = tried.iter().filter(|t| t.orbit == o).collect();
+    let alternatives: Vec<&Tried> = tried.iter().filter(|t| t.orbit == o).collect();
     let live = alternatives.iter().filter(|t| t.excluded.is_none()).count();
     let limits = solver.limits();
     let share = limits.narrow.min(limits.budget) / live.max(1) as f64;
     let mut said = Vec::new();
     for (k, alternative) in alternatives.iter().enumerate() {
-        if let Some(why) = alternative.excluded {
+        if let Some(why) = &alternative.excluded {
             said.push(AlternativeConflict {
-                alternative: alternative.alternative.to_string(),
-                excluded: why.to_string(),
+                alternative: alternative.alternative.clone(),
+                excluded: why.clone(),
                 conflict: None,
             });
             continue;
@@ -170,7 +170,7 @@ fn explained<S: Solver + Clone>(
         let branch = match resolved(&slice, &values, constraints.grid, rows.len()) {
             Resolved::Contradicted(conflict) => {
                 said.push(AlternativeConflict {
-                    alternative: alternative.alternative.to_string(),
+                    alternative: alternative.alternative.clone(),
                     excluded: String::new(),
                     conflict: Some(*conflict),
                 });
@@ -193,7 +193,7 @@ fn explained<S: Solver + Clone>(
             return Ok(found);
         }
         said.push(AlternativeConflict {
-            alternative: alternative.alternative.to_string(),
+            alternative: alternative.alternative.clone(),
             excluded: String::new(),
             conflict: Some(found),
         });
