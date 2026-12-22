@@ -11,46 +11,19 @@ use constraints::Constraints;
 use exact::Ordered;
 use graph_rust_proto::ledare::routing::within::End as WithinEnd;
 use metric::Solver;
-use placing::{Expr, Footprint, Wide};
+use placing::{Footprint, Wide};
 use reading::{Read, RowsHeld};
 use shapes::Shape;
 use via_rows::OptionRows;
 
 use super::Error;
+use super::orders::object_footprint;
 use super::pad_sets::Pads;
-
-/// Footprint of placed object `name` moving with its frame and row, matching `extents`.
-fn object_footprint(read: &Read, held_rows: &RowsHeld, name: &str) -> Footprint {
-    let o = read.objects.get(name).expect("an object's box");
-    let rect = o.rect;
-    let row = held_rows.object_rows.get(name).filter(|r| !r.is_empty());
-    let at = row.map_or(0, |r| {
-        held_rows.rows_at.get(r.as_str()).copied().unwrap_or(0)
-    });
-    let across = held_rows
-        .object_frames
-        .get(name)
-        .map_or("$zero", String::as_str);
-    let dx = i128::from(held_rows.rows_at.get(across).copied().unwrap_or(0));
-    let at = i128::from(at);
-    let up = row.map_or("$zero", String::as_str);
-    Footprint {
-        owner: name.to_string(),
-        layer: String::new(),
-        net: String::new(),
-        x0: Expr::new(across, i128::from(rect.x0) - dx),
-        y0: Expr::new(up, i128::from(rect.y0) - at),
-        x1: Expr::new(across, i128::from(rect.x1) - dx),
-        y1: Expr::new(up, i128::from(rect.y1) - at),
-        joins: BTreeSet::new(),
-        of: Vec::new(),
-    }
-}
 
 /// Evaluates end-aligned (`End::LEFT` / `End::RIGHT`) `within` differences on
 /// `via` for one concrete pad orientation `shapes` when `!dry`, returning
 /// `(within_index, within_name, diffs)` triples and marking each handled index.
-pub(super) fn orient_end_withins(
+fn orient_end_withins(
     read: &Read,
     held_rows: &RowsHeld,
     via: &str,
@@ -90,6 +63,45 @@ pub(super) fn orient_end_withins(
         out.push((idx, within.name.clone(), diffs));
     }
     Ok(out)
+}
+
+/// The rows of the end-aligned withins on `via` by each option of its cuts
+/// and each way that its pads may run (`ways`), exact, for the choice of the
+/// way to hold (`orient_end_withins`); and stated, the least of each within's
+/// (`via_rows::edge_bounds`), which hold whichever way the solve takes.
+pub(super) fn end_withins_by_way<S: Solver + Clone>(
+    read: &Read,
+    held_rows: &RowsHeld,
+    via: &str,
+    ways: &[Vec<Vec<Shape>>],
+    dry: bool,
+    handled_withins: &mut BTreeSet<usize>,
+    constraints: &mut Constraints<S>,
+) -> Result<Vec<Vec<Vec<Wide>>>, Error> {
+    let mut by_within: Ordered<usize, (String, Vec<Vec<Wide>>)> = Ordered::new();
+    let mut by_option: Vec<Vec<Vec<Wide>>> = Vec::with_capacity(ways.len());
+    for orients in ways {
+        let mut by_way = Vec::with_capacity(orients.len());
+        for shapes in orients {
+            let found = orient_end_withins(read, held_rows, via, shapes, dry, handled_withins)?;
+            let mut flat = Vec::new();
+            for (idx, wname, diffs) in found {
+                flat.extend(diffs.iter().cloned());
+                by_within
+                    .setdefault(idx, || (wname, Vec::new()))
+                    .1
+                    .push(diffs);
+            }
+            by_way.push(flat);
+        }
+        by_option.push(by_way);
+    }
+    for (_, (wname, per_orient)) in by_within.iter() {
+        for d in via_rows::edge_bounds(per_orient) {
+            constraints.add(&d.before, &d.after, d.distance, &d.reason, &d.names, wname)?;
+        }
+    }
+    Ok(by_option)
 }
 
 /// The graph's withins, each held in the one solve as the graph's orders
@@ -311,12 +323,9 @@ pub(super) fn distances<S: Solver + Clone>(
 /// Per-orientation end-aligned `within` differences collected for
 /// multi-orientation `access()` landing vias before [`withins`] runs, so
 /// [`withins`] skips them (avoiding mixed-variable panics) and
-/// [`access_landing_site_containment`] attaches each orientation's exact rows.
-#[derive(Default)]
-pub(super) struct AccessOrientEndWithins {
-    pub(super) fixed: Ordered<String, Vec<Vec<Wide>>>,
-    pub(super) choice: Ordered<String, Vec<Vec<Vec<Wide>>>>,
-}
+/// `access_landing_site_containment` attaches each orientation's exact rows
+/// (`end_withins_by_way`), by the landing.
+pub(super) type AccessOrientEndWithins = Ordered<String, Vec<Vec<Vec<Wide>>>>;
 
 pub(super) fn collect_access_orient_end_withins<S: Solver + Clone>(
     read: &Read,
@@ -326,7 +335,7 @@ pub(super) fn collect_access_orient_end_withins<S: Solver + Clone>(
     handled_withins: &mut BTreeSet<usize>,
     constraints: &mut Constraints<S>,
 ) -> Result<AccessOrientEndWithins, Error> {
-    let mut collected = AccessOrientEndWithins::default();
+    let mut collected = AccessOrientEndWithins::new();
     if dry || read.graph.accesses.is_empty() || read.pin_sites.is_empty() {
         return Ok(collected);
     }
@@ -335,53 +344,17 @@ pub(super) fn collect_access_orient_end_withins<S: Solver + Clone>(
             continue;
         }
         let v = access.landing.as_str();
-        if let Some(by_opt_orients) = pad_sets.option_orientations.get(v) {
-            let mut by_within: Ordered<usize, (String, Vec<Vec<Wide>>)> = Ordered::new();
-            let mut orient_end: Vec<Vec<Vec<Wide>>> = Vec::with_capacity(by_opt_orients.len());
-            for orients_k in by_opt_orients {
-                let mut per_k = Vec::with_capacity(orients_k.len());
-                for shapes in orients_k {
-                    let found =
-                        orient_end_withins(read, held_rows, v, shapes, dry, handled_withins)?;
-                    let mut flat = Vec::new();
-                    for (idx, wname, diffs) in found {
-                        flat.extend(diffs.iter().cloned());
-                        by_within
-                            .setdefault(idx, || (wname, Vec::new()))
-                            .1
-                            .push(diffs);
-                    }
-                    per_k.push(flat);
-                }
-                orient_end.push(per_k);
-            }
-            for (_, (wname, per_orient)) in by_within.iter() {
-                for d in via_rows::edge_bounds(per_orient) {
-                    constraints.add(&d.before, &d.after, d.distance, &d.reason, &d.names, wname)?;
-                }
-            }
-            collected.choice.insert(v.to_string(), orient_end);
-        } else if let Some(orients) = pad_sets.fixed_orient_pads.get(v) {
-            let mut by_within: Ordered<usize, (String, Vec<Vec<Wide>>)> = Ordered::new();
-            let mut orient_end: Vec<Vec<Wide>> = Vec::with_capacity(orients.len());
-            for shapes in orients {
-                let found = orient_end_withins(read, held_rows, v, shapes, dry, handled_withins)?;
-                let mut flat = Vec::new();
-                for (idx, wname, diffs) in found {
-                    flat.extend(diffs.iter().cloned());
-                    by_within
-                        .setdefault(idx, || (wname, Vec::new()))
-                        .1
-                        .push(diffs);
-                }
-                orient_end.push(flat);
-            }
-            for (_, (wname, per_orient)) in by_within.iter() {
-                for d in via_rows::edge_bounds(per_orient) {
-                    constraints.add(&d.before, &d.after, d.distance, &d.reason, &d.names, wname)?;
-                }
-            }
-            collected.fixed.insert(v.to_string(), orient_end);
+        if let Some(turning) = pad_sets.turning(v) {
+            let by_way = end_withins_by_way(
+                read,
+                held_rows,
+                v,
+                turning.ways,
+                dry,
+                handled_withins,
+                constraints,
+            )?;
+            collected.insert(v.to_string(), by_way);
         }
     }
     Ok(collected)

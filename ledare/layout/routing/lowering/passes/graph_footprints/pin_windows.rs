@@ -13,14 +13,16 @@ use exact::{Ordered, floor_div_wide};
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use metric::Solver;
 use placing::{Region, Wide};
-use proofs::um;
+use proofs::{ContinuationAnchor, um};
 use reading::{Read, RowsHeld};
+use row_places::FixedBases;
 use shapes::Shape;
 use tech::Tech;
 use via_rows::{OptionRows, Pick};
 
 use super::pad_sets::{Pads, picked};
-use super::site_windows::nonrectangular_window;
+use super::site_fit::bounding;
+use super::site_windows::SiteWindow;
 use super::{Error, names};
 
 /// The window that `name`'s pin holds what lands on it in (its rects about
@@ -41,12 +43,7 @@ fn window(
     rail: &str,
 ) -> Result<Vec<Wide>, via_rows::Error> {
     let mut out = Vec::new();
-    let pad = native.iter().copied().reduce(|a, b| Region {
-        x0: a.x0.min(b.x0),
-        y0: a.y0.min(b.y0),
-        x1: a.x1.max(b.x1),
-        y1: a.y1.max(b.y1),
-    });
+    let pad = bounding(native.iter().copied());
     let row = held_rows.pin_rows.get(name).map_or("$zero", String::as_str);
     let frame = held_rows
         .pin_frames
@@ -126,26 +123,12 @@ fn window(
     Ok(out)
 }
 
-/// Each pin's window, which holds what lands on it, by option where the
-/// solve chooses the cuts of what lands on it (`pin_windows`). Returns the
-/// indices of end-aligned `within` relations already enforced inside
-/// multi-orientation nonrectangular site choices so `withins` skips them.
-pub(super) fn windows<S: Solver + Clone>(
-    read: &Read,
-    held_rows: &RowsHeld,
-    pad_sets: &Pads,
-    within: &Ordered<String, Vec<Region>>,
-    option_rows: &mut OptionRows,
-    dry: bool,
-    constraints: &mut Constraints<S>,
-) -> Result<BTreeSet<usize>, Error> {
-    let (tech, terminals, rails, widened_by) =
-        (read.tech, &read.terminals, &read.rails, &read.widened_by);
-    // Every pin is a landing window, shrunk by its selected native
-    // footprints. An exported pin needs no routing of its own: its point is
-    // in its window, whether the export names it first or among its parts.
-    // Nor does a pin that an unchosen site's alternative reaches during
-    // partial materialization (`sites::materialized(..., false)`).
+/// The pins that need no routing of their own. Every pin is a landing window,
+/// shrunk by its selected native footprints. An exported pin needs no routing
+/// of its own: its point is in its window, whether the export names it first
+/// or among its parts. Nor does a pin that an unchosen site's alternative
+/// reaches during partial materialization (`sites::materialized(..., false)`).
+fn exported(read: &Read) -> BTreeSet<String> {
     let mut exported: BTreeSet<String> = read
         .graph
         .exports
@@ -166,9 +149,13 @@ pub(super) fn windows<S: Solver + Clone>(
             }
         }
     }
-    // How far a rail is across its length, or a non-rail terminal pin's
-    // dimensions, where a via of a stated width's arrays lands on it, as a
-    // conflict says, as the pin holds the via's pads.
+    exported
+}
+
+/// How far a rail is across its length, or a non-rail terminal pin's
+/// dimensions, by the pin, where a via of a stated width's arrays lands on
+/// it, as a conflict says, as the pin holds the via's pads.
+fn held_in(read: &Read, pad_sets: &Pads) -> HashMap<String, String> {
     let mut held: HashMap<String, String> = HashMap::new();
     for n in &read.graph.nodes {
         let Some(Kind::Via(via)) = &n.kind else {
@@ -177,10 +164,10 @@ pub(super) fn windows<S: Solver + Clone>(
         let Some(at) = &via.at else {
             continue;
         };
-        let Some(terminal) = terminals.get(at.as_str()) else {
+        let Some(terminal) = read.terminals.get(at.as_str()) else {
             continue;
         };
-        if rails.contains(at) && widened_by.contains_key(via.name.as_str()) {
+        if read.rails.contains(at) && read.widened_by.contains_key(via.name.as_str()) {
             let up = read.upright.contains(at);
             let word = if up { "wide" } else { "tall" };
             let across = lowered_rows::across(&terminal.rect, up);
@@ -194,6 +181,44 @@ pub(super) fn windows<S: Solver + Clone>(
             );
         }
     }
+    held
+}
+
+/// The rectangle of `cap`, a pad at a pin about its point, as the pin's window
+/// holds it, `outward` the way that a continuation leaves the pin where one
+/// does.
+fn landed(cap: &Shape, outward: Option<&str>) -> Region {
+    let mut r = Region::of(&cap.rect);
+    // A continuation segment leaves its anchor pin in `outward`
+    // direction; do not shrink the landing window against the
+    // outward half of the cap so short strips (`w/2 <= d < w`,
+    // including `d = w/2` with inset 0) stay feasible.
+    match outward {
+        Some("right") => r.x1 = r.x1.min(0),
+        Some("left") => r.x0 = r.x0.max(0),
+        Some("up") => r.y1 = r.y1.min(0),
+        Some("down") => r.y0 = r.y0.max(0),
+        _ => {}
+    }
+    r
+}
+
+/// Each pin's window, which holds what lands on it, by option where the
+/// solve chooses the cuts of what lands on it (`pin_windows`). Returns the
+/// indices of end-aligned `within` relations already enforced inside
+/// multi-orientation nonrectangular site choices so `withins` skips them.
+pub(super) fn windows<S: Solver + Clone>(
+    read: &Read,
+    held_rows: &RowsHeld,
+    pad_sets: &Pads,
+    within: &Ordered<String, Vec<Region>>,
+    option_rows: &mut OptionRows,
+    dry: bool,
+    constraints: &mut Constraints<S>,
+) -> Result<BTreeSet<usize>, Error> {
+    let (terminals, rails) = (&read.terminals, &read.rails);
+    let exported = exported(read);
+    let held = held_in(read, pad_sets);
     let continuation_outward: HashMap<&str, &'static str> = read
         .continuation_anchors
         .iter()
@@ -206,21 +231,7 @@ pub(super) fn windows<S: Solver + Clone>(
                 .caps_of(name, pick)
                 .iter()
                 .filter(|s| s.layer == terminal.layer)
-                .map(|s| {
-                    let mut r = Region::of(&s.rect);
-                    // A continuation segment leaves its anchor pin in `outward`
-                    // direction; do not shrink the landing window against the
-                    // outward half of the cap so short strips (`w/2 <= d < w`,
-                    // including `d = w/2` with inset 0) stay feasible.
-                    match outward {
-                        Some("right") => r.x1 = r.x1.min(0),
-                        Some("left") => r.x0 = r.x0.max(0),
-                        Some("up") => r.y1 = r.y1.min(0),
-                        Some("down") => r.y0 = r.y0.max(0),
-                        _ => {}
-                    }
-                    r
-                })
+                .map(|s| landed(s, outward))
                 .collect();
             native.extend(within.get(name).into_iter().flatten().copied());
             let mut centred = false;
@@ -237,7 +248,7 @@ pub(super) fn windows<S: Solver + Clone>(
                     native.push(inner);
                 }
                 centred |= rails.contains(name)
-                    && !widened_by.contains_key(v.as_str())
+                    && !read.widened_by.contains_key(v.as_str())
                     && !via_choices::axes_of(&choice.options[k], cuts).is_empty();
             }
             let rail = held.get(name).map_or("", String::as_str);
@@ -248,7 +259,7 @@ pub(super) fn windows<S: Solver + Clone>(
                 "y"
             };
             let centred = centred.then_some(axis);
-            window(tech, held_rows, name, terminal, &native, centred, rail)
+            window(read.tech, held_rows, name, terminal, &native, centred, rail)
         };
     let landings = |name: &str| pad_sets.choices_at(&[name]);
     let has_nonrect = terminals
@@ -288,28 +299,40 @@ pub(super) fn windows<S: Solver + Clone>(
         let Some(site) = read.nonrectangular_site(name) else {
             continue;
         };
-        nonrectangular_window(
-            read,
-            held_rows,
-            name,
-            terminal,
-            site,
-            continuation_outward.get(name.as_str()).copied(),
-            pad_sets,
-            within,
-            &exported,
-            dry,
-            &mut handled_withins,
-            option_rows,
-            constraints,
-        )?;
+        let mut window = SiteWindow::of(read, held_rows, pad_sets, dry, name, terminal, site);
+        window.landed_on(&exported)?;
+        let outward = continuation_outward.get(name.as_str()).copied();
+        for s in pad_sets
+            .fixed_caps(name)
+            .filter(|s| s.layer == terminal.layer)
+        {
+            window.fix(landed(s, outward));
+        }
+        for &w in within.get(name.as_str()).into_iter().flatten() {
+            window.fix(w);
+        }
+        window.state(&mut handled_withins, option_rows, constraints)?;
     }
     Ok(handled_withins)
 }
 
+/// The variable that `pin` moves with along `axis`, its row's across the rows
+/// and its frame's across the frames, and its offset as placed.
+fn base_of<'a>(held_rows: &'a RowsHeld, axis: &str, pin: &str) -> (&'a str, i128) {
+    let bases = if axis == "y" {
+        &held_rows.pin_rows
+    } else {
+        &held_rows.pin_frames
+    };
+    let base = bases.get(pin).map_or("$zero", String::as_str);
+    let at = held_rows.rows_at.get(base).copied().unwrap_or(0);
+    (base, i128::from(at))
+}
+
 /// Each node where `anchors` holds it, across the rows from its pin's
 /// row's offset, across the frames from its frame's, together with transverse
-/// alignment and coinciding-bridge checks for opposing continuation anchors.
+/// alignment and coinciding-bridge checks for opposing continuation anchors
+/// (`aligned`, `bridge_checked`).
 pub(super) fn anchored_nodes<S: Solver + Clone>(
     read: &Read,
     held_rows: &RowsHeld,
@@ -319,176 +342,175 @@ pub(super) fn anchored_nodes<S: Solver + Clone>(
         let variable = format!("{node}.{axis}");
         // A wire that continues a strip or rail starts at the strip's middle
         // across (moving with its row or frame) and inset along its end.
-        let bases = if axis == "y" {
-            &held_rows.pin_rows
-        } else {
-            &held_rows.pin_frames
-        };
-        let base = bases.get(node.as_str()).map_or("$zero", String::as_str);
-        let value = value - i128::from(held_rows.rows_at.get(base).copied().unwrap_or(0));
+        let (base, at) = base_of(held_rows, axis, &node);
+        let value = value - at;
         let named = names(&[&node]);
         constraints.add(base, &variable, value, &reason, &named, "")?;
         constraints.add(&variable, base, -value, &reason, &named, "")?;
     }
-    if !read.continuation_anchors.is_empty() {
-        let fixed = row_places::fixed_bases(held_rows.placed, &held_rows.free_rows)
-            .map_err(Error::Layout)?;
-        let by_pin: HashMap<&str, &proofs::ContinuationAnchor> = read
-            .continuation_anchors
-            .iter()
-            .map(|a| (a.pin.as_str(), a))
-            .collect();
-        let mut checked_pairs: BTreeSet<(String, String)> = BTreeSet::new();
-        for a in &read.continuation_anchors {
-            let Some((other_pin, seg_count)) = &a.meets_pin else {
-                continue;
-            };
-            let Some(&b) = by_pin.get(other_pin.as_str()) else {
-                continue;
-            };
-            let pair_key = if a.pin <= b.pin {
-                (a.pin.clone(), b.pin.clone())
-            } else {
-                (b.pin.clone(), a.pin.clone())
-            };
-            if !checked_pairs.insert(pair_key) {
-                continue;
-            }
-            // Canonical ordering of offers for order-independent diagnostics.
-            let (first, second) = if (&a.offer_label, &a.pin) <= (&b.offer_label, &b.pin) {
-                (a, b)
-            } else {
-                (b, a)
-            };
-            let (ax, ay, _) = graph_rows::anchor_point(first);
-            let (bx, by, _) = graph_rows::anchor_point(second);
-
-            // 1. Transverse alignment across shared continuation path.
-            let (transverse_axis, at, bt, span_a, span_b) = if first.upright {
-                (
-                    "x",
-                    ax,
-                    bx,
-                    (first.strip.x0, first.strip.x1),
-                    (second.strip.x0, second.strip.x1),
-                )
-            } else {
-                (
-                    "y",
-                    ay,
-                    by,
-                    (first.strip.y0, first.strip.y1),
-                    (second.strip.y0, second.strip.y1),
-                )
-            };
-            let t_bases = if transverse_axis == "y" {
-                &held_rows.pin_rows
-            } else {
-                &held_rows.pin_frames
-            };
-            let base_a = t_bases
-                .get(first.pin.as_str())
-                .map_or("$zero", String::as_str);
-            let base_b = t_bases
-                .get(second.pin.as_str())
-                .map_or("$zero", String::as_str);
-            let off_a = i128::from(held_rows.rows_at.get(base_a).copied().unwrap_or(0));
-            let off_b = i128::from(held_rows.rows_at.get(base_b).copied().unwrap_or(0));
-            let a_in_base = at - off_a;
-            let b_in_base = bt - off_b;
-            if let Some(fixed_delta) = fixed.fixed_delta(transverse_axis, base_a, base_b) {
-                let actual_diff = (b_in_base + fixed_delta) - a_in_base;
-                if actual_diff != 0 {
-                    return Err(Error::Layout(format!(
-                        "shared continuation path between {} (terminal {}, {transverse_axis} = \
-                         [{} um, {} um]) and {} (terminal {}, {transverse_axis} = [{} um, {} um]) \
-                         cannot align: their relative {transverse_axis} positions are fixed and \
-                         differ by {} um",
-                        first.offer_label,
-                        first.pin,
-                        um(i128::from(span_a.0)),
-                        um(i128::from(span_a.1)),
-                        second.offer_label,
-                        second.pin,
-                        um(i128::from(span_b.0)),
-                        um(i128::from(span_b.1)),
-                        um(actual_diff.abs())
-                    )));
-                }
-            } else {
-                let reason = format!(
-                    "continuations of {} ({}) and {} ({}) align on {transverse_axis}",
-                    first.offer_label, first.pin, second.offer_label, second.pin
-                );
-                let named = names(&[&first.pin, &second.pin]);
-                let rhs = a_in_base - b_in_base;
-                constraints.add(base_a, base_b, rhs, &reason, &named, "")?;
-                constraints.add(base_b, base_a, -rhs, &reason, &named, "")?;
-            }
-
-            // 2. Longitudinal coinciding / too-short explicit bridge check when fixed.
-            let (low_end, high_end) = if matches!(a.outward, "right" | "up") {
-                (a, b)
-            } else {
-                (b, a)
-            };
-            let (lx, ly, _) = graph_rows::anchor_point(low_end);
-            let (hx, hy, _) = graph_rows::anchor_point(high_end);
-            let (long_axis, lo_coord, hi_coord) = if low_end.upright {
-                ("y", ly, hy)
-            } else {
-                ("x", lx, hx)
-            };
-            let l_bases = if long_axis == "y" {
-                &held_rows.pin_rows
-            } else {
-                &held_rows.pin_frames
-            };
-            let base_lo = l_bases
-                .get(low_end.pin.as_str())
-                .map_or("$zero", String::as_str);
-            let base_hi = l_bases
-                .get(high_end.pin.as_str())
-                .map_or("$zero", String::as_str);
-            let off_lo = i128::from(held_rows.rows_at.get(base_lo).copied().unwrap_or(0));
-            let off_hi = i128::from(held_rows.rows_at.get(base_hi).copied().unwrap_or(0));
-            if let Some(fixed_delta) = fixed.fixed_delta(long_axis, base_lo, base_hi) {
-                let delta = ((hi_coord - off_hi) + fixed_delta) - (lo_coord - off_lo);
-                let grid = i128::from(read.tech.grid());
-                let min_len = i128::try_from(*seg_count).unwrap_or(1) * grid;
-                if delta == 0 {
-                    return Err(Error::Layout(format!(
-                        "explicit continuation bridge between {} (terminal {}) and {} (terminal \
-                         {}): both continuation anchors coincide at {long_axis} = {} um (strip \
-                         depth equals half width); join the abutting ends directly at the seam \
-                         without an explicit bridge segment, or leave a gap of at least one grid \
-                         step ({} nm)",
-                        first.offer_label,
-                        first.pin,
-                        second.offer_label,
-                        second.pin,
-                        um(lo_coord),
-                        read.tech.grid()
-                    )));
-                }
-                if delta < min_len {
-                    return Err(Error::Layout(format!(
-                        "explicit continuation bridge between {} (terminal {}, anchor {long_axis} \
-                         = {} um) and {} (terminal {}, anchor {long_axis} = {} um) has fixed \
-                         anchor separation {} um, less than the minimum positive bridge length \
-                         ({} nm)",
-                        low_end.offer_label,
-                        low_end.pin,
-                        um(lo_coord),
-                        high_end.offer_label,
-                        high_end.pin,
-                        um(hi_coord),
-                        um(delta),
-                        min_len
-                    )));
-                }
-            }
+    if read.continuation_anchors.is_empty() {
+        return Ok(());
+    }
+    let fixed =
+        row_places::fixed_bases(held_rows.placed, &held_rows.free_rows).map_err(Error::Layout)?;
+    let by_pin: HashMap<&str, &ContinuationAnchor> = read
+        .continuation_anchors
+        .iter()
+        .map(|a| (a.pin.as_str(), a))
+        .collect();
+    let mut checked_pairs: BTreeSet<(String, String)> = BTreeSet::new();
+    for a in &read.continuation_anchors {
+        let Some((other_pin, seg_count)) = &a.meets_pin else {
+            continue;
+        };
+        let Some(&b) = by_pin.get(other_pin.as_str()) else {
+            continue;
+        };
+        let pair_key = if a.pin <= b.pin {
+            (a.pin.clone(), b.pin.clone())
+        } else {
+            (b.pin.clone(), a.pin.clone())
+        };
+        if !checked_pairs.insert(pair_key) {
+            continue;
         }
+        // Canonical ordering of offers for order-independent diagnostics.
+        let ordered = if (&a.offer_label, &a.pin) <= (&b.offer_label, &b.pin) {
+            (a, b)
+        } else {
+            (b, a)
+        };
+        aligned(held_rows, &fixed, ordered, constraints)?;
+        let ends = if matches!(a.outward, "right" | "up") {
+            (a, b)
+        } else {
+            (b, a)
+        };
+        let min_len = i128::try_from(*seg_count).unwrap_or(1) * i128::from(read.tech.grid());
+        bridge_checked(read.tech, held_rows, &fixed, ordered, ends, min_len)?;
+    }
+    Ok(())
+}
+
+/// Transverse alignment across the shared continuation path of `first` and
+/// `second`: stated, or refused where their relative positions are fixed
+/// otherwise.
+fn aligned<S: Solver + Clone>(
+    held_rows: &RowsHeld,
+    fixed: &FixedBases,
+    (first, second): (&ContinuationAnchor, &ContinuationAnchor),
+    constraints: &mut Constraints<S>,
+) -> Result<(), Error> {
+    let (ax, ay, _) = graph_rows::anchor_point(first);
+    let (bx, by, _) = graph_rows::anchor_point(second);
+    let (transverse_axis, at, bt, span_a, span_b) = if first.upright {
+        (
+            "x",
+            ax,
+            bx,
+            (first.strip.x0, first.strip.x1),
+            (second.strip.x0, second.strip.x1),
+        )
+    } else {
+        (
+            "y",
+            ay,
+            by,
+            (first.strip.y0, first.strip.y1),
+            (second.strip.y0, second.strip.y1),
+        )
+    };
+    let (base_a, off_a) = base_of(held_rows, transverse_axis, &first.pin);
+    let (base_b, off_b) = base_of(held_rows, transverse_axis, &second.pin);
+    let a_in_base = at - off_a;
+    let b_in_base = bt - off_b;
+    let Some(fixed_delta) = fixed.fixed_delta(transverse_axis, base_a, base_b) else {
+        let reason = format!(
+            "continuations of {} ({}) and {} ({}) align on {transverse_axis}",
+            first.offer_label, first.pin, second.offer_label, second.pin
+        );
+        let named = names(&[&first.pin, &second.pin]);
+        let rhs = a_in_base - b_in_base;
+        constraints.add(base_a, base_b, rhs, &reason, &named, "")?;
+        constraints.add(base_b, base_a, -rhs, &reason, &named, "")?;
+        return Ok(());
+    };
+    let actual_diff = (b_in_base + fixed_delta) - a_in_base;
+    if actual_diff != 0 {
+        return Err(Error::Layout(format!(
+            "shared continuation path between {} (terminal {}, {transverse_axis} = \
+             [{} um, {} um]) and {} (terminal {}, {transverse_axis} = [{} um, {} um]) \
+             cannot align: their relative {transverse_axis} positions are fixed and \
+             differ by {} um",
+            first.offer_label,
+            first.pin,
+            um(i128::from(span_a.0)),
+            um(i128::from(span_a.1)),
+            second.offer_label,
+            second.pin,
+            um(i128::from(span_b.0)),
+            um(i128::from(span_b.1)),
+            um(actual_diff.abs())
+        )));
+    }
+    Ok(())
+}
+
+/// Longitudinal coinciding / too-short explicit bridge check, of the bridge
+/// from `low_end` up or right to `high_end`, at least `min_len` long, when
+/// their relative positions are fixed; `first` and `second` those two as a
+/// diagnostic orders them.
+fn bridge_checked(
+    tech: &Tech,
+    held_rows: &RowsHeld,
+    fixed: &FixedBases,
+    (first, second): (&ContinuationAnchor, &ContinuationAnchor),
+    (low_end, high_end): (&ContinuationAnchor, &ContinuationAnchor),
+    min_len: i128,
+) -> Result<(), Error> {
+    let (lx, ly, _) = graph_rows::anchor_point(low_end);
+    let (hx, hy, _) = graph_rows::anchor_point(high_end);
+    let (long_axis, lo_coord, hi_coord) = if low_end.upright {
+        ("y", ly, hy)
+    } else {
+        ("x", lx, hx)
+    };
+    let (base_lo, off_lo) = base_of(held_rows, long_axis, &low_end.pin);
+    let (base_hi, off_hi) = base_of(held_rows, long_axis, &high_end.pin);
+    let Some(fixed_delta) = fixed.fixed_delta(long_axis, base_lo, base_hi) else {
+        return Ok(());
+    };
+    let delta = ((hi_coord - off_hi) + fixed_delta) - (lo_coord - off_lo);
+    if delta == 0 {
+        return Err(Error::Layout(format!(
+            "explicit continuation bridge between {} (terminal {}) and {} (terminal \
+             {}): both continuation anchors coincide at {long_axis} = {} um (strip \
+             depth equals half width); join the abutting ends directly at the seam \
+             without an explicit bridge segment, or leave a gap of at least one grid \
+             step ({} nm)",
+            first.offer_label,
+            first.pin,
+            second.offer_label,
+            second.pin,
+            um(lo_coord),
+            tech.grid()
+        )));
+    }
+    if delta < min_len {
+        return Err(Error::Layout(format!(
+            "explicit continuation bridge between {} (terminal {}, anchor {long_axis} \
+             = {} um) and {} (terminal {}, anchor {long_axis} = {} um) has fixed \
+             anchor separation {} um, less than the minimum positive bridge length \
+             ({} nm)",
+            low_end.offer_label,
+            low_end.pin,
+            um(lo_coord),
+            high_end.offer_label,
+            high_end.pin,
+            um(hi_coord),
+            um(delta),
+            min_len
+        )));
     }
     Ok(())
 }
