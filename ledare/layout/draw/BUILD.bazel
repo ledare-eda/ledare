@@ -1345,7 +1345,15 @@ py_proto_library(
 # in exact quarter-nm, and emits the resolved authored `PhysicalInterface`.
 rust_library(
     name = "draw_authored_interface_rust",
-    srcs = ["authored_interface.rs"],
+    srcs = [
+        "authored_interface.rs",
+        "authored_interface/abutment.rs",
+        "authored_interface/context.rs",
+        "authored_interface/continuations.rs",
+        "authored_interface/lines.rs",
+        "authored_interface/offers.rs",
+        "authored_interface/sites.rs",
+    ],
     crate_name = "draw_authored_interface",
     crate_root = "authored_interface.rs",
     edition = RUST_EDITION,
