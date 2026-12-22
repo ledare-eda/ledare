@@ -273,7 +273,7 @@ pub type RailSides = Ordered<String, Vec<RailEntry>>;
 /// apart (including `wide_space_nm` for wide-metal / attached-edge rules).
 ///
 /// For an on-grid rail pin, the pin window holds each end cap at it within
-/// the rail's rectangle (`graph_footprints::window`): a vertical run whose
+/// the rail's rectangle (`graph_footprints::pin_windows::window`): a vertical run whose
 /// low end is pinned on a horizontal rail stays above the rail's bottom edge
 /// (`RailSide::High`), while one whose high end is pinned on it stays below
 /// its top edge (`RailSide::Low`), both within the rail's span along `x`;

@@ -71,8 +71,6 @@ pub struct ContinuationAnchor {
     pub meets_pin: Option<(String, usize)>,
 }
 
-/// Where a segment that continues a rail ends: the rail that it continues,
-/// which way, how far across its length the rail is and its layer.
 /// Direction enum as a lowercase word, as refusals write it.
 fn dir_word(dir: Direction) -> &'static str {
     match dir {
@@ -551,7 +549,8 @@ impl<'a> Given<'a> {
 
     /// The strip that the source of `pin` offers to continue: a checked site's
     /// as its interface states it, or a rail's metal, by both of its ends;
-    /// refused where it offers none.
+    /// refused where it offers none, or where the site's layer or net isn't
+    /// the terminal's.
     fn offered(&self, pin_name: &str, pin: &Pin, terminal: &Shape) -> Result<ResolvedOffer, Error> {
         if let Some(&contact) = self.contacts.get(pin.source.as_str()) {
             if contact.checked_site.is_some() {
