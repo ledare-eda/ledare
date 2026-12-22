@@ -279,9 +279,12 @@ where
         });
         let found = match found {
             Ok(found) => found,
-            // Of a pin's form that names neither, what the reading's walk
-            // says, which knows the part.
-            Err(_) if PinForm::split(Reference::split(probe).leaf).is_some() => {
+            // Of a pin's form inside an instance that names neither, what the
+            // reading's walk says, which knows the part.
+            Err(_)
+                if !Reference::split(probe).path.is_empty()
+                    && PinForm::split(Reference::split(probe).leaf).is_some() =>
+            {
                 view.probes.push(reading_probe(fixture, probe, side)?);
                 continue;
             }
