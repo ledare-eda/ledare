@@ -301,7 +301,7 @@ impl<'a> SiteWindow<'a> {
                     found.rects.push(*r);
                 }
                 // The edges of an option whose pads run one way alone are its
-                // cuts' rows' (`via_pads::via_placed`).
+                // cuts' rows' (`via_pads::chosen_held`).
                 let mut diffs = if orients.len() > 1 {
                     via.of.rows[k][o].clone()
                 } else {

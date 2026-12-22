@@ -136,10 +136,13 @@ impl Drawing<'_> {
     }
 
     /// The ways, turned or not, that the via's pad on the layer of pin `at`
-    /// may run there: `pads` drawn as its layers run, and drawn `turned` on
-    /// that layer, each where it fits the pin; both of them where both do at
-    /// a checked site that isn't a rectangle, or where an access's pad may
-    /// escape its site; and as its layer runs where neither fits.
+    /// may run there, `pads` being drawn as its layers run and `turned` turning
+    /// it on that layer. At a rectangular pin, as its layer runs where that
+    /// fits, the turned pad being tried only where it doesn't; at a checked
+    /// site of another shape, each that fits, both only where their boxes
+    /// differ. Where the turned pad alone fits an access's pin and its box
+    /// differs, both, as that pad may escape its site. As its layer runs where
+    /// neither fits.
     fn turns_at(
         &self,
         at: &ParticipatingPin,
