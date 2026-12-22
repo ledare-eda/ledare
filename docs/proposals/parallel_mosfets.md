@@ -6,8 +6,9 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: MOSFETs in parallel, told apart by the cell's record of its fingers
 
 Status: proposed 2026-12-22, from a downstream comparator's report. Reviewed
-twice by Astra xhigh, at `f454504d5` (ten findings) and `3c491ae02` (two), all
-taken in. The last two fixes haven't been reviewed again. Nothing here is built.
+three times by Astra xhigh, at `f454504d5` (ten findings), `3c491ae02` (two) and
+`762184a76` (one, on which callers of recognition lack the PDK), all taken in.
+The last fix hasn't been reviewed again. Nothing here is built.
 
 ## What
 
@@ -160,11 +161,20 @@ nothing else tells apart. Recognition so takes the PDK's `mos_classes` from
 every caller, and both of its readers of shapes, Rust's (`tree_fingers.rs`) and
 Python's (`core_extension.rs`), keep the marker layers that they drop today.
 
-The layout golden tests are the callers without a descriptor, as a golden test
-depends on no PDK today (layout_library.md, "A golden test reads what it pins
-from the block's target, ..."). They take it from here on, and the decision
-changes with them. An edit of a descriptor then reruns them, about a second
-each, beside the layouts that it draws again already.
+The classes are a required argument, in Rust and in Python, so that a caller
+without them doesn't build or type check, rather than reading classes as one.
+Sign-off, the block under test and the tests that draw their layouts, the size
+variants' golden tests among them, have the PDK already and pass it on. Those
+that only read a drawn layout's cells and circuit take the descriptor from here
+on:
+
+- **A block's and a variant's own golden test,** from the layout's
+  LedareLayoutInfo. It depends on no PDK today, and that decision changes with
+  it (layout_library.md, "A golden test reads what it pins from the block's
+  target, ..."). An edit of a descriptor then reruns it, about a second each,
+  beside the layouts that it draws again already.
+- **Blocks' own layout tests** that recognise fingers, as `ota_layout_test` and
+  `mirror_bank_layout_test`.
 
 Each failure is an error that names the channel, the entry and what differs. No
 finger falls back to its nets in a cell that records some, as for passives: the
@@ -281,8 +291,8 @@ stay not compared.
 - **Taking the record without checking it.** The checks would then trust the
   code that they check.
 - **Recording each finger's class.** The markers already say it, and a recorded
-  class would have to be held to them all the same. It would spare the golden
-  tests the descriptor, at the cost of a second source for one fact.
+  class would have to be held to them all the same. It would spare some tests
+  the descriptor, at the cost of a second source for one fact.
 - **A survey of today's layouts for channels off their size.** It would say
   nothing of the next layout, which the invariant and its check do.
 
@@ -297,14 +307,14 @@ Each leaves `bazel test //...` green.
 3. **The record.** The rows, both paths, both flattens and the cell, with the
    size invariant's test. Shapes stay the same, and only the hashes of what a
    drawing records move.
-4. **Recognition.** The record read and held to the drawing, the class with the
-   descriptor given to the golden tests, the extraction's pairing, the copies of
-   the rule made one, and the drawing step's and the lowering's readers moved
-   over. A layout that matched a parallel member may route differently, as its
-   gates are now kept clear. No layout under `blocks/` should. The tap
-   distance's fixtures add hand-drawn dummies to a drawn inverter: those that
-   test a cell without a record clear it, and recorded ones are added beside
-   them.
+4. **Recognition.** The record read and held to the drawing, the class as a
+   required argument with the descriptor given to the tests that lack it, the
+   extraction's pairing, the copies of the rule made one, and the drawing step's
+   and the lowering's readers moved over. A layout that matched a parallel
+   member may route differently, as its gates are now kept clear. No layout
+   under `blocks/` should. The tap distance's fixtures add hand-drawn dummies to
+   a drawn inverter: those that test a cell without a record clear it, and
+   recorded ones are added beside them.
 5. **The symmetry test.** Ownership and all that reads it, the report and the
    sign-off table.
 
