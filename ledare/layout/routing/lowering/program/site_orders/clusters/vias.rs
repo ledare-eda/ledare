@@ -71,8 +71,9 @@ impl ClusterVia {
         self.before.is_some()
     }
 
-    /// The via `name` of the base with `cuts` on the layer, whose boxes and
-    /// their bounds are `placed`.
+    /// The routing's via `name`, the base's or an alternative's, with `cuts` on
+    /// the layer, whose boxes and their bounds are `placed`. It is made as the
+    /// base's: a caller says which alternative or orbits it is of.
     fn routed<S: Solver + Clone>(
         setting: &Setting<'_, S>,
         layer: &ArrayLayer<'_>,
@@ -671,8 +672,9 @@ impl<S: Solver + Clone> Near<'_, '_, S> {
     }
 
     /// `within` of two entries that no alternative holds: apart by the base's
-    /// differences, or, where an orbit always overrides one of them, by those
-    /// of every live alternative of an orbit that overrides them.
+    /// differences, or, where an orbit always overrides one of them, by the
+    /// frames' or the rows' anchors or by the differences of every live
+    /// alternative of an orbit that overrides them.
     fn base_within(
         &mut self,
         a: &ClusterVia,
