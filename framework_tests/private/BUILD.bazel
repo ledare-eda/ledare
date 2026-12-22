@@ -169,8 +169,9 @@ rust_test(
 # circuit, beside every block's: Ledare's fixtures of subcells turned,
 # mirrored and flattened level by level (subcell_test, and script_layout_test's
 # `sliced` and `drawn_nested_kw`), of procedural layouts that turn their
-# subcells, of flared and butted rows (thick_oxide_test), and of dummies,
-# butted rows and stepped diffusion here.
+# subcells, of flared and butted rows (thick_oxide_test), and of dummies and
+# butted rows here. The blocks' double tail and StrongARM have the steps in
+# their diffusion.
 _FINGER_FIXTURES = [
     "//ledare/tests/subcell_test:%s_%s" % (layout, pdk)
     for layout in ("cut", "cut_nested", "cut_paired", "cut_paired_nested", "cut_turned", "cut_upright")
@@ -189,7 +190,6 @@ _FINGER_FIXTURES = [
     for pdk in _PDKS
 ] + [
     ":folded_cascode_cut_gf180mcuD",
-    ":near_pin_inverter_gf180mcuD",
 ]
 
 _FINGER_LAYOUTS = [
@@ -201,11 +201,12 @@ _FINGER_LAYOUTS = [
 
 # Each cell's record of its channels, of every block's layout and of the
 # fixtures above as their layout actions drew them, holds every channel that
-# it draws and nothing else, each its device's finger width by its length, a
-# device's count its fingers times its multiplier, and at coordinates written
-# in the test the devices that stand there (drawn_fingers_test.rs). Small: it
-# reads some 180 cells files in a second; what it costs is the layouts,
-# which their golden tests draw already.
+# it draws and nothing else, each on its device's nets, of its finger width by
+# its length, a device's count its fingers times its multiplier, and at
+# coordinates written in the test the devices that stand there
+# (drawn_fingers_test.rs). Small: it reads each layout's cells and circuit in
+# a second; what it costs is the layouts, which their golden tests draw
+# already.
 rust_test(
     name = "drawn_fingers_test",
     size = "small",

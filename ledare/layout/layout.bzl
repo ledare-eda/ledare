@@ -1496,8 +1496,8 @@ def _block_layout_impl(ctx):
         # `physical_interface` and `interface_identity`: validated published
         # interface contract and its sibling producer expectation.
         OutputGroupInfo(
-            # The cells and the circuit as drawn, which framework_tests
-            # reads (`name_<pdk>_cells_files`).
+            # The drawn cells and the schematic's circuit, which
+            # framework_tests reads (`name_<pdk>_cells_files`).
             cells = depset([ctx.outputs.cells, ctx.outputs.circuit]),
             choices = depset(choices),
             drawing_bindings = depset([drawing_bindings] if drawing_bindings != None else []),

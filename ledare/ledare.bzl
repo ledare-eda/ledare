@@ -8972,10 +8972,10 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         visibility = [Label("//framework_tests/private:__pkg__")] + _private(),
     )
 
-    # The cells and the circuit as drawn, which framework_tests reads to hold
-    # each cell's record of the channels that it draws to its shapes
-    # (framework_tests/private/drawn_fingers_test.rs). A test's alone, as the
-    # GDS files are.
+    # The drawn cells and the schematic's circuit, which framework_tests reads
+    # to hold each cell's record of the channels that it draws to its shapes
+    # and its devices (framework_tests/private/drawn_fingers_test.rs). A
+    # test's alone, as the GDS files are.
     native.filegroup(
         name = name + "_cells_files",
         testonly = True,

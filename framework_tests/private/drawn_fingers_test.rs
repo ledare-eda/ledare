@@ -12,22 +12,25 @@
 //!
 //! - each channel, a `diff` shape of no net, has exactly one entry at its
 //!   rectangle, and every entry is a channel's;
-//! - each entry's rectangle is its device's `finger_width_nm` across its
-//!   gate by its `length_nm` along it, its gate the poly that crosses it
-//!   either way: a named entry's of the MOSFET of that name in the cell's
-//!   module, a dummy's, of the empty name, of one of the cell's dummies;
+//! - each entry is a finger of its device: the poly that crosses it, either
+//!   way, is on the device's gate net, the diffusion on its other two sides
+//!   is on its source's and drain's, and it is the device's
+//!   `finger_width_nm` across the gate by its `length_nm` along it. A named
+//!   entry's device is the MOSFET of that name in the cell's module, a
+//!   dummy's, of the empty name, one of the cell's dummies;
 //! - in a block's cell, each MOSFET of its module has its fingers times its
 //!   multiplier entries, and the dummies theirs between them.
 //!
 //! And at coordinates written here, where a row's or a subcell's mirror or
-//! turn puts them, the record names the devices that stand there, so that a
-//! record that swapped two alike devices fails.
+//! turn puts them, the record names the devices that stand there. So a
+//! record that swaps two devices fails by their nets, and here where they
+//! are alike there too.
 //!
 //! Its arguments are the rlocation paths of the layouts' cells files,
-//! `<layout>_<pdk>_cells.binpb`, and of their circuits as drawn,
+//! `<layout>_<pdk>_cells.binpb`, and of their schematics' circuits,
 //! `<layout>_<pdk>_circuit.binpb`, each layout's two.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::process::ExitCode;
 
 use buffa::Message;
@@ -60,32 +63,76 @@ fn mosfets<'p>(package: &'p Package, module: &str) -> BTreeMap<&'p str, &'p Mosf
         .collect()
 }
 
-/// Whether `channel` is `width` across its gate by `length` along it, its
-/// gate a poly shape of `geometry` that crosses it, vertical or horizontal;
-/// or why not.
-fn sized(geometry: &Geometry, channel: Corners, width: i64, length: i64) -> Result<(), String> {
+/// Whether `channel` of `geometry` is a finger of `m`: a poly shape of its
+/// gate's net crosses it, vertical or horizontal, the diffusion that touches
+/// it on the other two sides is of its source's and its drain's nets, either
+/// way round, and it is the finger's width across the gate by the length
+/// along it; or why not.
+fn finger_of(geometry: &Geometry, channel: Corners, m: &Mosfet) -> Result<(), String> {
     let (x0, y0, x1, y1) = channel;
-    let mut along: Option<(i64, i64)> = None;
-    for shape in geometry.shapes.iter().filter(|s| s.layer == "poly") {
-        let (px0, py0, px1, py1) = corners(shape.rect.as_option());
+    let of_layer = |layer: &'static str| {
+        (geometry.shapes.iter())
+            .filter(move |s| s.layer == layer && !s.net.is_empty())
+            .map(|s| (corners(s.rect.as_option()), s.net.as_str()))
+    };
+    // The gate's net, and whether it is vertical: its length along x.
+    let Some((gate, vertical)) = of_layer("poly").find_map(|((px0, py0, px1, py1), net)| {
         if px0 == x0 && px1 == x1 && py0 <= y0 && py1 >= y1 {
-            // A vertical gate: its length along x, its width along y.
-            along = Some((x1 - x0, y1 - y0));
-            break;
+            Some((net, true))
+        } else if py0 == y0 && py1 == y1 && px0 <= x0 && px1 >= x1 {
+            Some((net, false))
+        } else {
+            None
         }
-        if py0 == y0 && py1 == y1 && px0 <= x0 && px1 >= x1 {
-            along = Some((y1 - y0, x1 - x0));
-            break;
+    }) else {
+        return Err("no gate crosses it".to_string());
+    };
+    if gate != m.g {
+        return Err(format!("its gate is on {gate}, its device's on {}", m.g));
+    }
+    // The nets of the diffusion that touches it before and after it along
+    // its length, over a stretch of its edge.
+    let mut ends = [BTreeSet::new(), BTreeSet::new()];
+    for ((rx0, ry0, rx1, ry1), net) in of_layer("diff") {
+        let (across, before, after) = if vertical {
+            (
+                ry1.min(y1) > ry0.max(y0),
+                rx0 < x0 && rx1 >= x0,
+                rx0 <= x1 && rx1 > x1,
+            )
+        } else {
+            (
+                rx1.min(x1) > rx0.max(x0),
+                ry0 < y0 && ry1 >= y0,
+                ry0 <= y1 && ry1 > y1,
+            )
+        };
+        for (end, touches) in ends.iter_mut().zip([before, after]) {
+            if across && touches {
+                end.insert(net);
+            }
         }
     }
-    match along {
-        None => Err("no gate crosses it".to_string()),
-        Some((l, w)) if (l, w) == (length, width) => Ok(()),
-        Some((l, w)) => Err(format!(
-            "{w} nm across its gate by {l} nm along it, where its device's finger is {width} by \
-             {length}"
-        )),
+    let [before, after] = ends.map(Vec::from_iter);
+    let (s, d) = (m.s.as_str(), m.d.as_str());
+    if !((before == [s] && after == [d]) || (before == [d] && after == [s])) {
+        return Err(format!(
+            "it is between {before:?} and {after:?}, its device between {s} and {d}"
+        ));
     }
+    let (length, width) = if vertical {
+        (x1 - x0, y1 - y0)
+    } else {
+        (y1 - y0, x1 - x0)
+    };
+    if (width, length) != (m.finger_width_nm, m.length_nm) {
+        return Err(format!(
+            "{width} nm across its gate by {length} nm along it, where its device's finger is {} \
+             by {}",
+            m.finger_width_nm, m.length_nm
+        ));
+    }
+    Ok(())
 }
 
 /// What is wrong with the record of `geometry`, cell `name` of a layout
@@ -126,25 +173,29 @@ fn problems(package: &Package, name: &str, geometry: &Geometry) -> Vec<String> {
     for entry in &geometry.fingers {
         let rect = corners(entry.rect.as_option());
         *counts.entry(&entry.device).or_default() += 1;
-        let size = if entry.device.is_empty() {
-            let sizes: Vec<(i64, i64)> = (geometry.dummies.iter())
-                .filter_map(|d| match &d.kind {
-                    Some(device::Kind::Mosfet(m)) => Some((m.finger_width_nm, m.length_nm)),
-                    _ => None,
-                })
-                .collect();
-            sizes
-                .iter()
-                .map(|&(w, l)| sized(geometry, rect, w, l))
-                .find(Result::is_ok)
-                .unwrap_or_else(|| Err(format!("of none of the dummies' sizes {sizes:?}")))
+        let fits = if entry.device.is_empty() {
+            let mut why = Vec::new();
+            let fitting = (geometry.dummies.iter()).any(|d| match &d.kind {
+                Some(device::Kind::Mosfet(m)) => finger_of(geometry, rect, m)
+                    .map_err(|not| why.push(format!("{}: {not}", d.name)))
+                    .is_ok(),
+                _ => false,
+            });
+            if fitting {
+                Ok(())
+            } else {
+                Err(format!(
+                    "it is none of the cell's dummies: {}",
+                    why.join("; ")
+                ))
+            }
         } else {
             match devices.get(entry.device.as_str()) {
-                Some(m) => sized(geometry, rect, m.finger_width_nm, m.length_nm),
+                Some(m) => finger_of(geometry, rect, m),
                 None => Err(format!("{} is no MOSFET of {name}", entry.device)),
             }
         };
-        if let Err(why) = size {
+        if let Err(why) = fits {
             found.push(format!(
                 "{name}: the channel of {:?} at {rect:?}: {why}",
                 entry.device

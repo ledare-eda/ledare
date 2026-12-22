@@ -2215,10 +2215,11 @@ framework_tests/private's `drawn_fingers_test` holds it, and the record to the
 drawing, over every block's layout and Ledare's fixtures of subcells mirrored,
 turned and flattened, of procedural layouts and of flared, butted and stepped
 rows with dummies: each channel, a `diff` shape of no net, has exactly one entry
-at its rectangle and nothing else has one, each entry is its device's finger
-width across its gate by its length along it, each device has its fingers times
-its multiplier entries, and at coordinates written in the test, through a mirror
-and a turn, the record names the device that stands there.
+at its rectangle and nothing else has one, each entry's gate and diffusion are
+on its device's nets, it is its device's finger width across its gate by its
+length along it, each device has its fingers times its multiplier entries, and
+at coordinates written in the test, through a mirror and a turn, the record
+names the device that stands there.
 
 *Rejected:* more entries of `Geometry.passives` (its readers ask whether a cell
 records any strip or plate at all, as the sign-off's units and the matched cuts
