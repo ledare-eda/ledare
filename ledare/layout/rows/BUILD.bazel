@@ -803,6 +803,7 @@ rust_library(
     name = "rows_inputs_rust",
     srcs = [
         "inputs.rs",
+        "inputs/missing_pair.rs",
         "inputs_tests.rs",
     ],
     crate_name = "rows_inputs",
