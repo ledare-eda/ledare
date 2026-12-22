@@ -8,9 +8,10 @@ unexported.
 def tail():
     """M0 over its tap, its gate and its rail its pins."""
     place_rows([row("tail", "M0", sd = "up"), rail("ground", "vss")])
-    for pin in gate("tail", "bias"):
-        export("bias", pin)
-    export("vss", terminal("ground_pin", source = "ground.rail"))
+    return interface(ports = [
+        port("bias", gate("tail", "bias")[0]),
+        port("vss", terminal("ground_pin", source = "ground.rail")),
+    ])
 
 def layout():
     """The block's rows, the tail's row of cells among them."""

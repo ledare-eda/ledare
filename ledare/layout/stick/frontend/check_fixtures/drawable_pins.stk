@@ -2,27 +2,44 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("tail", sites = {"flat": flat, "self": between_joins(self_pin, t_tail, t_tail)}),
+            port(
+                "vss",
+                sites = {
+                    "g": between_joins(ground, x, y),
+                    "b": between_joins(bottom, z, w),
+                    "f": between_joins(floor, z, v),
+                },
+            ),
+        ],
+        requires_from_parent = [
+            connect("tail", all_sites = True),
+            connect("vss", all_sites = True),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(pair, tail, ground, bottom, floor),
-                flat := column("tail", pin = True),
+                flat := column("tail"),
                 x := column("vss"),
                 y := column("vss"),
                 right_end(pair, tail, ground, bottom, floor),
                 z := column("vss"),
                 w := column("vss"),
                 v := column("vss"),
-                self_pin := column("tail", pin = [t_tail, t_tail]),
+                self_pin := column("tail"),
             ],
             rows = [
                 pair := row("M1 M2", sd = "down"),
                 t_tail := track(wire("tail", [contacts(pair, "tail"), flat], self_pin)),
                 tail := row("M0", sd = "up"),
-                ground := rail("vss", x, y, pin = [x, y]),
+                ground := rail("vss", x, y),
                 t_vss := track(wire("vss", x, y)),
-                bottom := rail("vss", z, w, pin = [z, w]),
-                floor := rail("vss", z, pin = [z, v]),
+                bottom := rail("vss", z, w),
+                floor := rail("vss", z),
             ],
             straps = [
                 strap("vss", floor, v, layer = "m2"),

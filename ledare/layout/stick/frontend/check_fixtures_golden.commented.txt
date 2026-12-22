@@ -221,13 +221,7 @@ cells_statements_refused.stk:41:42: `pair` is a row and no row of cells: `meet` 
 cells_statements_refused.stk:42:46: `meet`'s `b` is a whole row with an axis, `arrays`: the rows' placement moves a half of a mirrored row with its image, so name a half, `left(arrays)` or `right(arrays)` (in gf180mcuD, sky130A)
         meet(contact_set(comparator, "vss"), contact_set(arrays, "vss")),
                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^
-cells_statements_refused.stk:44:9: this `pass_through` passes no port: its rows' cells join no port of the schematic that the diagram leaves unpinned, and a row passed through joins one at least (a pinned port keeps its own pin) (in gf180mcuD, sky130A)
-        pass_through(arrays),
-        ^^^^^^^^^^^^^^^^^^^^
-cells_statements_refused.stk:45:9: `comparator` is passed through twice: name each row of cells once, in one `pass_through` (in gf180mcuD, sky130A)
-        pass_through(comparator, stages),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-cells_statements_refused.stk:46:9: `arrays` is excluded from the fill twice: name each row once, in one `exclude_fill` (in gf180mcuD, sky130A)
+cells_statements_refused.stk:43:9: `arrays` is excluded from the fill twice: name each row once, in one `exclude_fill` (in gf180mcuD, sky130A)
         exclude_fill(arrays, arrays, why = "the arrays keep the fill out"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -836,18 +830,12 @@ drawable_columns.stk:26:39: `on_m1` is on m1, the rail's metal, so no via lands 
 
 == drawable_pins.stk
 passes on: 
-drawable_pins.stk:9:17: `flat`'s pin is all of it, which has no height: it joins one line and runs on to no edge (in gf180mcuD, sky130A)
-                flat := column("tail", pin = True),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-drawable_pins.stk:16:17: `self_pin`'s pin is between `t_tail` and itself, which is no piece of it (in gf180mcuD, sky130A)
-                self_pin := column("tail", pin = [t_tail, t_tail]),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-drawable_pins.stk:22:17: `ground`'s pin is between two columns, which is a piece of its metal only where its metal is taken on beyond one of its ends to both: they don't both stand beyond the same end (in gf180mcuD, sky130A)
-                ground := rail("vss", x, y, pin = [x, y]),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-drawable_pins.stk:25:17: `floor`'s pin is between two columns, which is a piece of its metal only between columns that it lists, and it doesn't list `v` (in gf180mcuD, sky130A)
-                floor := rail("vss", z, pin = [z, v]),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+drawable_pins.stk:7:57: `between_joins` on `self_pin` requires two distinct endpoints, not the same endpoint twice (in gf180mcuD, sky130A)
+            port("tail", sites = {"flat": flat, "self": between_joins(self_pin, t_tail, t_tail)}),
+                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+drawable_pins.stk:13:50: `between_joins` on `floor` references `v`, which `floor` does not join (in gf180mcuD, sky130A)
+                    "f": between_joins(floor, z, v),
+                                                 ^
 
 == drawable_straps.stk
 passes on: 
@@ -935,25 +923,25 @@ existence.stk:24:15: `spare` names a rail that doesn't exist in this variant (in
 
 == floating_column.stk
 passes on: 
-floating_column.stk:11:17: `floating` joins nothing: no wire, rail or strap lists it, and it has no pin, so it is floating metal that no terminal or export puts on its net: list it in a wire, rail or strap of "bias" that joins it, make it its net's pin, as a cell passes a net through (`pin = True`), or drop it (in gf180mcuD, sky130A)
+floating_column.stk:12:17: `floating` joins nothing: no wire, rail or strap lists it, and it has no pin, so it is floating metal that no terminal or export puts on its net: list it in a wire, rail or strap of "bias" that joins it, export it in `interface(ports = [...])`, as a cell passes a net through, or drop it (in gf180mcuD, sky130A)
                 floating := column("bias", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-floating_column.stk:12:17: `twice` joins nothing: no wire, rail or strap lists it, and such a column is drawn only from one edge to the other, with both in `to`, as its net's pin, so nothing of it is drawn (in gf180mcuD, sky130A)
-                twice := column("bias", to = ["top", "top"], pin = True),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-floating_column.stk:13:17: `inner` joins nothing: no wire, rail or strap lists it, and it has no pin, so it is floating metal that no terminal or export puts on its net: list it in a wire, rail or strap of "tail" that joins it, or drop it (in gf180mcuD, sky130A)
+floating_column.stk:13:17: `twice` joins nothing: no wire, rail or strap lists it, and such a column is drawn only from one edge to the other, with both in `to`, as its net's pin, so nothing of it is drawn (in gf180mcuD, sky130A)
+                twice := column("bias", to = ["top", "top"]),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+floating_column.stk:14:17: `inner` joins nothing: no wire, rail or strap lists it, and it has no pin, so it is floating metal that no terminal or export puts on its net: list it in a wire, rail or strap of "tail" that joins it, or drop it (in gf180mcuD, sky130A)
                 inner := column("tail", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-floating_column.stk:14:17: `placed` joins nothing: no wire, rail or strap lists it, and it has no pin, so it is floating metal that no terminal or export puts on its net: list it in a wire, rail or strap of "tail" that joins it, or drop it (in sky130A)
+floating_column.stk:15:17: `placed` joins nothing: no wire, rail or strap lists it, and it has no pin, so it is floating metal that no terminal or export puts on its net: list it in a wire, rail or strap of "tail" that joins it, or drop it (in sky130A)
                 placed := column("tail", over = contact_set(pair, "tail"), to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-floating_column.stk:14:49: no wire or strap lists `placed` in brackets with the contacts that its `over` names, so nothing places it on them (in sky130A)
+floating_column.stk:15:49: no wire or strap lists `placed` in brackets with the contacts that its `over` names, so nothing places it on them (in sky130A)
                 placed := column("tail", over = contact_set(pair, "tail"), to = ["top", "bottom"]),
                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^
-floating_column.stk:15:17: `above` joins nothing: no wire, rail or strap lists it, and such a column is drawn only from one edge to the other, with both in `to`, as its net's pin, so nothing of it is drawn (in sky130A)
+floating_column.stk:16:17: `above` joins nothing: no wire, rail or strap lists it, and such a column is drawn only from one edge to the other, with both in `to`, as its net's pin, so nothing of it is drawn (in sky130A)
                 above := column("tail", over = contact_set(pair, "tail"), to = "top"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-floating_column.stk:15:48: no wire or strap lists `above` in brackets with the contacts that its `over` names, so nothing places it on them (in sky130A)
+floating_column.stk:16:48: no wire or strap lists `above` in brackets with the contacts that its `over` names, so nothing places it on them (in sky130A)
                 above := column("tail", over = contact_set(pair, "tail"), to = "top"),
                                                ^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -1633,33 +1621,27 @@ listed: pin_ends.stk:21:42: "outn" at `a` on `t2` has no image under the symmetr
 
 == pins.stk
 passes on: 
-pins.stk:9:17: `outn_col`'s pin is from the bottom edge, which it doesn't run on to: `to` has no "bottom" (in gf180mcuD, sky130A)
-                outn_col := column("outn", to = "top", pin = "bottom"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-pins.stk:10:17: `tail_col`'s pin is between things joined to it, and `bottom` isn't (in gf180mcuD, sky130A)
-                tail_col := column("tail", pin = [t_out, bottom]),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-pins.stk:10:17: `tail_col`'s pin is between things joined to it, and `t_out` isn't (in gf180mcuD, sky130A)
-                tail_col := column("tail", pin = [t_out, bottom]),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-pins.stk:12:17: `vss_col`'s pin is between things joined to it, and `t_tail` isn't (in gf180mcuD, sky130A)
-                vss_col := column("vss", pin = [t_tail, bottom]),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-pins.stk:15:17: `top`'s pin is from the right edge, which it doesn't run on to: `to` has no "right" (in gf180mcuD, sky130A)
-                top := rail("vdd", to = "left", pin = "right"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-pins.stk:17:21: a wire's pin is between things joined to it, and `vss_col` isn't (in gf180mcuD, sky130A)
-                    wire("outn", [contacts(pair, "outn"), outn_col], pin = [outn_col, vss_col]),
-                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-pins.stk:21:17: `bottom`'s pin is between things joined to it, and `tail_col` isn't (in gf180mcuD, sky130A)
-                bottom := rail("vss", vss_col, pin = [vss_col, tail_col]),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-pins.stk:21:17: `bottom`'s pin is between two columns, which is a piece of its metal only between columns that it lists, and it doesn't list `tail_col` (in gf180mcuD, sky130A)
-                bottom := rail("vss", vss_col, pin = [vss_col, tail_col]),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-pins.stk:21:17: `bottom`'s pin is between two columns, which is a piece of its metal only where its metal is taken on beyond one of its ends to both: they don't both stand beyond the same end (in gf180mcuD, sky130A)
-                bottom := rail("vss", vss_col, pin = [vss_col, tail_col]),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+pins.stk:10:26: `outn_col` does not reach the Bottom edge: add Bottom to its `to` edges or select a part of the run that exists (in gf180mcuD, sky130A)
+                    "c": edge_part(outn_col, "bottom"),
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+pins.stk:11:58: `vss_col` is on net "vss", not "outn" like `w_outn` (in gf180mcuD, sky130A)
+                    "w": between_joins(w_outn, outn_col, vss_col),
+                                                         ^^^^^^^
+pins.stk:14:50: `between_joins` on `tail_col` references `t_out`, which `tail_col` does not cross (in gf180mcuD, sky130A)
+            port("tail", between_joins(tail_col, t_out, bottom)),
+                                                 ^^^^^
+pins.stk:14:57: `bottom` is on net "vss", not "tail" like `tail_col` (in gf180mcuD, sky130A)
+            port("tail", between_joins(tail_col, t_out, bottom)),
+                                                        ^^^^^^
+pins.stk:18:49: `between_joins` on `vss_col` references `t_tail`, which `vss_col` does not cross (in gf180mcuD, sky130A)
+                    "c": between_joins(vss_col, t_tail, bottom),
+                                                ^^^^^^
+pins.stk:19:57: `tail_col` is on net "tail", not "vss" like `bottom` (in gf180mcuD, sky130A)
+                    "b": between_joins(bottom, vss_col, tail_col),
+                                                        ^^^^^^^^
+pins.stk:22:25: `top` does not reach the Right edge: add Right to its `to` edges or select a part of the run that exists (in gf180mcuD, sky130A)
+            port("vdd", edge_part(top, "right")),
+                        ^^^^^^^^^^^^^^^^^^^^^^^
 
 == placed_paths.stk
 passes on: gf180mcuD, sky130A
@@ -1840,7 +1822,7 @@ schematic.stk:23:9: fixture has no net 'nowhere' (in gf180mcuD, sky130A)
 
 == shields.stk
 passes on: 
-shields.stk:14:17: `loose` joins nothing: no wire, rail or strap lists it, and it has no pin, so it is floating metal that no terminal or export puts on its net: list it in a wire, rail or strap of "vss" that joins it, make it its net's pin, as a cell passes a net through (`pin = True`), or drop it (in gf180mcuD, sky130A)
+shields.stk:14:17: `loose` joins nothing: no wire, rail or strap lists it, and it has no pin, so it is floating metal that no terminal or export puts on its net: list it in a wire, rail or strap of "vss" that joins it, export it in `interface(ports = [...])`, as a cell passes a net through, or drop it (in gf180mcuD, sky130A)
                 loose := column("vss", to = ["top", "bottom"]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 shields.stk:37:59: `inp_col` lands on the run among the sets in its brackets, from the run's layer, m2, up to its own, m2, which isn't above it: a column on its run's own layer stands on a pin of a row of cells alone, on its metal (in gf180mcuD, sky130A)
@@ -1927,27 +1909,27 @@ passes on: gf180mcuD, sky130A
 
 == strap_pins_halves_unpaired.stk
 passes on: gf180mcuD, sky130A
-listed: strap_pins_halves_unpaired.stk:15:17: `pair`'s contacts of "tail" in its left half has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
+listed: strap_pins_halves_unpaired.stk:16:17: `pair`'s contacts of "tail" in its left half has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
                 pair := row("M1 | M2", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed: strap_pins_halves_unpaired.stk:19:55: "tail" at `tail_r` on `pair` has no image under the symmetry statement at line 23 that compares it (in gf180mcuD, sky130A)
-                strap("tail", contacts(pair, "tail"), tail_r, pin = True),
-                                                      ^^^^^^
+listed: strap_pins_halves_unpaired.stk:20:62: "tail" at `tail_r` on `pair` has no image under the symmetry statement at line 24 that compares it (in gf180mcuD, sky130A)
+                s_r := strap("tail", contacts(pair, "tail"), tail_r),
+                                                             ^^^^^^
 
 == strap_pins_paired.stk
 passes on: gf180mcuD, sky130A
 
 == strap_pins_refused.stk
 passes on: 
-strap_pins_refused.stk:18:17: the strap on "vss"'s pin is between two columns that it joins, and it joins no `c` (in gf180mcuD, sky130A)
-                strap("vss", body, a, b, layer = "m2", pin = [a, c]),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-strap_pins_refused.stk:19:17: the strap on "vss"'s pin is between two columns, and it names `a` twice (in gf180mcuD, sky130A)
-                strap("vss", body, a, b, layer = "m2", pin = [a, a]),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-strap_pins_refused.stk:19:17: this strap lands on `body`'s right end, where another strap lands already, and their vias would stand in one place: list this strap's other joins in that strap (in gf180mcuD, sky130A)
-                strap("vss", body, a, b, layer = "m2", pin = [a, a]),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+strap_pins_refused.stk:9:60: `between_joins` on `s1` references `c`, which `s1` does not join (in gf180mcuD, sky130A)
+                sites = {"c": c, "a": between_joins(s1, a, c), "b": between_joins(s2, a, a)},
+                                                           ^
+strap_pins_refused.stk:9:69: `between_joins` on `s2` requires two distinct endpoints, not the same endpoint twice (in gf180mcuD, sky130A)
+                sites = {"c": c, "a": between_joins(s1, a, c), "b": between_joins(s2, a, a)},
+                                                                    ^^^^^^^^^^^^^^^^^^^^^^^
+strap_pins_refused.stk:31:17: this strap lands on `body`'s right end, where another strap lands already, and their vias would stand in one place: list this strap's other joins in that strap (in gf180mcuD, sky130A)
+                s2 := strap("vss", body, a, b, layer = "m2"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == strap_pins_unpaired.stk
 passes on: gf180mcuD, sky130A
@@ -2098,12 +2080,12 @@ passes on: gf180mcuD, sky130A
 
 == subcells_pin_not_crossing.stk
 passes on: 
-subcells_pin_not_crossing.stk:18:21: this pin is of "mid", which crosses no cut of the subcell `divider`: nothing on the other side joins "mid", no device that it doesn't own, no metal of the rest of the block's drawing and no port of the block, so no parent would join the pin (in gf180mcuD, sky130A)
-                    mid_col := column("mid", to = "top", pin = "top"),
-                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-subcells_pin_not_crossing.stk:26:21: this pin is of "mid", which crosses no cut of the subcell `divider`: nothing on the other side joins "mid", no device that it doesn't own, no metal of the rest of the block's drawing and no port of the block, so no parent would join the pin (in gf180mcuD, sky130A)
-                    strap("mid", contacts(chain, "mid"), mid_col, pin = True),
-                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_pin_not_crossing.stk:16:17: port "mid" in `interface` does not cross this private subcell's cut (in gf180mcuD, sky130A)
+                port("mid", sites = {"c": edge_part(mid_col, "top"), "s": s_mid}),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_pin_not_crossing.stk:20:17: private subcell `interface` cannot declare `requires_from_parent`: only blocks author parent wiring requirements (in gf180mcuD, sky130A)
+                connect("mid", all_sites = True),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_refused.stk
 passes on: 
@@ -2182,9 +2164,9 @@ listed: subcells_turned_mirror_x.stk:63:76: "vss" at `vss_col` on `t_v` has no i
 
 == subcells_unpinned.stk
 passes on: 
-subcells_unpinned.stk:10:5: "bias" crosses the cut of the subcell `tail_source`, as it is a port of the block: the subcell pins it, or passes it through (`pass_through`), and it does neither (in gf180mcuD, sky130A)
-def tail_source():
-    ^^^^^^^^^^^
+subcells_unpinned.stk:13:21: crossing net "bias" of this private subcell has no active `port(...)` or `forward(...)` declaration in `interface` (in gf180mcuD, sky130A)
+        interface = interface(
+                    ^^^^^^^^^^
 
 == substrate_tie.stk
 passes on: gf180mcuD, sky130A

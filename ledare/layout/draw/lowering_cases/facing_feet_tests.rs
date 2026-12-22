@@ -31,11 +31,11 @@ layout(
     frames = [
         frame(
             columns = [
-                top_col := column("top", to = ["bottom", "top"], pin = True),
+                top_col := column("top", to = ["bottom", "top"]),
                 left_end(upper, lower, tie),
                 right_end(upper, lower, tie),
-                bot_col := column("bot", to = ["bottom", "top"], pin = True),
-                vss_col := column("vss", to = ["bottom", "top"], pin = True),
+                bot_col := column("bot", to = ["bottom", "top"]),
+                vss_col := column("vss", to = ["bottom", "top"]),
             ],
             rows = [
                 upper := capacitor_units("{upper}", legs = "down"),
@@ -52,6 +52,13 @@ layout(
     statements = [
         exclude_fill(upper, lower, why = "the units' own exclusions, merged"),
 {statements}    ],
+    interface = interface(
+        ports = [
+            port("top", top_col),
+            port("bot", bot_col),
+            port("vss", vss_col),
+        ],
+    ),
 )
 "#
     )
@@ -72,16 +79,16 @@ layout(
     frames = [
         frame(
             columns = [
-                vss_left := column("vss", to = ["bottom", "top"], pin = True),
-                top_left := column("top", to = ["bottom", "top"], pin = True),
-                low_left := column("top", to = ["bottom", "top"], pin = True),
-                bot_left := column("bot", to = ["bottom", "top"], pin = True),
+                vss_left := column("vss", to = ["bottom", "top"]),
+                top_left := column("top", to = ["bottom", "top"]),
+                low_left := column("top", to = ["bottom", "top"]),
+                bot_left := column("bot", to = ["bottom", "top"]),
                 left_end(upper, lower, tie),
                 right_end(upper, lower, tie),
-                bot_right := column("bot", to = ["bottom", "top"], pin = True),
-                low_right := column("top", to = ["bottom", "top"], pin = True),
-                top_right := column("top", to = ["bottom", "top"], pin = True),
-                vss_right := column("vss", to = ["bottom", "top"], pin = True),
+                bot_right := column("bot", to = ["bottom", "top"]),
+                low_right := column("top", to = ["bottom", "top"]),
+                top_right := column("top", to = ["bottom", "top"]),
+                vss_right := column("vss", to = ["bottom", "top"]),
             ],
             rows = [
                 upper := capacitor_units("{upper}", legs = "down"),
@@ -119,6 +126,18 @@ layout(
     statements = [
         exclude_fill(upper, lower, why = "the units' own exclusions, merged"),
     ],
+    interface = interface(
+        ports = [
+            port("top", sites = {{"ul": top_left, "ll": low_left, "lr": low_right, "ur": top_right}}),
+            port("bot", sites = {{"l": bot_left, "r": bot_right}}),
+            port("vss", sites = {{"l": vss_left, "r": vss_right}}),
+        ],
+        requires_from_parent = [
+            connect("top", all_sites = True),
+            connect("bot", all_sites = True),
+            connect("vss", all_sites = True),
+        ],
+    ),
 )
 "#
     )
@@ -416,11 +435,11 @@ layout(
     frames = [
         frame(
             columns = [
-                top_col := column("top", to = ["bottom", "top"], pin = True),
+                top_col := column("top", to = ["bottom", "top"]),
                 left_end(upper, lower, tie),
-                bot_col := column("bot", layer = "m5", to = ["bottom", "top"], pin = True),
+                bot_col := column("bot", layer = "m5", to = ["bottom", "top"]),
                 right_end(upper, lower, tie),
-                vss_col := column("vss", to = ["bottom", "top"], pin = True),
+                vss_col := column("vss", to = ["bottom", "top"]),
             ],
             rows = [
                 upper := capacitor_units("C1 -", legs = "down"),
@@ -443,6 +462,13 @@ layout(
     statements = [
         exclude_fill(upper, lower, why = "the units' own exclusions, merged"),
     ],
+    interface = interface(
+        ports = [
+            port("top", top_col),
+            port("bot", bot_col),
+            port("vss", vss_col),
+        ],
+    ),
 )
 "#;
     let pdk = "sky130A";

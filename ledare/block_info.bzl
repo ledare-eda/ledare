@@ -46,11 +46,6 @@ variant's is its own, e.g. "//blocks/buffer:inverter_x3".""",
         "carries_forms": """Whether this target carries child forms of its own
 (`bool(child_forms)`): True only on a layoutless `ledare_variant` whose
 `child_forms` dict is non-empty; False on every other block and variant.""",
-        "checked_interface": """Whether this target's layout authors an explicit
-`interface(...)` declaration (in its stick diagram or procedural layout) and
-opts into checked physical interface emission and strict publication via
-`LedarePhysicalInterfaceValidate`. Inherited by laid-out variants; False on
-legacy geometry-only layouts and layoutless variants.""",
         "child_forms": """Dict from a field of the block's children to the
 form in which this target simulates it (`"extracted"`, or `"schematic"` for a
 child that carries forms), as stated in `ledare_variant`'s `child_forms`;
@@ -68,13 +63,12 @@ action, the children alone, which say whose cells hold its wires; its own
 `cells`, a dict from each of the child's processes to the File of the
 cells that the child's layout action drew there, which the parent's layout
 action places (from the child's `name_<pdk>_gds`), for a parent with a
-layout, else empty; `physical_interfaces`, a dict from each of the child's
-processes to the File of its validated published PhysicalInterface there, or
-None for a legacy layout without checked interface declarations (having the
-exact same PDK keys as `cells`, empty for a block without a layout);
-`interface_identities`, a dict from each of the child's processes to the File
-of its producer-generated ExpectedInterfaceIdentity there, or None for a legacy
-layout (having the exact same PDK keys as `cells` and `physical_interfaces`);
+layout, else empty; `physical_interfaces`, a dict from each of the child's processes to the File of
+its validated published PhysicalInterface there (having the exact same PDK keys
+as `cells`, empty for a block without a layout); `interface_identities`, a dict
+from each of the child's processes to the File of its producer-generated
+ExpectedInterfaceIdentity there (having the exact same PDK keys as `cells` and
+`physical_interfaces`);
 `circuits`, a dict from each of the child's processes to the File of its
 circuit from its schematic there, which the front end's action of the
 parent's schematic file reads (from the child's
@@ -179,11 +173,12 @@ True)` or a sweep inherits from its base block (filtered to the variant's
 on every process, written as 0-byte empty `EffectiveInputs` proto3 files at the
 same paths when it states none or names no `exceptions` file. None of its files
 reach the runfiles of what depends on the block.""",
-        "interface_declarations": """Dict from process to the authored binary
-`PhysicalInterface` declarations File (`interface_declarations`), or empty dict
-for legacy layouts without checked interface declarations. A laid-out variant
-inherits its base block's `interface_declarations` (filtered to the variant's
-processes) unless it overrides a process in its own `interface_declarations`.""",
+        "interface_declarations": """Dict from process to an authored binary
+`PhysicalInterface` declarations override File (`interface_declarations`), or
+empty dict when the layout's own `interface(...)` declaration is used directly.
+A laid-out variant inherits its base block's `interface_declarations` (filtered
+to the variant's processes) unless it overrides a process in its own
+`interface_declarations`.""",
         "label": """The repository-qualified Label of this block or variant
 (`Label("@@%s%s" % (ctx.label.repo_name, ctx.attr.block))`), uniquely
 identifying it across repositories: unlike `block`, which omits the repository

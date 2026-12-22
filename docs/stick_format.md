@@ -2953,14 +2953,18 @@ same_metal(devices: F<List[Device]>, *, coverage: F<Coverage>) -> Statement
 min_width(nets: F<List[Net]>, value: F<Int?>, *, layers: F<List[Layer]>? = None) -> Statement
 shield(net: F<Net>, *, by: F<Net>) -> Statement
 allow_unrelated_conductors(devices: F<List[Device]>, *, why: Text) -> Statement
-abut(*edges: F<Edge>) -> Statement
 require(test: F<Bool>, *, why: Text) -> Statement
 line_up(a: ContactSet, b: ContactSet) -> Statement
 meet(a: ContactSet, b: ContactSet) -> Statement
-pass_through(*rows: Ref<Cells>) -> Statement
 exclude_fill(*rows: Ref<Cells | Resistors | Capacitors | CapacitorUnits>, why: Text) -> Statement
-align_axes(*items: Ref<Frame | Rail>) -> Statement
+align_lines(*lines: LineExpr) -> Statement
 ```
+
+> **Note:** Legacy standalone `abut(...)`, `pass_through(...)`,
+> `align_axes(...)`, and inline `pin = ...` / `pins = ...` keyword arguments are
+> retired. Author exported ports, forwarded child sites, landmarks, and
+> abutment/continuation guarantees in `layout(interface = interface(...))`, and
+> align frame lines with `align_lines(...)`.
 
 | Statement | Means |
 | -- | -- |
@@ -2972,20 +2976,18 @@ align_axes(*items: Ref<Frame | Rail>) -> Statement
 | `clear(row)`, `clear(first, last)` | No wire or column passes over the row except those of nets that its own transistors (dummies too) are on. With two names: over everything from `first` to `last` in `rows`, rails and channels too, except those of nets that the transistors and rails from `first` to `last` are on. |
 | `same_metal(devices, coverage = "none")` | The layout's technique of that name, for the members of one matched group that asks for the same metal (`EqualMetalCoverage`), the schematic's own, or a placed block's named by its members' paths (`["X1/M1", "X1/M2"]`): no metal over their gates (`"none"`), or the same share of each one's gates under each metal, within 1 % (`"equal"`). A subcell may name, at `"none"`, its part of a group that other diagrams draw too (see [Subcells](#subcells)). |
 | `min_width(nets, value, layers = [...])` | Wires, columns and straps of those nets are at least that wide, more than 0 nm, on the metals from m2 up that `layers` names, or without `layers` on all of them; G13 may still widen lines below the PDK's relaxed width unless `least_widths` opts them out. |
-| `shield(net, by = net)` | The layout's technique of that name: along each column of `net` on m3 or above, at every height, the nearest metal of the column's layer on each side that isn't `net`'s (a column, a wire or a via) is of the `by` net, a supply or ground, and lands on a rail of `by` or is its pin, or a cell's pin of it that `pass_through` passes, with no other net's column on a neighbouring metal over the column or between them. |
+| `shield(net, by = net)` | The layout's technique of that name: along each column of `net` on m3 or above, at every height, the nearest metal of the column's layer on each side that isn't `net`'s (a column, a wire or a via) is of the `by` net, a supply or ground, and lands on a rail of `by` or is an exported port site of `by`, with no other net's column on a neighbouring metal over the column or between them. |
 | `allow_unrelated_conductors(devices, why = "...")` | The layout's technique of that name: the lowering doesn't keep this drawing's other nets' routing off the gates of the matched group that asks for no unrelated conductors, named by all its members, the schematic's own, or a placed block's by their paths (`["X1/M1", "X1/M2"]`); one statement for each group. |
-| `abut(edge, ...)` | The layout's `abut`: the cell abuts its neighbours on those edges. |
 | `require(formula, why = "...")` | The diagram is for parameters that make the formula true. For others the front end refuses, with `why` and the values of the parameters that the formula reads, and reports every `require` that fails. |
 | `line_up(contact_set(a, net), contact_set(b, net))` | Two sets of pins of one net (whole, or narrowed with `only`/`without` on rows of schematic instances), of two rows of cells of one frame, in either order: `b`'s row, or its half with its image, moves across so that the middle of its pins stands at the middle of `a`'s, rounded towards zero to the grid; it joins nothing (see [Rows of cells](#rows-of-cells)). |
 | `meet(contact_set(upper, net), contact_set(lower, net))` | A `line_up` whose pins touch: two sets of pins of one net (whole, or narrowed with `only`/`without` on rows of schematic instances), of rows of cells that abut, `upper` right above `lower` with `exact_gap(upper, lower, 0)` written, stand at one place across and are joined by touching (see [Rows of cells](#rows-of-cells)). |
-| `pass_through(row, ...)` | Each port that nothing in the diagram pins takes the pins of its net of those rows of cells' cells, where they stand. |
 | `exclude_fill(row, ..., why = "...")` | The layout's `exclude_fill` of those rows of cells' cells and passive rows: their areas, kept from the fill. |
-| `align_axes(item, ...)` | Holds the horizontal (`mirror_y`) axes of the named frames and the middles of the named rails (tap rails or resistor/diode body rails) at one height across frames side by side. A `Rail` argument places an unmirrored frame: in a frame with a whole-frame `mirror_y`, an off-axis rail is refused (telling the author to name the frame instead), while the frame's own axis rail is accepted as an alias. Each frame must appear at most once and have a whole-frame `mirror_y` (without `within`) with a single-row placement-time axis source: a self-image tap rail, a single-subcell `cells` row named by `mirror_y(..., axis = row)` (not quarter-turned, with a recorded horizontal axis), or a self-image capacitor row (`a == b`). A frame whose axis comes only from a pair of passive rows or from wiring/pin correspondence is refused (add a rail on the axis or wrap the frame in a subcell). Multiple `align_axes` sharing a frame merge into one group; disjoint groups and `layout(align = ...)` when every frame is already covered are refused. |
+| `align_lines(line, ...)` | Holds two or more frame lines (horizontal `mirror_y` axes, authored landmarks, or rails) level across frames side by side. |
 
 `nets`, `devices` and `layers` in these statements are always lists, of one name
-too, but `abut`'s edges, the rows of `pass_through` and `exclude_fill`, and the
-items of `align_axes`, which are written one by one. (In a symmetry statement
-`nets` and `columns` are dicts, and `nets` may be `schematic()`.)
+too, while `exclude_fill`'s rows and `align_lines`'s lines are written one by
+one. (In a symmetry statement `nets` and `columns` are dicts, and `nets` may be
+`schematic()`.)
 
 ### Stating a choice
 

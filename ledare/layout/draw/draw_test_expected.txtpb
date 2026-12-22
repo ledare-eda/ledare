@@ -13834,7 +13834,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "ce4102e0363ed064bb57a81bbd1002211429af5971ad74927e7e70530612adbc"
+    sha256: "235345cce16a58a60472782ca2c378b16e911cddf0919d18bbb986fc77e2fd3c"
     rows: "comparator"
     rows: "arrays"
     cell {

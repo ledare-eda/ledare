@@ -222,12 +222,6 @@ impl Walker<'_, '_> {
         }
     }
 
-    fn pin<T, K>(&mut self, pin: &Option<Pin<T, K>>) {
-        if let Some(Pin::Formula(formula)) = pin {
-            self.formula(formula);
-        }
-    }
-
     fn layout(&mut self, layout: &Layout) {
         if let Some(iface) = &layout.interface {
             self.interface(iface);
@@ -351,7 +345,6 @@ impl Walker<'_, '_> {
                     self.optional(&column.layer);
                     self.optional(&column.width);
                     self.optional(&column.to);
-                    self.pin(&column.pin);
                 }
             }
         }
@@ -477,7 +470,6 @@ impl Walker<'_, '_> {
         self.optional(&rail.width);
         self.optional(&rail.cuts);
         self.optional(&rail.to);
-        self.pin(&rail.pin);
     }
 
     fn track(&mut self, track: &Track) {
@@ -514,7 +506,6 @@ impl Walker<'_, '_> {
             self.optional(&wire.layer);
             self.optional(&wire.cuts);
             self.optional(&wire.to);
-            self.pin(&wire.pin);
         }
     }
 
@@ -545,7 +536,6 @@ impl Walker<'_, '_> {
         self.optional(&strap.layer);
         self.optional(&strap.cuts);
         self.optional(&strap.width);
-        self.pin(&strap.pin);
     }
 
     fn statement(&mut self, statement: &Statement) {
@@ -583,11 +573,6 @@ impl Walker<'_, '_> {
                 self.formula(by);
             }
             StatementKind::AllowUnrelatedConductors { devices } => self.formula(devices),
-            StatementKind::Abut { edges } => {
-                for edge in edges {
-                    self.formula(edge);
-                }
-            }
             StatementKind::Require { test } => {
                 self.evaluator
                     .require(&test.node, statement.entry.why.as_ref());
@@ -605,9 +590,7 @@ impl Walker<'_, '_> {
             // Whole sets and rows, which have no counts and no formulas.
             StatementKind::Meet { .. }
             | StatementKind::LineUp { .. }
-            | StatementKind::PassThrough { .. }
-            | StatementKind::ExcludeFill { .. }
-            | StatementKind::AlignAxes { .. } => {}
+            | StatementKind::ExcludeFill { .. } => {}
             StatementKind::AlignLines { lines } => {
                 for line in lines {
                     self.line_expr(line);

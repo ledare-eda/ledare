@@ -57,15 +57,20 @@ const PARAMETERS: &str = "ledare.stick_expansion_test.ExpansionTestParameters";
 /// those labelled `own` in its frame's ends.
 fn diagram(top: &str, load_extra: &str, load_note: &str, call: &str) -> String {
     let has_own = call.contains("own :=");
-    let (ends, own_top, own_out, pass) = if has_own {
+    let (ends, own_top, own_out, iface_ports) = if has_own {
         (
             "top_own, own, ",
-            "                top_own := rail(\"vdd\", contacts(own, \"vdd\"), pin = True, when = not apart),\n",
-            "                t_out_own := track(\n                    wire(\"outn\", contacts(own, \"outn\"), pin = True),\n                    wire(\"outp\", contacts(own, \"outp\"), pin = True),\n                    when = not apart,\n                ),\n",
-            "        pass_through(loads, when = apart),\n        pass_through(sources),\n",
+            "                top_own := rail(\"vdd\", contacts(own, \"vdd\"), when = not apart),\n",
+            "                t_out_own := track(\n                    w_outn_own := wire(\"outn\", contacts(own, \"outn\")),\n                    w_outp_own := wire(\"outp\", contacts(own, \"outp\")),\n                    when = not apart,\n                ),\n",
+            "            port(\"vdd\", contact_set(loads, \"vdd\"), when = apart),\n            port(\"outn\", contact_set(loads, \"outn\"), when = apart),\n            port(\"outp\", contact_set(loads, \"outp\"), when = apart),\n            port(\"vdd\", top_own, when = not apart),\n            port(\"outn\", w_outn_own, when = not apart),\n            port(\"outp\", w_outp_own, when = not apart),\n",
         )
     } else {
-        ("", "", "", "        pass_through(loads, sources),\n")
+        (
+            "",
+            "",
+            "",
+            "            port(\"vdd\", contact_set(loads, \"vdd\")),\n            port(\"outn\", contact_set(loads, \"outn\")),\n            port(\"outp\", contact_set(loads, \"outp\")),\n",
+        )
     };
     format!(
         "{top}def tail_source():
@@ -75,18 +80,25 @@ fn diagram(top: &str, load_extra: &str, load_note: &str, call: &str) -> String {
             frame(
                 columns = [
                     left_end(row_t, bottom),
-                    tail_col := column(\"tail\", to = \"top\", pin = \"top\"),
-                    bias_col := column(\"bias\", to = \"bottom\", pin = \"bottom\"),
+                    tail_col := column(\"tail\", to = \"top\"),
+                    bias_col := column(\"bias\", to = \"bottom\"),
                     right_end(row_t, bottom),
                 ],
                 rows = [
                     t_tail := track(wire(\"tail\", [contacts(row_t, \"tail\"), tail_col])),
                     row_t := row(\"M0\", sd = \"up\"),
                     t_bias := track(wire(\"bias\", [gate(row_t, \"bias\"), bias_col])),
-                    bottom := rail(\"vss\", contacts(row_t, \"vss\"), pin = True),
+                    bottom := rail(\"vss\", contacts(row_t, \"vss\")),
                 ],
             ),
         ],
+        interface = interface(
+            ports = [
+                port(\"tail\", edge_part(tail_col, \"top\")),
+                port(\"bias\", edge_part(bias_col, \"bottom\")),
+                port(\"vss\", bottom),
+            ],
+        ),
     )
 
 
@@ -97,12 +109,12 @@ def load():
             frame(
                 columns = [
                     left_end(top, row_m),
-                    outn_col := column(\"outn\", to = \"top\", pin = \"top\"),
-                    outp_col := column(\"outp\", to = \"top\", pin = \"top\"),
+                    outn_col := column(\"outn\", to = \"top\"),
+                    outp_col := column(\"outp\", to = \"top\"),
                     right_end(top, row_m),
                 ],
                 rows = [
-                    top := rail(\"vdd\", contacts(row_m, \"vdd\"), pin = True),
+                    top := rail(\"vdd\", contacts(row_m, \"vdd\")),
                     row_m := row(\"M3 | M4\", sd = \"down\"),
                     t := track(
                         wire(\"outn\", [contacts(row_m, \"outn\"), outn_col]),
@@ -111,6 +123,13 @@ def load():
                 ],
             ),
         ],{load_extra}
+        interface = interface(
+            ports = [
+                port(\"vdd\", top),
+                port(\"outn\", edge_part(outn_col, \"top\")),
+                port(\"outp\", edge_part(outp_col, \"top\")),
+            ],
+        ),
     )
 
 
@@ -127,14 +146,20 @@ layout(
                 t_tail := track(wire(\"tail\", [contacts(sources, \"tail\"), contacts(pair, \"tail\")])),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 t_in := track(
-                    wire(\"inp\", gate(left(pair), \"inp\"), to = \"left\", pin = \"left\"),
-                    wire(\"inn\", gate(right(pair), \"inn\"), to = \"right\", pin = \"right\"),
+                    w_inp := wire(\"inp\", gate(left(pair), \"inp\"), to = \"left\"),
+                    w_inn := wire(\"inn\", gate(right(pair), \"inn\"), to = \"right\"),
                 ),
             ],
         ),
     ],
-    statements = [
-{pass}    ],
+    interface = interface(
+        ports = [
+{iface_ports}            port(\"bias\", contact_set(sources, \"bias\")),
+            port(\"vss\", contact_set(sources, \"vss\")),
+            port(\"inp\", edge_part(w_inp, \"left\")),
+            port(\"inn\", edge_part(w_inn, \"right\")),
+        ],
+    ),
 )
 "
     )
@@ -159,18 +184,23 @@ const PASSIVES: &str = "def network():
                     chain := resistors(\"R1\", body := rail(\"vss\"), tap = \"down\", turned = {\"R1\": 270}),
                 ],
                 straps = [
-                    strap(
+                    s_outp := strap(
                         \"outp\",
                         contacts(cc, \"outp\"),
                         contacts(chain, \"outp\"),
                         layer = \"m5\",
-                        pin = True,
                     ),
                     strap(\"mid\", contacts(chain, \"mid\"), mid_col),
-                    strap(\"vss\", contacts(cc, \"vss\"), pin = True),
+                    s_vss := strap(\"vss\", contacts(cc, \"vss\")),
                 ],
             ),
         ],
+        interface = interface(
+            ports = [
+                port(\"outp\", s_outp),
+                port(\"vss\", s_vss),
+            ],
+        ),
     )
 
 
@@ -186,9 +216,12 @@ layout(
             ],
         ),
     ],
-    statements = [
-        pass_through(net_row),
-    ],
+    interface = interface(
+        ports = [
+            port(\"outp\", contact_set(net_row, \"outp\")),
+            port(\"vss\", contact_set(net_row, \"vss\")),
+        ],
+    ),
 )
 ";
 
@@ -204,16 +237,16 @@ layout(
         frame(
             columns = [
                 left_end(pair, bottom),
-                bias_col := column(\"bias\", to = [\"top\", \"bottom\"], pin = True),
+                bias_col := column(\"bias\", to = [\"top\", \"bottom\"]),
                 right_end(pair, bottom),
             ],
             rows = [
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 t_in := track(
-                    wire(\"inp\", gate(left(pair), \"inp\"), to = \"left\", pin = \"left\"),
-                    wire(\"inn\", gate(right(pair), \"inn\"), to = \"right\", pin = \"right\"),
+                    w_inp := wire(\"inp\", gate(left(pair), \"inp\"), to = \"left\"),
+                    w_inn := wire(\"inn\", gate(right(pair), \"inn\"), to = \"right\"),
                 ),
-                bottom := rail(\"vss\", pin = True),
+                bottom := rail(\"vss\"),
             ],
         ),
         frame(
@@ -222,15 +255,26 @@ layout(
                 right_end(top, load),
             ],
             rows = [
-                top := rail(\"vdd\", contacts(load, \"vdd\"), pin = True),
+                top := rail(\"vdd\", contacts(load, \"vdd\")),
                 load := row(\"M3 | M4\", sd = \"down\"),
                 t_out := track(
-                    wire(\"outn\", contacts(load, \"outn\"), pin = True),
-                    wire(\"outp\", contacts(load, \"outp\"), pin = True),
+                    w_outn := wire(\"outn\", contacts(load, \"outn\")),
+                    w_outp := wire(\"outp\", contacts(load, \"outp\")),
                 ),
             ],
         ),
     ],
+    interface = interface(
+        ports = [
+            port(\"bias\", bias_col),
+            port(\"inp\", edge_part(w_inp, \"left\")),
+            port(\"inn\", edge_part(w_inn, \"right\")),
+            port(\"vss\", bottom),
+            port(\"vdd\", top),
+            port(\"outn\", w_outn),
+            port(\"outp\", w_outp),
+        ],
+    ),
 )
 ";
 
@@ -254,9 +298,13 @@ const UPPER: &str = "def upper():
                 ],
             ),
         ],
-        statements = [
-            pass_through(loads),
-        ],
+        interface = interface(
+            ports = [
+                port(\"vdd\", contact_set(loads, \"vdd\")),
+                port(\"outn\", contact_set(loads, \"outn\")),
+                port(\"outp\", contact_set(loads, \"outp\")),
+            ],
+        ),
     )
 
 
@@ -402,25 +450,36 @@ fn main() {
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port(\"bias\", bias_col),
+            port(\"vdd\", top),
+            port(\"inp\", edge_part(w_inp, \"left\")),
+            port(\"inn\", edge_part(w_inn, \"right\")),
+            port(\"outn\", w_outn),
+            port(\"outp\", w_outp),
+            port(\"vss\", ground),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(top, pair, tail, ground),
-                bias_col := column(\"bias\", to = [\"top\", \"bottom\"], pin = True),
+                bias_col := column(\"bias\", to = [\"top\", \"bottom\"]),
                 right_end(top, pair, tail, ground),
             ],
             rows = [
-                top := rail(\"vdd\", pin = True),
+                top := rail(\"vdd\"),
                 t_in := track(
-                    wire(\"inp\", gate(pair, \"inp\"), to = \"left\", pin = \"left\"),
-                    wire(\"inn\", gate(pair, \"inn\"), to = \"right\", pin = \"right\"),
+                    w_inp := wire(\"inp\", gate(pair, \"inp\"), to = \"left\"),
+                    w_inn := wire(\"inn\", gate(pair, \"inn\"), to = \"right\"),
                 ),
                 pair := row(\"M1 M2\", sd = \"down\"),
-                t_outn := track(wire(\"outn\", contacts(pair, \"outn\"), pin = True)),
-                t_outp := track(wire(\"outp\", contacts(pair, \"outp\"), layer = \"m3\", pin = True)),
+                t_outn := track(w_outn := wire(\"outn\", contacts(pair, \"outn\"))),
+                t_outp := track(w_outp := wire(\"outp\", contacts(pair, \"outp\"), layer = \"m3\")),
                 t_tail := track(wire(\"tail\", contacts(pair, \"tail\"), contacts(tail, \"tail\"))),
                 tail := row(\"M0\", sd = \"up\"),
-                ground := rail(\"vss\", pin = True),
+                ground := rail(\"vss\"),
             ],
         ),
     ],
@@ -514,10 +573,19 @@ layout(
         source("load")
     );
     assert!(!source("load").contains("\"\"\""), "{}", source("load"));
+    let load_src = source("load");
+    let row_m_line = load_src
+        .lines()
+        .position(|line| line.contains("row_m := row("))
+        .expect("row_m in derived load source")
+        + 1;
     let declarations =
         String::from_utf8_lossy(&ran.files["subcells/level_1/load/declarations.binpb"])
             .into_owned();
-    assert!(declarations.contains("load:12"), "{declarations:?}");
+    assert!(
+        declarations.contains(&format!("load:{row_m_line}")),
+        "{declarations:?}\n{load_src}"
+    );
     let block = String::from_utf8(ran.files["source/layout"].clone()).unwrap();
     assert!(block.contains("loads := cells(load()),"), "{block}");
     assert!(!block.contains("def "), "{block}");

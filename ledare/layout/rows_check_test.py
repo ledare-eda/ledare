@@ -1380,8 +1380,12 @@ def layout():
     left_of(wg_b, ws_b, layers = ["m3"], name = "order.wg_b.ws_b")
     left_of(wg_b, ws_t, layers = ["m3"], name = "order.wg_b.ws_t")
     left_of(wg_t, ws_t, layers = ["m3"], name = "order.wg_t.ws_t")
-    export("g", wg_t, run = True)
-    export("vss", ws_t, run = True)
+    return interface(
+        ports = [
+            port("g", run(wg_t)),
+            port("vss", run(ws_t)),
+        ],
+    )
 """
 
 

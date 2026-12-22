@@ -77,7 +77,12 @@ def _load_block(
         _runfile(rlocation), layout.schematic.parameters_type, rlocation
     )
     child_layouts = child_cells.child_layouts(
-        _values(arguments, "--child-layout"), references.resolver(_runfile)
+        _values(arguments, "--child-layout"),
+        references.resolver(_runfile),
+        targets=_values(arguments, "--child-target"),
+        contracts=_values(arguments, "--child-contract"),
+        pdk="gf180mcuD",
+        locate=_runfile,
     )
     children = child_cells.drawn(layout.schematic(params, pdk), pdk, child_layouts)
     return layout, params, pdk, children
@@ -124,6 +129,27 @@ class PinFilterDrawTest(unittest.TestCase):
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port(
+                "s",
+                sites = {
+                    "left": edge_part(w_s, "left"),
+                    "mid": between_joins(
+                        w_s,
+                        contact_set(stages, "s", only = ["X1.s"]),
+                        contact_set(stages, "s", only = ["X2.s"]),
+                    ),
+                    "right": edge_part(w_s, "right"),
+                },
+            ),
+            port("d", w_d),
+            port("g", w_g),
+        ],
+        requires_from_parent = [
+            connect("s", any_of = ["left", "mid", "right"]),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -135,31 +161,28 @@ layout(
                     "X1 X2",
                     above = [
                         t_s := track(
-                            wire(
+                            w_s := wire(
                                 "s",
-                                contacts(stages, "s"),
+                                contacts(stages, "s", continues = True),
                                 layer = "m1",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                         t_d := track(
-                            wire(
+                            w_d := wire(
                                 "d",
                                 contacts(stages, "d", without = ["X2.d"]),
                                 contacts(stages, "d", only = ["X2.d"], cuts = "one"),
                                 layer = "m4",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                         t_g := track(
-                            wire(
+                            w_g := wire(
                                 "g",
                                 contacts(stages, "g"),
                                 layer = "m4",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                     ],
@@ -178,7 +201,7 @@ layout(
         d_stated = [
             at for sc in drawn.cell.single_cuts if "d" in sc.nets for at in sc.at
         ]
-        self.assertEqual(d_stated, ["t_d.d/stages.X2.d.via"])
+        self.assertEqual(d_stated, ["w_d/stages.X2.d.via"])
 
         x1, x2 = sorted(drawn.cell.instances, key=lambda inst: inst.bbox.x0)
         via3_d = [
@@ -196,7 +219,7 @@ layout(
             rj.join
             for room in choices.rooms
             for rj in room.vias
-            if rj.via.name == "t_d.d/stages.X1.d.via"
+            if rj.via.name == "w_d/stages.X1.d.via"
         ]
         self.assertEqual(len(x1_joins), 1, choices)
         self.assertTrue(
@@ -211,6 +234,27 @@ layout(
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port(
+                "s",
+                sites = {
+                    "left": edge_part(w_s, "left"),
+                    "mid": between_joins(
+                        w_s,
+                        contact_set(stages, "s", only = ["X1.s"]),
+                        contact_set(stages, "s", only = ["X2.s"]),
+                    ),
+                    "right": edge_part(w_s, "right"),
+                },
+            ),
+            port("d", w_d),
+            port("g", w_g),
+        ],
+        requires_from_parent = [
+            connect("s", any_of = ["left", "mid", "right"]),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -222,31 +266,28 @@ layout(
                     "X1 X2",
                     above = [
                         t_s := track(
-                            wire(
+                            w_s := wire(
                                 "s",
-                                contacts(stages, "s"),
+                                contacts(stages, "s", continues = True),
                                 layer = "m1",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                         t_d := track(
-                            wire(
+                            w_d := wire(
                                 "d",
                                 contacts(stages, "d", without = ["X2.d"]),
                                 x2_d := contacts(stages, "d", only = ["X2.d"], cuts = "one"),
                                 layer = "m4",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                         t_g := track(
-                            wire(
+                            w_g := wire(
                                 "g",
                                 contacts(stages, "g"),
                                 layer = "m4",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                     ],
@@ -268,14 +309,25 @@ layout(
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("s", sites = {"col": s_col, "left": edge_part(w_s, "left")}),
+            port("d", sites = {"col": d_col, "top": w_ud}),
+            port("g", g_col),
+        ],
+        requires_from_parent = [
+            connect("s", any_of = ["col", "left"]),
+            connect("d", any_of = ["col", "top"]),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(upper, lower),
                 right_end(upper, lower),
-                s_col := column("s", pin = True),
-                d_col := column("d", to = "bottom", pin = True),
-                g_col := column("g", pin = True),
+                s_col := column("s"),
+                d_col := column("d", to = "bottom"),
+                g_col := column("g"),
             ],
             rows = [
                 upper := cells(
@@ -285,19 +337,18 @@ layout(
                     above = [t_ug := track(wire("g", contacts(upper, "g"), g_col, layer = "m4"))],
                     below = [
                         t_ud := track(
-                            wire(
+                            w_ud := wire(
                                 "d",
                                 contacts(left(upper), "d", only = ["X1.d"]),
                                 contacts(right(upper), "d", only = ["X2.d"], cuts = "one"),
                                 layer = "m4",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                         t_us := track(wire("s", contacts(upper, "s"), s_col)),
                     ],
                 ),
-                t_s := track(wire("s", s_col, to = "left", pin = "left")),
+                t_s := track(w_s := wire("s", s_col, to = "left")),
                 lower := cells(
                     "X3 | X4",
                     mirrored = ["X3"],

@@ -14,12 +14,16 @@ reach the top edge, where the schematic places the port: X1's.
 """
 
 def layout():
-    """The two rows of cells, meeting, the drains joined, and the pins passed through."""
+    """The two rows of cells, meeting, the drains joined, and the pins forwarded.
+
+    Returns:
+      The authored physical interface.
+    """
     upper = cells("upper", "X1", mirrored = ["X1"], turned = ["X1"])
     lower = cells("lower", "X2")
     for net in ["g1", "g2", "vss"]:
         meet(contact_set("upper", net), contact_set("lower", net))
-    place_rows([upper, lower], gaps = [exact_gap("upper", "lower", 0)])
+    placed = place_rows([upper, lower], gaps = [exact_gap("upper", "lower", 0)])
 
     # X2's drains collected on m4 within its pins; each of X1's accessed down
     # on m4 within its pin and dropped to the via of X2's below it.
@@ -30,11 +34,30 @@ def layout():
         reach = access("q_reach%d" % i, pin, layer = "m4", side = "down")
         segment("q_drop%d" % i, reach.landing, track.taps[i], layer = "m4", direction = "down")
 
-    # Every pin of the cells', passed through; of `q`, only `upper`'s pins,
+    # Every pin of the cells', forwarded; of `q`, only `upper`'s pins,
     # which reach the top edge.
-    for row in ["upper", "lower"]:
-        for net in ["g1", "g2", "q", "vss"]:
-            if net == "q" and row != "upper":
-                continue
-            for pin in contacts(row, net):
-                export(net, pin)
+    x1 = placed.instance("X1")
+    outn_site = x1.port("outn").sites[0]
+    outp_site = x1.port("outp").sites[0]
+    q_left_key = outn_site.site_key or "p0"
+    q_right_key = outp_site.site_key or "p1"
+    if q_right_key == q_left_key:
+        q_right_key = q_right_key + "_0"
+
+    ports = []
+    reqs = []
+    for net in ["g1", "g2", "q", "vss"]:
+        if net == "q":
+            ports.append(port("q", sites = {q_left_key: outn_site, q_right_key: outp_site}))
+            reqs.append(connect("q", any_of = [q_left_key, q_right_key]))
+            continue
+        pins = []
+        for row in ["upper", "lower"]:
+            pins.extend(contacts(row, net))
+        if len(pins) == 1:
+            ports.append(port(net, pins[0]))
+        else:
+            keys = ["p%d" % i for i in range(len(pins))]
+            ports.append(port(net, sites = {keys[i]: pins[i] for i in range(len(pins))}))
+            reqs.append(connect(net, any_of = keys))
+    return interface(ports = ports, requires_from_parent = reqs)

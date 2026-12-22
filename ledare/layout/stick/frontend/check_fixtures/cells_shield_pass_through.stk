@@ -3,10 +3,19 @@
 
 """
     A clk column shielded by two vss columns that join the comparator's vss pins alone, which
-    `pass_through` passes as the block's vss pin: they are grounded through it.
+    `interface` forwards as the block's vss pin: they are grounded through it.
 """
 
 layout(
+    interface = interface(
+        ports = [
+            forward("XC.clk"),
+            forward("XC.outn"),
+            forward("XC.outp"),
+            forward("XC.vdd"),
+            forward("XC.vss"),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -26,7 +35,6 @@ layout(
         ),
     ],
     statements = [
-        pass_through(comparator),
         shield("clk", by = "vss"),
     ],
 )

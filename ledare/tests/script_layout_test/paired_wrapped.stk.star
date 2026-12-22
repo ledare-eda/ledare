@@ -30,22 +30,52 @@ def _joined(net, pins):
     )
 
 def inner():
-    """Mirrored child pair and m4 connections inside a private subcell."""
-    place_rows([cells("pair", "X1 | X2", mirrored = ["X1"])])
+    """Mirrored child pair and m4 connections inside a private subcell.
+
+    Returns:
+      The authored private physical interface.
+    """
+    placed = place_rows([cells("pair", "X1 | X2", mirrored = ["X1"])])
 
     across_in = _joined("in", contacts("pair", "in"))
     across_vss = _joined("vss", contacts("pair", "vss", only_sites = ["north"]))
     across_out = _joined("out", contacts("pair", "out"))
     above(across_in, across_vss, across_out, layers = ["m4"], name = "lanes")
 
-    export("in", across_in)
-    export("out", across_out)
-    for pin in contacts("pair", "vss"):
-        export("vss", pin)
+    x1 = placed.instance("X1")
+    x2 = placed.instance("X2")
+    return interface(
+        ports = [
+            port("in", across_in),
+            port("out", across_out),
+            port(
+                "vss",
+                sites = {
+                    "x1_north": x1.port("vss").site("north"),
+                    "x1_south": x1.port("vss").site("south"),
+                    "x2_north": x2.port("vss").site("north"),
+                    "x2_south": x2.port("vss").site("south"),
+                },
+            ),
+        ],
+    )
 
 def layout():
-    """Places the private subcell `inner` and forwards every pin through."""
-    place_rows([cells("wrap", inner)])
-    for net in ["in", "out", "vss"]:
-        for pin in contacts("wrap", net):
-            export(net, pin)
+    """Places the private subcell `inner` and forwards every pin through.
+
+    Returns:
+      The authored physical interface.
+    """
+    placed = place_rows([cells("wrap", inner)])
+    wrap = placed.instance(inner)
+    vss_keys = ["x1_north", "x1_south", "x2_north", "x2_south"]
+    return interface(
+        ports = [
+            port("in", wrap.port("in").site()),
+            port("out", wrap.port("out").site()),
+            port("vss", sites = {k: wrap.port("vss").site(k) for k in vss_keys}),
+        ],
+        requires_from_parent = [
+            connect("vss", all_of = vss_keys),
+        ],
+    )

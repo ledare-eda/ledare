@@ -196,7 +196,7 @@ pub fn run_a_pin_on_pieces_that_continue_a_rail_is_each_piece() {
 }
 
 pub fn run_a_wires_pin_between_landings_is_its_runs_own_piece() {
-    let piece = "t.mid/chain.R1.b-chain.R2.a";
+    let piece = "w_mid/chain.R1.b-chain.R2.a";
     for pdk in PDKS {
         let f = ok_lower("wire_pin_landed", pdk);
         let exports: Vec<(&str, &str)> = f
@@ -289,12 +289,12 @@ pub fn run_a_lone_terminal_is_its_pin_only_where_its_metal_holds_a_vias_pad() {
     assert_eq!(String::from_utf8_lossy(&ran.stderr), "");
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
-        "strap_pin_mim.stk:15:17: the strap strap.vss.cc takes one terminal alone as its pin, \
+        "strap_pin_mim.stk:16:17: the strap strap.vss.cc takes one terminal alone as its pin, \
          and `cc`'s terminals of \"vss\" are 330 by 5130 nm of m4, which holds no pad of a via \
          from the metal above, 1180 by 1180 nm: make the pin a piece of its own, a strap on a \
          layer above it to a column, or a pin column (in fixture on sky130A)\n\
-         \x20               strap(\"vss\", contacts(cc, \"vss\"), pin = True),\n\
-         \x20               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+         \x20               s_vss := strap(\"vss\", contacts(cc, \"vss\")),\n\
+         \x20               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
     );
 }
 
@@ -487,9 +487,11 @@ pub fn run_a_column_across_a_block_that_a_subcell_places_lowers_over_the_block()
         \x20               ],\n\
         \x20           ),\n\
         \x20       ],\n\
-        \x20       statements = [\n\
-        \x20           pass_through(r),\n\
-        \x20       ],\n\
+        \x20       interface = interface(\n\
+        \x20           ports = [\n\
+        \x20               port(\"bias\", contact_set(r, \"bias\")),\n\
+        \x20           ],\n\
+        \x20       ),\n\
         \x20   )\n\n\n";
     // Note: the depth-two `nested` case starts from a prebuilt `wrap` cell
     // that already places `X5`, matching `lowered_test.py::SubcellReservedTest`'s

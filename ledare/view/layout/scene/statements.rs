@@ -45,13 +45,11 @@ pub(super) fn build(
     let SceneGeom {
         entities,
         entity_by_name,
-        vias,
         frames,
         cell_p,
         cell_l,
         ..
     } = geom;
-    let vias = &*vias;
     let frames = &*frames;
     let cell_p = *cell_p;
     let cell_l = *cell_l;
@@ -408,34 +406,6 @@ pub(super) fn build(
             devices: Vec::new(),
             entities: Vec::new(),
             overlays,
-        });
-    }
-    if !inputs.expanded.passed.is_empty() {
-        let ports: Vec<&str> = inputs
-            .expanded
-            .passed
-            .iter()
-            .map(|p| p.port.as_str())
-            .collect();
-        let ni: Vec<usize> = ports
-            .iter()
-            .filter_map(|p| net_index.get(*p).copied())
-            .collect();
-        statements.push(StatementItem {
-            id: "pass-through".to_owned(),
-            kind: "pass_through".to_owned(),
-            badge: "PASS".to_owned(),
-            title: format!("pass_through({})", ports.join(", ")),
-            source: String::new(),
-            why: String::new(),
-            detail: format!(
-                "Re-exports {} child cell port(s) directly as parent pins.",
-                ports.len()
-            ),
-            nets: ni,
-            devices: Vec::new(),
-            entities: Vec::new(),
-            overlays: Vec::new(),
         });
     }
     for (idx, fe) in inputs.expanded.fill_exclusions.iter().enumerate() {

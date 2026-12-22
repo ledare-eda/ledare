@@ -114,10 +114,6 @@ fn the_routing_words_refuse_their_arguments_in_their_words() {
             "left_of(junction(\"j\", layer = \"m1\"))",
             "`left_of` orders two things or more, and is given 1",
         ),
-        (
-            "export(\"vss\", junction(\"j\", layer = \"m1\"))",
-            "`thing` is the junction `j`: a segment or a terminal, the port's pin",
-        ),
     ] {
         assert_eq!(refusal(routing), message, "{routing}");
     }
@@ -154,7 +150,7 @@ fn a_contact_is_one_terminal_however_many_calls_name_it() {
 fn a_collectors_parts_are_named_after_it_in_designs_order() {
     let shown = graph(
         "c = collect(\"c\", contacts(\"pair\", \"tail\"), layer = \"m2\", side = \"up\", \
-         spine = None)\nexport(\"vss\", c.buses[0])",
+         spine = None)\nreturn interface(ports = [port(\"vss\", c.buses[0])])",
     );
     let nodes: Vec<&str> = shown
         .lines()
@@ -200,8 +196,8 @@ fn a_keyword_written_none_is_left_out() {
          v = via(\"v\", bottom = \"m1\", top = \"m2\", at = t, cuts = None)\n\
          s = segment(\"s\", j, v, layer = \"m2\", direction = \"up\", min_width = None, continues = None)\n\
          a = access(\"a\", bias, layer = \"m2\", side = \"up\", cuts = None)\n\
-         export(\"vss\", s, run = None)\n\
-         left_of(j, v, layers = None, name = None)",
+         left_of(j, v, layers = None, name = None)\n\
+         return interface(ports = [port(\"vss\", s)])",
     );
     for line in [
         "  pin t source top.rail native_area off",

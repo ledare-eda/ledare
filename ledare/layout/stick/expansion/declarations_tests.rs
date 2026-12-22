@@ -415,8 +415,7 @@ fn a_row_of_cells_declares_its_instances_halves_mirrors_and_turns() {
 /// A row of cells' statements: each `meet` is the layout's `Meet`, in the
 /// order written, its sets their rows' labels, halves and nets, its source
 /// its line; each `exclude_fill` the layout's `FillGroup`, the instances of
-/// its rows of cells; and `pass_through`, which the rows don't read,
-/// changes no declaration.
+/// its rows of cells.
 #[test]
 fn a_meet_and_an_exclude_fill_are_the_layouts_and_the_other_statements_declare_nothing() {
     let cells = frame(
@@ -432,7 +431,6 @@ fn a_meet_and_an_exclude_fill_are_the_layouts_and_the_other_statements_declare_n
     let stated = expanded(&layout(
         std::slice::from_ref(&cells),
         "    statements = [
-        pass_through(stages, arrays),
         exclude_fill(arrays, why = \"the arrays keep the fill out\"),
     ],
 ",
@@ -1021,9 +1019,14 @@ fn a_subcells_row_in_exclude_fill_keeps_mains_members() {
                 ],
             ),
         ],
-        statements = [
-            pass_through(one),
-        ],
+        interface = interface(
+            ports = [
+                forward(\"X1.a\"),
+                forward(\"X1.y\"),
+                forward(\"X1.vdd\"),
+                forward(\"X1.vss\"),
+            ],
+        ),
     )
 
 
@@ -1276,26 +1279,24 @@ fn paired_resistor_rows_write_tap_and_row_images() {
 }
 
 #[test]
-fn align_axes_lowers_full_partial_and_strap_combined_layouts_and_refuses_invalid() {
-    use rows::text::Value;
-
+fn align_lines_lowers_full_partial_and_strap_combined_layouts_and_refuses_invalid() {
     let f_left = frame(
-        "left := ",
+        "",
         "u1, g1, l1",
         "                u1 := row(\"M1\", sd = \"up\"),
                 g1 := rail(\"vss\"),
                 l1 := row(\"M2\", sd = \"down\"),
 ",
-        "            symmetry = [mirror_y(nets = schematic())],\n",
+        "            symmetry = [s_left := mirror_y(nets = schematic())],\n",
     );
     let f_right = frame(
-        "right := ",
+        "",
         "u2, g2, l2",
         "                u2 := row(\"M3\", sd = \"up\"),
                 g2 := rail(\"vdd\"),
                 l2 := row(\"M4\", sd = \"down\"),
 ",
-        "            symmetry = [mirror_y(nets = schematic())],\n",
+        "            symmetry = [s_right := mirror_y(nets = schematic())],\n",
     );
     let f_bias = frame(
         "",
@@ -1305,48 +1306,77 @@ fn align_axes_lowers_full_partial_and_strap_combined_layouts_and_refuses_invalid
 ",
         "",
     );
-    let f_bias_named = frame(
-        "bias := ",
-        "b, gb",
-        "                b := row(\"M0\", sd = \"down\"),
-                gb := rail(\"vss\"),
-",
-        "",
-    );
 
-    // 1. Full coverage with different-net axis rails emits Declarations.align = Tuple.
+    // 1. Full coverage with different-net axis rails emits Declarations.align_links.
     let full = layout(
         &[f_left.clone(), f_right.clone()],
-        "    statements = [align_axes(left, right)],\n",
+        "    statements = [align_lines(axis(s_left), axis(s_right))],\n",
     );
     let found = expanded(&full).unwrap();
-    assert!(found.align_links.is_empty());
+    assert!(!found.align.is_set());
+    assert_eq!(found.align_links.len(), 1);
     assert_eq!(
-        value(found.align.as_option().unwrap()),
-        Value::Tuple(vec![Value::Str("g1".into()), Value::Str("g2".into())])
+        (found.align_links[0].frame, found.align_links[0].reference),
+        (1, 0)
+    );
+    assert_eq!(found.align_links[0].anchor.as_option().unwrap().row, "g2");
+    assert_eq!(
+        found.align_links[0].ref_anchor.as_option().unwrap().row,
+        "g1"
     );
 
-    // 2. Full coverage mixing frames and a rail of an unmirrored frame.
+    // 2. Full coverage mixing mirrored axes and a rail of an unmirrored frame.
     let full_rail = layout(
         &[f_left.clone(), f_right.clone(), f_bias.clone()],
-        "    statements = [align_axes(left, right, gb)],\n",
+        "    statements = [align_lines(axis(s_left), axis(s_right), midline(gb))],\n",
     );
     let found = expanded(&full_rail).unwrap();
-    assert!(found.align_links.is_empty());
+    assert!(!found.align.is_set());
+    assert_eq!(found.align_links.len(), 2);
     assert_eq!(
-        value(found.align.as_option().unwrap()),
-        Value::Tuple(vec![
-            Value::Str("g1".into()),
-            Value::Str("g2".into()),
-            Value::Str("gb".into()),
-        ])
+        (
+            found.align_links[0].frame,
+            found.align_links[0].reference,
+            found.align_links[0]
+                .anchor
+                .as_option()
+                .unwrap()
+                .row
+                .as_str(),
+            found.align_links[0]
+                .ref_anchor
+                .as_option()
+                .unwrap()
+                .row
+                .as_str(),
+        ),
+        (1, 0, "g2", "g1")
+    );
+    assert_eq!(
+        (
+            found.align_links[1].frame,
+            found.align_links[1].reference,
+            found.align_links[1]
+                .anchor
+                .as_option()
+                .unwrap()
+                .row
+                .as_str(),
+            found.align_links[1]
+                .ref_anchor
+                .as_option()
+                .unwrap()
+                .row
+                .as_str(),
+        ),
+        (2, 0, "gb", "g1")
     );
 
-    // 3. Partial align_axes + layout(align = "bottom") (both s_0 == 0 and s_0 > 0)
+    // 3. Partial align_lines + layout(align = "bottom") (both s_0 == 0 and s_0 > 0)
     //    emits Declarations.align_links.
     let partial_s0_zero = layout(
         &[f_left.clone(), f_right.clone(), f_bias.clone()],
-        "    align = \"bottom\",\n    statements = [align_axes(left, right)],\n",
+        "    align = \"bottom\",\n    statements = [align_lines(axis(s_left), axis(s_right))],\n",
     );
     let found = expanded(&partial_s0_zero).unwrap();
     assert!(!found.align.is_set());
@@ -1376,7 +1406,7 @@ fn align_axes_lowers_full_partial_and_strap_combined_layouts_and_refuses_invalid
 
     let partial_s0_pos = layout(
         &[f_bias.clone(), f_left.clone(), f_right.clone()],
-        "    align = \"bottom\",\n    statements = [align_axes(left, right)],\n",
+        "    align = \"bottom\",\n    statements = [align_lines(axis(s_left), axis(s_right))],\n",
     );
     let found = expanded(&partial_s0_pos).unwrap();
     assert_eq!(found.align_links.len(), 2);
@@ -1403,7 +1433,7 @@ fn align_axes_lowers_full_partial_and_strap_combined_layouts_and_refuses_invalid
         "g1"
     );
 
-    // 4. Partial align_axes + inter-frame rail strap (non-monotone tree: bias--right--left).
+    // 4. Partial align_lines + inter-frame rail strap (non-monotone tree: bias--right--left).
     let f_bias_vdd = frame(
         "",
         "b, gb",
@@ -1414,7 +1444,7 @@ fn align_axes_lowers_full_partial_and_strap_combined_layouts_and_refuses_invalid
     );
     let strap_tree = layout(
         &[f_bias_vdd, f_left.clone(), f_right.clone()],
-        "    straps = [strap(\"vdd\", gb, g2, layer = \"m2\")],\n    statements = [align_axes(left, right)],\n",
+        "    straps = [strap(\"vdd\", gb, g2, layer = \"m2\")],\n    statements = [align_lines(axis(s_left), axis(s_right))],\n",
     );
     let found = expanded(&strap_tree).unwrap();
     assert_eq!(found.align_links.len(), 2);
@@ -1429,36 +1459,39 @@ fn align_axes_lowers_full_partial_and_strap_combined_layouts_and_refuses_invalid
 
     // 5. Self-image capacitor row (a == b) is accepted as single-row axis anchor.
     let f_self_cap = frame(
-        "caps := ",
+        "",
         "c1, cmid, c2",
         "                c1 := capacitors(\"C1\", contacts = \"right\"),
                 cmid := capacitors(\"C3\", contacts = \"right\"),
                 c2 := capacitors(\"C2\", contacts = \"right\"),
 ",
-        "            symmetry = [mirror_y(nets = schematic())],\n",
+        "            symmetry = [s_caps := mirror_y(nets = schematic())],\n",
     );
     let self_cap_aligned = layout(
         &[f_left.clone(), f_self_cap],
-        "    statements = [align_axes(left, caps)],\n",
+        "    statements = [align_lines(axis(s_left), axis(s_caps))],\n",
     );
     let found = expanded(&self_cap_aligned).unwrap();
+    assert!(!found.align.is_set());
+    assert_eq!(found.align_links.len(), 1);
+    assert_eq!(found.align_links[0].anchor.as_option().unwrap().row, "cmid");
     assert_eq!(
-        value(found.align.as_option().unwrap()),
-        Value::Tuple(vec![Value::Str("g1".into()), Value::Str("cmid".into())])
+        found.align_links[0].ref_anchor.as_option().unwrap().row,
+        "g1"
     );
 
     // 6. Refusal: paired passive rows only (a != b, no rail on axis).
     let f_paired_only = frame(
-        "caps := ",
+        "",
         "c1, c2",
         "                c1 := capacitors(\"C1\", contacts = \"right\"),
                 c2 := capacitors(\"C2\", contacts = \"right\"),
 ",
-        "            symmetry = [mirror_y(nets = schematic())],\n",
+        "            symmetry = [s_caps := mirror_y(nets = schematic())],\n",
     );
     let paired_only = layout(
         &[f_left.clone(), f_paired_only],
-        "    statements = [align_axes(left, caps)],\n",
+        "    statements = [align_lines(axis(s_left), axis(s_caps))],\n",
     );
     let errs = expanded(&paired_only).unwrap_err();
     assert!(
@@ -1469,16 +1502,16 @@ fn align_axes_lowers_full_partial_and_strap_combined_layouts_and_refuses_invalid
 
     // 7. Refusal: correspondence-only frame (even number of transistor rows, no axis rail).
     let f_corr_only = frame(
-        "corr := ",
+        "",
         "u2, l2",
         "                u2 := row(\"M3\", sd = \"up\"),
                 l2 := row(\"M4\", sd = \"down\"),
 ",
-        "            symmetry = [mirror_y(nets = schematic())],\n",
+        "            symmetry = [s_corr := mirror_y(nets = schematic())],\n",
     );
     let corr_only = layout(
         &[f_left.clone(), f_corr_only],
-        "    statements = [align_axes(left, corr)],\n",
+        "    statements = [align_lines(axis(s_left), axis(s_corr))],\n",
     );
     let errs = expanded(&corr_only).unwrap_err();
     assert!(
@@ -1487,42 +1520,57 @@ fn align_axes_lowers_full_partial_and_strap_combined_layouts_and_refuses_invalid
         "{errs:?}"
     );
 
-    // 8. Refusal: frame without whole-frame mirror_y.
-    let no_mirror = layout(
-        &[f_left.clone(), f_bias_named],
-        "    statements = [align_axes(left, bias)],\n",
-    );
-    let errs = expanded(&no_mirror).unwrap_err();
-    assert!(
-        errs.iter().any(|m| m.contains("no whole-frame `mirror_y`")),
-        "{errs:?}"
-    );
-
-    // 9. Refusal: uncovered frame with neither layout(align) nor inter-frame strap.
+    // 8. Refusal: uncovered frame with neither layout(align) nor inter-frame strap.
     let uncovered = layout(
         &[f_bias.clone(), f_left.clone(), f_right.clone()],
-        "    statements = [align_axes(left, right)],\n",
+        "    statements = [align_lines(axis(s_left), axis(s_right))],\n",
     );
     let errs = expanded(&uncovered).unwrap_err();
     assert!(
         errs.iter()
-            .any(|m| m.contains("`b`") && m.contains("aligned by neither")),
+            .any(|m| m.contains("`b`") && m.contains("not connected to `align_lines`")),
         "{errs:?}"
     );
 
-    // 10. Refusal: overconstrained cycle between align_axes and strap on different rows.
-    let f_left_extra = frame(
-        "left := ",
-        "t1, u1, g1, l1, b1",
-        "                t1 := rail(\"vdd\"),
+    // 9. Refusal: overconstrained cycle between align_lines and strap on different rows.
+    let f_left_extra = |label: &str| {
+        frame(
+            label,
+            "t1, u1, g1, l1, b1",
+            "                t1 := rail(\"vdd\"),
                 u1 := row(\"M1\", sd = \"up\"),
                 g1 := rail(\"vss\"),
                 l1 := row(\"M2\", sd = \"down\"),
                 b1 := rail(\"vdd\"),
 ",
-        "            symmetry = [mirror_y(nets = schematic())],\n",
+            "            symmetry = [s_left := mirror_y(nets = schematic())],\n",
+        )
+    };
+    let f_right_extra = |label: &str| {
+        frame(
+            label,
+            "t2, u2, g2, l2, b2",
+            "                t2 := rail(\"vdd\"),
+                u2 := row(\"M3\", sd = \"up\"),
+                g2 := rail(\"vss\"),
+                l2 := row(\"M4\", sd = \"down\"),
+                b2 := rail(\"vdd\"),
+",
+            "            symmetry = [s_right := mirror_y(nets = schematic())],\n",
+        )
+    };
+    let cycle = layout(
+        &[f_left_extra(""), f_right_extra(""), f_bias],
+        "    straps = [strap(\"vdd\", t1, t2, layer = \"m2\"), strap(\"vss\", g1, gb, layer = \"m2\")],\n    statements = [align_lines(axis(s_left), axis(s_right))],\n",
     );
-    let f_right_extra = frame(
+    let errs = expanded(&cycle).unwrap_err();
+    assert!(
+        errs.iter().any(|m| m.contains("overconstrained")),
+        "{errs:?}"
+    );
+
+    // 10. Naming a mirrored frame's own axis rail via midline(g2) lowers identically.
+    let f_right_alias = frame(
         "right := ",
         "t2, u2, g2, l2, b2",
         "                t2 := rail(\"vdd\"),
@@ -1533,65 +1581,17 @@ fn align_axes_lowers_full_partial_and_strap_combined_layouts_and_refuses_invalid
 ",
         "            symmetry = [mirror_y(nets = schematic())],\n",
     );
-    let cycle = layout(
-        &[f_left_extra.clone(), f_right_extra.clone(), f_bias],
-        "    straps = [strap(\"vdd\", t1, t2, layer = \"m2\"), strap(\"vss\", g1, gb, layer = \"m2\")],\n    statements = [align_axes(left, right)],\n",
-    );
-    let errs = expanded(&cycle).unwrap_err();
-    assert!(
-        errs.iter().any(|m| m.contains("overconstrains")),
-        "{errs:?}"
-    );
-
-    // 11. Refusal: off-axis rail of a frame with whole-frame `mirror_y`.
-    let off_axis = layout(
-        &[f_left_extra.clone(), f_right_extra.clone()],
-        "    statements = [align_axes(left, t2), least_gap(left, right, 6000)],\n",
-    );
-    let errs = expanded(&off_axis).unwrap_err();
-    assert!(
-        errs.iter().any(|m| {
-            m.contains("not on frame `right`'s horizontal `mirror_y` axis")
-                && m.contains("name frame `right` itself")
-        }),
-        "{errs:?}"
-    );
-
-    // 12. Alias: naming a mirrored frame's own axis rail is accepted as an alias for the frame.
     let on_axis_alias = layout(
-        &[f_left_extra.clone(), f_right_extra],
-        "    statements = [align_axes(left, g2), least_gap(left, right, 6000)],\n",
+        &[f_left_extra("left := "), f_right_alias],
+        "    statements = [align_lines(axis(s_left), midline(g2)), least_gap(left, right, 6000)],\n",
     );
     let found = expanded(&on_axis_alias).unwrap();
-    assert!(found.align_links.is_empty());
+    assert!(!found.align.is_set());
+    assert_eq!(found.align_links.len(), 1);
+    assert_eq!(found.align_links[0].anchor.as_option().unwrap().row, "g2");
     assert_eq!(
-        value(found.align.as_option().unwrap()),
-        Value::Tuple(vec![Value::Str("g1".into()), Value::Str("g2".into())])
-    );
-
-    // 13. Refusal: off-axis rail of an unlabelled frame with whole-frame `mirror_y`.
-    let f_right_unlabelled = frame(
-        "",
-        "t2, u2, g2, l2, b2",
-        "                t2 := rail(\"vdd\"),
-                u2 := row(\"M3\", sd = \"up\"),
-                g2 := rail(\"vss\"),
-                l2 := row(\"M4\", sd = \"down\"),
-                b2 := rail(\"vdd\"),
-",
-        "            symmetry = [mirror_y(nets = schematic())],\n",
-    );
-    let off_axis_unlabelled = layout(
-        &[f_left_extra, f_right_unlabelled],
-        "    statements = [align_axes(left, t2)],\n",
-    );
-    let errs = expanded(&off_axis_unlabelled).unwrap_err();
-    assert!(
-        errs.iter().any(|m| {
-            m.contains("not on frame `t2`'s horizontal `mirror_y` axis")
-                && m.contains("label frame `t2` and name the frame itself")
-        }),
-        "{errs:?}"
+        found.align_links[0].ref_anchor.as_option().unwrap().row,
+        "g1"
     );
 }
 
@@ -1606,19 +1606,28 @@ fn transistor_row_images_emitted_only_for_subcells_claiming_top_to_bottom_credit
                 right_end(upper, tie, lower),
             ],
             rows = [
-                t_on := track(wire(\"outn\", contacts(upper, \"outn\"), to = \"left\", pin = True)),
+                t_on := track(w_on := wire(\"outn\", contacts(upper, \"outn\"), to = \"left\")),
                 upper := row(\"M1\", sd = \"up\"),
-                t_gp := track(wire(\"inp\", gate(upper, \"inp\"), to = \"left\", pin = True)),
-                tie := rail(\"vss\", vss_col, pin = True),
-                t_gn := track(wire(\"inn\", gate(lower, \"inn\"), to = \"left\", pin = True)),
+                t_gp := track(w_gp := wire(\"inp\", gate(upper, \"inp\"), to = \"left\")),
+                tie := rail(\"vss\", vss_col),
+                t_gn := track(w_gn := wire(\"inn\", gate(lower, \"inn\"), to = \"left\")),
                 lower := row(\"M2\", sd = \"down\"),
-                t_op := track(wire(\"outp\", contacts(lower, \"outp\"), to = \"left\", pin = True)),
+                t_op := track(w_op := wire(\"outp\", contacts(lower, \"outp\"), to = \"left\")),
             ],
             symmetry = [
                 mirror_y(nets = schematic()),
             ],
         ),
     ],
+    interface = interface(
+        ports = [
+            port(\"outn\", w_on),
+            port(\"inp\", w_gp),
+            port(\"vss\", tie),
+            port(\"inn\", w_gn),
+            port(\"outp\", w_op),
+        ],
+    ),
 )
 ";
     let mut variant = resolved(text).unwrap();

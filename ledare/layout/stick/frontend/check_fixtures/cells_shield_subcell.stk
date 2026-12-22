@@ -2,15 +2,24 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """
-    The shield of `cells_shield_pass_through` over a subcell's row: the subcell passes its
-    comparator's pins through, and the block's `pass_through` its row's, vss among them, which
-    grounds the two vss columns.
+    The shield of `cells_shield_pass_through` over a subcell's row: the subcell forwards its
+    comparator's pins, and the block's `interface` forwards them, vss among them, which grounds the
+    two vss columns.
 """
 
 
 def comparator():
-    """The comparator XC, whose pins `pass_through` passes as the subcell's."""
+    """The comparator XC, whose pins `interface` forwards as the subcell's."""
     return layout(
+        interface = interface(
+            ports = [
+                forward("XC.clk"),
+                forward("XC.outn"),
+                forward("XC.outp"),
+                forward("XC.vdd"),
+                forward("XC.vss"),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -22,13 +31,19 @@ def comparator():
                 ],
             ),
         ],
-        statements = [
-            pass_through(cmp),
-        ],
     )
 
 
 layout(
+    interface = interface(
+        ports = [
+            forward("XC.clk"),
+            forward("XC.outn"),
+            forward("XC.outp"),
+            forward("XC.vdd"),
+            forward("XC.vss"),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -48,7 +63,6 @@ layout(
         ),
     ],
     statements = [
-        pass_through(c),
         shield("clk", by = "vss"),
     ],
 )

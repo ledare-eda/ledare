@@ -337,7 +337,6 @@ ledare_verification(
 
 ledare_block(
     name = "mismatched",
-    checked_interface = True,
     exceptions = "mismatched_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "mismatched.stk",
@@ -488,7 +487,6 @@ ledare_verification(
 # child at the child's parameters.
 ledare_block(
     name = "mismatched_parent",
-    checked_interface = True,
     children = {"mismatched": ":mismatched"},
     exceptions = ":mismatched_parent_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
@@ -872,6 +870,7 @@ layout_action_test(
     },
     mnemonic = "LedareLayout",
     outputs = {
+        "--authored-interface-out": "ledare/tests/known_failure_test/unfinished_gf180mcuD_authored_interface.binpb",
         "--cells": "ledare/tests/known_failure_test/unfinished_gf180mcuD_unedited_cells.binpb",
         "--choices": "ledare/tests/known_failure_test/unfinished_gf180mcuD_choices.txtpb",
         "--circuit": "ledare/tests/known_failure_test/unfinished_gf180mcuD_circuit.binpb",
@@ -4848,8 +4847,8 @@ fails_to_build_test(
 )
 
 # Physical interface unfinished `_library` alias verification: `unfinished_library`
-# carries canonical label and its legacy `block_layout` emits inspection
-# candidate + report without publishing an unchecked physical_interface.
+# carries canonical label and its edited `block_layout` publishes a checked
+# physical interface with `--derive-outline`.
 block_physical_interfaces_test(
     name = "unfinished_library_physical_interfaces_test",
     label = "@@//ledare/tests/known_failure_test:unfinished",
@@ -4861,8 +4860,10 @@ physical_interface_actions_test(
     bindings = "ledare/tests/known_failure_test/unfinished_gf180mcuD_bindings.binpb",
     candidate = "ledare/tests/known_failure_test/unfinished_gf180mcuD_interface_candidate.binpb",
     edited = True,
+    interface_identity = "ledare/tests/known_failure_test/unfinished_gf180mcuD_interface_identity.binpb",
     label = "@@//ledare/tests/known_failure_test:unfinished",
     pdk = "gf180mcuD",
+    physical_interface = "ledare/tests/known_failure_test/unfinished_gf180mcuD_physical_interface.binpb",
     report = "ledare/tests/known_failure_test/unfinished_gf180mcuD_interface_report.binpb",
     target_under_test = ":unfinished_gf180mcuD_layout",
 )

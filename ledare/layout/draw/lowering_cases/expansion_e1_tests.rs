@@ -40,11 +40,11 @@ const UNGROUPED_DAC_REFUSAL: &str = "fixture: the rows that its stick diagram de
     contact_set(left(arrays), \"topp\")): it moves the halves of mirrored row arrays 9800 nm \
     towards the axis each, 19600 nm nearer each other than the rules between their shapes allow";
 
-const SUBCELL_STATED_GAP_REFUSAL: &str = "top: layout:15: place_rows gaps must be nonnegative \
+const SUBCELL_STATED_GAP_REFUSAL: &str = "top: layout:35: place_rows gaps must be nonnegative \
     integer nanometres, or at_least them (auto, at_least(n)): the gap below \
     instances('first', name='f') is -1";
 
-const SUBCELL_MISSING_REFUSAL: &str = "top: layout:9: instances('first', name='f'): first is no \
+const SUBCELL_MISSING_REFUSAL: &str = "top: layout:29: instances('first', name='f'): first is no \
     instance of the schematic";
 
 const SUBCELL_FINISH_REFUSAL: &str = "top:\n  port in, out, vdd, vss has no pin\n\nRows:\n\
@@ -379,7 +379,7 @@ fn rows_placed_again_keep_their_meets() {
                 "arrays",
                 Some(Half::LEFT),
                 "topp",
-                Some("meets.stk:19"),
+                Some("meets.stk:32"),
             ),
             (
                 "comparator",
@@ -387,7 +387,7 @@ fn rows_placed_again_keep_their_meets() {
                 "arrays",
                 Some(Half::RIGHT),
                 "topn",
-                Some("meets.stk:20"),
+                Some("meets.stk:33"),
             ),
         ]
     );
@@ -695,7 +695,7 @@ fn subcell_is_drawn_as_its_cell_and_placed_again() {
         .iter()
         .map(|g| g.source.as_str())
         .collect();
-    assert_eq!(stated_sources, vec!["layout:15"]);
+    assert_eq!(stated_sources, vec!["layout:35"]);
 
     let drawn_dir = work.0.join("drawn");
     std::fs::create_dir_all(drawn_dir.join("first")).expect("drawn/first dir");
@@ -749,7 +749,7 @@ fn subcell_is_drawn_as_its_cell_and_placed_again() {
     );
     assert_eq!(
         drawing.rows.gap_sources.0,
-        vec![vec!["layout:15".to_string()]]
+        vec![vec!["layout:35".to_string()]]
     );
 
     let top_mod = inputs
@@ -817,7 +817,7 @@ fn subcell_is_drawn_as_its_cell_and_placed_again() {
             .iter()
             .map(|g| g.source.as_str())
             .collect();
-        assert_eq!(sources, vec!["layout:15"]);
+        assert_eq!(sources, vec!["layout:35"]);
         let again = request.again.as_option().expect("request again");
         let at = again.at.as_option().expect("request again.at");
         assert_eq!(at.frames.len(), 1);

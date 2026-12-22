@@ -92,7 +92,6 @@ ledare_verification(
 # rows is pinned (two_bit.schi.star).
 fixture_block(
     name = "two_bit",
-    checked_interface = True,
     exceptions = "two_bit_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "units.stk.star",
@@ -136,7 +135,6 @@ ledare_verification(
 # the channel (turned.schi.star).
 fixture_block(
     name = "turned",
-    checked_interface = True,
     exceptions = "turned_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "units.stk.star",
@@ -309,7 +307,6 @@ _TIE_GAPS_FIXTURES = ("pair_imaged_single", "pair_imaged", "pair_half_turn", "pa
 
 fixture_block(
     name = "pair_single",
-    checked_interface = True,
     exceptions = ":pair_units_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "pair_units.stk.star",
@@ -327,7 +324,6 @@ fixture_block(
 
 fixture_block(
     name = "pair_double",
-    checked_interface = True,
     exceptions = ":pair_units_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "pair_units.stk.star",
@@ -345,7 +341,6 @@ fixture_block(
 
 fixture_block(
     name = "pair_centroid",
-    checked_interface = True,
     exceptions = ":pair_units_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "pair_units.stk.star",
@@ -443,7 +438,6 @@ ledare_exceptions(
 
 fixture_block(
     name = "pair_imaged_single",
-    checked_interface = True,
     exceptions = ":imaged_units_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "imaged_units.stk.star",
@@ -464,7 +458,6 @@ fixture_block(
 
 fixture_block(
     name = "pair_imaged",
-    checked_interface = True,
     exceptions = ":imaged_units_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "imaged_units.stk.star",
@@ -485,7 +478,6 @@ fixture_block(
 
 fixture_block(
     name = "pair_half_turn",
-    checked_interface = True,
     exceptions = ":imaged_units_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "imaged_units.stk.star",
@@ -611,7 +603,6 @@ py_test(
 # sizes and timeouts.
 fixture_block(
     name = "eight_bit",
-    checked_interface = True,
     exceptions = "eight_bit_exceptions.txtpb",
     layout = "eight_bit.stk.star",
     parameters = {
@@ -734,7 +725,6 @@ ledare_exceptions(
 
 fixture_block(
     name = "diagram_pair_single",
-    checked_interface = True,
     exceptions = ":diagram_shared_exceptions",
     layout = "diagram_pair_single.stk",
     parameters = {pdk: {
@@ -749,7 +739,6 @@ fixture_block(
 
 fixture_block(
     name = "diagram_pair_imaged",
-    checked_interface = True,
     exceptions = ":diagram_shared_exceptions",
     layout = "diagram_pair_imaged.stk",
     parameters = {pdk: {
@@ -768,7 +757,6 @@ fixture_block(
 # (two_bit.schi.star).
 fixture_block(
     name = "diagram_two_bit",
-    checked_interface = True,
     exceptions = "diagram_two_bit_exceptions.txtpb",
     layout = "diagram_two_bit.stk",
     parameters = {
@@ -803,7 +791,6 @@ fixture_block(
 # (diagram_tall_join.stk).
 fixture_block(
     name = "diagram_facing_feet",
-    checked_interface = True,
     exceptions = "diagram_facing_feet_exceptions.txtpb",
     layout = "diagram_facing_feet.stk",
     parameters = {
@@ -829,7 +816,6 @@ fixture_block(
 
 fixture_block(
     name = "diagram_tall_join",
-    checked_interface = True,
     exceptions = "diagram_tall_join_exceptions.txtpb",
     layout = "diagram_tall_join.stk",
     parameters = {
@@ -859,7 +845,6 @@ fixture_block(
 [
     fixture_block(
         name = "diagram_bracket_%s" % case,
-        checked_interface = True,
         exceptions = "diagram_bracket_%s_exceptions.txtpb" % case,
         layout = "diagram_bracket_%s.stk" % case,
         parameters = {

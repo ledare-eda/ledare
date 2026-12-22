@@ -8,9 +8,8 @@ across:
   interfaces and producer expectations through `LedarePhysicalInterfaceValidate`,
 - failing checked layout (`checked_failing`) writing inspectable candidate and
   report outputs while publication is refused, and
-- legacy geometry-only hierarchy (`grandparent_drawn`) emitting inspection
-  outputs (`checked = False, passed = False, unchecked = True`) without
-  publishing an unchecked `PhysicalInterface`."""
+- multi-level hierarchy (`grandparent_drawn`) publishing validated interfaces
+  with repeated placements of `parent_drawn`."""
 
 from __future__ import annotations
 
@@ -165,25 +164,34 @@ class PhysicalInterfaceOutputsTest(unittest.TestCase):
             messages,
         )
 
-    def test_legacy_block_writes_unchecked_inspection_outputs_without_publication(
+    def test_grandparent_drawn_publishes_checked_interface_with_repeated_child_placements(
         self,
     ) -> None:
         gp_cand_bytes = _read_rlocation("GP_CANDIDATE")
         gp_rep_bytes = _read_rlocation("GP_REPORT")
         gp_bind_bytes = _read_rlocation("GP_BINDINGS")
+        gp_iface_bytes = _read_rlocation("GP_INTERFACE")
+        gp_ident_bytes = _read_rlocation("GP_IDENTITY")
 
         gp_cand = physical_interface_pb2.PhysicalInterface.FromString(gp_cand_bytes)
         gp_rep = physical_interface_pb2.InterfaceReport.FromString(gp_rep_bytes)
         gp_bind = declarations_pb2.SchematicBindings.FromString(gp_bind_bytes)
+        gp_iface = physical_interface_pb2.PhysicalInterface.FromString(gp_iface_bytes)
+        gp_ident = physical_interface_pb2.ExpectedInterfaceIdentity.FromString(
+            gp_ident_bytes
+        )
 
-        self.assertTrue(gp_cand.identity.unchecked)
-        self.assertFalse(gp_rep.checked)
-        self.assertFalse(gp_rep.passed)
+        self.assertFalse(gp_cand.identity.unchecked)
+        self.assertFalse(gp_iface.identity.unchecked)
+        self.assertTrue(gp_rep.checked)
+        self.assertTrue(gp_rep.passed)
         self.assertEqual(gp_rep.identity, gp_cand.identity)
+        gp_digest = _physical_interface.interface_digest(gp_iface_bytes)
         self.assertEqual(
             gp_rep.candidate_digest,
             _physical_interface.interface_digest(gp_cand_bytes),
         )
+        self.assertEqual(gp_ident.interface_digest, gp_digest)
         # Repeated placements of `parent_drawn` map both schematic instances
         # to the direct child field `parent` without source spans or labels.
         self.assertEqual(len(gp_bind.instances), 2)
@@ -451,8 +459,8 @@ class PhysicalInterfaceOutputsTest(unittest.TestCase):
             "@@//ledare/tests/stick_block_test:checked_leaf",
         )
         self.assertEqual(parent_db.instances[0].child_interface_digest, leaf_digest)
-        # `parent_drawn.stk` routes m4 tracks (`pin = True`) rather than forwarding
-        # child pins via `pass_through`, so all exported ports come from site backings.
+        # `parent_drawn.stk` exports its own m4 tracks in `interface(ports = [...])`
+        # rather than forwarding child pins, so all exported ports come from site backings.
         self.assertFalse(parent_db.forwarded_copies)
         self.assertEqual({sb.port for sb in parent_db.site_backings}, {"d", "g", "s"})
 

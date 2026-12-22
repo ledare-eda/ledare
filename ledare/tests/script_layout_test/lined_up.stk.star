@@ -59,13 +59,13 @@ def layout():
     mid2 = land("t_ub.mid~upper.X2.d.via", x2_d, top = "m4")
     mid_ub = via("mid_col@t_ub", bottom = "m3", top = "m4")
     s_us = via("s_col@t_us", bottom = "m2", top = "m3")
-    x1_s_right = terminal("t_us.s~upper.X1.s.right_end", source = "upper.X1.s")
-    x2_s_left = terminal("t_us.s~upper.X2.s.left_end", source = "upper.X2.s")
-    x2_s_right = terminal("t_us.s~upper.X2.s.right_end", source = "upper.X2.s")
+    x1_s_right = terminal("t_us.s~upper.X1.s.right_end", source = "upper.X1.s", continues = True)
+    x2_s_left = terminal("t_us.s~upper.X2.s.left_end", source = "upper.X2.s", continues = True)
+    x2_s_right = terminal("t_us.s~upper.X2.s.right_end", source = "upper.X2.s", continues = True)
     s_s = via("s_col@t_s", bottom = "m2", top = "m3")
     s_edge = boundary("t_s.s.left", layer = "m2", side = "left")
     s_ls = via("s_col@t_ls", bottom = "m2", top = "m3")
-    x3_s_right = terminal("t_ls.s~lower.X3.s.right_end", source = "lower.X3.s")
+    x3_s_right = terminal("t_ls.s~lower.X3.s.right_end", source = "lower.X3.s", continues = True)
     [x3_d] = contacts("lower", "mid")
     mid3 = land("t_lm.mid~lower.X3.d.via", x3_d, top = "m4")
     mid_lm = via("mid_col@t_lm", bottom = "m3", top = "m4")
@@ -94,7 +94,6 @@ def layout():
         x2_s_left,
         layer = "m2",
         direction = "right",
-        continues = True,
     )
     t_us_x2 = segment(
         "t_us.s~upper.X2.s.right_end-s_col",
@@ -102,7 +101,6 @@ def layout():
         s_us,
         layer = "m2",
         direction = "right",
-        continues = True,
     )
     t_s = segment("t_s.s~left-s_col", s_edge, s_s, layer = "m2", direction = "right")
     t_ls = segment(
@@ -111,7 +109,6 @@ def layout():
         s_ls,
         layer = "m2",
         direction = "right",
-        continues = True,
     )
     t_lm = segment("t_lm.mid~lower.X3.d-mid_col", mid3, mid_lm, layer = "m4", direction = "right")
     t_lg = segment("t_lg.d~d_col-lower.X3.g", d_lg, d3, layer = "m4", direction = "right")

@@ -502,6 +502,7 @@ layout_action_test(
     },
     mnemonic = "LedareLayout",
     outputs = {
+        "--authored-interface-out": "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_authored_interface.binpb",
         "--cells": "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_cells.binpb",
         "--choices": "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_choices.txtpb",
         "--circuit": "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_circuit.binpb",
@@ -1370,7 +1371,6 @@ ledare_verification(
 # (`matched_testing`, below).
 ledare_block(
     name = "matched",
-    checked_interface = True,
     exceptions = ":matched_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "matched.stk",
@@ -1453,7 +1453,6 @@ ledare_verification(
 # turns a quarter.
 fixture_block(
     name = "mim",
-    checked_interface = True,
     exceptions = ":mim_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "mim.stk",
@@ -1500,7 +1499,6 @@ ledare_verification(
 # turned cells").
 ledare_block(
     name = "capped",
-    checked_interface = True,
     children = {"mim": ":mim"},
     exceptions = ":mim_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
@@ -1718,7 +1716,6 @@ ledare_verification(
 # members' paths.
 ledare_block(
     name = "precise",
-    checked_interface = True,
     exceptions = ":precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "precise.stk",
@@ -1751,7 +1748,6 @@ ledare_verification(
 # the pair.
 ledare_block(
     name = "precise_kept",
-    checked_interface = True,
     exceptions = ":precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "precise_kept.stk",
@@ -1817,7 +1813,6 @@ ledare_verification(
 # its members' paths (`OverPreciseParameters.statement`).
 ledare_block(
     name = "over_precise",
-    checked_interface = True,
     children = {"precise": ":precise"},
     exceptions = ":over_precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
@@ -1869,7 +1864,6 @@ ledare_verification(
 # metal off, which over_precise_none_test.py holds.
 fixture_block(
     name = "over_precise_none",
-    checked_interface = True,
     children = {"precise": ":precise_kept"},
     exceptions = ":over_precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
@@ -1928,7 +1922,6 @@ ledare_verification(
 # matching test names at core's drawing.
 ledare_block(
     name = "over_precise_def",
-    checked_interface = True,
     children = {"precise": ":precise"},
     exceptions = ":over_precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
@@ -1972,7 +1965,6 @@ ledare_verification(
 # cross X1 to the diagram's.
 ledare_block(
     name = "over_precise_script",
-    checked_interface = True,
     children = {"precise": ":precise"},
     exceptions = ":over_precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
@@ -2021,7 +2013,6 @@ ledare_verification(
 # `over_precise_none` does.
 fixture_block(
     name = "over_precise_script_none",
-    checked_interface = True,
     children = {"precise": ":precise_kept"},
     exceptions = ":over_precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
@@ -2093,7 +2084,6 @@ ledare_verification(
 # the block's own drawing's.
 fixture_block(
     name = "over_precise_outer",
-    checked_interface = True,
     children = {"over_precise": ":over_precise_script"},
     exceptions = ":over_precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
@@ -2678,13 +2668,13 @@ block_physical_interfaces_test(
     child_identities = {
         "drawn": [
             "gf180mcuD=ledare/tests/stick_block_test/checked_leaf_gf180mcuD_interface_identity.binpb",
-            "sky130A=NONE",
+            "sky130A=ledare/tests/stick_block_test/checked_leaf_sky130A_interface_identity.binpb",
         ],
     },
     child_interfaces = {
         "drawn": [
             "gf180mcuD=ledare/tests/stick_block_test/checked_leaf_gf180mcuD_physical_interface.binpb",
-            "sky130A=NONE",
+            "sky130A=ledare/tests/stick_block_test/checked_leaf_sky130A_physical_interface.binpb",
         ],
     },
     child_labels = {
@@ -2703,15 +2693,20 @@ cells_info_interface_test(
     target_under_test = ":checked_leaf_gf180mcuD_gds",
 )
 
-# Legacy geometry-only blocks without checked interface declarations emit
-# inspection candidate + report without running LedarePhysicalInterfaceValidate
-# or publishing an unchecked physical_interface.
+# Multi-level checked Stick hierarchy (`grandparent_drawn` -> `parent_drawn` ->
+# `drawn_opened`): every level emits candidate + report and publishes validated
+# `physical_interface` and `interface_identity` via `LedarePhysicalInterfaceValidate`.
 physical_interface_actions_test(
     name = "parent_drawn_physical_interface_actions_test",
     bindings = "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_bindings.binpb",
     candidate = "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_interface_candidate.binpb",
+    expected_children = [
+        "drawn|ledare/tests/stick_block_test/drawn_opened_gf180mcuD_cells.binpb|ledare/tests/stick_block_test/drawn_opened_gf180mcuD_physical_interface.binpb|ledare/tests/stick_block_test/drawn_opened_gf180mcuD_interface_identity.binpb|@@//ledare/tests/stick_block_test:drawn_opened",
+    ],
+    interface_identity = "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_interface_identity.binpb",
     label = "@@//ledare/tests/stick_block_test:parent_drawn",
     pdk = "gf180mcuD",
+    physical_interface = "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_physical_interface.binpb",
     report = "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_interface_report.binpb",
     target_under_test = ":parent_drawn_gf180mcuD_layout",
 )
@@ -2720,8 +2715,13 @@ physical_interface_actions_test(
     name = "grandparent_drawn_physical_interface_actions_test",
     bindings = "ledare/tests/stick_block_test/grandparent_drawn_gf180mcuD_bindings.binpb",
     candidate = "ledare/tests/stick_block_test/grandparent_drawn_gf180mcuD_interface_candidate.binpb",
+    expected_children = [
+        "parent|ledare/tests/stick_block_test/parent_drawn_gf180mcuD_cells.binpb|ledare/tests/stick_block_test/parent_drawn_gf180mcuD_physical_interface.binpb|ledare/tests/stick_block_test/parent_drawn_gf180mcuD_interface_identity.binpb|@@//ledare/tests/stick_block_test:parent_drawn",
+    ],
+    interface_identity = "ledare/tests/stick_block_test/grandparent_drawn_gf180mcuD_interface_identity.binpb",
     label = "@@//ledare/tests/stick_block_test:grandparent_drawn",
     pdk = "gf180mcuD",
+    physical_interface = "ledare/tests/stick_block_test/grandparent_drawn_gf180mcuD_physical_interface.binpb",
     report = "ledare/tests/stick_block_test/grandparent_drawn_gf180mcuD_interface_report.binpb",
     target_under_test = ":grandparent_drawn_gf180mcuD_layout",
 )
@@ -2730,14 +2730,14 @@ block_physical_interfaces_test(
     name = "grandparent_drawn_physical_interfaces_info_test",
     child_identities = {
         "parent": [
-            "gf180mcuD=NONE",
-            "sky130A=NONE",
+            "gf180mcuD=ledare/tests/stick_block_test/parent_drawn_gf180mcuD_interface_identity.binpb",
+            "sky130A=ledare/tests/stick_block_test/parent_drawn_sky130A_interface_identity.binpb",
         ],
     },
     child_interfaces = {
         "parent": [
-            "gf180mcuD=NONE",
-            "sky130A=NONE",
+            "gf180mcuD=ledare/tests/stick_block_test/parent_drawn_gf180mcuD_physical_interface.binpb",
+            "sky130A=ledare/tests/stick_block_test/parent_drawn_sky130A_physical_interface.binpb",
         ],
     },
     child_labels = {
@@ -2822,7 +2822,9 @@ py_test(
         ":grandparent_drawn_gf180mcuD_cells.binpb",
         ":grandparent_drawn_gf180mcuD_drawing_bindings",
         ":grandparent_drawn_gf180mcuD_interface_candidate",
+        ":grandparent_drawn_gf180mcuD_interface_identity.binpb",
         ":grandparent_drawn_gf180mcuD_interface_report",
+        ":grandparent_drawn_gf180mcuD_physical_interface.binpb",
         ":mim_gf180mcuD_cells.binpb",
         ":mim_gf180mcuD_drawing_bindings",
     ],
@@ -2835,6 +2837,8 @@ py_test(
         "GP_CANDIDATE": "$(rlocationpath :grandparent_drawn_gf180mcuD_interface_candidate)",
         "GP_CELLS": "$(rlocationpath :grandparent_drawn_gf180mcuD_cells.binpb)",
         "GP_DRAWING_BINDINGS": "$(rlocationpath :grandparent_drawn_gf180mcuD_drawing_bindings)",
+        "GP_IDENTITY": "$(rlocationpath :grandparent_drawn_gf180mcuD_interface_identity.binpb)",
+        "GP_INTERFACE": "$(rlocationpath :grandparent_drawn_gf180mcuD_physical_interface.binpb)",
         "GP_REPORT": "$(rlocationpath :grandparent_drawn_gf180mcuD_interface_report)",
         "LEAF_CELLS": "$(rlocationpath :checked_leaf_gf180mcuD_cells.binpb)",
         "LEAF_DRAWING_BINDINGS": "$(rlocationpath :checked_leaf_gf180mcuD_drawing_bindings)",

@@ -733,7 +733,7 @@ fn flat_shapes(drawing: &Drawing, name: &str) -> Result<Vec<(String, Rect, Strin
 
 /// What the expansion says of the diagram's rows of cells, done once its
 /// graph is lowered, where the rows stand then (as the Python drawing's `cells` did):
-/// each pin that a `pass_through` passes drawn and pinned as the port's
+/// each forwarded child site in `authored_interface` drawn and pinned as the port's
 /// own; each `meet` checked on the drawn cell (`met`); and each
 /// `exclude_fill` stated.
 fn cells(
@@ -746,149 +746,9 @@ fn cells(
     let placed = placed(drawing)?;
     let none = Rows::default();
     let rows = placed.rows.as_option().unwrap_or(&none);
-    // The contacts that each port's statements pass, in their order, each
-    // once (`_by_port`).
-    let mut by_port: Vec<(String, Vec<String>)> = Vec::new();
-    for passed in &expanded.passed {
-        let at = match by_port.iter().position(|(p, _)| *p == passed.port) {
-            Some(at) => at,
-            None => {
-                by_port.push((passed.port.clone(), Vec::new()));
-                by_port.len() - 1
-            }
-        };
-        for c in &passed.contacts {
-            if !by_port[at].1.contains(c) {
-                by_port[at].1.push(c.clone());
-            }
-        }
-    }
     let pins_of = pins(rows);
     let subcells = subcell_info(drawing)?;
     let placing = Placing::of(rows, &placed);
-    for (port, contacts) in by_port {
-        let mut passed: Vec<(
-            String,
-            String,
-            Shape,
-            String,
-            String,
-            &placed_rust_proto::ledare::rows::Contact,
-        )> = Vec::new();
-        for name in &contacts {
-            let instance = placing
-                .instance(name)
-                .ok_or_else(|| raised("", "StopIteration", name.as_str()))?
-                .to_string();
-            // `NativeRows.contact`'s RowsError, a ValueError, which the
-            // step says after its banner, of its class.
-            let found = placing
-                .contacts
-                .get(name.as_str())
-                .copied()
-                .ok_or_else(|| {
-                    Refusal::raised_as(
-                        "RowsError",
-                        format!(
-                            "no row of this placement has contact {}",
-                            ledare_literals::quoted(name)
-                        ),
-                    )
-                })?;
-            let child_port = if !found.terminal.is_empty() {
-                found.terminal.clone()
-            } else {
-                port.clone()
-            };
-            let shape = pins_of
-                .get(name.as_str())
-                .map(|s| (*s).clone())
-                .or_else(|| found.shape.as_option().cloned())
-                .unwrap_or_default();
-            passed.push((
-                instance,
-                child_port,
-                shape,
-                found.scope.clone(),
-                name.clone(),
-                found,
-            ));
-        }
-        for (instance, child_port, shape, _scope, contact_name, found) in passed {
-            let layer = shape.layer.clone();
-            let is_subcell = subcells.scopes.contains_key(&instance)
-                || inputs
-                    .subcells
-                    .iter()
-                    .any(|s| s.part.as_option().is_some_and(|p| p.name == instance));
-            let copied_pins = contact_copied_pins(
-                drawing,
-                inputs,
-                module,
-                &subcells.pins,
-                &instance,
-                &child_port,
-                &layer,
-                is_subcell,
-                found,
-                &shape,
-            );
-            for (slab_rect, pin_scope, pin_idx_opt) in copied_pins {
-                let drawer_scope = drawer(&subcells.scopes, &instance, &pin_scope);
-                let slab_shape = Shape {
-                    layer: layer.clone(),
-                    net: shape.net.clone(),
-                    rect: buffa::MessageField::some(cell_rust_proto::ledare::Rect {
-                        x0: slab_rect.x0,
-                        y0: slab_rect.y0,
-                        x1: slab_rect.x1,
-                        y1: slab_rect.y1,
-                        ..Default::default()
-                    }),
-                    ..Default::default()
-                };
-                let child_pin_index = pin_idx_opt.or_else(|| {
-                    if is_subcell {
-                        resolve_subcell_pin_index(
-                            drawing,
-                            &subcells.pins,
-                            &placing,
-                            &contact_name,
-                            &instance,
-                            &child_port,
-                            &layer,
-                            &slab_rect,
-                        )
-                    } else {
-                        None
-                    }
-                });
-                let forwarded = forwarded_child_sites(
-                    drawing,
-                    inputs,
-                    module,
-                    &instance,
-                    &child_port,
-                    &pin_scope,
-                    &layer,
-                    &slab_rect,
-                    is_subcell,
-                    child_pin_index,
-                );
-                pass_pin(
-                    drawing,
-                    inputs,
-                    module,
-                    &slab_shape,
-                    drawer_scope,
-                    &port,
-                    &instance,
-                    &child_port,
-                    &forwarded,
-                )?;
-            }
-        }
-    }
     if let Some(authored) = expanded.authored_interface.as_option() {
         let mut copied: HashSet<(String, String)> = HashSet::new();
         for authored_port in &authored.ports {
@@ -1028,8 +888,8 @@ fn cells(
 
 /// Expands a placed contact's exact canonical `site_region` slabs when present
 /// and non-empty so nonrectangular checked sites never expose excluded notch
-/// metal via their bounding box; falls back to `base_shape.rect` for legacy
-/// rectangular pins.
+/// metal via their bounding box; falls back to `base_shape.rect` only for
+/// unchecked synthetic/external rectangular pins.
 fn contact_site_rects(
     found: &placed_rust_proto::ledare::rows::Contact,
     base_shape: &Shape,
@@ -1040,6 +900,11 @@ fn contact_site_rects(
     {
         reg.rects().to_vec()
     } else {
+        debug_assert!(
+            !found.checked_site,
+            "checked site `{}` must carry a non-empty canonical site_region",
+            found.name
+        );
         vec![cell_tree::rect(base_shape.rect.as_option())]
     }
 }

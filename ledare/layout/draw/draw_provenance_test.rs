@@ -27,7 +27,8 @@ use draw_inputs::{Inputs, Source};
 use draw_rows::Drawing;
 use draw_rows::provenance::transform_site_point;
 use expansion_rust_proto::ledare::stick::{
-    ColumnIndex, Expanded, FrameIndex, Origin, PassedPin, TrackIndex, WireIndex,
+    AuthoredAccessLeaf, AuthoredChildSite, AuthoredInterface, AuthoredPort, AuthoredSite,
+    ColumnIndex, Expanded, FrameIndex, Origin, TrackIndex, WireIndex, authored_access_leaf,
 };
 use geometry::{Rect, Transform};
 use lowering_rust_proto::ledare::lowering::{
@@ -45,6 +46,36 @@ use physical_interface_rust_proto::ledare::{
     InterfaceIdentity, InterfacePort, PhysicalInterface, Requirement, RequirementOrigin, Site,
     SitePoint, SourceHandle, requirement, requirement_origin,
 };
+
+fn forwarded_authored(ports: &[(&str, &[&str])]) -> AuthoredInterface {
+    AuthoredInterface {
+        ports: ports
+            .iter()
+            .map(|&(port, contacts)| AuthoredPort {
+                name: port.to_string(),
+                sites: contacts
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &contact)| AuthoredSite {
+                        key: format!("s{i}"),
+                        leaves: vec![AuthoredAccessLeaf {
+                            kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
+                                AuthoredChildSite {
+                                    contact: contact.to_string(),
+                                    ..Default::default()
+                                },
+                            ))),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
 use placed_rust_proto::ledare::rows::{Contact, Pin as RowPin, Row, Rows, contact};
 use placement_rust_proto::ledare::rows::{Declarations, Placed, PlacedRow, Subcell};
 use statements_rust_proto::ledare::Statements;
@@ -1808,11 +1839,7 @@ fn repeated_placements_distinct_variants_and_forwarded_named_site_copy() {
             name: "c_left".to_string(),
             ..Default::default()
         }],
-        passed: vec![PassedPin {
-            port: "in_a".to_string(),
-            contacts: vec!["cells.X1.a".to_string()],
-            ..Default::default()
-        }],
+        authored_interface: MessageField::some(forwarded_authored(&[("in_a", &["cells.X1.a"])])),
         ..Default::default()
     };
     let said_ctx = draw_lowering::Said {
@@ -2071,11 +2098,10 @@ fn forwarded_pin_covering_multiple_named_sites_is_order_independent_and_splits_s
             placed: Some(placed_rows.encode_to_vec().into()),
         });
         let expanded = Expanded {
-            passed: vec![PassedPin {
-                port: "vss".to_string(),
-                contacts: vec!["cells.X1.vss".to_string()],
-                ..Default::default()
-            }],
+            authored_interface: MessageField::some(forwarded_authored(&[(
+                "vss",
+                &["cells.X1.vss"],
+            )])),
             ..Default::default()
         };
         let said_ctx = draw_lowering::Said {
@@ -2474,11 +2500,7 @@ fn l_shaped_site_forwarding_preserves_exact_region_and_excludes_notch_shapes_and
         placed: Some(placed_rows.encode_to_vec().into()),
     });
     let expanded = Expanded {
-        passed: vec![PassedPin {
-            port: "vss".to_string(),
-            contacts: vec!["cells.X1.vss".to_string()],
-            ..Default::default()
-        }],
+        authored_interface: MessageField::some(forwarded_authored(&[("vss", &["cells.X1.vss"])])),
         ..Default::default()
     };
     let said_ctx = draw_lowering::Said {
@@ -2740,11 +2762,10 @@ fn authored_pin_1_site_key_never_collides_with_unnamed_second_pin_on_same_port()
         placed: Some(placed_rows.encode_to_vec().into()),
     });
     let expanded = Expanded {
-        passed: vec![PassedPin {
-            port: "q".to_string(),
-            contacts: vec!["cells.X1.outn".to_string(), "cells.X1.outp".to_string()],
-            ..Default::default()
-        }],
+        authored_interface: MessageField::some(forwarded_authored(&[(
+            "q",
+            &["cells.X1.outn", "cells.X1.outp"],
+        )])),
         ..Default::default()
     };
     let said_ctx = draw_lowering::Said {
@@ -3846,18 +3867,10 @@ fn forwarding_wide_l_shaped_leaf_matches_leaf_extraction_point_under_translation
         placed: Some(placed_rows.encode_to_vec().into()),
     });
     let expanded = Expanded {
-        passed: vec![
-            PassedPin {
-                port: "vss_l".to_string(),
-                contacts: vec!["r.X1.vss".to_string()],
-                ..Default::default()
-            },
-            PassedPin {
-                port: "vss_r".to_string(),
-                contacts: vec!["r.X2.vss".to_string()],
-                ..Default::default()
-            },
-        ],
+        authored_interface: MessageField::some(forwarded_authored(&[
+            ("vss_l", &["r.X1.vss"]),
+            ("vss_r", &["r.X2.vss"]),
+        ])),
         ..Default::default()
     };
     let mut parent_inputs =
@@ -4236,18 +4249,10 @@ fn successive_checked_wrappers_preserve_mirrored_u_and_narrow_l_representative_p
             placed: Some(w1_placed.encode_to_vec().into()),
         });
         let w1_expanded = Expanded {
-            passed: vec![
-                PassedPin {
-                    port: "vss_l".to_string(),
-                    contacts: vec!["r.X1.vss".to_string()],
-                    ..Default::default()
-                },
-                PassedPin {
-                    port: "vss_r".to_string(),
-                    contacts: vec!["r.X2.vss".to_string()],
-                    ..Default::default()
-                },
-            ],
+            authored_interface: MessageField::some(forwarded_authored(&[
+                ("vss_l", &["r.X1.vss"]),
+                ("vss_r", &["r.X2.vss"]),
+            ])),
             ..Default::default()
         };
         let mut w1_inputs = make_inputs(tech, w1_pkg, Some(w1_sb), w1_children, vec![], None);
@@ -4490,18 +4495,10 @@ fn successive_checked_wrappers_preserve_mirrored_u_and_narrow_l_representative_p
             placed: Some(w2_placed.encode_to_vec().into()),
         });
         let w2_expanded = Expanded {
-            passed: vec![
-                PassedPin {
-                    port: "vss_l".to_string(),
-                    contacts: vec!["r.W1.vss_l".to_string()],
-                    ..Default::default()
-                },
-                PassedPin {
-                    port: "vss_r".to_string(),
-                    contacts: vec!["r.W1.vss_r".to_string()],
-                    ..Default::default()
-                },
-            ],
+            authored_interface: MessageField::some(forwarded_authored(&[
+                ("vss_l", &["r.W1.vss_l"]),
+                ("vss_r", &["r.W1.vss_r"]),
+            ])),
             ..Default::default()
         };
         let mut w2_inputs = make_inputs(tech2, w2_pkg, Some(w2_sb), w2_children, vec![], None);
@@ -4838,11 +4835,10 @@ fn multi_pin_site_preserves_representative_points_across_checked_wrappers() {
         placed: Some(w1_placed.encode_to_vec().into()),
     });
     let w1_expanded = Expanded {
-        passed: vec![PassedPin {
-            port: "vss".to_string(),
-            contacts: vec!["r.X1.vss.0".to_string(), "r.X1.vss.1".to_string()],
-            ..Default::default()
-        }],
+        authored_interface: MessageField::some(forwarded_authored(&[(
+            "vss",
+            &["r.X1.vss.0", "r.X1.vss.1"],
+        )])),
         ..Default::default()
     };
     let mut w1_inputs = make_inputs(tech, w1_pkg, Some(w1_sb), w1_children, vec![], None);
@@ -5180,11 +5176,10 @@ fn checked_pin_outside_declared_sites_omits_fictitious_unnamed_forwarded_copy() 
             placed: Some(w_placed.encode_to_vec().into()),
         });
         let w_expanded = Expanded {
-            passed: vec![PassedPin {
-                port: "vss".to_string(),
-                contacts: vec!["r.X1.vss.0".to_string(), "r.X1.vss.1".to_string()],
-                ..Default::default()
-            }],
+            authored_interface: MessageField::some(forwarded_authored(&[(
+                "vss",
+                &["r.X1.vss.0", "r.X1.vss.1"],
+            )])),
             ..Default::default()
         };
         let mut w_inputs = make_inputs(tech_case, w_pkg, Some(w_sb), w_children, vec![], None);
@@ -5495,11 +5490,7 @@ fn private_subcell_flattening_preserves_unattributed_copied_pin_with_overlapping
         placed: Some(inner_placed.encode_to_vec().into()),
     });
     let inner_expanded = Expanded {
-        passed: vec![PassedPin {
-            port: "vss".to_string(),
-            contacts: vec!["r.X1.vss".to_string()],
-            ..Default::default()
-        }],
+        authored_interface: MessageField::some(forwarded_authored(&[("vss", &["r.X1.vss"])])),
         ..Default::default()
     };
     let mut inner_inputs = make_inputs(
@@ -6042,7 +6033,7 @@ fn private_subcell_flattening_does_not_leak_boundary_representative_points_acros
 }
 
 #[test]
-fn legacy_pass_through_copies_exact_canonical_slabs_of_checked_l_site_without_notch() {
+fn forwarded_child_site_copies_exact_canonical_slabs_of_checked_l_site_without_notch() {
     let (tech, pdk_digest) = load_tech("GF180MCUD");
     let leg = Rect::new(3915, 200, 4000, 3805);
     let foot = Rect::new(4000, 200, 4195, 600);
@@ -6244,11 +6235,7 @@ fn legacy_pass_through_copies_exact_canonical_slabs_of_checked_l_site_without_no
         placed: Some(placed_rows.encode_to_vec().into()),
     });
     let expanded = Expanded {
-        passed: vec![PassedPin {
-            port: "vss".to_string(),
-            contacts: vec!["cells.X1.vss".to_string()],
-            ..Default::default()
-        }],
+        authored_interface: MessageField::some(forwarded_authored(&[("vss", &["cells.X1.vss"])])),
         ..Default::default()
     };
     let said_ctx = draw_lowering::Said {
@@ -6259,7 +6246,7 @@ fn legacy_pass_through_copies_exact_canonical_slabs_of_checked_l_site_without_no
     };
     assert!(
         draw_lowering::applied::said(&mut drawing, &inputs, &expanded, &said_ctx).is_ok(),
-        "legacy pass_through on checked L site must succeed"
+        "forwarded child site on checked L site must succeed"
     );
 
     let copied_pin_rects: Vec<Rect> = drawing
@@ -6397,99 +6384,78 @@ fn copying_grouped_multi_pin_checked_child_site_preserves_backing_pins_and_scope
     };
     let expected = expected_identity_of(&iface).unwrap();
 
-    // Place child translated by (1000, 200) and verify BOTH authored ChildSite
-    // copying and legacy pass_through preserve both physical pins and scopes.
+    // Place child translated by (1000, 200) and verify authored ChildSite
+    // copying preserves both physical pins and scopes.
     let tf = Transform::checked(1000, 200, 0, false).unwrap();
     let placed_region = site_region.transform(&tf).unwrap();
     let placed_bbox = placed_region.bounds().unwrap();
     let want_p0 = tf.checked_rect(&pin0).unwrap();
     let want_p1 = tf.checked_rect(&pin1).unwrap();
 
-    for use_authored in [true, false] {
-        let child = Child::with_binding(
-            child_lib.clone(),
-            child_bytes.clone(),
-            "@@//pkg:grouped_child's layout".to_string(),
-            ChildBinding {
-                field: "sub".to_string(),
-                target_label: "@@//pkg:grouped_child".to_string(),
-                interface: Some(iface.clone()),
-                expected: Some(expected.clone()),
-            },
-        );
-        let parent_mod = Module {
-            name: "top_grouped".to_string(),
-            ports: vec![Port {
-                name: "y".to_string(),
-                ..Default::default()
-            }],
-            body: Some(module::Body::Netlist(Box::new(Netlist {
-                nets: vec!["y".to_string()],
-                instances: vec![Instance {
-                    name: "X1".to_string(),
-                    module: "grouped_child".to_string(),
-                    connections: vec![Connection {
-                        port: "y".to_string(),
-                        net: "y".to_string(),
-                        ..Default::default()
-                    }],
-                    ..Default::default()
-                }],
-                ..Default::default()
-            }))),
+    let child = Child::with_binding(
+        child_lib.clone(),
+        child_bytes.clone(),
+        "@@//pkg:grouped_child's layout".to_string(),
+        ChildBinding {
+            field: "sub".to_string(),
+            target_label: "@@//pkg:grouped_child".to_string(),
+            interface: Some(iface.clone()),
+            expected: Some(expected.clone()),
+        },
+    );
+    let parent_mod = Module {
+        name: "top_grouped".to_string(),
+        ports: vec![Port {
+            name: "y".to_string(),
             ..Default::default()
-        };
-        let child_mod = Module {
-            name: "grouped_child".to_string(),
-            ports: vec![Port {
-                name: "y".to_string(),
-                ..Default::default()
-            }],
-            ..Default::default()
-        };
-        let package = Package {
-            top: "top_grouped".to_string(),
-            modules: vec![parent_mod, child_mod],
-            ..Default::default()
-        };
-        let sb = SchematicBindings {
-            module: "top_grouped".to_string(),
-            instances: vec![InstanceBinding {
+        }],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["y".to_string()],
+            instances: vec![Instance {
                 name: "X1".to_string(),
-                child_field: "sub".to_string(),
+                module: "grouped_child".to_string(),
+                connections: vec![Connection {
+                    port: "y".to_string(),
+                    net: "y".to_string(),
+                    ..Default::default()
+                }],
                 ..Default::default()
             }],
             ..Default::default()
-        };
-        let mut children = Children::new([child]);
-        children.set_pdk_rules_digest(pdk_digest.clone());
-        let mut inputs = make_inputs(tech.clone(), package, Some(sb), children, vec![], None);
+        }))),
+        ..Default::default()
+    };
+    let child_mod = Module {
+        name: "grouped_child".to_string(),
+        ports: vec![Port {
+            name: "y".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let package = Package {
+        top: "top_grouped".to_string(),
+        modules: vec![parent_mod, child_mod],
+        ..Default::default()
+    };
+    let sb = SchematicBindings {
+        module: "top_grouped".to_string(),
+        instances: vec![InstanceBinding {
+            name: "X1".to_string(),
+            child_field: "sub".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut children = Children::new([child]);
+    children.set_pdk_rules_digest(pdk_digest.clone());
+    let mut inputs = make_inputs(tech.clone(), package, Some(sb), children, vec![], None);
 
-        let placed_rows = Placed {
-            rows: MessageField::some(Rows {
-                rows: vec![Row {
-                    name: "cells".to_string(),
-                    contacts: vec![Contact {
-                        name: "cells.X1.y".to_string(),
-                        shape: MessageField::some(make_shape(
-                            "m3",
-                            "y",
-                            placed_bbox.x0,
-                            placed_bbox.y0,
-                            placed_bbox.x1,
-                            placed_bbox.y1,
-                            "",
-                        )),
-                        kind: EnumValue::from(contact::Kind::TERMINAL),
-                        device: "X1".to_string(),
-                        terminal: "y".to_string(),
-                        checked_site: true,
-                        site_region: MessageField::some(placed_region.to_proto()),
-                        ..Default::default()
-                    }],
-                    ..Default::default()
-                }],
-                pins: vec![RowPin {
+    let placed_rows = Placed {
+        rows: MessageField::some(Rows {
+            rows: vec![Row {
+                name: "cells".to_string(),
+                contacts: vec![Contact {
                     name: "cells.X1.y".to_string(),
                     shape: MessageField::some(make_shape(
                         "m3",
@@ -6500,130 +6466,137 @@ fn copying_grouped_multi_pin_checked_child_site_preserves_backing_pins_and_scope
                         placed_bbox.y1,
                         "",
                     )),
+                    kind: EnumValue::from(contact::Kind::TERMINAL),
+                    device: "X1".to_string(),
+                    terminal: "y".to_string(),
+                    checked_site: true,
+                    site_region: MessageField::some(placed_region.to_proto()),
                     ..Default::default()
                 }],
                 ..Default::default()
-            }),
-            placed_rows: vec![PlacedRow {
-                placements: vec![Placement {
-                    name: "X1".to_string(),
-                    cell: "grouped_child".to_string(),
-                    x: 1000,
-                    y: 200,
+            }],
+            pins: vec![RowPin {
+                name: "cells.X1.y".to_string(),
+                shape: MessageField::some(make_shape(
+                    "m3",
+                    "y",
+                    placed_bbox.x0,
+                    placed_bbox.y0,
+                    placed_bbox.x1,
+                    placed_bbox.y1,
+                    "",
+                )),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        placed_rows: vec![PlacedRow {
+            placements: vec![Placement {
+                name: "X1".to_string(),
+                cell: "grouped_child".to_string(),
+                x: 1000,
+                y: 200,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut drawing = Drawing {
+        cell: Geometry {
+            placements: vec![Placement {
+                name: "X1".to_string(),
+                cell: "grouped_child".to_string(),
+                x: 1000,
+                y: 200,
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    drawing.rows.native = Some(draw_state::Native {
+        rows: draw_rows::Object::Rows(Box::default()),
+        placed: Some(placed_rows.encode_to_vec().into()),
+    });
+    let expanded = Expanded {
+        authored_interface: MessageField::some(AuthoredInterface {
+            explicit_interface: true,
+            ports: vec![AuthoredPort {
+                name: "y".to_string(),
+                sites: vec![AuthoredSite {
+                    leaves: vec![AuthoredAccessLeaf {
+                        label: "site(\"X1.y\")".to_string(),
+                        kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
+                            AuthoredChildSite {
+                                contact: "cells.X1.y".to_string(),
+                                row: "cells".to_string(),
+                                instance: "X1".to_string(),
+                                child_port: "y".to_string(),
+                                ..Default::default()
+                            },
+                        ))),
+                        ..Default::default()
+                    }],
                     ..Default::default()
                 }],
                 ..Default::default()
             }],
             ..Default::default()
-        };
-        let mut drawing = Drawing {
-            cell: Geometry {
-                placements: vec![Placement {
-                    name: "X1".to_string(),
-                    cell: "grouped_child".to_string(),
-                    x: 1000,
-                    y: 200,
-                    ..Default::default()
-                }],
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        drawing.rows.native = Some(draw_state::Native {
-            rows: draw_rows::Object::Rows(Box::default()),
-            placed: Some(placed_rows.encode_to_vec().into()),
-        });
-        let expanded = if use_authored {
-            Expanded {
-                authored_interface: MessageField::some(AuthoredInterface {
-                    explicit_interface: true,
-                    ports: vec![AuthoredPort {
-                        name: "y".to_string(),
-                        sites: vec![AuthoredSite {
-                            leaves: vec![AuthoredAccessLeaf {
-                                label: "site(\"X1.y\")".to_string(),
-                                kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
-                                    AuthoredChildSite {
-                                        contact: "cells.X1.y".to_string(),
-                                        row: "cells".to_string(),
-                                        instance: "X1".to_string(),
-                                        child_port: "y".to_string(),
-                                        ..Default::default()
-                                    },
-                                ))),
-                                ..Default::default()
-                            }],
-                            ..Default::default()
-                        }],
-                        ..Default::default()
-                    }],
-                    ..Default::default()
-                }),
-                ..Default::default()
-            }
-        } else {
-            Expanded {
-                passed: vec![PassedPin {
-                    port: "y".to_string(),
-                    contacts: vec!["cells.X1.y".to_string()],
-                    ..Default::default()
-                }],
-                ..Default::default()
-            }
-        };
-        let said_ctx = draw_lowering::Said {
-            block: "//pkg:top_grouped",
-            name: "test.stk",
-            path: std::ffi::OsStr::new("test.stk"),
-            script: false,
-        };
-        assert!(
-            draw_lowering::applied::said(&mut drawing, &inputs, &expanded, &said_ctx).is_ok(),
-            "use_authored={use_authored}: copying grouped child site must succeed"
-        );
+        }),
+        ..Default::default()
+    };
+    let said_ctx = draw_lowering::Said {
+        block: "//pkg:top_grouped",
+        name: "test.stk",
+        path: std::ffi::OsStr::new("test.stk"),
+        script: false,
+    };
+    assert!(
+        draw_lowering::applied::said(&mut drawing, &inputs, &expanded, &said_ctx).is_ok(),
+        "copying grouped child site must succeed"
+    );
 
-        let copied_pins: Vec<(Rect, &str)> = drawing
-            .cell
-            .pins
-            .iter()
-            .map(|p| (cell_tree::rect(p.rect.as_option()), p.scope.as_str()))
-            .collect();
-        assert_eq!(
-            copied_pins,
-            vec![(want_p0, "X1/inner_a"), (want_p1, "X1/inner_b")],
-            "use_authored={use_authored}: wrapper must preserve both individual child pin records \
-             and scopes"
-        );
-        let copied_shapes: Vec<(Rect, &str)> = drawing
-            .cell
-            .shapes
-            .iter()
-            .map(|s| (cell_tree::rect(s.rect.as_option()), s.scope.as_str()))
-            .collect();
-        assert_eq!(
-            copied_shapes,
-            vec![(want_p0, "X1/inner_a"), (want_p1, "X1/inner_b")],
-            "use_authored={use_authored}: wrapper must preserve both individual copied shapes"
-        );
+    let copied_pins: Vec<(Rect, &str)> = drawing
+        .cell
+        .pins
+        .iter()
+        .map(|p| (cell_tree::rect(p.rect.as_option()), p.scope.as_str()))
+        .collect();
+    assert_eq!(
+        copied_pins,
+        vec![(want_p0, "X1/inner_a"), (want_p1, "X1/inner_b")],
+        "wrapper must preserve both individual child pin records and scopes"
+    );
+    let copied_shapes: Vec<(Rect, &str)> = drawing
+        .cell
+        .shapes
+        .iter()
+        .map(|s| (cell_tree::rect(s.rect.as_option()), s.scope.as_str()))
+        .collect();
+    assert_eq!(
+        copied_shapes,
+        vec![(want_p0, "X1/inner_a"), (want_p1, "X1/inner_b")],
+        "wrapper must preserve both individual copied shapes"
+    );
 
-        let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
-        assert!(failure.is_none(), "{failure:?}");
-        assert!(checked.refusal.is_none(), "{:?}", checked.refusal);
-        let (tree, bindings) = extract_written_cells_and_bindings(&checked);
-        validate_drawing_bindings(&bindings, &tree).expect("bindings validate cleanly");
-        assert_eq!(
-            bindings.forwarded_copies.len(),
-            2,
-            "use_authored={use_authored}: each preserved pin must record its own ForwardedCopy"
-        );
-        let copied_pin_indices: Vec<u32> = bindings
-            .forwarded_copies
-            .iter()
-            .map(|f| f.pin_index)
-            .collect();
-        assert_eq!(copied_pin_indices, vec![0, 1]);
-        assert_eq!(site_bbox, Rect::new(400, 100, 700, 2500));
-    }
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    assert!(failure.is_none(), "{failure:?}");
+    assert!(checked.refusal.is_none(), "{:?}", checked.refusal);
+    let (tree, bindings) = extract_written_cells_and_bindings(&checked);
+    validate_drawing_bindings(&bindings, &tree).expect("bindings validate cleanly");
+    assert_eq!(
+        bindings.forwarded_copies.len(),
+        2,
+        "each preserved pin must record its own ForwardedCopy"
+    );
+    let copied_pin_indices: Vec<u32> = bindings
+        .forwarded_copies
+        .iter()
+        .map(|f| f.pin_index)
+        .collect();
+    assert_eq!(copied_pin_indices, vec![0, 1]);
+    assert_eq!(site_bbox, Rect::new(400, 100, 700, 2500));
 }
 
 #[test]

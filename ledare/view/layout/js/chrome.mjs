@@ -127,7 +127,6 @@ export function accentClassForStatement(kind) {
     kind === "meet" ||
     kind === "abut" ||
     kind === "pins_at" ||
-    kind === "pass_through" ||
     kind === "guard_ring"
   ) {
     return "acc-bnd";

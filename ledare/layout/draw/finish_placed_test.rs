@@ -34,10 +34,10 @@ const ROUTED_DIAGRAM: &str = r#"layout(
         frame(
             columns = [
                 left_end(ground, m1),
-                d_col := column("d", to = "top", pin = "top"),
-                g_col := column("g", to = "bottom", pin = "bottom"),
+                d_col := column("d", to = "top"),
+                g_col := column("g", to = "bottom"),
                 right_end(ground, m1),
-                s_col := column("s", to = ["top", "bottom"], pin = True),
+                s_col := column("s", to = ["top", "bottom"]),
             ],
             rows = [
                 ground := rail("s", contacts(m1, "s"), s_col),
@@ -50,6 +50,13 @@ const ROUTED_DIAGRAM: &str = r#"layout(
     statements = [
         single_cuts(["d", "s"]),
     ],
+    interface = interface(
+        ports = [
+            port("d", edge_part(d_col, "top")),
+            port("g", edge_part(g_col, "bottom")),
+            port("s", s_col),
+        ],
+    ),
 )
 "#;
 

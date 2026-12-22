@@ -16,8 +16,8 @@ children's pins of d and of g land on m4 and join there, each net's pin.
 def _ends(pin):
     """The two ends of the rail pin `pin`, each a terminal of its own."""
     return (
-        terminal(pin + ".left", source = pin),
-        terminal(pin + ".right", source = pin),
+        terminal(pin + ".left", source = pin, continues = True),
+        terminal(pin + ".right", source = pin, continues = True),
     )
 
 def _joined(net):
@@ -48,16 +48,14 @@ def layout():
         boundary("s_left_edge", layer = "m1", side = "left"),
         layer = "m1",
         direction = "left",
-        continues = True,
     )
-    segment("s_between", x1_right, x2_left, layer = "m1", direction = "right", continues = True)
+    segment("s_between", x1_right, x2_left, layer = "m1", direction = "right")
     outer_right = segment(
         "s_right",
         x2_right,
         boundary("s_right_edge", layer = "m1", side = "right"),
         layer = "m1",
         direction = "right",
-        continues = True,
     )
     return interface(
         ports = [

@@ -244,7 +244,7 @@ pub(crate) struct Terminal {
     /// Whether its source is a pin of a row of cells' cell, which the graph
     /// holds only once something of it meets the terminal, as Stick's
     /// expansion writes a cell's pin at the join that takes it, and which
-    /// `export` passes through as the block's pin (`Expanded.passed`).
+    /// `interface(...)` forwards as a block port site.
     pub cell: bool,
     /// Named site key on a checked child port (empty when unnamed or legacy).
     pub site_key: String,

@@ -41,7 +41,6 @@ ledare_verification(
 
 ledare_block(
     name = "inverter",
-    checked_interface = True,
     exceptions = "inverter_exceptions.txtpb",
     layout = "inverter.stk",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},

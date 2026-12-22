@@ -9,11 +9,11 @@ def tail():
     """M0 over its tap, its pins and a waiver."""
     allow_unrelated_conductors(["M1", "M2"], why = "the pair's own")
     place_rows([row("tail", "M0", sd = "up"), rail("ground", "vss")])
-    for pin in gate("tail", "bias"):
-        export("bias", pin)
-    for pin in contacts("tail", "tail"):
-        export("tail", pin)
-    export("vss", terminal("ground_pin", source = "ground.rail"))
+    return interface(ports = [
+        port("bias", gate("tail", "bias")[0]),
+        port("tail", contacts("tail", "tail")[0]),
+        port("vss", terminal("ground_pin", source = "ground.rail")),
+    ])
 
 def layout():
     """The block's rows, the tail's row of cells among them."""

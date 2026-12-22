@@ -2,18 +2,29 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port(
+                "outp",
+                sites = {"top": edge_part(outp_col, "top"), "right": edge_part(w_outp, "right")},
+            ),
+        ],
+        requires_from_parent = [
+            connect("outp", all_sites = True),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(pair, ground),
                 right_end(pair, ground),
                 change := column("outp", layer = "m4"),
-                outp_col := column("outp", to = "top", pin = "top"),
+                outp_col := column("outp", to = "top"),
             ],
             rows = [
                 t_outp := track(
                     wire("outp", contacts(pair, "outp"), change),
-                    wire("outp", change, outp_col, layer = "m4", to = "right", pin = "right"),
+                    w_outp := wire("outp", change, outp_col, layer = "m4", to = "right"),
                 ),
                 pair := row("M1 M2", sd = "up"),
                 ground := rail("vss"),

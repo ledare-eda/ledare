@@ -226,12 +226,6 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
     if !expanded.abut.is_empty() {
         let _ = writeln!(out, "abut: {}", expanded.abut.join(", "));
     }
-    if !expanded.passed.is_empty() {
-        out.push_str("passes through:\n");
-        for passed in &expanded.passed {
-            let _ = writeln!(out, "  {}: {}", passed.port, passed.contacts.join(", "));
-        }
-    }
     if !expanded.meets.is_empty() {
         out.push_str("meets:\n");
         for meet in &expanded.meets {

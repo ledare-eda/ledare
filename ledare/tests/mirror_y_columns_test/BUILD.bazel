@@ -50,7 +50,6 @@ ledare_exceptions(
 [
     ledare_block(
         name = name,
-        checked_interface = True,
         exceptions = ":mirror_y_columns_exceptions",
         layout = name + ".stk",
         parameters_files = _PARAMETERS,

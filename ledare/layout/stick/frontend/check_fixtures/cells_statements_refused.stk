@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(ports = [port("vss", w_vss)]),
     frames = [
         frame(
             columns = [
@@ -17,12 +18,11 @@ layout(
                     mirrored = ["XP"],
                     below = [
                         t_vss := track(
-                            wire(
+                            w_vss := wire(
                                 "vss",
                                 contacts(left(arrays), "vss"),
                                 contacts(right(arrays), "vss"),
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                     ],
@@ -40,9 +40,6 @@ layout(
         meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
         meet(contact_set(arrays, "vss"), contact_set(pair, "vss")),
         meet(contact_set(comparator, "vss"), contact_set(arrays, "vss")),
-        pass_through(comparator),
-        pass_through(arrays),
-        pass_through(comparator, stages),
         exclude_fill(arrays, arrays, why = "the arrays keep the fill out"),
     ],
 )

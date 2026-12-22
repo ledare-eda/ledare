@@ -392,7 +392,7 @@ fn column_joining_opposite_aligned_rails_lowers_and_passes_drc() {
         format!(
             r#"layout(
     frames = [
-        left := frame(
+        frame(
             columns = [
                 left_end(u1, g1, l1),
                 right_end(u1, g1, l1),
@@ -403,20 +403,20 @@ fn column_joining_opposite_aligned_rails_lowers_and_passes_drc() {
                 g1 := rail("vss", contacts(u1, "vss"), contacts(l1, "vss"), vss_c),
                 l1 := row("M1", sd = "up"),
             ],
-            symmetry = [mirror_y(nets = {{"a": "b"}})],
+            symmetry = [s_left := mirror_y(nets = {{"a": "b"}})],
         ),
-        right := frame(
+        frame(
             columns = [left_end(u2, g2, l2), right_end(u2, g2, l2)],
             rows = [
                 u2 := row("M2", sd = "down"),
                 g2 := rail("vss", contacts(u2, "vss"), contacts(l2, "vss"), vss_c{g2_opts}),
                 l2 := row("M3", sd = "up"),
             ],
-            symmetry = [mirror_y(nets = {{"b": "c"}})],
+            symmetry = [s_right := mirror_y(nets = {{"b": "c"}})],
         ),
     ],
     statements = [
-        align_axes(left, right),
+        align_lines(axis(s_left), axis(s_right)),
     ],
 )
 "#
@@ -424,7 +424,7 @@ fn column_joining_opposite_aligned_rails_lowers_and_passes_drc() {
     };
     let rail_plus_strap = r#"layout(
     frames = [
-        left := frame(
+        frame(
             columns = [
                 left_end(u1, g1, l1),
                 right_end(u1, g1, l1),
@@ -435,21 +435,21 @@ fn column_joining_opposite_aligned_rails_lowers_and_passes_drc() {
                 g1 := rail("vss", contacts(u1, "vss"), contacts(l1, "vss")),
                 l1 := row("M1", sd = "up"),
             ],
-            symmetry = [mirror_y(nets = {"a": "b"})],
+            symmetry = [s_left := mirror_y(nets = {"a": "b"})],
         ),
-        right := frame(
+        frame(
             columns = [left_end(u2, g2, l2), right_end(u2, g2, l2)],
             rows = [
                 u2 := row("M2", sd = "down"),
                 g2 := rail("vss", contacts(u2, "vss"), contacts(l2, "vss"), vss_c),
                 l2 := row("M3", sd = "up"),
             ],
-            symmetry = [mirror_y(nets = {"b": "c"})],
+            symmetry = [s_right := mirror_y(nets = {"b": "c"})],
         ),
     ],
     straps = [strap("vss", g1, vss_c, layer = "m2")],
     statements = [
-        align_axes(left, right),
+        align_lines(axis(s_left), axis(s_right)),
     ],
 )
 "#;

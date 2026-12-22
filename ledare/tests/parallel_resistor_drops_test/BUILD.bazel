@@ -64,7 +64,6 @@ ledare_verification(
 # through DRC, LVS and extraction with no leaf-level simulations.
 fixture_block(
     name = "res_short",
-    checked_interface = True,
     exceptions = ":parallel_resistor_drops_exceptions",
     layout = "res_leaf.stk",
     parameters = {
@@ -82,7 +81,6 @@ fixture_block(
 
 fixture_block(
     name = "res_long",
-    checked_interface = True,
     exceptions = ":parallel_resistor_drops_exceptions",
     layout = "res_leaf.stk",
     parameters = {
@@ -117,7 +115,6 @@ ledare_verification(
 # symmetry calibration planning, readings, and report on both PDKs.
 fixture_block(
     name = "parallel_resistor_drops",
-    checked_interface = True,
     children = {
         "long_res": ":res_long",
         "short_res": ":res_short",
@@ -249,7 +246,6 @@ ledare_verification(
 # holds its point (matched_pair.stk).
 fixture_block(
     name = "matched_pair",
-    checked_interface = True,
     layout = "matched_pair.stk",
     parameters = {
         pdk: {

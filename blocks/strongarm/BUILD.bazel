@@ -120,7 +120,6 @@ ledare_values(
 ledare_block(
     name = "strongarm",
     srcs = [],
-    checked_interface = True,
     exceptions = ":strongarm_shared_exceptions",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "strongarm.stk",
@@ -177,7 +176,6 @@ ledare_values(
 ledare_variant(
     name = "strongarm_four_tracks",
     block = ":strongarm",
-    checked_interface = True,
     exceptions = ":strongarm_shared_exceptions",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout_golden = "golden/strongarm_four_tracks_layout_golden.txtpb",

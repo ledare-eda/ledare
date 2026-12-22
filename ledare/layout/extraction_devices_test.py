@@ -185,9 +185,13 @@ class ExtractionDevicesTest(unittest.TestCase):
                     script = (
                         "def layout():\n"
                         f'    place_rows([resistors("r", "R1", tap = "down"{turn})])\n'
-                        '    export("a", contacts("r", "a")[0])\n'
-                        '    export("b", contacts("r", "b")[0])\n'
-                        '    export("vss", terminal("r_rail", source = "r.rail"))\n'
+                        "    return interface(\n"
+                        "        ports = [\n"
+                        '            port("a", contacts("r", "a")[0]),\n'
+                        '            port("b", contacts("r", "b")[0]),\n'
+                        '            port("vss", terminal("r_rail", source = "r.rail")),\n'
+                        "        ],\n"
+                        "    )\n"
                     )
                     return _passive(block, self.pdk, script)
 
@@ -204,8 +208,12 @@ class ExtractionDevicesTest(unittest.TestCase):
                 script = (
                     "def layout():\n"
                     '    place_rows([capacitors("c", "C1", contacts = "right")])\n'
-                    '    export("a", contacts("c", "a")[0])\n'
-                    '    export("b", contacts("c", "b")[0])\n'
+                    "    return interface(\n"
+                    "        ports = [\n"
+                    '            port("a", contacts("c", "a")[0]),\n'
+                    '            port("b", contacts("c", "b")[0]),\n'
+                    "        ],\n"
+                    "    )\n"
                 )
                 return _passive(block, self.pdk, script)
 

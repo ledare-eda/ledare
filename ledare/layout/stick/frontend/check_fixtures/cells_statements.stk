@@ -2,6 +2,15 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("vdd", w_vdd),
+            port("vss", w_vss),
+            forward("XC.clk"),
+            forward("XC.outn"),
+            forward("XC.outp"),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -17,25 +26,23 @@ layout(
                     "XC",
                     above = [
                         t_vdd := track(
-                            wire(
+                            w_vdd := wire(
                                 "vdd",
                                 contacts(comparator, "vdd"),
                                 layer = "m1",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                     ],
                     below = [
                         t_vss := track(
-                            wire(
+                            w_vss := wire(
                                 "vss",
                                 vss_left,
                                 contacts(comparator, "vss"),
                                 vss_right,
                                 layer = "m1",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                     ],
@@ -55,7 +62,6 @@ layout(
         exact_gap(comparator, arrays, 0),
         meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
         meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
-        pass_through(comparator, arrays),
         exclude_fill(
             arrays,
             why = """

@@ -49,7 +49,7 @@ f += 1
 bare_name_at_a_definition.stk:14:17: a bare name at a definition position: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `capacitor_units(...)`, `diodes(...)`, `cells(...)`, `rail(...)` or `track(...)`, and `vss` would be a thing defined elsewhere
                 vss,
                 ^^^
-bare_name_at_a_definition.stk:19:9: a bare name at a definition position: `statements` takes `spacing(...)`, `least_spaces(...)`, `least_widths(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `min_width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `meet(...)`, `line_up(...)`, `pass_through(...)`, `exclude_fill(...)`, `align_axes(...)`, `align_lines(...)` or `line_at(...)`, and `top` would be a thing defined elsewhere
+bare_name_at_a_definition.stk:19:9: a bare name at a definition position: `statements` takes `spacing(...)`, `least_spaces(...)`, `least_widths(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `min_width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `meet(...)`, `line_up(...)`, `exclude_fill(...)`, `align_lines(...)` or `line_at(...)`, and `top` would be a thing defined elsewhere
         top,
         ^^^
 
@@ -122,12 +122,12 @@ cells_statements_refused.stk:22:14: `meet`'s `a` is a set whole, `contact_set(of
 cells_statements_refused.stk:23:14: `meet`'s `a` is a reference to contacts, `contact_set(of, net)`, or a part of one, `inner(set, n)` or `outer(set, n)`
         meet(arrays, contact_set(right(arrays), "topn")),
              ^^^^^^
-cells_statements_refused.stk:24:9: this `pass_through` names no row of cells
+cells_statements_refused.stk:24:9: unknown word `pass_through`
         pass_through(),
-        ^^^^^^^^^^^^^^
-cells_statements_refused.stk:25:22: `pair` is a row, and this position takes a Cells
+        ^^^^^^^^^^^^
+cells_statements_refused.stk:25:9: unknown word `pass_through`
         pass_through(pair, arrays),
-                     ^^^^
+        ^^^^^^^^^^^^
 cells_statements_refused.stk:26:9: `exclude_fill` takes `why = `, which is left out
         exclude_fill(arrays),
         ^^^^^^^^^^^^^^^^^^^^
@@ -198,7 +198,151 @@ entries_that_are_formulas.stk:16:22: `straps` is a literal list, `[...]`: an ent
                      ^^^^^^^^^^^^^^^
 
 == every_word.stk
-reads, and prints back to itself
+reads, and prints:
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+gf180 = pdk() == "gf180mcuD"
+four = p().crossing == "four_tracks"
+wide = p().width != None and p().width > 2 * p().gap
+layer = {"gf180mcuD": "m2", "sky130A": "m3"}[pdk()]
+units = "R0 R1" if p().doubled else "R0"
+pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
+
+layout(
+    interface = interface(
+        ports = [
+            port("vss", sites = {"left": vss_left, "right": vss_right}),
+            port("inp", edge_part(inp, "bottom")),
+            port("inn", edge_part(inn, "bottom")),
+            port(
+                "tail",
+                sites = {
+                    "mid": between_joins(tail_mid, t_tail, bottom),
+                    "wire": between_joins(tail_wire, tail_mid, tail_left),
+                },
+            ),
+        ],
+        guarantees = [
+            abut("top", "left"),
+        ],
+    ),
+    frames = [
+        core := frame(
+            columns = [
+                vss_left := column("vss", to = ["top", "bottom"]),
+                left_end(top, pair, tail, bottom),
+                inp := column("inp", over = contact_set(left(pair), "inp"), to = "bottom"),
+                tail_left := column("tail", layer = layer, when = four),
+                tail_mid := column("tail", why = "the tail's pin"),
+                inn := column("inn", unordered = [tail], to = "bottom"),
+                right_end(top, pair, tail, bottom),
+                vss_right := column("vss", min_width = pin_width, to = ["top", "bottom"]),
+            ],
+            rows = [
+                top := rail("vss", vss_left, vss_right, contact_rows = 2, width = p().gap),
+                pair := row(
+                    "M1 M2 | M2 M1",
+                    above = [t_out := track(wire("out", contacts(pair, "out"), end()))],
+                    sd = "up",
+                    dummies = 1,
+                    butted = False,
+                ),
+                t_inputs := track(
+                    wire("inp", [gate(left(pair), "inp"), inp]),
+                    wire("inn", inn, gate(right(pair), "inn")),
+                ),
+                t_tail := track(
+                    tail_wire := wire(
+                        "tail",
+                        [contacts(pair, "tail"), contacts(tail, "tail", cuts = "two_x"), tail_mid],
+                        tail_via := via(tail_left, cuts = "one"),
+                        layer = "m2",
+                        cuts = None,
+                        to = "right",
+                    ),
+                ),
+                tail := row(
+                    "M0 | M0",
+                    below = [
+                        t_bias := track(
+                            wire(
+                                "bias",
+                                gate(tail, "bias", head_cuts = "one" if four else None),
+                                to = ["left", "right"],
+                            ),
+                        ),
+                    ],
+                    sd = "down",
+                ),
+                bottom := rail(
+                    "vss",
+                    contacts(tail, "vss"),
+                    vss_left,
+                    via(vss_right, cuts = "two_y"),
+                    ring = top,
+                ),
+            ],
+            straps = [
+                strap(
+                    "tail",
+                    tail_mid,
+                    [contacts(tail, "tail"), tail_left],
+                    layer = "m3",
+                    cuts = "one",
+                ),
+                strap("bias", contacts(tail, "bias"), gate(tail, "bias"), when = not four),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"inp": "inn"},
+                    columns = {vss_left: vss_right, inp: inn, tail_mid: tail_mid},
+                ),
+                mirror_y(within = [top, bottom], about = t_tail),
+                half_turn(
+                    nets = {"inp": "inn"},
+                    within = [pair, tail],
+                    about = [contact_set(pair, "tail"), contact_set(tail, "tail")],
+                    when = gf180 and not four,
+                ),
+            ],
+        ),
+        passives := frame(
+            columns = [
+                left_end(chain, body, cap),
+                end_column := column("vss"),
+                right_end(chain, body, cap),
+            ],
+            rows = [
+                chain := resistors(units, body := rail("vss"), tap = "down", turned = ["R0"]),
+                cap := capacitors("C0", contacts = "left"),
+            ],
+        ),
+    ],
+    align = "top",
+    straps = [
+        strap("vss", bottom, body, layer = "m2"),
+    ],
+    statements = [
+        spacing(["inp"], ["inn", "tail"], times = 2),
+        least_spaces(nets = ["inp"], layers = ["diff"], why = "a reason", when = gf180),
+        least_widths(nets = ["tail"], layers = ["m3"], why = "a reason"),
+        no_end_pads(nets = ["tail"], layers = ["m3"], why = "a reason"),
+        clear(pair),
+        clear(pair, tail),
+        same_metal(["M1", "M2"], coverage = "equal"),
+        min_width(["vss"], p().width, layers = ["m2", "m3"], when = wide),
+        shield("bias", by = "vss"),
+        allow_unrelated_conductors(["M0"], why = "a reason"),
+        require(p().count >= 1, why = "a count"),
+        single_cuts(["vss"]),
+        left_of(tail_via, tail_wire, layers = ["m2"]),
+        above(t_out, t_inputs),
+        least_gap(core, passives, p().width),
+        exact_gap(chain, cap, 400),
+        most_gap(inp, inn, 1000, why = "the inputs' columns side by side"),
+    ],
+)
 
 == exclude_fill_passives.stk
 reads, and prints back to itself
@@ -282,37 +426,34 @@ h = p().label == 1
 formula_does_not_type.stk:12:5: `==` compares `None` with `None`
 i = None == None
     ^^^^^^^^^^^^
-formula_does_not_type.stk:19:43: `column`'s `layer` is of type `Layer?`, and this formula is of type `"m6"`
-                a_ := column("a", layer = "m6", to = "left", pin = "up"),
+formula_does_not_type.stk:17:18: `abut`'s `edges` is of type `Edge`, and this formula is of type `"up"`
+            abut("up"),
+                 ^^^^
+formula_does_not_type.stk:25:43: `column`'s `layer` is of type `Layer?`, and this formula is of type `"m6"`
+                a_ := column("a", layer = "m6", to = "left"),
                                           ^^^^
-formula_does_not_type.stk:19:54: `column`'s `to` is of type `VEdges?`, and this formula is of type `"left"`
-                a_ := column("a", layer = "m6", to = "left", pin = "up"),
+formula_does_not_type.stk:25:54: `column`'s `to` is of type `VEdges?`, and this formula is of type `"left"`
+                a_ := column("a", layer = "m6", to = "left"),
                                                      ^^^^^^
-formula_does_not_type.stk:19:68: `column`'s `pin` is of type `(Bool | VEdge)?`, and this formula is of type `"up"`
-                a_ := column("a", layer = "m6", to = "left", pin = "up"),
-                                                                   ^^^^
-formula_does_not_type.stk:24:40: `row`'s `sd` is of type `Side`, and this formula is of type `"left"`
+formula_does_not_type.stk:30:40: `row`'s `sd` is of type `Side`, and this formula is of type `"left"`
                 pair := row("M1", sd = "left", dummies = True),
                                        ^^^^^^
-formula_does_not_type.stk:24:58: `row`'s `dummies` is of type `Int?`, and this formula is of type `Bool`
+formula_does_not_type.stk:30:58: `row`'s `dummies` is of type `Int?`, and this formula is of type `Bool`
                 pair := row("M1", sd = "left", dummies = True),
                                                          ^^^^
-formula_does_not_type.stk:25:52: `capacitors`' `contacts` is of type `HEdge`, and this formula is of type `"up"`
+formula_does_not_type.stk:31:52: `capacitors`' `contacts` is of type `HEdge`, and this formula is of type `"up"`
                 cap := capacitors("C1", contacts = "up"),
                                                    ^^^^
-formula_does_not_type.stk:31:28: `min_width`'s `value` is of type `Int?`, and this formula is of type `"wide"`
+formula_does_not_type.stk:37:28: `min_width`'s `value` is of type `Int?`, and this formula is of type `"wide"`
         min_width(["vss"], "wide"),
                            ^^^^^^
-formula_does_not_type.stk:32:39: `spacing`'s `times` is of type `Int`, and this formula is of type `Int?`
+formula_does_not_type.stk:38:39: `spacing`'s `times` is of type `Int`, and this formula is of type `Int?`
         spacing(["a"], ["b"], times = p().width),
                                       ^^^^^^^^^
-formula_does_not_type.stk:33:39: `same_metal`'s `coverage` is of type `Coverage`, and this formula is of type `"all"`
+formula_does_not_type.stk:39:39: `same_metal`'s `coverage` is of type `Coverage`, and this formula is of type `"all"`
         same_metal(["M1"], coverage = "all"),
                                       ^^^^^
-formula_does_not_type.stk:34:14: `abut`'s `edges` is of type `Edge`, and this formula is of type `"up"`
-        abut("up"),
-             ^^^^
-formula_does_not_type.stk:35:17: `require`'s `test` is of type `Bool`, and this formula is of type `Int`
+formula_does_not_type.stk:40:17: `require`'s `test` is of type `Bool`, and this formula is of type `Int`
         require(p().count, why = "w"),
                 ^^^^^^^^^
 
@@ -756,15 +897,15 @@ parts_refused.stk:26:20: `left_of`'s `b` is a reference, a name: a thing is defi
                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == pins_and_lists.stk
-pins_and_lists.stk:10:40: `column`'s `pin = [a, b]` names two things, the ends of the pin
+pins_and_lists.stk:10:34: unknown keyword: `column` has no `pin`
                 a := column("a", pin = [top]),
-                                       ^^^^^
-pins_and_lists.stk:11:40: `column`'s `pin = [a, b]` names two things, the ends of the pin
+                                 ^^^^^^^^^^^
+pins_and_lists.stk:11:34: unknown keyword: `column` has no `pin`
                 b := column("b", pin = [top, vss, top]),
-                                       ^^^^^^^^^^^^^^^
-pins_and_lists.stk:12:40: `column`'s `pin` is of type `(Bool | VEdge)?`, and this formula is of type `List["top"]`
+                                 ^^^^^^^^^^^^^^^^^^^^^
+pins_and_lists.stk:12:34: unknown keyword: `column` has no `pin`
                 c := column("c", pin = ["top"]),
-                                       ^^^^^^^
+                                 ^^^^^^^^^^^^^
 pins_and_lists.stk:19:33: `mirror_x`'s `nets` is a literal dict, `{"a": "b"}`, or `schematic()`, the images that the schematic's pairs give
                 mirror_x(nets = ["a"], columns = {vss: "vss"}, within = [top]),
                                 ^^^^^
@@ -902,18 +1043,20 @@ if True:
 ^^^^^^^^
 
 == strap_pins.stk
-reads, and prints back to itself
+strap_pins.stk:9:41: a `when` is a conjunction of switches: the names of `Bool` formulas, each maybe under `not`, joined by `and`; bind a condition to a name at the top of the file
+            port("outp", s_outp, when = p().doubled),
+                                        ^^^^^^^^^^^
 
 == strap_pins_refused.stk
-strap_pins_refused.stk:16:59: `strap`'s `pin` is of type `Bool?`, and this formula is of type `"left"`
+strap_pins_refused.stk:16:53: unknown keyword: `strap` has no `pin`
                 strap("vss", body, a, layer = "m2", pin = "left"),
-                                                          ^^^^^^
-strap_pins_refused.stk:17:59: `strap`'s `pin = [a, b]` names two things, the ends of the pin
+                                                    ^^^^^^^^^^^^
+strap_pins_refused.stk:17:53: unknown keyword: `strap` has no `pin`
                 strap("vss", body, a, layer = "m2", pin = [a]),
-                                                          ^^^
-strap_pins_refused.stk:18:63: `body` is a rail, and this position takes a Column
+                                                    ^^^^^^^^^
+strap_pins_refused.stk:18:53: unknown keyword: `strap` has no `pin`
                 strap("vss", body, a, layer = "m2", pin = [a, body]),
-                                                              ^^^^
+                                                    ^^^^^^^^^^^^^^^
 
 == strap_width.stk
 reads, and prints:
@@ -1402,6 +1545,6 @@ word_out_of_place.stk:14:22: `column(...)` can't stand here: `rows` takes `row(.
 word_out_of_place.stk:17:17: `wire(...)` can't stand here: `straps` takes `strap(...)`
                 wire("vss", vss),
                 ^^^^^^^^^^^^^^^^
-word_out_of_place.stk:22:9: `mirror_x(...)` can't stand here: `statements` takes `spacing(...)`, `least_spaces(...)`, `least_widths(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `min_width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `meet(...)`, `line_up(...)`, `pass_through(...)`, `exclude_fill(...)`, `align_axes(...)`, `align_lines(...)` or `line_at(...)`
+word_out_of_place.stk:22:9: `mirror_x(...)` can't stand here: `statements` takes `spacing(...)`, `least_spaces(...)`, `least_widths(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `min_width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `meet(...)`, `line_up(...)`, `exclude_fill(...)`, `align_lines(...)` or `line_at(...)`
         mirror_x(),
         ^^^^^^^^^^

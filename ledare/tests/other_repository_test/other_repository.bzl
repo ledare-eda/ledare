@@ -126,14 +126,21 @@ nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = 1000, l = 500)
 '''
 
 _DIAGRAM = """layout(
+    interface = interface(
+        ports = [
+            port("d", edge_part(d_col, "top")),
+            port("g", edge_part(g_col, "bottom")),
+            port("s", s_col),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(s_rail, m1),
-                d_col := column("d", to = "top", pin = "top"),
-                g_col := column("g", to = "bottom", pin = "bottom"),
+                d_col := column("d", to = "top"),
+                g_col := column("g", to = "bottom"),
                 right_end(s_rail, m1),
-                s_col := column("s", to = ["top", "bottom"], pin = True),
+                s_col := column("s", to = ["top", "bottom"]),
             ],
             rows = [
                 s_rail := rail("s", contacts(m1, "s"), s_col),

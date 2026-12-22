@@ -2,23 +2,45 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port(
+                "outn",
+                sites = {
+                    "c": edge_part(outn_col, "bottom"),
+                    "w": between_joins(w_outn, outn_col, vss_col),
+                },
+            ),
+            port("tail", between_joins(tail_col, t_out, bottom)),
+            port(
+                "vss",
+                sites = {
+                    "c": between_joins(vss_col, t_tail, bottom),
+                    "b": between_joins(bottom, vss_col, tail_col),
+                },
+            ),
+            port("vdd", edge_part(top, "right")),
+        ],
+        requires_from_parent = [
+            connect("outn", all_sites = True),
+            connect("vss", all_sites = True),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(top, pair, bottom),
-                outn_col := column("outn", to = "top", pin = "bottom"),
-                tail_col := column("tail", pin = [t_out, bottom]),
+                outn_col := column("outn", to = "top"),
+                tail_col := column("tail"),
                 right_end(top, pair, bottom),
-                vss_col := column("vss", pin = [t_tail, bottom]),
+                vss_col := column("vss"),
             ],
             rows = [
-                top := rail("vdd", to = "left", pin = "right"),
-                t_out := track(
-                    wire("outn", [contacts(pair, "outn"), outn_col], pin = [outn_col, vss_col]),
-                ),
+                top := rail("vdd", to = "left"),
+                t_out := track(w_outn := wire("outn", [contacts(pair, "outn"), outn_col])),
                 pair := row("M1 | M2", sd = "up"),
                 t_tail := track(wire("tail", [contacts(pair, "tail"), tail_col])),
-                bottom := rail("vss", vss_col, pin = [vss_col, tail_col]),
+                bottom := rail("vss", vss_col),
             ],
         ),
     ],

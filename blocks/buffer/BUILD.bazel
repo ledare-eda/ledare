@@ -209,7 +209,6 @@ ledare_values(
 ledare_block(
     name = "buffer",
     srcs = [],
-    checked_interface = True,
     # Its stages, whose parameters the build fills in from these targets,
     # so that each cell placed is one that its target's suite checks. The
     # first is the inverter at its own sizes and requirements, which the

@@ -68,8 +68,7 @@ emitted by `LedarePhysicalInterfaceEmit` (`name_<pdk>_interface_candidate.binpb`
 available for inspection even when validation fails.""",
         "interface_identity": """The File of the producer-generated
 ExpectedInterfaceIdentity (`name_<pdk>_interface_identity.binpb`) written by
-`LedarePhysicalInterfaceValidate` alongside `physical_interface`, or None for a
-legacy layout without checked physical interface declarations.""",
+`LedarePhysicalInterfaceValidate` alongside `physical_interface`.""",
         "interface_report": """The File of the InterfaceReport emitted by
 `LedarePhysicalInterfaceEmit` (`name_<pdk>_interface_report.binpb`), written
 even when interface checks fail.""",
@@ -79,8 +78,7 @@ variant, as `LedareBlockInfo.label`.""",
         "pdk_info": "The `PdkInfo` provider of the layout's process.",
         "physical_interface": """The File of the validated published
 PhysicalInterface (`name_<pdk>_physical_interface.binpb`), written by the
-separate `LedarePhysicalInterfaceValidate` gate action only on success, or None
-for a legacy layout without checked physical interface declarations.""",
+separate `LedarePhysicalInterfaceValidate` gate action only on success.""",
     },
 )
 
@@ -120,13 +118,11 @@ the one that its own layout drew, given to the parent as data, ...").""",
         "cells": """The File of the cells, a binary Library, as
 LedareLayoutInfo's `cells`.""",
         "interface_identity": """The File of the producer-generated
-ExpectedInterfaceIdentity, as LedareLayoutInfo's `interface_identity`, or None
-for a legacy layout without checked physical interface declarations.""",
+ExpectedInterfaceIdentity, as LedareLayoutInfo's `interface_identity`.""",
         "label": "The canonical repository-qualified Label of this block or variant.",
         "pdk": "The process.",
         "physical_interface": """The File of the published PhysicalInterface,
-as LedareLayoutInfo's `physical_interface`, or None for a legacy layout without
-checked physical interface declarations.""",
+as LedareLayoutInfo's `physical_interface`.""",
     },
 )
 
@@ -287,8 +283,8 @@ def _children_cells(info, pdk):
             fail("%s: its child in `%s`, %s, has no layout on %s, which its layout would place" % (info.block, field, child.block, pdk))
         iface = interfaces[pdk]
         ident = identities[pdk]
-        if (iface == None) != (ident == None):
-            fail("%s: its child in `%s`, %s, on %s must provide both physical_interface and interface_identity or neither" % (
+        if iface == None or ident == None:
+            fail("%s: its child in `%s`, %s, on %s must publish both physical_interface and interface_identity" % (
                 info.block,
                 field,
                 child.block,
@@ -300,8 +296,7 @@ def _children_cells(info, pdk):
 def _child_binding_inputs(children):
     """Builds child cell/binding CLI flags and input File lists for placement and drawing.
 
-    Legacy children pass `--child-binding=legacy|<field>|<target_label>`;
-    checked children pass
+    Every laid-out child passes
     `--child-binding=checked|<field>|<interface>|<expected_identity>|<target_label>`.
     Keeping `target_label` last lets diagnostic labels contain `|` unambiguously.
     """
@@ -309,12 +304,9 @@ def _child_binding_inputs(children):
     child_files = list(cells)
     binding_flags = []
     for field, child, _, iface, ident in children:
-        if iface != None:
-            child_files.append(iface)
-            child_files.append(ident)
-            binding_flags.append("--child-binding=checked|%s|%s|%s|%s" % (field, iface.path, ident.path, str(child.label)))
-        else:
-            binding_flags.append("--child-binding=legacy|%s|%s" % (field, str(child.label)))
+        child_files.append(iface)
+        child_files.append(ident)
+        binding_flags.append("--child-binding=checked|%s|%s|%s|%s" % (field, iface.path, ident.path, str(child.label)))
     draw_flags = [
         # Each child's target, which errors name, and its cells.
         "--child-cells=%s|%s" % (child.block, c.path)
@@ -954,9 +946,10 @@ def _stick_actions(ctx, info, pdk, descriptor, made):
         "--drawn=" + lowered_drawn.path,
         "--lowered-rows=" + lowered_rows.path,
         "--drawing-bindings=" + local_drawing_bindings.path,
-    ] + (["--authored-interface-out=" + made.authored_interface.path] if made.authored_interface != None else []) + child_cells
+        "--authored-interface-out=" + made.authored_interface.path,
+    ] + child_cells
     inputs = [source, declarations, statements, rows, expanded, parts, levels[0].cells] + draw_variant + child_files
-    outputs = [made.gds, made.cells, made.drawing, made.drawn_circuit, ctx.outputs.circuit, choices, lowered_drawn, lowered_rows, local_drawing_bindings] + ([made.authored_interface] if made.authored_interface != None else [])
+    outputs = [made.gds, made.cells, made.drawing, made.drawn_circuit, ctx.outputs.circuit, choices, lowered_drawn, lowered_rows, local_drawing_bindings, made.authored_interface]
     ctx.actions.run(
         executable = draw,
         arguments = arguments,
@@ -1150,9 +1143,10 @@ def _script_actions(ctx, info, pdk, descriptor, made):
         "--drawn=" + lowered_drawn.path,
         "--lowered-rows=" + lowered_rows.path,
         "--drawing-bindings=" + local_drawing_bindings.path,
-    ] + (["--authored-interface-out=" + made.authored_interface.path] if made.authored_interface != None else []) + child_cells
+        "--authored-interface-out=" + made.authored_interface.path,
+    ] + child_cells
     inputs = [declarations, statements, rows, expanded, parts, levels[0].cells] + draw_variant + child_files
-    outputs = [made.gds, made.cells, made.drawing, made.drawn_circuit, ctx.outputs.circuit, lowered_drawn, lowered_rows, local_drawing_bindings] + ([made.authored_interface] if made.authored_interface != None else [])
+    outputs = [made.gds, made.cells, made.drawing, made.drawn_circuit, ctx.outputs.circuit, lowered_drawn, lowered_rows, local_drawing_bindings, made.authored_interface]
     ctx.actions.run(
         executable = draw,
         arguments = arguments,
@@ -1299,53 +1293,45 @@ def _require_layout_tool(ctx, pdk_info, kind):
     return tool
 
 def _physical_interface_actions(ctx, info, pdk, descriptor, children, bindings, raw_drawing_bindings, bound_drawing_bindings, authored, candidate, report, physical_interface, interface_identity):
-    """Emits the candidate physical interface + report and (when checked) gates publication.
+    """Emits the candidate physical interface + report and gates publication.
 
     Action 1 (`LedarePhysicalInterfaceEmit`) always writes `candidate` and
     `report` (even on check failure) so viewers and inspection targets never
     depend on validation success.
 
-    When `authored` (`interface_declarations`) is provided, Action 2
-    (`LedarePhysicalInterfaceValidate`) runs as the strict publishing gate that
-    emits BOTH `physical_interface` and its sibling producer expectation
-    `interface_identity` ONLY when `report.checked && report.passed`, all
-    digests/fingerprints/PDK rules match, and every consumed child's checked
-    interface matches its producer-generated expectation.
-
-    Legacy blocks without `interface_declarations` stay geometry-only: they
-    emit unvalidated inspection outputs (`checked=false, passed=false`) and
-    NEVER run `LedarePhysicalInterfaceValidate` or publish an unchecked
-    `physical_interface`. Neither action depends on any child's matching
-    judgment, bench, simulation, or sign-off.
+    Action 2 (`LedarePhysicalInterfaceValidate`) runs as the strict publishing
+    gate that emits BOTH `physical_interface` and its sibling producer
+    expectation `interface_identity` ONLY when `report.checked && report.passed`,
+    all digests/fingerprints/PDK rules match, and every consumed child's checked
+    interface matches its producer-generated expectation. Neither action depends
+    on any child's matching judgment, bench, simulation, or sign-off.
     """
     tool = ctx.attr._physical_interface_tool[DefaultInfo].files_to_run
     child_args = [
         "--child=%s|%s|%s|%s|%s" % (field, c.path, iface.path, ident.path, str(child.label))
         for field, child, c, iface, ident in children
-        if iface != None
     ]
     child_inputs = [
         f
         for _, _, c, iface, ident in children
-        if iface != None
         for f in (c, iface, ident)
     ]
     emit_args = [
         "emit",
+        "--checked",
         "--cells=" + ctx.outputs.cells.path,
         "--circuit=" + ctx.outputs.circuit.path,
         "--pdk-descriptor=" + descriptor.path,
         "--target-label=" + str(info.label),
         "--pdk=" + pdk,
+        "--authored-interface=" + authored.path,
         "--candidate=" + candidate.path,
         "--report=" + report.path,
     ]
-    emit_inputs = [ctx.outputs.cells, ctx.outputs.circuit, descriptor] + child_inputs
+    emit_inputs = [ctx.outputs.cells, ctx.outputs.circuit, descriptor, authored] + child_inputs
     emit_outputs = [candidate, report]
-    if authored != None:
-        emit_args.append("--checked")
-        emit_args.append("--authored-interface=" + authored.path)
-        emit_inputs.append(authored)
+    if info.layout_edit:
+        emit_args.append("--derive-outline")
     if bindings != None:
         emit_args.append("--bindings=" + bindings.path)
         emit_inputs.append(bindings)
@@ -1365,9 +1351,6 @@ def _physical_interface_actions(ctx, info, pdk, descriptor, children, bindings, 
         progress_message = "Emitting the physical interface candidate and report of %{label}",
     )
 
-    if authored == None:
-        return
-
     validate_args = [
         "validate",
         "--candidate=" + candidate.path,
@@ -1382,6 +1365,8 @@ def _physical_interface_actions(ctx, info, pdk, descriptor, children, bindings, 
         "--output-identity=" + interface_identity.path,
     ]
     validate_inputs = [candidate, report, ctx.outputs.cells, ctx.outputs.circuit, authored, descriptor] + child_inputs
+    if info.layout_edit:
+        validate_args.append("--derive-outline")
     if bindings != None:
         validate_args.append("--bindings=" + bindings.path)
         validate_inputs.append(bindings)
@@ -1409,30 +1394,20 @@ def _block_layout_impl(ctx):
     stem = ctx.label.name.removesuffix("_layout")
     drawn = ctx.actions.declare_file(ctx.outputs.gds.basename.removesuffix(".gds") + "_drawn.gds")
     authored_decl = ctx.file.interface_declarations or info.interface_declarations.get(pdk)
-    checked_from_layout = ctx.attr.checked_interface or getattr(info, "checked_interface", False)
-    if authored_decl != None and checked_from_layout:
-        fail("%s: cannot set both interface_declarations and checked_interface" % ctx.label)
-    authored_from_draw = ctx.actions.declare_file(stem + "_authored_interface.binpb") if checked_from_layout else None
+    authored_from_draw = ctx.actions.declare_file(stem + "_authored_interface.binpb")
     authored = authored_decl or authored_from_draw
     interface_candidate = ctx.actions.declare_file(stem + "_interface_candidate.binpb")
     interface_report = ctx.actions.declare_file(stem + "_interface_report.binpb")
-    if authored != None:
-        physical_interface = ctx.outputs.physical_interface or ctx.actions.declare_file(stem + "_physical_interface.binpb")
-        interface_identity = ctx.outputs.interface_identity or ctx.actions.declare_file(stem + "_interface_identity.binpb")
-        outputs = [
-            ctx.outputs.gds,
-            ctx.outputs.cells,
-            ctx.outputs.drawing,
-            ctx.outputs.circuit,
-            physical_interface,
-            interface_identity,
-        ]
-    else:
-        if ctx.outputs.physical_interface != None or ctx.outputs.interface_identity != None:
-            fail("%s: physical_interface and interface_identity outputs require interface_declarations or checked_interface" % ctx.label)
-        physical_interface = None
-        interface_identity = None
-        outputs = [ctx.outputs.gds, ctx.outputs.cells, ctx.outputs.drawing, ctx.outputs.circuit]
+    physical_interface = ctx.outputs.physical_interface or ctx.actions.declare_file(stem + "_physical_interface.binpb")
+    interface_identity = ctx.outputs.interface_identity or ctx.actions.declare_file(stem + "_interface_identity.binpb")
+    outputs = [
+        ctx.outputs.gds,
+        ctx.outputs.cells,
+        ctx.outputs.drawing,
+        ctx.outputs.circuit,
+        physical_interface,
+        interface_identity,
+    ]
 
     # The circuit as drawn, its cells' dummies and turned capacitors among
     # its devices, of which `layout_lvs` writes LVS's reference netlist.
@@ -1459,17 +1434,11 @@ def _block_layout_impl(ctx):
             drawing_bindings = ctx.actions.declare_file(unedited_stem + "_drawing_bindings.binpb"),
             authored_interface = authored_from_draw,
         )
-    elif authored != None:
+    else:
         raw_drawing_bindings = ctx.actions.declare_file(stem + "_raw_drawing_bindings.binpb")
         bound_drawing_bindings = ctx.actions.declare_file(stem + "_drawing_bindings.binpb")
         drawing_bindings = bound_drawing_bindings
         made = struct(gds = drawn, cells = ctx.outputs.cells, drawing = ctx.outputs.drawing, drawn_circuit = drawn_circuit, drawing_bindings = raw_drawing_bindings, authored_interface = authored_from_draw)
-        edited = made
-    else:
-        raw_drawing_bindings = ctx.actions.declare_file(stem + "_drawing_bindings.binpb")
-        bound_drawing_bindings = None
-        drawing_bindings = raw_drawing_bindings
-        made = struct(gds = drawn, cells = ctx.outputs.cells, drawing = ctx.outputs.drawing, drawn_circuit = drawn_circuit, drawing_bindings = raw_drawing_bindings, authored_interface = None)
         edited = made
     stick, choices, stick_view, stick_lines = _stick_actions(ctx, info, pdk, descriptor, made) if info.diagram else ([], [], None, None)
     script, script_view, script_lines = _script_actions(ctx, info, pdk, descriptor, made) if info.layout_script else ([], None, None)
@@ -1523,8 +1492,7 @@ def _block_layout_impl(ctx):
         # `interface_candidate` and `interface_report`: unvalidated candidate
         # and inspection report written even when validation fails.
         # `physical_interface` and `interface_identity`: validated published
-        # interface contract and its sibling producer expectation (empty for
-        # legacy layouts without `interface_declarations`).
+        # interface contract and its sibling producer expectation.
         OutputGroupInfo(
             choices = depset(choices),
             drawing_bindings = depset([drawing_bindings] if drawing_bindings != None else []),
@@ -1535,10 +1503,10 @@ def _block_layout_impl(ctx):
             fill_removed = depset([fill_removed]),
             gds = depset([drawn, ctx.outputs.gds]),
             interface_candidate = depset([interface_candidate]),
-            interface_identity = depset([interface_identity] if interface_identity != None else []),
+            interface_identity = depset([interface_identity]),
             interface_report = depset([interface_report]),
             layout_script = depset(script),
-            physical_interface = depset([physical_interface] if physical_interface != None else []),
+            physical_interface = depset([physical_interface]),
             stick = depset(stick),
         ),
         LedareLayoutInfo(
@@ -1565,7 +1533,6 @@ def _block_layout_impl(ctx):
             child_interfaces = {
                 field: iface
                 for field, _, _, iface, _ in children
-                if iface != None
             },
             circuit = ctx.outputs.circuit,
             declarations = view.declarations if view else None,
@@ -1737,7 +1704,6 @@ block_layout = rule(
         # says what to draw.
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         "cells": attr.output(mandatory = True),
-        "checked_interface": attr.bool(),
         "circuit": attr.output(mandatory = True),
         "drawing": attr.output(mandatory = True),
         "gds": attr.output(mandatory = True),

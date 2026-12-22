@@ -123,6 +123,15 @@ wells_between_caps = schematic_script(
 _WELLS_BETWEEN_CAPS_DIAGRAM = """top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 
 layout(
+    interface = interface(
+        ports = [
+            port("vdd", rail_u),
+            port("outn", w_on),
+            port("vss", ground),
+            port("inn", w_gn),
+            port("outp", w_op),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -135,16 +144,16 @@ layout(
             ],
             rows = [
                 c1 := capacitors("C1", contacts = "right"),
-                rail_u := rail("vdd", contacts(upper, "vdd"), vdd_col, pin = True),
+                rail_u := rail("vdd", contacts(upper, "vdd"), vdd_col),
                 t_on := track(
-                    wire("outn", on_col, contacts(upper, "outn"), to = "left", pin = True),
+                    w_on := wire("outn", on_col, contacts(upper, "outn"), to = "left"),
                 ),
                 upper := row("M1", sd = "up"),
-                ground := rail("vss", vss_col, pin = True),
-                t_gn := track(wire("inn", gate(lower, "inn"), to = "left", pin = True)),
+                ground := rail("vss", vss_col),
+                t_gn := track(w_gn := wire("inn", gate(lower, "inn"), to = "left")),
                 lower := row("M2", sd = "down"),
                 t_op := track(
-                    wire("outp", op_col, contacts(lower, "outp"), to = "left", pin = True),
+                    w_op := wire("outp", op_col, contacts(lower, "outp"), to = "left"),
                 ),
                 rail_l := rail("vdd", contacts(lower, "vdd"), vdd_col),
                 c2 := capacitors("C2", contacts = "right"),
@@ -189,6 +198,19 @@ wells_beside_caps = schematic_script(
 # space folded into it gives with no gap stated, which the lowering widens.
 _WELLS_BESIDE_CAPS_DIAGRAM = """top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 layout(
+    interface = interface(
+        ports = [
+            port("vdd", rail_u),
+            port("outn", w_on),
+            port("vss", ground),
+            port("inn", w_gn),
+            port("outp", w_op),
+            port("a1", a1_pin),
+            port("a2", a2_pin),
+            port("b1", b1_pin),
+            port("b2", b2_pin),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -198,16 +220,16 @@ layout(
                 vdd_col := column("vdd"),
             ],
             rows = [
-                rail_u := rail("vdd", contacts(upper, "vdd"), vdd_col, pin = True),
+                rail_u := rail("vdd", contacts(upper, "vdd"), vdd_col),
                 t_on := track(
-                    wire("outn", contacts(upper, "outn"), to = "left", pin = True),
+                    w_on := wire("outn", contacts(upper, "outn"), to = "left"),
                 ),
                 upper := row("M1", sd = "up"),
-                ground := rail("vss", vss_col, pin = True),
-                t_gn := track(wire("inn", gate(lower, "inn"), to = "left", pin = True)),
+                ground := rail("vss", vss_col),
+                t_gn := track(w_gn := wire("inn", gate(lower, "inn"), to = "left")),
                 lower := row("M2", sd = "down"),
                 t_op := track(
-                    wire("outp", contacts(lower, "outp"), to = "left", pin = True),
+                    w_op := wire("outp", contacts(lower, "outp"), to = "left"),
                 ),
                 rail_l := rail("vdd", contacts(lower, "vdd"), vdd_col),
             ],
@@ -217,12 +239,12 @@ layout(
         ),
         frame(
             columns = [
-                a1_pin := column("a1", to = "top", pin = True),
-                a2_pin := column("a2", to = "bottom", pin = True),
+                a1_pin := column("a1", to = "top"),
+                a2_pin := column("a2", to = "bottom"),
                 left_end(c1, tie, c2),
                 right_end(c1, tie, c2),
-                b1_pin := column("b1", to = "top", pin = True),
-                b2_pin := column("b2", to = "bottom", pin = True),
+                b1_pin := column("b1", to = "top"),
+                b2_pin := column("b2", to = "bottom"),
             ],
             rows = [
                 c1 := capacitors("C1", contacts = "right"),
@@ -269,6 +291,15 @@ pairs = schematic_script(
 _ONE_FRAME_PINNED = """top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 
 layout(
+    interface = interface(
+        ports = [
+            port("outn", w_on),
+            port("inp", w_gp),
+            port("vss", ground),
+            port("inn", w_gn),
+            port("outp", w_op),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -282,15 +313,15 @@ layout(
                 c1 := capacitors("C1", contacts = "right"),
                 rail_u := rail("vss", contacts(upper, "vss"), vss_col),
                 t_on := track(
-                    wire("outn", on_col, contacts(upper, "outn"), to = "left", pin = True),
+                    w_on := wire("outn", on_col, contacts(upper, "outn"), to = "left"),
                 ),
                 upper := row("M1", sd = "up"),
-                t_gp := track(wire("inp", gate(upper, "inp"), to = "left", pin = True)),
-                ground := rail("vss", vss_col, pin = True),
-                t_gn := track(wire("inn", gate(lower, "inn"), to = "left", pin = True)),
+                t_gp := track(w_gp := wire("inp", gate(upper, "inp"), to = "left")),
+                ground := rail("vss", vss_col),
+                t_gn := track(w_gn := wire("inn", gate(lower, "inn"), to = "left")),
                 lower := row("M2", sd = "down"),
                 t_op := track(
-                    wire("outp", op_col, contacts(lower, "outp"), to = "left", pin = True),
+                    w_op := wire("outp", op_col, contacts(lower, "outp"), to = "left"),
                 ),
                 rail_l := rail("vss", contacts(lower, "vss"), vss_col),
                 c2 := capacitors("C2", contacts = "right"),
@@ -322,12 +353,20 @@ def _diagram(with_rail: bool, exclude: bool, rail_gap_nm: int | None = None) -> 
     bands = "c1, tie, c2" if with_rail else "c1, c2"
     rows = (
         '                c1 := capacitors("C1", contacts = "right"),\n'
-        '                tie := rail("vss", pin = True),\n'
+        '                tie := rail("vss"),\n'
         '                c2 := capacitors("C2", contacts = "right"),\n'
         if with_rail
         else '                c1 := capacitors("C1", contacts = "right"),\n'
         '                c2 := capacitors("C2", contacts = "right"),\n'
     )
+    ports = [
+        '            port("a1", a1_pin),\n',
+        '            port("a2", a2_pin),\n',
+        '            port("b1", b1_pin),\n',
+        '            port("b2", b2_pin),\n',
+    ]
+    if with_rail:
+        ports.append('            port("vss", tie),\n')
     entries: list[str] = []
     if rail_gap_nm is not None:
         assert with_rail
@@ -344,15 +383,18 @@ def _diagram(with_rail: bool, exclude: bool, rail_gap_nm: int | None = None) -> 
         'top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]\n'
         "\n"
         "layout(\n"
+        "    interface = interface(\n"
+        "        ports = [\n" + "".join(ports) + "        ],\n"
+        "    ),\n"
         "    frames = [\n"
         "        frame(\n"
         "            columns = [\n"
-        '                a1_pin := column("a1", to = "top", pin = True),\n'
-        '                a2_pin := column("a2", to = "bottom", pin = True),\n'
+        '                a1_pin := column("a1", to = "top"),\n'
+        '                a2_pin := column("a2", to = "bottom"),\n'
         f"                left_end({bands}),\n"
         f"                right_end({bands}),\n"
-        '                b1_pin := column("b1", to = "top", pin = True),\n'
-        '                b2_pin := column("b2", to = "bottom", pin = True),\n'
+        '                b1_pin := column("b1", to = "top"),\n'
+        '                b2_pin := column("b2", to = "bottom"),\n'
         "            ],\n"
         "            rows = [\n"
         f"{rows}"
@@ -375,17 +417,24 @@ def _over_diagram(excluded_rows: str) -> str:
         'top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]\n'
         "\n"
         "layout(\n"
+        "    interface = interface(\n"
+        "        ports = [\n"
+        '            port("out", out_pin),\n'
+        '            port("x", x_pin),\n'
+        '            port("vss", body),\n'
+        "        ],\n"
+        "    ),\n"
         "    frames = [\n"
         "        frame(\n"
         "            columns = [\n"
-        '                out_pin := column("out", to = "top", pin = True),\n'
+        '                out_pin := column("out", to = "top"),\n'
         "                left_end(cc, rz, body),\n"
         "                right_end(cc, rz, body),\n"
-        '                x_pin := column("x", to = "top", pin = True),\n'
+        '                x_pin := column("x", to = "top"),\n'
         "            ],\n"
         "            rows = [\n"
         '                cc := capacitors("CC", contacts = "left"),\n'
-        '                rz := resistors("RZ", body := rail("vss", pin = True), tap = "down", turned = ["RZ"]),\n'
+        '                rz := resistors("RZ", body := rail("vss"), tap = "down", turned = ["RZ"]),\n'
         "            ],\n"
         "            straps = [\n"
         '                strap("out", out_pin, contacts(cc, "out"), layer = top),\n'

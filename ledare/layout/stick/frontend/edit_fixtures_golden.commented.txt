@@ -304,61 +304,61 @@ mirror.stk:19:29: the order writes the wire on "vss" of `t4` after the wire on "
 
 == references.stk: merge t_a t_b --order=upper,lower,upper
 edits:
-- 12                 tail_col := column("tail", pin = [t_b, t_b2]),
-+ 12                 tail_col := column("tail", pin = [t_a, t_b2]),
-+ 30                     wire("tail", [contacts(pair, "tail"), tail_col]),
-- 32                 t_b := track(wire("tail", [contacts(pair, "tail"), tail_col])),
-- 54                     within = [t_a, t_b],
-+ 54                     within = [t_a, t_a],
+-  9             port("tail", between_joins(tail_col, t_b, t_b2)),
++  9             port("tail", between_joins(tail_col, t_a, t_b2)),
++ 40                     wire("tail", [contacts(pair, "tail"), tail_col]),
+- 42                 t_b := track(wire("tail", [contacts(pair, "tail"), tail_col])),
+- 64                     within = [t_a, t_b],
++ 64                     within = [t_a, t_a],
 
 == references.stk: merge t_a t_b --order=upper,upper,lower
 refused:
-references.stk:32:30: the order writes the wire on "tail" of `t_b` after the wire on "inn" of `t_a`, which the written order stands right of it: a track's wires are written left to right (in gf180mcuD, sky130A)
+references.stk:42:30: the order writes the wire on "tail" of `t_b` after the wire on "inn" of `t_a`, which the written order stands right of it: a track's wires are written left to right (in gf180mcuD, sky130A)
                 t_b := track(wire("tail", [contacts(pair, "tail"), tail_col])),
                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == references.stk: merge t_b t_b2 --order=upper,lower
 refused:
-references.stk:51:17: this statement compares `t_b`, between `t_a` and `t_b`, and not `t_b2`: the merged track would hold wires that it doesn't compare
+references.stk:61:17: this statement compares `t_b`, between `t_a` and `t_b`, and not `t_b2`: the merged track would hold wires that it doesn't compare
                 mirror_x(
                 ^^^^^^^^^
-references.stk:12:50: `tail_col`'s pin is its piece between `t_b` and `t_b2`, which one track can't hold
-                tail_col := column("tail", pin = [t_b, t_b2]),
-                                                 ^^^^^^^^^^^
+references.stk:9:26: `between_joins` on `tail_col` brackets `t_b` and `t_b2`, which one track can't hold
+            port("tail", between_joins(tail_col, t_b, t_b2)),
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == references.stk: merge t_c t_d --order=upper,lower
 refused:
-references.stk:61:9: this statement stands `t_c` above `t_d`, of `t_c` and `t_d`, which one track can't: its wires stand side by side
+references.stk:71:9: this statement stands `t_c` above `t_d`, of `t_c` and `t_d`, which one track can't: its wires stand side by side
         above(t_c, t_d),
         ^^^^^^^^^^^^^^^
 
 == references.stk: move t_a --below=t_b
 refused:
-references.stk:51:17: the move changes the lines that this statement compares, from `t_a` to `t_b`: a move keeps the lines of each symmetry statement
+references.stk:61:17: the move changes the lines that this statement compares, from `t_a` to `t_b`: a move keeps the lines of each symmetry statement
                 mirror_x(
                 ^^^^^^^^^
 
 == references.stk: move t_b2 --above=t_a
 refused:
-references.stk:60:9: the move stands what this statement stands above the other, `t_a` above `t_b2`, below it
+references.stk:70:9: the move stands what this statement stands above the other, `t_a` above `t_b2`, below it
         above(t_a, t_b2),
         ^^^^^^^^^^^^^^^^
 
 == references.stk: split t_out t_out_p --below --wires=2
 refused, in the edited text that the refusing check read:
-references.stk:24:35: the edit leaves "outn" at `load`'s contacts of "outn" on `t_out` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
+references.stk:34:35: the edit leaves "outn" at `load`'s contacts of "outn" on `t_out` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
                     wire("outn", [contacts(load, "outn"), contacts(pair, "outn"), outn_col]),
                                   ^^^^^^^^^^^^^^^^^^^^^^
-references.stk:24:59: the edit leaves "outn" at `pair`'s contacts of "outn" on `t_out` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
+references.stk:34:59: the edit leaves "outn" at `pair`'s contacts of "outn" on `t_out` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
                     wire("outn", [contacts(load, "outn"), contacts(pair, "outn"), outn_col]),
                                                           ^^^^^^^^^^^^^^^^^^^^^^
-references.stk:24:83: the edit leaves "outn" at `outn_col` on `t_out` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
+references.stk:34:83: the edit leaves "outn" at `outn_col` on `t_out` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
                     wire("outn", [contacts(load, "outn"), contacts(pair, "outn"), outn_col]),
                                                                                   ^^^^^^^^
-references.stk:27:35: the edit leaves "outp" at `load`'s contacts of "outp" on `t_out_p` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
+references.stk:37:35: the edit leaves "outp" at `load`'s contacts of "outp" on `t_out_p` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
                     wire("outp", [contacts(load, "outp"), contacts(pair, "outp"), outp_col]),
                                   ^^^^^^^^^^^^^^^^^^^^^^
-references.stk:27:59: the edit leaves "outp" at `pair`'s contacts of "outp" on `t_out_p` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
+references.stk:37:59: the edit leaves "outp" at `pair`'s contacts of "outp" on `t_out_p` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
                     wire("outp", [contacts(load, "outp"), contacts(pair, "outp"), outp_col]),
                                                           ^^^^^^^^^^^^^^^^^^^^^^
 

@@ -49,8 +49,8 @@ pub(super) struct ConstraintAnalysis {
 
 pub(super) fn build_equivalences(input: &PlaceInput<'_>) -> Equivalences {
     let PlaceInput {
-        expanded,
         graph,
+        expanded,
         contacts_i,
         node_by_name,
         node_names,
@@ -176,7 +176,6 @@ pub(super) fn build_equivalences(input: &PlaceInput<'_>) -> Equivalences {
 
 pub(super) fn collect_x_constraints(input: &PlaceInput<'_>, eq: &Equivalences) -> XConstraints {
     let PlaceInput {
-        expanded,
         graph,
         contacts_i,
         row_env_nm,

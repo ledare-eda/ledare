@@ -424,11 +424,11 @@ fn split_apart(tail: &str, block: &str) -> String {
     """M0 over its tap."""
     place_rows([row("tail", "M0", sd = "up"), rail("ground", "vss")])
     {tail}
-    for pin in gate("tail", "bias"):
-        export("bias", pin)
-    for pin in contacts("tail", "tail"):
-        export("tail", pin)
-    export("vss", terminal("ground_pin", source = "ground.rail"))
+    return interface(ports = [
+        port("bias", gate("tail", "bias")[0]),
+        port("tail", contacts("tail", "tail")[0]),
+        port("vss", terminal("ground_pin", source = "ground.rail")),
+    ])
 
 def layout():
     {around}
@@ -688,9 +688,11 @@ fn a_subcell_pictures_two_passive_rows_only_with_top_to_bottom_before_place_rows
                     place_rows([capacitors(\"c1\", \"C1\", contacts = \"left\"), \
                     capacitors(\"c2\", \"C2\", contacts = \"left\")], \
                     images = [(\"c1\", \"c2\")])\n    \
-                    export(\"outn\", contacts(\"c1\", \"outn\")[0])\n    \
-                    export(\"outp\", contacts(\"c2\", \"outp\")[0])\n    \
-                    export(\"vss\", contacts(\"c1\", \"vss\")[0])\n\n\
+                    return interface(ports = [\n    \
+                        port(\"outn\", contacts(\"c1\", \"outn\")[0]),\n    \
+                        port(\"outp\", contacts(\"c2\", \"outp\")[0]),\n    \
+                        port(\"vss\", contacts(\"c1\", \"vss\")[0]),\n    \
+                    ])\n\n\
                     def layout():\n    place_rows([rail(\"top\", \"vdd\"), row(\"loads\", \
                     \"M3 M4\", sd = \"down\"), row(\"pair\", \"M1 M2\", sd = \"up\"), \
                     row(\"tail\", \"M0\", sd = \"up\"), resistors(\"bias\", \"R0 R1 R2\", tap = \"down\"), \
@@ -727,9 +729,11 @@ fn a_subcell_pictures_two_passive_rows_only_with_top_to_bottom_before_place_rows
                                 images = [(\"c1\", \"c2\")])\n    \
                                 [c1_vss] = contacts(\"c1\", \"vss\")\n    \
                                 correspondence(\"off_axis\", [(c1_vss, c1_vss)], kind = \"mirror_y\", about = (c1_vss, c1_vss))\n    \
-                                export(\"outn\", contacts(\"c1\", \"outn\")[0])\n    \
-                                export(\"outp\", contacts(\"c2\", \"outp\")[0])\n    \
-                                export(\"vss\", c1_vss)\n\n\
+                                return interface(ports = [\n    \
+                                    port(\"outn\", contacts(\"c1\", \"outn\")[0]),\n    \
+                                    port(\"outp\", contacts(\"c2\", \"outp\")[0]),\n    \
+                                    port(\"vss\", c1_vss),\n    \
+                                ])\n\n\
                                 def layout():\n    place_rows([rail(\"top\", \"vdd\"), row(\"loads\", \
                                 \"M3 M4\", sd = \"down\"), row(\"pair\", \"M1 M2\", sd = \"up\"), \
                                 row(\"tail\", \"M0\", sd = \"up\"), resistors(\"bias\", \"R0 R1 R2\", tap = \"down\"), \
@@ -836,14 +840,18 @@ def layout():
              place_rows([capacitors(\"c1\", \"C1\", contacts = \"left\"), \
              capacitors(\"c2\", \"C2\", contacts = \"left\")], \
              images = [(\"c1\", \"c2\")])\n    \
-             export(\"outn\", contacts(\"c1\", \"outn\")[0])\n    \
-             export(\"outp\", contacts(\"c2\", \"outp\")[0])\n    \
-             export(\"vss\", contacts(\"c1\", \"vss\")[0])\n\n\
+             return interface(ports = [\n    \
+                 port(\"outn\", contacts(\"c1\", \"outn\")[0]),\n    \
+                 port(\"outp\", contacts(\"c2\", \"outp\")[0]),\n    \
+                 port(\"vss\", contacts(\"c1\", \"vss\")[0]),\n    \
+             ])\n\n\
              def wrapper():\n    {wrapper_t2b}\
              place_rows([cells(\"inner\", cap)])\n    \
-             export(\"outn\", contacts(\"inner\", \"outn\")[0])\n    \
-             export(\"outp\", contacts(\"inner\", \"outp\")[0])\n    \
-             export(\"vss\", contacts(\"inner\", \"vss\")[0])\n\n\
+             return interface(ports = [\n    \
+                 port(\"outn\", contacts(\"inner\", \"outn\")[0]),\n    \
+                 port(\"outp\", contacts(\"inner\", \"outp\")[0]),\n    \
+                 port(\"vss\", contacts(\"inner\", \"vss\")[0]),\n    \
+             ])\n\n\
              def layout():\n    \
              left = frame(\"left\", [cells(\"sub\", wrapper)], top_to_bottom = True, axis = \"sub\")\n    \
              side = frame(\"side\", [rail(\"top\", \"vdd\"), row(\"loads\", \"M3 M4\", sd = \"down\"), \
@@ -1242,7 +1250,7 @@ fn a_subcells_run_refuses_a_net_of_a_capacitor_in_part_that_it_doesnt_export() {
         ran(&inputs, &text),
         "test.stk.star:1:5: \"mid\" crosses the cut of the subcell `t`, as \"CB\", of whose 2 \
          units it draws 1, the rest standing outside it, joins it: the subcell exports it \
-         (`export`), and it doesn't"
+         in `interface(ports = [...])`, and it doesn't"
     );
 }
 

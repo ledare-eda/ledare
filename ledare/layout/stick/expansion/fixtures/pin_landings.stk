@@ -2,6 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("vdd", sites = {"top": top, "mid": between_joins(w_vdd, a, b)}),
+        ],
+        requires_from_parent = [
+            connect("vdd", all_sites = True),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -11,9 +19,9 @@ layout(
                 right_end(top, load),
             ],
             rows = [
-                top := rail("vdd", pin = True),
+                top := rail("vdd"),
                 load := row("M3 M4", sd = "down"),
-                t_vdd := track(wire("vdd", [contacts(load, "vdd"), a, b], pin = [a, b])),
+                t_vdd := track(w_vdd := wire("vdd", [contacts(load, "vdd"), a, b])),
             ],
         ),
     ],

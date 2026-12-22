@@ -50,7 +50,7 @@ fn drains(wire: &str) -> String {
         frame(
             columns = [
                 left_end(upper, lower, ground),
-                c := column(\"tail\", to = \"top\", pin = True),
+                c := column(\"tail\", to = \"top\"),
                 right_end(upper, lower, ground),
             ],
             rows = [
@@ -503,7 +503,7 @@ fn track(wire: &str) -> String {
 }
 
 /// The column of "tail" to the top edge, which keeps the drains' wire's run.
-const COLUMN: &str = "                c := column(\"tail\", to = \"top\", pin = True),\n";
+const COLUMN: &str = "                c := column(\"tail\", to = \"top\"),\n";
 
 /// A track of "vss" whose wire takes M9's source, which escapes down into
 /// the gap that the drains' escapes cross, on `layer`.
@@ -662,7 +662,7 @@ fn several_joins_aligned_with_one_keep_its_plain_via() {
                   contacts(lower, \"vss\"))),\n                \
                   t_tail := track(wire(\"tail\", contacts(upper, \"tail\"), layer = \"m3\")),\n";
     let text = facing(
-        "                c := column(\"vss\", to = \"top\", pin = True),\n",
+        "                c := column(\"vss\", to = \"top\"),\n",
         tracks,
     );
     let expand = |other: (i64, i64)| {
@@ -791,7 +791,7 @@ fn aligned_joins_no_end_pads_respects_effective_stack_layers() {
         frame(
             columns = [
                 left_end(upper, lower, ground),
-                c := column(\"tail\", to = \"top\", pin = True),
+                c := column(\"tail\", to = \"top\"),
                 right_end(upper, lower, ground),
             ],
             rows = [
@@ -1042,11 +1042,11 @@ fn interior_bracketed_opposing_pair_creates_anchor_junctions() {
     frames = [
         frame(
             columns = [
-                c_left := column(\"tail\", to = \"top\", pin = True),
+                c_left := column(\"tail\", to = \"top\"),
                 left_end(upper, lower, ground),
-                c := column(\"tail\", to = \"top\", pin = True),
+                c := column(\"tail\", to = \"top\"),
                 right_end(upper, lower, ground),
-                c_right := column(\"tail\", to = \"top\", pin = True),
+                c_right := column(\"tail\", to = \"top\"),
             ],
             rows = [
                 upper := row(\"M9\", sd = \"down\"),
@@ -1123,10 +1123,9 @@ fn multi_column_bracket_shares_anchors_and_supports_pin_between() {
             rows = [
                 upper := row(\"M9\", sd = \"down\"),
                 t_tail := track(
-                    wire(
+                    w_tail := wire(
                         \"tail\",
                         [contacts(upper, \"tail\"), contacts(lower, \"tail\"), c, c2],
-                        pin = [c, c2],
                     ),
                 ),
                 lower := row(\"M0\", sd = \"up\"),
@@ -1134,11 +1133,22 @@ fn multi_column_bracket_shares_anchors_and_supports_pin_between() {
             ],
         ),
     ],
+    interface = interface(
+        ports = [
+            port(\"tail\", between_joins(w_tail, c, c2)),
+        ],
+    ),
 )
 ";
     let (found, _) = expanded_on_edited_facts(text, |rows| moved(rows, 0, 300), |_| {}).unwrap();
     closed(&found);
-    assert_eq!(sites(&found), [(SITE, "opposing_joins_on_track")]);
+    assert_eq!(
+        sites(&found),
+        [(
+            "w_tail/upper.tail.sd.1-lower.tail.sd.1",
+            "opposing_joins_on_track"
+        )]
+    );
     let graph = found.graph.as_option().unwrap();
     for name in ["c@t_tail", "c2@t_tail"] {
         let col = graph
@@ -1154,15 +1164,15 @@ fn multi_column_bracket_shares_anchors_and_supports_pin_between() {
         let on = col.on.as_option().expect("column landing on track");
         assert_eq!(
             (on.first.as_str(), on.second.as_str()),
-            ("t_tail.tail.left", "t_tail.tail.right")
+            ("w_tail.left", "w_tail.right")
         );
     }
     assert!(
         graph
             .exports
             .iter()
-            .any(|e| e.net == "tail" && e.segment == "t_tail.tail/left-right"),
-        "expected pin = between(c, c2) export: {:?}",
+            .any(|e| e.net == "tail" && e.segment == "w_tail/left-right"),
+        "expected between_joins(w_tail, c, c2) export: {:?}",
         graph.exports
     );
 }
@@ -1212,7 +1222,7 @@ fn bracket_straddling_and_split_axis_occurrences_stay_plain() {
         frame(
             columns = [
                 left_end(pair, tail, ground),
-                c := column(\"tail\", to = \"top\", pin = True),
+                c := column(\"tail\", to = \"top\"),
                 right_end(pair, tail, ground),
             ],
             rows = [
@@ -1257,7 +1267,7 @@ fn bracket_straddling_and_split_axis_occurrences_stay_plain() {
         frame(
             columns = [
                 left_end(pair, tail, ground),
-                c := column(\"tail\", to = \"top\", pin = True),
+                c := column(\"tail\", to = \"top\"),
                 right_end(pair, tail, ground),
             ],
             rows = [

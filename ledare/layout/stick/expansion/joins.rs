@@ -43,11 +43,10 @@ use std::collections::BTreeMap;
 use graph_rust_proto::ledare::routing::{Junction, node, segment};
 use stick_frontend::Span;
 use stick_frontend::variant::{
-    Def, Edge, Id, Item, Join, Landing, Line, Of, Pin, Place, Point, RailJoin, Set, Strap,
-    StrapJoin,
+    Def, Edge, Id, Item, Join, Landing, Line, Of, Place, Point, RailJoin, Set, Strap, StrapJoin,
 };
 
-use super::run::{Made, Part, Run};
+use super::run::{Part, Run};
 use super::stations::{StrapKind, strap_kind};
 use super::{Expander, StrapMade, Taken};
 use crate::contacts::{layer_of, window};
@@ -128,102 +127,10 @@ impl<'a> Expander<'a> {
         let Some(made) = self.run(&run) else {
             return;
         };
-        if let Some(pin) = &wire.pin {
-            let range = variant.thing(id).range;
-            self.run_pin(range, variant.name(id), &wire.net, pin, &run, &made);
-        }
         self.wires_made.insert(id, made);
     }
 
-    /// Exports the piece of a wire's run, `made`, that `pin` makes its pin:
-    /// `pin = True` each of its straight runs whole, as the lowering finds
-    /// them, one where it continues no cell's rail pin, and on each side of
-    /// one that it continues, and past a continuation's end, as a rail's two
-    /// sides taken on are two (`Made.runs`).
-    /// `range` and `who` are the wire's or the strap's place and name.
-    fn run_pin(&mut self, range: Span, who: String, net: &str, pin: &Pin, run: &Run, made: &Made) {
-        let pieces = match pin {
-            Pin::Whole => {
-                let runs: Vec<String> = made
-                    .runs
-                    .iter()
-                    .map(|run| made.pieces[run[0]].0.clone())
-                    .collect();
-                for piece in &runs {
-                    self.export(net, piece, true);
-                }
-                if !runs.is_empty() {
-                    return;
-                }
-                Vec::new()
-            }
-            Pin::Edge(edge) => {
-                let end = format!("{}.{edge}", run.name);
-                made.pieces
-                    .iter()
-                    .filter(|(_, a, b)| *a == end || *b == end)
-                    .map(|(p, ..)| p.clone())
-                    .collect()
-            }
-            Pin::Between(a, b) => {
-                // Each column's stops on the run: its own, or of one landed
-                // among the sets in its brackets, the two that it lands
-                // between, as the lowering may stand it anywhere between
-                // them.
-                let at = |this: &mut Self, column: Id| -> Option<(usize, usize)> {
-                    let stop = |node: &str| made.stops.iter().position(|s| s == node);
-                    if let Some(station) = this.stations.get(&(column, run.line))
-                        && let Some(i) = stop(&station.name)
-                    {
-                        return Some((i, i));
-                    }
-                    let (_, first, last) = made.landed.iter().find(|(c, ..)| *c == column)?;
-                    let (i, j) = (stop(first)?, stop(last)?);
-                    Some((i.min(j), i.max(j)))
-                };
-                // Of a column landed among the sets in its brackets, the
-                // pin is the run's own pieces between the stops that it
-                // lands between, which hold the landing wherever it stands:
-                // no metal of its own over the run, which the separation
-                // proof would hold apart from the pads at the run's stops,
-                // as shapes of one net that the routing doesn't join on
-                // that layer.
-                match (at(self, *a), at(self, *b)) {
-                    (Some((i0, i1)), Some((j0, j1))) => {
-                        let (i, j) = (i0.min(j0), i1.max(j1));
-                        let names: Vec<String> =
-                            made.pieces[i..j].iter().map(|(p, ..)| p.clone()).collect();
-                        // Pieces of one straight run are one pin, the
-                        // rectangle that they cover (`Export.parts`), as a
-                        // parent takes a port's pin: one rectangle. Not
-                        // pieces that continue a cell's rail pin, whose
-                        // parts the lowering holds to a pin of the rail,
-                        // which a pin between two columns beyond the rail
-                        // doesn't take: each is a pin of its own, as before.
-                        if names.len() > 1
-                            && made.runs.iter().any(|r| (i..j).all(|k| r.contains(&k)))
-                        {
-                            self.export_straight_pieces(net, &names);
-                            return;
-                        }
-                        names
-                    }
-                    _ => Vec::new(),
-                }
-            }
-        };
-        if pieces.is_empty() {
-            self.fail(
-                range,
-                format!("{who}'s pin is no piece of its run as the expansion draws it"),
-            );
-        }
-        for piece in pieces {
-            self.export(net, &piece, false);
-        }
-    }
-
-    /// Expands column `id`: its segments, its boundaries and its pin.
+    /// Expands column `id`: its segments and its boundaries.
     pub(super) fn column(&mut self, id: Id) {
         let variant = self.variant;
         let column = variant.column(id);
@@ -291,51 +198,10 @@ impl<'a> Expander<'a> {
                 },
             },
         );
-        let Some(pin) = &column.pin else {
-            return;
-        };
-        let exported: Vec<(String, bool)> = match pin {
-            Pin::Whole => pieces
-                .first()
-                .map(|(p, _)| (p.clone(), true))
-                .into_iter()
-                .collect(),
-            Pin::Edge(edge) => {
-                let at = if *edge == Edge::Top {
-                    0
-                } else {
-                    chain.len().saturating_sub(2)
-                };
-                pieces
-                    .iter()
-                    .filter(|(_, k)| *k == at)
-                    .map(|(p, _)| (p.clone(), false))
-                    .collect()
-            }
-            Pin::Between(a, b) => {
-                let at = |line: Id| chain.iter().position(|(.., lines)| lines.contains(&line));
-                match (at(*a), at(*b)) {
-                    (Some(i), Some(j)) => {
-                        let (i, j) = (i.min(j), i.max(j));
-                        pieces
-                            .iter()
-                            .filter(|(_, k)| i <= *k && *k < j)
-                            .map(|(p, _)| (p.clone(), false))
-                            .collect()
-                    }
-                    _ => Vec::new(),
-                }
-            }
-        };
-        // `resolve` refuses a pin that is no piece: all of a column that
-        // has no height, or between things that don't join it.
-        for (piece, run) in exported {
-            self.export(&column.net, &piece, run);
-        }
     }
 
-    /// Expands rail `id`: its straps to contacts, its landings, the metal
-    /// that it takes on beyond its ends, and its pin.
+    /// Expands rail `id`: its straps to contacts, its landings, and the metal
+    /// that it takes on beyond its ends.
     pub(super) fn rail(&mut self, id: Id) {
         let variant = self.variant;
         let rail = variant.rail(id);
@@ -537,73 +403,6 @@ impl<'a> Expander<'a> {
                 ends: ends.clone(),
             },
         );
-        let Some(pin) = &rail.pin else {
-            return;
-        };
-        let mut exported: Vec<(String, bool)> = Vec::new();
-        let both = [Edge::Left, Edge::Right].map(|e| edges.iter().any(|(at, ..)| *at == e));
-        match pin {
-            // To both edges, the rail is one pin from edge to edge, at its
-            // height and as wide as it is across: its pieces beyond each
-            // end and the rail's metal between, which a parent's rows read
-            // as a rail and continue at its width.
-            Pin::Whole if both == [true, true] => {
-                let pieces = |edge: Edge| -> Vec<String> {
-                    beyond_pieces
-                        .get(&edge)
-                        .map(|made| made.iter().map(|(p, _)| p.clone()).collect())
-                        .unwrap_or_default()
-                };
-                let (mut left, right) = (pieces(Edge::Left), pieces(Edge::Right));
-                // The piece at the left edge, which the export names, and
-                // the rest, its parts.
-                left.reverse();
-                let first = left.remove(0);
-                let parts: Vec<String> = left
-                    .into_iter()
-                    .chain(ends.get(&Edge::Left).cloned())
-                    .chain(right)
-                    .collect();
-                self.export_parts(&rail.net, &first, parts);
-                return;
-            }
-            Pin::Whole if !edges.is_empty() => {
-                exported = edges.iter().map(|(_, p, run)| (p.clone(), *run)).collect();
-            }
-            // Any pin of the rail is all of its metal, which the export
-            // makes the port's; a rail with none gets one of its own.
-            Pin::Whole => match pins.first() {
-                Some(pin) => exported.push((pin.clone(), false)),
-                None => {
-                    let pin = format!("{name}.pin");
-                    let what = format!("the pin of {}, the port's", variant.name(id));
-                    if self.rail_pin(&pin, &source, range, what) {
-                        exported.push((pin, false));
-                    }
-                }
-            },
-            Pin::Edge(edge) => {
-                exported = edges
-                    .iter()
-                    .filter(|(e, ..)| e == edge)
-                    .map(|(_, p, _)| (p.clone(), false))
-                    .collect();
-            }
-            Pin::Between(a, b) => {
-                for made in beyond_pieces.values() {
-                    let at = |column: Id| made.iter().position(|(_, c)| *c == Some(column));
-                    if let (Some(i), Some(j)) = (at(*a), at(*b)) {
-                        let (i, j) = (i.min(j), i.max(j));
-                        exported.extend(made[i + 1..=j].iter().map(|(p, _)| (p.clone(), false)));
-                    }
-                }
-            }
-        }
-        // `resolve` refuses a pin between two columns that don't both stand
-        // beyond one of the rail's ends.
-        for (at, run) in exported {
-            self.export(&rail.net, &at, run);
-        }
     }
 
     /// Expands `strap`; a `width` on one that makes no segment, whose
@@ -639,37 +438,27 @@ impl<'a> Expander<'a> {
             return true;
         }
         let iface_exported = self.variant.is_interface_strap_exported(strap);
-        if (strap.pin.is_some() || iface_exported)
-            && let Some(lone) = self.lone_pin(strap, strap.pin.is_some())
-        {
+        if iface_exported && let Some(lone) = self.lone_pin(strap) {
             if let (Some(id), Some(node)) = (strap_id, lone) {
                 self.labelled_straps
                     .insert(id, super::StrapExpanded::LonePin { node });
             }
             return true;
         }
-        let who = format!("the strap {name}");
-        let pieces = match strap_kind(self.variant, strap) {
+        match strap_kind(self.variant, strap) {
             StrapKind::Diode => {
                 let pieces = self.diode(strap, &name);
                 if let Some(id) = strap_id {
-                    self.labelled_straps.insert(
-                        id,
-                        super::StrapExpanded::Diode {
-                            pieces: pieces.clone(),
-                        },
-                    );
+                    self.labelled_straps
+                        .insert(id, super::StrapExpanded::Diode { pieces });
                 }
-                pieces
             }
             StrapKind::Rows => {
                 let links = self.rows_strap_links(strap, &name);
-                let pieces: Vec<String> = links.iter().map(|(p, ..)| p.clone()).collect();
                 if let Some(id) = strap_id {
                     self.labelled_straps
                         .insert(id, super::StrapExpanded::Rows { links });
                 }
-                pieces
             }
             StrapKind::Beside(line) => {
                 let Some(line) = line else {
@@ -746,9 +535,6 @@ impl<'a> Expander<'a> {
                 }
                 if let Some(made) = self.run(&run) {
                     self.rail_landings(strap, &name, &made);
-                    if let Some(pin) = &strap.pin {
-                        self.run_pin(strap.range, who, &strap.net, pin, &run, &made);
-                    }
                     if let Some(id) = strap_id {
                         self.labelled_straps.insert(
                             id,
@@ -764,39 +550,21 @@ impl<'a> Expander<'a> {
                 // Refused, with its diagnostics, as it draws nothing.
                 return true;
             }
-        };
-        // A strap between things one above the other, or a diode: each of
-        // its pieces a pin of its own, as `pin = True` makes them, its pin
-        // between two columns, which `resolve` refuses on a strap that joins
-        // none.
-        if let Some(pin) = &strap.pin {
-            if pieces.is_empty() {
-                self.fail(
-                    strap.range,
-                    format!("{who}'s pin is no piece of it as the expansion draws it"),
-                );
-            }
-            if matches!(pin, Pin::Whole) {
-                for piece in &pieces {
-                    self.export(&strap.net, piece, false);
-                }
-            }
         }
         false
     }
 
-    /// Where `strap`, a pin, takes one terminal alone, one contact or gate
-    /// strap of one set, and nothing else: the terminal's pin, on its own
-    /// metal, is the strap's pin, with no segment, as a pin of the graph
-    /// that an export names (decisions/routing.md, "A strap's `pin` ...").
-    /// Only a terminal whose metal holds the pad of a via from the metal
-    /// above, by the PDK's cut and enclosures (`PdkLayers::pads`), as a
-    /// resistor's terminals do; one that holds none, as a transistor's
-    /// contact window or sky130A's MIM capacitor's bottom terminal, is
-    /// refused, and so is a cell's pin, which draws nothing of the block's
-    /// own and is its pin by `pass_through`. A layer written otherwise than the terminal's is
-    /// refused. Whether it was such a strap, which it then expands whole.
-    fn lone_pin(&mut self, strap: &Strap, emit_export: bool) -> Option<Option<String>> {
+    /// Where `strap`, exported by `interface(...)`, takes one terminal alone,
+    /// one contact or gate strap of one set, and nothing else: the terminal's
+    /// pin, on its own metal, is the strap's pin, with no segment. Only a
+    /// terminal whose metal holds the pad of a via from the metal above, by
+    /// the PDK's cut and enclosures (`PdkLayers::pads`), as a resistor's
+    /// terminals do; one that holds none, as a transistor's contact window or
+    /// sky130A's MIM capacitor's bottom terminal, is refused, and so is a
+    /// cell's pin, which draws nothing of the block's own and should be
+    /// exported via `site(...)` / `forward(...)` in `interface(...)`. A layer
+    /// written otherwise than the terminal's is refused.
+    fn lone_pin(&mut self, strap: &Strap) -> Option<Option<String>> {
         let [join] = strap.joins.iter().flat_map(Item::joins).collect::<Vec<_>>()[..] else {
             return None;
         };
@@ -831,9 +599,8 @@ impl<'a> Expander<'a> {
         let refusal = match &self.variant.thing(of.band).def {
             Def::Cells(_) => Some(format!(
                 "{} are a child's pin, which a strap on it alone draws nothing of the block's own \
-                 around: make it the block's pin by `pass_through({})`",
+                 around: export it directly with `forward(...)` or `site(...)` in `interface(...)`",
                 t.set,
-                self.variant.name(of.band).trim_matches('`')
             )),
             // Its metal holds a parent's via from the metal above only where
             // it holds that via's pad, either way round: by the PDK's cut
@@ -889,9 +656,6 @@ impl<'a> Expander<'a> {
         }
         self.pin(t);
         let node = t.contact.name.clone();
-        if emit_export {
-            self.export(&strap.net, &node, false);
-        }
         Some(Some(node))
     }
 

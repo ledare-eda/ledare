@@ -1358,14 +1358,6 @@ fn rename(document: &mut Document, from: &str, to: &str) {
                 one(about, from, to);
             }
         }
-        for entry in &mut frame.thing.columns {
-            if let ColumnsEntry::Column(column) = entry
-                && let Some(Pin::Between { a, b, .. }) = &mut column.thing.pin
-            {
-                one(a, from, to);
-                one(b, from, to);
-            }
-        }
     }
     for statement in &mut document.layout.statements {
         if let StatementKind::Above { a, b, .. } | StatementKind::LeftOf { a, b, .. } =
@@ -1649,26 +1641,6 @@ fn merge(
             _ => {}
         }
     }
-    // A pin between the two, of a column of any frame, as a wire may join a
-    // column of another frame.
-    for frame in &document.layout.frames {
-        for entry in &frame.thing.columns {
-            if let ColumnsEntry::Column(column) = entry
-                && let Some(Pin::Between { a, b, range }) = &column.thing.pin
-                && ([a.name.as_str(), b.name.as_str()] == [upper, lower]
-                    || [a.name.as_str(), b.name.as_str()] == [lower, upper])
-            {
-                diagnostics.push(Diagnostic::new(
-                    *range,
-                    format!(
-                        "`{}`'s pin is its piece between `{upper}` and `{lower}`, which one track \
-                         can't hold",
-                        label(&column.label)
-                    ),
-                ));
-            }
-        }
-    }
     fn check_merge_access(
         access: &AccessExpr,
         upper: &str,
@@ -1849,57 +1821,9 @@ fn split(
             ));
         }
     }
-    // Of each column whose pin ends at the track, of any frame, as a wire may
-    // join a column of another frame, the tracks that its joins there go to.
     let mut after = document.clone();
-    let columns = after
-        .layout
-        .frames
-        .iter_mut()
-        .flat_map(|f| &mut f.thing.columns);
-    for entry in columns {
-        let ColumnsEntry::Column(column) = entry else {
-            continue;
-        };
-        let column_label = label(&column.label).to_string();
-        let Some(Pin::Between { a, b, range }) = &mut column.thing.pin else {
-            continue;
-        };
-        let goes: BTreeSet<Which> = wires
-            .iter()
-            .zip(order)
-            .filter(|(wire, _)| {
-                wire.thing
-                    .joins
-                    .iter()
-                    .flat_map(joins)
-                    .any(|join| match join {
-                        Join::Column(c) => c.name == column_label,
-                        Join::Via(via) => via.thing.column.name == column_label,
-                        _ => false,
-                    })
-            })
-            .map(|(_, which)| *which)
-            .collect();
-        for end in [a, b] {
-            if end.name != name {
-                continue;
-            }
-            if goes.len() > 1 {
-                diagnostics.push(Diagnostic::new(
-                    *range,
-                    format!(
-                        "`{column_label}`'s pin ends at `{name}`, whose joins with it the split \
-                         would put on both tracks"
-                    ),
-                ));
-            } else if goes.contains(&new) {
-                end.name = new_label.to_string();
-            }
-        }
-    }
     // Rewrite `between_joins(col, track, ...)` references in `interface(...)`
-    // the same way as legacy `Pin::Between` on columns.
+    // when a track referenced by an endpoint is split.
     #[allow(clippy::too_many_arguments)]
     fn split_access(
         access: &mut AccessExpr,

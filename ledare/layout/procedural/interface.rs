@@ -2260,15 +2260,16 @@ fn line_number(inputs: &Inputs, place: &Place) -> u32 {
     procedural_host::line_and_column(inputs.text(), place.call.start).0
 }
 
-/// Validates single-use declaration tracking, legacy-mixing rules, static port
-/// policies, landmark acyclicity, and emits `recorder.authored_interface`,
-/// `recorder.bound_lines`, `recorder.routing.graph.exports`, and `recorder.abut`.
+/// Validates single-use declaration tracking, static port policies, landmark
+/// acyclicity, and emits `recorder.authored_interface`, `recorder.bound_lines`,
+/// `recorder.routing.graph.exports`, and `recorder.abut`.
 pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnostic> {
     let mut errors = Vec::new();
 
     match recorder.returned_interface {
         None => {
-            // Legacy `return None` execution:
+            // No returned `interface(...)` (permitted only in partial unit
+            // fixtures with `check_ports_pinned == false`):
             // 1. Any `interface(...)` constructed and discarded is an error.
             for iface in &recorder.interfaces {
                 errors.push(Diagnostic::at(
@@ -2276,19 +2277,18 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                     "`interface(...)` was constructed but never returned from `layout()`",
                 ));
             }
-            // 2. Apply standalone `abut(...)` calls as legacy `recorder.abut`,
-            //    and flag any unused `port`, `connect`, or un-stated `line_at`.
+            // 2. Flag any unused interface declarations (including standalone
+            //    `abut(...)` outside a returned `interface(guarantees = [...])`).
             let decls = recorder.interface_decls.clone();
             for (id, decl) in decls.iter().enumerate() {
                 match &decl.kind {
-                    TrackedDeclKind::Abut { edges } => {
-                        if !decl.consumers.is_empty() {
-                            continue;
-                        }
-                        for edge in edges {
-                            if !recorder.abut.contains(edge) {
-                                recorder.abut.push(edge.clone());
-                            }
+                    TrackedDeclKind::Abut { .. } => {
+                        if decl.consumers.is_empty() {
+                            errors.push(Diagnostic::at(
+                                &decl.place,
+                                "unused `abut` declaration: pass it into a returned \
+                                 `interface(guarantees = [...])` or remove it",
+                            ));
                         }
                     }
                     TrackedDeclKind::Port { .. }
@@ -2383,16 +2383,7 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
             // Returned `interface(...)` execution!
             let iface = recorder.interfaces[returned_id].clone();
 
-            // 1. Reject mixing legacy `export(...)` with returned `interface(...)`.
-            for (_, place) in &recorder.exports {
-                errors.push(Diagnostic::at(
-                    place,
-                    "cannot mix legacy `export(...)` with a returned `interface(...)`: declare \
-                     every port inside `interface(ports = [...])`",
-                ));
-            }
-
-            // 2. Reject any other constructed `interface(...)` that wasn't returned.
+            // 1. Reject any other constructed `interface(...)` that wasn't returned.
             for (id, other) in recorder.interfaces.iter().enumerate() {
                 if id != returned_id {
                     errors.push(Diagnostic::at(

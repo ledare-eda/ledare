@@ -447,6 +447,13 @@ for pin in contacts("pair", "vss"):
     export("vss", pin)
 ```
 
+> **Note:** Imperative `export(...)` and standalone `abut(...)` statements are
+> retired. Every procedural `layout()` (and exporting private `subcell(...)`)
+> returns an explicit `interface(ports = [...], ...)` declaring its exported
+> ports, forwarded child sites, landmarks, abutment/continuation guarantees, and
+> parent requirements, and continues checked child rails via
+> `terminal(..., source = ..., continues = True)`.
+
 Before `place_rows`, which takes every one stated before it, three statements of
 Stick's speak of rows: `line_up` and `meet`, with the words that name their sets
 of pins, of rows of cells alone, and `exclude_fill` of rows of cells and passive

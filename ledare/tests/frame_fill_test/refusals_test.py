@@ -63,7 +63,6 @@ class _Files:
     parity: Path
     pair_only: Path
     unsettled_subcell: Path
-    off_axis_rail: Path
     unchecked_mos: Path
     borrowed_axis: Path
     borrowed_vertical_axis: Path
@@ -231,21 +230,21 @@ class RefusalsTest(unittest.TestCase):
                     words,
                 )
 
-    def test_align_axes_refuses_grid_parity_mismatch(self) -> None:
+    def test_align_lines_refuses_grid_parity_mismatch(self) -> None:
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
                 words = _refusal(_Files.parity, _CELLS, _Files.cells_descriptors, pdk)
                 self.assertIn("can't stand level on the", words)
                 self.assertIn("grid parity", words)
 
-    def test_align_axes_refuses_passive_row_pair_only_frame(self) -> None:
+    def test_align_lines_refuses_passive_row_pair_only_frame(self) -> None:
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
                 words = _refusal(_Files.pair_only, _CAPS, _Files.caps_descriptors, pdk)
                 self.assertIn("only by a pair of passive rows", words)
                 self.assertIn("subcell", words)
 
-    def test_align_axes_refuses_subcell_without_recorded_axis(self) -> None:
+    def test_align_lines_refuses_subcell_without_recorded_axis(self) -> None:
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
                 words = _refusal(
@@ -259,20 +258,6 @@ class RefusalsTest(unittest.TestCase):
                     "`within`) on one frame, so its drawing records no axis height",
                     words,
                 )
-
-    def test_align_axes_refuses_off_axis_rail_in_mirrored_frame(self) -> None:
-        for pdk in _PDKS:
-            with self.subTest(pdk=pdk):
-                words = _refusal(
-                    _Files.off_axis_rail,
-                    _COMP,
-                    _Files.comp_descriptors,
-                    pdk,
-                )
-                self.assertIn(
-                    "not on frame `right`'s horizontal `mirror_y` axis", words
-                )
-                self.assertIn("name frame `right` itself", words)
 
     def test_script_subcell_gets_no_mos_pair_credit_from_top_to_bottom_alone(
         self,
@@ -441,7 +426,6 @@ def main(argv: list[str]) -> None:
     p.add_argument("--parity", required=True)
     p.add_argument("--pair-only", required=True)
     p.add_argument("--unsettled-subcell", required=True)
-    p.add_argument("--off-axis-rail", required=True)
     p.add_argument("--unchecked-mos", required=True)
     p.add_argument("--borrowed-axis", required=True)
     p.add_argument("--borrowed-vertical-axis", required=True)
@@ -468,7 +452,6 @@ def main(argv: list[str]) -> None:
     _Files.parity = _runfile(args.parity)
     _Files.pair_only = _runfile(args.pair_only)
     _Files.unsettled_subcell = _runfile(args.unsettled_subcell)
-    _Files.off_axis_rail = _runfile(args.off_axis_rail)
     _Files.unchecked_mos = _runfile(args.unchecked_mos)
     _Files.borrowed_axis = _runfile(args.borrowed_axis)
     _Files.borrowed_vertical_axis = _runfile(args.borrowed_vertical_axis)

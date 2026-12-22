@@ -60,15 +60,15 @@ fn a_cells_pins_are_among_the_placed_rows_pins_by_row_instance_and_port() {
 
 #[test]
 fn a_cells_pin_enters_the_graph_with_what_meets_it() {
-    // The pin that `export` alone names passes through, and is no node; the
+    // The pin that `interface(...)` alone names forwards through, and is no node; the
     // one that a landing stands at is a node, after the landing.
     let text = program(&format!(
         "{DAC}[vdd] = contacts(\"comparator\", \"vdd\")\n\
-         export(\"vdd\", vdd)\n\
          [vss] = contacts(\"comparator\", \"vss\")\n\
          rise = land(\"vss_rise\", vss, top = \"m2\")\n\
          segment(\"vss_up\", rise, boundary(\"vss_top\", layer = \"m2\", side = \"top\"), \
-         layer = \"m2\", direction = \"up\")\n"
+         layer = \"m2\", direction = \"up\")\n\
+         return interface(ports = [port(\"vdd\", vdd)])\n"
     ));
     let outputs = run(&dac_inputs(&text)).unwrap_or_else(|e| panic!("{e:?}"));
     let graph = outputs
@@ -89,30 +89,68 @@ fn a_cells_pin_enters_the_graph_with_what_meets_it() {
         .collect();
     assert_eq!(names, ["vss_rise", "comparator.XC.vss", "vss_top"]);
     assert!(graph.exports.is_empty(), "{:?}", graph.exports);
-    let passed = &outputs.expanded.passed;
-    assert_eq!(passed.len(), 1);
-    assert_eq!(passed[0].port, "vdd");
-    assert_eq!(passed[0].contacts, ["comparator.XC.vdd"]);
+    let authored = outputs
+        .expanded
+        .authored_interface
+        .as_option()
+        .expect("authored_interface");
+    assert_eq!(authored.ports.len(), 1);
+    assert_eq!(authored.ports[0].name, "vdd");
+    let contacts: Vec<&str> = authored.ports[0]
+        .sites
+        .iter()
+        .flat_map(|s| s.leaves.iter())
+        .filter_map(|l| match &l.kind {
+            Some(expansion_rust_proto::ledare::stick::authored_access_leaf::Kind::ChildSite(
+                cs,
+            )) => Some(cs.contact.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(contacts, ["comparator.XC.vdd"]);
 }
 
 #[test]
 fn exports_of_one_port_are_one_entry_in_their_order() {
-    // As a diagram's `pass_through` writes each port that it passes once,
-    // with its pins row by row.
     let text = program(&format!(
-        "{DAC}export(\"vss\", terminal(\"a\", source = \"comparator.XC.vss\"))\n\
-         export(\"vdd\", terminal(\"b\", source = \"comparator.XC.vdd\"))\n\
-         for pin in contacts(\"arrays\", \"vss\"):\n    export(\"vss\", pin)\n"
+        "{DAC}arr = contacts(\"arrays\", \"vss\")\n\
+         return interface(\n\
+             ports = [\n\
+                 port(\"vss\", sites = {{\"cmp\": terminal(\"a\", source = \"comparator.XC.vss\"), \
+         \"xp\": arr[0], \"xn\": arr[1]}}),\n\
+                 port(\"vdd\", terminal(\"b\", source = \"comparator.XC.vdd\")),\n\
+             ],\n\
+             requires_from_parent = [connect(\"vss\", any_of = [\"cmp\", \"xp\", \"xn\"])],\n\
+         )\n"
     ));
     let outputs = run(&dac_inputs(&text)).unwrap_or_else(|e| panic!("{e:?}"));
-    let passed: Vec<(String, Vec<String>)> = outputs
+    let authored = outputs
         .expanded
-        .passed
+        .authored_interface
+        .as_option()
+        .expect("authored_interface");
+    let exported: Vec<(String, Vec<String>)> = authored
+        .ports
         .iter()
-        .map(|p| (p.port.clone(), p.contacts.clone()))
+        .map(|p| {
+            let cs = p
+                .sites
+                .iter()
+                .flat_map(|s| s.leaves.iter())
+                .filter_map(|l| match &l.kind {
+                    Some(
+                        expansion_rust_proto::ledare::stick::authored_access_leaf::Kind::ChildSite(
+                            cs,
+                        ),
+                    ) => Some(cs.contact.clone()),
+                    _ => None,
+                })
+                .collect();
+            (p.name.clone(), cs)
+        })
         .collect();
     assert_eq!(
-        passed,
+        exported,
         [
             (
                 "vss".to_string(),

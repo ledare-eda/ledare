@@ -101,13 +101,13 @@ layout(
         frame(
             columns = [
                 left_end(pair, ground),
-                inp_col := column(\"inp\", to = \"bottom\", pin = \"bottom\"),
-                outn_col := column(\"outn\", to = \"top\", pin = \"top\"),
+                inp_col := column(\"inp\", to = \"bottom\"),
+                outn_col := column(\"outn\", to = \"top\"),
                 tail_col := column(\"tail\"),
-                bias_col := column(\"bias\", to = [\"top\", \"bottom\"], pin = True),
-                vdd_col := column(\"vdd\", to = [\"top\", \"bottom\"], pin = True),
-                outp_col := column(\"outp\", to = \"top\", pin = \"top\"),
-                inn_col := column(\"inn\", to = \"bottom\", pin = \"bottom\"),
+                bias_col := column(\"bias\", to = [\"top\", \"bottom\"]),
+                vdd_col := column(\"vdd\", to = [\"top\", \"bottom\"]),
+                outp_col := column(\"outp\", to = \"top\"),
+                inn_col := column(\"inn\", to = \"bottom\"),
                 right_end(pair, ground),
             ],
             rows = [
@@ -122,7 +122,7 @@ layout(
                     wire(\"inp\", [gate(pair, \"inp\"), inp_col]),
                     wire(\"inn\", [gate(pair, \"inn\"), inn_col]),
                 ),
-                ground := rail(\"vss\", pin = True),
+                ground := rail(\"vss\"),
             ],
             symmetry = [
                 mirror_x(
@@ -136,6 +136,17 @@ layout(
             ],
         ),
     ],
+    interface = interface(
+        ports = [
+            port(\"inp\", edge_part(inp_col, \"bottom\")),
+            port(\"outn\", edge_part(outn_col, \"top\")),
+            port(\"bias\", bias_col),
+            port(\"vdd\", vdd_col),
+            port(\"outp\", edge_part(outp_col, \"top\")),
+            port(\"inn\", edge_part(inn_col, \"bottom\")),
+            port(\"vss\", ground),
+        ],
+    ),
 )
 ",
     )

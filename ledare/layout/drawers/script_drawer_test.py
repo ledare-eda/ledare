@@ -500,9 +500,13 @@ class DrawTest(unittest.TestCase):
                 '    r1 = cells("r1", "X1")\n'
                 '    r2 = cells("r2", "X2")\n'
                 "    place_rows([r1, r2])\n"
-                '    export("g", terminal("g_pin", source = "r1.X1.g"))\n'
-                '    export("s", terminal("s_pin", source = "r1.X1.s"))\n'
-                '    export("d", terminal("d_pin", source = "r2.X2.d"))\n'
+                "    return interface(\n"
+                "        ports = [\n"
+                '            port("g", terminal("g_pin", source = "r1.X1.g")),\n'
+                '            port("s", terminal("s_pin", source = "r1.X1.s")),\n'
+                '            port("d", terminal("d_pin", source = "r2.X2.d")),\n'
+                "        ],\n"
+                "    )\n"
             )
             parent_layout = script_drawer.ScriptLayout(
                 parent_gen,

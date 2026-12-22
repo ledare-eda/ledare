@@ -530,7 +530,7 @@ fn column_pin_ends(p: &mut Points, id: Id, frame: usize) {
     let v = p.ix.variant;
     let column = v.column(id);
     let access = v.interface_access_for(id);
-    if column.pin.is_none() && access.is_empty() {
+    if access.is_empty() {
         return;
     }
     // Its joins on its frame's lines, top to bottom.
@@ -567,13 +567,6 @@ fn column_pin_ends(p: &mut Points, id: Id, frame: usize) {
         };
         ends.extend(nearest.map(|&(_, line)| key(line)));
     };
-    if let Some(pin) = &column.pin {
-        match pin {
-            Pin::Whole => push_whole(&mut ends),
-            Pin::Edge(e) => push_edge(&mut ends, *e),
-            Pin::Between(a, b) => ends.extend([key(*a), key(*b)]),
-        }
-    }
     for expr in access {
         match expr {
             AccessExpr::Run { .. } | AccessExpr::RunAtEnd { .. } => push_whole(&mut ends),
@@ -1029,14 +1022,13 @@ fn wire_points(p: &mut Points, id: Id, wire: &Wire) {
         Some(Join::Via(via)) => Some(v.via(*via).column),
         _ => None,
     };
-    pins(p, &wire.pin, &keys, &edges, wire_column);
     for expr in v.interface_access_for(id) {
         match expr {
             AccessExpr::Run { .. } | AccessExpr::RunAtEnd { .. } => {
-                pins(p, &Some(Pin::Whole), &keys, &edges, wire_column);
+                pins(p, PinSpan::Whole, &keys, &edges, wire_column);
             }
             AccessExpr::EdgePart { edge, .. } => {
-                pins(p, &Some(Pin::Edge(*edge)), &keys, &edges, wire_column);
+                pins(p, PinSpan::Edge(*edge), &keys, &edges, wire_column);
             }
             AccessExpr::BetweenJoins { first, last, .. } => {
                 for ep in [first.as_ref(), last.as_ref()] {
@@ -1181,28 +1173,35 @@ fn horizontal<J>(items: &[Item<J>], to: &[Edge], unit_of: impl Fn(&J) -> Unit) -
     dirs
 }
 
+/// Span of a horizontal run exported by an interface access expression.
+enum PinSpan {
+    Whole,
+    Edge(Edge),
+    Between(Id, Id),
+}
+
 /// Marks the ends of a pin piece.
 fn pins(
     p: &mut Points,
-    pin: &Option<Pin>,
+    pin: PinSpan,
     keys: &[Key],
     edges: &[(Edge, Key)],
     column: impl Fn(usize) -> Option<Id>,
 ) {
     let edge_key = |e: Edge| edges.iter().find(|(x, _)| *x == e).map(|(_, k)| k.clone());
     match pin {
-        Some(Pin::Whole) => {
+        PinSpan::Whole => {
             let first = edge_key(Edge::Left).or_else(|| keys.first().cloned());
             let last = edge_key(Edge::Right).or_else(|| keys.last().cloned());
             for key in first.into_iter().chain(last) {
                 p.pin_end(&key);
             }
         }
-        Some(Pin::Edge(edge)) => {
-            if let Some(key) = edge_key(*edge) {
+        PinSpan::Edge(edge) => {
+            if let Some(key) = edge_key(edge) {
                 p.pin_end(&key);
             }
-            let near = if *edge == Edge::Left {
+            let near = if edge == Edge::Left {
                 keys.first()
             } else {
                 keys.last()
@@ -1211,14 +1210,13 @@ fn pins(
                 p.pin_end(&key);
             }
         }
-        Some(Pin::Between(a, b)) => {
+        PinSpan::Between(a, b) => {
             for (i, key) in keys.iter().enumerate() {
-                if column(i).is_some_and(|c| c == *a || c == *b) {
+                if column(i).is_some_and(|c| c == a || c == b) {
                     p.pin_end(&key.clone());
                 }
             }
         }
-        None => {}
     }
 }
 
@@ -1316,14 +1314,13 @@ fn rail_points(p: &mut Points, id: Id, rail: &Rail) {
         })
         .collect();
     let rail_column = |i: usize| columns.get(i).copied().flatten();
-    pins(p, &rail.pin, &keys, &edges, rail_column);
     for expr in v.interface_access_for(id) {
         match expr {
             AccessExpr::Run { .. } => {
-                pins(p, &Some(Pin::Whole), &keys, &edges, rail_column);
+                pins(p, PinSpan::Whole, &keys, &edges, rail_column);
             }
             AccessExpr::EdgePart { edge, .. } => {
-                pins(p, &Some(Pin::Edge(*edge)), &keys, &edges, rail_column);
+                pins(p, PinSpan::Edge(*edge), &keys, &edges, rail_column);
             }
             AccessExpr::RunAtEnd { edge, .. } => {
                 if let Some((_, key)) = edges.iter().find(|(e, _)| e == edge) {
@@ -1340,7 +1337,7 @@ fn rail_points(p: &mut Points, id: Id, rail: &Rail) {
                     _ => None,
                 };
                 if let (Some(a), Some(b)) = (col_of(first), col_of(last)) {
-                    pins(p, &Some(Pin::Between(a, b)), &keys, &edges, rail_column);
+                    pins(p, PinSpan::Between(a, b), &keys, &edges, rail_column);
                 }
             }
             _ => {}
@@ -1487,9 +1484,6 @@ fn strap_points(p: &mut Points, strap: &Strap) {
                 }
             }
         };
-        if strap.pin.is_some() {
-            mark_all(p);
-        }
         if let Some(strap_id) = v.strap_id(strap) {
             for expr in v.interface_access_for(strap_id) {
                 match expr {
@@ -1722,20 +1716,7 @@ fn strap_points(p: &mut Points, strap: &Strap) {
         let of = if last { sets.last() } else { sets.first() }.copied()?;
         Some(set_key(of, net, gate))
     };
-    let mut ends: Vec<Key> = match strap.pin {
-        Some(Pin::Whole) => end_of(strap.joins.first(), false)
-            .into_iter()
-            .chain(end_of(strap.joins.last(), true))
-            .collect(),
-        Some(Pin::Between(a, b)) => keys
-            .iter()
-            .filter(|(i, _)| {
-                matches!(joins[*i], StrapJoin::Via(via) if [a, b].contains(&v.via(*via).column))
-            })
-            .map(|(_, key)| key.clone())
-            .collect(),
-        _ => Vec::new(),
-    };
+    let mut ends: Vec<Key> = Vec::new();
     if let Some(strap_id) = v.strap_id(strap) {
         for expr in v.interface_access_for(strap_id) {
             match expr {

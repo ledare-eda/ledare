@@ -129,7 +129,6 @@ ledare_verification(
 # holds none of the subcells' pins.
 fixture_block(
     name = "cut_paired",
-    checked_interface = True,
     exceptions = ":cut_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "cut_paired.stk",
@@ -170,7 +169,6 @@ ledare_verification(
 # M2's gates across, beside M3's.
 fixture_block(
     name = "cut_turned",
-    checked_interface = True,
     exceptions = ":cut_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "cut_turned.stk",
@@ -212,7 +210,6 @@ ledare_verification(
 # width at which it continues the rail.
 fixture_block(
     name = "cut_upright",
-    checked_interface = True,
     exceptions = ":cut_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "cut_upright.stk",
@@ -523,6 +520,7 @@ layout_action_test(
     },
     mnemonic = "LedareLayout",
     outputs = {
+        "--authored-interface-out": "ledare/tests/subcell_test/cut_gf180mcuD_authored_interface.binpb",
         "--cells": "ledare/tests/subcell_test/cut_gf180mcuD_cells.binpb",
         "--choices": "ledare/tests/subcell_test/cut_gf180mcuD_choices.txtpb",
         "--circuit": "ledare/tests/subcell_test/cut_gf180mcuD_circuit.binpb",
@@ -811,7 +809,6 @@ ledare_verification(
 # (cut_paired_nested_test).
 fixture_block(
     name = "cut_paired_nested",
-    checked_interface = True,
     exceptions = ":cut_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "cut_paired_nested.stk",
@@ -970,7 +967,6 @@ ledare_verification(
 # (cut_turned_passives_test).
 fixture_block(
     name = "cut_turned_passives",
-    checked_interface = True,
     exceptions = "cut_turned_passives_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "cut_turned_passives.stk",

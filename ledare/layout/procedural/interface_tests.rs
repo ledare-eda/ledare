@@ -443,14 +443,27 @@ fn single_use_declaration_tracking_and_statement_rules() {
         "{err}"
     );
 
-    // 5. Mixing legacy `export(...)` with returned `interface(...)` rejected.
-    let mixed = program(&format!(
+    // 5. Retired imperative `export(...)` and standalone `abut(...)` are rejected.
+    let retired_export = program(&format!(
         "{dac_rows}\
          export(\"vss\", terminal(\"t\", source = \"vss.rail\"))\n\
          return interface(ports = [port(\"vdd\", xc.port(\"vdd\").site(\"left\")), port(\"vss\", rvss)])\n"
     ));
-    let err = err_text(&mixed, &checked_dac_inputs(&mixed, false));
-    assert!(err.contains("cannot mix legacy `export(...)`"), "{err}");
+    let err = err_text(&retired_export, &checked_dac_inputs(&retired_export, false));
+    assert!(err.contains("export"), "{err}");
+
+    let standalone_abut = program(&format!(
+        "{dac_rows}\
+         abut(\"left\")\n"
+    ));
+    let err = err_text(
+        &standalone_abut,
+        &checked_dac_inputs(&standalone_abut, false),
+    );
+    assert!(
+        err.contains("unused `abut` declaration") && err.contains("interface(guarantees = [...])"),
+        "{err}"
+    );
 }
 
 #[test]
@@ -757,7 +770,7 @@ fn only_and_without_reject_unkeyed_site_ref_and_accept_bare_pin_and_keyed_site()
          v0 = land(\"v0\", defaults[0], top = \"m4\")\n\
          v1 = land(\"v1\", defaults[1], top = \"m4\")\n\
          s = segment(\"s\", v0, v1, layer = \"m4\", direction = \"right\")\n\
-         export(\"vdd\", s)\n",
+         return interface(ports = [port(\"vdd\", s)])\n",
     );
     run(&checked_dac_inputs(&valid_src, false))
         .unwrap_or_else(|e| panic!("valid bare pin filter must succeed: {e:?}"));
@@ -769,7 +782,7 @@ fn only_and_without_reject_unkeyed_site_ref_and_accept_bare_pin_and_keyed_site()
          left_only = contacts(\"comparator\", \"vdd\", only = [site(\"XC.vdd\", \"left\")])\n\
          if len(left_only) != 1:\n\
          \x20\x20\x20\x20fail(\"expected 1 keyed site, got \" + str(len(left_only)))\n\
-         export(\"vdd\", left_only[0])\n",
+         return interface(ports = [port(\"vdd\", left_only[0])])\n",
     );
     run(&checked_dac_inputs(&valid_keyed_src, false))
         .unwrap_or_else(|e| panic!("valid keyed site filter must succeed: {e:?}"));

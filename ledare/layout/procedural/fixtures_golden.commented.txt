@@ -199,26 +199,6 @@ cells_exclude_fill_why.stk.star:10:5: `exclude_fill` takes `why = `, which is le
     exclude_fill("arrays")
     ^^^^^^^^^^^^^^^^^^^^^^
 
-== cells_export_net.stk.star on sky130A
-cells_export_net.stk.star:14:5: `thing` is the cell's pin `comparator.XC.vdd`, on "vdd", and `net` is "vss": a cell's pin passed through is a pin of its own net's port
-    export("vss", vdd)
-    ^^^^^^^^^^^^^^^^^^
-
-== cells_export_parts_cell_pin.stk.star on sky130A
-cells_export_parts_cell_pin.stk.star:18:5: `parts` names `vss_right_end`, at the cell's pin `comparator.XC.vss`, which is its child's metal, which no pin of the block's covers: export each piece that continues a cell's rail as a pin of its own, `export(net, piece)`
-    export("vss", right, parts = [end])
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-== cells_export_parts_terminal.stk.star on sky130A
-cells_export_parts_terminal.stk.star:10:5: `parts` makes one pin with a segment, and `vss_rail` is a terminal
-    export("vss", rail, parts = [rail])
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-== cells_export_twice.stk.star on sky130A
-cells_export_twice.stk.star:15:5: `export` passes the cell's pin `comparator.XC.vdd` twice, first at line 14
-    export("vdd", terminal("vdd_again", source = "comparator.XC.vdd"))
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
 == cells_frames.stk.star on sky130A
 cells_frames.stk.star:13:5: `meet` names `arrays`, which stands in another frame than `comparator`: `meet`'s rows are next to each other in one frame's list, as frames side by side stand as far apart as the rules between their shapes ask, their cells' among them
     meet(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp"))
@@ -1384,16 +1364,6 @@ provenance:
   row.tail: every_keyword.stk.star:16:13: the bound of the row `tail`, as the rows place it
   row.ground: every_keyword.stk.star:17:13: the bound of the row `ground`, as the rows place it
   row.divider: every_keyword.stk.star:18:13: the bound of the row `divider`, as the rows place it
-
-== export_run_of_terminal.stk.star
-export_run_of_terminal.stk.star:15:5: `run` exports the whole straight run that a segment is in, and `ground_pin` is a terminal
-    export("vss", terminal("ground_pin", source = "ground.rail"), run = True)
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-== export_unknown_net.stk.star
-export_unknown_net.stk.star:16:5: fixture has no net 'typo'
-    export("typo", terminal("ground_pin", source = "ground.rail"))
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == facing.stk.star
 declarations:
@@ -3859,6 +3829,11 @@ resistors_two_sizes.stk.star:8:5: resistors_two_sizes.stk.star:8: resistors('R1 
     place_rows([resistors("divider", "R1 R2", tap = "down")])
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== retired_export_refused.stk.star
+retired_export_refused.stk.star:14:5: Variable `export` not found, did you mean `port`?
+    export("vss", terminal("ground_pin", source = "ground.rail"))
+    ^^^^^^
+
 == ring.stk.star
 declarations:
   frame ""
@@ -4460,14 +4435,14 @@ statements:
   sided outp_reach.via above existing geometry on m2, its shape 0
 abut: top, bottom
 provenance:
-  pair.outp.sd.3: statements.stk.star:33:14: one of the contacts of `pair` on "outp"
-  pair.outn.sd.2: statements.stk.star:34:14: one of the contacts of `pair` on "outn"
-  outn_reach.via: statements.stk.star:35:12: the via `outn_reach.via`, the landing of the access `outn_reach`
-  outp_reach.via: statements.stk.star:36:13: the via `outp_reach.via`, the landing of the access `outp_reach`
-  outn_reach.escape: statements.stk.star:35:12: the segment `outn_reach.escape`, the escape of the access `outn_reach`
-  outp_reach.escape: statements.stk.star:36:13: the segment `outp_reach.escape`, the escape of the access `outp_reach`
-  outn_reach: statements.stk.star:35:12: the access `outn_reach` of `pair.outn.sd.2`, up to m2
-  outp_reach: statements.stk.star:36:13: the access `outp_reach` of `pair.outp.sd.3`, up to m2
+  pair.outp.sd.3: statements.stk.star:31:14: one of the contacts of `pair` on "outp"
+  pair.outn.sd.2: statements.stk.star:32:14: one of the contacts of `pair` on "outn"
+  outn_reach.via: statements.stk.star:33:12: the via `outn_reach.via`, the landing of the access `outn_reach`
+  outp_reach.via: statements.stk.star:34:13: the via `outp_reach.via`, the landing of the access `outp_reach`
+  outn_reach.escape: statements.stk.star:33:12: the segment `outn_reach.escape`, the escape of the access `outn_reach`
+  outp_reach.escape: statements.stk.star:34:13: the segment `outp_reach.escape`, the escape of the access `outp_reach`
+  outn_reach: statements.stk.star:33:12: the access `outn_reach` of `pair.outn.sd.2`, up to m2
+  outp_reach: statements.stk.star:34:13: the access `outp_reach` of `pair.outp.sd.3`, up to m2
   spacing("outp", "outn", times=2): statements.stk.star:21:5: the statement spacing("outp", "outn", times=2)
   min_width(("outp", "outn"), 400, layers="m2"): statements.stk.star:22:5: the statement min_width(("outp", "outn"), 400, layers="m2")
   min_width("bias", 300): statements.stk.star:23:5: the statement min_width("bias", 300)
@@ -5116,15 +5091,54 @@ subcells_statements.stk.star:10:5: `allow_unrelated_conductors` in the subcell `
 level_1/core/part.binpb
 level 1: core: devices ["M0", "M1", "M2"], instances [], subcells [], ports ["bias", "inn", "inp", "outn", "outp", "vss"], axis true
 -- the subcell core
-subcells_stray_export.stk.star:22:13: this export is of "tail", which crosses no cut of the subcell `core`: nothing outside it has "tail", no device or instance that it doesn't own, no rail of the rest of the block's layout and no port of the block, so no parent would join its pin
-            export(net, pin)
-            ^^^^^^^^^^^^^^^^
-subcells_stray_export.stk.star:22:13: this export is of "tail", which crosses no cut of the subcell `core`: nothing outside it has "tail", no device or instance that it doesn't own, no rail of the rest of the block's layout and no port of the block, so no parent would join its pin
-            export(net, pin)
-            ^^^^^^^^^^^^^^^^
-subcells_stray_export.stk.star:22:13: this export is of "tail", which crosses no cut of the subcell `core`: nothing outside it has "tail", no device or instance that it doesn't own, no rail of the rest of the block's layout and no port of the block, so no parent would join its pin
-            export(net, pin)
-            ^^^^^^^^^^^^^^^^
+subcells_stray_export.stk.star:16:21: the terminal `pair.inp.gate.1` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+        port("inp", gate("pair", "inp")[0]),
+                    ^^^^^^^^^^^^^^^^^^^
+subcells_stray_export.stk.star:17:21: the terminal `pair.inn.gate.0` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+        port("inn", gate("pair", "inn")[0]),
+                    ^^^^^^^^^^^^^^^^^^^
+subcells_stray_export.stk.star:18:22: the terminal `tail.bias.gate.0` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+        port("bias", gate("tail", "bias")[0]),
+                     ^^^^^^^^^^^^^^^^^^^^
+subcells_stray_export.stk.star:19:22: the terminal `pair.outp.sd.3` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+        port("outp", contacts("pair", "outp")[0]),
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_stray_export.stk.star:20:22: the terminal `pair.outn.sd.2` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+        port("outn", contacts("pair", "outn")[0]),
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_stray_export.stk.star:21:9: port("tail", ...) targets net "tail", which does not cross this private subcell's cut
+        port("tail", contacts("pair", "tail")[0]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_stray_export.stk.star:21:22: the terminal `pair.tail.sd.4` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+        port("tail", contacts("pair", "tail")[0]),
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_stray_export.stk.star:21:22: the terminal `pair.tail.sd.5` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+        port("tail", contacts("pair", "tail")[0]),
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_stray_export.stk.star:21:22: the terminal `pair.tail.sd.6` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+        port("tail", contacts("pair", "tail")[0]),
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_stray_export.stk.star:22:21: the terminal `ground_pin` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+        port("vss", terminal("ground_pin", source = "ground.rail")),
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_stray_export.stk.star:8:5: "bias" crosses the cut of the subcell `core`, as it is a port of the block: the subcell exports it in `interface(ports = [...])`, and it doesn't
+def core():
+    ^^^^
+subcells_stray_export.stk.star:8:5: "inn" crosses the cut of the subcell `core`, as it is a port of the block: the subcell exports it in `interface(ports = [...])`, and it doesn't
+def core():
+    ^^^^
+subcells_stray_export.stk.star:8:5: "inp" crosses the cut of the subcell `core`, as it is a port of the block: the subcell exports it in `interface(ports = [...])`, and it doesn't
+def core():
+    ^^^^
+subcells_stray_export.stk.star:8:5: "outn" crosses the cut of the subcell `core`, as it is a port of the block: the subcell exports it in `interface(ports = [...])`, and it doesn't
+def core():
+    ^^^^
+subcells_stray_export.stk.star:8:5: "outp" crosses the cut of the subcell `core`, as it is a port of the block: the subcell exports it in `interface(ports = [...])`, and it doesn't
+def core():
+    ^^^^
+subcells_stray_export.stk.star:8:5: "vss" crosses the cut of the subcell `core`, as it is a port of the block: the subcell exports it in `interface(ports = [...])`, and it doesn't
+def core():
+    ^^^^
 
 == subcells_tail.stk.star
 level_1/tail/part.binpb
@@ -5172,7 +5186,22 @@ subcells_twice.stk.star:23:39: the subcell `tail` is placed by the row of cells 
 level_1/tail/part.binpb
 level 1: tail: devices ["M0"], instances [], subcells [], ports ["bias", "tail", "vss"], axis false
 -- the subcell tail
-subcells_unexported.stk.star:8:5: "tail" crosses the cut of the subcell `tail`, as "M1", which it doesn't own, joins it: the subcell exports it (`export`), and it doesn't
+subcells_unexported.stk.star:11:12: crossing net "tail" of this private subcell has no active `port(...)` or `forward(...)` declaration in the returned `interface`
+    return interface(ports = [
+           ^^^^^^^^^^^^^^^^^^^
+subcells_unexported.stk.star:12:22: the terminal `tail.bias.gate.0` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+        port("bias", gate("tail", "bias")[0]),
+                     ^^^^^^^^^^^^^^^^^^^^
+subcells_unexported.stk.star:13:21: the terminal `ground_pin` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+        port("vss", terminal("ground_pin", source = "ground.rail")),
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_unexported.stk.star:8:5: "bias" crosses the cut of the subcell `tail`, as it is a port of the block: the subcell exports it in `interface(ports = [...])`, and it doesn't
+def tail():
+    ^^^^
+subcells_unexported.stk.star:8:5: "tail" crosses the cut of the subcell `tail`, as "M1", which it doesn't own, joins it: the subcell exports it in `interface(ports = [...])`, and it doesn't
+def tail():
+    ^^^^
+subcells_unexported.stk.star:8:5: "vss" crosses the cut of the subcell `tail`, as it is a port of the block: the subcell exports it in `interface(ports = [...])`, and it doesn't
 def tail():
     ^^^^
 

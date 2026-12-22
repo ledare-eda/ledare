@@ -113,9 +113,13 @@ def _draw_resistor(block: Block, pdk: pdk_lib.Pdk) -> Cell:
     script = (
         "def layout():\n"
         '    place_rows([resistors("r", "R1", tap = "down")])\n'
-        '    export("a", contacts("r", "a")[0])\n'
-        '    export("b", contacts("r", "b")[0])\n'
-        '    export("vss", terminal("r_rail", source = "r.rail"))\n'
+        "    return interface(\n"
+        "        ports = [\n"
+        '            port("a", contacts("r", "a")[0]),\n'
+        '            port("b", contacts("r", "b")[0]),\n'
+        '            port("vss", terminal("r_rail", source = "r.rail")),\n'
+        "        ],\n"
+        "    )\n"
     )
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)

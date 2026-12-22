@@ -373,18 +373,19 @@ fn expand_pass(
     expander.orders();
     expander.feet_orders();
     expander.distances();
-    expander.correspond();
+    let site_table = expander.symmetry_site_table(rows);
+    expander.correspond(&site_table);
     expander.check_x_equalities();
     expander.check_pinned(rows);
     expander.check_image_heights(rows);
     expander.check_centroids(rows, facts);
-    // The statements that pair no node are refused once the pins that
-    // `pass_through` passes are listed too, which `written` finds, and
-    // with any other refusal of the statements, all sorted by place.
+    // The statements that pair no node are refused once exported child sites
+    // are listed too, and with any other refusal of the statements, all sorted
+    // by place.
     let refused = !expander.diagnostics.is_empty();
     let mut written = expander.written();
     expander.expand_authored_interface(rows, &mut written.abut);
-    expander.check_shield_grounding(facts, &written.passed);
+    expander.check_shield_grounding(facts);
     if !refused && !expander.diagnostics.is_empty() {
         return Pass::Done(Box::new(Err(expander.diagnostics)));
     }
@@ -405,7 +406,7 @@ fn expand_pass(
     // every statement that may name their columns' vias is written
     // (rail_end.rs).
     expander.rail_end_sites(&mut written.statements);
-    expander.unpaired_passed(rows, &written.passed);
+    expander.unpaired_exported(&site_table);
     expander.refuse_idle();
     if !expander.diagnostics.is_empty() {
         expander
@@ -440,7 +441,6 @@ fn expand_pass(
         top_to_bottom: symmetry::top_to_bottom(variant),
         frame_fills,
         top_to_bottom_axes,
-        passed: written.passed,
         meets: written.meets,
         fill_exclusions: written.fill_exclusions,
         unpaired: expander.unpaired,

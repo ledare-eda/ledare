@@ -63,7 +63,6 @@ ledare_verification(
 ledare_block(
     name = "inverter",
     srcs = [],
-    checked_interface = True,
     exceptions = "inverter_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "inverter.stk",

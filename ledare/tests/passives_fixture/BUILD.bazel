@@ -69,7 +69,6 @@ ledare_verification(
 # The leaves, each drawn from its stick diagram.
 fixture_block(
     name = "rc",
-    checked_interface = True,
     exceptions = ":rc_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "rc.stk",
@@ -105,7 +104,6 @@ ledare_verification(
 
 fixture_block(
     name = "diode",
-    checked_interface = True,
     exceptions = ":diode_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "diode.stk",
@@ -123,7 +121,6 @@ fixture_block(
 # on the grid (pools_test.py).
 fixture_block(
     name = "rounded_diode",
-    checked_interface = True,
     exceptions = ":diode_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "diode.stk",
@@ -164,7 +161,6 @@ fixture_block(
 [
     fixture_block(
         name = name,
-        checked_interface = True,
         children = children,
         exceptions = exceptions,
         golden_spdx = "//tools/lint:gpl_3_golden_spdx",
@@ -225,7 +221,6 @@ ledare_verification(
 # placements' to the ports' tracks on m4 (crossed_test).
 fixture_block(
     name = "crossed",
-    checked_interface = True,
     children = {
         "first": ":rc",
         "second": ":rc",

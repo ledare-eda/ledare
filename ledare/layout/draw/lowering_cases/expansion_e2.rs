@@ -365,7 +365,7 @@ pub fn run_a_wire_to_an_edge_lowers_with_its_pin_there() {
         f.graph
             .exports
             .iter()
-            .any(|e| e.segment == "t_outp.outp.change/outp_col-right")
+            .any(|e| e.segment == "w_outp/outp_col-right")
     );
     let box_ = f.bbox();
     let pins = f.pin_rects();
@@ -481,7 +481,9 @@ pub fn run_only_a_pins_own_metal_reaches_past_the_rest() {
                     .iter()
                     .filter_map(|owned| {
                         let s = owned.shape.as_option()?;
-                        if !(owned.owner.starts_with("t_in.")
+                        if !((owned.owner.starts_with("t_in.")
+                            || owned.owner.starts_with("w_inp/")
+                            || owned.owner.starts_with("w_inn/"))
                             && owned.owner.ends_with(".via")
                             && matches!(s.layer.as_str(), "m1" | "m2"))
                         {
@@ -885,11 +887,11 @@ pub fn run_a_pin_between_two_landings_and_a_rails_own_pin_lower() {
         assert_eq!(
             exports,
             vec![
-                (
-                    "t_vdd.vdd/load.vdd.sd.3-load.vdd.sd.4",
-                    vec!["t_vdd.vdd/load.vdd.sd.4-load.vdd.sd.5"],
-                ),
                 ("top.pin", vec![]),
+                (
+                    "w_vdd/load.vdd.sd.3-load.vdd.sd.4",
+                    vec!["w_vdd/load.vdd.sd.4-load.vdd.sd.5"],
+                ),
             ]
         );
         let pins: Vec<_> = f
@@ -902,9 +904,9 @@ pub fn run_a_pin_between_two_landings_and_a_rails_own_pin_lower() {
         assert_eq!(pins.len(), 2, "{pdk}: pins = {pins:?}");
         let points = f.points();
         let vias = [
-            points["t_vdd.vdd/load.vdd.sd.3.via"].0,
-            points["t_vdd.vdd/load.vdd.sd.4.via"].0,
-            points["t_vdd.vdd/load.vdd.sd.5.via"].0,
+            points["w_vdd/load.vdd.sd.3.via"].0,
+            points["w_vdd/load.vdd.sd.4.via"].0,
+            points["w_vdd/load.vdd.sd.5.via"].0,
         ];
         let wire: Vec<_> = pins.iter().filter(|p| p.layer == "m2").collect();
         assert_eq!(wire.len(), 1, "{pdk}: m2 pins = {wire:?}");

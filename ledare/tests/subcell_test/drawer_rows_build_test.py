@@ -53,14 +53,17 @@ class DrawerRowsBuildTest(unittest.TestCase):
         (reference,) = [a.removeprefix("--layout=") for a in lines if "--layout=" in a]
         layout = references.resolve(reference, _runfile)
         assert isinstance(layout, diagram_drawer.DiagramLayout), layout
-        declared = child_cells.child_layouts(
-            [
-                a.removeprefix("--child-layout=")
-                for a in lines
-                if "--child-layout=" in a
-            ],
-            references.resolver(_runfile),
-        )
+        child_layout_args = [
+            a.removeprefix("--child-layout=") for a in lines if "--child-layout=" in a
+        ]
+        child_target_args = [
+            a.removeprefix("--child-target=") for a in lines if "--child-target=" in a
+        ]
+        child_contract_args = [
+            a.removeprefix("--child-contract=")
+            for a in lines
+            if "--child-contract=" in a
+        ]
         given_files: dict[str, list[str]] = {}
         for argument in _ARGUMENTS[1:]:
             if argument.startswith("--pdk="):
@@ -79,6 +82,14 @@ class DrawerRowsBuildTest(unittest.TestCase):
                     _runfile(given), layout.schematic.parameters_type, given
                 )
                 pdk = pdk_testing.load(pdk_name)
+                declared = child_cells.child_layouts(
+                    child_layout_args,
+                    references.resolver(_runfile),
+                    targets=child_target_args,
+                    contracts=child_contract_args,
+                    pdk=pdk_name,
+                    locate=_runfile,
+                )
                 children = child_cells.drawn(
                     layout.schematic(params, pdk), pdk, declared
                 )

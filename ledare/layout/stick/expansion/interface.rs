@@ -12,8 +12,8 @@ use expansion_rust_proto::ledare::stick::{
     AuthoredAccessLeaf, AuthoredChildLandmark, AuthoredChildSite, AuthoredConnect,
     AuthoredContinuable, AuthoredInterface, AuthoredLandmark, AuthoredLine, AuthoredLineAt,
     AuthoredLineMidpoint, AuthoredLineSource, AuthoredPort, AuthoredRail, AuthoredReaches,
-    AuthoredSegments, AuthoredSite, AuthoredSiteKeys, AuthoredWholeForward, PassedPin,
-    authored_access_leaf, authored_connect, authored_line, authored_line_source,
+    AuthoredSegments, AuthoredSite, AuthoredSiteKeys, AuthoredWholeForward, authored_access_leaf,
+    authored_connect, authored_line, authored_line_source,
 };
 use graph_rust_proto::ledare::routing::{node, segment};
 use lowering_rust_proto::ledare::lowering::{
@@ -3846,7 +3846,7 @@ impl Expander<'_> {
     /// position-dependent `inner`/`outer` part selectors, pin/site filters,
     /// independent vertical strap arms, and partial `between_joins` exports
     /// cannot falsely ground an unconnected shield conductor.
-    pub(super) fn check_shield_grounding(&mut self, facts: &Facts, passed: &[PassedPin]) {
+    pub(super) fn check_shield_grounding(&mut self, facts: &Facts) {
         #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
         enum GroundNode {
             GraphNode(String),
@@ -4004,11 +4004,6 @@ impl Expander<'_> {
                 }
             }
 
-            for pin in passed.iter().filter(|p| p.port == by) {
-                for contact in &pin.contacts {
-                    roots.insert(GroundNode::Contact(contact.clone()));
-                }
-            }
             if let Some(authored) = self.authored_interface.as_ref() {
                 for port in authored.ports.iter().filter(|p| p.name == by) {
                     for site in &port.sites {
