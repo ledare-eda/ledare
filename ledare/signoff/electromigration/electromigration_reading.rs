@@ -8,13 +8,11 @@
 //! what the target takes of Ledare's estimates of the limits, a decline or
 //! its own figure (`as_taken`); each wire or cut over its limit against what
 //! the target lists (`known_problems`), named as an item there, "vdd: m3"
-//! (`item`), of a target's entries read by net and layer (`wires_of`); the
-//! wires of a child's cell that the child's own target lists, marked for a
-//! reader (`mark_inner`); and the report for people (`summary`,
-//! `describe`). A judge's crate (decisions/signoff.md, "No action's
-//! program contains a test's judging code"), which the tests' program and
-//! the sign-off table link; its binding went with report.py, which gave it
-//! (16i-15j).
+//! (`item`), of a target's entries read by net and layer (`wires_of`); and
+//! the report for people (`summary`, `describe`). A judge's crate
+//! (decisions/signoff.md, "No action's program contains a test's judging
+//! code"), which the tests' program and the sign-off table link; its binding
+//! went with report.py, which gave it (16i-15j).
 //!
 //! The verdict marks the report here as the target sees it, as the Python
 //! marked its message, so that a caller in Rust, the sign-off table's,
@@ -78,10 +76,6 @@ pub type Wires = [(Wire, Known)];
 /// A target's entry, its name, why and pin.
 pub type Entry = (String, String, Option<f64>);
 
-/// What each child's own target lists, by the child's target, then the net
-/// as the child names it and the layer.
-pub type Children = [(String, Vec<(String, String)>)];
-
 /// A wire held to a block's own figure, as the Python's `_hold` held a copy
 /// of it: the wire that it copies, an index of the layer's `over`, or its
 /// worst where None, its ratio, and its judged ratio where the wire has
@@ -131,13 +125,6 @@ pub enum Event {
         layer: usize,
         why: String,
         at_most: f64,
-    },
-    /// A wire over its limit whose child's own target lists it: its `inner`,
-    /// its `child`.
-    Inner {
-        net: usize,
-        layer: usize,
-        wire: usize,
     },
 }
 
@@ -423,44 +410,6 @@ pub fn wires_of(entries: &[Entry]) -> Result<Vec<(Wire, Known)>, String> {
         }
     }
     Ok(found)
-}
-
-/// Marks, for a reader, each wire over its limit in `report` whose child's
-/// own target lists it, by the net as the child names it and the layer
-/// (`mark_inner`): its `inner`, its child, the marks in `events`. It
-/// excuses nothing of the parent's verdict.
-pub fn mark_inner(report: &mut Report, children: &Children, events: &mut Vec<Event>) {
-    type Listed<'c> = HashMap<&'c str, HashSet<(&'c str, &'c str)>>;
-    let listed: Listed<'_> = children
-        .iter()
-        .map(|(target, wires)| {
-            (
-                target.as_str(),
-                wires
-                    .iter()
-                    .map(|(net, layer)| (net.as_str(), layer.as_str()))
-                    .collect(),
-            )
-        })
-        .collect();
-    for (n, net) in report.nets.iter_mut().enumerate() {
-        for (l, measured) in net.layers.iter_mut().enumerate() {
-            let layer = measured.layer.as_str();
-            for (w, wire) in measured.over.iter_mut().enumerate() {
-                let inner = listed
-                    .get(wire.child.as_str())
-                    .is_some_and(|wires| wires.contains(&(wire.instance_net.as_str(), layer)));
-                if inner {
-                    wire.inner = wire.child.clone();
-                    events.push(Event::Inner {
-                        net: n,
-                        layer: l,
-                        wire: w,
-                    });
-                }
-            }
-        }
-    }
 }
 
 /// `known`'s entries in the order of their keys.
@@ -813,25 +762,11 @@ pub fn summary(report: &Report) -> String {
             if many == 0 {
                 many = measured.over.len() as i128;
             }
-            let childs: BTreeSet<&str> = measured
-                .over
-                .iter()
-                .filter(|w| !w.inner.is_empty())
-                .map(|w| w.inner.as_str())
-                .collect();
             let count = if measured.over.is_empty() {
                 String::new()
             } else {
-                let some = if childs.is_empty() {
-                    String::new()
-                } else {
-                    format!(
-                        ", some in children's cells whose targets list them too: {}",
-                        childs.into_iter().collect::<Vec<_>>().join(", ")
-                    )
-                };
                 format!(
-                    "; {many} {what}{} over the limit{some}",
+                    "; {many} {what}{} over the limit",
                     if many > 1 { "s" } else { "" }
                 )
             };
@@ -954,20 +889,17 @@ pub fn preflight_with_section(
 /// (`pool_reading::opt_out_verdict`); unless the target opts out, the
 /// spec's steered states (`steering`); what kept the check from measuring;
 /// and current with no way out (`error`), then each shortfall against what
-/// `known` lists, a child's cell's marked where the child's own target
-/// lists it (`children`, `mark_inner`).
+/// `known` lists.
 pub fn judge(
     report: &mut Report,
     target: &str,
     no_check: &str,
     known: &Wires,
-    children: &Children,
     events: &mut Vec<Event>,
 ) -> Vec<String> {
     if let Some(verdict) = preflight(report, target, no_check, known, events) {
         return verdict;
     }
-    mark_inner(report, children, events);
     let mut problems: Vec<String> = splitlines(&report.error)
         .iter()
         .map(|line| (*line).to_string())
