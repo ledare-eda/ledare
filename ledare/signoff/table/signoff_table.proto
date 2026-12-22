@@ -842,7 +842,7 @@ message Item {
   //   "mismatch" (a parasitic that differs from its mirror image's, which no
   //   comparison holds), "group" (a matched group's own item), "rule" (one
   //   of its parasitic rules) and "comparison" (two of its members, or of
-  //   a passive group's electrical elements, compared by that rule);
+  //   its electrical elements, compared by that rule);
   // - the Electromigration line (`electromigration_line`): "worst" (a
   //   layer's worst wire or cut, `LayerCurrent.worst`, over where its layer
   //   is, as the check judges it) and "over" (each other wire or cut over

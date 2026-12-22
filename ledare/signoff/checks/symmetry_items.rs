@@ -79,7 +79,7 @@ fn split_paths(words: &str) -> (&str, Option<&str>) {
 pub enum ResistanceTerminal<'a> {
     /// `"the pin"` (block port pin).
     Pin,
-    /// One or more device-pin references (`"M1.d"`, `"M1.d or M2.d"`).
+    /// One or more device-pin references (`"M1.d"`, `"R1.a or R2.a"`).
     Devices(Vec<&'a str>),
 }
 

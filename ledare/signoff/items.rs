@@ -36,7 +36,7 @@ pub fn group<S: AsRef<str>, M: AsRef<str>>(instances: &[S], members: &[M]) -> St
     )
 }
 
-/// An electrical element of a matched group of resistors or capacitors, the
+/// An electrical element of a matched group, the
 /// members on the same two nets, `members` in their order, as the symmetry
 /// check names a side of its coupling's comparisons: a member alone by its
 /// name, "C6", and several by their names joined as a group's are, in

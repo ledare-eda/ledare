@@ -12,17 +12,18 @@ use symmetry_readings_rust_proto::ledare::symmetry_readings::{
     Card as Message, Item, Netlist, item,
 };
 
+use pdk_rust_proto::ledare::Pdk;
+
 use super::*;
+use crate::allocation::Evidence;
 use crate::cards::cards;
 
 /// The pairs' comparison of `cards` of `package`, of its own flat schematic,
 /// found first, as a report finds it.
-fn compared(
-    cards: &[Card<'_>],
-    package: &Package,
-    cells: &HashMap<String, String>,
-) -> Result<Comparison, Raised> {
-    compare(cards, package, &Schematic::of(package)?, cells)
+fn compared(cards: &[Card<'_>], package: &Package) -> Result<Comparison, Raised> {
+    let (pdk, evidence) = (Pdk::default(), Evidence::default());
+    let sizing = Sizing::of(&pdk, &evidence);
+    compare(cards, package, &Schematic::of(package)?, &sizing)
 }
 
 fn mosfet(name: &str, d: &str, g: &str, s: &str) -> Device {
@@ -134,7 +135,7 @@ fn extracted() -> Netlist {
 #[test]
 fn the_pairs_parasitics_are_compared_as_mirror_py_compares_them() {
     let read = extracted();
-    let found = compared(&cards(&read), &pair(&[]), &HashMap::new()).unwrap();
+    let found = compared(&cards(&read), &pair(&[])).unwrap();
     let between =
         |net: &str, terminal: &str| format!("resistance on {net} between {terminal} and the pin");
     assert_eq!(
@@ -204,7 +205,7 @@ fn the_pairs_parasitics_are_compared_as_mirror_py_compares_them() {
 #[test]
 fn an_excluded_capacitance_isn_t_compared() {
     let read = extracted();
-    let found = compared(&cards(&read), &pair(&[("0", "outp")]), &HashMap::new()).unwrap();
+    let found = compared(&cards(&read), &pair(&[("0", "outp")])).unwrap();
     assert_eq!(found.compared, 3);
     assert!(found.mismatches.is_empty());
 }
@@ -218,8 +219,8 @@ fn an_omitted_zero_capacitance_keeps_the_same_comparison_name() {
     with_zero.body[5] = netlist(&["C4 inn outn 0"]).body[0].clone();
     let mut without_zero = extracted();
     without_zero.body.remove(5);
-    let kept = compared(&cards(&with_zero), &pair(&[]), &HashMap::new()).unwrap();
-    let omitted = compared(&cards(&without_zero), &pair(&[]), &HashMap::new()).unwrap();
+    let kept = compared(&cards(&with_zero), &pair(&[])).unwrap();
+    let omitted = compared(&cards(&without_zero), &pair(&[])).unwrap();
     assert_eq!(omitted, kept);
     let mismatch = omitted
         .mismatches
@@ -300,7 +301,7 @@ fn a_resistor_s_body_is_left_out_of_the_resistances_and_its_nets_capacitances_co
         "R5 vss.n3 vss.n1 100",
         "R6 vss.n3 vss.n2 120",
     ]);
-    let found = compared(&cards(&read), &package, &HashMap::new()).unwrap();
+    let found = compared(&cards(&read), &package).unwrap();
     let quantities: Vec<&str> = found.comparisons.iter().map(|c| &*c.quantity).collect();
     assert!(
         quantities.iter().all(|q| !q.contains(".body")),
@@ -337,7 +338,7 @@ fn paths_that_number_differently_are_a_mismatch() {
     ] {
         read.body.push(netlist(&[line]).body[0].clone());
     }
-    let found = compared(&cards(&read), &pair(&[]), &HashMap::new()).unwrap();
+    let found = compared(&cards(&read), &pair(&[])).unwrap();
     let paths = found
         .mismatches
         .iter()
@@ -433,7 +434,7 @@ fn a_comparison_at_its_limit_is_decided_by_the_solver_s_rounding() {
     read.body[3] = netlist(&["C2 outn 0 2f"]).body[0].clone();
     read.body[6] = netlist(&["R1 outp outp.n1 3.9000000000000004"]).body[0].clone();
     read.body[7] = netlist(&["R2 outn outn.n1 5.0"]).body[0].clone();
-    let found = compared(&cards(&read), &pair(&[]), &HashMap::new()).unwrap();
+    let found = compared(&cards(&read), &pair(&[])).unwrap();
     let path = found
         .comparisons
         .iter()
@@ -449,7 +450,7 @@ fn a_circuit_that_mirror_py_refuses_is_refused_alike() {
     let mut topless = pair(&[]);
     topless.top = "other".into();
     assert_eq!(
-        compared(&cards(&extracted()), &topless, &HashMap::new()).unwrap_err(),
+        compared(&cards(&extracted()), &topless).unwrap_err(),
         Raised::new("KeyError", "'other'")
     );
     let mut itself = pair(&[]);
@@ -461,7 +462,7 @@ fn a_circuit_that_mirror_py_refuses_is_refused_alike() {
         })));
     }
     assert_eq!(
-        compared(&cards(&extracted()), &itself, &HashMap::new()).unwrap_err(),
+        compared(&cards(&extracted()), &itself).unwrap_err(),
         Raised::new(
             "ledare.circuit.symmetry.SymmetryError",
             "top: M1 is paired with itself"
@@ -521,7 +522,7 @@ fn a_missing_part_s_key_error_is_python_s() {
         })));
     }
     assert_eq!(
-        compared(&cards(&extracted()), &missing, &HashMap::new()).unwrap_err(),
+        compared(&cards(&extracted()), &missing).unwrap_err(),
         Raised::new("KeyError", "'Missing'")
     );
 }
@@ -879,7 +880,7 @@ fn coupling_placement_diagnostic_measures_portless_and_ported_asymmetry_without_
         "C0 tail.t0 clk 10f",
         "C1 vdd.t0 clk 6f",
     ]);
-    let found = compared(&cards(&lumped), &package, &HashMap::new()).expect("compare");
+    let found = compared(&cards(&lumped), &package).expect("compare");
     // Diagnostic never affects pass/fail or compared counts.
     assert!(found.mismatches.is_empty(), "{:?}", found.mismatches);
 
@@ -919,7 +920,7 @@ fn coupling_placement_diagnostic_measures_portless_and_ported_asymmetry_without_
         "C0 tail.t0 clk 2f",
         "C1 tail.n0 clk 8f",
     ]);
-    let found_split = compared(&cards(&split), &package, &HashMap::new()).expect("compare");
+    let found_split = compared(&cards(&split), &package).expect("compare");
     assert_eq!(found_split.compared, found.compared);
     assert!(found_split.mismatches.is_empty());
     let tail_split = found_split

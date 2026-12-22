@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 use cell_rust_proto::ledare::Shape;
 use cell_tree::{Overflow, Tree};
-use circuit_rust_proto::ledare::{Module, Mosfet, Package, device, module};
+use circuit_rust_proto::ledare::{Device, Module, Mosfet, Package, device, module};
 use fingers::Classes;
 pub use fingers::Found;
 use geometry::Rect;
@@ -244,6 +244,25 @@ pub fn dummies(tree: &Tree, at: usize) -> Vec<(String, Mosfet)> {
             (d.name.clone(), mosfet)
         })
         .collect()
+}
+
+/// The dummies that `tree` and the cells placed in it report ([`dummies`]),
+/// by module name, as dummies.py's `by_module` gives them.
+pub fn dummies_by_module(tree: &Tree) -> HashMap<String, Vec<Device>> {
+    let mut found = HashMap::new();
+    for at in 0..tree.cells().len() {
+        let devices: Vec<Device> = (dummies(tree, at).into_iter())
+            .map(|(name, mosfet)| Device {
+                name,
+                kind: Some(device::Kind::Mosfet(Box::new(mosfet))),
+                ..Default::default()
+            })
+            .collect();
+        if !devices.is_empty() {
+            found.insert(tree.name(at).to_string(), devices);
+        }
+    }
+    found
 }
 
 #[cfg(test)]

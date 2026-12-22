@@ -150,7 +150,7 @@ message ParasiticRule {
   // it, which its `known_violations` lists; empty if it was.
   string not_checked = 2;
   // How many comparisons of two members on a net it made, or of two
-  // electrical elements of resistors or capacitors (`MemberComparison`).
+  // electrical elements (`MemberComparison`).
   // Only the values of the worst and of the shortfalls are kept.
   int64 compared = 3;
   // How many it left to the pairs, which compare those members as each
@@ -189,8 +189,8 @@ message ParasiticRule {
 
 // Two members of a matched group compared on a net that they share, or,
 // of resistors and capacitors, by the drops across each; or, by the
-// coupling of resistors and capacitors, two electrical elements, each the
-// members on the same two nets, one net that the members share.
+// coupling, two electrical elements, each the members on the same two nets,
+// one net that the members share, and of MOSFETs their drains'.
 message MemberComparison {
   string net = 1;
   // Each side, a member by its name, "C6", or an element of several members
@@ -203,9 +203,9 @@ message MemberComparison {
   // The most by which the two values may differ.
   double limit = 6;
   // "V" for the drops (each member's mean potential on the net), "fF" for
-  // the coupling (each member's drain's capacitance to the net, per unit
-  // finger, or the capacitance between a resistor's or a capacitor's
-  // element's other end and the net, per unit of all its members); empty
+  // the coupling (the capacitance between an element's drain, or a
+  // resistor's or a capacitor's element's other end, and the net, per unit
+  // finger or unit of all its members); empty
   // for a resistor's or a capacitor's drops, each the share of the voltage
   // across it that its wiring takes, of which `net` is empty too.
   string unit = 7;
@@ -226,7 +226,7 @@ message SymmetryMismatch {
   // "capacitance between M10.d and vss". Its words name each net as the
   // circuit does, a placed block's by its path, "X1/X3/n", and a terminal
   // by each device that its card may be, with its own pin, " or " between
-  // them, "M1a.d or M1b.d", or "the pin".
+  // them, "R1a.a or R1b.a", or "the pin".
   string quantity = 1;
   string mirror = 2;
   double value = 3;
@@ -242,7 +242,7 @@ message SymmetryMismatch {
   // the two of a capacitance in `quantity`'s order, one where it is of a
   // net to itself, and the net of a resistance; and a resistance's
   // terminals' devices, in `quantity`'s order, each once, a pin's none,
-  // those in parallel that its terminal names each ("M1a.d or M1b.d"), none
+  // those in parallel that its terminal names each ("R1a.a or R1b.a"), none
   // of a capacitance. Each named as the sign-off table's places and
   // `quantity`'s words name a net and a device: of the top module by its
   // name, "outp", "M1", and of a placed block by its instances' path and
