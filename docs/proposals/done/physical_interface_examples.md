@@ -5,19 +5,24 @@ SPDX-License-Identifier: Apache-2.0
 
 # Layouts with explicit physical interfaces
 
+Status: implemented on 2026-12-22; see
+[physical_interface.md](physical_interface.md) for the list of pull requests and
+decisions recording what was built. The text below is the example set as
+approved before implementation.
+
 The [physical interface proposal](physical_interface.md) changes the final
 `layout(...)` call in Stick and the return value of each drawing function in
 scripts. Keep the existing formulas and definitions above each Stick call. The
 examples show which choices belong to the interface and which stay with the
-assembly. The current readers cannot accept them yet.
+assembly.
 
 ## Inverter
 
-In [the source](../../blocks/inverter/inverter.stk) the same supply column label
-has two conditional definitions. Its interface uses that label once. Keep the
-column widths chosen for a parent's vias. The buffer below exercises the m4
+In [the source](../../../blocks/inverter/inverter.stk) the same supply column
+label has two conditional definitions. Its interface uses that label once. Keep
+the column widths chosen for a parent's vias. The buffer below exercises the m4
 connection in a real placement. Remove `edge = "top"` from the two
-[schematic ports](../../blocks/inverter/inverter.schi). Keep the top access
+[schematic ports](../../../blocks/inverter/inverter.schi). Keep the top access
 promises in the guarantees below. The full input column also reaches the bottom.
 This implementation detail can change without breaking the promises.
 
@@ -102,7 +107,7 @@ layout(
 
 ## Buffer
 
-[The parent](../../blocks/buffer/buffer.stk) still selects both contacts of
+[The parent](../../../blocks/buffer/buffer.stk) still selects both contacts of
 `mid`. The two placements of the conditional track do not affect its public
 interface. Each export names a particular wire, even on a single-wire track. All
 four tracks span the buffer. This example offers them for ordinary access only.
@@ -179,10 +184,10 @@ layout(
 
 ## Preamp wrapper
 
-[The wrapper](../../blocks/resistor_preamp/resistor_preamp_parent.stk) brings
+[The wrapper](../../../blocks/resistor_preamp/resistor_preamp_parent.stk) brings
 the five signals out on m4. It makes no supply strap. With the proposed two-site
 supplies, both policies continue through this interface. The
-[procedural sibling](../../blocks/resistor_preamp/resistor_preamp_supply_parent.stk.star)
+[procedural sibling](../../../blocks/resistor_preamp/resistor_preamp_supply_parent.stk.star)
 does the reverse. It joins the supplies and passes on the five signals.
 
 ```python
@@ -232,7 +237,7 @@ layout(
 ## DAC comparator
 
 Use the [proposed port groups](https://github.com/ledare-eda/ledare/pull/543)
-with [the assembly](../../blocks/dac_comparator/dac_comparator.stk). The seam
+with [the assembly](../../../blocks/dac_comparator/dac_comparator.stk). The seam
 makes two local joins. The array columns still serve as the external top-plate
 pins. Forward the columns once each, never the mating comparator inputs too. The
 m1 supplies request the
@@ -406,7 +411,7 @@ becomes public.
 ## Procedural supply wrapper
 
 This is the complete proposed
-[supply parent](../../blocks/resistor_preamp/resistor_preamp_supply_parent.stk.star).
+[supply parent](../../../blocks/resistor_preamp/resistor_preamp_supply_parent.stk.star).
 The helper builds metal and returns the segment it made. The author can read the
 whole boundary at the end of `layout`. The two m3 connections on each supply use
 ordinary access. The parent joins them locally on m4, so it exports just one
@@ -449,9 +454,9 @@ def layout():
 ```
 
 A private drawing returns the same kind of value. For example, in the
-[mixed row](../../ledare/tests/script_layout_test/sliced_row.stk.star) keep the
-bound call for the middle slice. Here are the two lookups after placement, each
-using its own local port name.
+[mixed row](../../../ledare/tests/script_layout_test/sliced_row.stk.star) keep
+the bound call for the middle slice. Here are the two lookups after placement,
+each using its own local port name.
 
 ```python
 middle = subcell(slice, 1)
@@ -512,7 +517,7 @@ the preamp. That conflicts with `above` even if ground can move.
 ## Joining two rails in a script
 
 In the
-[tapping script](../../ledare/tests/stick_block_test/tapping_script.stk.star)
+[tapping script](../../../ledare/tests/stick_block_test/tapping_script.stk.star)
 the left and right ends of each rail already have distinct terminals. Assume
 both children offer `continuable("s")`. Here is the proposed supply routing,
 omitting the other nets. Each request stays on its terminal whichever way the
@@ -559,7 +564,7 @@ instead of `bridge` in any through export.
 ## Nested private tiles
 
 In the
-[paired tiles fixture](../../ledare/tests/paired_tiles_test/diagram_paired_through.stk)
+[paired tiles fixture](../../../ledare/tests/paired_tiles_test/diagram_paired_through.stk)
 each of `t0()` and `t1()` draws half the capacitor pair. Both use the same local
 column labels. Give each tile's anonymous top strap the label `top_link`. Remove
 the three inline pin declarations per tile. The same interface works in both

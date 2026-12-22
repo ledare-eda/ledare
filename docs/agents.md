@@ -61,9 +61,10 @@ guides that apply to your task:
   where several targets read one file).
 - **Respect composition boundaries.** Every parent block depends on declared
   child targets (`children = {...}`). Each child draws and qualifies its own
-  layout with fixed pins independently of its parent. An unfinished block (no
-  spec, or listing an unfinishing shortfall such as DRC or post-layout failure)
-  cannot be used by another block.
+  layout and publishes a checked physical interface (`interface(...)`)
+  independently of its parent. An unfinished block (no spec, or listing an
+  unfinishing shortfall such as DRC or post-layout failure) cannot be used by
+  another block.
 - **Keep tables and temporary outputs out of the source tree.** Check reports
   are build outputs. Render sign-off and qualification tables into a temporary
   directory (using `@ledare//ledare/tables:render`) rather than committing

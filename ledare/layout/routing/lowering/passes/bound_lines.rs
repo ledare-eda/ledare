@@ -147,7 +147,7 @@ fn resolve_placed_anchor<'a>(
 }
 
 /// Whether `transform` can supply a mirror symmetry axis along `axis`.
-/// Per `docs/proposals/physical_interface_checks.md`, only `MIRROR_X` supplies
+/// Per `docs/proposals/done/physical_interface_checks.md`, only `MIRROR_X` supplies
 /// an `X` mirror axis and only `MIRROR_Y` supplies a `Y` mirror axis;
 /// `HALF_TURN` cannot supply a mirror axis on either axis.
 pub fn correspondence_supplies_axis(
