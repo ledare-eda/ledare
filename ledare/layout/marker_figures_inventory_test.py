@@ -306,7 +306,7 @@ INVENTORY: dict[str, InventoryEntry] = {
         view="base view (routing metals/cuts only)",
         reads=frozenset({("dynamic_space",), ("dynamic_width",)}),
     ),
-    "ledare/layout/routing/lowering/passes/via_rows.rs": InventoryEntry(
+    "ledare/layout/routing/lowering/passes/via_rows/end_rooms.rs": InventoryEntry(
         view="base view (routing metals/cuts only)",
         reads=frozenset({("dynamic_width",)}),
     ),
