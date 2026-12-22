@@ -15,6 +15,10 @@ use crate::variant::*;
 
 use super::{Checker, all_straps, all_symmetry};
 
+#[cfg(test)]
+#[path = "statements_tests.rs"]
+mod tests;
+
 /// A statement's layers as a set: their order and repeats mean nothing.
 fn same_layers(layers: &[String]) -> BTreeSet<&str> {
     layers.iter().map(String::as_str).collect()

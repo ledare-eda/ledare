@@ -17,6 +17,10 @@ use formulas::{Diagnostic, Evaluator, Mismatch, Pdk, Values, When};
 
 use crate::document::*;
 
+#[cfg(test)]
+#[path = "evaluate_tests.rs"]
+mod tests;
+
 /// Each switch's value in a variant, in each scope of the diagram: the
 /// block's own layout's, and each subcell's, whose `when`s may name formulas
 /// of its own (stick_format.md, "Subcells"). Where it is asked of an entry

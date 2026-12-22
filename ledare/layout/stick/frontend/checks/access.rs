@@ -12,6 +12,10 @@ use crate::variant::*;
 
 use super::Checker;
 
+#[cfg(test)]
+#[path = "access_tests.rs"]
+mod tests;
+
 impl<'a> Checker<'a> {
     /// Check a `site("X1.vdd"[, "key"])` reference. When `expected_net` is
     /// `Some`, verify that `X1.vdd` connects to that net in the schematic.

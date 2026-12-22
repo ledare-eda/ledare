@@ -33,6 +33,10 @@ use crate::parts;
 use crate::symmetry;
 use crate::variant::*;
 
+#[cfg(test)]
+#[path = "resolve_tests.rs"]
+mod tests;
+
 /// The document in the variant of `switches` and `values`, the block's own
 /// layout and each subcell's of its call tree there, which
 /// [`crate::switches`] and [`crate::evaluate`] give for one variant, its

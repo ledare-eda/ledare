@@ -18,6 +18,10 @@ use std::fmt;
 use crate::document::Span;
 pub use crate::document::{LineCoord, PartEnd, PinEntry, PinFilter, PinFilterKind};
 
+#[cfg(test)]
+#[path = "variant_tests.rs"]
+mod tests;
+
 /// A thing of a variant: its index in [`Variant::things`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Id(pub u32);

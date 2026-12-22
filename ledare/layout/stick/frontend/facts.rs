@@ -20,6 +20,10 @@ use circuit_rust_proto::ledare::{
 };
 use net_images_rust_proto::ledare::NetImages;
 
+#[cfg(test)]
+#[path = "facts_tests.rs"]
+mod tests;
+
 /// What a device of the schematic is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeviceKind {

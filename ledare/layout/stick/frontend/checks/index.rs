@@ -15,6 +15,10 @@ use crate::variant::*;
 use super::all_straps;
 use super::vertical_order::VerticalOrder;
 
+#[cfg(test)]
+#[path = "index_tests.rs"]
+mod tests;
+
 /// A place left to right: a frame's index, then an index in its `columns`.
 pub(crate) type X = (usize, usize);
 

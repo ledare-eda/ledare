@@ -6,7 +6,7 @@
 //! block is laid out, each held to a literal read-back of the block's text.
 //! How each format reads a block where it stands, and refuses one, is its
 //! own tests' (ledare/spec/format/prose_tests.rs, and Stick's in
-//! ledare/layout/stick/frontend/tests.rs).
+//! ledare/layout/stick/frontend/print_tests.rs).
 
 use crate::{Lines, read, untidy, wrap_safe};
 
