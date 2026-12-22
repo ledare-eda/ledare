@@ -34,10 +34,10 @@ import {
   interfaceDrawsAttachments,
   interfaceVerdictBadge,
   resolveInterfaceVerdict,
-  resolveSelectionFocus,
   selectionKeyId,
   statusMeta,
 } from "./interface_model.mjs";
+import { resolveSelectionFocus } from "./interface_resolve.mjs";
 import {
   FOCUS_GOLD,
   activeFocus,

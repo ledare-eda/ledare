@@ -4,7 +4,7 @@
 // Focus relation predicates, 1D/2D label collision repulsion, and rail badge helpers.
 
 import { BADGE_STYLE, MONO } from "./constants.mjs";
-import { resolveSelectionFocus } from "./interface_model.mjs";
+import { resolveSelectionFocus } from "./interface_resolve.mjs";
 
 export function spreadPositions(xs, minGap, lo, hi) {
   const n = xs.length;

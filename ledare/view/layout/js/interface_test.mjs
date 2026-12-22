@@ -30,21 +30,25 @@ import {
   pointInSiteGeometry,
 } from "./interface_geom.mjs";
 import {
-  buildInterfaceIndex,
   buildInterfacePortListItems,
   buildInterfaceTabItems,
+} from "./interface_lists.mjs";
+import {
+  buildInterfaceIndex,
   interfaceDrawsAttachments,
   interfaceVerdictBadge,
   makeSelectionFocus,
   policyFormMeta,
   portMustBridge,
   resolveInterfaceVerdict,
-  resolveSelectionFocus,
   sameSelectionKey,
   selectionKeyId,
-  selectionShowsIn,
   statusMeta,
 } from "./interface_model.mjs";
+import {
+  resolveSelectionFocus,
+  selectionShowsIn,
+} from "./interface_resolve.mjs";
 import {
   MODE_ORDER,
   fitMetrics,
@@ -53,16 +57,12 @@ import {
   modeFrame,
   worldToDevice,
 } from "./camera.mjs";
-import {
-  buildInspectorModel,
-  modeShowingFocus,
-  modeShowsFocus,
-  modeTransition,
-} from "./chrome.mjs";
+import { modeShowingFocus, modeShowsFocus, modeTransition } from "./chrome.mjs";
 import { decode } from "./decode.mjs";
 import { childSiteMetal } from "./draw_children.mjs";
 import { drawInterface } from "./draw_interface.mjs";
 import { hitTest, morphOverlayAlpha } from "./draw_scene.mjs";
+import { buildInspectorModel } from "./inspector.mjs";
 import { shapeRelation } from "./labels.mjs";
 import { interfaceLegendKeys, routingLegendKeys } from "./legend.mjs";
 
