@@ -244,8 +244,8 @@ and be aware of the following deliberate boundaries:
   base via that is not an access landing, `Via.at` pin, or `Via.on` track
   landing, if a second independent orbit simultaneously re-wires that earliest
   via's lower layer to flip its wire-direction fallback axis,
-  `via_rows::coupled_rows` does not re-derive `line_axis` from materialized
-  co-active segments.
+  `via_rows::coupled::coupled_rows` does not re-derive `line_axis` from
+  materialized co-active segments.
 - **Eliminated `D_uncond` base-via G13 end-pad rooms:** When a site alternative
   modifies or widens a base via's `$room.*`/`$pad.*` bindings, Decide reconciles
   all reachable states and relaxes `D_uncond`'s `edge_bounds`. When an
