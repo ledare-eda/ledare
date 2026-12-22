@@ -18,7 +18,7 @@
 entries {
   name: "inverter gf180mcuD"
   drawn {
-    sha256: "e35a1efecc2deaecf57a77a42bf565e49fdea1415167c72d25567c742c87e3ca"
+    sha256: "251a87c3af1a4a8248d9a5ba7ce804ed98811a2cadd87dd801138ed8396c0117"
     shapes: 171
     pins: 4
     cells: 1
@@ -26,13 +26,13 @@ entries {
     description_sha256: "1d0758732a16800d25f204fdf2349418b2e99960a91ec5f01aacb730ea5c748b"
     pins_sha256: "30cefd4060bd29a45d6c1943a26ffd6388ab2dfd8ce782d83a69e79305d06683"
     shapes_sha256: "01d8e891b525bbccafc7b9ad98c770dd62a049f9df1e20e42fe688d589113633"
-    other_sha256: "bcceebe36771f18c5be8d535bceadcf5d4778091a089fc371e4427c565be9bcd"
+    other_sha256: "ed1573f35c952086414dc6e456e2270884702e2415a8358c450898cafac0c275"
   }
 }
 entries {
   name: "inverter_x3 gf180mcuD"
   drawn {
-    sha256: "415e84df0cca8e4373cc5c8810480db84f10ec697621916f3cb0b43ca230aef2"
+    sha256: "0e2ceace9fc307559f2754c908238a1e54432a82c2eb5642fa62dd34dc9a43b0"
     shapes: 201
     pins: 4
     cells: 1
@@ -40,6 +40,6 @@ entries {
     description_sha256: "9d105b2600bf8b8a4ab1426ead83835202bdb32c6d89459924d3bdeac1bdb7d4"
     pins_sha256: "7741afbcd7721b8725c00d43b40f21bd98a2d8138143b5a70c172c36e2e65b40"
     shapes_sha256: "424126597b9048a809f4fa5fcdd52377a4b54abbad2c1bdbfe4379890d818709"
-    other_sha256: "df34e81699b56d85f44540341322a434ab1d68c049efb5b60a414354536e5be7"
+    other_sha256: "7ccf84c790bc9c105caca826f48c7767a47b4f004935f4c1723b5e312071c100"
   }
 }
