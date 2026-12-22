@@ -187,19 +187,39 @@ pub fn decided<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Projec
     }
 }
 
+/// A room's build of a graph of sites: its constraints, and each orbit's
+/// alternatives as they were built, by which a conflict of the room's solve
+/// is explained (`site_diagnosis::explained`).
+pub struct Built<S: Solver + Clone> {
+    pub constraints: Constraints<S>,
+    pub tried: Vec<Tried>,
+}
+
 /// The constraints of a room of a graph of sites (`built`;
 /// decisions/routing.md, "A room of a graph of sites keeps its sites and
 /// their cuts open, ...").
-pub fn built<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Constraints<S>, Error> {
+pub fn built<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Built<S>, Error> {
     match made(given, solver)? {
-        Made::Built(constraints) => Ok(*constraints),
+        Made::Built(built) => Ok(*built),
         Made::Projected(_) => unreachable!("a room's build solves nothing"),
     }
 }
 
 enum Made<S: Solver + Clone> {
     Projected(Box<Projected>),
-    Built(Box<Constraints<S>>),
+    Built(Box<Built<S>>),
+}
+
+/// Each orbit's alternatives as `locals` built them, in their order.
+fn tried<S: Solver + Clone>(locals: &[Local<S>]) -> Vec<Tried> {
+    locals
+        .iter()
+        .map(|l| Tried {
+            orbit: l.orbit,
+            alternative: l.choice[0].1.clone(),
+            excluded: l.dead.as_ref().map(|d| d.why.clone()),
+        })
+        .collect()
 }
 
 fn build_locals<S: Solver + Clone>(
@@ -424,7 +444,10 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
             room,
         )?;
         if room {
-            return Ok(Made::Built(Box::new(state.found.constraints)));
+            return Ok(Made::Built(Box::new(Built {
+                constraints: state.found.constraints,
+                tried: tried(&locals),
+            })));
         }
         let (decided, point) = match project::solve(
             &mut state.found.constraints,
@@ -437,19 +460,11 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
         ) {
             Ok(solved) => solved,
             Err(error) => {
-                let tried: Vec<Tried<'_>> = locals
-                    .iter()
-                    .map(|l| Tried {
-                        orbit: l.orbit,
-                        alternative: &l.choice[0].1,
-                        excluded: l.dead.as_ref().map(|d| d.why.as_str()),
-                    })
-                    .collect();
                 return Err(diagnosed(
                     error,
                     &state.found.constraints,
                     given.sites,
-                    &tried,
+                    &tried(&locals),
                     &solver,
                 )?);
             }

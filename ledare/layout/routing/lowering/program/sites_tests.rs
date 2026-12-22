@@ -4511,12 +4511,12 @@ mod open_sites {
         let tried = [
             assembly::site_diagnosis::Tried {
                 orbit: 0,
-                alternative: "first",
+                alternative: "first".into(),
                 excluded: None,
             },
             assembly::site_diagnosis::Tried {
                 orbit: 0,
-                alternative: "second",
+                alternative: "second".into(),
                 excluded: None,
             },
         ];
@@ -5553,6 +5553,7 @@ mod dead_zones {
         else {
             panic!("a room's build");
         };
+        let built = built.constraints;
         (built.sums().to_vec(), built.variables.clone())
     }
 

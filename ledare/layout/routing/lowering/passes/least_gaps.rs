@@ -345,10 +345,10 @@ pub fn lowest_room<S: Solver + Clone>(
         return Ok(None);
     }
     let free = room_free(placed)?;
-    let Some(freed) = freed(found, &free)? else {
+    let Some(mut freed) = freed(found, &free)? else {
         return Ok(None);
     };
-    least_room(freed, placed, hold, alike, Some(&found.lanes))
+    least_room(&mut freed, placed, hold, alike, Some(&found.lanes))
 }
 
 /// The variables of the rows' and the frames' offsets that the room's
@@ -397,9 +397,10 @@ fn kept_rows(framing: &Framing<'_>) -> BTreeSet<usize> {
 /// them, the accesses' bounds made again with the rows free; then the least
 /// gaps at which they hold. A graph of sites' room gives no `lanes`, as its
 /// build made its accesses' bounds with those rows free already
-/// (site_decide.rs's `built`).
+/// (site_decide.rs's `built`). `freed` keeps what the room added to it, so
+/// that a conflict of it can be explained on the rows that it was found on.
 pub fn least_room<S: Solver + Clone>(
-    mut freed: Constraints<S>,
+    freed: &mut Constraints<S>,
     placed: &Rows,
     hold: bool,
     alike: &[Vec<usize>],
@@ -418,7 +419,7 @@ pub fn least_room<S: Solver + Clone>(
         .iter()
         .map(|f| format!("$frame.{}", f.name))
         .collect();
-    gaps_held(&mut freed, placed, &names, &kept, hold)?;
+    gaps_held(freed, placed, &names, &kept, hold)?;
     if framed {
         let links = placed.align_links().map_err(Failed::Layout)?;
         for (_, _, k, reference) in links {
@@ -435,12 +436,12 @@ pub fn least_room<S: Solver + Clone>(
             }
         }
     }
-    let (span, extent, ties) = span_least(&mut freed, placed, &framing, &names, &frames)?;
-    if let Err(error) = held_alike(&mut freed, placed, &names, alike) {
+    let (span, extent, ties) = span_least(freed, placed, &framing, &names, &frames)?;
+    if let Err(error) = held_alike(freed, placed, &names, alike) {
         return unsolved(error, framed);
     }
     if let Some(lanes) = lanes {
-        let found = match graph_rows::access_lanes(lanes, &mut freed, None, None) {
+        let found = match graph_rows::access_lanes(lanes, freed, None, None) {
             Ok(found) => found,
             Err(error) => return unbounded(error, framed),
         };

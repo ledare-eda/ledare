@@ -687,7 +687,7 @@ fn site_room_built<'e>(
     alike: &[Vec<usize>],
     tech: &Tech,
     recorder: &Recorder<'e>,
-) -> Result<Option<constraints::Constraints<Recorder<'e>>>, Stopped> {
+) -> Result<Option<assembly::site_decide::Built<Recorder<'e>>>, Stopped> {
     let base = site_base(request, checked)?;
     let objects = base.objects.clone().unwrap_or_default();
     let (base_graph, _) = open_orders::stated_orders(&base, &base.graph, &objects);
@@ -722,6 +722,46 @@ fn site_room_built<'e>(
         Ok(built) => Ok(Some(built)),
         Err(error) => room_failed(error).map(|()| None),
     }
+}
+
+/// The least gaps of a room's build of a graph of sites (`site_room_built`),
+/// with `hold` those that the layout pins held (`least_gaps::least_room`);
+/// and where no gaps would do, the conflict that says so with why each
+/// alternative of the one site that it implicates fails, as the decide
+/// pass's says it (`site_diagnosis::explained`), on the rows that the room
+/// solved, so that it holds whatever the gaps too. One whose explanation
+/// can't be written is given without it.
+fn site_least_room<'e>(
+    built: &mut assembly::site_decide::Built<Recorder<'e>>,
+    checked: &sites::Sites<'_>,
+    native: &Rows,
+    hold: bool,
+    alike: &[Vec<usize>],
+    recorder: &Recorder<'e>,
+) -> Result<Option<Room>, Stopped> {
+    let constraints = &mut built.constraints;
+    let found = least_gaps::least_room(constraints, native, hold, alike, None);
+    let Some(mut room) = found.map_err(room_stopped)? else {
+        return Ok(None);
+    };
+    if let Some(conflict) = &mut room.conflict {
+        let said = assembly::site_diagnosis::explained(
+            conflict.clone(),
+            constraints,
+            checked,
+            &built.tried,
+            recorder,
+        )
+        .map_err(|error| failed(error, Pass::Room))?;
+        if let metric::Error::Constraint {
+            conflict: Some(said),
+            ..
+        } = metric::Error::of(said)
+        {
+            *conflict = *said;
+        }
+    }
+    Ok(Some(room))
 }
 
 /// The offsets that a room's solve of `native` frees (`least_gaps::room_free`),
@@ -763,14 +803,15 @@ fn site_room_of(
     let free = room_freed(Some(native))?;
     let parts = sited_parts(&request.parts, &request.graph);
     let recorder = Recorder::limited(metric::Native, limits, events).parted(&parts);
-    let Some(built) = site_room_built(request, checked, &free, &alike, tech, &recorder)? else {
+    let Some(mut built) = site_room_built(request, checked, &free, &alike, tech, &recorder)? else {
         return Ok(Lowered::NoRoom);
     };
-    if built.pinned.is_empty() {
+    if built.constraints.pinned.is_empty() {
         return Ok(Lowered::NoRoom);
     }
     if !request.widen && native.any_free() {
-        let held = least_gaps::least_room(built.duplicate(), native, true, &alike, None)
+        let mut constraints = built.constraints.duplicate();
+        let held = least_gaps::least_room(&mut constraints, native, true, &alike, None)
             .map_err(room_stopped)?;
         if let Some(held) = held
             && held.widens()
@@ -778,7 +819,9 @@ fn site_room_of(
             return Ok(Lowered::Room(Box::new(held)));
         }
     }
-    room_given(least_gaps::least_room(built, native, false, &alike, None))
+    Ok(room_or_none(site_least_room(
+        &mut built, checked, native, false, &alike, &recorder,
+    )?))
 }
 
 /// Remove correspondences from a partial materialization (`complete == false`)
@@ -2077,10 +2120,12 @@ pub fn needed_room(
         let parts = sited_parts(&request.parts, &request.graph);
         let recorder = Recorder::limited(metric::Native, limits, events).parted(&parts);
         let built = site_room_built(request, &checked, &free, &alike, &tech, &recorder)?;
-        let (Some(native), Some(built)) = (native, built) else {
+        let (Some(native), Some(mut built)) = (native, built) else {
             return Ok(Lowered::NoRoom);
         };
-        return room_given(least_gaps::least_room(built, native, true, &alike, None));
+        return Ok(room_or_none(site_least_room(
+            &mut built, &checked, native, true, &alike, &recorder,
+        )?));
     }
     let alike = least_gaps::stated_alike(native, &request.stated).map_err(refused)?;
     let recorder = Recorder::limited(metric::Native, limits, events).parted(&request.parts);
@@ -2409,10 +2454,11 @@ fn room_stopped(error: least_gaps::Failed) -> Stopped {
 
 /// The room's answer as the entry gives it: the room, or none.
 fn room_given(found: Result<Option<Room>, least_gaps::Failed>) -> Result<Lowered, Stopped> {
-    match found.map_err(room_stopped)? {
-        Some(room) => Ok(Lowered::Room(Box::new(room))),
-        None => Ok(Lowered::NoRoom),
-    }
+    Ok(room_or_none(found.map_err(room_stopped)?))
+}
+
+fn room_or_none(found: Option<Room>) -> Lowered {
+    found.map_or(Lowered::NoRoom, |room| Lowered::Room(Box::new(room)))
 }
 
 /// Refuse pins and objects of the layout's native rows as they stood before
