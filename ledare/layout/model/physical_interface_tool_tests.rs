@@ -10,23 +10,38 @@
 //! identical drawings, cross-repo canonical labels, external-GDS rejection, and
 //! unconditional refusal of unchecked legacy projections at publication.
 
-use super::*;
-use buffa::Message;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use buffa::{EnumValue, Message, MessageField};
 use cell_rust_proto::ledare::{
     Cell, ExternalGds, Geometry, Library, Pin, Placement, Rect as ProtoRect, Shape, cell,
 };
+use cell_tree::Tree;
 use circuit_rust_proto::ledare::{
     Connection, Device, Instance, Module, Mosfet, Netlist, Package, Port as CircuitPort, device,
     module, port,
 };
-use declarations_rust_proto::ledare::procedural::{InstanceBinding, OpenPin, PortBinding};
+use declarations_rust_proto::ledare::procedural::{
+    InstanceBinding, OpenPin, PortBinding, SchematicBindings,
+};
+use geometry::Rect;
+use physical_interface::{
+    FORMAT_VERSION, Region, SEMANTICS_VERSION, canonical_bytes, expected_identity_of,
+    interface_digest, proto_rect, sha256_hex,
+};
 use physical_interface_rust_proto::ledare::{
     AbutmentGuarantee, Axis, CanonicalRegion, ConnectForm, ConnectRequirement, DesignatedConductor,
-    Guarantee, Landmark, MatingEnd, MatingOfferGuarantee, PublishedPositionGuarantee, RegionSlab,
-    Requirement, RequirementOrigin, WholeForwardRequirement, YInterval as ProtoYInterval,
-    guarantee, requirement, requirement_origin,
+    Guarantee, InterfaceCheckStatus, InterfaceIdentity, InterfacePort, InterfaceReport, Landmark,
+    MatingEnd, MatingOfferGuarantee, PhysicalInterface, PortGroup, PublishedPositionGuarantee,
+    RegionSlab, Requirement, RequirementOrigin, Site, WholeForwardRequirement,
+    YInterval as ProtoYInterval, guarantee, requirement, requirement_origin,
 };
-use std::sync::atomic::{AtomicU64, Ordering};
+
+use crate::circuit::{build_ports_and_groups, find_top_module};
+use crate::declarations::canonical_bindings_bytes;
+use crate::run;
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
