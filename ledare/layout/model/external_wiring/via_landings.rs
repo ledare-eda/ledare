@@ -446,6 +446,8 @@ impl<'a> Landing<'a, '_> {
             if ps_reg.is_empty() {
                 continue;
             }
+            // Never on a via's pad, landed or not: a pad is no metal that
+            // another via may land on, and `layer_support` holds the pads too.
             if let Some(cid) = layer_support.covering_component(&ps_reg, false) {
                 surfaces.push(CompositeLandingSurface {
                     region: ps_reg,
