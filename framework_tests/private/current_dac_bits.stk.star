@@ -126,9 +126,9 @@ def _rail_on(name, rail, direction):
 
 def _straps(row, rail, direction):
     """Each ground contact of `row` strapped on m1 to a pin of its own on `rail`."""
-    for k, contact in enumerate(contacts(row, "vss")):
-        pin = terminal("%s_vss%d" % (row.name, k), source = rail + ".rail")
-        segment("%s_strap%d" % (row.name, k), contact, pin, layer = "m1", direction = direction)
+    for k, contact in enumerate(contacts(row, net("vss"))):
+        at_pin = terminal("%s_vss%d" % (row.name, k), source = rail + ".rail")
+        segment("%s_strap%d" % (row.name, k), contact, at_pin, layer = "m1", direction = direction)
 
 def bit(i):
     """Bit i's switches above its source, a tap row between them.
@@ -148,7 +148,7 @@ def bit(i):
     drain = "x" + letter
     source = "M%d" % (i + 1)
     switches = row("switches", "M%sp M%sn" % (letter.upper(), letter.upper()), sd = "up")
-    tap = rail("tap", "vss")
+    tap = rail("tap", net("vss"))
     source_row = row("source", source, sd = "up", dummies = 1, butted = True)
     place_rows(
         [
@@ -163,14 +163,14 @@ def bit(i):
     )
 
     # The outputs, each from its switch's drains up to the top edge.
-    outp = _edge("outp_column", _foot("outp", contacts(switches, "outp"), "up"), "top", OUTPUT_WIDTH)
-    outn = _edge("outn_column", _foot("outn", contacts(switches, "outn"), "up"), "top", OUTPUT_WIDTH)
+    outp = _edge("outp_column", _foot("outp", contacts(switches, net("outp")), "up"), "top", OUTPUT_WIDTH)
+    outn = _edge("outn_column", _foot("outn", contacts(switches, net("outn")), "up"), "top", OUTPUT_WIDTH)
 
     # The source's drains, from the switches' sources straight down.
     segment(
         drain + "_column",
-        _foot(drain + "_switches", contacts(switches, drain), "up"),
-        _foot(drain + "_source", contacts(source_row, drain), "up"),
+        _foot(drain + "_switches", contacts(switches, net(drain)), "up"),
+        _foot(drain + "_source", contacts(source_row, net(drain)), "up"),
         layer = "m3",
         direction = "down",
     )
@@ -183,13 +183,13 @@ def bit(i):
     # The controls from the switches' gates below them down to the bottom
     # edge, and ibias from the source's gates below it to both edges, beside
     # the rows.
-    control = _edge(letter + "_column", _feed(letter, gate(switches, letter), "down", "left"), "bottom")
+    control = _edge(letter + "_column", _feed(letter, gate(switches, net(letter)), "down", "left"), "bottom")
     complement = _edge(
         letter + "n_column",
-        _feed(letter + "n", gate(switches, letter + "n"), "down", "right"),
+        _feed(letter + "n", gate(switches, net(letter + "n")), "down", "right"),
         "bottom",
     )
-    gates = _feed("ibias", gate(source_row, "ibias"), "down", "left")
+    gates = _feed("ibias", gate(source_row, net("ibias")), "down", "left")
     bias_low = _edge("ibias_low", gates, "bottom", PIN_WIDTH)
     bias_high = _edge("ibias_high", gates, "top", PIN_WIDTH)
     left_of(control, bias_low, layers = ["m3"], name = "control_bias")
@@ -201,29 +201,29 @@ def bit(i):
     left_of(complement, ground, layers = ["m3"], name = "complement_ground")
 
     if STATES_NONE:
-        same_metal([source], coverage = "none")
+        same_metal([part(source)], coverage = "none")
 
     return interface(
         ports = [
-            port("outp", outp),
-            port("outn", outn),
-            port("vss", ground),
-            port(letter, control),
-            port(letter + "n", complement),
-            port("ibias", union(bias_low, bias_high)),
+            expose(port("outp"), outp),
+            expose(port("outn"), outn),
+            expose(port("vss"), ground),
+            expose(port(letter), control),
+            expose(port(letter + "n"), complement),
+            expose(port("ibias"), union(bias_low, bias_high)),
         ],
         guarantees = [
-            reaches("outp", to = "top"),
-            reaches("outn", to = "top"),
-            reaches("vss", to = "top"),
-            reaches(letter, to = "bottom"),
-            reaches(letter + "n", to = "bottom"),
-            reaches("ibias", to = ["bottom", "top"]),
+            reaches(port("outp"), to = "top"),
+            reaches(port("outn"), to = "top"),
+            reaches(port("vss"), to = "top"),
+            reaches(port(letter), to = "bottom"),
+            reaches(port(letter + "n"), to = "bottom"),
+            reaches(port("ibias"), to = ["bottom", "top"]),
         ],
     )
 
-def _track(reference, slices, net, pins, direction):
-    """`pins`, the slices' of `net`, joined by a track on m3 in the block's channel.
+def _track(reference, slices, signal, pins, direction):
+    """`pins`, the slices' of `signal`, joined by a track on m3 in the block's channel.
 
     The channel is between the row `reference` and the row `slices`. The block
     lands on each pin from m4, within its slice, and rises on m4 to a via down
@@ -232,19 +232,19 @@ def _track(reference, slices, net, pins, direction):
     block's column stands beside the array.
     """
     tops = []
-    for k, pin in enumerate(pins):
-        foot = land("%s_land%d" % (net, k), pin, top = "m4")
-        top = via("%s_top%d" % (net, k), bottom = "m3", top = "m4")
-        segment("%s_rise%d" % (net, k), foot, top, layer = "m4", direction = "up")
+    for k, at_pin in enumerate(pins):
+        foot = land("%s_land%d" % (signal, k), at_pin, top = "m4")
+        top = via("%s_top%d" % (signal, k), bottom = "m3", top = "m4")
+        segment("%s_rise%d" % (signal, k), foot, top, layer = "m4", direction = "up")
         tops.append(top)
     pieces = [
-        segment("%s_join%d" % (net, k), tops[k], tops[k + 1], layer = "m3", direction = "right")
+        segment("%s_join%d" % (signal, k), tops[k], tops[k + 1], layer = "m3", direction = "right")
         for k in range(len(tops) - 1)
     ]
-    turn = junction(net + "_turn", layer = "m3")
+    turn = junction(signal + "_turn", layer = "m3")
     end = tops[0] if direction == "left" else tops[-1]
-    out = segment(net + "_out", end, turn, layer = "m3", direction = direction)
-    above(bound(reference), out, bound(slices), name = net + "_channel")
+    out = segment(signal + "_out", end, turn, layer = "m3", direction = direction)
+    above(bound(reference), out, bound(slices), name = signal + "_channel")
     first = pieces[0] if pieces else out
     return turn, first
 
@@ -263,7 +263,7 @@ def layout():
     placed = place_rows(
         [
             switch,
-            rail("tap", "vss"),
+            rail("tap", net("vss")),
             reference,
             bits_row,
         ],
@@ -277,8 +277,8 @@ def layout():
     # xd: MD's source straight down to the dummy LSB's drains.
     segment(
         "xd_column",
-        _foot("xd_switch", contacts(switch, "xd"), "down"),
-        _foot("xd_reference", contacts(reference, "xd"), "up"),
+        _foot("xd_switch", contacts(switch, net("xd")), "down"),
+        _foot("xd_reference", contacts(reference, net("xd")), "up"),
         layer = "m3",
         direction = "down",
     )
@@ -287,17 +287,17 @@ def layout():
     # their columns, outn's and vss's right to theirs. Each slice exports its
     # full-height ibias column so the block can land on it above and forward
     # it as an ibias access site at the bottom edge.
-    upper = contacts(bits_row, "ibias")
-    outp_turn, outp_track = _track(reference, bits_row, "outp", contacts(bits_row, "outp"), "left")
-    outn_turn, outn_track = _track(reference, bits_row, "outn", contacts(bits_row, "outn"), "right")
-    vss_turn, vss_track = _track(reference, bits_row, "vss", contacts(bits_row, "vss"), "right")
+    upper = contacts(bits_row, net("ibias"))
+    outp_turn, outp_track = _track(reference, bits_row, "outp", contacts(bits_row, net("outp")), "left")
+    outn_turn, outn_track = _track(reference, bits_row, "outn", contacts(bits_row, net("outn")), "right")
+    vss_turn, vss_track = _track(reference, bits_row, "vss", contacts(bits_row, net("vss")), "right")
     ibias_turn, ibias_track = _track(reference, bits_row, "ibias", upper, "left")
     above(outp_track, ibias_track, layers = ["m3"], name = "outp_above_ibias")
     above(outn_track, vss_track, layers = ["m3"], name = "outn_above_vss")
 
     # outp up to the top edge; outn too, MD's drains fed to it on the way.
     outp = _edge("outp_column", outp_turn, "top")
-    md_drain = _feed("outn_switch", contacts(switch, "outn"), "down", "right")
+    md_drain = _feed("outn_switch", contacts(switch, net("outn")), "down", "right")
     outn_low = segment("outn_low", outn_turn, md_drain, layer = "m3", direction = "up")
     outn = _edge("outn_column", md_drain, "top")
 
@@ -306,14 +306,14 @@ def layout():
 
     # ibias from its track up to the reference row's gates and then to M0's
     # drains, the diode.
-    gates = _feed("ibias_gates", gate(reference, "ibias"), "down", "left")
-    drains = _feed("ibias_drains", contacts(reference, "ibias"), "up", "left")
+    gates = _feed("ibias_gates", gate(reference, net("ibias")), "down", "left")
+    drains = _feed("ibias_drains", contacts(reference, net("ibias")), "up", "left")
     ibias_low = segment("ibias_low", ibias_turn, gates, layer = "m3", direction = "up")
     ibias_high = segment("ibias_high", gates, drains, layer = "m3", direction = "up")
 
     # vdd from MD's gate, beyond everything at the left, down to the bottom
     # edge.
-    vdd = _edge("vdd_column", _feed("vdd", gate(switch, "vdd"), "up", "left"), "bottom")
+    vdd = _edge("vdd_column", _feed("vdd", gate(switch, net("vdd")), "up", "left"), "bottom")
 
     left_of(vdd, ibias_low, layers = ["m3"], name = "vdd_ibias_low")
     left_of(vdd, ibias_high, layers = ["m3"], name = "vdd_ibias_high")
@@ -329,36 +329,36 @@ def layout():
     left_of(outn, vss, layers = ["m3"], name = "outn_column_vss")
 
     if STATES_NONE:
-        same_metal(["M%d" % k for k in range(bits + 2)], coverage = "none")
+        same_metal([part("M%d" % k) for k in range(bits + 2)], coverage = "none")
 
     return interface(
         ports = [
-            port("outp", outp),
-            port("outn", outn),
-            port("vdd", vdd),
-            port("vss", vss),
-            port(
-                "ibias",
+            expose(port("outp"), outp),
+            expose(port("outn"), outn),
+            expose(port("vdd"), vdd),
+            expose(port("vss"), vss),
+            expose(
+                port("ibias"),
                 sites = {
-                    "bit%d" % i: placed.instance(bit_cells[i]).port("ibias").site()
+                    "bit%d" % i: placed.cell(bit_cells[i]).port("ibias").site()
                     for i in range(bits)
                 },
             ),
         ] + [
-            port(net, placed.instance(bit_cells[i]).port(net).site())
+            expose(port(signal), placed.cell(bit_cells[i]).port(signal).site())
             for i in range(bits)
-            for net in (LETTERS[i], LETTERS[i] + "n")
+            for signal in (LETTERS[i], LETTERS[i] + "n")
         ],
         guarantees = [
-            reaches("outp", to = "top"),
-            reaches("outn", to = "top"),
-            reaches("vdd", to = "bottom"),
-            reaches_group("controls", to = "bottom"),
+            reaches(port("outp"), to = "top"),
+            reaches(port("outn"), to = "top"),
+            reaches(port("vdd"), to = "bottom"),
+            reaches(port_group("controls"), to = "bottom"),
         ] + [
-            reaches("ibias", to = "bottom", site = "bit%d" % i)
+            reaches(port("ibias"), to = "bottom", site = "bit%d" % i)
             for i in range(bits)
         ],
         requires_from_parent = [
-            connect("ibias", any_of = ["bit%d" % i for i in range(bits)]),
+            connect(port("ibias"), any_of = ["bit%d" % i for i in range(bits)]),
         ],
     )

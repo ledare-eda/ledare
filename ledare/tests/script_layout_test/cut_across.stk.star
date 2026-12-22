@@ -19,15 +19,15 @@ other, which its symmetry test compares as any wire."""
 # fits exactly.
 PIN_WIDTH = {"gf180mcuD": 0, "sky130A": 330}[pdk()]
 
-def _gate(net, terminal):
-    """The gate `terminal` of `net`, reached on m3 above the row.
+def _gate(signal, terminal):
+    """The gate `terminal` of `signal`, reached on m3 above the row.
 
     Gives its access and its column up to the cell's top edge.
     """
-    reach = access(net + "_reach", terminal, layer = "m3", side = "up")
-    top = boundary(net + "_top", layer = "m3", side = "top")
+    reach = access(signal + "_reach", terminal, layer = "m3", side = "up")
+    top = boundary(signal + "_top", layer = "m3", side = "top")
     column = segment(
-        net + "_column",
+        signal + "_column",
         reach.landing,
         top,
         layer = "m3",
@@ -36,8 +36,8 @@ def _gate(net, terminal):
     )
     return reach, column
 
-def _drain(net, drains):
-    """The drain's contacts `drains`, of `net`, left below the row.
+def _drain(signal, drains):
+    """The drain's contacts `drains`, of `signal`, left below the row.
 
     A drain of several contacts is collected on m2 and landed up to m3 on
     its track, one of a contact is reached on m3: a choice by the sizes.
@@ -45,16 +45,16 @@ def _drain(net, drains):
     to the cell's bottom edge.
     """
     if len(drains) > 1:
-        track = collect(net + "_track", drains, layer = "m2", side = "down")
-        foot = land(net + "_foot", track, top = "m3")
+        track = collect(signal + "_track", drains, layer = "m2", side = "down")
+        foot = land(signal + "_foot", track, top = "m3")
         made = [track, foot]
     else:
-        reach = access(net + "_reach", drains[0], layer = "m3", side = "down")
+        reach = access(signal + "_reach", drains[0], layer = "m3", side = "down")
         foot = reach.landing
         made = [reach]
-    bottom = boundary(net + "_bottom", layer = "m3", side = "bottom")
+    bottom = boundary(signal + "_bottom", layer = "m3", side = "bottom")
     column = segment(
-        net + "_column",
+        signal + "_column",
         foot,
         bottom,
         layer = "m3",
@@ -75,7 +75,7 @@ def _pair(devices, gates, drains):
     through.
     """
     pair = row("pair", devices, sd = "down")
-    ground_row = rail("ground", "vss")
+    ground_row = rail("ground", net("vss"))
     place_rows([
         pair,
         ground_row,
@@ -83,18 +83,18 @@ def _pair(devices, gates, drains):
     gate_net, gate_image = gates
     drain_net, drain_image = drains
 
-    [left_gate] = gate(pair, gate_net)
-    [right_gate] = gate(pair, gate_image)
-    left_drains = contacts(pair, drain_net)
-    right_drains = contacts(pair, drain_image)
+    [left_gate] = gate(pair, net(gate_net))
+    [right_gate] = gate(pair, net(gate_image))
+    left_drains = contacts(pair, net(drain_net))
+    right_drains = contacts(pair, net(drain_image))
 
     gate_reach, gate_column = _gate(gate_net, left_gate)
     drain_made, foot, drain_column = _drain(drain_net, left_drains)
 
     # Each source contact strapped down to a pin of its own on the tap's rail.
-    for i, contact in enumerate(contacts(pair, "vss")):
-        pin = terminal("vss_rail%d" % i, source = "ground.rail")
-        segment("vss_strap%d" % i, contact, pin, layer = "m1", direction = "down")
+    for i, contact in enumerate(contacts(pair, net("vss"))):
+        at_pin = terminal("vss_rail%d" % i, source = "ground.rail")
+        segment("vss_strap%d" % i, contact, at_pin, layer = "m1", direction = "down")
 
     # The ground's column beyond the row's left end, from a via on an m1
     # extension that continues the tap's rail, up to the cell's top edge.
@@ -143,15 +143,15 @@ def _pair(devices, gates, drains):
     left_of(side.counterpart(drain_column), side.counterpart(ground), layers = ["m3"], name = "drain_ground")
 
     # The drains' tracks keep the PDK's least space on m3, as drawn's do.
-    allow_min_space(nets = [drain_net], layers = ["m3"], why = "the fixture's drains keep the least space")
-    allow_min_space(nets = [drain_image], layers = ["m3"], why = "the fixture's drains keep the least space")
+    allow_min_space(nets = [net(drain_net)], layers = ["m3"], why = "the fixture's drains keep the least space")
+    allow_min_space(nets = [net(drain_image)], layers = ["m3"], why = "the fixture's drains keep the least space")
     return interface(
         ports = [
-            port(gate_net, gate_column),
-            port(gate_image, side.counterpart(gate_column)),
-            port(drain_net, drain_column),
-            port(drain_image, side.counterpart(drain_column)),
-            port("vss", sites = {"left": ground, "right": side.counterpart(ground)}),
+            expose(port(gate_net), gate_column),
+            expose(port(gate_image), side.counterpart(gate_column)),
+            expose(port(drain_net), drain_column),
+            expose(port(drain_image), side.counterpart(drain_column)),
+            expose(port("vss"), sites = {"left": ground, "right": side.counterpart(ground)}),
         ],
     )
 
@@ -173,8 +173,8 @@ def layout():
     # Each subcell mirrored about its axis, as it stands on the block's, so
     # that the block's routes, and their images, reach mirrored subcells'
     # pins: M1 and M3 right of the axis, and M2 and M4 left of it.
-    top_row = cells("top", upper, mirrored = ["upper"])
-    bottom_row = cells("bottom", lower, mirrored = ["lower"])
+    top_row = cell("top", subcell(upper), mirrored = True)
+    bottom_row = cell("bottom", subcell(lower), mirrored = True)
     place_rows([
         top_row,
         bottom_row,
@@ -185,14 +185,14 @@ def layout():
     # lower's gate column, which rises to its top edge below it: each
     # transistor's one drain stands under its gate's access, at its middle,
     # as its two fingers draw it.
-    [drain] = contacts(top_row, "xn")
-    [gate_pin] = contacts(bottom_row, "xn")
+    [drain] = contacts(top_row, net("xn"))
+    [gate_pin] = contacts(bottom_row, net("xn"))
     xn = [segment("xn_join", drain, gate_pin, layer = "m3", direction = "down")]
 
     # vss: upper's left ground column joined straight down on m4 to lower's,
     # which stands below it.
-    upper_ground = contacts(top_row, "vss")
-    lower_ground = contacts(bottom_row, "vss")
+    upper_ground = contacts(top_row, net("vss"))
+    lower_ground = contacts(bottom_row, net("vss"))
     above_land = land("vss_above", upper_ground[0], top = "m4")
     below_land = land("vss_below", lower_ground[0], top = "m4")
     vss = [
@@ -204,14 +204,14 @@ def layout():
     # The other side, the image of xn's about the axis, the centre of
     # upper's two drains: xp's join of xn's, and the right ground columns'
     # of the left's.
-    [drain_image] = contacts(top_row, "xp")
+    [drain_image] = contacts(top_row, net("xp"))
     image(
         "right",
         xn + vss,
         kind = "mirror_x",
         attach = {
             drain: drain_image,
-            gate_pin: contacts(bottom_row, "xp")[0],
+            gate_pin: contacts(bottom_row, net("xp"))[0],
             upper_ground[0]: upper_ground[-1],
             lower_ground[0]: lower_ground[-1],
         },
@@ -221,16 +221,16 @@ def layout():
     # Each port's pins at the block's edges, passed through: the gates' and
     # the ground's of `upper`, at its top edge, and the drains' of `lower`,
     # at its bottom edge.
-    vss_pins = contacts(top_row, "vss")
+    vss_pins = contacts(top_row, net("vss"))
     return interface(
         ports = [
-            port("inp", contacts(top_row, "inp")[0]),
-            port("inn", contacts(top_row, "inn")[0]),
-            port("vss", sites = {"left": vss_pins[0], "right": vss_pins[1]}),
-            port("outn", contacts(bottom_row, "outn")[0]),
-            port("outp", contacts(bottom_row, "outp")[0]),
+            expose(port("inp"), contacts(top_row, net("inp"))[0]),
+            expose(port("inn"), contacts(top_row, net("inn"))[0]),
+            expose(port("vss"), sites = {"left": vss_pins[0], "right": vss_pins[1]}),
+            expose(port("outn"), contacts(bottom_row, net("outn"))[0]),
+            expose(port("outp"), contacts(bottom_row, net("outp"))[0]),
         ],
         requires_from_parent = [
-            connect("vss", any_of = ["left", "right"]),
+            connect(port("vss"), any_of = ["left", "right"]),
         ],
     )

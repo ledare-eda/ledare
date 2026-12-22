@@ -20,7 +20,7 @@ def layout():
     """The rows, and what the diagram's `mirror_y` says of them."""
     a = row("a", "MA", sd = "down")
     b = row("b", "MB", sd = "up")
-    ground = rail("ground", "vss")
+    ground = rail("ground", net("vss"))
     c = row("c", "MB", sd = "down")
     d = row("d", "MA", sd = "up")
     place_rows([

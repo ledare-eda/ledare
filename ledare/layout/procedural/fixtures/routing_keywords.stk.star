@@ -14,11 +14,11 @@ def layout():
     pair = row("pair", "M1 M2", sd = "up")
     tail_row = row("tail", "M0", sd = "up")
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         loads_row,
         pair,
         tail_row,
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
 
     rail_end = terminal("top_end", source = "top.rail", native_area = True)
@@ -38,7 +38,7 @@ def layout():
     segment("rail_further", lead, far, layer = "m1", direction = "right", continues = True)
     lift = via("auto_lift", bottom = "m1", top = "m2", at = auto, cuts = "two_x")
     segment("off_lift", off, via("off_via", bottom = "m1", top = "m2"), layer = "m1", direction = "up")
-    loads = contacts(loads_row, "vdd")
+    loads = contacts(loads_row, net("vdd"))
     supply = collect(
         "supply",
         loads,
@@ -47,7 +47,7 @@ def layout():
         spine = loads[1],
         spine_layer = "m3",
     )
-    tails = contacts(pair, "tail")
+    tails = contacts(pair, net("tail"))
     tail = collect(
         "tail",
         tails,
@@ -58,12 +58,12 @@ def layout():
         cuts = "two_y",
     )
     landing = land("tail_column", tail, top = "m4", cuts = "two_y")
-    [bias] = gate(tail_row, "bias")
+    [bias] = gate(tail_row, net("bias"))
     reach = access("bias_reach", bias, layer = "m3", side = "down", cuts = "two_x")
     dangle = junction("dangle", layer = "m3", reaching = True)
     arm = segment("arm", reach.landing, dangle, layer = "m3", direction = "left")
-    [inp] = gate(pair, "inp")
-    [inn] = gate(pair, "inn")
+    [inp] = gate(pair, net("inp"))
+    [inn] = gate(pair, net("inn"))
     image(
         "arm_image",
         [arm],
@@ -76,8 +76,8 @@ def layout():
     above(landing, reach.landing, layers = ["m3", "via2"])
     return interface(
         ports = [
-            port("vdd", run(supply.buses[0])),
-            port("inp", inp),
-            port("inn", inn),
+            expose(port("vdd"), run(supply.buses[0])),
+            expose(port("inp"), inp),
+            expose(port("inn"), inn),
         ],
     )

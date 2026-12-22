@@ -38,7 +38,7 @@ def one():
       The authored physical interface.
     """
     m = row("m", "M1", sd = "down")
-    ground_row = rail("ground", "vss")
+    ground_row = rail("ground", net("vss"))
     place_rows([
         m,
         ground_row,
@@ -46,7 +46,7 @@ def one():
 
     # Its gate rises on m3 from its access above the row to the cell's top
     # edge, and its drain falls on m3 to its bottom edge.
-    [g] = gate(m, "g")
+    [g] = gate(m, net("g"))
     reach = access("g_reach", g, layer = "m3", side = "up")
     gate_column = segment(
         "g_column",
@@ -56,12 +56,12 @@ def one():
         direction = "up",
         min_width = PIN_WIDTH,
     )
-    foot, drain_column = _drain(contacts(m, "d"))
+    foot, drain_column = _drain(contacts(m, net("d")))
 
     # Each source contact strapped down to a pin of its own on the tap's rail.
-    for i, contact in enumerate(contacts(m, "vss")):
-        pin = terminal("vss_rail%d" % i, source = "ground.rail")
-        segment("vss_strap%d" % i, contact, pin, layer = "m1", direction = "down")
+    for i, contact in enumerate(contacts(m, net("vss"))):
+        at_pin = terminal("vss_rail%d" % i, source = "ground.rail")
+        segment("vss_strap%d" % i, contact, at_pin, layer = "m1", direction = "down")
 
     # The ground's column beyond the row's right end, from a via on an m1
     # extension that continues the tap's rail, up to the cell's top edge.
@@ -91,16 +91,16 @@ def one():
     left_of(drain_column, ground, layers = ["m3"], name = "drain_ground")
     return interface(
         ports = [
-            port("g", gate_column),
-            port("d", drain_column),
-            port("vss", ground),
+            expose(port("g"), gate_column),
+            expose(port("d"), drain_column),
+            expose(port("vss"), ground),
         ],
     )
 
 def layout():
     """The subcell, turned a quarter, and each of its pins passed through."""
-    core = cells("core", one, turned = {"one": 90})
+    core = cell("core", subcell(one), turned = 90)
     place_rows([core])
     return interface(
-        ports = [port(net, contacts(core, net)[0]) for net in ("g", "d", "vss")],
+        ports = [expose(port(signal), contacts(core, net(signal))[0]) for signal in ("g", "d", "vss")],
     )

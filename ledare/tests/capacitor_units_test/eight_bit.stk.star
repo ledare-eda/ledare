@@ -30,14 +30,14 @@ def _group_patterns(group):
         " ".join(["C5"] * 8 + ["C4"] * 4 + ["C3"] * 2 + ["C2", _TAILS[group]]),
     ]
 
-def _column(net, stops):
-    """`net`'s pin, a column on m3 from the cell's bottom edge to its top."""
-    points = [boundary(net + "_column.bottom", layer = column, side = "bottom")] + stops
-    points.append(boundary(net + "_column.top", layer = column, side = "top"))
+def _column(name, stops):
+    """`name`'s pin, a column on m3 from the cell's bottom edge to its top."""
+    points = [boundary(name + "_column.bottom", layer = column, side = "bottom")] + stops
+    points.append(boundary(name + "_column.top", layer = column, side = "top"))
     piece = None
     for k in range(len(points) - 1):
         piece = segment(
-            "%s_column.%d" % (net, k),
+            "%s_column.%d" % (name, k),
             points[k],
             points[k + 1],
             layer = column,
@@ -48,31 +48,31 @@ def _column(net, stops):
 def _nets(placed, row):
     """The nets of `row`'s feet, left to right, each once."""
     feet = []
-    for name, pin in placed.pins.items():
+    for name, contact in placed.pins.items():
         parts = name.split(".")
         if len(parts) == 4 and parts[0] == row.name and parts[2] == "b":
-            feet.append(pin)
+            feet.append(contact)
     nets = []
-    for pin in sorted(feet, key = lambda pin: pin.rect.cx):
-        if pin.net not in nets:
-            nets.append(pin.net)
+    for contact in sorted(feet, key = lambda contact: contact.rect.cx):
+        if contact.net not in nets:
+            nets.append(contact.net)
     return nets
 
 def _channel(row, nets, below):
     """The channel below `row`: each foot's stub and via, and each net's track."""
     drops = {}
     tracks = []
-    for net in nets:
+    for signal in nets:
         points = []
-        for k, foot in enumerate(contacts(row, net)):
+        for k, foot in enumerate(contacts(row, signal)):
             landing = via(
-                "%s.%s.via%d" % (row.name, net, k),
+                "%s.%s.via%d" % (row.name, signal.name, k),
                 bottom = plate,
                 top = above_plate,
                 cuts = "two_y",
             )
             segment(
-                "%s.%s.stub%d" % (row.name, net, k),
+                "%s.%s.stub%d" % (row.name, signal.name, k),
                 foot,
                 landing,
                 layer = plate,
@@ -80,7 +80,7 @@ def _channel(row, nets, below):
             )
             points.append(landing)
         drop = via(
-            "%s.%s.drop" % (row.name, net),
+            "%s.%s.drop" % (row.name, signal.name),
             bottom = column,
             top = above_plate,
             cuts = "two_y",
@@ -88,7 +88,7 @@ def _channel(row, nets, below):
         points.append(drop)
         for k in range(len(points) - 1):
             track = segment(
-                "%s.%s.track%d" % (row.name, net, k),
+                "%s.%s.track%d" % (row.name, signal.name, k),
                 points[k],
                 points[k + 1],
                 layer = above_plate,
@@ -96,14 +96,14 @@ def _channel(row, nets, below):
             )
             if k == 0:
                 tracks.append(track)
-            above(bound(row), track, name = "%s.%s.held%d" % (row.name, net, k))
-        drops[net] = drop
+            above(bound(row), track, name = "%s.%s.held%d" % (row.name, signal.name, k))
+        drops[signal] = drop
     above(name = row.name + ".channel", *([bound(row)] + tracks + [below]))
     return drops
 
 def _top(row):
     """`row`'s top plates joined over them, left to a via down to their column."""
-    pads = contacts(row, "top")
+    pads = contacts(row, net("top"))
     drop = via(row.name + ".top.drop", bottom = column, top = above_plate, cuts = "two_y")
     segment(row.name + ".top.run", drop, pads[0], layer = above_plate, direction = "right")
     for k in range(len(pads) - 1):
@@ -136,7 +136,7 @@ def layout():
     # Pin every row-to-row gap: 3.6 um for the 1-track channels within a group,
     # 20.0 um for DE.4 between adjacent groups (holding the 5-track channel too),
     # and 10.0 um above the substrate tie for the bottom 5-track channel.
-    tie = rail("tie", "vss")
+    tie = rail("tie", net("vss"))
     gaps = []
     for k in range(len(rows) - 1):
         gap_nm = 20000 if (k % 4) == 3 else 3600
@@ -149,17 +149,17 @@ def layout():
     for k, row in enumerate(rows):
         below = bound(rows[k + 1]) if k + 1 < len(rows) else bound(tie)
         drops = _channel(row, _nets(placed, row), below)
-        for net, drop in drops.items():
-            track_drops.setdefault(net, []).append(drop)
+        for signal, drop in drops.items():
+            track_drops.setdefault(signal, []).append(drop)
 
     top_column = _column("top", [_top(row) for row in reversed(rows)])
     for row in rows + [tie]:
         left_of(top_column, bound(row), name = "top." + row.name)
 
-    bit_nets = ["b7", "b6", "b5", "b4", "b3", "b2", "b1", "b0", "bd"]
+    bit_nets = [net(name) for name in ("b7", "b6", "b5", "b4", "b3", "b2", "b1", "b0", "bd")]
     bit_columns = [
-        _column(net, list(reversed(track_drops[net])))
-        for net in bit_nets
+        _column(signal.name, list(reversed(track_drops[signal])))
+        for signal in bit_nets
     ]
     rail_end = terminal("tie.end", source = "tie.rail")
     vss_drop = via("vss.drop", bottom = "m1", top = column, cuts = "two_y")
@@ -169,7 +169,7 @@ def layout():
     for row in rows:
         left_of(name = "columns." + row.name, *([bound(row)] + columns))
     return interface(
-        ports = [port("top", run(top_column))] +
-                [port(net, run(col)) for net, col in zip(bit_nets, bit_columns)] +
-                [port("vss", run(vss_column))],
+        ports = [expose(port("top"), run(top_column))] +
+                [expose(port(signal), run(col)) for signal, col in zip(bit_nets, bit_columns)] +
+                [expose(port("vss"), run(vss_column))],
     )

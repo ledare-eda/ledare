@@ -7,5 +7,5 @@
 def layout():
     place_rows([
         row("pair", "M1 M9", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])

@@ -25,8 +25,8 @@ def caps():
         ],
         images = [(c1, c2, "half_turn")],
     )
-    [c1_com] = contacts(c1, "com")
-    [c2_com] = contacts(c2, "com")
+    [c1_com] = contacts(c1, net("com"))
+    [c2_com] = contacts(c2, net("com"))
     com_drop = via("com.drop", bottom = col, top = top)
     bend = via("com.bend", bottom = col, top = top)
     com_run = segment("c1.com.run", c1_com, com_drop, layer = top, direction = "right")
@@ -51,9 +51,9 @@ def caps():
     above(com_mid, bound(c2))
     return interface(
         ports = [
-            port("com", run(com_mid)),
-            port("outn", contacts(c1, "outn")[0]),
-            port("outp", contacts(c2, "outp")[0]),
+            expose(port("com"), run(com_mid)),
+            expose(port("outn"), contacts(c1, net("outn"))[0]),
+            expose(port("outp"), contacts(c2, net("outp"))[0]),
         ],
     )
 
@@ -63,7 +63,7 @@ def layout():
     Returns:
       The authored physical interface.
     """
-    stage = cells("stage", caps)
+    stage = cell("stage", subcell(caps))
     left = frame(
         "left",
         [stage],
@@ -75,7 +75,7 @@ def layout():
         "side",
         [
             cb,
-            rail("tie", "vss"),
+            rail("tie", net("vss")),
         ],
     )
     place_rows([left, side], gaps = [least_gap(left, side, 6000)], align = "bottom")
@@ -89,11 +89,11 @@ def layout():
     )
     return interface(
         ports = [
-            port("com", contacts(stage, "com")[0]),
-            port("outn", contacts(stage, "outn")[0]),
-            port("outp", contacts(stage, "outp")[0]),
-            port("cb_a", contacts(cb, "cb_a")[0]),
-            port("cb_b", contacts(cb, "cb_b")[0]),
-            port("vss", vss_rail),
+            expose(port("com"), contacts(stage, net("com"))[0]),
+            expose(port("outn"), contacts(stage, net("outn"))[0]),
+            expose(port("outp"), contacts(stage, net("outp"))[0]),
+            expose(port("cb_a"), contacts(cb, net("cb_a"))[0]),
+            expose(port("cb_b"), contacts(cb, net("cb_b"))[0]),
+            expose(port("vss"), vss_rail),
         ],
     )

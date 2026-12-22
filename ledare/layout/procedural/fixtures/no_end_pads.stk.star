@@ -9,15 +9,15 @@ the host finds, so that the two cover lines of different nets."""
 def layout():
     pair = row("pair", "M1 M2", sd = "up")
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         pair,
         row("tail", "M0", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
 
-    no_end_pads(nets = ["outn", "outp"], layers = ["m2"], why = "the outputs' tracks are dense")
-    tail = collect("tail", contacts(pair, "tail"), layer = "m2", side = "up")
+    no_end_pads(nets = [net("outn"), net("outp")], layers = ["m2"], why = "the outputs' tracks are dense")
+    tail = collect("tail", contacts(pair, net("tail")), layer = "m2", side = "up")
     landing = land("tail_column", tail, top = "m3")
     no_end_pads(
         layers = ["m2"],

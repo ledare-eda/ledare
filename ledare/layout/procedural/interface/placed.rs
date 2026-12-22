@@ -15,6 +15,7 @@ use physical_interface_rust_proto::ledare::Axis as ProtoAxis;
 use placed_rust_proto::ledare::rows::contact::Kind as ContactKind;
 use placed_rust_proto::ledare::rows::{Contact, Row, Rows};
 use procedural_host::{Call, no_keywords, str_of};
+use reference_kinds::Kind as Reference;
 use starlark::environment::MethodsBuilder;
 use starlark::eval::Evaluator;
 use starlark::starlark_module;
@@ -28,11 +29,13 @@ use starlark::values::{
     starlark_value,
 };
 
+use crate::cells::{Cell, cell_of};
 use crate::host::Inputs;
 use crate::recorder::Recorder;
+use crate::references::net_value;
 use crate::rows::rect_value;
 
-/// `site("X1.vdd", "top")` reference used in `only` / `without` pin filters.
+/// `site(pin("X1.vdd"), key = "top")`, a reference used in `only` / `without` pin filters.
 #[derive(Clone, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
 #[allocative(skip)]
 pub(crate) struct SiteRefValue {
@@ -46,8 +49,12 @@ starlark_simple_value!(SiteRefValue);
 impl fmt::Display for SiteRefValue {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.site {
-            Some(key) => write!(f, "site(\"{}.{}\", {:?})", self.device, self.terminal, key),
-            None => write!(f, "site(\"{}.{}\")", self.device, self.terminal),
+            Some(key) => write!(
+                f,
+                "site(pin(\"{}.{}\"), key = {:?})",
+                self.device, self.terminal, key
+            ),
+            None => write!(f, "site(pin(\"{}.{}\"))", self.device, self.terminal),
         }
     }
 }
@@ -55,7 +62,7 @@ impl fmt::Display for SiteRefValue {
 #[starlark_value(type = "site_ref")]
 impl<'v> StarlarkValue<'v> for SiteRefValue {}
 
-/// Placed site handle returned by `placed.instance("X").port("p").site([key])`
+/// Placed site handle returned by `placed.cell(part("X")).port("p").site([key])`
 /// or `.sites`.
 #[derive(Clone, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
 #[allocative(skip)]
@@ -100,7 +107,7 @@ impl<'v> StarlarkValue<'v> for PlacedSiteValue {
             "instance" => heap.alloc(self.instance.as_str()),
             "port" => heap.alloc(self.port.as_str()),
             "site_key" => heap.alloc(self.site_key.as_str()),
-            "net" => heap.alloc(self.net.as_str()),
+            "net" => net_value(&self.net, heap),
             "layer" => heap.alloc(self.layer.as_str()),
             "rect" => rect_value(&self.rect, heap),
             "optional" => Value::new_bool(self.optional),
@@ -125,7 +132,7 @@ impl<'v> StarlarkValue<'v> for PlacedSiteValue {
     }
 }
 
-/// Placed port handle returned by `placed.instance("X").port("p")`.
+/// Placed port handle returned by `placed.cell(part("X")).port("p")`.
 #[derive(Clone, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
 #[allocative(skip)]
 pub(crate) struct PlacedPortValue {
@@ -158,8 +165,8 @@ fn placed_port_methods(builder: &mut MethodsBuilder) {
     }
 
     #[starlark(attribute)]
-    fn net(this: &PlacedPortValue) -> starlark::Result<String> {
-        Ok(this.net.clone())
+    fn net<'v>(this: &PlacedPortValue, heap: Heap<'v>) -> starlark::Result<Value<'v>> {
+        Ok(net_value(&this.net, heap))
     }
 
     #[starlark(attribute)]
@@ -244,7 +251,7 @@ fn placed_port_methods(builder: &mut MethodsBuilder) {
 
 starlark::methods_static!(pub(crate) PLACED_PORT_METHODS = placed_port_methods);
 
-/// Placed direct schematic instance handle returned by `placed.instance("X")`.
+/// Placed direct schematic instance handle returned by `placed.cell(part("X"))`.
 #[derive(Clone, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
 #[allocative(skip)]
 pub(crate) struct PlacedInstanceValue {
@@ -303,9 +310,7 @@ fn placed_instance_methods(builder: &mut MethodsBuilder) {
 starlark::methods_static!(pub(crate) PLACED_INSTANCE_METHODS = placed_instance_methods);
 
 /// Return value of `place_rows(...)`: exposes legacy `.pins` dict and
-/// `.instance(...)` for placed direct schematic instances (by str) and placed
-/// private subcells (by `subcell(...)` handle or parameterless subcell
-/// function).
+/// `.cell(...)` for a placed child of the block or a placed subcell.
 #[derive(Clone, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
 #[allocative(skip)]
 pub(crate) struct PlacedRowsValue {
@@ -562,7 +567,7 @@ fn placed_rows_methods(builder: &mut MethodsBuilder) {
             let rect = shape.rect.as_option().cloned().unwrap_or_default();
             let value = heap.alloc(AllocStruct([
                 ("name", heap.alloc(pin.name.as_str())),
-                ("net", heap.alloc(shape.net.as_str())),
+                ("net", net_value(&shape.net, heap)),
                 ("layer", heap.alloc(shape.layer.as_str())),
                 ("rect", rect_value(&rect, heap)),
             ]));
@@ -571,28 +576,23 @@ fn placed_rows_methods(builder: &mut MethodsBuilder) {
         Ok(heap.alloc(AllocDict(entries)))
     }
 
-    /// Look up a uniquely placed direct schematic instance (by str) or private
-    /// subcell (by `subcell(...)` handle or parameterless subcell function).
-    fn instance<'v>(
+    /// The placed cell of a direct child of the block, `part("X1")`, or of a
+    /// subcell, by its call.
+    fn cell<'v>(
         #[starlark(this)] this: &PlacedRowsValue,
-        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(require = pos)] cell: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
         let call = Call::new(eval);
-        no_keywords(&call, "instance", kwargs)?;
-        if let Some(inst_name) = name.unpack_str() {
-            if this.subcell_rows.iter().any(|(_, sub, _)| sub == inst_name) {
-                return Err(call.fail(format!(
-                    "`placed.instance({inst_name:?})`: {inst_name:?} is a private subcell, not a \
-                     direct schematic instance (strings are reserved for direct schematic \
-                     instances; pass the `subcell(...)` handle or parameterless subcell function)"
-                )));
-            }
+        no_keywords(&call, "cell", kwargs)?;
+        let selected = cell_of(&call, "`placed.cell`'s `cell`", cell)?;
+        if let Cell::Part(inst_name) = &selected {
+            let written = Reference::Part.written(inst_name);
             if !this.direct_instances.contains(inst_name) {
                 return Err(call.fail(format!(
-                    "`placed.instance({inst_name:?})`: {inst_name:?} is not a direct schematic \
-                     instance of this block (strings are reserved for direct schematic instances)"
+                    "`placed.cell({written})`: {inst_name:?} is a device, and a row of cells \
+                     places instances of blocks"
                 )));
             }
             // Search `placed_instances` first (preserving authored port and site order),
@@ -612,15 +612,15 @@ fn placed_rows_methods(builder: &mut MethodsBuilder) {
                 if let Some(pi) = row
                     .placed_instances
                     .iter()
-                    .find(|p| !p.is_subcell && p.instance == inst_name)
+                    .find(|p| !p.is_subcell && p.instance == *inst_name)
                 {
                     matches.push((row, Some(pi)));
                 } else if !is_subcell_entry(&row.name, inst_name)
                     && !row
                         .placed_instances
                         .iter()
-                        .any(|p| p.is_subcell && p.instance == inst_name)
-                    && row.contacts.iter().any(|c| c.device == inst_name)
+                        .any(|p| p.is_subcell && p.instance == *inst_name)
+                    && row.contacts.iter().any(|c| c.device == *inst_name)
                 {
                     matches.push((row, None));
                 }
@@ -634,14 +634,14 @@ fn placed_rows_methods(builder: &mut MethodsBuilder) {
                     {
                         let summary = placed_subcell_summary(&this.rows, row_name, sub_name);
                         return Err(call.fail(format!(
-                            "`placed.instance({inst_name:?})` cannot reach through private \
+                            "`placed.cell({written})` cannot reach through private \
                              subcell `{sub_name}` placed in row `{row_name}` to inner instance \
-                             {inst_name:?}: look up the private subcell via `placed.instance(...)` \
-                             with its subcell handle or function instead{summary}"
+                             {inst_name:?}: look up the subcell by its call, `placed.cell(...)`, \
+                             instead{summary}"
                         )));
                     }
                     Err(call.fail(format!(
-                        "`placed.instance({inst_name:?})`: instance {inst_name:?} is not placed \
+                        "`placed.cell({written})`: instance {inst_name:?} is not placed \
                          in any row"
                     )))
                 }
@@ -649,14 +649,12 @@ fn placed_rows_methods(builder: &mut MethodsBuilder) {
                     .heap()
                     .alloc(build_placed_instance_value(inst_name, row, *pi))),
                 _ => Err(call.fail(format!(
-                    "`placed.instance({inst_name:?})`: instance {inst_name:?} appears in more \
+                    "`placed.cell({written})`: instance {inst_name:?} appears in more \
                      than one placed row"
                 ))),
             };
         }
-        let wanted = "a direct schematic instance name (str), a `subcell(...)` call, or a \
-                      parameterless subcell function";
-        let sub_name = crate::cells::subcell_handle_name(&call, "name", name, wanted, eval)?;
+        let sub_name = selected.name().to_string();
         let mut matches: Vec<(
             &Row,
             Option<&placed_rust_proto::ledare::rows::PlacedInstance>,
@@ -679,14 +677,14 @@ fn placed_rows_methods(builder: &mut MethodsBuilder) {
         }
         match matches.as_slice() {
             [] => Err(call.fail(format!(
-                "`placed.instance({sub_name})`: private subcell `{sub_name}` is not placed in any \
+                "`placed.cell({sub_name})`: private subcell `{sub_name}` is not placed in any \
                  row"
             ))),
             [(row, pi)] => Ok(eval
                 .heap()
                 .alloc(build_placed_instance_value(&sub_name, row, *pi))),
             _ => Err(call.fail(format!(
-                "`placed.instance({sub_name})`: private subcell `{sub_name}` appears in more than \
+                "`placed.cell({sub_name})`: private subcell `{sub_name}` appears in more than \
                  one placed row"
             ))),
         }

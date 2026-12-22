@@ -26,9 +26,9 @@ def unit(i, a, b):
     tb = terminal("b", source = "r.%s.b" % name)
     body = terminal("body", source = "r.rail")
     if b == "vss":
-        ports = [port(a, ta), port("vss", sites = {"b": tb, "body": body})]
+        ports = [expose(port(a), ta), expose(port("vss"), sites = {"b": tb, "body": body})]
     else:
-        ports = [port(a, ta), port(b, tb), port("vss", body)]
+        ports = [expose(port(a), ta), expose(port(b), tb), expose(port("vss"), body)]
     return interface(ports = ports)
 
 def slice(i):
@@ -38,26 +38,26 @@ def slice(i):
       i: the resistor's index.
     """
     a, b = _NETS[i]
-    units = cells("units", subcell(unit, i, a, b = b))
+    units = cell("units", subcell(unit, i, a, b = b))
     place_rows([units])
     ports = []
-    for net in [a, b] + ([] if "vss" in (a, b) else ["vss"]):
-        pins = contacts(units, net)
+    for signal in [a, b] + ([] if "vss" in (a, b) else ["vss"]):
+        pins = contacts(units, net(signal))
         if len(pins) == 1:
-            ports.append(port(net, pins[0]))
+            ports.append(expose(port(signal), pins[0]))
         else:
-            ports.append(port(net, sites = {"p%d" % k: pin for k, pin in enumerate(pins)}))
+            ports.append(expose(port(signal), sites = {"p%d" % k: contact for k, contact in enumerate(pins)}))
     return interface(ports = ports)
 
 def layout():
     """The block's rows, a row of cells for each resistor's slice."""
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         row("pair", "M1 M2", sd = "up"),
         row("tail", "M0", sd = "up"),
-        cells("first", subcell(slice, 0)),
-        cells("second", subcell(slice, i = 1), mirrored = [subcell(slice, 1).name]),
-        cells("third", subcell(slice, 2)),
+        cell("first", subcell(slice, 0)),
+        cell("second", subcell(slice, i = 1), mirrored = True),
+        cell("third", subcell(slice, 2)),
         capacitors("cap", "C0", contacts = "left"),
     ])

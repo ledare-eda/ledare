@@ -12,8 +12,8 @@ def tail(device, sd = "up"):
       device: the transistor.
       sd: where its contacts reach.
     """
-    place_rows([row("tail", device, sd = sd), rail("ground", "vss")])
+    place_rows([row("tail", device, sd = sd), rail("ground", net("vss"))])
 
 def layout():
     """The tail's call with an argument too many."""
-    place_rows([cells("tails", subcell(tail, "M0", "up", "down"))])
+    place_rows([cell("tails", subcell(tail, "M0", "up", "down"))])

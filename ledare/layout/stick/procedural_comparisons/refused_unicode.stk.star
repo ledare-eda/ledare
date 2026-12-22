@@ -6,4 +6,4 @@ which the rows' placement refuses of both, its rows' names letters, digits
 or `_` of ASCII."""
 
 def layout():
-    place_rows([rail("top", "vdd"), row("loads", "M3 M4", sd = "down"), row("rés", "M1 M2", sd = "up"), row("tail", "M0", sd = "up"), rail("ground", "vss")])
+    place_rows([rail("top", net("vdd")), row("loads", "M3 M4", sd = "down"), row("rés", "M1 M2", sd = "up"), row("tail", "M0", sd = "up"), rail("ground", net("vss"))])

@@ -16,8 +16,8 @@ after_the_run.stk.star:17:5: the terminal `unmet` meets nothing of the graph: no
     terminal("unmet", source = "ground.rail")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 after_the_run.stk.star:18:5: fixture: allow_min_space(nets="outn", layers="m3", why='outn\'s track is dense'): outn's mirror image outp needs the same opt-out on the same layers
-    allow_min_space(nets = ["outn"], layers = ["m3"], why = "outn's track is dense")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    allow_min_space(nets = [net("outn")], layers = ["m3"], why = "outn's track is dense")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == allow_min_space_image_after.stk.star
 declarations:
@@ -77,13 +77,13 @@ allow_min_space_poly_after_place_rows.stk.star:15:5: `allow_min_space` of `poly`
 
 == allow_min_space_without_image.stk.star
 allow_min_space_without_image.stk.star:16:5: fixture: allow_min_space(nets="outp", layers="m2", why='outp\'s track is dense'): outp's mirror image outn needs the same opt-out on the same layers
-    allow_min_space(nets = ["outp"], layers = ["m2"], why = "outp's track is dense")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    allow_min_space(nets = [net("outp")], layers = ["m2"], why = "outp's track is dense")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == allow_unrelated_no_group.stk.star
 allow_unrelated_no_group.stk.star:16:5: fixture: allow_unrelated_conductors('M3', 'M4', why='the loads allow them'): its devices aren't all the members of one matched group of fixture's that asks for no unrelated conductors (those that do: M1+M2)
-    allow_unrelated_conductors(["M3", "M4"], why = "the loads allow them")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    allow_unrelated_conductors([part("M3"), part("M4")], why = "the loads allow them")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == arity.stk.star
 arity.stk.star:7:5: Wrong number of positional arguments, expected 2, got 1
@@ -120,8 +120,8 @@ capacitors_contacts_left_out.stk.star:7:5: `capacitors` takes `contacts = `, whi
 
 == capacitors_turned.stk.star
 capacitors_turned.stk.star:7:5: capacitors('C0', name='cap', contacts='left', turned={'C0': 45}): turns C0 45 degrees; a turn is counterclockwise, 90, 180 or 270
-    capacitors("cap", "C0", contacts = "left", turned = {"C0": 45})
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    capacitors("cap", "C0", contacts = "left", turned = {part("C0"): 45})
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == capacitors_two.stk.star
 capacitors_two.stk.star:7:5: capacitors('C0 C1', name='cap', contacts='left'): it names 2 capacitors; a row draws one capacitor: put each in a row of its own
@@ -130,23 +130,23 @@ capacitors_two.stk.star:7:5: capacitors('C0 C1', name='cap', contacts='left'): i
 
 == cells_contact_set_no_halves.stk.star on sky130A
 cells_contact_set_no_halves.stk.star:10:5: `comparator` has no halves, as its pattern "XC" has no `|`
-    contact_set(left(comparator), "topp")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    contact_set(left(comparator), net("topp"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_contact_set_no_pin.stk.star on sky130A
 cells_contact_set_no_pin.stk.star:10:5: the right half of `arrays` has no pin of "topp": none of its instances joins it
-    contact_set(right(arrays), "topp")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    contact_set(right(arrays), net("topp"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_contact_set_not_cells.stk.star on sky130A
 cells_contact_set_not_cells.stk.star:10:5: `ground` is a row of taps and no row of cells: a set of pins is the pins of a row of cells' cells
-    contact_set(ground, "vss")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    contact_set(ground, net("vss"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_contact_set_unknown_net.stk.star on sky130A
-cells_contact_set_unknown_net.stk.star:11:5: dac has no net 'typo'
-    contact_set(right(arrays), "typo")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_contact_set_unknown_net.stk.star:11:32: dac has no net 'typo'
+    contact_set(right(arrays), net("typo"))
+                               ^^^^^^^^^^^
 
 == cells_correspondence.stk.star on sky130A
 declarations:
@@ -262,13 +262,13 @@ cells_exclude_fill_why.stk.star:10:5: `exclude_fill` takes `why = `, which is le
 
 == cells_frames.stk.star on sky130A
 cells_frames.stk.star:15:5: `meet` names `arrays`, which stands in another frame than `comparator`: `meet`'s rows are next to each other in one frame's list, as frames side by side stand as far apart as the rules between their shapes ask, their cells' among them
-    meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    meet(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp")))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_gate.stk.star on sky130A
 cells_gate.stk.star:13:5: `comparator` is a row of cells, which has no gates: its cells' pins are its contacts, `contacts(row, net)`
-    gate(comparator, "vdd")
-    ^^^^^^^^^^^^^^^^^^^^^^^
+    gate(comparator, net("vdd"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_holds.stk.star on sky130A
 declarations:
@@ -318,8 +318,8 @@ provenance:
 
 == cells_instance_twice.stk.star on sky130A
 cells_instance_twice.stk.star:9:5: `XP` stands in the row of cells `comparator` of line 8: a row of cells places each instance, and an instance stands in one row
-    cells("arrays", "XP | XN", mirrored = ["XP"])
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    cells("arrays", "XP | XN", mirrored = [part("XP")])
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_land_below.stk.star on sky130A
 cells_land_below.stk.star:14:5: a landing rises from the cell's pin `comparator.XC.vdd`, on m1, to a metal above it, not m1: a route never lands on a pin above its layer
@@ -354,33 +354,33 @@ provenance:
 
 == cells_line_up_after.stk.star on sky130A
 cells_line_up_after.stk.star:11:5: `line_up` states how two rows of cells stand, which the rows are placed by, but the rows were placed at line 10: state it before `place_rows`
-    line_up(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    line_up(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp")))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_line_up_frames.stk.star on sky130A
 cells_line_up_frames.stk.star:14:5: `line_up` names `arrays`, which stands in another frame than `comparator`: a line-up places a row by another row of its frame, as frames side by side stand at their gaps and alignment, so place both rows in one frame's list
-    line_up(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    line_up(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp")))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_line_up_itself.stk.star on sky130A
 cells_line_up_itself.stk.star:9:5: this `line_up` lines up `arrays` with itself: a line-up moves its `b`'s row to its `a`'s, so name two rows
-    line_up(contact_set(left(arrays), "vss"), contact_set(right(arrays), "vss"))
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    line_up(contact_set(left(arrays), net("vss")), contact_set(right(arrays), net("vss")))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_line_up_nets.stk.star on sky130A
 cells_line_up_nets.stk.star:10:5: this `line_up` lines up pins of "topp" with pins of "vss": a line-up lines up the pins of one net, which a wire of the net joins, so name one net in both sets
-    line_up(contact_set(comparator, "topp"), contact_set(left(arrays), "vss"))
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    line_up(contact_set(comparator, net("topp")), contact_set(left(arrays), net("vss")))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_line_up_unplaced.stk.star on sky130A
 cells_line_up_unplaced.stk.star:10:5: `line_up` names `arrays`, which is no row of `place_rows`' list: a line-up places a row by another row of its frame, so place `arrays` in the list of the row that it lines up with
-    line_up(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    line_up(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp")))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_line_up_whole_axis.stk.star on sky130A
 cells_line_up_whole_axis.stk.star:10:5: `line_up`'s `b` is a whole row with an axis, `arrays`: the rows' placement moves a half of a mirrored row with its image, so name a half, `left(arrays)` or `right(arrays)`
-    line_up(contact_set(comparator, "topp"), contact_set(arrays, "topp"))
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    line_up(contact_set(comparator, net("topp")), contact_set(arrays, net("topp")))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_list.stk.star on sky130A
 declarations:
@@ -446,48 +446,48 @@ provenance:
 
 == cells_meet_after.stk.star on sky130A
 cells_meet_after.stk.star:11:5: `meet` states how two rows of cells stand, which the rows are placed by, but the rows were placed at line 10: state it before `place_rows`
-    meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    meet(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp")))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_meet_gap.stk.star on sky130A
 cells_meet_gap.stk.star:10:5: this `meet`'s rows, `comparator` and `arrays`, abut: state `exact_gap(comparator, arrays, 0)` in `place_rows`' `gaps`, as the rows' placement places a meet only where that gap is pinned at 0; or, where the pins aren't to touch, call `line_up`, which asks no gap
-    meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    meet(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp")))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_meet_gap_wide.stk.star on sky130A
 cells_meet_gap_wide.stk.star:10:5: this `meet`'s rows, `comparator` and `arrays`, abut: state `exact_gap(comparator, arrays, 0)` in `place_rows`' `gaps`, as the rows' placement places a meet only where that gap is pinned at 0; or, where the pins aren't to touch, call `line_up`, which asks no gap
-    meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    meet(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp")))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_meet_nets.stk.star on sky130A
 cells_meet_nets.stk.star:10:5: this `meet` joins pins of "topp" to pins of "vss": two sets that touch are of one net
-    meet(contact_set(comparator, "topp"), contact_set(left(arrays), "vss"))
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    meet(contact_set(comparator, net("topp")), contact_set(left(arrays), net("vss")))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_meet_order.stk.star on sky130A
 cells_meet_order.stk.star:10:5: `arrays` stands below `comparator` in `place_rows`' list: `meet`'s `a` is the row above, so give `comparator`'s set first
-    meet(contact_set(left(arrays), "topp"), contact_set(comparator, "topp"))
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    meet(contact_set(left(arrays), net("topp")), contact_set(comparator, net("topp")))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_meet_twice.stk.star on sky130A
 cells_meet_twice.stk.star:11:5: contact_set(comparator, net("topp")) meets others already, at line 10: a set meets one other
-    meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    meet(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp")))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_meet_unplaced.stk.star on sky130A
 cells_meet_unplaced.stk.star:10:5: `meet` names `arrays`, which is no row of `place_rows`' list
-    meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    meet(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp")))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_meet_whole_axis.stk.star on sky130A
 cells_meet_whole_axis.stk.star:10:5: `meet`'s `b` is a whole row with an axis, `arrays`: the rows' placement moves a half of a mirrored row with its image, so name a half, `left(arrays)` or `right(arrays)`
-    meet(contact_set(comparator, "topp"), contact_set(arrays, "topp"))
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    meet(contact_set(comparator, net("topp")), contact_set(arrays, net("topp")))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_not_an_instance.stk.star on sky130A
-cells_not_an_instance.stk.star:8:5: `XQ` is no instance of dac, the schematic's module, which a row of cells places: the nearest is `XC`
-    cells("comparator", "XQ")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_not_an_instance.stk.star:8:24: `part("XQ")`: dac has no part "XQ": the nearest is `XC`
+    cell("comparator", part("XQ"))
+                       ^^^^^^^^^^
 
 == cells_rail_continued.stk.star on sky130A
 declarations:
@@ -565,10 +565,10 @@ provenance:
   vss_down: cells_rail_upright.stk.star:20:12: the segment `vss_down` on m1, from `vss_down_end` down to `vss_bottom`
   row.comparator: cells_rail_upright.stk.star:8:17: the bound of the row `comparator`, as the rows place it
 
-== cells_turned_twice.stk.star on sky130A
-cells_turned_twice.stk.star:8:5: instances('XC', name='comparator', turned={'XC': 90, 'XP': 180}): turns XP, which it doesn't name
-    cells("comparator", "XC", turned = {"XC": 90, "XP": 180})
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+== cells_turned_unnamed.stk.star on sky130A
+cells_turned_unnamed.stk.star:9:5: instances('XP | XN', name='arrays', turned={'XP': 90, 'XC': 180}): turns XC, which it doesn't name
+    cells("arrays", "XP | XN", turned = {part("XP"): 90, part("XC"): 180})
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_unmet.stk.star on sky130A
 cells_unmet.stk.star:13:5: the terminal `vdd_pin` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
@@ -587,13 +587,13 @@ collect_layers_dont_rise.stk.star:17:5: a collector's metals rise, its terminals
 
 == collect_side_not_a_way.stk.star
 collect_side_not_a_way.stk.star:17:5: `side` holds "left": "up" or "down", the side that the terminals' escapes leave them on, or a list of one for each terminal
-    collect("route", contacts(loads, "vdd"), layer = "m2", side = ["up", "down", "left"])
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    collect("route", contacts(loads, net("vdd")), layer = "m2", side = ["up", "down", "left"])
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == collect_sides_count.stk.star
 collect_sides_count.stk.star:16:5: `side` holds 2 sides for 3 terminals: one side, or one for each terminal
-    collect("track", contacts(pair, "tail"), layer = "m2", side = ["up", "up"])
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    collect("track", contacts(pair, net("tail")), layer = "m2", side = ["up", "up"])
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == collect_sides_each.stk.star
 declarations:
@@ -703,18 +703,18 @@ contact_rows_overflow.stk.star:8:5: tap vss: 4611686018427387904 rows of contact
 
 == contacts_before_place_rows.stk.star
 contacts_before_place_rows.stk.star:8:5: `contacts` reads the placed rows: call `place_rows` first
-    contacts(tail, "vss")
-    ^^^^^^^^^^^^^^^^^^^^^
+    contacts(tail, net("vss"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == contacts_conflicting_terminal.stk.star
 contacts_conflicting_terminal.stk.star:17:5: the name `pair.outp.sd.3`, which `contacts` gives the contact's terminal, by its source, is the terminal of line 16: a terminal of it is the contact's where it stands at the contact with its native area True or "auto"
-    contacts(pair, "outp")
-    ^^^^^^^^^^^^^^^^^^^^^^
+    contacts(pair, net("outp"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == contacts_none.stk.star
 contacts_none.stk.star:16:5: the contacts of `tail` on "outp" are none as the rows are placed
-    contacts(tail, "outp")
-    ^^^^^^^^^^^^^^^^^^^^^^
+    contacts(tail, net("outp"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == contacts_reuse_terminal.stk.star
 declarations:
@@ -769,9 +769,9 @@ provenance:
   row.ground: contacts_reuse_terminal.stk.star:15:9: the bound of the row `ground`, as the rows place it
 
 == contacts_unknown_net.stk.star
-contacts_unknown_net.stk.star:17:5: fixture has no net 'typo'
-    contacts(pair, "typo")
-    ^^^^^^^^^^^^^^^^^^^^^^
+contacts_unknown_net.stk.star:17:20: fixture has no net 'typo'
+    contacts(pair, net("typo"))
+                   ^^^^^^^^^^^
 
 == correspondence.stk.star
 declarations:
@@ -1129,7 +1129,7 @@ provenance:
   guard.D0.c: diodes_rows.stk.star:12:17: one of the terminals of `guard` on "bias"
   bias_up: diodes_rows.stk.star:13:10: the via `bias_up`, m1 to m3, at `guard.D0.c`
   bias_edge: diodes_rows.stk.star:17:9: the boundary `bias_edge` on m3, at the cell's top edge
-  guard_pin: diodes_rows.stk.star:24:25: the terminal `guard_pin`, at the rows' pin `guard.rail`
+  guard_pin: diodes_rows.stk.star:24:33: the terminal `guard_pin`, at the rows' pin `guard.rail`
   bias_rise: diodes_rows.stk.star:14:12: the segment `bias_rise` on m3, from `bias_up` up to `bias_edge`
   row.guard: diodes_rows.stk.star:9:13: the bound of the row `guard`, as the rows place it
 
@@ -1158,7 +1158,7 @@ provenance:
   guard.D0.c: diodes_rows.stk.star:12:17: one of the terminals of `guard` on "bias"
   bias_up: diodes_rows.stk.star:13:10: the via `bias_up`, m1 to m3, at `guard.D0.c`
   bias_edge: diodes_rows.stk.star:17:9: the boundary `bias_edge` on m3, at the cell's top edge
-  guard_pin: diodes_rows.stk.star:24:25: the terminal `guard_pin`, at the rows' pin `guard.rail`
+  guard_pin: diodes_rows.stk.star:24:33: the terminal `guard_pin`, at the rows' pin `guard.rail`
   bias_rise: diodes_rows.stk.star:14:12: the segment `bias_rise` on m3, from `bias_up` up to `bias_edge`
   row.guard: diodes_rows.stk.star:9:13: the bound of the row `guard`, as the rows place it
 
@@ -1506,10 +1506,10 @@ provenance:
   outp_top: facing.stk.star:34:15: the boundary `outp_top` on m3, at the cell's top edge
   outn_load.escape: facing.stk.star:25:16: the segment `outn_load.escape`, the escape of the access `outn_load`
   outn_drain.escape: facing.stk.star:26:9: the segment `outn_drain.escape`, the escape of the access `outn_drain`
-  outn_column: facing.stk.star:35:32: the segment `outn_column` on m3, from `outn_lift` up to `outn_top`
+  outn_column: facing.stk.star:35:43: the segment `outn_column` on m3, from `outn_lift` up to `outn_top`
   outp_load.escape: facing.stk.star:25:16: the segment `outp_load.escape`, the escape of the access `outp_load`
   outp_drain.escape: facing.stk.star:26:9: the segment `outp_drain.escape`, the escape of the access `outp_drain`
-  outp_column: facing.stk.star:35:32: the segment `outp_column` on m3, from `outp_lift` up to `outp_top`
+  outp_column: facing.stk.star:35:43: the segment `outp_column` on m3, from `outp_lift` up to `outp_top`
   outn_load: facing.stk.star:25:16: the access `outn_load` of `loads.outn.sd.2`, down to m2
   outn_drain: facing.stk.star:26:9: the access `outn_drain` of `pair.outn.sd.2`, up to the via `outn_load.via`
   outp_load: facing.stk.star:25:16: the access `outp_load` of `loads.outp.sd.3`, down to m2
@@ -1527,8 +1527,8 @@ fail.stk.star:7:5: fail: the fixture fails
 
 == frame_unplaced.stk.star
 frame_unplaced.stk.star:7:5: the frame `spare` is in no `place_rows([...])`: a frame states nothing until `place_rows` takes it with the frames beside it
-    frame("spare", [row("tail", "M0", sd = "up"), rail("ground", "vss")])
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    frame("spare", [row("tail", "M0", sd = "up"), rail("ground", net("vss"))])
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == frames.stk.star
 declarations:
@@ -1637,13 +1637,13 @@ gaps_holds_other.stk.star:7:5: `gaps` holds a row: a list of gaps, each of `leas
 
 == gate_of_passive.stk.star
 gate_of_passive.stk.star:16:5: `divider` is a row of resistors, which has no gates
-    gate(divider, "bias")
-    ^^^^^^^^^^^^^^^^^^^^^
+    gate(divider, net("bias"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == gate_unknown_net.stk.star
-gate_unknown_net.stk.star:17:5: fixture has no net 'typo'
-    gate(pair, "typo")
-    ^^^^^^^^^^^^^^^^^^
+gate_unknown_net.stk.star:17:16: fixture has no net 'typo'
+    gate(pair, net("typo"))
+               ^^^^^^^^^^^
 
 == head_correspondence_alike.stk.star
 declarations:
@@ -1854,7 +1854,7 @@ statements:
   alike loads-pair, pair-tail: the pair's gaps, alike above and below
 top to bottom: asks for fill mirrored across the middle row
 provenance:
-  strap.pin: holds.stk.star:25:11: the terminal `strap.pin`, at the rows' pin `ground.rail`
+  strap.pin: holds.stk.star:25:15: the terminal `strap.pin`, at the rows' pin `ground.rail`
   strap_ground: holds.stk.star:26:15: the via `strap_ground`, m1 to m2, at `strap.pin`
   foot: holds.stk.star:28:12: the via `foot`, m2 to m3
   edge: holds.stk.star:30:12: the boundary `edge` on m3, at the cell's top edge
@@ -2838,14 +2838,14 @@ def layout(units):
     ^^^^^^^^^^^^
 
 == matched_nets.stk.star
-matched_nets.stk.star:9:5: fail: outp and outn, capacitance True, resistance True
+matched_nets.stk.star:9:5: fail: net("outp") and net("outn"), capacitance True, resistance True
     fail("%s and %s, capacitance %s, resistance %s" % (
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == matched_nets_no_image.stk.star
 matched_nets_no_image.stk.star:7:5: bias: no distinct schematic counterpart
-    matched_nets("bias")
-    ^^^^^^^^^^^^^^^^^^^^
+    matched_nets(net("bias"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == matched_nets_terminals.stk.star
 declarations:
@@ -2986,9 +2986,9 @@ provenance:
   row.ground: matched_nets_terminals.stk.star:37:9: the bound of the row `ground`, as the rows place it
 
 == matched_nets_unknown_net.stk.star
-matched_nets_unknown_net.stk.star:9:5: fixture has no net 'typo'
-    matched_nets("typo")
-    ^^^^^^^^^^^^^^^^^^^^
+matched_nets_unknown_net.stk.star:9:18: fixture has no net 'typo'
+    matched_nets(net("typo"))
+                 ^^^^^^^^^^^
 
 == max_centre_distance.stk.star
 declarations:
@@ -3309,13 +3309,13 @@ provenance:
 
 == no_end_pads_at_before_nets.stk.star
 no_end_pads_at_before_nets.stk.star:30:5: fixture: no_end_pads(nets="tail", layers="m2", why='the tail\'s track is dense'): no_end_pads(nets="tail", layers="m2", at="tail_middle.via", why='the tail\'s middle is dense') covers tail's lines on m2 too
-    no_end_pads(nets = ["tail"], layers = ["m2"], why = "the tail's track is dense")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    no_end_pads(nets = [net("tail")], layers = ["m2"], why = "the tail's track is dense")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == no_end_pads_at_empty.stk.star
 no_end_pads_at_empty.stk.star:15:5: `at` names no via, which releases nothing: name the vias whose end pads it releases, or leave `at` out for every via
-    no_end_pads(nets = ["outn", "outp"], at = [], why = "the outputs' tracks are dense")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    no_end_pads(nets = [net("outn"), net("outp")], at = [], why = "the outputs' tracks are dense")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == no_end_pads_at_half_turn_left_out.stk.star
 no_end_pads_at_half_turn_left_out.stk.star:28:5: `at` lists `tail_reach.via` but no `no_end_pads` lists its image `tail_side.tail_reach.via`: list it too, as G13 pads mirror images alike or not at all
@@ -3427,8 +3427,8 @@ no_end_pads_at_none.stk.star:15:5: `at` is None: a list of vias, whose end pads 
 
 == no_end_pads_at_segment.stk.star
 no_end_pads_at_segment.stk.star:34:5: `at` holds the segment `outn_column`: a list of vias, whose end pads it releases
-    no_end_pads(nets = ["outn", "outp"], at = [n_column], why = "the outputs' tracks are dense")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    no_end_pads(nets = [net("outn"), net("outp")], at = [n_column], why = "the outputs' tracks are dense")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == no_end_pads_at_unjoined.stk.star
 no_end_pads_at_unjoined.stk.star:16:5: the via `alone` is joined to no terminal of the rows, so it has no net whose end pads the statement could release
@@ -3442,13 +3442,13 @@ no_end_pads_covered.stk.star:17:5: fixture: no_end_pads(layers=("m2", "m3"), why
 
 == no_end_pads_nets_and_at.stk.star
 no_end_pads_nets_and_at.stk.star:18:5: `no_end_pads` takes `nets` or `at`, not both: the vias that `at` lists are of their own nets, which the statement names
-    no_end_pads(nets = ["outn"], at = [reach.landing], why = "the output's track is dense")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    no_end_pads(nets = [net("outn")], at = [reach.landing], why = "the output's track is dense")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == no_end_pads_without_why.stk.star
 no_end_pads_without_why.stk.star:15:5: `no_end_pads` takes `why = `, which is left out
-    no_end_pads(nets = ["outn", "outp"], layers = ["m2"])
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    no_end_pads(nets = [net("outn"), net("outp")], layers = ["m2"])
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == no_place_rows.stk.star
 no_place_rows.stk.star:7:12: the row `pair` is in no `place_rows([...])`: a row's word states nothing until `place_rows` takes it
@@ -3644,13 +3644,13 @@ provenance:
 
 == rail_beyond_reach.stk.star
 rail_beyond_reach.stk.star:8:5: tap("vss", name="ground", rail_width=90071992547409920): rail_width is 90071992547409920; a rail is at most 2^53 nm tall, far beyond any layout, so that the placement's sums of it stay within 64 bits
-    rail("ground", "vss", width = 90071992547409920)
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    rail("ground", net("vss"), width = 90071992547409920)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == rail_contact_rows_refused.stk.star
 rail_contact_rows_refused.stk.star:8:5: tap("vss", name="ground", contact_rows=0): contact_rows is 0; a tap's contact rows are a whole number from 1
-    rail("ground", "vss", contact_rows = 0)
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    rail("ground", net("vss"), contact_rows = 0)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == reach.stk.star
 declarations:
@@ -3718,7 +3718,7 @@ provenance:
   kept.escape: reach.stk.star:24:12: the segment `kept.escape`, the escape of the access `kept`
   reached.escape: reach.stk.star:25:5: the segment `reached.escape`, the escape of the reach `reached`
   reached.piece: reach.stk.star:25:5: the segment `reached.piece`, the piece of the reach `reached` along the track to the via `kept.via`
-  column: reach.stk.star:28:44: the segment `column` on m3, from `lift` up to `top_edge`
+  column: reach.stk.star:28:52: the segment `column` on m3, from `lift` up to `top_edge`
   kept: reach.stk.star:24:12: the access `kept` of `loads.outn.sd.2`, down to m2
   reached.group: reach.stk.star:25:5: the copper group `reached.group` of the reach `reached` on m1, `kept.escape`, `reached.escape`, `reached.piece`, `kept.via` as one conductor with the cover of its turn
   row.top: reach.stk.star:16:9: the bound of the row `top`, as the rows place it
@@ -3778,8 +3778,8 @@ provenance:
 
 == resistors_turned_angle.stk.star
 resistors_turned_angle.stk.star:7:5: `resistors`' `turned` turns R0 45 degrees; a turn is counterclockwise, 90, 180 or 270
-    resistors("divider", "R0 R1", tap = "down", turned = {"R0": 45})
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    resistors("divider", "R0 R1", tap = "down", turned = {part("R0"): 45})
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == resistors_turned_dict.stk.star
 declarations:
@@ -3802,30 +3802,30 @@ accesses:
 provenance:
   row.divider: resistors_turned_dict.stk.star:8:17: the bound of the row `divider`, as the rows place it
 
-== resistors_turned_key_not_str.stk.star
-resistors_turned_key_not_str.stk.star:7:5: `turned` holds the key 1, an int: each key is a unit, a str
-    resistors("divider", "R0 R1", tap = "down", turned = {"R0": 180, 1: 180})
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+== resistors_turned_key_not_part.stk.star
+resistors_turned_key_not_part.stk.star:7:5: a key of `resistors`'s `turned` takes a part, not an int: write `part("M1")`
+    resistors("divider", "R0 R1", tap = "down", turned = {part("R0"): 180, 1: 180})
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == resistors_turned_not_int.stk.star
-resistors_turned_not_int.stk.star:7:5: `turned["R0"]` is a str: R0's counterclockwise turn, an int, 90, 180 or 270
-    resistors("divider", "R0 R1", tap = "down", turned = {"R0": "half"})
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+resistors_turned_not_int.stk.star:7:5: `turned[part("R0")]` is a str: R0's counterclockwise turn, an int, 90, 180 or 270
+    resistors("divider", "R0 R1", tap = "down", turned = {part("R0"): "half"})
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == resistors_turned_quarter.stk.star
 resistors_turned_quarter.stk.star:7:5: resistors('R0 | R1', name='divider', tap='down', turned={'R0': 90}): turns R0 a quarter, but not R1, its mirror image; turn both of a pair alike
-    resistors("divider", "R0 | R1", tap = "down", turned = {"R0": 90})
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    resistors("divider", "R0 | R1", tap = "down", turned = {part("R0"): 90})
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == resistors_turned_twice.stk.star
 resistors_turned_twice.stk.star:7:5: `resistors`' `turned` turns R1 twice; name each unit once
-    resistors("divider", "R0 R1", tap = "down", turned = ["R1", "R0", "R1"])
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    resistors("divider", "R0 R1", tap = "down", turned = [part("R1"), part("R0"), part("R1")])
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == resistors_turned_unnamed.stk.star
-resistors_turned_unnamed.stk.star:7:5: resistors('R0 R1', name='divider', tap='down', flipped=('R5',)): flips R5, which it doesn't name
-    resistors("divider", "R0 R1", tap = "down", turned = ["R5"])
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+resistors_turned_unnamed.stk.star:7:5: resistors('R0 R1', name='divider', tap='down', flipped=('C0',)): flips C0, which it doesn't name
+    resistors("divider", "R0 R1", tap = "down", turned = [part("C0")])
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == resistors_two_sizes.stk.star
 resistors_two_sizes.stk.star:8:5: resistors_two_sizes.stk.star:8: resistors('R1 R2', name='divider', tap='down'): R2 and R1 differ in size; resistors in a row must be of one size
@@ -3833,7 +3833,7 @@ resistors_two_sizes.stk.star:8:5: resistors_two_sizes.stk.star:8: resistors('R1 
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == retired_export_refused.stk.star
-retired_export_refused.stk.star:14:5: Variable `export` not found, did you mean `port`?
+retired_export_refused.stk.star:14:5: Variable `export` not found, did you mean `expose`?
     export("vss", terminal("ground_pin", source = "ground.rail"))
     ^^^^^^
 
@@ -3877,13 +3877,13 @@ provenance:
 
 == ring_refused.stk.star
 ring_refused.stk.star:12:9: ring(tap("vdd", name="ring_top"), row("M0", sd="up", name="tail"), tap("vss", name="ring_bottom"), name="ring_top"): its top tap is on vdd and its bottom tap on vss; a ring's taps are on one net
-        rail("ring_bottom", "vss", ring = ring_top),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        rail("ring_bottom", net("vss"), ring = ring_top),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == ring_top_below.stk.star
 ring_top_below.stk.star:9:9: the ring's top, `ring_top`, is no rail above `ring_bottom` in `place_rows`' list
-        rail("ring_bottom", "vss", ring = ring_top),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        rail("ring_bottom", net("vss"), ring = ring_top),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == routing_defaults.stk.star
 declarations:
@@ -4196,8 +4196,8 @@ row_name_not_normal.stk.star:8:5: `name` is "ﬁx": a row's name is a name as Py
 
 == row_nearest.stk.star
 row_nearest.stk.star:15:5: `row` is the str "tails": a row, as its word gave it; the rows that the script declares are `top`, `loads`, `pair`, `tail` and `ground`
-    contacts("tails", "vss")
-    ^^^^^^^^^^^^^^^^^^^^^^^^
+    contacts("tails", net("vss"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == row_pattern_refused.stk.star
 row_pattern_refused.stk.star:8:5: row("M1 | M2 M0", sd="up"): it names 1 device left of the axis and 2 right of it; a mirrored row names as many on each side, each the mirror image of the one at the mirrored place
@@ -4205,12 +4205,12 @@ row_pattern_refused.stk.star:8:5: row("M1 | M2 M0", sd="up"): it names 1 device 
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == rows_empty.stk.star
-rows_empty.stk.star:7:5: `rows` holds no row: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, `capacitors(...)`, `capacitor_units(...)`, `diodes(...)` or `cells(...)`, one or more
+rows_empty.stk.star:7:5: `rows` holds no row: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, `capacitors(...)`, `capacitor_units(...)`, `diodes(...)`, `cell(...)` or `cells(...)`, one or more
     place_rows([])
     ^^^^^^^^^^^^^^
 
 == rows_holds_other.stk.star
-rows_holds_other.stk.star:7:5: `rows` holds a str: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, `capacitors(...)`, `capacitor_units(...)`, `diodes(...)` or `cells(...)`
+rows_holds_other.stk.star:7:5: `rows` holds a str: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, `capacitors(...)`, `capacitor_units(...)`, `diodes(...)`, `cell(...)` or `cells(...)`
     place_rows(["pair"])
     ^^^^^^^^^^^^^^^^^^^^
 
@@ -4220,7 +4220,7 @@ rows_holds_twice.stk.star:8:5: `rows` holds the row `pair` twice
     ^^^^^^^^^^^^^^^^^^^^^^^^
 
 == rows_not_a_list.stk.star
-rows_not_a_list.stk.star:7:5: `rows` is a row: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, `capacitors(...)`, `capacitor_units(...)`, `diodes(...)` or `cells(...)`
+rows_not_a_list.stk.star:7:5: `rows` is a row: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, `capacitors(...)`, `capacitor_units(...)`, `diodes(...)`, `cell(...)` or `cells(...)`
     place_rows(row("pair", "M1 M2", sd = "up"))
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -4272,18 +4272,18 @@ rules_snap_overflow.stk.star:7:5: a length past 64 bits
 
 == same_metal_coverage_other.stk.star
 same_metal_coverage_other.stk.star:15:5: same_metal("M1", "M2", coverage="some"): coverage='some': say "none", no metal over any member's gates, or "equal", the same share of each member's gates under each metal
-    same_metal(["M1", "M2"], coverage = "some")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    same_metal([part("M1"), part("M2")], coverage = "some")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == same_metal_no_group.stk.star
 same_metal_no_group.stk.star:16:5: fixture: same_metal("M3", "M4", coverage="none"): M3 and M4 aren't a matched group of fixture's, whose intent it serves
-    same_metal(["M3", "M4"], coverage = "none")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    same_metal([part("M3"), part("M4")], coverage = "none")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == same_metal_one_member.stk.star
 same_metal_one_member.stk.star:15:5: fixture: same_metal("M1", coverage="none"): names part of the matched group M1+M2: a block's own layout states the same metal of a group whole, and only a subcell's drawing states it of part of one, the members that it draws
-    same_metal(["M1"], coverage = "none")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    same_metal([part("M1")], coverage = "none")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == sd_left_out.stk.star
 sd_left_out.stk.star:7:5: `row` takes `sd = `, which is left out
@@ -4316,19 +4316,19 @@ segment_width_below_zero.stk.star:16:5: `min_width` is -10: a segment's minimum 
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == shield_by_unknown_net.stk.star
-shield_by_unknown_net.stk.star:16:5: fixture: shield("bias", by="vsx"): fixture has no net 'vsx'
-    shield("bias", by = "vsx")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+shield_by_unknown_net.stk.star:16:30: fixture has no net 'vsx'
+    shield(net("bias"), by = net("vsx"))
+                             ^^^^^^^^^^
 
 == shield_twice.stk.star
 shield_twice.stk.star:17:5: fixture: shield("bias", by="vdd"): bias is already shielded by vss
-    shield("bias", by = "vdd")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    shield(net("bias"), by = net("vdd"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == shield_unknown_net.stk.star
-shield_unknown_net.stk.star:16:5: fixture: shield("typo", by="vss"): fixture has no net 'typo'
-    shield("typo", by = "vss")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+shield_unknown_net.stk.star:16:12: fixture has no net 'typo'
+    shield(net("typo"), by = net("vss"))
+           ^^^^^^^^^^^
 
 == side_twice.stk.star
 side_twice.stk.star:19:5: fixture: side('reach.via', 'row.tail', 'below', layer='m2'): the side is stated already, by side('reach.via', 'row.tail', 'above', layer='m2')
@@ -4342,28 +4342,28 @@ source_nearest.stk.star:15:5: `source` is "ground.rial", which is no pin of the 
 
 == spacing_before_place_rows.stk.star
 spacing_before_place_rows.stk.star:7:5: fixture: state techniques after place_rows
-    spacing(["outp"], ["outn"], times = 2)
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    spacing([net("outp")], [net("outn")], times = 2)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == spacing_both_sides.stk.star
 spacing_both_sides.stk.star:15:5: spacing(("outp", "outn"), "outn", times=2): outn is on both sides
-    spacing(["outp", "outn"], ["outn"], times = 2)
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    spacing([net("outp"), net("outn")], [net("outn")], times = 2)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == spacing_side_empty.stk.star
 spacing_side_empty.stk.star:15:5: spacing((), "outn", times=2): name a net, or nets, on each side
-    spacing([], ["outn"], times = 2)
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    spacing([], [net("outn")], times = 2)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == spacing_unknown_net.stk.star
-spacing_unknown_net.stk.star:16:5: fixture: spacing("typo", "vss", times=2): fixture has no net 'typo'
-    spacing(["typo"], ["vss"], times = 2)
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+spacing_unknown_net.stk.star:16:14: fixture has no net 'typo'
+    spacing([net("typo")], [net("vss")], times = 2)
+             ^^^^^^^^^^^
 
 == statement_refused_alone.stk.star
 statement_refused_alone.stk.star:15:5: spacing("outp", "outn", times=1): times=1: a whole number of times each layer's least spacing, at least 2 (once is the rule's own)
-    spacing(["outp"], ["outn"], times = 1)
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    spacing([net("outp")], [net("outn")], times = 1)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == statements.stk.star
 declarations:
@@ -4518,13 +4518,13 @@ steps.stk.star: the script takes more than 1000000 steps, the host's bound: a st
 
 == subcells_beyond.stk.star
 subcells_beyond.stk.star:10:17: the subcell `tail` is placed by the subcell `lower`, at level 2 of the block's subcells, but the block's `subcell_depth` is 1, the levels that its build draws: nesting 2 levels deep needs `subcell_depth = 2` on the block (`ledare_block`)
-    place_rows([cells("tails", tail)])
-                ^^^^^^^^^^^^^^^^^^^^
+    place_rows([cell("tails", subcell(tail))])
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_call_default.stk.star
 subcells_call_default.stk.star:21:9: the subcell `tail` is placed by the row of cells `tails` of line 20 too: a subcell is placed once, alone in its row of cells
-        cells("more", subcell(tail, device = "M0")),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        cell("more", subcell(tail, device = "M0")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_call_default_exact.stk.star
 level_1/tail(1p0000000000000002e30,True)/part.binpb
@@ -4559,7 +4559,7 @@ exports:
 provenance:
   tail_exact_bool.bias.gate.0: subcells_call_default_exact.stk.star:21:17: one of the gate straps of `tail_exact_bool` on "bias"
   tail_exact_bool.tail.sd.1: subcells_call_default_exact.stk.star:22:17: one of the contacts of `tail_exact_bool` on "tail"
-  ground_pin: subcells_call_default_exact.stk.star:27:25: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  ground_pin: subcells_call_default_exact.stk.star:27:33: the terminal `ground_pin`, at the rows' pin `ground.rail`
   row.tail_exact_bool: subcells_call_default_exact.stk.star:19:16: the bound of the row `tail_exact_bool`, as the rows place it
   row.ground: subcells_call_default_exact.stk.star:20:27: the bound of the row `ground`, as the rows place it
 
@@ -4596,19 +4596,19 @@ exports:
 provenance:
   tail_0.bias.gate.0: subcells_call_default_list.stk.star:22:17: one of the gate straps of `tail_0` on "bias"
   tail_0.tail.sd.1: subcells_call_default_list.stk.star:23:17: one of the contacts of `tail_0` on "tail"
-  ground_pin: subcells_call_default_list.stk.star:28:25: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  ground_pin: subcells_call_default_list.stk.star:28:33: the terminal `ground_pin`, at the rows' pin `ground.rail`
   row.tail_0: subcells_call_default_list.stk.star:20:16: the bound of the row `tail_0`, as the rows place it
   row.ground: subcells_call_default_list.stk.star:21:27: the bound of the row `ground`, as the rows place it
 
 == subcells_call_itself.stk.star
 subcells_call_itself.stk.star:15:17: the subcell `chain(1)` is placed by the subcell `chain(0)`, a call of the same function, `chain`: a script's subcells are placed in a tree, from `layout()` down, as each is drawn before its placer, and a function places no call of itself, whatever its arguments
-    place_rows([cells("next", subcell(chain, i + 1))])
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    place_rows([cell("next", subcell(chain, i + 1))])
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_call_keyword.stk.star
-subcells_call_keyword.stk.star:18:32: `subcell` gives an argument by the name "a.b", which is no name as Starlark reads one: each keyword of a call of `tail` is a name, of letters, digits and `_`, which its cut's name writes as `keyword=value`
-    place_rows([cells("tails", subcell(tail, **{"a.b": 0}))])
-                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_call_keyword.stk.star:18:31: `subcell` gives an argument by the name "a.b", which is no name as Starlark reads one: each keyword of a call of `tail` is a name, of letters, digits and `_`, which its cut's name writes as `keyword=value`
+    place_rows([cell("tails", subcell(tail, **{"a.b": 0}))])
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_call_kwargs.stk.star
 level_1/tail(0p5,z=0,a=1)/part.binpb
@@ -4643,44 +4643,81 @@ exports:
 provenance:
   tail_z_a.bias.gate.0: subcells_call_kwargs.stk.star:20:17: one of the gate straps of `tail_z_a` on "bias"
   tail_z_a.tail.sd.1: subcells_call_kwargs.stk.star:21:17: one of the contacts of `tail_z_a` on "tail"
-  ground_pin: subcells_call_kwargs.stk.star:26:25: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  ground_pin: subcells_call_kwargs.stk.star:26:33: the terminal `ground_pin`, at the rows' pin `ground.rail`
   row.tail_z_a: subcells_call_kwargs.stk.star:18:16: the bound of the row `tail_z_a`, as the rows place it
   row.ground: subcells_call_kwargs.stk.star:19:27: the bound of the row `ground`, as the rows place it
 
 == subcells_call_lambda.stk.star
-subcells_call_lambda.stk.star:10:32: `function` is a lambda, which names no subcell: a function that the script's top level defines, `def name(...):`, which the host calls with the arguments that `subcell` is given
-    place_rows([cells("tails", subcell(lambda i: None, 1))])
-                               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_call_lambda.stk.star:10:31: `function` is a lambda, which names no subcell: a function that the script's top level defines, `def name(...):`, which the host calls with the arguments that `subcell` is given
+    place_rows([cell("tails", subcell(lambda i: None, 1))])
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_call_nan.stk.star
-subcells_call_nan.stk.star:18:32: `subcell`'s argument 1 after `tail` is a float that isn't finite, nan: the host gives a call's arguments to its function again in the subcell's own run, each a plain value: None, a bool, an int within a signed 64 bits, a finite float, a str, or a list or a tuple of those, which holds no list or tuple
-    place_rows([cells("tails", subcell(tail, float("nan")))])
-                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_call_nan.stk.star:18:31: `subcell`'s argument 1 after `tail` is a float that isn't finite, nan: the host gives a call's arguments to its function again in the subcell's own run, each a plain value: None, a bool, an int within a signed 64 bits, a finite float, a str, a reference, or a list or a tuple of those, which holds no list or tuple
+    place_rows([cell("tails", subcell(tail, float("nan")))])
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_call_nested.stk.star
-subcells_call_nested.stk.star:18:32: `subcell`'s argument 1 after `tail` is a list that holds a tuple: the host gives a call's arguments to its function again in the subcell's own run, each a plain value: None, a bool, an int within a signed 64 bits, a finite float, a str, or a list or a tuple of those, which holds no list or tuple
-    place_rows([cells("tails", subcell(tail, [(1,), [2]]))])
-                               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_call_nested.stk.star:18:31: `subcell`'s argument 1 after `tail` is a list that holds a tuple: the host gives a call's arguments to its function again in the subcell's own run, each a plain value: None, a bool, an int within a signed 64 bits, a finite float, a str, a reference, or a list or a tuple of those, which holds no list or tuple
+    place_rows([cell("tails", subcell(tail, [(1,), [2]]))])
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_call_references.stk.star
+level_1/tail(part(M0),[net(bias),net(tail)],net(vss))/part.binpb
+level 1: tail(part(M0),[net(bias),net(tail)],net(vss)): devices ["M0"], instances [], subcells [], ports ["bias", "tail", "vss"], axis false, calls tail with [Reference(PlainReference { kind: PART, name: "M0" }), List(PlainValues { items: [PlainValue { kind: Some(Reference(PlainReference { kind: NET, name: "bias" })) }, PlainValue { kind: Some(Reference(PlainReference { kind: NET, name: "tail" })) }] }), Reference(PlainReference { kind: NET, name: "vss" })]
+-- the subcell tail(part(M0),[net(bias),net(tail)],net(vss))
+declarations:
+  frame ""
+    row("M0", sd="up", name="tail") at subcells_call_references.stk.star:23
+    tap("vss", name="ground") at subcells_call_references.stk.star:24
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "tail" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -1200 -10 1200 370
+pins:
+  tail.bias.gate.0 bias on m1 at -115 625 115 885
+  tail.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -1200 -10 1200 370
+nodes:
+  pin tail.bias.gate.0 source tail.bias.gate.0 native_area auto
+  pin tail.tail.sd.1 source tail.tail.sd.1 native_area auto
+  pin ground_pin source ground.rail native_area off
+segments:
+accesses:
+exports:
+  bias at tail.bias.gate.0
+  tail at tail.tail.sd.1
+  vss at ground_pin
+provenance:
+  tail.bias.gate.0: subcells_call_references.stk.star:25:49: one of the gate straps of `tail` on "bias"
+  tail.tail.sd.1: subcells_call_references.stk.star:25:75: one of the contacts of `tail` on "tail"
+  ground_pin: subcells_call_references.stk.star:28:34: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  row.tail: subcells_call_references.stk.star:23:16: the bound of the row `tail`, as the rows place it
+  row.ground: subcells_call_references.stk.star:24:27: the bound of the row `ground`, as the rows place it
 
 == subcells_call_twice.stk.star
 subcells_call_twice.stk.star:20:9: the subcell `tail(M0)` is placed by the row of cells `tails` of line 19 too: a subcell is placed once, alone in its row of cells
-        cells("more", subcell(tail, device = "M0")),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        cell("more", subcell(tail, device = "M0")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_call_unfit.stk.star
-subcells_call_unfit.stk.star:19:32: this call of `tail` doesn't fit its parameters, `tail(device, sd = "up")`: it gives 3 arguments by position, where the function takes 2 at most
-    place_rows([cells("tails", subcell(tail, "M0", "up", "down"))])
-                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_call_unfit.stk.star:19:31: this call of `tail` doesn't fit its parameters, `tail(device, sd = "up")`: it gives 3 arguments by position, where the function takes 2 at most
+    place_rows([cell("tails", subcell(tail, "M0", "up", "down"))])
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_call_value.stk.star
-subcells_call_value.stk.star:17:32: `subcell`'s argument 1 after `tail` is a dict: the host gives a call's arguments to its function again in the subcell's own run, each a plain value: None, a bool, an int within a signed 64 bits, a finite float, a str, or a list or a tuple of those, which holds no list or tuple
-    place_rows([cells("tails", subcell(tail, {"vss": "vss"}))])
-                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_call_value.stk.star:17:31: `subcell`'s argument 1 after `tail` is a dict: the host gives a call's arguments to its function again in the subcell's own run, each a plain value: None, a bool, an int within a signed 64 bits, a finite float, a str, a reference, or a list or a tuple of those, which holds no list or tuple
+    place_rows([cell("tails", subcell(tail, {"vss": "vss"}))])
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_call_word.stk.star
-subcells_call_word.stk.star:10:32: `function` is `row`, a word of the host's or a function of Starlark's, and no function of the script's own: a function that the script's top level defines, `def name(...):`, which the host calls with the arguments that `subcell` is given
-    place_rows([cells("tails", subcell(row, "tail", "M0"))])
-                               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_call_word.stk.star:10:31: `function` is `row`, a word of the host's or a function of Starlark's, and no function of the script's own: a function that the script's top level defines, `def name(...):`, which the host calls with the arguments that `subcell` is given
+    place_rows([cell("tails", subcell(row, "tail", "M0"))])
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_drawn_twice.stk.star
 subcells_drawn_twice.stk.star:10:16: "M0" is drawn by the block's own layout too: the block's layout and its subcells draw each device and place each instance once between them, and the subcell `tail` draws it here
@@ -4690,20 +4727,25 @@ subcells_drawn_twice.stk.star:22:5: "C0" is drawn by no layout: a script with su
 def layout():
     ^^^^^^
 
+== subcells_function.stk.star
+subcells_function.stk.star:13:17: `cell`'s `child` takes a subcell's call, and is given its function: write `subcell(tail)`, with the arguments that it takes
+    place_rows([cell("tails", tail)])
+                ^^^^^^^^^^^^^^^^^^^
+
 == subcells_lambda.stk.star
-subcells_lambda.stk.star:9:17: `pattern` is a lambda, which names no subcell: a row of cells' instances, a str, as "X1 | X2", or a subcell, a function of no parameters that the script's top level defines, `def name():`, or a call of one with arguments, `subcell(name, ...)`, or a list of the row's cells, each an instance's name, a subcell or a call, `"|"` the axis of a row of instances
-    place_rows([cells("cells", lambda: None)])
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_lambda.stk.star:9:17: `cell`'s `child` is a function: a child of the block, `part("X1")`, or a subcell's call, `subcell(name, ...)`
+    place_rows([cell("cells", lambda: None)])
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_layout.stk.star
-subcells_layout.stk.star:9:17: `pattern` is `layout`, the block's own program, which the host calls: a row of cells places a subcell, another function of the script's top level, `def name():`
-    place_rows([cells("cells", layout)])
-                ^^^^^^^^^^^^^^^^^^^^^^
+subcells_layout.stk.star:9:31: `function` is `layout`, the block's own program, which the host calls: a row of cells places a subcell, another function of the script's top level, `def name():`
+    place_rows([cell("cells", subcell(layout))])
+                              ^^^^^^^^^^^^^^^
 
 == subcells_nested_call_twice.stk.star
 subcells_nested_call_twice.stk.star:18:17: the subcell `tail(M0)` is placed twice, first at line 23: a subcell is placed once, alone in its row of cells, as its cut is one part of the block's circuit; a function is placed many times by calls of it with other arguments, `subcell(tail, ...)`, each a subcell of its own
-    place_rows([cells("tails", subcell(tail, "M0"))])
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    place_rows([cell("tails", subcell(tail, "M0"))])
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_nested_calls.stk.star
 level_2/unit(0,vdd,bias)/part.binpb
@@ -4808,18 +4850,18 @@ provenance:
 
 == subcells_nested_cycle.stk.star
 subcells_nested_cycle.stk.star:10:17: the subcell `again` places itself: a script's subcells are placed in a tree, from `layout()` down, as each is drawn before its placer
-    place_rows([cells("again", again)])
-                ^^^^^^^^^^^^^^^^^^^^^
+    place_rows([cell("again", subcell(again))])
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_nested_cycle_through.stk.star
 subcells_nested_cycle_through.stk.star:14:17: the subcell `first` is placed by the subcell `second`, which `first` places, itself or through the subcells that it places: a script's subcells are placed in a tree, from `layout()` down, as each is drawn before its placer
-    place_rows([cells("firsts", first)])
-                ^^^^^^^^^^^^^^^^^^^^^^
+    place_rows([cell("firsts", subcell(first))])
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_nested_function.stk.star
-subcells_nested_function.stk.star:29:17: `pattern` is the function `tail`, which no `def` of the script's top level defines alone, as a function defined within another or one whose name the top level binds otherwise too: a subcell is a function of the top level, `def tail():`, which the host calls alone
-    place_rows([cells("tails", tail)])
-                ^^^^^^^^^^^^^^^^^^^^
+subcells_nested_function.stk.star:29:31: `function` is the function `tail`, which no `def` of the script's top level defines alone, as a function defined within another or one whose name the top level binds otherwise too: a subcell is a function of the top level, `def tail():`, which the host calls alone
+    place_rows([cell("tails", subcell(tail))])
+                              ^^^^^^^^^^^^^
 
 == subcells_nested_tail.stk.star
 level_1/lower/part.binpb
@@ -4857,14 +4899,14 @@ exports:
 provenance:
   tail.bias.gate.0: subcells_nested_tail.stk.star:26:17: one of the gate straps of `tail` on "bias"
   tail.tail.sd.1: subcells_nested_tail.stk.star:27:17: one of the contacts of `tail` on "tail"
-  ground_pin: subcells_nested_tail.stk.star:32:25: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  ground_pin: subcells_nested_tail.stk.star:32:33: the terminal `ground_pin`, at the rows' pin `ground.rail`
   row.tail: subcells_nested_tail.stk.star:24:16: the bound of the row `tail`, as the rows place it
   row.ground: subcells_nested_tail.stk.star:25:27: the bound of the row `ground`, as the rows place it
 
 == subcells_nested_twice.stk.star
 subcells_nested_twice.stk.star:13:17: the subcell `tail` is placed twice, first at line 9: a subcell is placed once, alone in its row of cells, as its cut is one part of the block's circuit; a function is placed many times by calls of it with other arguments, `subcell(tail, ...)`, each a subcell of its own
-    place_rows([cells("tails", tail)])
-                ^^^^^^^^^^^^^^^^^^^^
+    place_rows([cell("tails", subcell(tail))])
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_no_axis.stk.star
 subcells_no_axis.stk.star:7:5: the subcell `core` draws the pair "M1" and "M2", but has no axis: a subcell that draws a pair has a real vertical axis at its x = 0, in its one frame, through a row whose pattern has a `|`, or passive rows paired top to bottom with `top_to_bottom(...)` before single-frame `place_rows(..., images = ...)`
@@ -4877,14 +4919,14 @@ def empty():
     ^^^^^
 
 == subcells_parameters.stk.star
-subcells_parameters.stk.star:17:17: the subcell `taking` takes parameters, `taking(net)`: a function of parameters is placed as a call of it with its arguments, `subcell(taking, ...)`, each call a cut of its own, where `cells` places a function of no parameters, `def taking():`, as its call of none
-    place_rows([cells("cells", taking)])
-                ^^^^^^^^^^^^^^^^^^^^^^
+subcells_parameters.stk.star:17:31: this call of `taking` doesn't fit its parameters, `taking(signal)`: it gives no `signal`, which the function takes without a default
+    place_rows([cell("cells", subcell(taking))])
+                              ^^^^^^^^^^^^^^^
 
 == subcells_quarter.stk.star
 subcells_quarter.stk.star:16:9: the subcell `core` is turned 90, but draws a pair of the schematic's about its axis: a quarter turn would lay its vertical axis across the row's or its horizontal axis upright, where the block's pairs and its fill are mirrored about those axes, so turn it 180, or not at all
-        cells("cores", core, turned = {"core": 90}),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        cell("cores", subcell(core), turned = 90),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_row.stk.star
 level_1/unit(0,vdd,bias)/part.binpb
@@ -4980,8 +5022,8 @@ provenance:
 
 == subcells_row_axis.stk.star
 subcells_row_axis.stk.star:46:9: the subcell `core` stands among other cells of its row of cells, but has an axis of its own, at its x = 0, which the row's centring among other cells would move off the row's: a subcell with an axis, or one that draws a member of a pair, stands alone in its row, its call the row's whole pattern
-        cells("middle", [core, subcell(unit, 0, "vdd", "bias")]),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        cells("middle", [subcell(core), subcell(unit, 0, "vdd", "bias")]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_row_axis_twice.stk.star
 subcells_row_axis_twice.stk.star:29:17: `pattern`'s item 4 is a second `"|"`: a row of cells has one axis, between its halves
@@ -4993,13 +5035,13 @@ subcells_row_member.stk.star:31:16: the pair "M1" and "M2" is split between the 
     half_row = row("half", "M1", sd = "up")
                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 subcells_row_member.stk.star:49:9: the subcell `half` stands among other cells of its row of cells, but draws "M1", a member of the pair "M1" and "M2" of the schematic's, whose place against the block's axis, on which the pair's symmetry rests, the row keeps, where the centring among other cells would decide it silently: a subcell with an axis, or one that draws a member of a pair, stands alone in its row, its call the row's whole pattern
-        cells("left", [half, subcell(unit, 0, "vdd", "bias")]),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        cells("left", [subcell(half), subcell(unit, 0, "vdd", "bias")]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_row_mirrored.stk.star
 subcells_row_mirrored.stk.star:31:17: `pattern` places the subcell `unit(0,vdd,bias)` in a row with an axis, `"|"`: a mirrored row's halves are each other's images, each two cells at mirrored places one cell, and each call of a subcell is a cut and a cell of its own, placed once, so a subcell stands in a row without one; `mirrored` mirrors its cell there
-    place_rows([cells("units", [first, "|", subcell(unit, 1, "bias", "vss")], mirrored = [first.name])])
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    place_rows([cells("units", [first, "|", subcell(unit, 1, "bias", "vss")], mirrored = [first])])
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_row_twice.stk.star
 subcells_row_twice.stk.star:29:17: the subcell `unit(0,vdd,bias)` stands in this row of cells twice: a subcell is placed once
@@ -5011,11 +5053,11 @@ level_1/tail/part.binpb
 level 1: tail: devices ["M0"], instances [], subcells [], ports ["bias", "tail", "vss"], axis false
 -- the subcell tail
 subcells_same_metal_other.stk.star:13:5: `same_metal` in the subcell `tail` names "M1", which the block's own layout draws: a subcell states the same metal of the members of a group that its own rows draw, and a group that other layouts draw too is the block's own layout's to state whole, as its cell holds every layout's gates
-    same_metal(["M1", "M2"], coverage = "none")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    same_metal([part("M1"), part("M2")], coverage = "none")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 subcells_same_metal_other.stk.star:13:5: `same_metal` in the subcell `tail` names "M2", which the block's own layout draws: a subcell states the same metal of the members of a group that its own rows draw, and a group that other layouts draw too is the block's own layout's to state whole, as its cell holds every layout's gates
-    same_metal(["M1", "M2"], coverage = "none")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    same_metal([part("M1"), part("M2")], coverage = "none")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_same_metal_own.stk.star
 level_1/core/part.binpb
@@ -5072,7 +5114,7 @@ provenance:
   pair.tail.sd.4: subcells_same_metal_own.stk.star:21:16: one of the contacts of `pair` on "tail"
   pair.tail.sd.5: subcells_same_metal_own.stk.star:21:16: one of the contacts of `pair` on "tail"
   pair.tail.sd.6: subcells_same_metal_own.stk.star:21:16: one of the contacts of `pair` on "tail"
-  ground_pin: subcells_same_metal_own.stk.star:23:30: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  ground_pin: subcells_same_metal_own.stk.star:23:38: the terminal `ground_pin`, at the rows' pin `ground.rail`
   same_metal("M1", "M2", coverage="none"): subcells_same_metal_own.stk.star:15:5: the statement same_metal("M1", "M2", coverage="none")
   row.pair: subcells_same_metal_own.stk.star:13:12: the bound of the row `pair`, as the rows place it
   row.ground: subcells_same_metal_own.stk.star:14:23: the bound of the row `ground`, as the rows place it
@@ -5087,43 +5129,43 @@ level_1/tail/part.binpb
 level 1: tail: devices ["M0"], instances [], subcells [], ports ["bias", "tail", "vss"], axis false
 -- the subcell tail
 subcells_statements.stk.star:10:5: `allow_unrelated_conductors` in the subcell `tail` waives a matched group whose "M1" the block's own layout draws: a group that several layouts draw is waived by the block's own layout alone, as matching measures it on the block's cell, and a subcell's waiver covers its own drawing
-    allow_unrelated_conductors(["M1", "M2"], why = "the pair's own")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    allow_unrelated_conductors([part("M1"), part("M2")], why = "the pair's own")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_stray_export.stk.star
 level_1/core/part.binpb
 level 1: core: devices ["M0", "M1", "M2"], instances [], subcells [], ports ["bias", "inn", "inp", "outn", "outp", "vss"], axis true
 -- the subcell core
-subcells_stray_export.stk.star:18:21: the terminal `pair.inp.gate.1` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
-        port("inp", gate(pair, "inp")[0]),
-                    ^^^^^^^^^^^^^^^^^
-subcells_stray_export.stk.star:19:21: the terminal `pair.inn.gate.0` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
-        port("inn", gate(pair, "inn")[0]),
-                    ^^^^^^^^^^^^^^^^^
-subcells_stray_export.stk.star:20:22: the terminal `tail.bias.gate.0` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
-        port("bias", gate(tail, "bias")[0]),
-                     ^^^^^^^^^^^^^^^^^^
-subcells_stray_export.stk.star:21:22: the terminal `pair.outp.sd.3` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
-        port("outp", contacts(pair, "outp")[0]),
-                     ^^^^^^^^^^^^^^^^^^^^^^
-subcells_stray_export.stk.star:22:22: the terminal `pair.outn.sd.2` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
-        port("outn", contacts(pair, "outn")[0]),
-                     ^^^^^^^^^^^^^^^^^^^^^^
-subcells_stray_export.stk.star:23:9: port("tail", ...) targets net "tail", which does not cross this private subcell's cut
-        port("tail", contacts(pair, "tail")[0]),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-subcells_stray_export.stk.star:23:22: the terminal `pair.tail.sd.4` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
-        port("tail", contacts(pair, "tail")[0]),
-                     ^^^^^^^^^^^^^^^^^^^^^^
-subcells_stray_export.stk.star:23:22: the terminal `pair.tail.sd.5` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
-        port("tail", contacts(pair, "tail")[0]),
-                     ^^^^^^^^^^^^^^^^^^^^^^
-subcells_stray_export.stk.star:23:22: the terminal `pair.tail.sd.6` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
-        port("tail", contacts(pair, "tail")[0]),
-                     ^^^^^^^^^^^^^^^^^^^^^^
-subcells_stray_export.stk.star:24:21: the terminal `ground_pin` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
-        port("vss", terminal("ground_pin", source = "ground.rail")),
-                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_stray_export.stk.star:18:29: the terminal `pair.inp.gate.1` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+        expose(port("inp"), gate(pair, net("inp"))[0]),
+                            ^^^^^^^^^^^^^^^^^^^^^^
+subcells_stray_export.stk.star:19:29: the terminal `pair.inn.gate.0` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+        expose(port("inn"), gate(pair, net("inn"))[0]),
+                            ^^^^^^^^^^^^^^^^^^^^^^
+subcells_stray_export.stk.star:20:30: the terminal `tail.bias.gate.0` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+        expose(port("bias"), gate(tail, net("bias"))[0]),
+                             ^^^^^^^^^^^^^^^^^^^^^^^
+subcells_stray_export.stk.star:21:30: the terminal `pair.outp.sd.3` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+        expose(port("outp"), contacts(pair, net("outp"))[0]),
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_stray_export.stk.star:22:30: the terminal `pair.outn.sd.2` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+        expose(port("outn"), contacts(pair, net("outn"))[0]),
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_stray_export.stk.star:23:9: expose(port("tail"), ...) targets net "tail", which does not cross this private subcell's cut
+        expose(port("tail"), contacts(pair, net("tail"))[0]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_stray_export.stk.star:23:30: the terminal `pair.tail.sd.4` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+        expose(port("tail"), contacts(pair, net("tail"))[0]),
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_stray_export.stk.star:23:30: the terminal `pair.tail.sd.5` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+        expose(port("tail"), contacts(pair, net("tail"))[0]),
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_stray_export.stk.star:23:30: the terminal `pair.tail.sd.6` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+        expose(port("tail"), contacts(pair, net("tail"))[0]),
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_stray_export.stk.star:24:29: the terminal `ground_pin` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+        expose(port("vss"), terminal("ground_pin", source = "ground.rail")),
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 subcells_stray_export.stk.star:8:5: "bias" crosses the cut of the subcell `core`, as it is a port of the block: the subcell exports it in `interface(ports = [...])`, and it doesn't
 def core():
     ^^^^
@@ -5176,28 +5218,28 @@ exports:
 provenance:
   tail.bias.gate.0: subcells_tail.stk.star:14:17: one of the gate straps of `tail` on "bias"
   tail.tail.sd.1: subcells_tail.stk.star:15:17: one of the contacts of `tail` on "tail"
-  ground_pin: subcells_tail.stk.star:20:25: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  ground_pin: subcells_tail.stk.star:20:33: the terminal `ground_pin`, at the rows' pin `ground.rail`
   row.tail: subcells_tail.stk.star:12:16: the bound of the row `tail`, as the rows place it
   row.ground: subcells_tail.stk.star:13:27: the bound of the row `ground`, as the rows place it
 
 == subcells_twice.stk.star
-subcells_twice.stk.star:24:39: the subcell `tail` is placed by the row of cells `tails` of line 24 too: a subcell is placed once, alone in its row of cells
-    place_rows([cells("tails", tail), cells("more", tail)])
-                                      ^^^^^^^^^^^^^^^^^^^
+subcells_twice.stk.star:24:47: the subcell `tail` is placed by the row of cells `tails` of line 24 too: a subcell is placed once, alone in its row of cells
+    place_rows([cell("tails", subcell(tail)), cell("more", subcell(tail))])
+                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_unexported.stk.star
 level_1/tail/part.binpb
 level 1: tail: devices ["M0"], instances [], subcells [], ports ["bias", "tail", "vss"], axis false
 -- the subcell tail
-subcells_unexported.stk.star:12:12: crossing net "tail" of this private subcell has no active `port(...)` or `forward(...)` declaration in the returned `interface`
+subcells_unexported.stk.star:12:12: crossing net "tail" of this private subcell has no active `expose(...)` or `forward(...)` declaration in the returned `interface`
     return interface(ports = [
            ^^^^^^^^^^^^^^^^^^^
-subcells_unexported.stk.star:13:22: the terminal `tail.bias.gate.0` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
-        port("bias", gate(tail_row, "bias")[0]),
-                     ^^^^^^^^^^^^^^^^^^^^^^
-subcells_unexported.stk.star:14:21: the terminal `ground_pin` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
-        port("vss", terminal("ground_pin", source = "ground.rail")),
-                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_unexported.stk.star:13:30: the terminal `tail.bias.gate.0` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+        expose(port("bias"), gate(tail_row, net("bias"))[0]),
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_unexported.stk.star:14:29: the terminal `ground_pin` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+        expose(port("vss"), terminal("ground_pin", source = "ground.rail")),
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 subcells_unexported.stk.star:8:5: "bias" crosses the cut of the subcell `tail`, as it is a port of the block: the subcell exports it in `interface(ports = [...])`, and it doesn't
 def tail():
     ^^^^
@@ -5209,9 +5251,9 @@ def tail():
     ^^^^
 
 == subcells_word.stk.star
-subcells_word.stk.star:10:17: `pattern` is `row`, a word of the host's or a function of Starlark's, and no function of the script's own: a row of cells' instances, a str, as "X1 | X2", or a subcell, a function of no parameters that the script's top level defines, `def name():`, or a call of one with arguments, `subcell(name, ...)`, or a list of the row's cells, each an instance's name, a subcell or a call, `"|"` the axis of a row of instances
-    place_rows([cells("cells", row)])
-                ^^^^^^^^^^^^^^^^^^^
+subcells_word.stk.star:10:17: `cell`'s `child` is a function: a child of the block, `part("X1")`, or a subcell's call, `subcell(name, ...)`
+    place_rows([cell("cells", row)])
+                ^^^^^^^^^^^^^^^^^^
 
 == syntax_error.stk.star
 syntax_error.stk.star:8:1: Parse error: unexpected new line, expected expression
@@ -5224,37 +5266,37 @@ terminal_unmet.stk.star:15:5: the terminal `spare` meets nothing of the graph: n
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == top_level_arguments.stk.star
-top_level_arguments.stk.star:8:1: `row` is called at the script's top level: a word that declares, states or routes runs in `layout()`, the script's program, which the host calls; the top level holds functions and values, which only `p()`, `value_in`, `pdk()`, `rules()`, `matched_nets`, `port_group` and `instance` read
+top_level_arguments.stk.star:8:1: `row` is called at the script's top level: a word that declares, states or routes runs in `layout()`, the script's program, which the host calls; the top level holds functions and values, which only `p()`, `value_in`, `pdk()`, `rules()`, `matched_nets` and the words of references, as `net`, read
 row("pair")
 ^^^^^^^^^^^
 
 == top_level_max_centre_distance.stk.star
-top_level_max_centre_distance.stk.star:6:1: `max_centre_distance` is called at the script's top level: a word that declares, states or routes runs in `layout()`, the script's program, which the host calls; the top level holds functions and values, which only `p()`, `value_in`, `pdk()`, `rules()`, `matched_nets`, `port_group` and `instance` read
+top_level_max_centre_distance.stk.star:6:1: `max_centre_distance` is called at the script's top level: a word that declares, states or routes runs in `layout()`, the script's program, which the host calls; the top level holds functions and values, which only `p()`, `value_in`, `pdk()`, `rules()`, `matched_nets` and the words of references, as `net`, read
 max_centre_distance(None, None, None)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == top_level_no_end_pads.stk.star
-top_level_no_end_pads.stk.star:6:1: `no_end_pads` is called at the script's top level: a word that declares, states or routes runs in `layout()`, the script's program, which the host calls; the top level holds functions and values, which only `p()`, `value_in`, `pdk()`, `rules()`, `matched_nets`, `port_group` and `instance` read
+top_level_no_end_pads.stk.star:6:1: `no_end_pads` is called at the script's top level: a word that declares, states or routes runs in `layout()`, the script's program, which the host calls; the top level holds functions and values, which only `p()`, `value_in`, `pdk()`, `rules()`, `matched_nets` and the words of references, as `net`, read
 no_end_pads(at = None, why = "none")
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == top_level_reading.stk.star
-top_level_reading.stk.star:21:5: fail: gf180mcuD, grid 5, outp and outn, 1 dummies
+top_level_reading.stk.star:21:5: fail: gf180mcuD, grid 5, net("outp") and net("outn"), 1 dummies
     fail("%s, grid %d, %s and %s, %d dummies" % (PDK, GRID, OUTPUTS.a, OUTPUTS.b, DUMMIES))
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == top_level_routing.stk.star
-top_level_routing.stk.star:7:10: `junction` is called at the script's top level: a word that declares, states or routes runs in `layout()`, the script's program, which the host calls; the top level holds functions and values, which only `p()`, `value_in`, `pdk()`, `rules()`, `matched_nets`, `port_group` and `instance` read
+top_level_routing.stk.star:7:10: `junction` is called at the script's top level: a word that declares, states or routes runs in `layout()`, the script's program, which the host calls; the top level holds functions and values, which only `p()`, `value_in`, `pdk()`, `rules()`, `matched_nets` and the words of references, as `net`, read
 ground = junction("ground", layer = "m2")
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == top_level_statement.stk.star
-top_level_statement.stk.star:7:1: `abut` is called at the script's top level: a word that declares, states or routes runs in `layout()`, the script's program, which the host calls; the top level holds functions and values, which only `p()`, `value_in`, `pdk()`, `rules()`, `matched_nets`, `port_group` and `instance` read
+top_level_statement.stk.star:7:1: `abut` is called at the script's top level: a word that declares, states or routes runs in `layout()`, the script's program, which the host calls; the top level holds functions and values, which only `p()`, `value_in`, `pdk()`, `rules()`, `matched_nets` and the words of references, as `net`, read
 abut("left")
 ^^^^^^^^^^^^
 
 == top_level_stating.stk.star
-top_level_stating.stk.star:9:12: `row` is called at the script's top level: a word that declares, states or routes runs in `layout()`, the script's program, which the host calls; the top level holds functions and values, which only `p()`, `value_in`, `pdk()`, `rules()`, `matched_nets`, `port_group` and `instance` read
+top_level_stating.stk.star:9:12: `row` is called at the script's top level: a word that declares, states or routes runs in `layout()`, the script's program, which the host calls; the top level holds functions and values, which only `p()`, `value_in`, `pdk()`, `rules()`, `matched_nets` and the words of references, as `net`, read
     return row("pair", "M1 M2", sd = "up")
            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 top_level_stating.stk.star:11:8: called here

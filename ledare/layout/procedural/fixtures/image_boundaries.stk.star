@@ -10,15 +10,15 @@ the top's copy at the bottom and the bottom's at the top."""
 def layout():
     pair = row("pair", "M1 M2", sd = "up")
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         pair,
         row("tail", "M0", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
 
-    [outn] = contacts(pair, "outn")
-    [outp] = contacts(pair, "outp")
+    [outn] = contacts(pair, net("outn"))
+    [outp] = contacts(pair, net("outp"))
     lift = via("lift", bottom = "m1", top = "m3")
     segment("leave", outn, lift, layer = "m1", direction = "right")
     rise = segment(
@@ -37,4 +37,4 @@ def layout():
     )
     for kind, free in (("mirror_x", ["x"]), ("mirror_y", ["y"]), ("half_turn", ["x", "y"])):
         image(kind, [rise, fall], kind = kind, attach = {}, about = (outn, outp), free = free)
-    return interface(ports = [port("outn", rise), port("outp", outp)])
+    return interface(ports = [expose(port("outn"), rise), expose(port("outp"), outp)])

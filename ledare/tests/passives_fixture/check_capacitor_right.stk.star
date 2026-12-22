@@ -9,7 +9,7 @@ def layout():
     place_rows([c])
     return interface(
         ports = [
-            port("top", contacts(c, "top")[0]),
-            port("bottom", contacts(c, "bottom")[0]),
+            expose(port("top"), contacts(c, net("top"))[0]),
+            expose(port("bottom"), contacts(c, net("bottom"))[0]),
         ],
     )

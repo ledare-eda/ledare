@@ -186,13 +186,14 @@ def _continued_vdd_without_offers(base_source: str, terminal_name: str) -> str:
     )
     assert old_left in base_source, "expected vdd_to_l segment in mating_leaf_script"
     edited = base_source.replace(old_left, new_left, 1)
-    assert 'port("vdd", vdd_rail),' in edited
-    edited = edited.replace('port("vdd", vdd_rail),', 'port("vdd", vdd_left_term),', 1)
-    assert '            continuable("vdd"),\n' in edited
-    assert '            reaches("vdd", to = ["left", "right"]),\n' in edited
-    edited = edited.replace('            continuable("vdd"),\n', "", 1)
+    exported = 'expose(port("vdd"), vdd_rail),'
+    assert exported in edited
+    edited = edited.replace(exported, 'expose(port("vdd"), vdd_left_term),', 1)
+    assert '            continuable(port("vdd")),\n' in edited
+    assert '            reaches(port("vdd"), to = ["left", "right"]),\n' in edited
+    edited = edited.replace('            continuable(port("vdd")),\n', "", 1)
     edited = edited.replace(
-        '            reaches("vdd", to = ["left", "right"]),\n', "", 1
+        '            reaches(port("vdd"), to = ["left", "right"]),\n', "", 1
     )
     return edited
 

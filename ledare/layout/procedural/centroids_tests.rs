@@ -44,10 +44,10 @@ fn refusals(text: &str) -> Vec<String> {
 /// their tops and apart by `between`.
 fn frames(between: &str) -> String {
     program(&format!(
-        "a = row(\"a\", \"M1 M2\", sd = \"up\"); g1 = rail(\"g1\", \"vss\"); \
+        "a = row(\"a\", \"M1 M2\", sd = \"up\"); g1 = rail(\"g1\", net(\"vss\")); \
          left = frame(\"left\", [a, g1], \
          gaps = [exact_gap(a, g1, 600)])\n\
-         b = row(\"b\", \"M2\", sd = \"up\"); g2 = rail(\"g2\", \"vss\"); \
+         b = row(\"b\", \"M2\", sd = \"up\"); g2 = rail(\"g2\", net(\"vss\")); \
          right = frame(\"right\", [b, g2], gaps = \
          [exact_gap(b, g2, 600)])\n\
          place_rows([left, right], gaps = [{between}], align = \"top\")\n"
@@ -137,14 +137,14 @@ fn tiled(gaps: &str) -> String {
 def layout():
     """The fixtures' devices, the rest of CA and CB, and the tile."""
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         row("pair", "M1 M2", sd = "up"),
         row("tail", "M0", sd = "up"),
         resistors("bias", "R0 R1 R2", tap = "down"),
         capacitors("cap", "C0", contacts = "left"),
         capacitor_units("own", "CA CB CA CB", legs = "down"),
-        cells("tiles", tile),
+        cell("tiles", subcell(tile)),
     ])
 "#
     )
@@ -223,19 +223,19 @@ fn halved(gaps: &str) -> String {
         r#"def half():
     """M1 over a ground rail."""
     a = row("a", "M1", sd = "up")
-    ground = rail("ground", "vss")
+    ground = rail("ground", net("vss"))
     place_rows([a, ground]{gaps})
 
 def layout():
     """The fixtures' devices but M1, and the half."""
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         row("pair", "M2", sd = "up"),
         row("tail", "M0", sd = "up"),
         resistors("bias", "R0 R1 R2", tap = "down"),
         capacitors("cap", "C0", contacts = "left"),
-        cells("halves", half),
+        cell("halves", subcell(half)),
     ])
 "#
     )

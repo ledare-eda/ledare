@@ -7,5 +7,5 @@ pairs' check, at `place_rows`, after the row's line."""
 def layout():
     place_rows([
         row("pair", "M1 | M0", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])

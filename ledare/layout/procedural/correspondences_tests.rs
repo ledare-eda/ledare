@@ -12,7 +12,7 @@ use crate::testing::{BOUND, ROWS, dac_inputs, error, inputs, program};
 /// place.
 fn refusal(routing: &str) -> String {
     let shown = error(&program(&format!(
-        "{BOUND}; place_rows({ROWS})\n[inp] = gate(pair, \"inp\")\n[inn] = gate(pair, \"inn\")\n\
+        "{BOUND}; place_rows({ROWS})\n[inp] = gate(pair, net(\"inp\"))\n[inn] = gate(pair, net(\"inn\"))\n\
          j = junction(\"j\", layer = \"m3\")\n\
          a = via(\"a\", bottom = \"m2\", top = \"m3\")\n\
          b = via(\"b\", bottom = \"m2\", top = \"m3\")\n\
@@ -117,8 +117,8 @@ fn a_correspondence_pairs_existing_nodes_a_node_with_itself_among_them() {
     // terminal twice; and two vias of the outputs, each the other's image.
     let text = program(&format!(
         "{BOUND}; place_rows({ROWS})\n\
-         [outn] = contacts(pair, \"outn\")\n\
-         [outp] = contacts(pair, \"outp\")\n\
+         [outn] = contacts(pair, net(\"outn\"))\n\
+         [outp] = contacts(pair, net(\"outp\"))\n\
          n = access(\"n\", outn, layer = \"m2\", side = \"up\")\n\
          p = access(\"p\", outp, layer = \"m2\", side = \"up\")\n\
          j = junction(\"j\", layer = \"m2\")\n\
@@ -164,9 +164,9 @@ fn a_correspondence_lists_a_cells_pin_without_an_image() {
     // pin that a statement compares and finds no image of; and a
     // correspondence of no pairs, which writes its unpaired pins alone.
     let text = program(
-        "comparator = cells(\"comparator\", \"XC\"); place_rows([comparator])\n\
-         [p] = contacts(comparator, \"topp\")\n\
-         [n] = contacts(comparator, \"topn\")\n\
+        "comparator = cell(\"comparator\", part(\"XC\")); place_rows([comparator])\n\
+         [p] = contacts(comparator, net(\"topp\"))\n\
+         [n] = contacts(comparator, net(\"topn\"))\n\
          lp = land(\"lp\", p, top = \"m4\")\n\
          ln = land(\"ln\", n, top = \"m4\")\n\
          correspondence(\"tops\", [(lp, ln)], kind = \"mirror_x\", about = (p, n), unpaired = \
@@ -189,7 +189,7 @@ fn a_correspondence_lists_a_cells_pin_without_an_image() {
     assert_eq!(unpaired.pin, "XC's pin inn, of \"topn\", in `comparator`");
     // Taken at the call that made its terminal, and its statement's call.
     let at = |needle: &str| u32::try_from(text.find(needle).expect("in the text")).expect("small");
-    assert_eq!(unpaired.start, at("contacts(comparator, \"topn\")"));
+    assert_eq!(unpaired.start, at("contacts(comparator, net(\"topn\"))"));
     assert_eq!(unpaired.statement_start, at("correspondence(\"alone\""));
 }
 
@@ -218,9 +218,9 @@ fn a_correspondence_of_no_pairs_takes_no_centre() {
         ),
     ] {
         let text = program(&format!(
-            "comparator = cells(\"comparator\", \"XC\"); \
+            "comparator = cell(\"comparator\", part(\"XC\")); \
              place_rows([comparator])\n[p] = contacts(comparator, \
-             \"topp\")\n{routing}\n"
+             net(\"topp\"))\n{routing}\n"
         ));
         let shown = match run(&dac_inputs(&text)) {
             Ok(_) => String::new(),
@@ -237,13 +237,13 @@ fn a_correspondence_pairs_terminals_only_at_their_mirror_places() {
     // centre; and two terminals of rows of unlike heights paired across x.
     let frames = "pair = row(\"pair\", \"M1 M2\", sd = \"up\"); \
     left = frame(\"left\", [pair, rail(\"ground\", \
-                  \"vss\")])\n\
+                  net(\"vss\"))])\n\
                   loads = row(\"loads\", \"M3 M4\", sd = \
-                  \"down\"); right = frame(\"right\", [rail(\"top\", \"vdd\"), loads])\n\
+                  \"down\"); right = frame(\"right\", [rail(\"top\", net(\"vdd\")), loads])\n\
                   place_rows([left, right], align = \"bottom\")\n\
-                  [inp] = gate(pair, \"inp\")\n\
-                  [inn] = gate(pair, \"inn\")\n\
-                  [g] = gate(loads, \"outn\")\n";
+                  [inp] = gate(pair, net(\"inp\"))\n\
+                  [inn] = gate(pair, net(\"inn\"))\n\
+                  [g] = gate(loads, net(\"outn\"))\n";
     for (routing, words) in [
         (
             "correspondence(\"c\", [(g, g)], kind = \"mirror_x\", about = (inp, inp))",
@@ -275,12 +275,12 @@ fn correspondence_records_cell_pin_pairs_from_terminals_and_vias_not_about() {
     // Direct cell terminals, vias chained through `via.at` to a cell terminal,
     // and `about` alone (which must NOT record a pair).
     let text = program(
-        "comparator = cells(\"comparator\", \"XC\"); \
+        "comparator = cell(\"comparator\", part(\"XC\")); \
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = \
-         [\"XP\"]); place_rows([comparator, arrays])\n\
-         [inp] = contacts(comparator, \"topp\")\n\
-         [inn] = contacts(comparator, \"topn\")\n\
-         [vssp, vssn] = contacts(arrays, \"vss\")\n\
+         [part(\"XP\")]); place_rows([comparator, arrays])\n\
+         [inp] = contacts(comparator, net(\"topp\"))\n\
+         [inn] = contacts(comparator, net(\"topn\"))\n\
+         [vssp, vssn] = contacts(arrays, net(\"vss\"))\n\
          lp = land(\"lp\", inp, top = \"m4\")\n\
          ln = land(\"ln\", inn, top = \"m4\")\n\
          vp = land(\"vp\", vssp, top = \"m2\")\n\

@@ -130,22 +130,6 @@ def untaken(p: Stated, pdk: Pdk) -> str:
 
 
 @schematic_script(parameters=Stated)
-def untaken_beside(p: Stated, pdk: Pdk) -> str:
-    """`untaken`, 1 um wide, and MP and MQ, PMOS of vdd with open drains,
-    which a test's script draws each in a frame of its own inside a ring of
-    vdd and an outer ring of a net that the schematic hasn't, which the rows
-    refuse (drawers_test.py)."""
-    least = pdk.device_class("core").min_length_nm
-    return f"""
-    ports([inp("g"), ground("s"), inout("vdd")])
-    nmos("M1", "core", d = net("d"), g = net("g"), s = net("s"), b = net("s"), w = 1000, l = {least})
-    nmos("M2", "core", d = no_connect(), g = net("g"), s = net("d"), b = net("s"), w = 1000, l = {least})
-    pmos("MP", "core", d = no_connect(), g = net("vdd"), s = net("vdd"), b = net("vdd"), w = 1000, l = {least})
-    pmos("MQ", "core", d = no_connect(), g = net("vdd"), s = net("vdd"), b = net("vdd"), w = 1000, l = {least})
-    """
-
-
-@schematic_script(parameters=Stated)
 def ringed(p: Stated, pdk: Pdk) -> str:
     """MP, a PMOS from vdd to d, gated by g, of the narrowest fingers that
     hold a contact, which drawing/ringed.stk.star draws in a ring of vdd,

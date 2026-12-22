@@ -131,8 +131,8 @@ impl<'v> StarlarkValue<'v> for FrameValue {
 
 /// A subcell's call, as `subcell(fn, ...)` gives it, which a row of cells
 /// places (`cells`): its function bound to its arguments, a cut of its own,
-/// whose name, `slice(1)`, is its `name`, by which `mirrored` and `turned`
-/// name its cell.
+/// whose name, `slice(1)`, is its `name`: by the call the script selects its
+/// cell, in `mirrored`, `turned` and `placed.cell`.
 #[derive(Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
 #[allocative(skip)]
 pub(crate) struct SubcellValue(pub Called);
@@ -147,6 +147,16 @@ impl fmt::Display for SubcellValue {
 
 #[starlark_value(type = "subcell")]
 impl<'v> StarlarkValue<'v> for SubcellValue {
+    // Two calls that bind alike are one, by its cut's name.
+    fn equals(&self, other: Value<'v>) -> starlark::Result<bool> {
+        Ok(SubcellValue::from_value(other).is_some_and(|other| other.0.name == self.0.name))
+    }
+
+    fn write_hash(&self, hasher: &mut StarlarkHasher) -> starlark::Result<()> {
+        self.0.name.hash(hasher);
+        Ok(())
+    }
+
     fn get_attr(&self, attribute: &str, heap: Heap<'v>) -> Option<Value<'v>> {
         (attribute == "name").then(|| heap.alloc(self.0.name.as_str()))
     }
@@ -269,29 +279,5 @@ impl fmt::Display for RulesValue {
 impl<'v> StarlarkValue<'v> for RulesValue {
     fn get_methods() -> Option<&'static starlark::environment::Methods> {
         Some(crate::rules::RULES_METHODS.methods())
-    }
-}
-
-/// A direct schematic instance, as `instance(name)` gives it: usable at top
-/// level and before `place_rows`, exposing its `.name` and `.port_group(group)`.
-#[derive(Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
-#[allocative(skip)]
-pub(crate) struct InstanceValue {
-    /// The direct instance's name in the block's schematic, e.g. `"XP"`.
-    pub name: String,
-}
-
-starlark_simple_value!(InstanceValue);
-
-impl fmt::Display for InstanceValue {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "<instance {}>", self.name)
-    }
-}
-
-#[starlark_value(type = "instance")]
-impl<'v> StarlarkValue<'v> for InstanceValue {
-    fn get_methods() -> Option<&'static starlark::environment::Methods> {
-        Some(crate::words::INSTANCE_METHODS.methods())
     }
 }

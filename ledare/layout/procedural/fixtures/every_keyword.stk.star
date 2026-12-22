@@ -11,15 +11,15 @@ def layout():
     loads = row("loads", "M3 | M4", sd = "down", dummies = 1)
     pair = row("pair", "M1 | M2", sd = "up", butted = False)
     tail = row("tail", "M0", sd = "up")
-    ground = rail("ground", "vss", contact_rows = 2)
+    ground = rail("ground", net("vss"), contact_rows = 2)
     place_rows(
         [
-            rail("top", "vdd", width = 700),
+            rail("top", net("vdd"), width = 700),
             loads,
             pair,
             tail,
             ground,
-            resistors("divider", "R0 R1", tap = "down", turned = ["R0"]),
+            resistors("divider", "R0 R1", tap = "down", turned = [part("R0")]),
         ],
         gaps = [
             least_gap(loads, pair, 300),

@@ -12,8 +12,8 @@ def chain(i):
     Args:
       i: the link's index.
     """
-    place_rows([cells("next", subcell(chain, i + 1))])
+    place_rows([cell("next", subcell(chain, i + 1))])
 
 def layout():
     """The chain's first link."""
-    place_rows([cells("links", subcell(chain, 0))])
+    place_rows([cell("links", subcell(chain, 0))])

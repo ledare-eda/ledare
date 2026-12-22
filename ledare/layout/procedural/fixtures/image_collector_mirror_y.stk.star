@@ -9,15 +9,15 @@ def layout():
     loads_row = row("loads", "M3 M4", sd = "down")
     pair = row("pair", "M1 M2", sd = "up")
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         loads_row,
         pair,
         row("tail", "M0", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
 
-    loads = contacts(loads_row, "vdd")
-    tails = contacts(pair, "tail")
+    loads = contacts(loads_row, net("vdd"))
+    tails = contacts(pair, net("tail"))
     route = collect("route", loads, layer = "m2", side = ["down", "up", "down"])
     image(
         "turned",

@@ -199,13 +199,14 @@ block's bench and spec are data, ...";
 
 **What an authored file names of a circuit says its kind,** `net("tail")`,
 `pin("M1.d")`, `part("M1")`, so that a reviewer needs no word's signature to
-tell what a name is of. Schematics, benches, specs, looks and stick diagrams are
-written so, and layout scripts move to it in the last step of
-[the proposal](../proposals/explicit_references.md).
+tell what a name is of. Schematics, benches, specs, looks, stick diagrams and
+layout scripts are written so
+([the proposal](../proposals/done/explicit_references.md)).
 [Details](decisions/schematics.md#scripts), "What a schematic names of its
 circuit is a reference that says its kind, ...";
 [stick diagrams](decisions/routing.md#stick-diagrams), "A diagram names what its
-block's circuit names by a reference that says its kind, ...".
+block's circuit names by a reference that says its kind, ..." and "A script
+names what its block's schematic names by the diagram's words, ...".
 
 **Strict scope, enforced by the build.** Block code has no side effects, and
 generators never simulate: simulation is declared to the framework, and sizing

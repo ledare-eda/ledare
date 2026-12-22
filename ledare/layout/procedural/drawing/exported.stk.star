@@ -14,13 +14,13 @@ def layout():
     """
     m1 = row("m1", "M1", sd = "up")
     place_rows([
-        rail("ground", "s"),
+        rail("ground", net("s")),
         m1,
     ])
 
-    [d] = contacts(m1, "d")
-    [g] = gate(m1, "g")
-    [s] = contacts(m1, "s")
+    [d] = contacts(m1, net("d"))
+    [g] = gate(m1, net("g"))
+    [s] = contacts(m1, net("s"))
     reach = access("g_reach", g, layer = "m3", side = "down")
     g_column = segment(
         "g_column",
@@ -33,8 +33,8 @@ def layout():
     segment("s_strap", s, rail_pin, layer = "m1", direction = "up")
     return interface(
         ports = [
-            port("d", d),
-            port("g", g_column),
-            port("s", rail_pin),
+            expose(port("d"), d),
+            expose(port("g"), g_column),
+            expose(port("s"), rail_pin),
         ],
     )

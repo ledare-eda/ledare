@@ -5,5 +5,5 @@
 """
 
 def layout():
-    """A row of cells of a pattern that is no subcell."""
-    place_rows([cells("cells", layout)])
+    """A row of a cell that is no subcell."""
+    place_rows([cell("cells", subcell(layout))])

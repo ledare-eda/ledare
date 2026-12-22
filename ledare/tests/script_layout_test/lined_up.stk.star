@@ -41,21 +41,21 @@ def layout():
     Returns:
       The authored physical interface.
     """
-    upper = cells("upper", "X1 X2", mirrored = ["X1", "X2"], turned = ["X1", "X2"])
-    lower = cells("lower", "X3")
-    line_up(contact_set(upper, "mid"), contact_set(lower, "mid"))
+    upper = cells("upper", "X1 X2", mirrored = [part("X1"), part("X2")], turned = [part("X1"), part("X2")])
+    lower = cell("lower", part("X3"))
+    line_up(contact_set(upper, net("mid")), contact_set(lower, net("mid")))
     place_rows([upper, lower])
 
     # The nodes, track by track from the top down, each wire's joins left
     # to right.
-    [x1_g, x2_g] = contacts(upper, "g")
+    [x1_g, x2_g] = contacts(upper, net("g"))
     g1 = land("t_ug.g~upper.X1.g.via", x1_g, top = "m4")
     g2 = land("t_ug.g~upper.X2.g.via", x2_g, top = "m4")
     g_edge = boundary("t_ug.g.right", layer = "m4", side = "right")
-    [x1_d] = contacts(upper, "d")
+    [x1_d] = contacts(upper, net("d"))
     d1 = land("t_ub.d~upper.X1.d.via", x1_d, top = "m4")
     d_ub = via("d_col@t_ub", bottom = "m3", top = "m4")
-    [x2_d] = contacts(upper, "mid")
+    [x2_d] = contacts(upper, net("mid"))
     mid2 = land("t_ub.mid~upper.X2.d.via", x2_d, top = "m4")
     mid_ub = via("mid_col@t_ub", bottom = "m3", top = "m4")
     s_us = via("s_col@t_us", bottom = "m2", top = "m3")
@@ -66,10 +66,10 @@ def layout():
     s_edge = boundary("t_s.s.left", layer = "m2", side = "left")
     s_ls = via("s_col@t_ls", bottom = "m2", top = "m3")
     x3_s_right = terminal("t_ls.s~lower.X3.s.right_end", source = "lower.X3.s", continues = True)
-    [x3_d] = contacts(lower, "mid")
+    [x3_d] = contacts(lower, net("mid"))
     mid3 = land("t_lm.mid~lower.X3.d.via", x3_d, top = "m4")
     mid_lm = via("mid_col@t_lm", bottom = "m3", top = "m4")
-    [x3_g] = contacts(lower, "d")
+    [x3_g] = contacts(lower, net("d"))
     d3 = land("t_lg.d~lower.X3.g.via", x3_g, top = "m4")
     d_lg = via("d_col@t_lg", bottom = "m3", top = "m4")
 
@@ -161,11 +161,11 @@ def layout():
     _order("above", "above(upper, t_lg)", upper_bound, lg)
     return interface(
         ports = [
-            port("d", run(d_col)),
-            port("g", g_pin),
-            port("s", sites = {"col": run(s_col), "left": t_s}),
+            expose(port("d"), run(d_col)),
+            expose(port("g"), g_pin),
+            expose(port("s"), sites = {"col": run(s_col), "left": t_s}),
         ],
         requires_from_parent = [
-            connect("s", any_of = ["col", "left"]),
+            connect(port("s"), any_of = ["col", "left"]),
         ],
     )

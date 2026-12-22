@@ -151,11 +151,11 @@ def _row(r):
 def _nets(placed, row):
     """The nets of `row`'s feet, each once, in the order of their names."""
     nets = []
-    for name, pin in placed.pins.items():
+    for name, contact in placed.pins.items():
         parts = name.split(".")
-        if len(parts) == 4 and parts[0] == row.name and parts[2] == "b" and pin.net not in nets:
-            nets.append(pin.net)
-    return sorted(nets)
+        if len(parts) == 4 and parts[0] == row.name and parts[2] == "b" and contact.net not in nets:
+            nets.append(contact.net)
+    return sorted(nets, key = lambda signal: signal.name)
 
 def _shield(name):
     """A shield on vss named `name`, and its via down to vss's column.
@@ -192,24 +192,24 @@ def _channel(row, nets, below):
     upper, upper_drop = _shield(row.name + ".shield.upper")
     drops = {}
     tracks = []
-    for net in nets:
+    for signal in nets:
         points = []
-        for k, foot in enumerate(contacts(row, net)):
-            landing = via("%s.%s.via%d" % (row.name, net, k), bottom = plate, top = above_plate)
+        for k, foot in enumerate(contacts(row, signal)):
+            landing = via("%s.%s.via%d" % (row.name, signal.name, k), bottom = plate, top = above_plate)
             segment(
-                "%s.%s.stub%d" % (row.name, net, k),
+                "%s.%s.stub%d" % (row.name, signal.name, k),
                 foot,
                 landing,
                 layer = plate,
                 direction = "down",
             )
-            above(bound(row), landing, name = "%s.%s.held%d" % (row.name, net, k))
+            above(bound(row), landing, name = "%s.%s.held%d" % (row.name, signal.name, k))
             points.append(landing)
-        drop = via("%s.%s.drop" % (row.name, net), bottom = column, top = above_plate)
+        drop = via("%s.%s.drop" % (row.name, signal.name), bottom = column, top = above_plate)
         points.append(drop)
         for k in range(len(points) - 1):
             track = segment(
-                "%s.%s.track%d" % (row.name, net, k),
+                "%s.%s.track%d" % (row.name, signal.name, k),
                 points[k],
                 points[k + 1],
                 layer = above_plate,
@@ -217,7 +217,7 @@ def _channel(row, nets, below):
             )
             if k == 0:
                 tracks.append(track)
-        drops[net] = drop
+        drops[signal] = drop
     lower, lower_drop = _shield(row.name + ".shield.lower")
     above(name = row.name + ".channel", own = True, *([bound(row), upper] + tracks + [lower, below]))
     above(lower, below, name = row.name + ".shield.lower.held")
@@ -228,7 +228,7 @@ def _top(row):
 
     Gives the via down to the column, the column's stop at the row.
     """
-    pads = contacts(row, "top")
+    pads = contacts(row, net("top"))
     drop = via(row.name + ".top.drop", bottom = column, top = above_plate)
     segment(row.name + ".top.run", drop, pads[0], layer = above_plate, direction = "right")
     for k in range(len(pads) - 1):
@@ -259,19 +259,19 @@ def _column_width(layer):
     step = 2 * r.grid
     return (width + step - 1) // step * step
 
-def _column(net, stops, layer, width = None):
-    """`net`'s pin, a column on `layer` over the cell's height.
+def _column(name, stops, layer, width = None):
+    """The pin of the net `name`, a column on `layer` over the cell's height.
 
     It runs from the cell's bottom edge to its top through `stops`, from the
     bottom up, `width` wide, or a via's pad where it is None. Gives its top
     piece.
     """
-    points = [boundary(net + "_column.bottom", layer = layer, side = "bottom")] + stops
-    points.append(boundary(net + "_column.top", layer = layer, side = "top"))
+    points = [boundary(name + "_column.bottom", layer = layer, side = "bottom")] + stops
+    points.append(boundary(name + "_column.top", layer = layer, side = "top"))
     piece = None
     for k in range(len(points) - 1):
         piece = segment(
-            "%s_column.%d" % (net, k),
+            "%s_column.%d" % (name, k),
             points[k],
             points[k + 1],
             layer = layer,
@@ -286,7 +286,7 @@ def layout():
     Returns:
       The authored physical interface of the capacitor array.
     """
-    bottom_plates = [port.name for port in port_group("bottom_plates")]
+    bottom_plates = [member.net for member in port_group("bottom_plates")]
     grid = _common_centroid(p().bits)
     rows = [r for r in reversed(range(len(grid)))]
     declared = [
@@ -309,7 +309,7 @@ def layout():
     if p().channel_base != None:
         channel = _channel_height(grid)
         gaps = [exact_gap(declared[k], declared[k + 1], channel) for k in range(len(declared) - 1)]
-    tie = rail("tie", "vss")
+    tie = rail("tie", net("vss"))
     placed = place_rows(declared + [tie], gaps = gaps)
 
     # The channels, each below its row, from the top down, and the shield
@@ -321,19 +321,19 @@ def layout():
     for k, row in enumerate(declared):
         below = bound(declared[k + 1]) if k + 1 < len(declared) else bound(tie)
         drops, shields = _channel(row, _nets(placed, row), below)
-        for net, drop in drops.items():
-            track_drops.setdefault(net, []).append(drop)
+        for signal, drop in drops.items():
+            track_drops.setdefault(signal, []).append(drop)
         shield_drops = shields + shield_drops
 
     # Verify the collected bottom-plate nets equal the schematic's declared
     # `bottom_plates` port group, while keeping the deliberate sorted column
     # placement order.
-    extra_plates = sorted([net for net in track_drops if net not in bottom_plates])
-    missing_plates = [net for net in bottom_plates if net not in track_drops]
+    extra_plates = [signal.name for signal in track_drops if signal not in bottom_plates]
+    missing_plates = [signal.name for signal in bottom_plates if signal not in track_drops]
     if extra_plates or missing_plates:
         parts = []
         if extra_plates:
-            parts.append("unexpected nets %r" % (extra_plates,))
+            parts.append("unexpected nets %r" % (sorted(extra_plates),))
         if missing_plates:
             parts.append("missing nets %r" % (missing_plates,))
         fail(
@@ -351,10 +351,10 @@ def layout():
     # nets, each through its drops from the bottom up, then vss's on m2,
     # which the tie's rail runs on to.
     plate_columns = {
-        net: _column(net, list(reversed(track_drops[net])), column)
-        for net in sorted(track_drops)
+        signal: _column(signal.name, list(reversed(track_drops[signal])), column)
+        for signal in sorted(track_drops, key = lambda signal: signal.name)
     }
-    columns = [plate_columns[net] for net in sorted(track_drops)]
+    columns = list(plate_columns.values())
     rail_end = terminal("tie.end", source = "tie.rail", continues = True)
     tie_drop = via("vss.tie", bottom = "m1", top = ground)
     segment("vss.rail", rail_end, tie_drop, layer = "m1", direction = "right")
@@ -365,14 +365,14 @@ def layout():
 
     return interface(
         ports = [
-            port("top", run(top_column)),
+            expose(port("top"), run(top_column)),
         ] + [
-            port(net, run(plate_columns[net]))
-            for net in bottom_plates
+            expose(port(signal), run(plate_columns[signal]))
+            for signal in bottom_plates
         ] + [
-            port("vss", run(vss_column)),
+            expose(port("vss"), run(vss_column)),
         ],
         guarantees = [
-            reaches("top", to = "top"),
+            reaches(port("top"), to = "top"),
         ],
     )

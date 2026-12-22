@@ -32,7 +32,7 @@ column = "m3"
 
 def _join_top(row):
     """Join `row`'s top plates across the row on `above_plate`."""
-    pads = contacts(row, "top")
+    pads = contacts(row, net("top"))
     for k in range(len(pads) - 1):
         segment(
             "%s.top.%d" % (row.name, k),
@@ -70,10 +70,10 @@ def _foot_branch(name, foot, drop, direction):
 
 def _route_imaged_single(upper, tie, lower):
     """`upper` (`C1`, legs up) and `lower` (`C2`, legs down) under `mirror_y`."""
-    [u_top] = contacts(upper, "top")
-    [l_top] = contacts(lower, "top")
-    [u_foot] = contacts(upper, "bn")
-    [l_foot] = contacts(lower, "bp")
+    [u_top] = contacts(upper, net("top"))
+    [l_top] = contacts(lower, net("top"))
+    [u_foot] = contacts(upper, net("bn"))
+    [l_foot] = contacts(lower, net("bp"))
 
     # Upper half: bn right and up to the top edge, top left and up to the top edge.
     u_via = via("upper.bn.via", bottom = plate, top = above_plate)
@@ -126,10 +126,10 @@ def _route_imaged_single(upper, tie, lower):
     left_of(top_mid, bound(tie), bn_col, name = "tie.cols")
     return interface(
         ports = [
-            port("bn", bn_col),
-            port("bp", lower_side.counterpart(bn_col)),
-            port("top", run(top_mid)),
-            port("vss", vss_rail),
+            expose(port("bn"), bn_col),
+            expose(port("bp"), lower_side.counterpart(bn_col)),
+            expose(port("top"), run(top_mid)),
+            expose(port("vss"), vss_rail),
         ],
     )
 
@@ -137,10 +137,10 @@ def _route_imaged_quad(upper, tie, lower):
     """`upper` (`C1 C2`, legs up) and `lower` (`C2 C1`, legs down) under `mirror_y`."""
     upper_top = _join_top(upper)
     lower_top = _join_top(lower)
-    [u_bn] = contacts(upper, "bn")
-    [u_bp] = contacts(upper, "bp")
-    [l_bn] = contacts(lower, "bn")
-    [l_bp] = contacts(lower, "bp")
+    [u_bn] = contacts(upper, net("bn"))
+    [u_bp] = contacts(upper, net("bp"))
+    [l_bn] = contacts(lower, net("bn"))
+    [l_bp] = contacts(lower, net("bp"))
 
     bn_u_drop = via("upper.bn.drop", bottom = column, top = above_plate)
     bp_l_drop = via("lower.bp.drop", bottom = column, top = above_plate)
@@ -284,14 +284,14 @@ def _route_imaged_quad(upper, tie, lower):
     left_of(bn_right_bot, bp_right_mid, name = "right.bot.cols")
     return interface(
         ports = [
-            port("bn", run(bn_left_mid)),
-            port("bp", run(bp_right_mid)),
-            port("top", sites = {"left": run(top_segs[-1]), "right": run(side.counterpart(top_segs[-1]))}),
-            port("vss", sites = {"left": run(vss_segs[-1]), "right": run(side.counterpart(vss_segs[-1]))}),
+            expose(port("bn"), run(bn_left_mid)),
+            expose(port("bp"), run(bp_right_mid)),
+            expose(port("top"), sites = {"left": run(top_segs[-1]), "right": run(side.counterpart(top_segs[-1]))}),
+            expose(port("vss"), sites = {"left": run(vss_segs[-1]), "right": run(side.counterpart(vss_segs[-1]))}),
         ],
         requires_from_parent = [
-            connect("top", any_of = ["left", "right"]),
-            connect("vss", any_of = ["left", "right"]),
+            connect(port("top"), any_of = ["left", "right"]),
+            connect(port("vss"), any_of = ["left", "right"]),
         ],
     )
 
@@ -299,10 +299,10 @@ def _route_half_turn(upper, tie, lower):
     """`upper` (`C1 C2`, legs up) and `lower` (`C1 C2`, legs down) under `half_turn`."""
     upper_top = _join_top(upper)
     lower_top = _join_top(lower)
-    [u_bn] = contacts(upper, "bn")
-    [u_bp] = contacts(upper, "bp")
-    [l_bn] = contacts(lower, "bn")
-    [l_bp] = contacts(lower, "bp")
+    [u_bn] = contacts(upper, net("bn"))
+    [u_bp] = contacts(upper, net("bp"))
+    [l_bn] = contacts(lower, net("bn"))
+    [l_bp] = contacts(lower, net("bp"))
 
     bn_u_drop = via("upper.bn.drop", bottom = column, top = above_plate)
     bn_l_drop = via("lower.bn.drop", bottom = column, top = above_plate)
@@ -383,14 +383,14 @@ def _route_half_turn(upper, tie, lower):
         )
     return interface(
         ports = [
-            port("bn", run(bn_segs[1])),
-            port("bp", run(side.counterpart(bn_segs[1]))),
-            port("top", sites = {"left": run(top_segs[1]), "right": run(side.counterpart(top_segs[1]))}),
-            port("vss", sites = {"left": run(vss_segs[0]), "right": run(side.counterpart(vss_segs[0]))}),
+            expose(port("bn"), run(bn_segs[1])),
+            expose(port("bp"), run(side.counterpart(bn_segs[1]))),
+            expose(port("top"), sites = {"left": run(top_segs[1]), "right": run(side.counterpart(top_segs[1]))}),
+            expose(port("vss"), sites = {"left": run(vss_segs[0]), "right": run(side.counterpart(vss_segs[0]))}),
         ],
         requires_from_parent = [
-            connect("top", any_of = ["left", "right"]),
-            connect("vss", any_of = ["left", "right"]),
+            connect(port("top"), any_of = ["left", "right"]),
+            connect(port("vss"), any_of = ["left", "right"]),
         ],
     )
 
@@ -410,7 +410,7 @@ def layout():
         why = "the paired rows' units' fill exclusions, merged over both rows (DE.4)",
     )
     images = [(upper, lower)] if p().images == "mirror_y" else [(upper, lower, p().images)]
-    tie = rail("tie", "vss")
+    tie = rail("tie", net("vss"))
     place_rows([upper, tie, lower], images = images)
 
     alike(

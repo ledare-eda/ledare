@@ -5,11 +5,14 @@ SPDX-License-Identifier: Apache-2.0
 
 # Explicit references in Ledare's authored languages
 
-**In progress.** This changes the source languages. Schematics, benches, specs,
-looks and stick diagrams take references. Layout scripts still take strings. The
-same migration [renames five words](#five-words-to-rename) that readers
-misunderstand. See the [order of work](#order-of-work) and the
-[appendix](#appendix) for worked examples.
+Status: implemented on 2026-12-23 in nine pull requests (#603, #604, #608, #609,
+#629, #635, #636, #651 and #653), each a row of the
+[order of work](#order-of-work). The text below is the proposal as approved, so
+"today" describes `main` before the work. The decisions are in
+[schematics.md](../../internal/decisions/schematics.md),
+[specs.md](../../internal/decisions/specs.md) and
+[routing.md](../../internal/decisions/routing.md), and the guides say how to
+write each language. The [appendix](#appendix) has worked examples.
 
 People review Ledare's files without knowing the languages by heart. A string in
 a layout can name a net, a pin, a part, a port, a port group, a row, a site or a
@@ -29,8 +32,8 @@ is already bound. Apply the test to every name. It is not enough that a name
 happens to be unambiguous in one file, since the reviewer cannot know that.
 
 Sometimes knowing the signature is not enough either. In the
-[StrongARM schematic](../../blocks/strongarm/strongarm.schi) the following wire
-has the same spelling in two places.
+[StrongARM schematic](../../../blocks/strongarm/strongarm.schi) the following
+wire has the same spelling in two places.
 
 ```python
 wire("M1.d", ["M3.s", "M1.d"])
@@ -84,8 +87,8 @@ Three details keep the rule reasonably small.
    name, with no side effect and no requirement for an earlier declaration.
    Check the resulting net once all endpoints are known. In a layout the circuit
    already exists and an unknown net is an error. Keep the existing
-   [canonical name rules](done/names_and_terminals.md), including the check on
-   which pin may name a dotted net. Never convert a pin to its net implicitly.
+   [canonical name rules](names_and_terminals.md), including the check on which
+   pin may name a dotted net. Never convert a pin to its net implicitly.
 2. **Selectors have a receiver.** In `site(pin("X3.vdd"), key = "left")` only
    the sites of that pin are candidates for the key. Keep such keys,
    `only_sites` lists and names in a selected port's feed policy as strings.
@@ -96,7 +99,7 @@ Three details keep the rule reasonably small.
    result paths and lookup keys. A row pattern has its own parser and
    individually addressable members. Do not turn it into a list of calls. Keep
    the existing name grammar and
-   [path parser](../../ledare/circuit/references.rs).
+   [path parser](../../../ledare/circuit/references.rs).
 
 Use one spelling per operation after migration. No optional string shorthand,
 aliases for circuit names in declarative files, or general expression language
@@ -111,7 +114,7 @@ extraction, when that extracted net may have no name or counterpart.
 
 | Reference | Scope and identity | Operations that use it |
 | -- | -- | -- |
-| `Part` | A path from the current scope, ending in the [shared device and instance namespace](../../ledare/circuit/circuit.proto) of the owning module | Local part lists and keys, or descendant subjects where the operation accepts paths |
+| `Part` | A path from the current scope, ending in the [shared device and instance namespace](../../../ledare/circuit/circuit.proto) of the owning module | Local part lists and keys, or descendant subjects where the operation accepts paths |
 | `Pin` | One terminal of a device or pin of a child or fixture element, qualified by its owner | Wire endpoint, pin selection, or reading where eligible |
 | `Port` | One name at the boundary being described, including a private cut | Symbol, port flag, physical exposure or guarantee as appropriate to the boundary |
 | `Net` | One connection in a module or fixture | Wire, routing query or net measurement |
@@ -170,9 +173,9 @@ Leave four other operations out.
   later breaks nothing.
 - **`port("bias").net` on an unresolved port.** A script can construct a
   reference before it knows the boundary. The
-  [layout plan](../../ledare/layout/procedural/plan.rs) determines private cuts
-  from declarations through `place_rows`. Use the known net to plan the wiring.
-  A group member already has a connection in the schematic.
+  [layout plan](../../../ledare/layout/procedural/plan.rs) determines private
+  cuts from declarations through `place_rows`. Use the known net to plan the
+  wiring. A group member already has a connection in the schematic.
 - **`part("XP").pin("b0")`.** One literal pin already has a canonical spelling,
   `pin("XP.b0")`. Repeated wiring in the examples gets the resolved pin from a
   group. Revisit this if scripts routinely assemble qualified pin strings.
@@ -233,7 +236,7 @@ checks at a schematic boundary. A slash never selects a port through another
 boundary.
 
 A private drawing is the useful test of this explanation. It has no schematic of
-its own. The [cut calculation](../../ledare/layout/stick/frontend/parts.rs)
+its own. The [cut calculation](../../../ledare/layout/stick/frontend/parts.rs)
 determines which nets cross its boundary from the circuit and the ownership of
 devices, placements and metal. An internal net of the enclosing block can
 therefore be a port of this drawing alone. Resolve `port("bias")` against that
@@ -251,7 +254,7 @@ ports = [
 These three operations produce entries on the same boundary. An exposure names
 its destination and supplies access. Forwarding names the source and gets the
 destination from connectivity. Preserve the
-[whole-forward rule](done/physical_interface.md#private-subcells). Re-exposing
+[whole-forward rule](physical_interface.md#private-subcells). Re-exposing
 identical metal still ends a forwarding chain.
 
 **Rename the declaration from `port` to `expose`.** Physical interfaces shipped
@@ -262,8 +265,8 @@ would make the name look like a new declaration. Keep one meaning for `port`
 across exposure, geometry and wiring requirements. Named sites follow the same
 form, `expose(port("vdd"), sites = {"left": vdd_left, "right": vdd_right})`.
 
-This changes the spelling in [physical interfaces](done/physical_interface.md)
-and nothing else. Preserve ownership, site identity, default selection, optional
+This changes the spelling in [physical interfaces](physical_interface.md) and
+nothing else. Preserve ownership, site identity, default selection, optional
 access and attachment checks.
 
 ### Naming a site
@@ -287,8 +290,8 @@ which are `reaches(..., site = "left")`, `only_sites = ["left"]`, the keys of
 
 ## Should a join repeat its net?
 
-[Stick](../stick_format.md) checks that the net on a wire, rail or strap agrees
-with each of its joins. Compare these candidates.
+[Stick](../../stick_format.md) checks that the net on a wire, rail or strap
+agrees with each of its joins. Compare these candidates.
 
 ```python
 wire(net("outp"), outp_gates, gate(latch, net("outp")))
@@ -325,16 +328,16 @@ counted once before variant expansion.
 All 2,382 arguments were identical literals. All 39 trees round-tripped,
 including 34 calls with `cuts`. This establishes that those sources can be
 rewritten mechanically. It says nothing about a later edit. The framework's
-[negative fixtures](../../ledare/layout/stick/frontend/check_fixtures/nets.stk)
+[negative fixtures](../../../ledare/layout/stick/frontend/check_fixtures/nets.stk)
 deliberately violate this rule. Running the rewrite blindly on a broken file
 could hide a real error.
 
 ### The mistake the repeated name catches
 
-I tried a pair of edits to the [buffer](../../blocks/buffer/buffer.stk). Its two
-inverters both contribute pins to both supply tracks. Start with one deliberate
-cut choice on the positive supply. The fragments omit the unchanged layer and
-edge arguments.
+I tried a pair of edits to the [buffer](../../../blocks/buffer/buffer.stk). Its
+two inverters both contribute pins to both supply tracks. Start with one
+deliberate cut choice on the positive supply. The fragments omit the unchanged
+layer and edge arguments.
 
 ```python
 wire(net("vdd"), contacts(stages, cuts = "one"))
@@ -356,7 +359,7 @@ today's reader accepts.
 
 | Edit | Result on both PDKs |
 | -- | -- |
-| Exchange joins with the original explicit names attached | Both fail the [net agreement check](../../ledare/layout/stick/frontend/checks/joins.rs) at declaration time |
+| Exchange joins with the original explicit names attached | Both fail the [net agreement check](../../../ledare/layout/stick/frontend/checks/joins.rs) at declaration time |
 | Exchange joins and rebind to the destination | Both drawings succeed. Expansion moves the single-cut instruction from `X1.vdd` and `X2.vdd` to `X1.vss` and `X2.vss`. Drawn GDS changes |
 | Select `only = [pin("X1.vdd"), pin("X2.vdd")]` on the original join | Same drawn GDS bytes as the unfiltered single-cut request |
 | Carry those selectors to ground while rebinding | Rejected at declaration time. Both pins belong to `vdd` |
@@ -382,7 +385,7 @@ identical unqualified joins on the same row makes no change. The real loss is a
 diagnostic on moving a join with a different row, selector, label or technique.
 A valid destination can silently change the affected pins. A join still fails
 where its row or half has
-[no contact of the new net](../../ledare/layout/stick/frontend/checks/sets.rs),
+[no contact of the new net](../../../ledare/layout/stick/frontend/checks/sets.rs),
 so the silent case needs both nets on the same row, as the buffer's two supplies
 are. That risk remains for hand edits. Accept that cost. Do not add a second
 spelling or an optional `expect` assertion to a join.
@@ -438,9 +441,9 @@ alongside the default join. The default already omits it.
 
 In declarative Stick both `contacts` and `gate` take their net from the route.
 In a strap declaration they request joins. In
-[`between_joins`](done/physical_interface_checks.md) they select existing joins
-on the named route. Suppose the left half of a row has one bias contact facing
-its gate strap.
+[`between_joins`](physical_interface_checks.md) they select existing joins on
+the named route. Suppose the left half of a row has one bias contact facing its
+gate strap.
 
 ```python
 # In straps
@@ -461,7 +464,7 @@ inside the selection.
 
 Require exactly one continuous path between the selections on the named route.
 Keep the endpoints and connecting pieces from
-[strap expansion](../../ledare/layout/stick/expansion/joins.rs), including
+[strap expansion](../../../ledare/layout/stick/expansion/joins.rs), including
 facing pairs on a row strap and junctions on a diode strap. A list of stops
 along one line cannot describe every strap. Here the path is the direct drop to
 the gate. If the contact faces no gate, accept the drop to its junction and the
@@ -481,13 +484,13 @@ syntax can keep doing so.
 
 | Reader | Change | Keep |
 | -- | -- | -- |
-| [Drawn schematic](../schematic_format.md) | Nets on wires and labels, pin endpoints and positions, references in symbol lists, complements and intents | Part and port declarations, coordinates, symbol art, child lookup |
-| [Schematic script](../schematic_scripts.md) | Pin assignments take nets, intents take the kinds they check, symbol port lists take ports | Computed names, child records, instance keyword names, `no_connect()` |
-| [Stick](../stick_format.md) | Route nets, contact sets, filter pins, technique subjects, device keys such as `turned`, physical ports, local port groups and placement references | Pattern syntax, layout handles, bracket and selection semantics |
-| [Layout script](../procedural_layouts.md) | Explicit nets for contact queries, typed pin filters, exposures, port groups and circuit subjects. Rows and frames passed as values | Placed objects, names on declarations, routing terminal sources and script control flow |
-| [Bench](../bench_format.md) | Fixture ground, wires, labels, driver child, measurement roles, grouped source bindings | Element declarations, fixture handles, condition formulas and values |
-| [Spec](../bench_format.md#a-spec) | DUT input ports in steered states and activities | Measurement handles, result fields and map keys, test names, requirement paths |
-| [Look](../looks.md) | Voltage and current operands, mismatch masks, inline and altered measurement roles | Query names, selectors for tests and activities, simulation labels, existing path and extracted net semantics |
+| [Drawn schematic](../../schematic_format.md) | Nets on wires and labels, pin endpoints and positions, references in symbol lists, complements and intents | Part and port declarations, coordinates, symbol art, child lookup |
+| [Schematic script](../../schematic_scripts.md) | Pin assignments take nets, intents take the kinds they check, symbol port lists take ports | Computed names, child records, instance keyword names, `no_connect()` |
+| [Stick](../../stick_format.md) | Route nets, contact sets, filter pins, technique subjects, device keys such as `turned`, physical ports, local port groups and placement references | Pattern syntax, layout handles, bracket and selection semantics |
+| [Layout script](../../procedural_layouts.md) | Explicit nets for contact queries, typed pin filters, exposures, port groups and circuit subjects. Rows and frames passed as values | Placed objects, names on declarations, routing terminal sources and script control flow |
+| [Bench](../../bench_format.md) | Fixture ground, wires, labels, driver child, measurement roles, grouped source bindings | Element declarations, fixture handles, condition formulas and values |
+| [Spec](../../bench_format.md#a-spec) | DUT input ports in steered states and activities | Measurement handles, result fields and map keys, test names, requirement paths |
+| [Look](../../looks.md) | Voltage and current operands, mismatch masks, inline and altered measurement roles | Query names, selectors for tests and activities, simulation labels, existing path and extracted net semantics |
 
 ### Schematics and scripts
 
@@ -507,8 +510,8 @@ intents = [
 ```
 
 These are independent fragments from the
-[inverter](../../blocks/inverter/inverter.schi) and
-[preamp](../../blocks/preamp/preamp.schi). Preserve the distinct declaration
+[inverter](../../../blocks/inverter/inverter.schi) and
+[preamp](../../../blocks/preamp/preamp.schi). Preserve the distinct declaration
 keys in `parts = {"M1": ...}`. Resolve typed keys before checking uniqueness. In
 declarative dictionaries allow only the expected literal reference constructor
 in such a key position. In scripts give references equality and hashing by kind
@@ -522,14 +525,14 @@ the operation.
 
 | Example | What the reference selects |
 | -- | -- |
-| `names = {port("inp"): "+", port("inn"): "−", port("clk"): ""}` | The [StrongARM symbol](../../blocks/strongarm/strongarm.schi) renames or hides the displayed labels. The keys select ports. The text stays literal. |
-| `clock("clk", complement = port("clkb"))` | Declare one clock and refer to its complement. Permit the [later declaration](../../blocks/dac_comparator/dac_comparator.schi.star) of the second clock. |
-| `forward_biased(pin("MN.d"), why = ...)` | Name the [buck stage's junction](../../blocks/buck_stage/buck_stage.schi) with a single pin reference. Require a local MOSFET drain or source. Preserve the device and terminal separately in the circuit. |
+| `names = {port("inp"): "+", port("inn"): "−", port("clk"): ""}` | The [StrongARM symbol](../../../blocks/strongarm/strongarm.schi) renames or hides the displayed labels. The keys select ports. The text stays literal. |
+| `clock("clk", complement = port("clkb"))` | Declare one clock and refer to its complement. Permit the [later declaration](../../../blocks/dac_comparator/dac_comparator.schi.star) of the second clock. |
+| `forward_biased(pin("MN.d"), why = ...)` | Name the [buck stage's junction](../../../blocks/buck_stage/buck_stage.schi) with a single pin reference. Require a local MOSFET drain or source. Preserve the device and terminal separately in the circuit. |
 | `aging_critical(part("MN"))` | Select the device as a whole. |
 | `outn = no_connect("spare")` | A script declares the open net's name here. Keep the string and the unnamed `no_connect()` form. |
 
-For [generated arrays](../../blocks/cdac/cdac.schi.star), construct the spelling
-first. Keep computed device names on declarations.
+For [generated arrays](../../../blocks/cdac/cdac.schi.star), construct the
+spelling first. Keep computed device names on declarations.
 
 ```python
 for k, bit in enumerate(bits):
@@ -537,16 +540,16 @@ for k, bit in enumerate(bits):
 ```
 
 This revisits the
-[decision to use string nets in scripts](../internal/decisions/schematics.md).
+[decision to use string nets in scripts](../../internal/decisions/schematics.md).
 There is still no preliminary `top = net("top")` declaration. A script can use
 loops and helpers to compute the name before supplying a reference.
 
 ### Choosing references in Stick formulas
 
-A [voltage divider](../../blocks/voltage_divider/voltage_divider.stk) uses three
-or four resistors depending on its parameters. The choice changes the units
-turned upside down and the nets that need a minimum width. Keep one row and one
-width statement.
+A [voltage divider](../../../blocks/voltage_divider/voltage_divider.stk) uses
+three or four resistors depending on its parameters. The choice changes the
+units turned upside down and the nets that need a minimum width. Keep one row
+and one width statement.
 
 ```python
 # In resistors(...)
@@ -565,8 +568,8 @@ min_width(
 ```
 
 **Select among literal references.** Extend the
-[formula reader](../../ledare/file_format/formulas/tree.rs) only where
-[Stick's signatures](../../ledare/layout/stick/frontend/document.rs) already
+[formula reader](../../../ledare/file_format/formulas/tree.rs) only where
+[Stick's signatures](../../../ledare/layout/stick/frontend/document.rs) already
 take formulas over circuit names. Keep the call and its span for each literal. A
 conditional or an exhaustive table chooses a whole value. Keep table keys as
 strings. For example, a shield could select its supply with
@@ -581,7 +584,7 @@ of angles the keys themselves select parts.
 | `cells` mirror list and the half-turn list form of `turned` on rows | List of local `Part` eligible for the row |
 
 Keep named list formulas, including the
-[conditional mirror list](../../ledare/layout/stick/frontend/variant_fixtures/cells.stk).
+[conditional mirror list](../../../ledare/layout/stick/frontend/variant_fixtures/cells.stk).
 The same fixture turns X1 a half turn in one variant and leaves it alone in the
 other. On `cell` use the angle zero for that second case.
 
@@ -600,7 +603,7 @@ again := cell(part("X1"), turned = 180 if p().doubled else 0),
 - Type-check every branch before choosing a variant. Require one reference kind
   and shape throughout. Infer the element kind of `[]` from the other branch or
   consuming slot. Keep `None` only where already optional.
-- Follow [evaluation and table rules](../stick_format.md#formulas). Check
+- Follow [evaluation and table rules](../../stick_format.md#formulas). Check
   membership in the circuit and row for the chosen value of an active entry. A
   misspelt kind fails even on an inactive branch. A net present only in the
   larger variant need exist only where selected.
@@ -616,8 +619,8 @@ A script should be able to pass the result of a lookup straight to the next
 operation. Keep a string for spelling a new name. Return a reference when the
 answer identifies a circuit object in the caller's scope.
 
-The [DAC comparator](../../blocks/dac_comparator/dac_comparator.schi.star)
-instantiates the same [array](../../blocks/cdac/cdac.schi.star) twice. At the
+The [DAC comparator](../../../blocks/dac_comparator/dac_comparator.schi.star)
+instantiates the same [array](../../../blocks/cdac/cdac.schi.star) twice. At the
 first step there is only one list of bottom plates. Nothing about the array can
 tell us which side of the comparator we will wire.
 
@@ -639,7 +642,7 @@ for name, side in [("XP", "p"), ("XN", "n")]:
 The dictionary unpacked with `**` supplies keyword names on the selected child.
 The values are nets of the parent. Read the resulting connections before
 placement in a layout script. This is a procedural sketch of the assembly drawn
-in [Stick](../../blocks/dac_comparator/dac_comparator.stk).
+in [Stick](../../../blocks/dac_comparator/dac_comparator.stk).
 
 ```python
 xp = part("XP")
@@ -662,23 +665,23 @@ For the supplies the two pins `XP.vss` and `XN.vss` give the **same**
 `net("vss")`. A net alone cannot tell the contact selector which side to use.
 Keep both records in a tied group. Keep the pin and give `None` for an open
 member under the existing
-[connectivity rules](../../ledare/circuit/port_groups.rs). Preserve the
+[connectivity rules](../../../ledare/circuit/port_groups.rs). Preserve the
 exception for named single-pin testbench nets. Mirroring XP changes neither
 order nor identity. Extend the
-[existing tests](../../ledare/layout/procedural/words_tests.rs) to pass the
+[existing tests](../../../ledare/layout/procedural/words_tests.rs) to pass the
 results to operations and use them as dictionary keys.
 
 ### A child block in a circuit is a part
 
 Use `part` wherever Stick or a layout script takes a schematic part reference.
 Replace the
-[layout script's standalone `instance("XP")` lookup](../../ledare/layout/procedural/words.rs)
+[layout script's standalone `instance("XP")` lookup](../../../ledare/layout/procedural/words.rs)
 with `part("XP")`. Keep the schematic script's `instance(name, array, ...)`
 declaration. It creates one use of the child, with its own wiring.
 
 | Expression | What it gives the caller |
 | -- | -- |
-| `child("dac")` in the schematic script | The [child selected by parameter field](../../ledare/schematic/procedural/values.rs), with its local port descriptions |
+| `child("dac")` in the schematic script | The [child selected by parameter field](../../../ledare/schematic/procedural/values.rs), with its local port descriptions |
 | `part("XP")` in the assembly's layout script | The positive array in this circuit, including its connections to parent nets |
 | `part("XN")` in that script | A different part built from the same child |
 | `part("M1")` in the comparator's layout script | A transistor in the comparator |
@@ -722,11 +725,11 @@ selected child group.
 
 Replace `reaches_group` with this second form of `reaches`. Its argument
 distinguishes one port from a whole group. Keep the
-[existing expansion](done/physical_interface_checks.md) with only `to` and
-`when` on the group form. Require one site per member, check duplicates across
-individual and expanded promises, and name the group and member on failure. A
-private cut has no local schematic group. It can forward a child's group. A
-group is never a single net, pin or port.
+[existing expansion](physical_interface_checks.md) with only `to` and `when` on
+the group form. Require one site per member, check duplicates across individual
+and expanded promises, and name the group and member on failure. A private cut
+has no local schematic group. It can forward a child's group. A group is never a
+single net, pin or port.
 
 In a layout script `port_group(name)` always reads the enclosing block's
 schematic. A private subcell can use that information to plan its rows. Check
@@ -751,8 +754,9 @@ remains a declaration. A [bench](#bench-roles) identifies the DUT separately.
 ### How far a part reference reaches
 
 Keep paths for operations that already accept them. For example, a parent can
-[describe a matching group two levels down](../../ledare/tests/stick_block_test/over_precise_outer.stk.star)
-or a look can [vary one DUT resistor](../../ledare/tests/look_test/masked.look).
+[describe a matching group two levels down](../../../ledare/tests/stick_block_test/over_precise_outer.stk.star)
+or a look can
+[vary one DUT resistor](../../../ledare/tests/look_test/masked.look).
 
 ```python
 # Layout script
@@ -787,9 +791,9 @@ need for the name. A lone `cells("XC")` has the opposite problem. It names a
 part, and looks like a row pattern.
 
 Use `cell` for one selected child and `cells` for a pattern or collection. Both
-declare a [row of cells](../stick_format.md#rows-of-cells) and supply the same
-row handle to contacts and tracks. In declarative Stick the following are row
-entries.
+declare a [row of cells](../../stick_format.md#rows-of-cells) and supply the
+same row handle to contacts and tracks. In declarative Stick the following are
+row entries.
 
 ```python
 upper_row := cell(upper(), mirrored = True, turned = 90),
@@ -821,7 +825,7 @@ drain = placed.cell(middle).port("d1").site()
 ```
 
 Alternatively, place
-[several slices beside X3](../../ledare/tests/script_layout_test/sliced_row.stk.star)
+[several slices beside X3](../../../ledare/tests/script_layout_test/sliced_row.stk.star)
 in one row.
 
 ```python
@@ -838,11 +842,11 @@ ground = placed.cell(x3).port("vss").site()
 
 In both languages `cells` keeps the pattern grammar. Scripts can also pass a
 list of cell selections and retain the existing `"|"` axis marker and
-[restrictions on mixed rows](../procedural_layouts.md#subcells). Use a list for
-`mirrored`. Keep both forms of `turned`. A list turns each selected member 180
-degrees. A dictionary gives each member's angle of 90, 180 or 270 degrees, as in
-`turned = {middle: 90, x3: 180}`. Select members by the same part or private
-handle as in the row. Reject duplicates and selections outside the row.
+[restrictions on mixed rows](../../procedural_layouts.md#subcells). Use a list
+for `mirrored`. Keep both forms of `turned`. A list turns each selected member
+180 degrees. A dictionary gives each member's angle of 90, 180 or 270 degrees,
+as in `turned = {middle: 90, x3: 180}`. Select members by the same part or
+private handle as in the row. Reject duplicates and selections outside the row.
 
 Migrate a fixed single child to `cell`. In a diagram flag a lone literal
 `cells("XC")` and suggest `cell(part("XC"))`. A pattern formula may select just
@@ -888,7 +892,7 @@ in the wiring.
 | `contact_set`, `left`, `right` | A row of cells. The first also takes one of its halves |
 | `exclude_fill`, `images` on `frame` and `place_rows` | Rows |
 | `least_gap`, `exact_gap` | Two neighbouring rows, or two frames |
-| `landmark_of` | A row of one cell, as [today](../../ledare/layout/procedural/interface/line_words.rs) |
+| `landmark_of` | A row of one cell, as [today](../../../ledare/layout/procedural/interface/line_words.rs) |
 
 - **Keep the name as the first argument of the declaration.** Starlark cannot
   see what variable holds a value, and the name is part of generated names, pin
@@ -906,7 +910,7 @@ in the wiring.
 
 ### Passing circuit references to private subcells
 
-The [subcell run](../../ledare/layout/procedural/host.rs) keeps the block's
+The [subcell run](../../../ledare/layout/procedural/host.rs) keeps the block's
 schematic and changes which cut it draws. A caller can therefore pass a circuit
 reference by kind and canonical name. The receiving run has enough information
 to perform the same lookup. A routing terminal, by contrast, belongs to one
@@ -923,7 +927,7 @@ connected member's net without converting it to text and back.
 | `Net`, `Pin`, `Part` | Recreate the reference from the block's schematic, including any permitted part path. Recompute the kind of part and any requested connections there. |
 | `Port` | Recreate the unresolved local name. Check membership at the boundary that consumes it. |
 | `PortGroup` | Look up the group on the enclosing block. Its members and their connections come from that run's circuit. |
-| Existing scalar values, flat lists and tuples | Keep the [argument rules](../procedural_layouts.md#subcells). Allow the five reference kinds as scalar elements too. Preserve order and distinguish a list from a tuple. |
+| Existing scalar values, flat lists and tuples | Keep the [argument rules](../../procedural_layouts.md#subcells). Allow the five reference kinds as scalar elements too. Preserve order and distinguish a list from a tuple. |
 
 Keep the argument set closed. Reject dictionaries, nested collections, member
 records, functions as data, bound subcell calls and layout objects such as rows,
@@ -933,14 +937,14 @@ determine the cut. Passing a part cannot let a second subcell place it, nor does
 passing a net make it a private port.
 
 **Recording and replay.** Extend the
-[host argument representation](../../ledare/procedural/calls.rs) and the
-`PlainValue` oneof in [part.proto](../../ledare/layout/model/part.proto) with
+[host argument representation](../../../ledare/procedural/calls.rs) and the
+`PlainValue` oneof in [part.proto](../../../ledare/layout/model/part.proto) with
 distinct alternatives for the five kinds, each carrying the canonical spelling.
 Keep existing field numbers and encodings. Let the layout host recognise
 references at binding and reconstruct them at
-[call entry](../../ledare/procedural/run.rs) using the same constructors as the
-script. The shared host stores just the kind and name and delegates lookup to
-the layout host. Never evaluate saved text as code.
+[call entry](../../../ledare/procedural/run.rs) using the same constructors as
+the script. The shared host stores just the kind and name and delegates lookup
+to the layout host. Never evaluate saved text as code.
 
 Propagate errors through both steps of replay. In `Called::of_part` and
 `plain_of` reject a missing argument value or an absent or unknown oneof kind.
@@ -950,7 +954,7 @@ lookup before running the function. Identify the call, argument and any element
 index in both steps.
 
 **Call identity.** Preserve
-[argument binding and cut naming](../../ledare/layout/procedural/calls.rs).
+[argument binding and cut naming](../../../ledare/layout/procedural/calls.rs).
 Write a reference as its constructor around the existing encoding of its name as
 a string. The parentheses distinguish a reference from even a string that looks
 like its constructor. Escape dots and slashes inside the spelling as usual. Use
@@ -974,7 +978,7 @@ A subcell is flattened before GDS export.
 
 For default arguments use an exact, kind-preserving constructor representation
 such as `net("vdd")` for the
-[host's default comparison](../../ledare/procedural/calls.rs). Use it
+[host's default comparison](../../../ledare/procedural/calls.rs). Use it
 consistently for an explicit value obtained by lookup and a literal. Thus
 `def feed(signal = net("vdd"))` binds identically for `subcell(feed)` and
 `subcell(feed, net("vdd"))`. Keep the existing restrictions on eliding mutable
@@ -989,7 +993,7 @@ transistor here even though it is a part. Conversely a private call can have
 geometry without any corresponding circuit part.
 
 This replaces `placed.instance(...)`. Keep the
-[visibility rules](done/physical_interface_checks.md#resolving-private-interfaces).
+[visibility rules](physical_interface_checks.md#resolving-private-interfaces).
 The key to `placed.cell(x3).port("vss")` belongs to the selected child. For
 `placed.cell(middle).port("d1")` it belongs to the selected private cut. Keep
 both keys as strings, even if a net of the same name exists locally. A schematic
@@ -1008,15 +1012,15 @@ Change both ends of each flow together.
   net. Keep `.name` for spelling. A child description from `child(...)` has no
   parent net. Its local names, including a complement or group key, stay local.
 - Return a `Net` from each connected instance member, each
-  [placed pin](../../ledare/layout/procedural/rows.rs) with a net and each
-  [routing terminal](../../ledare/layout/procedural/handles.rs), including
+  [placed pin](../../../ledare/layout/procedural/rows.rs) with a net and each
+  [routing terminal](../../../ledare/layout/procedural/handles.rs), including
   results of `contacts`, `gate` and `terminal`. The same connection must give
   equal keys through every route. Keep terminal `.source` as a physical key. In
-  the [CDAC](../../blocks/cdac/cdac.stk.star) compare the collected drop keys
+  the [CDAC](../../../blocks/cdac/cdac.stk.star) compare the collected drop keys
   with `[member.net for member in port_group("bottom_plates")]`. Preserve the
   intentional sort by spelling separately from the group's declaration order.
   Sort by `.name` where needed. A reference does not imply a physical order.
-- In the [double tail](../../blocks/double_tail/double_tail.stk.star),
+- In the [double tail](../../../blocks/double_tail/double_tail.stk.star),
   `inputs = matched_nets(net("inp"))` gives two nets. Pass `inputs.a` directly
   to `gate(input_row, inputs.a)`. Keep `gate` and `contacts` results as routing
   terminals. Do not wrap a reference a second time.
@@ -1026,11 +1030,11 @@ Change both ends of each flow together.
   pin and its identically spelled net must remain distinct. Preserve a list of
   members or key by pin if ties matter. Key by net only when grouping by
   connection is intended.
-- In [procedural rows](../../ledare/layout/procedural/rows.rs) use
+- In [procedural rows](../../../ledare/layout/procedural/rows.rs) use
   `rail("tie", net("vss"))`. Keep the row label. Select parts in both forms of
   `turned` on resistors, capacitors and capacitor units. In
-  [script statements](../../ledare/layout/procedural/stating.rs) apply the same
-  argument kinds as in [Stick](#choosing-references-in-stick-formulas) for
+  [script statements](../../../ledare/layout/procedural/stating.rs) apply the
+  same argument kinds as in [Stick](#choosing-references-in-stick-formulas) for
   spacing, widths, end pads, shielding and matching. In a Stick `mirror_x`,
   `mirror_y` or `half_turn`, use `Net` for both sides of the `nets` dictionary.
   Keep column handles in the [columns dictionary](#strongarm).
@@ -1073,33 +1077,33 @@ through migration.
 
 ### Drivers, steering and quantity maps
 
-- In the [buffer bench](../../blocks/buffer/buffer.bench) use
+- In the [buffer bench](../../../blocks/buffer/buffer.bench) use
   `driver(dut(), child = part("X1"))`. Resolve the part directly inside the DUT.
   Omitting `child` selects the DUT itself. In either form `input = "a"` selects
   an input on that chosen gate, as in the
-  [NAND driver](../../ledare/tests/gate_driver_test/nand2.bench). Reject a
+  [NAND driver](../../../ledare/tests/gate_driver_test/nand2.bench). Reject a
   fixture element or grandchild as the driver child.
 - In a spec, `dc_state(..., steered = port("inp"))` and
   `activity(..., steered = port("inn"))` select DUT inputs. An activity may name
   both in turn, as in the
-  [folded cascode](../../blocks/folded_cascode/folded_cascode.spec) with
+  [folded cascode](../../../blocks/folded_cascode/folded_cascode.spec) with
   `steered = [port("inp"), port("inn")]`. Check the DUT port even if a fixture
   wire has a different name. Preserve the existing steering checks.
 - Quantity expressions index maps that already supply their keys. Keep
   `schematic().mosfets["M1"].multiplier` in the
-  [mirror bank](../../blocks/mirror_bank/mirror_bank.bench) and
+  [mirror bank](../../../blocks/mirror_bank/mirror_bank.bench) and
   `sum(abs(layout().coupling["inp"]) * swings)` in the
-  [double tail](../../blocks/double_tail/double_tail.spec). The keys of `swings`
-  must match the coupling map's strings. A spelling shared with a part or net
-  does not turn a map operation into circuit lookup.
+  [double tail](../../../blocks/double_tail/double_tail.spec). The keys of
+  `swings` must match the coupling map's strings. A spelling shared with a part
+  or net does not turn a map operation into circuit lookup.
 
 ### Bench roles
 
-In the [StrongARM bench](../../blocks/strongarm/strongarm.bench), what does
+In the [StrongARM bench](../../../blocks/strongarm/strongarm.bench), what does
 `supply = "VDD"` name? The
-[measurement schema](../../ledare/spec/measurements/library/comparator_cycles.proto)
+[measurement schema](../../../ledare/spec/measurements/library/comparator_cycles.proto)
 requires a voltage source. In the
-[inverter bench](../../blocks/inverter/inverter.bench)
+[inverter bench](../../../blocks/inverter/inverter.bench)
 `supply = condition().vdd` supplies a voltage. Leave the latter alone.
 
 ```python
@@ -1121,9 +1125,9 @@ decisions = comparator_cycles(
 
 Here `decisions` illustrates a measurement entry. In the actual file keep it in
 the measurements dictionary. Drive validation and migration from the
-[role table](../../ledare/spec/format/roles.rs) and measurement descriptions.
+[role table](../../../ledare/spec/format/roles.rs) and measurement descriptions.
 Check each member of a repeated role. For the
-[mirror bank](../../blocks/mirror_bank/mirror_bank.bench) keep the checked
+[mirror bank](../../../blocks/mirror_bank/mirror_bank.bench) keep the checked
 association with the DUT's group.
 
 ```python
@@ -1138,7 +1142,7 @@ Use `dut_port_group` here. A bare `group` could mean a matching group. The DUT
 may only become known when the call selects a fixture. In contrast
 `xp.port_group("bottom_plates")` already has a receiver and returns the members
 immediately. Keep `port_group` for that lookup and for the existing
-[port group declaration](done/port_groups.md) in a schematic.
+[port group declaration](port_groups.md) in a schematic.
 
 Here `"n"` selects one end on each source. Preserve declared order and check the
 correspondence on the effective fixture before lowering. Reject a transposition
@@ -1149,7 +1153,7 @@ altered calls in a look.
 
 Reuse `pin` and `net` for paths where an operation already accepts them. Let the
 operation say what to measure. Consider this
-[preamp recovery query](../../framework_tests/private/looks/read.look).
+[preamp recovery query](../../../framework_tests/private/looks/read.look).
 
 ```python
 columns = [
@@ -1164,11 +1168,11 @@ columns = [
 M0's drain sits on `tail`. The first two voltages agree before layout. After
 layout the second reads the mean over the drain's physical occurrences. The last
 column reads current at that same drain by summing the meters.
-[The look reader](../../ledare/spec/look/terms.rs) already makes these
+[The look reader](../../../ledare/spec/look/terms.rs) already makes these
 distinctions. Compare `i(source("VDD"))`, which reads a fixture voltage source's
 current directly.
 
-Keep the [measurement roles](../../ledare/spec/measurements/roles.proto) and
+Keep the [measurement roles](../../../ledare/spec/measurements/roles.proto) and
 their restrictions. A role can accept more than one reference kind. A reference
 of the right kind can still be ineligible for a particular operation.
 
@@ -1181,16 +1185,16 @@ of the right kind can still be ineligible for a particular operation.
 | A look's `i` inside the DUT | `pin("DUT/M1.d")` | Meterable device terminal. Reject an instance pin |
 
 For example the
-[resistor preamp](../../blocks/resistor_preamp/resistor_preamp.bench) would use
-`probes = [net("DUT/tail"), net("DUT/ref")]`. The
-[fully differential OTA](../../blocks/fd_ota/fd_ota.bench) would use
+[resistor preamp](../../../blocks/resistor_preamp/resistor_preamp.bench) would
+use `probes = [net("DUT/tail"), net("DUT/ref")]`. The
+[fully differential OTA](../../../blocks/fd_ota/fd_ota.bench) would use
 `broken_at = pin("DUT/M11.g")`. A terminal eligible for metering need not
-support a loop break. Keep [query-specific rules](../looks.md#columns) on what
-the simulation saves and what an existing capture can supply.
+support a loop break. Keep [query-specific rules](../../looks.md#columns) on
+what the simulation saves and what an existing capture can supply.
 
 **The difficult case is a dotted leaf.** A circuit can contain a net named
-`M1.d`. [Voltage resolution](done/names_and_terminals.md#in-a-look) gives
-`DUT/M1.d` the drain reading when the schematic names that terminal. Reject
+`M1.d`. [Voltage resolution](names_and_terminals.md#in-a-look) gives `DUT/M1.d`
+the drain reading when the schematic names that terminal. Reject
 `v(net("DUT/M1.d"))` in that case and explain that the path reads a terminal.
 Accepting it as a different voltage would require a change to the measurement
 model. Accepting it as the terminal would contradict the reference.
@@ -1198,19 +1202,19 @@ model. Accepting it as the terminal would contradict the reference.
 **Keep the kind through probe resolution.** The same rule applies to
 `probes = [net("DUT/M1.d")]`. If the schematic names that drain, refuse the
 probe and suggest `pin("DUT/M1.d")`, even when a net has the same spelling. The
-[bench checker](../../ledare/spec/format/check.rs) can check the role and path
-syntax before it has the circuit. Carry each probe's kind, path and source
+[bench checker](../../../ledare/spec/format/check.rs) can check the role and
+path syntax before it has the circuit. Carry each probe's kind, path and source
 location through measurement binding, including inline and altered calls in a
-look. In the [planner](../../ledare/spec/runner/plan.rs) check the kind against
-the fixture's actual circuit before combining requests by path.
+look. In the [planner](../../../ledare/spec/runner/plan.rs) check the kind
+against the fixture's actual circuit before combining requests by path.
 
 Dispatch a `Pin` to `resolve_reading` and a `Net` to `resolve_probe` after
 checking schematic pin precedence. Keep this
-[lookup](../../ledare/spec/runner/lookup.rs) typed for authored probes. After
+[lookup](../../../ledare/spec/runner/lookup.rs) typed for authored probes. After
 resolution keep the existing measurement protocol and result keys.
 
 The
-[Python fixture helper](../../ledare/spec/measurements/framework/decode_extension.rs)
+[Python fixture helper](../../../ledare/spec/measurements/framework/decode_extension.rs)
 receives plain paths from already bound probes. Here use
 `sim_compile_reading::names_pin` on the fixture's circuit to recover the same
 dispatch. A dotted net whose spelling names no pin remains a net. Retire
@@ -1234,74 +1238,75 @@ net in this extraction. Changing the routing can make that name disappear while
 the first two references remain valid.
 
 Allow `extracted_net` only in
-[look voltage queries](../../ledare/spec/look/look.rs) that already permit this
-lookup. A schematic parent can use a child's
-[extracted circuit](../writing_a_block.md) even when the parent has no layout.
-The child still supplies the extracted net. Check its existence when the netlist
-is available. Preserve schematic precedence. Refuse `extracted_net` if the
-schematic resolves the path, even if the terminal cannot be read. Refuse a
+[look voltage queries](../../../ledare/spec/look/look.rs) that already permit
+this lookup. A schematic parent can use a child's
+[extracted circuit](../../writing_a_block.md) even when the parent has no
+layout. The child still supplies the extracted net. Check its existence when the
+netlist is available. Preserve schematic precedence. Refuse `extracted_net` if
+the schematic resolves the path, even if the terminal cannot be read. Refuse a
 missing `pin` even if an extracted net happens to match.
 
 **Where to check a look.** Keep the kind until the last operation that needs it.
 Check what the path means on the schematic separately from whether the selected
 simulation or capture can supply its value.
 
-1. The [format check](../../ledare/spec/format/look_check.rs) requires an
+1. The [format check](../../../ledare/spec/format/look_check.rs) requires an
    internal voltage path rooted at the fixture's DUT. Reject `extracted_net` for
    a current, a bare fixture net or an activity query. Activities read the
    schematic. Check uses through computed columns too.
-2. The [Bazel targets](../../ledare/look.bzl) for checking, listing the plan and
-   writing tables can run independently. A Python reader can build tables
-   directly. Share the [schematic walk](../../ledare/spec/look/look.rs) across
-   all three entry points for test and simulation queries as well as activities.
-   Pass each the target's postlayout and child splicing information. Require a
-   schematic match of the declared kind for `net` and `pin`. For `extracted_net`
-   require both an unresolved schematic path and a target that uses extraction
-   or splices child netlists. A stored binding cannot override these checks.
-3. The [runner](../../ledare/spec/runner/main.rs) can plan a preliminary round
-   on the schematic even for a postlayout look. Pass the look target's
+2. The [Bazel targets](../../../ledare/look.bzl) for checking, listing the plan
+   and writing tables can run independently. A Python reader can build tables
+   directly. Share the [schematic walk](../../../ledare/spec/look/look.rs)
+   across all three entry points for test and simulation queries as well as
+   activities. Pass each the target's postlayout and child splicing information.
+   Require a schematic match of the declared kind for `net` and `pin`. For
+   `extracted_net` require both an unresolved schematic path and a target that
+   uses extraction or splices child netlists. A stored binding cannot override
+   these checks.
+3. The [runner](../../../ledare/spec/runner/main.rs) can plan a preliminary
+   round on the schematic even for a postlayout look. Pass the look target's
    postlayout and child splicing settings from `ledare_look` through
-   [`spec_pool`](../../ledare/spec/simulation.bzl) to `spec_runner plan`,
+   [`spec_pool`](../../../ledare/spec/simulation.bzl) to `spec_runner plan`,
    including for the preliminary round. Use the same schematic checks before
-   [lowering](../../ledare/spec/runner/lowered.rs) merges voltage requests into
-   saves. Never infer the target's extraction policy from that round's
+   [lowering](../../../ledare/spec/runner/lowered.rs) merges voltage requests
+   into saves. Never infer the target's extraction policy from that round's
    `is_extracted`. Leave the existence of an extracted net to the selected
    netlist or capture. A preliminary check must work without drawing the block.
 4. For analysis plots send pins to readings and both kinds of internal nets to
-   saves. Remove the [planner's fallback](../../ledare/spec/runner/plan.rs) from
-   an unrecognised pin to a save. In
-   [round checks](../../ledare/spec/look/round.rs) and
-   [tables](../../ledare/spec/look/tables.rs) use the validated kind too.
+   saves. Remove the [planner's fallback](../../../ledare/spec/runner/plan.rs)
+   from an unrecognised pin to a save. In
+   [round checks](../../../ledare/spec/look/round.rs) and
+   [tables](../../../ledare/spec/look/tables.rs) use the validated kind too.
    Require a pin reading for a pin and a net probe or save for an internal net.
    Keep existing labels, sorting and deduplication of resolved requests.
 5. Reading a stored test or a bias capture requests no new save. Require the
    corresponding binding and data under the
-   [existing rules](../looks.md#the-bias-point). For `test` and `simulate`, a
+   [existing rules](../../looks.md#the-bias-point). For `test` and `simulate`, a
    bias capture holds net voltages. Reject a pin request even if the capture has
    a net with that spelling. For a net, check the exact path after validating
    its kind. Thus `keep_bias_point = True` can read
    `v(extracted_net("DUT/XX1.mid"))` if a probe or save already bound that exact
    spelling. If only `DUT/X1/mid` is bound, preserve the
-   [capture reader's hint](../../ledare/spec/look/bias.rs) where applicable,
+   [capture reader's hint](../../../ledare/spec/look/bias.rs) where applicable,
    spelling the suggestion `v(net("DUT/X1/mid"))`. Defer this check until the
    bindings are available.
 6. For an `activity` query the
-   [electromigration entry](../../ledare/spec/look/activities.rs) can publish a
-   pin reading at its schematic net. Preserve this for both analysis plots and
+   [electromigration entry](../../../ledare/spec/look/activities.rs) can publish
+   a pin reading at its schematic net. Preserve this for both analysis plots and
    bias captures. Select `Reading` for a pin and `Net` for a net by validated
    kind, even when both share a path. Replace the spelling test `term.pin()` in
    `activities::published`.
 
 Carry the reference kind with the operation and path from
-[vector expressions](../../ledare/spec/format/expression.rs) through path
-validation and [column collection](../../ledare/spec/look/columns.rs). For
+[vector expressions](../../../ledare/spec/format/expression.rs) through path
+validation and [column collection](../../../ledare/spec/look/columns.rs). For
 example, validate both `v(pin("DUT/M1.d"))` and `v(extracted_net("DUT/M1.d"))`
 even if one is hidden in a computed column. Deduplicating by spelling before
 validation could silently discard the error.
 
 Of the 41 tracked `.look` files, a search for literal `v("DUT/...")` calls found
 ten dotted operands, all spelled as device terminals or instance pins. The
-[lowering tests](../../ledare/spec/runner/lowered_tests.rs) give a more
+[lowering tests](../../../ledare/spec/runner/lowered_tests.rs) give a more
 demanding example. The same query asks for `DUT/X1.out` and `DUT/XX1.mid`. Both
 look like pins. Write `v(pin("DUT/X1.out"))` for the first and
 `v(extracted_net("DUT/XX1.mid"))` for the second. Migration needs the circuit
@@ -1353,26 +1358,26 @@ answer.
   text, PDK rule answers and sign-off output quote them. For example,
   `Accepts least_widths (36)` becomes `Accepts no_widening (36)`.
 - **Rename the two permissions in the IR as well.** The
-  [statement's kind](../../ledare/layout/statements/statements.rs) is by
+  [statement's kind](../../../ledare/layout/statements/statements.rs) is by
   definition the name that a block states it by, and the sign-off table prints
   it. One name from source to report spares a translation table. Keep the field
   numbers. `least_end_caps` and `least_enclosures` stay, as no layout can write
   them. The other three words need no IR change beyond the text below.
 
 **The drawing must not move.** Both languages name a distance in the
-[routing graph](../../ledare/layout/routing/graph.proto) by its own text, such
-as `most_gap("a", "b", 340)`. The rename therefore changes object names, request
-digests and cache keys, so layouts are solved again. Expect changed text and
-digests in goldens. Any changed shape is an error, including one from a tie that
-the solver breaks by name. Run the
-[renaming cases](../../ledare/layout/draw/lowering_cases/renaming_tests.rs) and
-the StrongARM relabeling test, and compare layout goldens on both PDKs.
+[routing graph](../../../ledare/layout/routing/graph.proto) by its own text,
+such as `most_gap("a", "b", 340)`. The rename therefore changes object names,
+request digests and cache keys, so layouts are solved again. Expect changed text
+and digests in goldens. Any changed shape is an error, including one from a tie
+that the solver breaks by name. Run the
+[renaming cases](../../../ledare/layout/draw/lowering_cases/renaming_tests.rs)
+and the StrongARM relabeling test, and compare layout goldens on both PDKs.
 
 ## Migration and acceptance
 
 In declarative Stick the reader recognises constructor calls by syntax. The
-[folded cascode](../../blocks/folded_cascode/folded_cascode.stk) uses `gate` as
-both a track label and a constructor. Keep such labels. Check private subcell
+[folded cascode](../../../blocks/folded_cascode/folded_cascode.stk) uses `gate`
+as both a track label and a constructor. Keep such labels. Check private subcell
 definitions separately because their names cannot be format words. In Starlark a
 parameter, loop variable or other binding can hide a constructor in its scope. A
 scan of assignments, parameters and loop bindings in the nine block scripts
@@ -1382,7 +1387,7 @@ measurement call uses a keyword and creates no local variable.
 
 Include all new words in the audit, among them `cell`, `port_group`, `expose`,
 `site`, `landmark` and `landmark_of`. For example, migrate the
-[tiled array's comprehension](../../ledare/tests/tiled_array_test/guard.stk.star)
+[tiled array's comprehension](../../../ledare/tests/tiled_array_test/guard.stk.star)
 to `[cell(name, tile) for name, tile in rows]`. Keeping the old loop variable
 `cell` would hide the constructor. An unrelated `cell` parameter in a CDAC
 helper that never calls the constructor can stay.
@@ -1409,8 +1414,8 @@ helper that never calls the constructor can stay.
    other after it. Breaking files outside this repository is acceptable, so
    write no compatibility reader, deprecation or migration guide. Keep each
    reader, formatter, guide, fixture and example in sync. Update the
-   [placement examples](done/physical_interface_examples.md) and
-   [landmark and endpoint checks](done/physical_interface_checks.md) together,
+   [placement examples](physical_interface_examples.md) and
+   [landmark and endpoint checks](physical_interface_checks.md) together,
    including bound calls for parameterless private subcells.
 4. **Rewrite declarative files with a program.** Drive it from a table of words
    and argument slots, including the measurement schema, and edit by source
@@ -1455,7 +1460,7 @@ full suite and merges them.
 | 2 | Joins (done) | `contacts` and `gate` take the net of their route in Stick |
 | 2 | Rows (done) | Rows and frames as values in layout scripts |
 | 2 | Stick (done) | References, `expose`, `cell`, `key` and group guarantees |
-| 2 | Layout scripts | The same words, returned references and references as private subcell arguments |
+| 2 | Layout scripts (done) | The same words, returned references and references as private subcell arguments |
 
 Names, joins and rows need no reference types, which keeps the last two changes
 smaller. Renaming on its own also makes a moved shape easy to trace. Returned
@@ -1516,8 +1521,8 @@ Use fixtures in this repository for automated regressions.
 - Accept a valid extracted voltage through the preliminary schematic round and
   the final postlayout run. Also test a spliced child, a schematic-only target
   and a missing net in the selected extraction. Exercise the
-  [capture cases](../../ledare/spec/look/tables_tests.rs) with a probe, a save
-  and neither, and confirm the query adds no save itself.
+  [capture cases](../../../ledare/spec/look/tables_tests.rs) with a probe, a
+  save and neither, and confirm the query adds no save itself.
 
 ## Future work to discuss after this proposal
 
@@ -1552,10 +1557,10 @@ taking the net from an enclosing wire would fail.
 
 #### Schematic
 
-Compare the [drawing](../../blocks/rc_lowpass/rc_lowpass.schi). In the symbol,
-`port("out")` selects the declared output. In the wire, the same reference
-attaches its flag. `pin("R.b")` selects the resistor's other end. The net name
-stays the same on both pieces of wire.
+Compare the [drawing](../../../blocks/rc_lowpass/rc_lowpass.schi). In the
+symbol, `port("out")` selects the declared output. In the wire, the same
+reference attaches its flag. `pin("R.b")` selects the resistor's other end. The
+net name stays the same on both pieces of wire.
 
 ```python
 schematic(
@@ -1589,9 +1594,9 @@ schematic(
 
 #### Stick
 
-Compare the [layout](../../blocks/rc_lowpass/rc_lowpass.stk). The strings in the
-two row patterns still use the pattern grammar. The key of `turned` selects a
-part. Both straps on `out` keep their original order and layers.
+Compare the [layout](../../../blocks/rc_lowpass/rc_lowpass.stk). The strings in
+the two row patterns still use the pattern grammar. The key of `turned` selects
+a part. Both straps on `out` keep their original order and layers.
 
 ```python
 top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
@@ -1631,10 +1636,10 @@ layout(
 
 #### Bench
 
-Compare the [bench](../../blocks/rc_lowpass/rc_lowpass.bench). Here `net("out")`
-is the fixture net. Its attachment to `pin("DUT.out")` connects it to the block.
-The two could have different names. The
-[response schema](../../ledare/spec/measurements/library/low_pass_response.proto)
+Compare the [bench](../../../blocks/rc_lowpass/rc_lowpass.bench). Here
+`net("out")` is the fixture net. Its attachment to `pin("DUT.out")` connects it
+to the block. The two could have different names. The
+[response schema](../../../ledare/spec/measurements/library/low_pass_response.proto)
 asks for a net and a voltage source. Both measurements use the same source.
 
 ```python
@@ -1691,8 +1696,8 @@ bench(
 
 #### Spec
 
-Keep the [complete spec](../../blocks/rc_lowpass/rc_lowpass.spec) unchanged. Its
-measurement handles and result fields already identify their objects. For
+Keep the [complete spec](../../../blocks/rc_lowpass/rc_lowpass.spec) unchanged.
+Its measurement handles and result fields already identify their objects. For
 example, the cutoff test binds the following two handles.
 
 ```python
@@ -1708,7 +1713,7 @@ unchanged.
 ### Procedural supply wrapper
 
 Compare the
-[procedural example](done/physical_interface_examples.md#procedural-supply-wrapper).
+[procedural example](physical_interface_examples.md#procedural-supply-wrapper).
 The script needs a spelling for its generated via names, a net for each contact
 lookup and a logical port for each exposure. A helper argument named `net` or a
 loop variable named `pin` could hide a constructor. Call them `name` and
@@ -1754,7 +1759,7 @@ def layout():
 
 ### Turned capacitor tiles
 
-The [tiled array](../../ledare/tests/tiled_array_test/turned.stk.star) places
+The [tiled array](../../../ledare/tests/tiled_array_test/turned.stk.star) places
 two units of CL at different angles. A wrapper places a unit of CU and turns the
 whole tile. These excerpts show the row declarations and leave out routing and
 exports.
@@ -1794,9 +1799,9 @@ distinguish them.
 
 ### A StrongARM look
 
-Compare the [slow-corner query](../looks.md#quick-start). Its test still comes
-from the spec. The columns read fixture nets. The exported table still has the
-voltage columns `v(clk)`, `v(outp)` and `v(outn)`.
+Compare the [slow-corner query](../../looks.md#quick-start). Its test still
+comes from the spec. The columns read fixture nets. The exported table still has
+the voltage columns `v(clk)`, `v(outp)` and `v(outn)`.
 
 ```python
 look(
@@ -1830,8 +1835,8 @@ values, so it kept legacy exports and row strings.
 #### StrongARM
 
 A drain name follows a particularly revealing path through the
-[schematic](../../blocks/strongarm/strongarm.schi). These excerpts give the net
-three roles. The first wire also addresses the drain itself.
+[schematic](../../../blocks/strongarm/strongarm.schi). These excerpts give the
+net three roles. The first wire also addresses the drain itself.
 
 ```python
 wire(net("M1.d"), [pin("M3.s"), pin("M1.d")])
@@ -1844,9 +1849,9 @@ dummy_switch(
 )
 ```
 
-In [Stick](../../blocks/strongarm/strongarm.stk) the same net appears in a track
-and a reflection. The column labels refer to actual layout objects. The two
-dictionaries specify corresponding electrical and physical objects.
+In [Stick](../../../blocks/strongarm/strongarm.stk) the same net appears in a
+track and a reflection. The column labels refer to actual layout objects. The
+two dictionaries specify corresponding electrical and physical objects.
 
 ```python
 wire(net("M1.d"), m1d_trunk, contacts(latch))
@@ -1886,13 +1891,12 @@ wire(
 
 #### DAC comparator
 
-Compare the
-[complete assembly](done/physical_interface_examples.md#dac-comparator) with the
-same layout below. Use `cell` for XC and keep the pattern for the two arrays in
-`cells`. The `mirrored` list names a part. In `forward_group` the part selects
-the child whose group supplies the pins. In `reaches`, `port` and `port_group`
-select an individual port and an ordered group on the assembly. The first
-positive plate is `b0` on XP and `b0p` on the assembly. The corresponding
+Compare the [complete assembly](physical_interface_examples.md#dac-comparator)
+with the same layout below. Use `cell` for XC and keep the pattern for the two
+arrays in `cells`. The `mirrored` list names a part. In `forward_group` the part
+selects the child whose group supplies the pins. In `reaches`, `port` and
+`port_group` select an individual port and an ordered group on the assembly. The
+first positive plate is `b0` on XP and `b0p` on the assembly. The corresponding
 negative plate belongs to XN and reaches the same edge as `b0n`.
 
 ```python
@@ -1996,9 +2000,9 @@ layout(
 
 #### The double-tail comparator
 
-In the [routing script](../../blocks/double_tail/double_tail.stk.star) both gate
-selection and the interface need the input pair. Follow these values from the
-first lookup to the two entries of the returned interface.
+In the [routing script](../../../blocks/double_tail/double_tail.stk.star) both
+gate selection and the interface need the input pair. Follow these values from
+the first lookup to the two entries of the returned interface.
 
 ```python
 inputs = matched_nets(net("inp"))
@@ -2063,10 +2067,10 @@ changing the consumers of `.net` at the same time matters.
 
 #### Fully differential OTA
 
-The [OTA bench](../../blocks/fd_ota/fd_ota.bench) uses the same fixture in these
-three measurements. Each fragment is a value in the measurements dictionary with
-its documentation omitted. The fixture establishes the scope. The measurement
-establishes the role.
+The [OTA bench](../../../blocks/fd_ota/fd_ota.bench) uses the same fixture in
+these three measurements. Each fragment is a value in the measurements
+dictionary with its documentation omitted. The fixture establishes the scope.
+The measurement establishes the role.
 
 ```python
 operating_point(
@@ -2094,6 +2098,6 @@ broken_loop_gain(
 A direct substitution of `pin("VDD.p")` for `source("VDD")` identifies an
 endpoint of the right element but fails the source role. A current source in the
 fixture is a valid element too. It fails the
-[voltage source requirement](../../ledare/spec/measurements/roles.proto). For
+[voltage source requirement](../../../ledare/spec/measurements/roles.proto). For
 the loop break the MOSFET gate is essential. Substituting its net loses the
 location of the break.

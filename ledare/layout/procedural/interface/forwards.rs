@@ -41,15 +41,17 @@ impl Forward {
             ..
         } = self;
         match &self.from_group {
-            None => format!("forward(\"{instance}.{child_port}\")"),
+            None => format!("forward(pin(\"{instance}.{child_port}\"))"),
             Some(group) => {
-                format!("`{instance}.{child_port}` from forward_group({instance:?}, {group:?})")
+                format!(
+                    "`{instance}.{child_port}` from forward_group(part({instance:?}), {group:?})"
+                )
             }
         }
     }
 }
 
-/// The forward of `forward("instance.child_port")`, to the net that the
+/// The forward of `forward(pin("instance.child_port"))`, to the net that the
 /// schematic connects the pin to.
 pub(super) fn forward_of(
     inputs: &Inputs,
@@ -63,20 +65,20 @@ pub(super) fn forward_of(
     };
     let Some(inst) = direct_instances.iter().find(|i| i.name == *instance) else {
         return Err(format!(
-            "`forward(\"{instance}.{child_port}\")` names unknown direct schematic instance \
-             {instance:?} of module {:?}",
+            "`forward(pin(\"{instance}.{child_port}\"))`: {instance} is no instance of {}, whose \
+             port the interface could hand on",
             inputs.module().name
         ));
     };
     let Some(conn) = inst.connections.iter().find(|c| c.port == *child_port) else {
         return Err(format!(
-            "`forward(\"{instance}.{child_port}\")` names unknown or unconnected port \
+            "`forward(pin(\"{instance}.{child_port}\"))` names unknown or unconnected port \
              {child_port:?} on instance {instance:?}"
         ));
     };
     if conn.net.is_empty() {
         return Err(format!(
-            "`forward(\"{instance}.{child_port}\")`: `{instance}.{child_port}` is unconnected"
+            "`forward(pin(\"{instance}.{child_port}\"))`: `{instance}.{child_port}` is unconnected"
         ));
     }
     Ok(Forward {
@@ -108,7 +110,7 @@ pub(super) fn group_forwards(
         Err(err) => {
             errors.push(Diagnostic::at(
                 place,
-                format!("`forward_group({instance:?}, {group:?})`: {err}"),
+                format!("`forward_group(part({instance:?}), {group:?})`: {err}"),
             ));
             return Vec::new();
         }
@@ -124,7 +126,7 @@ pub(super) fn group_forwards(
             errors.push(Diagnostic::at(
                 place,
                 format!(
-                    "`forward_group({instance:?}, {group:?})` `without` names unknown port \
+                    "`forward_group(part({instance:?}), {group:?})` `without` names unknown port \
                      {excluded:?} (group {group:?} ports: {})",
                     avail.join(", ")
                 ),
@@ -146,7 +148,7 @@ pub(super) fn group_forwards(
             errors.push(Diagnostic::at(
                 place,
                 format!(
-                    "`forward_group({instance:?}, {group:?})` member `{instance}.{port_name}` is \
+                    "`forward_group(part({instance:?}), {group:?})` member `{instance}.{port_name}` is \
                      open/unconnected; exclude it with `without = [{port_name:?}]`"
                 ),
             ));
@@ -321,7 +323,7 @@ fn pin_through_subcell<'a>(
             wf.instance, wf.child_port
         )),
         None => Err(format!(
-            "{refused} declares an explicit `port({dest_net:?}, ...)` (site keys: {}), which \
+            "{refused} declares an explicit `expose(port({dest_net:?}), ...)` (site keys: {}), which \
              breaks the whole-forward chain; {}",
             port_site_keys(row, port),
             explicit_port_suggestion(sub_row, forward)
@@ -357,14 +359,14 @@ fn explicit_port_suggestion(sub_row: &str, forward: &Forward) -> String {
     } = forward;
     if let Some(group) = &forward.from_group {
         format!(
-            "exclude rewritten member `{instance}.{child_port}` with `forward_group({instance:?}, \
-             {group:?}, without = [{child_port:?}])` and declare `port({dest_net:?}, \
-             contact_set({sub_row}, {dest_net:?}, ...))`"
+            "exclude rewritten member `{instance}.{child_port}` with `forward_group(part({instance:?}), \
+             {group:?}, without = [{child_port:?}])` and declare `expose(port({dest_net:?}), \
+             contact_set({sub_row}, net({dest_net:?}), ...))`"
         )
     } else {
         format!(
-            "use `port({dest_net:?}, contact_set({sub_row}, {dest_net:?}, ...))` (or \
-             `placed.instance(...).port({dest_net:?}).site(...)`) instead"
+            "use `expose(port({dest_net:?}), contact_set({sub_row}, net({dest_net:?}), ...))` \
+             (or `placed.cell(...).port({dest_net:?}).site(...)`) instead"
         )
     }
 }

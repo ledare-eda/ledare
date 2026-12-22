@@ -73,7 +73,7 @@ def _channel(row, nets, below):
     In the channel below the row, above `below`, each foot's stub and via,
     then its net's track to a drop on its column.
     """
-    pads = contacts(row, "top")
+    pads = contacts(row, net("top"))
     top = via(row.name + ".top.drop", bottom = column, top = above_plate, cuts = "two_y")
     segment(row.name + ".top.run", top, pads[0], layer = above_plate, direction = "right")
     for k in range(len(pads) - 1):
@@ -86,17 +86,17 @@ def _channel(row, nets, below):
         )
     drops = {}
     tracks = []
-    for net in nets:
+    for signal in nets:
         points = []
-        for k, foot in enumerate(contacts(row, net)):
-            landing = via("%s.%s.via%d" % (row.name, net, k), bottom = plate, top = above_plate, cuts = "two_y")
-            segment("%s.%s.stub%d" % (row.name, net, k), foot, landing, layer = plate, direction = "down")
+        for k, foot in enumerate(contacts(row, net(signal))):
+            landing = via("%s.%s.via%d" % (row.name, signal, k), bottom = plate, top = above_plate, cuts = "two_y")
+            segment("%s.%s.stub%d" % (row.name, signal, k), foot, landing, layer = plate, direction = "down")
             points.append(landing)
-        drop = via("%s.%s.drop" % (row.name, net), bottom = column, top = above_plate, cuts = "two_y")
+        drop = via("%s.%s.drop" % (row.name, signal), bottom = column, top = above_plate, cuts = "two_y")
         points.append(drop)
         for k in range(len(points) - 1):
             track = segment(
-                "%s.%s.track%d" % (row.name, net, k),
+                "%s.%s.track%d" % (row.name, signal, k),
                 points[k],
                 points[k + 1],
                 layer = above_plate,
@@ -104,22 +104,22 @@ def _channel(row, nets, below):
             )
             if k == 0:
                 tracks.append(track)
-            above(bound(row), track, name = "%s.%s.held%d" % (row.name, net, k))
-        drops[net] = drop
+            above(bound(row), track, name = "%s.%s.held%d" % (row.name, signal, k))
+        drops[signal] = drop
     above(name = row.name + ".channel", *([bound(row)] + tracks + below))
     return top, drops
 
-def _column(net, stops):
-    """`net`'s pin, a column on m3 from the cell's bottom edge to its top.
+def _column(signal, stops):
+    """`signal`'s pin, a column on m3 from the cell's bottom edge to its top.
 
     It runs through `stops`, bottom up.
     """
-    points = [boundary(net + ".bottom", layer = column, side = "bottom")] + stops
-    points.append(boundary(net + ".top", layer = column, side = "top"))
+    points = [boundary(signal + ".bottom", layer = column, side = "bottom")] + stops
+    points.append(boundary(signal + ".top", layer = column, side = "top"))
     piece = None
     for k in range(len(points) - 1):
         piece = segment(
-            "%s.column%d" % (net, k),
+            "%s.column%d" % (signal, k),
             points[k],
             points[k + 1],
             layer = column,
@@ -157,19 +157,19 @@ def tile(k):
         below = [bound(declared[r + 1])] if r + 1 < len(declared) else []
         top, found = _channel(row, _bottoms([patterns[r]]), below)
         tops.append(top)
-        for net, drop in found.items():
-            drops.setdefault(net, []).append(drop)
+        for signal, drop in found.items():
+            drops.setdefault(signal, []).append(drop)
     top_column = _column("top", list(reversed(tops)))
-    columns = [_column(net, list(reversed(drops[net]))) for net in nets]
+    columns = [_column(signal, list(reversed(drops[signal]))) for signal in nets]
     for row in declared:
         left_of(top_column, bound(row), name = "top." + row.name)
         left_of(name = "columns." + row.name, *([bound(row)] + columns))
     if CASE == "waive_tile" and k == 0:
-        allow_unrelated_conductors(["CA", "CB"], why = "a tile's own wiring")
+        allow_unrelated_conductors([part("CA"), part("CB")], why = "a tile's own wiring")
     return interface(
-        ports = [port("top", run(top_column))] + [
-            port(net, run(col))
-            for net, col in zip(nets, columns)
+        ports = [expose(port("top"), run(top_column))] + [
+            expose(port(signal), run(col))
+            for signal, col in zip(nets, columns)
         ],
     )
 
@@ -199,10 +199,10 @@ def half(name):
     """
     drain = {"M1": "da", "M2": "db"}[name]
     m = row("m", name, sd = "down")
-    tie = rail("tie", "vss")
+    tie = rail("tie", net("vss"))
     gaps = [] if CASE == "half" else [exact_gap(m, tie, 4000)]
     place_rows([m, tie], gaps = gaps)
-    [g] = gate(m, "g")
+    [g] = gate(m, net("g"))
     reach = access("g_reach", g, layer = "m3", side = "up")
     gate_column = segment(
         "g_column",
@@ -211,7 +211,7 @@ def half(name):
         layer = "m3",
         direction = "up",
     )
-    [d] = contacts(m, drain)
+    [d] = contacts(m, net(drain))
     foot = access(drain + "_reach", d, layer = "m3", side = "down").landing
     drain_column = segment(
         drain + "_column",
@@ -220,9 +220,9 @@ def half(name):
         layer = "m3",
         direction = "down",
     )
-    for i, contact in enumerate(contacts(m, "vss")):
-        pin = terminal("vss_rail%d" % i, source = "tie.rail")
-        segment("vss_strap%d" % i, contact, pin, layer = "m1", direction = "down")
+    for i, contact in enumerate(contacts(m, net("vss"))):
+        at_pin = terminal("vss_rail%d" % i, source = "tie.rail")
+        segment("vss_strap%d" % i, contact, at_pin, layer = "m1", direction = "down")
     landing = via("vss_landing", bottom = "m1", top = "m3")
     segment(
         "vss_rail_on",
@@ -244,25 +244,25 @@ def half(name):
     left_of(drain_column, ground, layers = ["m3"], name = "drain_ground")
     return interface(
         ports = [
-            port("g", gate_column),
-            port(drain, drain_column),
-            port("vss", ground),
+            expose(port("g"), gate_column),
+            expose(port(drain), drain_column),
+            expose(port("vss"), ground),
         ],
     )
 
 def outer():
     """Two tiles of all of CA's units, across a gap that the lowering derives."""
-    place_rows([cells("a0", subcell(tile, 4)), cells("a1", subcell(tile, 7))])
+    place_rows([cell("a0", subcell(tile, 4)), cell("a1", subcell(tile, 7))])
 
 def whole_group():
     """Two tiles of every unit of CA and CB, which it waives."""
-    w0 = cells("w0", subcell(tile, 8))
-    w1 = cells("w1", subcell(tile, 9))
+    w0 = cell("w0", subcell(tile, 8))
+    w1 = cell("w1", subcell(tile, 9))
     place_rows(
         [w0, w1],
         gaps = [exact_gap(w0, w1, 25000)],
     )
-    allow_unrelated_conductors(["CA", "CB"], why = "its tiles' wiring")
+    allow_unrelated_conductors([part("CA"), part("CB")], why = "its tiles' wiring")
 
 def layout():
     """The case's rows over a tie, their columns joined where they draw.
@@ -275,21 +275,21 @@ def layout():
     elif CASE == "split":
         rows = [("t0", subcell(tile, 10)), ("t1", subcell(tile, 11))]
     elif CASE == "waive_outer":
-        rows = [("g", whole_group)]
+        rows = [("g", subcell(whole_group))]
     elif CASE == "tile":
         rows = [("t2", subcell(tile, 2)), ("t3", subcell(tile, 3))]
     elif CASE == "outer":
-        rows = [("o", outer), ("t5", subcell(tile, 5))]
+        rows = [("o", subcell(outer)), ("t5", subcell(tile, 5))]
     elif CASE == "frames":
-        rows = [("f", framed), ("t3", subcell(tile, 3))]
+        rows = [("f", subcell(framed)), ("t3", subcell(tile, 3))]
     elif CASE == "half":
         rows = [("h1", subcell(half, "M1")), ("h2", subcell(half, "M2"))]
     elif CASE == "halves":
         rows = [("h1", subcell(half, "M1"))]
     else:
         rows = [("t6", subcell(tile, 6))]
-    declared = [cells(name, cell) for name, cell in rows]
-    tie_row = rail("tie", "vss")
+    declared = [cell(name, child) for name, child in rows]
+    tie_row = rail("tie", net("vss"))
     gaps = [exact_gap(declared[-1], tie_row, 10000)]
     if CASE not in ("rows", "halves"):
         gaps += [exact_gap(declared[k], declared[k + 1], 25000) for k in range(len(declared) - 1)]
@@ -301,7 +301,7 @@ def layout():
     if CASE == "halves":
         # A tie over the upper row of M2 too, within the latch-up rule's
         # reach of its diffusion.
-        declared = [rail("cap", "vss"), row("top", "M2", sd = "down")] + declared + [
+        declared = [rail("cap", net("vss")), row("top", "M2", sd = "down")] + declared + [
             row("bottom", "M2", sd = "down"),
         ]
         gaps = [exact_gap(declared[-1], tie_row, 10000)]
@@ -309,14 +309,14 @@ def layout():
     ports = []
     if CASE in ("rows", "rows_pinned", "split"):
         nets = ("top", "b6", "b7") if CASE == "split" else ("top", "ba", "bb")
-        for net in nets:
-            [upper] = contacts(declared[0], net)
-            [lower] = contacts(declared[1], net)
-            segment(net + ".join", upper, lower, layer = column, direction = "down")
-            ports.append(port(net, upper))
-        ports.append(port("vss", terminal("tie.pin", source = "tie.rail")))
+        for signal in nets:
+            [upper] = contacts(declared[0], net(signal))
+            [lower] = contacts(declared[1], net(signal))
+            segment(signal + ".join", upper, lower, layer = column, direction = "down")
+            ports.append(expose(port(signal), upper))
+        ports.append(expose(port("vss"), terminal("tie.pin", source = "tie.rail")))
     if CASE == "rows_pinned":
-        allow_unrelated_conductors(["CA", "CB"], why = "the tiles' columns")
+        allow_unrelated_conductors([part("CA"), part("CB")], why = "the tiles' columns")
     if CASE == "split":
-        allow_unrelated_conductors(["C6", "C7_0", "C7_2"], why = "the tiles' columns")
+        allow_unrelated_conductors([part("C6"), part("C7_0"), part("C7_2")], why = "the tiles' columns")
     return interface(ports = ports) if ports else None

@@ -11,8 +11,8 @@ def layout():
     """
     stages = cells("stages", "X1 X2")
     placed = place_rows([stages])
-    x1 = placed.instance("X1")
-    x2 = placed.instance("X2")
+    x1 = placed.cell(part("X1"))
+    x2 = placed.cell(part("X2"))
 
     v_vdd_l = land("v_vdd_l", terminal("t_vdd_l", source = x1.port("vdd").site()), top = "m4")
     v_vdd_r = land("v_vdd_r", terminal("t_vdd_r", source = x2.port("vdd").site()), top = "m4")
@@ -34,23 +34,23 @@ def layout():
 
     return interface(
         ports = [
-            port("a", x1.port("a").site()),
-            port(
-                "y",
+            expose(port("a"), x1.port("a").site()),
+            expose(
+                port("y"),
                 sites = {
                     "bus": run(s_y),
                     "left": x1.port("y").site(),
                     "right": x2.port("y").site(),
                 },
             ),
-            port("vdd", x1.port("vdd").site()),
-            port("vss", x1.port("vss").site()),
+            expose(port("vdd"), x1.port("vdd").site()),
+            expose(port("vss"), x1.port("vss").site()),
         ],
         landmarks = {
-            "rails_mid": landmark_of("X1", "rails_mid"),
+            "rails_mid": landmark_of(part("X1"), "rails_mid"),
         },
         requires_from_parent = [
-            connect("y", any_of = ["left", "bus"]),
-            connect("y", any_of = ["right", "bus"]),
+            connect(port("y"), any_of = ["left", "bus"]),
+            connect(port("y"), any_of = ["right", "bus"]),
         ],
     )

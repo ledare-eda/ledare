@@ -12,21 +12,21 @@ def one():
     d = diodes("d", "D")
     placed = place_rows([d])
     rail_net = placed.pins["d.rail"].net
-    other_net = "c" if rail_net == "a" else "a"
+    other_net = net("c") if rail_net == net("a") else net("a")
     return interface(
         ports = [
-            port(rail_net, terminal("d_rail", source = "d.rail")),
-            port(other_net, contacts(d, other_net)[0]),
+            expose(port(rail_net), terminal("d_rail", source = "d.rail")),
+            expose(port(other_net), contacts(d, other_net)[0]),
         ],
     )
 
 def layout():
     """Place the diode subcell turned 90 degrees and pass through both pins."""
-    core = cells("core", one, turned = {"one": 90})
+    core = cell("core", subcell(one), turned = 90)
     place_rows([core])
     return interface(
         ports = [
-            port("a", contacts(core, "a")[0]),
-            port("c", contacts(core, "c")[0]),
+            expose(port("a"), contacts(core, net("a"))[0]),
+            expose(port("c"), contacts(core, net("c"))[0]),
         ],
     )

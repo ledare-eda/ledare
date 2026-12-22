@@ -21,23 +21,23 @@ def unit(i, a, b):
     tb = terminal("b", source = "r.%s.b" % name)
     body = terminal("body", source = "r.rail")
     if b == "vss":
-        ports = [port(a, ta), port("vss", sites = {"b": tb, "body": body})]
+        ports = [expose(port(a), ta), expose(port("vss"), sites = {"b": tb, "body": body})]
     else:
-        ports = [port(a, ta), port(b, tb), port("vss", body)]
+        ports = [expose(port(a), ta), expose(port(b), tb), expose(port("vss"), body)]
     return interface(ports = ports)
 
 def layout():
     """The block's rows, the units' row of cells among them."""
     middle = subcell(unit, 1, "bias", "vss")
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         row("pair", "M1 M2", sd = "up"),
         row("tail", "M0", sd = "up"),
         cells(
             "units",
             [subcell(unit, 0, "vdd", "bias"), middle, subcell(unit, 2, "bias", "vss")],
-            mirrored = [middle.name],
+            mirrored = [middle],
         ),
         capacitors("cap", "C0", contacts = "left"),
     ])

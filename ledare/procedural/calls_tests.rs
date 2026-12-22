@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
+use reference_kinds::{Kind, Reference};
 use starlark::environment::{Globals, Module};
 use starlark::eval::Evaluator;
 use starlark::syntax::{AstModule, Dialect};
@@ -215,11 +216,7 @@ fn plain(expression: &str) -> String {
             .eval_module(ast, &Globals::standard())
             .expect("its value");
         match Plain::of(value) {
-            Ok(found) => {
-                // It reads back as itself, allocated again.
-                assert_eq!(Plain::of(found.alloc(eval.heap())), Ok(found.clone()));
-                found.repr()
-            }
+            Ok(found) => found.repr(),
             Err(words) => format!("refused: {words}"),
         }
     })
@@ -269,14 +266,38 @@ def layout():
 ";
     let calling = Calling {
         function: "taking".into(),
-        positional: vec![Plain::Int(1), Plain::Str("right".into()), Plain::None],
-        named: vec![("k".into(), Plain::List(vec![Plain::Bool(true)]))],
+        positional: vec![
+            Plain::Int(1),
+            Plain::Str("right".into()),
+            Plain::Tuple(vec![
+                Plain::Reference(Reference {
+                    kind: Kind::Part,
+                    name: "M1".into(),
+                }),
+                Plain::Float(0.5),
+                Plain::None,
+            ]),
+            Plain::Tuple(Vec::new()),
+        ],
+        named: vec![(
+            "k".into(),
+            Plain::List(vec![
+                Plain::Bool(true),
+                Plain::Reference(Reference {
+                    kind: Kind::Net,
+                    name: "M1.d".into(),
+                }),
+            ]),
+        )],
     };
     assert_eq!(
         called_with(text, &calling),
-        "mark (1, \"right\", (None,), {\"k\": [True]})\n"
+        "mark (1, \"right\", ((part(\"M1\"), 0.5, None), ()), {\"k\": [True, net(\"M1.d\")]})\n"
     );
-    assert_eq!(calling.repr(), "taking(1, \"right\", None, k = [True])");
+    assert_eq!(
+        calling.repr(),
+        "taking(1, \"right\", (part(\"M1\"), 0.5, None), (), k = [True, net(\"M1.d\")])"
+    );
     // Starlark binds them as it would any call.
     let wrong = Calling {
         function: "taking".into(),
@@ -300,4 +321,56 @@ def layout():
         "test.star: `f(2)` returns an int: a function that the host calls returns None, as the \
          host reads what its words recorded, not what it returns\n"
     );
+}
+
+/// A run looks up again the references that a call's arguments carry, and one
+/// that its own circuit lacks is refused by its place in the call.
+#[test]
+fn a_reference_that_the_other_run_lacks_is_refused_by_its_argument() {
+    let circuit = crate::Circuit {
+        resolve: |_, reference| Err(format!("no {reference} here")),
+        port_group: |_, _, _| unreachable!("the test reads no group"),
+    };
+    let script = Script::new(
+        testing::NAME,
+        "def f(x, y = None):\n    pass\n".to_string(),
+        testing::parameters(),
+    )
+    .reading(circuit);
+    let lost = Plain::Reference(Reference {
+        kind: Kind::Net,
+        name: "gone".into(),
+    });
+    for (positional, named, argument) in [
+        (
+            vec![Plain::Int(1), Plain::Tuple(vec![Plain::None, lost.clone()])],
+            Vec::new(),
+            "by its argument 2: its item 2: no net(\"gone\") here",
+        ),
+        (
+            vec![Plain::Int(1)],
+            vec![("y".to_string(), lost.clone())],
+            "no net(\"gone\") here",
+        ),
+    ] {
+        let calling = Calling {
+            function: "f".into(),
+            positional,
+            named,
+        };
+        let notes = testing::Notes::default();
+        let (outcome, _) = crate::evaluate_call(
+            &script,
+            testing::test_words,
+            &notes,
+            &calling,
+            crate::MAX_STEPS,
+        );
+        let refusal = outcome.expect_err("a refusal").message;
+        assert!(
+            refusal.starts_with(&format!("the call `{}` can't be made", calling.repr()))
+                && refusal.ends_with(argument),
+            "{refusal}"
+        );
+    }
 }

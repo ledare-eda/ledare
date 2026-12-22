@@ -14,13 +14,13 @@ def layout():
     Returns:
       The authored physical interface.
     """
-    place_rows([cells("xo", "X3")])
+    place_rows([cell("xo", part("X3"))])
 
     members = ["X3/X1/M1", "X3/X1/M2"]
     if p().statement == "waived":
-        allow_unrelated_conductors(members, why = "a fixture of a waiver two levels down")
+        allow_unrelated_conductors([part(x) for x in members], why = "a fixture of a waiver two levels down")
     elif p().statement == "equal":
-        same_metal(members, coverage = "equal")
+        same_metal([part(x) for x in members], coverage = "equal")
     return interface(
-        ports = [forward("X3." + net) for net in ["d1", "d2", "g", "s", "a", "n"]],
+        ports = [forward(pin("X3." + signal)) for signal in ["d1", "d2", "g", "s", "a", "n"]],
     )

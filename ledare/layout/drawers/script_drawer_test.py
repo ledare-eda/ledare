@@ -136,7 +136,7 @@ class DrawTest(unittest.TestCase):
         text = _Files.scripts["transistor"].read_bytes()
         found = diagram.variables(written.expanded)
         for row, call in (
-            ("ground", b'rail("ground", "s")'),
+            ("ground", b'rail("ground", net("s"))'),
             ("m1", b'row("m1", "M1", sd = "up")'),
         ):
             with self.subTest(row=row):
@@ -497,14 +497,14 @@ class DrawTest(unittest.TestCase):
             script_path = Path(tmp) / "parent.stk.star"
             script_path.write_text(
                 "def layout():\n"
-                '    r1 = cells("r1", "X1")\n'
-                '    r2 = cells("r2", "X2")\n'
+                '    r1 = cell("r1", part("X1"))\n'
+                '    r2 = cell("r2", part("X2"))\n'
                 "    place_rows([r1, r2])\n"
                 "    return interface(\n"
                 "        ports = [\n"
-                '            port("g", terminal("g_pin", source = "r1.X1.g")),\n'
-                '            port("s", terminal("s_pin", source = "r1.X1.s")),\n'
-                '            port("d", terminal("d_pin", source = "r2.X2.d")),\n'
+                '            expose(port("g"), terminal("g_pin", source = "r1.X1.g")),\n'
+                '            expose(port("s"), terminal("s_pin", source = "r1.X1.s")),\n'
+                '            expose(port("d"), terminal("d_pin", source = "r2.X2.d")),\n'
                 "        ],\n"
                 "    )\n"
             )

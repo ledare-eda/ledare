@@ -9,7 +9,7 @@ def layout():
     guard = diodes("guard", "D0")
     place_rows([guard])
 
-    [cathode] = contacts(guard, "bias")
+    [cathode] = contacts(guard, net("bias"))
     up = via("bias_up", bottom = "m1", top = "m3", at = cathode)
     rise = segment(
         "bias_rise",
@@ -20,7 +20,7 @@ def layout():
     )
     return interface(
         ports = [
-            port("bias", rise),
-            port("vss", terminal("guard_pin", source = "guard.rail")),
+            expose(port("bias"), rise),
+            expose(port("vss"), terminal("guard_pin", source = "guard.rail")),
         ],
     )

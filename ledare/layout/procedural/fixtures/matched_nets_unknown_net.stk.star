@@ -6,4 +6,4 @@ hasn't it, where a net of its own that is its own image has no pair
 (matched_nets_no_image.stk.star)."""
 
 def layout():
-    matched_nets("typo")
+    matched_nets(net("typo"))

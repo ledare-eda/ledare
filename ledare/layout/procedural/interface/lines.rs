@@ -435,6 +435,12 @@ fn resolve_landmark_of_source(
         ScriptLandmarkTarget::Instance(i) => (i.as_str(), false),
         ScriptLandmarkTarget::Subcell(i) => (i.as_str(), true),
     };
+    // The call as errors and labels write it, a subcell by its call.
+    let written = if expect_subcell {
+        format!("landmark_of({inst_name}, {landmark:?})")
+    } else {
+        format!("landmark_of(part({inst_name:?}), {landmark:?})")
+    };
     let mut found = None;
     for row in &placed.rows.rows {
         if let Some(pi) = row
@@ -447,44 +453,28 @@ fn resolve_landmark_of_source(
         }
     }
     let Some((row, pi)) = found else {
-        if !expect_subcell {
-            if placed.rows.rows.iter().any(|row| {
-                row.placed_instances
-                    .iter()
-                    .any(|p| p.is_subcell && p.instance == inst_name)
-            }) {
-                errors.push(Diagnostic::at(
-                    place,
-                    format!(
-                        "`landmark_of({inst_name:?}, {landmark:?})`: {inst_name:?} is a private \
-                         subcell, not a direct schematic instance; pass the `subcell(...)` \
-                         handle, parameterless subcell function, or row handle instead of a string"
-                    ),
-                ));
-                return None;
-            }
-            if let Some((sub_row, sub_name)) =
+        if !expect_subcell
+            && let Some((sub_row, sub_name)) =
                 intervening_subcell_for_instance(inputs, recorder, inst_name)
-            {
-                let lm_hint = subcell_landmarks_hint(inputs, &sub_name)
-                    .map(|lms| format!(" (available landmarks on `{sub_name}`: {lms})"))
-                    .unwrap_or_default();
-                errors.push(Diagnostic::at(
-                    place,
-                    format!(
-                        "`landmark_of({inst_name:?}, {landmark:?})` cannot reach through private \
-                         subcell `{sub_name}` placed in row `{sub_row}` to inner instance \
-                         {inst_name:?}: use `landmark_of({sub_row}, \"<landmark>\")` or pass the \
-                         subcell handle instead{lm_hint}"
-                    ),
-                ));
-                return None;
-            }
+        {
+            let lm_hint = subcell_landmarks_hint(inputs, &sub_name)
+                .map(|lms| format!(" (available landmarks on `{sub_name}`: {lms})"))
+                .unwrap_or_default();
+            errors.push(Diagnostic::at(
+                place,
+                format!(
+                    "`{written}` cannot reach through private \
+                     subcell `{sub_name}` placed in row `{sub_row}` to inner instance \
+                     {inst_name:?}: use `landmark_of({sub_row}, \"<landmark>\")` or pass the \
+                     subcell handle instead{lm_hint}"
+                ),
+            ));
+            return None;
         }
         errors.push(Diagnostic::at(
             place,
             format!(
-                "`landmark_of({inst_name:?}, {landmark:?})`: {} {inst_name:?} has no checked \
+                "`{written}`: {} {inst_name:?} has no checked \
                  physical interface as placed",
                 if expect_subcell {
                     "private subcell"
@@ -499,7 +489,7 @@ fn resolve_landmark_of_source(
         errors.push(Diagnostic::at(
             place,
             format!(
-                "`landmark_of({inst_name:?}, {landmark:?})`: instance {inst_name:?} does not have \
+                "`{written}`: instance {inst_name:?} does not have \
                  a checked physical interface"
             ),
         ));
@@ -514,7 +504,7 @@ fn resolve_landmark_of_source(
         errors.push(Diagnostic::at(
             place,
             format!(
-                "`landmark_of({inst_name:?}, {landmark:?})`: unknown landmark {landmark:?} on \
+                "`{written}`: unknown landmark {landmark:?} on \
                  instance {inst_name:?} (available landmarks: {})",
                 if avail.is_empty() {
                     "none".to_string()
@@ -535,7 +525,7 @@ fn resolve_landmark_of_source(
     );
     Some((
         AuthoredLineSource {
-            label: format!("landmark_of({inst_name:?}, {landmark:?})"),
+            label: written,
             kind: Some(authored_line_source::Kind::ChildLandmark(Box::new(
                 AuthoredChildLandmark {
                     row: row.name.clone(),
@@ -666,8 +656,8 @@ fn resolve_child_site_midline(
             place,
             format!(
                 "`midline({site})` cannot derive a centreline from an undirected or bent site: \
-                 publish a named child landmark and reference it with `landmark_of({:?}, \
-                 \"<landmark>\")`",
+                 publish a named landmark on `{}` and reference it with \
+                 `landmark_of(..., \"<landmark>\")`",
                 site.instance
             ),
         ));

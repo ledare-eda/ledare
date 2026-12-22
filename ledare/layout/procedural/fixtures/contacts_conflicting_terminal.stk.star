@@ -7,11 +7,11 @@
 def layout():
     pair = row("pair", "M1 M2", sd = "up")
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         pair,
         row("tail", "M0", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
     terminal("pair.outp.sd.3", source = "pair.outp.sd.3")
-    contacts(pair, "outp")
+    contacts(pair, net("outp"))

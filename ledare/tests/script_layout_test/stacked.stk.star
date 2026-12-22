@@ -19,24 +19,24 @@ def layout():
     Returns:
       The authored physical interface.
     """
-    upper = cells("upper", "X1", mirrored = ["X1"], turned = ["X1"])
-    lower = cells("lower", "X2")
-    for net in ["g1", "g2", "vss"]:
-        meet(contact_set(upper, net), contact_set(lower, net))
+    upper = cell("upper", part("X1"), mirrored = True, turned = 180)
+    lower = cell("lower", part("X2"))
+    for signal in ["g1", "g2", "vss"]:
+        meet(contact_set(upper, net(signal)), contact_set(lower, net(signal)))
     placed = place_rows([upper, lower], gaps = [exact_gap(upper, lower, 0)])
 
     # X2's drains collected on m4 within its pins; each of X1's accessed down
     # on m4 within its pin and dropped to the via of X2's below it.
-    below = contacts(lower, "q")
+    below = contacts(lower, net("q"))
     track = collect("q_track", below, layer = "m4", side = "up")
-    above_pins = contacts(upper, "q")
-    for i, pin in enumerate(above_pins):
-        reach = access("q_reach%d" % i, pin, layer = "m4", side = "down")
+    above_pins = contacts(upper, net("q"))
+    for i, contact in enumerate(above_pins):
+        reach = access("q_reach%d" % i, contact, layer = "m4", side = "down")
         segment("q_drop%d" % i, reach.landing, track.taps[i], layer = "m4", direction = "down")
 
     # Every pin of the cells', forwarded; of `q`, only `upper`'s pins,
     # which reach the top edge.
-    x1 = placed.instance("X1")
+    x1 = placed.cell(part("X1"))
     outn_site = x1.port("outn").sites[0]
     outp_site = x1.port("outp").sites[0]
     q_left_key = outn_site.site_key or "p0"
@@ -46,18 +46,18 @@ def layout():
 
     ports = []
     reqs = []
-    for net in ["g1", "g2", "q", "vss"]:
-        if net == "q":
-            ports.append(port("q", sites = {q_left_key: outn_site, q_right_key: outp_site}))
-            reqs.append(connect("q", any_of = [q_left_key, q_right_key]))
+    for signal in ["g1", "g2", "q", "vss"]:
+        if signal == "q":
+            ports.append(expose(port("q"), sites = {q_left_key: outn_site, q_right_key: outp_site}))
+            reqs.append(connect(port("q"), any_of = [q_left_key, q_right_key]))
             continue
         pins = []
         for row in [upper, lower]:
-            pins.extend(contacts(row, net))
+            pins.extend(contacts(row, net(signal)))
         if len(pins) == 1:
-            ports.append(port(net, pins[0]))
+            ports.append(expose(port(signal), pins[0]))
         else:
             keys = ["p%d" % i for i in range(len(pins))]
-            ports.append(port(net, sites = {keys[i]: pins[i] for i in range(len(pins))}))
-            reqs.append(connect(net, any_of = keys))
+            ports.append(expose(port(signal), sites = {keys[i]: pins[i] for i in range(len(pins))}))
+            reqs.append(connect(port(signal), any_of = keys))
     return interface(ports = ports, requires_from_parent = reqs)

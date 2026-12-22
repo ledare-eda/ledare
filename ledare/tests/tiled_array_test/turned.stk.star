@@ -33,17 +33,17 @@ NETS = {
     "CU": ("top_u", "bu"),
 }
 
-def _column(net, stops):
-    """`net`'s pin, a column on m3, `PIN_WIDTH` wide.
+def _column(signal, stops):
+    """`signal`'s pin, a column on m3, `PIN_WIDTH` wide.
 
     It runs from the cell's bottom edge through `stops` to its top edge.
     """
-    points = [boundary(net + ".bottom", layer = column, side = "bottom")] + stops
-    points.append(boundary(net + ".top", layer = column, side = "top"))
+    points = [boundary(signal + ".bottom", layer = column, side = "bottom")] + stops
+    points.append(boundary(signal + ".top", layer = column, side = "top"))
     piece = None
     for k in range(len(points) - 1):
         piece = segment(
-            "%s.column%d" % (net, k),
+            "%s.column%d" % (signal, k),
             points[k],
             points[k + 1],
             layer = column,
@@ -69,13 +69,13 @@ def unit(capacitor, turn, copy = 0):
       The authored physical interface.
     """
     top_net, bottom_net = NETS[capacitor]
-    turned = {capacitor: turn} if turn else {}
+    turned = {part(capacitor): turn} if turn else {}
     u = capacitor_units("u", capacitor, legs = "down", turned = turned)
     place_rows([u])
-    [pad] = contacts(u, top_net)
+    [pad] = contacts(u, net(top_net))
     top = via("u.top.drop", bottom = column, top = above_plate, cuts = "two_y")
     segment("u.top.run", top, pad, layer = above_plate, direction = "right")
-    [foot] = contacts(u, bottom_net)
+    [foot] = contacts(u, net(bottom_net))
     landing = via("u.bottom.via", bottom = plate, top = above_plate, cuts = "two_y")
     segment("u.bottom.stub", foot, landing, layer = plate, direction = "down")
     bottom = via("u.bottom.drop", bottom = column, top = above_plate, cuts = "two_y")
@@ -87,8 +87,8 @@ def unit(capacitor, turn, copy = 0):
     left_of(bound(u), bottom_column, name = "bottom.u")
     return interface(
         ports = [
-            port(top_net, run(top_column)),
-            port(bottom_net, run(bottom_column)),
+            expose(port(top_net), run(top_column)),
+            expose(port(bottom_net), run(bottom_column)),
         ],
     )
 
@@ -103,10 +103,10 @@ def wrap(capacitor, turn):
       The authored physical interface.
     """
     tile = subcell(unit, capacitor, turn)
-    v = cells("v", tile, turned = {tile.name: 90})
+    v = cell("v", tile, turned = 90)
     place_rows([v])
     return interface(
-        ports = [port(net, contacts(v, net)[0]) for net in NETS[capacitor]],
+        ports = [expose(port(signal), contacts(v, net(signal))[0]) for signal in NETS[capacitor]],
     )
 
 def layout():
@@ -130,8 +130,8 @@ def layout():
         ("wu", subcell(wrap, "CU", 0)),
         ("wn", subcell(wrap, "CN", 90)),
     ]
-    rows = [cells(name, tile) for name, tile in tiles]
-    tie = rail("tie", "vss")
+    rows = [cell(name, tile) for name, tile in tiles]
+    tie = rail("tie", net("vss"))
     gaps = [exact_gap(rows[k], rows[k + 1], 25000) for k in range(len(rows) - 1)]
     gaps.append(exact_gap(rows[-1], tie, 10000))
     place_rows(rows + [tie], gaps = gaps)
@@ -140,19 +140,19 @@ def layout():
     # tile's pins the block's.
     ports = []
     for capacitor, joined in (("CL", rows[0:2]), ("CS", rows[2:6]), ("CQ", rows[6:8])):
-        for net in NETS[capacitor]:
-            pins = [contacts(row, net)[0] for row in joined]
+        for signal in NETS[capacitor]:
+            pins = [contacts(row, net(signal))[0] for row in joined]
             for k in range(len(pins) - 1):
                 segment(
-                    "%s.%s.join%d" % (capacitor, net, k),
+                    "%s.%s.join%d" % (capacitor, signal, k),
                     pins[k],
                     pins[k + 1],
                     layer = column,
                     direction = "down",
                 )
-            ports.append(port(net, pins[0]))
+            ports.append(expose(port(signal), pins[0]))
     for row, capacitor in ((rows[8], "CU"), (rows[9], "CN")):
-        for net in NETS[capacitor]:
-            ports.append(port(net, contacts(row, net)[0]))
-    ports.append(port("vss", terminal("tie.pin", source = "tie.rail")))
+        for signal in NETS[capacitor]:
+            ports.append(expose(port(signal), contacts(row, net(signal))[0]))
+    ports.append(expose(port("vss"), terminal("tie.pin", source = "tie.rail")))
     return interface(ports = ports)

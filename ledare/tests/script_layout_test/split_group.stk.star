@@ -49,15 +49,15 @@ def _unit(device, gate_net, drain_net):
     edge, its ground's column beyond its row's left end, and the two columns
     of vss across the row."""
     unit = row("unit", device, sd = "down")
-    ground_row = rail("ground", "vss")
+    ground_row = rail("ground", net("vss"))
     place_rows([
         unit,
         ground_row,
     ])
-    [gate_pin] = gate(unit, gate_net)
+    [gate_pin] = gate(unit, net(gate_net))
     reach = access(gate_net + "_reach", gate_pin, layer = "m3", side = "up")
     gate_column = _column(gate_net + "_column", reach.landing, "top")
-    drains = contacts(unit, drain_net)
+    drains = contacts(unit, net(drain_net))
     if len(drains) > 1:
         track = collect(drain_net + "_track", drains, layer = "m2", side = "down")
         foot = land(drain_net + "_foot", track, top = "m3")
@@ -67,9 +67,9 @@ def _unit(device, gate_net, drain_net):
     above(bound(unit), foot, bound(ground_row), name = "drain_lane")
 
     # Each source contact strapped down to a pin of its own on the tap's rail.
-    for i, contact in enumerate(contacts(unit, "vss")):
-        pin = terminal("vss_rail%d" % i, source = "ground.rail")
-        segment("vss_strap%d" % i, contact, pin, layer = "m1", direction = "down")
+    for i, contact in enumerate(contacts(unit, net("vss"))):
+        at_pin = terminal("vss_rail%d" % i, source = "ground.rail")
+        segment("vss_strap%d" % i, contact, at_pin, layer = "m1", direction = "down")
 
     # The ground's column beyond the row's left end, from a via on an m1
     # extension that continues the tap's rail, up to the cell's top edge.
@@ -104,12 +104,12 @@ def _unit(device, gate_net, drain_net):
     left_of(crossing[0], crossing[1], layers = ["m4"], own = True)
 
     if PART:
-        same_metal([device], coverage = PART)
+        same_metal([part(device)], coverage = PART)
     return interface(
         ports = [
-            port(gate_net, gate_column),
-            port(drain_net, drain_column),
-            port("vss", ground),
+            expose(port(gate_net), gate_column),
+            expose(port(drain_net), drain_column),
+            expose(port("vss"), ground),
         ],
     )
 
@@ -123,10 +123,10 @@ def lower():
 
 def outer():
     """`upper`, its pins passed through."""
-    inner = cells("inner", upper)
+    inner = cell("inner", subcell(upper))
     place_rows([inner])
     return interface(
-        ports = [port(net, contacts(inner, net)[0]) for net in ["ga", "a", "vss"]],
+        ports = [expose(port(signal), contacts(inner, net(signal))[0]) for signal in ["ga", "a", "vss"]],
     )
 
 def layout():
@@ -137,21 +137,21 @@ def layout():
     Returns:
       The authored physical interface.
     """
-    top = cells("top", upper if DEPTH == 1 else outer)
-    bottom = cells("bottom", lower)
+    top = cell("top", subcell(upper if DEPTH == 1 else outer))
+    bottom = cell("bottom", subcell(lower))
     place_rows([
         top,
         bottom,
     ])
 
     # vss: upper's ground column joined straight down on m4 to lower's.
-    above_land = land("vss_above", contacts(top, "vss")[0], top = "m4")
-    below_land = land("vss_below", contacts(bottom, "vss")[0], top = "m4")
+    above_land = land("vss_above", contacts(top, net("vss"))[0], top = "m4")
+    below_land = land("vss_below", contacts(bottom, net("vss"))[0], top = "m4")
     segment("vss_join", above_land, below_land, layer = "m4", direction = "down")
 
     if WHOLE:
-        same_metal(["M1", "M2"], coverage = "none")
+        same_metal([part("M1"), part("M2")], coverage = "none")
     return interface(
-        ports = [port(net, contacts(top, net)[0]) for net in ("ga", "a", "vss")] +
-                [port(net, contacts(bottom, net)[0]) for net in ("gb", "b")],
+        ports = [expose(port(signal), contacts(top, net(signal))[0]) for signal in ("ga", "a", "vss")] +
+                [expose(port(signal), contacts(bottom, net(signal))[0]) for signal in ("gb", "b")],
     )

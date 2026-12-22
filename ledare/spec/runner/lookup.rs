@@ -158,7 +158,7 @@ pub fn insert_view_probe(view: &mut protocol::FixtureView, probe: protocol::Prob
 /// `net("DUT/X1/mid")`, refused where the schematic names a device's terminal
 /// or an instance's pin so, whose voltage is read where it is named: a net of
 /// a pin's name has the pin's reading, which only `pin(...)` asks for
-/// (proposals/explicit_references.md, "Measuring the same object in different
+/// (proposals/done/explicit_references.md, "Measuring the same object in different
 /// ways").
 pub fn net_refusal(fixture: &compile::Fixture, path: &str) -> Option<String> {
     let package = fixture.testbench.as_option()?;

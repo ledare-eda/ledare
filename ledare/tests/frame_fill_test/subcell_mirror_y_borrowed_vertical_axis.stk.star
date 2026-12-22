@@ -10,9 +10,9 @@ rather than crediting `M1` and `M2` or turning on left-to-right fill."""
 def _port_of(name, pins):
     """Build a single- or multi-site port from `pins` with any required connection."""
     if len(pins) == 1:
-        return port(name, pins[0]), []
+        return expose(port(name), pins[0]), []
     keys = ["p%d" % i for i in range(len(pins))]
-    return port(name, sites = {keys[i]: pins[i] for i in range(len(pins))}), [connect(name, all_of = keys)]
+    return expose(port(name), sites = {keys[i]: pins[i] for i in range(len(pins))}), [connect(port(name), all_of = keys)]
 
 def tie():
     """Unpaired M5 mirrored across `|`, supplying `axis = True` with no pair credits.
@@ -22,21 +22,21 @@ def tie():
     """
     bias_row = row("bias_row", "M5 | M5", sd = "up")
     place_rows([
-        rail("bias_ground", "vss"),
+        rail("bias_ground", net("vss")),
         bias_row,
     ])
-    drain = collect("bias.d", contacts(bias_row, "bias"), layer = "m2", side = "up")
-    gates = collect("bias.g", gate(bias_row, "bias"), layer = "m2", side = "down")
+    drain = collect("bias.d", contacts(bias_row, net("bias")), layer = "m2", side = "up")
+    gates = collect("bias.g", gate(bias_row, net("bias")), layer = "m2", side = "down")
     drain_up = land("bias.d.up", drain, top = "m3")
     gates_up = land("bias.g.up", gates, top = "m3")
     trunk = segment("bias.trunk", gates_up, drain_up, layer = "m3", direction = "up")
-    for k, s in enumerate(contacts(bias_row, "vss")):
-        pin = terminal("ground%d" % k, source = "bias_ground.rail")
-        segment("ground_strap%d" % k, s, pin, layer = "m1", direction = "up")
+    for k, s in enumerate(contacts(bias_row, net("vss"))):
+        contact = terminal("ground%d" % k, source = "bias_ground.rail")
+        segment("ground_strap%d" % k, s, contact, layer = "m1", direction = "up")
     return interface(
         ports = [
-            port("bias", trunk),
-            port("vss", terminal("ground_pin", source = "bias_ground.rail")),
+            expose(port("bias"), trunk),
+            expose(port("vss"), terminal("ground_pin", source = "bias_ground.rail")),
         ],
     )
 
@@ -46,31 +46,31 @@ def core():
     Returns:
       The authored physical interface.
     """
-    borrowed = cells("borrowed", tie)
+    borrowed = cell("borrowed", subcell(tie))
     pair = row("pair", "M1 / M2", sd = "up")
     place_rows([
         borrowed,
-        rail("top", "vss"),
+        rail("top", net("vss")),
         pair,
     ])
     ports = []
     reqs = []
-    for net in ["inp", "inn"]:
-        entry, req = _port_of(net, gate(pair, net))
+    for signal in ["inp", "inn"]:
+        entry, req = _port_of(signal, gate(pair, net(signal)))
         ports.append(entry)
         reqs.extend(req)
-    for net in ["outn", "outp"]:
-        route = collect(net + "_track", contacts(pair, net), layer = "m2", side = "up")
-        ports.append(port(net, run(route.buses[0])))
-    for k, s in enumerate(contacts(pair, "vss")):
-        pin = terminal("ground%d" % k, source = "top.rail")
-        segment("ground_strap%d" % k, s, pin, layer = "m1", direction = "up")
+    for signal in ["outn", "outp"]:
+        route = collect(signal + "_track", contacts(pair, net(signal)), layer = "m2", side = "up")
+        ports.append(expose(port(signal), run(route.buses[0])))
+    for k, s in enumerate(contacts(pair, net("vss"))):
+        contact = terminal("ground%d" % k, source = "top.rail")
+        segment("ground_strap%d" % k, s, contact, layer = "m1", direction = "up")
 
     if pdk() == "sky130A":
         segment(
             "ground_to_callee",
             terminal("ground_to_callee.bottom", source = "top.rail"),
-            contacts(borrowed, "vss")[0],
+            contacts(borrowed, net("vss"))[0],
             layer = "m1",
             direction = "up",
         )
@@ -81,12 +81,12 @@ def core():
             top = "m4",
             at = terminal("ground_to_callee.bottom", source = "top.rail"),
         )
-        hi = land("ground_to_callee.hi", contacts(borrowed, "vss")[0], top = "m4")
+        hi = land("ground_to_callee.hi", contacts(borrowed, net("vss"))[0], top = "m4")
         segment("ground_to_callee", lo, hi, layer = "m4", direction = "up")
-    entry, req = _port_of("bias", contacts(borrowed, "bias"))
+    entry, req = _port_of("bias", contacts(borrowed, net("bias")))
     ports.append(entry)
     reqs.extend(req)
-    ports.append(port("vss", terminal("ground_pin", source = "top.rail")))
+    ports.append(expose(port("vss"), terminal("ground_pin", source = "top.rail")))
     return interface(ports = ports, requires_from_parent = reqs)
 
 def layout():
@@ -95,12 +95,12 @@ def layout():
     Returns:
       The authored physical interface.
     """
-    stage = cells("stage", core)
+    stage = cell("stage", subcell(core))
     place_rows([stage])
     ports = []
     reqs = []
-    for net in ["inp", "inn", "outn", "outp", "vss", "bias"]:
-        entry, req = _port_of(net, contacts(stage, net))
+    for signal in ["inp", "inn", "outn", "outp", "vss", "bias"]:
+        entry, req = _port_of(signal, contacts(stage, net(signal)))
         ports.append(entry)
         reqs.extend(req)
     return interface(ports = ports, requires_from_parent = reqs)

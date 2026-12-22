@@ -10,9 +10,9 @@ def layout():
     tail = row("tail", "M0", sd = "up")
     gap = least_gap(pair, tail, 100)
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         pair,
         tail,
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])

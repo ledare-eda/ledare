@@ -32,14 +32,14 @@ def pattern(r):
     """Row `r`'s nine places, each set's capacitor the next of the row above's."""
     return " ".join([_NAMES[(s + r) % 3] for s in _SETS])
 
-def _column(net, stops):
-    """`net`'s pin, a column on m3 from the cell's bottom edge to its top."""
-    points = [boundary(net + "_column.bottom", layer = column, side = "bottom")] + stops
-    points.append(boundary(net + "_column.top", layer = column, side = "top"))
+def _column(signal, stops):
+    """`signal`'s pin, a column on m3 from the cell's bottom edge to its top."""
+    points = [boundary(signal + "_column.bottom", layer = column, side = "bottom")] + stops
+    points.append(boundary(signal + "_column.top", layer = column, side = "top"))
     piece = None
     for k in range(len(points) - 1):
         piece = segment(
-            "%s_column.%d" % (net, k),
+            "%s_column.%d" % (signal, k),
             points[k],
             points[k + 1],
             layer = column,
@@ -64,7 +64,7 @@ def tile(r):
     declared = capacitor_units("r", pattern(r), legs = "down")
     exclude_fill(declared, why = "the row's units, one exclusion")
     place_rows([declared])
-    pads = contacts(declared, "top")
+    pads = contacts(declared, net("top"))
     top = via("r.top.drop", bottom = column, top = above_plate, cuts = "two_y")
     segment("r.top.run", top, pads[0], layer = above_plate, direction = "right")
     for k in range(len(pads) - 1):
@@ -77,17 +77,17 @@ def tile(r):
         )
 
     # Each capacitor's feet, left to right: of its net's, those at its places.
-    by_net = {net: contacts(declared, net) for net in _BOTTOMS}
+    by_net = {signal: contacts(declared, net(signal)) for signal in _BOTTOMS}
     feet = {}
     for name in pattern(r).split(" "):
-        net = _BOTTOM[name]
-        feet.setdefault(name, []).append(by_net[net][0])
-        by_net[net] = by_net[net][1:]
+        signal = _BOTTOM[name]
+        feet.setdefault(name, []).append(by_net[signal][0])
+        by_net[signal] = by_net[signal][1:]
     drops = {}
     tracks = []
     lasts = []
     for name in [_NAMES[(k + r) % 3] for k in range(3)]:
-        net = _BOTTOM[name]
+        signal = _BOTTOM[name]
         points = []
         for k, foot in enumerate(feet[name]):
             landing = via("r.%s.via%d" % (name, k), bottom = plate, top = above_plate, cuts = "two_y")
@@ -107,7 +107,7 @@ def tile(r):
             if k == 0:
                 tracks.append(track)
             above(bound(declared), track, name = "r.%s.held%d" % (name, k))
-        drops.setdefault(net, []).append(drop)
+        drops.setdefault(signal, []).append(drop)
 
     # Under the tracks, one of top's from its column to the row's last
     # foot, so that the lowest track faces top's metal in every tile, the
@@ -120,13 +120,13 @@ def tile(r):
     above(name = "r.channel", *([bound(declared)] + tracks + [guard_track]))
     top_column = _column("top", [guard, top])
     left_of(top_column, bound(declared), name = "top.r")
-    columns = [_column(net, list(reversed(drops[net]))) for net in _BOTTOMS]
+    columns = [_column(signal, list(reversed(drops[signal]))) for signal in _BOTTOMS]
     left_of(name = "columns", *([bound(declared)] + columns))
     left_of(end, columns[0], name = "r.top.guard_short")
     return interface(
-        ports = [port("top", run(top_column))] + [
-            port(net, run(col))
-            for net, col in zip(_BOTTOMS, columns)
+        ports = [expose(port("top"), run(top_column))] + [
+            expose(port(signal), run(col))
+            for signal, col in zip(_BOTTOMS, columns)
         ],
     )
 
@@ -138,23 +138,23 @@ def layout():
     Returns:
       The authored physical interface.
     """
-    rows = [cells("t%d" % r, subcell(tile, r)) for r in range(3)]
-    tie = rail("tie", "vss")
+    rows = [cell("t%d" % r, subcell(tile, r)) for r in range(3)]
+    tie = rail("tie", net("vss"))
     gaps = [exact_gap(rows[r], rows[r + 1], 0) for r in range(2)]
     gaps.append(exact_gap(rows[-1], tie, 4000))
     exclude_fill(why = "the tiles' exclusions, merged over the gaps between them", *rows)
     place_rows(rows + [tie], gaps = gaps)
     ports = []
-    for net in ["top"] + _BOTTOMS:
-        pins = [contacts(row, net)[0] for row in rows]
+    for signal in ["top"] + _BOTTOMS:
+        pins = [contacts(row, net(signal))[0] for row in rows]
         for r in range(2):
             segment(
-                "%s.join%d" % (net, r),
+                "%s.join%d" % (signal, r),
                 pins[r],
                 pins[r + 1],
                 layer = column,
                 direction = "down",
             )
-        ports.append(port(net, pins[0]))
-    ports.append(port("vss", terminal("tie.pin", source = "tie.rail")))
+        ports.append(expose(port(signal), pins[0]))
+    ports.append(expose(port("vss"), terminal("tie.pin", source = "tie.rail")))
     return interface(ports = ports)

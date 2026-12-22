@@ -10,13 +10,13 @@ def layout():
     Returns:
       The authored physical interface.
     """
-    top = rail("top", "s")
+    top = rail("top", net("s"))
     m1 = row("m1", "M1", sd = "up")
     m2 = row("m2", "M2", sd = "down")
-    mid = rail("mid", "s")
+    mid = rail("mid", net("s"))
     m3 = row("m3", "M3", sd = "down")
     m4 = row("m4", "M4", sd = "down")
-    bottom = rail("bottom", "s")
+    bottom = rail("bottom", net("s"))
     place_rows([
         top,
         m1,
@@ -26,29 +26,29 @@ def layout():
         m4,
         bottom,
     ])
-    m3_s = collect("m3.s.sd.collect", contacts(m3, "s"), layer = "m2", side = "down")
-    m3_d3 = collect("m3.d3.sd.collect", contacts(m3, "d3"), layer = "m2", side = "down")
-    m4_d4 = collect("m4.d4.sd.collect", contacts(m4, "d4"), layer = "m2", side = "down")
+    m3_s = collect("m3.s.sd.collect", contacts(m3, net("s")), layer = "m2", side = "down")
+    m3_d3 = collect("m3.d3.sd.collect", contacts(m3, net("d3")), layer = "m2", side = "down")
+    m4_d4 = collect("m4.d4.sd.collect", contacts(m4, net("d4")), layer = "m2", side = "down")
 
-    m1_d1 = access("m1.d1.sd.access", contacts(m1, "d1")[0], layer = "m2", side = "up")
-    m1_g1 = access("m1.g1.gate.access", gate(m1, "g1")[0], layer = "m2", side = "down")
-    m2_g2 = access("m2.g2.gate.access", gate(m2, "g2")[0], layer = "m2", side = "up")
-    m2_d2 = access("m2.d2.sd.access", contacts(m2, "d2")[0], layer = "m2", side = "down")
-    m3_g3 = access("m3.g3.gate.access", gate(m3, "g3")[0], layer = "m2", side = "up")
-    m4_g4 = access("m4.g4.gate.access", gate(m4, "g4")[0], layer = "m2", side = "up")
+    m1_d1 = access("m1.d1.sd.access", contacts(m1, net("d1"))[0], layer = "m2", side = "up")
+    m1_g1 = access("m1.g1.gate.access", gate(m1, net("g1"))[0], layer = "m2", side = "down")
+    m2_g2 = access("m2.g2.gate.access", gate(m2, net("g2"))[0], layer = "m2", side = "up")
+    m2_d2 = access("m2.d2.sd.access", contacts(m2, net("d2"))[0], layer = "m2", side = "down")
+    m3_g3 = access("m3.g3.gate.access", gate(m3, net("g3"))[0], layer = "m2", side = "up")
+    m4_g4 = access("m4.g4.gate.access", gate(m4, net("g4"))[0], layer = "m2", side = "up")
 
     top_0 = terminal("top.rail.0", source = "top.rail")
-    segment("m1.s.sd.strap", contacts(m1, "s")[0], top_0, layer = "m1", direction = "up")
+    segment("m1.s.sd.strap", contacts(m1, net("s"))[0], top_0, layer = "m1", direction = "up")
 
-    for k, pin in enumerate(contacts(m2, "s")):
+    for k, contact in enumerate(contacts(m2, net("s"))):
         r = terminal("mid.rail.%d" % (k + 1), source = "mid.rail")
         name = "m2.s.sd.strap" if k == 0 else "m2.s.sd.strap.%d" % (k + 1)
-        segment(name, pin, r, layer = "m1", direction = "down")
+        segment(name, contact, r, layer = "m1", direction = "down")
 
-    for k, pin in enumerate(contacts(m4, "s")):
+    for k, contact in enumerate(contacts(m4, net("s"))):
         r = terminal("bottom.rail.%d" % (k + 3), source = "bottom.rail")
         name = "m4.s.sd.strap" if k == 0 else "m4.s.sd.strap.%d" % (k + 1)
-        segment(name, pin, r, layer = "m1", direction = "down")
+        segment(name, contact, r, layer = "m1", direction = "down")
 
     top_end = terminal("top.rail.right.end", source = "top.rail")
     top_land = via("top.landing", bottom = "m1", top = "m3")
@@ -118,14 +118,14 @@ def layout():
 
     return interface(
         ports = [
-            port("d1", w_d1),
-            port("g1", w_g1),
-            port("g2", w_g2),
-            port("d2", w_d2),
-            port("g3", w_g3),
-            port("d3", m3_d3.buses[0]),
-            port("g4", w_g4),
-            port("d4", m4_d4.buses[0]),
-            port("s", bot_pin),
+            expose(port("d1"), w_d1),
+            expose(port("g1"), w_g1),
+            expose(port("g2"), w_g2),
+            expose(port("d2"), w_d2),
+            expose(port("g3"), w_g3),
+            expose(port("d3"), m3_d3.buses[0]),
+            expose(port("g4"), w_g4),
+            expose(port("d4"), m4_d4.buses[0]),
+            expose(port("s"), bot_pin),
         ],
     )

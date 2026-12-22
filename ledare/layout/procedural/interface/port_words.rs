@@ -1,15 +1,15 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The words that declare an interface and its ports: `port`, `forward`,
+//! The words that declare an interface and its ports: `expose`, `forward`,
 //! `forward_group`, `connect` and `interface`.
 
 use std::collections::BTreeSet;
 
-use circuit_references::Leaf;
 use procedural_host::{
     Call, Keywords, Place, described, known_keywords, no_keywords, str_of, strs,
 };
+use reference_kinds::Kind as Reference;
 use starlark::environment::GlobalsBuilder;
 use starlark::eval::Evaluator;
 use starlark::starlark_module;
@@ -23,8 +23,10 @@ use super::declared::{
     DeclValue, InterfaceValue, LineValue, RecordedInterface, ScriptConnectKind, ScriptLine,
     TrackedDecl, TrackedDeclKind,
 };
+use crate::cells::part_and_pin;
 use crate::host::Layout;
 use crate::recorder::Recorder;
+use crate::references::name_of;
 use crate::words::layout_call;
 
 fn validate_identifier_key(
@@ -75,14 +77,14 @@ fn listed_ports(call: &Call, keywords: &Keywords<'_>) -> starlark::Result<Vec<us
     let ports_val = keywords
         .get("ports")
         .ok_or_else(|| call.fail("`interface` requires `ports = [...]`"))?;
-    let wanted = "`port(...)`, `forward(...)`, or `forward_group(...)` declarations";
+    let wanted = "`expose(...)`, `forward(...)`, or `forward_group(...)` declarations";
     let Some(ports_list) = ListRef::from_value(ports_val) else {
         return Err(call.fail(format!(
             "`ports` is {}: expected a list of {wanted}",
             described(ports_val)
         )));
     };
-    let words = ["port", "forward", "forward_group"];
+    let words = ["expose", "forward", "forward_group"];
     let mut ports = Vec::with_capacity(ports_list.len());
     for item in ports_list.content() {
         ports.push(listed_decl(call, "ports", *item, &words, wanted)?.id);
@@ -138,15 +140,14 @@ fn listed_guarantees(
     let Some(g_val) = keywords.given("guarantees") else {
         return Ok(guarantees);
     };
-    let wanted = "`abut(...)`, `line_at(...)`, `continuable(...)`, `reaches(...)`, or \
-                  `reaches_group(...)`";
+    let wanted = "`abut(...)`, `line_at(...)`, `continuable(...)`, or `reaches(...)`";
     let Some(list) = ListRef::from_value(g_val) else {
         return Err(call.fail(format!(
             "`guarantees` is {}: expected a list of {wanted} declarations",
             described(g_val)
         )));
     };
-    let words = ["abut", "line_at", "continuable", "reaches", "reaches_group"];
+    let words = ["abut", "line_at", "continuable", "reaches"];
     for item in list.content() {
         let decl = listed_decl(call, "guarantees", *item, &words, wanted)?;
         if let TrackedDeclKind::LineAt { line, .. } = &recorder.interface_decls[decl.id].kind
@@ -185,18 +186,18 @@ fn listed_requirements(call: &Call, keywords: &Keywords<'_>) -> starlark::Result
 
 #[starlark_module]
 pub(super) fn port_words(builder: &mut GlobalsBuilder) {
-    /// Declare one public port (`port(name, access)` or
-    /// `port(name, *, sites = {...}, optional_sites = [...])`).
-    fn port<'v>(
-        #[starlark(require = pos)] name: Value<'v>,
+    /// Gives one port its access (`expose(port(...), access)` or
+    /// `expose(port(...), *, sites = {...}, optional_sites = [...])`).
+    fn expose<'v>(
+        #[starlark(require = pos)] port: Value<'v>,
         #[starlark(args)] args: UnpackTuple<Value<'v>>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = layout_call(eval, "port")?;
+        let call = layout_call(eval, "expose")?;
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "port", &keywords, &["sites", "optional_sites"])?;
-        let port_name = str_of(&call, "name", name, "a port name, a str")?.to_string();
+        known_keywords(&call, "expose", &keywords, &["sites", "optional_sites"])?;
+        let port_name = name_of(&call, "`expose`'s `port`", port, Reference::Port)?;
         let layout = Layout::of(call.host);
         let sites_kw = keywords.given("sites");
         let opt_kw = keywords.given("optional_sites");
@@ -205,7 +206,7 @@ pub(super) fn port_words(builder: &mut GlobalsBuilder) {
             ([access], None) => {
                 if opt_kw.is_some() {
                     return Err(
-                        call.fail("`optional_sites` requires `sites = {...}` on `port(...)`")
+                        call.fail("`optional_sites` requires `sites = {...}` on `expose(...)`")
                     );
                 }
                 let recorder = layout.recorder.borrow();
@@ -270,16 +271,18 @@ pub(super) fn port_words(builder: &mut GlobalsBuilder) {
             }
             ([_], Some(_)) => {
                 return Err(call.fail(
-                    "`port` takes either a positional `access` or keyword `sites = {...}`, not both",
+                    "`expose` takes either a positional `access` or keyword `sites = {...}`, not both",
                 ));
             }
             ([], None) => {
-                return Err(call
-                    .fail("`port` takes either a positional `access` or keyword `sites = {...}`"));
+                return Err(call.fail(
+                    "`expose` takes either a positional `access` or keyword `sites = {...}`",
+                ));
             }
             _ => {
-                return Err(call
-                    .fail("`port` takes at most two positional arguments: `port(name, access)`"));
+                return Err(call.fail(
+                    "`expose` takes at most two positional arguments: `expose(port(...), access)`",
+                ));
             }
         };
 
@@ -298,10 +301,10 @@ pub(super) fn port_words(builder: &mut GlobalsBuilder) {
             });
             id
         };
-        Ok(eval.heap().alloc(DeclValue { id, word: "port" }))
+        Ok(eval.heap().alloc(DeclValue { id, word: "expose" }))
     }
 
-    /// Whole-pin forward (`forward("X.pin")`) of a direct schematic child's
+    /// Whole-pin forward (`forward(pin("X.p"))`) of a direct schematic child's
     /// checked pin across this block or private subcell boundary.
     fn forward<'v>(
         #[starlark(require = pos)] pin: Value<'v>,
@@ -310,25 +313,16 @@ pub(super) fn port_words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = layout_call(eval, "forward")?;
         no_keywords(&call, "forward", kwargs)?;
-        let pin_str = str_of(&call, "pin", pin, "a child pin \"instance.port\", a str")?;
-        let Leaf::Pin(parsed) = Leaf::parse(pin_str).map_err(|_| {
-            call.fail(format!(
-                "`forward` pin {pin_str:?} is not \"instance.port\", such as \"XD.vss\""
-            ))
-        })?
-        else {
-            return Err(call.fail(format!(
-                "`forward` pin {pin_str:?} is not \"instance.port\", such as \"XD.vss\""
-            )));
-        };
+        let name = name_of(&call, "`forward`'s `pin`", pin, Reference::Pin)?;
+        let (instance, child_port) = part_and_pin(&name);
         let layout = Layout::of(call.host);
         let id = {
             let mut recorder = layout.recorder.borrow_mut();
             let id = recorder.interface_decls.len();
             recorder.interface_decls.push(TrackedDecl {
                 kind: TrackedDeclKind::Forward {
-                    instance: parsed.part.to_string(),
-                    child_port: parsed.pin.to_string(),
+                    instance,
+                    child_port,
                 },
                 place: call.place,
                 consumers: Vec::new(),
@@ -341,7 +335,7 @@ pub(super) fn port_words(builder: &mut GlobalsBuilder) {
         }))
     }
 
-    /// Whole-pin group forward (`forward_group("X", "group", without = [...])`)
+    /// Whole-pin group forward (`forward_group(part("X"), "group", without = [...])`)
     /// expanding in canonical schematic port-group order.
     fn forward_group<'v>(
         #[starlark(require = pos)] instance: Value<'v>,
@@ -352,16 +346,12 @@ pub(super) fn port_words(builder: &mut GlobalsBuilder) {
         let call = layout_call(eval, "forward_group")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "forward_group", &keywords, &["without"])?;
-        let instance = str_of(
+        let instance = name_of(
             &call,
-            "instance",
+            "`forward_group`'s `instance`",
             instance,
-            "a direct schematic instance name, a str",
-        )?
-        .to_string();
-        if instance.is_empty() {
-            return Err(call.fail("`forward_group` instance name must be non-empty"));
-        }
+            Reference::Part,
+        )?;
         let group = str_of(&call, "group", group, "a child port group name, a str")?.to_string();
         if group.is_empty() {
             return Err(call.fail("`forward_group` group name must be non-empty"));
@@ -426,7 +416,7 @@ pub(super) fn port_words(builder: &mut GlobalsBuilder) {
             &keywords,
             &["all_of", "any_of", "all_sites"],
         )?;
-        let port_name = str_of(&call, "port", port, "a port name, a str")?.to_string();
+        let port_name = name_of(&call, "`connect`'s `port`", port, Reference::Port)?;
         let all_of = keywords.given("all_of");
         let any_of = keywords.given("any_of");
         let all_sites = keywords.given("all_sites");

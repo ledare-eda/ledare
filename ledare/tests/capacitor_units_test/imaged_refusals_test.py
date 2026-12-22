@@ -120,9 +120,9 @@ _PLACED = """    place_rows([upper, tie, lower], images = images)
         why = "the image rows stand at equal distances from the substrate tie",
     )
 """
-_PINNED_APART = """    pin_top = rail("pin_top", "vss")
-    pin_mid = rail("pin_mid", "vss")
-    pin_bot = rail("pin_bot", "vss")
+_PINNED_APART = """    pin_top = rail("pin_top", net("vss"))
+    pin_mid = rail("pin_mid", net("vss"))
+    pin_bot = rail("pin_bot", net("vss"))
     place_rows(
         [pin_top, pin_mid, pin_bot, upper, tie, lower],
         gaps = [exact_gap(pin_top, pin_mid, 300), exact_gap(pin_mid, pin_bot, 300), least_gap(pin_bot, upper, 10000)],

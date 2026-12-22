@@ -10,15 +10,15 @@ def layout():
     loads = row("loads", "M3 M4", sd = "down")
     pair = row("pair", "M1 M2", sd = "up")
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         loads,
         pair,
         row("tail", "M0", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
 
-    [upper] = contacts(loads, "outn")
-    [lower] = contacts(pair, "outn")
+    [upper] = contacts(loads, net("outn"))
+    [lower] = contacts(pair, net("outn"))
     reach = access("upper_reach", upper, layer = "m2", side = "down")
     down = segment(
         "upper_down",
@@ -41,4 +41,4 @@ def layout():
         attach = {upper: lower},
         about = (upper, lower),
     )
-    return interface(ports = [port("outn", low.counterpart(up))])
+    return interface(ports = [expose(port("outn"), low.counterpart(up))])

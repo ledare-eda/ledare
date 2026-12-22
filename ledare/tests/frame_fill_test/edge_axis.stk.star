@@ -32,10 +32,10 @@ def _route(x, upper, tie, lower):
     Returns:
       The image of the frame's lower half.
     """
-    [u_top] = contacts(upper, "top_" + x)
-    [l_top] = contacts(lower, "top_" + x)
-    [u_foot] = contacts(upper, "bn_" + x)
-    [l_foot] = contacts(lower, "bp_" + x)
+    [u_top] = contacts(upper, net("top_" + x))
+    [l_top] = contacts(lower, net("top_" + x))
+    [u_foot] = contacts(upper, net("bn_" + x))
+    [l_foot] = contacts(lower, net("bp_" + x))
 
     # Upper half: bn right and up to the top edge, top left and up to the top edge.
     u_via = via(upper.name + ".bn.via", bottom = plate, top = above_plate)
@@ -77,16 +77,16 @@ def _route(x, upper, tie, lower):
     left_of(top_mid, bound(lower), lower_side.counterpart(bn_col), name = lower.name + ".cols")
     left_of(top_mid, bound(tie), bn_col, name = "tie_%s.cols" % x)
     return lower_side, [
-        port("bn_" + x, bn_col),
-        port("bp_" + x, lower_side.counterpart(bn_col)),
-        port("top_" + x, run(top_mid)),
+        expose(port("bn_" + x), bn_col),
+        expose(port("bp_" + x), lower_side.counterpart(bn_col)),
+        expose(port("top_" + x), run(top_mid)),
     ]
 
 def _rows(x, upper, lower):
     """Frame `x`'s rows: `upper` over its tie over `lower`."""
     return [
         capacitor_units("upper_" + x, upper, legs = "up"),
-        rail("tie_" + x, "vss"),
+        rail("tie_" + x, net("vss")),
         capacitor_units("lower_" + x, lower, legs = "down"),
     ]
 
@@ -149,5 +149,5 @@ def layout():
 
     # The right edge's end of the rail, its own image about the tie's height.
     correspondence("edge_axis", [(edge, edge)], kind = "mirror_y", about = (tie, tie), free = ["y"])
-    ports.append(port("vss", vss_rail))
+    ports.append(expose(port("vss"), vss_rail))
     return interface(ports = ports)

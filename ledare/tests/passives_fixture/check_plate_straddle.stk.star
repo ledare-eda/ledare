@@ -12,7 +12,7 @@ def layout():
     Returns:
       The authored physical interface.
     """
-    child = cells("child", "X1")
+    child = cell("child", part("X1"))
     place_rows([child])
     left = boundary("left", layer = "m2", side = "left")
     right = boundary("right", layer = "m2", side = "right")
@@ -20,8 +20,8 @@ def layout():
     statement(line_at(midline(across), y = p().pin_y))
     return interface(
         ports = [
-            port("b", contacts(child, "b")[0]),
-            port("vss", contacts(child, "vss")[0]),
-            port("n", across),
+            expose(port("b"), contacts(child, net("b"))[0]),
+            expose(port("vss"), contacts(child, net("vss"))[0]),
+            expose(port("n"), across),
         ],
     )

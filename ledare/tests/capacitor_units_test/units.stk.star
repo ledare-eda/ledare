@@ -18,18 +18,18 @@ plate = "m4" if pdk() == "gf180mcuD" else "m3"
 above_plate = "m5" if pdk() == "gf180mcuD" else "m4"
 column = "m3"
 
-def _column(net, stops):
-    """`net`'s pin, a column on m3 from the cell's bottom edge to its top.
+def _column(name, stops):
+    """`name`'s pin, a column on m3 from the cell's bottom edge to its top.
 
     It passes through `stops`, from the bottom up; gives its top piece,
     which it exports.
     """
-    points = [boundary(net + "_column.bottom", layer = column, side = "bottom")] + stops
-    points.append(boundary(net + "_column.top", layer = column, side = "top"))
+    points = [boundary(name + "_column.bottom", layer = column, side = "bottom")] + stops
+    points.append(boundary(name + "_column.top", layer = column, side = "top"))
     piece = None
     for k in range(len(points) - 1):
         piece = segment(
-            "%s_column.%d" % (net, k),
+            "%s_column.%d" % (name, k),
             points[k],
             points[k + 1],
             layer = column,
@@ -40,14 +40,14 @@ def _column(net, stops):
 def _nets(placed, row):
     """The nets of `row`'s feet, left to right, each once."""
     feet = []
-    for name, pin in placed.pins.items():
+    for name, contact in placed.pins.items():
         parts = name.split(".")
         if len(parts) == 4 and parts[0] == row.name and parts[2] == "b":
-            feet.append(pin)
+            feet.append(contact)
     nets = []
-    for pin in sorted(feet, key = lambda pin: pin.rect.cx):
-        if pin.net not in nets:
-            nets.append(pin.net)
+    for contact in sorted(feet, key = lambda contact: contact.rect.cx):
+        if contact.net not in nets:
+            nets.append(contact.net)
     return nets
 
 def _channel(row, nets, below):
@@ -63,17 +63,17 @@ def _channel(row, nets, below):
     """
     drops = {}
     tracks = []
-    for net in nets:
+    for signal in nets:
         points = []
-        for k, foot in enumerate(contacts(row, net)):
+        for k, foot in enumerate(contacts(row, signal)):
             landing = via(
-                "%s.%s.via%d" % (row.name, net, k),
+                "%s.%s.via%d" % (row.name, signal.name, k),
                 bottom = plate,
                 top = above_plate,
                 cuts = p().channel_cuts or None,
             )
             segment(
-                "%s.%s.stub%d" % (row.name, net, k),
+                "%s.%s.stub%d" % (row.name, signal.name, k),
                 foot,
                 landing,
                 layer = plate,
@@ -82,7 +82,7 @@ def _channel(row, nets, below):
             )
             points.append(landing)
         drop = via(
-            "%s.%s.drop" % (row.name, net),
+            "%s.%s.drop" % (row.name, signal.name),
             bottom = column,
             top = above_plate,
             cuts = p().channel_cuts or None,
@@ -90,7 +90,7 @@ def _channel(row, nets, below):
         points.append(drop)
         for k in range(len(points) - 1):
             track = segment(
-                "%s.%s.track%d" % (row.name, net, k),
+                "%s.%s.track%d" % (row.name, signal.name, k),
                 points[k],
                 points[k + 1],
                 layer = above_plate,
@@ -98,8 +98,8 @@ def _channel(row, nets, below):
             )
             if k == 0:
                 tracks.append(track)
-            above(bound(row), track, name = "%s.%s.held%d" % (row.name, net, k))
-        drops[net] = drop
+            above(bound(row), track, name = "%s.%s.held%d" % (row.name, signal.name, k))
+        drops[signal] = drop
     above(name = row.name + ".channel", *([bound(row)] + tracks + below))
     return drops
 
@@ -108,7 +108,7 @@ def _top(row):
 
     Gives the via, the top plates' column's stop at the row.
     """
-    pads = contacts(row, "top")
+    pads = contacts(row, net("top"))
     drop = via(row.name + ".top.drop", bottom = column, top = above_plate)
     segment(row.name + ".top.run", drop, pads[0], layer = above_plate, direction = "right")
     for k in range(len(pads) - 1):
@@ -125,7 +125,7 @@ def _turns(pattern, turn):
     """Each capacitor of `pattern` turned `turn`, none where it is 0."""
     if not turn:
         return {}
-    return {name: turn for name in pattern.split() if name != "-"}
+    return {part(name): turn for name in pattern.split() if name != "-"}
 
 def layout():
     """The rows, their channels, the columns and the tie's run to vss.
@@ -154,7 +154,7 @@ def layout():
     gaps = []
     if p().channel != None:
         gaps = [exact_gap(upper, lower, p().channel)]
-    tie = rail("tie", "vss")
+    tie = rail("tie", net("vss"))
     placed = place_rows([upper, lower, tie], gaps = gaps)
 
     upper_nets = _nets(placed, upper)
@@ -170,15 +170,15 @@ def layout():
     # The bottom plates' columns right of the rows, in the order of their
     # nets' first feet, the upper row's first, each through its drops from
     # the bottom up, then vss's, which the tie's rail runs on to.
-    nets = upper_nets + [net for net in lower_nets if net not in upper_nets]
+    nets = upper_nets + [signal for signal in lower_nets if signal not in upper_nets]
     net_columns = []
-    for net in nets:
+    for signal in nets:
         stops = []
-        if net in lower_drops:
-            stops.append(lower_drops[net])
-        if net in upper_drops:
-            stops.append(upper_drops[net])
-        net_columns.append((net, _column(net, stops)))
+        if signal in lower_drops:
+            stops.append(lower_drops[signal])
+        if signal in upper_drops:
+            stops.append(upper_drops[signal])
+        net_columns.append((signal, _column(signal.name, stops)))
     rail_end = terminal("tie.end", source = "tie.rail")
     vss_drop = via("vss.drop", bottom = "m1", top = column)
     segment("vss.rail", rail_end, vss_drop, layer = "m1", direction = "right", continues = True)
@@ -187,7 +187,7 @@ def layout():
     left_of(name = "columns.upper", *([bound(upper)] + columns))
     left_of(bound(lower), columns[0], name = "columns.lower")
     return interface(
-        ports = [port("top", run(top_column))] +
-                [port(net, run(col)) for net, col in net_columns] +
-                [port("vss", run(vss_column))],
+        ports = [expose(port("top"), run(top_column))] +
+                [expose(port(signal), run(col)) for signal, col in net_columns] +
+                [expose(port("vss"), run(vss_column))],
     )

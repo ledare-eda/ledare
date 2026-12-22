@@ -39,14 +39,14 @@ def _patterns(g):
         " ".join(["C5"] * 8 + ["C4"] * 4 + ["C3"] * 2 + ["C2", _TAILS[g]]),
     ]
 
-def _column(net, stops):
-    """`net`'s pin, a column on m3 from the cell's bottom edge to its top."""
-    points = [boundary(net + "_column.bottom", layer = column, side = "bottom")] + stops
-    points.append(boundary(net + "_column.top", layer = column, side = "top"))
+def _column(signal, stops):
+    """`signal`'s pin, a column on m3 from the cell's bottom edge to its top."""
+    points = [boundary(signal + "_column.bottom", layer = column, side = "bottom")] + stops
+    points.append(boundary(signal + "_column.top", layer = column, side = "top"))
     piece = None
     for k in range(len(points) - 1):
         piece = segment(
-            "%s_column.%d" % (net, k),
+            "%s_column.%d" % (signal, k),
             points[k],
             points[k + 1],
             layer = column,
@@ -57,14 +57,14 @@ def _column(net, stops):
 def _nets(placed, row):
     """The nets of `row`'s feet, left to right, each once."""
     feet = []
-    for name, pin in placed.pins.items():
+    for name, contact in placed.pins.items():
         parts = name.split(".")
         if len(parts) == 4 and parts[0] == row.name and parts[2] == "b":
-            feet.append(pin)
+            feet.append(contact)
     nets = []
-    for pin in sorted(feet, key = lambda pin: pin.rect.cx):
-        if pin.net not in nets:
-            nets.append(pin.net)
+    for contact in sorted(feet, key = lambda contact: contact.rect.cx):
+        if contact.net not in nets:
+            nets.append(contact.net)
     return nets
 
 def _channel(row, nets, below):
@@ -75,17 +75,17 @@ def _channel(row, nets, below):
     """
     drops = {}
     tracks = []
-    for net in nets:
+    for signal in nets:
         points = []
-        for k, foot in enumerate(contacts(row, net)):
+        for k, foot in enumerate(contacts(row, signal)):
             landing = via(
-                "%s.%s.via%d" % (row.name, net, k),
+                "%s.%s.via%d" % (row.name, signal.name, k),
                 bottom = plate,
                 top = above_plate,
                 cuts = "two_y",
             )
             segment(
-                "%s.%s.stub%d" % (row.name, net, k),
+                "%s.%s.stub%d" % (row.name, signal.name, k),
                 foot,
                 landing,
                 layer = plate,
@@ -93,7 +93,7 @@ def _channel(row, nets, below):
             )
             points.append(landing)
         drop = via(
-            "%s.%s.drop" % (row.name, net),
+            "%s.%s.drop" % (row.name, signal.name),
             bottom = column,
             top = above_plate,
             cuts = "two_y",
@@ -101,7 +101,7 @@ def _channel(row, nets, below):
         points.append(drop)
         for k in range(len(points) - 1):
             track = segment(
-                "%s.%s.track%d" % (row.name, net, k),
+                "%s.%s.track%d" % (row.name, signal.name, k),
                 points[k],
                 points[k + 1],
                 layer = above_plate,
@@ -109,14 +109,14 @@ def _channel(row, nets, below):
             )
             if k == 0:
                 tracks.append(track)
-            above(bound(row), track, name = "%s.%s.held%d" % (row.name, net, k))
-        drops[net] = drop
+            above(bound(row), track, name = "%s.%s.held%d" % (row.name, signal.name, k))
+        drops[signal] = drop
     above(name = row.name + ".channel", *([bound(row)] + tracks + below))
     return drops
 
 def _top(row):
     """`row`'s top plates joined over them, left to a via down to their column."""
-    pads = contacts(row, "top")
+    pads = contacts(row, net("top"))
     drop = via(row.name + ".top.drop", bottom = column, top = above_plate, cuts = "two_y")
     segment(row.name + ".top.run", drop, pads[0], layer = above_plate, direction = "right")
     for k in range(len(pads) - 1):
@@ -155,24 +155,24 @@ def tile(g):
     for k, row in enumerate(rows):
         below = [bound(rows[k + 1])] if k + 1 < len(rows) else []
         drops = _channel(row, _nets(placed, row), below)
-        for net, drop in drops.items():
-            track_drops.setdefault(net, []).append(drop)
+        for signal, drop in drops.items():
+            track_drops.setdefault(signal, []).append(drop)
 
     top_column = _column("top", [_top(row) for row in reversed(rows)])
     for row in rows:
         left_of(top_column, bound(row), name = "top." + row.name)
     tail = _BOTTOM.get(_TAILS[g], "")
     columns = [
-        _column(net, list(reversed(track_drops[net])))
-        for net in _NETS + [tail]
+        _column(signal, list(reversed(track_drops[net(signal)])))
+        for signal in _NETS + [tail]
     ]
     left_of(name = "columns", *([top_column] + columns))
     for row in rows:
         left_of(name = "columns." + row.name, *([bound(row)] + columns))
     return interface(
-        ports = [port("top", run(top_column))] + [
-            port(net, run(col))
-            for net, col in zip(_NETS + [tail], columns)
+        ports = [expose(port("top"), run(top_column))] + [
+            expose(port(signal), run(col))
+            for signal, col in zip(_NETS + [tail], columns)
         ],
     )
 
@@ -184,8 +184,8 @@ def layout():
     Returns:
       The authored physical interface.
     """
-    rows = [cells("t%d" % g, subcell(tile, g)) for g in range(4)]
-    tie = rail("tie", "vss")
+    rows = [cell("t%d" % g, subcell(tile, g)) for g in range(4)]
+    tie = rail("tie", net("vss"))
     gaps = [exact_gap(rows[g], rows[g + 1], 20000) for g in range(3)]
     gaps.append(exact_gap(rows[-1], tie, 20000))
     place_rows(rows + [tie], gaps = gaps)
@@ -194,24 +194,24 @@ def layout():
     # gaps; the top tile's pins, and the tail's of each tile that draws its
     # net alone, the block's.
     ports = []
-    for net in ["top"] + _NETS:
-        pins = [contacts(row, net)[0] for row in rows]
+    for signal in ["top"] + _NETS:
+        pins = [contacts(row, net(signal))[0] for row in rows]
         for g in range(3):
             segment(
-                "%s.join%d" % (net, g),
+                "%s.join%d" % (signal, g),
                 pins[g],
                 pins[g + 1],
                 layer = column,
                 direction = "down",
             )
-        ports.append(port(net, pins[0]))
-    [b1_upper] = contacts(rows[1], "b1")
-    [b1_lower] = contacts(rows[2], "b1")
+        ports.append(expose(port(signal), pins[0]))
+    [b1_upper] = contacts(rows[1], net("b1"))
+    [b1_lower] = contacts(rows[2], net("b1"))
     segment("b1.join", b1_upper, b1_lower, layer = column, direction = "down")
-    ports.append(port("b1", b1_upper))
-    ports.append(port("b0", contacts(rows[0], "b0")[0]))
-    ports.append(port("bd", contacts(rows[3], "bd")[0]))
+    ports.append(expose(port("b1"), b1_upper))
+    ports.append(expose(port("b0"), contacts(rows[0], net("b0"))[0]))
+    ports.append(expose(port("bd"), contacts(rows[3], net("bd"))[0]))
 
     # The substrate's tie, its rail the block's pin.
-    ports.append(port("vss", terminal("tie.pin", source = "tie.rail")))
+    ports.append(expose(port("vss"), terminal("tie.pin", source = "tie.rail")))
     return interface(ports = ports)

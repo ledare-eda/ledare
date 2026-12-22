@@ -10,17 +10,17 @@ against MB, so both take it.
 
 def layout():
     """The two frames, side by side, the gap between them pinned."""
-    power = rail("power", "vss")
+    power = rail("power", net("vss"))
     a = row("a", "MA MB", sd = "up")
-    ground = rail("ground", "vss")
+    ground = rail("ground", net("vss"))
     first = frame(
         "first",
         [power, a, ground],
         gaps = [exact_gap(power, a, 600), exact_gap(a, ground, 600)],
     )
-    power2 = rail("power2", "vss")
+    power2 = rail("power2", net("vss"))
     b = row("b", "MB", sd = "up")
-    ground2 = rail("ground2", "vss")
+    ground2 = rail("ground2", net("vss"))
     second = frame(
         "second",
         [power2, b, ground2],

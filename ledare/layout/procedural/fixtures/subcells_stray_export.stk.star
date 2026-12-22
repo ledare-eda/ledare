@@ -12,24 +12,24 @@ def core():
     place_rows([
         pair,
         tail,
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
     return interface(ports = [
-        port("inp", gate(pair, "inp")[0]),
-        port("inn", gate(pair, "inn")[0]),
-        port("bias", gate(tail, "bias")[0]),
-        port("outp", contacts(pair, "outp")[0]),
-        port("outn", contacts(pair, "outn")[0]),
-        port("tail", contacts(pair, "tail")[0]),
-        port("vss", terminal("ground_pin", source = "ground.rail")),
+        expose(port("inp"), gate(pair, net("inp"))[0]),
+        expose(port("inn"), gate(pair, net("inn"))[0]),
+        expose(port("bias"), gate(tail, net("bias"))[0]),
+        expose(port("outp"), contacts(pair, net("outp"))[0]),
+        expose(port("outn"), contacts(pair, net("outn"))[0]),
+        expose(port("tail"), contacts(pair, net("tail"))[0]),
+        expose(port("vss"), terminal("ground_pin", source = "ground.rail")),
     ])
 
 def layout():
     """The rest, the core's subcell among it."""
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
-        cells("cores", core),
+        cell("cores", subcell(core)),
         resistors("bias", "R0 R1 R2", tap = "down"),
         capacitors("cap", "C0", contacts = "left"),
     ])

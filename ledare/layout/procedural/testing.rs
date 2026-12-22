@@ -312,11 +312,11 @@ pub(crate) fn error(text: &str) -> String {
 /// The rows that every test that places rows places, each bound to its name
 /// on the one line: the loads, the pair and the tail between a rail of each
 /// supply.
-pub(crate) const BOUND: &str = "top = rail(\"top\", \"vdd\"); \
+pub(crate) const BOUND: &str = "top = rail(\"top\", net(\"vdd\")); \
      loads = row(\"loads\", \"M3 M4\", sd = \"down\"); \
      pair = row(\"pair\", \"M1 M2\", sd = \"up\"); \
      tail = row(\"tail\", \"M0\", sd = \"up\"); \
-     ground = rail(\"ground\", \"vss\")";
+     ground = rail(\"ground\", net(\"vss\"))";
 
 /// `BOUND`'s rows as `place_rows` takes them.
 pub(crate) const ROWS: &str = "[top, loads, pair, tail, ground]";

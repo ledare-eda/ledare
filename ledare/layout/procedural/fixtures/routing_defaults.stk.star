@@ -13,16 +13,16 @@ def layout():
     pair = row("pair", "M1 M2", sd = "up")
     tail = row("tail", "M0", sd = "up")
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         loads,
         pair,
         tail,
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
 
     rail_pin = terminal("ground_pin", source = "ground.rail")
-    [bias] = gate(tail, "bias")
-    track = collect("vss_track", contacts(tail, "vss"), layer = "m2", side = "down")
+    [bias] = gate(tail, net("bias"))
+    track = collect("vss_track", contacts(tail, net("vss")), layer = "m2", side = "down")
     column = land("vss_column", track, top = "m3")
     foot = via("ground_via", bottom = "m1", top = "m2")
     strap = segment("ground_strap", rail_pin, foot, layer = "m1", direction = "up")
@@ -38,15 +38,15 @@ def layout():
         layer = "m4",
         direction = "right",
     )
-    [inp] = gate(pair, "inp")
-    [inn] = gate(pair, "inn")
+    [inp] = gate(pair, net("inp"))
+    [inn] = gate(pair, net("inn"))
     image("stub_image", [stub], kind = "mirror_x", attach = {}, about = (inp, inn))
     left_of(foot, column)
     above(bound(tail), corner, reach.landing)
     return interface(
         ports = [
-            port("vss", out),
-            port("inp", inp),
-            port("inn", inn),
+            expose(port("vss"), out),
+            expose(port("inp"), inp),
+            expose(port("inn"), inn),
         ],
     )

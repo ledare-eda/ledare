@@ -7,7 +7,7 @@ use crate::testing::{BOUND, ROWS, error, program};
 /// pair's input gates, `inp` and `inn`, without its place.
 fn refusal(routing: &str) -> String {
     let shown = error(&program(&format!(
-        "{BOUND}; place_rows({ROWS})\n[inp] = gate(pair, \"inp\")\n[inn] = gate(pair, \"inn\")\n\
+        "{BOUND}; place_rows({ROWS})\n[inp] = gate(pair, net(\"inp\"))\n[inn] = gate(pair, net(\"inn\"))\n\
          stub = segment(\"stub\", junction(\"a\", layer = \"m3\"), junction(\"b\", layer = \
          \"m3\"), layer = \"m3\", direction = \"right\")\n{routing}\n"
     )));
@@ -75,8 +75,8 @@ fn an_image_refuses_its_arguments_in_its_words() {
 #[test]
 fn a_counterpart_is_the_copy_and_an_attached_terminal_its_image() {
     let shown = error(&program(&format!(
-        "{BOUND}; place_rows({ROWS})\n[outn] = contacts(pair, \"outn\")\n\
-         [outp] = contacts(pair, \"outp\")\n\
+        "{BOUND}; place_rows({ROWS})\n[outn] = contacts(pair, net(\"outn\"))\n\
+         [outp] = contacts(pair, net(\"outp\"))\n\
          reach = access(\"reach\", outn, layer = \"m2\", side = \"up\")\n\
          i = image(\"i\", [reach], kind = \"mirror_x\", attach = {{outn: outp}}, about = (outn, \
          outp))\n\
@@ -94,16 +94,16 @@ fn image_records_cell_pin_pairs_from_attach_not_about() {
     use crate::run;
     use crate::testing::dac_inputs;
     let text = program(
-        "comparator = cells(\"comparator\", \"XC\"); \
+        "comparator = cell(\"comparator\", part(\"XC\")); \
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = \
-         [\"XP\"]); place_rows([comparator, arrays])\n\
-         [inp] = contacts(comparator, \"topp\")\n\
-         [inn] = contacts(comparator, \"topn\")\n\
+         [part(\"XP\")]); place_rows([comparator, arrays])\n\
+         [inp] = contacts(comparator, net(\"topp\"))\n\
+         [inn] = contacts(comparator, net(\"topn\"))\n\
          lp = land(\"lp\", inp, top = \"m4\")\n\
          ln = land(\"ln\", inn, top = \"m4\")\n\
          segment(\"sp\", lp, junction(\"jp\", layer = \"m4\"), layer = \"m4\", direction = \"up\")\n\
          segment(\"sn\", ln, junction(\"jn\", layer = \"m4\"), layer = \"m4\", direction = \"up\")\n\
-         [vssp, vssn] = contacts(arrays, \"vss\")\n\
+         [vssp, vssn] = contacts(arrays, net(\"vss\"))\n\
          vp = land(\"vp\", vssp, top = \"m2\")\n\
          j = junction(\"j\", layer = \"m2\")\n\
          s = segment(\"s\", vp, j, layer = \"m2\", direction = \"down\")\n\

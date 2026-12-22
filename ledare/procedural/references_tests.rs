@@ -8,7 +8,7 @@ use crate::testing::{error, outcome, parameters, run};
 fn a_reference_shows_its_kind_and_gives_its_name() {
     assert_eq!(
         outcome("note(net(\"M1.d\"))\nnote(pin(\"M1.d\").name)\nnote(dir(net(\"a\")))\n"),
-        "net(\"M1.d\")\n\"M1.d\"\n[\"name\"]\n"
+        "net(\"M1.d\")\n\"M1.d\"\n[\"name\", \"port_group\"]\n"
     );
 }
 

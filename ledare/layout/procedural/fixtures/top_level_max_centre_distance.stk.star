@@ -6,4 +6,4 @@
 max_centre_distance(None, None, None)
 
 def layout():
-    place_rows([rail("ground", "vss")])
+    place_rows([rail("ground", net("vss"))])

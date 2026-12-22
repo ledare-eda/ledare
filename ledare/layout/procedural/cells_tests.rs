@@ -12,10 +12,10 @@ use crate::testing::{dac_inputs, dac_outcome, program, top_level};
 
 /// The DAC's rows: its comparator above its arrays, abutting, and the
 /// arrays' top plates meeting the comparator's inputs.
-const DAC: &str = "comparator = cells(\"comparator\", \"XC\")\n\
-     arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-     meet(contact_set(comparator, \"topp\"), contact_set(left(arrays), \"topp\"))\n\
-     meet(contact_set(comparator, \"topn\"), contact_set(right(arrays), \"topn\"))\n\
+const DAC: &str = "comparator = cell(\"comparator\", part(\"XC\"))\n\
+     arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
+     meet(contact_set(comparator, net(\"topp\")), contact_set(left(arrays), net(\"topp\")))\n\
+     meet(contact_set(comparator, net(\"topn\")), contact_set(right(arrays), net(\"topn\")))\n\
      rows = place_rows([comparator, arrays], gaps = [exact_gap(comparator, arrays, 0)])\n";
 
 /// The first line of what `text` gives with the DAC's inputs.
@@ -30,10 +30,11 @@ fn dac_error(text: &str) -> String {
 #[test]
 fn the_rows_of_cells_words_are_refused_at_the_top_level() {
     for (word, call) in [
-        ("cells", "cells(\"comparator\", \"XC\")"),
+        ("cell", "cell(\"comparator\", part(\"XC\"))"),
+        ("cells", "cells(\"arrays\", \"XP | XN\")"),
         ("left", "left(1)"),
         ("right", "right(1)"),
-        ("contact_set", "contact_set(1, \"topp\")"),
+        ("contact_set", "contact_set(1, net(\"topp\"))"),
         ("meet", "meet(1, 2)"),
         ("line_up", "line_up(1, 2)"),
         ("exclude_fill", "exclude_fill(1, why = \"w\")"),
@@ -63,12 +64,12 @@ fn a_cells_pin_enters_the_graph_with_what_meets_it() {
     // The pin that `interface(...)` alone names forwards through, and is no node; the
     // one that a landing stands at is a node, after the landing.
     let text = program(&format!(
-        "{DAC}[vdd] = contacts(comparator, \"vdd\")\n\
-         [vss] = contacts(comparator, \"vss\")\n\
+        "{DAC}[vdd] = contacts(comparator, net(\"vdd\"))\n\
+         [vss] = contacts(comparator, net(\"vss\"))\n\
          rise = land(\"vss_rise\", vss, top = \"m2\")\n\
          segment(\"vss_up\", rise, boundary(\"vss_top\", layer = \"m2\", side = \"top\"), \
          layer = \"m2\", direction = \"up\")\n\
-         return interface(ports = [port(\"vdd\", vdd)])\n"
+         return interface(ports = [expose(port(\"vdd\"), vdd)])\n"
     ));
     let outputs = run(&dac_inputs(&text)).unwrap_or_else(|e| panic!("{e:?}"));
     let graph = outputs
@@ -113,14 +114,14 @@ fn a_cells_pin_enters_the_graph_with_what_meets_it() {
 #[test]
 fn exports_of_one_port_are_one_entry_in_their_order() {
     let text = program(&format!(
-        "{DAC}arr = contacts(arrays, \"vss\")\n\
+        "{DAC}arr = contacts(arrays, net(\"vss\"))\n\
          return interface(\n\
              ports = [\n\
-                 port(\"vss\", sites = {{\"cmp\": terminal(\"a\", source = \"comparator.XC.vss\"), \
+                 expose(port(\"vss\"), sites = {{\"cmp\": terminal(\"a\", source = \"comparator.XC.vss\"), \
          \"xp\": arr[0], \"xn\": arr[1]}}),\n\
-                 port(\"vdd\", terminal(\"b\", source = \"comparator.XC.vdd\")),\n\
+                 expose(port(\"vdd\"), terminal(\"b\", source = \"comparator.XC.vdd\")),\n\
              ],\n\
-             requires_from_parent = [connect(\"vss\", any_of = [\"cmp\", \"xp\", \"xn\"])],\n\
+             requires_from_parent = [connect(port(\"vss\"), any_of = [\"cmp\", \"xp\", \"xn\"])],\n\
          )\n"
     ));
     let outputs = run(&dac_inputs(&text)).unwrap_or_else(|e| panic!("{e:?}"));
@@ -209,10 +210,10 @@ fn a_line_up_writes_the_declarations_and_moves_the_row_as_a_meet_does() {
     // the arrays' halves move as the meets move them, the rows stacked by
     // the rules, and nothing is written for the drawing to check touching.
     let text = program(
-        "comparator = cells(\"comparator\", \"XC\")\n\
-         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         line_up(contact_set(comparator, \"topp\"), contact_set(left(arrays), \"topp\"))\n\
-         line_up(contact_set(comparator, \"topn\"), contact_set(right(arrays), \"topn\"))\n\
+        "comparator = cell(\"comparator\", part(\"XC\"))\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
+         line_up(contact_set(comparator, net(\"topp\")), contact_set(left(arrays), net(\"topp\")))\n\
+         line_up(contact_set(comparator, net(\"topn\")), contact_set(right(arrays), net(\"topn\")))\n\
          place_rows([comparator, arrays])\n",
     );
     let lined = run(&dac_inputs(&text)).unwrap_or_else(|e| panic!("{e:?}"));
@@ -245,30 +246,30 @@ fn a_line_up_writes_the_declarations_and_moves_the_row_as_a_meet_does() {
 fn a_line_up_is_refused_at_its_call_in_its_words() {
     for (call, words) in [
         (
-            "line_up(contact_set(comparator, \"topp\"), contact_set(arrays, \"topp\"))",
+            "line_up(contact_set(comparator, net(\"topp\")), contact_set(arrays, net(\"topp\")))",
             "`line_up`'s `b` is a whole row with an axis, `arrays`",
         ),
         (
-            "line_up(contact_set(comparator, \"topp\"), contact_set(left(arrays), \"vss\"))",
+            "line_up(contact_set(comparator, net(\"topp\")), contact_set(left(arrays), net(\"vss\")))",
             "this `line_up` lines up pins of \"topp\" with pins of \"vss\"",
         ),
         (
-            "line_up(contact_set(left(arrays), \"vss\"), contact_set(right(arrays), \"vss\"))",
+            "line_up(contact_set(left(arrays), net(\"vss\")), contact_set(right(arrays), net(\"vss\")))",
             "this `line_up` lines up `arrays` with itself",
         ),
         (
-            "line_up(contact_set(comparator, \"topp\"), \"arrays\")",
+            "line_up(contact_set(comparator, net(\"topp\")), \"arrays\")",
             "`b` is",
         ),
         (
-            "line_up(contact_set(comparator, \"topp\"), contact_set(left(arrays), \"topp\"), \
+            "line_up(contact_set(comparator, net(\"topp\")), contact_set(left(arrays), net(\"topp\")), \
              at = 1)",
             "at",
         ),
     ] {
         let text = program(&format!(
-            "comparator = cells(\"comparator\", \"XC\")\n\
-             arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+            "comparator = cell(\"comparator\", part(\"XC\"))\n\
+             arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
              {call}\n"
         ));
         let shown = dac_error(&text);
@@ -378,12 +379,12 @@ fn contact_set_only_and_without_filter_meet_and_line_up_and_canonicalize() {
     // On the DAC: `comparator` has `XC.inp` (topp) and `XC.inn` (topn);
     // `arrays` has `XP.top` (topp), `XN.top` (topn), `XP.vss`, and `XN.vss`.
     let text = program(
-        "comparator = cells(\"comparator\", \"XC\")\n\
-         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         meet(contact_set(comparator, \"topp\", only = [\"XC.inp\"]), \
-              contact_set(left(arrays), \"topp\", only = [\"XP.top\"]))\n\
-         meet(contact_set(comparator, \"topn\", only = None), \
-              contact_set(right(arrays), \"topn\", without = None))\n\
+        "comparator = cell(\"comparator\", part(\"XC\"))\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
+         meet(contact_set(comparator, net(\"topp\"), only = [pin(\"XC.inp\")]), \
+              contact_set(left(arrays), net(\"topp\"), only = [pin(\"XP.top\")]))\n\
+         meet(contact_set(comparator, net(\"topn\"), only = None), \
+              contact_set(right(arrays), net(\"topn\"), without = None))\n\
          place_rows([comparator, arrays], gaps = [exact_gap(comparator, arrays, 0)])\n",
     );
     let outputs = run(&dac_inputs(&text)).unwrap_or_else(|e| panic!("{e:?}"));
@@ -428,10 +429,10 @@ fn contact_set_only_and_without_filter_meet_and_line_up_and_canonicalize() {
     // Line-up with `only` and `without`, plus canonical lexicographic sorting
     // of the pin list.
     let line_up_text = program(
-        "comparator = cells(\"comparator\", \"XC\")\n\
-         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         line_up(contact_set(comparator, \"topp\", only = [\"XC.inp\"]), \
-                 contact_set(left(arrays), \"topp\", only = [\"XP.top\"]))\n\
+        "comparator = cell(\"comparator\", part(\"XC\"))\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
+         line_up(contact_set(comparator, net(\"topp\"), only = [pin(\"XC.inp\")]), \
+                 contact_set(left(arrays), net(\"topp\"), only = [pin(\"XP.top\")]))\n\
          place_rows([comparator, arrays])\n",
     );
     let lined = run(&dac_inputs(&line_up_text)).unwrap_or_else(|e| panic!("{e:?}"));
@@ -445,10 +446,10 @@ fn contact_set_only_and_without_filter_meet_and_line_up_and_canonicalize() {
     );
 
     let without_text = program(
-        "comparator = cells(\"comparator\", \"XC\")\n\
-         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         s = contact_set(arrays, \"vss\", only = [\"XP.vss\", \"XN.vss\"])\n\
-         w = contact_set(arrays, \"vss\", without = [\"XN.vss\"])\n\
+        "comparator = cell(\"comparator\", part(\"XC\"))\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
+         s = contact_set(arrays, net(\"vss\"), only = [pin(\"XP.vss\"), pin(\"XN.vss\")])\n\
+         w = contact_set(arrays, net(\"vss\"), without = [pin(\"XN.vss\")])\n\
          fail(str(s) + \" | \" + str(w))\n",
     );
     let shown = dac_error(&without_text);
@@ -465,73 +466,76 @@ fn contact_set_only_and_without_filter_meet_and_line_up_and_canonicalize() {
 fn contact_set_filters_refuse_invalid_forms_and_overlapping_meets() {
     for (body, expected) in [
         (
-            "contact_set(arrays, \"vss\", only = [\"XP.vss\"], without = [\"XN.vss\"])",
+            "contact_set(arrays, net(\"vss\"), only = [pin(\"XP.vss\")], without = [pin(\"XN.vss\")])",
             "`contact_set` takes `only` or `without`, not both",
         ),
-        ("contact_set(arrays, \"vss\", only = [])", "`only` is empty"),
         (
-            "contact_set(arrays, \"vss\", without = [])",
+            "contact_set(arrays, net(\"vss\"), only = [])",
+            "`only` is empty",
+        ),
+        (
+            "contact_set(arrays, net(\"vss\"), without = [])",
             "`without` is empty",
         ),
         (
-            "contact_set(arrays, \"vss\", only = [\"XP\"])",
-            "which is no pin's name",
+            "contact_set(arrays, net(\"vss\"), only = [pin(\"XP\")])",
+            "names no pin: a pin is its part, a dot and its name",
         ),
         (
-            "contact_set(arrays, \"vss\", only = [\"XP.vss.0\"])",
-            "which is no pin's name",
+            "contact_set(arrays, net(\"vss\"), only = [pin(\"XP.vss.0\")])",
+            "`pin(\"XP.vss.0\")` names no pin",
         ),
         (
-            "contact_set(arrays, \"vss\", only = [\"XP.vss\", \"XP.vss\"])",
+            "contact_set(arrays, net(\"vss\"), only = [pin(\"XP.vss\"), pin(\"XP.vss\")])",
             "`only` names pin(\"XP.vss\") twice",
         ),
         (
-            "contact_set(left(arrays), \"vss\", only = [\"XN.vss\"])",
+            "contact_set(left(arrays), net(\"vss\"), only = [pin(\"XN.vss\")])",
             "`XN` is not in the left half of `arrays` (it stands in the other half)",
         ),
         (
-            "contact_set(arrays, \"vss\", only = [\"XC.vss\"])",
+            "contact_set(arrays, net(\"vss\"), only = [pin(\"XC.vss\")])",
             "`XC` is not in `arrays`",
         ),
         (
-            "contact_set(arrays, \"vss\", only = [\"XP.nope\"])",
-            "`XP` has no port \"nope\"",
+            "contact_set(arrays, net(\"vss\"), only = [pin(\"XP.nope\")])",
+            "`pin(\"XP.nope\")`: XP has no pin \"nope\", of top, vss",
         ),
         (
-            "contact_set(arrays, \"vss\", only = [\"XP.top\"])",
+            "contact_set(arrays, net(\"vss\"), only = [pin(\"XP.top\")])",
             "whose net is \"topp\", not \"vss\"",
         ),
         (
-            "contact_set(arrays, \"vss\", without = [\"XP.vss\", \"XN.vss\"])",
+            "contact_set(arrays, net(\"vss\"), without = [pin(\"XP.vss\"), pin(\"XN.vss\")])",
             "`without` leaves no pin of \"vss\" in `arrays`",
         ),
         (
-            "contact_set(left(arrays), \"vss\", without = [\"XP.vss\"])",
+            "contact_set(left(arrays), net(\"vss\"), without = [pin(\"XP.vss\")])",
             "`without` leaves no pin of \"vss\" in the left half of `arrays`",
         ),
         (
-            "contact_set(arrays, \"vss\", bogus = 1)",
+            "contact_set(arrays, net(\"vss\"), bogus = 1)",
             "`contact_set` takes no `bogus`",
         ),
         // Overlapping filtered meets on the same row and net are refused, naming
         // the shared pin.
         (
-            "meet(contact_set(comparator, \"topp\"), contact_set(left(arrays), \"topp\"))\n\
-             meet(contact_set(comparator, \"topp\", only = [\"XC.inp\"]), \
-                  contact_set(left(arrays), \"topp\", only = [\"XP.top\"]))",
+            "meet(contact_set(comparator, net(\"topp\")), contact_set(left(arrays), net(\"topp\")))\n\
+             meet(contact_set(comparator, net(\"topp\"), only = [pin(\"XC.inp\")]), \
+                  contact_set(left(arrays), net(\"topp\"), only = [pin(\"XP.top\")]))",
             "meets others already (pin \"XC.inp\")",
         ),
         // Whole-row set vs one of its halves on the same mirrored row and net
         // shares that half's pins and is refused, naming the shared pin.
         (
-            "meet(contact_set(arrays, \"vss\"), contact_set(comparator, \"vss\"))\n\
-             meet(contact_set(left(arrays), \"vss\"), contact_set(comparator, \"vss\"))",
+            "meet(contact_set(arrays, net(\"vss\")), contact_set(comparator, net(\"vss\")))\n\
+             meet(contact_set(left(arrays), net(\"vss\")), contact_set(comparator, net(\"vss\")))",
             "meets others already (pin \"XP.vss\")",
         ),
     ] {
         let text = program(&format!(
-            "comparator = cells(\"comparator\", \"XC\")\n\
-             arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+            "comparator = cell(\"comparator\", part(\"XC\"))\n\
+             arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
              {body}\n"
         ));
         let shown = dac_error(&text);
@@ -638,13 +642,13 @@ fn contact_set_filters_refuse_invalid_forms_and_overlapping_meets() {
             ..Default::default()
         };
         let text = program(
-            "upper = cells(\"upper\", \"U1\")\n\
+            "upper = cell(\"upper\", part(\"U1\"))\n\
              middle = cells(\"middle\", \"U2 U3\")\n\
-             lower = cells(\"lower\", \"U4\")\n\
-             meet(contact_set(upper, \"vss\"), \
-                  contact_set(middle, \"vss\", only = [\"U2.vss\"]))\n\
-             meet(contact_set(middle, \"vss\", without = [\"U2.vss\"]), \
-                  contact_set(lower, \"vss\"))\n\
+             lower = cell(\"lower\", part(\"U4\"))\n\
+             meet(contact_set(upper, net(\"vss\")), \
+                  contact_set(middle, net(\"vss\"), only = [pin(\"U2.vss\")]))\n\
+             meet(contact_set(middle, net(\"vss\"), without = [pin(\"U2.vss\")]), \
+                  contact_set(lower, net(\"vss\")))\n\
              place_rows([upper, middle, lower], \
                         gaps = [exact_gap(upper, middle, 0), \
                                 exact_gap(middle, lower, 0)])\n",
@@ -672,9 +676,9 @@ fn contact_set_filters_refuse_invalid_forms_and_overlapping_meets() {
 
 #[test]
 fn contact_set_filter_is_refused_on_a_row_of_subcells() {
-    let text = "def sub():\n    place_rows([rail(\"ground\", \"vss\")])\n\n\
-                def layout():\n    r = cells(\"r\", sub)\n    \
-                contact_set(r, \"vss\", only = [\"sub.vss\"])\n";
+    let text = "def sub():\n    place_rows([rail(\"ground\", net(\"vss\"))])\n\n\
+                def layout():\n    r = cell(\"r\", subcell(sub))\n    \
+                contact_set(r, net(\"vss\"), only = [pin(\"M0.s\")])\n";
     let Err(diagnostics) = crate::plan(&crate::testing::inputs(text).with_depth(1)) else {
         panic!("expected refusal on subcell row");
     };

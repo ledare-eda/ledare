@@ -62,15 +62,15 @@ fn the_rows_words_refuse_their_arguments_in_their_words() {
             "`butted` is an int: True or False",
         ),
         (
-            "rail(\"ground\", 1)",
-            "`net` is an int: a net's name, a str",
+            "rail(\"ground\", net(1))",
+            "`net` takes a name, a str, and is given an int",
         ),
         (
-            "rail(\"ground\", \"vss\", contact_rows = 99999999999999999999)",
+            "rail(\"ground\", net(\"vss\"), contact_rows = 99999999999999999999)",
             "`contact_rows` is 99999999999999999999, beyond the 64 bits that the host holds",
         ),
         (
-            "rail(\"ground\", \"vss\", ring = 1)",
+            "rail(\"ground\", net(\"vss\"), ring = 1)",
             "`ring` is an int: the guard ring's top rail, as `rail(...)` gave it, or None",
         ),
         (
@@ -90,32 +90,32 @@ fn the_rows_words_refuse_their_arguments_in_their_words() {
         ),
         (
             "resistors(\"divider\", \"R0\", tap = \"down\", turned = \"R0\")",
-            "`turned` is a str: a list of the units turned a half, each a str, or a dict of \
-             each unit, a str, to its counterclockwise turn, 90, 180 or 270",
+            "`turned` is a str: a list of the members turned a half, or a dict of each and its \
+             counterclockwise turn, 90, 180 or 270",
         ),
         (
-            "resistors(\"divider\", \"R0\", tap = \"down\", turned = {\"R0\": None})",
-            "`turned[\"R0\"]` is None: R0's counterclockwise turn, an int, 90, 180 or 270",
+            "resistors(\"divider\", \"R0\", tap = \"down\", turned = {part(\"R0\"): None})",
+            "`turned[part(\"R0\")]` is None: R0's counterclockwise turn, an int, 90, 180 or 270",
         ),
         (
             "resistors(\"divider\", \"R0\", tap = \"down\", turned = {1: 180})",
-            "`turned` holds the key 1, an int: each key is a unit, a str",
+            "a key of `resistors`'s `turned` takes a part, not an int: write `part(\"M1\")`",
         ),
         (
-            "resistors(\"divider\", \"R0 R1\", tap = \"down\", turned = [\"R1\", \"R0\", \"R1\"])",
+            "resistors(\"divider\", \"R0 R1\", tap = \"down\", turned = [part(\"R1\"), part(\"R0\"), part(\"R1\")])",
             "`resistors`' `turned` turns R1 twice; name each unit once",
         ),
         (
-            "resistors(\"divider\", \"R0\", tap = \"down\", turned = {\"R0\": 45})",
+            "resistors(\"divider\", \"R0\", tap = \"down\", turned = {part(\"R0\"): 45})",
             "`resistors`' `turned` turns R0 45 degrees; a turn is counterclockwise, 90, 180 or 270",
         ),
         (
-            "resistors(\"divider\", \"R0\", tap = \"down\", turned = {\"R1\": 90})",
+            "resistors(\"divider\", \"R0\", tap = \"down\", turned = {part(\"R1\"): 90})",
             "resistors('R0', name='divider', tap='down', turned={'R1': 90}): turns R1, which it \
              doesn't name",
         ),
         (
-            "resistors(\"divider\", \"R0 | R1\", tap = \"down\", turned = {\"R0\": 90})",
+            "resistors(\"divider\", \"R0 | R1\", tap = \"down\", turned = {part(\"R0\"): 90})",
             "resistors('R0 | R1', name='divider', tap='down', turned={'R0': 90}): turns R0 a \
              quarter, but not R1, its mirror image; turn both of a pair alike",
         ),
@@ -129,12 +129,12 @@ fn the_rows_words_refuse_their_arguments_in_their_words() {
             "`capacitors` takes no `side`: its keywords are `contacts` and `turned`",
         ),
         (
-            "capacitors(\"cap\", \"C0\", contacts = \"left\", turned = {\"C9\": 90})",
-            "capacitors('C0', name='cap', contacts='left', turned={'C9': 90}): turns C9, which it \
+            "capacitors(\"cap\", \"C0\", contacts = \"left\", turned = {part(\"R0\"): 90})",
+            "capacitors('C0', name='cap', contacts='left', turned={'R0': 90}): turns R0, which it \
              doesn't name",
         ),
         (
-            "capacitors(\"cap\", \"C0\", contacts = \"left\", turned = {\"C0\": 45})",
+            "capacitors(\"cap\", \"C0\", contacts = \"left\", turned = {part(\"C0\"): 45})",
             "capacitors('C0', name='cap', contacts='left', turned={'C0': 45}): turns C0 45 \
              degrees; a turn is counterclockwise, 90, 180 or 270",
         ),
@@ -166,15 +166,15 @@ fn the_rows_words_refuse_their_arguments_in_their_words() {
             "`least_gap` takes no `why`: it takes no keywords",
         ),
         (
-            "exact_gap(rail(\"a\", \"vdd\"), rail(\"b\", \"vss\"), 1.5)",
+            "exact_gap(rail(\"a\", net(\"vdd\")), rail(\"b\", net(\"vss\")), 1.5)",
             "`nm` is a float: a gap, an int of nm, or None for none",
         ),
         (
-            "a = rail(\"a\", \"vdd\"); exact_gap(a, frame(\"b\", [a]), 0)",
+            "a = rail(\"a\", net(\"vdd\")); exact_gap(a, frame(\"b\", [a]), 0)",
             "`exact_gap` takes a frame and a row: a gap is between two rows or between two frames",
         ),
         (
-            "a = rail(\"a\", \"vdd\"); least_gap(a, \"a\", 0)",
+            "a = rail(\"a\", net(\"vdd\")); least_gap(a, \"a\", 0)",
             "`b` is the str \"a\", a row's name: pass the row itself, the value that the call which \
              names it gave",
         ),
@@ -200,7 +200,7 @@ fn the_rows_words_refuse_their_arguments_in_their_words() {
 #[test]
 fn a_rows_value_gives_its_name_and_keys_a_dict() {
     let shown = error(&program(
-        "a = rail(\"a\", \"vdd\"); b = rail(\"b\", \"vdd\"); f = frame(\"f\", [a])\n\
+        "a = rail(\"a\", net(\"vdd\")); b = rail(\"b\", net(\"vdd\")); f = frame(\"f\", [a])\n\
          held = {a: 1, b: 2}\n\
          fail(a.name + \".x\", f.name, held[b], a == b, [a] == [a], a in [b])",
     ));

@@ -14,25 +14,25 @@ def layout():
     pair = row("pair", "M1 M2", sd = "up")
     tail = row("tail", "M0", sd = "up")
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         loads,
         pair,
         tail,
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
 
-    spacing(["outp"], ["outn"], times = 2)
-    min_width(["outp", "outn"], 400, layers = ["m2"])
-    min_width(["bias"], 300)
-    same_metal(["M1", "M2"], coverage = "equal")
-    allow_min_space(nets = ["outp", "outn"], layers = ["m2"], why = "the outputs' tracks are dense")
-    no_widening(nets = ["tail"], layers = ["m3"], why = "the tail's capacitance")
+    spacing([net("outp")], [net("outn")], times = 2)
+    min_width([net("outp"), net("outn")], 400, layers = ["m2"])
+    min_width([net("bias")], 300)
+    same_metal([part("M1"), part("M2")], coverage = "equal")
+    allow_min_space(nets = [net("outp"), net("outn")], layers = ["m2"], why = "the outputs' tracks are dense")
+    no_widening(nets = [net("tail")], layers = ["m3"], why = "the tail's capacitance")
     keep_clear(tail)
     keep_clear(loads, through = pair)
-    shield("bias", by = "vss")
-    allow_unrelated_conductors(["M1", "M2"], why = "the fixtures' pair allows them")
-    [outp] = contacts(pair, "outp")
-    [outn] = contacts(pair, "outn")
+    shield(net("bias"), by = net("vss"))
+    allow_unrelated_conductors([part("M1"), part("M2")], why = "the fixtures' pair allows them")
+    [outp] = contacts(pair, net("outp"))
+    [outn] = contacts(pair, net("outn"))
     left = access("outn_reach", outn, layer = "m2", side = "up")
     right = access("outp_reach", outp, layer = "m2", side = "up")
     order(left.landing, right.landing, "left of", layers = ["m2"])

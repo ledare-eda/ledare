@@ -11,17 +11,17 @@ the access's cuts its image's too."""
 def layout():
     pair = row("pair", "M1 M2", sd = "up")
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         pair,
         row("tail", "M0", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
 
-    [left] = contacts(pair, "outn")
-    [right] = contacts(pair, "outp")
-    [inp] = gate(pair, "inp")
-    [inn] = gate(pair, "inn")
+    [left] = contacts(pair, net("outn"))
+    [right] = contacts(pair, net("outp"))
+    [inp] = gate(pair, net("inp"))
+    [inn] = gate(pair, net("inn"))
     track = collect("outn_track", [left], layer = "m2", side = "up")
     column = land("outn_column", track, top = "m3", cuts = "two_x")
     bend = junction("outn_bend", layer = "m3")
@@ -49,4 +49,4 @@ def layout():
         about = (inp, inn),
     )
     left_of(column, outp.counterpart(column))
-    return interface(ports = [port("outn", out), port("outp", outp.counterpart(out))])
+    return interface(ports = [expose(port("outn"), out), expose(port("outp"), outp.counterpart(out))])

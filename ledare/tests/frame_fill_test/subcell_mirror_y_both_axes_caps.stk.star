@@ -15,7 +15,7 @@ column = "m3"
 
 def _join_top(row):
     """Join `row`'s top plates across the row on `above_plate`."""
-    pads = contacts(row, "top")
+    pads = contacts(row, net("top"))
     for k in range(len(pads) - 1):
         segment(
             "%s.top.%d" % (row.name, k),
@@ -55,10 +55,10 @@ def _route_imaged_quad(upper, tie, lower):
     """`upper` (`C1 | C2`, legs up) and `lower` (`C2 | C1`, legs down) under `mirror_y`."""
     upper_top = _join_top(upper)
     lower_top = _join_top(lower)
-    [u_bn] = contacts(upper, "bn")
-    [u_bp] = contacts(upper, "bp")
-    [l_bn] = contacts(lower, "bn")
-    [l_bp] = contacts(lower, "bp")
+    [u_bn] = contacts(upper, net("bn"))
+    [u_bp] = contacts(upper, net("bp"))
+    [l_bn] = contacts(lower, net("bn"))
+    [l_bp] = contacts(lower, net("bp"))
 
     bn_u_drop = via("upper.bn.drop", bottom = column, top = above_plate)
     bp_l_drop = via("lower.bp.drop", bottom = column, top = above_plate)
@@ -202,17 +202,17 @@ def _route_imaged_quad(upper, tie, lower):
     left_of(bn_right_bot, bp_right_mid, name = "right.bot.cols")
     return interface(
         ports = [
-            port("bn", run(bn_left_mid)),
-            port("bp", run(bp_right_mid)),
-            port(
-                "top",
+            expose(port("bn"), run(bn_left_mid)),
+            expose(port("bp"), run(bp_right_mid)),
+            expose(
+                port("top"),
                 sites = {
                     "left": run(top_segs[-1]),
                     "right": run(side.counterpart(top_segs[-1])),
                 },
             ),
-            port(
-                "vss",
+            expose(
+                port("vss"),
                 sites = {
                     "left": run(vss_segs[-1]),
                     "right": run(side.counterpart(vss_segs[-1])),
@@ -231,7 +231,7 @@ def caps():
     upper = capacitor_units("upper", "C1 | C2", legs = "up")
     lower = capacitor_units("lower", "C2 | C1", legs = "down")
     exclude_fill(upper, lower, why = "the paired rows share a fill exclusion")
-    tie = rail("tie", "vss")
+    tie = rail("tie", net("vss"))
     place_rows([upper, tie, lower], images = [(upper, lower)])
     alike([(upper, tie), (tie, lower)], why = "symmetry")
     return _route_imaged_quad(upper, tie, lower)
@@ -242,7 +242,7 @@ def layout():
     Returns:
       The authored physical interface.
     """
-    stage = cells("stage", caps)
+    stage = cell("stage", subcell(caps))
     left = frame(
         "left",
         [stage],
@@ -257,19 +257,19 @@ def layout():
         ],
     )
     place_rows([left, side], gaps = [least_gap(left, side, 6000)], align = "bottom")
-    top_pins = contacts(stage, "top")
-    vss_pins = contacts(stage, "vss")
+    top_pins = contacts(stage, net("top"))
+    vss_pins = contacts(stage, net("vss"))
     return interface(
         ports = [
-            port("top", sites = {"left": top_pins[0], "right": top_pins[1]}),
-            port("bn", contacts(stage, "bn")[0]),
-            port("bp", contacts(stage, "bp")[0]),
-            port("cb_a", contacts(cb, "cb_a")[0]),
-            port("cb_b", contacts(cb, "cb_b")[0]),
-            port("vss", sites = {"left": vss_pins[0], "right": vss_pins[1]}),
+            expose(port("top"), sites = {"left": top_pins[0], "right": top_pins[1]}),
+            expose(port("bn"), contacts(stage, net("bn"))[0]),
+            expose(port("bp"), contacts(stage, net("bp"))[0]),
+            expose(port("cb_a"), contacts(cb, net("cb_a"))[0]),
+            expose(port("cb_b"), contacts(cb, net("cb_b"))[0]),
+            expose(port("vss"), sites = {"left": vss_pins[0], "right": vss_pins[1]}),
         ],
         requires_from_parent = [
-            connect("top", any_of = ["left", "right"]),
-            connect("vss", any_of = ["left", "right"]),
+            connect(port("top"), any_of = ["left", "right"]),
+            connect(port("vss"), any_of = ["left", "right"]),
         ],
     )

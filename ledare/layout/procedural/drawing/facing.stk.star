@@ -23,10 +23,10 @@ def layout():
     place_rows([
         upper_row,
         lower_row,
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
-    [upper] = gate(upper_row, "bias")
-    [lower] = gate(lower_row, "bias")
+    [upper] = gate(upper_row, net("bias"))
+    [lower] = gate(lower_row, net("bias"))
     shared = access("shared", upper, layer = "m2", side = "down")
     access("lower_reach", lower, side = "up", landing = shared.landing)
     end = via("end", bottom = "m2", top = "m3")
@@ -41,8 +41,8 @@ def layout():
         direction = "up",
     )
     ground_pin = terminal("ground_pin", source = "ground.rail")
-    collect("upper_sources", contacts(upper_row, "up_s"), layer = "m2", side = "up")
-    collect("lower_sources", contacts(lower_row, "low_s"), layer = "m2", side = "down")
+    collect("upper_sources", contacts(upper_row, net("up_s")), layer = "m2", side = "up")
+    collect("lower_sources", contacts(lower_row, net("low_s")), layer = "m2", side = "down")
     correspondence(
         "axis",
         [(shared.landing, shared.landing), (lift, lift)],
@@ -51,7 +51,7 @@ def layout():
     )
     return interface(
         ports = [
-            port("bias", column),
-            port("vss", ground_pin),
+            expose(port("bias"), column),
+            expose(port("vss"), ground_pin),
         ],
     )

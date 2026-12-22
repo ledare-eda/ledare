@@ -17,10 +17,14 @@ use std::fmt::Write;
 use starlark::values::float::StarlarkFloat;
 use starlark::values::list::{AllocList, ListRef};
 use starlark::values::tuple::{AllocTuple, TupleRef};
-use starlark::values::{Heap, UnpackValue, Value, ValueLike};
+use starlark::values::{UnpackValue, Value, ValueLike};
 
+use reference_kinds::Reference;
 use starlark::docs::{DocItem, DocMember};
+use starlark::eval::Evaluator;
 
+use crate::references::ReferenceValue;
+use crate::run::Host;
 use crate::words::described;
 
 /// A parameter of a function that the script's top level defines, as its
@@ -47,8 +51,9 @@ pub enum Parameter {
 
 /// A plain value, which a host keeps apart from the run that made it and
 /// gives again to another: None, a bool, an int within a signed 64 bits, a
-/// finite float, a str, or a list or a tuple of those, which holds no list
-/// or tuple.
+/// finite float, a str, a reference, or a list or a tuple of those, which
+/// holds no list or tuple. A reference is its kind and its name alone, and
+/// the other run looks it up in its own circuit.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Plain {
     /// None.
@@ -61,6 +66,8 @@ pub enum Plain {
     Float(f64),
     /// A str.
     Str(String),
+    /// A reference to a circuit's object.
+    Reference(Reference),
     /// A list of plain values that hold no list or tuple.
     List(Vec<Plain>),
     /// A tuple of plain values that hold no list or tuple.
@@ -69,7 +76,8 @@ pub enum Plain {
 
 /// What a plain value is, as a refusal of another says it.
 pub const PLAIN: &str = "a plain value: None, a bool, an int within a signed 64 bits, a finite \
-                         float, a str, or a list or a tuple of those, which holds no list or tuple";
+                         float, a str, a reference, or a list or a tuple of those, which holds no \
+                         list or tuple";
 
 impl Plain {
     /// `value` as a plain value, or what it is, in words, where it is none:
@@ -120,6 +128,9 @@ impl Plain {
         if let Some(text) = value.unpack_str() {
             return Ok(Some(Plain::Str(text.to_string())));
         }
+        if let Some(value) = ReferenceValue::from_value(value) {
+            return Ok(Some(Plain::Reference(value.reference.clone())));
+        }
         if let Some(float) = value.downcast_ref::<StarlarkFloat>() {
             // A float that isn't finite is refused: NaN equals nothing, not
             // itself, so a call of it would be no call that another, or
@@ -138,34 +149,47 @@ impl Plain {
         Ok(None)
     }
 
-    /// The value on `heap`.
-    pub fn alloc<'v>(&self, heap: Heap<'v>) -> Value<'v> {
-        match self {
+    /// The value in the run that `eval` makes, a reference looked up by the
+    /// run's host; or why it has none, naming the item of a list or a tuple.
+    pub(crate) fn value<'v>(&self, eval: &mut Evaluator<'v, '_, '_>) -> Result<Value<'v>, String> {
+        let heap = eval.heap();
+        let items = |items: &[Plain], eval: &mut Evaluator<'v, '_, '_>| {
+            (items.iter().enumerate())
+                .map(|(k, item)| {
+                    item.value(eval)
+                        .map_err(|why| format!("its item {}: {why}", k + 1))
+                })
+                .collect::<Result<Vec<Value<'v>>, String>>()
+        };
+        Ok(match self {
             Plain::None => Value::new_none(),
             Plain::Bool(truth) => Value::new_bool(*truth),
             Plain::Int(number) => heap.alloc(*number),
             Plain::Float(number) => heap.alloc(StarlarkFloat(*number)),
             Plain::Str(text) => heap.alloc(text.as_str()),
-            Plain::List(items) => heap.alloc(AllocList(items.iter().map(|item| item.alloc(heap)))),
-            Plain::Tuple(items) => {
-                let values: Vec<Value<'v>> = items.iter().map(|item| item.alloc(heap)).collect();
-                heap.alloc(AllocTuple(values))
-            }
-        }
+            Plain::Reference(reference) => match Host::of(eval).circuit() {
+                Some(circuit) => (circuit.resolve)(eval, reference)?,
+                None => heap.alloc(ReferenceValue::new(reference.clone())),
+            },
+            Plain::List(found) => heap.alloc(AllocList(items(found, eval)?)),
+            Plain::Tuple(found) => heap.alloc(AllocTuple(items(found, eval)?)),
+        })
     }
 
     /// Whether a function's default that a script writes as this value
     /// writes is this value exactly, and holds nothing that the function
-    /// could share with its caller: None, a bool, an int, a str, a float
-    /// written without an exponent, or a tuple of those. A script writes each
-    /// of those as no other value, so the same text is the same value, 1,
-    /// 1.0 and True apart, -0.0 and 0.0 apart too; but a float written with
+    /// could share with its caller: None, a bool, an int, a str, a reference,
+    /// a float written without an exponent, or a tuple of those. A script
+    /// writes each of those as no other value, so the same text is the same
+    /// value, 1, 1.0 and True apart, -0.0 and 0.0 apart too; but a float written with
     /// an exponent is rounded, `1e30` standing for others too, and a list
     /// is mutable, a default of it the one list that every call shares, so
     /// that neither equals a default by its text (`defaults`).
     pub fn is_its_text(&self) -> bool {
         match self {
-            Plain::None | Plain::Bool(_) | Plain::Int(_) | Plain::Str(_) => true,
+            Plain::None | Plain::Bool(_) | Plain::Int(_) | Plain::Str(_) | Plain::Reference(_) => {
+                true
+            }
             Plain::Float(number) => !StarlarkFloat(*number).to_string().contains('e'),
             Plain::List(_) => false,
             Plain::Tuple(items) => items.iter().all(Plain::is_its_text),
@@ -181,6 +205,7 @@ impl Plain {
             Plain::Int(number) => write!(text, "{number}"),
             Plain::Float(number) => write!(text, "{}", StarlarkFloat(*number)),
             Plain::Str(words) => write!(text, "{words:?}"),
+            Plain::Reference(reference) => write!(text, "{reference}"),
             Plain::List(items) => write!(text, "[{}]", reprs(items)),
             Plain::Tuple(items) if items.len() == 1 => write!(text, "({},)", items[0].repr()),
             Plain::Tuple(items) => write!(text, "({})", reprs(items)),

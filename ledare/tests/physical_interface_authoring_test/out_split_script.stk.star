@@ -11,8 +11,8 @@ def layout():
     """
     stages = cells("stages", "XL XR")
     placed = place_rows([stages])
-    xl = placed.instance("XL")
-    xr = placed.instance("XR")
+    xl = placed.cell(part("XL"))
+    xr = placed.cell(part("XR"))
 
     v_vdd_l = land("v_vdd_l", terminal("t_vdd_l", source = xl.port("vdd").site()), top = "m4")
     v_vdd_r = land("v_vdd_r", terminal("t_vdd_r", source = xr.port("vdd").site()), top = "m4")
@@ -31,14 +31,14 @@ def layout():
 
     return interface(
         ports = [
-            port("al", xl.port("a").site()),
-            port("yl", sites = {"left": xl.port("y").site("left"), "right": xl.port("y").site("right")}),
-            port("yr", sites = {"left": xr.port("y").site("left"), "right": xr.port("y").site("right")}),
-            port("vdd", xl.port("vdd").site()),
-            port("vss", xl.port("vss").site()),
+            expose(port("al"), xl.port("a").site()),
+            expose(port("yl"), sites = {"left": xl.port("y").site("left"), "right": xl.port("y").site("right")}),
+            expose(port("yr"), sites = {"left": xr.port("y").site("left"), "right": xr.port("y").site("right")}),
+            expose(port("vdd"), xl.port("vdd").site()),
+            expose(port("vss"), xl.port("vss").site()),
         ],
         requires_from_parent = [
-            connect("yl", all_of = ["left", "right"]),
-            connect("yr", all_of = ["left", "right"]),
+            connect(port("yl"), all_of = ["left", "right"]),
+            connect(port("yr"), all_of = ["left", "right"]),
         ],
     )

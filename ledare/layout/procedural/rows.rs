@@ -40,8 +40,9 @@ use placed_rust_proto::ledare::rows::{Contact, Row, Rows};
 use placement_rust_proto::ledare::rows::failure::Kind as FailureKind;
 use placement_rust_proto::ledare::rows::{self as message, Declarations, place_result};
 use procedural_host::{
-    Call, Keywords, bool_of, described, known_keywords, listed, no_keywords, str_of, strs,
+    Call, Keywords, bool_of, described, known_keywords, listed, no_keywords, str_of,
 };
+use reference_kinds::Kind as Reference;
 use rows::declarations::{
     self as declared, CapacitorUnits, Capacitors, CellRow, Diodes, FilterScope, Half, Item, LineUp,
     Meet, Pins, Resistors, SiteCandidate, Taps, Transistors, resolve_pin_site_filter,
@@ -64,34 +65,48 @@ use crate::frames::{self, FrameAlign, ROWS};
 use crate::host::{Layout, Mode};
 use crate::interface::PlacedRowsValue;
 use crate::recorder::{Declared, GapStated, Placed};
+use crate::references::name_of;
 use crate::values::{FrameValue, GapValue, RowValue};
 use crate::words::{int_of, layout_call};
 
-/// A row's `turned`, `value`, as Stick's: a dict of each name, a str, and
-/// its counterclockwise turn, an int, or a list of names, each turned 180,
-/// in the order given. A key that is no str, or a turn that is no int, is
-/// refused by name; a name given twice, by the rows' crate.
-pub(crate) fn turns(call: &Call, value: Value) -> starlark::Result<Vec<(String, i64)>> {
+/// A row's `turned`, `value`, the argument of `word`, as Stick's: a dict of
+/// each member, which `member` names, and its counterclockwise turn, an int,
+/// or a list of members, each turned 180, in the order given. A member that
+/// is none of the row's kinds, or a turn that is no int, is refused by name;
+/// a member given twice, by the rows' crate.
+pub(crate) fn turns(
+    call: &Call,
+    word: &str,
+    value: Value,
+    member: &dyn Fn(&Call, &str, Value) -> starlark::Result<String>,
+) -> starlark::Result<Vec<(String, i64)>> {
+    if let Some(list) = ListRef::from_value(value) {
+        let what = format!("a member of `{word}`'s `turned`");
+        return (list.content().iter())
+            .map(|item| Ok((member(call, &what, *item)?, 180)))
+            .collect();
+    }
     let Some(dict) = DictRef::from_value(value) else {
-        let wanted = "a list of the units turned a half, each a str, or a dict of each unit, a \
-                      str, to its counterclockwise turn, 90, 180 or 270";
-        let names = strs(call, "turned", value, wanted)?;
-        return Ok(names.into_iter().map(|name| (name, 180)).collect());
+        return Err(call.fail(format!(
+            "`turned` is {}: a list of the members turned a half, or a dict of each and its \
+             counterclockwise turn, 90, 180 or 270",
+            described(value)
+        )));
     };
+    let what = format!("a key of `{word}`'s `turned`");
     dict.iter()
         .map(|(key, angle)| {
-            let Some(name) = key.unpack_str() else {
-                return Err(call.fail(format!(
-                    "`turned` holds the key {}, {}: each key is a unit, a str",
-                    key.to_repr(),
-                    described(key)
-                )));
-            };
+            let name = member(call, &what, key)?;
             let argument = format!("turned[{}]", key.to_repr());
             let wanted = format!("{name}'s counterclockwise turn, an int, 90, 180 or 270");
-            Ok((name.to_string(), int_of(call, &argument, angle, &wanted)?))
+            Ok((name, int_of(call, &argument, angle, &wanted)?))
         })
         .collect()
+}
+
+/// The device that `value`, `what` of a passive row's word, names.
+fn device(call: &Call, what: &str, value: Value) -> starlark::Result<String> {
+    name_of(call, what, value, Reference::Part)
 }
 
 /// Refuses a call of `word`, which `does` something that the rows draw by,
@@ -361,9 +376,9 @@ pub(crate) fn rect_value<'v>(rect: &cell_rust_proto::ledare::Rect, heap: Heap<'v
     ]))
 }
 
-/// The placed rows' value, as `place_rows` gives it: exposes legacy `.pins`
-/// dict and `.instance(...)` for placed direct schematic instances and
-/// private subcells.
+/// The placed rows' value, as `place_rows` gives it: its dict `.pins` and
+/// `.cell(...)`, which looks a placed cell up, an instance or a private
+/// subcell.
 fn rows_value<'v>(
     rows: &Rows,
     module: &Module,
@@ -640,7 +655,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "rail", &keywords, &["contact_rows", "width", "ring"])?;
         let name = new_row_name(&call, name)?;
-        let net = str_of(&call, "net", net, "a net's name, a str")?;
+        let net = name_of(&call, "`rail`'s `net`", net, Reference::Net)?;
         let contact_rows = match keywords.given("contact_rows") {
             None => 1,
             Some(value) => int_of(
@@ -673,7 +688,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
             rail_width: width,
             contact_rows: Given::Int(contact_rows),
             source: Some(source(&call)),
-            ..Taps::on(net)
+            ..Taps::on(&net)
         };
         declared::check_taps(&taps)
             .map_err(|wrong| refused(&call, &declared::taps_repr(&taps), wrong))?;
@@ -723,7 +738,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         )?;
         let turned = match keywords.given("turned") {
             None => Vec::new(),
-            Some(value) => turns(&call, value)?,
+            Some(value) => turns(&call, "resistors", value, &device)?,
         };
         // Its units' half turns are its `flipped`, and its quarter turns
         // its `turned`, as a diagram's `resistors` reads them.
@@ -782,7 +797,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         }
         let turned = match keywords.given("turned") {
             None => Vec::new(),
-            Some(value) => turns(&call, value)?,
+            Some(value) => turns(&call, "capacitors", value, &device)?,
         };
         let name = new_row_name(&call, name)?;
         let text = str_of(
@@ -876,7 +891,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         known_keywords(&call, "capacitor_units", &keywords, &["legs", "turned"])?;
         let turned = match keywords.given("turned") {
             None => Vec::new(),
-            Some(value) => turns(&call, value)?,
+            Some(value) => turns(&call, "capacitor_units", value, &device)?,
         };
         let name = new_row_name(&call, name)?;
         let text = str_of(

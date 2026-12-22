@@ -1,17 +1,17 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A row of cells given a function of parameters, which a subcell isn't.
+"""A row of a cell whose call leaves out an argument that its function takes.
 """
 
-def taking(net):
+def taking(signal):
     """A function of one parameter.
 
     Args:
-      net: a net.
+      signal: a net's name.
     """
-    place_rows([rail("ground", net)])
+    place_rows([rail("ground", net(signal))])
 
 def layout():
-    """A row of cells of a pattern that is no subcell."""
-    place_rows([cells("cells", taking)])
+    """A row of the call without its argument."""
+    place_rows([cell("cells", subcell(taking))])

@@ -181,16 +181,16 @@ class ExtractionDevicesTest(unittest.TestCase):
             for turned in (False, True):
 
                 def drawn(block: Block = block, turned: bool = turned) -> Cell:
-                    turn = ', turned = {"R1": 90}' if turned else ""
+                    turn = ', turned = {part("R1"): 90}' if turned else ""
                     script = (
                         "def layout():\n"
                         f'    r = resistors("r", "R1", tap = "down"{turn})\n'
                         "    place_rows([r])\n"
                         "    return interface(\n"
                         "        ports = [\n"
-                        '            port("a", contacts(r, "a")[0]),\n'
-                        '            port("b", contacts(r, "b")[0]),\n'
-                        '            port("vss", terminal("r_rail", source = "r.rail")),\n'
+                        '            expose(port("a"), contacts(r, net("a"))[0]),\n'
+                        '            expose(port("b"), contacts(r, net("b"))[0]),\n'
+                        '            expose(port("vss"), terminal("r_rail", source = "r.rail")),\n'
                         "        ],\n"
                         "    )\n"
                     )
@@ -212,8 +212,8 @@ class ExtractionDevicesTest(unittest.TestCase):
                     "    place_rows([c])\n"
                     "    return interface(\n"
                     "        ports = [\n"
-                    '            port("a", contacts(c, "a")[0]),\n'
-                    '            port("b", contacts(c, "b")[0]),\n'
+                    '            expose(port("a"), contacts(c, net("a"))[0]),\n'
+                    '            expose(port("b"), contacts(c, net("b"))[0]),\n'
                     "        ],\n"
                     "    )\n"
                 )

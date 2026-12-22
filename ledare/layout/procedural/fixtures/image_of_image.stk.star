@@ -8,15 +8,15 @@ after its image and the thing that it copies."""
 def layout():
     pair = row("pair", "M1 M2", sd = "up")
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         pair,
         row("tail", "M0", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
 
-    [inp] = gate(pair, "inp")
-    [inn] = gate(pair, "inn")
+    [inp] = gate(pair, net("inp"))
+    [inn] = gate(pair, net("inn"))
     stub = segment(
         "stub",
         junction("a", layer = "m3"),
@@ -33,4 +33,4 @@ def layout():
         about = (inp, inn),
     )
     left_of(below.counterpart(side.counterpart(stub)), side.counterpart(stub))
-    return interface(ports = [port("inp", inp), port("inn", inn)])
+    return interface(ports = [expose(port("inp"), inp), expose(port("inn"), inn)])

@@ -8,9 +8,9 @@ the row's word takes it, and the rows' placement refuses it at
 
 def layout():
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         row("rés", "M1 M2", sd = "up"),
         row("tail", "M0", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])

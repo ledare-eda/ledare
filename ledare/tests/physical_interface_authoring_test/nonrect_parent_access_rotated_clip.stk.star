@@ -13,8 +13,8 @@ def layout():
     """
     stages = cells("stages", "X1 X2")
     placed = place_rows([stages])
-    x1 = placed.instance("X1")
-    x2 = placed.instance("X2")
+    x1 = placed.cell(part("X1"))
+    x2 = placed.cell(part("X2"))
 
     # Land a downward access() with a 400 nm m4 collector on X1.y's 320 nm
     # horizontal arm so lowering must retain the rotated m3 pad (380x280 on
@@ -48,10 +48,10 @@ def layout():
 
     return interface(
         ports = [
-            port("a", x1.port("a").site()),
-            port("y", x2.port("y").site()),
-            port(
-                "vdd",
+            expose(port("a"), x1.port("a").site()),
+            expose(port("y"), x2.port("y").site()),
+            expose(
+                port("vdd"),
                 sites = {
                     "bus": run(vdd_mid),
                     "left": x1.port("vdd").site(),
@@ -59,8 +59,8 @@ def layout():
                 },
                 optional_sites = ["bus"],
             ),
-            port(
-                "vss",
+            expose(
+                port("vss"),
                 sites = {
                     "left": x1.port("vss").site(),
                     "right": x2.port("vss").site(),
@@ -68,11 +68,11 @@ def layout():
             ),
         ],
         landmarks = {
-            "rails_mid": landmark_of("X1", "rails_mid"),
+            "rails_mid": landmark_of(part("X1"), "rails_mid"),
             "vdd_bus": midline(vdd_mid),
         },
         requires_from_parent = [
-            connect("vdd", all_of = ["left", "right"]),
-            connect("vss", any_of = ["left", "right"]),
+            connect(port("vdd"), all_of = ["left", "right"]),
+            connect(port("vss"), any_of = ["left", "right"]),
         ],
     )

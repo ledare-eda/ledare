@@ -8,18 +8,18 @@ the ground's strap to its rail, each exported or ordered."""
 def layout():
     tail = row("tail", "M0", sd = "up")
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         row("pair", "M1 M2", sd = "up"),
         tail,
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
 
-    track = collect("vss_track", contacts(tail, "vss"), layer = "m2", side = "down")
+    track = collect("vss_track", contacts(tail, net("vss")), layer = "m2", side = "down")
     top = via("vss_top", bottom = "m2", top = "m3")
     column = segment("vss_column", track.spine, top, layer = "m2", direction = "right")
-    [bias] = gate(tail, "bias")
+    [bias] = gate(tail, net("bias"))
     reach = access("bias_reach", bias, layer = "m2", side = "down")
     rail_pin = terminal("ground_pin", source = "ground.rail")
     left_of(reach.landing, top)
-    return interface(ports = [port("vss", rail_pin)])
+    return interface(ports = [expose(port("vss"), rail_pin)])

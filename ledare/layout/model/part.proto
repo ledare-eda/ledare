@@ -107,7 +107,8 @@ message Argument {
 }
 
 // A plain value that a script's subcell is called with: None, a bool, an
-// int, a float, a str, or a list or a tuple of those.
+// int, a float, a str, a reference to the circuit, or a list or a tuple of
+// those.
 message PlainValue {
   oneof kind {
     // None, where it is true.
@@ -119,7 +120,26 @@ message PlainValue {
     // A list or a tuple, of values that hold no list or tuple.
     PlainValues list = 6;
     PlainValues tuple = 7;
+    PlainReference reference = 8;
   }
+}
+
+// A reference that a script's subcell is called with, `net("tail")`, which
+// the subcell's run looks up in the block's schematic, or, of a port, on the
+// boundary that takes it (`PlainValue`).
+message PlainReference {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    NET = 1;
+    PIN = 2;
+    // A device or an instance, or a path into a placed block, `X1/M1`.
+    PART = 3;
+    PORT = 4;
+    // A port group of the block's own schematic.
+    PORT_GROUP = 5;
+  }
+  Kind kind = 1;
+  string name = 2;
 }
 
 // The items of a list or a tuple (`PlainValue`).

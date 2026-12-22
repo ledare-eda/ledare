@@ -13,16 +13,16 @@ def layout():
     loads = row("loads", "M3 M4", sd = "down")
     pair = row("pair", "M2 M1", sd = "up")
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         loads,
         pair,
         row("tail", "M0", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
-    [upper] = contacts(loads, "outn")
-    [lower] = contacts(pair, "outn")
+    [upper] = contacts(loads, net("outn"))
+    [lower] = contacts(pair, net("outn"))
     kept = access("kept", upper, layer = "m2", side = "down")
     reach("reached", lower, landing = kept.landing, side = "up")
     lift = via("lift", bottom = "m2", top = "m3", on = (kept.landing, kept.landing))
     top = boundary("top_edge", layer = "m3", side = "top")
-    return interface(ports = [port("outn", segment("column", lift, top, layer = "m3", direction = "up"))])
+    return interface(ports = [expose(port("outn"), segment("column", lift, top, layer = "m3", direction = "up"))])

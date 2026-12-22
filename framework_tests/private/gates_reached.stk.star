@@ -23,8 +23,8 @@ def _inverter(rows, gate_net, output, outwards):
     Its gate's column stands `outwards` of its straps, "left" or "right".
     """
     vdd_rail, pmos, nmos, vss_rail = rows
-    [upper] = gate(pmos, gate_net)
-    [lower] = gate(nmos, gate_net)
+    [upper] = gate(pmos, net(gate_net))
+    [lower] = gate(nmos, net(gate_net))
 
     # The gate: the strap nearer the middle keeps the via, the wire's last
     # stop, its column outwards of both; the other reaches it.
@@ -42,9 +42,9 @@ def _inverter(rows, gate_net, output, outwards):
 
     # The output: the PMOS's drains collected above its row, the NMOS's drain
     # reached below its row, and the column between them.
-    drains = collect(output + "_top", contacts(pmos, output), layer = "m2", side = "up")
+    drains = collect(output + "_top", contacts(pmos, net(output)), layer = "m2", side = "up")
     rise = land(output + "_rise", drains, top = "m3")
-    [drain] = contacts(nmos, output)
+    [drain] = contacts(nmos, net(output))
     low = access(output + "_low", drain, layer = "m2", side = "down")
     fall = via(output + "_fall", bottom = "m2", top = "m3", on = (low.landing, low.landing))
     output_column = segment(output + "_column", rise, fall, layer = "m3", direction = "down")
@@ -62,8 +62,8 @@ def layout():
     Returns:
       The authored physical interface of the fixture.
     """
-    vdd_rail = rail("top", "vdd")
-    vss_rail = rail("ground", "vss")
+    vdd_rail = rail("top", net("vdd"))
+    vss_rail = rail("ground", net("vss"))
     pmos = row("pmos", "MPA MPB", sd = "up")
     nmos = row("nmos", "MNA MNB", sd = "down")
     rows = [vdd_rail, pmos, nmos, vss_rail]
@@ -72,22 +72,22 @@ def layout():
     b_col, yb_col = _inverter(rows, "b", "yb", "right")
 
     # Each row's sources strapped to its tap's rail.
-    for devices, net, tap, way in ((pmos, "vdd", "top", "up"), (nmos, "vss", "ground", "down")):
-        for i, contact in enumerate(contacts(devices, net)):
-            pin = terminal("%s_rail%d" % (net, i), source = tap + ".rail")
-            segment("%s_strap%d" % (net, i), contact, pin, layer = "m1", direction = way)
+    for devices, signal, tap, way in ((pmos, "vdd", "top", "up"), (nmos, "vss", "ground", "down")):
+        for i, contact in enumerate(contacts(devices, net(signal))):
+            at_pin = terminal("%s_rail%d" % (signal, i), source = tap + ".rail")
+            segment("%s_strap%d" % (signal, i), contact, at_pin, layer = "m1", direction = way)
 
     return interface(
         ports = [
-            port("a", a_col),
-            port("b", b_col),
-            port("ya", ya_col),
-            port("yb", yb_col),
-            port("vdd", vdd_rail),
-            port("vss", vss_rail),
+            expose(port("a"), a_col),
+            expose(port("b"), b_col),
+            expose(port("ya"), ya_col),
+            expose(port("yb"), yb_col),
+            expose(port("vdd"), vdd_rail),
+            expose(port("vss"), vss_rail),
         ],
         guarantees = [
-            reaches("a", to = "top"),
-            reaches("b", to = "top"),
+            reaches(port("a"), to = "top"),
+            reaches(port("b"), to = "top"),
         ],
     )

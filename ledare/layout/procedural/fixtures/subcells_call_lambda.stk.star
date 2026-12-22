@@ -7,4 +7,4 @@ defines.
 
 def layout():
     """A lambda's call."""
-    place_rows([cells("tails", subcell(lambda i: None, 1))])
+    place_rows([cell("tails", subcell(lambda i: None, 1))])

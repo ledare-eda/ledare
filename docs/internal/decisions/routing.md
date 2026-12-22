@@ -1897,14 +1897,15 @@ transistors states `sd`, with no default: native placement takes orientations
 stated ("Expose native rows before authored routing, with explicit spacing"),
 and neither side is the natural one, as the side that terminal b leaves from is
 the routing's choice. `contacts` states that side as drawn, before any turn. Its
-`turned`, `capacitors("cc", "CC", contacts = "left", turned = {"CC": 90})`,
-turns the drawing counterclockwise about its origin, 90, 180 or 270, before the
-row centres it, so the side of the cuts turns with it: `contacts = "left"`
-stands them below the top plates turned 90, at their right turned 180, and above
-them turned 270 (capacitor_rows_test.py). A half turn isn't the same geometry as
-the other side's drawing, its mirror image, as gf180mcuD's `MIM_L_MK` marker
-then stands at the top (passives_test.py's rotation test). Two rows of the same
-side are images top to bottom in their netted shapes, their conductors and cuts,
+`turned`,
+`capacitors("cc", "CC", contacts = "left", turned = {part("CC"): 90})`, turns
+the drawing counterclockwise about its origin, 90, 180 or 270, before the row
+centres it, so the side of the cuts turns with it: `contacts = "left"` stands
+them below the top plates turned 90, at their right turned 180, and above them
+turned 270 (capacitor_rows_test.py). A half turn isn't the same geometry as the
+other side's drawing, its mirror image, as gf180mcuD's `MIM_L_MK` marker then
+stands at the top (passives_test.py's rotation test). Two rows of the same side
+are images top to bottom in their netted shapes, their conductors and cuts,
 every one of which the drawing has as its own image top to bottom, the marker,
 which has no net, aside: so two rows of a capacitor that a symmetry statement of
 their frame makes each other's images (rows.md, "A row's axis mirrors the
@@ -9486,19 +9487,19 @@ says how to connect that net, and `resolve` binds it to its route before any
 check reads it, through halves, brackets, `inner`, `outer`, labels and a
 `when`'s row, so that no option on a join changes what it joins and nothing
 looks for a net that would fit. The net repeated at each join was never another
-one in any block (proposals/explicit_references.md, "Should a join repeat its
-net?"). `contact_set(of, net)` stands outside a route and names its net, as a
-script's `contacts(row, net)` does, which gives terminals before a wire exists.
-In `between_joins(run, a, b)` a `contacts` or a `gate` selects among the joins
-that `run` has, by its row, on `run`'s net, so it takes a selection's keywords
-and neither `cuts`, `head_cuts` nor `continues`, and no label. On a diode strap
-it selects one path, from a contact to its gate strap or by its joint and the
-bus, and more than one is refused. *Accepted:* a join moved to a route on
-another net that its row has too, as two supplies of a row of cells, joins that
-net with the cuts that it states, where a repeated net refused it; pin filters
-(`only`, `without`) still refuse it. *Rejected:* the net at each join, for that
-check (a reader compares two names at every join to learn nothing); an optional
-net, or an `expect =`, as a second spelling of it.
+one in any block (proposals/done/explicit_references.md, "Should a join repeat
+its net?"). `contact_set(of, net)` stands outside a route and names its net, as
+a script's `contacts(row, net)` does, which gives terminals before a wire
+exists. In `between_joins(run, a, b)` a `contacts` or a `gate` selects among the
+joins that `run` has, by its row, on `run`'s net, so it takes a selection's
+keywords and neither `cuts`, `head_cuts` nor `continues`, and no label. On a
+diode strap it selects one path, from a contact to its gate strap or by its
+joint and the bus, and more than one is refused. *Accepted:* a join moved to a
+route on another net that its row has too, as two supplies of a row of cells,
+joins that net with the cuts that it states, where a repeated net refused it;
+pin filters (`only`, `without`) still refuse it. *Rejected:* the net at each
+join, for that check (a reader compares two names at every join to learn
+nothing); an optional net, or an `expect =`, as a second spelling of it.
 
 **A symmetry statement's `nets = schematic()` pairs the nets that the
 schematic's pairs make each other's images, of the statement's frame; it is
@@ -10790,6 +10791,27 @@ taken only by the statements of matched groups, which already named devices so.
   could find the net by its name. A named formula may be a list of references, a
   selection, and not one reference, a second name for what the circuit names
   already.
+
+**A script names what its block's schematic names by the diagram's words, each
+giving a value.** `net`, `pin`, `part` and `port_group` look the name up in the
+schematic where they are called, so a misspelt name fails on its own line,
+before the words that would read it. A subcell's run reads the block's schematic
+whole, so the lookup answers alike there. `port` only spells its name: a port is
+of an interface's boundary, the block's or a cut's, which a script may state
+later, and each interface looks it up on its own.
+
+- **What the host gives back is a reference too,** the `net` of a terminal, a
+  placed pin or a member of a port group, and `matched_nets`' two, so a script
+  passes it on without making a string of it and a reference of that.
+- **`==`, `!=`, `in` and `not in` between a reference and a string are errors**
+  (schematics.md), as a comparison that is always false would choose another
+  width without a word.
+- **Placed metal keeps its strings,** `"ground.rail"` and `"m1.d.sd.2"`: they
+  are keys that the rows make, which no schematic has.
+- **A subcell's argument may be a reference,** recorded by its kind and name
+  (part.proto's `PlainReference`) and looked up again by the subcell's run, and
+  its cut is named by the word and the name, `unit(part(CL),90)`, so that a
+  string that reads the same, `unit(~part~28CL~29,90)`, is another call.
 
 *Rejected:* references in the interface alone, where a port, a net and a pin
 meet (a reader would need to know which words take them); the string taken too
@@ -13615,13 +13637,12 @@ past its at least already, so changing it cures nothing).
 **A net that the schematic hasn't is refused in one wording,
 `<module> has no net '<net>'`, `statements::net_problem`'s, at whichever step
 finds it first: Stick's front end at each net that a diagram names; the
-procedural host at the net of a script's `contacts`, `gate`, `contact_set`,
-`export` and `matched_nets`; the statements' checks at a width's, a spacing's,
-single cuts', a relaxation's and a shield's nets; the rows' placement at a tap
-row's; and the drawing at a shape's.** One fault reads one way, whichever front
-end wrote it and whichever step stops it, so a diagram's typo reads as a
-script's, and words met at one step are the next step's. Stick's front end said
-`"sx" is no net of the schematic`, the statements' checks
+procedural host at a script's `net(...)`; the statements' checks at a width's, a
+spacing's, single cuts', a relaxation's and a shield's nets; the rows' placement
+at a tap row's; and the drawing at a shape's.** One fault reads one way,
+whichever front end wrote it and whichever step stops it, so a diagram's typo
+reads as a script's, and words met at one step are the next step's. Stick's
+front end said `"sx" is no net of the schematic`, the statements' checks
 `sx is not a net of blk` and, of a relaxation, `unknown nets sx`, a script's
 `contacts` that the row's contacts of it `are none`, its `matched_nets` that it
 has `no distinct schematic counterpart`, and its `shield` passed the checks to
@@ -13634,50 +13655,48 @@ nets) and refuses through `Facts::net_problem`, which calls `net_problem`; its
 crate depends on the statements' crate, which comes before `stick/` in the
 layout's order and which the rows' crate, which the front end used already,
 depends on, and it names no type of statements.proto. The procedural host
-refuses the net of five words at the call, each by `statements::net_problem`
-(the first four through `Inputs::net_problem`): `contacts`, `gate` and
-`contact_set` before the row's contacts or the cells' pins of it, `export`
-before whether it is a port, as a pin's net is its wire's, and `matched_nets`
-before its counterpart; its statements reach the statements' checks, which it
-runs at the call; a script's rail, which `rail()` returns unchecked, reaches the
-rows' check at `place_rows()`, where Stick's front end refuses a rail's net as
-it resolves it; and its shapes reach the drawing's check. A shield's net and its
-shield are each checked so before whether the shield is a supply or a ground, as
-Stick's front end checks both; whether the net has a column the drawing finds of
-a net that exists. Stick's expansion refuses none, as a diagram's nets were the
-front end's. A statement that names several such nets is refused once, each net
-in these words, joined by `; ` in the order given (`statements::nets_problem`):
-a width's, a spacing's, single cuts' and a relaxation's nets sorted, a shield's
-net before its shield. A block's module's name is its schematic's base name and
-a hash of the module's content (`canonical::module_hash`, of a script's
-schematic and a drawn one alike), and `stick_check`, which checks every variant
-at once, merges a diagnostic of one place and one message across the variants:
-variants of one schematic content share the module's name and one diagnostic,
-and variants whose schematics differ, their sizes among them, get one each; the
-build's steps check one variant each. A refusal of another fault keeps its
-words, of a net that the schematic has: a row's contacts or gate straps on it
-that are none, a row of cells' set of no pin of it, an export of it that is no
-port, a shield of it that has no column, a shield that is no supply or ground, a
-net that is its own image under the schematic's pairs; and a `width` or
-`single_cuts` that names no net, a via joined to no terminal, the lowering's net
-"of the graph, its pins or what is drawn before it", a port that the schematic
-hasn't, and the nets of a drawn schematic's intents, which the schematic's own
-checks read. Python's `MatchedNets`, the routing inspection's, still finds such
-a net no distinct counterpart: it is no front end's, and Python reaches
-`net_problem` through no binding. A net that the schematic has, asked for by
-another pin on it, a device's terminal or an instance's port by a pin's form, is
-refused in the words of a net's one name, "'M3.s' is on the net 'M1.d'; write
-'M1.d'" (schematics.md, "A net's name is an identifier or the pin that names it,
-..."), at the same steps, `net_problem` finding the pin among the module's
-devices and instances. Tests: the statements' `a_net_is_the_blocks_or_none`,
+refuses the net where the script calls `net(...)`, through
+`Inputs::net_problem`, before any word that takes the net runs, a rail's and a
+statement's among them, and in a subcell's function too. The later steps' checks
+stand for the front ends that have none of their own, Python's rows and
+statements in Ledare's tests, and hold what the host writes. A script's call is
+refused at the first such net alone, as each `net(...)` is a call of its own. A
+shield's net and its shield are each checked so before whether the shield is a
+supply or a ground, as Stick's front end checks both; whether the net has a
+column the drawing finds of a net that exists. Stick's expansion refuses none,
+as a diagram's nets were the front end's. A statement that names several such
+nets is refused once, each net in these words, joined by `; ` in the order given
+(`statements::nets_problem`): a width's, a spacing's, single cuts' and a
+relaxation's nets sorted, a shield's net before its shield. A block's module's
+name is its schematic's base name and a hash of the module's content
+(`canonical::module_hash`, of a script's schematic and a drawn one alike), and
+`stick_check`, which checks every variant at once, merges a diagnostic of one
+place and one message across the variants: variants of one schematic content
+share the module's name and one diagnostic, and variants whose schematics
+differ, their sizes among them, get one each; the build's steps check one
+variant each. A refusal of another fault keeps its words, of a net that the
+schematic has: a row's contacts or gate straps on it that are none, a row of
+cells' set of no pin of it, an export of it that is no port, a shield of it that
+has no column, a shield that is no supply or ground, a net that is its own image
+under the schematic's pairs; and a `width` or `single_cuts` that names no net, a
+via joined to no terminal, the lowering's net "of the graph, its pins or what is
+drawn before it", a port that the schematic hasn't, and the nets of a drawn
+schematic's intents, which the schematic's own checks read. Python's
+`MatchedNets`, the routing inspection's, still finds such a net no distinct
+counterpart: it is no front end's, and Python reaches `net_problem` through no
+binding. A net that the schematic has, asked for by another pin on it, a
+device's terminal or an instance's port by a pin's form, is refused in the words
+of a net's one name, "'M3.s' is on the net 'M1.d'; write 'M1.d'" (schematics.md,
+"A net's name is an identifier or the pin that names it, ..."), at the same
+steps, `net_problem` finding the pin among the module's devices and instances.
+Tests: the statements' `a_net_is_the_blocks_or_none`,
 `a_net_asked_for_by_another_pin_on_it_is_told_the_name_to_write`,
 `a_statements_nets_are_each_refused_in_a_nets_words` and
 `a_shield_and_the_net_that_it_shields_are_the_schematics`, and the statements'
 checks' tests, in statements/, draw/ (draw_layout_rules_test,
-draw_stated_techniques_test and draw_test's golden file) and the procedural
-fixtures' `spacing_unknown_net`; the procedural fixtures `shield_unknown_net`,
-`shield_by_unknown_net`, `contacts_unknown_net`, `gate_unknown_net`,
-`cells_contact_set_unknown_net`, `export_unknown_net` and
+draw_stated_techniques_test and draw_test's golden file); the procedural
+fixtures `spacing_unknown_net`, `shield_unknown_net`, `shield_by_unknown_net`,
+`contacts_unknown_net`, `gate_unknown_net`, `cells_contact_set_unknown_net` and
 `matched_nets_unknown_net`, and matched_tests'
 `a_net_that_the_schematic_hasnt_is_refused_before_its_counterpart_is_sought`, a
 net of the module's that is its own image keeping its words; draw/'s
@@ -14494,13 +14513,12 @@ junction stands for neither); a second word, `max_centre_distance_y` (one
 relation, two words to keep alike).
 
 **A script's subcell is a call of a top-level function that a row of cells
-places, `cells("row", name)` of a function of no parameters, or
-`cells("row", subcell(name, ...))` with plain values, each call a cut of its own
-named after its function and its arguments; the function is known by the value
-that the top level's own `def` bound; its cut is read from its declarations, not
-from its metal; and the host draws a script with subcells in three modes, its
-plan, each subcell's run and the block's, each writing what Stick's chain writes
-of a diagram's.** Phase 3 of
+places, `cell("row", subcell(name, ...))`, its arguments plain values and
+references, each call a cut of its own named after its function and its
+arguments; the function is known by the value that the top level's own `def`
+bound; its cut is read from its declarations, not from its metal; and the host
+draws a script with subcells in three modes, its plan, each subcell's run and
+the block's, each writing what Stick's chain writes of a diagram's.** Phase 3 of
 [proposals/done/stick_hierarchy.md](../../proposals/done/stick_hierarchy.md) as
 near-IR: the user's form (a), one form for every script, each subcell another
 top-level function, and the reading of the cut from the declarations, which the
@@ -14510,58 +14528,61 @@ of 2026-11-23); the guide is
 [procedural_layouts.md, Subcells](../../procedural_layouts.md#subcells).
 
 - **The form.** A call of no arguments is named after its function, which its
-  row places as its one instance, and any function that no `cells` or `subcell`
-  call is given is a helper. A diagram's `def` is read from its text, but a
-  script's function is a value: the host knows a subcell's function by its
-  identity, the values that the top level's own `def`s bound, each the one
-  binding of its name, which the run takes once the top level has run
-  (`procedural_host::function_of`), as each word that the program alone may call
-  stays bound in the module under its name. A lambda, a function defined within
-  another, one whose name the top level binds otherwise too, a word of the
-  host's or of Starlark's and `layout` are refused at the call, and so is a
-  function of parameters that `cells` is given itself, which `subcell` binds.
+  row places as its one instance, and any function that no `subcell` call is
+  given is a helper. A row of cells takes the call and refuses the function
+  itself: taking both gave one cell two names, by which `mirrored`, `turned`,
+  `landmark_of` and the placed rows would each have had to know it. A diagram's
+  `def` is read from its text, but a script's function is a value: the host
+  knows a subcell's function by its identity, the values that the top level's
+  own `def`s bound, each the one binding of its name, which the run takes once
+  the top level has run (`procedural_host::function_of`), as each word that the
+  program alone may call stays bound in the module under its name. A lambda, a
+  function defined within another, one whose name the top level binds otherwise
+  too, a word of the host's or of Starlark's and `layout` are refused at the
+  call.
 - **Calls with arguments.** `subcell(fn, *args, **kwargs)` binds `fn` to plain
-  values, None, a bool, an int within a signed 64 bits, a finite float, a str,
-  or a list or a tuple of those that holds no list or tuple, each keyword a name
-  as Starlark reads one, checked at its call, each with Starlark's binding of
-  the arguments to the function's parameters (`procedural_host::bind`), and
-  gives a value that a row of cells places; the call's part records the function
-  and the arguments (part.proto's `function` and `arguments`), with which the
-  subcell's own run calls it again (`procedural_host::evaluate_call`). What the
-  limits leave out is refused at `subcell`, naming the argument, as good as
-  support where no block needs it: a float that isn't finite (NaN equals not
-  even itself, so no call of it is one), a nested list, a keyword that is no
-  name. The arguments are written in one form, so that two calls that bind the
-  same values to the same parameters are one: by position those that bind the
-  parameters from the first on as long as each is given a value other than its
-  default's (the `def`'s defaults, as a script writes each,
-  `procedural_host::defaults`), then by name, sorted, the other parameters
-  given, then those of `**kwargs` in the call's order, which is the call's as
-  the function sees it; its run leaves out what the form leaves out, which
-  Starlark defaults again. An argument is its default's value only where the two
-  are written alike and that text is the value exactly, of an immutable scalar,
-  None, a bool, an int, a str or a float written without an exponent, or a tuple
-  of those (`Plain::is_its_text`): Starlark gives the default's text alone, so a
-  float written with an exponent, which the text rounds, and a list, which the
-  default would alias, are kept, as leaving either out would change what the
-  function sees. A call is placed once, one placed twice refused at the second,
-  naming the first's line, and no function places a call of itself, directly or
-  through others, whatever its arguments, so the plan's walk from `layout()`
-  down ends. Its cut's name is the function's, then its arguments in
-  parentheses, `slice(1)`, `slice(2,side=left)`, each value as a script writes
-  it, but a str bare where it is a name other than those of other values and
-  else `~` and its characters, each but a letter, a digit and `_` as `~` and its
-  bytes in hex, and a float's point a `p`: one call's alone, deterministic,
-  readable in a diagnostic, with no `/`, which a subcell's path keeps for its
-  levels, no `.`, which a cell's pins' names keep (`row.instance.port`), no `|`,
-  which the build's `--callee` keeps, and no `%`, space or quote, so that it
-  names the build's tree directories (`level_<k>/slice(1)/`) as it is; and with
-  a `(`, so never a function's name. It names no GDS cell: a subcell's cell is
-  flattened into its block's, which alone a GDS holds. A call of no arguments,
-  `cells("row", name)`, writes no `function` or `arguments`, so its part, a
-  diagram's too, is as before, byte for byte.
+  values, None, a bool, an int within a signed 64 bits, a finite float, a str, a
+  reference, or a list or a tuple of those that holds no list or tuple, each
+  keyword a name as Starlark reads one, checked at its call, each with
+  Starlark's binding of the arguments to the function's parameters
+  (`procedural_host::bind`), and gives a value that a row of cells places; the
+  call's part records the function and the arguments (part.proto's `function`
+  and `arguments`), with which the subcell's own run calls it again
+  (`procedural_host::evaluate_call`). What the limits leave out is refused at
+  `subcell`, naming the argument, as good as support where no block needs it: a
+  float that isn't finite (NaN equals not even itself, so no call of it is one),
+  a nested list, a keyword that is no name. The arguments are written in one
+  form, so that two calls that bind the same values to the same parameters are
+  one: by position those that bind the parameters from the first on as long as
+  each is given a value other than its default's (the `def`'s defaults, as a
+  script writes each, `procedural_host::defaults`), then by name, sorted, the
+  other parameters given, then those of `**kwargs` in the call's order, which is
+  the call's as the function sees it; its run leaves out what the form leaves
+  out, which Starlark defaults again. An argument is its default's value only
+  where the two are written alike and that text is the value exactly, of an
+  immutable scalar, None, a bool, an int, a str or a float written without an
+  exponent, or a tuple of those (`Plain::is_its_text`): Starlark gives the
+  default's text alone, so a float written with an exponent, which the text
+  rounds, and a list, which the default would alias, are kept, as leaving either
+  out would change what the function sees. A call is placed once, one placed
+  twice refused at the second, naming the first's line, and no function places a
+  call of itself, directly or through others, whatever its arguments, so the
+  plan's walk from `layout()` down ends. Its cut's name is the function's, then
+  its arguments in parentheses, `slice(1)`, `slice(2,side=left)`, each value as
+  a script writes it, but a str bare where it is a name other than those of
+  other values and else `~` and its characters, each but a letter, a digit and
+  `_` as `~` and its bytes in hex, and a float's point a `p`: one call's alone,
+  deterministic, readable in a diagnostic, with no `/`, which a subcell's path
+  keeps for its levels, no `.`, which a cell's pins' names keep
+  (`row.instance.port`), no `|`, which the build's `--callee` keeps, and no `%`,
+  space or quote, so that it names the build's tree directories
+  (`level_<k>/slice(1)/`) as it is; and with a `(`, so never a function's name.
+  It names no GDS cell: a subcell's cell is flattened into its block's, which
+  alone a GDS holds. A call of no arguments, `subcell(name)`, writes no
+  `function` or `arguments`, so its part, a diagram's too, is as before, byte
+  for byte.
 - **Rows of several cells.** A row of cells' pattern may be a list of its cells,
-  left to right, each an instance's name, a subcell or a call,
+  left to right, each a part or a subcell's call,
   `cells("bits", [subcell(bit, i) for i in range(n)])`, so that an array's
   subcells stand side by side and a subcell beside the schematic's instances,
   and `"|"` the axis of a row of the schematic's instances; `mirrored` and
@@ -14624,32 +14645,29 @@ of 2026-11-23); the guide is
 ports from the devices' and instances' nets alone (as for a diagram: a subcell's
 own rail of a net that its devices don't touch would be an unpinned piece of
 it); a subcell known by its name in the module (a host word's name stays bound
-there, so `cells("r", row)` would name the word); a word needed for every
-subcell, as `subcell(name)` (a row of cells' pattern is where a diagram's call
-stands, and a function of no parameters is placed so; `subcell` binds arguments,
-which a pattern can't); arguments of any value, a dict or a handle (a run's
-values live on its heap, and the plan and each subcell's run are processes
-apart, which a part carries plain values between); a call named by its arguments
-as written (`f(1)` and `f(i = 1)` would be two cuts drawing the same devices,
-refused only as a device drawn twice), by a hash of them (unreadable in a
-diagnostic and in a single cuts' path), with a `.` between them, `slice.1` (a
-cell's pin, `row.slice.1.g0`, would read as another instance's), or with its
-strs quoted (a quote in a directory's name); a call's identity by its arguments
-without its defaults (`f()` and `f(i = 0)` of `def f(i = 0):` would be two cuts
-of the same devices); a call's `**kwargs` sorted by name (the function would see
-another order than the call gave); nested lists, NaN and keywords that are no
-names supported (a cycle's check, a float's identity apart from its equality and
-an escape of a keyword, for no block that needs them); an argument left out
-where its text equals its default's, whatever its value (a rounded float, or a
-list aliased to the default, would reach the function in its place); a function
-that places calls of itself with other arguments (a recursion whose end only its
-values give, where the plan walks a tree that it can bound); the plan reading
-the `cells` calls from the script's text (a script's calls follow from its
-values and sizes, which only a run gives); a subcell's run given its part alone,
-its exports and waivers checked against the part (a part holds no other cut's
-ownership, which a waiver's refusal names); a subcell's function run once, for
-its plan and its drawing (its callees' cells, which its rows place, are drawn
-between).
+there, so `subcell(row)` would name the word); arguments of any value, a dict or
+a handle (a run's values live on its heap, and the plan and each subcell's run
+are processes apart, which a part carries plain values between); a call named by
+its arguments as written (`f(1)` and `f(i = 1)` would be two cuts drawing the
+same devices, refused only as a device drawn twice), by a hash of them
+(unreadable in a diagnostic and in a single cuts' path), with a `.` between
+them, `slice.1` (a cell's pin, `row.slice.1.g0`, would read as another
+instance's), or with its strs quoted (a quote in a directory's name); a call's
+identity by its arguments without its defaults (`f()` and `f(i = 0)` of
+`def f(i = 0):` would be two cuts of the same devices); a call's `**kwargs`
+sorted by name (the function would see another order than the call gave); nested
+lists, NaN and keywords that are no names supported (a cycle's check, a float's
+identity apart from its equality and an escape of a keyword, for no block that
+needs them); an argument left out where its text equals its default's, whatever
+its value (a rounded float, or a list aliased to the default, would reach the
+function in its place); a function that places calls of itself with other
+arguments (a recursion whose end only its values give, where the plan walks a
+tree that it can bound); the plan reading the `cells` calls from the script's
+text (a script's calls follow from its values and sizes, which only a run
+gives); a subcell's run given its part alone, its exports and waivers checked
+against the part (a part holds no other cut's ownership, which a waiver's
+refusal names); a subcell's function run once, for its plan and its drawing (its
+callees' cells, which its rows place, are drawn between).
 
 **A thing of a script's is a handle, its name a string given first; a record is
 a dict; and the graph's order is the order of the calls.** A word gives a handle
@@ -15231,30 +15249,30 @@ reconstruction with these optional helpers, or bundling unqualified whole-block
 migrations into a diagnostic facility.
 
 **Procedural layouts and Stick facts query schematic port groups through
-`port_group(name)` and `instance(name).port_group(group)` without requiring
+`port_group(name)` and `part(name).port_group(group)` without requiring
 placement, and the layout viewer exposes them in a separate **Ports** sidebar
 tab (`proposals/done/port_groups.md`).** Both own-module and direct-instance
 lookups resolve from the elaborated schematic circuit through the shared helper
 in `ledare/circuit/port_groups.rs`, available before `place_rows` is called and
 invariant under placement or mirroring. Instance member records preserve
-child-local `.name`, `.direction`, `.role`, `.edge` (in child declaration
-coordinates), `.complement`, and `.group`, plus parent `.net` (`None` when open)
-and selector-ready `.pin` (`"<instance>.<port>"`); two child pins tied to one
-parent net stay two distinct records. The open-pin inference (a non-port net on
-at most one pin) applies only to `MANUFACTURABLE` parents, where one-pin
-internal nets come solely from `no_connect`, avoiding false opens on testbench
-modules. Group names remain in their own namespace: `statements::net_problem`
-checks real nets and `pin_net` first and appends a port-group hint only after
-ordinary net lookup fails for a group declared on the module; passing a list of
-port records where a net is expected is a type error. In `layout_view`, a
-separate **Ports** sidebar tab (hidden when no circuit data is supplied, such as
-bare geometry-only `gds_view`) displays collapsible groups and ungrouped ports
-in schematic declaration order, outlines every pin rectangle from
-`top_geom.pins` (preserving split pins) across Proportional and Mask modes
-alongside net highlighting across all three modes, and flags ports with missing
-pin geometry, leaving the **Nets** tab unchanged and reserving any top-level
-`Interface` projection for physical-interface work. *Rejected:* requiring
-`placed.instance` for schematic port-group queries (blocks use before
+child-local `.name`, `.direction`, `.role`, `.complement`, and `.group`, plus
+the references that a script passes on, parent `.net` (`None` when open) and
+`.pin`; the group's reference holds them in order, to loop over, index and
+slice; two child pins tied to one parent net stay two distinct records. The
+open-pin inference (a non-port net on at most one pin) applies only to
+`MANUFACTURABLE` parents, where one-pin internal nets come solely from
+`no_connect`, avoiding false opens on testbench modules. Group names remain in
+their own namespace: `statements::net_problem` checks real nets and `pin_net`
+first and appends a port-group hint only after ordinary net lookup fails for a
+group declared on the module; a group where a net is expected is refused by its
+kind. In `layout_view`, a separate **Ports** sidebar tab (hidden when no circuit
+data is supplied, such as bare geometry-only `gds_view`) displays collapsible
+groups and ungrouped ports in schematic declaration order, outlines every pin
+rectangle from `top_geom.pins` (preserving split pins) across Proportional and
+Mask modes alongside net highlighting across all three modes, and flags ports
+with missing pin geometry, leaving the **Nets** tab unchanged and reserving any
+top-level `Interface` projection for physical-interface work. *Rejected:*
+requiring `placed.cell` for schematic port-group queries (blocks use before
 `place_rows` and conflates schematic identity with physical placement); merging
 ports into the **Nets** tab (nets include private nets and many pins per net);
 collapsing split pins or tied child pins.

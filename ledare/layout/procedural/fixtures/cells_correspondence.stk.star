@@ -9,11 +9,11 @@ gives no image as placed, listed so (`Expanded.unpaired`)."""
 
 def layout():
     """The comparator, its inputs' landings, their correspondence and its supply."""
-    comparator = cells("comparator", "XC")
+    comparator = cell("comparator", part("XC"))
     place_rows([comparator])
-    [topp] = contacts(comparator, "topp")
-    [topn] = contacts(comparator, "topn")
-    [vdd] = contacts(comparator, "vdd")
+    [topp] = contacts(comparator, net("topp"))
+    [topn] = contacts(comparator, net("topn"))
+    [vdd] = contacts(comparator, net("vdd"))
     correspondence(
         "inputs",
         [(land("topp_land", topp, top = "m4"), land("topn_land", topn, top = "m4"))],
@@ -21,4 +21,4 @@ def layout():
         about = (topp, topn),
         unpaired = [vdd],
     )
-    return interface(ports = [port("vdd", vdd)])
+    return interface(ports = [expose(port("vdd"), vdd)])

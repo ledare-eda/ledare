@@ -30,10 +30,10 @@ def _drops(row, below):
     on m4 to a via up to m5, then a track right to a via down to m3, in the
     channel below the row, above `below`.
     """
-    [pad] = contacts(row, "top")
+    [pad] = contacts(row, net("top"))
     top = via(row.name + ".top.drop", bottom = column, top = above_plate, cuts = "two_y")
     segment(row.name + ".top.run", top, pad, layer = above_plate, direction = "right")
-    [foot] = contacts(row, "ba")
+    [foot] = contacts(row, net("ba"))
     landing = via(row.name + ".ba.via", bottom = plate, top = above_plate, cuts = "two_y")
     segment(row.name + ".ba.stub", foot, landing, layer = plate, direction = "down")
     ba = via(row.name + ".ba.drop", bottom = column, top = above_plate, cuts = "two_y")
@@ -41,17 +41,17 @@ def _drops(row, below):
     above(name = row.name + ".channel", *([bound(row), track] + below))
     return top, ba
 
-def _column(net, stops):
-    """`net`'s pin, a column on m3, `PIN_WIDTH` wide.
+def _column(signal, stops):
+    """`signal`'s pin, a column on m3, `PIN_WIDTH` wide.
 
     It runs from the cell's bottom edge through `stops` to its top edge.
     """
-    points = [boundary(net + ".bottom", layer = column, side = "bottom")] + stops
-    points.append(boundary(net + ".top", layer = column, side = "top"))
+    points = [boundary(signal + ".bottom", layer = column, side = "bottom")] + stops
+    points.append(boundary(signal + ".top", layer = column, side = "top"))
     piece = None
     for k in range(len(points) - 1):
         piece = segment(
-            "%s.column%d" % (net, k),
+            "%s.column%d" % (signal, k),
             points[k],
             points[k + 1],
             layer = column,
@@ -71,8 +71,8 @@ def _leaf(name):
     left_of(bound(row), ba_column, name = "ba." + row.name)
     return interface(
         ports = [
-            port("top", run(top_column)),
-            port("ba", run(ba_column)),
+            expose(port("top"), run(top_column)),
+            expose(port("ba"), run(ba_column)),
         ],
     )
 
@@ -91,17 +91,17 @@ def s():
       The authored physical interface.
     """
     s_row = capacitor_units("s", "CA", legs = "down")
-    ts = cells("ts", t)
+    ts = cell("ts", subcell(t))
     place_rows(
         [s_row, ts],
         gaps = [exact_gap(s_row, ts, 25000)],
     )
     top, ba = _drops(s_row, [bound(ts)])
     ports = []
-    for net, drop in (("top", top), ("ba", ba)):
-        [pin] = contacts(ts, net)
-        segment(net + ".down", drop, pin, layer = column, direction = "down")
-        ports.append(port(net, pin))
+    for signal, drop in (("top", top), ("ba", ba)):
+        [contact] = contacts(ts, net(signal))
+        segment(signal + ".down", drop, contact, layer = column, direction = "down")
+        ports.append(expose(port(signal), contact))
     return interface(ports = ports)
 
 def layout():
@@ -113,10 +113,10 @@ def layout():
     Returns:
       The authored physical interface.
     """
-    ss = cells("ss", s)
+    ss = cell("ss", subcell(s))
     own = capacitor_units("own", "CA", legs = "down")
-    us = cells("us", u)
-    tie = rail("tie", "vss")
+    us = cell("us", subcell(u))
+    tie = rail("tie", net("vss"))
     place_rows(
         [
             ss,
@@ -132,11 +132,11 @@ def layout():
     )
     top, ba = _drops(own, [bound(us)])
     ports = []
-    for net, drop in (("top", top), ("ba", ba)):
-        [upper] = contacts(ss, net)
-        [lower] = contacts(us, net)
-        segment(net + ".upper", upper, drop, layer = column, direction = "down")
-        segment(net + ".lower", drop, lower, layer = column, direction = "down")
-        ports.append(port(net, upper))
-    ports.append(port("vss", terminal("tie.pin", source = "tie.rail")))
+    for signal, drop in (("top", top), ("ba", ba)):
+        [upper] = contacts(ss, net(signal))
+        [lower] = contacts(us, net(signal))
+        segment(signal + ".upper", upper, drop, layer = column, direction = "down")
+        segment(signal + ".lower", drop, lower, layer = column, direction = "down")
+        ports.append(expose(port(signal), upper))
+    ports.append(expose(port("vss"), terminal("tie.pin", source = "tie.rail")))
     return interface(ports = ports)

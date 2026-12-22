@@ -10,24 +10,24 @@ def layout():
     Returns:
       The authored physical interface for the aligned parent layout.
     """
-    left_buf = cells("left_buf", "XL")
-    right_buf = cells("right_buf", "XR")
+    left_buf = cell("left_buf", part("XL"))
+    right_buf = cell("right_buf", part("XR"))
     placed = place_rows(
         [
             frame("f_left", [left_buf]),
             frame("f_right", [right_buf]),
         ],
-        align = (landmark_of("XL", "rails_mid"), landmark_of("XR", "rails_mid")),
+        align = (landmark_of(part("XL"), "rails_mid"), landmark_of(part("XR"), "rails_mid")),
     )
-    xl = placed.instance("XL")
-    xr = placed.instance("XR")
+    xl = placed.cell(part("XL"))
+    xr = placed.cell(part("XR"))
 
     # Feed both required `vdd` sites on each child via `only_sites` and
     # `without_sites` (skipping optional `bus` by default).
-    [vdd_ll_c] = contacts(left_buf, "vdd", only_sites = ["left"])
-    [vdd_lr_c] = contacts(left_buf, "vdd", without_sites = ["left"])
-    [vdd_rl_c] = contacts(right_buf, "vdd", only_sites = ["left"])
-    [vdd_rr_c] = contacts(right_buf, "vdd", without_sites = ["left"])
+    [vdd_ll_c] = contacts(left_buf, net("vdd"), only_sites = ["left"])
+    [vdd_lr_c] = contacts(left_buf, net("vdd"), without_sites = ["left"])
+    [vdd_rl_c] = contacts(right_buf, net("vdd"), only_sites = ["left"])
+    [vdd_rr_c] = contacts(right_buf, net("vdd"), without_sites = ["left"])
     a_vdd_ll = access("a_vdd_ll", vdd_ll_c, layer = "m4", side = "up")
     a_vdd_lr = access("a_vdd_lr", vdd_lr_c, layer = "m4", side = "up")
     a_vdd_rl = access("a_vdd_rl", vdd_rl_c, layer = "m4", side = "up")
@@ -39,8 +39,8 @@ def layout():
     vdd_right = segment("s_vdd_r", a_vdd_rr.landing, boundary("b_vdd_r", layer = "m4", side = "right"), layer = "m4", direction = "right")
 
     # Select vss sites explicitly via `site(...)` in `only`.
-    [vss_l_c] = contacts(left_buf, "vss", only = [site("XL.vss", "left")])
-    [vss_r_c] = contacts(right_buf, "vss", only = [site("XR.vss", "right")])
+    [vss_l_c] = contacts(left_buf, net("vss"), only = [site(pin("XL.vss"), key = "left")])
+    [vss_r_c] = contacts(right_buf, net("vss"), only = [site(pin("XR.vss"), key = "right")])
     a_vss_l = access("a_vss_l", vss_l_c, layer = "m4", side = "down")
     a_vss_r = access("a_vss_r", vss_r_c, layer = "m4", side = "down")
     segment("s_vss_l", boundary("b_vss_l", layer = "m4", side = "left"), a_vss_l.landing, layer = "m4", direction = "right")
@@ -51,15 +51,15 @@ def layout():
 
     return interface(
         ports = [
-            port("al", xl.port("a").site()),
-            port("ar", xr.port("a").site()),
-            port("yl", xl.port("y").site()),
-            port("yr", xr.port("y").site()),
-            port("vdd", union(vdd_left, vdd_l_span, vdd_mid, vdd_r_span, vdd_right)),
-            port("vss", run(vss_mid)),
+            expose(port("al"), xl.port("a").site()),
+            expose(port("ar"), xr.port("a").site()),
+            expose(port("yl"), xl.port("y").site()),
+            expose(port("yr"), xr.port("y").site()),
+            expose(port("vdd"), union(vdd_left, vdd_l_span, vdd_mid, vdd_r_span, vdd_right)),
+            expose(port("vss"), run(vss_mid)),
         ],
         landmarks = {
-            "left_mid": landmark_of("XL", "rails_mid"),
-            "right_mid": landmark_of("XR", "rails_mid"),
+            "left_mid": landmark_of(part("XL"), "rails_mid"),
+            "right_mid": landmark_of(part("XR"), "rails_mid"),
         },
     )

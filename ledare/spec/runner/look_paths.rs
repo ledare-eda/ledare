@@ -3,7 +3,7 @@
 
 //! The paths inside the block under test that a look's columns read, held to
 //! the block's schematic, the crate `spec_look_paths`
-//! (proposals/explicit_references.md, "Measuring the same object in different
+//! (proposals/done/explicit_references.md, "Measuring the same object in different
 //! ways"): `net` names a net of it, `pin` a device's terminal or an instance's
 //! pin, and `extracted_net` what it names nothing by. The look's check, its
 //! plan's listing and its tables (ledare/spec/look) and the planning of its

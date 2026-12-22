@@ -11,14 +11,14 @@ def layout():
       The authored physical interface.
     """
     nmos = row("nmos", "M1 M2", sd = "down")
-    ground = rail("ground", "s")
+    ground = rail("ground", net("s"))
     place_rows([nmos, ground])
-    g_acc = access("nmos.g.gate.access", gate(nmos, "g")[0], layer = "m2", side = "up")
-    xg_acc = access("nmos.x.gate.access", gate(nmos, "x")[0], layer = "m3", side = "up")
-    xs_acc = access("nmos.x.sd.access", contacts(nmos, "x")[0], layer = "m2", side = "down")
-    ys_acc = access("nmos.y.sd.access", contacts(nmos, "y")[0], layer = "m2", side = "down")
+    g_acc = access("nmos.g.gate.access", gate(nmos, net("g"))[0], layer = "m2", side = "up")
+    xg_acc = access("nmos.x.gate.access", gate(nmos, net("x"))[0], layer = "m3", side = "up")
+    xs_acc = access("nmos.x.sd.access", contacts(nmos, net("x"))[0], layer = "m2", side = "down")
+    ys_acc = access("nmos.y.sd.access", contacts(nmos, net("y"))[0], layer = "m2", side = "down")
     g_rail = terminal("ground.rail.0", source = "ground.rail")
-    segment("nmos.s.sd.strap", contacts(nmos, "s")[0], g_rail, layer = "m1", direction = "down")
+    segment("nmos.s.sd.strap", contacts(nmos, net("s"))[0], g_rail, layer = "m1", direction = "down")
     g_end = terminal("ground.rail.right.end", source = "ground.rail")
     g_land = via("ground.landing", bottom = "m1", top = "m3")
     via_g = via("via.G.top+2", bottom = "m2", top = "m3")
@@ -65,8 +65,8 @@ def layout():
 
     return interface(
         ports = [
-            port("g", run(wg_t)),
-            port("y", run(wy_t)),
-            port("s", run(ws_t)),
+            expose(port("g"), run(wg_t)),
+            expose(port("y"), run(wy_t)),
+            expose(port("s"), run(ws_t)),
         ],
     )

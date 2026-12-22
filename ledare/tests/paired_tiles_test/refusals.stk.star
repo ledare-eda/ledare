@@ -29,16 +29,16 @@ CASE = "flat"
 # and their bottom plates' nets.
 PAIRS = [("C1", "C2", "bn", "bp"), ("C3", "C4", "cn", "cp")]
 
-def _column(net, stops):
-    """`net`'s column on `column`, as a list of segments.
+def _column(signal, stops):
+    """`signal`'s column on `column`, as a list of segments.
 
     It runs from the cell's bottom edge through `stops` to its top edge.
     """
-    points = [boundary(net + ".bottom", layer = column, side = "bottom")] + stops
-    points.append(boundary(net + ".top", layer = column, side = "top"))
+    points = [boundary(signal + ".bottom", layer = column, side = "bottom")] + stops
+    points.append(boundary(signal + ".top", layer = column, side = "top"))
     return [
         segment(
-            "%s.column%d" % (net, k),
+            "%s.column%d" % (signal, k),
             points[k],
             points[k + 1],
             layer = column,
@@ -63,10 +63,10 @@ def tile(k):
     exclude_fill(row, why = "the tile's units' fill exclusions, merged across its row (DE.4)")
     place_rows([row])
 
-    pads = contacts(row, "top")
+    pads = contacts(row, net("top"))
     segment(row.name + ".top.join", pads[0], pads[-1], layer = above_plate, direction = "right")
-    [left_foot] = contacts(row, ln)
-    [right_foot] = contacts(row, rn)
+    [left_foot] = contacts(row, net(ln))
+    [right_foot] = contacts(row, net(rn))
     landing = via(row.name + ".foot.via", bottom = plate, top = above_plate)
     stub = segment(row.name + ".foot.stub", left_foot, landing, layer = plate, direction = "down")
     drop = via(row.name + ".foot.drop", bottom = column, top = above_plate)
@@ -88,10 +88,10 @@ def tile(k):
     left_of(bound(row), side.counterpart(foot[0]), side.counterpart(top[0]), name = row.name + ".right")
     return interface(
         ports = [
-            port(ln, run(foot[-1])),
-            port(rn, run(side.counterpart(foot[-1]))),
-            port(
-                "top",
+            expose(port(ln), run(foot[-1])),
+            expose(port(rn), run(side.counterpart(foot[-1]))),
+            expose(
+                port("top"),
                 sites = {
                     "left": run(top[-1]),
                     "right": run(side.counterpart(top[-1])),
@@ -110,12 +110,12 @@ def selfish():
 
 def layout():
     """`tile(0)` beside the case's other units of the pair, over a tie."""
-    rows = [cells("t0", subcell(tile, 0))]
+    rows = [cell("t0", subcell(tile, 0))]
     images = []
     if CASE == "flat":
-        rows.append(cells("t1", flat))
+        rows.append(cell("t1", subcell(flat)))
     elif CASE == "selfish":
-        rows.append(cells("t1", selfish))
+        rows.append(cell("t1", subcell(selfish)))
     elif CASE == "imaged":
         c1 = capacitor_units("c1", "C1", legs = "up")
         c2 = capacitor_units("c2", "C2", legs = "down")
@@ -124,6 +124,6 @@ def layout():
     elif CASE == "unmirrored":
         rows.append(capacitor_units("own", "C1 C2", legs = "down"))
     elif CASE == "crossed":
-        rows.append(cells("t1", subcell(tile, 1)))
+        rows.append(cell("t1", subcell(tile, 1)))
         rows.append(capacitor_units("own", "C1 C3 | C2 C4", legs = "down"))
-    place_rows(rows + [rail("tie", "vss")], images = images)
+    place_rows(rows + [rail("tie", net("vss"))], images = images)

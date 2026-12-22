@@ -3,7 +3,7 @@
 
 //! What the returned interface guarantees, written into the authored interface:
 //! the edges that abut, the lines at a coordinate, and the offers of
-//! `continuable`, `reaches` and `reaches_group` at a port's site.
+//! `continuable` and `reaches` at a port's site.
 
 use std::collections::BTreeMap;
 
@@ -98,7 +98,7 @@ pub(super) fn author_guarantees(
                 );
             }
             TrackedDeclKind::ReachesGroup { group, to } => {
-                let members = match reaches_group_members(scope.inputs, group) {
+                let members = match group_members(scope.inputs, group) {
                     Ok(members) => members,
                     Err(message) => {
                         errors.push(Diagnostic::at(place, message));
@@ -253,7 +253,7 @@ fn author_guaranteed_line(
 enum Offered {
     /// A conductor that the parent may continue, `continuable(...)`.
     Continuable,
-    /// An edge to mate at, `reaches(...)` or `reaches_group(...)`.
+    /// An edge to mate at, `reaches(...)`.
     Reaches,
 }
 
@@ -264,7 +264,7 @@ struct SiteOffer<'a> {
     /// The site that the script named.
     site: Option<&'a str>,
     along: Option<&'a ScriptAccessLeaf>,
-    /// The group of a `reaches_group(...)` that `port` is a member of.
+    /// The group of a `reaches(port_group(...))` that `port` is a member of.
     group: Option<&'a str>,
     place: &'a Place,
 }
@@ -278,9 +278,9 @@ impl SiteOffer<'_> {
             Offered::Reaches => "reaches",
         };
         match self.group {
-            Some(group) => format!("reaches_group({group:?}) (member {port:?})"),
-            None if site.is_empty() => format!("{word}({port:?})"),
-            None => format!("{word}({port:?}, site = {site:?})"),
+            Some(group) => format!("reaches(port_group({group:?})) (member {port:?})"),
+            None if site.is_empty() => format!("{word}(port({port:?}))"),
+            None => format!("{word}(port({port:?}), site = {site:?})"),
         }
     }
 
@@ -330,9 +330,9 @@ impl SiteOffer<'_> {
                 "{called} on port {port:?} has no active site to bind"
             )),
             (sites, Some(group)) => Err(format!(
-                "`reaches_group({group:?})` member {port:?} has {} sites ({}): `reaches_group` \
+                "`reaches(port_group({group:?}))` member {port:?} has {} sites ({}): a group \
                  requires exactly one site on each member port; declare individual \
-                 `reaches({port:?}, site = ..., to = ...)` guarantees instead",
+                 `reaches(port({port:?}), site = ..., to = ...)` guarantees instead",
                 sites.len(),
                 keys()
             )),
@@ -398,7 +398,7 @@ fn author_continuable(
     });
 }
 
-/// Writes a `reaches(...)`, or one member's of a `reaches_group(...)`, which
+/// Writes a `reaches(...)`, or one member's of a port group's, which
 /// offers its site at the edges `to` for the parent to mate with.
 fn author_reaches(
     scope: Scope<'_>,
@@ -441,16 +441,16 @@ fn author_reaches(
 }
 
 /// The names of the ports of the block's port group `group`, in its order.
-fn reaches_group_members(inputs: &Inputs, group: &str) -> Result<Vec<String>, String> {
+fn group_members(inputs: &Inputs, group: &str) -> Result<Vec<String>, String> {
     if inputs.part().is_some() {
         return Err(format!(
-            "`reaches_group({group:?})` cannot be used in a private subcell: private subcells \
+            "`reaches(port_group({group:?}))` cannot be used in a private subcell: private subcells \
              have no local schematic port groups; declare `reaches(...)` individually instead"
         ));
     }
     match circuit::port_groups::lookup(&inputs.module().ports, group) {
         Ok(members) => Ok(members.iter().map(|member| member.name.clone()).collect()),
-        Err(err) => Err(format!("`reaches_group({group:?})`: {err}")),
+        Err(err) => Err(format!("`reaches(port_group({group:?}))`: {err}")),
     }
 }
 

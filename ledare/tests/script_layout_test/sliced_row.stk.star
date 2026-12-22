@@ -44,7 +44,7 @@ def unit(i):
     """
     gate_net, drain_net = "g%d" % i, "d%d" % i
     m = row("m", "M%d" % i, sd = "down")
-    ground_row = rail("ground", "vss")
+    ground_row = rail("ground", net("vss"))
     place_rows([
         m,
         ground_row,
@@ -52,7 +52,7 @@ def unit(i):
 
     # Its gate rises on m3 from its access above the row to the cell's top
     # edge, and its drain falls on m3 to its bottom edge.
-    [g] = gate(m, gate_net)
+    [g] = gate(m, net(gate_net))
     reach = access("g_reach", g, layer = "m3", side = "up")
     gate_column = segment(
         "g_column",
@@ -62,12 +62,12 @@ def unit(i):
         direction = "up",
         min_width = PIN_WIDTH,
     )
-    foot, drain_column = _drain(contacts(m, drain_net))
+    foot, drain_column = _drain(contacts(m, net(drain_net)))
 
     # Each source contact strapped down to a pin of its own on the tap's rail.
-    for k, contact in enumerate(contacts(m, "vss")):
-        pin = terminal("vss_rail%d" % k, source = "ground.rail")
-        segment("vss_strap%d" % k, contact, pin, layer = "m1", direction = "down")
+    for k, contact in enumerate(contacts(m, net("vss"))):
+        at_pin = terminal("vss_rail%d" % k, source = "ground.rail")
+        segment("vss_strap%d" % k, contact, at_pin, layer = "m1", direction = "down")
 
     # The ground's column beyond the row's right end, from a via on an m1
     # extension that continues the tap's rail, up to the cell's top edge.
@@ -97,9 +97,9 @@ def unit(i):
     left_of(drain_column, ground, layers = ["m3"], name = "drain_ground")
     return interface(
         ports = [
-            port(gate_net, gate_column),
-            port(drain_net, drain_column),
-            port("vss", ground),
+            expose(port(gate_net), gate_column),
+            expose(port(drain_net), drain_column),
+            expose(port("vss"), ground),
         ],
     )
 
@@ -111,10 +111,10 @@ def slice(i):
     Args:
       i: the transistor's index.
     """
-    unit_row = cells("unit", subcell(unit, i))
+    unit_row = cell("unit", subcell(unit, i))
     place_rows([unit_row])
     return interface(
-        ports = [port(net, contacts(unit_row, net)[0]) for net in ("g%d" % i, "d%d" % i, "vss")],
+        ports = [expose(port(signal), contacts(unit_row, net(signal))[0]) for signal in ("g%d" % i, "d%d" % i, "vss")],
     )
 
 def layout():
@@ -126,23 +126,23 @@ def layout():
     middle = subcell(slice, 1)
     row_row = cells(
         "row",
-        [subcell(slice, 0), middle, subcell(slice, 2), "X3"],
-        mirrored = [middle.name],
+        [subcell(slice, 0), middle, subcell(slice, 2), part("X3")],
+        mirrored = [middle],
     )
     place_rows([row_row])
 
     # Each gate's and drain's pin passed through as the block's, X3's too.
     ports = [
-        port(net, contacts(row_row, net)[0])
-        for net in ("g0", "g1", "g2", "d0", "d1", "d2", "inp", "inn", "outp", "outn")
+        expose(port(signal), contacts(row_row, net(signal))[0])
+        for signal in ("g0", "g1", "g2", "d0", "d1", "d2", "inp", "inn", "outp", "outn")
     ]
 
     # The grounds' pins, one of each cell, left to right, landed on m4 and
     # joined by runs across, the first of which is the block's pin.
-    lands = [land("vss_land%d" % k, pin, top = "m4") for k, pin in enumerate(contacts(row_row, "vss"))]
+    lands = [land("vss_land%d" % k, at_pin, top = "m4") for k, at_pin in enumerate(contacts(row_row, net("vss")))]
     joins = [
         segment("vss_join%d" % k, lands[k], lands[k + 1], layer = "m4", direction = "right")
         for k in range(len(lands) - 1)
     ]
-    ports.append(port("vss", joins[0]))
+    ports.append(expose(port("vss"), joins[0]))
     return interface(ports = ports)

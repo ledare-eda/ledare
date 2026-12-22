@@ -21,10 +21,11 @@ use super::declared::{
     ScriptMidlineSource, TrackedDecl, TrackedDeclKind,
 };
 use super::placed::PlacedSiteValue;
+use crate::cells::{Cell, cell_of};
 use crate::handles::SegmentValue;
 use crate::host::Layout;
 use crate::recorder::Recorder;
-use crate::values::{PinSetValue, RowValue, SubcellValue};
+use crate::values::{PinSetValue, RowValue};
 use crate::words::{int_of, layout_call};
 
 fn unpack_midline_source(
@@ -79,8 +80,8 @@ fn unpack_midline_source(
         {
             return Err(call.fail(format!(
                 "`midline` cannot derive a centreline from undirected or bent site {site}: \
-                 publish a named landmark on the child block and reference it with \
-                 `landmark_of({:?}, \"<landmark>\")`",
+                 publish a named landmark on `{}` and reference it with \
+                 `landmark_of(..., \"<landmark>\")`",
                 site.instance
             )));
         }
@@ -177,7 +178,7 @@ pub(super) fn line_words(builder: &mut GlobalsBuilder) {
     }
 
     /// Reference to a placed child block's or private subcell's published
-    /// landmark (`landmark_of("XC", "signal")`, `landmark_of(sub, "mid")`,
+    /// landmark (`landmark_of(part("XC"), "signal")`, `landmark_of(subcell(half), "mid")`,
     /// `landmark_of(sub_row, "mid")`).
     fn landmark_of<'v>(
         #[starlark(require = pos)] target: Value<'v>,
@@ -187,14 +188,7 @@ pub(super) fn line_words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = layout_call(eval, "landmark_of")?;
         no_keywords(&call, "landmark_of", kwargs)?;
-        let resolved_target = if let Some(inst) = target.unpack_str() {
-            if inst.is_empty() {
-                return Err(call.fail("`landmark_of` instance name must be non-empty"));
-            }
-            ScriptLandmarkTarget::Instance(inst.to_string())
-        } else if let Some(sub) = SubcellValue::from_value(target) {
-            ScriptLandmarkTarget::Subcell(sub.0.name.clone())
-        } else if let Some(row) = RowValue::from_value(target) {
+        let resolved_target = if let Some(row) = RowValue::from_value(target) {
             let layout = Layout::of(call.host);
             let recorder = layout.recorder.borrow();
             let Some(decl) = recorder.rows.get(row.index) else {
@@ -215,8 +209,8 @@ pub(super) fn line_words(builder: &mut GlobalsBuilder) {
                     }
                     _ => {
                         return Err(call.fail(format!(
-                            "`landmark_of` row `{}` holds {} cells: pass the specific instance \
-                             name string or subcell handle instead",
+                            "`landmark_of` row `{}` holds {} cells: pass the one, `part(...)` or a \
+                             subcell's call, instead",
                             row.name,
                             names.len()
                         )));
@@ -231,11 +225,10 @@ pub(super) fn line_words(builder: &mut GlobalsBuilder) {
                 )));
             }
         } else {
-            let wanted = "a direct schematic instance name (str), a `subcell(...)` call, a \
-                          parameterless subcell function, or a row handle";
-            let sub_name =
-                crate::cells::subcell_handle_name(&call, "target", target, wanted, eval)?;
-            ScriptLandmarkTarget::Subcell(sub_name)
+            match cell_of(&call, "`landmark_of`'s `target`", target)? {
+                Cell::Part(name) => ScriptLandmarkTarget::Instance(name),
+                Cell::Subcell(called) => ScriptLandmarkTarget::Subcell(called.name),
+            }
         };
         let lm = str_of(&call, "name", name, "a child landmark name, a str")?;
         if lm.is_empty() || !file_format::is_identifier(lm) {

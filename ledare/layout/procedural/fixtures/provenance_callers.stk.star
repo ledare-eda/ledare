@@ -16,11 +16,11 @@ def _lifts(terminals):
 def layout():
     tail = row("tail", "M0", sd = "up")
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         row("pair", "M1 M2", sd = "up"),
         tail,
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
 
-    _lifts(contacts(tail, "vss"))
+    _lifts(contacts(tail, net("vss")))

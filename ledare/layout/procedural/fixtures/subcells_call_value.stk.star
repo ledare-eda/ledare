@@ -10,8 +10,8 @@ def tail(nets):
     Args:
       nets: its nets.
     """
-    place_rows([row("tail", "M0", sd = "up"), rail("ground", nets["vss"])])
+    place_rows([row("tail", "M0", sd = "up"), rail("ground", net(nets["vss"]))])
 
 def layout():
     """The tail's call."""
-    place_rows([cells("tails", subcell(tail, {"vss": "vss"}))])
+    place_rows([cell("tails", subcell(tail, {"vss": "vss"}))])

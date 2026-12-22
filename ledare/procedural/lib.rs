@@ -65,7 +65,10 @@ pub use diagnostic::Diagnostic;
 pub use place::{Place, line_and_column};
 pub use program::program_words;
 pub use reading::{MessageReading, QuantityReading, Reading, read_parameters};
-pub use references::{ReferenceValue, reference_of, reference_word, references_of};
+pub use references::{
+    Circuit, Field, Record, ReferenceValue, record_value, reference_of, reference_word,
+    references_of, spelled,
+};
 pub use run::{
     Defined, Function, Host, MAX_STEPS, Script, defined, evaluate, evaluate_call,
     evaluate_call_with_return, evaluate_calling, evaluate_calling_with_return, function_of,

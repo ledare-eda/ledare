@@ -6,11 +6,11 @@ holds."""
 
 def layout():
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         row("pair", "M1 M2", sd = "up"),
         row("tail", "M0", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
 
-    same_metal(["M3", "M4"], coverage = "none")
+    same_metal([part("M3"), part("M4")], coverage = "none")

@@ -20,9 +20,9 @@ def unit(i, a, b):
     tb = terminal("b", source = "r.%s.b" % name)
     body = terminal("body", source = "r.rail")
     if b == "vss":
-        ports = [port(a, ta), port("vss", sites = {"b": tb, "body": body})]
+        ports = [expose(port(a), ta), expose(port("vss"), sites = {"b": tb, "body": body})]
     else:
-        ports = [port(a, ta), port(b, tb), port("vss", body)]
+        ports = [expose(port(a), ta), expose(port(b), tb), expose(port("vss"), body)]
     return interface(ports = ports)
 
 def core():
@@ -30,20 +30,20 @@ def core():
     pair = row("pair", "M1 | M2", sd = "up")
     place_rows([pair])
     ports = []
-    for net in ["inp", "inn", "outp", "outn", "tail"]:
-        pins = contacts(pair, net) if net in ("outp", "outn", "tail") else gate(pair, net)
+    for signal in ["inp", "inn", "outp", "outn", "tail"]:
+        pins = contacts(pair, net(signal)) if signal in ("outp", "outn", "tail") else gate(pair, net(signal))
         if len(pins) == 1:
-            ports.append(port(net, pins[0]))
+            ports.append(expose(port(signal), pins[0]))
         else:
-            ports.append(port(net, sites = {"p%d" % k: pin for k, pin in enumerate(pins)}))
+            ports.append(expose(port(signal), sites = {"p%d" % k: contact for k, contact in enumerate(pins)}))
     return interface(ports = ports)
 
 def layout():
     """The block's rows, the pair's subcell beside a unit."""
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
-        cells("middle", [core, subcell(unit, 0, "vdd", "bias")]),
+        cells("middle", [subcell(core), subcell(unit, 0, "vdd", "bias")]),
         row("tail", "M0", sd = "up"),
         resistors("bias", "R1 R2", tap = "down"),
         capacitors("cap", "C0", contacts = "left"),

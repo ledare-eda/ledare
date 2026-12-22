@@ -9,15 +9,15 @@ def layout():
     Returns:
       The authored physical interface for the stacked parent assembly.
     """
-    upper = cells("upper", "X1")
-    lower = cells("lower", "X2")
-    meet(contact_set(upper, "mid"), contact_set(lower, "mid"))
+    upper = cell("upper", part("X1"))
+    lower = cell("lower", part("X2"))
+    meet(contact_set(upper, net("mid")), contact_set(lower, net("mid")))
     placed = place_rows(
         [upper, lower],
         gaps = [exact_gap(upper, lower, 0)],
     )
-    x1 = placed.instance("X1")
-    x2 = placed.instance("X2")
+    x1 = placed.cell(part("X1"))
+    x2 = placed.cell(part("X2"))
 
     # Continue supply rails straight leftward (vdd) and rightward (vss) into vertical m2 columns.
     v_vdd_u = via("v_vdd_u", bottom = "m1", top = "m2")
@@ -43,23 +43,23 @@ def layout():
 
     return interface(
         ports = [
-            forward("X1.a"),
-            forward("X2.y"),
-            port("vdd", run(vdd_top)),
-            port("vss", run(vss_top)),
+            forward(pin("X1.a")),
+            forward(pin("X2.y")),
+            expose(port("vdd"), run(vdd_top)),
+            expose(port("vss"), run(vss_top)),
         ],
         landmarks = {
-            "a_x": landmark_of("X1", "a_col"),
-            "mid_x": landmark_of("X1", "y_col"),
+            "a_x": landmark_of(part("X1"), "a_col"),
+            "mid_x": landmark_of(part("X1"), "y_col"),
             "supply_mid": midline(vdd_top, vss_top),
-            "x2_a_x": landmark_of("X2", "a_col"),
-            "y_x": landmark_of("X2", "y_col"),
+            "x2_a_x": landmark_of(part("X2"), "a_col"),
+            "y_x": landmark_of(part("X2"), "y_col"),
         },
         guarantees = [
-            reaches("a", to = "top"),
-            reaches("y", to = "bottom"),
-            reaches("vdd", to = ["top", "bottom"]),
-            reaches("vss", to = ["top", "bottom"]),
+            reaches(port("a"), to = "top"),
+            reaches(port("y"), to = "bottom"),
+            reaches(port("vdd"), to = ["top", "bottom"]),
+            reaches(port("vss"), to = ["top", "bottom"]),
             line_at(landmark("supply_mid"), x = 0),
         ],
     )

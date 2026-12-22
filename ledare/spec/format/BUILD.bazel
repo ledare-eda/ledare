@@ -212,7 +212,7 @@ _SLOW = [
 # every test in each shard:
 #
 # - format_test, every test but the slow two. Medium: its 240 tests take 38 to
-#   46 s at a load of 16 to 26 on 2026-12-22, and passed the 60 s of a small
+#   46 s at a load of 16 to 26 on 2026-12-22, and over the 60 s of a small
 #   test on the merge train's machine under load.
 # - format_slow_test, the slow two alone. Medium: 16.7 s at a load of 15, the
 #   models made at random 9.7 s and the chain 7.0, which under those loads

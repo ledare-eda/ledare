@@ -5,4 +5,4 @@
 
 def layout():
     """The refused statement."""
-    cells("comparator", "XQ")
+    cell("comparator", part("XQ"))

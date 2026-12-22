@@ -7,19 +7,19 @@ the first: a script's subcells are placed in a tree.
 
 def first():
     """The second, placed."""
-    place_rows([cells("seconds", second)])
+    place_rows([cell("seconds", subcell(second))])
 
 def second():
     """The first, placed again."""
-    place_rows([cells("firsts", first)])
+    place_rows([cell("firsts", subcell(first))])
 
 def layout():
     """The block's rows, the first's row of cells among them."""
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         row("pair", "M1 M2", sd = "up"),
-        cells("firsts", first),
+        cell("firsts", subcell(first)),
         resistors("bias", "R0 R1 R2", tap = "down"),
         capacitors("cap", "C0", contacts = "left"),
     ])

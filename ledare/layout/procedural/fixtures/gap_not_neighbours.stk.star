@@ -8,11 +8,11 @@ def layout():
     tail = row("tail", "M0", sd = "up")
     place_rows(
         [
-            rail("top", "vdd"),
+            rail("top", net("vdd")),
             loads,
             row("pair", "M1 M2", sd = "up"),
             tail,
-            rail("ground", "vss"),
+            rail("ground", net("vss")),
         ],
         gaps = [least_gap(loads, tail, 100)],
     )

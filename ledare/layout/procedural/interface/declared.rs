@@ -20,7 +20,7 @@ use starlark::values::{
 use super::placed::PlacedSiteValue;
 use crate::things::Thing;
 
-/// Access leaf recorded by `port(...)`, `run(...)`, or `union(...)`.
+/// Access leaf recorded by `expose(...)`, `run(...)`, or `union(...)`.
 #[derive(Clone, Debug)]
 pub(crate) enum ScriptAccessLeaf {
     Segment {
@@ -148,7 +148,9 @@ impl fmt::Display for LineValue {
             } => write!(f, "midline(..., ...)"),
             ScriptLine::Landmark { name, .. } => write!(f, "landmark({name:?})"),
             ScriptLine::LandmarkOf { target, name, .. } => match target {
-                ScriptLandmarkTarget::Instance(i) => write!(f, "landmark_of({i:?}, {name:?})"),
+                ScriptLandmarkTarget::Instance(i) => {
+                    write!(f, "landmark_of(part({i:?}), {name:?})")
+                }
                 ScriptLandmarkTarget::Subcell(s) => write!(f, "landmark_of({s}, {name:?})"),
             },
         }
@@ -235,13 +237,13 @@ impl ScriptConnectKind {
         match self {
             ScriptConnectKind::AllOf(keys) => {
                 let items: Vec<String> = keys.iter().map(|s| format!("{s:?}")).collect();
-                format!("connect({port:?}, all_of = [{}])", items.join(", "))
+                format!("connect(port({port:?}), all_of = [{}])", items.join(", "))
             }
             ScriptConnectKind::AnyOf(keys) => {
                 let items: Vec<String> = keys.iter().map(|s| format!("{s:?}")).collect();
-                format!("connect({port:?}, any_of = [{}])", items.join(", "))
+                format!("connect(port({port:?}), any_of = [{}])", items.join(", "))
             }
-            ScriptConnectKind::AllSites => format!("connect({port:?}, all_sites = True)"),
+            ScriptConnectKind::AllSites => format!("connect(port({port:?}), all_sites = True)"),
         }
     }
 }
@@ -257,20 +259,19 @@ pub(crate) struct TrackedDecl {
 impl TrackedDecl {
     pub fn word(&self) -> &'static str {
         match &self.kind {
-            TrackedDeclKind::Port { .. } => "port",
+            TrackedDeclKind::Port { .. } => "expose",
             TrackedDeclKind::Forward { .. } => "forward",
             TrackedDeclKind::ForwardGroup { .. } => "forward_group",
             TrackedDeclKind::Abut { .. } => "abut",
             TrackedDeclKind::Connect { .. } => "connect",
             TrackedDeclKind::LineAt { .. } => "line_at",
             TrackedDeclKind::Continuable { .. } => "continuable",
-            TrackedDeclKind::Reaches { .. } => "reaches",
-            TrackedDeclKind::ReachesGroup { .. } => "reaches_group",
+            TrackedDeclKind::Reaches { .. } | TrackedDeclKind::ReachesGroup { .. } => "reaches",
         }
     }
 }
 
-/// Starlark value representing a tracked single-use declaration (`port`,
+/// Starlark value representing a tracked single-use declaration (`expose`,
 /// `abut`, `connect`, or `line_at`).
 #[derive(Clone, Copy, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
 #[allocative(skip)]

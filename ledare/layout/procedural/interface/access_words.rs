@@ -4,8 +4,8 @@
 //! The words that say where a port is met: `site`, `run` and `union`, and how
 //! every word that takes an access expression reads one.
 
-use circuit_references::Leaf;
-use procedural_host::{Call, described, no_keywords, str_of};
+use procedural_host::{Call, Keywords, described, known_keywords, no_keywords, str_of};
+use reference_kinds::Kind as Reference;
 use rows::declarations::{CellRow, Pins};
 use rows::native::Native;
 use starlark::environment::GlobalsBuilder;
@@ -17,9 +17,11 @@ use starlark::values::tuple::UnpackTuple;
 
 use super::declared::{RunAccessValue, ScriptAccessLeaf, UnionAccessValue};
 use super::placed::{PlacedSiteValue, SiteRefValue};
+use crate::cells::part_and_pin;
 use crate::handles::{SegmentValue, TerminalValue, thing_of};
 use crate::host::Layout;
 use crate::recorder::Recorder;
+use crate::references::name_of;
 use crate::values::{PinSetValue, RowValue};
 use crate::words::layout_call;
 
@@ -114,48 +116,36 @@ pub(super) fn unpack_access_leaves(
 
 #[starlark_module]
 pub(super) fn access_words(builder: &mut GlobalsBuilder) {
-    /// Named site reference `site("X1.vdd", "top")` for `only`/`without`
-    /// pin filters on `contacts(...)` and `contact_set(...)`.
+    /// A site of a placed pin, `site(pin("X1.vdd"), key = "top")`, for the
+    /// `only` and `without` of `contacts(...)` and `contact_set(...)`: `key` is
+    /// the name that the child's author gave it, left out where the pin has
+    /// one unnamed site.
     fn site<'v>(
         #[starlark(require = pos)] pin: Value<'v>,
-        #[starlark(args)] args: UnpackTuple<Value<'v>>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
         let call = layout_call(eval, "site")?;
-        no_keywords(&call, "site", kwargs)?;
-        let pin_str = str_of(&call, "pin", pin, "a pin name \"instance.port\", a str")?;
-        let Leaf::Pin(parsed) = Leaf::parse(pin_str).map_err(|_| {
-            call.fail(format!(
-                "`site` pin {pin_str:?} is not \"instance.port\", such as \"X1.vdd\""
-            ))
-        })?
-        else {
-            return Err(call.fail(format!(
-                "`site` pin {pin_str:?} is not \"instance.port\", such as \"X1.vdd\""
-            )));
-        };
-        let key = match args.items.as_slice() {
-            [] => None,
-            [k] => {
-                let s = str_of(&call, "key", *k, "a non-empty site identifier, a str")?;
-                if s.is_empty() || !file_format::is_identifier(s) {
+        let keywords = Keywords::new(kwargs);
+        known_keywords(&call, "site", &keywords, &["key"])?;
+        let name = name_of(&call, "`site`'s `pin`", pin, Reference::Pin)?;
+        let (device, terminal) = part_and_pin(&name);
+        let site = match keywords.given("key") {
+            None => None,
+            Some(value) => {
+                let key = str_of(&call, "key", value, "a non-empty site identifier, a str")?;
+                if key.is_empty() || !file_format::is_identifier(key) {
                     return Err(
-                        call.fail(format!("`site` key {s:?} must be a non-empty identifier"))
+                        call.fail(format!("`site` key {key:?} must be a non-empty identifier"))
                     );
                 }
-                Some(s.to_string())
-            }
-            _ => {
-                return Err(call.fail(
-                    "`site` takes one or two positional arguments: `site(pin)` or `site(pin, key)`",
-                ));
+                Some(key.to_string())
             }
         };
         Ok(eval.heap().alloc(SiteRefValue {
-            device: parsed.part.to_string(),
-            terminal: parsed.pin.to_string(),
-            site: key,
+            device,
+            terminal,
+            site,
         }))
     }
 

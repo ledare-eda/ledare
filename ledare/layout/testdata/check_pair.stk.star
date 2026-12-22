@@ -11,13 +11,13 @@ def layout():
       The authored physical interface.
     """
     pair = row("pair", "M1 | M2", sd = "down")
-    b = rail("b", "b")
+    b = rail("b", net("b"))
     place_rows([pair, b])
-    s_col = collect("pair.s.sd.collect", contacts(pair, "s"), layer = "m2", side = "down")
-    g1_acc = access("pair.g1.gate.access", gate(pair, "g1")[0], layer = "m2", side = "up")
-    g2_acc = access("pair.g2.gate.access", gate(pair, "g2")[0], layer = "m2", side = "up")
-    d1_pin = contacts(pair, "d1")[0]
-    d2_pin = contacts(pair, "d2")[0]
+    s_col = collect("pair.s.sd.collect", contacts(pair, net("s")), layer = "m2", side = "down")
+    g1_acc = access("pair.g1.gate.access", gate(pair, net("g1"))[0], layer = "m2", side = "up")
+    g2_acc = access("pair.g2.gate.access", gate(pair, net("g2"))[0], layer = "m2", side = "up")
+    d1_pin = contacts(pair, net("d1"))[0]
+    d2_pin = contacts(pair, net("d2"))[0]
     d1_acc = access("pair.d1.sd.access", d1_pin, layer = "m2", side = "down")
     d2_acc = access("pair.d2.sd.access", d2_pin, layer = "m2", side = "down")
 
@@ -76,11 +76,11 @@ def layout():
 
     return interface(
         ports = [
-            port("d1", c_d),
-            port("g1", c_g),
-            port("g2", c_h),
-            port("d2", c_e),
-            port("s", s_col.buses[0]),
-            port("b", b_pin),
+            expose(port("d1"), c_d),
+            expose(port("g1"), c_g),
+            expose(port("g2"), c_h),
+            expose(port("d2"), c_e),
+            expose(port("s"), s_col.buses[0]),
+            expose(port("b"), b_pin),
         ],
     )

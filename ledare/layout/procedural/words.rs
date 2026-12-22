@@ -13,7 +13,7 @@
 //! `p` and `value_in`.
 //!
 //! Here, what a script reads beside its rows: `pdk`, `rules`, `matched_nets`,
-//! `port_group` and `instance`, which its top level may call too; the rows'
+//! the words of references, which its top level may call too; the rows'
 //! words and `place_rows` are rows.rs', `frame` frames.rs', the rows of cells'
 //! cells.rs', the routing's routing.rs', images.rs' and correspondences.rs',
 //! the holds' holds.rs', and the statements' stating.rs', each of which runs in
@@ -21,19 +21,19 @@
 //! the top level before their arguments bind (`procedural_host::program_words`),
 //! and each call starts from `layout_call`, which refuses it there too.
 
-use circuit_rust_proto::ledare::{Port, port};
-use procedural_host::{Call, described, no_keywords, program_words, str_of};
-use starlark::environment::{GlobalsBuilder, MethodsBuilder};
+use procedural_host::{Call, described, no_keywords, program_words};
+use reference_kinds::Kind;
+use starlark::environment::GlobalsBuilder;
 use starlark::eval::Evaluator;
 use starlark::starlark_module;
 use starlark::values::dict::DictRef;
-use starlark::values::list::AllocList;
 use starlark::values::structs::AllocStruct;
-use starlark::values::{Heap, UnpackValue, Value};
+use starlark::values::{UnpackValue, Value};
 
 use crate::host::{Layout, PROGRAM};
 use crate::matched;
-use crate::values::{InstanceValue, RulesValue};
+use crate::references::{name_of, net_value};
+use crate::values::RulesValue;
 
 /// `value`, the argument `argument`, as an int within 64 bits, or the
 /// call's failure that says it is `wanted`.
@@ -58,13 +58,13 @@ pub(crate) fn int_of(
 /// Why `word`, a word that declares, states or routes, is refused at the
 /// script's top level, which holds its functions and values, which the
 /// reading words alone read (`p`, `value_in`, `pdk`, `rules`, `matched_nets`,
-/// `port_group` and `instance`): it runs in `layout()`, the script's program.
+/// the words of references): it runs in `layout()`, the script's program.
 fn top_level_refusal(word: &str) -> String {
     format!(
         "`{word}` is called at the script's top level: a word that declares, states or routes \
          runs in `{PROGRAM}()`, the script's program, which the host calls; the top level holds \
-         functions and values, which only `p()`, `value_in`, `pdk()`, `rules()`, `matched_nets`, \
-         `port_group` and `instance` read"
+         functions and values, which only `p()`, `value_in`, `pdk()`, `rules()`, `matched_nets` \
+         and the words of references, as `net`, read"
     )
 }
 
@@ -123,171 +123,19 @@ fn reading_words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = Call::new(eval);
         no_keywords(&call, "matched_nets", kwargs)?;
-        let net = str_of(&call, "net", net, "a net's name, a str")?;
+        let net = name_of(&call, "`matched_nets`'s `net`", net, Kind::Net)?;
         let inputs = Layout::of(call.host).inputs;
-        let found = matched::matched_nets(inputs.package(), inputs.module(), net)
+        let found = matched::matched_nets(inputs.package(), inputs.module(), &net)
             .map_err(|words| call.fail(words))?;
         let heap = eval.heap();
         Ok(heap.alloc(AllocStruct([
-            ("a", heap.alloc(found.a)),
-            ("b", heap.alloc(found.b)),
+            ("a", net_value(&found.a, heap)),
+            ("b", net_value(&found.b, heap)),
             ("capacitance", Value::new_bool(found.capacitance)),
             ("resistance", Value::new_bool(found.resistance)),
         ])))
     }
-
-    /// The module's ordered port group `name`, in declaration order.
-    fn port_group<'v>(
-        #[starlark(require = pos)] name: Value<'v>,
-        #[starlark(kwargs)] kwargs: DictRef<'v>,
-        eval: &mut Evaluator<'v, '_, '_>,
-    ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
-        no_keywords(&call, "port_group", kwargs)?;
-        let name = str_of(&call, "name", name, "a port group's name, a str")?;
-        let module = Layout::of(call.host).inputs.module();
-        let members = circuit::port_groups::lookup(&module.ports, name)
-            .map_err(|missing| call.fail(format!("{} has {missing}", module.name)))?;
-        let heap = eval.heap();
-        let items: Vec<Value<'v>> = members.iter().map(|p| port_record(p, heap)).collect();
-        Ok(heap.alloc(AllocList(items)))
-    }
-
-    /// A direct schematic instance of the block, exposing `.name` and
-    /// `.port_group(group)` without requiring row placement.
-    fn instance<'v>(
-        #[starlark(require = pos)] name: Value<'v>,
-        #[starlark(kwargs)] kwargs: DictRef<'v>,
-        eval: &mut Evaluator<'v, '_, '_>,
-    ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
-        no_keywords(&call, "instance", kwargs)?;
-        let name = str_of(&call, "name", name, "an instance's name, a str")?;
-        let module = Layout::of(call.host).inputs.module();
-        circuit::port_groups::has_instance(module, name)
-            .map_err(|missing| call.fail(missing.to_string()))?;
-        Ok(eval.heap().alloc(InstanceValue {
-            name: name.to_string(),
-        }))
-    }
 }
-
-/// A port's direction as a layout script reads it.
-fn port_direction(port: &Port) -> Option<&'static str> {
-    match port.direction.as_known()? {
-        port::Direction::INPUT => Some("input"),
-        port::Direction::OUTPUT => Some("output"),
-        port::Direction::INOUT => Some("inout"),
-        port::Direction::DIRECTION_UNSPECIFIED => None,
-    }
-}
-
-/// A port's role as a layout script reads it.
-fn port_role(port: &Port) -> Option<&'static str> {
-    match port.role.as_known()? {
-        port::Role::SIGNAL => Some("signal"),
-        port::Role::SUPPLY => Some("supply"),
-        port::Role::GROUND => Some("ground"),
-        port::Role::BIAS => Some("bias"),
-        port::Role::CLOCK => Some("clock"),
-        port::Role::ROLE_UNSPECIFIED => None,
-    }
-}
-
-/// One optional string allocated on `heap` (`str` or `None`).
-fn opt_str<'v>(value: Option<&str>, heap: Heap<'v>) -> Value<'v> {
-    match value {
-        Some(text) => heap.alloc(text),
-        None => Value::new_none(),
-    }
-}
-
-/// One port record returned by `port_group(name)`.
-fn port_record<'v>(port: &Port, heap: Heap<'v>) -> Value<'v> {
-    heap.alloc(AllocStruct([
-        ("name", heap.alloc(port.name.as_str())),
-        ("direction", opt_str(port_direction(port), heap)),
-        ("role", opt_str(port_role(port), heap)),
-        (
-            "complement",
-            opt_str(
-                Some(port.complement.as_str()).filter(|s| !s.is_empty()),
-                heap,
-            ),
-        ),
-        (
-            "group",
-            opt_str(Some(port.group.as_str()).filter(|s| !s.is_empty()), heap),
-        ),
-    ]))
-}
-
-/// One port record returned by `instance(name).port_group(group)`.
-fn instance_port_record<'v>(
-    member: &circuit::port_groups::InstancePortMember<'_>,
-    heap: Heap<'v>,
-) -> Value<'v> {
-    heap.alloc(AllocStruct([
-        ("name", heap.alloc(member.port.name.as_str())),
-        ("net", opt_str(member.net, heap)),
-        ("pin", heap.alloc(member.pin.as_str())),
-        ("direction", opt_str(port_direction(member.port), heap)),
-        ("role", opt_str(port_role(member.port), heap)),
-        (
-            "complement",
-            opt_str(
-                Some(member.port.complement.as_str()).filter(|s| !s.is_empty()),
-                heap,
-            ),
-        ),
-        (
-            "group",
-            opt_str(
-                Some(member.port.group.as_str()).filter(|s| !s.is_empty()),
-                heap,
-            ),
-        ),
-    ]))
-}
-
-/// The methods of a direct schematic instance handle, `instance(name)`.
-#[starlark_module]
-fn instance_methods(builder: &mut MethodsBuilder) {
-    /// The direct instance's name in the block's schematic.
-    #[starlark(attribute)]
-    fn name(this: &InstanceValue) -> starlark::Result<String> {
-        Ok(this.name.clone())
-    }
-
-    /// The child module's ordered port group `name`, resolved against this
-    /// instance's connections in the parent schematic.
-    fn port_group<'v>(
-        #[starlark(this)] this: &InstanceValue,
-        #[starlark(require = pos)] name: Value<'v>,
-        #[starlark(kwargs)] kwargs: DictRef<'v>,
-        eval: &mut Evaluator<'v, '_, '_>,
-    ) -> starlark::Result<Value<'v>> {
-        let call = Call::new(eval);
-        no_keywords(&call, "port_group", kwargs)?;
-        let name = str_of(&call, "name", name, "a port group's name, a str")?;
-        let inputs = Layout::of(call.host).inputs;
-        let members = circuit::port_groups::instance_port_group(
-            inputs.package(),
-            inputs.module(),
-            &this.name,
-            name,
-        )
-        .map_err(|error| call.fail(error.to_string()))?;
-        let heap = eval.heap();
-        let items: Vec<Value<'v>> = members
-            .iter()
-            .map(|member| instance_port_record(member, heap))
-            .collect();
-        Ok(heap.alloc(AllocList(items)))
-    }
-}
-
-starlark::methods_static!(pub(crate) INSTANCE_METHODS = instance_methods);
 
 /// Every word of the host's own: what a script reads beside its rows; and
 /// as the program's words, refused at the top level before their arguments
@@ -297,6 +145,7 @@ starlark::methods_static!(pub(crate) INSTANCE_METHODS = instance_methods);
 /// (stating.rs).
 pub(crate) fn host_words(builder: &mut GlobalsBuilder) {
     reading_words(builder);
+    crate::references::reference_words(builder);
     for words in [
         crate::rows::rows_words,
         crate::frames::frame_words,

@@ -16,22 +16,22 @@ net, from a via on X1's pin of g up to the top edge, and a and n stand right
 of the row.
 """
 
-def _column(net):
-    """`net`'s column on m4 from the cell's bottom edge to its top, its pin its whole run."""
-    bottom = boundary(net + "_bottom", layer = "m4", side = "bottom")
-    top = boundary(net + "_top", layer = "m4", side = "top")
-    return segment(net + "_column", bottom, top, layer = "m4", direction = "up")
+def _column(signal):
+    """`signal`'s column on m4 from the cell's bottom edge to its top, its pin its whole run."""
+    bottom = boundary(signal + "_bottom", layer = "m4", side = "bottom")
+    top = boundary(signal + "_top", layer = "m4", side = "top")
+    return segment(signal + "_column", bottom, top, layer = "m4", direction = "up")
 
-def _held_column(xp, net):
-    """`net`'s column on m4 across X1's row, `xp`, held within it by its points.
+def _held_column(xp, signal):
+    """`signal`'s column on m4 across X1's row, `xp`, held within it by its points.
 
     From the cell's bottom edge to its top, its pin its whole run, as the
     diagram writes a column between the row's ends: its edges top first, as
     Stick's expansion writes them.
     """
-    top = boundary(net + "_top", layer = "m4", side = "top")
-    bottom = boundary(net + "_bottom", layer = "m4", side = "bottom")
-    column = segment(net + "_column", bottom, top, layer = "m4", direction = "up")
+    top = boundary(signal + "_top", layer = "m4", side = "top")
+    bottom = boundary(signal + "_bottom", layer = "m4", side = "bottom")
+    column = segment(signal + "_column", bottom, top, layer = "m4", direction = "up")
     within(column, bound(xp), points = True)
     return column
 
@@ -43,14 +43,14 @@ def layout():
     """
     statement = p().statement
     crossed = statement in ["equal", "unequal"]
-    xp = cells("xp", "X1")
+    xp = cell("xp", part("X1"))
     place_rows([xp])
 
     if crossed:
         # g's wide column up across the pair from a junction left of the
         # via on X1's pin of g, then a and n right of the row.
-        [pin] = contacts(xp, "g")
-        foot = land("g_foot", pin, top = "m4")
+        [contact] = contacts(xp, net("g"))
+        foot = land("g_foot", contact, top = "m4")
         corner = junction("g_corner", layer = "m4")
         segment("g_wire", corner, foot, layer = "m4", direction = "right")
         g_column = segment(
@@ -67,33 +67,33 @@ def layout():
         left_of(bound(xp), a_column)
         left_of(bound(xp), n_column)
         ports = [
-            port("g", g_column),
-            port("a", run(a_column)),
-            port("n", run(n_column)),
-            forward("X1.d1"),
-            forward("X1.d2"),
-            forward("X1.s"),
+            expose(port("g"), g_column),
+            expose(port("a"), run(a_column)),
+            expose(port("n"), run(n_column)),
+            forward(pin("X1.d1")),
+            forward(pin("X1.d2")),
+            forward(pin("X1.s")),
         ]
     else:
         a_column = _held_column(xp, "a")
         n_column = _held_column(xp, "n")
         left_of(a_column, n_column, layers = ["m4"], own = True)
         ports = [
-            port("a", run(a_column)),
-            port("n", run(n_column)),
-            forward("X1.d1"),
-            forward("X1.d2"),
-            forward("X1.g"),
-            forward("X1.s"),
+            expose(port("a"), run(a_column)),
+            expose(port("n"), run(n_column)),
+            forward(pin("X1.d1")),
+            forward(pin("X1.d2")),
+            forward(pin("X1.g")),
+            forward(pin("X1.s")),
         ]
 
     if statement == "waived":
         allow_unrelated_conductors(
-            ["X1/M1", "X1/M2"],
+            [part("X1/M1"), part("X1/M2")],
             why = "the parent's column of n crosses the pair",
         )
     elif statement == "none":
-        same_metal(["X1/M1", "X1/M2"], coverage = "none")
+        same_metal([part("X1/M1"), part("X1/M2")], coverage = "none")
     elif statement == "equal":
-        same_metal(["X1/M1", "X1/M2"], coverage = "equal")
+        same_metal([part("X1/M1"), part("X1/M2")], coverage = "equal")
     return interface(ports = ports)

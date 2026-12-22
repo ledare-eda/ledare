@@ -11,16 +11,16 @@ def layout():
     Returns:
       The authored physical interface with inverted-U `a` and wide-arm L-shaped `y`.
     """
-    vdd_rail = rail("vdd", "vdd")
+    vdd_rail = rail("vdd", net("vdd"))
     pmos_row = row("pmos", "MP", sd = "up")
     nmos_row = row("nmos", "MN", sd = "down")
-    vss_rail = rail("vss", "vss")
+    vss_rail = rail("vss", net("vss"))
     place_rows([vdd_rail, pmos_row, nmos_row, vss_rail])
 
     # Strap PMOS sources up to vdd rail and NMOS sources down to vss rail.
-    for i, c in enumerate(contacts(pmos_row, "vdd")):
+    for i, c in enumerate(contacts(pmos_row, net("vdd"))):
         segment("vdd_strap_%d" % i, c, terminal("vdd_t_%d" % i, source = "vdd.rail"), layer = "m1", direction = "up")
-    for i, c in enumerate(contacts(nmos_row, "vss")):
+    for i, c in enumerate(contacts(nmos_row, net("vss"))):
         segment("vss_strap_%d" % i, c, terminal("vss_t_%d" % i, source = "vss.rail"), layer = "m1", direction = "down")
 
     # Extend rails left and right to the cell edges for abutment.
@@ -43,8 +43,8 @@ def layout():
 
     # Input gate net `a`: PMOS gate escapes left to a_via_l and NMOS gate escapes
     # right to a_via_r; the m3 inverted-U bridges a_via_l -> a_tl -> a_tr -> a_via_r.
-    [gp] = gate(pmos_row, "a")
-    [gn] = gate(nmos_row, "a")
+    [gp] = gate(pmos_row, net("a"))
+    [gn] = gate(nmos_row, net("a"))
     a_mid_l = via("a_mid_l", bottom = "m1", top = "m2")
     a_mid_r = via("a_mid_r", bottom = "m1", top = "m2")
     segment("a_gp_up", a_mid_l, gp, layer = "m1", direction = "up")
@@ -62,8 +62,8 @@ def layout():
     # Output drain net `y`: 700 nm L-shaped m3 site accommodating orthogonal
     # `two_x` and `two_y` vias sharing one corner terminal while rejecting their
     # combined bounding box.
-    [yp_c] = contacts(pmos_row, "y")
-    [yn_c] = contacts(nmos_row, "y")
+    [yp_c] = contacts(pmos_row, net("y"))
+    [yn_c] = contacts(nmos_row, net("y"))
     yp_a = access("yp_a", yp_c, layer = "m2", side = "up")
     yn_a = access("yn_a", yn_c, layer = "m2", side = "down")
     yp_via = via("yp_via", bottom = "m2", top = "m3")
@@ -86,10 +86,10 @@ def layout():
 
     return interface(
         ports = [
-            port("a", union(run(a_leg_l), run(a_bar), run(a_leg_r))),
-            port("y", union(run(y_vert), run(y_arm))),
-            port("vdd", run(vdd_col_up)),
-            port("vss", run(vss_col_up)),
+            expose(port("a"), union(run(a_leg_l), run(a_bar), run(a_leg_r))),
+            expose(port("y"), union(run(y_vert), run(y_arm))),
+            expose(port("vdd"), run(vdd_col_up)),
+            expose(port("vss"), run(vss_col_up)),
         ],
         landmarks = {
             "rails_mid": midline(vdd_rail, vss_rail),

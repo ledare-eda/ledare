@@ -21,9 +21,9 @@ def unit(i, a, b):
     tb = terminal("b", source = "r.%s.b" % name)
     body = terminal("body", source = "r.rail")
     if b == "vss":
-        ports = [port(a, ta), port("vss", sites = {"b": tb, "body": body})]
+        ports = [expose(port(a), ta), expose(port("vss"), sites = {"b": tb, "body": body})]
     else:
-        ports = [port(a, ta), port(b, tb), port("vss", body)]
+        ports = [expose(port(a), ta), expose(port(b), tb), expose(port("vss"), body)]
     return interface(ports = ports)
 
 def half():
@@ -31,22 +31,22 @@ def half():
     half_row = row("half", "M1", sd = "up")
     place_rows([half_row])
     ports = []
-    for net in ["outn", "tail"]:
-        pins = contacts(half_row, net)
+    for signal in ["outn", "tail"]:
+        pins = contacts(half_row, net(signal))
         if len(pins) == 1:
-            ports.append(port(net, pins[0]))
+            ports.append(expose(port(signal), pins[0]))
         else:
-            ports.append(port(net, sites = {"p%d" % k: pin for k, pin in enumerate(pins)}))
-    inp_pins = gate(half_row, "inp")
-    ports.append(port("inp", sites = {"p%d" % k: pin for k, pin in enumerate(inp_pins)}) if len(inp_pins) > 1 else port("inp", inp_pins[0]))
+            ports.append(expose(port(signal), sites = {"p%d" % k: contact for k, contact in enumerate(pins)}))
+    inp_pins = gate(half_row, net("inp"))
+    ports.append(expose(port("inp"), sites = {"p%d" % k: contact for k, contact in enumerate(inp_pins)}) if len(inp_pins) > 1 else expose(port("inp"), inp_pins[0]))
     return interface(ports = ports)
 
 def layout():
     """The block's rows, the half's subcell beside a unit."""
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
-        cells("left", [half, subcell(unit, 0, "vdd", "bias")]),
+        cells("left", [subcell(half), subcell(unit, 0, "vdd", "bias")]),
         row("right", "M2", sd = "up"),
         row("tail", "M0", sd = "up"),
         resistors("bias", "R1 R2", tap = "down"),

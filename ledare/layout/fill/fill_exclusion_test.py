@@ -343,7 +343,7 @@ def _drawn_cached(
 ) -> tuple[_PlacedCase, tuple[Rect, Rect, Rect]]:
     pdk = pdk_testing.load(pdk_name)
     block = _parts(pdk, transistor=transistor)
-    turned = f', turned = {{"C1": {rotation}}}' if rotation else ""
+    turned = f', turned = {{part("C1"): {rotation}}}' if rotation else ""
     case, areas = _place_script(
         block,
         pdk,

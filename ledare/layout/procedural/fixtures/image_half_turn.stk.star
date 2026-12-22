@@ -8,15 +8,15 @@ the outp drain's, the access's side and the stub's direction turned."""
 def layout():
     pair = row("pair", "M1 M2", sd = "up")
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         pair,
         row("tail", "M0", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
 
-    [outn] = contacts(pair, "outn")
-    [outp] = contacts(pair, "outp")
+    [outn] = contacts(pair, net("outn"))
+    [outp] = contacts(pair, net("outp"))
     reach = access("outn_reach", outn, layer = "m2", side = "up", cuts = "two_y")
     stub = segment(
         "outn_stub",
@@ -33,4 +33,4 @@ def layout():
         about = (outn, outp),
         free = ["x", "y"],
     )
-    return interface(ports = [port("outn", stub), port("outp", turned.counterpart(stub))])
+    return interface(ports = [expose(port("outn"), stub), expose(port("outp"), turned.counterpart(stub))])

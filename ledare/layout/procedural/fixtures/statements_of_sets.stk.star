@@ -7,12 +7,12 @@ graph holds them, each net and member in its order."""
 
 def layout():
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         row("pair", "M1 M2", sd = "up"),
         row("tail", "M0", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
 
-    spacing(["outp"], ["vss", "tail"], times = 3)
-    same_metal(["M1", "M2"], coverage = "none")
+    spacing([net("outp")], [net("vss"), net("tail")], times = 3)
+    same_metal([part("M1"), part("M2")], coverage = "none")

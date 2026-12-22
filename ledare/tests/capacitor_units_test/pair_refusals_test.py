@@ -7,7 +7,7 @@
 - halves of different lengths (`"C1 C1 | C2"`);
 - empty place opposite a capacitor (`"C1 - | C2 C2"`);
 - a capacitor whose units mirror onto two capacitors (`"C1 C1 | C2 C3"`);
-- a pair turned a quarter on one side (`turned = {"C1": 90}` on `"C1 | C2"`);
+- a pair turned a quarter on one side (`turned = {part("C1"): 90}` on `"C1 | C2"`);
 - a unit whose leg can't stand on the axis's grid (5005 by 5000 nm);
 - a self-imaged capacitor whose plates swap (`"CS | CS"` on `bn` and `bp`).
 
@@ -123,7 +123,7 @@ class PairRefusalsTest(unittest.TestCase):
         script = _copy(
             text.replace(
                 target,
-                'upper = capacitor_units("upper", p().upper, legs = upper_legs, turned = {"C1": 90})',
+                'upper = capacitor_units("upper", p().upper, legs = upper_legs, turned = {part("C1"): 90})',
             ),
             "turned_one.stk.star",
         )
