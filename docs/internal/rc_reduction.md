@@ -24,12 +24,16 @@ keeps:
 - every schematic net and placed pin tap that the extraction has, by name;
 - in the general wire fits, the total capacitance between each pair of wires.
 
-A new resistor or capacitor is always positive, so the result is passive. A fit
-that would need a negative element, more resistors than the wire had, or an
-ill-conditioned solve leaves that wire alone.
-[`reduction_model.rs`](../../ledare/spec/dut/reduction_model.rs) checks the
-first three properties on each result and falls back to the full extraction
-where one fails.
+Every resistor and capacitor of the result is positive, so it is passive. An
+exact transfer of a capacitor onto several taps can need negative capacitors
+between taps of one wire. Those are left out, which adds a little capacitance
+within that wire. A fit that needs more resistors than the wire had, or an
+ill-conditioned solve, leaves the wire alone.
+
+[`reduction_model.rs`](../../ledare/spec/dut/reduction_model.rs) checks each
+result again: its devices and their nets, the pin taps, and the schematic nets
+that a device or a port touches. It falls back to the full extraction where one
+is lost.
 
 It doesn't bound the error of any simulated quantity.
 
@@ -47,18 +51,24 @@ It doesn't bound the error of any simulated quantity.
    both and pays for them by eliminating interior nodes elsewhere, if that costs
    no nodes or cards in all.
 3. **Interior elimination** (`wiring/interior.rs`). It removes nodes that no
-   device touches and whose paths are short against 0.1 ps. The DC resistance
+   device touches and whose RC delay is at most 0.1 ps. The DC resistance
    between all contacts stays exact.
-4. **Logic wiring** (`wiring/logic.rs`), for complementary MOS logic without
-   analog intents, where the others save too little. It moves lightly loaded
-   gate contacts along short paths.
+4. **Logic wiring** (`wiring/logic.rs`), for complementary MOS logic whose
+   schematic states no intents, where the others save too little. It moves
+   lightly loaded gate and body contacts along short paths.
 
 A block of capacitors alone has a fit of its own (`wiring/plates.rs`).
 
-**Aggressive** starts from what Default would use. It also moves lightly loaded
-channel contacts and approximates the impedances between a wire's terminal
-groups (`wiring/sparse.rs`), and takes the smallest candidate if that is at
-least a tenth smaller. It can move contacts that matching depends on.
+**Aggressive** compares Default's result with coarser candidates. One moves
+lightly loaded contacts, those of channels too, to nearby nodes
+(`wiring/logic.rs`). Unless Default chose the logic wiring, it builds on the
+distributed fit, and another candidate approximates the impedances between a
+wire's terminal groups, each solve within 25 % (`wiring/sparse.rs`). It takes
+the smallest candidate that scores at least a tenth below Default's result, by
+four times its nodes plus its cards, and has at most four fifths of the
+extraction's nodes and nine tenths of its cards. It has no least number of nodes
+to save, so it can also change a small block. It can move contacts that matching
+depends on.
 
 Default keeps the full extraction unless a model drops at least 100 nodes, a
 fifth of the nodes and a tenth of the cards. A small block therefore usually
@@ -196,12 +206,13 @@ where coupling errors show.
 
 ## Checking a change
 
-The unit tests are in `//ledare/circuit/reduction`. The manual targets in
+The unit tests are in `//ledare/circuit/reduction`, among them the properties
+above on random circuits (`wiring/random_tests.rs`). The manual targets in
 [`framework_tests/private/reduction`](../../framework_tests/private/reduction)
 compare against full extractions of real blocks:
 
-- `survey`: every method on the first fixtures of the block library, and that a
-  renamed input gives a renamed model;
+- `survey`: the methods that `--method` names on the first fixtures of the block
+  library, and that a renamed input gives a renamed model;
 - `boundary`, `transient`, `switch`, `buck`, `amplifier` and `array`: circuits
   where an error would change a decision;
 - `replay`: a block's own spec on both circuits, measurement by measurement.

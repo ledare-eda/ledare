@@ -24,6 +24,9 @@ mod solve;
 mod sparse;
 
 #[cfg(test)]
+#[path = "wiring/random_tests.rs"]
+mod random_tests;
+#[cfg(test)]
 #[path = "wiring/tests.rs"]
 mod tests;
 
@@ -356,10 +359,10 @@ impl Source<'_> {
     }
 
     /// Also try moving weakly loaded contacts in complementary MOS logic
-    /// if [Self::sizing] would return the full extraction. This separate
-    /// experiment can move clock edges even when every timing check passes.
+    /// if [Self::sizing] would return the full extraction. This can move
+    /// clock edges even when every timing check passes.
     ///
-    /// [Self::observed] keeps individual taps. This experiment rewrites
+    /// [Self::observed] keeps individual taps. This rewrites
     /// passive cards even on wires where every tap remains. Do not use it
     /// when a probe or loop break requires the original passive cards.
     ///
@@ -437,7 +440,7 @@ impl Source<'_> {
             }
         };
         if logic {
-            if let Some(cards) = logic::quick(self, plan, preserve) {
+            if let Some(cards) = logic::local(self, plan, preserve) {
                 consider(cards, Selection::Local);
             }
         } else {
@@ -473,7 +476,7 @@ impl Source<'_> {
                     remaining.order.peers.push(group.clone());
                 }
             }
-            if let Some(cards) = logic::quick(self, &remaining, preserve) {
+            if let Some(cards) = logic::local(self, &remaining, preserve) {
                 consider(cards, Selection::Local);
             }
             let sparse = sparse::extend(self, plan, matched)?;

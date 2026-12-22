@@ -391,6 +391,12 @@ mod tests {
         let mut changed = cards("a.z1");
         changed.cards[0].name = "X1".into();
         assert!(!ok(&changed, &after));
+        let mut changed = cards("a.z1");
+        let Some(Element::Device(d)) = &mut changed.cards[0].element else {
+            unreachable!()
+        };
+        d.cell = "other".into();
+        assert!(!ok(&changed, &after));
         assert!(!ok(&Cards::default(), &after));
         for n in ["a", "y.t1", "a.t1"] {
             let mut missing = after.clone();
@@ -453,26 +459,39 @@ mod tests {
             ..Default::default()
         };
         a.places.get_or_insert_default().places.push(finger.clone());
-        let mut body = cards("a.t128");
-        let mut node = String::from("a");
-        for i in 1..=128 {
-            let next = format!("a.t{i}");
-            body.cards.push(cards::Card {
-                name: format!("R{i}"),
-                element: Some(Element::Resistor(Box::new(cards::Ideal {
-                    nets: vec![node, next.clone()],
-                    value: "1".into(),
+        // The gate at the end of a wire of `links` resistors.
+        let line = |links: usize| {
+            let mut body = cards(&format!("a.t{links}"));
+            let mut node = String::from("a");
+            for i in 1..=links {
+                let next = format!("a.t{i}");
+                body.cards.push(cards::Card {
+                    name: format!("R{i}"),
+                    element: Some(Element::Resistor(Box::new(cards::Ideal {
+                        nets: vec![node, next.clone()],
+                        value: "1".into(),
+                        ..Default::default()
+                    }))),
                     ..Default::default()
-                }))),
+                });
+                node = next;
+            }
+            Module {
+                name: "dut_extracted".into(),
+                body: Some(module::Body::from(body)),
                 ..Default::default()
-            });
-            node = next;
-        }
-        let m = Module {
-            name: "dut_extracted".into(),
-            body: Some(module::Body::from(body)),
-            ..Default::default()
+            }
         };
+        // Too few nodes for the default to save, whose result it keeps.
+        let short = line(8);
+        for (level, used) in [
+            (Level::Default, None),
+            (Level::Aggressive, Some(Level::Aggressive)),
+        ] {
+            let trial = reduce(&short, Some(&a), &pdk, level, &BTreeSet::new()).unwrap();
+            assert_eq!(trial.replacement.map(|(used, _)| used), used, "{level:?}");
+        }
+        let m = line(128);
         let none = BTreeSet::new();
         let go = |a: &Annotated, held: &BTreeSet<String>| {
             reduce(&m, Some(a), &pdk, Level::Aggressive, held)

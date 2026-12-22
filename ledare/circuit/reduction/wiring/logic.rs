@@ -19,8 +19,8 @@ const LAG: f64 = 175.;
 const MOVE: f64 = 1.;
 // Separate budgets for moving terminal loads and for the final
 // consolidation of coupling capacitors, both in femtoseconds.
-const QUICK_LAG: f64 = 1000.;
-const QUICK_MOVE: f64 = 10.;
+const LOCAL_LAG: f64 = 1000.;
+const LOCAL_MOVE: f64 = 10.;
 const CHANNEL_OHMS: f64 = 50.;
 const DEGREE: usize = 4;
 const MIN: f64 = magic_netlist::LEAST_OHMS;
@@ -147,7 +147,7 @@ fn loads(source: &Source, plan: &Plan, ix: &Index, fast: bool) -> Option<Vec<Loa
                     if fast {
                         // This part of the fF budget also limits the sum
                         // of R times downstream W/L along a channel path.
-                        terms[i].push(w * 2. + w / l * QUICK_LAG / CHANNEL_OHMS);
+                        terms[i].push(w * 2. + w / l * LOCAL_LAG / CHANNEL_OHMS);
                     } else {
                         load[i].fixed = true;
                     }
@@ -361,7 +361,7 @@ pub(super) fn trial(source: &Source, plan: &Plan) -> Option<Cards> {
     simplify(source, plan, false, Preserve::Taps)
 }
 
-pub(super) fn quick(source: &Source, plan: &Plan, preserve: Preserve) -> Option<Cards> {
+pub(super) fn local(source: &Source, plan: &Plan, preserve: Preserve) -> Option<Cards> {
     simplify(source, plan, true, preserve)
 }
 
@@ -375,7 +375,7 @@ fn simplify(source: &Source, plan: &Plan, fast: bool, preserve: Preserve) -> Opt
     let ix: Index = names.iter().enumerate().map(|(i, &s)| (s, i)).collect();
     let mut load = loads(source, plan, &ix, fast)?;
     let (lag, limit) = if fast {
-        (QUICK_LAG, QUICK_MOVE)
+        (LOCAL_LAG, LOCAL_MOVE)
     } else {
         (LAG, MOVE)
     };

@@ -6,7 +6,7 @@
 use super::{
     BTreeMap, BTreeSet, Cards, Element, Plan, Source,
     emit::Rewrite,
-    fit::Fit,
+    fit::{Fit, average, bands},
     solve::{Factor, Group, Resistor},
 };
 mod positive;
@@ -49,26 +49,6 @@ fn ends<'a>(s: &'a Source, plan: &Plan<'a>) -> Ends<'a> {
         v.sort_unstable();
     }
     ends
-}
-
-fn column(g: &Group, x: &[f64]) -> f64 {
-    g.iter().map(|&(i, w)| x[i] * w as f64).sum::<f64>()
-        / g.iter().map(|&(_, w)| w).sum::<usize>() as f64
-}
-
-fn divide(group: &Group, x: &[f64], count: usize) -> Vec<Group> {
-    let hi = group.iter().map(|&(j, _)| x[j]).fold(0., f64::max);
-    let lo = group.iter().map(|&(j, _)| x[j]).fold(hi, f64::min);
-    if count < 2 || hi - lo <= 1e-10 * hi {
-        return vec![group.clone()];
-    }
-    let mut bins = vec![vec![]; count];
-    for &(i, w) in group {
-        let j = (((x[i] - lo) * count as f64 / (hi - lo)) as usize).min(count - 1);
-        bins[j].push((i, w));
-    }
-    bins.retain(|v| !v.is_empty());
-    bins
 }
 
 fn trial(
@@ -137,7 +117,7 @@ fn trial(
                 [Electrode::Channel(_)] if g.len() > 8 => 3,
                 _ => 1,
             };
-            more.extend(divide(g, u, count.min(g.len() / 3)));
+            more.extend(bands(g, u, count.min(g.len() / 3)));
         }
         if more.len() > groups.len() && more.len() <= MAX_GROUPS && more.len() + 1 < n {
             groups = more;
@@ -147,7 +127,7 @@ fn trial(
     // The (i,j) entry is the weighted mean in group i under drive j.
     let z: Vec<Vec<_>> = groups
         .iter()
-        .map(|g| drops.iter().map(|u| column(g, u)).collect())
+        .map(|g| drops.iter().map(|u| average(g, u)).collect())
         .collect();
 
     let (network, y) = positive::fit(&z, edges.len())?;

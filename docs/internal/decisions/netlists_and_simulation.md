@@ -336,6 +336,20 @@ agrees with the extraction's only by a test); a field of the message's per
 reader in the circuit (the circuit would carry the extraction's format, which
 only the readers that read it need).
 
+**A reduction of extracted wiring depends on no name, keeps an exact symmetry
+exact, and reduces nearly equal wires alike or not at all.** It orders nodes and
+wires by their electrical neighbourhoods, treats a tie that remains alike or
+skips the fit, and keeps the wiring of wires whose values pair up within 100 ppm
+where their fits would differ ([rc_reduction.md](../rc_reduction.md#symmetry)).
+Else the choice between two equal contacts, or a part in a million between two
+sides, gives a matched circuit an imbalance of millivolts that its layout
+doesn't have. It never averages two sides, which would hide the imbalance that
+the layout has. `//ledare/circuit/reduction:reduction_test` holds these on
+random circuits. *Rejected:* breaking ties by name in a canonical order (a
+renaming of the schematic's nets or the extraction's fingers still changed
+models); rounding values before comparing them (two values beside a rounding's
+edge differ again); a wider tolerance (it let errors above 1 mV through).
+
 **Under Monte Carlo, a module of cards placed more than once is cloned once per
 instance path, carrying its units and places by origin and moving its stress
 scale to its copies.** Each placement of a `Body::Cards` module placed at more

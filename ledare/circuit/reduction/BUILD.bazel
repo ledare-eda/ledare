@@ -35,6 +35,7 @@ rust_library(
         "wiring/plates.rs",
         "wiring/plates/flow.rs",
         "wiring/plates/tests.rs",
+        "wiring/random_tests.rs",
         "wiring/rank.rs",
         "wiring/solve.rs",
         "wiring/sparse.rs",

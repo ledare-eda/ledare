@@ -19,8 +19,8 @@ matter together, even when the two routes look different. It can keep the
 contacts on both sides and use each side's own extracted values. Averaging the
 two sides would hide real imbalance.
 
-The result is an approximation for sizing. Neither exact symmetry nor a bound on
-mismatch error is guaranteed. A wire or the whole circuit can stay intact when a
-smaller model is unsuitable. The
+The result is an approximation. An exact symmetry of the extraction stays exact,
+but nothing bounds the error of a mismatch that the layout has. A wire or the
+whole circuit can stay intact when a smaller model is unsuitable. The
 [experiments](../../../docs/internal/rc_reduction.md) compare simulation time
 and electrical errors against full extraction of the same layout.
