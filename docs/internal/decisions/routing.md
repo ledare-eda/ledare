@@ -11370,9 +11370,9 @@ spanning two neighbouring frames with no `to`, a single-`to` foreign-only column
 foreign-only column, or a mixed column landing both in `f` and in a neighbour
 frame (whose foreign leg may cross bands and columns of `f` outside its
 own-frame landings). Before step 13 of proposals/done/frame_fill.md,
-`checks.rs::Index::new` collected only landings in `f`, leaving `index.span`
-empty for no-`to` foreign-only columns and collapsing single-`to` ones to
-`(-1, -1)` or `(len, len)`, which silently dropped every `Bound::End`,
+`checks/index.rs::Index::new` collected only landings in `f`, leaving
+`index.span` empty for no-`to` foreign-only columns and collapsing single-`to`
+ones to `(-1, -1)` or `(len, len)`, which silently dropped every `Bound::End`,
 `Bound::Columns`, `clear`, and `left_of` relation; step 13 handled foreign-only
 columns (`Index::foreign_only_frame`) but still let mixed columns drop their
 foreign landings from `reaches_line`, `reaches_interval`, `columns_overlap`,
@@ -11392,36 +11392,37 @@ column with a foreign landing through both `effective_span` and `VerticalOrder`
 endpoints so `Def::Cells` pin direction stays intact) closes that gap while
 preserving exact shared-foreign-frame comparison when two columns land solely in
 one foreign frame `lf`. Before applying that fallback,
-`checks.rs::VerticalOrder` (built lazily on the first cross-frame query, with
-`O(T * |layers|)` per-(track, layer) entry/exit hub chains and anchor-memoized
-forward/reverse reachability so single-frame diagrams pay nothing and large
-multi-frame diagrams stay linear) builds a strict/weak partial order from cell
-edges (`Top`, `Bottom`), each frame's band/track order (giving each physical
-band distinct top/bottom bounds and following `orders.rs`'s rules for row-owned
-tracks and passive body rails), horizontal wire and strap run membership, and
-authored `above` statements (on layers where both sides carry non-flush metal,
-or unconditionally for cross-frame joins of one column), omitting
-`Bound::Columns`, `Bound::End`, and `unordered` relations where every vertical
-station of one extent is strictly above every station of the other, and letting
-`clear` skip its horizontal proof only when a column is proven entirely above or
-entirely below the whole cleared interval (`Index::reaches_interval`, matching
-`finish/stated_metal.rs`). Where two columns of `f` are both foreign-only in the
-same single foreign frame `lf`, both `checks.rs::columns_overlap` and
-`orders.rs::columns_order` compare them in `lf` instead, so vertically disjoint
-columns landing in `lf` (such as top and bottom differential stubs) keep no
-false overlap order between them while overlapping ones still order on every
-shared layer of their runs and vias. Explicit `left_of` statements
-(`checks.rs::Checker::ordered`) check single statements against the bound
-relation and run membership across all frames, including foreign via endpoints
-(`orderable_layers_of`, `bound_columns_forced`, and same-column run checks),
-while `orders.rs::check_explicit_left_of_conflicts` is the single combined-graph
-cycle check over emitted vertical runs, bound orders, `withins`, horizontal
-segments, and all explicit `left_of` statements, reporting every authored
-statement on each cycle so flush-cell-pin, cross-frame, and multi-statement
-reversals are refused without the front end inventing false bound edges where
-two columns meet only on one shared cell pin (`runs_meet_joined`). Checks whose
-refusal or acceptance relies on proven coverage at a specific height —
-`most_gap`'s front-end impossibility check (`checks.rs`) and candidate shield
+`checks/vertical_order.rs::VerticalOrder` (built lazily on the first cross-frame
+query, with `O(T * |layers|)` per-(track, layer) entry/exit hub chains and
+anchor-memoized forward/reverse reachability so single-frame diagrams pay
+nothing and large multi-frame diagrams stay linear) builds a strict/weak partial
+order from cell edges (`Top`, `Bottom`), each frame's band/track order (giving
+each physical band distinct top/bottom bounds and following `orders.rs`'s rules
+for row-owned tracks and passive body rails), horizontal wire and strap run
+membership, and authored `above` statements (on layers where both sides carry
+non-flush metal, or unconditionally for cross-frame joins of one column),
+omitting `Bound::Columns`, `Bound::End`, and `unordered` relations where every
+vertical station of one extent is strictly above every station of the other, and
+letting `clear` skip its horizontal proof only when a column is proven entirely
+above or entirely below the whole cleared interval (`Index::reaches_interval`,
+matching `finish/stated_metal.rs`). Where two columns of `f` are both
+foreign-only in the same single foreign frame `lf`, both
+`checks/heights.rs::columns_overlap` and `orders.rs::columns_order` compare them
+in `lf` instead, so vertically disjoint columns landing in `lf` (such as top and
+bottom differential stubs) keep no false overlap order between them while
+overlapping ones still order on every shared layer of their runs and vias.
+Explicit `left_of` statements (`checks/relations.rs::Checker::ordered`) check
+single statements against the bound relation and run membership across all
+frames, including foreign via endpoints (`orderable_layers_of`,
+`bound_columns_forced`, and same-column run checks), while
+`orders.rs::check_explicit_left_of_conflicts` is the single combined-graph cycle
+check over emitted vertical runs, bound orders, `withins`, horizontal segments,
+and all explicit `left_of` statements, reporting every authored statement on
+each cycle so flush-cell-pin, cross-frame, and multi-statement reversals are
+refused without the front end inventing false bound edges where two columns meet
+only on one shared cell pin (`runs_meet_joined`). Checks whose refusal or
+acceptance relies on proven coverage at a specific height — `most_gap`'s
+front-end impossibility check (`checks/relations.rs`) and candidate shield
 columns of the shield net `by` (`shield.rs::beside`) — read proven
 `span_in_frame` spans rather than the synthetic full-frame span: `most_gap` uses
 `lf` for a shared-foreign pair and `f` otherwise; `shield` evaluates a
@@ -11708,23 +11709,23 @@ twice under `when`, an m2 jog between
 ([proposals/done/stick_column_places.md](../../proposals/done/stick_column_places.md),
 gaps 2 and 3). Freed against the bands that they only pass, the Miller OTA's
 probe drew 11 of the 24, and the risers stand on their vias. `resolve` leaves
-the pairs out of `Variant.bound` (checks.rs, `bound`), which the expansion's
-orders, its withins and its refusal of ends placed the other way read
-(orders.rs, `orders` and `ends_as_placed`), so none of them changes. The column
-keeps its place in the list against the other columns and the other bands' ends,
-and so its lane among a band's columns: two columns whose metal overlaps in
-height keep their order, which `shield`'s judgement and the track merges' read,
-so that a column within one band and beside a narrower one keeps its neighbours
-at every size. Once a pair is released, the order among a frame's places is
-partial, and every other judgement of the text that compares a column's place
-with a band's end reads it so (order.rs): the order of a wire's or a strap's
-joins against `columns`, and the stretch that a wire or a strap certainly runs,
-which `clear` and the track merges read. A place is involved where it is a
-column that is unordered against a band, or an end of a band that a column is
-unordered against. Every comparison with an involved place at either end reads
-the bound order alone, the transitive closure of the bound relations, the
-`Variant`'s bound pairs of two columns whose metal overlaps in height and of a
-column and a band, each band's left end before its right, the frames and the
+the pairs out of `Variant.bound` (checks/index.rs, `bound`), which the
+expansion's orders, its withins and its refusal of ends placed the other way
+read (orders.rs, `orders` and `ends_as_placed`), so none of them changes. The
+column keeps its place in the list against the other columns and the other
+bands' ends, and so its lane among a band's columns: two columns whose metal
+overlaps in height keep their order, which `shield`'s judgement and the track
+merges' read, so that a column within one band and beside a narrower one keeps
+its neighbours at every size. Once a pair is released, the order among a frame's
+places is partial, and every other judgement of the text that compares a
+column's place with a band's end reads it so (order.rs): the order of a wire's
+or a strap's joins against `columns`, and the stretch that a wire or a strap
+certainly runs, which `clear` and the track merges read. A place is involved
+where it is a column that is unordered against a band, or an end of a band that
+a column is unordered against. Every comparison with an involved place at either
+end reads the bound order alone, the transitive closure of the bound relations,
+the `Variant`'s bound pairs of two columns whose metal overlaps in height and of
+a column and a band, each band's left end before its right, the frames and the
 cell's edges, never a place in the list, directly or through a chain, so that
 two columns that share no metal, or a column and a band that it doesn't reach,
 take no relation from the list; a comparison of two uninvolved places reads
@@ -14736,13 +14737,13 @@ joined by straps on the metal above the plates, as any passive row's terminals
 are; its feet by a wire of a track in `rows` in the channel on the row's `legs`
 side, with only tracks between, the one wire of a passive row's own frame that
 takes the row's terminals, on the metal above the plates or one whose via's
-stack takes theirs (frontend/checks.rs, `feet_track`). The expansion leaves each
-foot by a stub on the plates' metal to a via onto the wire's layer, the run's
-stop there, and writes an order of two items, the row's bound and the via, the
-via below the bound where the legs leave down and above it where they leave up,
-with their pads, on every layer, beside the channel's ordinary order, which
-holds the track by its first piece without its pads (expansion/feet.rs), as a
-script states `above(bound(row), track)` of each piece; it holds a via on a
+stack takes theirs (frontend/checks/joins.rs, `feet_track`). The expansion
+leaves each foot by a stub on the plates' metal to a via onto the wire's layer,
+the run's stop there, and writes an order of two items, the row's bound and the
+via, the via below the bound where the legs leave down and above it where they
+leave up, with their pads, on every layer, beside the channel's ordinary order,
+which holds the track by its first piece without its pads (expansion/feet.rs),
+as a script states `above(bound(row), track)` of each piece; it holds a via on a
 track farther out in the channel too. Against each row whose feet the wire
 takes, every other via on that wire's metal whose stack takes the plates' metal,
 a column's where it joins the wire among them and the other row's foot's where

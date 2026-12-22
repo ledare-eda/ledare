@@ -2767,9 +2767,10 @@ impl<'a> Expander<'a> {
                 }
                 // Two joins of one column on one line are one station, one
                 // point, which a bound can't hold at a distance from itself.
-                // The text settles it, so `resolve` refuses them first
-                // (checks.rs, `most_gap`); held here too, so that the graph
-                // never holds an item at a distance from itself.
+                // The text settles it, so `resolve` refuses them first (the
+                // front end's checks/relations.rs, `most_gap`); held here
+                // too, so that the graph never holds an item at a distance
+                // from itself.
                 if first == second {
                     let message = format!(
                         "{} and {} join {} at one place, which the expansion makes one point, \

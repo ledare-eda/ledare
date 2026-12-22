@@ -2194,10 +2194,10 @@ fn released_alike(
 /// widths.rs), else its layer's least, so that a `width` that states what
 /// the column would be drawn at anyway agrees with none. Two columns on
 /// one layer of which neither states a `width` are sized by their nets
-/// alone, whose statements the checks of `width` compare (checks.rs), so
-/// they are left to those; two on different layers are compared, as a
-/// net's statement may size one layer and not the other, and a net may be
-/// its own partner, which those checks don't compare.
+/// alone, whose statements the checks of `width` compare
+/// (checks/statements.rs), so they are left to those; two on different
+/// layers are compared, as a net's statement may size one layer and not the
+/// other, and a net may be its own partner, which those checks don't compare.
 fn widths_alike(v: &Variant, facts: &Facts, s: &Symmetry, a: Id, b: Id) -> Option<Diagnostic> {
     let (column_a, column_b) = (v.column(a), v.column(b));
     if column_a.width.is_none() && column_b.width.is_none() && column_a.layer == column_b.layer {

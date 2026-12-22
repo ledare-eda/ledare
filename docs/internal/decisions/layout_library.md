@@ -4101,22 +4101,23 @@ where no height can stand on it (by the front end and the script's host where
 they see the turn, and by the drawing where it places the cell); a subcell whose
 own layout declares no top-to-bottom axis (a wrapper without its own whole-frame
 `mirror_y` or `top_to_bottom(axis = ...)`, refused at Stick's front end in
-`frontend/checks.rs::axis_cells` and at the procedural host in
+`frontend/checks/symmetries.rs::axis_cells` and at the procedural host in
 `procedural/frames.rs::check` before drawing); a subcell whose cell records no
 height, quoting why; a row that places no subcell alone; and, by the front end,
 `axis` on a statement with `within`, which asks nothing of the fill, in a
 block's own layout of one frame, whose fill reads no source, on a row of another
 frame, and on a row that the statement's lines don't make their own image, the
 middle band of an odd number, as the subcell's axis then stands off the frame's
-(frontend/checks.rs's `axis_cells`). *Rejected,* of the four options drawn for
-the user (the user's decision 15): the parent pairing the subcell's pins (a
-subcell's pins say nothing of its insides, which its fill covers); cutting the
-subcell in two about a rail (a cut the circuit doesn't ask for, to carry a
-height); and leaving the strip unmirrored (the case that the proposal fixes).
-Also rejected: the parent taking a subcell's recorded height unasked, as it
-takes a rail on its axis (which subcell holds the frame's axis is the author's
-to say, as a script names its rail); the subcell's box's middle, as its own
-fill's mirror stands (a guess, which an asymmetric box moves off its wiring).
+(frontend/checks/symmetries.rs's `axis_cells`). *Rejected,* of the four options
+drawn for the user (the user's decision 15): the parent pairing the subcell's
+pins (a subcell's pins say nothing of its insides, which its fill covers);
+cutting the subcell in two about a rail (a cut the circuit doesn't ask for, to
+carry a height); and leaving the strip unmirrored (the case that the proposal
+fixes). Also rejected: the parent taking a subcell's recorded height unasked, as
+it takes a rail on its axis (which subcell holds the frame's axis is the
+author's to say, as a script names its rail); the subcell's box's middle, as its
+own fill's mirror stands (a guess, which an asymmetric box moves off its
+wiring).
 
 **Physical block interfaces separate the deterministic public contract
 (`PhysicalInterface`), private drawing provenance (`DrawingBindings`), and
