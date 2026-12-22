@@ -8,10 +8,14 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use physical_interface_rust_proto::ledare::{ConnectForm, InterfacePort, Requirement, requirement};
+use physical_interface_rust_proto::ledare::{
+    ConnectForm, InterfacePort, PhysicalInterface, Requirement, TerminalPiece,
+    WholeForwardRequirement, requirement,
+};
 
 use crate::PlacedChildInput;
-use crate::net_graph::CompId;
+use crate::context::{ChildPin, WiringContext};
+use crate::net_graph::{CompId, NetGraph};
 
 /// Distinct logical endpoint identity on a net (counted before grouping
 /// physical terminal pieces by component).
@@ -53,6 +57,169 @@ pub(super) struct InternalChoice {
     /// Schematic device names parsed from `TerminalPiece.endpoints` as a
     /// fallback when `terminal_owner` is absent or marked as a generic fallback.
     pub(super) terminal_devices: Vec<String>,
+}
+
+impl InternalChoice {
+    /// The first member of this choice in component `comp`.
+    pub(super) fn node_in(&self, comp: CompId) -> Option<usize> {
+        self.members
+            .iter()
+            .find(|&&(_, m_comp, _)| m_comp == comp)
+            .map(|&(nid, _, _)| nid)
+    }
+}
+
+/// What a net's own child pins and terminals ask of its wiring.
+#[derive(Default)]
+pub(super) struct InternalChoices {
+    pub(super) choices: Vec<InternalChoice>,
+    /// Logical endpoints (before grouping physical pieces by component).
+    pub(super) endpoints: BTreeSet<LogicalEndpoint>,
+    pub(super) has_connected_child_pin: bool,
+}
+
+impl InternalChoices {
+    /// Gathers logical endpoints and internal choices for `net`.
+    pub(super) fn gather(net: &str, context: &WiringContext<'_>, net_graph: &NetGraph) -> Self {
+        let mut gathered = Self::default();
+        for pin in context.child_pins_on(net) {
+            if context
+                .input
+                .open_pins
+                .contains(&(pin.instance.to_string(), pin.port.name.clone()))
+            {
+                // Skip feed requirements ONLY for explicitly `no_connect()` pins.
+                continue;
+            }
+            gathered.add_child_pin(pin, net_graph);
+        }
+        for tp in &context.input.drawing_bindings.terminal_pieces {
+            if tp.net != *net || context.excluded_finishing_shapes.contains(&tp.shape_index) {
+                continue;
+            }
+            gathered.add_terminal_piece(tp, net_graph);
+        }
+        gathered
+    }
+
+    /// The smallest component that every choice can reach, if there is one.
+    pub(super) fn common_component(&self) -> Option<CompId> {
+        let choice_sets: Vec<BTreeSet<CompId>> = self
+            .choices
+            .iter()
+            .map(|ic| ic.components.clone())
+            .collect();
+        common_component(&choice_sets)
+    }
+
+    fn add_child_pin(&mut self, pin: &ChildPin<'_>, net_graph: &NetGraph) {
+        let &ChildPin {
+            instance: inst_name,
+            port: cport,
+            interface,
+        } = pin;
+        self.has_connected_child_pin = true;
+        let endpoint = LogicalEndpoint::ChildPin {
+            instance: inst_name.to_string(),
+            port: cport.name.clone(),
+        };
+        self.endpoints.insert(endpoint.clone());
+        let raw_choices = reduce_child_port_choices(cport, &port_requirements(interface, cport));
+        for (keys, decl) in raw_choices {
+            let mut components = BTreeSet::new();
+            let mut members = Vec::new();
+            let single_site_key = if keys.len() == 1 {
+                keys[0].clone()
+            } else {
+                String::new()
+            };
+            for sk in &keys {
+                if let Some(&site_idx) = net_graph.child_site_index.get(&(
+                    inst_name.to_string(),
+                    cport.name.clone(),
+                    sk.clone(),
+                )) {
+                    let site_info = &net_graph.placed_sites[site_idx];
+                    let nid = site_info.node_id;
+                    let cid = net_graph.comp_of[nid];
+                    components.insert(cid);
+                    members.push((nid, cid, site_info.display_name()));
+                }
+            }
+            self.choices.push(InternalChoice {
+                components,
+                members,
+                logical_endpoints: vec![endpoint.clone()],
+                declaration: format!("{inst_name}.{} {decl}", cport.name),
+                occurrence_path: inst_name.to_string(),
+                site_key: single_site_key,
+                terminal_owner: String::new(),
+                terminal_owner_is_fallback: false,
+                terminal_scope: String::new(),
+                terminal_devices: Vec::new(),
+            });
+        }
+    }
+
+    /// Adds a physical parent `TerminalPiece` as its own singleton choice while
+    /// keeping logical endpoint identity separate.
+    fn add_terminal_piece(&mut self, tp: &TerminalPiece, net_graph: &NetGraph) {
+        let logical_eps = terminal_endpoints(tp);
+        for ep in &logical_eps {
+            self.endpoints.insert(LogicalEndpoint::Terminal(ep.clone()));
+        }
+        let Some(node_id) = net_graph.shape_to_nodes.get(&tp.shape_index).and_then(|v| {
+            v.iter()
+                .copied()
+                .find(|&nid| net_graph.comp_of[nid] != usize::MAX)
+        }) else {
+            return;
+        };
+        let comp = net_graph.comp_of[node_id];
+        let ep_label = logical_eps.join(",");
+        let piece_label = format!("terminal:{ep_label}@{}({})", tp.layer, tp.piece_id);
+        self.choices.push(InternalChoice {
+            components: BTreeSet::from([comp]),
+            members: vec![(node_id, comp, piece_label)],
+            terminal_devices: terminal_devices(&logical_eps),
+            logical_endpoints: logical_eps
+                .into_iter()
+                .map(LogicalEndpoint::Terminal)
+                .collect(),
+            declaration: format!("parent terminal `{ep_label}` ({})", tp.piece_id),
+            occurrence_path: String::new(),
+            site_key: tp.piece_id.clone(),
+            terminal_owner: tp.owner.clone(),
+            terminal_owner_is_fallback: tp.fallback_owner,
+            terminal_scope: tp.scope.clone(),
+        });
+    }
+}
+
+/// The logical endpoints that a terminal piece stands for: those that it
+/// names, otherwise its owner's terminal.
+pub(super) fn terminal_endpoints(tp: &TerminalPiece) -> Vec<String> {
+    if tp.endpoints.is_empty() {
+        vec![format!("{}.{}", tp.owner, tp.terminal)]
+    } else {
+        tp.endpoints.clone()
+    }
+}
+
+/// The schematic devices that `endpoints` name, each once.
+fn terminal_devices(endpoints: &[String]) -> Vec<String> {
+    let mut terminal_devices: Vec<String> = Vec::new();
+    for ep in endpoints {
+        if !ep.starts_with("tap:")
+            && !ep.starts_with("dummy:")
+            && let Some((dev, _)) = ep.split_once('.')
+            && !dev.is_empty()
+            && !terminal_devices.iter().any(|existing| existing == dev)
+        {
+            terminal_devices.push(dev.to_string());
+        }
+    }
+    terminal_devices
 }
 
 /// One public choice on a published parent port.
@@ -177,9 +344,31 @@ pub fn is_public_choice_redundant(choices: &[BTreeSet<CompId>], idx: usize) -> b
         .any(|(j, other)| j != idx && other.len() < target.len() && other.is_subset(target))
 }
 
+/// The requirements that `interface` publishes on its port `port`.
+fn port_requirements<'a>(
+    interface: &'a PhysicalInterface,
+    port: &InterfacePort,
+) -> Vec<&'a Requirement> {
+    interface
+        .requirements
+        .iter()
+        .filter(|r| r.port == port.name)
+        .collect()
+}
+
+/// The direct child port that `fwd` forwards, with its requirements.
+pub(super) fn forwarded_child_port<'a>(
+    fwd: &WholeForwardRequirement,
+    children_by_inst: &BTreeMap<&str, PlacedChildInput<'a>>,
+) -> Option<(&'a InterfacePort, Vec<&'a Requirement>)> {
+    let interface = children_by_inst.get(fwd.instance.as_str())?.interface;
+    let cport = interface.ports.iter().find(|p| p.name == fwd.child_port)?;
+    Some((cport, port_requirements(interface, cport)))
+}
+
 /// Reduces a placed child port's published requirements into `(site_keys, decl)`
 /// choices. Optional sites produce no choice.
-pub(super) fn reduce_child_port_choices(
+fn reduce_child_port_choices(
     port: &InterfacePort,
     reqs: &[&Requirement],
 ) -> Vec<(Vec<String>, String)> {
@@ -323,19 +512,7 @@ pub(super) fn reduce_parent_port_choices(
             Some(requirement::Kind::WholeForward(fwd)) => {
                 has_explicit = true;
                 let fwd_decl = format!("forward(\"{}.{}\")", fwd.instance, fwd.child_port);
-                if let Some(child) = children_by_inst.get(fwd.instance.as_str())
-                    && let Some(cport) = child
-                        .interface
-                        .ports
-                        .iter()
-                        .find(|p| p.name == fwd.child_port)
-                {
-                    let creqs: Vec<&Requirement> = child
-                        .interface
-                        .requirements
-                        .iter()
-                        .filter(|r| r.port == cport.name)
-                        .collect();
+                if let Some((cport, creqs)) = forwarded_child_port(fwd, children_by_inst) {
                     for (keys, child_desc) in reduce_child_port_choices(cport, &creqs) {
                         out.push((keys, format!("{fwd_decl} ({child_desc})"), None));
                     }

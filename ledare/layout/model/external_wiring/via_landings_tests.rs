@@ -478,6 +478,99 @@ fn composite_wire_site_and_private_site_via_landings_require_genuine_join_suppor
 }
 
 #[test]
+fn a_landed_vias_pad_is_no_support_for_another_via_on_a_private_site() {
+    use physical_interface_rust_proto::ledare::PrivateSite;
+
+    let pdk = test_pdk();
+    let child = mk_iface(
+        vec![mk_port(
+            "vdd",
+            true,
+            vec![mk_site("", "m1", &[(0, 0, 600, 300)], false, vec![])],
+        )],
+        vec![],
+    );
+    let module = mk_module(&["vdd"], &[("X1", &[("vdd", "vdd")])]);
+    let parent = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![mk_site("", "m2", &[(-300, 0, 600, 300)], false, vec![])],
+        )],
+        vec![],
+    );
+    // `v_site` lands inside the site, and `v_beside` stands beside it, its pad
+    // on m1 abutting it, both under one m2 wire and so of one component.
+    // `v_across` straddles the site's edge onto that pad. The private site
+    // spans the pad and the site, so the pad alone would complete it.
+    let check = |pad_is_wire: bool| {
+        let mut pb = ParentBuilder::default();
+        pb.add_wire("m2", "vdd", (-300, 0, 600, 300));
+        for (name, x) in [("v_site", 450), ("v_beside", -150), ("v_across", 0)] {
+            for layer in ["m1", "m2"] {
+                let half = if name == "v_beside" { 150 } else { 100 };
+                let pad = (x - half, 150 - half, x + half, 150 + half);
+                pb.add_via_pad(name, layer, "vdd", pad);
+            }
+            pb.add_via_cut(name, "via1", "vdd", (x - 50, 100, x + 50, 200));
+        }
+        if pad_is_wire {
+            pb.add_wire("m1", "vdd", (-300, 0, 0, 300));
+        }
+        let (tree, mut db) = pb.finish();
+        db.private_sites.push(PrivateSite {
+            scope: "r_buf".to_string(),
+            port: "vdd".to_string(),
+            site_key: String::new(),
+            layer: "m1".to_string(),
+            region: MessageField::some(reg(&[(-300, 0, 600, 300)]).to_proto()),
+            ..Default::default()
+        });
+        let result = check_external_wiring(&ExternalWiringInput {
+            candidate: &parent,
+            tree: &tree,
+            pdk: &pdk,
+            drawing_bindings: &db,
+            top_module: &module,
+            open_pins: &BTreeSet::new(),
+            placed_children: &[PlacedChildInput {
+                instance: "X1",
+                transform: Transform {
+                    x: 0,
+                    y: 0,
+                    rotation: 0,
+                    mirror: false,
+                },
+                interface: &child,
+            }],
+        });
+        let refused: Vec<String> = result
+            .entries
+            .iter()
+            .filter(|e| {
+                e.key.starts_with("external_wiring:via_landing:")
+                    && e.status == InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED
+            })
+            .map(|e| e.key.clone())
+            .collect();
+        (result.passed, refused)
+    };
+    assert_eq!(
+        check(false),
+        (
+            false,
+            vec!["external_wiring:via_landing:vdd:m1:v_across".to_string()]
+        ),
+        "a via may not land on another via's pad"
+    );
+    assert_eq!(
+        check(true),
+        (true, vec![]),
+        "it may where the parent's wire stands there"
+    );
+}
+
+#[test]
 fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrapping() {
     use physical_interface_rust_proto::ledare::PrivateSite;
 

@@ -6,7 +6,6 @@
 
 use std::collections::HashMap;
 
-use buffa::MessageField;
 use physical_interface_rust_proto::ledare::{DrawingBindings, SourceLocation};
 
 use crate::choices::{InternalChoice, PublicChoice};
@@ -155,6 +154,16 @@ impl<'a> LocationLookup<'a> {
             .or_else(|| self.by_handle.get(inst).copied().cloned())
     }
 
+    /// The use of the first of `instances` that has one.
+    pub(super) fn first_instance_use<'i>(
+        &self,
+        instances: impl IntoIterator<Item = &'i String>,
+    ) -> Option<SourceLocation> {
+        instances
+            .into_iter()
+            .find_map(|inst| self.instance_use(inst))
+    }
+
     pub(super) fn child_target_decl(&self, inst: &str) -> Option<SourceLocation> {
         self.child_target_by_inst
             .get(inst)
@@ -245,6 +254,14 @@ impl<'a> LocationLookup<'a> {
             .cloned()
     }
 
+    /// The declaration of the child whose pin makes choice `ic`, or `None` if a
+    /// parent terminal makes it.
+    pub(super) fn choice_decl(&self, ic: &InternalChoice) -> Option<SourceLocation> {
+        (!ic.occurrence_path.is_empty())
+            .then(|| self.child_target_decl(&ic.occurrence_path))
+            .flatten()
+    }
+
     pub(super) fn choice_use(&self, ic: &InternalChoice) -> Option<SourceLocation> {
         if !ic.occurrence_path.is_empty() {
             self.instance_use(&ic.occurrence_path)
@@ -297,12 +314,6 @@ pub(super) fn strip_scope_prefix<'a>(scope: &str, name: &'a str) -> &'a str {
     name.strip_prefix(scope)
         .and_then(|rest| rest.strip_prefix('/'))
         .unwrap_or(name)
-}
-
-pub(super) fn opt_loc(
-    loc: Option<SourceLocation>,
-) -> MessageField<SourceLocation, buffa::Inline<SourceLocation>> {
-    loc.map_or_else(MessageField::none, MessageField::some)
 }
 
 #[cfg(test)]

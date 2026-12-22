@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use geometry::Rect;
 use physical_interface::region::Region;
 
-use crate::net_graph::CompId;
+use crate::net_graph::{CompId, GraphNode, GraphNodeKind, PlacedSiteInfo};
 
 /// Component-grouped same-layer planar support on one `(net, layer)`.
 ///
@@ -39,7 +39,59 @@ pub(super) struct ComponentLayerSupport {
 }
 
 impl ComponentLayerSupport {
-    pub(super) fn from_parts(
+    /// Extracts eligible same-layer support (`ParentWire`, `ParentTerminal`,
+    /// placed `ChildSite`, and `ParentViaPad` nodes grouped by the external
+    /// components `comp_of`, strictly excluding finishing shapes, forwarded
+    /// copies, and the nodes that `comp_of` leaves out as failed or deferred
+    /// vias) on `layer`.
+    pub(super) fn on_layer(
+        nodes: &[GraphNode],
+        placed_sites: &[PlacedSiteInfo],
+        comp_of: &[CompId],
+        layer: &str,
+    ) -> Option<Self> {
+        let mut parent_shapes: Vec<(CompId, String, Rect)> = Vec::new();
+        let mut parent_via_pads: Vec<(CompId, String, Rect)> = Vec::new();
+        let mut child_sites: Vec<(CompId, usize, String, String, Region)> = Vec::new();
+
+        for (nid, node) in nodes.iter().enumerate() {
+            let cid = comp_of[nid];
+            if cid == usize::MAX {
+                continue;
+            }
+            match &node.kind {
+                GraphNodeKind::ParentWire { layer: l, rect }
+                | GraphNodeKind::ParentTerminal { layer: l, rect }
+                    if l == layer =>
+                {
+                    parent_shapes.push((cid, node.label.clone(), *rect));
+                }
+                GraphNodeKind::ParentViaPad { layer: l, rect } if l == layer => {
+                    parent_via_pads.push((cid, node.label.clone(), *rect));
+                }
+                _ => {}
+            }
+        }
+        for (s_idx, site) in placed_sites.iter().enumerate() {
+            if site.layer != layer {
+                continue;
+            }
+            let cid = comp_of[site.node_id];
+            if cid == usize::MAX {
+                continue;
+            }
+            child_sites.push((
+                cid,
+                s_idx,
+                site.instance.clone(),
+                site.display_name(),
+                site.region.clone(),
+            ));
+        }
+        Self::from_parts(parent_shapes, parent_via_pads, child_sites)
+    }
+
+    fn from_parts(
         parent_shapes: Vec<(CompId, String, Rect)>,
         parent_via_pads: Vec<(CompId, String, Rect)>,
         child_sites: Vec<(CompId, usize, String, String, Region)>,
@@ -349,4 +401,9 @@ pub(super) fn contributing_component_indices(covered: &[Region]) -> Vec<usize> {
             })
         })
         .collect()
+}
+
+/// Names a component by its number and the operands that belong to it.
+pub(super) fn component_group(cid: CompId, operands: &[String]) -> String {
+    format!("component #{cid}: [{}]", operands.join(", "))
 }
