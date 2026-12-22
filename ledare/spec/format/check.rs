@@ -4600,7 +4600,7 @@ impl Checker<'_> {
                 });
                 if found.is_none() {
                     self.error(
-                        File::Bench,
+                        file,
                         place,
                         format!(
                             "{name} isn't a terminal inside {fixture_name}'s block under test, where {field} binds {}: its block under test is {}",

@@ -89,7 +89,7 @@ keywords and names follow Stick's rule
   `pdk().resistor_classes["poly_high"].sheet_resistance`, the PDK's descriptor,
   and in both `schematic().mosfets["M0"].multiplier`, the block's source
   schematic.
-- A keyword stands before `=` inside a call: `ground = "vss"`.
+- A keyword stands before `=` inside a call: `ground = net("vss")`.
 - Any other bare name is one that the file binds, and is written bare where it
   binds it: a formula, `half_supply = ...`, and a fixture, `follower = ...`, at
   the top; a fixture's parameter, `common_mode := parameter("V")`, and a test's

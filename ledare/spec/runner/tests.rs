@@ -3734,11 +3734,22 @@ fn block_with_mosfet() -> BlockUnderTest {
 /// What planning `terminal`, a `ledare.Terminal`, of `block` gives: its
 /// errors, none where it plans.
 fn planned_terminal(block: &BlockUnderTest, terminal: &str) -> Vec<String> {
+    planned_naming(block, &format!("terminals = [pin(\"{terminal}\")]"))
+}
+
+/// `planned_terminal`, of `probe`, a reference as the bench writes it.
+fn planned_probe(block: &BlockUnderTest, probe: &str) -> Vec<String> {
+    planned_naming(block, &format!("probes = [{probe}]"))
+}
+
+/// What planning a measurement of `block` with `argument` gives: its errors,
+/// none where it plans.
+fn planned_naming(block: &BlockUnderTest, argument: &str) -> Vec<String> {
     let types = [probe(false)];
     let given = BENCH.split("measurements = {").next().unwrap().to_string()
         + &format!(
             r#"measurements = {{
-        "broken": probe(follower, output = net("out"), terminals = [pin("{terminal}")]),
+        "broken": probe(follower, output = net("out"), {argument}),
     }},
 )
 "#
@@ -3858,12 +3869,29 @@ fn plan_resolves_a_terminal_of_an_extracted_block_through_its_schematic() {
             .iter()
             .any(|why| why.contains("DUT is a module of cards without its schematic")),
     );
+    // A probe of a pin is refused so too, and one of the cards' own net,
+    // whose name has a dot, is that net.
+    assert!(
+        planned_probe(&extracted, "pin(\"DUT/M1.g\")")
+            .iter()
+            .any(|why| why.contains("a module of cards without its schematic")),
+    );
+    assert_eq!(
+        planned_probe(&extracted, "net(\"DUT/inp.t1\")"),
+        Vec::<String>::new()
+    );
     extracted.dut.as_option_mut().expect("a DUT").annotated[0].schematic =
         schematic.testbench.clone();
     assert!(
         planned_terminal(&extracted, "DUT/M9.g")
             .iter()
             .any(|why| why.contains("amp_0123456789ab has no device 'M9'"))
+    );
+    // Its schematic gives M1 a terminal d, so a net isn't what names it.
+    assert!(
+        planned_probe(&extracted, "net(\"DUT/M1.d\")")
+            .iter()
+            .any(|why| why.contains("write `pin(\"DUT/M1.d\")`")),
     );
     // Without the places of its fingers, the break finds no cut, and the
     // call's error says why, before any type runs.

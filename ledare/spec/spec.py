@@ -428,7 +428,7 @@ def activity(
     both of a pair, in turn, as a switched-capacitor stage's amplifier
     slews up and down:
 
-        @activity(steered=(port("inp"), port("inn")))
+        @activity(steered=("inp", "inn"))
         def slewing(self, condition: Condition) -> Activity: ..."""
     names = _inputs(steered, "@activity")
 

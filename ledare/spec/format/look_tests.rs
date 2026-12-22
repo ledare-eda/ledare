@@ -593,6 +593,30 @@ fn seeds_named_and_a_window_are_of_their_forms() {
 }
 
 #[test]
+fn a_role_that_a_query_binds_takes_its_kind_as_a_benchs_does() {
+    for (measure, refusal) in [
+        (
+            "low := altered(bench().swing, output = source(\"VIN\"))",
+            "look:3:71: output takes a net, and `source(\"VIN\")` is a source",
+        ),
+        (
+            "inputs := operating_point(bench().buffer, voltages = [source(\"VIN\")])",
+            "look:3:86: voltages takes a net, and `source(\"VIN\")` is a source",
+        ),
+        (
+            "inputs := operating_point(bench().buffer, voltages = [\"inp\"])",
+            "look:3:86: voltages takes a net, not a string: write `net(\"inp\")`",
+        ),
+    ] {
+        assert_eq!(
+            one(&format!("query(simulate = [{measure}])"), PLANS),
+            [refusal],
+            "{measure}"
+        );
+    }
+}
+
+#[test]
 fn a_measure_that_a_query_simulates_is_of_its_forms() {
     for (measure, refusal) in [
         (

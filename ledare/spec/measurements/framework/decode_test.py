@@ -1311,10 +1311,9 @@ class DecoderParityTest(unittest.TestCase):
     def test_fixture_view_matches_testbench_and_resolves_probes(self) -> None:
         """`decode.fixture_view` exposes top-module nets, ground, voltage
         sources (excluding current sources), and deduplicated sorted probes
-        across schematic and multi-level extracted SPICE blocks; a probe of a
-        pin's form, `DUT/X1/R1.b`, is R1's terminal, which a module of cards
-        without its schematic names nothing of
-        (proposals/done/names_and_terminals.md, step 5)."""
+        across schematic and multi-level extracted SPICE blocks; `DUT/X1/R1.b`
+        in a module of cards without its schematic is the cards' own net of
+        that name, as no schematic gives R1 a terminal there."""
         bench = _rc_bench(_extracted_multilevel_dut(), ground_name="vss")
         fixture = fixture_proto(bench)
         view = fixture_view(
@@ -1338,10 +1337,11 @@ class DecoderParityTest(unittest.TestCase):
                 ("DUT/mid", ["DUT"], "mid"),
             ],
         )
-        with self.assertRaisesRegex(
-            ProtocolError, "is a module of cards without its schematic"
-        ):
-            fixture_view(fixture, _PDK, ("DUT/X1/R1.b",))
+        (dotted,) = fixture_view(fixture, _PDK, ("DUT/X1/R1.b",)).probes
+        self.assertEqual(
+            (list(dotted.inside), dotted.net, dotted.reading),
+            (["DUT", "X1"], "R1.b", False),
+        )
         with self.assertRaisesRegex(ProtocolError, "has no net"):
             fixture_view(fixture, _PDK, ("DUT/no_such_net",))
         with self.assertRaisesRegex(ProtocolError, "is a port"):

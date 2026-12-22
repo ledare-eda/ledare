@@ -699,22 +699,22 @@ benches and specs", below). A string without a unit (`q("0.95")`, which is the
 number `0.95`), without a number, or side by side with another, `q` of anything
 else, and a bare string are refused, and an unknown unit at its place in the
 string, or at the string where an escape hides that. A bench's call mixes
-expressions with names of nets, which are plain strings,
-`amplifier_offset(follower, inp = net("inp"), span = q("0.2 V"))`, so `q` keeps
-the two apart where a reader sees them. *Rejected:* a parser of expressions in
-the crate (each format would have two parsers, its own and the crate's, for one
-text, and the crate's errors couldn't name the file's locations); arithmetic
-carried by Python quantity objects (the user's decision of 2026-11-16;
-proposals/done/units.md, "Expectations"); units checked as evaluation goes (an
-error would show only on the path that a run reaches, one at a time, after a
-simulation, without the other operand's unit and location); a value of another
-unit than the checked one refused (a check that reads a field's dimension, as
-`V`, would refuse every file that states the field in `mV`); the conversion from
-Ruff's tree in `quantity` (every user of quantities would link a Python parser);
-a quantity as a bare string, `"0.95 V"` (shorter, but in a bench's call it reads
-as a net's name does); a quantity as `quantity(0.95, "V")` (longer, for one
-literal); units as names, `0.95 * V` (a unit would collide with the names in
-scope, as `F`, `s` or `m`).
+expressions with references, each a word around a string,
+`amplifier_offset(follower, inp = net("inp"), span = q("0.2 V"))`, so `q` says
+which string is a quantity, as `net` says which is a net. *Rejected:* a parser
+of expressions in the crate (each format would have two parsers, its own and the
+crate's, for one text, and the crate's errors couldn't name the file's
+locations); arithmetic carried by Python quantity objects (the user's decision
+of 2026-11-16; proposals/done/units.md, "Expectations"); units checked as
+evaluation goes (an error would show only on the path that a run reaches, one at
+a time, after a simulation, without the other operand's unit and location); a
+value of another unit than the checked one refused (a check that reads a field's
+dimension, as `V`, would refuse every file that states the field in `mV`); the
+conversion from Ruff's tree in `quantity` (every user of quantities would link a
+Python parser); a quantity as a bare string, `"0.95 V"` (shorter, but in a
+bench's call it reads as a net's name does); a quantity as `quantity(0.95, "V")`
+(longer, for one literal); units as names, `0.95 * V` (a unit would collide with
+the names in scope, as `F`, `s` or `m`).
 
 **Arithmetic on quantities follows its operands' kinds, by one set of rules: a
 linear value adds a value of its dimension, converted into its unit, and

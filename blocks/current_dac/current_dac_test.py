@@ -392,7 +392,11 @@ class DcStatesTest(unittest.TestCase):
         original = data_spec.found_of(_SPEC)
         mutated = type(original)()
         mutated.CopyFrom(original)
-        explicit = 'controls = ["VA", "VAN", "VB", "VBN", "VC", "VCN"],'
+        members = "".join(
+            f'                source("{name}"),\n'
+            for name in ("VA", "VAN", "VB", "VBN", "VC", "VCN")
+        )
+        explicit = f"controls = [\n{members}            ],"
         self.assertIn(explicit, mutated.bench)
         mutated.bench = mutated.bench.replace(
             explicit,
