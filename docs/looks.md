@@ -1223,16 +1223,15 @@ stages, is known only once it runs: the tables have each stage's plots.
 nothing. It checks the file's structure and formulas; each name, of a test, an
 activity, a measure, a seed and a simulation ([Names](#names)); each axis that
 `where` names, and of a test's query that each of its conditions matches a call
-that the pool runs; each term, a net or a source of the fixture or a path that
-the block's schematic has, of an activity's query strictly, as its pool
-simulates the schematic-level circuit; and, against the first planning round of
-the block's spec pool before layout, and of a query that simulates against its
-own pool's on the schematic, that each call's simulations save each term inside
-the block, by the type's probe or the look's save, and that the window is of
-each transient's or AC analysis's axis; of a query of the bias point, neither,
-as it reads the capture. Of a look that plans a pool, that round runs the pool's
-planning, so that a measure that it can't plan, as a search of too few stages,
-fails the check.
+that the pool runs; each term, a net or a source of the fixture, or a net or a
+pin inside the block that its schematic has; and, against the first planning
+round of the block's spec pool before layout, and of a query that simulates
+against its own pool's on the schematic, that each call's simulations save each
+term inside the block, by the type's probe or the look's save, and that the
+window is of each transient's or AC analysis's axis; of a query of the bias
+point, neither, as it reads the capture. Of a look that plans a pool, that round
+runs the pool's planning, so that a measure that it can't plan, as a search of
+too few stages, fails the check.
 
 It plans neither round where the round would draw a layout: of a variant whose
 children's forms are extracted, whose block under test is spliced of a child's

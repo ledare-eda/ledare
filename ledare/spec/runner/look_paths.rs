@@ -56,7 +56,7 @@ pub fn walked(inside: &[Inside], schematic: &Package, pdk: &Pdk, extracted: bool
                 .map(|why| nothing(&written, &why)),
             (_, Kind::Pin) => pin(schematic, pdk, vector),
             (_, Kind::ExtractedNet) => {
-                let refused = extracted_net(schematic, vector, extracted);
+                let refused = extracted_net(schematic, pdk, vector, extracted);
                 if refused.is_none() {
                     found_walked.left.push((
                         found.at,
@@ -68,7 +68,7 @@ pub fn walked(inside: &[Inside], schematic: &Package, pdk: &Pdk, extracted: bool
                 }
                 refused
             }
-            _ => net(schematic, vector, extracted),
+            _ => net(schematic, pdk, vector, extracted && !found.activity),
         };
         if let Some(why) = refused {
             found_walked.faults.push((found.at, why));
@@ -97,11 +97,28 @@ fn placed_for(schematic: &Package, vector: &Vector) -> Package {
     placed(schematic, element)
 }
 
-/// Why `vector`, the voltage of a net, isn't of a net of `schematic`.
-fn net(schematic: &Package, vector: &Vector, extracted: bool) -> Option<String> {
+/// Why the path of `vector` is at no pin of `placed` that is read.
+fn unread(placed: &Package, pdk: &Pdk, vector: &Vector) -> Option<String> {
+    sim_compile_reading::reading_with(
+        placed,
+        |_| None,
+        &vector.name,
+        |cell| sim_compile_reading::diode_side(pdk, cell),
+    )
+    .err()
+}
+
+/// Why `vector`, the voltage of a net, isn't of a net of `schematic`, with the
+/// extracted net to write where its query may read one, which `extracted`
+/// says. A path that a pin has is told to be written as the pin, or why no
+/// voltage is read there, as of a body.
+fn net(schematic: &Package, pdk: &Pdk, vector: &Vector, extracted: bool) -> Option<String> {
     let placed = placed_for(schematic, vector);
     let written = vector.written();
     if sim_compile_reading::names_pin(&placed, |_| None, &vector.name) {
+        if let Some(why) = unread(&placed, pdk, vector) {
+            return Some(format!("{written} is refused: {why}"));
+        }
         return Some(format!(
             "{written} names a device's terminal or an instance's pin, whose voltage is read where it is: write {}",
             rewritten(vector, Kind::Pin)
@@ -122,13 +139,7 @@ fn net(schematic: &Package, vector: &Vector, extracted: bool) -> Option<String> 
 /// read, a net of its spelling none of its concern.
 fn pin(schematic: &Package, pdk: &Pdk, vector: &Vector) -> Option<String> {
     let placed = placed_for(schematic, vector);
-    let why = sim_compile_reading::reading_with(
-        &placed,
-        |_| None,
-        &vector.name,
-        |cell| sim_compile_reading::diode_side(pdk, cell),
-    )
-    .err()?;
+    let why = unread(&placed, pdk, vector)?;
     let written = vector.written();
     Some(
         if sim_compile_reading::names_pin(&placed, |_| None, &vector.name) {
@@ -142,7 +153,12 @@ fn pin(schematic: &Package, pdk: &Pdk, vector: &Vector) -> Option<String> {
 /// Why `vector`, the voltage of an extracted net, is none that a look reads:
 /// `schematic` names what its path does, which has the kind to write, or the
 /// look reads no extracted circuit.
-fn extracted_net(schematic: &Package, vector: &Vector, extracted: bool) -> Option<String> {
+fn extracted_net(
+    schematic: &Package,
+    pdk: &Pdk,
+    vector: &Vector,
+    extracted: bool,
+) -> Option<String> {
     let placed = placed_for(schematic, vector);
     let written = vector.written();
     let of_schematic = |what: &str, kind: Kind| {
@@ -152,6 +168,9 @@ fn extracted_net(schematic: &Package, vector: &Vector, extracted: bool) -> Optio
         ))
     };
     if sim_compile_reading::names_pin(&placed, |_| None, &vector.name) {
+        if let Some(why) = unread(&placed, pdk, vector) {
+            return Some(format!("{written} is refused: {why}"));
+        }
         return of_schematic("a device's terminal or an instance's pin", Kind::Pin);
     }
     match sim_names::probed(&placed, &vector.name) {

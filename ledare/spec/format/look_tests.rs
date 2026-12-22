@@ -1359,8 +1359,7 @@ fn a_column_reads_a_term_of_each_fixture_that_its_query_reads() {
         ),
         [format!("look:3:50: v(pin(\"DUT/X1.out\")) {bias_pin}")]
     );
-    // An extracted net, `DUT/XX1.mid`, of a pin's form or not, is a net's,
-    // which the capture holds.
+    // An extracted net is a net, which the capture holds.
     assert_eq!(
         one(
             "query(test = \"response\", columns = [v(extracted_net(\"DUT/XX1.mid\"))], keep_bias_point = True)",

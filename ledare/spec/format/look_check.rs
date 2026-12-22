@@ -102,6 +102,8 @@ impl Sources {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Inside {
     pub query: String,
+    /// Whether the query reads an activity, whose circuit is never extracted.
+    pub activity: bool,
     pub vector: Vector,
     pub at: Option<At>,
 }
@@ -579,6 +581,7 @@ impl Checker<'_> {
             if walked.insert(vector.clone()) {
                 inside.push(Inside {
                     query: name.clone(),
+                    activity: source == Source::Activity,
                     vector,
                     at: place,
                 });

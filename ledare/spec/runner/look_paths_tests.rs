@@ -73,6 +73,7 @@ fn schematic() -> Package {
 fn inside(word: &'static str, kind: Kind, path: &str) -> Inside {
     Inside {
         query: "q".to_string(),
+        activity: false,
         vector: Vector {
             word,
             kind,
@@ -208,9 +209,28 @@ fn an_extracted_net_is_one_that_the_schematic_lacks() {
         ),
         [
             "v(extracted_net(\"DUT/mid\")) names a net of the block's schematic, before layout and after: write v(net(\"DUT/mid\"))",
-            "v(extracted_net(\"DUT/M1.b\")) names a device's terminal or an instance's pin of the block's schematic, before layout and after: write v(pin(\"DUT/M1.b\"))",
+            "v(extracted_net(\"DUT/M1.b\")) is refused: reading 'DUT/M1.b': 'b' is a MOSFET's body, the substrate or a well, which devices share, and no device's own terminal, so no voltage is read at it; its net is read by its name",
             "v(extracted_net(\"DUT/X1/a\")) is refused: probe 'DUT/X1/a': 'a' is a port of inner; probe the net that it is connected to",
             "v(net(\"DUT/mid.t1\")) names nothing of the block's schematic: probe 'DUT/mid.t1': stage has no instance 'mid.t1' or net 'mid.t1'; a net that the extracted circuit alone names is v(extracted_net(\"DUT/mid.t1\"))",
+        ]
+    );
+}
+
+#[test]
+fn a_refusal_offers_no_reference_that_is_refused_too() {
+    let schematic = schematic();
+    // A body, at which no voltage is read, and a net of an activity's query,
+    // which reads no extracted circuit whatever the look's target does.
+    let body = inside(VOLTAGE, Kind::Net, "M1.b");
+    let activity = Inside {
+        activity: true,
+        ..inside(VOLTAGE, Kind::Net, "mid.t1")
+    };
+    assert_eq!(
+        refused(&[body, activity], &schematic, true),
+        [
+            "v(net(\"DUT/M1.b\")) is refused: reading 'DUT/M1.b': 'b' is a MOSFET's body, the substrate or a well, which devices share, and no device's own terminal, so no voltage is read at it; its net is read by its name",
+            "v(net(\"DUT/mid.t1\")) names nothing of the block's schematic: probe 'DUT/mid.t1': stage has no instance 'mid.t1' or net 'mid.t1'",
         ]
     );
 }

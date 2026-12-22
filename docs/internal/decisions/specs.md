@@ -6605,28 +6605,28 @@ sum adds, a formula that adds products distributed over the product's other
 factors, agrees with a call that the pool runs on each axis that the branch
 names, a value of the block's own axis in either's unit, so that
 `corners("ss") + temperatures(125)` chooses each call at ss and each at 125
-degC; and it walks each path inside the block on the block's source schematic, a
-net's by the walk of a probe's path (`sim_names::probed`) and a terminal's by
-its instances, its device and the device's terminal. It reads the block under
-test of the block's spec pool before layout as it is before its children's forms
-are spliced into it (`RunnerPoolInfo.unspliced_block_under_test`), so that it
-draws nothing: the spliced one would draw each child whose form is extracted,
-its layout, its extraction and its LVS, which a test holds no file that the
-check reads to be made by, at any depth (framework_tests/private/child_forms).
-So what only another netlist than the schematic has it doesn't prove: a net's
-path of a test's query or of one that simulates, after layout or of a block
-whose pool splices its children's forms, that the schematic lacks, as a piece of
-an extracted wire, `y.t1`, is left to the look's tables, which read the pool's
-netlist (proposals/done/looks.md, step 4), and the check's output names each; an
-activity's, whose circuit is never extracted, and a terminal's, which names a
-schematic device on any netlist, are refused. A query that simulates is typed by
-what its measures reach of the bench alone: their instances, the bench's,
-altered or written whole, those instances' fixtures, and the bench's formulas
-that what is the bench's of them reads, through the formulas that those read, at
-the axes of the block's own that the spec's tests and the query sweep, and each
-axis that a measure reads, through its instance and its fixture, held to the
-query's conditions, which sweep it where they read it, refused at the measure.
-What `altered(...)` replaces and an instance written whole are the look's: a
+degC; and it holds each path inside the block to what its kind says that it
+names on the block's source schematic ("A look's vector says what kind of thing
+it is read of, ...", below). It reads the block under test of the block's spec
+pool before layout as it is before its children's forms are spliced into it
+(`RunnerPoolInfo.unspliced_block_under_test`), so that it draws nothing: the
+spliced one would draw each child whose form is extracted, its layout, its
+extraction and its LVS, which a test holds no file that the check reads to be
+made by, at any depth (framework_tests/private/child_forms). So what only an
+extracted circuit has it doesn't prove: an `extracted_net` of a test's query or
+of one that simulates, after layout or of a block whose pool splices its
+children's forms, as a piece of a wire, `v(extracted_net("DUT/y.t1"))`, is left
+to the look's tables, which read the pool's netlist (proposals/done/looks.md,
+step 4), and the check's output names each. A net or a pin that the schematic
+lacks is refused of every query, and an extracted net of an activity's, whose
+circuit is never extracted. A query that simulates is typed by what its measures
+reach of the bench alone: their instances, the bench's, altered or written
+whole, those instances' fixtures, and the bench's formulas that what is the
+bench's of them reads, through the formulas that those read, at the axes of the
+block's own that the spec's tests and the query sweep, and each axis that a
+measure reads, through its instance and its fixture, held to the query's
+conditions, which sweep it where they read it, refused at the measure. What
+`altered(...)` replaces and an instance written whole are the look's: a
 diagnostic of them stands in the look's file, and they read the look's formulas
 and none of the bench's, as a look writes a value where the bench names one,
 while what the bench's instance keeps reads the bench's. A spec's check types
@@ -6773,10 +6773,10 @@ don't have, as no term names a vector of them, and neither does any plot of a
 query without columns, which gives its calls and figures alone, and is held to
 its window as one with columns is, its plots' rows those that the window keeps.
 A plot's table is its axis, of a transient, an AC analysis and a DC sweep, and
-then each column, a bare term's named by its term as the look writes it without
-its quotes, `v(outp)`, `v(DUT/tail)`, `i(VDD)`, its vector as the plot stores
-it, found by the simulation's bindings in the stage's index, a fixture's net's,
-a voltage source's, a probe's by the probe as its type spells it, or a look's
+then each column, a bare term's named by its word and its name, without its
+kind, `v(outp)`, `v(DUT/tail)`, `i(VDD)`, its vector as the plot stores it,
+found by the simulation's bindings in the stage's index, a fixture's net's, a
+voltage source's, a probe's by the probe as its type spells it, or a look's
 save's by the save as the look spells it (`stages::Labels`, `inside`), or of an
 activity's by what its stored entry publishes, and a computed one's by its
 label, of the vectors that it reads so (step 13; "A look's column is an
@@ -7013,40 +7013,43 @@ lowered tests are never read or checked as a spec's: the runner first loads the
 bench and the spec as a check does, then reads the look and checks it
 (`check_look`), which types the bench by what each query's measures reach and
 holds that its conditions sweep the axes that they read, with the sources that
-the look reads, a pool of its own among them, of the extracted netlist where the
-block under test is, as the target's are its `<name>_check`'s to hold, so that
-an edit of `reads` plans no pool again. `altered(...)` and an instance written
-whole are planned since step 9 ("A look's query that simulates saves each net
-inside the block ...", below); `--test`, `--unsimulated` and `--defer-layout`
-with `--look` are refused, as a look's pool takes none of a check's filters. A
-query's `seeds` choose the samples of each Monte Carlo population that the pool
-plans, which the lowering gives the planner beside the lowered tests
-(`plan::plan_kept`, which a check's `plan` calls keeping every sample): each
-kept sample is planned whole, every stage of its search, by its place in the
-whole population, which its id keeps, `sample/0/offsets/16` of seed 17, and its
-session is the PDK's chunk of seeds that holds it, which the check's
-population's is too; a call of no population is planned whatever the seeds, and
-a query without them plans every sample. A sample that `seeds` leave out is
-neither planned nor in the tables, and a measure of which they leave every
-sample out plans nothing and is held to no stage, its type's search's though it
-be: the planner holds a measure to the schedule's stages only where it plans a
-call of it, so that a look of 12 samples of the StrongARM's `threshold`, whose
-type needs three, and 30 of its `offset`, keeping seed 17, plans
-`.../offsets/16` alone in one stage, and one keeping seed 3 is refused there, as
-`threshold`'s third sample needs its three. A seed that no population of the
-query has is refused as the query is lowered, at its place, before anything
-plans (`spec_lowered::refused_seeds`), by the check that the look's check holds
-a test's query's seeds to as well, so that the pool, which may be built alone,
-refuses what the look's check refuses. A query that simulates reads the bias
-point, `keep_bias_point = True`, as a test's query does: each of its
-simulations' captures in its own pool, its terms found by the pool's stage's
-index's bindings, so that a net inside the block that its type doesn't probe is
-read of the capture, which needs no save, as the look's save of it is of its
-analyses' plots (step 9). The rule given `look` plans in the stages that the
-look's target states (netlists_and_simulation.md, "A pool's stages are declared
-by the number that its block or its variant states: ..."), gives the runner
-`--look` in place of a check's `--unsimulated`, `--defer-layout` and `--test`,
-refuses `tests`, and gives a check's pool's outputs, `SimulationsInfo` and
+the look reads, a pool of its own among them, as the target's `reads` are its
+`<name>_check`'s to hold, so that an edit of them plans no pool again. Whether
+the look reads an extracted circuit the rule says, by the target's `postlayout`
+and the block's children's forms (`--look-postlayout`, `--look-spliced`), as the
+block under test is the schematic's in the round that the check of a look after
+layout reads. `altered(...)` and an instance written whole are planned since
+step 9 ("A look's query that simulates saves each net inside the block ...",
+below); `--test`, `--unsimulated` and `--defer-layout` with `--look` are
+refused, as a look's pool takes none of a check's filters. A query's `seeds`
+choose the samples of each Monte Carlo population that the pool plans, which the
+lowering gives the planner beside the lowered tests (`plan::plan_kept`, which a
+check's `plan` calls keeping every sample): each kept sample is planned whole,
+every stage of its search, by its place in the whole population, which its id
+keeps, `sample/0/offsets/16` of seed 17, and its session is the PDK's chunk of
+seeds that holds it, which the check's population's is too; a call of no
+population is planned whatever the seeds, and a query without them plans every
+sample. A sample that `seeds` leave out is neither planned nor in the tables,
+and a measure of which they leave every sample out plans nothing and is held to
+no stage, its type's search's though it be: the planner holds a measure to the
+schedule's stages only where it plans a call of it, so that a look of 12 samples
+of the StrongARM's `threshold`, whose type needs three, and 30 of its `offset`,
+keeping seed 17, plans `.../offsets/16` alone in one stage, and one keeping seed
+3 is refused there, as `threshold`'s third sample needs its three. A seed that
+no population of the query has is refused as the query is lowered, at its place,
+before anything plans (`spec_lowered::refused_seeds`), by the check that the
+look's check holds a test's query's seeds to as well, so that the pool, which
+may be built alone, refuses what the look's check refuses. A query that
+simulates reads the bias point, `keep_bias_point = True`, as a test's query
+does: each of its simulations' captures in its own pool, its terms found by the
+pool's stage's index's bindings, so that a net inside the block that its type
+doesn't probe is read of the capture, which needs no save, as the look's save of
+it is of its analyses' plots (step 9). The rule given `look` plans in the stages
+that the look's target states (netlists_and_simulation.md, "A pool's stages are
+declared by the number that its block or its variant states: ..."), gives the
+runner `--look`, with `--look-postlayout` and `--look-spliced` where they hold,
+in place of a check's `--unsimulated`, `--defer-layout` and `--test`, refuses
+`tests`, and gives a check's pool's outputs, `SimulationsInfo` and
 `RunnerPoolInfo`, of no tests and leaving none to the check after layout; its
 later rounds, `advance`, `gather`, `extract` and `collect`, read neither file
 and run unchanged, and a check's planning's arguments are as they were.
@@ -7086,7 +7089,7 @@ programs link it too, and lowering a query is planning's, not the format's); the
 lowered tests checked as a spec's (a test of no expectations is a spec's
 refusal, which stays a spec's); a rule of its own for a look's pool (two rules
 of one pool's rounds would drift, and the tables read a pool of the look's own
-as they read a spec's); the target's sources given to the pool's planning (an
+as they read a spec's); the target's `reads` given to the pool's planning (an
 edit of the look's target that changes no query would plan its pool again); the
 look's own pool on the block under test that the block's spec pool built, rather
 than one of its own (the rule's first round builds its block under test as a
@@ -7414,10 +7417,9 @@ meter; a path that the entry doesn't publish is refused by its name; and a path
 that it publishes on the testbench's ground, which no vector holds, is 0 V in
 the tables, as a terminal's or a child's pin's path whose net is the ground is,
 the NAND's `DUT/MNA.s` or Buffer's `DUT/X1.vss`. The check refuses the block
-under test's own ports' paths, though, `DUT/vss`: it walks an activity's paths
-on the schematic strictly, as the pool simulates the schematic-level circuit, so
-a port of the block is the fixture's net, `v(net("outp"))`, as for a test, and
-the fixture's ground is refused, 0 V by definition, as for any query. The entry
+under test's own ports' paths, though, `DUT/vss`, as of every query, so a port
+of the block is the fixture's net, `v(net("outp"))`, as for a test, and the
+fixture's ground is refused, 0 V by definition, as for any query. The entry
 publishes too, of each terminal of each device of the block but a body, a
 MOSFET's `b` and a resistor's `body`, and of each pin of each instance inside
 the block at any depth, `DUT/X1.out`, the voltage there, the testbench's net
