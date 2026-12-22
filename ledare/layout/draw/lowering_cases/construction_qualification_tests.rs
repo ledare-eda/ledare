@@ -118,9 +118,12 @@ fn units(matrix: &[Config], step: i64) -> Vec<Unit> {
         let desc = rows_cases::descriptor(config.pdk);
         let tech = Tech::new(desc).expect("the PDK's rules");
         let envelope = q::envelope_of(config, &tech);
-        let offsets: Vec<i64> = q::grid(last(config.pdk, envelope))
+        // A coarser grid keeps the last offset, which draws past every
+        // interval that has no construction.
+        let last = last(config.pdk, envelope);
+        let offsets: Vec<i64> = q::grid(last)
             .into_iter()
-            .filter(|o| o % step == 0)
+            .filter(|o| o % step == 0 || *o == last)
             .collect();
         let size = if q::whole_unit(config) {
             offsets.len()

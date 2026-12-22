@@ -5491,12 +5491,17 @@ branch's core that no binary changed and that names none of the orbit's sites is
 reported alone, as it holds whatever the site takes. Where an alternative holds
 on its slice, or its share runs out or stops its narrowing, the joint conflict
 names the site. The words (`failure_words`, metric.py) add these after the rows,
-and a conflict without sites reads as before. *Rejected:* the raw joint core
-alone (it mixes one-hot rows with every alternative's); every alternative solved
-on the whole model (a narrowing per alternative over every frame); a Cartesian
-product of several sites' alternatives (above); a branch's share of the solve's
-own budget rather than the narrowing's limit (a stuck branch would spend what
-the next request's narrowing needs).
+and a conflict without sites reads as before. A room of a graph of sites that no
+gaps cure says the same of its own conflict (`passes::site_least_room`), on the
+rows that the room solved, as the drawing says that conflict in place of the
+first where the gaps may widen. *Rejected:* the first conflict's alternatives
+under the room's conflict (one may fail only at the pinned gaps, where the
+room's words say that no gaps would do); the raw joint core alone (it mixes
+one-hot rows with every alternative's); every alternative solved on the whole
+model (a narrowing per alternative over every frame); a Cartesian product of
+several sites' alternatives (above); a branch's share of the solve's own budget
+rather than the narrowing's limit (a stuck branch would spend what the next
+request's narrowing needs).
 
 **A site's writer instantiates it from the construction catalogue, a
 PDK-independent protobuf of families whose alternatives, slots and symmetry
