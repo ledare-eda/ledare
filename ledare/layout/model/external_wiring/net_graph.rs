@@ -6,11 +6,10 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
+use cell_rust_proto::ledare::Rect as ProtoRect;
 use geometry::Rect;
 use physical_interface::region::Region;
 use physical_interface_rust_proto::ledare::{AttachmentEvent, ComponentPath, InterfaceCheckEntry};
-
-use crate::layer_support::ComponentLayerSupport;
 
 /// Connected-component identifier within a single net's external wiring graph.
 pub type CompId = usize;
@@ -48,6 +47,26 @@ impl PlacedSiteInfo {
             format!("{}.{}", self.instance, self.port)
         } else {
             format!("{}.{}:{}", self.instance, self.port, self.site_key)
+        }
+    }
+
+    /// The event of metal on `parent_net` attaching to this site at `rect`,
+    /// through `cut_count` cuts.
+    pub(super) fn attachment(
+        &self,
+        parent_net: &str,
+        rect: Option<ProtoRect>,
+        cut_count: u32,
+    ) -> AttachmentEvent {
+        AttachmentEvent {
+            instance: self.instance.clone(),
+            port: self.port.clone(),
+            site_key: self.site_key.clone(),
+            layer: self.layer.clone(),
+            rect: rect.into(),
+            cut_count,
+            parent_net: parent_net.to_string(),
+            ..Default::default()
         }
     }
 }
@@ -217,53 +236,6 @@ impl NetGraph {
             }
         }
         self.comp_of.iter().position(|&c| c == comp)
-    }
-
-    /// Extracts eligible same-layer support (`ParentWire`, `ParentTerminal`,
-    /// placed `ChildSite`, and verified non-deferred `ParentViaPad` nodes
-    /// grouped by verified external component, strictly excluding finishing
-    /// shapes, forwarded copies, and failed deferred vias) on `layer` for
-    /// private-site validation.
-    pub(super) fn private_layer_support(&self, layer: &str) -> Option<ComponentLayerSupport> {
-        let mut parent_shapes: Vec<(CompId, String, Rect)> = Vec::new();
-        let mut parent_via_pads: Vec<(CompId, String, Rect)> = Vec::new();
-        let mut child_sites: Vec<(CompId, usize, String, String, Region)> = Vec::new();
-
-        for (nid, node) in self.nodes.iter().enumerate() {
-            let cid = self.comp_of[nid];
-            if cid == usize::MAX {
-                continue;
-            }
-            match &node.kind {
-                GraphNodeKind::ParentWire { layer: l, rect }
-                | GraphNodeKind::ParentTerminal { layer: l, rect }
-                    if l == layer =>
-                {
-                    parent_shapes.push((cid, node.label.clone(), *rect));
-                }
-                GraphNodeKind::ParentViaPad { layer: l, rect } if l == layer => {
-                    parent_via_pads.push((cid, node.label.clone(), *rect));
-                }
-                _ => {}
-            }
-        }
-        for (s_idx, site) in self.placed_sites.iter().enumerate() {
-            if site.layer != layer {
-                continue;
-            }
-            let cid = self.comp_of[site.node_id];
-            if cid == usize::MAX {
-                continue;
-            }
-            child_sites.push((
-                cid,
-                s_idx,
-                site.instance.clone(),
-                site.display_name(),
-                site.region.clone(),
-            ));
-        }
-        ComponentLayerSupport::from_parts(parent_shapes, parent_via_pads, child_sites)
     }
 }
 
