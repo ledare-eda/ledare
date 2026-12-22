@@ -1433,8 +1433,8 @@ rust_test(
 ]
 
 # A coarse part of it in the regular suite, which runs the harness on each kind
-# of its diagrams. Medium: the slowest of four shards took 23 s on gf180mcuD and
-# 14 s on sky130A at 10 jobs (2026-12-22).
+# of its diagrams. Medium: the slowest of four shards took 23 to 40 s on
+# gf180mcuD and 14 s on sky130A at 10 jobs (2026-12-22).
 [
     construction_qualification_sample_test(
         name = "construction_qualification_sample_test_" + pdk,

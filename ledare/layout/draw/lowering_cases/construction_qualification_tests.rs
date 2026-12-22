@@ -232,10 +232,14 @@ fn every_grid_point_draws_and_finishes_and_each_transition_passes_drc() {
         .and_then(|v| v.parse().ok())
         .unwrap_or(5);
     let only = std::env::var("QUALIFICATION_ONLY").unwrap_or_default();
-    let matrix: Vec<Config> = q::matrix(pdk)
-        .into_iter()
-        .filter(|c| only.split('|').any(|part| c.label().contains(part)))
-        .collect();
+    let mut matrix: Vec<Config> = q::matrix(pdk);
+    for part in only.split('|') {
+        assert!(
+            matrix.iter().any(|c| c.label().contains(part)),
+            "QUALIFICATION_ONLY: no configuration's label holds {part:?}"
+        );
+    }
+    matrix.retain(|c| only.split('|').any(|part| c.label().contains(part)));
     // Whole-grid configurations get dedicated shards when enough shards exist,
     // and chunked configurations stay in contiguous runs so each shard
     // prepares few configurations.
