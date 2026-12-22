@@ -1496,10 +1496,12 @@ takes the stage's s rail on at its own width to the cell's top and bottom edges,
 and declaring `port("s", union(site("X1.s"), s_col))` (or exporting its `"top"`
 and `"bottom"` runs separately with `run_at_end(...)`) in
 `interface(ports = [...])` exports the continued rail. The column continues the
-rail only where it stands on it at one join alone and no wire's piece meets it
-there: where a wire crosses the rail at the column's join, the column stands on
-the pin at its own width, as on any pin. A column that stands on such a rail
-alone, with nothing above or below it, is refused, and so is one with a
+rail only where it stands on it at one station alone and no perpendicular wire
+or strap crosses the same station: requesting `continues = True` where the
+column meets the same contact at more than one station or where a perpendicular
+run meets the same station is refused (without `continues = True`, the column
+makes an ordinary pin connection at its own width). A column that stands on such
+a rail alone, with nothing above or below it, is refused, and so is one with a
 `min_width` of its own that continues one, as the rail sets its width. Each run
 of such a column stands at its own rail's middle, so an order takes each run,
 and a `most_gap` of the column, or of its join on the rail, is refused.
@@ -2570,7 +2572,7 @@ Access expressions written inside `port(name, ...)` or
 | `edge_part(thing, "top")` (or `"bottom"`, `"left"`, `"right"`) | The single piece from that edge to the nearest thing joined to it. Needs the same edge in `to`. |
 | `run_at_end(thing, "top")` (or `"bottom"`, `"left"`, `"right"`) | The entire straight run touching that edge (for example, one side of a split or continued rail). Needs the same edge in `to`. |
 | `between_joins(thing, a, b)` | The piece between two things joined to it: two tracks or rails for a column (a rail counts as joined when a strap joins it to the column); two columns for a wire, a rail or a strap. Where a wire's or a strap's columns land among the sets in its brackets, which leaves where they stand to the lowering, the pin is the run from the first of the sets' vias that they land between to the last, one rectangle: it may reach beyond `a` and `b`, and a parent lands on it wherever its pad fits and the clearance allows. |
-| `site("inst.port")`, `site("inst.port:key")`, or `contact_set(...)` | A single site (or filtered set of sites) copied from a placed child cell or private subcell. |
+| `site("inst.port")`, `site("inst.port", "key")`, or `contact_set(...)` | A single site copied from a placed child cell or private subcell (`contact_set(...)` in port access must match exactly one site). |
 | `union(a, b, ...)` | One public site combining multiple exported conductor pieces or child sites on the same layer. |
 
 A wire or a column that ends at its pin alone, joined at one end and running to
