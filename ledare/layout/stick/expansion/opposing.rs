@@ -13,7 +13,7 @@
 //! share the upper one's via where their windows stand aligned for one via
 //! over both ([`aligned`]): the one via fits by the lowering's own rule of an
 //! escape's place. Two aligned each with the other alone pair as any two do
-//! instead (run.rs, `promoted`) where their statements ask their vias two
+//! instead (run/pairs.rs, `open`) where their statements ask their vias two
 //! ways ([`Expander::asks_apart`]), or where another net's escape crowds the
 //! via ([`Expander::crowded`]) and their windows differ across or the wire is
 //! the two alone; and so does one that a symmetry statement maps onto one
@@ -114,8 +114,8 @@ pub(super) fn nearest(candidates: &[(usize, usize, i64)]) -> Vec<(usize, usize)>
 }
 
 /// Whether `lower`'s and `upper`'s windows stand aligned for one via over
-/// both, as the joins that pair in no construction share one (run.rs): each
-/// escape holds the via at its own place across, which the lowering keeps
+/// both, as the joins that pair in no construction share one (run/facing.rs):
+/// each escape holds the via at its own place across, which the lowering keeps
 /// within its window shrunk by half an escape each side, an escape the
 /// escapes' layer's least width rounded up to twice the grid, so the two
 /// ranges meet; where the descriptor gives no least width of the layer, or
@@ -225,7 +225,7 @@ pub(super) struct Opposing {
     /// Its run, in the diagram's words.
     pub words: String,
     /// Whether it is an aligned pair opened from its one shared via
-    /// (run.rs), which never takes its fallback.
+    /// (run/pairs.rs), which never takes its fallback.
     pub promoted: bool,
 }
 

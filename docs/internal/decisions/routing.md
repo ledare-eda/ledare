@@ -12527,7 +12527,7 @@ on both: their windows overlap across by an escape's width at least
 across, which the lowering keeps within its window shrunk by half the layer's
 least width each side). Two aligned each with the other alone, which could pair
 as any two below, are a construction instead where a trigger says that one plain
-via may be wrong or crowded (run.rs, `promoted`): their joins' `cuts` or
+via may be wrong or crowded (run/pairs.rs, `open`): their joins' `cuts` or
 effective `no_end_pads` releases on the via's stack differ
 (`Expander::asks_apart`), which one via can't be; or another net's contact or
 gate strap that a wire takes from the upper join's row escaping down, or from
@@ -12689,39 +12689,40 @@ foot on the bottom plates' metal to a via onto the wire's run; aligned feet
 share one plain via unless a trigger opens them.** Two feet face each other
 where one wire's track in the channel between their rows takes both, the upper
 row's legs leaving down and the lower row's up, on one metal below the wire's
-and in one group of the run (expansion/run.rs, `facing_feet`). Two whose windows
-overlap across, each with the other alone, share the first written's plain via,
-each with its stub and its order, as before the catalogue ("A row of capacitor
-units is a script's word, ..."), but open as a site where one plain via may be
-wrong or may not fit: their windows differ across, so that the one via stands in
-neither whole where they overlap less than a stub's width (sky130A's feet 300 nm
-apart, which the lowering refused); their joins' `cuts` or effective
-`no_end_pads` releases on the via's stack differ (`Expander::asks_apart`), which
-one via can't be; or a correspondence maps them onto a pair that opens, in
-another pass of the expansion (opposing.rs, `Aligned`). Of the rest, two feet
-that are in the same brackets with a column (not straddling an outside join of
-the same group, with distinct contact middles) or neither in such brackets,
-under no column, in no group holding a terminal on the wire's own metal, and
-each the other's nearest across of the other row's (`opposing::nearest`) pair as
-a site of the family where they stand within its envelope, six times the bottom
-plates' metal's least width and space across (3360 nm on gf180mcuD's m4, 3600 nm
-on sky130A's m3); beyond it each keeps a via of its own, a stop of the run, as
-it did, so the envelope moves no fixture whose feet stand a unit's pitch apart
-(`units_staggered`). Overlapping feet in brackets with a column stay on one
-shared plain via (not promoted), and a foot split across brackets from its
-facing foot keeps the plain rule (`feet.rs::bracket_with_column`). The family is
-`opposing_joins_on_track`'s alternatives on `$plate` (`aligned`, `two_vias`, the
-four `reach_*`, the same tiers and symmetries) with no access: a foot is a
-terminal of the plate's own metal whose stub is a plain segment. A site of feet
-is named and its slots bound, imaged and fallen back as an opposing pair's ("Two
-rows' contacts, or two rows' gate straps, that face each other on one wire are
-joined as the construction catalogue offers, ..."), its slots `.upper_via` and
-`.lower_via` the vias that each foot's order holds: below the upper row's bound
-and above the lower row's on every layer, and beyond the other row's on the
-plates' metal (`Expander::feet_orders`), so that every alternative's via stands
-its pads' space beyond both rows, whichever binds the slot. What a site offers
-follows from intent alone: one via that both share always, and a foot's stub
-turned along the row to the other's via (`REACH_FROM_UPPER_ALLOWED`,
+and in one group of the run (expansion/run/facing.rs, `feet_face`). Two whose
+windows overlap across, each with the other alone, share the first written's
+plain via, each with its stub and its order, as before the catalogue ("A row of
+capacitor units is a script's word, ..."), but open as a site where one plain
+via may be wrong or may not fit: their windows differ across, so that the one
+via stands in neither whole where they overlap less than a stub's width
+(sky130A's feet 300 nm apart, which the lowering refused); their joins' `cuts`
+or effective `no_end_pads` releases on the via's stack differ
+(`Expander::asks_apart`), which one via can't be; or a correspondence maps them
+onto a pair that opens, in another pass of the expansion (opposing.rs,
+`Aligned`). Of the rest, two feet that are in the same brackets with a column
+(not straddling an outside join of the same group, with distinct contact
+middles) or neither in such brackets, under no column, in no group holding a
+terminal on the wire's own metal, and each the other's nearest across of the
+other row's (`opposing::nearest`) pair as a site of the family where they stand
+within its envelope, six times the bottom plates' metal's least width and space
+across (3360 nm on gf180mcuD's m4, 3600 nm on sky130A's m3); beyond it each
+keeps a via of its own, a stop of the run, as it did, so the envelope moves no
+fixture whose feet stand a unit's pitch apart (`units_staggered`). Overlapping
+feet in brackets with a column stay on one shared plain via (not promoted), and
+a foot split across brackets from its facing foot keeps the plain rule
+(`feet.rs::bracket_with_column`). The family is `opposing_joins_on_track`'s
+alternatives on `$plate` (`aligned`, `two_vias`, the four `reach_*`, the same
+tiers and symmetries) with no access: a foot is a terminal of the plate's own
+metal whose stub is a plain segment. A site of feet is named and its slots
+bound, imaged and fallen back as an opposing pair's ("Two rows' contacts, or two
+rows' gate straps, that face each other on one wire are joined as the
+construction catalogue offers, ..."), its slots `.upper_via` and `.lower_via`
+the vias that each foot's order holds: below the upper row's bound and above the
+lower row's on every layer, and beyond the other row's on the plates' metal
+(`Expander::feet_orders`), so that every alternative's via stands its pads'
+space beyond both rows, whichever binds the slot. What a site offers follows
+from intent alone: one via that both share always, and a foot's stub turned
+along the row to the other's via (`REACH_FROM_UPPER_ALLOWED`,
 `REACH_FROM_LOWER_ALLOWED`) unless its net is stated resistance-critical or a
 capacitor of its row whose bottom plate is on its net is a matched group's
 member (`Expander::foot_excepted`), whose units an asymmetric stub on the
