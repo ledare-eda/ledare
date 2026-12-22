@@ -9,7 +9,7 @@
 //! taken together must keep, and a tap row beside passive rows alone, a
 //! substrate tie that spans them; and two rows of a capacitor or of its
 //! units that a symmetry statement makes each other's images, held to be
-//! mirror images as drawn (native.rs's `check_images`).
+//! mirror images as drawn (native/images.rs's `check_images`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering};

@@ -315,8 +315,8 @@ pub fn drawn(
 /// That a mirrored row of capacitor units' netted shapes (conductors and
 /// cuts with a net, by layer and box; not markers) are their own mirror
 /// image about x = 0, as a mirrored row of resistors' are
-/// (`native::check_mirrored`) and two paired rows of capacitors' are
-/// (`native::check_images`).
+/// (`native::passive_rows::check_mirrored`) and two paired rows of capacitors'
+/// are (`native::images::check_images`).
 fn check_mirrored(tech: &Tech, shapes: &[Shape], refused: &dyn Fn(String) -> Error) -> Result<()> {
     let drawn: BTreeSet<(String, Rect)> = shapes
         .iter()

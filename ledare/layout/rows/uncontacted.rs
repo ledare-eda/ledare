@@ -127,7 +127,7 @@ impl Circuit {
 
 /// Of `nodes`, the block's module's series nodes ([`series_nodes`]), those
 /// that no tap row takes of `taps`, the nets of the tap rows of the whole
-/// request, every frame's of a `place_frames` request (native.rs's
+/// request, every frame's of a `place_frames` request (native/frames.rs's
 /// `frames_placed`): a tap row of a net, a ring's among them, is a third
 /// thing to join on it, as a gate, a bulk or an instance's pin is (rule 2),
 /// which the module doesn't hold where the net is no device's bulk, as an

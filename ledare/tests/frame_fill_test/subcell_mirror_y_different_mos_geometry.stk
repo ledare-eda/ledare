@@ -5,7 +5,7 @@
     Refusal probe: a `mirror_y`-only transistor-pair subcell whose paired rows share the same
     diffusion marks (`L1 . M1` over `L2 . M2`) and matching contact net sets so the Stick front end
     emits `DeclaredFrame.images`, while unpaired `L1` (2 fingers) and `L2` (4 fingers) differ in
-    placed geometry; `rows/native.rs::check_transistor_images` refuses the pair on both PDKs.
+    placed geometry; `rows/native/images.rs::check_transistor_images` refuses the pair on both PDKs.
 """
 
 

@@ -749,8 +749,8 @@ fn taps(
 /// that it surrounds, each on its net, in no other ring; or, for a ring
 /// around a ring (`Taps.around`), that ring alone. A passive row or a row of
 /// cells in a ring the placement refuses where it stands among all the rows
-/// (rows/native.rs's `ringless`), as these see the rows of transistors and
-/// taps alone.
+/// (rows/native/prepare.rs's `ringless`), as these see the rows of transistors
+/// and taps alone.
 fn rings(rows: &[CellRow], bulks: &[&str]) -> Vec<Problem> {
     let mut problems = Vec::new();
     let mut at: InOrder<&str, Vec<usize>> = InOrder::default();

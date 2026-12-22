@@ -4,7 +4,7 @@
 # proto-file: ledare/layout/cell.proto
 # proto-message: ledare.Library
 #
-# The cells of the rows of cells' tests (instances_tests.rs, native_tests.rs,
+# The cells of the rows of cells' tests (instances_tests.rs, native/*_tests.rs,
 # messages_tests.rs, place_rows_tests.rs, instance_rows_test.py), drawn by
 # hand, of cells_circuit.txtpb's modules, on no PDK's rules but its layers'
 # names, which both PDKs share; a test sets `pdk` to the PDK that it places

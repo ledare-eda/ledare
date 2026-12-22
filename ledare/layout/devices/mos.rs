@@ -1155,8 +1155,8 @@ pub struct RowOptions {
     /// The heads that keep one cut besides those on the nets of `single`,
     /// each by its gate net and its place among the heads of that net with
     /// a terminal, left to right from 0, as the row draws them: a head that
-    /// a statement of single cuts names by its pin (rows/native.rs's
-    /// `named_heads`).
+    /// a statement of single cuts names by its pin
+    /// (rows/native/transistor_rows.rs's `named_heads`).
     pub heads: Vec<(String, usize)>,
     /// The marks between the groups, one fewer than the groups, or none.
     pub marks: Vec<String>,
@@ -2974,10 +2974,10 @@ fn placed_sketches(
 /// piece some of its own net's metal already joins under the area, stays as
 /// drawn, which the rows refuse at the row, as they refuse a pad that stands
 /// nearer the whole row's other metal, across its axis among it, than those
-/// spaces (rows/native.rs, `untaken_room`). The growth reads the pad, its
-/// region, the half row's shapes and the half's untaken nets, so a mirrored
-/// row's halves grow alike where they give it the same of each, and may
-/// differ otherwise, as where a join takes a net in one half alone or one
+/// spaces (rows/native/transistor_rows.rs, `untaken_room`). The growth reads
+/// the pad, its region, the half row's shapes and the half's untaken nets, so a
+/// mirrored row's halves grow alike where they give it the same of each, and
+/// may differ otherwise, as where a join takes a net in one half alone or one
 /// side's pads are drawn larger; a turned row grows as its own.
 #[allow(clippy::too_many_arguments)]
 fn untaken_pads(

@@ -39,7 +39,7 @@ from ledare.toolbox.signoff.program import measuring
 
 # The height of gf180mcuD's rail of a tap of two rows of contacts on a
 # matched group's net: its least, grown to hold a first via's cuts at the
-# PDK's figure (rows/native.rs's `rail_width`).
+# PDK's figure (rows/native/tap_rows.rs's `rail_width`).
 MATCHED_TWO_ROWS = 700
 
 

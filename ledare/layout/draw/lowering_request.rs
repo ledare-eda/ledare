@@ -200,7 +200,7 @@ pub fn request_rows(placed: &Placed, cells: &[(Shape, String)], fingers: &[Devic
             // Its rows' own shapes, then its rows of cells' cells', each
             // owned by its row, as `shapes` holds them, which the frames'
             // facing keeps apart from the other frames' as the rows'
-            // placement does (rows/native.rs's `facing_frame`).
+            // placement does (rows/native/frames.rs's `facing_frame`).
             let own = native[start.min(end)..end].iter().cloned();
             let placed = (cells.iter())
                 .filter(|(_, row)| frame_of.get(row.as_str()) == Some(&f.name.as_str()))
