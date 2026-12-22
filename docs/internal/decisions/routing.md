@@ -6234,99 +6234,104 @@ draw once the order of them on m2 alone is stated. Both `failures.py` and
 than naming LP rows or explicit paths), and for Stick diagrams
 `failure_words::located` inspects `Expanded.graph` and `Expanded.frames` to add
 a diagram-level note when an `Unproven` same-net pair names two unpaired
-opposite-direction escapes or vias on one wire. The Unproven's pair is refused
-where its text can't be written, as a conflict's is where its error is made
-(`metric::Error::of`), so that the program writes no failure that its reader
-refuses. The lowering doesn't fail at the completion: the proof reads each pair
-of the two objects' shapes on its own, and every row of the solve where the
-differences are only some of them, so it may hold apart what no order can, as a
-column held on a mirror's axis between two boxes of one object, which no order
-of the two keeps apart, as an order keeps the column from the object's whole
-box. *Rejected:* dropping the pair silently (the proof then asks for an order
-that no order can follow: on the Miller OTA's stick diagram, a strap that
-crossed its own net's via stack without joining it was reported as a segment
-against the strap's via, two steps from the cause, with the advice to add an
-order); saying that no order can keep the two apart of every such pair (an order
-of fewer layers may, as the two vias' on m2 do); refusing the request where the
-completion rules a pair out (the proof may still hold it apart); a path for
-every relation ruled out (most pairs keep a relation); the rows of every pair
-reported, found where the completion rules it out (only the Unproven of a proof
-that lacks the pair reads them, and the proof holds most such pairs apart: an
-array's neighbours are each one, as no order keeps their boxes apart, and each
-path searched every difference, so that one lowering of the capacitor array's
-256 units on gf180mcuD spent nearly all of its 228 s draw finding paths, where
-each of eight subcells of 32 units lowered in 0.6 s); keeping those rows but
-caching the paths (the discovery and the decision would still carry rows that no
-reader takes); finding the rows in the differences of the pass whose proof lacks
-the pair (the draw pass holds the rows where the decide pass placed them and
-each via at its chosen cuts, so its rows say that no order keeps the two apart
-where the rows stand, not wherever they may, and fold a pad's extent into the
-order's row). A choice's tie takes by line first, then left to right, by line
-the earlier of the two in the graph's order above the later first, left to right
-the earlier left of the later first ("The lowering's objective is lexicographic:
-..."). That sense followed the routing pictures' drawings, from which the blocks
-were drawn when it was chosen, more often than its opposite, as their expansion
-added its objects kind by kind, each kind in reading order: of the IR's rule's
-672 choices in the decide passes of the 55 block layouts that lowered, the
-earlier of the two stood above the later in 372 of the 559 that the picture drew
-on different lines, and left of it in 242 of the 449 drawn in different columns,
-so that the tie's first relation went against the drawing in 187 by line and 207
-across, where the opposite senses would in 372 and 242. Each choice is held
-alike with its images under the graph's correspondences, relation by relation,
-each by its sense under the transform: a mirror about x reverses an order left
-to right, one about y an order by line, a half turn both. A client narrows the
-rule with statements, by the objects' names: an order
-(`order(first, second, relation)`, lowering.md, "The lowering's choices and
-their statements"), which the solve holds at that side, the open orders found
-without it ("The lowering's input, the IR and the statements, ..."); and of a
-pair, the relations that the completion may take and the one that the client
-prefers, which the objective counts the solve for not taking. A relation that a
-client prefers for a pair it prefers for the pair's images too, each by its
-sense under the transform; statements whose preferences so disagree, as a pair
-(a, b) and its image (c, d) under a mirror about x that each prefer their first
-object left, are refused, naming the pairs; and a pair and its images, one
-choice, count once ("The lowering's objective is lexicographic: ..."). So the
-objective is the same whichever of them an implementation takes for the choice,
-and a preference that the solve can't follow with its images is an error, not
-one silently lost. A client states nothing of the completion: what its text
-binds it states already as orders, as a diagram's written order is ("The
-expansion states the written order as the graph's orders of the things' own
-runs, ..."), and an author who means a relation that the text leaves open states
-it (`left_of`, `above`, a script's `order`). Its orders narrow the solve's
-choices ("A diagram's orders narrow the lowering's choices and never keep a
-layout legal; ..."), and a pair that it doesn't order gets the completion's
-relations where the proof lacks it apart. So the lowering reads no line, column
-or frame of a client's text, no client is held to another's rule, and none
-states a relation for each pair of its objects. The orders that a client states
-are never chosen. A pair that the proof still lacks apart after the solve is an
-error (`Unproven`), never another solve; the decide pass built again to its
-completion to find a ruled-out pair's rows explains that error and solves
-nothing. The layout reports the orders that the solve took, the stated ones
-among them (lowering.proto's `Drawn.orders`, `Drawn.choices`' orders), which the
-block's framework test pins and its golden entry counts and hashes. A client's
-text isn't to scale, so it can't tell which of its objects end up close; the
-differences can. An order keeps apart the two shapes' layer, and for a cut the
-metals whose pads enclose it, but for the layer of a segment that joins the two,
-two vias that end it, a column's or a track's, whose pads on it are one
-conductor; shapes on two layers get an order on every layer (`completing`). The
-lowering reads which vias are so joined of the graph (`graph_rows::joined`), not
-of a client's text: two vias that end one segment, on its layer, and a landing,
-whose pad on its track's layer is the track's metal wherever along the track it
-stands, as the proof takes it (`graph_footprints::joins`), with every via of the
-track's run and every other landing on the track, on that layer. These pairs
-aren't a client's runs: they take in the vias that a collector's bus joins, of
-which no run names both ends, and join a landing to more than its neighbours
-along its track, which the graph doesn't order, as where each landing stands is
-the solve's. Yet on the 59 block layouts, drawn from pictures then, and in
-Ledare's and the framework's tests, every candidate took the options that the
-pictures' runs gave it. What a completed order holds, of a straight run and of a
-wire's ends, is the next entry's. A row's own objects, its bound, its rail, its
-contacts' supports, its metal and the straps that the layout draws on it, are
-completed as any others, across frames side by side and within a frame. The
-double tail on SKY130, drawn from its picture then, needed a choice: once a
-run's pads could overlap, the proof needed its N column apart from the clkb
-riser K, and N below K needs 0.125 µm more height than the rows' gaps leave,
-where N right of K fits.
+opposite-direction escapes or vias on one wire, and otherwise when its pair is
+of the joins of a row's contacts and gate straps of one net, as a diode's are,
+which names their other form (`diode_note`): a `strap` where wires on tracks
+join the two, and the wires where a strap lacks room beside another net's metal,
+as either may draw where the other can't. It tells a contact from a gate strap
+by its support's provenance (`Origin.contact`, `Origin.gate`), never by a name's
+spelling. The Unproven's pair is refused where its text can't be written, as a
+conflict's is where its error is made (`metric::Error::of`), so that the program
+writes no failure that its reader refuses. The lowering doesn't fail at the
+completion: the proof reads each pair of the two objects' shapes on its own, and
+every row of the solve where the differences are only some of them, so it may
+hold apart what no order can, as a column held on a mirror's axis between two
+boxes of one object, which no order of the two keeps apart, as an order keeps
+the column from the object's whole box. *Rejected:* dropping the pair silently
+(the proof then asks for an order that no order can follow: on the Miller OTA's
+stick diagram, a strap that crossed its own net's via stack without joining it
+was reported as a segment against the strap's via, two steps from the cause,
+with the advice to add an order); saying that no order can keep the two apart of
+every such pair (an order of fewer layers may, as the two vias' on m2 do);
+refusing the request where the completion rules a pair out (the proof may still
+hold it apart); a path for every relation ruled out (most pairs keep a
+relation); the rows of every pair reported, found where the completion rules it
+out (only the Unproven of a proof that lacks the pair reads them, and the proof
+holds most such pairs apart: an array's neighbours are each one, as no order
+keeps their boxes apart, and each path searched every difference, so that one
+lowering of the capacitor array's 256 units on gf180mcuD spent nearly all of its
+228 s draw finding paths, where each of eight subcells of 32 units lowered in
+0.6 s); keeping those rows but caching the paths (the discovery and the decision
+would still carry rows that no reader takes); finding the rows in the
+differences of the pass whose proof lacks the pair (the draw pass holds the rows
+where the decide pass placed them and each via at its chosen cuts, so its rows
+say that no order keeps the two apart where the rows stand, not wherever they
+may, and fold a pad's extent into the order's row). A choice's tie takes by line
+first, then left to right, by line the earlier of the two in the graph's order
+above the later first, left to right the earlier left of the later first ("The
+lowering's objective is lexicographic: ..."). That sense followed the routing
+pictures' drawings, from which the blocks were drawn when it was chosen, more
+often than its opposite, as their expansion added its objects kind by kind, each
+kind in reading order: of the IR's rule's 672 choices in the decide passes of
+the 55 block layouts that lowered, the earlier of the two stood above the later
+in 372 of the 559 that the picture drew on different lines, and left of it in
+242 of the 449 drawn in different columns, so that the tie's first relation went
+against the drawing in 187 by line and 207 across, where the opposite senses
+would in 372 and 242. Each choice is held alike with its images under the
+graph's correspondences, relation by relation, each by its sense under the
+transform: a mirror about x reverses an order left to right, one about y an
+order by line, a half turn both. A client narrows the rule with statements, by
+the objects' names: an order (`order(first, second, relation)`, lowering.md,
+"The lowering's choices and their statements"), which the solve holds at that
+side, the open orders found without it ("The lowering's input, the IR and the
+statements, ..."); and of a pair, the relations that the completion may take and
+the one that the client prefers, which the objective counts the solve for not
+taking. A relation that a client prefers for a pair it prefers for the pair's
+images too, each by its sense under the transform; statements whose preferences
+so disagree, as a pair (a, b) and its image (c, d) under a mirror about x that
+each prefer their first object left, are refused, naming the pairs; and a pair
+and its images, one choice, count once ("The lowering's objective is
+lexicographic: ..."). So the objective is the same whichever of them an
+implementation takes for the choice, and a preference that the solve can't
+follow with its images is an error, not one silently lost. A client states
+nothing of the completion: what its text binds it states already as orders, as a
+diagram's written order is ("The expansion states the written order as the
+graph's orders of the things' own runs, ..."), and an author who means a
+relation that the text leaves open states it (`left_of`, `above`, a script's
+`order`). Its orders narrow the solve's choices ("A diagram's orders narrow the
+lowering's choices and never keep a layout legal; ..."), and a pair that it
+doesn't order gets the completion's relations where the proof lacks it apart. So
+the lowering reads no line, column or frame of a client's text, no client is
+held to another's rule, and none states a relation for each pair of its objects.
+The orders that a client states are never chosen. A pair that the proof still
+lacks apart after the solve is an error (`Unproven`), never another solve; the
+decide pass built again to its completion to find a ruled-out pair's rows
+explains that error and solves nothing. The layout reports the orders that the
+solve took, the stated ones among them (lowering.proto's `Drawn.orders`,
+`Drawn.choices`' orders), which the block's framework test pins and its golden
+entry counts and hashes. A client's text isn't to scale, so it can't tell which
+of its objects end up close; the differences can. An order keeps apart the two
+shapes' layer, and for a cut the metals whose pads enclose it, but for the layer
+of a segment that joins the two, two vias that end it, a column's or a track's,
+whose pads on it are one conductor; shapes on two layers get an order on every
+layer (`completing`). The lowering reads which vias are so joined of the graph
+(`graph_rows::joined`), not of a client's text: two vias that end one segment,
+on its layer, and a landing, whose pad on its track's layer is the track's metal
+wherever along the track it stands, as the proof takes it
+(`graph_footprints::joins`), with every via of the track's run and every other
+landing on the track, on that layer. These pairs aren't a client's runs: they
+take in the vias that a collector's bus joins, of which no run names both ends,
+and join a landing to more than its neighbours along its track, which the graph
+doesn't order, as where each landing stands is the solve's. Yet on the 59 block
+layouts, drawn from pictures then, and in Ledare's and the framework's tests,
+every candidate took the options that the pictures' runs gave it. What a
+completed order holds, of a straight run and of a wire's ends, is the next
+entry's. A row's own objects, its bound, its rail, its contacts' supports, its
+metal and the straps that the layout draws on it, are completed as any others,
+across frames side by side and within a frame. The double tail on SKY130, drawn
+from its picture then, needed a choice: once a run's pads could overlap, the
+proof needed its N column apart from the clkb riser K, and N below K needs 0.125
+µm more height than the rows' gaps leave, where N right of K fits.
 
 A probe on commit d4f8a1ae0's lowering completed so on the 55 of the 59 block
 layouts that lowered, all drawn from pictures, the expansion's orders kept

@@ -31,7 +31,7 @@ use failures::{
     OpenPair, OrderKinds, Unfilled, Unproven,
 };
 use graph_rust_proto::ledare::routing::spatial_order::Direction;
-use graph_rust_proto::ledare::routing::{SpatialOrder, node, segment};
+use graph_rust_proto::ledare::routing::{Segment, SpatialOrder, node, segment};
 use ledare_literals::quoted;
 use num_bigint::{BigInt, Sign};
 use placement_rust_proto::ledare::rows::{Declarations, DeclaredRow, StatedGap, declared_row};
@@ -2418,6 +2418,148 @@ fn near_child_pins_note(
     ))
 }
 
+/// A contact or gate strap of a row of transistors, as the expansion's
+/// provenance of its support says (`Origin.contact`, `Origin.gate`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Terminal<'a> {
+    contact: &'a str,
+    row: &'a str,
+    gate: bool,
+}
+
+/// Stick-diagram note where the two shapes that a proof lacks are of the
+/// joins of a row's contacts and gate straps of one net, as a diode's are,
+/// which names the other way to join them (stick_format.md, "Straps"): of a
+/// contact and a gate strap that wires on tracks join, a strap; and of such a
+/// strap beside another net's shape, the wires. Reads the graph and
+/// the supports' provenance, no name's spelling.
+fn diode_note(error: &Unproven, expanded: &Expanded) -> Option<String> {
+    let (first_net, second_net) = match &error.lacking {
+        Lacking::Corner(c) => (&c.net, &c.net),
+        Lacking::Unfilled(u) => (&u.first_net, &u.second_net),
+        Lacking::Unseparated(u) => (&u.first_net, &u.second_net),
+    };
+    let (first, second) = owners(&error.lacking);
+    let graph = expanded.graph.as_option()?;
+    let mut supports: HashMap<&str, Terminal<'_>> = HashMap::new();
+    let mut contacts: HashMap<&str, Terminal<'_>> = HashMap::new();
+    for o in expanded.provenance.iter().filter(|o| !o.contact.is_empty()) {
+        let terminal = Terminal {
+            contact: &o.contact,
+            row: &o.row,
+            gate: o.gate,
+        };
+        supports.insert(&o.name, terminal);
+        contacts.insert(&o.contact, terminal);
+    }
+    let mut pins: HashMap<&str, Terminal<'_>> = HashMap::new();
+    let mut junctions: HashSet<&str> = HashSet::new();
+    let mut vias: HashSet<&str> = HashSet::new();
+    for n in &graph.nodes {
+        match &n.kind {
+            Some(node::Kind::Pin(p)) => {
+                if let Some(&terminal) = contacts.get(p.source.as_str()) {
+                    pins.insert(&p.name, terminal);
+                }
+            }
+            Some(node::Kind::Junction(j)) => {
+                junctions.insert(&j.name);
+            }
+            Some(node::Kind::Via(v)) => {
+                vias.insert(&v.name);
+            }
+            _ => {}
+        }
+    }
+    let across = |s: &Segment| {
+        matches!(
+            s.direction.as_known(),
+            Some(segment::Direction::LEFT | segment::Direction::RIGHT)
+        )
+    };
+    // The names of each strap's pieces and joints, with its row, and the
+    // contacts and gate straps that it joins: from a gate strap's pin across,
+    // through the joints beside its contacts, to one of them, or straight to
+    // one that faces it. A wire on a track leaves a gate strap up or down, to
+    // a via.
+    let mut strapped: HashMap<&str, &str> = HashMap::new();
+    let mut joined: HashSet<&str> = HashSet::new();
+    for s in &graph.segments {
+        let ends = [&s.start, &s.end].map(|n| pins.get(n.as_str()).copied());
+        let Some(gate) = ends.into_iter().flatten().find(|t| t.gate) else {
+            continue;
+        };
+        if !across(s) && ends.iter().any(Option::is_none) {
+            continue;
+        }
+        let mut names: HashSet<&str> = HashSet::from([s.name.as_str()]);
+        let mut found: Vec<Terminal<'_>> = Vec::new();
+        let mut open = vec![s];
+        while let Some(piece) = open.pop() {
+            for n in [piece.start.as_str(), piece.end.as_str()] {
+                found.extend(pins.get(n).filter(|t| t.row == gate.row));
+                if junctions.contains(n) && names.insert(n) {
+                    for next in &graph.segments {
+                        if (next.start == n || next.end == n) && names.insert(&next.name) {
+                            open.push(next);
+                        }
+                    }
+                }
+            }
+        }
+        if found.iter().any(|t| !t.gate) {
+            strapped.extend(names.into_iter().map(|n| (n, gate.row)));
+            joined.extend(found.iter().map(|t| t.contact));
+        }
+    }
+    if first_net != second_net {
+        // One of the two is a strap's, the other another net's.
+        let (row, net) = match (strapped.get(first), strapped.get(second)) {
+            (Some(row), _) => (row, first_net),
+            (None, Some(row)) => (row, second_net),
+            (None, None) => return None,
+        };
+        return Some(format!(
+            "The strap joins `{row}`'s contacts and gate straps of {net:?} on the row's own metal. \
+             Where that leaves no room beside another net's, join them by wires \
+             on tracks instead: `wire({net:?}, contacts({row}, {net:?}), c)` on a track on the \
+             side of `{row}` that its contacts escape to and `wire({net:?}, gate({row}, {net:?}), \
+             c)` on one on the other side, with `c` a column of {net:?}."
+        ));
+    }
+    // A support as itself; an escape, or the via that it rises to, as the
+    // contact or gate strap that it leaves.
+    let terminal_of = |name: &str| -> Option<(Terminal<'_>, bool)> {
+        if let Some(&terminal) = supports.get(name) {
+            return Some((terminal, false));
+        }
+        graph
+            .segments
+            .iter()
+            .filter(|s| !across(s) && vias.contains(s.end.as_str()))
+            .filter(|s| s.name == name || s.end == name)
+            .find_map(|s| pins.get(s.start.as_str()))
+            .map(|&terminal| (terminal, true))
+    };
+    let ((a, a_wired), (b, b_wired)) = (terminal_of(first)?, terminal_of(second)?);
+    if a.row != b.row
+        || a.gate == b.gate
+        || !(a_wired || b_wired)
+        || joined.contains(a.contact)
+        || joined.contains(b.contact)
+    {
+        return None;
+    }
+    let (row, net) = (a.row, first_net);
+    Some(format!(
+        "One is of `{row}`'s contacts of {net:?} and the other of its gate straps of {net:?}, \
+         which wires on tracks join. Where each contact stands beside a gate strap, as a \
+         diode's does, a strap may join them on the row's own metal instead: \
+         `strap({net:?}, contacts({row}, {net:?}), gate({row}, {net:?}))` among the frame's \
+         `straps`, without the wire's `gate({row}, {net:?})`."
+    ))
+}
+
 /// The names of the failure's records that `found` or `gap_decls` places,
 /// each once, in the order first named (`_named`).
 fn named(
@@ -3303,7 +3445,8 @@ pub fn located_with(
         let mut said = self::text(failure);
         if let Failure::Unproven(error) = failure
             && writer != "script"
-            && let Some(note) = facing_unpaired_note(error, expanded)
+            && let Some(note) =
+                facing_unpaired_note(error, expanded).or_else(|| diode_note(error, expanded))
         {
             said = format!("{said}\n{note}");
         }
@@ -3447,7 +3590,8 @@ pub fn located_with(
             let lacks = lacks_notes(error, &locate);
             let mut parts = vec![unproven(error, Some(&locate), Some(&cite_gap))];
             if writer != "script"
-                && let Some(note) = facing_unpaired_note(error, expanded)
+                && let Some(note) =
+                    facing_unpaired_note(error, expanded).or_else(|| diode_note(error, expanded))
             {
                 parts.push(note);
             }
