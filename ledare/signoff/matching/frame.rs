@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The cell read, as the rules see it, along the axes of a cell placed in
-//! it (proposals/hierarchical_matching.md, "Canonical evaluation frame across
+//! it (proposals/done/hierarchical_matching.md, "Canonical evaluation frame across
 //! nested rotated hierarchies"): what a rule measured along the placed
 //! cell's axes reads, the placed cell's own devices and those that meet its
 //! box, and the conductors over and under its box, in the placed cell's own

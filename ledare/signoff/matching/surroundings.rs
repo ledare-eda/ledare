@@ -4,7 +4,7 @@
 //! What the surroundings of a block that a cell places could change of its
 //! matched groups' rules, and the shapes and placements around it that a
 //! measurement of them reads, found without flattening the cell
-//! (proposals/hierarchical_matching.md, step 4): the crate
+//! (proposals/done/hierarchical_matching.md, step 4): the crate
 //! `matching_surroundings`.
 //!
 //! The bounds of what each cell draws, its own and below it, by layer, and

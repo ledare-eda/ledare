@@ -3,7 +3,7 @@
 
 //! A parent's evaluation of the rules of a verified placement's groups that
 //! its surroundings can change, scoped to what reaches them
-//! (proposals/hierarchical_matching.md, step 4, "Evaluating triggered
+//! (proposals/done/hierarchical_matching.md, step 4, "Evaluating triggered
 //! rules"; decisions/signoff.md, "A parent measures a rule of a placed
 //! block's group again only where its surroundings reach it, ...").
 //!

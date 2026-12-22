@@ -6,7 +6,7 @@
 //! (`matching_check_rust_test`) measure in process: the 1,024-unit
 //! GF180MCU MIM array, the fingers, transistors and groups of the flat
 //! benchmark, and the hierarchy of tested blocks under a parent of no
-//! group (proposals/hierarchical_matching.md, step 4), built once here so
+//! group (proposals/done/hierarchical_matching.md, step 4), built once here so
 //! that the programs' benchmark and the in-process work counts measure
 //! the same cells.
 
@@ -367,7 +367,7 @@ pub fn bench_group(members: Vec<String>, geometry: &[match_group::Geometry]) -> 
 /// 1,024-unit MIM array, a block of `HIER_LOGIC` unmatched transistors and
 /// a block of `HIER_PAIRS` matched pairs, both with their sources on `vss`;
 /// and the parent that places the three and declares no group of its own
-/// (proposals/hierarchical_matching.md, step 4).
+/// (proposals/done/hierarchical_matching.md, step 4).
 pub const HIER_LOGIC: i64 = 2_000;
 pub const HIER_PAIRS: i64 = 4;
 /// The rules that each pair's group falls short of by itself.

@@ -5,7 +5,7 @@
 //! verified direct child, a placement whose cell its block's own test checks
 //! (report.rs's `Verified`), and how the report shows a rule that it takes
 //! from that child's own measurement or measures along another cell's axes
-//! (proposals/hierarchical_matching.md, "Rule ownership and dependencies";
+//! (proposals/done/hierarchical_matching.md, "Rule ownership and dependencies";
 //! decisions/signoff.md, "A placed block's groups are measured in the
 //! parent, ...").
 //!

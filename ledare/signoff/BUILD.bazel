@@ -2633,7 +2633,7 @@ exec_program(
 # (mim_array_testing.rs): the 1,024-unit MIM array, the flat benchmark's
 # fingers and groups, and the hierarchy of tested blocks under a parent of no
 # group, which `//ledare/signoff/matching:matching_check_rust_test` measures in
-# process as well (proposals/hierarchical_matching.md, step 4).
+# process as well (proposals/done/hierarchical_matching.md, step 4).
 rust_library(
     name = "mim_array_fixtures_rust",
     testonly = True,
@@ -2657,7 +2657,7 @@ rust_library(
 # (decisions/signoff.md, "The matching check's measures find a cell's shapes,
 # ..."); and its benchmark of a parent of tested blocks, with their indices and
 # evidence, whose peak RSS is held to < 256 MiB
-# (proposals/hierarchical_matching.md, step 4). Medium: 12.0 s alone
+# (proposals/done/hierarchical_matching.md, step 4). Medium: 12.0 s alone
 # and 32.8 s alongside the sign-off and framework suites at low load before the
 # benchmark, 5.7 s alone with it, 10.2 s alone with the parent's, and 8.4 s to
 # 8.6 s alone with the parent's gates at a 1-minute load of 12 on 18 cores; four

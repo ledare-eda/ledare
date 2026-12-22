@@ -1071,7 +1071,7 @@ fn bytes_of(found: &Imported) -> usize {
 /// again and whose added shortfall is the parent's. The reference, measuring
 /// every rule of every copy again, has the same semantics. The work counts
 /// are the gates; the wall times and the evidence's bytes are printed, a
-/// benchmark's record (proposals/hierarchical_matching.md, "Verification").
+/// benchmark's record (proposals/done/hierarchical_matching.md, "Verification").
 #[test]
 fn a_repeated_amplifier_measures_again_only_the_copy_that_a_wire_crosses() {
     let pdk = gf180_pdk();
@@ -1181,7 +1181,7 @@ fn a_repeated_amplifier_measures_again_only_the_copy_that_a_wire_crosses() {
 /// placement, builds no network, makes no measurement again and reads no
 /// cell. The bytes of each
 /// level's evidence are printed, a benchmark's record
-/// (proposals/hierarchical_matching.md, "Measure serialized bytes across
+/// (proposals/done/hierarchical_matching.md, "Measure serialized bytes across
 /// array sizes and hierarchy depths").
 #[test]
 fn nested_evidence_holds_one_record_per_group_per_level() {

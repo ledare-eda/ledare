@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The bounds of what a tree's cells draw, and the shapes near a rectangle,
-//! found without flattening the tree (proposals/hierarchical_matching.md,
+//! found without flattening the tree (proposals/done/hierarchical_matching.md,
 //! step 4): each cell's [`CellSummary`], the boxes of its subtree's shapes in
 //! its own frame, of all of them and of each layer's, made once a cell from
 //! the cells below it; a tree of the top cell's own shapes and one of its

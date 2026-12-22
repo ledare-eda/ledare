@@ -8,7 +8,7 @@
 // report and the evidence are two projections). The report is for people and
 // for the block's test, which judges it; the evidence is for the matching
 // reports of the blocks above it, which compare what they measure of its cell
-// with it (proposals/hierarchical_matching.md; decisions/signoff.md, "A
+// with it (proposals/done/hierarchical_matching.md; decisions/signoff.md, "A
 // matching report's action writes the target's matching evidence beside its
 // report, ...").
 

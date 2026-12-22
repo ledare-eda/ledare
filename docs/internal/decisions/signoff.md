@@ -5673,42 +5673,42 @@ own shapes and sizes add, and what no other test sees. A rule that the parent
 can't change, of a group in a cell one level down that its block's own test
 checks, isn't measured in the parent: it is the child's own measurement as it
 stands, its value, verdict, parts and detail, a shortfall the child's
-(proposals/hierarchical_matching.md, steps 3 and 4). Those are the same wiring,
-the members' wiring to their own block's ports ("A matched group from moderate
-up asks for the same wiring, ...", below), and the eight rules of the child's
-drawing alone: the unit devices, the gate and current directions, the proximity,
-the interdigitation, the non-minimum size, the common centroid and the second
-moments. The rest, which a parent's metal, wells and devices near the block
-change, are measured again where something of the parent's reaches them, and
-compared with the child's measurement, and are otherwise the child's measurement
-as they are of the rules that the parent can't change ("A parent measures a rule
-of a placed block's group again only where its surroundings reach it, ...",
-below): the same metal, no MIM above, no unrelated conductors, the well edges,
-the same well and the compactness, and a passive group's end dummies, along the
-axes of the group's frame, the cell whose axes the child's own measurement
-measured them along; a transistor group's diffusion lengths, contact positions
-and end dummies, which a parent's diffusion joined to the block's anywhere
-changes, where the parent places the cell ("A placed block's group is measured
-along the axes of the cell whose own test measured it, ...", below). Which rules
-are inherited, and what reaches the rest, is matching_check's reuse.rs's
-(`Reuse`, `Reach`), an answer for each geometric property and kind of device by
-an exhaustive match on `MatchGroup.Geometry`, so that a new rule can't be
-inherited by default. To know which cells blocks' own tests check, each matching
-action gets the tested indices of the block's target and of the targets below
-it, at any depth, each of which names the cell that its target's layout action
-drew at its target's parameters by its fingerprint, the cells that its own
-layout action placed (layout_library.md, "A placed block's cell is the one that
-its own layout drew, ..."; "A matching report knows which cells blocks' own
-tests check from a tested index of each target, ...", below): a direct placement
-is the cell that a block's own test checks where its cell, by name and
-fingerprint, is the drawn cell of one of the target's effective direct children,
-drawing no block. What that cell falls short of by itself is the child's own
-measurement of it, its matching evidence, given to the action, or made again in
-the parent's process where a direct caller gives none, once per cell and
-coverage however often it is placed ("A parent compares a placed block's groups
-with the block's own matching evidence, ...", below). It decides whose a
-shortfall is one level down only: it finds the cells that blocks' own tests
-check at any depth only for the next entry's check, that a cell of another
+(proposals/done/hierarchical_matching.md, steps 3 and 4). Those are the same
+wiring, the members' wiring to their own block's ports ("A matched group from
+moderate up asks for the same wiring, ...", below), and the eight rules of the
+child's drawing alone: the unit devices, the gate and current directions, the
+proximity, the interdigitation, the non-minimum size, the common centroid and
+the second moments. The rest, which a parent's metal, wells and devices near the
+block change, are measured again where something of the parent's reaches them,
+and compared with the child's measurement, and are otherwise the child's
+measurement as they are of the rules that the parent can't change ("A parent
+measures a rule of a placed block's group again only where its surroundings
+reach it, ...", below): the same metal, no MIM above, no unrelated conductors,
+the well edges, the same well and the compactness, and a passive group's end
+dummies, along the axes of the group's frame, the cell whose axes the child's
+own measurement measured them along; a transistor group's diffusion lengths,
+contact positions and end dummies, which a parent's diffusion joined to the
+block's anywhere changes, where the parent places the cell ("A placed block's
+group is measured along the axes of the cell whose own test measured it, ...",
+below). Which rules are inherited, and what reaches the rest, is
+matching_check's reuse.rs's (`Reuse`, `Reach`), an answer for each geometric
+property and kind of device by an exhaustive match on `MatchGroup.Geometry`, so
+that a new rule can't be inherited by default. To know which cells blocks' own
+tests check, each matching action gets the tested indices of the block's target
+and of the targets below it, at any depth, each of which names the cell that its
+target's layout action drew at its target's parameters by its fingerprint, the
+cells that its own layout action placed (layout_library.md, "A placed block's
+cell is the one that its own layout drew, ..."; "A matching report knows which
+cells blocks' own tests check from a tested index of each target, ...", below):
+a direct placement is the cell that a block's own test checks where its cell, by
+name and fingerprint, is the drawn cell of one of the target's effective direct
+children, drawing no block. What that cell falls short of by itself is the
+child's own measurement of it, its matching evidence, given to the action, or
+made again in the parent's process where a direct caller gives none, once per
+cell and coverage however often it is placed ("A parent compares a placed
+block's groups with the block's own matching evidence, ...", below). It decides
+whose a shortfall is one level down only: it finds the cells that blocks' own
+tests check at any depth only for the next entry's check, that a cell of another
 block's code is one of them. So a child's tested cell placed inside a cell of
 the parent's own code, as inside a unit cell that places a block, has its
 shortfalls charged to the parent, as the cell one level down is no test's;
@@ -5752,8 +5752,8 @@ output already).
 **A matching report knows which cells blocks' own tests check from a tested
 index of each target, which names its drawn cell by its fingerprint and its
 effective direct children by their labels, not from the children's cells
-(proposals/hierarchical_matching.md, step 2).** Every block and variant writes,
-on each process, its index, `<name>_<pdk>_matching_index`
+(proposals/done/hierarchical_matching.md, step 2).** Every block and variant
+writes, on each process, its index, `<name>_<pdk>_matching_index`
 (signoff/matching/matching_index.proto, of the program
 signoff/matching:matching_index): the format, its repository-qualified label,
 the process, the top of the cells that its layout action drew, by its name and
@@ -5808,7 +5808,7 @@ block's `name` doesn't depend on its layout, and an unfinished block's
 **A matching report's action writes the target's matching evidence beside its
 report, two projections of one measurement, so that a parent compares what it
 measures of a placed cell with what the child's own check measured, not with the
-child's report (proposals/hierarchical_matching.md, step 2).** The check
+child's report (proposals/done/hierarchical_matching.md, step 2).** The check
 measures once (`matching_check::measurement`) into a `Measurement`: each group
 by the path of the cell that holds it, its module, level, members by the
 module's names, why it isn't checked and the cell whose axes its values are
@@ -5917,7 +5917,7 @@ report's target (its test's arguments read one file).
 **A parent compares a placed block's groups with the block's own matching
 evidence, which its direct children alone give, checked against the parent's own
 inputs before anything is read of it, and made again by the same measurement
-where it isn't given (proposals/hierarchical_matching.md, step 2).** The
+where it isn't given (proposals/done/hierarchical_matching.md, step 2).** The
 report's action gives the program, as `--child-evidence`, the evidence of each
 of the target's effective direct children with a layout, each once
 (`LedareMatchingEvidenceInfo.evidence`), and of no target further down: a
@@ -6002,7 +6002,7 @@ covered).
 **What the shapes around a placed block could change of its groups is found from
 each cell's bounds of its shapes by layer, without flattening the cell, and the
 shapes that a measurement around a placement reads are given as `Tree::flat`
-gives them (proposals/hierarchical_matching.md, step 4).** The crate
+gives them (proposals/done/hierarchical_matching.md, step 4).** The crate
 `matching_surroundings` (signoff/matching/surroundings.rs) holds it. A report
 reads its facts to decide which rules of a placement's groups its surroundings
 reach, and its queries for what a rule measured again along a frame reads ("A
@@ -6064,7 +6064,7 @@ differ from the flat cell's).
 **A placed block's group is measured along the axes of the cell whose own test
 measured it, its frame, with every shape of its parent's, and a passive group's
 end dummies of the units that the frame holds or that meet its box
-(proposals/hierarchical_matching.md, step 4).** A group of the report's own
+(proposals/done/hierarchical_matching.md, step 4).** A group of the report's own
 module, or below a direct placement whose cell no block's own test checks, is
 measured along the report's cell's axes, its frame "". A group below a verified
 direct placement has the frame that the block's own measurement gives it, the
@@ -6152,12 +6152,12 @@ and, the count being the group's, could hide a worsening elsewhere in it).
 
 **A parent measures a rule of a placed block's group again only where its
 surroundings reach it, reading the block's cell by itself, and recognises the
-devices of the cells that it reads (proposals/hierarchical_matching.md, step
-4).** Matching_check's scoped.rs decides, for each verified direct placement
-`H`, which rules of its groups the shapes and nets outside it can change, and
-measures only those again; the rest are the block's own measurement as it
-stands, as the rules that a parent can't change are, `inner` where they fall
-short.
+devices of the cells that it reads (proposals/done/hierarchical_matching.md,
+step 4).** Matching_check's scoped.rs decides, for each verified direct
+placement `H`, which rules of its groups the shapes and nets outside it can
+change, and measures only those again; the rest are the block's own measurement
+as it stands, as the rules that a parent can't change are, `inner` where they
+fall short.
 
 - What reaches a rule is reuse.rs's `Reach`, an exhaustive match on the property
   and kind of device: the metal over the group's array (the same metal), MIM's
@@ -6662,7 +6662,7 @@ places, the first is named, ..."):
 
 - A group of a block placed directly, as the cell that the block's own test
   checks, has its same wiring from that test's measurement as it stands
-  (proposals/hierarchical_matching.md, step 3; "A placed block's groups are
+  (proposals/done/hierarchical_matching.md, step 3; "A placed block's groups are
   measured in the parent, ..."): its value, verdict, each shared net's spread
   and its words, in the block's names, which the report labels by the instance's
   path, `(names of X1)`, its shortfall the block's, which the block lists,
@@ -6900,8 +6900,8 @@ beyond the nearest tells. The offset is taken of twice the contacts' middle and
 twice the width's, apart, in integers, before it becomes a float, so that it is
 the same wherever a finger is placed and however it is turned, as a parent
 compares a placed block's group, measured where it places it, with the block's
-own measurement (proposals/hierarchical_matching.md, step 4); within 2^51 nm it
-is the same to the bit as the floats' difference that it replaced. Where
+own measurement (proposals/done/hierarchical_matching.md, step 4); within 2^51
+nm it is the same to the bit as the floats' difference that it replaced. Where
 channel-adjacent non-empty-net diffusion rectangles overlap zero contacts
 directly (`on.is_empty()` in `matching_measures::contact_places`),
 `contact_places` expands those rectangles to their connected same-net diffusion
@@ -12575,7 +12575,7 @@ check's drops, the matching test and the routing over resistors
 ..."). Each of those checks reads a record only where it measures something. The
 matching test reads only the cells that its rules need ("A parent measures a
 rule of a placed block's group again only where its surroundings reach it, ...",
-proposals/hierarchical_matching.md's whole-tree recognition boundary). The
+proposals/done/hierarchical_matching.md's whole-tree recognition boundary). The
 routing over resistors reads none on gf180mcuD, which answers it unchecked, and
 on sky130A only where a `poly_high` resistor is in the circuit. The matched cuts
 read only the cells whose module holds a matched or resistance-critical

@@ -533,7 +533,7 @@ cells_file(
 
 # ---------------------------------------------------------------------------
 # A sweep of a parent whose matched child's level is the child's field
-# (docs/proposals/hierarchical_matching.md, "Bazel sweeps and
+# (docs/proposals/done/hierarchical_matching.md, "Bazel sweeps and
 # untested/parent-owned cells"): mc_leaf's pair and mc_middle's parent, the
 # pair at `minimal`, which asks for no same wiring, and at `moderate`, which
 # does, drawn alike. The sweep's `moderate` point places the child variant

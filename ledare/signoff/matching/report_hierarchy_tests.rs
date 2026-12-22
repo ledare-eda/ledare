@@ -4,7 +4,7 @@
 //! The hierarchy of `mim_array_scaling_test`'s benchmark of a parent of
 //! tested blocks (mim_array_testing.rs), measured in process, so that the
 //! report's work on it is counted (`ReportStats`) as the program's time and
-//! peak RSS can't be: the gates of proposals/hierarchical_matching.md,
+//! peak RSS can't be: the gates of proposals/done/hierarchical_matching.md,
 //! step 4, which the program's benchmark only times.
 
 use std::path::Path;
