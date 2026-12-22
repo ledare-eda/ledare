@@ -736,7 +736,13 @@ fn assign_subpools(
             _ => {
                 let of: Vec<&ExtractedCard> =
                     positions.iter().map(|&pos| &cards[indices[pos]]).collect();
-                match owners(pool_members, &of, schematic, observing) {
+                // A passive draws as many strips or plates as its multiplier.
+                let units = Units {
+                    count: &|member| i64::from(schematic[member].multiplier),
+                    counted: "its multiplier",
+                    unit: "strip or plate",
+                };
+                match owners(pool_members, &of, schematic, &units, observing) {
                     Ok(found) => found.into_iter().map(Owner::Member).collect(),
                     Err(why) => vec![Owner::Unowned(Rc::new(why)); copies],
                 }
@@ -751,6 +757,16 @@ fn assign_subpools(
         }
     }
     Ok(allocations.into_iter().map(Option::unwrap).collect())
+}
+
+/// What a member of a sub-pool draws, which `owners` holds the cells to,
+/// given by its caller: a member's count of units, by its flat name, and
+/// that count in words, "its multiplier"; and a unit in words, "strip or
+/// plate".
+struct Units<'a> {
+    count: &'a dyn Fn(&str) -> i64,
+    counted: &'a str,
+    unit: &'a str,
 }
 
 /// What tells the cards of passives in parallel apart (`owners`): what the
@@ -798,8 +814,8 @@ impl<'a> Observing<'a> {
 /// whole drawing that holds the card's point, Magic's corner of it
 /// (`Evidence::points`; `placed_passives::Drawn::holding`), a unit of one
 /// of the members, every card told before any is. Each unit is one card's
-/// and each member draws as many units as its multiplier, so that, the
-/// sub-pool's cards being as many as its members' multipliers
+/// and each member draws as many units as `units` counts of it, so that,
+/// the sub-pool's cards being as many as its members' units
 /// (`assign_subpools`), each member owns as many cards.
 ///
 /// # Errors
@@ -809,7 +825,7 @@ impl<'a> Observing<'a> {
 /// records no unit, of a drawing before the record or drawn elsewhere; or
 /// evidence that contradicts itself, a card's name borne twice or given
 /// several points, a member of a recorded cell drawing other than its
-/// multiplier of units, a point in several units or in another device's,
+/// count of units, a point in several units or in another device's,
 /// two points in one unit, or, where every member's cell records its units,
 /// a point in no unit. Every contradiction that the evidence at hand shows
 /// comes before missing evidence, the counts of the members whose cells
@@ -818,6 +834,7 @@ fn owners(
     members: &[String],
     cards: &[&ExtractedCard],
     schematic: &HashMap<String, SchematicInfo>,
+    units: &Units<'_>,
     observing: &Observing<'_>,
 ) -> Result<Vec<String>, Unowned> {
     let path = |member: &str| schematic[member].path.as_str();
@@ -874,7 +891,8 @@ fn owners(
         let absent = match drawn.placements().iter().find(|p| *p.path == placed) {
             None => Some(format!("{cell}, which draws {path}, is drawn elsewhere")),
             Some(placement) if !placement.recorded => Some(format!(
-                "{cell}, which draws {path}, records no strip or plate that it draws"
+                "{cell}, which draws {path}, records no {} that it draws",
+                units.unit
             )),
             Some(_) => None,
         };
@@ -883,11 +901,12 @@ fn owners(
             lacking.get_or_insert(why);
             continue;
         }
-        let multiplier = schematic[member].multiplier;
-        let units = observing.drawn_of(path);
-        if i64::try_from(units) != Ok(i64::from(multiplier)) {
+        let count = (units.count)(member);
+        let has = observing.drawn_of(path);
+        if i64::try_from(has) != Ok(count) {
             return Err(contradicted(format!(
-                "{path}'s drawn units are {units}, of its multiplier {multiplier}"
+                "{path}'s drawn units are {has}, of {} {count}",
+                units.counted
             )));
         }
     }

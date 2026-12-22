@@ -11,14 +11,15 @@
 //! A placed cell that records the strips and plates that it draws, each with
 //! its device (cell.proto's `Geometry.passives`, `Placed.passives`), gives a
 //! unit the device that its record names at the unit's rectangle, an entry
-//! of the unit's kind that the unit takes once ([`Record`]). The record names
-//! the device alone: the unit's nets, its layers, and its size and its
-//! class's markers where the devices on its nets differ in them, are still
-//! held to that device; every entry must name a resistor or a capacitor of
+//! of the unit's kind that the unit takes once ([`record`], the crate
+//! `unit_record`'s join). The record names the device alone: the unit's
+//! nets, its layers, and its size and its class's markers where the devices
+//! on its nets differ in them, are still held to that device; every entry
+//! must name a resistor or a capacitor of
 //! the cell's module, once a rectangle, and be taken; and every device, a
 //! dummy too, must have its own multiplier of units. A record that falls
 //! short is an error, never made up for by the nets. The matched cuts hold a
-//! cell's strips to the same record, in the same words ([`Record`], [`place`]
+//! cell's strips to the same record, in the same words ([`record`], [`place`]
 //! and [`miscounted`]; signoff/cells/matched.rs's `recorded_heads`).
 //!
 //! A placed cell that records none, drawn before the record or built by
@@ -37,7 +38,6 @@
 //! cell of many strips and cuts costs their counts, not their product
 //! (`each_cut_is_held_to_the_heads_near_it`).
 
-use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use circuit_rust_proto::ledare::{
@@ -57,15 +57,18 @@ pub enum Kind {
     Capacitor,
 }
 
-impl Kind {
-    /// Its unit in words.
+impl unit_record::Kind for Kind {
+    const ALL: &'static [Kind] = &[Kind::Resistor, Kind::Capacitor];
+
     fn unit(self) -> &'static str {
         match self {
             Kind::Resistor => "strip",
             Kind::Capacitor => "plate",
         }
     }
+}
 
+impl Kind {
     /// The nets of a device's ends `a` and `b` as its unit reads them: a
     /// strip's either way round, a plate's top first.
     fn nets<'a>(self, a: &'a str, b: &'a str) -> (&'a str, &'a str) {
@@ -110,125 +113,22 @@ pub struct Placed {
 }
 
 /// A placed cell's record of the strips and plates that it draws
-/// (`Placed.passives`), as its units are joined to it: each entry by its
-/// device's kind and its rectangle, with its device, which the unit
-/// recognised there takes, once.
-pub struct Record<'a> {
-    entries: HashMap<(Kind, Rect), Owner<'a>>,
-}
+/// (`Placed.passives`), as its units are joined to it
+/// (`unit_record::Record`).
+pub type Record<'a> = unit_record::Record<'a, Kind>;
 
-/// A record's entry: its device, and whether a unit has taken it.
-struct Owner<'a> {
-    device: &'a str,
-    taken: bool,
-}
-
-impl<'a> Record<'a> {
-    /// The record `passives` of a cell whose module's devices are
-    /// `devices`, and what is wrong with it, in words to follow the cell's
-    /// place, in the record's order: an entry of a device of a placed block,
-    /// of none of the module's, or of one that is no PDK resistor or
-    /// capacitor, which it leaves out; and a strip or a plate recorded twice,
-    /// even of one device, whose first entry it keeps.
-    pub fn of(passives: &'a [(Rect, String)], devices: &'a [Device]) -> (Record<'a>, Vec<String>) {
-        let kinds: HashMap<&str, Option<Kind>> = devices
-            .iter()
-            .map(|d| (d.name.as_str(), passive(d).map(|(kind, _)| kind)))
-            .collect();
-        let mut entries = HashMap::with_capacity(passives.len());
-        let mut problems = Vec::new();
-        for (rect, device) in passives {
-            if device.contains('/') {
-                problems.push(format!(
-                    ": the cell records a unit at {rect} of {device}, a placed block's device, \
-                     not its module's"
-                ));
-                continue;
-            }
-            let kind = match kinds.get(device.as_str()) {
-                Some(Some(kind)) => *kind,
-                Some(None) => {
-                    problems.push(format!(
-                        ": the cell records a unit at {rect} of {device}, which is no resistor \
-                         or capacitor"
-                    ));
-                    continue;
-                }
-                None => {
-                    problems.push(format!(
-                        ": the cell records a unit at {rect} of {device}, which its module hasn't"
-                    ));
-                    continue;
-                }
-            };
-            match entries.entry((kind, *rect)) {
-                Entry::Occupied(first) => {
-                    let first: &Owner = first.get();
-                    problems.push(format!(
-                        ": the cell records the {} at {rect} twice, of {} and of {device}",
-                        kind.unit(),
-                        first.device
-                    ));
-                }
-                Entry::Vacant(entry) => {
-                    entry.insert(Owner {
-                        device,
-                        taken: false,
-                    });
-                }
-            }
-        }
-        (Record { entries }, problems)
-    }
-
-    /// The device of the unit of `kind` at `rect`, whose entry it takes; or
-    /// what is wrong with it, in words to follow its place: no entry of its
-    /// kind there, saying what the record has there of the other kind, or
-    /// one that another unit at the same place took.
-    pub fn take(&mut self, kind: Kind, rect: Rect) -> Result<&'a str, String> {
-        if let Some(owner) = self.entries.get_mut(&(kind, rect)) {
-            if owner.taken {
-                return Err(format!(
-                    " is drawn twice over, where the cell records one {} of {}",
-                    kind.unit(),
-                    owner.device
-                ));
-            }
-            owner.taken = true;
-            return Ok(owner.device);
-        }
-        let other = match kind {
-            Kind::Resistor => Kind::Capacitor,
-            Kind::Capacitor => Kind::Resistor,
-        };
-        Err(match self.entries.get(&(other, rect)) {
-            Some(owner) => format!(
-                " is no {} that the cell records, which records a {} of {} there",
-                kind.unit(),
-                other.unit(),
-                owner.device
-            ),
-            None => format!(" is no {} that the cell records", kind.unit()),
-        })
-    }
-
-    /// The entries of `kind` that no unit took, each in words to follow the
-    /// cell's place, by their rectangles and then their devices.
-    pub fn untaken(&self, kind: Kind) -> Vec<String> {
-        let mut left: Vec<(Rect, &str)> = (self.entries.iter())
-            .filter(|&(&(of, _), owner)| of == kind && !owner.taken)
-            .map(|(&(_, rect), owner)| (rect, owner.device))
-            .collect();
-        left.sort_unstable();
-        let unit = kind.unit();
-        (left.into_iter())
-            .map(|(rect, device)| {
-                format!(
-                    ": the cell records a {unit} of {device} at {rect}, where it draws no {unit}"
-                )
-            })
-            .collect()
-    }
+/// The record `passives` of a cell whose module's devices are `devices`,
+/// and what is wrong with it, in words to follow the cell's place, in the
+/// record's order (`unit_record::Record::of`): an entry of a device of a
+/// placed block, of none of the module's, or of one that is no PDK resistor
+/// or capacitor, which it leaves out; and a strip or a plate recorded twice,
+/// even of one device, whose first entry it keeps.
+pub fn record<'a>(passives: &'a [(Rect, String)], devices: &[Device]) -> (Record<'a>, Vec<String>) {
+    let kinds: HashMap<&str, Option<Kind>> = devices
+        .iter()
+        .map(|d| (d.name.as_str(), passive(d).map(|(kind, _)| kind)))
+        .collect();
+    Record::of(passives, &kinds, "resistor or capacitor")
 }
 
 /// A strip of a PDK resistor, or a top plate of a MIM capacitor, where it
@@ -882,7 +782,7 @@ pub fn units_of_with_modules(
             pools = self::pools(&resistors);
             pools.extend(self::pools(&capacitors));
         } else {
-            let (read, wrong) = Record::of(&at.passives, devices);
+            let (read, wrong) = self::record(&at.passives, devices);
             problems.extend(wrong.into_iter().map(|said| problem(&where_, said)));
             record = Some(read);
         }

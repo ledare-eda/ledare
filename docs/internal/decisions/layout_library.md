@@ -2130,12 +2130,14 @@ holds it, as a rectangle holds its own lower left corner, of a device that the
 caller allows, and a point of no unit, of two whatever their devices, or of one
 of a device that the caller doesn't allow is kept apart from a missing point,
 with the units that it names (`Drawn::holding`), which the annotation collapses
-to no device. The lookup reads the index of rectangles that finger recognition
-reads (model/rect_index.rs), so that it visits a few of its nodes, not every
-unit. The symmetry check reads and binds the same walk's units, and its drops
-give the cards of passives in parallel their devices by the same lookup
-(signoff.md, "The symmetry check reads the cells that its extraction was
-extracted from, ..."). The sign-off's units of a cell's passives
+to no device. The lookup of the rectangles that hold a point is its own
+(model/rect_index.rs's `PointLookup`), which the places of extracted transistors
+share over the recognised fingers (spec/dut/places/places.rs's `extracted`). It
+reads the index of rectangles that finger recognition reads, so that it visits a
+few of its nodes, not every unit. The symmetry check reads and binds the same
+walk's units, and its drops give the cards of passives in parallel their devices
+by the same lookup (signoff.md, "The symmetry check reads the cells that its
+extraction was extracted from, ..."). The sign-off's units of a cell's passives
 (signoff/passive_units.rs), which the matching test and the routing over
 resistors read, give each strip and plate recognised in a placed cell the device
 that the cell records at its rectangle, each placed cell's record and turned

@@ -3,13 +3,15 @@
 
 //! rect_index.rs's tests: each query of a tree answers what a scan answers,
 //! in the rectangles' order, a point is held half-open, and an inverted
-//! rectangle is in every overlap or touch query and no point query. Finger
-//! recognition's tests hold the overlap and touch queries' visits
-//! (devices/fingers_tests.rs).
+//! rectangle is in every overlap or touch query and no point query; and the
+//! lookup of the rectangles that hold a point (`PointLookup`), of touching
+//! and overlapping ones and of many, as a scan finds them, its index built
+//! at its first lookup. Finger recognition's tests hold the overlap and
+//! touch queries' visits (devices/fingers_tests.rs).
 
 use geometry::Rect;
 
-use super::{Query, RectIndex, holds};
+use super::{PointLookup, Query, RectIndex, holds};
 
 /// The places of `rects` that satisfy `kind` against `query`, of a scan.
 fn scanned(kind: Query, rects: &[Rect], query: &Rect) -> Vec<usize> {
@@ -104,4 +106,74 @@ fn an_inverted_rectangle_holds_no_point() {
             assert_eq!(found, vec![1]);
         }
     }
+}
+
+/// The rectangles of `lookup` that hold `point`, held to a scan of them.
+fn looked_up(lookup: &PointLookup, point: (i64, i64)) -> Vec<usize> {
+    let mut found = vec![usize::MAX];
+    lookup.holding(point, &mut found);
+    let query = Rect::new(point.0, point.1, point.0, point.1);
+    assert_eq!(found, scanned(Query::Holds, &lookup.rects, &query));
+    found
+}
+
+#[test]
+fn a_lookup_gives_each_rectangle_that_holds_a_point() {
+    // Two rectangles that touch along an edge, two stacked twins, and one
+    // over part of another: a point on the shared edge is the one whose
+    // lower or left edge it is, and a point in two is in both, ascending.
+    let lookup = PointLookup::new(vec![
+        Rect::new(0, 0, 10, 20),
+        Rect::new(10, 0, 20, 20),
+        Rect::new(100, 0, 110, 20),
+        Rect::new(100, 0, 110, 20),
+        Rect::new(200, 0, 220, 20),
+        Rect::new(210, 10, 230, 30),
+    ]);
+    assert_eq!(looked_up(&lookup, (9, 5)), vec![0]);
+    assert_eq!(looked_up(&lookup, (10, 5)), vec![1]);
+    assert_eq!(looked_up(&lookup, (20, 5)), Vec::<usize>::new());
+    assert_eq!(looked_up(&lookup, (10, 20)), Vec::<usize>::new());
+    assert_eq!(looked_up(&lookup, (105, 5)), vec![2, 3]);
+    assert_eq!(looked_up(&lookup, (215, 15)), vec![4, 5]);
+    assert_eq!(looked_up(&lookup, (205, 15)), vec![4]);
+    assert_eq!(looked_up(&lookup, (225, 25)), vec![5]);
+    assert_eq!(looked_up(&lookup, (220, 15)), vec![5]);
+}
+
+#[test]
+fn a_lookup_of_many_rectangles_is_a_scans() {
+    // A 50 by 50 array of 10 by 20 strips that touch in rows, every third
+    // under a plate that overlaps it and its neighbour: each corner and a
+    // point between them, as a scan finds them.
+    let mut rects = Vec::new();
+    for at in 0..2500 {
+        let (i, j) = (at % 50, at / 50);
+        rects.push(Rect::new(i * 10, j * 30, i * 10 + 10, j * 30 + 20));
+        if at % 3 == 0 {
+            rects.push(Rect::new(i * 10 + 5, j * 30 + 5, i * 10 + 15, j * 30 + 15));
+        }
+    }
+    let lookup = PointLookup::new(rects.clone());
+    let mut several = false;
+    for rect in &rects {
+        looked_up(&lookup, (rect.x0, rect.y0));
+        several |= looked_up(&lookup, (rect.x0 + 7, rect.y0 + 7)).len() > 1;
+    }
+    assert!(several);
+    assert!(looked_up(&lookup, (-1, 0)).is_empty());
+}
+
+#[test]
+fn the_index_is_built_at_the_first_lookup() {
+    // A reader that looks no point up, as the symmetry check's comparison
+    // of sizes alone, builds no index; the first lookup builds the one that
+    // every later lookup reads.
+    let lookup = PointLookup::new(vec![Rect::new(0, 0, 10, 20)]);
+    assert!(lookup.index.get().is_none());
+    assert_eq!(looked_up(&lookup, (0, 0)), vec![0]);
+    let built = lookup.index.get().map(std::ptr::from_ref);
+    assert!(built.is_some());
+    looked_up(&lookup, (5, 5));
+    assert_eq!(lookup.index.get().map(std::ptr::from_ref), built);
 }
