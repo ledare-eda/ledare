@@ -5061,7 +5061,9 @@ fn opposing_rail_continuations_share_run_identity_and_via_holding() {
 fn explicit_pin_continuations_trace_before_straight_runs_and_anchor_both_ends() {
     use buffa::{EnumValue, MessageField};
     use circuit_rust_proto::ledare::port;
-    use physical_interface_rust_proto::ledare::{Axis, MatingEnd};
+    use physical_interface_rust_proto::ledare::{
+        Axis, CanonicalRegion, MatingEnd, RegionSlab, YInterval,
+    };
     use placed_rust_proto::ledare::rows::{
         Contact as ProtoContact, Row as ProtoRow, Rows as ProtoRows,
         contact::Kind as ProtoContactKind,
@@ -5085,6 +5087,19 @@ fn explicit_pin_continuations_trace_before_straight_runs_and_anchor_both_ends() 
             region: MessageField::some(r.clone()),
             kind: EnumValue::from(ProtoContactKind::TERMINAL),
             checked_site: true,
+            site_region: MessageField::some(CanonicalRegion {
+                slabs: vec![RegionSlab {
+                    x0: strip.x0,
+                    x1: strip.x1,
+                    y_intervals: vec![YInterval {
+                        y0: strip.y0,
+                        y1: strip.y1,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
             site_designated_rect: if ends.is_empty() {
                 MessageField::none()
             } else {

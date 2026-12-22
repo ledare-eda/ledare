@@ -2050,7 +2050,9 @@ fn explicit_continuations_solve_insets_coinciding_bridge_alignment_and_decoupled
     use buffa::{EnumValue, MessageField};
     use cell_rust_proto::ledare::{Rect as ProtoRect, Shape as ProtoShape};
     use circuit_rust_proto::ledare::port;
-    use physical_interface_rust_proto::ledare::{Axis, MatingEnd};
+    use physical_interface_rust_proto::ledare::{
+        Axis, CanonicalRegion, MatingEnd, RegionSlab, YInterval,
+    };
     use placed_rust_proto::ledare::rows::{
         Align as ProtoAlign, Anchor as ProtoAnchor, Contact as ProtoContact, Frame as ProtoFrame,
         Gap as ProtoGap, Object as ProtoObject, Pin as ProtoPin, Row as ProtoRow,
@@ -2088,6 +2090,19 @@ fn explicit_continuations_solve_insets_coinciding_bridge_alignment_and_decoupled
             region: MessageField::some(proto_rect(strip)),
             kind: EnumValue::from(ProtoContactKind::TERMINAL),
             checked_site: true,
+            site_region: MessageField::some(CanonicalRegion {
+                slabs: vec![RegionSlab {
+                    x0: strip.x0,
+                    x1: strip.x1,
+                    y_intervals: vec![YInterval {
+                        y0: strip.y0,
+                        y1: strip.y1,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
             site_designated_rect: if ends.is_empty() {
                 MessageField::none()
             } else {
