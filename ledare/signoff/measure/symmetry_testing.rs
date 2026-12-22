@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 
 use buffa::{EnumValue, Message, MessageField};
-use cell_rust_proto::ledare::{Cell, Library, PassiveUnit, Rect, cell};
+use cell_rust_proto::ledare::{Cell, DeviceRect, Library, Rect, cell};
 use circuit_rust_proto::ledare::match_group::{Electrical, Geometry};
 use circuit_rust_proto::ledare::{
     Device, Instance, Intent, MatchGroup, Module, Mosfet, Netlist, Package, PdkCapacitor,
@@ -404,7 +404,7 @@ pub fn given(pdk: &Process, package: &Package, spice: &str, estimates: Vec<Vec<u
 /// corners, as the extraction of `package` was extracted from.
 pub fn cells(package: &Package, pdk: &Pdk, owners: &[(&str, [i64; 4])]) -> Vec<u8> {
     let passives = (owners.iter())
-        .map(|&(device, [x0, y0, x1, y1])| PassiveUnit {
+        .map(|&(device, [x0, y0, x1, y1])| DeviceRect {
             device: device.to_string(),
             rect: MessageField::some(Rect {
                 x0,

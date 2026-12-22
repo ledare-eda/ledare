@@ -271,14 +271,28 @@ message Geometry {
   // card's point (proposals/done/names_and_terminals.md, "Whose card a
   // passive's is"). Empty of a cell drawn before the record, and of one that no
   // passive row draws.
-  repeated PassiveUnit passives = 32;
+  repeated DeviceRect passives = 32;
+  // Each channel of a MOSFET's finger that the cell's drawing draws, with its
+  // device and where it stands in the cell's frame (decisions/layout_library.md,
+  // "A cell records each finger that its rows draw, ..."): the rows record
+  // each as they draw it, from the group that it is a finger of, a dummy's by
+  // the empty name, and each flatten moves a subcell's into the cell's frame,
+  // so that a block's cell holds those of its own drawing and of its
+  // subcells. A block that the cell places keeps its own. Each channel is its
+  // device's finger width across its gate by its length along it, in whole
+  // nanometres. Empty of a cell drawn before the record, and of one that no
+  // transistor row draws.
+  repeated DeviceRect fingers = 33;
 }
 
-// A strip of a PDK resistor or a top plate of a MIM capacitor that a cell
-// draws (`Geometry.passives`): its device, by its name in the cell's module
-// ("R1"), and its rectangle in the cell's frame, a strip's body, between its
-// heads, or the plate.
-message PassiveUnit {
+// A rectangle that a cell draws of one of its devices, which a reader finds
+// the device by where two devices of one cell, size and nets differ in nothing
+// else: a strip of a PDK resistor, a top plate of a MIM capacitor
+// (`Geometry.passives`) or a MOSFET's channel (`Geometry.fingers`). Its
+// device, by its name in the cell's module ("R1", "M1"), "" of a dummy finger
+// of no device, and its rectangle in the cell's frame: a strip's body, between
+// its heads, the plate, or the channel, where its gate crosses its diffusion.
+message DeviceRect {
   string device = 1;
   Rect rect = 2;
 }

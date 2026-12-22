@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use buffa::{EnumValue, Message, MessageField};
 use cell_rust_proto::ledare::{
-    Cell as CellMessage, Geometry, Library, PassiveUnit, Placement, Rect as ProtoRect, Shape, cell,
+    Cell as CellMessage, DeviceRect, Geometry, Library, Placement, Rect as ProtoRect, Shape, cell,
 };
 use cell_tree::Tree;
 use circuit_rust_proto::ledare::{
@@ -2352,7 +2352,7 @@ fn pools_of_a_device_without_cards_and_of_a_block_without_passives() {
 /// its rectangle.
 fn drawn_units(units: &[(&str, i64, i64, i64, i64)]) -> Drawn {
     let passives = (units.iter())
-        .map(|&(device, x0, y0, x1, y1)| PassiveUnit {
+        .map(|&(device, x0, y0, x1, y1)| DeviceRect {
             device: device.to_string(),
             rect: MessageField::some(proto_rect(x0, y0, x1, y1)),
             ..Default::default()

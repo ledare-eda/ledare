@@ -578,8 +578,21 @@ class MadeLibrariesTest(unittest.TestCase):
                     cell(
                         "top",
                         passives=[
-                            cell_pb2.PassiveUnit(device="R1", rect=_unit()),
-                            cell_pb2.PassiveUnit(device="R1", rect=cell_pb2.Rect()),
+                            cell_pb2.DeviceRect(device="R1", rect=_unit()),
+                            cell_pb2.DeviceRect(device="R1", rect=cell_pb2.Rect()),
+                        ],
+                        subcells=[cell_pb2.SubcellScope(rotation=30)],
+                    )
+                ],
+                top="top",
+            ),
+            "a channel of no area before a subcell's turn": cell_pb2.Library(
+                cells=[
+                    cell(
+                        "top",
+                        fingers=[
+                            cell_pb2.DeviceRect(device="M1", rect=_unit()),
+                            cell_pb2.DeviceRect(device="", rect=cell_pb2.Rect()),
                         ],
                         subcells=[cell_pb2.SubcellScope(rotation=30)],
                     )

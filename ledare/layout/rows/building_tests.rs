@@ -8,7 +8,7 @@
 //! moved with all they hold; the order in which the dummies are gathered,
 //! Python's str of their keys, and the words of a strict zip.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
 use crate::fixtures::{
@@ -265,6 +265,69 @@ fn sorted_fingers(fingers: &[(String, i64)]) -> Vec<(String, i64)> {
 fn fingers(given: &[(&str, i64)]) -> Vec<(String, i64)> {
     let named: Vec<(String, i64)> = given.iter().map(|(d, n)| (d.to_string(), *n)).collect();
     sorted_fingers(&named)
+}
+
+/// The channels among `row`'s shapes, diffusion of no net, sorted.
+fn drawn_channels(row: &mos::Row) -> Vec<Rect> {
+    let mut found: Vec<Rect> = (row.shapes.iter())
+        .filter(|s| s.layer == "diff" && s.net.is_empty())
+        .map(|s| s.rect)
+        .collect();
+    found.sort();
+    found
+}
+
+/// The channels that `row` records, sorted.
+fn recorded_channels(row: &mos::Row) -> Vec<Rect> {
+    let mut found: Vec<Rect> = row.channels.iter().map(|u| u.rect).collect();
+    found.sort();
+    found
+}
+
+/// A row records each channel that it draws, once, with its group's
+/// device, a dummy's of none, each its finger's width by its gate's length:
+/// a mirrored row's left half's on the left of the axis and its right
+/// half's on the right, and moved and turned over with its shapes.
+#[test]
+fn a_row_records_each_channel_with_its_device() {
+    for name in PDKS {
+        let tech = tech(name);
+        for (case, mut row) in cases(&tech) {
+            for dummies in [0, 1] {
+                row.dummies = dummies;
+                let built = built(&tech, &row);
+                let at = format!("{name} {case} with {dummies} dummies");
+                assert_eq!(drawn_channels(&built), recorded_channels(&built), "{at}");
+                let mut counts: BTreeMap<&str, i64> = BTreeMap::new();
+                for unit in &built.channels {
+                    *counts.entry(&unit.device).or_default() += 1;
+                    let group = (row.groups.iter().chain(&row.images))
+                        .find(|g| g.device == unit.device)
+                        .or(row.groups.first().filter(|_| unit.device.is_empty()))
+                        .expect("a group");
+                    assert_eq!(
+                        (unit.rect.width(), unit.rect.height()),
+                        (group.length, group.width),
+                        "{at}: {unit:?}"
+                    );
+                    if row.symmetric && !unit.device.is_empty() {
+                        let left = unit.device.starts_with('L');
+                        assert_eq!(unit.rect.x1 <= 0, left, "{at}: {unit:?}");
+                        assert_eq!(unit.rect.x0 >= 0, !left, "{at}: {unit:?}");
+                    }
+                }
+                for g in row.groups.iter().chain(&row.images) {
+                    assert_eq!(counts.get(g.device.as_str()), Some(&g.fingers), "{at}");
+                }
+                // Each outer end's dummies: a row's two, a mirrored row's
+                // halves' one each.
+                assert_eq!(counts.get("").copied().unwrap_or(0), 2 * dummies, "{at}");
+                for moved in [shifted(&built, 35, -70), turned(&built).expect("turned")] {
+                    assert_eq!(drawn_channels(&moved), recorded_channels(&moved), "{at}");
+                }
+            }
+        }
+    }
 }
 
 /// A row that isn't mirrored is `mos`'s, moved along x by whole grid steps

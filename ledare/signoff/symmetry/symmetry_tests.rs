@@ -10,7 +10,7 @@ use std::collections::{BTreeSet, HashSet};
 
 use buffa::{Message as _, MessageField};
 use cell_rust_proto::ledare::{
-    Cell, Geometry, Library, PassiveUnit, Placement, Rect as ProtoRect, cell,
+    Cell, DeviceRect, Geometry, Library, Placement, Rect as ProtoRect, cell,
 };
 use circuit_rust_proto::ledare::Package;
 use extraction_rust_proto::ledare::Extraction;
@@ -95,7 +95,7 @@ pub(crate) fn drawn_cell(
         name: name.to_string(),
         body: Some(cell::Body::Geometry(Box::new(Geometry {
             passives: (units.iter())
-                .map(|&(device, x, y)| PassiveUnit {
+                .map(|&(device, x, y)| DeviceRect {
                     device: device.to_string(),
                     rect: MessageField::some(ProtoRect {
                         x0: x,

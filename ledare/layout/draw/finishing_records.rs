@@ -12,8 +12,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use buffa::{EnumValue, Message, MessageField};
 use cell_rust_proto::ledare::{
-    AllowUnrelatedConductors, EndPadOutcome, G13Line, G13Outcome, GapAlike, GapsAlike, Geometry,
-    GuardRing, NamedCut, PartialSameMetal, PassiveUnit, Placement, RelaxationStatement, RowGroup,
+    AllowUnrelatedConductors, DeviceRect, EndPadOutcome, G13Line, G13Outcome, GapAlike, GapsAlike,
+    Geometry, GuardRing, NamedCut, PartialSameMetal, Placement, RelaxationStatement, RowGroup,
     SameMetalGroup, Shape, SizedCut, SubcellScope, TapRow, TransistorRow, TurnedDevice,
 };
 use cell_tree::Tree;
@@ -467,32 +467,48 @@ pub(crate) fn as_python_writes(sub: &Geometry) -> Result<Geometry, geometry::Unt
             .collect(),
         named_cuts: sub.named_cuts.iter().map(named_again).collect(),
         sized_cuts: sub.sized_cuts.iter().map(sized_again).collect(),
-        passives: sub.passives.iter().map(passive_again).collect(),
+        passives: sub.passives.iter().map(unit_again).collect(),
+        fingers: sub.fingers.iter().map(unit_again).collect(),
         subcells,
         ..Default::default()
     })
 }
 
-fn passive_again(u: &PassiveUnit) -> PassiveUnit {
-    PassiveUnit {
+fn unit_again(u: &DeviceRect) -> DeviceRect {
+    DeviceRect {
         device: u.device.clone(),
         rect: rect_again(&u.rect),
         ..Default::default()
     }
 }
 
-/// `units`, a subcell's strips and plates, where its placement `t` stands
-/// them: each of its device, its rectangle where `t` puts it; None past 64
-/// bits.
-pub(crate) fn passives_moved(units: &[PassiveUnit], t: &Transform) -> Option<Vec<PassiveUnit>> {
+/// `units`, a subcell's strips and plates or its channels, where its
+/// placement `t` stands them: each of its device, its rectangle where `t`
+/// puts it; None past 64 bits.
+pub(crate) fn units_moved(units: &[DeviceRect], t: &Transform) -> Option<Vec<DeviceRect>> {
     units
         .iter()
         .map(|u| {
-            Some(PassiveUnit {
+            Some(DeviceRect {
                 device: u.device.clone(),
                 rect: rect_message(&t.checked_rect(&cell_tree::rect(u.rect.as_option()))?),
                 ..Default::default()
             })
+        })
+        .collect()
+}
+
+/// `units`, the rows' records of the strips and plates that their passive
+/// rows drew (placement.proto's `Placed.passives`) or of the channels that
+/// their transistor rows drew (`Placed.finger_units`), each with its device,
+/// as the rows finally stand, in the order drawn, as the cell records them.
+fn units_of(units: &[DeviceRect]) -> Vec<DeviceRect> {
+    units
+        .iter()
+        .map(|u| DeviceRect {
+            device: u.device.clone(),
+            rect: rect_message(&cell_tree::rect(u.rect.as_option())),
+            ..Default::default()
         })
         .collect()
 }
@@ -1695,10 +1711,14 @@ impl<'t> Finishing<'_, 't> {
             "turned" => {
                 let found = self.turned_devices()?;
                 self.drawing.cell.turned = found;
-                // Each strip and plate that the rows drew, with its device,
-                // which the flatten adds its subcells' to.
-                let units = self.passive_units()?;
-                self.drawing.cell.passives = units;
+                // Each strip and plate, and each channel, that the rows drew,
+                // with its device, which the flatten adds its subcells' to.
+                let view = RowsView::of(self)?;
+                let placed = view.as_ref().map(|v| &v.placed);
+                self.drawing.cell.passives =
+                    placed.map_or_else(Vec::new, |p| units_of(&p.passives));
+                self.drawing.cell.fingers =
+                    placed.map_or_else(Vec::new, |p| units_of(&p.finger_units));
                 Ok(())
             }
             // A subcell's own drawing's top plates of the block's
@@ -2149,22 +2169,6 @@ impl<'t> Finishing<'_, 't> {
             });
         }
         Ok(found)
-    }
-
-    /// Each resistor's strip and capacitor's top plate that the passive
-    /// rows drew, with its device, as the rows finally stand
-    /// (placement.proto's `Placed.passives`), in the order drawn.
-    fn passive_units(&self) -> Result<Vec<PassiveUnit>, Stop> {
-        let Some(view) = RowsView::of(self)? else {
-            return Ok(Vec::new());
-        };
-        Ok((view.placed.passives.iter())
-            .map(|u| PassiveUnit {
-                device: u.device.clone(),
-                rect: rect_message(&cell_tree::rect(u.rect.as_option())),
-                ..Default::default()
-            })
-            .collect())
     }
 
     /// The cuts that the rows drew alone on their layer by their size, as
@@ -2927,8 +2931,12 @@ impl<'t> Finishing<'_, 't> {
         united(&mut self.drawing.cell.turned, turned);
         // Its strips and plates, each of its device, where its placement
         // stands them.
-        let units = passives_moved(&sub.passives, &t).ok_or_else(|| self.overflow())?;
+        let units = units_moved(&sub.passives, &t).ok_or_else(|| self.overflow())?;
         self.drawing.cell.passives.extend(units);
+        // Its channels, each of its device, "" of a dummy's, where its
+        // placement stands them, as its dummies join the cell's.
+        let channels = units_moved(&sub.fingers, &t).ok_or_else(|| self.overflow())?;
+        self.drawing.cell.fingers.extend(channels);
         // G13's findings, each line where it stands, of its drawing's scope;
         // and its outcomes, each line where it stands.
         let mut lines = Vec::with_capacity(sub.g13_lines.len());

@@ -18,7 +18,7 @@
 entries {
   name: "power_switch sky130A"
   drawn {
-    sha256: "1a01841360fe560f4de116a8f6aa3dadc570ffb549510a99f6cedcb05e9a6238"
+    sha256: "d72524b73af123751e5238feae0cf249635abc21ac5c8d5bd6f692a0528f652a"
     shapes: 5337
     pins: 4
     cells: 1
@@ -26,6 +26,6 @@ entries {
     description_sha256: "84e1befaf836242581589d3ed06445c70ebf584ac1319bc0c808c98772784910"
     pins_sha256: "a657ba669bb39890b7db90eb9b2c5a776574fcc67bf85ae27f639719263218c8"
     shapes_sha256: "b227fe02d242f62c3220896d288e5565aa52f360261f42842a4cb3bba081dc89"
-    other_sha256: "29825f51661d298b0eee85d2d9b8d41bdbd041e504807b17f6596d1eed1d95fc"
+    other_sha256: "7e214d67194a49738d43e0f7093342eb540bbd4f226a3149e02fc10776c193a1"
   }
 }

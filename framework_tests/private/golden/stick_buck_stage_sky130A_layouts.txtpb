@@ -18,7 +18,7 @@
 entries {
   name: "buck_stage sky130A"
   drawn {
-    sha256: "5e24c6bb44442970caa552901f60164fd22ef7034ab05709e102036773cf671f"
+    sha256: "8ac2dfa012f1bc1782a0d5e1007e47cb3be797da378c4248717ea32af83d2128"
     shapes: 24747
     pins: 5
     cells: 1
@@ -26,6 +26,6 @@ entries {
     description_sha256: "57d2a4aa85d6699374931b93e9fec7302fe768789293c8af8adee2a9fd1ec4c2"
     pins_sha256: "a7817ab38833ed80567891de963e1e14bc1a7a084e0b7b233d655300b12ebe19"
     shapes_sha256: "42f5e46b78bdbfd74c67281e0a26f8ffccef8fde18b9d97bfcc7b6da4cddff2f"
-    other_sha256: "d781076d75fac8dd4fef13e2d271d9699107065acdf3cece5b216c60f3c0013b"
+    other_sha256: "b4c5b0c15fcac5e23b93fde18e87a7d4cf6b2a1e5caadcca705ccd6dbadb14f6"
   }
 }

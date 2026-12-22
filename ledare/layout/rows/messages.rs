@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, Message, MessageField};
 use cell_rust_proto::ledare::{
-    Library, NamedCut, PassiveUnit, Placement as PlacementMessage, Rect as RectMessage,
+    DeviceRect, Library, NamedCut, Placement as PlacementMessage, Rect as RectMessage,
     Shape as ShapeMessage, SizedCut,
 };
 use circuit_rust_proto::ledare::{Instance, Module, device, module, port};
@@ -1169,6 +1169,16 @@ pub fn row_message(row: &Native) -> message::DeclaredRow {
     }
 }
 
+/// A strip's, a plate's or a channel's record with its device, as
+/// placement.proto's `Placed` carries it (cell.proto's `DeviceRect`).
+fn unit_message(u: &devices::Unit) -> DeviceRect {
+    DeviceRect {
+        device: u.device.clone(),
+        rect: rect_message(&u.rect),
+        ..Default::default()
+    }
+}
+
 fn rect_message(r: &Rect) -> MessageField<RectMessage, buffa::Inline<RectMessage>> {
     MessageField::some(rect_view(r))
 }
@@ -1821,15 +1831,8 @@ fn placed_message(p: &Placement) -> message::Placed {
                 ..Default::default()
             })
             .collect(),
-        passives: p
-            .units
-            .iter()
-            .map(|u| PassiveUnit {
-                device: u.device.clone(),
-                rect: rect_message(&u.rect),
-                ..Default::default()
-            })
-            .collect(),
+        passives: p.units.iter().map(unit_message).collect(),
+        finger_units: p.finger_units.iter().map(unit_message).collect(),
         dummies: p.dummies.clone(),
         description: p.description.clone(),
         ..Default::default()
