@@ -67,27 +67,28 @@
 //! - [`pairs`]: which of those pair in a construction?
 //! - [`stacks`]: which open as stepped via stacks?
 //!
-//! Then it makes what the plan says, the pieces between its stops and its
-//! accesses last:
+//! Then it makes what the plan says:
 //!
 //! - [`nodes`]: what stands on the run at each contact?
 //! - [`stops`]: in which order do its stops stand?
 //! - [`bracketed`]: where does a column in brackets with sets land?
 //! - [`ends`]: which ends and anchors stand where no join's stop does?
+//! - [`pieces`]: which piece goes from each stop to the next, and which
+//!   continue a rail?
+//! - [`accesses`]: how do its transistors' contacts escape to it?
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use buffa::EnumValue;
 use cell_rust_proto::ledare::Rect;
-use graph_rust_proto::ledare::routing::{NativeAccess, Segment, Width, native_access, segment};
+use graph_rust_proto::ledare::routing::{Segment, Width};
 use stick_frontend::Span;
-use stick_frontend::variant::{
-    Def, Edge, Half, Id, Of, Part as SetPart, PinFilter, Side, StatementKind,
-};
+use stick_frontend::variant::{Def, Edge, Half, Id, Of, Part as SetPart, PinFilter, StatementKind};
 
-use super::{Expander, Taken, origin};
-use crate::contacts::{layer_of, window};
+use super::{Expander, Taken};
+use crate::contacts::window;
 
+#[path = "run/accesses.rs"]
+mod accesses;
 #[path = "run/bracketed.rs"]
 mod bracketed;
 #[path = "run/ends.rs"]
@@ -98,6 +99,8 @@ mod facing;
 mod nodes;
 #[path = "run/pairs.rs"]
 mod pairs;
+#[path = "run/pieces.rs"]
+mod pieces;
 #[path = "run/spines.rs"]
 mod spines;
 #[path = "run/stacks.rs"]
@@ -109,6 +112,7 @@ mod takes;
 
 use nodes::{ContactNode, Sharers};
 use pairs::Pairs;
+use pieces::Pieces;
 use spines::{Rises, Spines};
 use stacks::Stack;
 use takes::Takes;
@@ -351,13 +355,6 @@ pub(super) struct Flush {
     pub range: Span,
 }
 
-/// The rail pin that `stop`, a continued rail's stop, continues, in the
-/// diagram's words: "one of `stages`'s pins of \"vss\"".
-fn rail_words(taken: &[Taken], stop: &Stop) -> String {
-    stop.rail
-        .map_or_else(String::new, |k| format!("one of {}", taken[k].set))
-}
-
 /// The middle across of what `taken` stands on.
 fn middle(taken: &Taken) -> i64 {
     let w = super::taken_window(taken);
@@ -426,6 +423,31 @@ fn metal_nodes(plan: &Plan, nodes: &[ContactNode], stops: &[Stop]) -> BTreeSet<S
     own.chain(slots).cloned().collect()
 }
 
+/// The nodes of `stops`, a continued rail's by its end pin of `pieces`, the
+/// left one where it has one.
+fn stop_nodes(stops: &[Stop], pieces: &Pieces) -> Vec<String> {
+    let end = |i: usize, edge: Edge| pieces.ends.get(&(i, edge));
+    (stops.iter().enumerate())
+        .map(|(i, stop)| {
+            let rail_end = end(i, Edge::Left).or_else(|| end(i, Edge::Right));
+            rail_end.unwrap_or(&stop.node).clone()
+        })
+        .collect()
+}
+
+/// The pins on a run's own metal that its pieces land on, each with its band:
+/// its `stops`' on a contact's pin, and its continued rails' end pins, of
+/// `pieces`.
+fn pins_landed_on(stops: &[Stop], pieces: &Pieces) -> BTreeMap<String, Id> {
+    let own = stops
+        .iter()
+        .filter(|s| s.rail.is_none())
+        .filter_map(|s| Some((s.node.clone(), s.lands?)));
+    let ends =
+        (pieces.ends.iter()).filter_map(|(&(at, _), pin)| Some((pin.clone(), stops[at].lands?)));
+    own.chain(ends).collect()
+}
+
 impl<'a> Expander<'a> {
     /// The column, its label and its layer, of a column's via.
     fn column_of(&self, via: Id) -> (Id, String, String) {
@@ -458,438 +480,46 @@ impl<'a> Expander<'a> {
 
     /// Expands `run`; `None` where it is refused.
     pub(super) fn run(&mut self, run: &Run) -> Option<Made> {
-        let name = &run.name;
-        let words = &run.words;
-        let wire_layer = run.layer.clone();
         let plan = self.plan(run);
-        let taken = &plan.takes.taken;
         let mut sharers = Sharers::default();
         let nodes = self.contact_nodes(&plan, &mut sharers)?;
         self.make_points(&plan, &nodes);
         let (mut stops, landings) = self.stops(&plan, &nodes, &mut sharers)?;
         self.edge_ends(run, &mut stops);
-        let free = self.free_ends(&plan, &mut stops);
-        let anchors = self.anchors(&plan, &landings, &free, &mut stops);
+        let ends = self.free_ends(&plan, &mut stops);
+        let anchors = self.anchors(&plan, &landings, &ends, &mut stops);
         stops.retain(|s| s.mark.is_none());
         if self.refuse_lone_terminal(&plan.takes, &stops) {
             return None;
         }
-        let mut on_metal = metal_nodes(&plan, &nodes, &stops);
-        let landed = self.land_among(&plan, &nodes, &landings, &anchors, &mut on_metal);
+        let mut metal = metal_nodes(&plan, &nodes, &stops);
+        let landed = self.land_among(&plan, &nodes, &landings, &anchors, &mut metal);
         // The escapes, then the run: a paired join's is its construction's.
-        for (k, (t, node)) in taken.iter().zip(&nodes).enumerate() {
-            let (Some(side), Some(via)) = (t.side, &node.via) else {
-                continue;
-            };
-            if plan.constructed(k) {
-                continue;
-            }
-            let escape = format!("{name}/{}.escape", t.contact.name);
-            if !self.claim(&escape, t.range) {
-                continue;
-            }
-            let direction = match side {
-                Side::Up => segment::Direction::UP,
-                Side::Down => segment::Direction::DOWN,
-            };
-            self.segment(
-                &escape,
-                layer_of(t.contact),
-                &t.contact.name,
-                via,
-                direction,
-                false,
-                t.range,
-                format!("the escape from one of {} to {words}", t.set),
-            );
-        }
-        let mut pieces = Vec::new();
-        // The continued rail pins among the stops, by their places, and the
-        // pins at their ends, each made once.
-        let rails: Vec<usize> = (0..stops.len())
-            .filter(|&i| stops[i].rail.is_some())
-            .collect();
-        // A pin on the run's own metal that no continuation passes: a
-        // terminal's, or a rail pin that the run doesn't continue, as one
-        // that stands upright, which the lowering would take for the rail's
-        // own at the start of a piece that continues one.
-        let blocks = |j: usize| stops[j].pin && stops[j].rail.is_none();
-        let mut ends: BTreeMap<(usize, Edge), String> = BTreeMap::new();
-        // Each piece's segment as the lowering sizes it: a continued
-        // piece as wide as its rail is across, which parts its run from
-        // the run's own width (`straight`), and every piece as wide as a
-        // `width` statement of its net makes it on its layer, by the
-        // lowering's own rule (`straight_runs::stated_width`).
-        let stated = self.stated_width(&run.net, &wire_layer);
-        let mut sized: Vec<Segment> = Vec::new();
-        for i in 0..stops.len().saturating_sub(1) {
-            let (a, b) = (&stops[i], &stops[i + 1]);
-            // The rail that the piece continues: the nearest at or left of
-            // its left stop, rightward, where no pin stands between; else
-            // the nearest right of it, leftward, where none stands between.
-            let rightward = rails
-                .iter()
-                .rev()
-                .copied()
-                .find(|&r| r <= i)
-                .filter(|&r| (r + 1..=i).all(|j| !blocks(j)));
-            let leftward = rails
-                .iter()
-                .copied()
-                .find(|&r| r > i)
-                .filter(|&r| (i + 1..r).all(|j| !blocks(j)));
-            let (left, right) = match (rightward, leftward) {
-                (Some(_), _) => (
-                    self.continued_end(run, taken, a, i, Edge::Right, &mut ends),
-                    self.continued_end(run, taken, b, i + 1, Edge::Left, &mut ends),
-                ),
-                (None, Some(_)) => (
-                    (a.node.clone(), a.key.clone()),
-                    self.continued_end(run, taken, b, i + 1, Edge::Left, &mut ends),
-                ),
-                (None, None) => (
-                    (a.node.clone(), a.key.clone()),
-                    (b.node.clone(), b.key.clone()),
-                ),
-            };
-            let (left_node, left_key) = left;
-            let (right_node, right_key) = right;
-            // A piece that continues a rail runs from the rail's end, or
-            // from the end of the piece before it that continues it.
-            let (start, end, keys, direction, continued, what) = match (rightward, leftward) {
-                (Some(r), _) => (
-                    &left_node,
-                    &right_node,
-                    (&left_key, &right_key),
-                    segment::Direction::RIGHT,
-                    true,
-                    format!(
-                        "a piece of {words}, which continues {} rightward",
-                        rail_words(taken, &stops[r])
-                    ),
-                ),
-                (None, Some(r)) => (
-                    &right_node,
-                    &left_node,
-                    (&right_key, &left_key),
-                    segment::Direction::LEFT,
-                    true,
-                    format!(
-                        "a piece of {words}, which continues {} leftward",
-                        rail_words(taken, &stops[r])
-                    ),
-                ),
-                (None, None) => (
-                    &left_node,
-                    &right_node,
-                    (&left_key, &right_key),
-                    segment::Direction::RIGHT,
-                    false,
-                    format!("a piece of {words}"),
-                ),
-            };
-            let any_explicit = rightward
-                .and_then(|r| stops[r].rail)
-                .is_some_and(|k| taken[k].continues)
-                || leftward
-                    .and_then(|r| stops[r].rail)
-                    .is_some_and(|k| taken[k].continues)
-                || a.rail.is_some_and(|k| taken[k].continues)
-                || b.rail.is_some_and(|k| taken[k].continues);
-            let seg_continues = continued && !any_explicit;
-            let piece = format!("{name}/{}-{}", keys.0, keys.1);
-            if !self.claim(&piece, run.range) {
-                continue;
-            }
-            self.segment(
-                &piece,
-                &wire_layer,
-                start,
-                end,
-                direction,
-                seg_continues,
-                run.range,
-                what,
-            );
-            if continued {
-                self.continued_segments.insert(piece.clone());
-            }
-            // A strap's own width sizes its piece, but one that continues
-            // a cell's rail pin, which is as wide as the rail is across.
-            if let Some(width) = run.width {
-                if continued {
-                    let message = format!(
-                        "{words} is {width} nm wide by its own width, but its piece {piece} \
-                         continues a cell's rail pin, which it takes on as wide as the rail is \
-                         across: leave the width out, or join the rail by a column"
-                    );
-                    self.fail(run.range, message);
-                } else {
-                    self.size_last(width);
-                }
-            }
-            let across = match rightward.or(leftward) {
-                Some(r) if continued => stops[r].rail.map_or(0, |k| {
-                    if let Some((strip, _)) = super::checked_continuable_strip(taken[k].contact) {
-                        strip.y1 - strip.y0
-                    } else {
-                        let w = window(taken[k].contact);
-                        w.y1 - w.y0
-                    }
-                }),
-                _ => 0,
-            };
-            // The net's width overrides the rail's, as the lowering sizes
-            // the segments by the width statements after the
-            // continuations (`widths`), and refuses a continuation that it
-            // would size otherwise than its rail; a strap's own width, with
-            // which the front end holds the net's to agree, sizes the rest.
-            let across = stated
-                .or(run.width.filter(|_| !continued))
-                .unwrap_or(across);
-            sized.push(Segment {
-                name: piece.clone(),
-                layer: wire_layer.clone(),
-                start: start.clone(),
-                end: end.clone(),
-                direction: EnumValue::from(direction),
-                width: across,
-                continues: seg_continues,
-                ..Default::default()
-            });
-            pieces.push((piece, left_node.clone(), right_node.clone()));
-        }
-        for (at, stop) in stops.iter().enumerate() {
-            if let Some(k) = stop.rail
-                && taken[k].continues
-                && !ends.contains_key(&(at, Edge::Left))
-                && !ends.contains_key(&(at, Edge::Right))
-            {
-                self.fail(
-                    taken[k].range,
-                    format!(
-                        "{} requests `continues = True` on {}, but {words} emits no outward \
-                         segment from it: add another stop or an edge in `to`",
-                        taken[k].set, taken[k].contact.name
-                    ),
-                );
-            }
-        }
-        self.overhang(&free, pieces.len());
-        on_metal.extend(ends.values().cloned());
-        self.on_metal.push((wire_layer.clone(), on_metal.clone()));
-        // The pins on its own metal that its pieces land on: its stops' on
-        // a contact's pin, and its continued rails' end pins.
-        let mut pins: BTreeMap<String, Id> = stops
-            .iter()
-            .filter(|s| s.rail.is_none())
-            .filter_map(|s| Some((s.node.clone(), s.lands?)))
-            .collect();
-        for &(at, _) in ends.keys() {
-            if let (Some(band), Some(pin)) = (stops[at].lands, ends.get(&(at, Edge::Left))) {
-                pins.insert(pin.clone(), band);
-            }
-            if let (Some(band), Some(pin)) = (stops[at].lands, ends.get(&(at, Edge::Right))) {
-                pins.insert(pin.clone(), band);
-            }
-        }
-        let columns_landed = landed
-            .iter()
-            .map(|(via, a, b)| (self.variant.via(*via).column, a.clone(), b.clone()))
-            .collect();
-        let stepped_vias = self.stepped_slots(&plan.takes, &plan.stacks);
+        self.escapes(&plan, &nodes);
+        let pieces = self.pieces(&plan, &stops);
+        self.overhang(&ends, pieces.pieces.len());
+        metal.extend(pieces.ends.values().cloned());
+        self.on_metal.push((run.layer.clone(), metal.clone()));
         let made = Made {
             name: run.name.clone(),
-            stops: Vec::new(),
-            stop_ranges: Vec::new(),
-            stop_keys: Vec::new(),
-            runs: straight(&sized),
-            pieces,
-            metal: on_metal,
-            stepped_vias,
-            pins,
-            landed: columns_landed,
+            stops: stop_nodes(&stops, &pieces),
+            stop_ranges: stops.iter().map(|s| sharers.ranges(s)).collect(),
+            stop_keys: stops.iter().map(|s| sharers.keys(s)).collect(),
+            runs: straight(&pieces.sized),
+            metal,
+            stepped_vias: self.stepped_slots(&plan.takes, &plan.stacks),
+            pins: pins_landed_on(&stops, &pieces),
+            landed: landed
+                .iter()
+                .map(|(via, a, b)| (self.variant.via(*via).column, a.clone(), b.clone()))
+                .collect(),
+            pieces: pieces.pieces,
         };
         self.refuse_parted(run, &made, &landed);
-        // Collect every stop's contributing keys and spans before continued
-        // rails rewrite `stop.node` to an end pin.
-        let stop_ranges = stops.iter().map(|s| sharers.ranges(s)).collect();
-        let stop_keys = stops.iter().map(|s| sharers.keys(s)).collect();
-        // A continued rail's stop by its end pin, the left one where it
-        // has one.
-        for (i, stop) in stops.iter_mut().enumerate() {
-            if stop.rail.is_some()
-                && let Some(end) = ends
-                    .get(&(i, Edge::Left))
-                    .or_else(|| ends.get(&(i, Edge::Right)))
-            {
-                stop.node = end.clone();
-            }
-        }
-        // The accesses: a contact's envelope the vias of every contact
-        // that the wire takes, a gate strap's none. A paired join's is its
-        // construction's, its envelope the wire's other vias and its own.
-        let mut envelope: Vec<String> = Vec::new();
-        for (k, (t, node)) in taken.iter().zip(&nodes).enumerate() {
-            if let (true, Some(via)) = (t.sd, &node.via)
-                && !plan.constructed(k)
-                && !envelope.contains(via)
-            {
-                envelope.push(via.clone());
-            }
-        }
-        for (k, (t, node)) in taken.iter().zip(&nodes).enumerate() {
-            let (Some(side), Some(via)) = (t.side, &node.via) else {
-                continue;
-            };
-            if plan.constructed(k) {
-                continue;
-            }
-            let access = format!("{name}/{}", t.contact.name);
-            if !self.claim(&access, t.range) {
-                continue;
-            }
-            self.graph.accesses.push(NativeAccess {
-                name: access.clone(),
-                pin: t.contact.name.clone(),
-                landing: via.clone(),
-                side: EnumValue::from(match side {
-                    Side::Up => native_access::Side::UP,
-                    Side::Down => native_access::Side::DOWN,
-                }),
-                envelope: if t.sd { envelope.clone() } else { Vec::new() },
-                ..Default::default()
-            });
-            self.accesses.push(origin(
-                &access,
-                t.range,
-                format!("the access from {words} to one of {}", t.set),
-            ));
-        }
-        // Each pair, which the constructions make a site of the graph or
-        // its family's fallback once every statement is written: on a
-        // track, its vias land between two nodes of one straight run.
-        for (p, pair) in plan.pairs.all.iter().enumerate() {
-            let (lower, upper, family) = (pair.lower, pair.upper, pair.family);
-            let Some(site) = pair.site.clone() else {
-                continue;
-            };
-            let track = if family != constructions::DIRECT {
-                let Some((left, right)) = free.around(Construction::Pair(p)) else {
-                    continue;
-                };
-                if !made.one_run_holds(&left, &right) {
-                    let message = format!(
-                        "the vias of one of {} and one of {} land on {words} between {left} and \
-                         {right}, but no straight run of it holds both, as the lowering finds \
-                         them: a fault of the expansion's",
-                        taken[upper].set, taken[lower].set
-                    );
-                    self.fail(taken[upper].range, message);
-                    continue;
-                }
-                Some((left, right))
-            } else {
-                None
-            };
-            let end = |k: usize| super::opposing::End {
-                pin: taken[k].contact.name.clone(),
-                origin_pin: self.origin_pin(&taken[k]),
-                joins: plan.takes.ranges_of(k),
-                set: taken[k].set.clone(),
-            };
-            let escape = layer_of(taken[upper].contact).to_string();
-            let feet = family == constructions::FEET_ON_TRACK;
-            let access = |t: &Taken| {
-                if t.sd && !feet {
-                    constructions::Access {
-                        envelope: envelope.clone(),
-                        own_vias: true,
-                    }
-                } else {
-                    constructions::Access::default()
-                }
-            };
-            self.opposing.push(super::opposing::Opposing {
-                site,
-                family,
-                net: run.net.clone(),
-                upper: end(upper),
-                lower: end(lower),
-                pitch: self.pitch(&escape),
-                escape,
-                wire: wire_layer.clone(),
-                track,
-                offset: middle(&taken[upper]) - middle(&taken[lower]),
-                allowed: if feet {
-                    self.feet_allowed(&taken[upper], &taken[lower])
-                } else {
-                    self.allowed(&taken[upper], &taken[lower])
-                },
-                accesses: if feet {
-                    BTreeMap::new()
-                } else {
-                    [
-                        ("upper_pin".to_string(), access(&taken[upper])),
-                        ("lower_pin".to_string(), access(&taken[lower])),
-                    ]
-                    .into()
-                },
-                words: words.clone(),
-                promoted: pair.opened,
-            });
-        }
-        // Each stepped via stack, which the constructions make a site of
-        // the graph once every statement is written: its upper via lands
-        // between two nodes of one straight run.
-        for (s, stack) in plan.stacks.iter().enumerate() {
-            let t = &taken[stack.join];
-            let Some((left, right)) = free.around(Construction::Stack(s)) else {
-                continue;
-            };
-            if !made.one_run_holds(&left, &right) {
-                let message = format!(
-                    "the stack of vias of one of {} lands on {words} between {left} and {right}, \
-                     but no straight run of it holds both, as the lowering finds them: a fault \
-                     of the expansion's",
-                    t.set
-                );
-                self.fail(t.range, message);
-                continue;
-            }
-            let layer = layer_of(t.contact).to_string();
-            let Some(mid) = self.stack_mid(&layer, &wire_layer) else {
-                continue;
-            };
-            self.stepped.push(super::stepped::Stepped {
-                site: stack.site.clone(),
-                net: run.net.clone(),
-                pin: t.contact.name.clone(),
-                origin_pin: self.origin_pin(t),
-                range: t.range,
-                set: t.set.clone(),
-                bottom: layer,
-                mid,
-                top: wire_layer.clone(),
-                track: (left, right),
-                below: t.side == Some(Side::Up),
-                access: if t.sd {
-                    constructions::Access {
-                        envelope: envelope.clone(),
-                        own_vias: true,
-                    }
-                } else {
-                    constructions::Access::default()
-                },
-                words: words.clone(),
-            });
-        }
-        Some(Made {
-            stops: stops.into_iter().map(|s| s.node).collect(),
-            stop_ranges,
-            stop_keys,
-            ..made
-        })
+        let envelope = self.accesses(&plan, &nodes);
+        self.write_pairs(&plan, &made, &ends, &envelope);
+        self.write_stacks(&plan, &made, &ends, &envelope);
+        Some(made)
     }
 
     /// The width that a `width` statement of `net` gives its segments on
@@ -957,41 +587,6 @@ impl<'a> Expander<'a> {
                 )
             })
             .collect()
-    }
-
-    /// The node and the key of `stop`, the run's stop at place `at`, on
-    /// the side `edge` of it: where it is a cell's rail pin that the run
-    /// continues, the pin at that end of the rail, its source the rail's
-    /// contact, made once (`ends`), named after the run, the contact and
-    /// the end, as a rail's metal taken on beyond its ends starts at a pin
-    /// at that end (`super::joins`); else its own node and key.
-    fn continued_end(
-        &mut self,
-        run: &Run,
-        taken: &[Taken],
-        stop: &Stop,
-        at: usize,
-        edge: Edge,
-        ends: &mut BTreeMap<(usize, Edge), String>,
-    ) -> (String, String) {
-        let Some(k) = stop.rail else {
-            return (stop.node.clone(), stop.key.clone());
-        };
-        let t = &taken[k];
-        let key = format!("{}.{edge}_end", t.contact.name);
-        if let Some(pin) = ends.get(&(at, edge)) {
-            return (pin.clone(), key);
-        }
-        let pin = format!("{}/{key}", run.name);
-        let what = format!(
-            "the pin at the {edge} end of one of {}, a cell's rail pin, which {} continues",
-            t.set, run.words
-        );
-        // A name that another thing has is refused at both places, and the
-        // pieces from it would name no node: refused with them.
-        self.rail_pin_with_continues(&pin, &t.contact.name, t.continues, t.range, what);
-        ends.insert((at, edge), pin.clone());
-        (pin, key)
     }
 
     /// The name of the station where `column` joins `line`.

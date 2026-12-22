@@ -3,12 +3,16 @@
 
 //! Which of a wire's joins open as stepped via stacks (stepped.rs).
 
+use stick_frontend::variant::Side;
+
 use super::super::stepped;
+use super::accesses::site_access;
+use super::ends::Ends;
 use super::facing::Facing;
 use super::pairs::Pairs;
 use super::spines::Rises;
 use super::takes::Takes;
-use super::{Expander, Part, SteppedSlots, middle};
+use super::{Construction, Expander, Made, Part, Plan, SteppedSlots, middle};
 use crate::contacts::layer_of;
 
 /// A join of a wire's that opens as a stepped via stack, by its index among
@@ -117,5 +121,55 @@ impl Expander<'_> {
                 }
             })
             .collect()
+    }
+
+    /// Records each stepped via stack of the run of `plan`, which the
+    /// constructions make a site of the graph once every statement is written
+    /// (stepped.rs): its upper via lands between two nodes, of `ends`, of one
+    /// straight run of the run as `made`. `envelope` is that of the wire's
+    /// other contacts' accesses.
+    pub(super) fn write_stacks(
+        &mut self,
+        plan: &Plan,
+        made: &Made,
+        ends: &Ends,
+        envelope: &[String],
+    ) {
+        let run = plan.takes.run;
+        for (s, stack) in plan.stacks.iter().enumerate() {
+            let t = &plan.takes.taken[stack.join];
+            let Some((left, right)) = ends.around(Construction::Stack(s)) else {
+                continue;
+            };
+            if !made.one_run_holds(&left, &right) {
+                let message = format!(
+                    "the stack of vias of one of {} lands on {} between {left} and {right}, but \
+                     no straight run of it holds both, as the lowering finds them: a fault of \
+                     the expansion's",
+                    t.set, run.words
+                );
+                self.fail(t.range, message);
+                continue;
+            }
+            let layer = layer_of(t.contact).to_string();
+            let Some(mid) = self.stack_mid(&layer, &run.layer) else {
+                continue;
+            };
+            self.stepped.push(stepped::Stepped {
+                site: stack.site.clone(),
+                net: run.net.clone(),
+                pin: t.contact.name.clone(),
+                origin_pin: self.origin_pin(t),
+                range: t.range,
+                set: t.set.clone(),
+                bottom: layer,
+                mid,
+                top: run.layer.clone(),
+                track: (left, right),
+                below: t.side == Some(Side::Up),
+                access: site_access(t, envelope),
+                words: run.words.clone(),
+            });
+        }
     }
 }

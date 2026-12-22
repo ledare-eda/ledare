@@ -28,10 +28,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use stick_frontend::variant::{Id, Side};
 
 use super::super::opposing;
+use super::accesses::site_access;
+use super::ends::Ends;
 use super::facing::{Facing, face, feet_face};
 use super::spines::{Rises, Spines};
 use super::takes::Takes;
-use super::{Expander, Part, Taken, middle};
+use super::{Construction, Expander, Made, Part, Plan, Taken, middle};
 use crate::contacts::{layer_of, window};
 
 /// Two of a run's joins that a construction joins, by their indices among
@@ -452,5 +454,81 @@ impl Expander<'_> {
             && slots
                 .iter()
                 .all(|(slot, range)| slot.as_ref().is_none_or(|slot| self.claim(slot, *range)))
+    }
+
+    /// Records each pair of the run of `plan`, which the constructions make a
+    /// site of the graph or its family's fallback once every statement is
+    /// written (opposing.rs): on a track, its vias land between two nodes, of
+    /// `ends`, of one straight run of the run as `made`. `envelope` is that of
+    /// the wire's other contacts' accesses.
+    pub(super) fn write_pairs(
+        &mut self,
+        plan: &Plan,
+        made: &Made,
+        ends: &Ends,
+        envelope: &[String],
+    ) {
+        let run = plan.takes.run;
+        for (p, pair) in plan.pairs.all.iter().enumerate() {
+            let Some(site) = pair.site.clone() else {
+                continue;
+            };
+            let upper = &plan.takes.taken[pair.upper];
+            let lower = &plan.takes.taken[pair.lower];
+            let track = if pair.family == constructions::DIRECT {
+                None
+            } else {
+                let Some((left, right)) = ends.around(Construction::Pair(p)) else {
+                    continue;
+                };
+                if !made.one_run_holds(&left, &right) {
+                    let message = format!(
+                        "the vias of one of {} and one of {} land on {} between {left} and \
+                         {right}, but no straight run of it holds both, as the lowering finds \
+                         them: a fault of the expansion's",
+                        upper.set, lower.set, run.words
+                    );
+                    self.fail(upper.range, message);
+                    continue;
+                }
+                Some((left, right))
+            };
+            let end = |k: usize| opposing::End {
+                pin: plan.takes.taken[k].contact.name.clone(),
+                origin_pin: self.origin_pin(&plan.takes.taken[k]),
+                joins: plan.takes.ranges_of(k),
+                set: plan.takes.taken[k].set.clone(),
+            };
+            let escape = layer_of(upper.contact).to_string();
+            let feet = pair.family == constructions::FEET_ON_TRACK;
+            self.opposing.push(opposing::Opposing {
+                site,
+                family: pair.family,
+                net: run.net.clone(),
+                upper: end(pair.upper),
+                lower: end(pair.lower),
+                pitch: self.pitch(&escape),
+                escape,
+                wire: run.layer.clone(),
+                track,
+                offset: middle(upper) - middle(lower),
+                allowed: if feet {
+                    self.feet_allowed(upper, lower)
+                } else {
+                    self.allowed(upper, lower)
+                },
+                accesses: if feet {
+                    BTreeMap::new()
+                } else {
+                    [
+                        ("upper_pin".to_string(), site_access(upper, envelope)),
+                        ("lower_pin".to_string(), site_access(lower, envelope)),
+                    ]
+                    .into()
+                },
+                words: run.words.clone(),
+                promoted: pair.opened,
+            });
+        }
     }
 }
