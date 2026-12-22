@@ -7,7 +7,9 @@
 use std::collections::BTreeSet;
 
 use circuit_references::Leaf;
-use procedural_host::{Call, Keywords, described, known_keywords, no_keywords, str_of, strs};
+use procedural_host::{
+    Call, Keywords, Place, described, known_keywords, no_keywords, str_of, strs,
+};
 use starlark::environment::GlobalsBuilder;
 use starlark::eval::Evaluator;
 use starlark::starlark_module;
@@ -22,6 +24,7 @@ use super::declared::{
     TrackedDecl, TrackedDeclKind,
 };
 use crate::host::Layout;
+use crate::recorder::Recorder;
 use crate::words::layout_call;
 
 fn validate_identifier_key(
@@ -41,6 +44,143 @@ fn validate_identifier_key(
         )));
     }
     Ok(s.to_string())
+}
+
+/// `item` of `interface(<argument> = [...])`, which must be the declaration of
+/// one of `words`, as `wanted` writes them.
+fn listed_decl<'v>(
+    call: &Call,
+    argument: &str,
+    item: Value<'v>,
+    words: &[&str],
+    wanted: &str,
+) -> starlark::Result<&'v DeclValue> {
+    let Some(decl) = DeclValue::from_value(item) else {
+        return Err(call.fail(format!(
+            "`{argument}` contains {}: expected {wanted}",
+            described(item)
+        )));
+    };
+    if !words.contains(&decl.word) {
+        return Err(call.fail(format!(
+            "`{argument}` contains `{}()`: expected {wanted}",
+            decl.word
+        )));
+    }
+    Ok(decl)
+}
+
+/// The declarations of `interface(ports = [...])`, by id.
+fn listed_ports(call: &Call, keywords: &Keywords<'_>) -> starlark::Result<Vec<usize>> {
+    let ports_val = keywords
+        .get("ports")
+        .ok_or_else(|| call.fail("`interface` requires `ports = [...]`"))?;
+    let wanted = "`port(...)`, `forward(...)`, or `forward_group(...)` declarations";
+    let Some(ports_list) = ListRef::from_value(ports_val) else {
+        return Err(call.fail(format!(
+            "`ports` is {}: expected a list of {wanted}",
+            described(ports_val)
+        )));
+    };
+    let words = ["port", "forward", "forward_group"];
+    let mut ports = Vec::with_capacity(ports_list.len());
+    for item in ports_list.content() {
+        ports.push(listed_decl(call, "ports", *item, &words, wanted)?.id);
+    }
+    Ok(ports)
+}
+
+/// The lines of `interface(landmarks = {...})`, each at its landmark's name.
+fn listed_landmarks(
+    call: &Call,
+    keywords: &Keywords<'_>,
+) -> starlark::Result<Vec<(String, ScriptLine, Place)>> {
+    let mut landmarks = Vec::new();
+    if let Some(lm_val) = keywords.given("landmarks") {
+        let Some(dict) = DictRef::from_value(lm_val) else {
+            return Err(call.fail(format!(
+                "`landmarks` is {}: expected a dict of landmark name to line expression",
+                described(lm_val)
+            )));
+        };
+        let mut seen = BTreeSet::new();
+        for (k, v) in dict.iter() {
+            let key = validate_identifier_key(call, "landmarks", k)?;
+            if !seen.insert(key.clone()) {
+                return Err(call.fail(format!("`landmarks` defines duplicate key {key:?}")));
+            }
+            let Some(lv) = LineValue::from_value(v) else {
+                let hint = if v.unpack_str().is_some() {
+                    " (a bare string is not a line; use `axis(...)`, `midline(...)`, \
+                     `landmark(...)`, or `landmark_of(...)`)"
+                } else {
+                    ""
+                };
+                return Err(call.fail(format!(
+                    "`landmarks[{key:?}]` is {}: expected a line expression{hint}",
+                    described(v)
+                )));
+            };
+            landmarks.push((key, lv.0.clone(), call.place.clone()));
+        }
+    }
+    Ok(landmarks)
+}
+
+/// The declarations of `interface(guarantees = [...])`, by id. A guaranteed
+/// line is one that the interface publishes.
+fn listed_guarantees(
+    call: &Call,
+    keywords: &Keywords<'_>,
+    recorder: &Recorder,
+) -> starlark::Result<Vec<usize>> {
+    let mut guarantees = Vec::new();
+    let Some(g_val) = keywords.given("guarantees") else {
+        return Ok(guarantees);
+    };
+    let wanted = "`abut(...)`, `line_at(...)`, `continuable(...)`, `reaches(...)`, or \
+                  `reaches_group(...)`";
+    let Some(list) = ListRef::from_value(g_val) else {
+        return Err(call.fail(format!(
+            "`guarantees` is {}: expected a list of {wanted} declarations",
+            described(g_val)
+        )));
+    };
+    let words = ["abut", "line_at", "continuable", "reaches", "reaches_group"];
+    for item in list.content() {
+        let decl = listed_decl(call, "guarantees", *item, &words, wanted)?;
+        if let TrackedDeclKind::LineAt { line, .. } = &recorder.interface_decls[decl.id].kind
+            && !matches!(line.as_ref(), ScriptLine::Landmark { .. })
+        {
+            return Err(call.fail(
+                "`line_at` inside `guarantees` must reference a local `landmark(\"...\")`: \
+                 publish the line in `landmarks = {\"<name>\": ...}` first and pass \
+                 `landmark(\"<name>\")` to `line_at`",
+            ));
+        }
+        guarantees.push(decl.id);
+    }
+    Ok(guarantees)
+}
+
+/// The declarations of `interface(requires_from_parent = [...])`, by id.
+fn listed_requirements(call: &Call, keywords: &Keywords<'_>) -> starlark::Result<Vec<usize>> {
+    let mut requirements = Vec::new();
+    let Some(r_val) = keywords.given("requires_from_parent") else {
+        return Ok(requirements);
+    };
+    let wanted = "`connect(...)` declarations";
+    let Some(list) = ListRef::from_value(r_val) else {
+        return Err(call.fail(format!(
+            "`requires_from_parent` is {}: expected a list of {wanted}",
+            described(r_val)
+        )));
+    };
+    for item in list.content() {
+        let decl = listed_decl(call, "requires_from_parent", *item, &["connect"], wanted)?;
+        requirements.push(decl.id);
+    }
+    Ok(requirements)
 }
 
 #[starlark_module]
@@ -357,133 +497,11 @@ pub(super) fn port_words(builder: &mut GlobalsBuilder) {
             &keywords,
             &["ports", "landmarks", "guarantees", "requires_from_parent"],
         )?;
-        let ports_val = keywords
-            .get("ports")
-            .ok_or_else(|| call.fail("`interface` requires `ports = [...]`"))?;
-        let Some(ports_list) = ListRef::from_value(ports_val) else {
-            return Err(call.fail(format!(
-                "`ports` is {}: expected a list of `port(...)`, `forward(...)`, or \
-                 `forward_group(...)` declarations",
-                described(ports_val)
-            )));
-        };
-        let mut ports = Vec::with_capacity(ports_list.len());
-        for item in ports_list.content() {
-            let Some(decl) = DeclValue::from_value(*item) else {
-                return Err(call.fail(format!(
-                    "`ports` contains {}: expected `port(...)`, `forward(...)`, or \
-                     `forward_group(...)` declarations",
-                    described(*item)
-                )));
-            };
-            if !matches!(decl.word, "port" | "forward" | "forward_group") {
-                return Err(call.fail(format!(
-                    "`ports` contains `{}()`: expected `port(...)`, `forward(...)`, or \
-                     `forward_group(...)` declarations",
-                    decl.word
-                )));
-            }
-            ports.push(decl.id);
-        }
-
-        let mut landmarks = Vec::new();
-        if let Some(lm_val) = keywords.given("landmarks") {
-            let Some(dict) = DictRef::from_value(lm_val) else {
-                return Err(call.fail(format!(
-                    "`landmarks` is {}: expected a dict of landmark name to line expression",
-                    described(lm_val)
-                )));
-            };
-            let mut seen = BTreeSet::new();
-            for (k, v) in dict.iter() {
-                let key = validate_identifier_key(&call, "landmarks", k)?;
-                if !seen.insert(key.clone()) {
-                    return Err(call.fail(format!("`landmarks` defines duplicate key {key:?}")));
-                }
-                let Some(lv) = LineValue::from_value(v) else {
-                    let hint = if v.unpack_str().is_some() {
-                        " (a bare string is not a line; use `axis(...)`, `midline(...)`, \
-                         `landmark(...)`, or `landmark_of(...)`)"
-                    } else {
-                        ""
-                    };
-                    return Err(call.fail(format!(
-                        "`landmarks[{key:?}]` is {}: expected a line expression{hint}",
-                        described(v)
-                    )));
-                };
-                landmarks.push((key, lv.0.clone(), call.place.clone()));
-            }
-        }
-
+        let ports = listed_ports(&call, &keywords)?;
+        let landmarks = listed_landmarks(&call, &keywords)?;
         let layout = Layout::of(call.host);
-        let mut guarantees = Vec::new();
-        if let Some(g_val) = keywords.given("guarantees") {
-            let Some(list) = ListRef::from_value(g_val) else {
-                return Err(call.fail(format!(
-                    "`guarantees` is {}: expected a list of `abut(...)`, `line_at(...)`, \
-                     `continuable(...)`, `reaches(...)`, or `reaches_group(...)` declarations",
-                    described(g_val)
-                )));
-            };
-            let recorder = layout.recorder.borrow();
-            for item in list.content() {
-                let Some(decl) = DeclValue::from_value(*item) else {
-                    return Err(call.fail(format!(
-                        "`guarantees` contains {}: expected `abut(...)`, `line_at(...)`, \
-                         `continuable(...)`, `reaches(...)`, or `reaches_group(...)`",
-                        described(*item)
-                    )));
-                };
-                if !matches!(
-                    decl.word,
-                    "abut" | "line_at" | "continuable" | "reaches" | "reaches_group"
-                ) {
-                    return Err(call.fail(format!(
-                        "`guarantees` contains `{}()`: expected `abut(...)`, `line_at(...)`, \
-                         `continuable(...)`, `reaches(...)`, or `reaches_group(...)`",
-                        decl.word
-                    )));
-                }
-                if let TrackedDeclKind::LineAt { line, .. } =
-                    &recorder.interface_decls[decl.id].kind
-                    && !matches!(line.as_ref(), ScriptLine::Landmark { .. })
-                {
-                    return Err(call.fail(
-                        "`line_at` inside `guarantees` must reference a local `landmark(\"...\")`: \
-                         publish the line in `landmarks = {\"<name>\": ...}` first and pass \
-                         `landmark(\"<name>\")` to `line_at`",
-                    ));
-                }
-                guarantees.push(decl.id);
-            }
-        }
-
-        let mut requires_from_parent = Vec::new();
-        if let Some(r_val) = keywords.given("requires_from_parent") {
-            let Some(list) = ListRef::from_value(r_val) else {
-                return Err(call.fail(format!(
-                    "`requires_from_parent` is {}: expected a list of `connect(...)` declarations",
-                    described(r_val)
-                )));
-            };
-            for item in list.content() {
-                let Some(decl) = DeclValue::from_value(*item) else {
-                    return Err(call.fail(format!(
-                        "`requires_from_parent` contains {}: expected `connect(...)` declarations",
-                        described(*item)
-                    )));
-                };
-                if decl.word != "connect" {
-                    return Err(call.fail(format!(
-                        "`requires_from_parent` contains `{}()`: expected `connect(...)` \
-                         declarations",
-                        decl.word
-                    )));
-                }
-                requires_from_parent.push(decl.id);
-            }
-        }
+        let guarantees = listed_guarantees(&call, &keywords, &layout.recorder.borrow())?;
+        let requires_from_parent = listed_requirements(&call, &keywords)?;
 
         let id = {
             let mut recorder = layout.recorder.borrow_mut();

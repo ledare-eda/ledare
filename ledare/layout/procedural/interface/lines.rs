@@ -22,37 +22,79 @@ use placed_rust_proto::ledare::rows::{Row, Rows};
 use procedural_host::{Diagnostic, Place};
 
 use super::access::{resolve_pin_set_single_site, segment_orientation};
-use super::bound_u32;
-use super::declared::{ScriptLandmarkTarget, ScriptLine, ScriptLineCoord, ScriptMidlineSource};
+use super::declared::{
+    ScriptLandmarkTarget, ScriptLine, ScriptLineCoord, ScriptMidlineSource, TrackedDecl,
+    TrackedDeclKind,
+};
 use super::placed::{PlacedSiteValue, intervening_subcell_for_instance, subcell_landmarks_hint};
+use super::{Scope, Written, bound_u32};
 use crate::host::Inputs;
 use crate::recorder::Recorder;
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn resolve_line_at(
-    inputs: &Inputs,
-    recorder: &Recorder,
-    run_members: &BTreeMap<String, Vec<String>>,
-    landmarks: &[(String, ScriptLine, Place)],
-    line: &ScriptLine,
+/// A line expression resolved: its authored line and, where the lowering can
+/// hold it to a coordinate, the source of its `BoundLine`.
+type ResolvedLine = (AuthoredLine, Option<bound_line::Source>);
+
+/// A `line_at(...)` that sets a coordinate.
+pub(super) struct LineAt<'a> {
+    pub line: &'a ScriptLine,
     coord: ScriptLineCoord,
     at_nm: i64,
-    guaranteed: bool,
-    guaranteed_landmark: String,
-    place: &Place,
+    pub place: &'a Place,
+}
+
+impl<'a> LineAt<'a> {
+    /// `decl` as a `line_at(...)`; none where it is another word's or its
+    /// coordinate is None, which constrains nothing.
+    pub(super) fn of(decl: &'a TrackedDecl) -> Option<Self> {
+        match &decl.kind {
+            TrackedDeclKind::LineAt {
+                line,
+                coord,
+                value: Some(at_nm),
+            } => Some(LineAt {
+                line,
+                coord: *coord,
+                at_nm: *at_nm,
+                place: &decl.place,
+            }),
+            _ => None,
+        }
+    }
+}
+
+/// Writes `at` as a line position and, where the lowering can hold its line, as
+/// a `BoundLine`. `guaranteed` names the landmark by which the interface
+/// guarantees the position; none for a local statement.
+pub(super) fn author_line_at(
+    scope: Scope<'_>,
+    recorder: &Recorder,
+    at: &LineAt<'_>,
+    guaranteed: Option<String>,
+    written: &mut Written,
+    errors: &mut Vec<Diagnostic>,
+) {
+    if let Some((position, bound)) = resolve_line_at(scope, recorder, at, guaranteed, errors) {
+        written.authored.line_positions.push(position);
+        written.bound_lines.extend(bound);
+    }
+}
+
+fn resolve_line_at(
+    scope: Scope<'_>,
+    recorder: &Recorder,
+    at: &LineAt<'_>,
+    guaranteed: Option<String>,
     errors: &mut Vec<Diagnostic>,
 ) -> Option<(AuthoredLineAt, Option<BoundLine>)> {
-    let (authored_line, _) = resolve_script_line(
-        inputs,
-        recorder,
-        run_members,
-        landmarks,
+    let LineAt {
         line,
-        false,
-        errors,
-    )?;
-    let (resolved_line, bound_source) =
-        resolve_script_line(inputs, recorder, run_members, landmarks, line, true, errors)?;
+        coord,
+        at_nm,
+        place,
+    } = *at;
+    let (authored_line, _) = resolve_script_line(scope, recorder, line, false, errors)?;
+    let (resolved_line, bound_source) = resolve_script_line(scope, recorder, line, true, errors)?;
     let want_axis = match coord {
         ScriptLineCoord::X => ProtoAxis::AXIS_VERTICAL,
         ScriptLineCoord::Y => ProtoAxis::AXIS_HORIZONTAL,
@@ -76,10 +118,9 @@ pub(super) fn resolve_line_at(
         ));
         return None;
     }
-    let label = if guaranteed && !guaranteed_landmark.is_empty() {
-        format!("landmark({guaranteed_landmark:?})")
-    } else {
-        authored_line.label.clone()
+    let label = match &guaranteed {
+        Some(landmark) if !landmark.is_empty() => format!("landmark({landmark:?})"),
+        _ => authored_line.label.clone(),
     };
     let bound = bound_source.map(|src| BoundLine {
         label: label.clone(),
@@ -97,8 +138,8 @@ pub(super) fn resolve_line_at(
             axis: EnumValue::from(want_axis),
             at_nm,
             line: MessageField::some(authored_line),
-            guaranteed,
-            guaranteed_landmark,
+            guaranteed: guaranteed.is_some(),
+            guaranteed_landmark: guaranteed.unwrap_or_default(),
             start: bound_u32(place.call.start),
             end: bound_u32(place.call.end),
             ..Default::default()
@@ -107,140 +148,55 @@ pub(super) fn resolve_line_at(
     ))
 }
 
+/// `kind`, as the line called `label` along `axis`, written at `place`.
+fn author_line(
+    label: String,
+    axis: ProtoAxis,
+    place: &Place,
+    kind: authored_line::Kind,
+) -> AuthoredLine {
+    AuthoredLine {
+        label,
+        axis: EnumValue::from(axis),
+        start: bound_u32(place.call.start),
+        end: bound_u32(place.call.end),
+        kind: Some(kind),
+        ..Default::default()
+    }
+}
+
+/// Resolves a line expression. A local `landmark(...)` stays a reference to
+/// its name, or, where `follow_landmarks` is set, is resolved to the line that
+/// it names in the end.
 pub(super) fn resolve_script_line(
-    inputs: &Inputs,
+    scope: Scope<'_>,
     recorder: &Recorder,
-    run_members: &BTreeMap<String, Vec<String>>,
-    landmarks: &[(String, ScriptLine, Place)],
     line: &ScriptLine,
     follow_landmarks: bool,
     errors: &mut Vec<Diagnostic>,
-) -> Option<(AuthoredLine, Option<bound_line::Source>)> {
+) -> Option<ResolvedLine> {
     match line {
         ScriptLine::Landmark { name, place } => {
-            let found = landmarks.iter().find(|(n, ..)| n == name);
-            let Some((_, target_line, _)) = found else {
-                let port_hint = if inputs.module().ports.iter().any(|p| p.name == *name) {
-                    " (a port of the same name is not a landmark; declare it in `landmarks`)"
-                } else {
-                    ""
-                };
-                errors.push(Diagnostic::at(
-                    place,
-                    format!("unknown landmark {name:?}{port_hint}"),
-                ));
-                return None;
-            };
-            if follow_landmarks {
-                let mut cur = target_line;
-                let mut seen: BTreeSet<&str> = BTreeSet::from([name.as_str()]);
-                while let ScriptLine::Landmark { name: next, .. } = cur {
-                    if !seen.insert(next.as_str()) {
-                        return None;
-                    }
-                    cur = &landmarks.iter().find(|(n, ..)| n == next)?.1;
-                }
-                return resolve_script_line(
-                    inputs,
-                    recorder,
-                    run_members,
-                    landmarks,
-                    cur,
-                    true,
-                    errors,
-                );
-            }
-            Some((
-                AuthoredLine {
-                    label: format!("landmark({name:?})"),
-                    axis: EnumValue::from(ProtoAxis::AXIS_UNSPECIFIED),
-                    start: bound_u32(place.call.start),
-                    end: bound_u32(place.call.end),
-                    kind: Some(authored_line::Kind::LocalLandmark(name.clone())),
-                    ..Default::default()
-                },
-                None,
-            ))
+            resolve_landmark(scope, recorder, name, place, follow_landmarks, errors)
         }
         ScriptLine::Axis {
             correspondence,
             place,
-        } => {
-            let matches: Vec<&graph_rust_proto::ledare::routing::Correspondence> = recorder
-                .routing
-                .graph
-                .correspondences
-                .iter()
-                .filter(|c| c.name == *correspondence)
-                .collect();
-            let [corr] = matches.as_slice() else {
-                errors.push(Diagnostic::at(
-                    place,
-                    format!(
-                        "`axis({correspondence:?})` does not name a unique checked mirror \
-                         correspondence (found {})",
-                        matches.len()
-                    ),
-                ));
-                return None;
-            };
-            let axis = match corr.transform.as_known() {
-                Some(correspondence::Transform::MIRROR_X) => ProtoAxis::AXIS_VERTICAL,
-                Some(correspondence::Transform::MIRROR_Y) => ProtoAxis::AXIS_HORIZONTAL,
-                Some(correspondence::Transform::HALF_TURN) => {
-                    errors.push(Diagnostic::at(
-                        place,
-                        format!(
-                            "`axis({correspondence:?})` names a `half_turn`, not a reflection \
-                             mirror (`mirror_x` or `mirror_y`)"
-                        ),
-                    ));
-                    return None;
-                }
-                _ => {
-                    errors.push(Diagnostic::at(
-                        place,
-                        format!("`axis({correspondence:?})` has unknown transform"),
-                    ));
-                    return None;
-                }
-            };
-            let mirror = MirrorAxis {
-                name: correspondence.clone(),
-                sources: vec![MirrorSource {
-                    kind: Some(mirror_source::Kind::Correspondence(correspondence.clone())),
-                    ..Default::default()
-                }],
-                ..Default::default()
-            };
-            Some((
-                AuthoredLine {
-                    label: format!("axis({correspondence:?})"),
-                    axis: EnumValue::from(axis),
-                    start: bound_u32(place.call.start),
-                    end: bound_u32(place.call.end),
-                    kind: Some(authored_line::Kind::Mirror(Box::new(mirror.clone()))),
-                    ..Default::default()
-                },
-                Some(bound_line::Source::Mirror(Box::new(mirror))),
-            ))
-        }
+        } => resolve_axis(recorder, correspondence, place, errors),
         ScriptLine::LandmarkOf {
             target,
             name,
             place,
         } => {
             let (src, axis, term) =
-                resolve_landmark_of_source(inputs, recorder, target, name, place, errors)?;
+                resolve_landmark_of_source(scope.inputs, recorder, target, name, place, errors)?;
             Some((
-                AuthoredLine {
-                    label: src.label.clone(),
-                    axis: EnumValue::from(axis),
-                    start: bound_u32(place.call.start),
-                    end: bound_u32(place.call.end),
-                    kind: Some(authored_line::Kind::Single(Box::new(src))),
-                    ..Default::default()
-                },
+                author_line(
+                    src.label.clone(),
+                    axis,
+                    place,
+                    authored_line::Kind::Single(Box::new(src)),
+                ),
                 term.map(|t| bound_line::Source::Single(Box::new(t))),
             ))
         }
@@ -248,69 +204,181 @@ pub(super) fn resolve_script_line(
             first,
             second,
             place,
-        } => {
-            let (s1, a1, t1) =
-                resolve_midline_source(inputs, recorder, run_members, first, place, errors)?;
-            let Some(second) = second else {
-                return Some((
-                    AuthoredLine {
-                        label: format!("midline({})", s1.label),
-                        axis: EnumValue::from(a1),
-                        start: bound_u32(place.call.start),
-                        end: bound_u32(place.call.end),
-                        kind: Some(authored_line::Kind::Single(Box::new(s1))),
-                        ..Default::default()
-                    },
-                    t1.map(|t| bound_line::Source::Single(Box::new(t))),
-                ));
-            };
-            let (s2, a2, t2) =
-                resolve_midline_source(inputs, recorder, run_members, second, place, errors)?;
-            let axis = match (a1, a2) {
-                (ProtoAxis::AXIS_UNSPECIFIED, other) | (other, ProtoAxis::AXIS_UNSPECIFIED) => {
-                    other
-                }
-                (a, b) if a == b => a,
-                _ => {
-                    errors.push(Diagnostic::at(
-                        place,
-                        format!(
-                            "`midline({}, {})` combines perpendicular lines ({a1:?} and {a2:?})",
-                            s1.label, s2.label
-                        ),
-                    ));
-                    return None;
-                }
-            };
-            let bound = match (t1, t2) {
-                (Some(ft), Some(st)) => {
-                    Some(bound_line::Source::Midpoint(Box::new(LineMidpoint {
-                        first: MessageField::some(ft),
-                        second: MessageField::some(st),
-                        ..Default::default()
-                    })))
-                }
-                _ => None,
-            };
-            Some((
-                AuthoredLine {
-                    label: format!("midline({}, {})", s1.label, s2.label),
-                    axis: EnumValue::from(axis),
-                    start: bound_u32(place.call.start),
-                    end: bound_u32(place.call.end),
-                    kind: Some(authored_line::Kind::Midpoint(Box::new(
-                        AuthoredLineMidpoint {
-                            first: MessageField::some(s1),
-                            second: MessageField::some(s2),
-                            ..Default::default()
-                        },
-                    ))),
-                    ..Default::default()
-                },
-                bound,
-            ))
-        }
+        } => resolve_midline(scope, recorder, first, second.as_deref(), place, errors),
     }
+}
+
+/// Resolves `landmark(name)`, a landmark of the returned interface.
+fn resolve_landmark(
+    scope: Scope<'_>,
+    recorder: &Recorder,
+    name: &str,
+    place: &Place,
+    follow_landmarks: bool,
+    errors: &mut Vec<Diagnostic>,
+) -> Option<ResolvedLine> {
+    let found = scope.landmarks.iter().find(|(n, ..)| n == name);
+    let Some((_, target_line, _)) = found else {
+        let port_hint = if scope.inputs.module().ports.iter().any(|p| p.name == *name) {
+            " (a port of the same name is not a landmark; declare it in `landmarks`)"
+        } else {
+            ""
+        };
+        errors.push(Diagnostic::at(
+            place,
+            format!("unknown landmark {name:?}{port_hint}"),
+        ));
+        return None;
+    };
+    if follow_landmarks {
+        let mut cur = target_line;
+        let mut seen: BTreeSet<&str> = BTreeSet::from([name]);
+        while let ScriptLine::Landmark { name: next, .. } = cur {
+            if !seen.insert(next.as_str()) {
+                return None;
+            }
+            cur = &scope.landmarks.iter().find(|(n, ..)| n == next)?.1;
+        }
+        return resolve_script_line(scope, recorder, cur, true, errors);
+    }
+    Some((
+        author_line(
+            format!("landmark({name:?})"),
+            ProtoAxis::AXIS_UNSPECIFIED,
+            place,
+            authored_line::Kind::LocalLandmark(name.to_string()),
+        ),
+        None,
+    ))
+}
+
+/// Resolves `axis(correspondence)`, the axis of a checked reflection.
+fn resolve_axis(
+    recorder: &Recorder,
+    correspondence: &str,
+    place: &Place,
+    errors: &mut Vec<Diagnostic>,
+) -> Option<ResolvedLine> {
+    let matches: Vec<&graph_rust_proto::ledare::routing::Correspondence> = recorder
+        .routing
+        .graph
+        .correspondences
+        .iter()
+        .filter(|c| c.name == *correspondence)
+        .collect();
+    let [corr] = matches.as_slice() else {
+        errors.push(Diagnostic::at(
+            place,
+            format!(
+                "`axis({correspondence:?})` does not name a unique checked mirror \
+                 correspondence (found {})",
+                matches.len()
+            ),
+        ));
+        return None;
+    };
+    let axis = match corr.transform.as_known() {
+        Some(correspondence::Transform::MIRROR_X) => ProtoAxis::AXIS_VERTICAL,
+        Some(correspondence::Transform::MIRROR_Y) => ProtoAxis::AXIS_HORIZONTAL,
+        Some(correspondence::Transform::HALF_TURN) => {
+            errors.push(Diagnostic::at(
+                place,
+                format!(
+                    "`axis({correspondence:?})` names a `half_turn`, not a reflection \
+                     mirror (`mirror_x` or `mirror_y`)"
+                ),
+            ));
+            return None;
+        }
+        _ => {
+            errors.push(Diagnostic::at(
+                place,
+                format!("`axis({correspondence:?})` has unknown transform"),
+            ));
+            return None;
+        }
+    };
+    let mirror = MirrorAxis {
+        name: correspondence.to_string(),
+        sources: vec![MirrorSource {
+            kind: Some(mirror_source::Kind::Correspondence(
+                correspondence.to_string(),
+            )),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    Some((
+        author_line(
+            format!("axis({correspondence:?})"),
+            axis,
+            place,
+            authored_line::Kind::Mirror(Box::new(mirror.clone())),
+        ),
+        Some(bound_line::Source::Mirror(Box::new(mirror))),
+    ))
+}
+
+/// Resolves `midline(first)`, a conductor's centreline, or
+/// `midline(first, second)`, the line halfway between two parallel ones.
+fn resolve_midline(
+    scope: Scope<'_>,
+    recorder: &Recorder,
+    first: &ScriptMidlineSource,
+    second: Option<&ScriptMidlineSource>,
+    place: &Place,
+    errors: &mut Vec<Diagnostic>,
+) -> Option<ResolvedLine> {
+    let (s1, a1, t1) = resolve_midline_source(scope, recorder, first, place, errors)?;
+    let Some(second) = second else {
+        return Some((
+            author_line(
+                format!("midline({})", s1.label),
+                a1,
+                place,
+                authored_line::Kind::Single(Box::new(s1)),
+            ),
+            t1.map(|t| bound_line::Source::Single(Box::new(t))),
+        ));
+    };
+    let (s2, a2, t2) = resolve_midline_source(scope, recorder, second, place, errors)?;
+    let axis = match (a1, a2) {
+        (ProtoAxis::AXIS_UNSPECIFIED, other) | (other, ProtoAxis::AXIS_UNSPECIFIED) => other,
+        (a, b) if a == b => a,
+        _ => {
+            errors.push(Diagnostic::at(
+                place,
+                format!(
+                    "`midline({}, {})` combines perpendicular lines ({a1:?} and {a2:?})",
+                    s1.label, s2.label
+                ),
+            ));
+            return None;
+        }
+    };
+    let bound = match (t1, t2) {
+        (Some(ft), Some(st)) => Some(bound_line::Source::Midpoint(Box::new(LineMidpoint {
+            first: MessageField::some(ft),
+            second: MessageField::some(st),
+            ..Default::default()
+        }))),
+        _ => None,
+    };
+    let label = format!("midline({}, {})", s1.label, s2.label);
+    let midpoint = AuthoredLineMidpoint {
+        first: MessageField::some(s1),
+        second: MessageField::some(s2),
+        ..Default::default()
+    };
+    Some((
+        author_line(
+            label,
+            axis,
+            place,
+            authored_line::Kind::Midpoint(Box::new(midpoint)),
+        ),
+        bound,
+    ))
 }
 
 fn placed_line_term(
@@ -492,9 +560,8 @@ fn canonical_run_segment(run_members: &BTreeMap<String, Vec<String>>, seg: &str)
 }
 
 fn resolve_midline_source(
-    inputs: &Inputs,
+    scope: Scope<'_>,
     recorder: &Recorder,
-    run_members: &BTreeMap<String, Vec<String>>,
     src: &ScriptMidlineSource,
     place: &Place,
     errors: &mut Vec<Diagnostic>,
@@ -510,7 +577,7 @@ fn resolve_midline_source(
             // name so duplicate `line_at` validation rejects whole-run aliases.
             let term = LineTerm {
                 kind: Some(line_term::Kind::Segment(canonical_run_segment(
-                    run_members,
+                    scope.run_members,
                     &thing.name,
                 ))),
                 ..Default::default()
@@ -551,7 +618,8 @@ fn resolve_midline_source(
             resolve_child_site_midline(recorder, site, place, errors)
         }
         ScriptMidlineSource::PinSet { set } => {
-            let site = resolve_pin_set_single_site(inputs, recorder, set, None, place, errors)?;
+            let site =
+                resolve_pin_set_single_site(scope.inputs, recorder, set, None, place, errors)?;
             resolve_child_site_midline(recorder, &site, place, errors)
         }
     }
@@ -639,6 +707,47 @@ fn resolve_child_site_midline(
         axis,
         Some(term),
     ))
+}
+
+/// Refuses each cycle of landmarks that name one another, at the landmark from
+/// which it is first met.
+pub(super) fn check_landmark_cycles(
+    landmarks: &[(String, ScriptLine, Place)],
+    errors: &mut Vec<Diagnostic>,
+) {
+    let lm_map: BTreeMap<&str, &ScriptLine> =
+        landmarks.iter().map(|(n, l, _)| (n.as_str(), l)).collect();
+    let mut visited: BTreeSet<&str> = BTreeSet::new();
+    for (name, _, place) in landmarks {
+        if visited.contains(name.as_str()) {
+            continue;
+        }
+        let mut chain: Vec<&str> = Vec::new();
+        let mut cur = name.as_str();
+        loop {
+            if let Some(pos) = chain.iter().position(|&c| c == cur) {
+                let mut cyc = chain[pos..].to_vec();
+                cyc.push(cur);
+                errors.push(Diagnostic::at(
+                    place,
+                    format!("cyclic landmark definition: {}", cyc.join(" -> ")),
+                ));
+                break;
+            }
+            if visited.contains(cur) {
+                break;
+            }
+            chain.push(cur);
+            if let Some(ScriptLine::Landmark { name: next, .. }) = lm_map.get(cur) {
+                cur = next.as_str();
+                continue;
+            }
+            break;
+        }
+        for n in chain {
+            visited.insert(n);
+        }
+    }
 }
 
 #[cfg(test)]

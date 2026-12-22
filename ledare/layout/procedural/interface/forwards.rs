@@ -2,266 +2,228 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The whole-pin forwards, `forward(...)` and the members of
-//! `forward_group(...)`, each resolved to the placed child's pin that it hands
-//! on, through a private subcell that forwards it in turn.
+//! `forward_group(...)`: read from the schematic's connections, and each
+//! resolved to the placed child's pin that it hands on, through a private
+//! subcell that forwards it in turn.
+
+use std::collections::BTreeSet;
 
 use buffa::MessageField;
+use circuit_rust_proto::ledare::module;
 use expansion_rust_proto::ledare::stick::{
-    AuthoredAccessLeaf, AuthoredChildSite, AuthoredPort, AuthoredSite, AuthoredWholeForward,
-    authored_access_leaf,
+    AuthoredChildSite, AuthoredPort, AuthoredSite, AuthoredWholeForward, authored_access_leaf,
 };
-use placed_rust_proto::ledare::rows::Row;
+use placed_rust_proto::ledare::rows::{PlacedInstance, PlacedPort, Row, Rows};
 use procedural_host::{Diagnostic, Place};
 
+use super::access::authored_leaf;
 use super::bound_u32;
 use super::placed::intervening_subcell_for_instance;
 use crate::host::Inputs;
 use crate::recorder::Recorder;
 
-#[allow(clippy::too_many_arguments)]
+/// One child's pin that the interface forwards whole, as its own port `net`.
+pub(super) struct Forward {
+    pub net: String,
+    instance: String,
+    pub child_port: String,
+    /// The port group whose `forward_group(...)` gives it.
+    pub from_group: Option<String>,
+    pub place: Place,
+}
+
+impl Forward {
+    /// The forward as errors write it.
+    pub(super) fn source_desc(&self) -> String {
+        let Forward {
+            instance,
+            child_port,
+            ..
+        } = self;
+        match &self.from_group {
+            None => format!("forward(\"{instance}.{child_port}\")"),
+            Some(group) => {
+                format!("`{instance}.{child_port}` from forward_group({instance:?}, {group:?})")
+            }
+        }
+    }
+}
+
+/// The forward of `forward("instance.child_port")`, to the net that the
+/// schematic connects the pin to.
+pub(super) fn forward_of(
+    inputs: &Inputs,
+    instance: &str,
+    child_port: &str,
+    place: &Place,
+) -> Result<Forward, String> {
+    let direct_instances = match &inputs.module().body {
+        Some(module::Body::Netlist(netlist)) => netlist.instances.as_slice(),
+        _ => &[],
+    };
+    let Some(inst) = direct_instances.iter().find(|i| i.name == *instance) else {
+        return Err(format!(
+            "`forward(\"{instance}.{child_port}\")` names unknown direct schematic instance \
+             {instance:?} of module {:?}",
+            inputs.module().name
+        ));
+    };
+    let Some(conn) = inst.connections.iter().find(|c| c.port == *child_port) else {
+        return Err(format!(
+            "`forward(\"{instance}.{child_port}\")` names unknown or unconnected port \
+             {child_port:?} on instance {instance:?}"
+        ));
+    };
+    if conn.net.is_empty() {
+        return Err(format!(
+            "`forward(\"{instance}.{child_port}\")`: `{instance}.{child_port}` is unconnected"
+        ));
+    }
+    Ok(Forward {
+        net: conn.net.clone(),
+        instance: instance.to_string(),
+        child_port: child_port.to_string(),
+        from_group: None,
+        place: place.clone(),
+    })
+}
+
+/// The forwards of `forward_group(instance, group, without = ...)`, in the
+/// group's order.
+pub(super) fn group_forwards(
+    inputs: &Inputs,
+    instance: &str,
+    group: &str,
+    without: &[String],
+    place: &Place,
+    errors: &mut Vec<Diagnostic>,
+) -> Vec<Forward> {
+    let members = match circuit::port_groups::instance_port_group(
+        inputs.package(),
+        inputs.module(),
+        instance,
+        group,
+    ) {
+        Ok(members) => members,
+        Err(err) => {
+            errors.push(Diagnostic::at(
+                place,
+                format!("`forward_group({instance:?}, {group:?})`: {err}"),
+            ));
+            return Vec::new();
+        }
+    };
+    let member_names: BTreeSet<&str> = members.iter().map(|m| m.port.name.as_str()).collect();
+    let mut without_ok = true;
+    for excluded in without {
+        if !member_names.contains(excluded.as_str()) {
+            let avail: Vec<String> = members
+                .iter()
+                .map(|m| format!("{:?}", m.port.name))
+                .collect();
+            errors.push(Diagnostic::at(
+                place,
+                format!(
+                    "`forward_group({instance:?}, {group:?})` `without` names unknown port \
+                     {excluded:?} (group {group:?} ports: {})",
+                    avail.join(", ")
+                ),
+            ));
+            without_ok = false;
+        }
+    }
+    if !without_ok {
+        return Vec::new();
+    }
+    let without_set: BTreeSet<&str> = without.iter().map(String::as_str).collect();
+    let mut forwards = Vec::new();
+    for member in members {
+        let port_name = member.port.name.as_str();
+        if without_set.contains(port_name) {
+            continue;
+        }
+        let Some(net) = member.net else {
+            errors.push(Diagnostic::at(
+                place,
+                format!(
+                    "`forward_group({instance:?}, {group:?})` member `{instance}.{port_name}` is \
+                     open/unconnected; exclude it with `without = [{port_name:?}]`"
+                ),
+            ));
+            continue;
+        };
+        forwards.push(Forward {
+            net: net.to_string(),
+            instance: instance.to_string(),
+            child_port: port_name.to_string(),
+            from_group: Some(group.to_string()),
+            place: place.clone(),
+        });
+    }
+    forwards
+}
+
+/// The placed pin that a forward hands on: a direct instance's own, or that of
+/// the private subcell which holds the instance and forwards its pin.
+struct ForwardedPin<'a> {
+    row: &'a Row,
+    instance: &'a PlacedInstance,
+    port: &'a PlacedPort,
+}
+
+/// Resolves a forward to the port that it gives the interface, each site of
+/// the placed pin a site of the port.
 pub(super) fn resolve_whole_forward(
     inputs: &Inputs,
     recorder: &Recorder,
-    dest_net: &str,
-    instance: &str,
-    child_port: &str,
-    from_group: Option<&str>,
-    source_desc: &str,
-    place: &Place,
-    errors: &mut Vec<Diagnostic>,
-) -> Option<AuthoredPort> {
+    forward: &Forward,
+) -> Result<AuthoredPort, String> {
+    let source_desc = forward.source_desc();
+    let instance = &forward.instance;
     let Some(placed) = recorder.placed.as_ref() else {
-        errors.push(Diagnostic::at(
-            place,
-            format!("{source_desc} requires `place_rows` to have been called"),
+        return Err(format!(
+            "{source_desc} requires `place_rows` to have been called"
         ));
-        return None;
     };
-    // 1. Immediate direct schematic instance placement.
-    let direct_matches: Vec<(&Row, &placed_rust_proto::ledare::rows::PlacedInstance)> = placed
+    let direct_matches: Vec<(&Row, &PlacedInstance)> = placed
         .rows
         .rows
         .iter()
         .filter_map(|row| {
             row.placed_instances
                 .iter()
-                .find(|pi| !pi.is_subcell && pi.instance == instance)
+                .find(|pi| !pi.is_subcell && pi.instance == *instance)
                 .map(|pi| (row, pi))
         })
         .collect();
-    if direct_matches.len() > 1 {
-        errors.push(Diagnostic::at(
-            place,
-            format!(
+    let pin = match direct_matches.as_slice() {
+        [(row, pi)] => direct_pin(row, pi, forward)?,
+        [] => {
+            let Some((sub_row, sub_name)) =
+                intervening_subcell_for_instance(inputs, recorder, instance)
+            else {
+                return Err(format!(
+                    "{source_desc} names instance {instance:?}, which is not placed in any active \
+                     row of cells or private subcell"
+                ));
+            };
+            pin_through_subcell(&placed.rows, &sub_row, &sub_name, forward)?
+        }
+        _ => {
+            return Err(format!(
                 "{source_desc} names instance {instance:?}, which appears in more than one placed \
                  row"
-            ),
-        ));
-        return None;
-    }
-    let (placed_row, placed_inst, placed_port_name, port_meta) =
-        if let [(row, pi)] = direct_matches.as_slice() {
-            if !pi.checked {
-                errors.push(Diagnostic::at(
-                    place,
-                    format!(
-                        "{source_desc} requires a checked physical interface on child instance \
-                     {instance:?}"
-                    ),
-                ));
-                return None;
-            }
-            let Some(port_meta) = pi.ports.iter().find(|p| p.name == child_port) else {
-                errors.push(Diagnostic::at(
-                    place,
-                    format!(
-                        "{source_desc}: placed instance {instance:?} has no port {child_port:?} in \
-                     its checked interface"
-                    ),
-                ));
-                return None;
-            };
-            if port_meta.parent_net != dest_net {
-                errors.push(Diagnostic::at(
-                place,
-                format!(
-                    "{source_desc}: placed `{instance}.{child_port}` connects to {:?}, expected \
-                     {dest_net:?}",
-                    port_meta.parent_net
-                ),
             ));
-                return None;
-            }
-            (*row, pi.instance.as_str(), child_port, port_meta)
-        } else if let Some((sub_row, sub_name)) =
-            intervening_subcell_for_instance(inputs, recorder, instance)
-        {
-            // 2. Multi-level whole-forward chain across an intervening private subcell.
-            let Some((row, pi)) = placed.rows.rows.iter().find_map(|row| {
-                if row.name != sub_row {
-                    return None;
-                }
-                row.placed_instances
-                    .iter()
-                    .find(|pi| pi.is_subcell && pi.instance == sub_name)
-                    .map(|pi| (row, pi))
-            }) else {
-                errors.push(Diagnostic::at(
-                place,
-                format!(
-                    "{source_desc} cannot whole-forward `{instance}.{child_port}` through private \
-                     subcell `{sub_name}` placed in row `{sub_row}`: `{sub_name}` does not \
-                     declare an explicit `interface(...)` that whole-forwards \
-                     `{instance}.{child_port}`"
-                ),
-            ));
-                return None;
-            };
-            if !pi.checked {
-                errors.push(Diagnostic::at(
-                place,
-                format!(
-                    "{source_desc} cannot whole-forward `{instance}.{child_port}` through private \
-                     subcell `{sub_name}` placed in row `{sub_row}`: `{sub_name}` does not \
-                     declare an explicit `interface(...)` that whole-forwards \
-                     `{instance}.{child_port}`"
-                ),
-            ));
-                return None;
-            }
-            let Some(port_meta) = pi.ports.iter().find(|p| p.name == dest_net) else {
-                errors.push(Diagnostic::at(
-                place,
-                format!(
-                    "{source_desc} cannot whole-forward `{instance}.{child_port}` through private \
-                     subcell `{sub_name}` placed in row `{sub_row}`: `{sub_name}` does not expose \
-                     crossing net {dest_net:?}"
-                ),
-            ));
-                return None;
-            };
-            match port_meta.whole_forward.as_option() {
-                Some(wf) if wf.instance == instance && wf.child_port == child_port => {
-                    (row, pi.instance.as_str(), dest_net, port_meta)
-                }
-                Some(wf) => {
-                    let other = format!("`{}.{}`", wf.instance, wf.child_port);
-                    errors.push(Diagnostic::at(
-                        place,
-                        format!(
-                            "{source_desc} cannot whole-forward `{instance}.{child_port}` through \
-                         private subcell `{sub_name}` placed in row `{sub_row}`: `{sub_name}` \
-                         whole-forwards {dest_net:?} from {other}, not `{instance}.{child_port}`"
-                        ),
-                    ));
-                    return None;
-                }
-                None => {
-                    let site_keys: Vec<String> = port_meta
-                        .contacts
-                        .iter()
-                        .filter_map(|cn| row.contacts.iter().find(|c| c.name == *cn))
-                        .filter(|c| !c.site_key.is_empty())
-                        .map(|c| format!("{:?}", c.site_key))
-                        .collect();
-                    let keys_desc = if site_keys.is_empty() {
-                        "<single unnamed site>".to_string()
-                    } else {
-                        site_keys.join(", ")
-                    };
-                    let suggest = if let Some(group) = from_group {
-                        format!(
-                            "exclude rewritten member `{instance}.{child_port}` with \
-                         `forward_group({instance:?}, {group:?}, without = [{child_port:?}])` and \
-                         declare `port({dest_net:?}, contact_set({sub_row:?}, {dest_net:?}, ...))`"
-                        )
-                    } else {
-                        format!(
-                            "use `port({dest_net:?}, contact_set({sub_row:?}, {dest_net:?}, ...))` \
-                         (or `placed.instance(...).port({dest_net:?}).site(...)`) instead"
-                        )
-                    };
-                    errors.push(Diagnostic::at(
-                        place,
-                        format!(
-                            "{source_desc} cannot whole-forward `{instance}.{child_port}` through \
-                         private subcell `{sub_name}` placed in row `{sub_row}`: `{sub_name}` \
-                         declares an explicit `port({dest_net:?}, ...)` (site keys: {keys_desc}), \
-                         which breaks the whole-forward chain; {suggest}"
-                        ),
-                    ));
-                    return None;
-                }
-            }
-        } else {
-            errors.push(Diagnostic::at(
-            place,
-            format!(
-                "{source_desc} names instance {instance:?}, which is not placed in any active row \
-                 of cells or private subcell"
-            ),
-        ));
-            return None;
-        };
-
-    let mut authored_sites = Vec::with_capacity(port_meta.contacts.len());
-    for cname in &port_meta.contacts {
-        let Some(c) = placed_row.contacts.iter().find(|c| c.name == *cname) else {
-            errors.push(Diagnostic::at(
-                place,
-                format!(
-                    "{source_desc}: contact `{cname}` for `{placed_inst}.{placed_port_name}` was \
-                     not found on row `{}`",
-                    placed_row.name
-                ),
-            ));
-            return None;
-        };
-        let key = if port_meta.single_unnamed_site {
-            String::new()
-        } else {
-            c.site_key.clone()
-        };
-        authored_sites.push(AuthoredSite {
-            key,
-            optional_site: c.optional_site,
-            leaves: vec![AuthoredAccessLeaf {
-                label: source_desc.to_string(),
-                start: bound_u32(place.call.start),
-                end: bound_u32(place.call.end),
-                kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
-                    AuthoredChildSite {
-                        contact: c.name.clone(),
-                        row: placed_row.name.clone(),
-                        instance: placed_inst.to_string(),
-                        child_port: placed_port_name.to_string(),
-                        child_site_key: c.site_key.clone(),
-                        ..Default::default()
-                    },
-                ))),
-                ..Default::default()
-            }],
-            start: bound_u32(place.call.start),
-            end: bound_u32(place.call.end),
-            ..Default::default()
-        });
-    }
-    if authored_sites.is_empty() {
-        errors.push(Diagnostic::at(
-            place,
-            format!(
-                "{source_desc}: `{placed_inst}.{placed_port_name}` has no placed sites to forward"
-            ),
-        ));
-        return None;
-    }
-    Some(AuthoredPort {
-        name: dest_net.to_string(),
-        named_sites: !port_meta.single_unnamed_site,
-        sites: authored_sites,
+        }
+    };
+    let place = &forward.place;
+    Ok(AuthoredPort {
+        name: forward.net.clone(),
+        named_sites: !pin.port.single_unnamed_site,
+        sites: forwarded_sites(&pin, forward)?,
         whole_forward: MessageField::some(AuthoredWholeForward {
-            instance: instance.to_string(),
-            child_port: child_port.to_string(),
+            instance: instance.clone(),
+            child_port: forward.child_port.clone(),
             ..Default::default()
         }),
         start: bound_u32(place.call.start),
@@ -269,3 +231,191 @@ pub(super) fn resolve_whole_forward(
         ..Default::default()
     })
 }
+
+/// The pin of the direct schematic instance that `row` places as `pi`.
+fn direct_pin<'a>(
+    row: &'a Row,
+    pi: &'a PlacedInstance,
+    forward: &Forward,
+) -> Result<ForwardedPin<'a>, String> {
+    let source_desc = forward.source_desc();
+    let Forward {
+        net: dest_net,
+        instance,
+        child_port,
+        ..
+    } = forward;
+    if !pi.checked {
+        return Err(format!(
+            "{source_desc} requires a checked physical interface on child instance {instance:?}"
+        ));
+    }
+    let Some(port) = pi.ports.iter().find(|p| p.name == *child_port) else {
+        return Err(format!(
+            "{source_desc}: placed instance {instance:?} has no port {child_port:?} in its checked \
+             interface"
+        ));
+    };
+    if port.parent_net != *dest_net {
+        return Err(format!(
+            "{source_desc}: placed `{instance}.{child_port}` connects to {:?}, expected \
+             {dest_net:?}",
+            port.parent_net
+        ));
+    }
+    Ok(ForwardedPin {
+        row,
+        instance: pi,
+        port,
+    })
+}
+
+/// The pin of the private subcell `sub_name`, placed in row `sub_row`, that
+/// forwards the instance's pin whole: a multi-level whole-forward chain across
+/// an intervening private subcell.
+fn pin_through_subcell<'a>(
+    rows: &'a Rows,
+    sub_row: &str,
+    sub_name: &str,
+    forward: &Forward,
+) -> Result<ForwardedPin<'a>, String> {
+    let Forward {
+        net: dest_net,
+        instance,
+        child_port,
+        ..
+    } = forward;
+    let refused = format!(
+        "{} cannot whole-forward `{instance}.{child_port}` through private subcell `{sub_name}` \
+         placed in row `{sub_row}`: `{sub_name}`",
+        forward.source_desc()
+    );
+    let found = rows.rows.iter().find_map(|row| {
+        if row.name != sub_row {
+            return None;
+        }
+        row.placed_instances
+            .iter()
+            .find(|pi| pi.is_subcell && pi.instance == sub_name)
+            .map(|pi| (row, pi))
+    });
+    let Some((row, pi)) = found.filter(|(_, pi)| pi.checked) else {
+        return Err(format!(
+            "{refused} does not declare an explicit `interface(...)` that whole-forwards \
+             `{instance}.{child_port}`"
+        ));
+    };
+    let Some(port) = pi.ports.iter().find(|p| p.name == *dest_net) else {
+        return Err(format!(
+            "{refused} does not expose crossing net {dest_net:?}"
+        ));
+    };
+    match port.whole_forward.as_option() {
+        Some(wf) if wf.instance == *instance && wf.child_port == *child_port => Ok(ForwardedPin {
+            row,
+            instance: pi,
+            port,
+        }),
+        Some(wf) => Err(format!(
+            "{refused} whole-forwards {dest_net:?} from `{}.{}`, not `{instance}.{child_port}`",
+            wf.instance, wf.child_port
+        )),
+        None => Err(format!(
+            "{refused} declares an explicit `port({dest_net:?}, ...)` (site keys: {}), which \
+             breaks the whole-forward chain; {}",
+            port_site_keys(row, port),
+            explicit_port_suggestion(sub_row, forward)
+        )),
+    }
+}
+
+/// The keys of the sites of `port`, a placed port of `row`, as an error lists
+/// them.
+fn port_site_keys(row: &Row, port: &PlacedPort) -> String {
+    let site_keys: Vec<String> = port
+        .contacts
+        .iter()
+        .filter_map(|cn| row.contacts.iter().find(|c| c.name == *cn))
+        .filter(|c| !c.site_key.is_empty())
+        .map(|c| format!("{:?}", c.site_key))
+        .collect();
+    if site_keys.is_empty() {
+        "<single unnamed site>".to_string()
+    } else {
+        site_keys.join(", ")
+    }
+}
+
+/// What to write instead of `forward` where the private subcell in row
+/// `sub_row` gives its net a port of its own.
+fn explicit_port_suggestion(sub_row: &str, forward: &Forward) -> String {
+    let Forward {
+        net: dest_net,
+        instance,
+        child_port,
+        ..
+    } = forward;
+    if let Some(group) = &forward.from_group {
+        format!(
+            "exclude rewritten member `{instance}.{child_port}` with `forward_group({instance:?}, \
+             {group:?}, without = [{child_port:?}])` and declare `port({dest_net:?}, \
+             contact_set({sub_row:?}, {dest_net:?}, ...))`"
+        )
+    } else {
+        format!(
+            "use `port({dest_net:?}, contact_set({sub_row:?}, {dest_net:?}, ...))` (or \
+             `placed.instance(...).port({dest_net:?}).site(...)`) instead"
+        )
+    }
+}
+
+/// The sites of the forwarded pin, each under its own key.
+fn forwarded_sites(pin: &ForwardedPin<'_>, forward: &Forward) -> Result<Vec<AuthoredSite>, String> {
+    let source_desc = forward.source_desc();
+    let place = &forward.place;
+    let (instance, port) = (&pin.instance.instance, &pin.port.name);
+    let mut authored_sites = Vec::with_capacity(pin.port.contacts.len());
+    for cname in &pin.port.contacts {
+        let Some(c) = pin.row.contacts.iter().find(|c| c.name == *cname) else {
+            return Err(format!(
+                "{source_desc}: contact `{cname}` for `{instance}.{port}` was not found on row `{}`",
+                pin.row.name
+            ));
+        };
+        let key = if pin.port.single_unnamed_site {
+            String::new()
+        } else {
+            c.site_key.clone()
+        };
+        let child_site = AuthoredChildSite {
+            contact: c.name.clone(),
+            row: pin.row.name.clone(),
+            instance: instance.clone(),
+            child_port: port.clone(),
+            child_site_key: c.site_key.clone(),
+            ..Default::default()
+        };
+        authored_sites.push(AuthoredSite {
+            key,
+            optional_site: c.optional_site,
+            leaves: vec![authored_leaf(
+                source_desc.clone(),
+                place,
+                authored_access_leaf::Kind::ChildSite(Box::new(child_site)),
+            )],
+            start: bound_u32(place.call.start),
+            end: bound_u32(place.call.end),
+            ..Default::default()
+        });
+    }
+    if authored_sites.is_empty() {
+        return Err(format!(
+            "{source_desc}: `{instance}.{port}` has no placed sites to forward"
+        ));
+    }
+    Ok(authored_sites)
+}
+
+#[cfg(test)]
+#[path = "forwards_tests.rs"]
+mod tests;

@@ -2,175 +2,456 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! What the returned interface guarantees, written into the authored interface:
-//! the mating offers of `reaches` and `reaches_group`.
+//! the edges that abut, the lines at a coordinate, and the offers of
+//! `continuable`, `reaches` and `reaches_group` at a port's site.
 
 use std::collections::BTreeMap;
 
-use buffa::MessageField;
-use expansion_rust_proto::ledare::stick::{AuthoredInterface, AuthoredReaches};
+use expansion_rust_proto::ledare::stick::{
+    AuthoredAccessLeaf, AuthoredContinuable, AuthoredInterface, AuthoredReaches,
+};
 use procedural_host::{Diagnostic, Place};
 
 use super::access::{PortExportTracker, resolve_access_leaf};
-use super::declared::ScriptAccessLeaf;
-use super::{bound_u32, line_number};
+use super::declared::{ScriptAccessLeaf, ScriptLine, TrackedDeclKind};
+use super::lines::{LineAt, author_line_at};
+use super::{Scope, Written, bound_u32, line_number};
 use crate::host::Inputs;
 use crate::recorder::Recorder;
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn emit_authored_reaches(
-    inputs: &Inputs,
+/// Writes the guarantees whose declarations are `decl_ids`, in their order.
+pub(super) fn author_guarantees(
+    scope: Scope<'_>,
     recorder: &mut Recorder,
-    run_members: &BTreeMap<String, Vec<String>>,
-    authored: &mut AuthoredInterface,
-    seen_reaches: &mut BTreeMap<(String, String, String), (Place, String)>,
-    port: String,
-    to: Vec<String>,
-    site: Option<String>,
-    along: Option<ScriptAccessLeaf>,
-    from_group: Option<String>,
-    place: &Place,
+    decl_ids: &[usize],
+    written: &mut Written,
     errors: &mut Vec<Diagnostic>,
 ) {
-    let decl_label = match (from_group.as_deref(), site.as_deref()) {
-        (Some(group), _) => format!("reaches_group({group:?}) (member {port:?})"),
-        (None, Some(k)) => format!("reaches({port:?}, site = {k:?})"),
-        (None, None) => format!("reaches({port:?})"),
-    };
-    let Some(ap) = authored.ports.iter().find(|p| p.name == port) else {
-        errors.push(Diagnostic::at(
-            place,
-            format!("`{decl_label}` references unknown or inactive port {port:?}"),
-        ));
-        return;
-    };
-    let resolved_site = match &site {
-        Some(req) => {
-            if !ap.named_sites {
-                errors.push(Diagnostic::at(
+    let mut seen = SeenGuarantees::default();
+    for &decl_id in decl_ids {
+        let decl = recorder.interface_decls[decl_id].clone();
+        let place = &decl.place;
+        match &decl.kind {
+            TrackedDeclKind::Abut { edges } => {
+                for edge in edges {
+                    if let Err(message) = seen.claim_abut(scope.inputs, edge, place) {
+                        errors.push(Diagnostic::at(place, message));
+                        continue;
+                    }
+                    written.authored.abut_edges.push(edge.clone());
+                    if !recorder.abut.contains(edge) {
+                        recorder.abut.push(edge.clone());
+                    }
+                }
+            }
+            TrackedDeclKind::LineAt { .. } => {
+                if let Some(at) = LineAt::of(&decl) {
+                    author_guaranteed_line(scope, recorder, &at, &mut seen, written, errors);
+                }
+            }
+            TrackedDeclKind::Continuable {
+                port,
+                site,
+                along,
+                to,
+            } => {
+                let offer = SiteOffer {
+                    offered: Offered::Continuable,
+                    port,
+                    site: site.as_deref(),
+                    along: along.as_ref(),
+                    group: None,
                     place,
-                    format!(
-                        "`{decl_label}` specifies `site = {req:?}`, but port {port:?} has a \
-                         single unnamed site: omit `site`"
-                    ),
+                };
+                author_continuable(
+                    scope,
+                    recorder,
+                    &offer,
+                    to.as_deref(),
+                    &mut seen,
+                    &mut written.authored,
+                    errors,
+                );
+            }
+            TrackedDeclKind::Reaches {
+                port,
+                to,
+                site,
+                along,
+            } => {
+                let offer = SiteOffer {
+                    offered: Offered::Reaches,
+                    port,
+                    site: site.as_deref(),
+                    along: along.as_ref(),
+                    group: None,
+                    place,
+                };
+                author_reaches(
+                    scope,
+                    recorder,
+                    &offer,
+                    to,
+                    &mut seen,
+                    &mut written.authored,
+                    errors,
+                );
+            }
+            TrackedDeclKind::ReachesGroup { group, to } => {
+                let members = match reaches_group_members(scope.inputs, group) {
+                    Ok(members) => members,
+                    Err(message) => {
+                        errors.push(Diagnostic::at(place, message));
+                        continue;
+                    }
+                };
+                for member in members {
+                    let offer = SiteOffer {
+                        offered: Offered::Reaches,
+                        port: &member,
+                        site: None,
+                        along: None,
+                        group: Some(group),
+                        place,
+                    };
+                    author_reaches(
+                        scope,
+                        recorder,
+                        &offer,
+                        to,
+                        &mut seen,
+                        &mut written.authored,
+                        errors,
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Where each guarantee of an interface was first given, by which a second of
+/// the same is refused.
+#[derive(Default)]
+struct SeenGuarantees {
+    abut: BTreeMap<String, Place>,
+    landmarks: BTreeMap<String, Place>,
+    /// By port and site.
+    continuables: BTreeMap<(String, String), Place>,
+    /// By port, site and edge, each with its label.
+    reaches: BTreeMap<(String, String, String), (Place, String)>,
+}
+
+impl SeenGuarantees {
+    fn claim_abut(&mut self, inputs: &Inputs, edge: &str, place: &Place) -> Result<(), String> {
+        if let Some(first) = self.abut.get(edge) {
+            return Err(format!(
+                "`abut` names edge {edge:?} more than once in `guarantees` (first at line {})",
+                line_number(inputs, first)
+            ));
+        }
+        self.abut.insert(edge.to_string(), place.clone());
+        Ok(())
+    }
+
+    fn claim_landmark(
+        &mut self,
+        inputs: &Inputs,
+        landmark: &str,
+        place: &Place,
+    ) -> Result<(), String> {
+        if let Some(first) = self.landmarks.get(landmark) {
+            return Err(format!(
+                "`guarantees` sets `line_at` on landmark {landmark:?} more than once (first at \
+                 line {})",
+                line_number(inputs, first)
+            ));
+        }
+        self.landmarks.insert(landmark.to_string(), place.clone());
+        Ok(())
+    }
+
+    fn claim_continuable(
+        &mut self,
+        inputs: &Inputs,
+        port: &str,
+        site: &str,
+        place: &Place,
+    ) -> Result<(), String> {
+        let key = (port.to_string(), site.to_string());
+        if let Some(first) = self.continuables.get(&key) {
+            return Err(format!(
+                "duplicate active `continuable` guarantee on port {port:?}{} (first at line {}): \
+                 one site offers at most one continuable conductor",
+                site_desc(site),
+                line_number(inputs, first)
+            ));
+        }
+        self.continuables.insert(key, place.clone());
+        Ok(())
+    }
+
+    /// Claims each edge of `to` for the offer called `label`, and gives an
+    /// error for each that an earlier offer has.
+    fn claim_reaches(
+        &mut self,
+        inputs: &Inputs,
+        (port, site): (&str, &str),
+        to: &[String],
+        label: &str,
+        place: &Place,
+    ) -> Vec<String> {
+        let mut duplicates = Vec::new();
+        for edge in to {
+            let key = (port.to_string(), site.to_string(), edge.clone());
+            if let Some((first_place, first_label)) = self.reaches.get(&key) {
+                duplicates.push(format!(
+                    "duplicate explicit mating offer on port {port:?}{} side {edge:?}: `{label}` \
+                     conflicts with earlier `{first_label}` (at line {})",
+                    site_desc(site),
+                    line_number(inputs, first_place)
                 ));
-                return;
+            } else {
+                self.reaches.insert(key, (place.clone(), label.to_string()));
+            }
+        }
+        duplicates
+    }
+}
+
+/// ` site "<key>"`, or "" for the single unnamed site.
+fn site_desc(site: &str) -> String {
+    if site.is_empty() {
+        String::new()
+    } else {
+        format!(" site {site:?}")
+    }
+}
+
+/// Writes a guaranteed `line_at(landmark(...), ...)`.
+fn author_guaranteed_line(
+    scope: Scope<'_>,
+    recorder: &Recorder,
+    at: &LineAt<'_>,
+    seen: &mut SeenGuarantees,
+    written: &mut Written,
+    errors: &mut Vec<Diagnostic>,
+) {
+    let lm_name = match at.line {
+        ScriptLine::Landmark { name, .. } => name.clone(),
+        _ => String::new(),
+    };
+    if let Err(message) = seen.claim_landmark(scope.inputs, &lm_name, at.place) {
+        errors.push(Diagnostic::at(at.place, message));
+        return;
+    }
+    author_line_at(scope, recorder, at, Some(lm_name), written, errors);
+}
+
+/// What a guarantee offers at a site.
+#[derive(Clone, Copy)]
+enum Offered {
+    /// A conductor that the parent may continue, `continuable(...)`.
+    Continuable,
+    /// An edge to mate at, `reaches(...)` or `reaches_group(...)`.
+    Reaches,
+}
+
+/// A guarantee that offers something at one site of a port.
+struct SiteOffer<'a> {
+    offered: Offered,
+    port: &'a str,
+    /// The site that the script named.
+    site: Option<&'a str>,
+    along: Option<&'a ScriptAccessLeaf>,
+    /// The group of a `reaches_group(...)` that `port` is a member of.
+    group: Option<&'a str>,
+    place: &'a Place,
+}
+
+impl SiteOffer<'_> {
+    /// The offer's call, bound to `site`, "" for the single unnamed one.
+    fn label(&self, site: &str) -> String {
+        let port = self.port;
+        let word = match self.offered {
+            Offered::Continuable => "continuable",
+            Offered::Reaches => "reaches",
+        };
+        match self.group {
+            Some(group) => format!("reaches_group({group:?}) (member {port:?})"),
+            None if site.is_empty() => format!("{word}({port:?})"),
+            None => format!("{word}({port:?}, site = {site:?})"),
+        }
+    }
+
+    /// The key of the site that the offer binds to: the one that it names, or
+    /// the port's only one.
+    fn bind_site(&self, authored: &AuthoredInterface) -> Result<String, String> {
+        let port = self.port;
+        // How an error names the offer: a `continuable` by its word alone, and
+        // so beside its port, and a `reaches` by its call, which has the port.
+        let (called, called_on_port) = match self.offered {
+            Offered::Continuable => (
+                "`continuable`".to_string(),
+                format!("`continuable` on port {port:?}"),
+            ),
+            Offered::Reaches => {
+                let call = format!("`{}`", self.label(self.site.unwrap_or_default()));
+                (call.clone(), call)
+            }
+        };
+        let Some(ap) = authored.ports.iter().find(|p| p.name == port) else {
+            return Err(format!(
+                "{called} references unknown or inactive port {port:?}"
+            ));
+        };
+        let keys = || {
+            let keys: Vec<String> = ap.sites.iter().map(|s| format!("{:?}", s.key)).collect();
+            keys.join(", ")
+        };
+        if let Some(req) = self.site {
+            if !ap.named_sites {
+                return Err(format!(
+                    "{called_on_port} specifies `site = {req:?}`, but port {port:?} has a single \
+                     unnamed site: omit `site`"
+                ));
             }
             if !ap.sites.iter().any(|s| s.key == *req) {
-                let keys: Vec<String> = ap.sites.iter().map(|s| format!("{:?}", s.key)).collect();
-                errors.push(Diagnostic::at(
-                    place,
-                    format!(
-                        "`{decl_label}` references unknown site {req:?} (available sites: {})",
-                        keys.join(", ")
-                    ),
+                return Err(format!(
+                    "{called_on_port} references unknown site {req:?} (available sites: {})",
+                    keys()
                 ));
-                return;
             }
-            req.clone()
+            return Ok(req.to_string());
         }
-        None => {
-            if ap.sites.len() == 1 {
-                ap.sites[0].key.clone()
-            } else if ap.sites.is_empty() {
-                errors.push(Diagnostic::at(
-                    place,
-                    format!("`{decl_label}` on port {port:?} has no active site to bind"),
-                ));
-                return;
-            } else {
-                let keys: Vec<String> = ap.sites.iter().map(|s| format!("{:?}", s.key)).collect();
-                if let Some(group) = from_group.as_deref() {
-                    errors.push(Diagnostic::at(
-                        place,
-                        format!(
-                            "`reaches_group({group:?})` member {port:?} has {} sites ({}): \
-                             `reaches_group` requires exactly one site on each member port; \
-                             declare individual `reaches({port:?}, site = ..., to = ...)` \
-                             guarantees instead",
-                            ap.sites.len(),
-                            keys.join(", ")
-                        ),
-                    ));
-                } else {
-                    errors.push(Diagnostic::at(
-                        place,
-                        format!(
-                            "`{decl_label}` on multi-site port {port:?} requires `site = ...` \
-                             (available sites: {})",
-                            keys.join(", ")
-                        ),
-                    ));
-                }
-                return;
-            }
-        }
-    };
-    let label = match (from_group.as_deref(), resolved_site.is_empty()) {
-        (Some(group), _) => format!("reaches_group({group:?}) (member {port:?})"),
-        (None, true) => format!("reaches({port:?})"),
-        (None, false) => format!("reaches({port:?}, site = {resolved_site:?})"),
-    };
-    let mut dup = false;
-    for edge in &to {
-        if let Some((first_place, first_label)) =
-            seen_reaches.get(&(port.clone(), resolved_site.clone(), edge.clone()))
-        {
-            let site_desc = if resolved_site.is_empty() {
-                String::new()
-            } else {
-                format!(" site {resolved_site:?}")
-            };
-            errors.push(Diagnostic::at(
-                place,
-                format!(
-                    "duplicate explicit mating offer on port {port:?}{site_desc} side {edge:?}: \
-                     `{label}` conflicts with earlier `{first_label}` (at line {})",
-                    line_number(inputs, first_place)
-                ),
-            ));
-            dup = true;
-        } else {
-            seen_reaches.insert(
-                (port.clone(), resolved_site.clone(), edge.clone()),
-                (place.clone(), label.clone()),
-            );
+        match (ap.sites.as_slice(), self.group) {
+            ([only], _) => Ok(only.key.clone()),
+            ([], _) => Err(format!(
+                "{called} on port {port:?} has no active site to bind"
+            )),
+            (sites, Some(group)) => Err(format!(
+                "`reaches_group({group:?})` member {port:?} has {} sites ({}): `reaches_group` \
+                 requires exactly one site on each member port; declare individual \
+                 `reaches({port:?}, site = ..., to = ...)` guarantees instead",
+                sites.len(),
+                keys()
+            )),
+            (_, None) => Err(format!(
+                "{called} on multi-site port {port:?} requires `site = ...` (available sites: {})",
+                keys()
+            )),
         }
     }
-    if dup {
-        return;
-    }
-    let along_leaf = if let Some(leaf) = along {
-        let mut noop = PortExportTracker {
-            suppress_exports: true,
-            ..Default::default()
+
+    /// The conductor that the offer runs along, if the script named one; None
+    /// where it doesn't resolve. It exports nothing.
+    fn resolve_along(
+        &self,
+        scope: Scope<'_>,
+        recorder: &mut Recorder,
+        errors: &mut Vec<Diagnostic>,
+    ) -> Option<Option<AuthoredAccessLeaf>> {
+        let Some(leaf) = self.along else {
+            return Some(None);
         };
-        let Some(resolved) = resolve_access_leaf(
-            inputs,
-            &port,
-            &leaf,
-            recorder,
-            run_members,
-            &mut noop,
-            errors,
-        ) else {
+        let mut noop = PortExportTracker::without_exports(self.port);
+        resolve_access_leaf(scope, recorder, leaf, &mut noop, errors).map(Some)
+    }
+}
+
+/// Writes a `continuable(...)`, which offers its site's conductor to the
+/// parent to continue, to the edge `to` where it names one.
+fn author_continuable(
+    scope: Scope<'_>,
+    recorder: &mut Recorder,
+    offer: &SiteOffer<'_>,
+    to: Option<&str>,
+    seen: &mut SeenGuarantees,
+    authored: &mut AuthoredInterface,
+    errors: &mut Vec<Diagnostic>,
+) {
+    let place = offer.place;
+    let site = offer.bind_site(authored).and_then(|site| {
+        seen.claim_continuable(scope.inputs, offer.port, &site, place)
+            .map(|()| site)
+    });
+    let site = match site {
+        Ok(site) => site,
+        Err(message) => {
+            errors.push(Diagnostic::at(place, message));
             return;
-        };
-        MessageField::some(resolved)
-    } else {
-        MessageField::none()
+        }
     };
-    authored.reaches.push(AuthoredReaches {
-        port,
-        site_key: resolved_site,
-        site_explicit: site.is_some(),
-        to_edges: to,
-        along: along_leaf,
-        label,
-        from_group: from_group.unwrap_or_default(),
+    let Some(along) = offer.resolve_along(scope, recorder, errors) else {
+        return;
+    };
+    authored.continuables.push(AuthoredContinuable {
+        port: offer.port.to_string(),
+        label: offer.label(&site),
+        site_key: site,
+        site_explicit: offer.site.is_some(),
+        to_edge: to.unwrap_or_default().to_string(),
+        along: along.into(),
         start: bound_u32(place.call.start),
         end: bound_u32(place.call.end),
         ..Default::default()
     });
+}
+
+/// Writes a `reaches(...)`, or one member's of a `reaches_group(...)`, which
+/// offers its site at the edges `to` for the parent to mate with.
+fn author_reaches(
+    scope: Scope<'_>,
+    recorder: &mut Recorder,
+    offer: &SiteOffer<'_>,
+    to: &[String],
+    seen: &mut SeenGuarantees,
+    authored: &mut AuthoredInterface,
+    errors: &mut Vec<Diagnostic>,
+) {
+    let place = offer.place;
+    let site = match offer.bind_site(authored) {
+        Ok(site) => site,
+        Err(message) => {
+            errors.push(Diagnostic::at(place, message));
+            return;
+        }
+    };
+    let label = offer.label(&site);
+    let duplicates = seen.claim_reaches(scope.inputs, (offer.port, &site), to, &label, place);
+    if !duplicates.is_empty() {
+        errors.extend(duplicates.into_iter().map(|m| Diagnostic::at(place, m)));
+        return;
+    }
+    let Some(along) = offer.resolve_along(scope, recorder, errors) else {
+        return;
+    };
+    authored.reaches.push(AuthoredReaches {
+        port: offer.port.to_string(),
+        site_key: site,
+        site_explicit: offer.site.is_some(),
+        to_edges: to.to_vec(),
+        along: along.into(),
+        label,
+        from_group: offer.group.unwrap_or_default().to_string(),
+        start: bound_u32(place.call.start),
+        end: bound_u32(place.call.end),
+        ..Default::default()
+    });
+}
+
+/// The names of the ports of the block's port group `group`, in its order.
+fn reaches_group_members(inputs: &Inputs, group: &str) -> Result<Vec<String>, String> {
+    if inputs.part().is_some() {
+        return Err(format!(
+            "`reaches_group({group:?})` cannot be used in a private subcell: private subcells \
+             have no local schematic port groups; declare `reaches(...)` individually instead"
+        ));
+    }
+    match circuit::port_groups::lookup(&inputs.module().ports, group) {
+        Ok(members) => Ok(members.iter().map(|member| member.name.clone()).collect()),
+        Err(err) => Err(format!("`reaches_group({group:?})`: {err}")),
+    }
 }
 
 #[cfg(test)]
