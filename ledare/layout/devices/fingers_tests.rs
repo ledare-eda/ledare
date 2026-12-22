@@ -70,6 +70,42 @@ fn mosfets() -> Vec<(String, Mosfet)> {
     .to_vec()
 }
 
+/// A cell of `polys`, `regions` and `implants`, that records no finger, as
+/// its channels are recognised among `mosfets`, by name, of which `dummies`
+/// are the dummies that it reports: `channel`'s device, direction and source
+/// side and the regions that its source and drain enter, or its refusal.
+fn finger(
+    channel: &Rect,
+    polys: &[Shape<'_>],
+    regions: &[Shape<'_>],
+    implants: &[Shape<'_>],
+    mosfets: &[(String, Mosfet)],
+    dummies: &[&str],
+) -> Result<(String, Direction, Option<Side>, usize, usize), String> {
+    let dummies = dummies.iter().copied().collect();
+    let named = mosfets.iter().map(|(n, m)| (n.as_str(), m));
+    let mut lookup = CellLookup::new(polys, regions, implants, named, &dummies, None, 1);
+    let (device, direction, source, s, d) = lookup.recognise(channel)?;
+    Ok((device.to_owned(), direction, source, s, d))
+}
+
+/// `super::recognised` of cells that record no finger, which read no class.
+fn recognised(
+    flat: &[Flat<'_>],
+    walk: &[Placed<'_>],
+    modules: &[(&str, Vec<(String, Mosfet)>)],
+) -> Result<Vec<Found>, Vec<String>> {
+    super::recognised(flat, walk, modules, &Classes::of(&LayoutRules::default()))
+}
+
+/// The nets of the diffusion `regions` that touch `channel` on `side`.
+fn beside<'a>(channel: &Rect, side: Side, regions: &[Shape<'a>]) -> BTreeSet<&'a str> {
+    (regions.iter())
+        .filter(|r| is_beside(channel, side, &r.rect))
+        .map(|r| r.net)
+        .collect()
+}
+
 /// The device, direction and source side that `finger` recognises, or its refusal.
 fn found(
     channel: Rect,
@@ -80,7 +116,7 @@ fn found(
 ) -> String {
     match finger(&channel, polys, regions, &[], mosfets, dummies) {
         Err(wrong) => wrong,
-        Ok((device, direction, source)) => format!("{device} {direction:?} {source:?}"),
+        Ok((device, direction, source, ..)) => format!("{device} {direction:?} {source:?}"),
     }
 }
 
@@ -308,8 +344,11 @@ fn parallel_devices_cant_be_told_apart_but_a_source_on_both_sides_is_none() {
         );
     }
     // The cell's channels: the one that is a finger of one device.
-    assert_eq!(channels(&shapes, &mosfets), [("M4".to_string(), c(4000))]);
-    assert_eq!(channels(&[], &mosfets), []);
+    assert_eq!(
+        channels(&shapes, &[], &mosfets),
+        [("M4".to_string(), c(4000))]
+    );
+    assert_eq!(channels(&[], &[], &mosfets), []);
     // The devices given in another order, the module's: the parallel ones
     // named by name, as the Python sorts them.
     let reversed: Vec<(String, Mosfet)> = mosfets.iter().rev().cloned().collect();
@@ -332,7 +371,7 @@ fn channels_run_from_the_bottom_left() {
         shapes.push(shape("diff", rect(x - 300, y, x, y + 1000), s));
         shapes.push(shape("diff", rect(x + 150, y, x + 450, y + 1000), d));
     }
-    let found: Vec<(String, Rect)> = channels(&shapes, &mosfets);
+    let found: Vec<(String, Rect)> = channels(&shapes, &[], &mosfets);
     assert_eq!(
         found,
         [
@@ -378,26 +417,34 @@ fn the_diffusion_that_a_fingers_source_and_drain_enter() {
         shape("diff", rect(300, 0, 400, 100), "s"),
         shape("diff", rect(1000, -100, 1100, 0), "y"),
         shape("diff", rect(1000, 100, 1100, 200), "x"),
+        shape("diff", rect(1900, 0, 2000, 100), "t"),
+        shape("diff", rect(2100, 0, 2200, 100), "t"),
     ];
     let left = rect(0, 0, 100, 100);
     let right = rect(200, 0, 300, 100);
     let across = rect(1000, 0, 1100, 100);
-    let y = Direction::Y;
-    assert_eq!(
-        diffusions(&left, y, Some(Side::Left), &regions),
-        Some((0, 1))
-    );
-    assert_eq!(
-        diffusions(&right, y, Some(Side::Right), &regions),
-        Some((3, 1))
-    );
-    assert_eq!(diffusions(&left, y, None, &regions), Some((0, 1)));
-    let x = Direction::X;
-    assert_eq!(
-        diffusions(&across, x, Some(Side::Top), &regions),
-        Some((5, 4))
-    );
-    assert_eq!(diffusions(&rect(500, 0, 600, 100), y, None, &regions), None);
+    let polys = [
+        shape("poly", rect(0, -50, 100, 150), "g"),
+        shape("poly", rect(200, -50, 300, 150), "g"),
+        shape("poly", rect(950, 0, 1150, 100), "gx"),
+        shape("poly", rect(2000, -50, 2100, 150), "gt"),
+    ];
+    let mosfets: Vec<(String, Mosfet)> = [
+        ("M1", mosfet("g", "s", "d", 100, 100)),
+        ("M2", mosfet("gx", "x", "y", 100, 100)),
+        ("M3", mosfet("gt", "t", "t", 100, 100)),
+    ]
+    .map(|(n, m)| (n.to_string(), m))
+    .to_vec();
+    let entered = |channel: &Rect| {
+        let (_, _, _, s, d) =
+            finger(channel, &polys, &regions, &[], &mosfets, &[]).expect("a finger");
+        (s, d)
+    };
+    assert_eq!(entered(&left), (0, 1));
+    assert_eq!(entered(&right), (3, 1));
+    assert_eq!(entered(&across), (5, 4));
+    assert_eq!(entered(&rect(2000, 0, 2100, 100)), (6, 7));
 }
 
 #[test]
@@ -430,10 +477,10 @@ fn equal_channels_are_each_their_own_shape() {
         shape("diff", channel, ""),
         shape("diff", rect(2, 0, 3, 2), "da"),
     ];
-    let at = channels_at(&shapes, &mosfets());
+    let at = channels_at(&shapes, &[], &mosfets());
     assert_eq!(at, [("MA".to_string(), 2), ("MA".to_string(), 3)]);
     assert_eq!(
-        channels(&shapes, &mosfets()),
+        channels(&shapes, &[], &mosfets()),
         [("MA".to_string(), channel), ("MA".to_string(), channel)]
     );
 }
@@ -463,11 +510,11 @@ fn equal_channels_of_one_mosfet_of_no_size_are_each_their_own_shape() {
         },
     )];
     assert_eq!(
-        channels_at(&shapes, &mosfets),
+        channels_at(&shapes, &[], &mosfets),
         [("M".to_string(), 2), ("M".to_string(), 3)]
     );
     assert_eq!(
-        channels(&shapes, &mosfets),
+        channels(&shapes, &[], &mosfets),
         [("M".to_string(), channel), ("M".to_string(), channel)]
     );
 }
@@ -535,7 +582,7 @@ fn an_nmos_and_a_pmos_dummy_of_one_size_are_told_apart_by_their_implant() {
             &dummies,
         ) {
             Err(wrong) => wrong,
-            Ok((device, direction, source)) => format!("{device} {direction:?} {source:?}"),
+            Ok((device, direction, source, ..)) => format!("{device} {direction:?} {source:?}"),
         }
     };
     assert_eq!(at(&["nplus"]), "dummy1 Y None");
@@ -549,7 +596,7 @@ fn an_nmos_and_a_pmos_dummy_of_one_size_are_told_apart_by_their_implant() {
     let mut shapes = vss_finger(0, &["nplus"]);
     shapes.extend(vss_finger(2000, &["pplus"]));
     assert_eq!(
-        channels(&shapes, &mosfets),
+        channels(&shapes, &[], &mosfets),
         [
             ("dummy1".to_string(), rect(0, 0, 150, 1000)),
             ("dummy2".to_string(), rect(2000, 0, 2150, 1000)),
@@ -560,7 +607,7 @@ fn an_nmos_and_a_pmos_dummy_of_one_size_are_told_apart_by_their_implant() {
         .filter(|s| !is_implant(s.layer))
         .copied()
         .collect();
-    assert_eq!(channels(&bare, &mosfets), []);
+    assert_eq!(channels(&bare, &[], &mosfets), []);
 }
 
 #[test]
@@ -578,7 +625,7 @@ fn parallel_devices_of_one_polarity_stay_refused_under_their_implant() {
     let mut shapes = vss_finger(0, &["nplus"]);
     shapes.extend(vss_finger(2000, &["pplus"]));
     assert_eq!(
-        channels(&shapes, &mosfets),
+        channels(&shapes, &[], &mosfets),
         [("dummy3".to_string(), rect(2000, 0, 2150, 1000))]
     );
     let polys: Vec<Shape<'_>> = shapes
@@ -623,7 +670,7 @@ fn a_channel_of_one_candidate_is_its_under_either_implant() {
     let mosfets = vec![("dummy1".to_string(), on_vss(Polarity::NMOS))];
     let shapes = vss_finger(0, &["pplus"]);
     assert_eq!(
-        channels(&shapes, &mosfets),
+        channels(&shapes, &[], &mosfets),
         [("dummy1".to_string(), rect(0, 0, 150, 1000))]
     );
 }
@@ -657,7 +704,7 @@ fn the_polarity_chooses_no_dummy_of_another_size() {
         let channel = rect(0, 0, 150, height);
         match finger(&channel, &polys, &regions, &implants, &mosfets, &dummies) {
             Err(wrong) => wrong,
-            Ok((device, _, _)) => device,
+            Ok((device, ..)) => device,
         }
     };
     for implant in ["nplus", "pplus"] {
@@ -673,7 +720,8 @@ fn an_implant_tells_the_polarity_where_it_covers_the_channel_alone() {
     // of the other's over any of it: a sliver, a part, or a part of the
     // other's beside a whole cover, tells nothing.
     let c = rect(0, 0, 150, 1000);
-    let polarity_of = |shapes: &[Shape<'_>]| polarity(&c, shapes);
+    let polarity_of =
+        |shapes: &[Shape<'_>]| polarity(&OverIndex::build(shapes, 1).over(&c, &mut Vec::new()));
     let n = |r: Rect| shape("nplus", r, "");
     let p = |r: Rect| shape("pplus", r, "");
     assert_eq!(
@@ -754,6 +802,7 @@ fn placed<'a>(path: &'a str, name: &'a str) -> Placed<'a> {
         name,
         external: false,
         dummies: vec![],
+        fingers: Vec::new(),
     }
 }
 
@@ -1261,6 +1310,239 @@ fn dict_of_reference<T: Clone>(pairs: impl IntoIterator<Item = (String, T)>) -> 
     found
 }
 
+/// The old linear `finger`, kept as reference: the device of the finger whose
+/// channel is `channel`, one of `mosfets`,
+/// by name, which way its gate runs and which side its source is on, None
+/// where its source and drain are one net; or what is wrong with it, to
+/// follow the channel's place in an error (`_finger`). `dummies` are those
+/// of `mosfets` that are dummies that the cell reports, which it reports
+/// apart by size where they are on the same nets: of those, the channel is
+/// the one of its width and length, and none is where none is its size.
+/// Candidates that still remain, of two polarities, are told apart by
+/// `implants`, the cell's shapes on the implants' layers, as `polarity_reference`
+/// reads the channel's: of those, the channel is one of its polarity.
+/// Parallel devices of one polarity, dummies none of which is its size,
+/// and a channel that no implant covers alone, stay refused.
+fn finger_reference(
+    channel: &Rect,
+    polys: &[Shape<'_>],
+    regions: &[Shape<'_>],
+    implants: &[Shape<'_>],
+    mosfets: &[(String, Mosfet)],
+    dummies: &[&str],
+) -> Result<(String, Direction, Option<Side>), String> {
+    let over: Vec<&Shape<'_>> = polys.iter().filter(|p| p.rect.overlaps(channel)).collect();
+    if over.is_empty() {
+        return Err(" has no gate over it".to_string());
+    }
+    let gates: BTreeSet<&str> = over.iter().map(|p| p.net).collect();
+    if gates.len() > 1 {
+        let gates: Vec<&str> = gates.into_iter().collect();
+        return Err(format!(" has gates of {} over it", gates.join(" and ")));
+    }
+    let gate = *gates.first().expect("a gate");
+    let rect = Rect::bounding(over.iter().map(|p| p.rect)).expect("a poly");
+    let beside = |side: Side| beside(channel, side, regions);
+    // A gate crosses its channel: past it on two opposite sides, and over
+    // it from one of the other two to the other. Poly past all four sides
+    // crosses it the way that has diffusion on the other two.
+    let mut crossing = Vec::new();
+    if rect.y0 < channel.y0
+        && rect.y1 > channel.y1
+        && rect.x0 <= channel.x0
+        && rect.x1 >= channel.x1
+    {
+        crossing.push(Direction::Y);
+    }
+    if rect.x0 < channel.x0
+        && rect.x1 > channel.x1
+        && rect.y0 <= channel.y0
+        && rect.y1 >= channel.y1
+    {
+        crossing.push(Direction::X);
+    }
+    if crossing.len() > 1 {
+        let ended: Vec<Direction> = crossing
+            .iter()
+            .copied()
+            .filter(|&d| {
+                let (first, second) = ends(d);
+                !beside(first).is_empty() && !beside(second).is_empty()
+            })
+            .collect();
+        if !ended.is_empty() {
+            crossing = ended;
+        }
+    }
+    let [direction] = crossing[..] else {
+        return Err(format!(
+            " ({gate}): the poly over it doesn't cross it one way"
+        ));
+    };
+    let (first, second) = ends(direction);
+    let mut nets = Vec::new();
+    for side in [first, second] {
+        let found = beside(side);
+        if found.is_empty() {
+            return Err(format!(" ({gate}): no diffusion on its {}", side.name()));
+        }
+        if found.len() > 1 {
+            let found: Vec<&str> = found.into_iter().collect();
+            return Err(format!(
+                " ({gate}): diffusion of {} on its {}",
+                found.join(" and "),
+                side.name()
+            ));
+        }
+        nets.push(*found.first().expect("a net"));
+    }
+    let (a, b) = (nets[0], nets[1]);
+    let ends_of = BTreeSet::from([a, b]);
+    let mut sorted: Vec<&(String, Mosfet)> = mosfets.iter().collect();
+    sorted.sort_by(|x, y| x.0.cmp(&y.0));
+    let mut candidates: Vec<&str> = sorted
+        .iter()
+        .filter(|(_, m)| m.g == gate && BTreeSet::from([m.s.as_str(), m.d.as_str()]) == ends_of)
+        .map(|(name, _)| name.as_str())
+        .collect();
+    let between = format!(" (gate {gate}, between {a} and {b})");
+    if candidates.is_empty() {
+        if !dummies.is_empty() {
+            return Err(format!(
+                "{between} is no MOSFET of the module or dummy of the cell"
+            ));
+        }
+        return Err(format!("{between} is no MOSFET of the module"));
+    }
+    let mosfet = |name: &str| {
+        &sorted
+            .iter()
+            .find(|(n, _)| n == name)
+            .expect("a candidate is a MOSFET")
+            .1
+    };
+    // Dummies of one set of nets are told apart by their size, as a cell
+    // reports one a key (cell.proto, `dummies`), and an NMOS and a PMOS
+    // dummy of one size by the implant over the channel, below
+    // (decisions/layout_library.md, "A layout flattens each subcell ...").
+    // Dummies none of which is the channel's size stay all candidates, and
+    // the polarity doesn't choose among them: it would take a channel of
+    // no dummy's size for one of them.
+    let mut of_no_size = false;
+    if candidates.len() > 1 && candidates.iter().all(|c| dummies.contains(c)) {
+        let (width, length) = match direction {
+            Direction::Y => (channel.height(), channel.width()),
+            Direction::X => (channel.width(), channel.height()),
+        };
+        let sized: Vec<&str> = candidates
+            .iter()
+            .copied()
+            .filter(|&name| {
+                let m = mosfet(name);
+                (m.finger_width_nm, m.length_nm) == (width, length)
+            })
+            .collect();
+        if sized.is_empty() {
+            of_no_size = true;
+        } else {
+            candidates = sized;
+        }
+    }
+    // Candidates of two polarities, devices or dummies, are told apart by
+    // the channel's, which only narrows those that one channel matches: an
+    // NMOS and a PMOS on the same nets are two devices to LVS, as parallel
+    // devices of one polarity are not.
+    if candidates.len() > 1 && !of_no_size {
+        let of = |name: &str| mosfet(name).polarity.as_known();
+        let first = of(candidates[0]);
+        if let Some(own) = polarity_reference(channel, implants)
+            && candidates.iter().any(|&c| of(c) != first)
+        {
+            let kept: Vec<&str> = candidates
+                .iter()
+                .copied()
+                .filter(|&c| of(c) == Some(own))
+                .collect();
+            if !kept.is_empty() {
+                candidates = kept;
+            }
+        }
+    }
+    if candidates.len() > 1 {
+        return Err(format!(
+            "{between} is {}, which are on the same nets: the fingers of parallel devices \
+             can't be told apart (LVS merges those of one cell and length)",
+            candidates.join(" or ")
+        ));
+    }
+    let device = candidates[0];
+    let m = mosfet(device);
+    let source = (m.s != m.d).then_some(if a == m.s { first } else { second });
+    Ok((device.to_string(), direction, source))
+}
+
+/// The old linear `polarity`, kept as reference: the polarity of the finger
+/// whose channel is `channel`, by the implant
+/// over it among `implants`: an NMOS's where the union of the n implant's
+/// shapes covers it whole and no p implant overlaps it, a PMOS's the other
+/// way about; None otherwise, under neither, under a part of one alone
+/// (a sliver, a tap's implant reaching over its edge) or under both, and
+/// where `implants` has none.
+/// The implant, not the n-well: the drawing that draws a channel draws
+/// its implant, named alike in both PDKs, and says each polarity where it
+/// is drawn, while a parent may draw a PMOS's n-well, and a channel out of
+/// every n-well drawn yet is no NMOS for it.
+fn polarity_reference(channel: &Rect, implants: &[Shape<'_>]) -> Option<Polarity> {
+    let lies = |layer: &str| {
+        let rects: Vec<Rect> = implants
+            .iter()
+            .filter(|s| s.layer == layer)
+            .map(|s| s.rect)
+            .collect();
+        within(channel, &rects)
+    };
+    let [(n, nmos), (p, pmos)] = IMPLANTS;
+    match (lies(n), lies(p)) {
+        (Within::In, Within::Out) => Some(nmos),
+        (Within::Out, Within::In) => Some(pmos),
+        _ => None,
+    }
+}
+
+/// The diffusion of `regions` that the current of the finger whose channel
+/// is `channel` enters at its source, and at its drain, each by its index
+/// among them: the first that touches the channel on the side of each, as
+/// `finger_reference` recognised it, its gate running `direction` and its source on
+/// `source`; where its source and drain are one net (`source` None), the
+/// source's on its first end, left or below. None where a side has none,
+/// which `finger_reference` refuses.
+fn diffusions(
+    channel: &Rect,
+    direction: Direction,
+    source: Option<Side>,
+    regions: &[Shape<'_>],
+) -> Option<(usize, usize)> {
+    let (first, second) = ends(direction);
+    let (s, d) = if source == Some(second) {
+        (second, first)
+    } else {
+        (first, second)
+    };
+    let at = |side| beside_at(channel, side, regions).first().copied();
+    Some((at(s)?, at(d)?))
+}
+
+/// The diffusion `regions` that touch `channel` on `side`, as [`beside`]
+/// finds them, by their indices among them, in their order.
+fn beside_at(channel: &Rect, side: Side, regions: &[Shape<'_>]) -> Vec<usize> {
+    regions
+        .iter()
+        .enumerate()
+        .filter(|(_, shape)| is_beside(channel, side, &shape.rect))
+        .map(|(at, _)| at)
+        .collect()
+}
+
 /// The old unindexed `channels_at`, kept as reference.
 fn channels_at_reference(
     shapes: &[Shape<'_>],
@@ -1286,7 +1568,7 @@ fn channels_at_reference(
         .enumerate()
         .filter(|(_, s)| s.layer == "diff" && s.net.is_empty())
         .filter_map(|(at, s)| {
-            finger(&s.rect, &polys, &regions, &implants, mosfets, &[])
+            finger_reference(&s.rect, &polys, &regions, &implants, mosfets, &[])
                 .ok()
                 .map(|(device, _, _)| (device, at))
         })
@@ -1370,7 +1652,7 @@ fn recognised_reference(
             .filter(|(_, s)| s.layer == "diff" && s.net.is_empty())
         {
             let channel = drawn.rect;
-            let recognised = finger(
+            let recognised = finger_reference(
                 &channel,
                 &polys,
                 &regions,
@@ -1565,7 +1847,7 @@ fn assert_matches_reference(
             .collect();
         let borrowed = borrow_shapes(&own);
         assert_eq!(
-            channels_at(&borrowed, mosfets),
+            channels_at(&borrowed, &[], mosfets),
             channels_at_reference(&borrowed, mosfets),
             "{label}: channels_at mismatch"
         );
@@ -1606,7 +1888,7 @@ fn indexed_recognition_matches_reference_on_thousands_of_seeded_cells() {
         {
             let borrowed = borrow_shapes(shapes);
             assert_eq!(
-                channels_at(&borrowed, mosfets),
+                channels_at(&borrowed, &[], mosfets),
                 channels_at_reference(&borrowed, mosfets),
                 "{label}: channels_at mismatch"
             );
@@ -1730,6 +2012,7 @@ fn indexed_recognition_matches_reference_on_thousands_of_seeded_cells() {
             name: if missing_module { "missing" } else { "cell" },
             external,
             dummies,
+            fingers: Vec::new(),
         }];
         let modules = vec![("cell", mosfets)];
         check(
@@ -1894,6 +2177,7 @@ fn indexed_recognition_matches_reference_on_thousands_of_seeded_cells() {
             name: "cell",
             external: false,
             dummies,
+            fingers: Vec::new(),
         }];
         let modules = vec![("cell", mosfets)];
         check(
@@ -2129,6 +2413,7 @@ fn indexed_recognition_matches_reference_on_thousands_of_seeded_cells() {
             name: "cell",
             external: false,
             dummies,
+            fingers: Vec::new(),
         }];
         let modules = vec![("cell", mosfets)];
         check(
@@ -2249,6 +2534,7 @@ fn indexed_recognition_matches_reference_on_thousands_of_seeded_cells() {
             name: "cell",
             external: false,
             dummies: Vec::new(),
+            fingers: Vec::new(),
         }];
         let modules = vec![("cell", mosfets)];
         check(
@@ -2344,6 +2630,7 @@ fn indexed_recognition_matches_reference_on_thousands_of_seeded_cells() {
             name: "many",
             external: false,
             dummies: Vec::new(),
+            fingers: Vec::new(),
         }];
         let modules = vec![("many", mosfets)];
         check(
@@ -2412,6 +2699,7 @@ fn inverted_shapes_in_indexed_cell_match_reference() {
             name: "inv",
             external: false,
             dummies: Vec::new(),
+            fingers: Vec::new(),
         }];
         let modules = vec![("inv", mosfets)];
         assert_matches_reference(&format!("inverted/{case}"), &shapes, &walk, &modules);
@@ -2502,6 +2790,7 @@ fn inverted_shapes_in_indexed_cell_match_reference() {
         name: "inv_imp",
         external: false,
         dummies: Vec::new(),
+        fingers: Vec::new(),
     }];
     let imp_modules = vec![("inv_imp", imp_mosfets)];
     let flat = borrow_flat(&imp_shapes);
@@ -2568,6 +2857,7 @@ fn indexed_cell_across_64_bit_extremes_matches_reference() {
         name: "extremes",
         external: false,
         dummies: Vec::new(),
+        fingers: Vec::new(),
     }];
     let modules = vec![("extremes", mosfets)];
     assert_matches_reference("extremes", &shapes, &walk, &modules);
@@ -2667,7 +2957,7 @@ fn channels_at_with_duplicate_mosfet_names_matches_reference() {
         mosfet_full("gz", "sz", "dz", 1000, 150, 1, 1, Polarity::PMOS),
     ));
     let borrowed = borrow_shapes(&owned);
-    let actual = channels_at(&borrowed, &mosfets);
+    let actual = channels_at(&borrowed, &[], &mosfets);
     let expected = channels_at_reference(&borrowed, &mosfets);
     assert_eq!(actual, expected);
     assert!(
@@ -2878,6 +3168,7 @@ fn within_one_cell_index_visits_scale_logarithmically() {
                 ),
             ),
         ],
+        fingers: Vec::new(),
     }];
     let modules = [("imp", vec![])];
     INDEX_VISITS.with(|v| v.set(0));
@@ -3044,4 +3335,444 @@ fn abutting_wells_are_one_without_an_edge_between_them() {
     expected.sort_by_key(|e| (e.x0, e.y0, e.x1, e.y1));
     assert_eq!(found, expected);
     assert_eq!(edges(&[]), []);
+}
+
+// --- Cells that record their fingers ---
+
+/// The rules of a PDK of two MOSFET classes, `thick`'s under the marker
+/// `thick_mk` and `core`'s under none.
+fn two_classes() -> LayoutRules {
+    let class = |device_class: &str, markers: &[&str]| MosClassLayout {
+        device_class: device_class.to_owned(),
+        markers: markers.iter().map(|m| (*m).to_owned()).collect(),
+        ..Default::default()
+    };
+    LayoutRules {
+        mos_markers: vec![pdk_rust_proto::ledare::MosMarker {
+            layer: "thick_mk".to_owned(),
+            ..Default::default()
+        }],
+        mos_classes: vec![class("core", &[]), class("thick", &["thick_mk"])],
+        ..Default::default()
+    }
+}
+
+/// An NMOS of `class` of one finger, 1000 by 150 nm, on `g`, between `s` and
+/// `d`.
+fn nmos(class: &str, g: &str, s: &str, d: &str) -> Mosfet {
+    Mosfet {
+        fingers: 1,
+        multiplier: 1,
+        polarity: Polarity::NMOS.into(),
+        device_class: class.to_owned(),
+        ..mosfet(g, s, d, 1000, 150)
+    }
+}
+
+/// The channel of the finger that `recorded_finger` draws at `x`.
+fn channel_at(x: i64) -> Rect {
+    rect(x, 0, x + 150, 1000)
+}
+
+/// The shapes of an NMOS's finger at `x` in the cell at `path`, of gate `g`
+/// between `s`, on its left, and `d`, under the markers `markers`.
+fn recorded_finger<'a>(
+    path: &'a str,
+    x: i64,
+    [g, s, d]: [&'a str; 3],
+    markers: &[&'a str],
+) -> Vec<Flat<'a>> {
+    let mut shapes = vec![
+        flat(path, "diff", channel_at(x), ""),
+        flat(path, "poly", rect(x, -200, x + 150, 1200), g),
+        flat(path, "diff", rect(x - 300, 0, x, 1000), s),
+        flat(path, "diff", rect(x + 150, 0, x + 450, 1000), d),
+    ];
+    for layer in ["nplus"].iter().chain(markers) {
+        shapes.push(flat(path, layer, rect(x - 500, -300, x + 650, 1300), ""));
+    }
+    shapes
+}
+
+/// The devices by their channels' left edges that `fingers`, the record of
+/// the cell `cell` of `shapes`, whose module has `mosfets` and which reports
+/// `dummies`, gives; or every problem.
+fn recorded_devices(
+    shapes: &[Flat<'_>],
+    mosfets: &[(&str, Mosfet)],
+    dummies: &[(&str, Mosfet)],
+    fingers: &[(Rect, &str)],
+) -> Result<Vec<(i64, String)>, Vec<String>> {
+    let owned = |devices: &[(&str, Mosfet)]| -> Vec<(String, Mosfet)> {
+        (devices.iter())
+            .map(|(n, m)| ((*n).to_owned(), m.clone()))
+            .collect()
+    };
+    let walk = [Placed {
+        dummies: owned(dummies),
+        fingers: fingers.to_vec(),
+        ..placed("", "cell")
+    }];
+    let rules = two_classes();
+    let modules = [("cell", owned(mosfets))];
+    let found = super::recognised(shapes, &walk, &modules, &Classes::of(&rules))?;
+    Ok((found.into_iter())
+        .map(|f| (f.channel.x0, f.device))
+        .collect())
+}
+
+/// Two alike fingers in parallel, at 0 and at 2000, and their module's two
+/// devices.
+fn parallel() -> (Vec<Flat<'static>>, [(&'static str, Mosfet); 2]) {
+    let mut shapes = recorded_finger("", 0, ["g", "s", "d"], &[]);
+    shapes.extend(recorded_finger("", 2000, ["g", "s", "d"], &[]));
+    let m = nmos("core", "g", "s", "d");
+    (shapes, [("M1", m.clone()), ("M2", m)])
+}
+
+#[test]
+fn a_record_tells_parallel_devices_apart() {
+    let (shapes, mosfets) = parallel();
+    let named =
+        |first: &str, second: &str| Ok(vec![(0, first.to_owned()), (2000, second.to_owned())]);
+    let (a, b) = (channel_at(0), channel_at(2000));
+    for (fingers, expected) in [
+        ([(a, "M1"), (b, "M2")], named("M1", "M2")),
+        // The entries' order says nothing, nor does the devices'.
+        ([(b, "M2"), (a, "M1")], named("M1", "M2")),
+        ([(a, "M2"), (b, "M1")], named("M2", "M1")),
+    ] {
+        assert_eq!(recorded_devices(&shapes, &mosfets, &[], &fingers), expected);
+    }
+    // Without a record they are read by their nets, and refused.
+    let refused = recorded_devices(&shapes, &mosfets, &[], &[]).unwrap_err();
+    assert!(
+        refused[0].ends_with(
+            " is M1 or M2, which are on the same nets: the fingers of parallel devices can't be \
+             told apart (LVS merges those of one cell and length)"
+        ),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn each_way_that_a_record_is_wrong_names_the_channel_and_what_differs() {
+    let (shapes, mosfets) = parallel();
+    let (a, b) = (channel_at(0), channel_at(2000));
+    let at = |channel: Rect| format!("cell: channel at {channel} (gate g, between s and d)");
+    let core = || nmos("core", "g", "s", "d");
+    let both = [(a, "M1"), (b, "M2")];
+    // M2 is another than the finger at `b` that the record says is its.
+    let differs = |m: Mosfet, words: &str| {
+        let found = recorded_devices(&shapes, &[("M1", core()), ("M2", m)], &[], &both);
+        assert_eq!(
+            found,
+            Err(vec![
+                format!("{} is recorded as a finger of M2, {words}", at(b)),
+                "cell: M2 has 1 finger in the schematic but 0 in the cell".to_owned(),
+            ])
+        );
+    };
+    differs(
+        nmos("core", "gx", "s", "d"),
+        "whose gate is gx, between s and d",
+    );
+    differs(
+        nmos("core", "g", "s", "dx"),
+        "whose gate is g, between s and dx",
+    );
+    let fault = ": a fault of Ledare's, not of the layout's author, as its rows draw each \
+                 channel of its device's finger's width and length";
+    differs(
+        Mosfet {
+            finger_width_nm: 900,
+            ..core()
+        },
+        &format!("of 900 x 150 nm, where it is drawn 1000 x 150 nm{fault}"),
+    );
+    differs(
+        Mosfet {
+            length_nm: 180,
+            ..core()
+        },
+        &format!("of 1000 x 180 nm, where it is drawn 1000 x 150 nm{fault}"),
+    );
+    differs(
+        Mosfet {
+            polarity: Polarity::PMOS.into(),
+            ..core()
+        },
+        "a PMOS, where the implant over it is an NMOS's",
+    );
+    differs(
+        nmos("thick", "g", "s", "d"),
+        "of class thick, where the markers over it are none",
+    );
+    differs(
+        nmos("other", "g", "s", "d"),
+        "of class other, where the markers over it are none",
+    );
+    // Its source and drain the other way round are the device's, as LVS
+    // reads them.
+    let turned = [("M1", core()), ("M2", nmos("core", "g", "d", "s"))];
+    assert!(recorded_devices(&shapes, &turned, &[], &both).is_ok());
+
+    // Under a marker, whole or in part, or under no implant alone.
+    let m1 = [("M1", core())];
+    let drawn = |more: &[(&'static str, Rect)]| {
+        let mut shapes = recorded_finger("", 0, ["g", "s", "d"], &[]);
+        shapes.extend(more.iter().map(|&(layer, r)| flat("", layer, r, "")));
+        recorded_devices(&shapes, &m1, &[], &[(a, "M1")]).unwrap_err()[0].clone()
+    };
+    let whole = rect(-500, -300, 650, 1300);
+    let part = rect(-500, -300, 650, 500);
+    for (more, words) in [
+        (
+            ("thick_mk", whole),
+            "of class core, where the markers over it are thick_mk",
+        ),
+        (
+            ("thick_mk", part),
+            "of class core, where the markers over it are a part of thick_mk",
+        ),
+        (
+            ("pplus", part),
+            "an NMOS, where the implant over it is neither polarity's alone",
+        ),
+    ] {
+        assert_eq!(
+            drawn(&[more]),
+            format!("{} is recorded as a finger of M1, {words}", at(a))
+        );
+    }
+
+    // Entries that aren't the channels', each way.
+    let count = |name: &str, n: usize| {
+        format!("cell: {name} has 1 finger in the schematic but {n} in the cell")
+    };
+    let wrong =
+        |fingers: &[(Rect, &str)]| recorded_devices(&shapes, &mosfets, &[], fingers).unwrap_err();
+    assert_eq!(
+        wrong(&[(a, "M1")]),
+        [
+            format!("cell: channel at {b} is no finger that the cell records"),
+            count("M2", 0),
+        ]
+    );
+    assert_eq!(
+        wrong(&[(a, "M1"), (b, "M1")]),
+        [count("M1", 2), count("M2", 0)]
+    );
+    let off = channel_at(2001);
+    assert_eq!(
+        wrong(&[(a, "M1"), (off, "M2")]),
+        [
+            format!("cell: channel at {b} is no finger that the cell records"),
+            format!("cell: the cell records a finger of M2 at {off}, where it draws no finger"),
+            count("M2", 0),
+        ]
+    );
+    assert_eq!(
+        wrong(&[(a, "M1"), (b, "M2"), (b, "")]),
+        [format!(
+            "cell: the cell records the finger at {b} twice, of M2 and of a dummy"
+        )]
+    );
+    for (name, words) in [
+        ("R1", "which is no MOSFET of its module"),
+        ("X1/M2", "a placed block's device, not its module's"),
+    ] {
+        assert_eq!(
+            wrong(&[(a, "M1"), (b, name)]),
+            [
+                format!("cell: the cell records a unit at {b} of {name}, {words}"),
+                format!("cell: channel at {b} is no finger that the cell records"),
+                count("M2", 0),
+            ]
+        );
+    }
+    // A channel drawn twice takes its entry once.
+    let mut twice = shapes.clone();
+    twice.push(flat("", "diff", b, ""));
+    assert_eq!(
+        recorded_devices(&twice, &mosfets, &[], &both),
+        Err(vec![format!(
+            "cell: channel at {b} is drawn twice over, where the cell records one finger of M2"
+        )])
+    );
+    // A cell that records fingers and draws none.
+    assert_eq!(
+        recorded_devices(&[], &[], &[], &[(a, "")]),
+        Err(vec![format!(
+            "cell: the cell records a finger of a dummy at {a}, where it draws no finger"
+        )])
+    );
+}
+
+#[test]
+fn a_recorded_dummy_is_found_by_nets_size_implant_and_class() {
+    // Dummies of core and of thick oxide of one size on vss, which their
+    // markers alone tell apart; and M1, a device on their nets, which the
+    // record tells from them.
+    let vss = ["vss", "vss", "vss"];
+    let mut shapes = recorded_finger("", 0, vss, &[]);
+    shapes.extend(recorded_finger("", 2000, vss, &["thick_mk"]));
+    shapes.extend(recorded_finger("", 4000, vss, &[]));
+    let on_vss = |class| nmos(class, "vss", "vss", "vss");
+    let mosfets = [("M1", on_vss("core"))];
+    let dummies = [("dummy1", on_vss("core")), ("dummy2", on_vss("thick"))];
+    let fingers = [
+        (channel_at(0), ""),
+        (channel_at(2000), ""),
+        (channel_at(4000), "M1"),
+    ];
+    assert_eq!(
+        recorded_devices(&shapes, &mosfets, &dummies, &fingers),
+        Ok(vec![
+            (0, "dummy1".to_owned()),
+            (2000, "dummy2".to_owned()),
+            (4000, "M1".to_owned()),
+        ])
+    );
+    // By their nets alone, none of the three is told from another.
+    let refused = recorded_devices(&shapes, &mosfets, &dummies, &[]).unwrap_err();
+    assert!(
+        refused[0].contains(" is M1 or dummy1 or dummy2, which are on the same nets"),
+        "{refused:?}"
+    );
+    // A dummy's channel of none of the cell's dummies: each, and what
+    // differs; and one on no dummy's nets.
+    let wide = Mosfet {
+        finger_width_nm: 2000,
+        ..on_vss("thick")
+    };
+    let problems = recorded_devices(
+        &shapes[..5],
+        &[],
+        &[("dummy1", on_vss("thick")), ("dummy2", wide)],
+        &[(channel_at(0), "")],
+    )
+    .unwrap_err();
+    let at = format!(
+        "cell: channel at {} (gate vss, between vss and vss)",
+        channel_at(0)
+    );
+    assert_eq!(
+        problems[0],
+        format!(
+            "{at} is recorded as a dummy's, but is none of the cell's: dummy1, of class thick, \
+             where the markers over it are none; dummy2, of 2000 x 150 nm, where it is drawn \
+             1000 x 150 nm: a fault of Ledare's, not of the layout's author, as its rows draw \
+             each channel of its device's finger's width and length"
+        )
+    );
+    let problems =
+        recorded_devices(&shapes[..5], &mosfets, &[], &[(channel_at(0), "")]).unwrap_err();
+    assert_eq!(
+        problems[0],
+        format!("{at} is recorded as a dummy's, but the cell has no dummy on its nets")
+    );
+}
+
+#[test]
+fn a_cell_that_records_none_is_read_by_its_nets_beside_one_that_does() {
+    // X1, two alike in parallel, records them; X2, of one device, records
+    // none, and nor does X3, of two in parallel, which stay refused.
+    let nets = ["g", "s", "d"];
+    let m = nmos("core", "g", "s", "d");
+    let pair = vec![("M1".to_owned(), m.clone()), ("M2".to_owned(), m.clone())];
+    let modules = [
+        ("pair", pair),
+        ("one", vec![("M9".to_owned(), m)]),
+        ("top", vec![]),
+    ];
+    let cell = |path: &'static str, name: &'static str, fingers: &[(Rect, &'static str)]| Placed {
+        fingers: fingers.to_vec(),
+        ..placed(path, name)
+    };
+    let mut shapes = Vec::new();
+    for (path, xs) in [
+        ("X1", &[0, 2000][..]),
+        ("X2", &[4000]),
+        ("X3", &[6000, 8000]),
+    ] {
+        for &x in xs {
+            shapes.extend(recorded_finger(path, x, nets, &[]));
+        }
+    }
+    let recorded = [(channel_at(2000), "M1"), (channel_at(0), "M2")];
+    let walk = [
+        cell("", "top", &[]),
+        cell("X1", "pair", &recorded),
+        cell("X2", "one", &[]),
+        cell("X3", "pair", &[]),
+    ];
+    let rules = two_classes();
+    let found =
+        |walk: &[Placed<'_>]| super::recognised(&shapes, walk, &modules, &Classes::of(&rules));
+    let devices: Vec<(String, i64, String)> = (found(&walk[..3]).expect("fingers").into_iter())
+        .map(|f| (f.path, f.channel.x0, f.device))
+        .collect();
+    let named = |path: &str, x: i64, device: &str| (path.to_owned(), x, device.to_owned());
+    assert_eq!(
+        devices,
+        [
+            named("X1", 0, "M2"),
+            named("X1", 2000, "M1"),
+            named("X2", 4000, "M9")
+        ]
+    );
+    let problems = found(&walk).unwrap_err();
+    assert_eq!(problems.len(), 4, "{problems:?}");
+    assert!(
+        problems.iter().all(|p| p.starts_with("X3 (pair): ")),
+        "{problems:?}"
+    );
+}
+
+#[test]
+fn a_drawings_channels_and_a_placed_cells_are_their_records() {
+    // The rows' own record names the drawing's channels, a dummy's left
+    // out, and a channel that it lacks; a placed cell's are held to theirs.
+    let (flat, [m1, m2]) = parallel();
+    let mut shapes: Vec<Shape<'_>> = flat.iter().map(view).collect();
+    let dummy: Vec<Flat<'_>> = recorded_finger("", 4000, ["g", "s", "d"], &["thick_mk"]);
+    shapes.extend(dummy.iter().map(view));
+    let mosfets = [m1, m2].map(|(n, m)| (n.to_owned(), m));
+    let dummies = [("dummy1".to_owned(), nmos("thick", "g", "s", "d"))];
+    let record =
+        [(4000, ""), (2000, "M1"), (0, "M2")].map(|(x, device)| (channel_at(x), device.to_owned()));
+    let named = |found: &[(&str, i64)]| -> Vec<(String, Rect)> {
+        (found.iter())
+            .map(|&(device, x)| (device.to_owned(), channel_at(x)))
+            .collect()
+    };
+    assert_eq!(
+        channels(&shapes, &record, &mosfets),
+        named(&[("M2", 0), ("M1", 2000)])
+    );
+    assert_eq!(
+        channels(&shapes, &record[1..2], &mosfets),
+        named(&[("M1", 2000)])
+    );
+    assert_eq!(channels(&shapes, &[], &mosfets), []);
+
+    let rules = two_classes();
+    let placed = |mosfets: &[(String, Mosfet)], record: &[(Rect, String)]| -> Vec<(String, Rect)> {
+        placed_channels(&shapes, mosfets, &dummies, record, &Classes::of(&rules))
+            .into_iter()
+            .map(|(device, at)| (device, shapes[at].rect))
+            .collect()
+    };
+    assert_eq!(
+        placed(&mosfets, &record),
+        named(&[("M2", 0), ("M1", 2000), ("dummy1", 4000)])
+    );
+    // One that its record gives wrongly is none.
+    let mut other = mosfets.clone();
+    other[0].1.length_nm = 180;
+    assert_eq!(
+        placed(&other, &record),
+        named(&[("M2", 0), ("dummy1", 4000)])
+    );
 }

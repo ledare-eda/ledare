@@ -745,6 +745,10 @@ fn the_rows_refuse_what_no_rows_give() {
             Box::new(|m| m.placed_channels[0].channels[2] = Default::default()),
             "placed_channels[0].channels[2]: empty rectangle (0, 0)-(0, 0) um",
         ),
+        (
+            Box::new(|m| m.fingers = vec![Default::default()]),
+            "fingers[0]: empty rectangle (0, 0)-(0, 0) um",
+        ),
     ];
     assert_refused(&written_rows(), rows_messages::rows_of_message, cases);
 }

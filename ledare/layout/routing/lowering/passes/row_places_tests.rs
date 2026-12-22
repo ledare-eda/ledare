@@ -2023,6 +2023,7 @@ fn banded_frames(f1: i64, rows: [i64; 3]) -> Rows {
         shapes: Vec::new(),
         matched_groups: Vec::new(),
         placed_channels: Vec::new(),
+        fingers: Vec::new(),
     };
     for (k, (name, frame, dx, shapes)) in drawn.iter().enumerate() {
         let moved: Vec<(Shape, Option<u32>)> = (shapes.iter())
@@ -2415,6 +2416,7 @@ fn two_shape_frames(
         shapes: vec![left_shape, right_shape],
         matched_groups: Vec::new(),
         placed_channels: Vec::new(),
+        fingers: Vec::new(),
     }
 }
 
@@ -2657,6 +2659,7 @@ fn lowering_holds_marker_bounds_in_single_stack_and_frames_side_by_side() {
             shapes: Vec::new(),
             matched_groups: Vec::new(),
             placed_channels: Vec::new(),
+            fingers: Vec::new(),
         }
     };
 

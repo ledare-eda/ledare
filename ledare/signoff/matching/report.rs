@@ -2054,7 +2054,7 @@ fn measured(
     }
     // The passives' units are recognised where a group is checked and the
     // circuit has passives.
-    let recognised = (!checked.is_empty() && passives(package)).then_some(layout);
+    let recognised = !checked.is_empty() && passives(package);
     let head_of = |group: &Group<'_>| -> (String, String) {
         match group.path.split_once('/') {
             Some((head, rest)) => (head.to_string(), rest.to_string()),
@@ -2281,12 +2281,8 @@ fn measured(
     // The passives' units are recognised in the cell read whole where it
     // is read for a group measured in full or of passives; read for
     // transistors' runs and contacts alone, none are.
-    let whole_recognised =
-        if !scoped || (whole.iter()).any(|&k| !verified_group(k) || kinds[k] != "mosfet") {
-            recognised
-        } else {
-            None
-        };
+    let whole_recognised = recognised
+        && (!scoped || (whole.iter()).any(|&k| !verified_group(k) || kinds[k] != "mosfet"));
     let mut cells = Cells {
         pdk: &given.pdk.name,
         poly: poly_ohms,
@@ -2302,6 +2298,7 @@ fn measured(
             tree,
             package,
             &modules,
+            layout,
             whole_recognised,
             wired,
             &contacts,

@@ -1318,6 +1318,7 @@ fn two_rows(framed: Option<&Shape>) -> Rows {
         shapes: framed.into_iter().cloned().collect(),
         matched_groups: Vec::new(),
         placed_channels: Vec::new(),
+        fingers: Vec::new(),
     }
 }
 

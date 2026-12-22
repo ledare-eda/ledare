@@ -1113,6 +1113,7 @@ impl Finishing<'_, '_> {
             &views,
             &over,
             &stated,
+            &self.drawn_fingers()?,
             &mosfets,
             &placed,
             &mut checked,
@@ -1275,6 +1276,7 @@ impl Finishing<'_, '_> {
         Ok(techniques::dummy_switches::stray_dummy_switches(
             &shapes,
             &statements,
+            &self.drawn_fingers()?,
             &self.mosfets(),
         ))
     }

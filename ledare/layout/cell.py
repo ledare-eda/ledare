@@ -501,6 +501,20 @@ class Cell(CellBase):
         copy.CopyFrom(device)
         self.dummies.append(copy)
 
+    def placements(self) -> dict[str, Transform]:
+        """Where each cell placed in this one, at every level, stands in it,
+        by its path as `walk` names it, "" for this cell itself."""
+        found = {"": Transform()}
+
+        def placed(inside: Cell, path: str, transform: Transform) -> None:
+            for instance in inside.instances:
+                at = f"{path}/{instance.name}" if path else instance.name
+                found[at] = instance.transform.then(transform)
+                placed(instance.cell, at, found[at])
+
+        placed(self, "", Transform())
+        return found
+
     def proto(self) -> cell_pb2.Cell:
         """The cell as data, without the cells it places: its drawing written
         by the extension and its records' bytes (`_records`) after it

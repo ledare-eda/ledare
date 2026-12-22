@@ -1038,14 +1038,15 @@ fn turn_of(rotation: i32, what: &str) -> std::result::Result<i32, String> {
 /// What [`flat`] reads beside a cell: the cells, the modules, and the
 /// cells that place the one that it reads, in turn, which it may not
 /// place again; and, where it records them, the records of the blocks
-/// that it reads ([`crate::matched`]).
+/// that it reads ([`crate::matched`]), with the PDK's MOSFET classes, which
+/// their fingers are held to.
 struct Flattening<'a> {
     library: &'a Library,
     modules: &'a BTreeMap<String, Module>,
     path: Vec<String>,
     shapes: Vec<Shape>,
     rects: Vec<Rect>,
-    records: Option<matched::Records>,
+    records: Option<(matched::Records, fingers::Classes<'a>)>,
 }
 
 /// A cell that [`flat`]'s walk reads, with how its placer placed it: the
@@ -1278,13 +1279,14 @@ fn enter<'a>(
             net: &s.net,
         });
     }
-    if let (Some(block), Some(records)) = (walk.block.as_ref(), found.records.as_mut()) {
+    if let (Some(block), Some((records, classes))) = (walk.block.as_ref(), found.records.as_mut()) {
         let read = matched::Read {
             block,
             cell: name,
             geometry,
             shapes: &own,
             module: found.modules.get(name),
+            classes,
         };
         matched::record(records, &read, &placed, &within)?;
     }
@@ -1363,7 +1365,10 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
         path: Vec::new(),
         shapes: Vec::new(),
         rects: Vec::new(),
-        records: Some(matched::Records::default()),
+        records: Some((
+            matched::Records::default(),
+            fingers::Classes::of(&tech.pdk().layout),
+        )),
     };
     // A block's cell is the block's own drawing; a subcell's is the
     // layout's, and the blocks that it places are their own.
@@ -1589,7 +1594,10 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
     } else {
         None
     };
-    let records = found.records.unwrap_or_default();
+    let records = found
+        .records
+        .map(|(records, _)| records)
+        .unwrap_or_default();
     Ok(Own {
         cell: module.clone(),
         shapes: found.shapes,

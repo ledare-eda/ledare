@@ -90,7 +90,9 @@ check_fixtures(
     # both PDKs; rules that answer it unchecked, which list it so; a circuit
     # whose fingers the cell doesn't draw, each check's error that reads
     # them; dummies of one size on vss, told apart by the implant over each,
-    # and with neither implant, which the checks can't tell apart; and the
+    # and with neither implant, which the checks can't tell apart, in cells
+    # that record no finger; the first in one that records them, and dummies
+    # of two classes, told apart by the markers over each; and the
     # inverter held to 0.5 um, which the sign-off test's verdict reads.
     reports = [
         "inverter_gf180mcuD",
@@ -99,6 +101,8 @@ check_fixtures(
         "unrecognised_sky130A",
         "dummies_implanted_sky130A",
         "dummies_unimplanted_sky130A",
+        "dummies_recorded_sky130A",
+        "dummies_of_two_classes_gf180mcuD",
         "at_500_sky130A",
     ],
 )

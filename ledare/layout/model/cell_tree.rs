@@ -1012,17 +1012,9 @@ impl Iterator for Shapes<'_> {
         let frame = &self.walk.frames()[at];
         let cell = frame.cell;
         let own = self.tree.made[cell].rects[shape];
-        if at == 0 {
-            return Some(Ok(Flat {
-                path: Rc::from(""),
-                cell,
-                shape,
-                rect: own,
-                serial: 0,
-            }));
-        }
         let serial = frame.serial();
-        let placed: Placed = frame.placed;
+        // The top's own shapes stand as drawn.
+        let placed: Option<Placed> = (at > 0).then_some(frame.placed);
         let path = match &self.held {
             Some((of, path)) if *of == serial => path.clone(),
             _ => {
@@ -1031,7 +1023,7 @@ impl Iterator for Shapes<'_> {
                 path
             }
         };
-        let Some(rect) = placed.rect(&own) else {
+        let Some(rect) = placed.map_or(Some(own), |placed| placed.rect(&own)) else {
             self.walk.end();
             self.held = None;
             return Some(Err(Overflow));

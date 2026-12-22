@@ -6661,7 +6661,8 @@ mod _core {
     }
 
     /// The gates of `statement`'s members among `drawings`, by member, each
-    /// the very `Rect` of its shape (`techniques::matched_gates::drawn_gates`).
+    /// the very `Rect` of its shape (`techniques::matched_gates::drawn_gates`),
+    /// by their nets, as shapes given alone have no record of their fingers.
     #[pyfunction]
     fn techniques_drawn_gates<'py>(
         drawings: &Bound<'py, PyAny>,
@@ -6677,7 +6678,7 @@ mod _core {
             .map(|d| techniques_reading::metal_view(d))
             .collect();
         let found =
-            ::techniques::matched_gates::drawn_gates(&views, &stated, &mosfets, &mut || {
+            ::techniques::matched_gates::drawn_gates(&views, &stated, &[], &mosfets, &mut || {
                 same_metal(statement)?;
                 techniques_reading::unread_device(py, &unread)
             })
@@ -6749,19 +6750,23 @@ mod _core {
         }
 
         /// The layer of a shape, where the recognition reads it: diffusion,
-        /// poly, n-well or an implant. A str of another layer, which may
-        /// hold what UTF-8 doesn't, is none of them.
-        fn read_layer(layer: &Bound<'_, PyString>) -> Option<&'static str> {
+        /// poly, n-well, an implant or a marker of `classes`. A str of
+        /// another layer, which may hold what UTF-8 doesn't, is none of them.
+        fn read_layer<'l>(
+            layer: &'l Bound<'_, PyString>,
+            classes: &::fingers::Classes<'_>,
+        ) -> Option<&'l str> {
             let layer = layer.to_str().ok()?;
-            ["diff", "poly", "nwell"]
-                .into_iter()
-                .find(|l| *l == layer)
-                .or_else(|| ["nplus", "pplus"].into_iter().find(|l| *l == layer))
+            (["diff", "poly", "nwell", "nplus", "pplus"].contains(&layer) || classes.marks(layer))
+                .then_some(layer)
         }
 
         /// Each of `Cell.flat`'s items, exactly a tuple of a str path and a
         /// `Shape`.
-        pub(super) fn flat(cell: &Bound<'_, PyAny>) -> PyResult<Vec<FlatShape>> {
+        pub(super) fn flat(
+            cell: &Bound<'_, PyAny>,
+            classes: &::fingers::Classes<'_>,
+        ) -> PyResult<Vec<FlatShape>> {
             let py = cell.py();
             (cell.call_method0(intern!(py, "flat"))?.try_iter()?)
                 .map(|item| {
@@ -6775,7 +6780,8 @@ mod _core {
                         )));
                     };
                     let held = shape.get();
-                    let layer = read_layer(held.layer.bind(py));
+                    let layer = held.layer.bind(py);
+                    let layer = read_layer(layer, classes);
                     // The nets of diffusion and poly, and the scopes of
                     // diffusion, are read; no other.
                     let net = match layer {
@@ -6800,18 +6806,29 @@ mod _core {
         /// A cell of `Cell.walk`'s, read: its path, its name, whether it is
         /// drawn elsewhere, and, where it isn't, its dummies, each a
         /// circuit_pb2 `Device`, as protobuf's serializer writes it, by its
-        /// name and its MOSFET, as the Python read `d.mosfet`.
+        /// name and its MOSFET, as the Python read `d.mosfet`; and the
+        /// fingers that it records drawing, where they are in the top cell,
+        /// each its channel and its device.
         pub(super) struct Walked {
             path: String,
             name: String,
             external: bool,
             dummies: Vec<(String, circuit_rust_proto::ledare::Mosfet)>,
+            fingers: Vec<(Rect, String)>,
         }
 
         /// Each of `Cell.walk`'s items, exactly a tuple of a str path and a
-        /// `Cell`.
-        pub(super) fn walk(cell: &Bound<'_, PyAny>) -> PyResult<Vec<Walked>> {
+        /// `Cell`; its fingers of `recorded`, each cell's by its path, as
+        /// fingers.py's `_recorded` gives them.
+        pub(super) fn walk(
+            cell: &Bound<'_, PyAny>,
+            recorded: &Bound<'_, PyAny>,
+        ) -> PyResult<Vec<Walked>> {
             let py = cell.py();
+            let mut recorded: std::collections::HashMap<
+                String,
+                Vec<((i64, i64, i64, i64), String)>,
+            > = recorded.extract()?;
             let cell_class = class_of(py, "ledare.layout.cell", "Cell")?;
             let device_class = circuit_class(py, "Device")?;
             (cell.call_method0(intern!(py, "walk"))?.try_iter()?)
@@ -6849,11 +6866,15 @@ mod _core {
                             dummies.push((device.name, mosfet));
                         }
                     }
+                    let fingers = (recorded.remove(&path).unwrap_or_default().into_iter())
+                        .map(|((x0, y0, x1, y1), device)| (Rect::new(x0, y0, x1, y1), device))
+                        .collect();
                     Ok(Walked {
                         path,
                         name,
                         external,
                         dummies,
+                        fingers,
                     })
                 })
                 .collect()
@@ -6888,6 +6909,7 @@ mod _core {
             flat: &[FlatShape],
             walk: &[Walked],
             modules: &[(&str, Vec<(String, circuit_rust_proto::ledare::Mosfet)>)],
+            classes: &::fingers::Classes<'_>,
         ) -> Result<Vec<::fingers::Found>, Vec<String>> {
             let flat: Vec<::fingers::Flat<'_>> = (flat.iter())
                 .map(|s| ::fingers::Flat {
@@ -6904,9 +6926,10 @@ mod _core {
                     name: &w.name,
                     external: w.external,
                     dummies: w.dummies.clone(),
+                    fingers: (w.fingers.iter()).map(|(r, d)| (*r, d.as_str())).collect(),
                 })
                 .collect();
-            ::fingers::recognised(&flat, &walk, modules)
+            ::fingers::recognised(&flat, &walk, modules, classes)
         }
 
         /// A finger as fingers.py's `Finger`, its wells its `Edge`s.
@@ -6944,12 +6967,16 @@ mod _core {
     /// cells placed in it, flat, as fingers.py's `Finger`s
     /// (`fingers::recognised`): its shapes and cells read by `Cell.flat`
     /// and `Cell.walk`, Ledare's own code, as the Python read them, after
-    /// `package`, exactly a circuit_pb2 `Package` as protobuf's serializer
-    /// writes it; a FingerError, fingers.py's, listing every problem.
+    /// `package`, exactly a circuit_pb2 `Package`, and `rules`, a pdk_pb2
+    /// `LayoutRules`, as protobuf's serializer writes them; `recorded`
+    /// gives the fingers that each cell of one records, fingers.py's; a
+    /// FingerError, fingers.py's, listing every problem.
     #[pyfunction]
     fn fingers_of<'py>(
         cell: &Bound<'py, PyAny>,
         package: &Bound<'py, PyAny>,
+        rules: &Bound<'py, PyAny>,
+        recorded: &Bound<'py, PyAny>,
     ) -> PyResult<Vec<Bound<'py, PyAny>>> {
         let py = cell.py();
         let cell_class = class_of(py, "ledare.layout.cell", "Cell")?;
@@ -6961,10 +6988,13 @@ mod _core {
         }
         let package: circuit_rust_proto::ledare::Package =
             message_argument(package, "ledare.circuit.circuit_pb2", "Package", "package")?;
+        let rules: pdk_rust_proto::ledare::LayoutRules =
+            message_argument(rules, "ledare.pdk.pdk_pb2", "LayoutRules", "rules")?;
+        let classes = ::fingers::Classes::of(&rules);
         let modules = fingers_reading::modules(&package);
-        let flat = fingers_reading::flat(cell)?;
-        let walk = fingers_reading::walk(cell)?;
-        match fingers_reading::recognised(&flat, &walk, &modules) {
+        let flat = fingers_reading::flat(cell, &classes)?;
+        let walk = fingers_reading::walk(cell, &recorded.call1((cell,))?)?;
+        match fingers_reading::recognised(&flat, &walk, &modules, &classes) {
             Ok(found) => (found.into_iter())
                 .map(|f| fingers_reading::finger_value(py, f))
                 .collect(),

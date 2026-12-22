@@ -1,19 +1,33 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The fingers that a cell's channels are, as fingers.py recognises them
+//! The fingers that a cell's channels are, as fingers.py gives them
 //! (proposals/done/lowering_in_rust.md, "Helpers outside the package"): each
-//! channel's device among a module's MOSFETs, which way its gate runs and
-//! which side its source is on, or what is wrong with it (`_finger`), from
-//! the poly over it and the diffusion beside it (`_beside`), and the
-//! diffusion that its source and drain enter (`diffusions`), telling
-//! candidates of two polarities apart by the implant over the channel
-//! (`polarity`); and the channels among a cell's own shapes that are each
-//! a finger of one device (`channels`), which a statement of the same metal
-//! reads (the crate `statements`' `gates`), and the latch-up checks and
-//! techniques.py too. Canonical Rust, which the crate `statements` links
-//! and fingers.py and techniques.py call through `_core`. The intervening
-//! rows' `channels`, another function, is none of these.
+//! channel's device, which way its gate runs and which side its source is
+//! on, or what is wrong with it, by one rule ([`CellLookup::recognise`]).
+//!
+//! In a cell that records any finger that its rows drew, each with its
+//! device (cell.proto's `Geometry.fingers`; decisions/layout_library.md, "A
+//! cell records each finger that its rows draw, ..."), a channel's device is
+//! its entry's, which it takes once, and is held to the drawing: the net of
+//! the poly over the channel, the nets of the diffusion beside it, its width
+//! and length, the implant and the markers of a MOSFET class over it
+//! ([`Classes`]). An entry of no name is a dummy's, one of the cell's
+//! dummies of all of those. A cell that records none, drawn before the
+//! record or built by hand, is read by its nets, and by the implant over the
+//! channel where two polarities are on them, and refuses parallel devices
+//! of one polarity (decisions/signoff.md, "A cell's transistor fingers are
+//! recognised from its shapes.").
+//!
+//! [`recognised`] finds every finger of a finished cell and of the cells
+//! placed in it so, and [`placed_channels`] those of one placed cell, for the
+//! rows' record of its matched gates (rows/matched.rs). The drawing's own
+//! readers of its channels, before it is finished ([`channels`]), take the
+//! devices of the record that its rows gave, as they gave them, which
+//! `recognised` holds to the finished cell: a statement of the same metal
+//! (the crate `statements`' `gates`), the latch-up marks and the dummy
+//! switches among them. The intervening rows' `channels`, another function,
+//! is none of these.
 //!
 //! Each gives its answers in a stated order: a channel's devices by name,
 //! its nets sorted, and the channels from the bottom left.
@@ -22,8 +36,10 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use circuit_rust_proto::ledare::{Mosfet, Polarity};
 use geometry::{Rect, Within, within};
+use pdk_rust_proto::ledare::{LayoutRules, MosClassLayout};
 use rect_index::{Query, RectIndex};
 use spacing::Shape;
+use unit_record::Record;
 
 /// Which way a gate runs across its channel: along y, with its source and
 /// drain left and right, or along x, with them below and above
@@ -68,19 +84,70 @@ fn ends(direction: Direction) -> (Side, Side) {
 /// diffusion is under the n implant, a PMOS's under the p implant.
 const IMPLANTS: [(&str, Polarity); 2] = [("nplus", Polarity::NMOS), ("pplus", Polarity::PMOS)];
 
-/// Whether `layer` is an implant's, of those that [`polarity`] reads.
-pub fn is_implant(layer: &str) -> bool {
+/// Whether `layer` is an implant's, of those that tell a polarity.
+fn is_implant(layer: &str) -> bool {
     IMPLANTS.iter().any(|(implant, _)| layer == *implant)
 }
 
-/// The channels among a cell's own `shapes` that are each a finger of one
-/// of `mosfets`, a module's, by name, as [`finger`] recognises them with
-/// the implants among `shapes`, with the device of each, from the bottom
-/// left (by y0, then x0, then the device): before the cell is finished, as
-/// a routing statement over matched devices' gates reads them. A channel of no device, or of
-/// several, is left out, which the Python's `fingers` names.
-pub fn channels(shapes: &[Shape<'_>], mosfets: &[(String, Mosfet)]) -> Vec<(String, Rect)> {
-    channels_at(shapes, mosfets)
+/// A PDK's MOSFET classes as a recorded channel's is read, by the markers
+/// over it (pdk.proto's `LayoutRules.mos_classes`), as the finished cell's
+/// markers are checked (finish/mos_markers.rs).
+#[derive(Clone, Debug)]
+pub struct Classes<'p> {
+    markers: Vec<&'p str>,
+    classes: &'p [MosClassLayout],
+}
+
+impl<'p> Classes<'p> {
+    /// The classes of `rules`, a PDK's.
+    pub fn of(rules: &'p LayoutRules) -> Classes<'p> {
+        Classes {
+            markers: rules.mos_markers.iter().map(|m| m.layer.as_str()).collect(),
+            classes: &rules.mos_classes,
+        }
+    }
+
+    /// Whether `layer` is a marker's, whose shapes tell a class.
+    pub fn marks(&self, layer: &str) -> bool {
+        self.markers.contains(&layer)
+    }
+
+    /// The markers over the channels of `class`; None of a class that the
+    /// rows don't draw.
+    fn markers_of(&self, class: &str) -> Option<&'p [String]> {
+        (self.classes.iter())
+            .find(|c| c.device_class == class)
+            .map(|c| c.markers.as_slice())
+    }
+}
+
+/// A finger, the one kind of unit of a cell's record of its fingers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct Finger;
+
+impl unit_record::Kind for Finger {
+    const ALL: &'static [Finger] = &[Finger];
+
+    fn unit(self) -> &'static str {
+        "finger"
+    }
+}
+
+/// The channels among a drawing's own `shapes` that are each a finger of a
+/// device, with the device of each, from the bottom left (by y0, then x0,
+/// then the device): before the cell is finished, as a routing statement
+/// over matched devices' gates reads them. The devices are those of
+/// `record`, the fingers that the rows drew, each its channel and its
+/// device; a dummy's, which it gives no name, is left out, and so is a
+/// channel that it lacks. Shapes of no record are read by their nets, each
+/// channel's device one of `mosfets`, a module's, by name; one of no device,
+/// or of several, is left out, which [`recognised`] names.
+pub fn channels(
+    shapes: &[Shape<'_>],
+    record: &[(Rect, String)],
+    mosfets: &[(String, Mosfet)],
+) -> Vec<(String, Rect)> {
+    channels_at(shapes, record, mosfets)
         .into_iter()
         .map(|(device, at)| (device, shapes[at].rect))
         .collect()
@@ -89,49 +156,29 @@ pub fn channels(shapes: &[Shape<'_>], mosfets: &[(String, Mosfet)]) -> Vec<(Stri
 /// [`channels`], each channel by its index among `shapes`, so that a
 /// caller gives back its own rectangle of each, as the Python's did: two
 /// equal channels are two of its rectangles, in their order.
-pub fn channels_at(shapes: &[Shape<'_>], mosfets: &[(String, Mosfet)]) -> Vec<(String, usize)> {
-    let channel_indices: Vec<usize> = shapes
-        .iter()
-        .enumerate()
-        .filter(|(_, s)| s.layer == "diff" && s.net.is_empty())
-        .map(|(at, _)| at)
-        .collect();
-    if channel_indices.is_empty() {
-        return Vec::new();
-    }
-    let polys: Vec<Shape<'_>> = shapes
-        .iter()
-        .filter(|s| s.layer == "poly" && !s.net.is_empty())
-        .copied()
-        .collect();
-    let regions: Vec<Shape<'_>> = shapes
-        .iter()
-        .filter(|s| s.layer == "diff" && !s.net.is_empty())
-        .copied()
-        .collect();
-    let implants: Vec<Shape<'_>> = shapes
-        .iter()
-        .filter(|s| is_implant(s.layer))
-        .copied()
-        .collect();
-    let no_dummies = HashSet::new();
-    let mut lookup = CellLookup::new(
-        &polys,
-        &regions,
-        &implants,
-        mosfets.iter().map(|(n, m)| (n.as_str(), m)),
-        &no_dummies,
-        channel_indices.len(),
-    );
-    let mut found: Vec<(String, usize)> = channel_indices
-        .into_iter()
-        .filter_map(|at| {
-            lookup
-                .recognise(&shapes[at].rect)
-                .ok()
-                .map(|(device, _, _, _, _)| (device.to_owned(), at))
-        })
-        .collect();
+pub fn channels_at(
+    shapes: &[Shape<'_>],
+    record: &[(Rect, String)],
+    mosfets: &[(String, Mosfet)],
+) -> Vec<(String, usize)> {
+    let mut found = if record.is_empty() {
+        let none = HashSet::new();
+        found_at(
+            shapes,
+            mosfets.iter().map(|(n, m)| (n.as_str(), m)),
+            &none,
+            None,
+        )
+    } else {
+        let devices: HashMap<Rect, &str> = record.iter().map(|(at, d)| (*at, d.as_str())).collect();
+        (shapes.iter().enumerate())
+            .filter(|(_, s)| is_channel(s.layer, s.net))
+            .filter_map(|(at, s)| {
+                let device = *devices.get(&s.rect)?;
+                (!device.is_empty()).then(|| (device.to_owned(), at))
+            })
+            .collect()
+    };
     // Python's sort is stable, as Rust's: equal keys keep the shapes' order.
     found.sort_by(|a, b| {
         let (r, s) = (&shapes[a.1].rect, &shapes[b.1].rect);
@@ -140,233 +187,84 @@ pub fn channels_at(shapes: &[Shape<'_>], mosfets: &[(String, Mosfet)]) -> Vec<(S
     found
 }
 
-/// The device of the finger whose channel is `channel`, one of `mosfets`,
-/// by name, which way its gate runs and which side its source is on, None
-/// where its source and drain are one net; or what is wrong with it, to
-/// follow the channel's place in an error (`_finger`). `dummies` are those
-/// of `mosfets` that are dummies that the cell reports, which it reports
-/// apart by size where they are on the same nets: of those, the channel is
-/// the one of its width and length, and none is where none is its size.
-/// Candidates that still remain, of two polarities, are told apart by
-/// `implants`, the cell's shapes on the implants' layers, as [`polarity`]
-/// reads the channel's: of those, the channel is one of its polarity.
-/// Parallel devices of one polarity, dummies none of which is its size,
-/// and a channel that no implant covers alone, stay refused.
-pub fn finger(
-    channel: &Rect,
-    polys: &[Shape<'_>],
-    regions: &[Shape<'_>],
-    implants: &[Shape<'_>],
+/// The channels among a placed cell's own `shapes` that are each a finger
+/// of one of `mosfets`, its module's, or of `dummies`, those that it
+/// reports, each by its name, a dummy in place of a MOSFET of its name: with
+/// the device of each and its index among `shapes`, in their order, as
+/// [`recognised`] recognises them by `record`, the fingers that the cell
+/// records, and `classes`. Those that it refuses are left out.
+pub fn placed_channels(
+    shapes: &[Shape<'_>],
     mosfets: &[(String, Mosfet)],
-    dummies: &[&str],
-) -> Result<(String, Direction, Option<Side>), String> {
-    let over: Vec<&Shape<'_>> = polys.iter().filter(|p| p.rect.overlaps(channel)).collect();
-    if over.is_empty() {
-        return Err(" has no gate over it".to_string());
+    dummies: &[(String, Mosfet)],
+    record: &[(Rect, String)],
+    classes: &Classes<'_>,
+) -> Vec<(String, usize)> {
+    fn named(devices: &[(String, Mosfet)]) -> impl Iterator<Item = (&str, &Mosfet)> {
+        devices.iter().map(|(n, m)| (n.as_str(), m))
     }
-    let gates: BTreeSet<&str> = over.iter().map(|p| p.net).collect();
-    if gates.len() > 1 {
-        let gates: Vec<&str> = gates.into_iter().collect();
-        return Err(format!(" has gates of {} over it", gates.join(" and ")));
-    }
-    let gate = *gates.first().expect("a gate");
-    let rect = Rect::bounding(over.iter().map(|p| p.rect)).expect("a poly");
-    let beside = |side: Side| beside(channel, side, regions);
-    // A gate crosses its channel: past it on two opposite sides, and over
-    // it from one of the other two to the other. Poly past all four sides
-    // crosses it the way that has diffusion on the other two.
-    let mut crossing = Vec::new();
-    if rect.y0 < channel.y0
-        && rect.y1 > channel.y1
-        && rect.x0 <= channel.x0
-        && rect.x1 >= channel.x1
-    {
-        crossing.push(Direction::Y);
-    }
-    if rect.x0 < channel.x0
-        && rect.x1 > channel.x1
-        && rect.y0 <= channel.y0
-        && rect.y1 >= channel.y1
-    {
-        crossing.push(Direction::X);
-    }
-    if crossing.len() > 1 {
-        let ended: Vec<Direction> = crossing
-            .iter()
-            .copied()
-            .filter(|&d| {
-                let (first, second) = ends(d);
-                !beside(first).is_empty() && !beside(second).is_empty()
-            })
-            .collect();
-        if !ended.is_empty() {
-            crossing = ended;
-        }
-    }
-    let [direction] = crossing[..] else {
-        return Err(format!(
-            " ({gate}): the poly over it doesn't cross it one way"
-        ));
-    };
-    let (first, second) = ends(direction);
-    let mut nets = Vec::new();
-    for side in [first, second] {
-        let found = beside(side);
-        if found.is_empty() {
-            return Err(format!(" ({gate}): no diffusion on its {}", side.name()));
-        }
-        if found.len() > 1 {
-            let found: Vec<&str> = found.into_iter().collect();
-            return Err(format!(
-                " ({gate}): diffusion of {} on its {}",
-                found.join(" and "),
-                side.name()
-            ));
-        }
-        nets.push(*found.first().expect("a net"));
-    }
-    let (a, b) = (nets[0], nets[1]);
-    let ends_of = BTreeSet::from([a, b]);
-    let mut sorted: Vec<&(String, Mosfet)> = mosfets.iter().collect();
-    sorted.sort_by(|x, y| x.0.cmp(&y.0));
-    let mut candidates: Vec<&str> = sorted
-        .iter()
-        .filter(|(_, m)| m.g == gate && BTreeSet::from([m.s.as_str(), m.d.as_str()]) == ends_of)
-        .map(|(name, _)| name.as_str())
+    let dummy_names: HashSet<&str> = dummies.iter().map(|(n, _)| n.as_str()).collect();
+    found_at(
+        shapes,
+        dict_of(named(mosfets).chain(named(dummies))),
+        &dummy_names,
+        Recorded::of(record, mosfets.iter().map(|(n, _)| n.as_str()), classes)
+            .map(|(recorded, _)| recorded),
+    )
+}
+
+/// The channels among `shapes` that [`CellLookup::recognise`] recognises,
+/// with the device of each, by their indices, in their order.
+fn found_at<'m>(
+    shapes: &[Shape<'_>],
+    mosfets: impl IntoIterator<Item = (&'m str, &'m Mosfet)>,
+    dummies: &HashSet<&'m str>,
+    recorded: Option<Recorded<'_>>,
+) -> Vec<(String, usize)> {
+    let channels: Vec<usize> = (shapes.iter().enumerate())
+        .filter(|(_, s)| is_channel(s.layer, s.net))
+        .map(|(at, _)| at)
         .collect();
-    let between = format!(" (gate {gate}, between {a} and {b})");
-    if candidates.is_empty() {
-        if !dummies.is_empty() {
-            return Err(format!(
-                "{between} is no MOSFET of the module or dummy of the cell"
-            ));
-        }
-        return Err(format!("{between} is no MOSFET of the module"));
+    if channels.is_empty() {
+        return Vec::new();
     }
-    let mosfet = |name: &str| {
-        &sorted
-            .iter()
-            .find(|(n, _)| n == name)
-            .expect("a candidate is a MOSFET")
-            .1
-    };
-    // Dummies of one set of nets are told apart by their size, as a cell
-    // reports one a key (cell.proto, `dummies`), and an NMOS and a PMOS
-    // dummy of one size by the implant over the channel, below
-    // (decisions/layout_library.md, "A layout flattens each subcell ...").
-    // Dummies none of which is the channel's size stay all candidates, and
-    // the polarity doesn't choose among them: it would take a channel of
-    // no dummy's size for one of them.
-    let mut of_no_size = false;
-    if candidates.len() > 1 && candidates.iter().all(|c| dummies.contains(c)) {
-        let (width, length) = match direction {
-            Direction::Y => (channel.height(), channel.width()),
-            Direction::X => (channel.width(), channel.height()),
-        };
-        let sized: Vec<&str> = candidates
-            .iter()
+    let on = |layer: &str| -> Vec<Shape<'_>> {
+        (shapes.iter())
+            .filter(|s| s.layer == layer && !s.net.is_empty())
             .copied()
-            .filter(|&name| {
-                let m = mosfet(name);
-                (m.finger_width_nm, m.length_nm) == (width, length)
-            })
-            .collect();
-        if sized.is_empty() {
-            of_no_size = true;
-        } else {
-            candidates = sized;
-        }
-    }
-    // Candidates of two polarities, devices or dummies, are told apart by
-    // the channel's, which only narrows those that one channel matches: an
-    // NMOS and a PMOS on the same nets are two devices to LVS, as parallel
-    // devices of one polarity are not.
-    if candidates.len() > 1 && !of_no_size {
-        let of = |name: &str| mosfet(name).polarity.as_known();
-        let first = of(candidates[0]);
-        if let Some(own) = polarity(channel, implants)
-            && candidates.iter().any(|&c| of(c) != first)
-        {
-            let kept: Vec<&str> = candidates
-                .iter()
-                .copied()
-                .filter(|&c| of(c) == Some(own))
-                .collect();
-            if !kept.is_empty() {
-                candidates = kept;
-            }
-        }
-    }
-    if candidates.len() > 1 {
-        return Err(format!(
-            "{between} is {}, which are on the same nets: the fingers of parallel devices \
-             can't be told apart (LVS merges those of one cell and length)",
-            candidates.join(" or ")
-        ));
-    }
-    let device = candidates[0];
-    let m = mosfet(device);
-    let source = (m.s != m.d).then_some(if a == m.s { first } else { second });
-    Ok((device.to_string(), direction, source))
-}
-
-/// The polarity of the finger whose channel is `channel`, by the implant
-/// over it among `implants`: an NMOS's where the union of the n implant's
-/// shapes covers it whole and no p implant overlaps it, a PMOS's the other
-/// way about; None otherwise, under neither, under a part of one alone
-/// (a sliver, a tap's implant reaching over its edge) or under both, and
-/// where `implants` has none.
-/// The implant, not the n-well: the drawing that draws a channel draws
-/// its implant, named alike in both PDKs, and says each polarity where it
-/// is drawn, while a parent may draw a PMOS's n-well, and a channel out of
-/// every n-well drawn yet is no NMOS for it.
-pub fn polarity(channel: &Rect, implants: &[Shape<'_>]) -> Option<Polarity> {
-    let lies = |layer: &str| {
-        let rects: Vec<Rect> = implants
-            .iter()
-            .filter(|s| s.layer == layer)
-            .map(|s| s.rect)
-            .collect();
-        within(channel, &rects)
+            .collect()
     };
-    let [(n, nmos), (p, pmos)] = IMPLANTS;
-    match (lies(n), lies(p)) {
-        (Within::In, Within::Out) => Some(nmos),
-        (Within::Out, Within::In) => Some(pmos),
-        _ => None,
-    }
-}
-
-/// The nets of the diffusion `regions` that touch `channel` on `side`:
-/// reach its edge there from outside, along a stretch of it (`_beside`).
-pub fn beside<'a>(channel: &Rect, side: Side, regions: &[Shape<'a>]) -> BTreeSet<&'a str> {
-    beside_at(channel, side, regions)
-        .into_iter()
-        .map(|at| regions[at].net)
+    let (polys, regions) = (on("poly"), on("diff"));
+    let over: Vec<Shape<'_>> = (shapes.iter())
+        .filter(|s| is_over(s.layer, recorded.as_ref().map(|r| r.classes)))
+        .copied()
+        .collect();
+    let mut lookup = CellLookup::new(
+        &polys,
+        &regions,
+        &over,
+        mosfets,
+        dummies,
+        recorded,
+        channels.len(),
+    );
+    (channels.into_iter())
+        .filter_map(|at| {
+            let (device, ..) = lookup.recognise(&shapes[at].rect).ok()?;
+            Some((device.to_owned(), at))
+        })
         .collect()
 }
 
-/// The diffusion of `regions` that the current of the finger whose channel
-/// is `channel` enters at its source, and at its drain, each by its index
-/// among them: the first that touches the channel on the side of each, as
-/// [`finger`] recognised it, its gate running `direction` and its source on
-/// `source`; where its source and drain are one net (`source` None), the
-/// source's on its first end, left or below. None where a side has none,
-/// which [`finger`] refuses.
-pub fn diffusions(
-    channel: &Rect,
-    direction: Direction,
-    source: Option<Side>,
-    regions: &[Shape<'_>],
-) -> Option<(usize, usize)> {
-    let (first, second) = ends(direction);
-    let (s, d) = if source == Some(second) {
-        (second, first)
-    } else {
-        (first, second)
-    };
-    let at = |side| beside_at(channel, side, regions).first().copied();
-    Some((at(s)?, at(d)?))
+/// Whether a shape on `layer`, of `net`, is a channel: diffusion of no net.
+fn is_channel(layer: &str, net: &str) -> bool {
+    layer == "diff" && net.is_empty()
+}
+
+/// Whether `layer` tells what a channel under it is: an implant's, or,
+/// where given `classes`, a marker of theirs.
+fn is_over(layer: &str, classes: Option<&Classes<'_>>) -> bool {
+    is_implant(layer) || classes.is_some_and(|c| c.marks(layer))
 }
 
 /// Whether diffusion region `r` touches `channel` on `side`: reaches its
@@ -396,17 +294,6 @@ fn is_beside(channel: &Rect, side: Side, r: &Rect) -> bool {
     along && touches
 }
 
-/// The diffusion `regions` that touch `channel` on `side`, as [`beside`]
-/// finds them, by their indices among them, in their order.
-fn beside_at(channel: &Rect, side: Side, regions: &[Shape<'_>]) -> Vec<usize> {
-    regions
-        .iter()
-        .enumerate()
-        .filter(|(_, shape)| is_beside(channel, side, &shape.rect))
-        .map(|(at, _)| at)
-        .collect()
-}
-
 /// How far from a channel the n-wells' edges are given (`Finger.wells`):
 /// as far as the matching checks look for the well-proximity effect
 /// (`WELL_REACH_NM`).
@@ -426,14 +313,17 @@ pub struct Flat<'a> {
 }
 
 /// A cell placed, as `Cell.walk` gives it: its path, its name, which names
-/// its module, whether it is drawn elsewhere (external GDS), and the
-/// dummies that it reports, by name, in its order.
+/// its module, whether it is drawn elsewhere (external GDS), the dummies
+/// that it reports, by name, in its order, and the fingers that it records
+/// drawing (cell.proto's `Geometry.fingers`), each its channel where it is
+/// in the top cell and its device, "" of a dummy's.
 #[derive(Clone, Debug)]
 pub struct Placed<'a> {
     pub path: &'a str,
     pub name: &'a str,
     pub external: bool,
     pub dummies: Vec<(String, Mosfet)>,
+    pub fingers: Vec<(Rect, &'a str)>,
 }
 
 /// A straight piece of the n-wells' outline, from (x0, y0) to (x1, y1):
@@ -619,57 +509,218 @@ impl<'a> MosfetIndex<'a> {
     }
 
     fn mosfet(&self, name: &str) -> &'a Mosfet {
-        self.sorted[self.first_by_name[name]].1
+        self.named(name).1
+    }
+
+    /// The MOSFET of `name`, one that it has, with its name.
+    fn named(&self, name: &str) -> (&'a str, &'a Mosfet) {
+        self.sorted[self.first_by_name[name]]
     }
 }
 
-/// Spatial index over a cell's `nplus` and `pplus` implants, built lazily
-/// only when a cell has candidates of two polarities to tell apart.
-struct ImplantIndex {
-    nplus: Vec<Rect>,
-    nplus_index: RectIndex,
-    pplus: Vec<Rect>,
-    pplus_index: RectIndex,
+/// Spatial index over a cell's implants, and over its markers where it
+/// records its fingers, built lazily only when a cell has a record to hold
+/// or candidates of two polarities to tell apart.
+struct OverIndex<'s> {
+    shapes: &'s [Shape<'s>],
+    index: RectIndex,
 }
 
-impl ImplantIndex {
-    fn build(implants: &[Shape<'_>], queries: usize) -> ImplantIndex {
-        let [(n, _), (p, _)] = IMPLANTS;
-        let nplus: Vec<Rect> = implants
-            .iter()
-            .filter(|s| s.layer == n)
-            .map(|s| s.rect)
-            .collect();
-        let pplus: Vec<Rect> = implants
-            .iter()
-            .filter(|s| s.layer == p)
-            .map(|s| s.rect)
-            .collect();
-        let nplus_index = RectIndex::build(nplus.iter().copied(), queries);
-        let pplus_index = RectIndex::build(pplus.iter().copied(), queries);
-        ImplantIndex {
-            nplus,
-            nplus_index,
-            pplus,
-            pplus_index,
+impl<'s> OverIndex<'s> {
+    fn build(shapes: &'s [Shape<'s>], queries: usize) -> OverIndex<'s> {
+        OverIndex {
+            shapes,
+            index: RectIndex::build(shapes.iter().map(|s| s.rect), queries),
         }
     }
 
-    fn polarity(&self, channel: &Rect, buf: &mut Vec<usize>) -> Option<Polarity> {
-        let lies = |rects: &[Rect], index: &RectIndex, buf: &mut Vec<usize>| {
-            candidates(index, Query::Overlap, |i| rects[i], channel, buf);
-            let near: Vec<Rect> = buf.iter().map(|&i| rects[i]).collect();
-            within(channel, &near)
-        };
-        let [(_, nmos), (_, pmos)] = IMPLANTS;
-        match (
-            lies(&self.nplus, &self.nplus_index, buf),
-            lies(&self.pplus, &self.pplus_index, buf),
-        ) {
-            (Within::In, Within::Out) => Some(nmos),
-            (Within::Out, Within::In) => Some(pmos),
-            _ => None,
+    /// The layers that lie over any of `channel`, each with whether the union
+    /// of its shapes covers the channel whole.
+    fn over(&self, channel: &Rect, buf: &mut Vec<usize>) -> Vec<(&'s str, bool)> {
+        candidates(
+            &self.index,
+            Query::Overlap,
+            |i| self.shapes[i].rect,
+            channel,
+            buf,
+        );
+        let mut found: Vec<(&'s str, bool)> = Vec::new();
+        for &i in buf.iter() {
+            let layer = self.shapes[i].layer;
+            if found.iter().any(|(known, _)| *known == layer) {
+                continue;
+            }
+            let on = || {
+                buf.iter()
+                    .map(|&i| &self.shapes[i])
+                    .filter(|s| s.layer == layer)
+            };
+            // One shape over the whole channel, as a row draws its implant
+            // and its markers, or their union.
+            let lies = if on().any(|s| s.rect.contains(channel)) {
+                Within::In
+            } else {
+                within(channel, &on().map(|s| s.rect).collect::<Vec<_>>())
+            };
+            if lies != Within::Out {
+                found.push((layer, lies == Within::In));
+            }
         }
+        found
+    }
+}
+
+/// The polarity of the finger of a channel that `over` lies over
+/// ([`OverIndex::over`]), by its implant: an NMOS's where the union of the n
+/// implant's shapes covers it whole and no p implant overlaps it, a PMOS's
+/// the other way about; None otherwise, under neither, under a part of one
+/// alone (a sliver, a tap's implant reaching over its edge) or under both.
+/// The implant, not the n-well: the drawing that draws a channel draws its
+/// implant, named alike in both PDKs, and says each polarity where it is
+/// drawn, while a parent may draw a PMOS's n-well, and a channel out of every
+/// n-well drawn yet is no NMOS for it.
+fn polarity(over: &[(&str, bool)]) -> Option<Polarity> {
+    let mut implants = over.iter().filter(|(layer, _)| is_implant(layer));
+    match (implants.next(), implants.next()) {
+        (Some((layer, true)), None) => {
+            (IMPLANTS.iter().find(|(implant, _)| implant == layer)).map(|&(_, p)| p)
+        }
+        _ => None,
+    }
+}
+
+/// A cell's record of its fingers as its channels are joined to it, and the
+/// classes that they are held to.
+struct Recorded<'r> {
+    record: Record<'r, Finger>,
+    classes: &'r Classes<'r>,
+}
+
+impl<'r> Recorded<'r> {
+    /// The record `fingers` of a cell whose module's MOSFETs are named
+    /// `mosfets`, and what is wrong with it, in words to follow the cell's
+    /// place (`Record::of`); None of a cell that records none, which is read
+    /// by its nets.
+    fn of<'n, D: AsRef<str>>(
+        fingers: &'r [(Rect, D)],
+        mosfets: impl IntoIterator<Item = &'n str>,
+        classes: &'r Classes<'r>,
+    ) -> Option<(Recorded<'r>, Vec<String>)> {
+        if fingers.is_empty() {
+            return None;
+        }
+        // Every name of the record is no MOSFET of the module but these, and
+        // but a dummy's, which is none.
+        let mut kinds: HashMap<&str, Option<Finger>> = HashMap::new();
+        for named in fingers.chunk_by(|(_, a), (_, b)| a.as_ref() == b.as_ref()) {
+            kinds.insert(named[0].1.as_ref(), None);
+        }
+        for name in mosfets.into_iter().chain([""]) {
+            if let Some(kind) = kinds.get_mut(name) {
+                *kind = Some(Finger);
+            }
+        }
+        let (record, problems) = Record::of(fingers, &kinds, "MOSFET of its module");
+        Some((Recorded { record, classes }, problems))
+    }
+}
+
+/// A channel as drawn, which the device that its cell records it of must
+/// agree with: its gate's net; the nets of its ends, its first end's first;
+/// its width and length; and the implants and the markers over it
+/// ([`OverIndex::over`]).
+struct Drawn<'s> {
+    gate: &'s str,
+    ends: (&'s str, &'s str),
+    size: (i64, i64),
+    over: Vec<(&'s str, bool)>,
+}
+
+impl Drawn<'_> {
+    /// How `m`, the MOSFET that its cell records the channel of, or a dummy
+    /// that it may be, differs from what is drawn, in words to follow the
+    /// device's name: the first of its nets, its size, its polarity and its
+    /// class; None where it is it. A size off the device's is the rows'
+    /// fault, never the author's, as they draw each channel as wide as its
+    /// device's finger and as long as its gate.
+    fn differs(&self, m: &Mosfet, classes: &Classes<'_>) -> Option<String> {
+        if m.g != self.gate
+            || canonical_ends(&m.s, &m.d) != canonical_ends(self.ends.0, self.ends.1)
+        {
+            return Some(format!(
+                "whose gate is {}, between {} and {}",
+                m.g, m.s, m.d
+            ));
+        }
+        let (width, length) = self.size;
+        if (m.finger_width_nm, m.length_nm) != self.size {
+            return Some(format!(
+                "of {} x {} nm, where it is drawn {width} x {length} nm: a fault of Ledare's, \
+                 not of the layout's author, as its rows draw each channel of its device's \
+                 finger's width and length",
+                m.finger_width_nm, m.length_nm
+            ));
+        }
+        let drawn = polarity(&self.over);
+        if drawn.is_none() || m.polarity.as_known() != drawn {
+            let own = match m.polarity.as_known() {
+                Some(Polarity::PMOS) => "a PMOS",
+                _ => "an NMOS",
+            };
+            let over = match drawn {
+                Some(Polarity::PMOS) => "a PMOS's",
+                Some(_) => "an NMOS's",
+                None => "neither polarity's alone",
+            };
+            return Some(format!("{own}, where the implant over it is {over}"));
+        }
+        let markers = || self.over.iter().filter(|(layer, _)| !is_implant(layer));
+        let of_class = (classes.markers_of(&m.device_class)).is_some_and(|own| {
+            own.len() == markers().count()
+                && markers().all(|&(layer, whole)| whole && own.iter().any(|o| o == layer))
+        });
+        if !of_class {
+            let over: Vec<String> = markers()
+                .map(|&(layer, whole)| {
+                    if whole {
+                        layer.to_owned()
+                    } else {
+                        format!("a part of {layer}")
+                    }
+                })
+                .collect();
+            let over = if over.is_empty() {
+                "none".to_owned()
+            } else {
+                over.join(" and ")
+            };
+            return Some(format!(
+                "of class {}, where the markers over it are {over}",
+                m.device_class
+            ));
+        }
+        None
+    }
+}
+
+/// The one net of `nets`, those of some shapes, at least one; or, of
+/// several, their names, sorted, in words.
+fn one_net<'a>(mut nets: impl Iterator<Item = &'a str> + Clone) -> Result<&'a str, String> {
+    let every = nets.clone();
+    let first = nets.next().expect("a net");
+    if nets.all(|net| net == first) {
+        return Ok(first);
+    }
+    let names: BTreeSet<&str> = every.collect();
+    Err(names.into_iter().collect::<Vec<_>>().join(" and "))
+}
+
+/// The width and the length of the finger whose channel is `channel`, its
+/// gate running `direction`.
+fn size(channel: &Rect, direction: Direction) -> (i64, i64) {
+    match direction {
+        Direction::Y => (channel.height(), channel.width()),
+        Direction::X => (channel.width(), channel.height()),
     }
 }
 
@@ -681,23 +732,26 @@ struct CellLookup<'s, 'm, 'd> {
     poly_index: RectIndex,
     regions: &'s [Shape<'s>],
     region_index: RectIndex,
-    implants: &'s [Shape<'s>],
-    implant_index: Option<ImplantIndex>,
+    // Its implants, and its markers where it is recorded.
+    over: &'s [Shape<'s>],
+    over_index: Option<OverIndex<'s>>,
     mosfets: MosfetIndex<'m>,
     dummies: &'d HashSet<&'m str>,
+    recorded: Option<Recorded<'d>>,
     queries: usize,
     poly_buf: Vec<usize>,
     region_buf: Vec<usize>,
-    implant_buf: Vec<usize>,
+    over_buf: Vec<usize>,
 }
 
 impl<'s, 'm, 'd> CellLookup<'s, 'm, 'd> {
     fn new(
         polys: &'s [Shape<'s>],
         regions: &'s [Shape<'s>],
-        implants: &'s [Shape<'s>],
+        over: &'s [Shape<'s>],
         mosfets: impl IntoIterator<Item = (&'m str, &'m Mosfet)>,
         dummies: &'d HashSet<&'m str>,
+        recorded: Option<Recorded<'d>>,
         queries: usize,
     ) -> CellLookup<'s, 'm, 'd> {
         CellLookup {
@@ -705,25 +759,37 @@ impl<'s, 'm, 'd> CellLookup<'s, 'm, 'd> {
             poly_index: RectIndex::build(polys.iter().map(|s| s.rect), queries),
             regions,
             region_index: RectIndex::build(regions.iter().map(|s| s.rect), queries),
-            implants,
-            implant_index: None,
+            over,
+            over_index: None,
             mosfets: MosfetIndex::build(mosfets),
             dummies,
+            recorded,
             queries,
             poly_buf: Vec::new(),
             region_buf: Vec::new(),
-            implant_buf: Vec::new(),
+            over_buf: Vec::new(),
         }
     }
 
-    /// Recognises `channel` as [`finger`] and [`diffusions`] do together:
-    /// returns `(device, direction, source, source_at, drain_at)`, where
-    /// `source_at` and `drain_at` are the first matching indices in
-    /// `self.regions` (in cell order), or the error text [`finger`] gives.
+    /// Recognises `channel`: returns `(device, direction, source, source_at,
+    /// drain_at)`, its device by name, which way its gate runs, the side
+    /// that its source is on, None where its source and drain are one net,
+    /// and the diffusion that its source's and its drain's current enter, the
+    /// first in `self.regions` (in cell order) that touches it on the side of
+    /// each, its first end's, left or below, the source's where they are one
+    /// net; or what is wrong with it, in words to follow the channel's place.
+    /// Of a cell that records its fingers, its device is its entry's
+    /// ([`CellLookup::held`]), and otherwise the one on its nets
+    /// ([`CellLookup::on_nets`]).
     fn recognise(
         &mut self,
         channel: &Rect,
     ) -> Result<(&'m str, Direction, Option<Side>, usize, usize), String> {
+        // Its entry, taken first, so that a channel that is wrong otherwise
+        // leaves no entry that nothing took.
+        let entry = (self.recorded.as_mut())
+            .map(|r| r.record.take(Finger, *channel))
+            .transpose()?;
         candidates(
             &self.poly_index,
             Query::Overlap,
@@ -731,26 +797,16 @@ impl<'s, 'm, 'd> CellLookup<'s, 'm, 'd> {
             channel,
             &mut self.poly_buf,
         );
-        let mut gates: BTreeSet<&str> = BTreeSet::new();
-        let mut bound: Option<Rect> = None;
-        for &i in &self.poly_buf {
-            let p = &self.polys[i];
-            if p.rect.overlaps(channel) {
-                gates.insert(p.net);
-                bound = Some(match bound {
-                    None => p.rect,
-                    Some(acc) => acc.union(&p.rect),
-                });
-            }
-        }
-        let Some(rect) = bound else {
+        let over = || {
+            (self.poly_buf.iter())
+                .map(|&i| &self.polys[i])
+                .filter(|p| p.rect.overlaps(channel))
+        };
+        let Some(rect) = Rect::bounding(over().map(|p| p.rect)) else {
             return Err(" has no gate over it".to_string());
         };
-        if gates.len() > 1 {
-            let gates: Vec<&str> = gates.into_iter().collect();
-            return Err(format!(" has gates of {} over it", gates.join(" and ")));
-        }
-        let gate = *gates.first().expect("a gate");
+        let gate = one_net(over().map(|p| p.net))
+            .map_err(|gates| format!(" has gates of {gates} over it"))?;
         let mut crossing = Vec::new();
         if rect.y0 < channel.y0
             && rect.y1 > channel.y1
@@ -778,18 +834,10 @@ impl<'s, 'm, 'd> CellLookup<'s, 'm, 'd> {
             channel,
             &mut self.region_buf,
         );
-        let beside_on = |side: Side| -> (Option<usize>, BTreeSet<&str>) {
-            let mut first_at = None;
-            let mut found = BTreeSet::new();
-            for &at in &self.region_buf {
-                if is_beside(channel, side, &self.regions[at].rect) {
-                    if first_at.is_none() {
-                        first_at = Some(at);
-                    }
-                    found.insert(self.regions[at].net);
-                }
-            }
-            (first_at, found)
+        let regions = self.regions;
+        let beside_on = |side: Side| {
+            (self.region_buf.iter().copied())
+                .filter(move |&at| is_beside(channel, side, &regions[at].rect))
         };
         if crossing.len() > 1 {
             let ended: Vec<Direction> = crossing
@@ -797,7 +845,7 @@ impl<'s, 'm, 'd> CellLookup<'s, 'm, 'd> {
                 .copied()
                 .filter(|&d| {
                     let (first, second) = ends(d);
-                    beside_on(first).0.is_some() && beside_on(second).0.is_some()
+                    beside_on(first).next().is_some() && beside_on(second).next().is_some()
                 })
                 .collect();
             if !ended.is_empty() {
@@ -813,22 +861,104 @@ impl<'s, 'm, 'd> CellLookup<'s, 'm, 'd> {
         let mut nets = [""; 2];
         let mut first_ats = [0usize; 2];
         for (slot, side) in [first, second].into_iter().enumerate() {
-            let (first_at, found) = beside_on(side);
-            let Some(at) = first_at else {
+            let Some(at) = beside_on(side).next() else {
                 return Err(format!(" ({gate}): no diffusion on its {}", side.name()));
             };
-            if found.len() > 1 {
-                let found: Vec<&str> = found.into_iter().collect();
-                return Err(format!(
-                    " ({gate}): diffusion of {} on its {}",
-                    found.join(" and "),
-                    side.name()
-                ));
-            }
-            nets[slot] = *found.first().expect("a net");
+            nets[slot] = one_net(beside_on(side).map(|at| regions[at].net)).map_err(|found| {
+                format!(" ({gate}): diffusion of {found} on its {}", side.name())
+            })?;
             first_ats[slot] = at;
         }
         let (a, b) = (nets[0], nets[1]);
+        let (device, m) = match entry {
+            Some(entry) => self.held(channel, direction, entry, gate, (a, b))?,
+            None => self.on_nets(channel, direction, gate, (a, b))?,
+        };
+        let source = (m.s != m.d).then_some(if a == m.s { first } else { second });
+        let (source_at, drain_at) = if source == Some(second) {
+            (first_ats[1], first_ats[0])
+        } else {
+            (first_ats[0], first_ats[1])
+        };
+        Ok((device, direction, source, source_at, drain_at))
+    }
+
+    /// The implants and the markers over `channel` ([`OverIndex::over`]).
+    fn over(&mut self, channel: &Rect) -> Vec<(&'s str, bool)> {
+        (self.over_index)
+            .get_or_insert_with(|| OverIndex::build(self.over, self.queries))
+            .over(channel, &mut self.over_buf)
+    }
+
+    /// The device of `channel`, whose gate runs `direction` on `gate`, its
+    /// first and last ends on `ends`, of a cell that records it as `entry`'s: the MOSFET of that name, which must be it as drawn
+    /// ([`Drawn::differs`]), or, of no name, the dummy of the cell that is.
+    fn held(
+        &mut self,
+        channel: &Rect,
+        direction: Direction,
+        entry: &str,
+        gate: &str,
+        ends: (&str, &str),
+    ) -> Result<(&'m str, &'m Mosfet), String> {
+        let classes = self.recorded.as_ref().expect("a recorded cell").classes;
+        let drawn = Drawn {
+            gate,
+            ends,
+            size: size(channel, direction),
+            over: self.over(channel),
+        };
+        let between = || format!(" (gate {gate}, between {} and {})", ends.0, ends.1);
+        if !entry.is_empty() {
+            let (device, m) = self.mosfets.named(entry);
+            return match drawn.differs(m, classes) {
+                None => Ok((device, m)),
+                Some(differs) => Err(format!(
+                    "{} is recorded as a finger of {device}, {differs}",
+                    between()
+                )),
+            };
+        }
+        let mut why = Vec::new();
+        for &idx in self.mosfets.candidates(gate, ends.0, ends.1) {
+            let (device, m) = self.mosfets.sorted[idx];
+            if self.dummies.contains(device) {
+                match drawn.differs(m, classes) {
+                    None => return Ok((device, m)),
+                    Some(differs) => why.push(format!("{device}, {differs}")),
+                }
+            }
+        }
+        Err(if why.is_empty() {
+            format!(
+                "{} is recorded as a dummy's, but the cell has no dummy on its nets",
+                between()
+            )
+        } else {
+            format!(
+                "{} is recorded as a dummy's, but is none of the cell's: {}",
+                between(),
+                why.join("; ")
+            )
+        })
+    }
+
+    /// The device of `channel`, whose gate runs `direction` on `gate`, its
+    /// first and last ends on `a` and `b`, of a cell that records no finger:
+    /// the one on those nets. The cell's dummies, which it reports
+    /// apart by size where they are on the same nets, are told apart by it,
+    /// and none is where none is the channel's size. Candidates that still
+    /// remain, of two polarities, are told apart by the implant over the
+    /// channel ([`polarity`]). Parallel devices of one polarity,
+    /// dummies none of which is its size, and a channel that no implant
+    /// covers alone, stay refused.
+    fn on_nets(
+        &mut self,
+        channel: &Rect,
+        direction: Direction,
+        gate: &str,
+        (a, b): (&str, &str),
+    ) -> Result<(&'m str, &'m Mosfet), String> {
         let matched = self.mosfets.candidates(gate, a, b);
         let between = || format!(" (gate {gate}, between {a} and {b})");
         if matched.is_empty() {
@@ -840,70 +970,55 @@ impl<'s, 'm, 'd> CellLookup<'s, 'm, 'd> {
             }
             return Err(format!("{} is no MOSFET of the module", between()));
         }
-        let device = if matched.len() == 1 {
-            self.mosfets.name(matched[0])
-        } else {
-            let mut candidates: Vec<&'m str> =
-                matched.iter().map(|&idx| self.mosfets.name(idx)).collect();
-            let mut of_no_size = false;
-            if candidates.iter().all(|c| self.dummies.contains(c)) {
-                let (width, length) = match direction {
-                    Direction::Y => (channel.height(), channel.width()),
-                    Direction::X => (channel.width(), channel.height()),
-                };
-                let sized: Vec<&'m str> = candidates
-                    .iter()
-                    .copied()
-                    .filter(|&name| {
-                        let m = self.mosfets.mosfet(name);
-                        (m.finger_width_nm, m.length_nm) == (width, length)
-                    })
-                    .collect();
-                if sized.is_empty() {
-                    of_no_size = true;
-                } else {
-                    candidates = sized;
-                }
+        if let &[one] = matched {
+            return Ok(self.mosfets.sorted[one]);
+        }
+        let mut candidates: Vec<&'m str> =
+            matched.iter().map(|&idx| self.mosfets.name(idx)).collect();
+        let mut of_no_size = false;
+        if candidates.iter().all(|c| self.dummies.contains(c)) {
+            let size = size(channel, direction);
+            let sized: Vec<&'m str> = candidates
+                .iter()
+                .copied()
+                .filter(|&name| {
+                    let m = self.mosfets.mosfet(name);
+                    (m.finger_width_nm, m.length_nm) == size
+                })
+                .collect();
+            if sized.is_empty() {
+                of_no_size = true;
+            } else {
+                candidates = sized;
             }
-            if candidates.len() > 1 && !of_no_size {
-                let first_pol = self.mosfets.mosfet(candidates[0]).polarity.as_known();
-                if candidates
-                    .iter()
-                    .any(|&c| self.mosfets.mosfet(c).polarity.as_known() != first_pol)
-                {
-                    let implants = self
-                        .implant_index
-                        .get_or_insert_with(|| ImplantIndex::build(self.implants, self.queries));
-                    if let Some(own) = implants.polarity(channel, &mut self.implant_buf) {
-                        let kept: Vec<&'m str> = candidates
-                            .iter()
-                            .copied()
-                            .filter(|&c| self.mosfets.mosfet(c).polarity.as_known() == Some(own))
-                            .collect();
-                        if !kept.is_empty() {
-                            candidates = kept;
-                        }
+        }
+        if candidates.len() > 1 && !of_no_size {
+            let first_pol = self.mosfets.mosfet(candidates[0]).polarity.as_known();
+            if candidates
+                .iter()
+                .any(|&c| self.mosfets.mosfet(c).polarity.as_known() != first_pol)
+            {
+                if let Some(own) = polarity(&self.over(channel)) {
+                    let kept: Vec<&'m str> = candidates
+                        .iter()
+                        .copied()
+                        .filter(|&c| self.mosfets.mosfet(c).polarity.as_known() == Some(own))
+                        .collect();
+                    if !kept.is_empty() {
+                        candidates = kept;
                     }
                 }
             }
-            if candidates.len() > 1 {
-                return Err(format!(
-                    "{} is {}, which are on the same nets: the fingers of parallel devices \
-                     can't be told apart (LVS merges those of one cell and length)",
-                    between(),
-                    candidates.join(" or ")
-                ));
-            }
-            candidates[0]
-        };
-        let m = self.mosfets.mosfet(device);
-        let source = (m.s != m.d).then_some(if a == m.s { first } else { second });
-        let (source_at, drain_at) = if source == Some(second) {
-            (first_ats[1], first_ats[0])
-        } else {
-            (first_ats[0], first_ats[1])
-        };
-        Ok((device, direction, source, source_at, drain_at))
+        }
+        if candidates.len() > 1 {
+            return Err(format!(
+                "{} is {}, which are on the same nets: the fingers of parallel devices \
+                 can't be told apart (LVS merges those of one cell and length)",
+                between(),
+                candidates.join(" or ")
+            ));
+        }
+        Ok(self.mosfets.named(candidates[0]))
     }
 }
 
@@ -911,16 +1026,19 @@ impl<'s, 'm, 'd> CellLookup<'s, 'm, 'd> {
 /// flat (`fingers.fingers`): `flat` the cell's shapes as `Cell.flat` gives
 /// them, `walk` its cells as `Cell.walk` gives them, and `modules` the
 /// circuit's modules, each its name and its MOSFETs, by name, in its
-/// devices' order. The fingers by path and then from the bottom left, the
+/// devices' order, and `classes` the PDK's MOSFET classes. The fingers by
+/// path and then from the bottom left, the
 /// dummies that the cells report among them; or, where any is wrong, every
 /// problem, in the Python's words and order: each cell's module missing,
-/// each channel that isn't a finger of exactly one device or dummy, and
-/// each device and dummy whose fingers there are other than its fingers
-/// times its multiplier.
+/// what is wrong with its record of its fingers itself, each channel that
+/// isn't a finger of exactly one device or dummy, each entry of the record
+/// that no channel took, and each device and dummy whose fingers there are
+/// other than its fingers times its multiplier.
 pub fn recognised(
     flat: &[Flat<'_>],
     walk: &[Placed<'_>],
     modules: &[(&str, Vec<(String, Mosfet)>)],
+    classes: &Classes<'_>,
 ) -> Result<Vec<Found>, Vec<String>> {
     let mut by_name: HashMap<&str, &Vec<(String, Mosfet)>> = HashMap::new();
     for (name, mosfets) in modules {
@@ -963,35 +1081,40 @@ pub fn recognised(
         let dummies = dict_of(placed.dummies.iter().map(|(n, m)| (n.as_str(), m)));
         let candidates = dict_of(mosfets.iter().copied().chain(dummies.iter().copied()));
         let dummy_names: HashSet<&str> = dummies.iter().map(|&(name, _)| name).collect();
-        let own: Vec<(usize, &Flat<'_>)> = (own_of(&by_path, placed.path).iter())
-            .map(|&k| (k, &flat[k]))
-            .collect();
-        let channels: Vec<&Flat<'_>> = own
-            .iter()
-            .filter(|(_, s)| s.layer == "diff" && s.net.is_empty())
-            .map(|&(_, s)| s)
-            .collect();
+        let classes_read = (!placed.fingers.is_empty()).then_some(classes);
+        let mut channels: Vec<&Flat<'_>> = Vec::new();
+        let mut polys: Vec<Shape<'_>> = Vec::new();
+        let mut regions_at: Vec<usize> = Vec::new();
+        let mut regions: Vec<Shape<'_>> = Vec::new();
+        let mut over: Vec<Shape<'_>> = Vec::new();
+        for &k in own_of(&by_path, placed.path) {
+            let s = &flat[k];
+            match s.layer {
+                "diff" if s.net.is_empty() => channels.push(s),
+                "diff" => {
+                    regions_at.push(k);
+                    regions.push(view(s));
+                }
+                "poly" if !s.net.is_empty() => polys.push(view(s)),
+                layer if is_over(layer, classes_read) => over.push(view(s)),
+                _ => {}
+            }
+        }
+        let mut recorded = None;
+        let names = mosfets.iter().map(|&(name, _)| name);
+        if let Some((record, wrong)) = Recorded::of(&placed.fingers, names, classes) {
+            problems.extend(wrong.into_iter().map(|said| format!("{where_}{said}")));
+            recorded = Some(record);
+        }
         let mut fingers: Vec<Found> = Vec::new();
-        if !channels.is_empty() {
-            let polys: Vec<Shape<'_>> = (own.iter())
-                .filter(|(_, s)| s.layer == "poly" && !s.net.is_empty())
-                .map(|(_, s)| view(s))
-                .collect();
-            let regions_at: Vec<usize> = (own.iter())
-                .filter(|(_, s)| s.layer == "diff" && !s.net.is_empty())
-                .map(|(k, _)| *k)
-                .collect();
-            let regions: Vec<Shape<'_>> = regions_at.iter().map(|&k| view(&flat[k])).collect();
-            let implants: Vec<Shape<'_>> = (own.iter())
-                .filter(|(_, s)| is_implant(s.layer))
-                .map(|(_, s)| view(s))
-                .collect();
+        if !channels.is_empty() || recorded.is_some() {
             let mut lookup = CellLookup::new(
                 &polys,
                 &regions,
-                &implants,
+                &over,
                 candidates.iter().copied(),
                 &dummy_names,
+                recorded,
                 channels.len(),
             );
             for drawn in channels {
@@ -1031,6 +1154,10 @@ pub fn recognised(
                     wells: wells.near(&channel),
                     dummy,
                 });
+            }
+            if let Some(recorded) = &lookup.recorded {
+                let untaken = recorded.record.untaken(Finger).into_iter();
+                problems.extend(untaken.map(|said| format!("{where_}{said}")));
             }
         }
         let mut counts: HashMap<&str, usize> = HashMap::with_capacity(fingers.len());

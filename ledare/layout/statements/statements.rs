@@ -2954,14 +2954,16 @@ pub fn nets_problem<'a>(
 }
 
 /// The gates of `statement`'s members, each its fingers' channels among a
-/// cell's own `shapes`, as the crate `fingers`' `channels` reads them, by member,
-/// in the statement's order, each member once (`gates`).
+/// cell's own `shapes`, as the crate `fingers`' `channels` reads them of
+/// `record`, the fingers that the rows drew, by member, in the statement's
+/// order, each member once (`gates`).
 pub fn gates(
     shapes: &[Shape<'_>],
     statement: &SameMetal,
+    record: &[(Rect, String)],
     mosfets: &[(String, Mosfet)],
 ) -> Vec<(String, Vec<Rect>)> {
-    gates_at(shapes, statement, mosfets)
+    gates_at(shapes, statement, record, mosfets)
         .into_iter()
         .map(|(member, at)| (member, at.into_iter().map(|i| shapes[i].rect).collect()))
         .collect()
@@ -2972,13 +2974,14 @@ pub fn gates(
 pub fn gates_at(
     shapes: &[Shape<'_>],
     statement: &SameMetal,
+    record: &[(Rect, String)],
     mosfets: &[(String, Mosfet)],
 ) -> Vec<(String, Vec<usize>)> {
     let mut found: Vec<(String, Vec<usize>)> = Vec::new();
     for member in &statement.members {
         set_in(&mut found, member.clone(), Vec::new());
     }
-    for (device, channel) in fingers::channels_at(shapes, mosfets) {
+    for (device, channel) in fingers::channels_at(shapes, record, mosfets) {
         if let Some((_, channels)) = found.iter_mut().find(|(m, _)| *m == device) {
             channels.push(channel);
         }

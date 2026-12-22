@@ -370,7 +370,7 @@ pub fn gates(placed: &Placed) -> Vec<(String, Vec<Rect>)> {
         members: vec!["M1".into(), "M2".into()],
         coverage: StatedCoverage::Nothing,
     };
-    statements::gates(&shapes, &sm, &mosfets(placed))
+    statements::gates(&shapes, &sm, &[], &mosfets(placed))
 }
 
 /// Rectangles of net `"x"` on `"m3"` in `placed` (`matched_gates_test._columns`).
@@ -452,6 +452,7 @@ pub fn covered_gates_problems(placed: &Placed, shapes: &[Shape], coverage: &str)
         &drawings,
         &metals,
         &stated,
+        &[],
         &mosfets(placed),
         &[],
         &mut checked,

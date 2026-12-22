@@ -17,8 +17,8 @@
 //! that a layout places by `Cell.place` has none: its groups are recognised
 //! here, by the rule that the rows' step applies, in the block's own cell,
 //! among the shapes that its own drawing drew, in its own nets, against its
-//! own module's MOSFETs and the dummies that its cell reports
-//! (`fingers::channels_at`), moved by the transforms that place it, so that
+//! own module's MOSFETs and the dummies that its cell reports, as its cell
+//! records its fingers (`fingers::channels_at`), moved by the transforms that place it, so that
 //! no finger of the layout's, nor another block's, is taken for one of its
 //! own. The groups are those that the rows record: of a module that asks
 //! for no unrelated conductors or for the same metal, with two MOSFET
@@ -73,6 +73,9 @@ pub trait Hierarchy {
     fn shapes(&mut self, cell: &Self::Cell) -> Result<Vec<Drawn>, Self::Error>;
     /// `cell.dummies`: each dummy's name and MOSFET, in their order.
     fn dummies(&mut self, cell: &Self::Cell) -> Result<Vec<(String, Mosfet)>, Self::Error>;
+    /// `cell.fingers`: each finger that it records drawing, its channel and
+    /// its device, "" of a dummy's.
+    fn fingers(&mut self, cell: &Self::Cell) -> Result<Vec<(Rect, String)>, Self::Error>;
     /// `block.module`.
     fn module(&mut self, block: &Self::Block) -> Result<Rc<Module>, Self::Error>;
     /// `name in block.blocks`: whether the schematic places a block as
@@ -518,7 +521,8 @@ impl<H: Hierarchy> Walk<'_, H> {
             })
             .collect();
         let mut channels: HashMap<String, Vec<Rect>> = HashMap::new();
-        for (device, k) in fingers::channels_at(&borrowed, &candidates) {
+        let record = self.hierarchy.fingers(cell)?;
+        for (device, k) in fingers::channels_at(&borrowed, &record, &candidates) {
             if dummy_names.contains(device.as_str()) {
                 continue;
             }

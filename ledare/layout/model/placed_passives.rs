@@ -3,8 +3,8 @@
 
 //! The cells placed in a layout's top cell, the top's own among them, at
 //! any depth, and what each records of its passives (cell.proto's
-//! `Geometry.passives` and `Geometry.turned`) moved to where it stands in
-//! the top: [`Walk`], the one walk that every Rust reader of a `Tree`'s
+//! `Geometry.passives` and `Geometry.turned`) and of its transistors'
+//! fingers (`Geometry.fingers`) moved to where it stands in the top: [`Walk`], the one walk that every Rust reader of a `Tree`'s
 //! records takes (decisions/layout_library.md, "A cell records each strip
 //! and each top plate that it draws, ..."); passive_units.py's `placed`
 //! reads a Python cell, not a `Tree`, and composes its own placements, as
@@ -40,7 +40,8 @@
 //! (signoff/symmetry/allocation.rs's `Evidence` and `owners`). The sign-off's
 //! readers of the cells, the passives' units, the routing over resistors and
 //! the matched cuts, read the walk with each device by its name in its
-//! cell's module (signoff/cells/matched.rs), and the electromigration check
+//! cell's module (signoff/cells/matched.rs), the fingers' recognition its
+//! recorded fingers so (signoff/cells/tree_fingers.rs), and the electromigration check
 //! its turned plates (signoff/electromigration/check.rs's `Flat`).
 
 use std::collections::HashMap;
@@ -180,6 +181,25 @@ impl<'t> Walk<'t> {
         moved(
             transform,
             (units.iter()).map(|u| (u.rect.as_option(), u.device.as_str())),
+        )
+    }
+
+    /// The fingers that `placement`'s cell records drawing
+    /// (`Geometry.fingers`), each its channel, with its device, "" of a
+    /// dummy's, as [`Walk::passives`] moves its units.
+    ///
+    /// # Errors
+    ///
+    /// The overflow of a rectangle moved past 64 bits.
+    pub fn fingers(
+        &self,
+        placement: &Placement,
+        transform: &Transform,
+    ) -> Result<Vec<(Rect, &'t str)>, Overflow> {
+        let fingers = &self.tree.geometry(placement.cell).fingers;
+        moved(
+            transform,
+            (fingers.iter()).map(|f| (f.rect.as_option(), f.device.as_str())),
         )
     }
 

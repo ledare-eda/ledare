@@ -238,6 +238,17 @@ pub fn rows_of_message(message: &view::Rows) -> Result<Rows, String> {
             })
         })
         .collect::<Result<Vec<PlacedChannels>, String>>()?;
+    let fingers = message
+        .fingers
+        .iter()
+        .enumerate()
+        .map(|(i, f)| {
+            Ok((
+                rect_of(&f.rect, &format!("fingers[{i}]"))?,
+                f.device.clone(),
+            ))
+        })
+        .collect::<Result<Vec<(Rect, String)>, String>>()?;
     Ok(Rows {
         rows,
         frames,
@@ -276,6 +287,7 @@ pub fn rows_of_message(message: &view::Rows) -> Result<Rows, String> {
         shapes,
         matched_groups,
         placed_channels,
+        fingers,
     })
 }
 

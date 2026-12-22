@@ -1223,10 +1223,9 @@ struct TerminalEndpointContext<'a> {
     /// Placed row contacts carrying explicit `(device, terminal)`:
     /// `(row_name, device, terminal, net, rect)`.
     placed_contacts: Vec<(String, String, String, String, Rect)>,
-    /// Expanded left-to-right real MOSFET finger sequences per transistor row
-    /// name, used as a tie-breaker when parallel identical MOSFETs cannot be
-    /// distinguished by `fingers::channels` alone.
-    transistor_rows: HashMap<String, Vec<String>>,
+    /// The fingers that the layout's drawings drew, each its channel and its
+    /// device (`Finishing::drawn_fingers`).
+    fingers: Vec<(Rect, String)>,
     /// Diode device names declared in each `Diodes` row.
     diode_rows: HashMap<String, Vec<String>>,
 }
@@ -1254,59 +1253,16 @@ fn record_native_shapes_provenance(
         .collect();
     let matcher = connectivity::DeviceTerminalMatcher::new(&spacing_shapes, tech);
 
-    // Resolve MOSFET finger channels via `fingers::channels`, supplemented by
-    // declared transistor-row patterns for parallel identical MOSFETs.
     let mosfets_by_name: HashMap<&str, &circuit_rust_proto::ledare::Mosfet> = endpoint_ctx
         .mosfets
         .iter()
         .map(|(n, m)| (n.as_str(), m))
         .collect();
-    let mut channel_device_by_idx: HashMap<usize, String> =
-        fingers::channels_at(&spacing_shapes, &endpoint_ctx.mosfets)
-            .into_iter()
-            .map(|(dev, at)| (at, dev))
-            .collect();
-    if !endpoint_ctx.transistor_rows.is_empty() {
-        let mut channels_by_row: HashMap<String, Vec<(i64, usize)>> = HashMap::new();
-        for (idx, layer, net, rect, _) in shapes {
-            if layer == "diff" && net.is_empty() {
-                let owner = owner_for(*idx);
-                if !owner.is_fallback && endpoint_ctx.transistor_rows.contains_key(&owner.name) {
-                    channels_by_row
-                        .entry(owner.name)
-                        .or_default()
-                        .push((rect.x0, *idx));
-                }
-            }
-        }
-        for (row_name, mut chs) in channels_by_row {
-            let Some(seq) = endpoint_ctx.transistor_rows.get(&row_name) else {
-                continue;
-            };
-            chs.sort_by_key(|(x0, idx)| (*x0, *idx));
-            if chs.len() < seq.len() || (chs.len() - seq.len()) % 2 != 0 {
-                continue;
-            }
-            let side_dummies = (chs.len() - seq.len()) / 2;
-            let interior = &chs[side_dummies..side_dummies + seq.len()];
-            let consistent = interior.iter().zip(seq.iter()).all(|((_, idx), dev)| {
-                channel_device_by_idx
-                    .get(idx)
-                    .is_none_or(|found| found == dev)
-            });
-            if consistent {
-                for ((_, idx), dev) in interior.iter().zip(seq.iter()) {
-                    channel_device_by_idx
-                        .entry(*idx)
-                        .or_insert_with(|| dev.clone());
-                }
-            }
-        }
-    }
-    let mosfet_channels: Vec<(String, Rect)> = channel_device_by_idx
-        .iter()
-        .map(|(&idx, dev)| (dev.clone(), shapes[idx].3))
-        .collect();
+    let mosfet_channels = fingers::channels(
+        &spacing_shapes,
+        &endpoint_ctx.fingers,
+        &endpoint_ctx.mosfets,
+    );
     let poly_shapes: Vec<spacing::Shape<'_>> = spacing_shapes
         .iter()
         .filter(|s| s.layer == "poly" && !s.net.is_empty())
@@ -2462,11 +2418,7 @@ impl<'t> Finishing<'_, 't> {
         let mut excluded_rail_rects: HashSet<(String, String, Rect)> = HashSet::new();
         let mut passive_units: Vec<(String, Rect)> = Vec::new();
         let mut placed_contacts: Vec<(String, String, String, String, Rect)> = Vec::new();
-        let mut transistor_rows: HashMap<String, Vec<String>> = HashMap::new();
         let mut diode_rows: HashMap<String, Vec<String>> = HashMap::new();
-        let mosfets = self.mosfets();
-        let mosfets_by_name: HashMap<&str, &circuit_rust_proto::ledare::Mosfet> =
-            mosfets.iter().map(|(n, m)| (n.as_str(), m)).collect();
         let native_range = if let Some(view) = RowsView::of(self)? {
             let [start, end, _] = self.drawing.rows.native_at;
             for u in &view.placed.passives {
@@ -2504,54 +2456,12 @@ impl<'t> Finishing<'_, 't> {
                     }
                 }
             }
-            // Count occurrences of each MOSFET across declared transistor rows
-            // so each token expands to its exact per-occurrence finger count.
-            let mut token_counts: HashMap<String, usize> = HashMap::new();
-            let mut declared_mos_rows: Vec<(String, Vec<String>)> = Vec::new();
             for row in &view.rows {
                 let Some(declared) = row.declaration.as_ref() else {
                     continue;
                 };
-                match rows::messages::native_of(declared) {
-                    Native::Cell(CellRow::Transistors(t)) => {
-                        let names: Vec<String> = t
-                            .names()
-                            .filter(|n| mosfets_by_name.contains_key(n.as_str()))
-                            .cloned()
-                            .collect();
-                        for n in &names {
-                            *token_counts.entry(n.clone()).or_default() += 1;
-                        }
-                        declared_mos_rows.push((row.name.clone(), names));
-                    }
-                    Native::Diodes(d) => {
-                        diode_rows.insert(row.name.clone(), d.names.clone());
-                    }
-                    _ => {}
-                }
-            }
-            for (row_name, names) in declared_mos_rows {
-                let mut expanded: Vec<String> = Vec::new();
-                let mut ok = true;
-                for n in &names {
-                    let Some(m) = mosfets_by_name.get(n.as_str()) else {
-                        ok = false;
-                        break;
-                    };
-                    let total = usize::try_from(m.fingers.max(1))
-                        .unwrap_or(1)
-                        .saturating_mul(usize::try_from(m.multiplier.max(1)).unwrap_or(1));
-                    let occ = token_counts.get(n).copied().unwrap_or(1).max(1);
-                    if total % occ != 0 {
-                        ok = false;
-                        break;
-                    }
-                    for _ in 0..(total / occ) {
-                        expanded.push(n.clone());
-                    }
-                }
-                if ok && !expanded.is_empty() {
-                    transistor_rows.insert(row_name, expanded);
+                if let Native::Diodes(d) = rows::messages::native_of(declared) {
+                    diode_rows.insert(row.name.clone(), d.names.clone());
                 }
             }
             Some(start..end)
@@ -2578,13 +2488,13 @@ impl<'t> Finishing<'_, 't> {
             }
         }
         let endpoint_ctx = TerminalEndpointContext {
-            mosfets: mosfets.clone(),
+            mosfets: self.mosfets(),
             resistors,
             capacitors,
             diodes,
             passive_units,
             placed_contacts,
-            transistor_rows,
+            fingers: self.drawn_fingers()?,
             diode_rows,
         };
         for ring in &self.drawing.cell.guard_rings {

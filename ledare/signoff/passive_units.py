@@ -47,7 +47,7 @@ from typing import Literal, cast
 
 from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell
-from ledare.layout.geometry import Rect, Transform, Within
+from ledare.layout.geometry import Rect, Within
 from ledare.layout.passive_shapes import Direction, Side
 from ledare.pdk import pdk_pb2
 from ledare.signoff import _passive_units
@@ -209,13 +209,13 @@ def placed(
     extension, which loads no sign-off check's crate, would read the cell's
     `Tree` as the sign-off program does (signoff/cells/matched.rs's
     `placed_of`). Either moves each cell to where its path's last placement
-    stands (`_placements`)."""
+    stands (`Cell.placements`)."""
     flat = list(cell.flat())
     wells = [rect(s.rect) for _, s in flat if s.layer == "nwell"]
     by_path: dict[str, list[tuple[str, _Box, str]]] = defaultdict(list)
     for path, shape in flat:
         by_path[path].append((shape.layer, rect(shape.rect), shape.net))
-    placements = _placements(cell)
+    placements = cell.placements()
     held: list[Placed] = []
     for path, part in cell.walk():
         if part.external is not None:
@@ -242,18 +242,3 @@ def placed(
             )
         )
     return held, wells
-
-
-def _placements(cell: Cell) -> dict[str, Transform]:
-    """Where each cell placed in `cell`, at every level, stands in it, by
-    its path as `Cell.walk` names it, "" for `cell` itself."""
-    found = {"": Transform()}
-
-    def placed(inside: Cell, path: str, transform: Transform) -> None:
-        for instance in inside.instances:
-            at = f"{path}/{instance.name}" if path else instance.name
-            found[at] = instance.transform.then(transform)
-            placed(instance.cell, at, found[at])
-
-    placed(cell, "", Transform())
-    return found

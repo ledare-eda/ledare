@@ -337,7 +337,8 @@ pub type Edges = ((String, i64), (String, i64));
 /// The native rows as the lowering reads them (`Rows`), with the records of
 /// the blocks that the rows of cells place, their matched groups with their
 /// members' gates and their channels by provenance (`matched_groups`,
-/// `placed_channels`, placed.proto's), which no lowering reads yet.
+/// `placed_channels`, placed.proto's); and the fingers of the layout's own
+/// rows and subcells, each its channel and its device (`fingers`).
 #[derive(Clone, Debug)]
 pub struct Rows {
     pub rows: Vec<Row>,
@@ -367,6 +368,7 @@ pub struct Rows {
     pub shapes: Vec<Shape>,
     pub matched_groups: Vec<MatchedGroup>,
     pub placed_channels: Vec<PlacedChannels>,
+    pub fingers: Vec<(Rect, String)>,
 }
 
 fn free(gaps: &[Gap]) -> Vec<bool> {

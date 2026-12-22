@@ -30,6 +30,7 @@ fn the_arguments_are_read_strictly_as_flag_equals_value_and_update() {
         "--drawing=gf180mcuD=_main/d",
         "--cells=gf180mcuD=_main/c",
         "--circuit=gf180mcuD=_main/k",
+        "--pdk-descriptor=gf180mcuD=_main/p",
         "--update",
         "--written=/w",
         "--dump=/d",
@@ -43,6 +44,7 @@ fn the_arguments_are_read_strictly_as_flag_equals_value_and_update() {
     assert_eq!(options.drawing, ["gf180mcuD=_main/d"]);
     assert_eq!(options.cells, ["gf180mcuD=_main/c"]);
     assert_eq!(options.circuit, ["gf180mcuD=_main/k"]);
+    assert_eq!(options.pdk_descriptor, ["gf180mcuD=_main/p"]);
     // The main repository's golden names no repository; another module's
     // its own, which `--update` refuses (golden.rs's `run`).
     assert_eq!(options.args.repository, "");
@@ -387,12 +389,14 @@ fn drawing_of(library: &Library) -> Drawing {
     }
 }
 
-/// The three files of `pdk` in `at`, of `library`, `package` and `drawing`.
+/// The files of `pdk` in `at`, of `library`, `package` and `drawing`, and a
+/// descriptor of no MOSFET class.
 fn written(at: &Path, pdk: &str, library: &Library, package: &Package, drawing: &Drawing) -> Drawn {
     let files = [
         ("drawing", drawing.encode_to_vec()),
         ("cells", library.encode_to_vec()),
         ("circuit", package.encode_to_vec()),
+        ("descriptor", Pdk::default().encode_to_vec()),
     ];
     for (name, bytes) in &files {
         std::fs::write(at.join(format!("{pdk}_{name}.binpb")), bytes).unwrap();
@@ -402,6 +406,7 @@ fn written(at: &Path, pdk: &str, library: &Library, package: &Package, drawing: 
         drawing: at.join(format!("{pdk}_drawing.binpb")),
         cells: at.join(format!("{pdk}_cells.binpb")),
         circuit: at.join(format!("{pdk}_circuit.binpb")),
+        descriptor: at.join(format!("{pdk}_descriptor.binpb")),
     }
 }
 
@@ -605,7 +610,8 @@ fn a_whole_test_reads_the_files_and_compares_them_with_the_golden_file() {
         at.join("args"),
         "--source=p/golden.txtpb\n--target=//p:t\n--golden=golden.txtpb\n\
          --drawing=gf180mcuD=gf180mcuD_drawing.binpb\n--cells=gf180mcuD=gf180mcuD_cells.binpb\n\
-         --circuit=gf180mcuD=gf180mcuD_circuit.binpb\n",
+         --circuit=gf180mcuD=gf180mcuD_circuit.binpb\n\
+         --pdk-descriptor=gf180mcuD=gf180mcuD_descriptor.binpb\n",
     )
     .unwrap();
     let none = |_: &str| None::<String>;
@@ -709,8 +715,8 @@ fn a_whole_test_reads_the_files_and_compares_them_with_the_golden_file() {
             &mut out
         ),
         Err(Stop::Usage(
-            "--drawing, --cells and --circuit name a layout action's files on the same PDKs, not \
-             on gf180mcuD, sky130A and none"
+            "--drawing, --cells, --circuit and --pdk-descriptor name a layout action's files on \
+             the same PDKs, not on gf180mcuD, sky130A, none and none"
                 .into()
         ))
     );
@@ -807,8 +813,8 @@ fn the_drawing_halfs_entries_are_compared_with_the_golden_file() {
             test(&args(&more), &none, &runfiles(&at), &mut String::new()),
             Err(Stop::Usage(
                 "--entries hands over what block_golden.py drew, which neither --layout, \
-                 --parameters-file, --changes and --child-layout nor --drawing, --cells and \
-                 --circuit come with"
+                 --parameters-file, --changes and --child-layout nor --drawing, --cells, \
+                 --circuit and --pdk-descriptor come with"
                     .into()
             ))
         );
@@ -939,6 +945,7 @@ fn non_utf8_data_flags_and_newline_args_are_distinct() {
         ("--drawing", "gf180mcuD=_main/d"),
         ("--cells", "gf180mcuD=_main/c"),
         ("--circuit", "gf180mcuD=_main/k"),
+        ("--pdk-descriptor", "gf180mcuD=_main/p"),
         ("--layout", "l"),
         ("--parameters-file", "p"),
         ("--changes", "fingers+1"),

@@ -105,9 +105,11 @@ pub(crate) struct Plan<'t> {
 pub(crate) struct Readings<'t> {
     tree: &'t Tree,
     modules: &'t HashMap<&'t str, &'t Module>,
-    /// The PDK's layout rules by which passives' units are recognised,
-    /// None where the circuit has no passive.
-    recognised: Option<&'t LayoutRules>,
+    /// The PDK's layout rules by which the fingers and the passives' units
+    /// are recognised.
+    layout: &'t LayoutRules,
+    /// Whether the passives' units are, of a circuit that has a passive.
+    passives: bool,
     surroundings: Surroundings<'t>,
     /// The parent's nets, made with the first reading.
     nets: Option<Nets>,
@@ -143,21 +145,22 @@ pub(crate) fn along_frame(rule: &str, devices: Devices) -> bool {
 /// The rules of `placed`'s groups that the report measures again, and the
 /// cells read by themselves that it measures them on, by the facts of
 /// `tree`'s surroundings, whose modules are `modules`', of the PDK's
-/// `layout` rules; the passives' units by `recognised`, as the report's
+/// `layout` rules; the passives' units where `passives`, as the report's
 /// own reading recognises them. None where a cell can't be read by itself,
 /// so that the report reads the cell whole.
 pub(crate) fn plan<'t>(
     tree: &'t Tree,
     modules: &'t HashMap<&'t str, &'t Module>,
-    layout: &LayoutRules,
-    recognised: Option<&'t LayoutRules>,
+    layout: &'t LayoutRules,
+    passives: bool,
     placed: &[Placed<'_>],
 ) -> Option<Plan<'t>> {
     let surroundings = Surroundings::new(tree, modules, layout).ok()?;
     let mut readings = Readings {
         tree,
         modules,
-        recognised,
+        layout,
+        passives,
         surroundings,
         nets: None,
         wells: None,
@@ -312,7 +315,7 @@ impl Readings<'_> {
             return Some(found.clone());
         }
         let cell = subtree(self.tree, at).ok()?;
-        let found = Rc::new(local::devices(&cell, self.modules, self.recognised).ok()?);
+        let found = Rc::new(local::devices(&cell, self.modules, self.layout, self.passives).ok()?);
         #[cfg(test)]
         crate::counted(|stats| stats.canonical.push(self.tree.name(at).to_string()));
         self.whole.insert(at, found.clone());
@@ -339,7 +342,7 @@ impl Readings<'_> {
                 continue;
             }
             let cell = bare(self.tree, placed.cell)?;
-            let own = local::devices(&cell, self.modules, self.recognised).ok()?;
+            let own = local::devices(&cell, self.modules, self.layout, self.passives).ok()?;
             #[cfg(test)]
             crate::counted(|stats| stats.around.push(self.tree.name(placed.cell).to_string()));
             self.bare.insert(placed.cell, Rc::new(own));

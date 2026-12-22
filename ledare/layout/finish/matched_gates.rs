@@ -93,20 +93,23 @@ type Gates = Vec<(String, Vec<Rect>)>;
 
 /// The gates of `statement`'s members, by member, in the statement's order,
 /// each a place, the drawing's and the shape's, among `drawings`: each
-/// drawing's own, in their order (`drawn_gates`). For each drawing in its
+/// drawing's own, in their order (`drawn_gates`), each a finger of the
+/// device that `record`, the fingers that the drawings' rows drew, gives it
+/// (`fingers::channels_at`). For each drawing in its
 /// turn, as the Python's `gates` read it: a shape's name that isn't valid
 /// Unicode refused, by its place among all the drawings' shapes, and then
 /// `checked()`, which raises where the statement fails its own check.
 pub fn drawn_gates<E>(
     drawings: &[Vec<Metal<'_>>],
     statement: &Stated,
+    record: &[(Rect, String)],
     mosfets: &[(String, Mosfet)],
     checked: &mut dyn FnMut() -> Result<(), E>,
 ) -> Result<Places, Refusal<E>> {
     let mut found: Places = (once(&statement.members).into_iter())
         .map(|m| (m.to_owned(), Vec::new()))
         .collect();
-    let record = SameMetal {
+    let stated = SameMetal {
         members: statement.members.clone(),
         coverage: Coverage::Nothing,
     };
@@ -115,7 +118,7 @@ pub fn drawn_gates<E>(
         unread(shapes, offset)?;
         offset += shapes.len();
         checked().map_err(Refusal::Raised)?;
-        for (member, at) in statements::gates_at(&drawn(shapes), &record, mosfets) {
+        for (member, at) in statements::gates_at(&drawn(shapes), &stated, record, mosfets) {
             if let Some((_, into)) = found.iter_mut().find(|(m, _)| *m == member) {
                 into.extend(at.into_iter().map(|i| (d, i)));
             }
@@ -143,7 +146,8 @@ pub type Placed = (String, (Vec<Rect>, i64));
 /// on each layer; and a member with other than its fingers times its multiplier
 /// in the cell, which the gates would leave out. A member of the block's own
 /// has its gates among `drawings` (`drawn_gates`), the shapes of each drawing
-/// of the layout's own, the cell's and its subcells'; one of a placed block's,
+/// of the layout's own, the cell's and its subcells', whose rows drew the
+/// fingers `record`; one of a placed block's,
 /// named by its path ("XC/M1"), has them in `placed`, with its fingers, where
 /// the layout puts them (`placed_gates.placed_groups`).
 ///
@@ -159,6 +163,7 @@ pub fn covered_gates<E>(
     drawings: &[Vec<Metal<'_>>],
     metal: &[Metal<'_>],
     statements: &[Stated],
+    record: &[(Rect, String)],
     mosfets: &[(String, Mosfet)],
     placed: &[Placed],
     checked: &mut dyn FnMut(usize) -> Result<(), E>,
@@ -202,7 +207,7 @@ pub fn covered_gates<E>(
                         .collect(),
                 )
             } else {
-                let at = drawn_gates(drawings, statement, mosfets, &mut || checked(k))?;
+                let at = drawn_gates(drawings, statement, record, mosfets, &mut || checked(k))?;
                 let found = (at.into_iter())
                     .map(|(m, at)| {
                         (

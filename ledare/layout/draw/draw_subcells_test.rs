@@ -3502,7 +3502,8 @@ fn switch_across_cut(pdk_env: &str, tag: &str) -> (Drawing, Inputs, Placed, Rect
         ),
         statements: Statements::default(),
     };
-    let (sub_drawing, _, _, _) = place_inputs(sub_inputs, &format!("{tag}_sub"));
+    let (mut sub_drawing, _, _, sub_placed) = place_inputs(sub_inputs, &format!("{tag}_sub"));
+    sub_drawing.cell.fingers = sub_placed.finger_units;
     let md1_ch_in_sub = sub_drawing
         .cell
         .shapes

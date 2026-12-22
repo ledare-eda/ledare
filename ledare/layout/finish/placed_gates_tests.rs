@@ -153,6 +153,10 @@ impl Hierarchy for Fixture {
             .collect())
     }
 
+    fn fingers(&mut self, _: &usize) -> Result<Vec<(Rect, String)>, Infallible> {
+        Ok(Vec::new())
+    }
+
     fn module(&mut self, block: &usize) -> Result<Rc<Module>, Infallible> {
         Ok(self.modules[*block].clone())
     }
@@ -364,6 +368,10 @@ impl Hierarchy for Chain {
         Ok(Vec::new())
     }
 
+    fn fingers(&mut self, _: &usize) -> Result<Vec<(Rect, String)>, Infallible> {
+        Ok(Vec::new())
+    }
+
     fn module(&mut self, block: &usize) -> Result<Rc<Module>, Infallible> {
         Ok(self.modules[*block].clone())
     }
@@ -433,6 +441,10 @@ impl Hierarchy for Cycle {
         Ok(Vec::new())
     }
 
+    fn fingers(&mut self, _: &usize) -> Result<Vec<(Rect, String)>, Infallible> {
+        Ok(Vec::new())
+    }
+
     fn module(&mut self, block: &usize) -> Result<Rc<Module>, Infallible> {
         Ok(self.0.modules[*block].clone())
     }
@@ -497,6 +509,10 @@ fn a_channel_moved_past_64_bits_is_refused_as_pythons_transform_refused_it() {
         fn dummies(&mut self, cell: &usize) -> Result<Vec<(String, Mosfet)>, Infallible> {
             self.0.dummies(cell)
         }
+        fn fingers(&mut self, _: &usize) -> Result<Vec<(Rect, String)>, Infallible> {
+            Ok(Vec::new())
+        }
+
         fn module(&mut self, block: &usize) -> Result<Rc<Module>, Infallible> {
             self.0.module(block)
         }

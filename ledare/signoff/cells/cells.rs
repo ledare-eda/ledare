@@ -52,7 +52,7 @@ use signoff_rust_proto::ledare::{ButtedTaps, ContactCoverage, RedundantCuts, Tap
 use taps::{Distances, Drawing};
 use tech::{TapError, Tech};
 pub use tree_fingers::FingerError;
-use tree_fingers::{FlatShape, read_layer};
+use tree_fingers::{FlatShape, reads_layer};
 
 #[cfg(test)]
 #[path = "cells_tests.rs"]
@@ -310,15 +310,16 @@ impl Cells {
         let mut drawn: Vec<(taps::Layer, Rect)> = Vec::new();
         let mut channel_serials: HashMap<Arc<str>, HashMap<Rect, Option<u64>>> = HashMap::new();
         let mut paths = Paths::default();
+        let classes = fingers::Classes::of(&tech.pdk().layout);
         for (index, shape) in tree.flat(0).enumerate() {
             let shape = shape?;
             let message = shape.message(&tree);
             if let Some(layer) = taps::Layer::of(&message.layer) {
                 drawn.push((layer, shape.rect));
             }
-            let Some(layer) = read_layer(&message.layer) else {
+            if !reads_layer(&message.layer, &classes) {
                 continue;
-            };
+            }
             let path = paths.of(&shape.path);
             if has_instances && message.layer == "diff" && message.net.is_empty() {
                 let holder = holders.holder_of(&tree, shape.serial);
@@ -334,7 +335,7 @@ impl Cells {
                     })
                     .or_insert(Some(shape.serial));
             }
-            flat.push(FlatShape::of(index, path, layer, shape.rect, message));
+            flat.push(FlatShape::of(index, path, shape.rect, message));
         }
         let read = taps::read(&drawn);
         let picked =
@@ -418,7 +419,13 @@ impl Cells {
             .map_err(|_| Failure::Unread("the cells' shapes were lost".to_string()))?
             .take()
             .unwrap_or_default();
-        tree_fingers::recognised(&self.tree, package, &held).map_err(Failure::Fingers)
+        let classes = fingers::Classes::of(&self.tech.pdk().layout);
+        tree_fingers::recognised(&self.tree, package, &held, &classes).map_err(|refused| {
+            match refused {
+                tree_fingers::Refused::Fingers(error) => Failure::Fingers(error),
+                tree_fingers::Refused::Overflow => Failure::Overflow,
+            }
+        })
     }
 
     /// The shapes that the recognition is yet to read, for a test.

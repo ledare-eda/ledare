@@ -3363,6 +3363,7 @@ _STICK_CHECK_SIZES = {
             "//ledare/layout:fingers",
             "//ledare/layout/routing:derived_gaps",
             "//ledare/layout/routing/lowering",
+            "//ledare/pdk:testing",
             PDK_TARGETS[pdk].physical_verification,
             "@rules_python//python/runfiles",
         ] + _STICK_BLOCK_DEPS[block],

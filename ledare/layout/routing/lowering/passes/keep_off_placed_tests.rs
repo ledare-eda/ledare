@@ -142,6 +142,7 @@ fn cell_rows(pins: &[Shape], groups: Vec<MatchedGroup>, channels: Vec<Rect>) -> 
             row: "cells".into(),
             channels,
         }],
+        fingers: Vec::new(),
     }
 }
 
@@ -960,4 +961,71 @@ fn the_drawing_holds_a_passing_group_to_one_percent_with_what_moved_over_it() {
     shapes.retain(|s| *s != over);
     shapes.push(at);
     check_held(&kept.held, &[], &shapes).unwrap();
+}
+
+#[test]
+fn an_own_member_in_parallel_is_kept_off_by_the_rows_fingers() {
+    // The layout's own MA and MB, in parallel on a, g and s, beside XC: by
+    // their nets neither's gate is told from the other's, and by the fingers
+    // that the rows drew each is held, where the row that drew it stands and
+    // moves; a dummy's, of no name, is neither's.
+    let mut req = placed_request("sky130A", vec![record(true, true)], &[], &[]);
+    req.circuit.module = Module {
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            devices: vec![
+                mosfet("MA", "a", "g", "s", "vss"),
+                mosfet("MB", "a", "g", "s", "vss"),
+            ],
+            intents: vec![group(&["MA", "MB"], &[NC, EQ])],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let own = [
+        Rect::new(5000, 1000, 5500, 2000),
+        Rect::new(6500, 1000, 7000, 2000),
+        Rect::new(8000, 1000, 8500, 2000),
+    ];
+    for r in own {
+        req.placed.shapes.extend(finger(r, "a"));
+    }
+    req.graph
+        .same_metals
+        .push(same_metal(&["MA", "MB"], Coverage::NONE));
+    let Err(Error::Refused(words)) = kept_placed(&req, &mut pinned(), &[], &[]) else {
+        panic!("neither's gate is known");
+    };
+    assert_eq!(
+        words,
+        "same_metal same_metal(MA, MB): MA has 0 of its 1 fingers; MB has 0 of its 1 fingers \
+         drawn before the routing, whose gates it would keep its metal off"
+    );
+    let rows = req.placed.native_rows.as_mut().expect("native rows");
+    rows.fingers = [(own[0], "MB"), (own[1], "MA"), (own[2], "")]
+        .map(|(r, device)| (r, device.to_string()))
+        .to_vec();
+    let upper: Vec<(Shape, &str)> = (req.placed.shapes.iter())
+        .filter(|s| s.rect.x0 >= 4700)
+        .map(|s| (s.clone(), "upper"))
+        .collect();
+    let kept = kept_placed(&req, &mut pinned(), &[], &upper).unwrap();
+    // The statement's gates and the held members', each on its own finger,
+    // of the row that drew it.
+    let gates: Vec<(&str, Rect, &str)> = (kept.gates.iter())
+        .map(|g| (g.member.as_str(), g.channel, g.at.y0.variable.as_str()))
+        .collect();
+    assert_eq!(
+        gates,
+        [("MA", own[1], "$row.upper"), ("MB", own[0], "$row.upper")]
+    );
+    let held: Vec<(&str, Vec<Rect>)> = (kept.held.iter())
+        .filter(|h| h.group.ends_with("MA+MB"))
+        .map(|h| {
+            (
+                h.member.as_str(),
+                h.gates.iter().map(|g| g.channel).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(held, [("MA", vec![own[1]]), ("MB", vec![own[0]])]);
 }

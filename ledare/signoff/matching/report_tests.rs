@@ -1102,20 +1102,22 @@ fn reference_inlets_of(
 }
 
 /// Independent pre-4b finger recognition kept as reference: clones every
-/// module of `package` directly and calls `fingers::recognised`, never
-/// calling `tree_fingers::of_tree*`, `recognised*` or `modules`.
+/// module of `package` directly and calls `fingers::recognised`, of cells
+/// that record no finger, never calling `tree_fingers::of_tree*`, `recognised*` or `modules`.
 fn reference_of_tree(
     tree: &Tree,
     package: &Package,
 ) -> Result<Vec<fingers::Found>, tree_fingers::Refused> {
+    let rules = LayoutRules::default();
+    let classes = fingers::Classes::of(&rules);
     let mut held = Vec::new();
     let mut last: Option<(std::rc::Rc<str>, std::sync::Arc<str>)> = None;
     for (index, shape) in tree.flat(0).enumerate() {
         let shape = shape.map_err(|_| tree_fingers::Refused::Overflow)?;
         let message = shape.message(tree);
-        let Some(layer) = tree_fingers::read_layer(&message.layer) else {
+        if !tree_fingers::reads_layer(&message.layer, &classes) {
             continue;
-        };
+        }
         let path = match &last {
             Some((of, path)) if **of == *shape.path => path.clone(),
             _ => {
@@ -1125,14 +1127,14 @@ fn reference_of_tree(
             }
         };
         held.push(tree_fingers::FlatShape::of(
-            index, path, layer, shape.rect, message,
+            index, path, shape.rect, message,
         ));
     }
     let flat: Vec<fingers::Flat<'_>> = held
         .iter()
         .map(|s| fingers::Flat {
             path: &s.path,
-            layer: s.layer,
+            layer: &s.layer,
             rect: s.rect,
             net: &s.net,
             scope: &s.scope,
@@ -1152,6 +1154,7 @@ fn reference_of_tree(
                 } else {
                     tree_fingers::dummies(tree, *at)
                 },
+                fingers: Vec::new(),
             }
         })
         .collect();
@@ -1175,7 +1178,8 @@ fn reference_of_tree(
             (m.name.as_str(), mosfets)
         })
         .collect();
-    let mut found = fingers::recognised(&flat, &walk, &all_modules).map_err(|problems| {
+    let found = fingers::recognised(&flat, &walk, &all_modules, &classes);
+    let mut found = found.map_err(|problems| {
         tree_fingers::Refused::Fingers(tree_fingers::FingerError {
             cell: tree.name(0).to_string(),
             problems,
