@@ -123,7 +123,7 @@ fn a_stub_with_no_order_is_refused_naming_the_order_to_state() {
     assert!(
         found[0]
             .message
-            .contains("state `above(bound(\"upper\"), landing)`"),
+            .contains("state `above(bound(upper), landing)`"),
         "{}",
         found[0].message
     );
@@ -241,7 +241,7 @@ fn legs_up_hold_the_via_above_the_bound() {
     assert!(
         found[0]
             .message
-            .contains("state `above(landing, bound(\"upper\"))`")
+            .contains("state `above(landing, bound(upper))`")
     );
 }
 
@@ -337,9 +337,7 @@ fn a_reach_is_refused_where_nothing_holds_its_via_beyond_its_own_row() {
         found[0].message
     );
     assert!(
-        found[0]
-            .message
-            .contains("state `above(v, bound(\"lower\"))`"),
+        found[0].message.contains("state `above(v, bound(lower))`"),
         "{}",
         found[0].message
     );

@@ -31,14 +31,14 @@ def _drops(row, below):
     channel below the row, above `below`.
     """
     [pad] = contacts(row, "top")
-    top = via(row + ".top.drop", bottom = column, top = above_plate, cuts = "two_y")
-    segment(row + ".top.run", top, pad, layer = above_plate, direction = "right")
+    top = via(row.name + ".top.drop", bottom = column, top = above_plate, cuts = "two_y")
+    segment(row.name + ".top.run", top, pad, layer = above_plate, direction = "right")
     [foot] = contacts(row, "ba")
-    landing = via(row + ".ba.via", bottom = plate, top = above_plate, cuts = "two_y")
-    segment(row + ".ba.stub", foot, landing, layer = plate, direction = "down")
-    ba = via(row + ".ba.drop", bottom = column, top = above_plate, cuts = "two_y")
-    track = segment(row + ".ba.track", landing, ba, layer = above_plate, direction = "right")
-    above(name = row + ".channel", *([bound(row), track] + below))
+    landing = via(row.name + ".ba.via", bottom = plate, top = above_plate, cuts = "two_y")
+    segment(row.name + ".ba.stub", foot, landing, layer = plate, direction = "down")
+    ba = via(row.name + ".ba.drop", bottom = column, top = above_plate, cuts = "two_y")
+    track = segment(row.name + ".ba.track", landing, ba, layer = above_plate, direction = "right")
+    above(name = row.name + ".channel", *([bound(row), track] + below))
     return top, ba
 
 def _column(net, stops):
@@ -60,14 +60,15 @@ def _column(net, stops):
         )
     return piece
 
-def _leaf(row):
-    """One unit of CA in the row `row`, its columns its pins."""
-    place_rows([capacitor_units(row, "CA", legs = "down")])
+def _leaf(name):
+    """One unit of CA in the row named `name`, its columns its pins."""
+    row = capacitor_units(name, "CA", legs = "down")
+    place_rows([row])
     top, ba = _drops(row, [])
     top_column = _column("top", [top])
     ba_column = _column("ba", [ba])
-    left_of(top_column, bound(row), name = "top." + row)
-    left_of(bound(row), ba_column, name = "ba." + row)
+    left_of(top_column, bound(row), name = "top." + row.name)
+    left_of(bound(row), ba_column, name = "ba." + row.name)
     return interface(
         ports = [
             port("top", run(top_column)),
@@ -89,14 +90,16 @@ def s():
     Returns:
       The authored physical interface.
     """
+    s_row = capacitor_units("s", "CA", legs = "down")
+    ts = cells("ts", t)
     place_rows(
-        [capacitor_units("s", "CA", legs = "down"), cells("ts", t)],
-        gaps = [exact_gap("s", "ts", 25000)],
+        [s_row, ts],
+        gaps = [exact_gap(s_row, ts, 25000)],
     )
-    top, ba = _drops("s", [bound("ts")])
+    top, ba = _drops(s_row, [bound(ts)])
     ports = []
     for net, drop in (("top", top), ("ba", ba)):
-        [pin] = contacts("ts", net)
+        [pin] = contacts(ts, net)
         segment(net + ".down", drop, pin, layer = column, direction = "down")
         ports.append(port(net, pin))
     return interface(ports = ports)
@@ -110,24 +113,28 @@ def layout():
     Returns:
       The authored physical interface.
     """
+    ss = cells("ss", s)
+    own = capacitor_units("own", "CA", legs = "down")
+    us = cells("us", u)
+    tie = rail("tie", "vss")
     place_rows(
         [
-            cells("ss", s),
-            capacitor_units("own", "CA", legs = "down"),
-            cells("us", u),
-            rail("tie", "vss"),
+            ss,
+            own,
+            us,
+            tie,
         ],
         gaps = [
-            exact_gap("ss", "own", 25000),
-            exact_gap("own", "us", 25000),
-            exact_gap("us", "tie", 10000),
+            exact_gap(ss, own, 25000),
+            exact_gap(own, us, 25000),
+            exact_gap(us, tie, 10000),
         ],
     )
-    top, ba = _drops("own", [bound("us")])
+    top, ba = _drops(own, [bound(us)])
     ports = []
     for net, drop in (("top", top), ("ba", ba)):
-        [upper] = contacts("ss", net)
-        [lower] = contacts("us", net)
+        [upper] = contacts(ss, net)
+        [lower] = contacts(us, net)
         segment(net + ".upper", upper, drop, layer = column, direction = "down")
         segment(net + ".lower", drop, lower, layer = column, direction = "down")
         ports.append(port(net, upper))

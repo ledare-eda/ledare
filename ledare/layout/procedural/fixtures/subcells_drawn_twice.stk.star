@@ -7,9 +7,10 @@ block's capacitor that none draws.
 
 def tail():
     """M0 over its tap, its gate, its drain and its rail its pins."""
-    place_rows([row("tail", "M0", sd = "up"), rail("ground", "vss")])
-    bias_pins = gate("tail", "bias")
-    tail_pins = contacts("tail", "tail")
+    tail_row = row("tail", "M0", sd = "up")
+    place_rows([tail_row, rail("ground", "vss")])
+    bias_pins = gate(tail_row, "bias")
+    tail_pins = contacts(tail_row, "tail")
     return interface(
         ports = [
             port("bias", sites = {"p%d" % k: pin for k, pin in enumerate(bias_pins)}) if len(bias_pins) > 1 else port("bias", bias_pins[0]),

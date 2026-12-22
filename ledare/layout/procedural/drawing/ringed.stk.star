@@ -12,17 +12,20 @@ def layout():
     Returns:
       The checked physical interface.
     """
+    outer = rail("outer", "s")
+    top = rail("top", "vdd")
+    p_row = row("p", "MP", sd = "up")
     place_rows([
-        rail("outer", "s"),
-        rail("top", "vdd"),
-        row("p", "MP", sd = "up"),
-        rail("bottom", "vdd", ring = "top"),
-        rail("outer_bottom", "s", ring = "outer"),
+        outer,
+        top,
+        p_row,
+        rail("bottom", "vdd", ring = top),
+        rail("outer_bottom", "s", ring = outer),
     ])
 
-    [d] = contacts("p", "d")
-    [g] = gate("p", "g")
-    [source] = contacts("p", "vdd")
+    [d] = contacts(p_row, "d")
+    [g] = gate(p_row, "g")
+    [source] = contacts(p_row, "vdd")
     drain = access("d_reach", d, layer = "m3", side = "up")
     d_column = segment(
         "d_column",

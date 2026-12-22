@@ -35,7 +35,7 @@ def _join_top(row):
     pads = contacts(row, "top")
     for k in range(len(pads) - 1):
         segment(
-            "%s.top.%d" % (row, k),
+            "%s.top.%d" % (row.name, k),
             pads[k],
             pads[k + 1],
             layer = above_plate,
@@ -68,12 +68,12 @@ def _foot_branch(name, foot, drop, direction):
     track = segment(name + ".track", drop, landing, layer = above_plate, direction = "right")
     return landing, stub, track
 
-def _route_imaged_single():
+def _route_imaged_single(upper, tie, lower):
     """`upper` (`C1`, legs up) and `lower` (`C2`, legs down) under `mirror_y`."""
-    [u_top] = contacts("upper", "top")
-    [l_top] = contacts("lower", "top")
-    [u_foot] = contacts("upper", "bn")
-    [l_foot] = contacts("lower", "bp")
+    [u_top] = contacts(upper, "top")
+    [l_top] = contacts(lower, "top")
+    [u_foot] = contacts(upper, "bn")
+    [l_foot] = contacts(lower, "bp")
 
     # Upper half: bn right and up to the top edge, top left and up to the top edge.
     u_via = via("upper.bn.via", bottom = plate, top = above_plate)
@@ -119,11 +119,11 @@ def _route_imaged_single():
         continues = True,
     )
 
-    above(bn_track, bound("upper"), name = "upper.bn.held")
-    above(bound("lower"), lower_side.counterpart(bn_track), name = "lower.bp.held")
-    left_of(top_mid, bound("upper"), bn_col, name = "upper.cols")
-    left_of(top_mid, bound("lower"), lower_side.counterpart(bn_col), name = "lower.cols")
-    left_of(top_mid, bound("tie"), bn_col, name = "tie.cols")
+    above(bn_track, bound(upper), name = "upper.bn.held")
+    above(bound(lower), lower_side.counterpart(bn_track), name = "lower.bp.held")
+    left_of(top_mid, bound(upper), bn_col, name = "upper.cols")
+    left_of(top_mid, bound(lower), lower_side.counterpart(bn_col), name = "lower.cols")
+    left_of(top_mid, bound(tie), bn_col, name = "tie.cols")
     return interface(
         ports = [
             port("bn", bn_col),
@@ -133,14 +133,14 @@ def _route_imaged_single():
         ],
     )
 
-def _route_imaged_quad():
+def _route_imaged_quad(upper, tie, lower):
     """`upper` (`C1 C2`, legs up) and `lower` (`C2 C1`, legs down) under `mirror_y`."""
-    upper_top = _join_top("upper")
-    lower_top = _join_top("lower")
-    [u_bn] = contacts("upper", "bn")
-    [u_bp] = contacts("upper", "bp")
-    [l_bn] = contacts("lower", "bn")
-    [l_bp] = contacts("lower", "bp")
+    upper_top = _join_top(upper)
+    lower_top = _join_top(lower)
+    [u_bn] = contacts(upper, "bn")
+    [u_bp] = contacts(upper, "bp")
+    [l_bn] = contacts(lower, "bn")
+    [l_bp] = contacts(lower, "bp")
 
     bn_u_drop = via("upper.bn.drop", bottom = column, top = above_plate)
     bp_l_drop = via("lower.bp.drop", bottom = column, top = above_plate)
@@ -252,31 +252,31 @@ def _route_imaged_quad():
         about = (upper_top[0], lower_top[-1]),
     )
 
-    above(u_track, bound("upper"), name = "u.l.held")
-    above(side.counterpart(u_track), bound("upper"), name = "u.r.held")
-    above(bound("lower"), l_track, name = "l.l.held")
-    above(bound("lower"), side.counterpart(l_track), name = "l.r.held")
-    above(bp_top_br, bn_top_br, u_track, bound("upper"), name = "upper.left.channel")
-    above(bp_top_br, bn_top_br, side.counterpart(u_track), bound("upper"), name = "upper.right.channel")
-    above(bound("lower"), l_track, bp_bot_br, bn_bot_br, name = "lower.left.channel")
-    above(bound("lower"), side.counterpart(l_track), bp_bot_br, bn_bot_br, name = "lower.right.channel")
+    above(u_track, bound(upper), name = "u.l.held")
+    above(side.counterpart(u_track), bound(upper), name = "u.r.held")
+    above(bound(lower), l_track, name = "l.l.held")
+    above(bound(lower), side.counterpart(l_track), name = "l.r.held")
+    above(bp_top_br, bn_top_br, u_track, bound(upper), name = "upper.left.channel")
+    above(bp_top_br, bn_top_br, side.counterpart(u_track), bound(upper), name = "upper.right.channel")
+    above(bound(lower), l_track, bp_bot_br, bn_bot_br, name = "lower.left.channel")
+    above(bound(lower), side.counterpart(l_track), bp_bot_br, bn_bot_br, name = "lower.right.channel")
 
-    for row_name in ("upper", "tie", "lower"):
+    for row in (upper, tie, lower):
         left_of(
             vss_segs[0],
             top_segs[0],
             bn_left_mid,
             bp_left_mid,
-            bound(row_name),
-            name = "left." + row_name,
+            bound(row),
+            name = "left." + row.name,
         )
         left_of(
-            bound(row_name),
+            bound(row),
             bn_right_mid,
             bp_right_mid,
             side.counterpart(top_segs[0]),
             side.counterpart(vss_segs[0]),
-            name = "right." + row_name,
+            name = "right." + row.name,
         )
     left_of(bn_left_top, bp_left_mid, name = "left.top.cols")
     left_of(bn_left_mid, bp_left_bot, name = "left.bot.cols")
@@ -295,14 +295,14 @@ def _route_imaged_quad():
         ],
     )
 
-def _route_half_turn():
+def _route_half_turn(upper, tie, lower):
     """`upper` (`C1 C2`, legs up) and `lower` (`C1 C2`, legs down) under `half_turn`."""
-    upper_top = _join_top("upper")
-    lower_top = _join_top("lower")
-    [u_bn] = contacts("upper", "bn")
-    [u_bp] = contacts("upper", "bp")
-    [l_bn] = contacts("lower", "bn")
-    [l_bp] = contacts("lower", "bp")
+    upper_top = _join_top(upper)
+    lower_top = _join_top(lower)
+    [u_bn] = contacts(upper, "bn")
+    [u_bp] = contacts(upper, "bp")
+    [l_bn] = contacts(lower, "bn")
+    [l_bp] = contacts(lower, "bp")
 
     bn_u_drop = via("upper.bn.drop", bottom = column, top = above_plate)
     bn_l_drop = via("lower.bn.drop", bottom = column, top = above_plate)
@@ -361,25 +361,25 @@ def _route_half_turn():
     )
 
     # Under half_turn, bn's upper track mirrors to bp's lower track and vice versa.
-    above(bn_u_track, bound("upper"), name = "upper.bn.held")
-    above(side.counterpart(bn_l_track), bound("upper"), name = "upper.bp.held")
-    above(bound("lower"), bn_l_track, name = "lower.bn.held")
-    above(bound("lower"), side.counterpart(bn_u_track), name = "lower.bp.held")
+    above(bn_u_track, bound(upper), name = "upper.bn.held")
+    above(side.counterpart(bn_l_track), bound(upper), name = "upper.bp.held")
+    above(bound(lower), bn_l_track, name = "lower.bn.held")
+    above(bound(lower), side.counterpart(bn_u_track), name = "lower.bp.held")
 
-    for row_name in ("upper", "tie", "lower"):
+    for row in (upper, tie, lower):
         left_of(
             vss_segs[0],
             top_segs[1],
             bn_segs[1],
-            bound(row_name),
-            name = "left." + row_name,
+            bound(row),
+            name = "left." + row.name,
         )
         left_of(
-            bound(row_name),
+            bound(row),
             side.counterpart(bn_segs[1]),
             side.counterpart(top_segs[1]),
             side.counterpart(vss_segs[0]),
-            name = "right." + row_name,
+            name = "right." + row.name,
         )
     return interface(
         ports = [
@@ -405,15 +405,16 @@ def layout():
     upper = capacitor_units("upper", p().upper, legs = upper_legs)
     lower = capacitor_units("lower", p().lower, legs = lower_legs)
     exclude_fill(
-        "upper",
-        "lower",
+        upper,
+        lower,
         why = "the paired rows' units' fill exclusions, merged over both rows (DE.4)",
     )
-    images = [("upper", "lower")] if p().images == "mirror_y" else [("upper", "lower", p().images)]
-    place_rows([upper, rail("tie", "vss"), lower], images = images)
+    images = [(upper, lower)] if p().images == "mirror_y" else [(upper, lower, p().images)]
+    tie = rail("tie", "vss")
+    place_rows([upper, tie, lower], images = images)
 
     alike(
-        [("upper", "tie"), ("tie", "lower")],
+        [(upper, tie), (tie, lower)],
         why = "the image rows stand at equal distances from the substrate tie",
     )
 
@@ -422,12 +423,12 @@ def layout():
         # across x = 0 (invariant under mirror_x, mirror_y, and a half turn
         # inside the symmetric band, and across the middle row beyond it).
         top_to_bottom()
-        return _route_half_turn()
+        return _route_half_turn(upper, tie, lower)
     elif len(p().upper.split()) == 1:
         top_to_bottom()
-        return _route_imaged_single()
+        return _route_imaged_single(upper, tie, lower)
     else:
         # `top_to_bottom()` is omitted here: measured on sky130A, it slightly
         # widened C(bn, vss)/C(bp, vss) asymmetry (0.0580x limit with 72 squares
         # vs 0.0547x limit with 64 squares without it).
-        return _route_imaged_quad()
+        return _route_imaged_quad(upper, tie, lower)

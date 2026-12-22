@@ -43,15 +43,16 @@ def layout():
     Returns:
       The authored physical interface.
     """
-    place_rows([cells("pair", ["X1", "|", "X2"], mirrored = ["X1"])])
+    pair = cells("pair", ["X1", "|", "X2"], mirrored = ["X1"])
+    place_rows([pair])
 
-    across_in = _joined("in", contacts("pair", "in"))
-    across_vss = _joined("vss", contacts("pair", "vss"))
-    across_out = _joined("out", contacts("pair", "out"))
+    across_in = _joined("in", contacts(pair, "in"))
+    across_vss = _joined("vss", contacts(pair, "vss"))
+    across_out = _joined("out", contacts(pair, "out"))
     above(across_in, across_vss, across_out, layers = ["m4"], name = "lanes")
 
     # Each child's ground pin, passed through as the block's.
-    vss_pins = contacts("pair", "vss")
+    vss_pins = contacts(pair, "vss")
     return interface(
         ports = [
             port("in", across_in),

@@ -1363,7 +1363,7 @@ fn untaken_room(
         if script {
             format!(
                 "or take it by routing of its own, a segment or an access from \
-                 `contacts(\"{name}\", \"{net}\")`"
+                 `contacts({name}, \"{net}\")`"
             )
         } else {
             format!(
@@ -6396,7 +6396,7 @@ fn joined(
 /// its source where it has one.
 fn fill_group_code(group: &FillGroup, statement_rows: &[&str]) -> String {
     let names: Vec<String> = if !statement_rows.is_empty() {
-        statement_rows.iter().map(|r| format!("\"{r}\"")).collect()
+        statement_rows.iter().map(|r| (*r).to_string()).collect()
     } else {
         (group.instances.iter())
             .chain(&group.rows)

@@ -79,17 +79,17 @@ def _column(via, width):
     )
     return column
 
-def _beside(vin, out, vss):
-    """vin's strap left of the row and of out's column, vss's right of both.
+def _beside(chain, vin, out, vss):
+    """vin's strap left of the row `chain` and of out's column, vss's right of both.
 
     So no metal of the straps stands over a unit.
     """
-    left_of(vin, bound("chain"), name = "vin_pin.side")
-    left_of(bound("chain"), vss, name = "vss_pin.side")
+    left_of(vin, bound(chain), name = "vin_pin.side")
+    left_of(bound(chain), vss, name = "vss_pin.side")
     left_of(vin, out, vss, layers = ["m3"], name = "pins")
 
-def _chain_on_m1():
-    """The chain on m1, whose limits its current is well within.
+def _chain_on_m1(chain):
+    """The row `chain` on m1, whose limits its current is well within.
 
     A straight wire where neighbouring units meet, the one between the legs
     in two at the via up to out's column; the first unit's free terminal
@@ -129,7 +129,7 @@ def _chain_on_m1():
         cuts = "two_y",
     )
     vss = _strap("vss", vss_via, "right", 0)
-    _beside(vin, out, vss)
+    _beside(chain, vin, out, vss)
     return vin, out, vss
 
 def _head(name, width, up = None):
@@ -164,8 +164,8 @@ def _head(name, width, up = None):
     ]
     return left, right, pieces, rise
 
-def _chain_on_m2():
-    """The chain on m2, as wide as the parameters state it.
+def _chain_on_m2(chain):
+    """The row `chain` on m2, as wide as the parameters state it.
 
     On gf180mcuD a head's current at 125 C falls short of the limits of an
     m1 run at its least width and of one cut: each head is left by two
@@ -210,12 +210,13 @@ def _chain_on_m2():
     )
     left_of(down, other, layers = ["m1"], name = "body_return.side")
     vss = _strap("vss", rise, "right", width)
-    _beside(vin, out, vss)
+    _beside(chain, vin, out, vss)
     return vin, out, vss
 
 def layout():
-    place_rows([resistors("chain", " ".join(units), tap = "down", turned = turned)])
-    vin, out, vss = _chain_on_m2() if pdk() == "gf180mcuD" else _chain_on_m1()
+    chain = resistors("chain", " ".join(units), tap = "down", turned = turned)
+    place_rows([chain])
+    vin, out, vss = _chain_on_m2(chain) if pdk() == "gf180mcuD" else _chain_on_m1(chain)
     return interface(
         ports = [
             port("vin", run(vin)),

@@ -17,9 +17,9 @@ def receiver():
     vss_rail = rail("vss", "vss")
     place_rows([vdd_rail, pmos_row, nmos_row, vss_rail])
 
-    for i, c in enumerate(contacts("pmos", "vdd")):
+    for i, c in enumerate(contacts(pmos_row, "vdd")):
         segment("vdd_strap_%d" % i, c, terminal("vdd_t_%d" % i, source = "vdd.rail"), layer = "m1", direction = "up")
-    for i, c in enumerate(contacts("nmos", "vss")):
+    for i, c in enumerate(contacts(nmos_row, "vss")):
         segment("vss_strap_%d" % i, c, terminal("vss_t_%d" % i, source = "vss.rail"), layer = "m1", direction = "down")
 
     vdd_left_via = via("vdd_via", bottom = "m1", top = "m3")
@@ -38,8 +38,8 @@ def receiver():
     vss_col_up = segment("vss_col_up", vss_right_via, boundary("vss_top", layer = "m3", side = "top"), layer = "m3", direction = "up", min_width = PIN_WIDTH)
     segment("vss_col_dn", vss_right_via, boundary("vss_bot", layer = "m3", side = "bottom"), layer = "m3", direction = "down", min_width = PIN_WIDTH)
 
-    [gp] = gate("pmos", "yl")
-    [gn] = gate("nmos", "yl")
+    [gp] = gate(pmos_row, "yl")
+    [gn] = gate(nmos_row, "yl")
     a_mid = via("a_mid", bottom = "m1", top = "m2")
     segment("a_up", a_mid, gp, layer = "m1", direction = "up")
     segment("a_dn", a_mid, gn, layer = "m1", direction = "down")
@@ -48,8 +48,8 @@ def receiver():
     a_col_up = segment("a_col_up", a_via, boundary("a_top", layer = "m3", side = "top"), layer = "m3", direction = "up", min_width = PIN_WIDTH)
     segment("a_col_dn", a_via, boundary("a_bot", layer = "m3", side = "bottom"), layer = "m3", direction = "down", min_width = PIN_WIDTH)
 
-    [yp_c] = contacts("pmos", "yr")
-    [yn_c] = contacts("nmos", "yr")
+    [yp_c] = contacts(pmos_row, "yr")
+    [yn_c] = contacts(nmos_row, "yr")
     yp_a = access("yp_a", yp_c, layer = "m2", side = "up")
     yn_a = access("yn_a", yn_c, layer = "m2", side = "down")
     yp_via = via("yp_via", bottom = "m2", top = "m3")
@@ -59,10 +59,10 @@ def receiver():
     segment("y_mid", yn_via, yp_via, layer = "m3", direction = "up", min_width = PIN_WIDTH)
     y_top = segment("y_top", yp_via, boundary("y_top_b", layer = "m3", side = "top"), layer = "m3", direction = "up", min_width = PIN_WIDTH)
 
-    above(bound("vdd"), yp_via, bound("pmos"), a_l, bound("nmos"), yn_via, bound("vss"), name = "inv_stack")
+    above(bound(vdd_rail), yp_via, bound(pmos_row), a_l, bound(nmos_row), yn_via, bound(vss_rail), name = "inv_stack")
     left_of(a_col_up, vdd_col_up, layers = ["m3"], name = "a_left_vdd")
-    left_of(vdd_col_up, bound("pmos"), name = "vdd_left_rows")
-    left_of(bound("pmos"), vss_col_up, name = "rows_left_vss")
+    left_of(vdd_col_up, bound(pmos_row), name = "vdd_left_rows")
+    left_of(bound(pmos_row), vss_col_up, name = "rows_left_vss")
     left_of(vdd_col_up, y_top, layers = ["m3"], name = "vdd_left_y")
     left_of(y_top, vss_col_up, layers = ["m3"], name = "y_left_vss")
 
@@ -103,25 +103,25 @@ def layout():
     xl = placed.instance("XL")
     xr = placed.instance(receiver)
 
-    [vdd_l_c] = contacts("left_stage", "vdd")
-    [vdd_r_c] = contacts("right_stage", "vdd")
+    [vdd_l_c] = contacts(left_stage, "vdd")
+    [vdd_r_c] = contacts(right_stage, "vdd")
     a_vdd_l = access("a_vdd_l", vdd_l_c, layer = "m4", side = "up")
     a_vdd_r = access("a_vdd_r", vdd_r_c, layer = "m4", side = "up")
     s_vdd = segment("s_vdd", a_vdd_l.landing, a_vdd_r.landing, layer = "m4", direction = "right")
 
-    [yl_l_c] = contacts("left_stage", "yl", only_sites = ["left"])
-    [yl_r_c] = contacts("right_stage", "yl")
+    [yl_l_c] = contacts(left_stage, "yl", only_sites = ["left"])
+    [yl_r_c] = contacts(right_stage, "yl")
     a_yl_l = access("a_yl_l", yl_l_c, layer = "m4", side = "up")
     a_yl_r = access("a_yl_r", yl_r_c, layer = "m4", side = "up")
     s_yl = segment("s_yl", a_yl_l.landing, a_yl_r.landing, layer = "m4", direction = "right")
 
-    [vss_l_c] = contacts("left_stage", "vss")
-    [vss_r_c] = contacts("right_stage", "vss")
+    [vss_l_c] = contacts(left_stage, "vss")
+    [vss_r_c] = contacts(right_stage, "vss")
     a_vss_l = access("a_vss_l", vss_l_c, layer = "m4", side = "down")
     a_vss_r = access("a_vss_r", vss_r_c, layer = "m4", side = "down")
     s_vss = segment("s_vss", a_vss_l.landing, a_vss_r.landing, layer = "m4", direction = "right")
 
-    above(s_vdd, s_yl, bound("left_stage"), s_vss, name = "m4_stack")
+    above(s_vdd, s_yl, bound(left_stage), s_vss, name = "m4_stack")
 
     return interface(
         ports = [

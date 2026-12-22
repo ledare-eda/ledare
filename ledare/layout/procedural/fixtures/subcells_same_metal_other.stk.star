@@ -8,10 +8,11 @@ devices alone.
 
 def tail():
     """M0 over its tap, its pins, and the pair's same metal."""
-    place_rows([row("tail", "M0", sd = "up"), rail("ground", "vss")])
+    tail_row = row("tail", "M0", sd = "up")
+    place_rows([tail_row, rail("ground", "vss")])
     same_metal(["M1", "M2"], coverage = "none")
-    bias_pins = gate("tail", "bias")
-    tail_pins = contacts("tail", "tail")
+    bias_pins = gate(tail_row, "bias")
+    tail_pins = contacts(tail_row, "tail")
     return interface(
         ports = [
             port("bias", sites = {"p%d" % k: pin for k, pin in enumerate(bias_pins)}) if len(bias_pins) > 1 else port("bias", bias_pins[0]),

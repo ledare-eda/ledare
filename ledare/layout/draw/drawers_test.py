@@ -742,7 +742,7 @@ class UncontactedScriptTest(unittest.TestCase):
         # refuses in the region's words; with `.` between the two, the
         # terminal draws its route and the support stands.
         mark = ('"M1 M2"', '"M1 . M2"')
-        anchor = '    [g] = gate("m1", "g")\n'
+        anchor = '    [g] = gate(m1, "g")\n'
         terminal = (
             anchor,
             '    d = terminal("d_named", source = "m1.d.sd.2")\n'
@@ -816,7 +816,7 @@ class TapNetScriptTest(unittest.TestCase):
                 )
                 self.assertRegex(
                     words,
-                    r"uncontacted\.stk\.star:15: "
+                    r"uncontacted\.stk\.star:16: "
                     + self._REFUSED.format(
                         tap=re.escape('tap("sx", name="ground")'),
                         schematic="untaken",
@@ -847,8 +847,8 @@ class TapNetScriptTest(unittest.TestCase):
                     ),
                 ),
                 (
-                    (16, 'tap("sx", name="outer", ring="outer", around="top")'),
-                    (20, 'tap("sx", name="outer_bottom", ring="outer", around="top")'),
+                    (15, 'tap("sx", name="outer", ring="outer", around="top")'),
+                    (23, 'tap("sx", name="outer_bottom", ring="outer", around="top")'),
                 ),
             ),
             (
@@ -859,8 +859,8 @@ class TapNetScriptTest(unittest.TestCase):
                     ('rail("bottom", "vdd",', 'rail("bottom", "vddx",'),
                 ),
                 (
-                    (17, 'tap("vddx", name="top", ring="top")'),
-                    (19, 'tap("vddx", name="bottom", ring="top")'),
+                    (16, 'tap("vddx", name="top", ring="top")'),
+                    (22, 'tap("vddx", name="bottom", ring="top")'),
                 ),
             ),
         ):
@@ -893,16 +893,21 @@ class TapNetScriptTest(unittest.TestCase):
         # short through the substrate; the rows now refuse them on both, at
         # the first frame that holds them.
         frames = (
-            '    place_rows([\n        rail("ground", "s"),\n        row("m1", "M1 M2", sd = "up"),\n    ])\n',
-            "    place_rows([\n"
-            '        frame("left", [rail("ground", "s"), row("m1", "M1 M2", sd = "up")]),\n'
+            '    place_rows([\n        rail("ground", "s"),\n        m1,\n    ])\n',
+            "".join(
+                f'    otop{k} = rail("otop{k}", "d is in other")\n'
+                f'    rtop{k} = rail("rtop{k}", "vdd")\n'
+                for k in (1, 2)
+            )
+            + "    place_rows([\n"
+            '        frame("left", [rail("ground", "s"), m1]),\n'
             + "".join(
                 f'        frame("{side}", [\n'
-                f'            rail("otop{k}", "d is in other"),\n'
-                f'            rail("rtop{k}", "vdd"),\n'
+                f"            otop{k},\n"
+                f"            rtop{k},\n"
                 f'            row("p{k}", "{device}", sd = "up"),\n'
-                f'            rail("rbot{k}", "vdd", ring = "rtop{k}"),\n'
-                f'            rail("obot{k}", "d is in other", ring = "otop{k}"),\n'
+                f'            rail("rbot{k}", "vdd", ring = rtop{k}),\n'
+                f'            rail("obot{k}", "d is in other", ring = otop{k}),\n'
                 "        ]),\n"
                 for side, k, device in (("middle", 1, "MP"), ("right", 2, "MQ"))
             )
@@ -918,7 +923,7 @@ class TapNetScriptTest(unittest.TestCase):
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=name):
                 words = self._refused(layout, pdk_testing.load(name))
-                for k, tap in ((17, "otop1"), (21, "obot1")):
+                for k, tap in ((15, "otop1"), (26, "obot1")):
                     self.assertRegex(
                         words,
                         rf"uncontacted\.stk\.star:{k}: "
@@ -953,7 +958,7 @@ class TapNetScriptTest(unittest.TestCase):
                 )
                 self.assertRegex(
                     words,
-                    r"cut_untaken\.stk\.star:17: "
+                    r"cut_untaken\.stk\.star:18: "
                     + self._REFUSED.format(
                         tap=re.escape('tap("sx", name="ground")'),
                         schematic="cut_untaken",
@@ -1004,7 +1009,7 @@ class ShieldNetScriptTest(unittest.TestCase):
                     written = re.escape(shield.replace(" = ", "="))
                     self.assertRegex(
                         str(raised.exception),
-                        rf"uncontacted\.stk\.star:31:5: untaken_[0-9a-f]+: {written}: "
+                        rf"uncontacted\.stk\.star:32:5: untaken_[0-9a-f]+: {written}: "
                         rf"untaken_[0-9a-f]+ has no net '{net}'",
                     )
                     self.assertNotIn("has no column", str(raised.exception))
@@ -1324,7 +1329,7 @@ class UntakenScriptTest(unittest.TestCase):
         )
         self.assertIn(
             "or take it by routing of its own, a segment or an access from "
-            '`contacts("m1", "M2.d")`',
+            '`contacts(m1, "M2.d")`',
             str(raised.exception),
         )
 
@@ -1424,7 +1429,7 @@ class ScriptDrawerTest(unittest.TestCase):
             scripts.facing,
             (
                 '        rail("ground", "vss"),\n    ])',
-                '        rail("ground", "vss"),\n    ], gaps = [exact_gap("upper", "lower", 2400)])',
+                '        rail("ground", "vss"),\n    ], gaps = [exact_gap(upper_row, lower_row, 2400)])',
             ),
             (
                 '        "axis",\n'
@@ -1465,16 +1470,16 @@ class ScriptDrawerTest(unittest.TestCase):
             scripts.cut_untaken,
             (
                 '    for net in ("g", "h"):\n',
-                '    [g] = gate("m", "g")\n'
+                '    [g] = gate(m, "g")\n'
                 '    ports.append(port("g", g))\n'
                 '    for net in ("h",):\n',
             ),
             (
-                '    ports = [port(net, contacts("core", net)[0]) for net in ("d", "g", "h", "s")]\n',
-                '    [g_pin] = contacts("core", "g")\n'
+                '    ports = [port(net, contacts(core, net)[0]) for net in ("d", "g", "h", "s")]\n',
+                '    [g_pin] = contacts(core, "g")\n'
                 "    ports = [\n"
                 '        port("g", segment("g_run", g_pin, boundary("g_left", layer = "m1", side = "left"), layer = "m1", direction = "left")),\n'
-                '    ] + [port(net, contacts("core", net)[0]) for net in ("d", "h", "s")]\n',
+                '    ] + [port(net, contacts(core, net)[0]) for net in ("d", "h", "s")]\n',
             ),
         )
         reached = _script_on_both("cut_exported_m1", scripts.cut_untaken)
@@ -1627,13 +1632,13 @@ class ScriptDrawerTest(unittest.TestCase):
                 '    correspondence("gates", [(g1, g2)], kind = "half_turn", about = (g1, g2), free = ["y"])\n'
                 "    ports = []\n"
                 '    for net in ("d1", "d2", "g1", "g2"):\n'
-                '        [pin] = contacts("pair", net)\n'
+                "        [pin] = contacts(pair, net)\n"
                 '        if net in ("g1", "g2"):\n'
                 '            ports.append(port(net, segment("exit_" + net, pin, boundary("edge_" + net, layer = "m1", side = "bottom"), layer = "m1", direction = "down")))\n'
                 "        else:\n"
                 "            ports.append(port(net, pin))\n",
-                '    [d1] = contacts("pair", "d1")\n'
-                '    [d2] = contacts("pair", "d2")\n'
+                '    [d1] = contacts(pair, "d1")\n'
+                '    [d2] = contacts(pair, "d2")\n'
                 '    correspondence("drains", [(d1, d2)], kind = "half_turn", about = (d1, d2), free = ["y"])\n'
                 "    ports = []\n"
                 '    for net, pin in (("d1", d1), ("d2", d2)):\n'
@@ -1689,7 +1694,7 @@ class ScriptDrawerTest(unittest.TestCase):
                 '    correspondence("gates", [(g1, g2)], kind = "half_turn", about = (g1, g2), free = ["y"])\n'
                 "    ports = []\n"
                 '    for net in ("d1", "d2", "g1", "g2"):\n'
-                '        [pin] = contacts("pair", net)\n'
+                "        [pin] = contacts(pair, net)\n"
                 '        if net in ("g1", "g2"):\n'
                 '            ports.append(port(net, segment("exit_" + net, pin, boundary("edge_" + net, layer = "m1", side = "bottom"), layer = "m1", direction = "down")))\n'
                 "        else:\n"
@@ -1699,7 +1704,7 @@ class ScriptDrawerTest(unittest.TestCase):
                 '    img = image("gates_img", [e1, s1], kind = "half_turn", attach = {g1: g2}, about = (g1, g2), free = ["x", "y"])\n'
                 '    ports = [port("g1", s1), port("g2", img.counterpart(s1))]\n'
                 '    for net in ("d1", "d2"):\n'
-                '        [pin] = contacts("pair", net)\n'
+                "        [pin] = contacts(pair, net)\n"
                 "        ports.append(port(net, pin))\n",
             ),
         )
@@ -1717,8 +1722,9 @@ class ScriptDrawerTest(unittest.TestCase):
                 "def layout():",
                 """def wrap(n, d, g, s):
     inner = subcell(half, n, d, g, s)
-    place_rows([cells("inner_row", inner)])
-    return interface(ports = [port(net, contacts("inner_row", net)[0]) for net in (d, g, s)])
+    inner_row = cells("inner_row", inner)
+    place_rows([inner_row])
+    return interface(ports = [port(net, contacts(inner_row, net)[0]) for net in (d, g, s)])
 
 def layout():""",
             )
@@ -1780,19 +1786,21 @@ def layout():""",
             + """
 def outer():
     m = subcell(mid)
-    place_rows([cells("mid_row", m)])
+    mid_row = cells("mid_row", m)
+    place_rows([mid_row])
     ports = []
     for net in ("d1", "d2", "g1", "g2", "s"):
-        [p] = contacts("mid_row", net)
+        [p] = contacts(mid_row, net)
         ports.append(port(net, p))
     return interface(ports = ports)
 
 def layout():
     o = subcell(outer)
-    place_rows([cells("outer_row", o)])
+    outer_row = cells("outer_row", o)
+    place_rows([outer_row])
     ports = []
     for net in ("d1", "d2", "g1", "g2", "s"):
-        [p] = contacts("outer_row", net)
+        [p] = contacts(outer_row, net)
         ports.append(port(net, p))
     return interface(ports = ports)
 """
@@ -2125,7 +2133,7 @@ layout(
             "least\n"
             "    return segment(\n"
             "           ^^^^^^^^\n"
-            "ledare/layout/procedural/refused.stk.star:27:5: called here\n"
+            "ledare/layout/procedural/refused.stk.star:29:5: called here\n"
             '    _column("d_column", drain.landing, -1)\n'
             "    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
         )
@@ -2294,7 +2302,7 @@ layout(
             "`d_reach.via` up to `d_column_edge`\n"
             f"    return {column}\n"
             f"           {'^' * len(column)}\n"
-            "conflict.stk.star:35:16: called here\n"
+            "conflict.stk.star:37:16: called here\n"
             f"    d_column = {d_call}\n"
             f"               {'^' * len(d_call)}\n"
             "conflict.stk.star:13:12: g_column: the segment `g_column` on m3, from "
@@ -2313,7 +2321,7 @@ layout(
                 self.assertIn(
                     f"    {call}\n"
                     f"    {'^' * len(call)}\n"
-                    "conflict.stk.star:41:5: called here\n"
+                    "conflict.stk.star:43:5: called here\n"
                     f"    {both}\n"
                     f"    {'^' * len(both)}",
                     said,
@@ -2419,13 +2427,13 @@ layout(
             _script("frames_conflict", scripts.framed).draw(Stated(), _gf180())
         said = str(raised.exception)
         self.assertIn("  frame right right of frame left: $frame.right >= ", said)
-        call = 'right = _frame("right", [rail("supply", "vdd"), row("p", "M2", sd = "down")])'
+        call = 'right = _frame("right", [rail("supply", "vdd"), p_row])'
         self.assertIn(
             "frames_conflict.stk.star:19:12: $frame.right: the offset of the frame `right`, "
             "as the rows place it\n"
             "    return frame(name, rows)\n"
             f"           {'^' * len('frame(name, rows)')}\n"
-            "frames_conflict.stk.star:48:13: called here\n"
+            "frames_conflict.stk.star:50:13: called here\n"
             f"    {call}\n",
             said,
         )

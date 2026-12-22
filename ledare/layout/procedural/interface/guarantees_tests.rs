@@ -17,7 +17,7 @@ fn procedural_continuable_and_terminal_continues_semantics_and_diagnostics() {
     let dac_rows = "comp = cells(\"comparator\", \"XC\")\n\
         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
         rvss = rail(\"vss\", \"vss\")\n\
-        placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+        placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(comp, arrays, 0)])\n\
         xc = placed.instance(\"XC\")\n";
 
     // `statement(continuable(...))` is refused cleanly.
@@ -173,7 +173,7 @@ fn procedural_reaches_reaches_group_abut_segment_alias_and_line_at_parity() {
     let dac_rows = "comp = cells(\"comparator\", \"XC\")\n\
         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
         rvss = rail(\"vss\", \"vss\")\n\
-        placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+        placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(comp, arrays, 0)])\n\
         xc = placed.instance(\"XC\")\n";
 
     // 1. `statement(abut(...))`, `statement(reaches(...))`, `statement(reaches_group(...))`,
@@ -385,7 +385,7 @@ def sub():
     comp = cells(\"comparator\", \"XC\")
     arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])
     rvss = rail(\"vss\", \"vss\")
-    placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])
+    placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(comp, arrays, 0)])
     xc = placed.instance(\"XC\")
     return interface(
         ports = [port(\"vdd\", xc.port(\"vdd\").site(\"left\")), port(\"vss\", rvss)],

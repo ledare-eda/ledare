@@ -13,9 +13,11 @@
 //! structs of the crate's own, which hold values alone.
 
 use std::fmt;
+use std::hash::Hash;
 
 use allocative::Allocative;
 use rows::declarations::{Half, PinFilter};
+use starlark::collections::StarlarkHasher;
 use starlark::starlark_simple_value;
 use starlark::values::starlark_value;
 use starlark::values::{
@@ -45,17 +47,46 @@ impl fmt::Display for RowValue {
     }
 }
 
-#[starlark_value(type = "row")]
-impl<'v> StarlarkValue<'v> for RowValue {}
+/// The attributes and the identity of a row's or a frame's value: its
+/// `name`, and one value of each declaration, so that it keys a dict.
+macro_rules! declared_value {
+    ($type:ident) => {
+        fn get_attr(&self, attribute: &str, heap: Heap<'v>) -> Option<Value<'v>> {
+            (attribute == "name").then(|| heap.alloc(self.name.as_str()))
+        }
 
-/// A gap between two rows, as its word gives it: it states nothing until
-/// `place_rows` takes it.
+        fn has_attr(&self, attribute: &str, _heap: Heap<'v>) -> bool {
+            attribute == "name"
+        }
+
+        fn dir_attr(&self) -> Vec<String> {
+            vec!["name".to_string()]
+        }
+
+        fn equals(&self, other: Value<'v>) -> starlark::Result<bool> {
+            Ok($type::from_value(other).is_some_and(|other| other.index == self.index))
+        }
+
+        fn write_hash(&self, hasher: &mut StarlarkHasher) -> starlark::Result<()> {
+            self.index.hash(hasher);
+            Ok(())
+        }
+    };
+}
+
+#[starlark_value(type = "row")]
+impl<'v> StarlarkValue<'v> for RowValue {
+    declared_value!(RowValue);
+}
+
+/// A gap between two rows or two frames, as its word gives it: it states
+/// nothing until `place_rows` takes it.
 #[derive(Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
 #[allocative(skip)]
 pub(crate) struct GapValue {
     /// Its word, `least_gap` or `exact_gap`.
     pub word: &'static str,
-    /// The rows' names.
+    /// The names of the two rows or frames.
     pub a: String,
     pub b: String,
     /// Its index in the gaps that the words stated (`Recorder::gaps`).
@@ -93,7 +124,9 @@ impl fmt::Display for FrameValue {
 }
 
 #[starlark_value(type = "frame")]
-impl<'v> StarlarkValue<'v> for FrameValue {}
+impl<'v> StarlarkValue<'v> for FrameValue {
+    declared_value!(FrameValue);
+}
 
 /// A subcell's call, as `subcell(fn, ...)` gives it, which a row of cells
 /// places (`cells`): its function bound to its arguments, a cut of its own,
@@ -131,7 +164,7 @@ impl<'v> StarlarkValue<'v> for SubcellValue {
 #[derive(Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
 #[allocative(skip)]
 pub(crate) struct HalfValue {
-    /// The row's name, as given.
+    /// The row's name.
     pub row: String,
     /// `Left` or `Right`.
     pub half: Half,
@@ -165,16 +198,16 @@ pub(crate) struct PinSetValue {
 starlark_simple_value!(PinSetValue);
 
 impl PinSetValue {
-    /// The set as a script writes it, `contact_set(left("arrays"), "topp")` or
-    /// `contact_set("cells", "fb", only = ["X3.y"])`, which a meet's name and
+    /// The set as a script writes it, `contact_set(left(arrays), "topp")` or
+    /// `contact_set(cells, "fb", only = ["X3.y"])`, which a meet's name and
     /// refusals say.
     pub fn text(&self) -> String {
         pin_set_text(&self.row, self.half, &self.net, self.filter.as_ref())
     }
 }
 
-/// A set of pins as a script writes it: `contact_set(left("arrays"), "topp")`
-/// or `contact_set("cells", "fb", only = ["X3.y"])`.
+/// A set of pins as a script writes it: `contact_set(left(arrays), "topp")`
+/// or `contact_set(cells, "fb", only = ["X3.y"])`.
 pub(crate) fn pin_set_text(row: &str, half: Half, net: &str, filter: Option<&PinFilter>) -> String {
     let suffix = match filter {
         None => String::new(),
@@ -198,13 +231,13 @@ impl fmt::Display for PinSetValue {
 #[starlark_value(type = "contact_set")]
 impl<'v> StarlarkValue<'v> for PinSetValue {}
 
-/// `row`, or its `half`, as a script writes it: `"arrays"`,
-/// `left("arrays")`.
+/// `row`, or its `half`, as a script that binds the row to its
+/// name writes it: `arrays`, `left(arrays)`.
 pub(crate) fn half_text(row: &str, half: Half) -> String {
     match half {
-        Half::Whole => format!("{row:?}"),
-        Half::Left => format!("left({row:?})"),
-        Half::Right => format!("right({row:?})"),
+        Half::Whole => row.to_string(),
+        Half::Left => format!("left({row})"),
+        Half::Right => format!("right({row})"),
     }
 }
 

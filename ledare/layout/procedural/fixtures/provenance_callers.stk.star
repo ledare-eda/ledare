@@ -14,12 +14,13 @@ def _lifts(terminals):
     return [_lift("lift%d" % i, t) for i, t in enumerate(terminals)]
 
 def layout():
+    tail = row("tail", "M0", sd = "up")
     place_rows([
         rail("top", "vdd"),
         row("loads", "M3 M4", sd = "down"),
         row("pair", "M1 M2", sd = "up"),
-        row("tail", "M0", sd = "up"),
+        tail,
         rail("ground", "vss"),
     ])
 
-    _lifts(contacts("tail", "vss"))
+    _lifts(contacts(tail, "vss"))

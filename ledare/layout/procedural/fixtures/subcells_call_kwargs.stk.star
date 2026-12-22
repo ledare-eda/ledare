@@ -15,9 +15,10 @@ def tail(scale, **more):
       **more: keywords, whose order names its row.
     """
     name = "tail_" + "_".join(more.keys())
-    place_rows([row(name, "M0", sd = "up"), rail("ground", "vss")])
-    bias_pins = gate(name, "bias")
-    tail_pins = contacts(name, "tail")
+    tail_row = row(name, "M0", sd = "up")
+    place_rows([tail_row, rail("ground", "vss")])
+    bias_pins = gate(tail_row, "bias")
+    tail_pins = contacts(tail_row, "tail")
     return interface(
         ports = [
             port("bias", sites = {"p%d" % k: pin for k, pin in enumerate(bias_pins)}) if len(bias_pins) > 1 else port("bias", bias_pins[0]),

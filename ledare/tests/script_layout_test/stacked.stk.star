@@ -22,14 +22,14 @@ def layout():
     upper = cells("upper", "X1", mirrored = ["X1"], turned = ["X1"])
     lower = cells("lower", "X2")
     for net in ["g1", "g2", "vss"]:
-        meet(contact_set("upper", net), contact_set("lower", net))
-    placed = place_rows([upper, lower], gaps = [exact_gap("upper", "lower", 0)])
+        meet(contact_set(upper, net), contact_set(lower, net))
+    placed = place_rows([upper, lower], gaps = [exact_gap(upper, lower, 0)])
 
     # X2's drains collected on m4 within its pins; each of X1's accessed down
     # on m4 within its pin and dropped to the via of X2's below it.
-    below = contacts("lower", "q")
+    below = contacts(lower, "q")
     track = collect("q_track", below, layer = "m4", side = "up")
-    above_pins = contacts("upper", "q")
+    above_pins = contacts(upper, "q")
     for i, pin in enumerate(above_pins):
         reach = access("q_reach%d" % i, pin, layer = "m4", side = "down")
         segment("q_drop%d" % i, reach.landing, track.taps[i], layer = "m4", direction = "down")
@@ -52,7 +52,7 @@ def layout():
             reqs.append(connect("q", any_of = [q_left_key, q_right_key]))
             continue
         pins = []
-        for row in ["upper", "lower"]:
+        for row in [upper, lower]:
             pins.extend(contacts(row, net))
         if len(pins) == 1:
             ports.append(port(net, pins[0]))

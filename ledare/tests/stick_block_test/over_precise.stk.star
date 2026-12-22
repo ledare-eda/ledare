@@ -22,8 +22,8 @@ def _column(net):
     top = boundary(net + "_top", layer = "m4", side = "top")
     return segment(net + "_column", bottom, top, layer = "m4", direction = "up")
 
-def _held_column(net):
-    """`net`'s column on m4 across X1's row, held within it by its points.
+def _held_column(xp, net):
+    """`net`'s column on m4 across X1's row, `xp`, held within it by its points.
 
     From the cell's bottom edge to its top, its pin its whole run, as the
     diagram writes a column between the row's ends: its edges top first, as
@@ -32,7 +32,7 @@ def _held_column(net):
     top = boundary(net + "_top", layer = "m4", side = "top")
     bottom = boundary(net + "_bottom", layer = "m4", side = "bottom")
     column = segment(net + "_column", bottom, top, layer = "m4", direction = "up")
-    within(column, bound("xp"), points = True)
+    within(column, bound(xp), points = True)
     return column
 
 def layout():
@@ -43,12 +43,13 @@ def layout():
     """
     statement = p().statement
     crossed = statement in ["equal", "unequal"]
-    place_rows([cells("xp", "X1")])
+    xp = cells("xp", "X1")
+    place_rows([xp])
 
     if crossed:
         # g's wide column up across the pair from a junction left of the
         # via on X1's pin of g, then a and n right of the row.
-        [pin] = contacts("xp", "g")
+        [pin] = contacts(xp, "g")
         foot = land("g_foot", pin, top = "m4")
         corner = junction("g_corner", layer = "m4")
         segment("g_wire", corner, foot, layer = "m4", direction = "right")
@@ -63,8 +64,8 @@ def layout():
         a_column = _column("a")
         n_column = _column("n")
         left_of(g_column, a_column, n_column, layers = ["m4"])
-        left_of(bound("xp"), a_column)
-        left_of(bound("xp"), n_column)
+        left_of(bound(xp), a_column)
+        left_of(bound(xp), n_column)
         ports = [
             port("g", g_column),
             port("a", run(a_column)),
@@ -74,8 +75,8 @@ def layout():
             forward("X1.s"),
         ]
     else:
-        a_column = _held_column("a")
-        n_column = _held_column("n")
+        a_column = _held_column(xp, "a")
+        n_column = _held_column(xp, "n")
         left_of(a_column, n_column, layers = ["m4"], own = True)
         ports = [
             port("a", run(a_column)),

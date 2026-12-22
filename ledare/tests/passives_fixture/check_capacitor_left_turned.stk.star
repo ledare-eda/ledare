@@ -5,10 +5,11 @@
 
 def layout():
     """Place C with contacts on the left turned 180 degrees and export ports."""
-    place_rows([capacitors("c", "C", contacts = "left", turned = {"C": 180})])
+    c = capacitors("c", "C", contacts = "left", turned = {"C": 180})
+    place_rows([c])
     return interface(
         ports = [
-            port("top", contacts("c", "top")[0]),
-            port("bottom", contacts("c", "bottom")[0]),
+            port("top", contacts(c, "top")[0]),
+            port("bottom", contacts(c, "bottom")[0]),
         ],
     )

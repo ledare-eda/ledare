@@ -8,10 +8,11 @@ own pin of its net, so that `lower`'s ports are `tail`'s.
 
 def lower():
     """The tail's subcell in a row of cells, its pins passed through."""
-    place_rows([cells("tails", tail)])
+    tails = cells("tails", tail)
+    place_rows([tails])
     ports = []
     for net in ["bias", "tail", "vss"]:
-        pins = contacts("tails", net)
+        pins = contacts(tails, net)
         if len(pins) == 1:
             ports.append(port(net, pins[0]))
         else:
@@ -20,9 +21,10 @@ def lower():
 
 def tail():
     """M0 over its tap, its gate, its drain and its rail its pins."""
-    place_rows([row("tail", "M0", sd = "up"), rail("ground", "vss")])
-    bias_pins = gate("tail", "bias")
-    tail_pins = contacts("tail", "tail")
+    tail_row = row("tail", "M0", sd = "up")
+    place_rows([tail_row, rail("ground", "vss")])
+    bias_pins = gate(tail_row, "bias")
+    tail_pins = contacts(tail_row, "tail")
     return interface(
         ports = [
             port("bias", sites = {"p%d" % k: pin for k, pin in enumerate(bias_pins)}) if len(bias_pins) > 1 else port("bias", bias_pins[0]),

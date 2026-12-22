@@ -52,7 +52,7 @@ fn place_rows_alignment_tuple_accepts_landmark_of_and_rejects_local_landmark() {
          arr = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
          place_rows(\n\
          \x20\x20\x20\x20[frame(\"f_c\", [comp]), frame(\"f_a\", [arr])],\n\
-         \x20\x20\x20\x20align = (landmark(\"mid\"), landmark_of(\"XP\", \"sig_mid\")),\n\
+         \x20\x20\x20\x20align = (landmark(mid), landmark_of(\"XP\", \"sig_mid\")),\n\
          )\n",
     );
     let err = err_text(&bad_local_lm, &checked_dac_inputs(&bad_local_lm, false));
@@ -81,7 +81,7 @@ fn designated_conductor_strip_sets_procedural_midline_bound_line() {
         let src = program(&format!(
             "comp = {row_stmt}\n\
              arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-             placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+             placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
              xc = placed.instance(\"XC\")\n\
              left_site = xc.port(\"vdd\").site(\"left\")\n\
              statement(line_at(midline(left_site), {coord_kw} = 0))\n\
@@ -144,7 +144,7 @@ fn designated_conductor_strip_sets_procedural_midline_bound_line() {
     let undesignated_src = program(
         "comp = cells(\"comparator\", \"XC\")\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          xc = placed.instance(\"XC\")\n\
          statement(line_at(midline(xc.port(\"vdd\").site(\"left\")), x = 0))\n",
     );
@@ -174,7 +174,7 @@ fn place_rows_align_allows_midline_across_exact_gaps_and_rejects_free_gaps() {
 
     // Exact gaps between vdd_rail and vss_rail fix their midpoint and align cleanly.
     let pinned_src = make_src(
-        ", gaps = [exact_gap(\"vdd\", \"pmos\", 2000), exact_gap(\"pmos\", \"vss\", 2000)]",
+        ", gaps = [exact_gap(vdd_rail, pmos_row, 2000), exact_gap(pmos_row, vss_rail, 2000)]",
     );
     let out = run(&crate::testing::inputs(&pinned_src))
         .unwrap_or_else(|e| panic!("midline across exact_gaps must succeed: {e:?}"));
@@ -203,7 +203,7 @@ fn place_rows_align_allows_midline_across_exact_gaps_and_rejects_free_gaps() {
         ("default free gaps", ""),
         (
             "one least_gap",
-            ", gaps = [exact_gap(\"vdd\", \"pmos\", 2000), least_gap(\"pmos\", \"vss\", 2000)]",
+            ", gaps = [exact_gap(vdd_rail, pmos_row, 2000), least_gap(pmos_row, vss_rail, 2000)]",
         ),
     ] {
         let src = make_src(gaps_arg);

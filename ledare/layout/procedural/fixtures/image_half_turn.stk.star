@@ -6,16 +6,17 @@ access up to m2 with two cuts along y, and a stub left from it; its image
 the outp drain's, the access's side and the stub's direction turned."""
 
 def layout():
+    pair = row("pair", "M1 M2", sd = "up")
     place_rows([
         rail("top", "vdd"),
         row("loads", "M3 M4", sd = "down"),
-        row("pair", "M1 M2", sd = "up"),
+        pair,
         row("tail", "M0", sd = "up"),
         rail("ground", "vss"),
     ])
 
-    [outn] = contacts("pair", "outn")
-    [outp] = contacts("pair", "outp")
+    [outn] = contacts(pair, "outn")
+    [outp] = contacts(pair, "outp")
     reach = access("outn_reach", outn, layer = "m2", side = "up", cuts = "two_y")
     stub = segment(
         "outn_stub",

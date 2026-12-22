@@ -25,7 +25,7 @@ fn procedural_correspondence_and_image_reject_unequal_checked_site_dimensions() 
     let bad_corr = program(
         "comp = cells(\"comparator\", \"XC\")\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          a = terminal(\"ta\", source = placed.instance(\"XC\").port(\"vss\").site())\n\
          b = terminal(\"tb\", source = placed.instance(\"XP\").port(\"vss\").site())\n\
          correspondence(\"rot\", [(a, b)], kind = \"half_turn\", about = (a, b))\n",
@@ -39,7 +39,7 @@ fn procedural_correspondence_and_image_reject_unequal_checked_site_dimensions() 
     let ok_corr = program(
         "comp = cells(\"comparator\", \"XC\")\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          a = terminal(\"ta\", source = placed.instance(\"XP\").port(\"vss\").site())\n\
          b = terminal(\"tb\", source = placed.instance(\"XN\").port(\"vss\").site())\n\
          va = via(\"va\", bottom = \"m1\", top = \"m2\", at = a)\n\
@@ -53,7 +53,7 @@ fn procedural_correspondence_and_image_reject_unequal_checked_site_dimensions() 
     let bad_img = program(
         "comp = cells(\"comparator\", \"XC\")\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          a = terminal(\"ta\", source = placed.instance(\"XC\").port(\"vss\").site())\n\
          b = terminal(\"tb\", source = placed.instance(\"XP\").port(\"vss\").site())\n\
          va = via(\"va\", bottom = \"m1\", top = \"m2\", at = a)\n\
@@ -68,7 +68,7 @@ fn procedural_correspondence_and_image_reject_unequal_checked_site_dimensions() 
     let ok_img = program(
         "comp = cells(\"comparator\", \"XC\")\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          a = terminal(\"ta\", source = placed.instance(\"XP\").port(\"vss\").site())\n\
          b = terminal(\"tb\", source = placed.instance(\"XN\").port(\"vss\").site())\n\
          va = via(\"va\", bottom = \"m1\", top = \"m2\", at = a)\n\
@@ -155,7 +155,7 @@ fn nonrectangular_u_shape_symmetry_accepts_split_crossbar_and_rejects_missing_le
     let corr_src = program(
         "comp = cells(\"comparator\", \"XC\")\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          tl = terminal(\"tl\", source = placed.instance(\"XC\").port(\"vdd\").site(\"left\"))\n\
          tr = terminal(\"tr\", source = placed.instance(\"XC\").port(\"vdd\").site(\"right\"))\n\
          vl = via(\"vl\", bottom = \"m1\", top = \"m2\", at = tl)\n\
@@ -174,7 +174,7 @@ fn nonrectangular_u_shape_symmetry_accepts_split_crossbar_and_rejects_missing_le
     let img_src = program(
         "comp = cells(\"comparator\", \"XC\")\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          tl = terminal(\"tl\", source = placed.instance(\"XC\").port(\"vdd\").site(\"left\"))\n\
          tr = terminal(\"tr\", source = placed.instance(\"XC\").port(\"vdd\").site(\"right\"))\n\
          vl = via(\"vl\", bottom = \"m1\", top = \"m2\", at = tl)\n\

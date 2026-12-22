@@ -5,8 +5,9 @@
 rail."""
 
 def layout():
+    ring_top = rail("ring_top", "vdd")
     place_rows([
-        rail("ring_top", "vdd"),
+        ring_top,
         row("tail", "M0", sd = "up"),
-        rail("ring_bottom", "vss", ring = "ring_top"),
+        rail("ring_bottom", "vss", ring = ring_top),
     ])

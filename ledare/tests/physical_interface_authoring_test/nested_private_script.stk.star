@@ -37,7 +37,7 @@ def inner():
         layer = "m4",
         direction = "right",
     )
-    above(vdd_tap, bound("r_xb1"), s_yl, name = "inner_m4")
+    above(vdd_tap, bound(r_xb1), s_yl, name = "inner_m4")
 
     return interface(
         ports = [
@@ -76,7 +76,7 @@ def mid():
         layer = "m4",
         direction = "right",
     )
-    above(bound("r_in"), s_vss_tap, name = "mid_m4")
+    above(bound(r_in), s_vss_tap, name = "mid_m4")
 
     return interface(
         ports = [
@@ -130,7 +130,7 @@ def layout():
     a_vss_r = access("a_vss_r", vss_r_c, layer = "m4", side = "down")
     vss_link = segment("s_vss_m", a_vss_l.landing, a_vss_r.landing, layer = "m4", direction = "right")
 
-    above(vdd_link, bound("r_mid"), vss_link, name = "outer_m4")
+    above(vdd_link, bound(r_mid), vss_link, name = "outer_m4")
 
     return interface(
         ports = [

@@ -20,13 +20,14 @@ def half(n, d, g, s):
     Returns:
       The checked physical interface.
     """
-    place_rows([rail("ground", s), row("m", n, sd = "up")])
-    [gate_pin] = gate("m", g)
+    m = row("m", n, sd = "up")
+    place_rows([rail("ground", s), m])
+    [gate_pin] = gate(m, g)
     wire = segment("gate_wire", gate_pin, boundary("gate_edge", layer = "m1", side = "left"), layer = "m1", direction = "left")
-    [drain] = contacts("m", d)
+    [drain] = contacts(m, d)
     route = access("drain", drain, layer = "m3", side = "up")
     d_wire = segment("d_wire", route.landing, boundary("d_edge", layer = "m3", side = "right"), layer = "m3", direction = "right")
-    [src] = contacts("m", s)
+    [src] = contacts(m, s)
     rail_pin = terminal("ground_t", source = "ground.rail")
     segment("source", src, rail_pin, layer = "m1", direction = "up")
     return interface(ports = [port(g, wire), port(d, d_wire), port(s, rail_pin)])
@@ -39,18 +40,19 @@ def layout():
     """
     left = subcell(half, "M1", "d1", "g1", "s")
     right = subcell(half, "M2", "d2", "g2", "s")
-    place_rows([cells("pair", [left, right])])
-    [g1] = contacts("pair", "g1")
-    [g2] = contacts("pair", "g2")
+    pair = cells("pair", [left, right])
+    place_rows([pair])
+    [g1] = contacts(pair, "g1")
+    [g2] = contacts(pair, "g2")
     correspondence("gates", [(g1, g2)], kind = "half_turn", about = (g1, g2), free = ["y"])
     ports = []
     for net in ("d1", "d2", "g1", "g2"):
-        [pin] = contacts("pair", net)
+        [pin] = contacts(pair, net)
         if net in ("g1", "g2"):
             ports.append(port(net, segment("exit_" + net, pin, boundary("edge_" + net, layer = "m1", side = "bottom"), layer = "m1", direction = "down")))
         else:
             ports.append(port(net, pin))
-    [s1, s2] = contacts("pair", "s")
+    [s1, s2] = contacts(pair, "s")
     v1 = land("v1", s1, top = "m4")
     v2 = land("v2", s2, top = "m4")
     j1 = junction("j1", layer = "m4")

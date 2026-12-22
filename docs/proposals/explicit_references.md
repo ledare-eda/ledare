@@ -874,13 +874,17 @@ clk = contacts(precharge_row, net("clk"))
 Stick already does this with labels, and this section changes nothing there. A
 label can still be used before its declaration. A script runs from the top down,
 so a row must be bound before its first use. That costs nothing in expressive
-power. No row declaration takes another row, and everything that names one comes
-later, in the arguments of `place_rows` or in the wiring.
+power. Only a ring's bottom rail takes another row, the top rail above it.
+Everything else that names one comes later, in the arguments of `place_rows` or
+in the wiring.
 
 | Words | Takes |
 | -- | -- |
 | `contacts`, `gate`, `bound`, `rail_bound` | A row |
 | `keep_clear` | A row, and optionally another as `through` |
+| `ring` on `rail` | A rail |
+| `align` on `place_rows`, `alike` | Rows, in tuples |
+| `axis` on `frame` and `top_to_bottom` | A row, or a `mirror_y` correspondence by its name |
 | `contact_set`, `left`, `right` | A row of cells. The first also takes one of its halves |
 | `exclude_fill`, `images` on `frame` and `place_rows` | Rows |
 | `least_gap`, `exact_gap` | Two neighbouring rows, or two frames |
@@ -1449,7 +1453,7 @@ full suite and merges them.
 | 1 | Looks (done) | Kinds through planning, tables and captures, with `extracted_net` |
 | 2 | Names (done) | The [five renamed words](#five-words-to-rename), in both layout languages, messages and reports |
 | 2 | Joins (done) | `contacts` and `gate` take the net of their route in Stick |
-| 2 | Rows | Rows and frames as values in layout scripts |
+| 2 | Rows (done) | Rows and frames as values in layout scripts |
 | 2 | Stick | References, `expose`, `cell`, `key` and group guarantees |
 | 2 | Layout scripts | The same words, returned references and references as private subcell arguments |
 

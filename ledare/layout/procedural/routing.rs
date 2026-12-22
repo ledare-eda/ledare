@@ -61,13 +61,12 @@ use crate::handles::{handle, thing_of};
 use crate::host::Layout;
 use crate::interface::PlacedSiteValue;
 use crate::recorder::{Declared, Placed};
-use crate::rows::ScriptRowScope;
+use crate::rows::{ScriptRowScope, row_among};
 use crate::stating::state_cuts;
 use crate::things::{
     Access, Area, Axis, Collector, Edge, Kind, On, Reach, Routing, Segment, Terminal, Thing, Via,
     Way, origin,
 };
-use crate::values::RowValue;
 use crate::words::{int_of, layout_call};
 
 /// The placed rows, `placed`, which `word` reads; refused before
@@ -292,46 +291,30 @@ fn pin_of(call: &Call, placed: &Placed, source: &str) -> starlark::Result<(Strin
     Ok((shape.net, shape.layer, rect))
 }
 
-/// The placed row named `row`, the argument `row`, of `placed`, with its
-/// declaration among `declared`; or the call's failure, naming the nearest.
+/// The placed row of `placed` that `value`, the argument `row`, is, with its
+/// declaration among `declared`; or the call's failure.
 pub(crate) fn placed_row<'r>(
     call: &Call,
     placed: &'r Placed,
     declared: &'r [Declared],
     value: Value,
 ) -> starlark::Result<(&'r placed_rust_proto::ledare::rows::Row, &'r Declared)> {
-    let owned_name;
-    let name: &str = match RowValue::from_value(value) {
-        Some(given) => {
-            owned_name = given.name.clone();
-            owned_name.as_str()
-        }
-        None => str_of(call, "row", value, "a row's name, a str")?,
-    };
+    let name = row_among(call, "row", value, "a row, as its word gave it", declared)?;
     let row = placed.rows.rows.iter().find(|r| r.name == name);
     let declared = declared.iter().find(|d| d.name == name);
     match (row, declared) {
         (Some(row), Some(declared)) => Ok((row, declared)),
-        _ => {
-            let names = placed.rows.rows.iter().map(|r| r.name.as_str());
-            let hint = match nearest(name, names) {
-                Some(near) => format!("the nearest is `{near}`"),
-                None => format!(
-                    "they are {}",
-                    listed(
-                        &placed
-                            .rows
-                            .rows
-                            .iter()
-                            .map(|r| r.name.as_str())
-                            .collect::<Vec<_>>()
-                    )
-                ),
-            };
-            Err(call.fail(format!(
-                "`row` is {name:?}, which is no row of the placed rows: {hint}"
-            )))
-        }
+        _ => Err(call.fail(format!(
+            "`row` is the row `{name}`, which `place_rows` didn't take: the rows that it took are {}",
+            listed(
+                &placed
+                    .rows
+                    .rows
+                    .iter()
+                    .map(|r| r.name.as_str())
+                    .collect::<Vec<_>>()
+            )
+        ))),
     }
 }
 

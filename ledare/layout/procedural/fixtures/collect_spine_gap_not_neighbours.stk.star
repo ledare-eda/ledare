@@ -5,15 +5,16 @@
 order."""
 
 def layout():
+    pair = row("pair", "M1 M2", sd = "up")
     place_rows([
         rail("top", "vdd"),
         row("loads", "M3 M4", sd = "down"),
-        row("pair", "M1 M2", sd = "up"),
+        pair,
         row("tail", "M0", sd = "up"),
         rail("ground", "vss"),
     ])
 
-    tails = contacts("pair", "tail")
+    tails = contacts(pair, "tail")
     collect(
         "track",
         tails,

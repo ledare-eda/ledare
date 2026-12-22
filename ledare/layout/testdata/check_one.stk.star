@@ -10,10 +10,12 @@ def layout():
     Returns:
       The authored physical interface.
     """
-    place_rows([row("nmos", "M1", sd = "down"), rail("ground", "s")])
-    g_acc = access("nmos.g.gate.access", gate("nmos", "g")[0], layer = "m2", side = "up")
-    d_acc = access("nmos.d.sd.access", contacts("nmos", "d")[0], layer = "m2", side = "down")
-    for k, pin in enumerate(contacts("nmos", "s")):
+    nmos = row("nmos", "M1", sd = "down")
+    ground = rail("ground", "s")
+    place_rows([nmos, ground])
+    g_acc = access("nmos.g.gate.access", gate(nmos, "g")[0], layer = "m2", side = "up")
+    d_acc = access("nmos.d.sd.access", contacts(nmos, "d")[0], layer = "m2", side = "down")
+    for k, pin in enumerate(contacts(nmos, "s")):
         r = terminal("ground.rail.%d" % k, source = "ground.rail")
         name = "nmos.s.sd.strap" if k == 0 else "nmos.s.sd.strap.%d" % (k + 1)
         segment(name, pin, r, layer = "m1", direction = "down")
@@ -38,12 +40,12 @@ def layout():
     wd_b = segment("wire.D.nmos+1-bottom", ed_b, via_d, layer = "m3", direction = "up")
     ws_b = segment("wire.S.ground-bottom", es_b, g_land, layer = "m3", direction = "up")
 
-    above(via_d, bound("ground"), name = "order.row.ground.via.D.nmos+1")
-    above(via_g, bound("nmos"), name = "order.row.nmos.via.G.top+2")
-    above(bound("nmos"), via_d, name = "order.via.D.nmos+1.row.nmos")
+    above(via_d, bound(ground), name = "order.row.ground.via.D.nmos+1")
+    above(via_g, bound(nmos), name = "order.row.nmos.via.G.top+2")
+    above(bound(nmos), via_d, name = "order.via.D.nmos+1.row.nmos")
 
-    left_of(bound("ground"), wd_b, name = "order.row.ground.wire.D.nmos+1-bottom")
-    left_of(bound("nmos"), wd_t, name = "order.row.nmos.wire.D.top-nmos+1")
+    left_of(bound(ground), wd_b, name = "order.row.ground.wire.D.nmos+1-bottom")
+    left_of(bound(nmos), wd_t, name = "order.row.nmos.wire.D.top-nmos+1")
     left_of(wd_b, g_land, layers = ["m3"], name = "order.wire.D.nmos+1-bottom.ground.landing")
     left_of(wd_b, ws_b, layers = ["m3"], name = "order.wire.D.nmos+1-bottom.wire.S.ground-bottom")
     left_of(wd_b, ws_t, layers = ["m3"], name = "order.wire.D.nmos+1-bottom.wire.S.top-ground")

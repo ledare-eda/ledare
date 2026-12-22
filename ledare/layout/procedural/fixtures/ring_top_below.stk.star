@@ -4,8 +4,9 @@
 """A ring whose top rail stands below its bottom rail."""
 
 def layout():
+    ring_top = rail("ring_top", "vss")
     place_rows([
-        rail("ring_bottom", "vss", ring = "ring_top"),
+        rail("ring_bottom", "vss", ring = ring_top),
         row("tail", "M0", sd = "up"),
-        rail("ring_top", "vss"),
+        ring_top,
     ])

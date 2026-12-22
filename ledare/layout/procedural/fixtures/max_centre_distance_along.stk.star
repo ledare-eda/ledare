@@ -8,16 +8,17 @@ before, the same two things along x and along y two distances of two
 texts; and one of no length along y, which states nothing."""
 
 def layout():
+    pair = row("pair", "M1 M2", sd = "up")
     place_rows([
         rail("top", "vdd"),
         row("loads", "M3 M4", sd = "down"),
-        row("pair", "M1 M2", sd = "up"),
+        pair,
         row("tail", "M0", sd = "up"),
         rail("ground", "vss"),
     ])
 
-    [outn] = contacts("pair", "outn")
-    [outp] = contacts("pair", "outp")
+    [outn] = contacts(pair, "outn")
+    [outp] = contacts(pair, "outp")
     n = access("outn_reach", outn, layer = "m3", side = "down")
     p = access("outp_reach", outp, layer = "m3", side = "down")
     n_column = segment(

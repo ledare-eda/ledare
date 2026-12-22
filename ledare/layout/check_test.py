@@ -143,10 +143,12 @@ def _single_device_script(*, butted: bool, multi_drain: bool) -> str:
     if not multi_drain:
         return f"""
 def layout():
-    place_rows([row("nmos", "M1", sd = "down"{butt}), rail("ground", "s")])
-    g_acc = access("nmos.g.gate.access", gate("nmos", "g")[0], layer = "m2", side = "up")
-    d_acc = access("nmos.d.sd.access", contacts("nmos", "d")[0], layer = "m2", side = "down")
-    for k, pin in enumerate(contacts("nmos", "s")):
+    nmos = row("nmos", "M1", sd = "down"{butt})
+    ground = rail("ground", "s")
+    place_rows([nmos, ground])
+    g_acc = access("nmos.g.gate.access", gate(nmos, "g")[0], layer = "m2", side = "up")
+    d_acc = access("nmos.d.sd.access", contacts(nmos, "d")[0], layer = "m2", side = "down")
+    for k, pin in enumerate(contacts(nmos, "s")):
         r = terminal("ground.rail.%d" % k, source = "ground.rail")
         name = "nmos.s.sd.strap" if k == 0 else "nmos.s.sd.strap.%d" % (k + 1)
         segment(name, pin, r, layer = "m1", direction = "down")
@@ -169,11 +171,11 @@ def layout():
     wg_b = segment("wire.G.bot", eg_b, via_g, layer = "m3", direction = "up")
     wd_b = segment("wire.D.bot", ed_b, via_d, layer = "m3", direction = "up")
     ws_b = segment("wire.S.bot", es_b, g_land, layer = "m3", direction = "up")
-    above(via_d, bound("ground"), name = "order.ground.via_d")
-    above(via_g, bound("nmos"), name = "order.nmos.via_g")
-    above(bound("nmos"), via_d, name = "order.via_d.nmos")
-    left_of(bound("ground"), wd_b, name = "order.ground.wd_b")
-    left_of(bound("nmos"), wd_t, name = "order.nmos.wd_t")
+    above(via_d, bound(ground), name = "order.ground.via_d")
+    above(via_g, bound(nmos), name = "order.nmos.via_g")
+    above(bound(nmos), via_d, name = "order.via_d.nmos")
+    left_of(bound(ground), wd_b, name = "order.ground.wd_b")
+    left_of(bound(nmos), wd_t, name = "order.nmos.wd_t")
     left_of(wd_b, g_land, layers = ["m3"], name = "order.wd_b.g_land")
     left_of(wd_b, ws_b, layers = ["m3"], name = "order.wd_b.ws_b")
     left_of(wd_b, ws_t, layers = ["m3"], name = "order.wd_b.ws_t")
@@ -192,10 +194,12 @@ def layout():
 """
     return f"""
 def layout():
-    place_rows([row("nmos", "M1", sd = "down"{butt}), rail("ground", "s")])
-    g_acc = access("nmos.g.gate.access", gate("nmos", "g")[0], layer = "m2", side = "up")
-    d_col = collect("nmos.d.sd.collect", contacts("nmos", "d"), layer = "m2", side = "down")
-    for k, pin in enumerate(contacts("nmos", "s")):
+    nmos = row("nmos", "M1", sd = "down"{butt})
+    ground = rail("ground", "s")
+    place_rows([nmos, ground])
+    g_acc = access("nmos.g.gate.access", gate(nmos, "g")[0], layer = "m2", side = "up")
+    d_col = collect("nmos.d.sd.collect", contacts(nmos, "d"), layer = "m2", side = "down")
+    for k, pin in enumerate(contacts(nmos, "s")):
         r = terminal("ground.rail.%d" % k, source = "ground.rail")
         name = "nmos.s.sd.strap" if k == 0 else "nmos.s.sd.strap.%d" % (k + 1)
         segment(name, pin, r, layer = "m1", direction = "down")
@@ -218,13 +222,13 @@ def layout():
     wg_b = segment("wire.G.bot", eg_b, via_g, layer = "m3", direction = "up")
     wd_b = segment("wire.D.bot", ed_b, via_d, layer = "m3", direction = "up")
     ws_b = segment("wire.S.bot", es_b, g_land, layer = "m3", direction = "up")
-    above(bound("nmos"), d_col.taps[0], name = "order.nmos.d_col")
-    above(d_col.taps[0], rail_bound("ground"), name = "order.d_col.ground")
-    above(via_d, bound("ground"), name = "order.ground.via_d")
-    above(via_g, bound("nmos"), name = "order.nmos.via_g")
-    above(bound("nmos"), via_d, name = "order.via_d.nmos")
-    left_of(bound("ground"), wd_b, name = "order.ground.wd_b")
-    left_of(bound("nmos"), wd_t, name = "order.nmos.wd_t")
+    above(bound(nmos), d_col.taps[0], name = "order.nmos.d_col")
+    above(d_col.taps[0], rail_bound(ground), name = "order.d_col.ground")
+    above(via_d, bound(ground), name = "order.ground.via_d")
+    above(via_g, bound(nmos), name = "order.nmos.via_g")
+    above(bound(nmos), via_d, name = "order.via_d.nmos")
+    left_of(bound(ground), wd_b, name = "order.ground.wd_b")
+    left_of(bound(nmos), wd_t, name = "order.nmos.wd_t")
     left_of(wd_b, g_land, layers = ["m3"], name = "order.wd_b.g_land")
     left_of(wd_b, ws_b, layers = ["m3"], name = "order.wd_b.ws_b")
     left_of(wd_b, ws_t, layers = ["m3"], name = "order.wd_b.ws_t")

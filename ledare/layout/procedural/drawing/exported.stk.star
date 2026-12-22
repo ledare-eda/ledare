@@ -12,14 +12,15 @@ def layout():
     Returns:
       The checked physical interface.
     """
+    m1 = row("m1", "M1", sd = "up")
     place_rows([
         rail("ground", "s"),
-        row("m1", "M1", sd = "up"),
+        m1,
     ])
 
-    [d] = contacts("m1", "d")
-    [g] = gate("m1", "g")
-    [s] = contacts("m1", "s")
+    [d] = contacts(m1, "d")
+    [g] = gate(m1, "g")
+    [s] = contacts(m1, "s")
     reach = access("g_reach", g, layer = "m3", side = "down")
     g_column = segment(
         "g_column",

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Refusal probe: a script subcell calling `top_to_bottom(axis = "top")` over
+"""Refusal probe: a script subcell calling `top_to_bottom(axis = top)` over
 side-by-side `M1 / M2` with no `|` and no mirror correspondence must receive no
 pair credit from `top_to_bottom` alone and be refused."""
 
@@ -18,21 +18,23 @@ def core():
     Returns:
       The authored physical interface.
     """
-    top_to_bottom(axis = "top")
+    top = rail("top", "vss")
+    top_to_bottom(axis = top)
+    pair = row("pair", "M1 / M2", sd = "up")
     place_rows([
-        rail("top", "vss"),
-        row("pair", "M1 / M2", sd = "up"),
+        top,
+        pair,
     ])
     ports = []
     reqs = []
     for net in ["inp", "inn"]:
-        entry, req = _port_of(net, gate("pair", net))
+        entry, req = _port_of(net, gate(pair, net))
         ports.append(entry)
         reqs.extend(req)
     for net in ["outn", "outp"]:
-        route = collect(net + "_track", contacts("pair", net), layer = "m2", side = "up")
+        route = collect(net + "_track", contacts(pair, net), layer = "m2", side = "up")
         ports.append(port(net, run(route.buses[0])))
-    for k, s in enumerate(contacts("pair", "vss")):
+    for k, s in enumerate(contacts(pair, "vss")):
         pin = terminal("ground%d" % k, source = "top.rail")
         segment("ground_strap%d" % k, s, pin, layer = "m1", direction = "up")
     ports.append(port("vss", terminal("ground_pin", source = "top.rail")))
@@ -44,16 +46,18 @@ def layout():
     Returns:
       The authored physical interface.
     """
+    stage = cells("stage", core)
+    bias = row("bias", "M5", sd = "down")
     place_rows([
-        cells("stage", core),
-        row("bias", "M5", sd = "down"),
+        stage,
+        bias,
         rail("bias_ground", "vss"),
     ])
     ports = []
     reqs = []
     for net in ["inp", "inn", "outn", "outp", "vss"]:
-        entry, req = _port_of(net, contacts("stage", net))
+        entry, req = _port_of(net, contacts(stage, net))
         ports.append(entry)
         reqs.extend(req)
-    ports.append(port("bias", gate("bias", "bias")[0]))
+    ports.append(port("bias", gate(bias, "bias")[0]))
     return interface(ports = ports, requires_from_parent = reqs)

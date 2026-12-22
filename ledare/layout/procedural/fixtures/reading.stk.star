@@ -8,13 +8,15 @@ and the gap between the pair and the tail."""
 dummies = int(value_in(p().current, "uA")) // 10
 
 def layout():
+    pair = row("pair", "M1 M2", sd = "up")
+    tail = row("tail", "M0", sd = "up")
     place_rows(
         [
             rail("top", "vdd"),
             row("loads", "M3 M4", sd = p().sd, dummies = dummies),
-            row("pair", "M1 M2", sd = "up"),
-            row("tail", "M0", sd = "up"),
+            pair,
+            tail,
             rail("ground", "vss", width = p().wire_width),
         ],
-        gaps = [least_gap("pair", "tail", p().gap)],
+        gaps = [least_gap(pair, tail, p().gap)],
     )

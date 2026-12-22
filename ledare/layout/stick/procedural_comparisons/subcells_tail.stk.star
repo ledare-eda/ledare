@@ -11,9 +11,10 @@ def tail():
     Returns:
       The checked physical interface.
     """
-    place_rows([row("t", "M0", sd = "up"), rail("ground", "vss")])
-    bias_pins = gate("t", "bias")
-    tail_pins = contacts("t", "tail")
+    t = row("t", "M0", sd = "up")
+    place_rows([t, rail("ground", "vss")])
+    bias_pins = gate(t, "bias")
+    tail_pins = contacts(t, "tail")
     return interface(
         ports = [
             port("bias", sites = {"g%d" % k: pin for k, pin in enumerate(bias_pins)}) if len(bias_pins) > 1 else port("bias", bias_pins[0]),

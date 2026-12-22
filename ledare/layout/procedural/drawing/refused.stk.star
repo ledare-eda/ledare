@@ -17,11 +17,13 @@ def _column(name, start, width):
     )
 
 def layout():
+    """The row, and a column of a width that `segment` refuses."""
+    m1 = row("m1", "M1", sd = "up")
     place_rows([
         rail("ground", "s"),
-        row("m1", "M1", sd = "up"),
+        m1,
     ])
 
-    [d] = contacts("m1", "d")
+    [d] = contacts(m1, "d")
     drain = access("d_reach", d, layer = "m3", side = "up")
     _column("d_column", drain.landing, -1)

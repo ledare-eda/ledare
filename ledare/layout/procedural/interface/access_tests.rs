@@ -164,7 +164,7 @@ fn duplicate_and_overlapping_union_operands_are_rejected() {
     let dup_site = program(
         "comp = cells(\"comparator\", \"XC\")\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          xc = placed.instance(\"XC\")\n\
          return interface(ports = [port(\"vdd\", union(xc.port(\"vdd\").site(\"left\"), xc.port(\"vdd\").site(\"left\")))])\n",
     );
@@ -223,7 +223,7 @@ fn tap_rail_via_aliased_continuation_tail_tracks_extra_segments_and_contributes(
         "comp = cells(\"comparator\", \"XC\")\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
          rvss = rail(\"vss\", \"vss\")\n\
-         placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(comp, arrays, 0)])\n\
          xc = placed.instance(\"XC\")\n\
          t_vss = terminal(\"vss_l\", source = \"vss.rail\", continues = True)\n\
          j = junction(\"vss_j\", layer = \"m1\")\n\
@@ -282,7 +282,7 @@ fn procedural_run_separates_uncontinued_segment_from_continued_bridge_at_ordinar
         program(&format!(
             "comp = cells(\"comparator\", \"XC\")\n\
              arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-             placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+             placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
              xc = placed.instance(\"XC\")\n\
              s_left = xc.port(\"vdd\").site(\"left\")\n\
              s_right = xc.port(\"vdd\").site(\"right\")\n\

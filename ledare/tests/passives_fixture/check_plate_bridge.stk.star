@@ -13,8 +13,9 @@ def layout():
     Returns:
       The authored physical interface.
     """
-    place_rows([cells("child", "X1 X2")])
-    left, right = contacts("child", "vss")
+    child = cells("child", "X1 X2")
+    place_rows([child])
+    left, right = contacts(child, "vss")
     j1 = junction("left", layer = "m4")
     j2 = junction("right", layer = "m4")
     segment("stub1", left, j1, layer = "m4", direction = "down")
@@ -22,8 +23,8 @@ def layout():
     both = segment("both", j1, j2, layer = "m4", direction = "right")
     return interface(
         ports = [
-            port("b1", contacts("child", "b1")[0]),
-            port("b2", contacts("child", "b2")[0]),
+            port("b1", contacts(child, "b1")[0]),
+            port("b2", contacts(child, "b2")[0]),
             port("vss", both),
         ],
     )

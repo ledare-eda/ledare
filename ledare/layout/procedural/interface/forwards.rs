@@ -359,11 +359,11 @@ fn explicit_port_suggestion(sub_row: &str, forward: &Forward) -> String {
         format!(
             "exclude rewritten member `{instance}.{child_port}` with `forward_group({instance:?}, \
              {group:?}, without = [{child_port:?}])` and declare `port({dest_net:?}, \
-             contact_set({sub_row:?}, {dest_net:?}, ...))`"
+             contact_set({sub_row}, {dest_net:?}, ...))`"
         )
     } else {
         format!(
-            "use `port({dest_net:?}, contact_set({sub_row:?}, {dest_net:?}, ...))` (or \
+            "use `port({dest_net:?}, contact_set({sub_row}, {dest_net:?}, ...))` (or \
              `placed.instance(...).port({dest_net:?}).site(...)`) instead"
         )
     }

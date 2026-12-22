@@ -16,17 +16,17 @@ def layout():
     """The rows of cells, their meets, the column and its holds."""
     comparator = cells("comparator", "XC")
     arrays = cells("arrays", "XP | XN", mirrored = ["XP"])
-    meet(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp"))
-    meet(contact_set("comparator", "topn"), contact_set(right("arrays"), "topn"))
+    meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))
+    meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn"))
     place_rows(
         [comparator, arrays],
-        gaps = [exact_gap("comparator", "arrays", 0)],
+        gaps = [exact_gap(comparator, arrays, 0)],
     )
-    pins = contacts("comparator", "vdd")
+    pins = contacts(comparator, "vdd")
     top = boundary("vdd_top", layer = "m4", side = "top")
     bottom = boundary("vdd_bottom", layer = "m4", side = "bottom")
     column = segment("vdd_column", bottom, top, layer = "m4", direction = "up")
-    within(column, bound("comparator"), points = True)
+    within(column, bound(comparator), points = True)
     left_of(support(pins[0]), column, own = True)
     return interface(
         ports = [

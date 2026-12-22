@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
-use crate::testing::{NAME, ROWS, error, inputs, package, parameters, pdk, program, top_level};
+use crate::testing::{
+    BOUND, NAME, ROWS, error, inputs, package, parameters, pdk, program, top_level,
+};
 use statements_rust_proto::ledare::statement;
 
 #[test]
@@ -23,7 +25,8 @@ fn inputs_need_the_circuits_top_module_and_the_pdks_rules() {
 
 #[test]
 fn the_rows_statements_are_the_parameters_stated_first() {
-    let outputs = run(&inputs(&program(&format!("place_rows({ROWS})")))).expect("the rows place");
+    let outputs =
+        run(&inputs(&program(&format!("{BOUND}; place_rows({ROWS})")))).expect("the rows place");
     let kinds: Vec<&str> = outputs
         .statements
         .statements
@@ -63,7 +66,7 @@ fn the_rows_statements_are_the_parameters_stated_first() {
 #[test]
 fn a_run_that_completes_fails_with_every_check_in_the_order_of_the_text() {
     let text =
-        program("spare = row(\"spare\", \"M0\", sd = \"up\")\ngap = least_gap(\"a\", \"b\", 1)");
+        program("spare = row(\"spare\", \"M0\", sd = \"up\")\ngap = least_gap(spare, spare, 1)");
     let failures = run(&inputs(&text)).expect_err("nothing is placed");
     let messages: Vec<&str> = failures.iter().map(|d| d.message.as_str()).collect();
     assert_eq!(messages.len(), 3);
@@ -72,7 +75,7 @@ fn a_run_that_completes_fails_with_every_check_in_the_order_of_the_text() {
         "{messages:?}"
     );
     assert!(
-        messages[1].starts_with("the gap between `a` and `b` is in no "),
+        messages[1].starts_with("the gap between `spare` and `spare` is in no "),
         "{messages:?}"
     );
     assert!(
@@ -93,7 +96,7 @@ fn a_word_stops_the_run_at_its_call() {
 #[test]
 fn block_ports_without_exports_are_refused_in_the_host() {
     // Omitting `return interface(...)` entirely reports all missing ports in schematic order.
-    let missing_all = program(&format!("place_rows({ROWS})\n"));
+    let missing_all = program(&format!("{BOUND}; place_rows({ROWS})\n"));
     let full =
         Inputs::new(NAME, missing_all.clone(), parameters(), package(), pdk()).expect("inputs");
     let failures = run(&full).expect_err("missing ports are refused");
@@ -114,13 +117,13 @@ fn block_ports_without_exports_are_refused_in_the_host() {
 
     // Partial `interface(...)` refuses each missing port; declaring every port passes.
     let missing_one = program(&format!(
-        "place_rows({ROWS})\n\
+        "{BOUND}; place_rows({ROWS})\n\
          return interface(ports = [\n\
-             port(\"inp\", gate(\"pair\", \"inp\")[0]),\n\
-             port(\"inn\", gate(\"pair\", \"inn\")[0]),\n\
-             port(\"outp\", contacts(\"loads\", \"outp\")[0]),\n\
-             port(\"outn\", contacts(\"loads\", \"outn\")[0]),\n\
-             port(\"bias\", gate(\"tail\", \"bias\")[0]),\n\
+             port(\"inp\", gate(pair, \"inp\")[0]),\n\
+             port(\"inn\", gate(pair, \"inn\")[0]),\n\
+             port(\"outp\", contacts(loads, \"outp\")[0]),\n\
+             port(\"outn\", contacts(loads, \"outn\")[0]),\n\
+             port(\"bias\", gate(tail, \"bias\")[0]),\n\
              port(\"vdd\", terminal(\"top_pin\", source = \"top.rail\")),\n\
          ])\n"
     ));
@@ -135,13 +138,13 @@ fn block_ports_without_exports_are_refused_in_the_host() {
     );
 
     let all_exported = program(&format!(
-        "place_rows({ROWS})\n\
+        "{BOUND}; place_rows({ROWS})\n\
          return interface(ports = [\n\
-             port(\"inp\", gate(\"pair\", \"inp\")[0]),\n\
-             port(\"inn\", gate(\"pair\", \"inn\")[0]),\n\
-             port(\"outp\", contacts(\"loads\", \"outp\")[0]),\n\
-             port(\"outn\", contacts(\"loads\", \"outn\")[0]),\n\
-             port(\"bias\", gate(\"tail\", \"bias\")[0]),\n\
+             port(\"inp\", gate(pair, \"inp\")[0]),\n\
+             port(\"inn\", gate(pair, \"inn\")[0]),\n\
+             port(\"outp\", contacts(loads, \"outp\")[0]),\n\
+             port(\"outn\", contacts(loads, \"outn\")[0]),\n\
+             port(\"bias\", gate(tail, \"bias\")[0]),\n\
              port(\"vdd\", terminal(\"top_pin\", source = \"top.rail\")),\n\
              port(\"vss\", terminal(\"ground_pin\", source = \"ground.rail\")),\n\
          ])\n"

@@ -6,10 +6,11 @@ check_plate_wire.stk.star places."""
 
 def layout():
     """Place C with contacts on the right and export both terminals."""
-    place_rows([capacitors("c", "C", contacts = "right")])
+    c = capacitors("c", "C", contacts = "right")
+    place_rows([c])
     return interface(
         ports = [
-            port("b", contacts("c", "b")[0]),
-            port("vss", contacts("c", "vss")[0]),
+            port("b", contacts(c, "b")[0]),
+            port("vss", contacts(c, "vss")[0]),
         ],
     )

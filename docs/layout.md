@@ -846,7 +846,7 @@ and the butting edge at least DF.11's 0.3 um.
 
 A guard ring surrounds rows between a top tap rail and a bottom tap rail on the
 same net by naming the top rail in the bottom rail's `ring` argument (in a
-procedural layout, `rail("ground", "vss", ring = "upper")`; in a stick diagram,
+procedural layout, `rail("ground", "vss", ring = upper)`; in a stick diagram,
 `ground := rail("vss", ring = upper)`; in Python rows tests,
 `ring(top, *rows, bottom, name=...)` from `ledare.layout.rows.declarations`).
 Placement joins the two tap rails' ends with a column of taps at each end, from
@@ -855,13 +855,14 @@ closed around the rows between them, as GF180MCU's DFM.9 ranks best of a
 device's substrate or well taps:
 
 ```python
+upper = rail("upper", "vss")
 placed = place_rows([
     rail("top", "vdd"),
     row("load", "M3 | M4", sd = "down"),
-    rail("upper", "vss"),
+    upper,
     row("pair", "M1 | M2", sd = "up"),
     row("tail", "M0 | M0", sd = "down"),
-    rail("ground", "vss", ring = "upper"),
+    rail("ground", "vss", ring = upper),
 ])
 ```
 
@@ -895,12 +896,14 @@ placed = place_rows([
   schematic's nets, as every tap row is:
 
   ```python
+  outer_top = rail("outer_top", "vdd")
+  top = rail("top", "vss")
   placed = place_rows([
-      rail("outer_top", "vdd"),
-      rail("top", "vss"),
+      outer_top,
+      top,
       row("n", "MN", sd = "up"),
-      rail("bottom", "vss", ring = "top"),
-      rail("outer_bottom", "vdd", ring = "outer_top"),
+      rail("bottom", "vss", ring = top),
+      rail("outer_bottom", "vdd", ring = outer_top),
   ])
   ```
 
@@ -1470,13 +1473,11 @@ derives. `at_least(n)` is likewise, from n nm; a number of nm is pinned, for a
 gap that something other than the routing sets, such as a parent's pins:
 
 ```python
+load = row("load", "M3 | M4", sd = "up")
+quad1 = row("quad1", "M1 M2 | M1 M2", sd = "up")
 placed = place_rows(
-    [
-        rail("vdd", "vdd"),
-        row("load", "M3 | M4", sd = "up"),
-        row("quad1", "M1 M2 | M1 M2", sd = "up"),
-    ],
-    gaps = [least_gap("load", "quad1", 1000)],
+    [rail("vdd", "vdd"), load, quad1],
+    gaps = [least_gap(load, quad1, 1000)],
 )
 ```
 
@@ -1572,7 +1573,7 @@ placed = place_rows([first, second, compensation], align = "top")
 - The frames are aligned at their top rows' tops (`align="top"`), their bottom
   rows' bottoms (`"bottom"`), the horizontal axes of named single rows — one row
   of each frame, left to right: a rail (a tap row or a resistor or diode row
-  with its tap, `align=("ground", "rz")`), a single-subcell row of cells whose
+  with its tap, `align = (ground, rz)`), a single-subcell row of cells whose
   subcell records a horizontal axis (not quarter-turned), or a self-image
   passive row (`DeclaredFrame.images` with `a == b`) — or, in a stick diagram
   combining `align_lines(...)` on a subset of frames with `align="top"` /
@@ -2236,8 +2237,8 @@ with why
 upper = capacitor_units("upper", "C1 CD", legs = "down")
 lower = capacitor_units("lower", "C0 C1", legs = "down")
 exclude_fill(
-    "upper",
-    "lower",
+    upper,
+    lower,
     why = "the array has no diffusion across gaps of 20 um and more, ...",
 )
 placed = place_rows([upper, lower, rail("tie", "vss")])
@@ -3247,7 +3248,7 @@ a `LayoutError` with its traceback.
   metal, or nearer its own net's than the layer's space
   (`... has m1 that stands 0.2 um from y's, under the space at which the rows draw it, 0.255 um, ...`).
   A procedural layout's words say to take it by routing of its own, a segment or
-  an access from `contacts("nmos", "x")`. The rows draw such a pad at the least
+  an access from `contacts(nmos, "x")`. The rows draw such a pad at the least
   area wherever that box holds one that keeps those spaces (see
   [stick_format.md](stick_format.md#wires-and-joins)). A subcell grows its own
   such pads, on the nets that cross its cut too, but none of a net one of whose

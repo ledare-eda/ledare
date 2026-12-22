@@ -17,16 +17,16 @@ def layout():
     """
     arrays = cells("arrays", "XP | XN", mirrored = ["XP"])
     comparator = cells("comparator", "XC")
-    line_up(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp"))
-    line_up(contact_set("comparator", "topn"), contact_set(right("arrays"), "topn"))
+    line_up(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))
+    line_up(contact_set(comparator, "topn"), contact_set(right(arrays), "topn"))
     place_rows([arrays, comparator])
-    [arr_topn] = contacts("arrays", "topn")
-    [comp_topn] = contacts("comparator", "topn")
-    [arr_topp] = contacts("arrays", "topp")
-    [comp_topp] = contacts("comparator", "topp")
-    [comp_vdd] = contacts("comparator", "vdd")
-    [left_vss, right_vss] = contacts("arrays", "vss")
-    [comp_vss] = contacts("comparator", "vss")
+    [arr_topn] = contacts(arrays, "topn")
+    [comp_topn] = contacts(comparator, "topn")
+    [arr_topp] = contacts(arrays, "topp")
+    [comp_topp] = contacts(comparator, "topp")
+    [comp_vdd] = contacts(comparator, "vdd")
+    [left_vss, right_vss] = contacts(arrays, "vss")
+    [comp_vss] = contacts(comparator, "vss")
     return interface(
         ports = [
             port("topn", sites = {"array": arr_topn, "comparator": comp_topn}),

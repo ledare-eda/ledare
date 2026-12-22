@@ -4,13 +4,15 @@
 """A gap between rows that aren't neighbours, at its word."""
 
 def layout():
+    loads = row("loads", "M3 M4", sd = "down")
+    tail = row("tail", "M0", sd = "up")
     place_rows(
         [
             rail("top", "vdd"),
-            row("loads", "M3 M4", sd = "down"),
+            loads,
             row("pair", "M1 M2", sd = "up"),
-            row("tail", "M0", sd = "up"),
+            tail,
             rail("ground", "vss"),
         ],
-        gaps = [least_gap("loads", "tail", 100)],
+        gaps = [least_gap(loads, tail, 100)],
     )

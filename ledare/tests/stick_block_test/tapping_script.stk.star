@@ -20,12 +20,12 @@ def _ends(pin):
         terminal(pin + ".right", source = pin, continues = True),
     )
 
-def _joined(net):
-    """The children's pins of `net`, landed on m4 and joined left to right.
+def _joined(stages, net):
+    """The pins of `net` of the children in the row `stages`, landed on m4 and joined left to right.
 
     Gives the first piece of the join, the net's pin.
     """
-    lands = [land("%s_land%d" % (net, i), pin, top = "m4") for i, pin in enumerate(contacts("stages", net))]
+    lands = [land("%s_land%d" % (net, i), pin, top = "m4") for i, pin in enumerate(contacts(stages, net))]
     pieces = [
         segment("%s_link%d" % (net, i), lands[i], lands[i + 1], layer = "m4", direction = "right")
         for i in range(len(lands) - 1)
@@ -38,7 +38,8 @@ def layout():
     Returns:
       The authored physical interface.
     """
-    place_rows([cells("stages", "X1 X2")])
+    stages = cells("stages", "X1 X2")
+    place_rows([stages])
 
     x1_left, x1_right = _ends("stages.X1.s")
     x2_left, x2_right = _ends("stages.X2.s")
@@ -60,8 +61,8 @@ def layout():
     return interface(
         ports = [
             port("s", sites = {"left": outer_left, "right": outer_right}),
-            port("d", _joined("d")),
-            port("g", _joined("g")),
+            port("d", _joined(stages, "d")),
+            port("g", _joined(stages, "g")),
         ],
         requires_from_parent = [
             connect("s", any_of = ["left", "right"]),

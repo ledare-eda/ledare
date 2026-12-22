@@ -43,9 +43,10 @@ use crate::host::{Layout, Mode, PROGRAM};
 use crate::interface::SiteRefValue;
 use crate::recorder::{FillStated, LineUpStated, MeetStated};
 use crate::rows::{
-    before_placement, declare, new_row_name, refused, row_before_placement, source, turns,
+    before_placement, declare, new_row_name, refused, row_before_placement, row_named, source,
+    turns,
 };
-use crate::values::{HalfValue, PinSetValue, RowValue, SubcellValue, pin_set_text};
+use crate::values::{HalfValue, PinSetValue, SubcellValue, pin_set_text};
 
 /// The instances of the block's module, the schematic's, in its order.
 fn instances<'a>(call: &Call<'a, '_>) -> &'a [Instance] {
@@ -905,7 +906,7 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
         Ok(eval.heap().alloc(SubcellValue(called)))
     }
 
-    /// The left half of the mirrored row named `row`, which `contact_set`
+    /// The left half of the mirrored row `row`, which `contact_set`
     /// takes.
     fn left<'v>(
         #[starlark(require = pos)] row: Value<'v>,
@@ -914,17 +915,14 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = crate::words::layout_call(eval, "left")?;
         no_keywords(&call, "left", kwargs)?;
-        let row = match RowValue::from_value(row) {
-            Some(given) => given.name.clone(),
-            None => str_of(&call, "row", row, "a mirrored row's name, a str")?.to_string(),
-        };
+        let row = row_named(&call, "row", row, "a mirrored row of cells")?;
         Ok(eval.heap().alloc(HalfValue {
             row,
             half: Half::Left,
         }))
     }
 
-    /// The right half of the mirrored row named `row`, which `contact_set`
+    /// The right half of the mirrored row `row`, which `contact_set`
     /// takes.
     fn right<'v>(
         #[starlark(require = pos)] row: Value<'v>,
@@ -933,18 +931,15 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = crate::words::layout_call(eval, "right")?;
         no_keywords(&call, "right", kwargs)?;
-        let row = match RowValue::from_value(row) {
-            Some(given) => given.name.clone(),
-            None => str_of(&call, "row", row, "a mirrored row's name, a str")?.to_string(),
-        };
+        let row = row_named(&call, "row", row, "a mirrored row of cells")?;
         Ok(eval.heap().alloc(HalfValue {
             row,
             half: Half::Right,
         }))
     }
 
-    /// The pins on `net` of the cells of the row of cells `row`, a row's
-    /// name or a half of a mirrored one, `left(row)` or `right(row)`,
+    /// The pins on `net` of the cells of the row of cells `row`, or
+    /// of a half of a mirrored one, `left(row)` or `right(row)`,
     /// optionally narrowed by `only = [...]` or `without = [...]`, which
     /// `meet` and `line_up` take (Stick's `contact_set`).
     fn contact_set<'v>(
@@ -987,14 +982,11 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
         }
         let (name, half) = match HalfValue::from_value(row) {
             Some(given) => (given.row.clone(), given.half),
-            None => match RowValue::from_value(row) {
-                Some(given) => (given.name.clone(), Half::Whole),
-                None => {
-                    let wanted = "a row of cells' handle or name, or a half of a mirrored one, \
-                                  `left(row)` or `right(row)`";
-                    (str_of(&call, "row", row, wanted)?.to_string(), Half::Whole)
-                }
-            },
+            None => {
+                let wanted = "a row of cells, or a half of a mirrored one, `left(row)` or \
+                              `right(row)`";
+                (row_named(&call, "row", row, wanted)?, Half::Whole)
+            }
         };
         let net = str_of(&call, "net", net, "a net's name, a str")?.to_string();
         let (cells, _, subcells) = cells_row(
@@ -1111,8 +1103,8 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
         if b.half == Half::Whole && below.right.is_some() {
             return Err(call.fail(format!(
                 "`meet`'s `b` is a whole row with an axis, `{0}`: the rows' placement moves a \
-                 half of a mirrored row with its image, so name a half, `left({0:?})` or \
-                 `right({0:?})`",
+                 half of a mirrored row with its image, so name a half, `left({0})` or \
+                 `right({0})`",
                 b.row
             )));
         }
@@ -1213,8 +1205,8 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
         if b.half == Half::Whole && moved.right.is_some() {
             return Err(call.fail(format!(
                 "`line_up`'s `b` is a whole row with an axis, `{0}`: the rows' placement moves a \
-                 half of a mirrored row with its image, so name a half, `left({0:?})` or \
-                 `right({0:?})`",
+                 half of a mirrored row with its image, so name a half, `left({0})` or \
+                 `right({0})`",
                 b.row
             )));
         }
@@ -1241,7 +1233,7 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
         Ok(Value::new_none())
     }
 
-    /// The rows of cells and passive rows `rows`, by their names, whose
+    /// The rows of cells and passive rows `rows`, whose
     /// fill exclusions merge over the gaps between them, for the reason
     /// `why` (Stick's `exclude_fill`, `Layout.exclude_fill` of their
     /// instances and passive rows, each once); stated before `place_rows`,
@@ -1283,7 +1275,7 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
         if args.items.is_empty() {
             return Err(call.fail(
                 "`exclude_fill` names no row: name its rows of cells or passive rows, one or \
-                 more, by their names",
+                 more",
             ));
         }
         let mut rows: Vec<String> = Vec::new();
@@ -1291,20 +1283,15 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
         let mut passive_rows: Vec<String> = Vec::new();
         for (i, value) in args.items.iter().enumerate() {
             let argument = format!("row {}", i + 1);
-            let name = str_of(
-                &call,
-                &argument,
-                *value,
-                "a row of cells' or a passive row's name, a str",
-            )?;
-            let found = fill_row(&call, &argument, name)?;
+            let name = row_named(&call, &argument, *value, "a row of cells or a passive row")?;
+            let found = fill_row(&call, &argument, &name)?;
             let recorder = Layout::of(call.host).recorder.borrow();
             let earlier = recorder
                 .fills
                 .iter()
-                .find(|fill| fill.rows.iter().any(|r| r == name))
+                .find(|fill| fill.rows.contains(&name))
                 .map(|fill| call.line(&fill.place));
-            if rows.iter().any(|r| r == name) || earlier.is_some() {
+            if rows.contains(&name) || earlier.is_some() {
                 let first =
                     earlier.map_or_else(String::new, |line| format!(", first at line {line}"));
                 return Err(call.fail(format!(
@@ -1312,7 +1299,7 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
                      `exclude_fill`"
                 )));
             }
-            rows.push(name.to_string());
+            rows.push(name);
             match found {
                 FillRow::Cells(instances) => {
                     for member in instances {

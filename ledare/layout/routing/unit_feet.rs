@@ -72,9 +72,9 @@ pub struct Unheld {
 /// the row `row`, whose legs leave down where `down`, as a refusal names it.
 pub fn wanted(row: &str, via: &str, down: bool) -> String {
     if down {
-        format!("above(bound({row:?}), {via})")
+        format!("above(bound({row}), {via})")
     } else {
-        format!("above({via}, bound({row:?}))")
+        format!("above({via}, bound({row}))")
     }
 }
 

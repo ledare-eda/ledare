@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-use crate::testing::{ROWS, error, program};
+use crate::testing::{BOUND, ROWS, error, program};
 
 /// The error of `routing`, after the rows that every test places and the
 /// pair's input gates, `inp` and `inn`, without its place.
 fn refusal(routing: &str) -> String {
     let shown = error(&program(&format!(
-        "place_rows({ROWS})\n[inp] = gate(\"pair\", \"inp\")\n[inn] = gate(\"pair\", \"inn\")\n\
+        "{BOUND}; place_rows({ROWS})\n[inp] = gate(pair, \"inp\")\n[inn] = gate(pair, \"inn\")\n\
          stub = segment(\"stub\", junction(\"a\", layer = \"m3\"), junction(\"b\", layer = \
          \"m3\"), layer = \"m3\", direction = \"right\")\n{routing}\n"
     )));
@@ -44,7 +44,7 @@ fn an_image_refuses_its_arguments_in_its_words() {
             "`free` holds \"x\" twice",
         ),
         (
-            "image(\"i\", [bound(\"pair\")], kind = \"mirror_x\", attach = {}, about = (inp, \
+            "image(\"i\", [bound(pair)], kind = \"mirror_x\", attach = {}, about = (inp, \
              inn))",
             "`things` holds the bound `row.pair`: a list of things that the image copies: \
              nodes, segments, accesses, reaches and collectors, and a row's bound is the rows', which \
@@ -75,8 +75,8 @@ fn an_image_refuses_its_arguments_in_its_words() {
 #[test]
 fn a_counterpart_is_the_copy_and_an_attached_terminal_its_image() {
     let shown = error(&program(&format!(
-        "place_rows({ROWS})\n[outn] = contacts(\"pair\", \"outn\")\n\
-         [outp] = contacts(\"pair\", \"outp\")\n\
+        "{BOUND}; place_rows({ROWS})\n[outn] = contacts(pair, \"outn\")\n\
+         [outp] = contacts(pair, \"outp\")\n\
          reach = access(\"reach\", outn, layer = \"m2\", side = \"up\")\n\
          i = image(\"i\", [reach], kind = \"mirror_x\", attach = {{outn: outp}}, about = (outn, \
          outp))\n\
@@ -94,15 +94,16 @@ fn image_records_cell_pin_pairs_from_attach_not_about() {
     use crate::run;
     use crate::testing::dac_inputs;
     let text = program(
-        "place_rows([cells(\"comparator\", \"XC\"), cells(\"arrays\", \"XP | XN\", mirrored = \
-         [\"XP\"])])\n\
-         [inp] = contacts(\"comparator\", \"topp\")\n\
-         [inn] = contacts(\"comparator\", \"topn\")\n\
+        "comparator = cells(\"comparator\", \"XC\"); \
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = \
+         [\"XP\"]); place_rows([comparator, arrays])\n\
+         [inp] = contacts(comparator, \"topp\")\n\
+         [inn] = contacts(comparator, \"topn\")\n\
          lp = land(\"lp\", inp, top = \"m4\")\n\
          ln = land(\"ln\", inn, top = \"m4\")\n\
          segment(\"sp\", lp, junction(\"jp\", layer = \"m4\"), layer = \"m4\", direction = \"up\")\n\
          segment(\"sn\", ln, junction(\"jn\", layer = \"m4\"), layer = \"m4\", direction = \"up\")\n\
-         [vssp, vssn] = contacts(\"arrays\", \"vss\")\n\
+         [vssp, vssn] = contacts(arrays, \"vss\")\n\
          vp = land(\"vp\", vssp, top = \"m2\")\n\
          j = junction(\"j\", layer = \"m2\")\n\
          s = segment(\"s\", vp, j, layer = \"m2\", direction = \"down\")\n\
@@ -138,7 +139,7 @@ fn image_attach_checks_continues_parity_on_paired_terminals() {
 
     // Pairing a `continues = True` rail terminal with a `continues = False` terminal must fail!
     let mismatch = program(&format!(
-        "place_rows({ROWS})\n\
+        "{BOUND}; place_rows({ROWS})\n\
          t_left = terminal(\"t_left\", source = \"ground.rail\", continues = True)\n\
          t_right = terminal(\"t_right\", source = \"ground.rail\", continues = False)\n\
          w = boundary(\"w\", layer = \"m1\", side = \"left\")\n\

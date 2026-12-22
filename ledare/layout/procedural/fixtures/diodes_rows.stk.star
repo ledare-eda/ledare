@@ -6,9 +6,10 @@ cathode's terminal, its contact on bias, landed up to m3 and taken to the
 cell's top edge, and its tap's rail, its anode's, its body, each exported."""
 
 def layout():
-    place_rows([diodes("guard", "D0")])
+    guard = diodes("guard", "D0")
+    place_rows([guard])
 
-    [cathode] = contacts("guard", "bias")
+    [cathode] = contacts(guard, "bias")
     up = via("bias_up", bottom = "m1", top = "m3", at = cathode)
     rise = segment(
         "bias_rise",

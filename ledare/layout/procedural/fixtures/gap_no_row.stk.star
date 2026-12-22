@@ -4,13 +4,15 @@
 """A gap that names no row of the list."""
 
 def layout():
+    pair = row("pair", "M1 M2", sd = "up")
+    tails = row("tails", "M0", sd = "up")
     place_rows(
         [
             rail("top", "vdd"),
             row("loads", "M3 M4", sd = "down"),
-            row("pair", "M1 M2", sd = "up"),
+            pair,
             row("tail", "M0", sd = "up"),
             rail("ground", "vss"),
         ],
-        gaps = [exact_gap("pair", "tails", 100)],
+        gaps = [exact_gap(pair, tails, 100)],
     )

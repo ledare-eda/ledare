@@ -6,11 +6,13 @@ order of the text."""
 
 def layout():
     spare = row("spare", "M0", sd = "up")
-    gap = least_gap("pair", "tail", 100)
+    pair = row("pair", "M1 M2", sd = "up")
+    tail = row("tail", "M0", sd = "up")
+    gap = least_gap(pair, tail, 100)
     place_rows([
         rail("top", "vdd"),
         row("loads", "M3 M4", sd = "down"),
-        row("pair", "M1 M2", sd = "up"),
-        row("tail", "M0", sd = "up"),
+        pair,
+        tail,
         rail("ground", "vss"),
     ])
