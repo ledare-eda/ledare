@@ -29,13 +29,13 @@ statements {
   single_cuts { nets: "vdd" why: "the landing's pad stands too near" }
 }
 statements { single_cuts { nets: "x" why: "a named via" at: "via.E.sink1+3" } }
-statements { least_widths { nets: "clk" layers: "m2" why: "measured load" } }
+statements { no_widening { nets: "clk" layers: "m2" why: "measured load" } }
 statements { no_end_pads { nets: "clk" layers: "m2" why: "measured load" } }
 statements { no_notch_fill { why: "the whole cell" } }
 statements { least_end_caps { nets: "clk" why: "every layer" } }
 statements { least_enclosures { layers: "m1" why: "every net" } }
 statements {
-  least_spaces { nets: "x" layers: "poly" layers: "diff" why: "the rows" }
+  allow_min_space { nets: "x" layers: "poly" layers: "diff" why: "the rows" }
 }
 statements { no_matched_enclosures { why: "every matched device" } }
 statements {

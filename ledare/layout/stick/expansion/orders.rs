@@ -38,7 +38,7 @@
 //!   a column written after its frame's last `right_end` left of every band of
 //!   the next frame, a band left of every column written before the next
 //!   frame's first `left_end` (each skipping columns anchored into another
-//!   frame's band on that side by `over` or mixed-frame brackets — or coupled
+//!   frame's band on that side by `centred_on` or mixed-frame brackets — or coupled
 //!   to such a column, or across frames, by symmetry — and skipping a rail or
 //!   passive body rail taken on to the column beyond its end), and each such
 //!   right-outer column left of each such left-outer column of the next frame
@@ -1427,7 +1427,7 @@ impl<'a> Expander<'a> {
         let mut outer_l: Vec<Vec<Id>> = Vec::with_capacity(n);
         let mut outer_r: Vec<Vec<Id>> = Vec::with_capacity(n);
         let mut bands: Vec<Vec<Id>> = Vec::with_capacity(n);
-        // Columns anchored into another frame's band by `over` or by
+        // Columns anchored into another frame's band by `centred_on` or by
         // mixed-frame brackets may stand within that band's ends rather than
         // in the gap between frames; exclude them on that side.
         let mut bracket_left: BTreeSet<Id> = BTreeSet::new();
@@ -1448,7 +1448,7 @@ impl<'a> Expander<'a> {
         for &frame_id in &variant.frames {
             for entry in &variant.frame(frame_id).columns {
                 if let ColumnsEntry::Column(col) = entry
-                    && let Some(over) = &variant.column(*col).over
+                    && let Some(over) = &variant.column(*col).centred_on
                 {
                     record_cross_frame(*col, over.of.band, &mut bracket_left, &mut bracket_right);
                 }
@@ -2375,7 +2375,7 @@ impl<'a> Expander<'a> {
         found
     }
 
-    /// Each `most_gap(a, b, length)` as the graph's distance (graph.proto's
+    /// Each `max_centre_distance(a, b, length)` as the graph's distance (graph.proto's
     /// `Distance`): of two columns, what stands for each, its run's piece,
     /// whose x is its centre line's, or where it has none its join, a via, a
     /// junction or a row of cells' pin that it stands on, held at most
@@ -2389,7 +2389,7 @@ impl<'a> Expander<'a> {
     pub(super) fn distances(&mut self) {
         let variant = self.variant;
         for statement in &variant.statements {
-            let StatementKind::MostGap { a, b, length } = statement.kind else {
+            let StatementKind::MaxCentreDistance { a, b, length } = statement.kind else {
                 continue;
             };
             let joins = [a, b]
@@ -2428,7 +2428,7 @@ impl<'a> Expander<'a> {
                         "{} joins {} on one of {set}, a cell's rail pin that stands upright, \
                          which {} continues, so the graph holds the join at each end of the \
                          rail that the column runs on from, and at no point of its own that \
-                         `most_gap` could hold up and down: bound a join of {} on a track or a \
+                         `max_centre_distance` could hold up and down: bound a join of {} on a track or a \
                          tap row's rail",
                         variant.name(join),
                         variant.name(column),
@@ -2443,13 +2443,13 @@ impl<'a> Expander<'a> {
                 // Two joins of one column on one line are one station, one
                 // point, which a bound can't hold at a distance from itself.
                 // The text settles it, so `resolve` refuses them first (the
-                // front end's checks/relations.rs, `most_gap`); held here
+                // front end's checks/relations.rs, `max_centre_distance`); held here
                 // too, so that the graph never holds an item at a distance
                 // from itself.
                 if first == second {
                     let message = format!(
                         "{} and {} join {} at one place, which the expansion makes one point, \
-                         {first}, so `most_gap` would hold a point at a distance from itself, \
+                         {first}, so `max_centre_distance` would hold a point at a distance from itself, \
                          which states nothing: bound joins at two points",
                         variant.name(a),
                         variant.name(b),
@@ -2477,7 +2477,7 @@ impl<'a> Expander<'a> {
                 let message = format!(
                     "{} continues a cell's rail pin that stands upright, which parts it into \
                      runs that each stand at their rail's middle, so it has no one centre line \
-                     that `most_gap` could hold: bound a column that runs straight",
+                     that `max_centre_distance` could hold: bound a column that runs straight",
                     variant.name(*column)
                 );
                 self.fail(statement.range, message);

@@ -30,6 +30,6 @@ layout(
         strap("bias", v, gate(tail, "bias"), layer = "m1"),
     ],
     statements = [
-        clear(load, pair),
+        keep_clear(load, through = pair),
     ],
 )

@@ -498,9 +498,9 @@ def drawn_refused() -> list[tuple[DrawnEdit, str]]:
         ),
         (
             lambda m: m.orders_found.add(
-                least_spaces=cell_pb2.RelaxationStatement(why="as drawn")
+                allow_min_space=cell_pb2.RelaxationStatement(why="as drawn")
             ),
-            "drawn.orders_found[1]: LeastSpaces, not an order",
+            "drawn.orders_found[1]: AllowMinSpace, not an order",
         ),
         (
             lambda m: m.orders_found[0].Clear(),

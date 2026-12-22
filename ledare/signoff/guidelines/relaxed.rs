@@ -60,7 +60,7 @@ const WIDTH_SPEC: RelaxedSpec = RelaxedSpec {
     kind: RelaxedKind::RELAXED_WIDTH,
     table_key: "g13",
     decline_prefix: "G13_",
-    statement: "least_widths",
+    statement: "no_widening",
     judge_prose: "line(s) with room for the relaxed figure",
     title: "Relaxed metal line width",
     least: "the least width",
@@ -102,7 +102,7 @@ const SPACE_SPEC: RelaxedSpec = RelaxedSpec {
     kind: RelaxedKind::RELAXED_SPACE,
     table_key: "g13_space",
     decline_prefix: "G13_space_",
-    statement: "least_spaces",
+    statement: "allow_min_space",
     judge_prose: "pair(s) of nets' metal nearer than the relaxed space",
     title: "Relaxed metal space",
     least: "the least space between two nets' metal",
@@ -161,7 +161,7 @@ pub enum RowsKind {
 pub struct RowsSpec {
     /// Typed identifier for this row-relaxation figure.
     pub kind: RowsKind,
-    /// Layer named in `least_spaces(layers = [...])` for this figure.
+    /// Layer named in `allow_min_space(layers = [...])` for this figure.
     pub layer: &'static str,
     /// Built-in sign-off table line key (must be reserved in
     /// `ledare/pdk_checks.bzl`'s `RESERVED_CHECK_KEYS`).
@@ -180,7 +180,7 @@ pub const ROWS_SPECS: [RowsSpec; 2] = [
         kind: RowsKind::PolyToDiffusion,
         layer: "poly",
         table_key: "rows_poly",
-        statement: "least_spaces",
+        statement: "allow_min_space",
         title: "Relaxed poly-to-diffusion space",
         least: "the least space from poly to diffusion and to taps",
     },
@@ -188,13 +188,13 @@ pub const ROWS_SPECS: [RowsSpec; 2] = [
         kind: RowsKind::StepGateEnd,
         layer: "diff",
         table_key: "rows_diff",
-        statement: "least_spaces",
+        statement: "allow_min_space",
         title: "Relaxed step gate end",
         least: "the least end of the wider gate where a row steps between widths",
     },
 ];
 
-/// Looks up a [`RowsSpec`] by its `least_spaces` layer name (`"poly"` or `"diff"`).
+/// Looks up a [`RowsSpec`] by its `allow_min_space` layer name (`"poly"` or `"diff"`).
 pub fn rows_spec_by_layer(layer: &str) -> Option<&'static RowsSpec> {
     ROWS_SPECS.iter().find(|spec| spec.layer == layer)
 }

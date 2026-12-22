@@ -32,6 +32,6 @@ layout(
     ],
     statements = [
         above(v_strap, v_t),
-        clear(top, pair),
+        keep_clear(top, through = pair),
     ],
 )

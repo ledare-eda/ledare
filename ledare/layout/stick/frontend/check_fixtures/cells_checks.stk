@@ -23,6 +23,6 @@ layout(
         ),
     ],
     statements = [
-        clear(arrays),
+        keep_clear(arrays),
     ],
 )

@@ -1005,7 +1005,7 @@ fn mixed_own_and_inherited_pins_residual_and_stale_decline_names_children() {
 }
 
 #[test]
-fn dfm2_stays_parent_owned_while_stated_least_widths_still_explains() {
+fn dfm2_stays_parent_owned_while_stated_no_widening_still_explains() {
     let pkg = Package {
         relaxed_widths: &["DFM.2"],
         ..Default::default()
@@ -1100,7 +1100,7 @@ fn dfm2_stays_parent_owned_while_stated_least_widths_still_explains() {
     .unwrap();
     assert!(res_both.problems.is_empty(), "{:?}", res_both.problems);
 
-    // 2. Stated `least_widths` recorded in `SignoffReport` (`records.rs`) still
+    // 2. Stated `no_widening` recorded in `SignoffReport` (`records.rs`) still
     // explains the stated wire without inheritance.
     let mut parent_so_stated = parent_so.clone();
     parent_so_stated.stated_least_widths.push(StatedLeastWidth {

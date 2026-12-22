@@ -6,10 +6,14 @@ layout(
         frame(
             columns = [
                 left_end(upper, lower),
-                a := column("outn", over = inner(contact_set(left(upper), "outn"), 1), to = "top"),
+                a := column(
+                    "outn",
+                    centred_on = inner(contact_set(left(upper), "outn"), 1),
+                    to = "top",
+                ),
                 b := column(
                     "outn",
-                    over = outer(contact_set(left(lower), "outn"), 1),
+                    centred_on = outer(contact_set(left(lower), "outn"), 1),
                     to = "bottom",
                 ),
                 right_end(upper, lower),

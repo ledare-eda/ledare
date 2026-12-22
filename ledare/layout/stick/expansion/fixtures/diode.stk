@@ -12,7 +12,7 @@ layout(
         frame(
             columns = [
                 left_end(guard, guard_body),
-                mid_col := column("mid", over = contact_set(guard, "mid"), to = "top"),
+                mid_col := column("mid", centred_on = contact_set(guard, "mid"), to = "top"),
                 right_end(guard, guard_body),
                 vss_col := column("vss", to = "bottom"),
             ],

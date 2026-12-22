@@ -3,7 +3,7 @@
 
 //! The schematics, PDK descriptors and parameters of the Stick cases whose
 //! lowering tests moved here from `ledare/layout/stick/cases/` (proposals/done/
-//! layout_in_rust.md, step 17): capacitors (`over`), frames (`top`, `bottom`,
+//! layout_in_rust.md, step 17): capacitors (`centred_on`), frames (`top`, `bottom`,
 //! `wide`), landings (`track`), crossings (`latch_below_resets`, `quad`),
 //! widths (`neighbours`, `stacked_pads`, `square`, `square_small`), and dummy
 //! switches (`stepped`). Each schematic is built by the schematic scripts'

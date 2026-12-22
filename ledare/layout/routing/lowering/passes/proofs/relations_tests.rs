@@ -303,9 +303,14 @@ fn a_distance_holds_two_vias_junctions_pins_or_vertical_segments_by_their_points
     );
     for item in ["row.upper", "nothing"] {
         assert_eq!(
-            with(vec![distance(item, "w", 340, "most_gap(a, b, 340)")]),
+            with(vec![distance(
+                item,
+                "w",
+                340,
+                "max_centre_distance(a, b, 340)"
+            )]),
             format!(
-                "refused: most_gap(a, b, 340): {item} is no via, junction, pin or vertical \
+                "refused: max_centre_distance(a, b, 340): {item} is no via, junction, pin or vertical \
                  segment of the graph, which a distance holds by its point"
             )
         );
@@ -415,9 +420,14 @@ fn a_distance_across_y_holds_two_vias_junctions_pins_or_horizontal_segments_by_t
     // refused by the label where it has one, in the words of its axis.
     for item in ["row.upper", "nothing"] {
         assert_eq!(
-            with(vec![across_y(item, "w", 340, "most_gap(a, b, 340)")]),
+            with(vec![across_y(
+                item,
+                "w",
+                340,
+                "max_centre_distance(a, b, 340)"
+            )]),
             format!(
-                "refused: most_gap(a, b, 340): {item} is no via, junction, pin or horizontal \
+                "refused: max_centre_distance(a, b, 340): {item} is no via, junction, pin or horizontal \
                  segment of the graph, which a distance across y holds by its point"
             )
         );

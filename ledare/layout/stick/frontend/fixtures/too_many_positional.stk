@@ -16,6 +16,6 @@ layout(
         ),
     ],
     statements = [
-        clear(top, top, top),
+        keep_clear(top, top, top),
     ],
 )

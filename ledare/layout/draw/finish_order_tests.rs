@@ -61,7 +61,7 @@ const EXPECTED_RECORDS: [&str; 19] = [
     "guard_rings",
     "tap_rows",
     "transistor_rows",
-    "least_widths",
+    "no_widening",
     "no_matched_enclosures",
     "allow_unrelated_conductors",
     "partial_same_metal",

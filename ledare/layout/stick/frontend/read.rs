@@ -116,10 +116,10 @@ const WORDS: &[&str] = &[
     "mirror_y",
     "half_turn",
     "spacing",
-    "least_spaces",
-    "least_widths",
+    "allow_min_space",
+    "no_widening",
     "no_end_pads",
-    "clear",
+    "keep_clear",
     "same_metal",
     "min_width",
     "shield",
@@ -131,7 +131,7 @@ const WORDS: &[&str] = &[
     "above",
     "least_gap",
     "exact_gap",
-    "most_gap",
+    "max_centre_distance",
     "meet",
     "line_up",
     "exclude_fill",
@@ -161,10 +161,10 @@ const WORDS: &[&str] = &[
 
 const STATEMENTS: &[&str] = &[
     "spacing",
-    "least_spaces",
-    "least_widths",
+    "allow_min_space",
+    "no_widening",
     "no_end_pads",
-    "clear",
+    "keep_clear",
     "same_metal",
     "min_width",
     "shield",
@@ -175,7 +175,7 @@ const STATEMENTS: &[&str] = &[
     "above",
     "least_gap",
     "exact_gap",
-    "most_gap",
+    "max_centre_distance",
     "meet",
     "line_up",
     "exclude_fill",
@@ -2607,7 +2607,7 @@ impl<'t> Reader<'t> {
             &["net"],
             None,
             &[
-                ("over", false),
+                ("centred_on", false),
                 ("layer", false),
                 ("min_width", false),
                 ("unordered", false),
@@ -2617,8 +2617,8 @@ impl<'t> Reader<'t> {
         );
         let args = self.bind(call, "column", &SIG)?;
         let net = self.net(args.positional[0], "column");
-        let over = match given(args.keyword("over")) {
-            Some(over) => Some(self.contact_set(over, "`column`'s `over`")?),
+        let centred_on = match given(args.keyword("centred_on")) {
+            Some(set) => Some(self.contact_set(set, "`column`'s `centred_on`")?),
             None => None,
         };
         let layer = self.optional(&args, "layer");
@@ -2631,7 +2631,7 @@ impl<'t> Reader<'t> {
         let entry = self.entry(&args);
         Some(Column {
             net,
-            over,
+            centred_on,
             layer,
             width,
             unordered,
@@ -4160,7 +4160,7 @@ impl<'t> Reader<'t> {
         self.unlabelled(&label, word);
         let signature = match word {
             "spacing" => sig(&["a", "b"], None, &[("times", true)], true),
-            "least_spaces" | "least_widths" => {
+            "allow_min_space" | "no_widening" => {
                 sig(&[], None, &[("nets", false), ("layers", false)], true)
             }
             "no_end_pads" => sig(
@@ -4169,10 +4169,7 @@ impl<'t> Reader<'t> {
                 &[("nets", false), ("layers", false), ("at", false)],
                 true,
             ),
-            "clear" => Sig {
-                required: 1,
-                ..sig(&["first", "last"], None, &[], true)
-            },
+            "keep_clear" => sig(&["first"], None, &[("through", false)], true),
             "same_metal" => sig(&["devices"], None, &[("coverage", true)], true),
             "min_width" => sig(&["nets", "value"], None, &[("layers", false)], true),
             "shield" => sig(&["net"], None, &[("by", true)], true),
@@ -4180,7 +4177,9 @@ impl<'t> Reader<'t> {
             "require" => sig(&["test"], None, &[], true),
             "single_cuts" => sig(&["nets"], None, &[], true),
             "left_of" | "above" => sig(&["a", "b"], None, &[("layers", false)], true),
-            "least_gap" | "exact_gap" | "most_gap" => sig(&["a", "b", "length"], None, &[], true),
+            "least_gap" | "exact_gap" | "max_centre_distance" => {
+                sig(&["a", "b", "length"], None, &[], true)
+            }
             "meet" | "line_up" => sig(&["a", "b"], None, &[], true),
             "exclude_fill" => sig(&[], Some("rows"), &[], true),
             "align_lines" => sig(&["first", "second"], Some("more"), &[], true),
@@ -4198,8 +4197,8 @@ impl<'t> Reader<'t> {
         let args = self.bind(call, word, &signature)?;
         if matches!(
             word,
-            "least_spaces"
-                | "least_widths"
+            "allow_min_space"
+                | "no_widening"
                 | "no_end_pads"
                 | "allow_unrelated_conductors"
                 | "require"
@@ -4225,11 +4224,11 @@ impl<'t> Reader<'t> {
                     times: times?,
                 }
             }
-            "least_spaces" => StatementKind::LeastSpaces {
+            "allow_min_space" => StatementKind::AllowMinSpace {
                 nets: self.optional(&args, "nets"),
                 layers: self.optional(&args, "layers"),
             },
-            "least_widths" => StatementKind::LeastWidths {
+            "no_widening" => StatementKind::NoWidening {
                 nets: self.optional(&args, "nets"),
                 layers: self.optional(&args, "layers"),
             },
@@ -4245,15 +4244,15 @@ impl<'t> Reader<'t> {
                     at,
                 }
             }
-            "clear" => {
+            "keep_clear" => {
                 let first = self.reference(p[0], &what("first"));
-                let last = match given(p.get(1).copied()) {
-                    Some(last) => Some(self.reference(last, &what("last"))?),
+                let through = match given(args.keyword("through")) {
+                    Some(through) => Some(self.reference(through, &what("through"))?),
                     None => None,
                 };
-                StatementKind::Clear {
+                StatementKind::KeepClear {
                     first: first?,
-                    last,
+                    through,
                 }
             }
             "same_metal" => {
@@ -4366,11 +4365,11 @@ impl<'t> Reader<'t> {
                     }
                 }
             }
-            "most_gap" => {
+            "max_centre_distance" => {
                 let a = self.reference(p[0], &what("a"));
                 let b = self.reference(p[1], &what("b"));
                 let length = self.formula(p[2], &what("length"));
-                StatementKind::MostGap {
+                StatementKind::MaxCentreDistance {
                     a: a?,
                     b: b?,
                     length: length?,

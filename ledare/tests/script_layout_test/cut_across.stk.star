@@ -141,8 +141,8 @@ def _pair(devices, gates, drains):
     left_of(side.counterpart(drain_column), side.counterpart(ground), layers = ["m3"], name = "drain_ground")
 
     # The drains' tracks keep the PDK's least space on m3, as drawn's do.
-    least_spaces(nets = [drain_net], layers = ["m3"], why = "the fixture's drains keep the least space")
-    least_spaces(nets = [drain_image], layers = ["m3"], why = "the fixture's drains keep the least space")
+    allow_min_space(nets = [drain_net], layers = ["m3"], why = "the fixture's drains keep the least space")
+    allow_min_space(nets = [drain_image], layers = ["m3"], why = "the fixture's drains keep the least space")
     return interface(
         ports = [
             port(gate_net, gate_column),

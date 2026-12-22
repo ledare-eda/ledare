@@ -18,7 +18,7 @@ layout(
             columns = [
                 outn_pin := column("outn", to = "top"),
                 left_end(loads, body, pair, ground),
-                vdd_pin := column("vdd", over = contact_set(loads, "vdd"), to = "top"),
+                vdd_pin := column("vdd", centred_on = contact_set(loads, "vdd"), to = "top"),
                 vss_col := column("vss"),
                 right_end(loads, body, pair, ground),
                 outp_pin := column("outp", to = "top"),

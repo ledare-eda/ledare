@@ -1052,7 +1052,7 @@ class DrawTest(_Expected):
     def test_the_statements_are_stated_alike(self) -> None:
         self.inverter()
         widths = cell_pb2.RelaxationStatement(nets=["y"], layers=["m1"], why="DFM")
-        self.statements(Statement(least_widths=widths), Statement(least_widths=widths))
+        self.statements(Statement(no_widening=widths), Statement(no_widening=widths))
         for name, (argv, script, part) in self.forms().items():
             with self.subTest(name):
                 self.placed_rows(script=script, part=part)
@@ -1066,7 +1066,7 @@ class DrawTest(_Expected):
         refusals = {
             "a statement of no kind": ([Statement()], None),
             "a statement that its check refuses": (
-                [Statement(least_spaces=poly)],
+                [Statement(allow_min_space=poly)],
                 None,
             ),
             "a row of a device that the circuit lacks": (
@@ -1419,13 +1419,13 @@ class DrawTest(_Expected):
         self.assertIn(b"stands among other cells of the row", found.stderr)
 
     def test_a_relaxations_vias_are_read_as_the_python_read_them(self) -> None:
-        # A least_widths with vias, which only a no_end_pads holds, is the
-        # least_widths without them, placed alike.
+        # A no_widening with vias, which only a no_end_pads holds, is the
+        # no_widening without them, placed alike.
         self.inverter()
         widths = cell_pb2.RelaxationStatement(
             nets=["y"], layers=["m1"], why="DFM", at=["v1"]
         )
-        self.statements(Statement(least_widths=widths))
+        self.statements(Statement(no_widening=widths))
         for name, (argv, script, part) in self.forms().items():
             with self.subTest(name):
                 self.placed_rows(script=script, part=part)
@@ -1496,7 +1496,7 @@ class DrawTest(_Expected):
         rng = random.Random(6201)
         widths = [
             Statement(
-                least_widths=cell_pb2.RelaxationStatement(
+                no_widening=cell_pb2.RelaxationStatement(
                     nets=[net], layers=[layer], why="DFM"
                 )
             )
@@ -4130,8 +4130,8 @@ class LoweringTest(_Expected):
         original = (self.work / "expanded.binpb").read_bytes()
         for change, record in (
             (
-                relaxed("least_widths", nets=["d"], layers=["m1"], why="w"),
-                "least_widths",
+                relaxed("no_widening", nets=["d"], layers=["m1"], why="w"),
+                "no_widening",
             ),
             (relaxed("no_end_pads", nets=["d"], why="p"), "no_end_pads"),
         ):
@@ -4150,7 +4150,7 @@ class LoweringTest(_Expected):
             .replace(
                 '        single_cuts(["d", "s"]),\n',
                 '        single_cuts(["d", "s"]),\n'
-                '        least_spaces(layers = ["poly"], why = "the rows\' least"),\n',
+                '        allow_min_space(layers = ["poly"], why = "the rows\' least"),\n',
             )
         )
         found = self.assertCheckedAlike(self.line("least", least))

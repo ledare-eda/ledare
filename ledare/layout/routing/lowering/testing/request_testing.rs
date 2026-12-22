@@ -399,18 +399,20 @@ pub fn rich(pdk: &str) -> lowering::Request {
         ..Default::default()
     });
     m.stated.push(statements_rust_proto::ledare::Statement {
-        kind: Some(statements_rust_proto::ledare::statement::Kind::LeastSpaces(
-            Box::new(cell_rust_proto::ledare::RelaxationStatement {
-                nets: vec!["x".into(), "vss".into()],
-                layers: vec!["m3".into()],
-                why: "the least".into(),
-                ..Default::default()
-            }),
-        )),
+        kind: Some(
+            statements_rust_proto::ledare::statement::Kind::AllowMinSpace(Box::new(
+                cell_rust_proto::ledare::RelaxationStatement {
+                    nets: vec!["x".into(), "vss".into()],
+                    layers: vec!["m3".into()],
+                    why: "the least".into(),
+                    ..Default::default()
+                },
+            )),
+        ),
         ..Default::default()
     });
     m.stated.push(statements_rust_proto::ledare::Statement {
-        kind: Some(statements_rust_proto::ledare::statement::Kind::LeastWidths(
+        kind: Some(statements_rust_proto::ledare::statement::Kind::NoWidening(
             Box::new(cell_rust_proto::ledare::RelaxationStatement {
                 nets: vec!["x".into()],
                 why: "another relaxation".into(),

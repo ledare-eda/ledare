@@ -411,7 +411,7 @@ filegroup(
 # current_dac's drawing lines on gf180mcuD, its manifest and every file that
 # they read, for //framework_tests/private:stated_techniques_test, which runs the
 # drawing program's steps on them in its process, with metal of another net
-# drawn over the rows that its diagram keeps clear (`clear`) before `finish`:
+# drawn over the rows that its diagram keeps clear (`keep_clear`) before `finish`:
 # the layout's own targets are private to this package. Manual, as those are, so
 # that a wildcard build builds them only for the test.
 filegroup(

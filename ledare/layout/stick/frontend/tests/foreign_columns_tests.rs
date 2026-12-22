@@ -150,13 +150,13 @@ fn a_column_whose_landings_are_all_in_other_frames_keeps_its_orders() {
 }
 
 #[test]
-fn foreign_only_column_keeps_most_gap_and_shield_sound() {
+fn foreign_only_column_keeps_max_centre_distance_and_shield_sound() {
     // A foreign-only column's synthetic full-frame span must not cause false
-    // `most_gap` refusals against an own-frame column (their runs are in
+    // `max_centre_distance` refusals against an own-frame column (their runs are in
     // unrelated frames and may not overlap in y) and must not falsely credit
     // a foreign-only `vss` column as shielding an own-frame signal column,
     // while two overlapping columns in one shared foreign frame still fail an
-    // impossible `most_gap`.
+    // impossible `max_centre_distance`.
     let text = "layout(
     frames = [
         frame(
@@ -208,8 +208,8 @@ fn foreign_only_column_keeps_most_gap_and_shield_sound() {
     align = \"top\",
     statements = [
         above(drop_l, drop_r),
-        most_gap(drop, sig, 0),
-        most_gap(f_a, f_b, 0),
+        max_centre_distance(drop, sig, 0),
+        max_centre_distance(f_a, f_b, 0),
         shield(\"y\", by = \"vss\"),
     ],
 )
@@ -245,19 +245,19 @@ fn foreign_only_column_keeps_most_gap_and_shield_sound() {
     let switches = switches(&document, &unset(), pdk);
     let err = resolve(&document, &switches, &values, &facts).unwrap_err();
     let messages: Vec<&str> = err.iter().map(|d| d.message.as_str()).collect();
-    // `most_gap(drop, sig, 0)` must NOT be falsely refused.
+    // `max_centre_distance(drop, sig, 0)` must NOT be falsely refused.
     assert!(
-        !messages
-            .iter()
-            .any(|m| m.contains("most_gap") && m.contains("`drop`") && m.contains("`sig`")),
-        "unexpected false most_gap refusal for drop vs sig: {messages:?}"
+        !messages.iter().any(|m| m.contains("max_centre_distance")
+            && m.contains("`drop`")
+            && m.contains("`sig`")),
+        "unexpected false max_centre_distance refusal for drop vs sig: {messages:?}"
     );
-    // `most_gap(f_a, f_b, 0)` MUST be refused (overlapping runs in shared foreign frame 2).
+    // `max_centre_distance(f_a, f_b, 0)` MUST be refused (overlapping runs in shared foreign frame 2).
     assert!(
-        messages
-            .iter()
-            .any(|m| m.contains("`f_a`") && m.contains("`f_b`") && m.contains("most_gap")),
-        "expected most_gap refusal for f_a vs f_b, got {messages:?}"
+        messages.iter().any(|m| m.contains("`f_a`")
+            && m.contains("`f_b`")
+            && m.contains("max_centre_distance")),
+        "expected max_centre_distance refusal for f_a vs f_b, got {messages:?}"
     );
     // Foreign-only `sh_l` must NOT falsely satisfy `shield("y", by = "vss")`
     // on `sig`'s left (leaving foreign-only aggressor `drop` caught on the
@@ -282,7 +282,7 @@ fn foreign_column_respects_authored_vertical_separation() {
     // statements and horizontal wire run membership prove a foreign-only
     // column vertically disjoint from an own-frame column or band, the
     // conservative full-frame fallback yields so no false `Bound::Columns`,
-    // `Bound::End`, or `clear` refusal is emitted and an explicit reversed
+    // `Bound::End`, or `keep_clear` refusal is emitted and an explicit reversed
     // `left_of` is accepted. Unresolved heights and ineffective `above`
     // layers keep the conservative fallback.
     let facts = Facts {
@@ -432,21 +432,21 @@ fn foreign_column_respects_authored_vertical_separation() {
     .expect("disjoint reversed left_of should pass");
     assert_eq!(check_bounds(&v), (false, false, true));
 
-    // 2. `clear(band_above)` does NOT refuse `foreign_probe` written between
+    // 2. `keep_clear(band_above)` does NOT refuse `foreign_probe` written between
     //    its ends when `above(local_v, foreign_v, layers = ["m3"])` proves
     //    `foreign_probe` strictly below `band_above`, and DOES refuse it when
     //    the `above` is omitted.
     assert!(
         run(&build(
             "        above(local_v, foreign_v, layers = [\"m3\"]),\n\
-             \x20       clear(band_above),\n",
+             \x20       keep_clear(band_above),\n",
             true,
             (true, false, true),
         ))
         .is_ok()
     );
     let errs = run(&build(
-        "        clear(band_above),\n",
+        "        keep_clear(band_above),\n",
         true,
         (false, false, false),
     ))
@@ -690,7 +690,7 @@ fn shield_evaluates_shared_foreign_frame_and_catches_in_between_metal() {
 #[test]
 fn clear_refuses_foreign_column_between_tracks_in_cleared_interval() {
     // Re-review P2 (`clear-crossing-forced-x`, `clear-crossing-gap`,
-    // `clear-upper-only`, `clear-lower-only`): `clear` skips the horizontal
+    // `clear-upper-only`, `clear-lower-only`): `keep_clear` skips the horizontal
     // proof for a foreign-only column only when it is proven entirely above or
     // entirely below the whole cleared interval — never when two `above`
     // statements place it between two tracks inside the cleared region.
@@ -769,7 +769,7 @@ fn clear_refuses_foreign_column_between_tracks_in_cleared_interval() {
         above(v_aggressor, v_low, layers = [\"m3\"]),
         left_of(left_ground, aggressor, layers = [\"m3\"]),
         left_of(aggressor, right_ground, layers = [\"m3\"]),
-        clear(upper, ground_l),
+        keep_clear(upper, through = ground_l),
     ],
 )
 ";
@@ -781,7 +781,7 @@ fn clear_refuses_foreign_column_between_tracks_in_cleared_interval() {
     );
 
     // 2. Unflanked `aggressor` sitting in the gap between `t_high` and `t_low`
-    //    within `clear(upper, ground_l)` -> refused as unproven outside ends.
+    //    within `keep_clear(upper, through = ground_l)` -> refused as unproven outside ends.
     let crossing_gap = "layout(
     frames = [
         frame(
@@ -811,7 +811,7 @@ fn clear_refuses_foreign_column_between_tracks_in_cleared_interval() {
     statements = [
         above(v_high, v_aggressor, layers = [\"m3\"]),
         above(v_aggressor, v_low, layers = [\"m3\"]),
-        clear(upper, ground_l),
+        keep_clear(upper, through = ground_l),
     ],
 )
 ";
@@ -823,11 +823,14 @@ fn clear_refuses_foreign_column_between_tracks_in_cleared_interval() {
         "{errs:?}"
     );
 
-    // 3. Same `aggressor` proven strictly below `upper` passes `clear(upper)`.
-    let below_upper = crossing_gap.replace("clear(upper, ground_l),", "clear(upper),");
+    // 3. Same `aggressor` proven strictly below `upper` passes `keep_clear(upper)`.
+    let below_upper = crossing_gap.replace(
+        "keep_clear(upper, through = ground_l),",
+        "keep_clear(upper),",
+    );
     assert!(run(&below_upper).is_ok());
 
-    // 4. `aggressor` proven entirely above `upper` passes `clear(upper, ground_l)`.
+    // 4. `aggressor` proven entirely above `upper` passes `keep_clear(upper, through = ground_l)`.
     let above_all = "layout(
     frames = [
         frame(
@@ -855,7 +858,7 @@ fn clear_refuses_foreign_column_between_tracks_in_cleared_interval() {
     align = \"top\",
     statements = [
         above(v_aggressor, v_above, layers = [\"m3\"]),
-        clear(upper, ground_l),
+        keep_clear(upper, through = ground_l),
     ],
 )
 ";
@@ -869,10 +872,10 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
     // span to its own-frame landing alone:
     // 1. Without authored vertical separation, its foreign leg binds
     //    `Bound::End` against lower band `r2`, binds `Bound::Columns` against
-    //    `mix_b` and `local_bot`, and is caught by `clear` over `r2`.
+    //    `mix_b` and `local_bot`, and is caught by `keep_clear` over `r2`.
     // 2. Adding `above(va_f, r2)` proves every station of `mix_a` strictly
     //    above `r2` and `t2`, releasing `Bound::End(mix_a, r2)`,
-    //    `Bound::Columns(mix_a, local_bot)`, and `clear` over `r2`, while
+    //    `Bound::Columns(mix_a, local_bot)`, and `keep_clear` over `r2`, while
     //    keeping `Bound::End(mix_a, r1)` and `Bound::Columns(mix_a, mix_b)`.
     // 3. `shield` on a mixed signal column checks lines of its declaring frame
     //    that `reaches_line` cannot rule out.
@@ -1031,7 +1034,7 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
     let separated = run(&build("", "        above(va_f, t_sep),\n")).unwrap();
     assert_eq!(check_bounds(&separated), (true, false, false, false));
 
-    // 3. `clear(r2)` when `mix_a` sits between `left_end(r2)` and `right_end(r2)`
+    // 3. `keep_clear(r2)` when `mix_a` sits between `left_end(r2)` and `right_end(r2)`
     //    fails while `va_f` is unresolved (because `mix_a` may reach `r2`) and
     //    passes once `va_f` is proven above `t_sep`.
     let inside_r2 = |extra: &str| {
@@ -1045,15 +1048,15 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
                 "right_end(r2),\n                sh_r := column(\"vss\", layer = \"m3\", to = \"top\"),",
             )
     };
-    let clear_err = run(&inside_r2("        clear(r2),\n")).unwrap_err();
+    let clear_err = run(&inside_r2("        keep_clear(r2),\n")).unwrap_err();
     assert!(
         clear_err
             .iter()
-            .any(|d| d.message.contains("`mix_a`") && d.message.contains("`clear`")),
+            .any(|d| d.message.contains("`mix_a`") && d.message.contains("`keep_clear`")),
         "expected clear refusal on mixed column mix_a inside r2, got {clear_err:?}"
     );
     run(&inside_r2(
-        "        above(va_f, t_sep),\n        clear(r2),\n",
+        "        above(va_f, t_sep),\n        keep_clear(r2),\n",
     ))
     .expect("mixed column proven above t_sep should clear r2");
 

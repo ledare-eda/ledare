@@ -167,7 +167,7 @@ pub struct Enclosure {
     pub ends: i64,
 }
 
-/// The rows' figures that a layout's `least_spaces` keeps at the PDK's
+/// The rows' figures that a layout's `allow_min_space` keeps at the PDK's
 /// least, a layout's own option, which it states before its rows are drawn:
 /// poly to diffusion ("poly") and a step's wider gate ("diff"). The rules
 /// are the PDK's alone, so a layout gives its option with each figure that
@@ -1696,7 +1696,7 @@ impl Tech {
     }
 
     /// The space at which the layout places shapes of `layer`, or of
-    /// `layer` and `other`, where a block states no `least_spaces`: the
+    /// `layer` and `other`, where a block states no `allow_min_space`: the
     /// relaxed space where the PDK gives the figure (`relaxed_space`), else
     /// the least (`space`).
     pub fn drawn_space(&self, layer: &str, other: Option<&str>, least: LeastRows) -> Result<i64> {

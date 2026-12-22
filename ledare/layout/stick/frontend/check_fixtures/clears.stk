@@ -42,11 +42,11 @@ layout(
         ),
     ],
     statements = [
-        clear(pair),
-        clear(load, pair),
-        clear(top),
-        clear(tail, body),
-        clear(pair, far),
-        clear(tail, pair),
+        keep_clear(pair),
+        keep_clear(load, through = pair),
+        keep_clear(top),
+        keep_clear(tail, through = body),
+        keep_clear(pair, through = far),
+        keep_clear(tail, through = pair),
     ],
 )

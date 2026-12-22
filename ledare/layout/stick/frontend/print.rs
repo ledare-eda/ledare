@@ -697,7 +697,7 @@ fn column(column: &Column) -> P {
         "column",
         vec![string(&column.net)],
         Keywords::new()
-            .p("over", column.over.as_ref().map(contact_set))
+            .p("centred_on", column.centred_on.as_ref().map(contact_set))
             .formula("layer", &column.layer)
             .formula("min_width", &column.width)
             .entries(
@@ -1125,13 +1125,13 @@ fn statement(statement: &Statement) -> P {
         StatementKind::Spacing { a, b, times } => {
             ("spacing", vec![f(a), f(b)], k.required("times", times))
         }
-        StatementKind::LeastSpaces { nets, layers } => (
-            "least_spaces",
+        StatementKind::AllowMinSpace { nets, layers } => (
+            "allow_min_space",
             Vec::new(),
             k.formula("nets", nets).formula("layers", layers),
         ),
-        StatementKind::LeastWidths { nets, layers } => (
-            "least_widths",
+        StatementKind::NoWidening { nets, layers } => (
+            "no_widening",
             Vec::new(),
             k.formula("nets", nets).formula("layers", layers),
         ),
@@ -1144,11 +1144,11 @@ fn statement(statement: &Statement) -> P {
                 false,
             ),
         ),
-        StatementKind::Clear { first, last } => {
-            let mut args = vec![name(first)];
-            args.extend(last.as_ref().map(name));
-            ("clear", args, k)
-        }
+        StatementKind::KeepClear { first, through } => (
+            "keep_clear",
+            vec![name(first)],
+            k.p("through", through.as_ref().map(name)),
+        ),
         StatementKind::SameMetal { devices, coverage } => (
             "same_metal",
             vec![f(devices)],
@@ -1193,8 +1193,8 @@ fn statement(statement: &Statement) -> P {
         StatementKind::LeastGap { a, b, length } => {
             ("least_gap", vec![name(a), name(b), f(length)], k)
         }
-        StatementKind::MostGap { a, b, length } => {
-            ("most_gap", vec![name(a), name(b), f(length)], k)
+        StatementKind::MaxCentreDistance { a, b, length } => {
+            ("max_centre_distance", vec![name(a), name(b), f(length)], k)
         }
         StatementKind::ExactGap { a, b, length } => {
             ("exact_gap", vec![name(a), name(b), f(length)], k)

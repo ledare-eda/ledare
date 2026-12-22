@@ -224,7 +224,7 @@ class SubcellTest(unittest.TestCase):
         tech = Tech(pdk)
         drawn = held_cell(units.um(1), pdk)
         cell = drawn.cell
-        cell.least_widths = [RelaxationStatement((), ("m1",), "the subcell's")]
+        cell.no_widening = [RelaxationStatement((), ("m1",), "the subcell's")]
         cell.subcell = True
         top = Cell(cell.name)
         width = tech.width("m1")
@@ -235,7 +235,7 @@ class SubcellTest(unittest.TestCase):
         x = tech.snap_down(box.cx)
         strap = Rect(x, box.y0 + 200, x + width, box.y1 - 200)
         top.add("m1", strap, "own")
-        top.least_widths = [RelaxationStatement(("own",), ("m1",), "the cell's")]
+        top.no_widening = [RelaxationStatement(("own",), ("m1",), "the cell's")]
         top.place("first", cell).transform = turn
         subcells.flatten(top, drawn.schematic.module)
         theirs = [
@@ -305,13 +305,13 @@ class EachDrawingTest(unittest.TestCase):
                 top.add("m1", theirs, "n", scope="first")
                 top.add("m1", continued, "n")
                 top.add("m1", beside, "m")
-                top.least_widths = list(cells_own)
+                top.no_widening = list(cells_own)
                 top.subcells = [
                     SubcellScope(
                         "first",
                         Transform(),
                         theirs,
-                        least_widths=(
+                        no_widening=(
                             RelaxationStatement((), ("m1",), "the subcell's"),
                         ),
                     )
@@ -358,7 +358,7 @@ class EachDrawingTest(unittest.TestCase):
         block.freeze()
         top = Cell("top")
         top.add("m1", Rect(0, 0, w, 3000), "n")
-        top.least_widths = [RelaxationStatement((), ("m1",), "the cell's")]
+        top.no_widening = [RelaxationStatement((), ("m1",), "the cell's")]
         top.place("X1", block).transform = Transform(0, 3000)
         top.freeze()
         found = report_pb2.SignoffReport(cell="top", pdk="gf180mcuD")

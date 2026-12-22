@@ -10,7 +10,7 @@
 //! (`draw_rows::placed`), its graph lowered and applied and the expansion's
 //! sayings done (`draw_lowering`), then `finish` (`draw_finishing::checked`).
 //! Between the last two, as no input of the program carries it, metal of
-//! another net is drawn over a row that the diagram keeps clear (`clear`),
+//! another net is drawn over a row that the diagram keeps clear (`keep_clear`),
 //! or between a column and its shield (`shield`): the one thing that the
 //! test sets by hand, placed from the drawing's own state as each block's
 //! Python case placed it. `finish` refuses the block in the check's words,
@@ -253,25 +253,25 @@ fn assert_refused(refused: Option<String>, words: &str) {
 /// Metal of `a` drawn over the current DAC's source row r3, which its
 /// diagram keeps clear of other nets.
 fn current_dac() {
-    assert_refused(crossed("current_dac", "r3", "a", 280), "clear(");
+    assert_refused(crossed("current_dac", "r3", "a", 280), "keep_clear(");
 }
 
 /// Metal of ibias drawn over the OTA's input pair.
 fn ota() {
-    assert_refused(crossed("ota", "pair", "ibias", 280), "clear(\"pair\")");
+    assert_refused(crossed("ota", "pair", "ibias", 280), "keep_clear(\"pair\")");
 }
 
 /// Metal of ibias drawn over the low-offset OTA's upper pair row.
 fn ota_low_offset() {
     assert_refused(
         crossed("ota_low_offset", "pair1", "ibias", 280),
-        "clear(\"pair1\"",
+        "keep_clear(\"pair1\"",
     );
 }
 
 /// Metal of ibias drawn over the Miller OTA's mirror's upper row.
 fn miller_ota() {
-    assert_refused(crossed("miller_ota", "load1", "ibias", 280), "clear(");
+    assert_refused(crossed("miller_ota", "load1", "ibias", 280), "keep_clear(");
 }
 
 /// Metal of ibias drawn over the resistor-load preamplifier's quad's upper
@@ -279,7 +279,7 @@ fn miller_ota() {
 fn resistor_preamp() {
     assert_refused(
         crossed("resistor_preamp", "quad1", "ibias", 300),
-        "clear(\"quad1\"",
+        "keep_clear(\"quad1\"",
     );
 }
 

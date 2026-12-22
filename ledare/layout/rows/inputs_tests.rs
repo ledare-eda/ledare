@@ -226,9 +226,9 @@ fn checked(module: &Module, rows: &[Native]) -> Result<(), Failure> {
     check_pairs(&package(module), module, &declarations(rows))
 }
 
-fn least_spaces(layers: &[&str]) -> Stated {
+fn allow_min_space(layers: &[&str]) -> Stated {
     Stated::Relaxation(Relaxation {
-        kind: Relaxed::LeastSpaces,
+        kind: Relaxed::AllowMinSpace,
         nets: Vec::new(),
         layers: layers.iter().map(|l| l.to_string()).collect(),
         why: "w".to_string(),
@@ -239,11 +239,11 @@ fn least_spaces(layers: &[&str]) -> Stated {
 #[test]
 fn the_least_rows_are_every_layer_of_a_least_space_of_poly_or_diff() {
     let statements = [
-        least_spaces(&["poly", "m1"]),
-        least_spaces(&["m2"]),
-        least_spaces(&["diff"]),
+        allow_min_space(&["poly", "m1"]),
+        allow_min_space(&["m2"]),
+        allow_min_space(&["diff"]),
         Stated::Relaxation(Relaxation {
-            kind: Relaxed::LeastWidths,
+            kind: Relaxed::NoWidening,
             nets: Vec::new(),
             layers: vec!["poly".to_string()],
             why: "w".to_string(),
@@ -318,7 +318,7 @@ fn a_request_holds_its_inputs_each_sorted() {
     };
     let rows = declarations(&[row("pair", "M1", Some("M2"), "a.py:1")]);
     let statements = [
-        least_spaces(&["poly", "m1"]),
+        allow_min_space(&["poly", "m1"]),
         Stated::SingleCuts(SingleCuts {
             nets: vec!["vss".to_string(), "outp".to_string()],
             why: "w".to_string(),

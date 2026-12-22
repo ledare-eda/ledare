@@ -142,14 +142,14 @@ that joins a port elsewhere needs the diagram to export it there.
 Its frame's `mirror_x`, which pairs `x` with `out` and `inp` with `inn`, `x`'s
 column with `out`'s and the tail's column with itself, leaves only the diode,
 `x`'s run on to it and the output's pin without an image, which
-`framework_tests/private/stick/ota_unpaired.commented.txt` pins. `clear(load)`
-and `clear(pair)` keep the pair's and the load's rows clear of other nets'
-metal, which the front end checks in the diagram and `finish` in the drawn cell.
-`x`'s and `out`'s vias keep one cut (`single_cuts`), which its exceptions file's
-`redundant_cuts` declines say why of: two made the cell 520 nm taller on
-gf180mcuD, as the diagram drew it before the lowering kept the room of DMF.5's
-end pads, and make the fast OTA's on sky130A 320 nm, for no rule that the
-matching test holds.
+`framework_tests/private/stick/ota_unpaired.commented.txt` pins.
+`keep_clear(load)` and `keep_clear(pair)` keep the pair's and the load's rows
+clear of other nets' metal, which the front end checks in the diagram and
+`finish` in the drawn cell. `x`'s and `out`'s vias keep one cut (`single_cuts`),
+which its exceptions file's `redundant_cuts` declines say why of: two made the
+cell 520 nm taller on gf180mcuD, as the diagram drew it before the lowering kept
+the room of DMF.5's end pads, and make the fast OTA's on sky130A 320 nm, for no
+rule that the matching test holds.
 
 No gap between the rows is stated: placed as near as the rules let them, the
 lowering widens them to the room that the routing needs. The gaps that a sweep
@@ -579,8 +579,9 @@ What the diagram draws:
   declares, each supply's rail its pin, joined as one ideal connection, not for
   a supply joined at one point of the rail.
 - Nothing but the quads' own nets' metal crosses them, which the diagram states
-  (`clear(load1, load2)`, `clear(pair1, pair2)`, each with the tap row between
-  its rows), the front end checks in the diagram and `finish` in the drawn cell.
+  (`keep_clear(load1, through = load2)`, `keep_clear(pair1, through = pair2)`,
+  each with the tap row between its rows), the front end checks in the diagram
+  and `finish` in the drawn cell.
 
 **Guard rings.** On sky130A each quad stands in a guard ring of its region's
 taps (`ring = ` on the bottom rail, `ota_low_offset.stk`), its outer tap rows
@@ -744,13 +745,13 @@ track stands between bands, never on one). The strip keeps the inputs' couplings
 to `vdd` alike as the picture's did: 0.3655 and 0.3678 fF on sky130A, 17 % of
 the symmetry test's 0.0137 fF apart, against the picture's 10 %.
 
-It states what the picture's Python stated beside it: `clear` over each quad,
-the frame's `mirror_x` and its half turns, `least_spaces` and the per-via
-`no_end_pads` on gf180mcuD, the lower pair row's gate joins' two cuts along x on
-gf180mcuD (`cuts = "two_x"`, the picture's `cut_statements`), sky130A's rings
-and its outer tap rows' two rows of contacts, and the single cuts, each
-re-measured on the diagram's cells: `x`'s and `out`'s and the tail's on
-gf180mcuD, where two make the cell 2.37 µm (6.2 %) and 965 nm (2.5 %) taller,
+It states what the picture's Python stated beside it: `keep_clear` over each
+quad, the frame's `mirror_x` and its half turns, `allow_min_space` and the
+per-via `no_end_pads` on gf180mcuD, the lower pair row's gate joins' two cuts
+along x on gf180mcuD (`cuts = "two_x"`, the picture's `cut_statements`),
+sky130A's rings and its outer tap rows' two rows of contacts, and the single
+cuts, each re-measured on the diagram's cells: `x`'s and `out`'s and the tail's
+on gf180mcuD, where two make the cell 2.37 µm (6.2 %) and 965 nm (2.5 %) taller,
 and `vss`'s there, where two make it 60 nm taller and leave 12 more landings
 without DMF.5's end pads and 8 more cuts at G13's least enclosure, for the 14
 cuts that they double. sky130A's tail and `vdd` take two cuts in the same cell,
@@ -807,10 +808,10 @@ still pairs, as `[x1, out1]` shows.
 ### G13's relaxed spaces
 
 On gf180mcuD the layout draws two nets' metal at G13's relaxed space, 10 % above
-the least, but the diagram states `least_spaces` for x's and out's `m3`: their
-columns either side of the axis, at the relaxed space, would each stand 15 nm
-further out over M1's and M2's gates, 1.09 % of each gate's area, past the 1 %
-that the pair's no unrelated conductors allows. For the same columns it states
+the least, but the diagram states `allow_min_space` for x's and out's `m3`:
+their columns either side of the axis, at the relaxed space, would each stand 15
+nm further out over M1's and M2's gates, 1.09 % of each gate's area, past the 1
+% that the pair's no unrelated conductors allows. For the same columns it states
 `no_end_pads`: the lowering keeps the room of DMF.5's end pads at its vias' cuts
 ([decisions](../../docs/internal/decisions/routing.md#routing-statements), "The
 lowering keeps the room of the end pad ..."), and the room at the landing where
@@ -1015,7 +1016,7 @@ The low-offset OTA's quads meet every rule of their level but dummies, and, on
 gf180mcuD, the load's equal wiring: common centroid (0 nm apart), equal second
 moments, compact placement, equal well edges and no unrelated conductors pass,
 as nothing but each quad's own nets' metal crosses it, which its diagram states
-(`clear`). On gf180mcuD the pair's compactness holds by a statement of the
+(`keep_clear`). On gf180mcuD the pair's compactness holds by a statement of the
 diagram's (`cuts = "two_x"` on the feeds' gate joins, the picture's
 `cut_statements`): the lower pair row's four gate accesses take their two cuts
 along x, across their lines, where the lowering's pads' line ends would stand

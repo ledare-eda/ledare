@@ -44,7 +44,7 @@ known_violation {
        "gates (same_metal(..., coverage=\"none\")) was tried and can't hold, "
        "as vss's strap, 0.9 um wide, fits between none of their gates; the "
        "stick diagram could stand them beside the rows and state the rows "
-       "clear (clear(...)), for a wider cell and pins that no parent asks for "
+       "clear (keep_clear(...)), for a wider cell and pins that no parent asks for "
        "there; only another diagram could try that, as this one draws the "
        "parameter file's sizes only, and the spec after layout would have to "
        "show it worth it"

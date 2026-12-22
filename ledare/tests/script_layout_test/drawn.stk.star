@@ -131,8 +131,8 @@ def layout():
     # The drains' tracks keep the PDK's least space on m3, a relaxation of each
     # drain stated by a call of its own, its image's after it, which the host
     # checks after the run and the drawing states with the others in one call.
-    least_spaces(nets = ["outn"], layers = ["m3"], why = "the fixture's drains keep the least space")
-    least_spaces(nets = ["outp"], layers = ["m3"], why = "the fixture's drains keep the least space")
+    allow_min_space(nets = ["outn"], layers = ["m3"], why = "the fixture's drains keep the least space")
+    allow_min_space(nets = ["outp"], layers = ["m3"], why = "the fixture's drains keep the least space")
 
     # Its parent, `placing`, joins its pins with its diagram's tracks on m4
     # over the cell, landed on the pins by vias, where the cell's fill gives

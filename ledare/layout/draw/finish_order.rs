@@ -182,7 +182,7 @@ pub const RECORDS: &[Step] = &[
     Step("guard_rings"),
     Step("tap_rows"),
     Step("transistor_rows"),
-    Step("least_widths"),
+    Step("no_widening"),
     Step("no_matched_enclosures"),
     Step("allow_unrelated_conductors"),
     Step("partial_same_metal"),

@@ -1173,7 +1173,7 @@ and its relaxed enclosures from 22 to 7, and the power switch's from 8 to 6, its
 enclosures OK. The lines keep their pairing. The pads are decided as the lines
 are, in rounds, two that want the same room both going without, so that the
 order of the cuts and a mirror of the cell change nothing. Each child finishes
-independently before its parent. A block may state `least_widths`, `no_end_pads`
+independently before its parent. A block may state `no_widening`, `no_end_pads`
 or `no_notch_fill`, scoped by nets and layers, with a reason, where its circuit
 needs the least drawing; two of one kind may not cover the same line, and a
 paired net's covers its mirror image too. `no_end_pads` also releases the room
@@ -1462,7 +1462,7 @@ the union of two shapes' markers (it can ask less than one shape's own view).
 
 **The layout draws two nets' metal at Ledare's relaxed space, beyond the PDK's
 least, by default on a PDK that gives the figure, and at the least only where a
-block states `least_spaces`, as where a via's second cut fits only there.**
+block states `allow_min_space`, as where a via's second cut fits only there.**
 GF180MCU 5.3 item 2 recommends 10 % to 20 % more than the least space, and DFM.2
 asks a least-width pair not to stand at the least; DFM.7 and DFM.8 ask poly
 "slightly bigger than minimum" from COMP, and DFM.11 the wider gate further from
@@ -1485,18 +1485,18 @@ and pads only up to it. It is set while the cell is drawn, so G13's decision not
 to move metal after routing holds; the cell grows where it must. This is
 stricter than the PDK's text ("where interconnect is not limited", "if there is
 a space"): the opt-out's reason is the PDK's own exception. A block states
-`least_spaces(nets, layers=..., why=...)` where the solve can't make room, which
-the lowering's error names; on `poly` or `diff`, stated before the rows, it
-keeps the rows' DFM.7 and DFM.8 or DFM.11 figure at the least for the whole
+`allow_min_space(nets, layers=..., why=...)` where the solve can't make room,
+which the lowering's error names; on `poly` or `diff`, stated before the rows,
+it keeps the rows' DFM.7 and DFM.8 or DFM.11 figure at the least for the whole
 block, as the rows' figures are not a net's: a known limitation, as a block
 can't keep one row's; the sign-off rates each such statement Not followed with
 its cells and reason. A via whose second cut fits only at the least space keeps
-one cut unless the block states `least_spaces` for its net, as the lowering's
+one cut unless the block states `allow_min_space` for its net, as the lowering's
 solve keeps the relaxed space (the lowering before step 3 of
 proposals/done/lowering.md stood it there without a statement, its recovery's
 last step before one cut): a single cut that fails opens the net, and the PDK
 asks the relaxed space only where there is room; the sign-off lists each such
-pair under the statement's reason, as it does every pair that `least_spaces`
+pair under the statement's reason, as it does every pair that `allow_min_space`
 covers. G13's check of the finished cell finds every pair of two nets' metal
 nearer than the relaxed space, the cell's own, its own against a child's and two
 children's (but not two of one child's, which the child's check finds), measured
@@ -1504,8 +1504,8 @@ as DRC measures a space, which a statement must explain or the block's DRC test
 fails, and the sign-off names under "Relaxed metal space". sky130A gives no
 figure, and draws as before. 5.3 item 6's long parallel runs are held by the
 extracted coupling (`layout().coupling`), not a length: the relaxed spaces leave
-a run at least only where a block opts out (`least_spaces`), which the sign-off
-rates Not followed. *Rejected:* writing the relaxed figures into the
+a run at least only where a block opts out (`allow_min_space`), which the
+sign-off rates Not followed. *Rejected:* writing the relaxed figures into the
 descriptor's least spaces (not the PDK's figure; the legality checks read it, so
 an opted out pair or a second cut couldn't stand at the PDK's least; and it
 applies to every block alike, with no per-net opt-out); the relaxed space as a
@@ -1525,8 +1525,8 @@ cut, the cell 4.22 um shorter for their missing pads, in 1316 solves rather than
 `Tech::drawn_space`, `Tech::relaxed_space` and the other relaxed figures add the
 descriptor's percentage to the least of the `Tech` that they are asked of, a
 MOSFET class's view among them. So gf180mcuD's thick-oxide rows draw their poly
-0.33 um from diffusion where core rows draw 0.11, and `least_spaces` keeps the
-view's least, 0.30. The percentages, the figures that they relax and the
+0.33 um from diffusion where core rows draw 0.11, and `allow_min_space` keeps
+the view's least, 0.30. The percentages, the figures that they relax and the
 opt-outs stay as above. No marker may change a metal's figure, so every view's
 relaxed metal spaces are the base's. *Rejected:* relaxing the base figure under
 a marker (a thick-oxide row would draw its poly 0.11 um from diffusion, below

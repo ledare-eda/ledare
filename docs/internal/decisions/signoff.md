@@ -10226,8 +10226,8 @@ figure although it has room for the whole of it, measured as the pass measures
 room but without its pairing or matching (reporting the line's actual drawn
 width). A line without room is no finding: GF180MCU 5.3 item 2 asks for the
 relaxation where density is not limited. Every finding is Not followed in
-Guidelines: covered by the block's `least_widths` statement,
-`Accepts least_widths (count): <why>`; or by a decline of `G13` pinned to the
+Guidelines: covered by the block's `no_widening` statement,
+`Accepts no_widening (count): <why>`; or by a decline of `G13` pinned to the
 findings' count by layer (`guideline_decline` in the exceptions file),
 `Accepts guideline_decline (count): <why>`; or explained by the outcome that the
 pass recorded for the line (its mirror image or its matched group had no room
@@ -10243,24 +10243,24 @@ each kind on a Guidelines line of its own, covered by `least_enclosures` or
 kind and layer (`G13_enclosure_m1`, `G13_end_cap_poly`). It finds each pair of
 two nets' metal nearer than Ledare's relaxed space in the same way
 (`space_findings`, kind `space`; layout_library.md, "The layout draws two nets'
-metal at Ledare's relaxed space ..."), each covered by `least_spaces`, which the
-block states where a via's second cut fits only at the least space too, under
-"Relaxed metal space". The DFM.2 deck still checks parallel minimum-pitch runs;
-where the full figure doesn't fit, one grid step can clear that reading. A DMF.5
-finding on a landing that Ledare generated is Not followed with the blocker that
-G13's end-pad pass recorded at its cut, and doesn't fail the block: room that
-doesn't allow a pad, the guideline's own condition, a notch beside more of its
-net that the same-net fill can't close, with why (layout_library.md, "G13 fills
-with a net's metal the notch ..."), or the pad left out to keep a mirrored pair
-or a matched group alike, or two neighbouring pads that wanted the same room,
-each named; one at a cut where the pass recorded no blocker, or drew the pad, or
-found the end already covered, fails, as a difference between Ledare's reading
-of DMF.5 and the deck's. The other way fails the block's DRC test too
-(`:<block>_<pdk>_drc`, `guidelines.unflagged_ends`): an end of the cell that the
-pass left without a pad, but for one already covered, at a cut that Ledare
-generated, the only cuts that it judges, where the deck finds no marker of the
-cut's layer on the end's metal, whatever kept the pad out. So an outcome is of
-an end of the finished cell: the pass reads each padless end again in its
+metal at Ledare's relaxed space ..."), each covered by `allow_min_space`, which
+the block states where a via's second cut fits only at the least space too,
+under "Relaxed metal space". The DFM.2 deck still checks parallel minimum-pitch
+runs; where the full figure doesn't fit, one grid step can clear that reading. A
+DMF.5 finding on a landing that Ledare generated is Not followed with the
+blocker that G13's end-pad pass recorded at its cut, and doesn't fail the block:
+room that doesn't allow a pad, the guideline's own condition, a notch beside
+more of its net that the same-net fill can't close, with why (layout_library.md,
+"G13 fills with a net's metal the notch ..."), or the pad left out to keep a
+mirrored pair or a matched group alike, or two neighbouring pads that wanted the
+same room, each named; one at a cut where the pass recorded no blocker, or drew
+the pad, or found the end already covered, fails, as a difference between
+Ledare's reading of DMF.5 and the deck's. The other way fails the block's DRC
+test too (`:<block>_<pdk>_drc`, `guidelines.unflagged_ends`): an end of the cell
+that the pass left without a pad, but for one already covered, at a cut that
+Ledare generated, the only cuts that it judges, where the deck finds no marker
+of the cut's layer on the end's metal, whatever kept the pad out. So an outcome
+is of an end of the finished cell: the pass reads each padless end again in its
 finished drawing, as a pad drawn after the end was judged may cover it (the
 crate `relaxed_pads`' `still_ends`), and the sign-off records a placed block's
 or a subcell's padless outcome under the cell above only where that cell's metal
@@ -10289,7 +10289,7 @@ places included, by the drawing whose metal draws the end
 (signoff/records/records.rs, `record_end_pads`): a statement explains only the
 ends that its own drawing draws, and a blocker only its own end, so a block's
 statement at its via explains no end that its parent's metal makes there. A
-`least_widths` statement covers a DFM.2 marker only where each drawing whose
+`no_widening` statement covers a DFM.2 marker only where each drawing whose
 least-width line meets the marker states one there, a placed block's line in its
 parent's frame among them. A `pass_through`'s copy of a placed cell's pin is the
 metal of the drawing that drew the pin, which the block re-exports: Ledare draws
@@ -10300,7 +10300,7 @@ which the rows' contact on that pin carries to a cell that passes it on
 composed through each placement, and a flatten keeps a path whose drawing is a
 block that the subcell places, as the block stands at its own path there. No
 statement of the passing cell's covers the copy: G13's widening pass and its
-check read the cell's `least_widths` for its own lines alone, a copy on the
+check read the cell's `no_widening` for its own lines alone, a copy on the
 cell's own line is stated only where each drawing that drew the metal states it,
 and each line keeps its own outcome, matched by its drawing as well as its
 shape, and its own finding, which the cell records and the report keeps with its
@@ -10367,12 +10367,12 @@ sign-off table, and the sign-off view:
   cut polygon while measuring the attached wire 500 nm away (and `records.rs`
   does not emit `end_pad_landings` on unexplained `BLOCK` cuts, so parent metal
   can widen the attached wire without changing the cut polygon or its `BLOCK`
-  source). Stated `least_widths`, `no_end_pads`, `no_notch_fill`, and
-  `GENERATED` `pad_blocker` findings continue to be explained via
-  `SignoffReport` (`records.rs`), and full-evidence invariants (`scope`
-  disagreements, `unflagged_ends`, `DMF.5` `UNKNOWN` landings — which also stay
-  strictly unaccepted in the sign-off table even when the block has a `DMF.5`
-  decline — and unexplained `DMF.5` `GENERATED` landings) never inherit.
+  source). Stated `no_widening`, `no_end_pads`, `no_notch_fill`, and `GENERATED`
+  `pad_blocker` findings continue to be explained via `SignoffReport`
+  (`records.rs`), and full-evidence invariants (`scope` disagreements,
+  `unflagged_ends`, `DMF.5` `UNKNOWN` landings — which also stay strictly
+  unaccepted in the sign-off table even when the block has a `DMF.5` decline —
+  and unexplained `DMF.5` `GENERATED` landings) never inherit.
 - Unexplained `G13LineFinding`s (`SignoffReport.g13_lines`) read drawn
   `cells.binpb` only (no fill, so `removed_fill` retains the baseline) and
   inherit only when `g13.cell != parent.cell`, NO unverified, malformed, or

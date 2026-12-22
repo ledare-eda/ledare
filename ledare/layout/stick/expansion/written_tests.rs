@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Tests of the diagram's other statements as the expansion writes them
-//! (written.rs): `clear`, `cuts`, groups of a placed block, and
+//! (written.rs): `keep_clear`, `cuts`, groups of a placed block, and
 //! `exclude_fill`.
 
 use std::sync::Arc;
@@ -29,7 +29,10 @@ fn a_statement_is_the_layouts_and_a_cuts_where_no_via_stands_says_nothing() {
                 ground := rail(\"vss\", contacts(tail, \"vss\", cuts = \"one\")),
 ",
     )
-    .replace("    ],\n)", "    ],\n    statements = [clear(tail)],\n)");
+    .replace(
+        "    ],\n)",
+        "    ],\n    statements = [keep_clear(tail)],\n)",
+    );
     let found = expanded(&text).unwrap();
     let said: Vec<String> = found
         .statements

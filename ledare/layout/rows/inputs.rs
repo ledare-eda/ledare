@@ -54,14 +54,14 @@ use rows::native::Native;
 use statements::{Relaxed, Stated};
 
 /// The rows' figures that `statements` keep at the PDK's least
-/// (`least_spaces` of "poly" or "diff"), the block's own (`least_rows`):
+/// (`allow_min_space` of "poly" or "diff"), the block's own (`least_rows`):
 /// every layer of each such statement.
 pub fn least_rows(statements: &[Stated]) -> BTreeSet<String> {
     statements
         .iter()
         .filter_map(|s| match s {
             Stated::Relaxation(r)
-                if r.kind == Relaxed::LeastSpaces
+                if r.kind == Relaxed::AllowMinSpace
                     && r.layers.iter().any(|l| l == "poly" || l == "diff") =>
             {
                 Some(r.layers.iter().cloned())

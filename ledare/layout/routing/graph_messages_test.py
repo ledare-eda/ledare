@@ -119,7 +119,7 @@ def _every_kind() -> Graph:
         ),
         distances=(
             Distance("near", "v", "s2", 340),
-            Distance("steps", "landing", "turn", 0, "most_gap(a, b, 0)"),
+            Distance("steps", "landing", "turn", 0, "max_centre_distance(a, b, 0)"),
             Distance("level", "turn", "s1", 120, across_y=True),
         ),
         head_pairs=(
@@ -197,7 +197,7 @@ class GraphMessagesTest(unittest.TestCase):
             spacings=(Spacing("s", ("x",), ("y",), 2, "spacing(x, y)"),),
             widths=(Width("w", ("x",), 600, label="width(x)"),),
             withins=(Within("c", "s1", "row.a", label="c within row.a"),),
-            distances=(Distance("d", "v", "w", 340, "most_gap(v, w, 340)"),),
+            distances=(Distance("d", "v", "w", 340, "max_centre_distance(v, w, 340)"),),
         )
         bare = Graph(
             nodes=(),

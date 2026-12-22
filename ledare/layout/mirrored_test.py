@@ -44,15 +44,15 @@ from ledare.layout.rows.facing import Facing
 from ledare.layout.rows.placed import AtLeast, Gap
 from ledare.layout.statements import (
     Alike,
+    AllowMinSpace,
     AllowUnrelatedConductors,
     Cleared,
     LeastEnclosures,
     LeastEndCaps,
-    LeastSpaces,
-    LeastWidths,
     NoEndPads,
     NoMatchedEnclosures,
     NoNotchFill,
+    NoWidening,
     Ordered,
     SameMetal,
     Shielded,
@@ -293,12 +293,12 @@ def _typed(kind: type) -> Iterator[tuple[Stated]]:
         ]
     else:
         relaxations = (
-            LeastWidths,
+            NoWidening,
             NoEndPads,
             NoNotchFill,
             LeastEndCaps,
             LeastEnclosures,
-            LeastSpaces,
+            AllowMinSpace,
         )
         made = [
             relaxation((a,) * (k % 2), ("m2", "m3")[: k % 3], b)
@@ -342,7 +342,7 @@ def _as_written() -> Iterator[tuple[Any]]:
         yield (Shielded(cast(str, word), "vss"),)
     for gap in (("a",), ("a", 1), "ab", ["a", "b"], ("a", "b", "c")):
         yield (Alike(cast(Any, (gap, ("c", "d"))), "why"),)
-        yield (LeastSpaces(cast(Any, gap), cast(Any, gap), cast(str, gap)),)
+        yield (AllowMinSpace(cast(Any, gap), cast(Any, gap), cast(str, gap)),)
 
 
 def _texts(statement: Any, found: Any) -> None:
@@ -378,9 +378,9 @@ def _widened_sides(nets: list[str], nm: int, layers: list[str], found: Any) -> N
     _equal(tuple(found), (list(w.nets), w.nm, list(w.layers)))
 
 
-def _covers() -> Iterator[tuple[LeastSpaces, str, str, str]]:
+def _covers() -> Iterator[tuple[AllowMinSpace, str, str, str]]:
     for nets, layers in itertools.product(((), ("a",), ("a", "b")), ((), ("m2",))):
-        statement = LeastSpaces(nets, layers, "why")
+        statement = AllowMinSpace(nets, layers, "why")
         for a, b, layer in itertools.product(("a", "b", "c"), ("b", "c"), ("m2", "m3")):
             yield statement, a, b, layer
 
@@ -484,7 +484,7 @@ CASES: dict[str, tuple[str, CaseGenerator, Callable[..., None]]] = {
     "statements::Spaced::sorted": ("statements.spaced", _spacings, _spaced_sides),
     "statements::Widened::sorted": ("statements.widened", _widths, _widened_sides),
     "statements::Relaxation::covers": (
-        "LeastSpaces.covers",
+        "AllowMinSpace.covers",
         _covers,
         lambda s, a, b, layer, f: _equal(f, s.covers(a, b, layer)),
     ),
@@ -505,8 +505,8 @@ CASES: dict[str, tuple[str, CaseGenerator, Callable[..., None]]] = {
             ("TwoCuts", "TwoCuts.__str__", TwoCuts),
             (
                 "Relaxation",
-                "LeastWidths.__str__, ..., LeastSpaces.__str__",
-                LeastSpaces,
+                "NoWidening.__str__, ..., AllowMinSpace.__str__",
+                AllowMinSpace,
             ),
             ("NoMatchedEnclosures", "NoMatchedEnclosures.__str__", NoMatchedEnclosures),
             ("Ordered", "Ordered.__str__", Ordered),

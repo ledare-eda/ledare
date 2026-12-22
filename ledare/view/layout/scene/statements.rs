@@ -1223,7 +1223,7 @@ fn statement_from_proto(
                 .map(|&ei| OverlayKind::Band {
                     l: entities[ei].l_box,
                     p: entities[ei].p_box,
-                    label: format!("clear({})", entities[ei].name),
+                    label: format!("keep_clear({})", entities[ei].name),
                     tone: "clear".to_owned(),
                 })
                 .collect();
@@ -1231,7 +1231,10 @@ fn statement_from_proto(
                 id: format!("stmt-{idx}"),
                 kind: "cleared".to_owned(),
                 badge: "CLR".to_owned(),
-                title: format!("clear({})", c.rows.join(", ")),
+                title: match c.rows.as_slice() {
+                    [first, .., last] => format!("keep_clear({first}, through = {last})"),
+                    rows => format!("keep_clear({})", rows.join(", ")),
+                },
                 source: String::new(),
                 why: String::new(),
                 detail: format!(
@@ -1526,14 +1529,14 @@ fn statement_from_proto(
                 overlays: Vec::new(),
             })
         }
-        statement::Kind::LeastWidths(r) => {
-            relaxation_stmt(idx, "least_widths", "RLX", r, net_index, entity_by_name)
+        statement::Kind::NoWidening(r) => {
+            relaxation_stmt(idx, "no_widening", "RLX", r, net_index, entity_by_name)
         }
         statement::Kind::NoEndPads(r) => {
             relaxation_stmt(idx, "no_end_pads", "RLX", r, net_index, entity_by_name)
         }
-        statement::Kind::LeastSpaces(r) => {
-            relaxation_stmt(idx, "least_spaces", "RLX", r, net_index, entity_by_name)
+        statement::Kind::AllowMinSpace(r) => {
+            relaxation_stmt(idx, "allow_min_space", "RLX", r, net_index, entity_by_name)
         }
         statement::Kind::LeastEndCaps(r) => {
             relaxation_stmt(idx, "least_end_caps", "RLX", r, net_index, entity_by_name)

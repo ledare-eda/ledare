@@ -19,8 +19,8 @@ units = (
     if p().cc_multiplier == 1
     else "CCa CCa | CCb CCb" if p().cc_multiplier == 2 else "CCa CCa CCa | CCb CCb CCb"
 )
-x_pin_gap = 2600
-out_pin_gap = 4000
+x_pin_distance = 2600
+out_pin_distance = 4000
 
 
 def bias_cell():
@@ -393,11 +393,11 @@ def input_stage():
             ),
         ],
         statements = [
-            clear(quad1, quad2),
-            clear(load1, load2),
+            keep_clear(quad1, through = quad2),
+            keep_clear(load1, through = load2),
             same_metal(["M1", "M2"], coverage = "equal"),
             same_metal(["M3", "M4"], coverage = "equal"),
-            most_gap(xa_p, xb_p, x_pin_gap),
+            max_centre_distance(xa_p, xb_p, x_pin_distance),
             min_width(["vdd"], 1600 if gf180 else 600, layers = ["m2"]),
         ],
     )
@@ -566,8 +566,8 @@ def output_stage():
             ),
         ],
         statements = [
-            most_gap(xa_p, xb_p, x_pin_gap),
-            most_gap(outp_p, outn_p, out_pin_gap),
+            max_centre_distance(xa_p, xb_p, x_pin_distance),
+            max_centre_distance(outp_p, outn_p, out_pin_distance),
         ],
     )
 
@@ -797,8 +797,8 @@ def compensation_stage():
                 p().cc_multiplier <= 3,
                 why = "the compensation's row writes at most three units of each capacitor",
             ),
-            most_gap(xa_p, xb_p, x_pin_gap),
-            most_gap(outp_p, outn_p, out_pin_gap),
+            max_centre_distance(xa_p, xb_p, x_pin_distance),
+            max_centre_distance(outp_p, outn_p, out_pin_distance),
         ],
     )
 
@@ -1055,7 +1055,7 @@ def cmfb_stage():
             ),
         ],
         statements = [
-            clear(pair_c1, pair_c2),
+            keep_clear(pair_c1, through = pair_c2),
             same_metal(["M11", "M12"], coverage = "equal"),
         ],
     )
@@ -1334,9 +1334,9 @@ layout(
         least_gap(input, output, 5500 if gf180 else 4500),
         least_gap(output, compensation, 5000 if gf180 else 4500),
         least_gap(compensation, cmfb, 3000),
-        most_gap(inp_i_c, cmfb_ir, 7000),
-        most_gap(cm_ccr, nb_cl, 1300),
-        most_gap(nb_cl, cm_cm_c, 3600),
+        max_centre_distance(inp_i_c, cmfb_ir, 7000),
+        max_centre_distance(cm_ccr, nb_cl, 1300),
+        max_centre_distance(nb_cl, cm_cm_c, 3600),
         above(vdd_il_t, vdd_il_p),
         above(vdd_ir_t, vdd_ir_p),
         above(ib_i_t, ib_i_p),

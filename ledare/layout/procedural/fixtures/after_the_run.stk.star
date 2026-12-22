@@ -15,4 +15,4 @@ def layout():
         rail("ground", "vss"),
     ])
     terminal("unmet", source = "ground.rail")
-    least_spaces(nets = ["outn"], layers = ["m3"], why = "outn's track is dense")
+    allow_min_space(nets = ["outn"], layers = ["m3"], why = "outn's track is dense")

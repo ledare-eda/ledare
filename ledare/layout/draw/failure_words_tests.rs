@@ -1505,7 +1505,7 @@ fn facing_unpaired_note_distinguishes_column_placement_and_skips_scripts() {
     );
 
     // 2. Column landing over only one of the two facing vias (cross-bracket or
-    // narrowed by `over`).
+    // narrowed by `centred_on`).
     let split = expanded_with(
         base_graph(vec![via_node("c@t3", Some(("vu", "vu")))]),
         frame_with(vec!["vu", "vl"], vec!["c@t3"]),
@@ -1518,7 +1518,7 @@ fn facing_unpaired_note_distinguishes_column_placement_and_skips_scripts() {
         "{said}"
     );
 
-    // 3. Column rising directly from one of the vias (`over`).
+    // 3. Column rising directly from one of the vias (`centred_on`).
     let on_via = expanded_with(base_graph(vec![]), frame_with(vec!["vu", "vl"], vec!["vu"]));
     let said = located(&failure, &on_via, b"", "f.stk", "diagram").expect("located");
     assert!(
@@ -1602,7 +1602,7 @@ fn facing_unpaired_note_distinguishes_column_placement_and_skips_scripts() {
         "{cut_said}"
     );
 
-    // 8. A column rising directly (`over`) from an intermediate contact via
+    // 8. A column rising directly (`centred_on`) from an intermediate contact via
     // between `vu` and `vl` has an incoming pin escape and must not be
     // misreported as a column written between them.
     let mut over_mid_graph = base_graph(vec![pin_node("pm"), via_node("vm", None)]);

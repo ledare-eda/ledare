@@ -333,9 +333,9 @@ fn stated_why<'s>(statements: &'s [RelaxationStatement], net: &str, layer: &str)
 fn least_width_lines(tree: &Tree, tech: &Tech, cell: usize) -> Result<Vec<LeastLine>, Failure> {
     let geometry = tree.geometry(cell);
     let mut drawn_by: HashMap<&str, &[RelaxationStatement]> = HashMap::new();
-    drawn_by.insert("", &geometry.least_widths);
+    drawn_by.insert("", &geometry.no_widening);
     for scope in &geometry.subcells {
-        drawn_by.insert(&scope.path, &scope.least_widths);
+        drawn_by.insert(&scope.path, &scope.no_widening);
     }
     let rects = &tree.cells()[cell].rects;
     let mut at: HashMap<Line<'_>, usize> = HashMap::new();

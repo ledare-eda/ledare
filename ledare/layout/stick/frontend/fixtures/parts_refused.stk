@@ -6,10 +6,10 @@ layout(
         frame(
             columns = [
                 left_end(pair),
-                a := column("outn", over = inner(contact_set(pair, "outn"))),
-                b := column("outp", over = outer(contact_set(right(pair), "outp"), "two")),
-                c := column("outp", over = inner(left(pair))),
-                d := column("outp", over = inner(contact_set(right(pair), "outp"), 1, 2)),
+                a := column("outn", centred_on = inner(contact_set(pair, "outn"))),
+                b := column("outp", centred_on = outer(contact_set(right(pair), "outp"), "two")),
+                c := column("outp", centred_on = inner(left(pair))),
+                d := column("outp", centred_on = inner(contact_set(right(pair), "outp"), 1, 2)),
                 right_end(pair),
             ],
             rows = [

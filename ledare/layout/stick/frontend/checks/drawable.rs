@@ -66,7 +66,7 @@ struct RunItem<'v> {
 }
 
 impl<'v> RunItem<'v> {
-    /// Its contacts of the set that `over` names.
+    /// Its contacts of the set that `centred_on` names.
     fn contacts_of(&self, over: &ContactSet) -> impl Iterator<Item = &RunSet<'v>> {
         self.sets
             .iter()
@@ -141,7 +141,7 @@ struct Landed<'v> {
     joins: BTreeMap<(Id, JoinHeight), Vec<Joined<'v>>>,
     /// The columns that something lists.
     listed: BTreeSet<Id>,
-    /// The columns that a run places on the sets that their `over` names.
+    /// The columns that a run places on the sets that their `centred_on` names.
     placed: BTreeSet<Id>,
 }
 
@@ -166,7 +166,7 @@ impl<'a> Checker<'a> {
     /// its net), or whose `pin = True` has no piece; a column in brackets
     /// with sets that something else joins at that height, or that isn't
     /// above its run's layer, but on it where the sets are a row of cells'
-    /// pins alone, which it stands on; an `over` that no run places, or a
+    /// pins alone, which it stands on; a `centred_on` that no run places, or a
     /// whole set's whose run joins some of its parts outside the column's
     /// brackets; a column on m1 that lands on a rail; a diode, or a strap
     /// over a transistor's contacts, on another layer than m1; a strap on m1
@@ -363,7 +363,7 @@ impl<'a> Checker<'a> {
                 let column = self.v.via(via).column;
                 landed.listed.insert(column);
                 if among {
-                    if let Some(over) = &self.v.column(column).over
+                    if let Some(over) = &self.v.column(column).centred_on
                         && item.contacts_of(over).next().is_some()
                     {
                         landed.placed.insert(column);
@@ -388,7 +388,7 @@ impl<'a> Checker<'a> {
     }
 
     /// Checks that the brackets that list `column`, `run`'s item `k`, hold
-    /// the contacts that its `over` names of a set in them.
+    /// the contacts that its `centred_on` names of a set in them.
     fn over_in_brackets(&mut self, run: &Run, k: usize, column: Id, over: &ContactSet) {
         let in_brackets = &run.items[k];
         let has_site_filter = over.pins.as_ref().is_some_and(PinFilter::uses_sites)
@@ -402,7 +402,7 @@ impl<'a> Checker<'a> {
         if has_site_filter {
             // Site-level filters (`only_sites`, `without_sites`, or keyed
             // `site(...)` entries) depend on placed child site membership and
-            // are checked during expansion once the full `over` contact set is
+            // are checked during expansion once the full `centred_on` contact set is
             // resolved.
         } else if has_filter && over.parts.is_empty() && self.filterable_row(over.of.band) {
             let mut held = BTreeSet::new();
@@ -414,11 +414,11 @@ impl<'a> Checker<'a> {
                 self.fail(
                     over.range,
                     format!(
-                        "{}'s `over` names pin \"{dev}.{term}\" of {}'s \
+                        "{}'s `centred_on` names pin \"{dev}.{term}\" of {}'s \
                          contacts of {:?}, which the joins in brackets with \
                          it don't take: a column stands over contacts that \
                          its brackets hold, so list it in brackets with the \
-                         join that takes them, or narrow `over` with \
+                         join that takes them, or narrow `centred_on` with \
                          `only`/`without`",
                         self.name(column),
                         self.whose(over.of),
@@ -427,7 +427,7 @@ impl<'a> Checker<'a> {
                 );
             }
         } else {
-            // A whole set's `over` stands the column on the
+            // A whole set's `centred_on` stands the column on the
             // set's middle, which brackets that hold some of
             // its parts alone don't take.
             let outside = run
@@ -439,12 +439,12 @@ impl<'a> Checker<'a> {
                 self.fail(
                     over.range,
                     format!(
-                        "{}'s `over` stands it on the middle of {}'s \
+                        "{}'s `centred_on` stands it on the middle of {}'s \
                          contacts of {:?}, but this run joins some of them \
                          outside the brackets that list it: a column stands \
                          over contacts that its brackets hold, so list it in \
                          brackets with every part of the set, or name in \
-                         `over` a part of those in its brackets",
+                         `centred_on` a part of those in its brackets",
                         self.name(column),
                         self.whose(over.of),
                         over.net
@@ -540,7 +540,7 @@ impl<'a> Checker<'a> {
     }
 
     /// Checks that `column`, `id`, joins something, or runs from edge to
-    /// edge as its net's pin, and that a run places it on what its `over`
+    /// edge as its net's pin, and that a run places it on what its `centred_on`
     /// names.
     fn column_is_drawn(&mut self, id: Id, column: &Column, range: Span, landed: &Landed) {
         // Both edges, as `to` may name one twice.
@@ -559,8 +559,8 @@ impl<'a> Checker<'a> {
         }
         // From edge to edge, with nothing that lists it, it
         // reaches no terminal, and only an interface export names its net.
-        // Either refusal leaves the `over` check to run, as an
-        // `over` that a `when` left unplaced is a fault of its own.
+        // Either refusal leaves the `centred_on` check to run, as an
+        // `centred_on` that a `when` left unplaced is a fault of its own.
         else if unlisted && !self.v.is_interface_exported(id) {
             let pin = if self.facts.ports.contains_key(&column.net) {
                 "export it in `interface(ports = [...])`, as a cell passes a net through, "
@@ -579,14 +579,14 @@ impl<'a> Checker<'a> {
                 ),
             );
         }
-        if let Some(over) = &column.over
+        if let Some(over) = &column.centred_on
             && !landed.placed.contains(&id)
         {
             self.fail(
                 over.range,
                 format!(
                     "no wire or strap lists {} in brackets with the contacts that \
-                     its `over` names, so nothing places it on them",
+                     its `centred_on` names, so nothing places it on them",
                     self.name(id)
                 ),
             );

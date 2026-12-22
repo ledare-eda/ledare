@@ -151,7 +151,7 @@ impl Placed {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Goes {
     /// Among the statements that the rows draw by: the parameters', and
-    /// each `least_spaces` of the rows' poly or diffusion figures.
+    /// each `allow_min_space` of the rows' poly or diffusion figures.
     Rows,
     /// Among the layout's statements, which the `Expanded` holds.
     Layout,

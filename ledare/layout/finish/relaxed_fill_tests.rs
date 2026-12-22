@@ -55,7 +55,7 @@ fn room(bbox: Rect) -> Room {
         separations: vec![],
         keep_off: vec![],
         capacitor_bases: Bases::default(),
-        least_spaces: vec![],
+        allow_min_space: vec![],
         deck_plates: DeckPlates::default(),
         plate_metal: PlateMetal::default(),
         wide_metal: Default::default(),

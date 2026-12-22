@@ -10979,7 +10979,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: least_widths(nets=\"y\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: no_widening(nets=\"y\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
   }
 }
 cases {
@@ -10987,7 +10987,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout declares can\'t be placed:\ntop: least_widths(nets=\"y\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout declares can\'t be placed:\ntop: no_widening(nets=\"y\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
   }
 }
 cases {
@@ -10995,7 +10995,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout\'s subcell inv declares can\'t be placed:\ntop: least_widths(nets=\"y\", layers=\"poly\", why=\'DFM\'): unknown layers poly\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout\'s subcell inv declares can\'t be placed:\ntop: no_widening(nets=\"y\", layers=\"poly\", why=\'DFM\'): unknown layers poly\n"
   }
 }
 cases {
@@ -11003,7 +11003,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: least_widths(nets=\"vdd\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: no_widening(nets=\"vdd\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
   }
 }
 cases {
@@ -11011,7 +11011,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"m1\", why=\'DFM\'): top has no net \'nowhere\'\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: no_widening(nets=\"nowhere\", layers=\"m1\", why=\'DFM\'): top has no net \'nowhere\'\n"
   }
 }
 cases {
@@ -11019,7 +11019,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"poly\", why=\'DFM\'): top has no net \'nowhere\'\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: no_widening(nets=\"nowhere\", layers=\"poly\", why=\'DFM\'): top has no net \'nowhere\'\n"
   }
 }
 cases {
@@ -11054,7 +11054,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: least_widths(nets=\"a\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: no_widening(nets=\"a\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
   }
 }
 cases {
@@ -11070,7 +11070,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"poly\", why=\'DFM\'): top has no net \'nowhere\'\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram declares can\'t be placed:\ntop: no_widening(nets=\"nowhere\", layers=\"poly\", why=\'DFM\'): top has no net \'nowhere\'\n"
   }
 }
 cases {
@@ -11098,7 +11098,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram declares can\'t be placed:\ntop: least_widths(nets=\"vdd\", layers=\"poly\", why=\'DFM\'): unknown layers poly\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram declares can\'t be placed:\ntop: no_widening(nets=\"vdd\", layers=\"poly\", why=\'DFM\'): unknown layers poly\n"
   }
 }
 cases {
@@ -11179,7 +11179,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"m9\", why=\'DFM\'): top has no net \'nowhere\'\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: no_widening(nets=\"nowhere\", layers=\"m9\", why=\'DFM\'): top has no net \'nowhere\'\n"
   }
 }
 cases {
@@ -11207,7 +11207,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout declares can\'t be placed:\ntop: least_widths(nets=\"vdd\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout declares can\'t be placed:\ntop: no_widening(nets=\"vdd\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
   }
 }
 cases {
@@ -11215,7 +11215,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout declares can\'t be placed:\ntop: least_widths(nets=\"vdd\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout declares can\'t be placed:\ntop: no_widening(nets=\"vdd\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
   }
 }
 cases {
@@ -11277,7 +11277,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram declares can\'t be placed:\ntop: least_widths(nets=\"y\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram declares can\'t be placed:\ntop: no_widening(nets=\"y\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
   }
 }
 cases {
@@ -11340,7 +11340,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout declares can\'t be placed:\ntop: least_widths(nets=\"y\", layers=\"poly\", why=\'DFM\'): unknown layers poly\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout declares can\'t be placed:\ntop: no_widening(nets=\"y\", layers=\"poly\", why=\'DFM\'): unknown layers poly\n"
   }
 }
 cases {
@@ -11348,7 +11348,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout\'s subcell inv declares can\'t be placed:\ntop: least_widths(nets=\"vdd\", layers=\"poly\", why=\'DFM\'): unknown layers poly\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout\'s subcell inv declares can\'t be placed:\ntop: no_widening(nets=\"vdd\", layers=\"poly\", why=\'DFM\'): unknown layers poly\n"
   }
 }
 cases {
@@ -11356,7 +11356,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout declares can\'t be placed:\ntop: least_widths(nets=\"y\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout declares can\'t be placed:\ntop: no_widening(nets=\"y\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
   }
 }
 cases {
@@ -11364,7 +11364,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"m9\", why=\'DFM\'): top has no net \'nowhere\'\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: no_widening(nets=\"nowhere\", layers=\"m9\", why=\'DFM\'): top has no net \'nowhere\'\n"
   }
 }
 cases {
@@ -11398,7 +11398,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"m1\", why=\'DFM\'): top has no net \'nowhere\'\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: no_widening(nets=\"nowhere\", layers=\"m1\", why=\'DFM\'): top has no net \'nowhere\'\n"
   }
 }
 cases {
@@ -11443,7 +11443,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram declares can\'t be placed:\ntop: least_widths(nets=\"a\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram declares can\'t be placed:\ntop: no_widening(nets=\"a\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
   }
 }
 cases {
@@ -11461,7 +11461,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout\'s subcell inv declares can\'t be placed:\ntop: least_widths(nets=\"vdd\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout\'s subcell inv declares can\'t be placed:\ntop: no_widening(nets=\"vdd\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
   }
 }
 cases {
@@ -11523,7 +11523,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout\'s subcell inv declares can\'t be placed:\ntop: least_widths(nets=\"a\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout\'s subcell inv declares can\'t be placed:\ntop: no_widening(nets=\"a\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
   }
 }
 cases {
@@ -11653,7 +11653,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"m1\", why=\'DFM\'): top has no net \'nowhere\'\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram declares can\'t be placed:\ntop: no_widening(nets=\"nowhere\", layers=\"m1\", why=\'DFM\'): top has no net \'nowhere\'\n"
   }
 }
 cases {
@@ -11661,7 +11661,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram declares can\'t be placed:\ntop: least_widths(nets=\"y\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram declares can\'t be placed:\ntop: no_widening(nets=\"y\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
   }
 }
 cases {
@@ -11777,7 +11777,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"m1\", why=\'DFM\'): top has no net \'nowhere\'\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout declares can\'t be placed:\ntop: no_widening(nets=\"nowhere\", layers=\"m1\", why=\'DFM\'): top has no net \'nowhere\'\n"
   }
 }
 cases {
@@ -11822,7 +11822,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout declares can\'t be placed:\ntop: least_widths(nets=\"vdd\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout declares can\'t be placed:\ntop: no_widening(nets=\"vdd\", layers=\"m9\", why=\'DFM\'): unknown layers m9\n"
   }
 }
 cases {
@@ -11830,7 +11830,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout declares can\'t be placed:\ntop: least_widths(nets=\"nowhere\", layers=\"poly\", why=\'DFM\'): top has no net \'nowhere\'\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout declares can\'t be placed:\ntop: no_widening(nets=\"nowhere\", layers=\"poly\", why=\'DFM\'): top has no net \'nowhere\'\n"
   }
 }
 cases {
@@ -11838,7 +11838,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout\'s subcell inv declares can\'t be placed:\ntop: least_widths(nets=\"vdd\", layers=\"poly\", why=\'DFM\'): unknown layers poly\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout\'s subcell inv declares can\'t be placed:\ntop: no_widening(nets=\"vdd\", layers=\"poly\", why=\'DFM\'): unknown layers poly\n"
   }
 }
 cases {
@@ -12327,7 +12327,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram declares can\'t be placed:\ntop: least_spaces(nets=\"y\", layers=\"poly\", why=\'DFM\'): the rows\' poly and diffusion figures are the block\'s, of no net, and of no metal\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram, block.stk (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram declares can\'t be placed:\ntop: allow_min_space(nets=\"y\", layers=\"poly\", why=\'DFM\'): the rows\' poly and diffusion figures are the block\'s, of no net, and of no metal\n"
   }
 }
 cases {
@@ -12335,7 +12335,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout declares can\'t be placed:\ntop: least_spaces(nets=\"y\", layers=\"poly\", why=\'DFM\'): the rows\' poly and diffusion figures are the block\'s, of no net, and of no metal\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout, block.stk.star (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout declares can\'t be placed:\ntop: allow_min_space(nets=\"y\", layers=\"poly\", why=\'DFM\'): the rows\' poly and diffusion figures are the block\'s, of no net, and of no metal\n"
   }
 }
 cases {
@@ -12343,7 +12343,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: least_spaces(nets=\"y\", layers=\"poly\", why=\'DFM\'): the rows\' poly and diffusion figures are the block\'s, of no net, and of no metal\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its stick diagram\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its stick diagram\'s subcell inv declares can\'t be placed:\ntop: allow_min_space(nets=\"y\", layers=\"poly\", why=\'DFM\'): the rows\' poly and diffusion figures are the block\'s, of no net, and of no metal\n"
   }
 }
 cases {
@@ -12351,7 +12351,7 @@ cases {
   status: 1
   stdout {}
   stderr {
-    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout\'s subcell inv declares can\'t be placed:\ntop: least_spaces(nets=\"y\", layers=\"poly\", why=\'DFM\'): the rows\' poly and diffusion figures are the block\'s, of no net, and of no metal\n"
+    whole: "The layout of //blocks/b:b on sky130A can\'t be drawn from its procedural layout\'s subcell inv (step draw): nothing that reads the layout can be built until it can.\n//blocks/b:b: the rows that its procedural layout\'s subcell inv declares can\'t be placed:\ntop: allow_min_space(nets=\"y\", layers=\"poly\", why=\'DFM\'): the rows\' poly and diffusion figures are the block\'s, of no net, and of no metal\n"
   }
 }
 cases {
@@ -12641,48 +12641,48 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "7fd6868e4a55ed5526402fa57d0743e7fd48368ff88773f35bcb7dcfc5d5b8a0"
-    size: 2133
+    sha256: "bc9a4106a7bc343f20bbe20e7fe3e22150b881840e4e3d29fbfc17e16a555a92"
+    size: 2136
     last_line: "The room between the rows that they need couldn\'t be found: LayoutError: an order: unknown or empty object m1"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "eeacf9f364651fe8c1255eff4b6b657782db28ce44776805ce23b9cd19e9cb15"
+  requests: "87c8f9cefae34a3b2a1540353eea45d4381a62b1bd4894e02c89e5e1832cb344"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflict_is_said_with_its_room#0"
   status: 1
   stdout {}
   stderr {
-    sha256: "e5bd1ba558cddb1a5417c460bfa661298a29f9cf8b684e51cac8fbdb6afa7f31"
-    size: 2332
+    sha256: "5ca71eaf9f0ed7735a5ad89342240bc482f0a4b7c041fb7c4b53b41349558709"
+    size: 2335
     last_line: "        ^^^^^^^^^^^^^^^^^^^^^^^^"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#0"
   status: 1
   stdout {}
   stderr {
-    sha256: "e5bd1ba558cddb1a5417c460bfa661298a29f9cf8b684e51cac8fbdb6afa7f31"
-    size: 2332
+    sha256: "5ca71eaf9f0ed7735a5ad89342240bc482f0a4b7c041fb7c4b53b41349558709"
+    size: 2335
     last_line: "        ^^^^^^^^^^^^^^^^^^^^^^^^"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#1"
   status: 1
   stdout {}
   stderr {
-    sha256: "7ea28d7067c76a7859ed02e7a0585862dd7deda2ccdeac0b98f288a97636e761"
-    size: 2023
+    sha256: "59ce64d05f64c3346b0c99344061729da0ff812179d4bedc9d531e693d00ee00"
+    size: 2026
     last_line: "        ^^^^^^^^^^^^^^^^^^^^^^^^"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#2"
@@ -12694,7 +12694,7 @@ cases {
     last_line: "the room\'s metric solve of level 1 reached its work limit, 10 of CP-SAT\'s deterministic units, which applies to each level of a solve and to each query separately, so that what the one that stopped there would need to finish is unknown: it proves nothing of the layouts that the routing states; state some of the lowering\'s open choices"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#3"
@@ -12706,259 +12706,259 @@ cases {
     last_line: "                                       ^^^^^^^^^^^^^^^^^"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#4"
   status: 1
   stdout {}
   stderr {
-    sha256: "90201eedc947504576de51346b77a9d48df37acafcf492635bf9bb54ce100550"
-    size: 2119
+    sha256: "b161189e387a5bfc17998bd0b1ad2e191071634ee334b8f5e69138dff01830f3"
+    size: 2122
     last_line: "The room between the rows that they need couldn\'t be found: IndexError: list index out of range"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#5"
   status: 1
   stdout {}
   stderr {
-    sha256: "8de112953a5bb828c78dcba7365540b8c1797a31bfb32d73edab33d797eca3ad"
-    size: 2106
+    sha256: "c70030ca219ae8bb042dc17e71907fed9b4f0c9b1434a210118cbd080f4bba31"
+    size: 2109
     last_line: "The room between the rows that they need couldn\'t be found: LayoutError: a refusal"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#6"
   status: 1
   stdout {}
   stderr {
-    sha256: "813661a1f4c764d9d2ad93f8b35d5b987e45c52c60e51f140f27ad4a7c082531"
-    size: 2179
+    sha256: "106caa66ebdfc40a20458aa7b16bc4850192e7ba3b2f699243d048ea03f85bdf"
+    size: 2182
     last_line: "The room between the rows that they need couldn\'t be found: Unanchored: no lower anchor for [\'m1.y\']; add a spatial relation to a terminal or placed object"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#7"
   status: 1
   stdout {}
   stderr {
-    sha256: "904ea1c55c39e8efa763d02ed3feb8418940b2d962da46ef75cee413dd794042"
-    size: 2247
+    sha256: "2c0e890a70687a6877afcaf6c576028a54282fa3a931549129afe48c1ae89a1a"
+    size: 2250
     last_line: "The room between the rows that they need couldn\'t be found: BoxDependent: the values that the metric solve found for [\'m1.y\'] hold only with other coordinates beyond half its box, which nothing anchors: the box decides them"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#8"
   status: 1
   stdout {}
   stderr {
-    sha256: "590a36c44b8be943c826621e847f108368ee7862d99eda0fb41c0e8b5d2b4a16"
-    size: 2420
+    sha256: "54d568c321ab8e137aa2db1373812e7568d731c3325beae4e96a640008360005"
+    size: 2423
     last_line: "The room between the rows that they need couldn\'t be found: Unproven: native.ground.rail (m1, s) and m1.d (m1, s): the net\'s metal meets itself corner to corner there 0.1 um apart, under m1\'s least width of 0.14 um, which DRC finds as a width; add a spatial order between the relevant segments, junctions or placed objects that keeps them apart, or change the explicit path. No detour was chosen."
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#9"
   status: 1
   stdout {}
   stderr {
-    sha256: "a79267e6204e04a544397f58f084f84e363e4dbcd2890d5dba7adaa7ed46d6d9"
-    size: 2106
+    sha256: "3a0630dd8680b72bcbdecc80728898196f74316412c1e456c8d4af77912355d7"
+    size: 2109
     last_line: "The room between the rows that they need couldn\'t be found: UnspecifiedGeometry: u"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#10"
   status: 1
   stdout {}
   stderr {
-    sha256: "b031acca7c1c282fee20124cb09165085d1b457bbff898820b30b8f3e8a9e720"
-    size: 2092
+    sha256: "7a5dd0aeb1b03061d54f2a0e8b7e84f7241b1e89d8af2e587556fc50f3e2b954"
+    size: 2095
     last_line: "The room between the rows that they need couldn\'t be found: Fault: f"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#11"
   status: 1
   stdout {}
   stderr {
-    sha256: "aeaee01f0fa0debe404eac0b0a59e021d8ad28f3897ea82a324d0d30582d348a"
-    size: 2096
+    sha256: "9766e89cdf46105bcf02319ae65a4366d0031ad6687d1c84e94b80793ee1ca46"
+    size: 2099
     last_line: "The room between the rows that they need couldn\'t be found: CellError: c"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#12"
   status: 1
   stdout {}
   stderr {
-    sha256: "39d24c2eef030b346672005fb4c163ffdf18dd9a79a55a9d4daf83c280ba6da6"
-    size: 2096
+    sha256: "4ae4b4953a0651adab4587418aab231a72723e42577f65b149a544c07ec677bd"
+    size: 2099
     last_line: "The room between the rows that they need couldn\'t be found: TechError: t"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#13"
   status: 1
   stdout {}
   stderr {
-    sha256: "b771b2d1d033dae75b606caa63af612eb5069a82ef29d9ec68e6c7ee210571fc"
-    size: 2747
+    sha256: "cde6a9c5ea884dd9401a4613c10b77ac2cc4a2c3a2a5469f8934f1a5dcd6afa2"
+    size: 2753
     last_line: "  ground above m1 as placed (160 nm, stated 0 nm), pinned: $row.ground <= 0.95 um"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#14"
   status: 1
   stdout {}
   stderr {
-    sha256: "c505bef5c3fe03f244cf75bdbeb313680bb8a4967f4ef70c7fc902e986632983"
-    size: 2132
+    sha256: "5c7137d0b04227f2804290a37d19fc218f547a0b753d9d2bd70357b86c07d8ab"
+    size: 2135
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the room\'s request gave a Decision"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#15"
   status: 1
   stdout {}
   stderr {
-    sha256: "dc4871d2fde20813c885011688976c7f11cfb47ccd383fa8f080cbf4ec69e8f0"
-    size: 2885
+    sha256: "54e4c4c5915b2eae908aa70748b1200c3a80b26ca71606785754d9555729cfc9"
+    size: 2891
     last_line: "  above(t_d, m1): t_d.d/m1.d.sd.1-d_col (conflict.stk:23:30) above row.m1 (conflict.stk:24:17): t_d.d/m1.d.sd.1.via.y >= 0.705 um"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#16"
   status: 1
   stdout {}
   stderr {
-    sha256: "3e3caab98c9b148f0bb35f34af6d9daef09072bc27bf98408ee21d916d5af06a"
-    size: 2934
+    sha256: "3026b2922268390cdd47aacbc31cbfd0e88bba8acc30671bc4fe027aabdbc4c2"
+    size: 2940
     last_line: "  above(t_d, m1): t_d.d/m1.d.sd.1-d_col (conflict.stk:23:30) above row.m1 (conflict.stk:24:17): t_d.d/m1.d.sd.1.via.y >= 0.705 um"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#17"
   status: 1
   stdout {}
   stderr {
-    sha256: "8f81d64355254c0488b593c492bde807cf92607b73cd29b4932c50068f214aa6"
-    size: 2173
+    sha256: "2400492f9020f3ba67c3756180936ae893e89cdd8a0a05331393428f9604841b"
+    size: 2176
     last_line: "The room between the rows and the frames could not be determined because its solve is unanchored: nothing anchors [\'t_d.y\']. No gaps are recommended."
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#18"
   status: 1
   stdout {}
   stderr {
-    sha256: "b9ad69de554c056625a3ccffeac3a8c34c599ff838854de7fc946ca33264ffcf"
-    size: 2216
+    sha256: "0a7122f158af85e2a253857de0fba936d7ff72ad493444b854a73a2e3cf58b25"
+    size: 2219
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the lowering wrote a result that its messages refuse: room.conflict.factors.factors[0]: \'x\', not an integer in decimal"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#19"
   status: 1
   stdout {}
   stderr {
-    sha256: "45b9fe8fc3cf687730b6fc8981790dba202a3cb0d1ad8e19eec5092e1b9e4ef0"
-    size: 2120
+    sha256: "d022f8c6c08741dc3bad72eef4a128e6fcf2dbbf358f2587816b208dbb616f08"
+    size: 2123
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: thread \'main\' panicked"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#20"
   status: 1
   stdout {}
   stderr {
-    sha256: "93ce3f0514464c58a9e166b2f045366c3bcb7e1ec3dc46e1fe46e90f28f3192b"
-    size: 2114
+    sha256: "c4ac9ed65a4f325a45b015ed1c69ec4bb8e4668d430a9c70153bfd687f35427a"
+    size: 2117
     last_line: "The room between the rows that they need couldn\'t be found: LayoutError: a request\'s words"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#21"
   status: 1
   stdout {}
   stderr {
-    sha256: "babddf42ddac32c653f1c7f95cf815c5e273664a3fc41536577248f8a97292cd"
-    size: 2107
+    sha256: "ac5b4a950640293d86a4c0548ccad224c6a9c6f2a8b11abe1cc615d25fde9210"
+    size: 2110
     last_line: "The room between the rows that they need couldn\'t be found: OSError: lower: its I/O"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#22"
   status: 1
   stdout {}
   stderr {
-    sha256: "02fd8c4c7713180f25a658da368a8107a2a8c8ce076789ba10a78ede99b5c3cf"
-    size: 2229
+    sha256: "b9b3b322bb91fffda33ecbe8a1e09d5a40db3930996b451b75d1730b94e4b46a"
+    size: 2232
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the lowering wrote a result that doesn\'t decode: Error parsing message with type \'ledare.lowering.Result\': unexpected end of buffer"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#23"
   status: 1
   stdout {}
   stderr {
-    sha256: "9a7f2625f2c4c0617c498584937a1122b9f33d8ef08de17f00f529b00f8c38ed"
-    size: 1945
+    sha256: "1f8f7c2af39caa8de34dd53606b389546ab3103cea88a2f124364d40dff4a0a5"
+    size: 1948
     last_line: "More room between the rows would let them all hold, at the least ground to m1 460 nm (placed 160): rows\' gaps=[460] nm, top to bottom."
   }
   requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "1e63e75b4bd3073e54e3f00adcefa1af2bba6ada6e75ecea37ed584579641206"
+  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#24"
   status: 1
   stdout {}
   stderr {
-    sha256: "be464d59179df78fed6bfd85032f819573b705d239d2b6feb9292be70df5c7d6"
-    size: 1810
+    sha256: "4c9fd5b246d7506bcc912f25771a469210ad1182ae450a15cfeb04c71d734ca1"
+    size: 1813
     last_line: "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
   }
   requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "1e63e75b4bd3073e54e3f00adcefa1af2bba6ada6e75ecea37ed584579641206"
+  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#25"
@@ -12970,7 +12970,7 @@ cases {
     last_line: "the room\'s metric solve of level 1 reached its work limit, 10 of CP-SAT\'s deterministic units, which applies to each level of a solve and to each query separately, so that what the one that stopped there would need to finish is unknown: it proves nothing of the layouts that the routing states; state some of the lowering\'s open choices"
   }
   requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "1e63e75b4bd3073e54e3f00adcefa1af2bba6ada6e75ecea37ed584579641206"
+  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#26"
@@ -12982,7 +12982,7 @@ cases {
     last_line: "                                       ^^^^^^^^^^^^^^^^^"
   }
   requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "1e63e75b4bd3073e54e3f00adcefa1af2bba6ada6e75ecea37ed584579641206"
+  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#27"
@@ -12995,223 +12995,223 @@ cases {
   failed_input: "<tmp>/tmp*/widened.stk"
   said: "list index out of range"
   requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "1e63e75b4bd3073e54e3f00adcefa1af2bba6ada6e75ecea37ed584579641206"
+  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#28"
   status: 1
   stdout {}
   stderr {
-    sha256: "2dfca6e53e5e1fb48954f7e460b465052212ec9a4c1206451cd7de110c52c48d"
-    size: 1893
+    sha256: "dd58b3af78c2cfb5f15b63663f7efe0bf4330e5feac6b1aaf0f666fe6085a097"
+    size: 1896
     last_line: "The room between the rows that they need couldn\'t be found: LayoutError: a refusal"
   }
   requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "1e63e75b4bd3073e54e3f00adcefa1af2bba6ada6e75ecea37ed584579641206"
+  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#29"
   status: 1
   stdout {}
   stderr {
-    sha256: "7e38459de0a80b746e6c45db90cd73ddc9192f57d51473a416dcb6b9c9eba65f"
-    size: 1966
+    sha256: "7f4bca99a1b9afebc1717e0d463bf787ecf347f1932eea31cf5198f7ef5fdd86"
+    size: 1969
     last_line: "The room between the rows that they need couldn\'t be found: Unanchored: no lower anchor for [\'m1.y\']; add a spatial relation to a terminal or placed object"
   }
   requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "1e63e75b4bd3073e54e3f00adcefa1af2bba6ada6e75ecea37ed584579641206"
+  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#30"
   status: 1
   stdout {}
   stderr {
-    sha256: "f84a565c7f4844d826d838eb4c09b23a779cb1f417455b446e7d6ee1f0642fcd"
-    size: 2034
+    sha256: "856e376e6346d0389325d01d6198797486fabd2720c874887be292494757662d"
+    size: 2037
     last_line: "The room between the rows that they need couldn\'t be found: BoxDependent: the values that the metric solve found for [\'m1.y\'] hold only with other coordinates beyond half its box, which nothing anchors: the box decides them"
   }
   requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "1e63e75b4bd3073e54e3f00adcefa1af2bba6ada6e75ecea37ed584579641206"
+  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#31"
   status: 1
   stdout {}
   stderr {
-    sha256: "27801516019d3f72cf8678e17b40e75e6d6d532c5e835fbe83cecd367df5a51b"
-    size: 2207
+    sha256: "2b3f14f5bddf85532164ee284e69e634f908104591504fbe0ec9002b4ebb5ac4"
+    size: 2210
     last_line: "The room between the rows that they need couldn\'t be found: Unproven: native.ground.rail (m1, s) and m1.d (m1, s): the net\'s metal meets itself corner to corner there 0.1 um apart, under m1\'s least width of 0.14 um, which DRC finds as a width; add a spatial order between the relevant segments, junctions or placed objects that keeps them apart, or change the explicit path. No detour was chosen."
   }
   requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "1e63e75b4bd3073e54e3f00adcefa1af2bba6ada6e75ecea37ed584579641206"
+  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#32"
   status: 1
   stdout {}
   stderr {
-    sha256: "7512ce16ed310d5f510c2eb98dd2beae2f1f385e430804fd78bb04609d9060d1"
-    size: 1893
+    sha256: "545c6a3fd91d9ebed5f7d00ce70e63acb001ef8113a400418b27395ba24fada1"
+    size: 1896
     last_line: "The room between the rows that they need couldn\'t be found: UnspecifiedGeometry: u"
   }
   requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "1e63e75b4bd3073e54e3f00adcefa1af2bba6ada6e75ecea37ed584579641206"
+  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#33"
   status: 1
   stdout {}
   stderr {
-    sha256: "6e1c6d358cee6806b822c72f99d8f09031bf6c72198e19409770502b20994243"
-    size: 1879
+    sha256: "37979cc0f06173ddb1efa217c54a8b29f61c3699a464aff8c64534e3e0344246"
+    size: 1882
     last_line: "The room between the rows that they need couldn\'t be found: Fault: f"
   }
   requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "1e63e75b4bd3073e54e3f00adcefa1af2bba6ada6e75ecea37ed584579641206"
+  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#34"
   status: 1
   stdout {}
   stderr {
-    sha256: "138de9f0fce0e117a49feda1c1c1f3ed9455161d06cf46af21e973459a8abb1a"
-    size: 1883
+    sha256: "522486643f0d3d378c7686078057449fc163cf7037cb448bd14f71c275f1f1ac"
+    size: 1886
     last_line: "The room between the rows that they need couldn\'t be found: CellError: c"
   }
   requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "1e63e75b4bd3073e54e3f00adcefa1af2bba6ada6e75ecea37ed584579641206"
+  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#35"
   status: 1
   stdout {}
   stderr {
-    sha256: "a9847d445dd4f817452cd5018bed76be218455bba3b9cdc8152b0ae0ceb6a62e"
-    size: 1883
+    sha256: "4f393c49461df5aaa812b079eff1b1479e6adddf26359d272ea2be4e578f4eeb"
+    size: 1886
     last_line: "The room between the rows that they need couldn\'t be found: TechError: t"
   }
   requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "1e63e75b4bd3073e54e3f00adcefa1af2bba6ada6e75ecea37ed584579641206"
+  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#36"
   status: 1
   stdout {}
   stderr {
-    sha256: "d8c8b3fd6a8851dc0f02c65794e5c1b42a71e151a6ae9f031ed29b641d663d35"
-    size: 2534
+    sha256: "0553a13effac91c71468221a0ea100756b63b99780a4b2a266571b6c559dc8e2"
+    size: 2540
     last_line: "  ground above m1 as placed (160 nm, stated 0 nm), pinned: $row.ground <= 0.95 um"
   }
   requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "1e63e75b4bd3073e54e3f00adcefa1af2bba6ada6e75ecea37ed584579641206"
+  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#37"
   status: 1
   stdout {}
   stderr {
-    sha256: "ed50c5ea8238add77a12d1612798fb87d9b5902346f3473c02d75900402355f9"
-    size: 1919
+    sha256: "e4345ee0c9c08051e781ce7da13841f651f439aa7aa8caa1b15083028f79a5f2"
+    size: 1922
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the room\'s request gave a Decision"
   }
   requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "1e63e75b4bd3073e54e3f00adcefa1af2bba6ada6e75ecea37ed584579641206"
+  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#38"
   status: 1
   stdout {}
   stderr {
-    sha256: "51f19c3b224939a121a7781e517fd27a1250c75d6c9912a5072f4e19ee6e9031"
-    size: 1876
+    sha256: "8373cdb725d5d8c97a1a81b2280f4ab6eb69c8d0519bc628323a80c7215cfacd"
+    size: 1879
     last_line: "                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
   }
   requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "1e63e75b4bd3073e54e3f00adcefa1af2bba6ada6e75ecea37ed584579641206"
+  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#39"
   status: 1
   stdout {}
   stderr {
-    sha256: "5313a199f742346ebb92d2e7db7e97202fa911742041c3e4d3599b1fca658c78"
-    size: 1908
+    sha256: "f27a5df423b91b7b0c4e3dffca9ee44d2a1b99ffc818f0bc51abc239dacd5a75"
+    size: 1911
     last_line: "                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
   }
   requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "1e63e75b4bd3073e54e3f00adcefa1af2bba6ada6e75ecea37ed584579641206"
+  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#40"
   status: 1
   stdout {}
   stderr {
-    sha256: "a5dc1c17e754976828a69b47434ef3e055d21fbe7c1aa1472afbc481dbf84332"
-    size: 1960
+    sha256: "76c785c5bc367af1cd3e622dd38e806429948151742eabb7a70764b45d4bad0c"
+    size: 1963
     last_line: "The room between the rows and the frames could not be determined because its solve is unanchored: nothing anchors [\'t_d.y\']. No gaps are recommended."
   }
   requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "1e63e75b4bd3073e54e3f00adcefa1af2bba6ada6e75ecea37ed584579641206"
+  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#41"
   status: 1
   stdout {}
   stderr {
-    sha256: "d84f3e46c9b729b7d3bc0d13dfe0c81d5f05254aae86b57fadf288f4ab56494f"
-    size: 2003
+    sha256: "540d0bca01208c7877a34ab179f330626469f07ed701abaced39931041f2301c"
+    size: 2006
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the lowering wrote a result that its messages refuse: room.conflict.factors.factors[0]: \'x\', not an integer in decimal"
   }
   requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "1e63e75b4bd3073e54e3f00adcefa1af2bba6ada6e75ecea37ed584579641206"
+  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#42"
   status: 1
   stdout {}
   stderr {
-    sha256: "ea9e098fb4015300269353f551b57b113bc9d611019a46b23da32865c8d2f851"
-    size: 1907
+    sha256: "230367823bea9a37a87b9a3c7fb64601ff7d34b0946f35843eab71cd9be64980"
+    size: 1910
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: thread \'main\' panicked"
   }
   requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "1e63e75b4bd3073e54e3f00adcefa1af2bba6ada6e75ecea37ed584579641206"
+  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#43"
   status: 1
   stdout {}
   stderr {
-    sha256: "c2996ae800c220236f25d1117a9b9d667fe19f50fea9774cfa731f88bfa5511a"
-    size: 1901
+    sha256: "a229872c44a5f6bd3bf05e7348d1c43d7636d7899c5ca11fd9da023a52402eaa"
+    size: 1904
     last_line: "The room between the rows that they need couldn\'t be found: LayoutError: a request\'s words"
   }
   requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "1e63e75b4bd3073e54e3f00adcefa1af2bba6ada6e75ecea37ed584579641206"
+  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#44"
   status: 1
   stdout {}
   stderr {
-    sha256: "4512552fcd5c450cb7c38e58f51112a195ee0e46744db19543748ebe3ee337d8"
-    size: 1894
+    sha256: "23978b02c7e04cfb77875acb8d1735072d8922741a9540e2c3b3c2005eb7e26a"
+    size: 1897
     last_line: "The room between the rows that they need couldn\'t be found: OSError: lower: its I/O"
   }
   requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "1e63e75b4bd3073e54e3f00adcefa1af2bba6ada6e75ecea37ed584579641206"
+  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#45"
   status: 1
   stdout {}
   stderr {
-    sha256: "a62bfa40fd90dbf85d98a5d7ea55104ffa84c4f450c9155a61d250385249d03e"
-    size: 2016
+    sha256: "a07d85e79ea2909c9d4c473716e297857149965db07b1b06b4eda29c1bd340cd"
+    size: 2019
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the lowering wrote a result that doesn\'t decode: Error parsing message with type \'ledare.lowering.Result\': unexpected end of buffer"
   }
   requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "1e63e75b4bd3073e54e3f00adcefa1af2bba6ada6e75ecea37ed584579641206"
+  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_coordinate_near_64_bits_is_applied_alike#0"
@@ -13573,13 +13573,13 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "9a7f2625f2c4c0617c498584937a1122b9f33d8ef08de17f00f529b00f8c38ed"
-    size: 1945
+    sha256: "1f8f7c2af39caa8de34dd53606b389546ab3103cea88a2f124364d40dff4a0a5"
+    size: 1948
     last_line: "More room between the rows would let them all hold, at the least ground to m1 460 nm (placed 160): rows\' gaps=[460] nm, top to bottom."
   }
   requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
   requests: "41805908770deb579ae10128c8a64ad4ce65d1b6535cea9eadbf8d493b57d762"
-  requests: "1e63e75b4bd3073e54e3f00adcefa1af2bba6ada6e75ecea37ed584579641206"
+  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
 }
 cases {
   name: "__main__.LoweringTest.test_a_file_that_cant_be_written_ends_both_alike#0"
@@ -14552,12 +14552,12 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "820b8db9cc907ef5341398797b16ffa458fee3e69c5d414210b69c668053e83e"
-    size: 2436
+    sha256: "6a6e1a767256679a5762be0dfbadc69dee6a86888cda60b2f84989da8c3b6174"
+    size: 2439
     last_line: "        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_subcells_cells_that_no_build_draws_are_refused_alike#0"
@@ -16396,24 +16396,24 @@ cases {
   status: 1
   stdout {}
   stderr {
-    sha256: "e5bd1ba558cddb1a5417c460bfa661298a29f9cf8b684e51cac8fbdb6afa7f31"
-    size: 2332
+    sha256: "5ca71eaf9f0ed7735a5ad89342240bc482f0a4b7c041fb7c4b53b41349558709"
+    size: 2335
     last_line: "        ^^^^^^^^^^^^^^^^^^^^^^^^"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_the_lowerings_limits_reach_each_request_the_rooms_too#1"
   status: 1
   stdout {}
   stderr {
-    sha256: "e5bd1ba558cddb1a5417c460bfa661298a29f9cf8b684e51cac8fbdb6afa7f31"
-    size: 2332
+    sha256: "5ca71eaf9f0ed7735a5ad89342240bc482f0a4b7c041fb7c4b53b41349558709"
+    size: 2335
     last_line: "        ^^^^^^^^^^^^^^^^^^^^^^^^"
   }
   requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "3e0a771f0ccb0ddf763f99bf3f51ea1150e4c282709950e8a339ecfa9fc706ae"
+  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
 }
 cases {
   name: "__main__.LoweringTest.test_what_the_layout_states_is_checked_alike#0"
@@ -16583,7 +16583,7 @@ cases {
   stdout {}
   stderr {}
   placed {
-    sha256: "4fc4ca1bcd12842bbbfe433dc290273e8b500701a42bd1bcdcf0453c7c47ff35"
+    sha256: "c689661a2ff8f667aeb1bd36b1e59902d1bb6f0adbc788b12c453515789ce08c"
     stated: 2
     drawn { name: "M1" count: 1 }
     rows: "ground"

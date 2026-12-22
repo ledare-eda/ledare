@@ -376,7 +376,7 @@ class SubcellScope:
     gaps_alike: tuple[GapsAlikeStatement, ...] = ()
     single_cuts: tuple[SingleCutsStatement, ...] = ()
     no_end_pads: tuple[RelaxationStatement, ...] = ()
-    least_widths: tuple[RelaxationStatement, ...] = ()
+    no_widening: tuple[RelaxationStatement, ...] = ()
     named_cuts: tuple[NamedCut, ...] = ()
     allow_unrelated_conductors: tuple[AllowUnrelatedStatement, ...] = ()
     instances: tuple[str, ...] = ()
@@ -418,7 +418,7 @@ class Cell(CellBase):
         # each statement with its reason, and the cuts of the vias that
         # they name (see cell.proto).
         self.single_cuts: list[SingleCutsStatement] = []
-        self.least_widths: list[RelaxationStatement] = []
+        self.no_widening: list[RelaxationStatement] = []
         self.no_matched_enclosures: list[NoMatchedEnclosuresStatement] = []
         # The matched groups over whose gates the block allows other nets'
         # conductors, each with its reason (see cell.proto).
@@ -563,7 +563,7 @@ class Cell(CellBase):
         for drawn in self.units:
             geometry.units.add(devices=drawn.devices, count=drawn.count)
         geometry.gaps_alike.extend(_gaps_alike_proto(held) for held in self.gaps_alike)
-        geometry.least_widths.extend(_relaxation_proto(s) for s in self.least_widths)
+        geometry.no_widening.extend(_relaxation_proto(s) for s in self.no_widening)
         geometry.no_end_pads.extend(_relaxation_proto(s) for s in self.no_end_pads)
         geometry.least_rows.extend(_relaxation_proto(s) for s in self.least_rows)
         geometry.top_to_bottom = self.top_to_bottom
@@ -676,7 +676,7 @@ class Cell(CellBase):
             DrawnUnitsRecord(tuple(u.devices), u.count) for u in geometry.units
         ]
         self.gaps_alike = [_gaps_alike_record(s) for s in geometry.gaps_alike]
-        self.least_widths = [_relaxation_record(s) for s in geometry.least_widths]
+        self.no_widening = [_relaxation_record(s) for s in geometry.no_widening]
         self.no_end_pads = [_relaxation_record(s) for s in geometry.no_end_pads]
         self.least_rows = [_relaxation_record(s) for s in geometry.least_rows]
         self.top_to_bottom = geometry.top_to_bottom
@@ -962,7 +962,7 @@ def _scope_proto(scope: SubcellScope) -> cell_pb2.SubcellScope:
         least_rows=[_relaxation_proto(s) for s in scope.least_rows],
         gaps_alike=[_gaps_alike_proto(s) for s in scope.gaps_alike],
         no_end_pads=[_relaxation_proto(s) for s in scope.no_end_pads],
-        least_widths=[_relaxation_proto(s) for s in scope.least_widths],
+        no_widening=[_relaxation_proto(s) for s in scope.no_widening],
         named_cuts=[_named_proto(n) for n in scope.named_cuts],
         allow_unrelated_conductors=[
             cell_pb2.AllowUnrelatedConductors(members=s.members, why=s.why)
@@ -991,7 +991,7 @@ def _scope_record(scope: cell_pb2.SubcellScope) -> SubcellScope:
             for s in scope.single_cuts
         ),
         tuple(_relaxation_record(s) for s in scope.no_end_pads),
-        tuple(_relaxation_record(s) for s in scope.least_widths),
+        tuple(_relaxation_record(s) for s in scope.no_widening),
         tuple(_named_record(n) for n in scope.named_cuts),
         tuple(
             AllowUnrelatedStatement(tuple(s.members), s.why)

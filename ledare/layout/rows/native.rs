@@ -1336,7 +1336,7 @@ fn placed_rings(
 /// net, in turn: a shape of its contacts' top strap, `m1`, that stands
 /// nearer another net's `m1` of the whole row than Ledare's drawn space,
 /// which the rows draw all of their metal at (`least`'s, as a block's
-/// `least_spaces` states it of the rows' poly and diffusion, never of their
+/// `allow_min_space` states it of the rows' poly and diffusion, never of their
 /// metal), or nearer another of its own net's, which it doesn't touch, than
 /// the layer's space, as a half row's growth can't see across its axis,
 /// which the placement and the lowering then take as drawn; and a piece of

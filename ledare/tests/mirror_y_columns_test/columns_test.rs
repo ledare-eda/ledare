@@ -5,7 +5,7 @@
 //! (docs/proposals/done/frame_fill.md, step 7):
 //!
 //! - `paired` pairs `op_c` and `on_c` in `mirror_y(nets = schematic(),
-//!   columns = {op_c: on_c})` without `most_gap`, holding `outp` and `outn`
+//!   columns = {op_c: on_c})` without `max_centre_distance`, holding `outp` and `outn`
 //!   pins at identical x and passing the symmetry report with zero mismatches
 //!   on both `gf180mcuD` and `sky130A`;
 //! - `unpaired` omits `columns = {op_c: on_c}` on the identical schematic and
@@ -256,7 +256,7 @@ fn zero_gap_free_mirror_y_about_track_anchors_both_wires_and_vss_on_both_pdks() 
             panic!("{} has no geometry", top.name);
         };
         // The `m3` `outp` horizontal wire on `t_inp` (`bv` to cell's right edge)
-        // must draw at the exact same y-centre as the `m2` `inp` wire (`most_gap(av, bv, 0)`).
+        // must draw at the exact same y-centre as the `m2` `inp` wire (`max_centre_distance(av, bv, 0)`).
         let right_edge = geometry
             .shapes
             .iter()

@@ -23,7 +23,7 @@ message PlaceRequest {
   // The PDK's descriptor, as the lowering's request holds it.
   ledare.Pdk rules = 1;
   // The rows' figures that the layout keeps at the PDK's least
-  // (`Tech.least_rows`, from `least_spaces` of "poly" or "diff"), sorted.
+  // (`Tech.least_rows`, from `allow_min_space` of "poly" or "diff"), sorted.
   repeated string least_rows = 2;
   Declarations declarations = 3;
   // The layout's module, whose MOSFETs, PDK resistors and PDK capacitors

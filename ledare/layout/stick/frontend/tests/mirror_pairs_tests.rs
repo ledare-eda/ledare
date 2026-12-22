@@ -497,8 +497,8 @@ fn mirror_y_columns_left_of_flush_cell_pins_and_split_columns_left_to_expansion(
         frame(
             columns = [
                 left_end(strips),
-                a := column(\"topn\", over = contact_set(strips, \"topn\")),
-                b := column(\"topp\", over = contact_set(strips, \"topp\")),
+                a := column(\"topn\", centred_on = contact_set(strips, \"topn\")),
+                b := column(\"topp\", centred_on = contact_set(strips, \"topp\")),
                 right_end(strips),
                 ae := column(\"topn\", to = \"bottom\"),
                 be := column(\"topp\", to = \"top\"),
@@ -530,9 +530,9 @@ fn mirror_y_columns_left_of_flush_cell_pins_and_split_columns_left_to_expansion(
         frame(
             columns = [
                 left_end(strips),
-                a := column(\"topn\", over = contact_set(strips, \"topn\")),
-                b := column(\"topp\", over = contact_set(strips, \"topp\")),
-                c := column(\"topn\", over = contact_set(strips, \"topn\")),
+                a := column(\"topn\", centred_on = contact_set(strips, \"topn\")),
+                b := column(\"topp\", centred_on = contact_set(strips, \"topp\")),
+                c := column(\"topn\", centred_on = contact_set(strips, \"topn\")),
                 right_end(strips),
             ],
             rows = [

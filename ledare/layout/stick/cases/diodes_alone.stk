@@ -7,7 +7,7 @@ layout(
         frame(
             columns = [
                 left_end(guard, body),
-                g_pin := column("g", over = contact_set(guard, "g"), to = "top"),
+                g_pin := column("g", centred_on = contact_set(guard, "g"), to = "top"),
                 right_end(guard, body),
             ],
             rows = [

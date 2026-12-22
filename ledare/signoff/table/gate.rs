@@ -405,7 +405,7 @@ pub(crate) fn drc_family_problems(line: &Line) -> Vec<String> {
             }
             Some(Family::PACKAGE_GUIDELINE) => [
                 "",
-                "least_widths",
+                "no_widening",
                 "no_end_pads",
                 "no_notch_fill",
                 "pad_blocker",

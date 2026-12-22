@@ -96,8 +96,8 @@ fn mirror_y_columns_flush_cell_pins_at_disjoint_heights() {
         frame(
             columns = [
                 left_end(stage),
-                a := column(\"outp\", layer = \"m4\", to = \"top\", over = contact_set(stage, \"outp\")),
-                b := column(\"outn\", layer = \"m4\", to = \"bottom\", over = contact_set(stage, \"outn\")),
+                a := column(\"outp\", layer = \"m4\", to = \"top\", centred_on = contact_set(stage, \"outp\")),
+                b := column(\"outn\", layer = \"m4\", to = \"bottom\", centred_on = contact_set(stage, \"outn\")),
                 right_end(stage),
             ],
             rows = [
@@ -134,8 +134,8 @@ fn mirror_y_columns_flush_cell_pins_at_disjoint_heights() {
         frame(
             columns = [
                 left_end(stage),
-                a := column(\"outp\", layer = \"m4\", to = \"top\", over = contact_set(stage, \"outp\")),
-                b := column(\"outn\", layer = \"m4\", to = \"bottom\", over = contact_set(stage, \"outn\")),
+                a := column(\"outp\", layer = \"m4\", to = \"top\", centred_on = contact_set(stage, \"outp\")),
+                b := column(\"outn\", layer = \"m4\", to = \"bottom\", centred_on = contact_set(stage, \"outn\")),
                 right_end(stage),
             ],
             rows = [
@@ -171,8 +171,8 @@ fn mirror_y_columns_flush_cell_pins_at_disjoint_heights() {
         frame(
             columns = [
                 left_end(stage),
-                a := column(\"outp\", layer = \"m4\", over = contact_set(stage, \"outp\")),
-                b := column(\"outn\", layer = \"m4\", over = contact_set(stage, \"outn\")),
+                a := column(\"outp\", layer = \"m4\", centred_on = contact_set(stage, \"outp\")),
+                b := column(\"outn\", layer = \"m4\", centred_on = contact_set(stage, \"outn\")),
                 right_end(stage),
             ],
             rows = [
@@ -349,8 +349,8 @@ fn mirror_y_columns_cell_pins_refuse_real_vertical_overlaps() {
         frame(
             columns = [
                 left_end(stage),
-                a := column(\"outp\", layer = \"m4\", over = contact_set(stage, \"outp\")),
-                b := column(\"outn\", layer = \"m4\", over = contact_set(stage, \"outn\")),
+                a := column(\"outp\", layer = \"m4\", centred_on = contact_set(stage, \"outp\")),
+                b := column(\"outn\", layer = \"m4\", centred_on = contact_set(stage, \"outn\")),
                 right_end(stage),
             ],
             rows = [
@@ -383,8 +383,8 @@ fn mirror_y_columns_cell_pins_refuse_real_vertical_overlaps() {
         frame(
             columns = [
                 left_end(stage),
-                a := column(\"outn\", layer = \"m4\", to = \"top\", over = contact_set(stage, \"outn\")),
-                b := column(\"outp\", layer = \"m4\", to = \"bottom\", over = contact_set(stage, \"outp\")),
+                a := column(\"outn\", layer = \"m4\", to = \"top\", centred_on = contact_set(stage, \"outn\")),
+                b := column(\"outp\", layer = \"m4\", to = \"bottom\", centred_on = contact_set(stage, \"outp\")),
                 right_end(stage),
             ],
             rows = [

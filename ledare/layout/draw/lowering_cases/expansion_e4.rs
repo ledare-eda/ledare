@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Next 35 cells, `most_gap` and `unordered` tests ported from
+//! Next 35 cells, `max_centre_distance` and `unordered` tests ported from
 //! `ledare/layout/stick/expansion/lowered_test.py` (MR E4;
 //! `proposals/done/layout_in_rust.md`, step 17).
 //!
@@ -365,11 +365,11 @@ pub fn run_columns_unordered_against_image_rows_of_cells_lower_at_mirror_places(
     assert!(xs.x0 <= a.0 && a.0 <= xs.x1 && xu.x0 <= b.0 && b.0 <= xu.x1);
 }
 
-pub fn run_a_most_gap_draws_two_columns_nearer() {
+pub fn run_a_max_centre_distance_draws_two_columns_nearer() {
     for (pdk, out_most, in_most) in [("gf180mcuD", 900_i64, 900_i64), ("sky130A", 700, 700)] {
-        let free_f = ok_lower("most_gap_free", pdk);
+        let free_f = ok_lower("max_centre_distance_free", pdk);
         let free = free_f.points();
-        let tight_f = ok_lower("most_gap_tight", pdk);
+        let tight_f = ok_lower("max_centre_distance_tight", pdk);
         let tight = tight_f.points();
         let names: BTreeSet<&str> = tight_f
             .graph
@@ -421,31 +421,31 @@ pub fn run_a_column_on_a_pin_alone_lowers_ordered_against_one_on_its_metal() {
     }
 }
 
-pub fn run_a_most_gap_holds_a_column_on_a_pin_alone_by_the_pins_point() {
+pub fn run_a_max_centre_distance_holds_a_column_on_a_pin_alone_by_the_pins_point() {
     let expected_refusals = [
         (
             "gf180mcuD",
             "\
 contradictory geometry constraints: these 3 can't all hold, as they add up to 0 >= 0.06 um:
   up@strap.bias.b_left-up: native m3 pin window lower x: up@strap.bias.b_left-up.x >= -0.86 um
-  most_gap(up, b_left, 500, why = \"a column on a cell's pin alone\"): b_left/strips-top at most 500 nm left of up@strap.bias.b_left-up, by their points: b_left@strap.bias.b_left-up.x >= up@strap.bias.b_left-up.x - 0.5 um
+  max_centre_distance(up, b_left, 500, why = \"a column on a cell's pin alone\"): b_left/strips-top at most 500 nm left of up@strap.bias.b_left-up, by their points: b_left@strap.bias.b_left-up.x >= up@strap.bias.b_left-up.x - 0.5 um
   left_of(b_left, up): b_left/strips-top left of native.strips.X1.a on m3: b_left@strap.bias.b_left-up.x <= -1.42 um",
             "\
 contradictory geometry constraints: these 3 can't all hold, as they add up to 0 >= 0.06 um:
-  up@strap.bias.b_left-up (cells_most_gap_pin_tight.stk:22:40): native m3 pin window lower x: up@strap.bias.b_left-up.x >= -0.86 um
-  most_gap(up, b_left, 500, why = \"a column on a cell's pin alone\"): b_left/strips-top (cells_most_gap_pin_tight.stk:13:17) at most 500 nm left of up@strap.bias.b_left-up (cells_most_gap_pin_tight.stk:22:40), by their points: b_left@strap.bias.b_left-up.x >= up@strap.bias.b_left-up.x - 0.5 um
-  left_of(b_left, up): b_left/strips-top (cells_most_gap_pin_tight.stk:13:17) left of native.strips.X1.a (cells_most_gap_pin_tight.stk:19:17) on m3: b_left@strap.bias.b_left-up.x <= -1.42 um
+  up@strap.bias.b_left-up (cells_max_centre_distance_pin_tight.stk:22:40): native m3 pin window lower x: up@strap.bias.b_left-up.x >= -0.86 um
+  max_centre_distance(up, b_left, 500, why = \"a column on a cell's pin alone\"): b_left/strips-top (cells_max_centre_distance_pin_tight.stk:13:17) at most 500 nm left of up@strap.bias.b_left-up (cells_max_centre_distance_pin_tight.stk:22:40), by their points: b_left@strap.bias.b_left-up.x >= up@strap.bias.b_left-up.x - 0.5 um
+  left_of(b_left, up): b_left/strips-top (cells_max_centre_distance_pin_tight.stk:13:17) left of native.strips.X1.a (cells_max_centre_distance_pin_tight.stk:19:17) on m3: b_left@strap.bias.b_left-up.x <= -1.42 um
 Where the diagram writes them:
-cells_most_gap_pin_tight.stk:22:40: up@strap.bias.b_left-up: the pin of `up` on one of `strips`'s pins of \"bias\", which it stands on on its own metal, m3
+cells_max_centre_distance_pin_tight.stk:22:40: up@strap.bias.b_left-up: the pin of `up` on one of `strips`'s pins of \"bias\", which it stands on on its own metal, m3
                 strap(\"bias\", b_left, [contacts(strips, \"bias\"), up], layer = \"m3\"),
                                        ^^^^^^^^^^^^^^^^^^^^^^^^
-cells_most_gap_pin_tight.stk:13:17: b_left/strips-top: a piece of `b_left`
+cells_max_centre_distance_pin_tight.stk:13:17: b_left/strips-top: a piece of `b_left`
                 b_left := column(\"bias\", to = \"top\"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-cells_most_gap_pin_tight.stk:27:9: most_gap(up, b_left, 500, why = \"a column on a cell's pin alone\"): the bound of `up` and `b_left` at most 500 nm apart, as the statement writes it
-        most_gap(up, b_left, 500, why = \"a column on a cell's pin alone\"),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-cells_most_gap_pin_tight.stk:19:17: native.strips.X1.a: the support of one of `strips`'s pins of \"bias\", as the rows place it
+cells_max_centre_distance_pin_tight.stk:27:9: max_centre_distance(up, b_left, 500, why = \"a column on a cell's pin alone\"): the bound of `up` and `b_left` at most 500 nm apart, as the statement writes it
+        max_centre_distance(up, b_left, 500, why = \"a column on a cell's pin alone\"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_max_centre_distance_pin_tight.stk:19:17: native.strips.X1.a: the support of one of `strips`'s pins of \"bias\", as the rows place it
                 strips := cells(\"X1\"),
                 ^^^^^^^^^^^^^^^^^^^^^",
         ),
@@ -454,24 +454,24 @@ cells_most_gap_pin_tight.stk:19:17: native.strips.X1.a: the support of one of `s
             "\
 contradictory geometry constraints: these 3 can't all hold, as they add up to 0 >= 0.1 um:
   up@strap.bias.b_left-up: native m3 pin window lower x: up@strap.bias.b_left-up.x >= -0.85 um
-  most_gap(up, b_left, 500, why = \"a column on a cell's pin alone\"): b_left/strips-top at most 500 nm left of up@strap.bias.b_left-up, by their points: b_left@strap.bias.b_left-up.x >= up@strap.bias.b_left-up.x - 0.5 um
+  max_centre_distance(up, b_left, 500, why = \"a column on a cell's pin alone\"): b_left/strips-top at most 500 nm left of up@strap.bias.b_left-up, by their points: b_left@strap.bias.b_left-up.x >= up@strap.bias.b_left-up.x - 0.5 um
   left_of(b_left, up): b_left/strips-top left of native.strips.X1.a on m3: b_left@strap.bias.b_left-up.x <= -1.45 um",
             "\
 contradictory geometry constraints: these 3 can't all hold, as they add up to 0 >= 0.1 um:
-  up@strap.bias.b_left-up (cells_most_gap_pin_tight.stk:22:40): native m3 pin window lower x: up@strap.bias.b_left-up.x >= -0.85 um
-  most_gap(up, b_left, 500, why = \"a column on a cell's pin alone\"): b_left/strips-top (cells_most_gap_pin_tight.stk:13:17) at most 500 nm left of up@strap.bias.b_left-up (cells_most_gap_pin_tight.stk:22:40), by their points: b_left@strap.bias.b_left-up.x >= up@strap.bias.b_left-up.x - 0.5 um
-  left_of(b_left, up): b_left/strips-top (cells_most_gap_pin_tight.stk:13:17) left of native.strips.X1.a (cells_most_gap_pin_tight.stk:19:17) on m3: b_left@strap.bias.b_left-up.x <= -1.45 um
+  up@strap.bias.b_left-up (cells_max_centre_distance_pin_tight.stk:22:40): native m3 pin window lower x: up@strap.bias.b_left-up.x >= -0.85 um
+  max_centre_distance(up, b_left, 500, why = \"a column on a cell's pin alone\"): b_left/strips-top (cells_max_centre_distance_pin_tight.stk:13:17) at most 500 nm left of up@strap.bias.b_left-up (cells_max_centre_distance_pin_tight.stk:22:40), by their points: b_left@strap.bias.b_left-up.x >= up@strap.bias.b_left-up.x - 0.5 um
+  left_of(b_left, up): b_left/strips-top (cells_max_centre_distance_pin_tight.stk:13:17) left of native.strips.X1.a (cells_max_centre_distance_pin_tight.stk:19:17) on m3: b_left@strap.bias.b_left-up.x <= -1.45 um
 Where the diagram writes them:
-cells_most_gap_pin_tight.stk:22:40: up@strap.bias.b_left-up: the pin of `up` on one of `strips`'s pins of \"bias\", which it stands on on its own metal, m3
+cells_max_centre_distance_pin_tight.stk:22:40: up@strap.bias.b_left-up: the pin of `up` on one of `strips`'s pins of \"bias\", which it stands on on its own metal, m3
                 strap(\"bias\", b_left, [contacts(strips, \"bias\"), up], layer = \"m3\"),
                                        ^^^^^^^^^^^^^^^^^^^^^^^^
-cells_most_gap_pin_tight.stk:13:17: b_left/strips-top: a piece of `b_left`
+cells_max_centre_distance_pin_tight.stk:13:17: b_left/strips-top: a piece of `b_left`
                 b_left := column(\"bias\", to = \"top\"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-cells_most_gap_pin_tight.stk:27:9: most_gap(up, b_left, 500, why = \"a column on a cell's pin alone\"): the bound of `up` and `b_left` at most 500 nm apart, as the statement writes it
-        most_gap(up, b_left, 500, why = \"a column on a cell's pin alone\"),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-cells_most_gap_pin_tight.stk:19:17: native.strips.X1.a: the support of one of `strips`'s pins of \"bias\", as the rows place it
+cells_max_centre_distance_pin_tight.stk:27:9: max_centre_distance(up, b_left, 500, why = \"a column on a cell's pin alone\"): the bound of `up` and `b_left` at most 500 nm apart, as the statement writes it
+        max_centre_distance(up, b_left, 500, why = \"a column on a cell's pin alone\"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_max_centre_distance_pin_tight.stk:19:17: native.strips.X1.a: the support of one of `strips`'s pins of \"bias\", as the rows place it
                 strips := cells(\"X1\"),
                 ^^^^^^^^^^^^^^^^^^^^^",
         ),
@@ -494,7 +494,7 @@ cells_most_gap_pin_tight.stk:19:17: native.strips.X1.a: the support of one of `s
             .collect();
         free_shapes.sort();
 
-        let held_f = ok_lower("cells_most_gap_pin", pdk);
+        let held_f = ok_lower("cells_max_centre_distance_pin", pdk);
         let [distance] = held_f.graph.distances.as_slice() else {
             panic!(
                 "{pdk}: expected 1 distance, got {:?}",
@@ -523,9 +523,11 @@ cells_most_gap_pin_tight.stk:19:17: native.strips.X1.a: the support of one of `s
         let left = held["b_left.top"];
         assert!((up.0 - left.0).abs() <= 600, "{pdk}: {up:?} vs {left:?}");
 
-        let err = LoweredFixture::lower("cells_most_gap_pin_tight", pdk, false)
+        let err = LoweredFixture::lower("cells_max_centre_distance_pin_tight", pdk, false)
             .err()
-            .unwrap_or_else(|| panic!("cells_most_gap_pin_tight ({pdk}) must be refused"));
+            .unwrap_or_else(|| {
+                panic!("cells_max_centre_distance_pin_tight ({pdk}) must be refused")
+            });
         let draw_inputs::Failure::Refused(words) = &err.refusal.failure else {
             panic!("{pdk}: expected Refused, got {:?}", err.refusal.failure);
         };
@@ -547,7 +549,7 @@ cells_most_gap_pin_tight.stk:19:17: native.strips.X1.a: the support of one of `s
             reasons,
             vec![
                 "up@strap.bias.b_left-up: native m3 pin window lower x",
-                "most_gap(up, b_left, 500, why = \"a column on a cell's pin alone\"): \
+                "max_centre_distance(up, b_left, 500, why = \"a column on a cell's pin alone\"): \
                  b_left/strips-top at most 500 nm left of up@strap.bias.b_left-up, by their points",
                 "left_of(b_left, up): b_left/strips-top left of native.strips.X1.a on m3",
             ],
@@ -664,7 +666,7 @@ pub fn run_a_column_on_a_pin_alone_holds_a_run_clear_of_its_whole_terminal() {
     }
 }
 
-pub fn run_a_most_gap_moves_a_pins_point_along_its_terminal() {
+pub fn run_a_max_centre_distance_moves_a_pins_point_along_its_terminal() {
     for pdk in PDKS {
         let free_f = ok_lower("cells_pin_wide", pdk);
         let free = free_f.points();
@@ -691,10 +693,10 @@ pub fn run_a_most_gap_moves_a_pins_point_along_its_terminal() {
     }
 }
 
-pub fn run_a_most_gap_that_cant_hold_is_the_solves_conflict_naming_it() {
-    let err = LoweredFixture::lower("most_gap_conflict", "sky130A", false)
+pub fn run_a_max_centre_distance_that_cant_hold_is_the_solves_conflict_naming_it() {
+    let err = LoweredFixture::lower("max_centre_distance_conflict", "sky130A", false)
         .err()
-        .expect("most_gap_conflict (sky130A) must be refused");
+        .expect("max_centre_distance_conflict (sky130A) must be refused");
     let draw_inputs::Failure::Refused(words) = &err.refusal.failure else {
         panic!("expected Refused, got {:?}", err.refusal.failure);
     };
@@ -716,43 +718,43 @@ pub fn run_a_most_gap_that_cant_hold_is_the_solves_conflict_naming_it() {
         reasons,
         vec![
             "left_of(outp_step, outn_step): outp_step@t_out left of outn_step@t_out on m3",
-            "most_gap(outp_step, outn_step, out_most, why = \"the outputs' steps side by side\"): \
+            "max_centre_distance(outp_step, outn_step, out_most, why = \"the outputs' steps side by side\"): \
              outp_step/t_out-top at most 340 nm left of outn_step/t_out-top, by their points",
         ]
     );
     let want_unlocated = "\
 contradictory geometry constraints: these 2 can't all hold, as they add up to 0 >= 0.29 um:
   left_of(outp_step, outn_step): outp_step@t_out left of outn_step@t_out on m3: outn_step@t_out.x >= outp_step@t_out.x + 0.63 um
-  most_gap(outp_step, outn_step, out_most, why = \"the outputs' steps side by side\"): outp_step/t_out-top at most 340 nm left of outn_step/t_out-top, by their points: outp_step@t_out.x >= outn_step@t_out.x - 0.34 um";
+  max_centre_distance(outp_step, outn_step, out_most, why = \"the outputs' steps side by side\"): outp_step/t_out-top at most 340 nm left of outn_step/t_out-top, by their points: outp_step@t_out.x >= outn_step@t_out.x - 0.34 um";
     let want_located = "\
 contradictory geometry constraints: these 2 can't all hold, as they add up to 0 >= 0.29 um:
-  left_of(outp_step, outn_step): outp_step@t_out (most_gap_conflict.stk:22:58) left of outn_step@t_out (most_gap_conflict.stk:23:34) on m3: outn_step@t_out.x >= outp_step@t_out.x + 0.63 um
-  most_gap(outp_step, outn_step, out_most, why = \"the outputs' steps side by side\"): outp_step/t_out-top (most_gap_conflict.stk:14:17) at most 340 nm left of outn_step/t_out-top (most_gap_conflict.stk:15:17), by their points: outp_step@t_out.x >= outn_step@t_out.x - 0.34 um
+  left_of(outp_step, outn_step): outp_step@t_out (max_centre_distance_conflict.stk:22:58) left of outn_step@t_out (max_centre_distance_conflict.stk:23:34) on m3: outn_step@t_out.x >= outp_step@t_out.x + 0.63 um
+  max_centre_distance(outp_step, outn_step, out_most, why = \"the outputs' steps side by side\"): outp_step/t_out-top (max_centre_distance_conflict.stk:14:17) at most 340 nm left of outn_step/t_out-top (max_centre_distance_conflict.stk:15:17), by their points: outp_step@t_out.x >= outn_step@t_out.x - 0.34 um
 Where the diagram writes them:
-most_gap_conflict.stk:22:58: outp_step@t_out: the via where `outp_step` joins the wire of \"outp\" on `t_out`
+max_centre_distance_conflict.stk:22:58: outp_step@t_out: the via where `outp_step` joins the wire of \"outp\" on `t_out`
                     wire(\"outp\", contacts(wide, \"outp\"), outp_step, layer = \"m3\"),
                                                          ^^^^^^^^^
-most_gap_conflict.stk:23:34: outn_step@t_out: the via where `outn_step` joins the wire of \"outn\" on `t_out`
+max_centre_distance_conflict.stk:23:34: outn_step@t_out: the via where `outn_step` joins the wire of \"outn\" on `t_out`
                     wire(\"outn\", outn_step, contacts(wide, \"outn\"), layer = \"m3\"),
                                  ^^^^^^^^^
-most_gap_conflict.stk:14:17: outp_step/t_out-top: a piece of `outp_step`
+max_centre_distance_conflict.stk:14:17: outp_step/t_out-top: a piece of `outp_step`
                 outp_step := column(\"outp\", layer = \"m2\", min_width = out_width, to = \"top\"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-most_gap_conflict.stk:15:17: outn_step/t_out-top: a piece of `outn_step`
+max_centre_distance_conflict.stk:15:17: outn_step/t_out-top: a piece of `outn_step`
                 outn_step := column(\"outn\", layer = \"m2\", min_width = out_width, to = \"top\"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-most_gap_conflict.stk:36:9: most_gap(outp_step, outn_step, out_most, why = \"the outputs' steps side by side\"): the bound of `outp_step` and `outn_step` at most 340 nm apart, as the statement writes it
-        most_gap(outp_step, outn_step, out_most, why = \"the outputs' steps side by side\"),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^";
+max_centre_distance_conflict.stk:36:9: max_centre_distance(outp_step, outn_step, out_most, why = \"the outputs' steps side by side\"): the bound of `outp_step` and `outn_step` at most 340 nm apart, as the statement writes it
+        max_centre_distance(
+        ^^^^^^^^^^^^^^^^^^^^";
     assert_eq!(unlocated_words(lowering_refusal), want_unlocated);
     assert_eq!(words, want_located);
 }
 
-pub fn run_one_most_gap_holds_its_columns_images_too() {
+pub fn run_one_max_centre_distance_holds_its_columns_images_too() {
     for pdk in PDKS {
-        let free_f = ok_lower("most_gap_mirrored_free", pdk);
+        let free_f = ok_lower("max_centre_distance_mirrored_free", pdk);
         let free = free_f.points();
-        let held_f = ok_lower("most_gap_mirrored", pdk);
+        let held_f = ok_lower("max_centre_distance_mirrored", pdk);
         let at = held_f.points();
         assert_eq!(held_f.graph.distances.len(), 1, "{pdk}");
         for (a, b) in [
@@ -765,9 +767,9 @@ pub fn run_one_most_gap_holds_its_columns_images_too() {
     }
 }
 
-pub fn run_a_most_gap_that_the_layout_meets_draws_the_same_cell() {
+pub fn run_a_max_centre_distance_that_the_layout_meets_draws_the_same_cell() {
     for pdk in PDKS {
-        let free_f = ok_lower("most_gap_free", pdk);
+        let free_f = ok_lower("max_centre_distance_free", pdk);
         let free: BTreeMap<&str, (i64, i64)> = free_f.points().into_iter().collect();
         let mut free_shapes: Vec<(&str, i64, i64, i64, i64, &str)> = free_f
             .drawn
@@ -781,7 +783,7 @@ pub fn run_a_most_gap_that_the_layout_meets_draws_the_same_cell() {
             .collect();
         free_shapes.sort();
 
-        let loose_f = ok_lower("most_gap_loose", pdk);
+        let loose_f = ok_lower("max_centre_distance_loose", pdk);
         let loose: BTreeMap<&str, (i64, i64)> = loose_f.points().into_iter().collect();
         let mut loose_shapes: Vec<(&str, i64, i64, i64, i64, &str)> = loose_f
             .drawn
@@ -880,10 +882,10 @@ contradictory geometry constraints: these 2 can't all hold, as they add up to 0 
   up@strap.vss.strips-up: native m3 pin window upper x (the m3 that lands on it, 0.6 um wide, is wider than the window, 0.4 um): up@strap.vss.strips-up.x <= -0.1 um";
     let want_located = "\
 contradictory geometry constraints: these 2 can't all hold, as they add up to 0 >= 0.2 um:
-  up@strap.vss.strips-up (cells_flush_wide.stk:16:31): native m3 pin window lower x (the m3 that lands on it, 0.6 um wide, is wider than the window, 0.4 um): up@strap.vss.strips-up.x >= 0.1 um
-  up@strap.vss.strips-up (cells_flush_wide.stk:16:31): native m3 pin window upper x (the m3 that lands on it, 0.6 um wide, is wider than the window, 0.4 um): up@strap.vss.strips-up.x <= -0.1 um
+  up@strap.vss.strips-up (cells_flush_wide.stk:21:31): native m3 pin window lower x (the m3 that lands on it, 0.6 um wide, is wider than the window, 0.4 um): up@strap.vss.strips-up.x >= 0.1 um
+  up@strap.vss.strips-up (cells_flush_wide.stk:21:31): native m3 pin window upper x (the m3 that lands on it, 0.6 um wide, is wider than the window, 0.4 um): up@strap.vss.strips-up.x <= -0.1 um
 Where the diagram writes them:
-cells_flush_wide.stk:16:31: up@strap.vss.strips-up: the pin of `up` on one of `strips`'s pins of \"vss\", which it stands on on its own metal, m3
+cells_flush_wide.stk:21:31: up@strap.vss.strips-up: the pin of `up` on one of `strips`'s pins of \"vss\", which it stands on on its own metal, m3
                 strap(\"vss\", [contacts(strips, \"vss\"), up], layer = \"m3\"),
                               ^^^^^^^^^^^^^^^^^^^^^^^";
     assert_eq!(unlocated_words(lowering_refusal), want_unlocated);
@@ -1174,7 +1176,7 @@ pub fn run_a_column_unordered_against_a_row_of_cells_that_fills_its_layer_lowers
     }
 }
 
-/// A column that `over` fixes across a cell's interior, which once was
+/// A column that `centred_on` fixes across a cell's interior, which once was
 /// refused as it stood over the cell's fill on m3, lowers over it, and
 /// `finish` takes it (proposals/done/fill_under_parents.md, step 2).
 pub fn run_a_column_that_over_fixes_across_a_cells_interior_lowers_over_it() {

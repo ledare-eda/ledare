@@ -977,7 +977,7 @@ pub struct Placed {
 /// stands nearer than the relaxed space, though no nearer than the least,
 /// of `placed`, the cell's shapes and its children's: the
 /// cell's own pairs, its own against a child's, and two children's, but
-/// not two of one child's. With what explains it, a `least_spaces`
+/// not two of one child's. With what explains it, an `allow_min_space`
 /// statement of the room's that covers it. Each finding is the pair's shape
 /// of the cell's own, or either child's where neither is, by its place
 /// among those placed, with the relaxed space and the space that it stands
@@ -1054,7 +1054,7 @@ pub fn space_findings(
             // within 128.
             let apart = (dx * dx + dy * dy).isqrt();
             let stated = room
-                .least_spaces
+                .allow_min_space
                 .iter()
                 .find(|s| s.covers(&a.net, &b.net, &a.layer));
             let explained = match stated {

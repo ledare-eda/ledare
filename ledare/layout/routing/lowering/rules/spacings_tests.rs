@@ -4,7 +4,7 @@
 //! The spacings, against values derived beside each test or recorded: what
 //! two spacings ask on both PDKs, by nets and metal, a larger one replacing
 //! a smaller in its place; the drawn space where a PDK gives it and a
-//! least_spaces statement doesn't cover the nets; and the spacings'
+//! allow_min_space statement doesn't cover the nets; and the spacings'
 //! refusals and statements.
 
 use graph_rust_proto::ledare::routing::Spacing;
@@ -35,9 +35,9 @@ fn two() -> Vec<Spacing> {
     ]
 }
 
-fn least_spaces() -> Vec<Relaxation> {
+fn allow_min_space() -> Vec<Relaxation> {
     vec![Relaxation {
-        kind: Relaxed::LeastSpaces,
+        kind: Relaxed::AllowMinSpace,
         nets: vec!["a".into(), "c".into()],
         layers: vec!["m2".into()],
         why: "the least".into(),
@@ -106,7 +106,7 @@ fn the_drawn_space_is_the_pdks_where_no_statement_lets_the_least_stand() {
             ("m5", 510)
         ]
     );
-    let least = spaces_asked(&gf, &two(), &least_spaces()).expect("asked");
+    let least = spaces_asked(&gf, &two(), &allow_min_space()).expect("asked");
     let wide = Some(Least {
         distance: 840,
         by: "wide apart".into(),
@@ -118,7 +118,7 @@ fn the_drawn_space_is_the_pdks_where_no_statement_lets_the_least_stand() {
         })
     };
     // Of each pair, as recorded: what `least` finds without the
-    // least_spaces statement and with it, and what `between` gives without
+    // allow_min_space statement and with it, and what `between` gives without
     // it and with it; `asked` is the distance that `least` finds without it.
     for (layer, a, b, plain_found, least_found, between_plain, between_least) in [
         ("m2", "a", "b", wide.clone(), wide.clone(), 310, 280),
@@ -345,13 +345,13 @@ fn least_distance_and_asked_match_least_across_drawn_asked_and_relaxations() {
     let sky = tech("sky130A");
     // Exercise three regimes: (1) completely empty (`sky`, no spacings),
     // (2) drawn-only fast path (`gf`, no spacings, no relaxations), and
-    // (3) cached `asked` + `drawn` + `least_spaces` (both cache miss and hit).
+    // (3) cached `asked` + `drawn` + `allow_min_space` (both cache miss and hit).
     let cases = [
         ("empty", spaces_asked(&sky, &[], &[]).expect("empty")),
         ("drawn_only", spaces_asked(&gf, &[], &[]).expect("drawn")),
         (
             "asked_and_relaxed",
-            spaces_asked(&gf, &two(), &least_spaces()).expect("mixed"),
+            spaces_asked(&gf, &two(), &allow_min_space()).expect("mixed"),
         ),
     ];
     let layers = ["m1", "m2", "m3", "via1"];

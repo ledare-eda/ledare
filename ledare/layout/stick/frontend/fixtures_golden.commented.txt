@@ -49,7 +49,7 @@ f += 1
 bare_name_at_a_definition.stk:14:17: a bare name at a definition position: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `capacitor_units(...)`, `diodes(...)`, `cells(...)`, `rail(...)` or `track(...)`, and `vss` would be a thing defined elsewhere
                 vss,
                 ^^^
-bare_name_at_a_definition.stk:19:9: a bare name at a definition position: `statements` takes `spacing(...)`, `least_spaces(...)`, `least_widths(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `min_width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `meet(...)`, `line_up(...)`, `exclude_fill(...)`, `align_lines(...)` or `line_at(...)`, and `top` would be a thing defined elsewhere
+bare_name_at_a_definition.stk:19:9: a bare name at a definition position: `statements` takes `spacing(...)`, `allow_min_space(...)`, `no_widening(...)`, `no_end_pads(...)`, `keep_clear(...)`, `same_metal(...)`, `min_width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `max_centre_distance(...)`, `meet(...)`, `line_up(...)`, `exclude_fill(...)`, `align_lines(...)` or `line_at(...)`, and `top` would be a thing defined elsewhere
         top,
         ^^^
 
@@ -57,9 +57,9 @@ bare_name_at_a_definition.stk:19:9: a bare name at a definition position: `state
 blank_why.stk:8:46: a blank `why`: a `why` says why, which a reader of the diagram, or of the sign-off table, reads
             rows = [top := rail("vss", why = "  ")],
                                              ^^^^
-blank_why.stk:12:45: a blank `why`: a `why` says why, which a reader of the diagram, or of the sign-off table, reads
-        least_spaces(layers = ["m2"], why = ""),
-                                            ^^
+blank_why.stk:12:48: a blank `why`: a `why` says why, which a reader of the diagram, or of the sign-off table, reads
+        allow_min_space(layers = ["m2"], why = ""),
+                                               ^^
 
 == capacitor_units.stk
 reads, and prints back to itself
@@ -232,7 +232,7 @@ layout(
             columns = [
                 vss_left := column("vss", to = ["top", "bottom"]),
                 left_end(top, pair, tail, bottom),
-                inp := column("inp", over = contact_set(left(pair), "inp"), to = "bottom"),
+                inp := column("inp", centred_on = contact_set(left(pair), "inp"), to = "bottom"),
                 tail_left := column("tail", layer = layer, when = four),
                 tail_mid := column("tail", why = "the tail's pin"),
                 inn := column("inn", unordered = [tail], to = "bottom"),
@@ -325,11 +325,11 @@ layout(
     ],
     statements = [
         spacing(["inp"], ["inn", "tail"], times = 2),
-        least_spaces(nets = ["inp"], layers = ["diff"], why = "a reason", when = gf180),
-        least_widths(nets = ["tail"], layers = ["m3"], why = "a reason"),
+        allow_min_space(nets = ["inp"], layers = ["diff"], why = "a reason", when = gf180),
+        no_widening(nets = ["tail"], layers = ["m3"], why = "a reason"),
         no_end_pads(nets = ["tail"], layers = ["m3"], why = "a reason"),
-        clear(pair),
-        clear(pair, tail),
+        keep_clear(pair),
+        keep_clear(pair, through = tail),
         same_metal(["M1", "M2"], coverage = "equal"),
         min_width(["vss"], p().width, layers = ["m2", "m3"], when = wide),
         shield("bias", by = "vss"),
@@ -340,7 +340,7 @@ layout(
         above(t_out, t_inputs),
         least_gap(core, passives, p().width),
         exact_gap(chain, cap, 400),
-        most_gap(inp, inn, 1000, why = "the inputs' columns side by side"),
+        max_centre_distance(inp, inn, 1000, why = "the inputs' columns side by side"),
     ],
 )
 
@@ -620,9 +620,9 @@ label_outside_a_definition.stk:14:47: `rail`'s `ring` is a reference, a name: `:
 label_outside_a_definition.stk:15:46: `:=` labels a thing where a call of its word defines it, and `vss` is a name of a thing defined elsewhere
                 t := track(wire("vss", (c := vss))),
                                              ^^^
-label_outside_a_definition.stk:20:15: `clear`'s `first` is a reference, a name: `:=` stands only at a definition position
-        clear(x := top),
-              ^^^^^^^^
+label_outside_a_definition.stk:20:20: `keep_clear`'s `first` is a reference, a name: `:=` stands only at a definition position
+        keep_clear(x := top),
+                   ^^^^^^^^
 
 == landing_cuts.stk
 reads, and prints:
@@ -670,25 +670,25 @@ literal_of_the_wrong_kind.stk:21:29: `why` is a string literal, `"..."`
         require(True, why = 3),
                             ^
 
-== most_gap_refused.stk
-most_gap_refused.stk:20:9: `most_gap` takes its `length`, which is left out
-        most_gap(a, b),
-        ^^^^^^^^^^^^^^
-most_gap_refused.stk:21:18: `pair` is a row, and this position takes a Column | Via
-        most_gap(pair, b, 1000),
-                 ^^^^
-most_gap_refused.stk:22:21: `t` is a track, and this position takes a Column | Via: a track has no one height, each of its wires taking its own, so `most_gap` bounds a join on it, labelled in its wire's list, `j := via(column)`
-        most_gap(a, t, 1000),
-                    ^
-most_gap_refused.stk:23:24: `most_gap`'s `length` is of type `Int?`, and this formula is of type `"far"`
-        most_gap(a, b, "far"),
-                       ^^^^^
-most_gap_refused.stk:24:30: unknown keyword: `most_gap` has no `layers`
-        most_gap(a, b, 1000, layers = ["m3"]),
-                             ^^^^^^^^^^^^^^^
-most_gap_refused.stk:25:18: `most_gap`'s `a` is a reference, a name: a thing is defined where it stands, and named everywhere else
-        most_gap(column("inp"), b, 1000),
-                 ^^^^^^^^^^^^^
+== max_centre_distance_refused.stk
+max_centre_distance_refused.stk:20:9: `max_centre_distance` takes its `length`, which is left out
+        max_centre_distance(a, b),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^
+max_centre_distance_refused.stk:21:29: `pair` is a row, and this position takes a Column | Via
+        max_centre_distance(pair, b, 1000),
+                            ^^^^
+max_centre_distance_refused.stk:22:32: `t` is a track, and this position takes a Column | Via: a track has no one height, each of its wires taking its own, so `max_centre_distance` bounds a join on it, labelled in its wire's list, `j := via(column)`
+        max_centre_distance(a, t, 1000),
+                               ^
+max_centre_distance_refused.stk:23:35: `max_centre_distance`'s `length` is of type `Int?`, and this formula is of type `"far"`
+        max_centre_distance(a, b, "far"),
+                                  ^^^^^
+max_centre_distance_refused.stk:24:41: unknown keyword: `max_centre_distance` has no `layers`
+        max_centre_distance(a, b, 1000, layers = ["m3"]),
+                                        ^^^^^^^^^^^^^^^
+max_centre_distance_refused.stk:25:29: `max_centre_distance`'s `a` is a reference, a name: a thing is defined where it stands, and named everywhere else
+        max_centre_distance(column("inp"), b, 1000),
+                            ^^^^^^^^^^^^^
 
 == no_end_pads_at.stk
 reads, and prints back to itself
@@ -749,7 +749,7 @@ layout(
         ),
     ],
     statements = [
-        clear(top),
+        keep_clear(top),
         require(True, why = "a written � stays"),
     ],
 )
@@ -838,8 +838,11 @@ layout(
         frame(
             columns = [
                 left_end(pair),
-                a := column("outn", over = inner(contact_set(left(pair), "outn"))),
-                b := column("outp", over = outer(inner(contact_set(right(pair), "outp"), n), -1)),
+                a := column("outn", centred_on = inner(contact_set(left(pair), "outn"))),
+                b := column(
+                    "outp",
+                    centred_on = outer(inner(contact_set(right(pair), "outp"), n), -1),
+                ),
                 right_end(pair),
             ],
             rows = [
@@ -868,18 +871,18 @@ layout(
 )
 
 == parts_refused.stk
-parts_refused.stk:9:50: `inner` takes a part of a half's contacts, `contact_set(left(row), net)` or `right(row)`: a part is counted from the frame's axis, which a whole row's contacts stand on both sides of
-                a := column("outn", over = inner(contact_set(pair, "outn"))),
-                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^
-parts_refused.stk:10:84: `outer`'s `n` is of type `Int`, and this formula is of type `"two"`
-                b := column("outp", over = outer(contact_set(right(pair), "outp"), "two")),
-                                                                                   ^^^^^
-parts_refused.stk:11:50: `inner`'s `set` is a reference to contacts, `contact_set(of, net)`, or a part of one, `inner(set, n)` or `outer(set, n)`
-                c := column("outp", over = inner(left(pair))),
-                                                 ^^^^^^^^^^
-parts_refused.stk:12:87: `inner` takes 2 positional arguments
-                d := column("outp", over = inner(contact_set(right(pair), "outp"), 1, 2)),
-                                                                                      ^
+parts_refused.stk:9:56: `inner` takes a part of a half's contacts, `contact_set(left(row), net)` or `right(row)`: a part is counted from the frame's axis, which a whole row's contacts stand on both sides of
+                a := column("outn", centred_on = inner(contact_set(pair, "outn"))),
+                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^
+parts_refused.stk:10:90: `outer`'s `n` is of type `Int`, and this formula is of type `"two"`
+                b := column("outp", centred_on = outer(contact_set(right(pair), "outp"), "two")),
+                                                                                         ^^^^^
+parts_refused.stk:11:56: `inner`'s `set` is a reference to contacts, `contact_set(of, net)`, or a part of one, `inner(set, n)` or `outer(set, n)`
+                c := column("outp", centred_on = inner(left(pair))),
+                                                       ^^^^^^^^^^
+parts_refused.stk:12:93: `inner` takes 2 positional arguments
+                d := column("outp", centred_on = inner(contact_set(right(pair), "outp"), 1, 2)),
+                                                                                            ^
 parts_refused.stk:22:18: `above` orders columns, tracks, wires and vias: contacts stand in their row, which the rows' order places, and only `left_of` takes them
         above(a, inner(contact_set(left(pair), "tail"))),
                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1013,12 +1016,12 @@ reference_of_the_wrong_kind.stk:15:40: `top` is a rail, and this position takes 
 reference_of_the_wrong_kind.stk:16:46: `vss` is a column, and this position takes a Rail
                 bottom := rail("vss", ring = vss),
                                              ^^^
-reference_of_the_wrong_kind.stk:21:15: `vss` is a column, and this position takes a Band
-        clear(vss),
-              ^^^
-reference_of_the_wrong_kind.stk:22:15: `x` is a formula, and this position takes a reference to a Band: no formula yields a thing
-        clear(x),
-              ^
+reference_of_the_wrong_kind.stk:21:20: `vss` is a column, and this position takes a Band
+        keep_clear(vss),
+                   ^^^
+reference_of_the_wrong_kind.stk:22:20: `x` is a formula, and this position takes a reference to a Band: no formula yields a thing
+        keep_clear(x),
+                   ^
 reference_of_the_wrong_kind.stk:24:19: `t` is a track, and this position takes a GapEnd
         exact_gap(t, top, 1),
                   ^
@@ -1030,9 +1033,9 @@ reference_to_nothing.stk:14:39: `ground` is bound nowhere: no label names a Colu
 reference_to_nothing.stk:14:54: `nowhere` is bound nowhere: no label names a Rail
                 bottom := rail("vss", ground, ring = nowhere),
                                                      ^^^^^^^
-reference_to_nothing.stk:19:15: `missing` is bound nowhere: no label names a Band
-        clear(missing),
-              ^^^^^^^
+reference_to_nothing.stk:19:20: `missing` is bound nowhere: no label names a Band
+        keep_clear(missing),
+                   ^^^^^^^
 
 == statements_outside_the_format.stk
 statements_outside_the_format.stk:4:1: a stick diagram is its note, named formulas, `name = formula`, and subcells, `def name():`, then `layout(...)`, and nothing else: it has no other Python statement
@@ -1395,9 +1398,12 @@ tables.stk:26:17: `>` takes `Int`s, not of type `Int?`
 too_many_positional.stk:10:34: `column` takes 1 positional argument
                 a := column("a", "b"),
                                  ^^^
-too_many_positional.stk:19:25: `clear` takes 2 positional arguments
-        clear(top, top, top),
+too_many_positional.stk:19:25: `keep_clear` takes 1 positional argument
+        keep_clear(top, top, top),
                         ^^^
+too_many_positional.stk:19:30: `keep_clear` takes 1 positional argument
+        keep_clear(top, top, top),
+                             ^^^
 
 == turned.stk
 reads, and prints:
@@ -1545,6 +1551,6 @@ word_out_of_place.stk:14:22: `column(...)` can't stand here: `rows` takes `row(.
 word_out_of_place.stk:17:17: `wire(...)` can't stand here: `straps` takes `strap(...)`
                 wire("vss", vss),
                 ^^^^^^^^^^^^^^^^
-word_out_of_place.stk:22:9: `mirror_x(...)` can't stand here: `statements` takes `spacing(...)`, `least_spaces(...)`, `least_widths(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `min_width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `meet(...)`, `line_up(...)`, `exclude_fill(...)`, `align_lines(...)` or `line_at(...)`
+word_out_of_place.stk:22:9: `mirror_x(...)` can't stand here: `statements` takes `spacing(...)`, `allow_min_space(...)`, `no_widening(...)`, `no_end_pads(...)`, `keep_clear(...)`, `same_metal(...)`, `min_width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `max_centre_distance(...)`, `meet(...)`, `line_up(...)`, `exclude_fill(...)`, `align_lines(...)` or `line_at(...)`
         mirror_x(),
         ^^^^^^^^^^

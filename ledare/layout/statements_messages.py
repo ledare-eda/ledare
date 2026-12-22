@@ -25,15 +25,15 @@ from ledare import parameters_pb2
 from ledare.layout import cell_pb2, statements_pb2
 from ledare.layout.statements import (
     Alike,
+    AllowMinSpace,
     AllowUnrelatedConductors,
     Cleared,
     LeastEnclosures,
     LeastEndCaps,
-    LeastSpaces,
-    LeastWidths,
     NoEndPads,
     NoMatchedEnclosures,
     NoNotchFill,
+    NoWidening,
     Ordered,
     SameMetal,
     Shielded,
@@ -67,19 +67,19 @@ _AXES: dict[str, statements_pb2.TwoCuts.Axis] = {
 # `RelaxationStatement` of its nets, layers and reason.
 _RELAXATIONS: dict[
     str,
-    type[LeastWidths]
+    type[NoWidening]
     | type[NoEndPads]
     | type[NoNotchFill]
     | type[LeastEndCaps]
     | type[LeastEnclosures]
-    | type[LeastSpaces],
+    | type[AllowMinSpace],
 ] = {
-    "least_widths": LeastWidths,
+    "no_widening": NoWidening,
     "no_end_pads": NoEndPads,
     "no_notch_fill": NoNotchFill,
     "least_end_caps": LeastEndCaps,
     "least_enclosures": LeastEnclosures,
-    "least_spaces": LeastSpaces,
+    "allow_min_space": AllowMinSpace,
 }
 
 

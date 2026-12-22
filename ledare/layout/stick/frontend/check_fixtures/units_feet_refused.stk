@@ -3,8 +3,8 @@
 
 """
     A row of capacitor units' feet, which a wire of a track in the channel on the legs' side alone
-    takes, taken by a track on the other side, a rail, a strap and a column's `over`; and its pads
-    taken by a wire of its own frame, which a strap takes.
+    takes, taken by a track on the other side, a rail, a strap and a column's `centred_on`; and its
+    pads taken by a wire of its own frame, which a strap takes.
 """
 
 above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
@@ -24,7 +24,7 @@ layout(
                 xa_col := column("xa", to = "top"),
                 outa_col := column("outa", to = "top"),
                 left_end(cc, ground),
-                over_col := column("outb", over = contact_set(right(cc), "outb"), to = "top"),
+                over_col := column("outb", centred_on = contact_set(right(cc), "outb"), to = "top"),
                 right_end(cc, ground),
                 outb_col := column("outb", to = "top"),
                 xb_col := column("xb", to = "top"),

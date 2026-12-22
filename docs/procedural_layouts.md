@@ -232,7 +232,7 @@ row's rail (`ground.rail`), a passive terminal (`chain.R0.a`) or a cell's pin
 `x0`, `y0`, `x1`, `y1`, `cx` and `cy` in nm. A word that reads the rows before
 it, a row's word after it, a row that no `place_rows` takes and a second
 `place_rows` of one layout, the block's own or a subcell's, are errors at their
-calls. `least_spaces` of `"poly"` or `"diff"`, which the rows draw by, comes
+calls. `allow_min_space` of `"poly"` or `"diff"`, which the rows draw by, comes
 before it. A `rail`'s net, a ring's and a second ring's among them, is one of
 the schematic's: `place_rows` refuses a rail on any other at the rail's word,
 `<module> has no net '<net>'`, on every PDK alike, as the drawing refuses a
@@ -1163,7 +1163,7 @@ its ties by:
 | `correspondence` | its name, a list of pairs of nodes | `kind`, `about = None`, `free = []`, `unpaired = []` | None |
 | `interface` | — | `ports = []`, `landmarks = []`, `guarantees = []`, `requires_from_parent = []` | the block's or subcell's returned physical interface (`port(...)`, `forward(...)`, `site(...)`, `run(...)`, `union(...)`, `abut(...)`, `reaches(...)`, `continuable(...)`, `line_at(...)`, `connect(...)`) |
 | `left_of`, `above` | two things or more | `layers = []`, `name = None`, `own = False`, `label = None` | None |
-| `most_gap` | two things, nm or None | `along = "x"` | None |
+| `max_centre_distance` | two things, nm or None | `along = "x"` | None |
 | `within` | a thing, a rows' object | `end = None`, `layers = []`, `points = False`, `name = None`, `label = None` | None |
 | `rail_bound` | a tap row's name |  | its rail, `native.<row>.rail`, for orders and withins |
 | `support` | a pin's name or a terminal |  | its support, `native.<pin>`, for orders and withins |
@@ -1302,23 +1302,24 @@ its ties by:
   it has no `unordered`, which frees a diagram's column from an order that its
   columns' text writes.
 
-- **`most_gap(a, b, length, along = "x")`** is Stick's: the graph's distance,
-  `a` and `b` at most `length` nm apart along `along`, each held by its point.
-  Along `"x"`, left and right, as a diagram holds two columns, each is a via, a
-  junction, a terminal or a segment that runs up or down, whose ends share an x;
-  along `"y"`, up and down, as a diagram holds two labelled joins, each is a
-  via, a junction, a terminal or a segment that runs left or right, whose ends
-  share a y (graph.proto's `Distance.across_y`). A diagram's kinds say the axis,
-  a column's x or a join's height, where a script's via or junction has both, so
-  a script says it. Named and labelled by its text,
-  `most_gap("<a>", "<b>", <length>)`, the names quoted, and along y
-  `most_gap("<a>", "<b>", <length>, along = "y")`, which the lowering's reasons
-  quote. An axis that is no `"x"` or `"y"`, one thing twice, a length under 0, a
-  boundary and a segment the other way are refused at the call, the axis first,
-  and a length of None states nothing and reads neither thing, as a diagram's
-  drops the statement. Along y, things of two rows or two frames stand where
-  their rows' gaps put them, so the bound holds the gaps too, as a diagram's
-  does ([stick_format.md, Stating a choice](stick_format.md#stating-a-choice)).
+- **`max_centre_distance(a, b, length, along = "x")`** is Stick's: the graph's
+  distance, `a` and `b` at most `length` nm apart along `along`, each held by
+  its point. Along `"x"`, left and right, as a diagram holds two columns, each
+  is a via, a junction, a terminal or a segment that runs up or down, whose ends
+  share an x; along `"y"`, up and down, as a diagram holds two labelled joins,
+  each is a via, a junction, a terminal or a segment that runs left or right,
+  whose ends share a y (graph.proto's `Distance.across_y`). A diagram's kinds
+  say the axis, a column's x or a join's height, where a script's via or
+  junction has both, so a script says it. Named and labelled by its text,
+  `max_centre_distance("<a>", "<b>", <length>)`, the names quoted, and along y
+  `max_centre_distance("<a>", "<b>", <length>, along = "y")`, which the
+  lowering's reasons quote. An axis that is no `"x"` or `"y"`, one thing twice,
+  a length under 0, a boundary and a segment the other way are refused at the
+  call, the axis first, and a length of None states nothing and reads neither
+  thing, as a diagram's drops the statement. Along y, things of two rows or two
+  frames stand where their rows' gaps put them, so the bound holds the gaps too,
+  as a diagram's does
+  ([stick_format.md, Stating a choice](stick_format.md#stating-a-choice)).
   Nothing bounds a distance from below, nor the cell's width: a script that must
   reach a width widens what it draws, as the capacitor array widens `vss`'s
   column (`vss_width`) to hold its cell at the SAR ADC's column's width.
@@ -1476,8 +1477,8 @@ what its diagram, `over_precise`, draws.
 
 A script states the layout's other statements with Stick's words, each checked
 at its call by the statements' check (`statements::stating`): `spacing`,
-`min_width`, `same_metal`, `least_spaces`, `least_widths`, `no_end_pads`
-(below), `clear`, `shield`, `allow_unrelated_conductors`, `abut`, and
+`min_width`, `same_metal`, `allow_min_space`, `no_widening`, `no_end_pads`
+(below), `keep_clear`, `shield`, `allow_unrelated_conductors`, `abut`, and
 `statement(line_at(...))`; and the values of choices that the lowering leaves
 open, `order(first, second, relation, layers = [])` and
 `side(via, other, relation, layer =, shape = None)`, whose things are a node, a

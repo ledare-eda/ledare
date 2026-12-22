@@ -1447,7 +1447,7 @@ full suite and merges them.
 | 1 | Schematics (done) | Drawn schematics and schematic scripts |
 | 1 | Benches and specs (done) | Fixtures, roles, drivers, steering and grouped sources |
 | 1 | Looks (done) | Kinds through planning, tables and captures, with `extracted_net` |
-| 2 | Names | The [five renamed words](#five-words-to-rename), in both layout languages, messages and reports |
+| 2 | Names (done) | The [five renamed words](#five-words-to-rename), in both layout languages, messages and reports |
 | 2 | Joins | `contacts` and `gate` take the net of their route in Stick |
 | 2 | Rows | Rows and frames as values in layout scripts |
 | 2 | Stick | References, `expose`, `cell`, `key` and group guarantees |

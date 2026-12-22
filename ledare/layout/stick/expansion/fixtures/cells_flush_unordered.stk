@@ -7,7 +7,7 @@ layout(
             columns = [
                 up := column(
                     "vss",
-                    over = contact_set(strips, "vss"),
+                    centred_on = contact_set(strips, "vss"),
                     unordered = [strips],
                     to = "top",
                 ),

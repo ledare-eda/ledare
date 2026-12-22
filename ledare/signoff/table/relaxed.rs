@@ -4,7 +4,7 @@
 //! The lines of what Ledare draws beyond the PDK's least, as table.py
 //! writes them (proposals/done/signoff_table_in_rust.md, MR 4): G13's check of
 //! the block's cells, a line of each kind of its findings, counted by what
-//! explains them (`_g13_line`); the rows' figures that a `least_spaces`
+//! explains them (`_g13_line`); the rows' figures that an `allow_min_space`
 //! statement keeps at the least (`_rows_line`); and the gaps between native
 //! rows that the block's cells state held equal (`gaps_alike_line`). Each
 //! finding, statement or gap is an item of its line.
@@ -47,7 +47,7 @@ pub fn declined<'a>(accepted: &'a [Decline], name: &str) -> Option<&'a str> {
 }
 
 /// A count of what explains the findings, `count` of `statement`, why:
-/// "Accepts least_widths (2): <why>".
+/// "Accepts no_widening (2): <why>".
 pub fn counted(statement: &str, count: i64, why: &str) -> Sentence {
     sentence(
         format!("Accepts {statement} ({count}): {why}"),
@@ -351,7 +351,7 @@ pub fn outcome_words(of: &RelaxedSpec, count: i64, why: &str) -> String {
     format!("{count} {what} {}: {why}", of.left)
 }
 
-/// The rows' figure that `layer`'s `least_spaces` statements keep at the
+/// The rows' figure that `layer`'s `allow_min_space` statements keep at the
 /// PDK's least ("poly" or "diff", `guidelines::ROWS_SPECS`), which Ledare
 /// draws `percent` above it, its reading of `source` (the descriptor's)
 /// (`_rows_line`): OK where no cell of the block states it, and otherwise

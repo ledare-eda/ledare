@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Tests for the 35 cells, `most_gap` and `unordered` cases ported from
+//! Tests for the 35 cells, `max_centre_distance` and `unordered` cases ported from
 //! `ledare/layout/stick/expansion/lowered_test.py` (MR E4;
 //! `proposals/done/layout_in_rust.md`, step 17).
 
@@ -43,16 +43,16 @@ e4_test!(
     run_columns_unordered_against_image_rows_of_cells_lower_at_mirror_places
 );
 e4_test!(
-    a_most_gap_draws_two_columns_nearer,
-    run_a_most_gap_draws_two_columns_nearer
+    a_max_centre_distance_draws_two_columns_nearer,
+    run_a_max_centre_distance_draws_two_columns_nearer
 );
 e4_test!(
     a_column_on_a_pin_alone_lowers_ordered_against_one_on_its_metal,
     run_a_column_on_a_pin_alone_lowers_ordered_against_one_on_its_metal
 );
 e4_test!(
-    a_most_gap_holds_a_column_on_a_pin_alone_by_the_pins_point,
-    run_a_most_gap_holds_a_column_on_a_pin_alone_by_the_pins_point
+    a_max_centre_distance_holds_a_column_on_a_pin_alone_by_the_pins_point,
+    run_a_max_centre_distance_holds_a_column_on_a_pin_alone_by_the_pins_point
 );
 e4_test!(
     two_columns_on_one_pin_take_no_order,
@@ -75,20 +75,20 @@ e4_test!(
     run_a_column_on_a_pin_alone_holds_a_run_clear_of_its_whole_terminal
 );
 e4_test!(
-    a_most_gap_moves_a_pins_point_along_its_terminal,
-    run_a_most_gap_moves_a_pins_point_along_its_terminal
+    a_max_centre_distance_moves_a_pins_point_along_its_terminal,
+    run_a_max_centre_distance_moves_a_pins_point_along_its_terminal
 );
 e4_test!(
-    a_most_gap_that_cant_hold_is_the_solves_conflict_naming_it,
-    run_a_most_gap_that_cant_hold_is_the_solves_conflict_naming_it
+    a_max_centre_distance_that_cant_hold_is_the_solves_conflict_naming_it,
+    run_a_max_centre_distance_that_cant_hold_is_the_solves_conflict_naming_it
 );
 e4_test!(
-    one_most_gap_holds_its_columns_images_too,
-    run_one_most_gap_holds_its_columns_images_too
+    one_max_centre_distance_holds_its_columns_images_too,
+    run_one_max_centre_distance_holds_its_columns_images_too
 );
 e4_test!(
-    a_most_gap_that_the_layout_meets_draws_the_same_cell,
-    run_a_most_gap_that_the_layout_meets_draws_the_same_cell
+    a_max_centre_distance_that_the_layout_meets_draws_the_same_cell,
+    run_a_max_centre_distance_that_the_layout_meets_draws_the_same_cell
 );
 e4_test!(
     two_columns_on_one_cells_pin_lower_within_it,

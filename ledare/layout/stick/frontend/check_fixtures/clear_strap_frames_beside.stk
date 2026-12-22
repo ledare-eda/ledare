@@ -30,6 +30,6 @@ layout(
         strap("vdd", v, right_top, layer = "m5"),
     ],
     statements = [
-        clear(top, pair),
+        keep_clear(top, through = pair),
     ],
 )

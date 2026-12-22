@@ -14,8 +14,8 @@ layout(
             columns = [
                 left_end(stages, comparator, arrays),
                 a_col := column("a", to = "bottom"),
-                vss_left := column("vss", over = contact_set(left(arrays), "vss")),
-                vss_right := column("vss", over = contact_set(right(arrays), "vss")),
+                vss_left := column("vss", centred_on = contact_set(left(arrays), "vss")),
+                vss_right := column("vss", centred_on = contact_set(right(arrays), "vss")),
                 y_col := column("y", to = "bottom"),
                 right_end(stages, comparator, arrays),
             ],

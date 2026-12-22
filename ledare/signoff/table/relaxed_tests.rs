@@ -124,7 +124,7 @@ fn g13_statements_are_visible_as_accepted_guidelines() {
     assert!(
         stated
             .result
-            .contains("Accepts least_widths (1): measured clock coupling")
+            .contains("Accepts no_widening (1): measured clock coupling")
     );
     assert_eq!(rating(&stated), Some(Rating::NOT_FOLLOWED));
     assert!(stated.by.contains("10 % above the least width"));
@@ -205,7 +205,7 @@ fn g13_statements_are_visible_as_accepted_guidelines() {
 /// Not followed on that figure's line, with the cells whose rows it keeps
 /// and its reason; a line with none is OK.
 #[test]
-fn the_rows_least_spaces_are_visible_with_their_scope() {
+fn the_rows_allow_min_space_are_visible_with_their_scope() {
     let mut report = signoff();
     for path in ["", "X1"] {
         report.stated_least_rows.push(StatedLeastRows {
@@ -219,7 +219,7 @@ fn the_rows_least_spaces_are_visible_with_their_scope() {
     assert_eq!(steps.check, "Relaxed step gate end");
     assert_eq!(
         steps.result,
-        "Accepts least_spaces (layers=diff, the block's rows, X1's rows): the picture's \
+        "Accepts allow_min_space (layers=diff, the block's rows, X1's rows): the picture's \
          columns pin the rows"
     );
     assert_eq!(rating(&steps), Some(Rating::NOT_FOLLOWED));
@@ -351,7 +351,7 @@ fn a_g13_items_comparison_and_its_acceptance() {
             stated.items[0].accepted_by.as_str(),
             stated.items[0].accepted.as_str()
         ),
-        ("least_widths", "measured")
+        ("no_widening", "measured")
     );
     report.g13_lines[0].explanation = 99.into();
     let other = g13_line(&report, &[], 10, SOURCE, RelaxedKind::RELAXED_WIDTH).expect("a kind");
@@ -415,7 +415,7 @@ fn a_mixed_lines_items_are_explained_as_it_counts_them() {
     assert_eq!(
         explained,
         [
-            ("least_widths", "measured"),
+            ("no_widening", "measured"),
             ("outcome", "its mirror image has no room"),
             ("guideline_decline", "load"),
             ("guideline_decline", "load"),
@@ -424,7 +424,7 @@ fn a_mixed_lines_items_are_explained_as_it_counts_them() {
     );
     assert_eq!(
         line.result,
-        "Accepts least_widths (1): measured. 1 line with room left at the least width: its \
+        "Accepts no_widening (1): measured. 1 line with room left at the least width: its \
          mirror image has no room. Accepts guideline_decline (3): load"
     );
     // Without the decline, nothing explains the three.
@@ -556,7 +556,7 @@ fn the_items_contract() {
     assert_eq!(
         shown,
         [
-            ("least_widths", "measured", true, "", "", ""),
+            ("no_widening", "measured", true, "", "", ""),
             (
                 "outcome",
                 "its mirror image has no room",
@@ -591,7 +591,7 @@ fn the_items_contract() {
         }),
         (
             "its item `clk` isn't of its line's kinds, or accepted so",
-            |l| l.items[0].detail = "least_widths".into(),
+            |l| l.items[0].detail = "no_widening".into(),
         ),
         (
             "its item `clk` isn't of its line's kinds, or accepted so",
@@ -628,7 +628,7 @@ fn the_items_contract() {
     let rows = rows_line(&rows, 10, SOURCE, "poly").expect("a layer");
     assert_eq!(
         rows.result,
-        "Accepts least_spaces (layers=poly, the block's rows, X1's rows): matched pitch"
+        "Accepts allow_min_space (layers=poly, the block's rows, X1's rows): matched pitch"
     );
     let shown: Vec<(&str, &str, &str, bool, &str)> = rows
         .items
@@ -646,8 +646,8 @@ fn the_items_contract() {
     assert_eq!(
         shown,
         [
-            ("the block", "the block's rows", "", true, "least_spaces"),
-            ("X1", "X1's rows", "X1", true, "least_spaces"),
+            ("the block", "the block's rows", "", true, "allow_min_space"),
+            ("X1", "X1's rows", "X1", true, "allow_min_space"),
         ]
     );
     assert_eq!(contract(&rows), Vec::<String>::new());
@@ -1193,7 +1193,7 @@ fn g13_inheritance_two_level_and_mixed_kinds_pass_gate() {
             .map(|b| (b.x0, b.y0, b.x1, b.y1)),
         Some((1010, 2020, 1240, 2520))
     );
-    assert_eq!(width_line.items[1].accepted_by, "least_widths");
+    assert_eq!(width_line.items[1].accepted_by, "no_widening");
 
     // Space line counts ONLY its 1 inherited space finding (not the width finding).
     let space_line = g13_line_with_inheritance(

@@ -343,7 +343,7 @@ impl Walker<'_, '_> {
             if let ColumnsEntry::Column(column) = entry {
                 let column = &column.thing;
                 if self.exists(&column.entry) {
-                    if let Some(over) = &column.over {
+                    if let Some(over) = &column.centred_on {
                         self.contact_set(over);
                     }
                     self.optional(&column.layer);
@@ -552,13 +552,13 @@ impl Walker<'_, '_> {
                 self.formula(b);
                 self.formula(times);
             }
-            StatementKind::LeastSpaces { nets, layers }
-            | StatementKind::LeastWidths { nets, layers }
+            StatementKind::AllowMinSpace { nets, layers }
+            | StatementKind::NoWidening { nets, layers }
             | StatementKind::NoEndPads { nets, layers, .. } => {
                 self.optional(nets);
                 self.optional(layers);
             }
-            StatementKind::Clear { .. } => {}
+            StatementKind::KeepClear { .. } => {}
             StatementKind::SameMetal { devices, coverage } => {
                 self.formula(devices);
                 self.formula(coverage);
@@ -588,7 +588,7 @@ impl Walker<'_, '_> {
             StatementKind::LeftOfContacts { contacts, .. } => self.contact_set(contacts),
             StatementKind::LeastGap { length, .. }
             | StatementKind::ExactGap { length, .. }
-            | StatementKind::MostGap { length, .. } => {
+            | StatementKind::MaxCentreDistance { length, .. } => {
                 self.formula(length);
             }
             // Whole sets and rows, which have no counts and no formulas.

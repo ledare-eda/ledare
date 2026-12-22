@@ -16,9 +16,9 @@ layout(
         frame(
             columns = [
                 left_end(vdd, load, pair, bias, vss),
-                x := column("x", over = inner(contact_set(left(load), "x"))),
-                tail := column("tail", over = contact_set(bias, "tail")),
-                out := column("out", over = inner(contact_set(right(load), "out"))),
+                x := column("x", centred_on = inner(contact_set(left(load), "x"))),
+                tail := column("tail", centred_on = contact_set(bias, "tail")),
+                out := column("out", centred_on = inner(contact_set(right(load), "out"))),
                 right_end(vdd, load, pair, bias, vss),
             ],
             rows = [
@@ -84,8 +84,8 @@ layout(
         ),
     ],
     statements = [
-        clear(load),
-        clear(pair),
+        keep_clear(load),
+        keep_clear(pair),
         single_cuts(
             ["out", "x"],
             why = """

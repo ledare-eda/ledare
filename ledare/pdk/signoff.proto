@@ -212,7 +212,7 @@ message PackageGuidelines {
   // The redundant cuts' check's.
   repeated string redundant_cuts = 2;
   // G13's relaxed widths': the guideline that finds parallel least-width
-  // lines, whose findings a block's `least_widths` statement covers.
+  // lines, whose findings a block's `no_widening` statement covers.
   repeated string relaxed_widths = 3;
   // G13's end pads': the guideline that finds narrow lines' end landings,
   // which G13 pads and whose findings it judges by their landings'

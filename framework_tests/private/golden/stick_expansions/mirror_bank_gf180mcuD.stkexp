@@ -799,7 +799,7 @@ withins:
 statements:
   shielded ibias by vss
   spaced [ibias] from [outa, outb] times 2
-  least spaces of [] on [m2]: the rows' m2 tracks at the relaxed space would stand the matched groups' rows 5.17 um apart, past the 5 um that their compactness allows
+  allow_min_space of [] on [m2]: the rows' m2 tracks at the relaxed space would stand the matched groups' rows 5.17 um apart, past the 5 um that their compactness allows
   alike tap3-r5, r0-tap0: the diagram's symmetry statements keep the gaps each other's images
   alike r5-r4, r1-r0: the diagram's symmetry statements keep the gaps each other's images
   alike r4-tap2, tap1-r1: the diagram's symmetry statements keep the gaps each other's images

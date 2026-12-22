@@ -9,7 +9,7 @@ the pair, the edges that the cell abuts, an order of two landings and a
 pad's side of a row's bound and of the existing geometry."""
 
 def layout():
-    least_spaces(layers = ["poly"], why = "the fixtures' rows keep the PDK's least poly space")
+    allow_min_space(layers = ["poly"], why = "the fixtures' rows keep the PDK's least poly space")
     place_rows([
         rail("top", "vdd"),
         row("loads", "M3 M4", sd = "down"),
@@ -22,10 +22,10 @@ def layout():
     min_width(["outp", "outn"], 400, layers = ["m2"])
     min_width(["bias"], 300)
     same_metal(["M1", "M2"], coverage = "equal")
-    least_spaces(nets = ["outp", "outn"], layers = ["m2"], why = "the outputs' tracks are dense")
-    least_widths(nets = ["tail"], layers = ["m3"], why = "the tail's capacitance")
-    clear("tail")
-    clear("loads", last = "pair")
+    allow_min_space(nets = ["outp", "outn"], layers = ["m2"], why = "the outputs' tracks are dense")
+    no_widening(nets = ["tail"], layers = ["m3"], why = "the tail's capacitance")
+    keep_clear("tail")
+    keep_clear("loads", through = "pair")
     shield("bias", by = "vss")
     allow_unrelated_conductors(["M1", "M2"], why = "the fixtures' pair allows them")
     [outp] = contacts("pair", "outp")

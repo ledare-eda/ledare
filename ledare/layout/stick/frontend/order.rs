@@ -5,7 +5,7 @@
 //! columns', its bands' ends and the cell's edges (stick_format.md, "Row
 //! ends", "What the order binds"), which the checks of the text read where
 //! they compare a column with a band's end or a wire's stretch with
-//! another's: the order of a wire's or a strap's joins, `clear`'s wires and
+//! another's: the order of a wire's or a strap's joins, `keep_clear`'s wires and
 //! straps, and the track merges.
 //!
 //! A column's place in `columns` binds it against a band's ends only where
@@ -38,7 +38,7 @@
 //! rails' ends against a strap's order: it refuses only a proven conflict,
 //! by [`Order::before`] and [`Order::not_after`], so that an unknown order
 //! accepts, and the lowering and `finish` hold what the text leaves open. A
-//! safety check refuses what might break what nothing later holds, `clear`'s
+//! safety check refuses what might break what nothing later holds, `keep_clear`'s
 //! keeping other nets off its rows, which the lowering doesn't hold: where
 //! an involved place takes part, it accepts only a separation that the
 //! bound relations prove, every link of the proof one of them
@@ -248,7 +248,7 @@ pub(crate) struct Bounds {
 
 /// Where the written order puts a wire or a strap: each of its joins'
 /// bounds, and those of its sets of contacts or gate straps apart, which
-/// `clear` reads.
+/// `keep_clear` reads.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Extent {
     /// Each join's bounds.

@@ -162,19 +162,25 @@ fn each_statement_is_written_typed_or_refused() {
         // Two distinct nonblank nets satisfy the shield rule.
         (shielded("a", "vss"), "ok shield(\"a\", by=\"vss\")"),
         // Clear rule: at least one row must be named.
-        (cleared(&[]), "err clear(): name the rows to keep clear"),
+        (
+            cleared(&[]),
+            "err keep_clear(): name the rows to keep clear",
+        ),
         // Clear rule: every row must be nonblank; the second is one space.
         (
             cleared(&["r1", " "]),
-            "err clear(\"r1\", \" \"): ' ' names no row",
+            "err keep_clear(\"r1\", through=\" \"): ' ' names no row",
         ),
         // Clear rule: rows must be distinct; r1 occurs twice.
         (
             cleared(&["r1", "r1"]),
-            "err clear(\"r1\", \"r1\"): names r1 twice",
+            "err keep_clear(\"r1\", through=\"r1\"): names r1 twice",
         ),
         // Two distinct nonblank rows satisfy clear, in their stated order.
-        (cleared(&["r1", "r2"]), "ok clear(\"r1\", \"r2\")"),
+        (
+            cleared(&["r1", "r2"]),
+            "ok keep_clear(\"r1\", through=\"r2\")",
+        ),
         // Alike rule: at least two gaps; one pair names only one gap.
         (
             alike(&[("a", "b")], "w"),
@@ -308,8 +314,8 @@ fn each_statement_is_written_typed_or_refused() {
         ),
         // Relaxation rule: valid names and reason; two layers keep their tuple.
         (
-            relaxed(Relaxed::LeastWidths, &["a"], &["m1", "m2"], "w"),
-            "ok least_widths(nets=\"a\", layers=(\"m1\", \"m2\"), why='w')",
+            relaxed(Relaxed::NoWidening, &["a"], &["m1", "m2"], "w"),
+            "ok no_widening(nets=\"a\", layers=(\"m1\", \"m2\"), why='w')",
         ),
         // Least-end-caps concerns poly alone: its spelling omits layers even when given.
         (
@@ -318,18 +324,18 @@ fn each_statement_is_written_typed_or_refused() {
         ),
         // Relaxation rule: why must be nonblank even for an all-net/all-layer exception.
         (
-            relaxed(Relaxed::LeastSpaces, &[], &[], " "),
-            "err least_spaces(why=' '): say why the block keeps this minimum rule",
+            relaxed(Relaxed::AllowMinSpace, &[], &[], " "),
+            "err allow_min_space(why=' '): say why the block keeps this minimum rule",
         ),
         // Relaxation rule: an explicitly named net must be nonblank.
         (
-            relaxed(Relaxed::LeastWidths, &[" "], &[], "w"),
-            "err least_widths(nets=\" \", why='w'): name valid nets",
+            relaxed(Relaxed::NoWidening, &[" "], &[], "w"),
+            "err no_widening(nets=\" \", why='w'): name valid nets",
         ),
         // Relaxation rule: an explicitly named layer must be nonblank.
         (
-            relaxed(Relaxed::LeastWidths, &[], &[""], "w"),
-            "err least_widths(layers=\"\", why='w'): name valid metal layers",
+            relaxed(Relaxed::NoWidening, &[], &[""], "w"),
+            "err no_widening(layers=\"\", why='w'): name valid metal layers",
         ),
         // No-matched-enclosures permits no devices, meaning all, with a reason.
         (
@@ -481,8 +487,8 @@ fn each_statement_is_written_typed_or_refused() {
 #[test]
 fn a_relaxations_vias_are_read_of_a_no_end_pads_alone() {
     // statements_messages.py reads `at` of a no_end_pads, and none of the
-    // other relaxations, whose classes hold no vias: a least_widths with
-    // vias is the least_widths without them.
+    // other relaxations, whose classes hold no vias: a no_widening with
+    // vias is the no_widening without them.
     let relaxed = |at: &[&str]| cell_rust_proto::ledare::RelaxationStatement {
         nets: v(&["y"]),
         layers: v(&["m1"]),
@@ -498,8 +504,8 @@ fn a_relaxations_vias_are_read_of_a_no_end_pads_alone() {
         .expect("a statement")
     };
     assert_eq!(
-        read(statement::Kind::LeastWidths(Box::new(relaxed(&["v1"])))),
-        read(statement::Kind::LeastWidths(Box::new(relaxed(&[]))))
+        read(statement::Kind::NoWidening(Box::new(relaxed(&["v1"])))),
+        read(statement::Kind::NoWidening(Box::new(relaxed(&[]))))
     );
     let Stated::Relaxation(pads) = read(statement::Kind::NoEndPads(Box::new(relaxed(&["v1"]))))
     else {
@@ -647,12 +653,17 @@ fn every_kind_of_the_textproto_decodes_to_its_record() {
         same(&["M3", "M4"], Coverage::Equal),
         single(&["vdd"], "the landing's pad stands too near", &[]),
         single(&["x"], "a named via", &["via.E.sink1+3"]),
-        relaxed(Relaxed::LeastWidths, &["clk"], &["m2"], "measured load"),
+        relaxed(Relaxed::NoWidening, &["clk"], &["m2"], "measured load"),
         relaxed(Relaxed::NoEndPads, &["clk"], &["m2"], "measured load"),
         relaxed(Relaxed::NoNotchFill, &[], &[], "the whole cell"),
         relaxed(Relaxed::LeastEndCaps, &["clk"], &[], "every layer"),
         relaxed(Relaxed::LeastEnclosures, &[], &["m1"], "every net"),
-        relaxed(Relaxed::LeastSpaces, &["x"], &["poly", "diff"], "the rows"),
+        relaxed(
+            Relaxed::AllowMinSpace,
+            &["x"],
+            &["poly", "diff"],
+            "the rows",
+        ),
         declined(&[], "every matched device"),
         declined(&["M1", "M2"], "the pair"),
         allowed(&["M1", "M2"], "the bus"),
@@ -766,8 +777,8 @@ fn every_field_of_every_kind_reaches_its_record() {
             single(&["vss", "vdd"], "tight", &["v2", "v1"]),
         ),
         (
-            statement::Kind::LeastWidths(relaxation()),
-            relaxed_record(Relaxed::LeastWidths),
+            statement::Kind::NoWidening(relaxation()),
+            relaxed_record(Relaxed::NoWidening),
         ),
         (
             statement::Kind::NoEndPads(relaxation()),
@@ -786,8 +797,8 @@ fn every_field_of_every_kind_reaches_its_record() {
             relaxed_record(Relaxed::LeastEnclosures),
         ),
         (
-            statement::Kind::LeastSpaces(relaxation()),
-            relaxed_record(Relaxed::LeastSpaces),
+            statement::Kind::AllowMinSpace(relaxation()),
+            relaxed_record(Relaxed::AllowMinSpace),
         ),
         (
             statement::Kind::NoMatchedEnclosures(Box::new(DeclinedMessage {
@@ -1506,7 +1517,7 @@ fn a_blocks_statements_state_its_single_and_two_cut_vias() {
         ]
     );
     let covers = |nets: &[&str], layers: &[&str], a, b, layer| {
-        let Stated::Relaxation(r) = relaxed(Relaxed::LeastSpaces, nets, layers, "w") else {
+        let Stated::Relaxation(r) = relaxed(Relaxed::AllowMinSpace, nets, layers, "w") else {
             unreachable!()
         };
         r.covers(a, b, layer)
@@ -2919,18 +2930,21 @@ mod as_written {
                 "err alike(('a', 'b'), ('c', 'd'), why=None): say why the gaps are held equal (why=...)",
             ),
             // Clear iterates a string as distinct named rows a,b.
-            (cleared(s("ab")), "ok clear(\"a\", \"b\")"),
+            (cleared(s("ab")), "ok keep_clear(\"a\", through=\"b\")"),
             // Clear iterates aa as a,a, so the duplicate rule finds a.
-            (cleared(s("aa")), "err clear(\"a\", \"a\"): names a twice"),
+            (
+                cleared(s("aa")),
+                "err keep_clear(\"a\", through=\"a\"): names a twice",
+            ),
             // Clear requires str rows; its display nevertheless quotes str(1).
             (
                 cleared(t(&[Value::Int(1)])),
-                "err clear(\"1\"): 1 names no row",
+                "err keep_clear(\"1\"): 1 names no row",
             ),
-            // Clear rejects false rows 0 before iterating; refusal therefore displays clear().
+            // Clear rejects false rows 0 before iterating; refusal therefore displays keep_clear().
             (
                 cleared(Value::Int(0)),
-                "err clear(): name the rows to keep clear",
+                "err keep_clear(): name the rows to keep clear",
             ),
             // Truthy rows 3 must be iterated and raise TypeError.
             (
@@ -2994,13 +3008,13 @@ mod as_written {
             ),
             // A relaxation requires nonblank str why; integer 1 fails.
             (
-                relaxed(Relaxed::LeastWidths, t(&[]), t(&[]), Value::Int(1)),
-                "err least_widths(why=1): say why the block keeps this minimum rule",
+                relaxed(Relaxed::NoWidening, t(&[]), t(&[]), Value::Int(1)),
+                "err no_widening(why=1): say why the block keeps this minimum rule",
             ),
             // A relaxation requires str net names; integer 1 fails.
             (
-                relaxed(Relaxed::LeastSpaces, t(&[Value::Int(1)]), t(&[]), s("w")),
-                "err least_spaces(nets=1, why='w'): name valid nets",
+                relaxed(Relaxed::AllowMinSpace, t(&[Value::Int(1)]), t(&[]), s("w")),
+                "err allow_min_space(nets=1, why='w'): name valid nets",
             ),
             // Truthy layer selector 3 must be iterated, before a waiver can type.
             (
@@ -3274,12 +3288,12 @@ mod as_written {
             refused_by_rule(alike(t(&[pair, t(&[s("c"), s("d")])]), s("w")), &words);
         }
         for kind in [
-            Relaxed::LeastWidths,
+            Relaxed::NoWidening,
             Relaxed::NoEndPads,
             Relaxed::NoNotchFill,
             Relaxed::LeastEndCaps,
             Relaxed::LeastEnclosures,
-            Relaxed::LeastSpaces,
+            Relaxed::AllowMinSpace,
         ] {
             // Each of the six entry kinds must reach every shared scope
             // check, including the layers omitted from end caps' text.
@@ -3335,7 +3349,7 @@ mod as_written {
             spacing(&["z", "a", "z"], &["b", "b"], 2),
             Stated::Widened(width(&["z", "a", "z"], 1, &["m3", "m2", "m3"])),
             super::single(&["n", "n"], " reason ", &[]),
-            super::relaxed(Relaxed::LeastWidths, &["n", "n"], &["m2", "m2"], " reason "),
+            super::relaxed(Relaxed::NoWidening, &["n", "n"], &["m2", "m2"], " reason "),
             Stated::NoMatchedEnclosures(NoMatchedEnclosures {
                 devices: v(&["M", "M"]),
                 why: " reason ".into(),
@@ -3349,12 +3363,12 @@ mod as_written {
         // Empty scopes mean all nets/layers/devices; they aren't empty
         // required member lists. Each relaxation kind must retain them.
         for kind in [
-            Relaxed::LeastWidths,
+            Relaxed::NoWidening,
             Relaxed::NoEndPads,
             Relaxed::NoNotchFill,
             Relaxed::LeastEndCaps,
             Relaxed::LeastEnclosures,
-            Relaxed::LeastSpaces,
+            Relaxed::AllowMinSpace,
         ] {
             let statement = super::relaxed(kind, &[], &[], "w");
             assert_eq!(typed(&written(&statement)), Ok(statement));
@@ -3395,7 +3409,7 @@ mod as_written {
                 "name two objects of the routing",
             ),
             (
-                relaxed(Relaxed::LeastSpaces, t(&[s("")]), t(&[]), s("")),
+                relaxed(Relaxed::AllowMinSpace, t(&[s("")]), t(&[]), s("")),
                 "say why the block keeps this minimum rule",
             ),
             (
@@ -3515,8 +3529,8 @@ mod as_written {
         let cases: Vec<(Written, String)> = vec![
             // stated_techniques_test.py's `ConstructorsTest`.
             (shielded(s("clk"), s("vss")), "ok shield(\"clk\", by=\"vss\")".into()),
-            (cleared(t(&[s("pair")])), "ok clear(\"pair\")".into()),
-            (cleared(t(&[s("latch"), s("pair")])), "ok clear(\"latch\", \"pair\")".into()),
+            (cleared(t(&[s("pair")])), "ok keep_clear(\"pair\")".into()),
+            (cleared(t(&[s("latch"), s("pair")])), "ok keep_clear(\"latch\", through=\"pair\")".into()),
             (
                 shielded(s(""), s("vss")),
                 "err shield(\"\", by=\"vss\"): name the net to shield".into(),
@@ -3527,11 +3541,11 @@ mod as_written {
             ),
             (
                 cleared(t(&[s("pair"), s("")])),
-                "err clear(\"pair\", \"\"): '' names no row".into(),
+                "err keep_clear(\"pair\", through=\"\"): '' names no row".into(),
             ),
             (
                 cleared(t(&[s("pair"), s("pair")])),
-                "err clear(\"pair\", \"pair\"): names pair twice".into(),
+                "err keep_clear(\"pair\", through=\"pair\"): names pair twice".into(),
             ),
             (
                 spaced(t(&[s("clk")]), t(&[s("outn"), s("outp")]), Value::Int(2)),
@@ -3701,8 +3715,8 @@ mod as_written {
                     .into(),
             ),
             (
-                relaxed(Relaxed::LeastWidths, t(&[s("a")]), t(&[]), s("")),
-                kept("least_widths", "a"),
+                relaxed(Relaxed::NoWidening, t(&[s("a")]), t(&[]), s("")),
+                kept("no_widening", "a"),
             ),
             (
                 relaxed(Relaxed::NoEndPads, t(&[s("a")]), t(&[]), s("")),
@@ -3721,8 +3735,8 @@ mod as_written {
                 kept("least_enclosures", "a"),
             ),
             (
-                relaxed(Relaxed::LeastSpaces, t(&[s("a")]), t(&[]), s("")),
-                kept("least_spaces", "a"),
+                relaxed(Relaxed::AllowMinSpace, t(&[s("a")]), t(&[]), s("")),
+                kept("allow_min_space", "a"),
             ),
             // `ParametersStatementsTest`'s refusal of a declining that gives no reason.
             (

@@ -243,12 +243,12 @@ fn relaxation_stmt(kind: Relaxed, nets: &[&str], layers: &[&str], why: &str) -> 
         ..Default::default()
     });
     let oneof = match kind {
-        Relaxed::LeastWidths => statement::Kind::LeastWidths(msg),
+        Relaxed::NoWidening => statement::Kind::NoWidening(msg),
         Relaxed::NoEndPads => statement::Kind::NoEndPads(msg),
         Relaxed::NoNotchFill => statement::Kind::NoNotchFill(msg),
         Relaxed::LeastEndCaps => statement::Kind::LeastEndCaps(msg),
         Relaxed::LeastEnclosures => statement::Kind::LeastEnclosures(msg),
-        Relaxed::LeastSpaces => statement::Kind::LeastSpaces(msg),
+        Relaxed::AllowMinSpace => statement::Kind::AllowMinSpace(msg),
     };
     Statement {
         kind: Some(oneof),
@@ -1253,15 +1253,15 @@ fn g13_scope_accepts_poly_pads_but_metal_widths_only() {
     acc = state_one(&acc, s1.clone()).expect("no_end_pads on poly");
     accepted_msgs.push(s1);
 
-    // least_widths refuses poly, a net that the schematic hasn't, and blank
+    // no_widening refuses poly, a net that the schematic hasn't, and blank
     // why.
     assert_eq!(
         state_one(
             &acc,
-            relaxation_stmt(Relaxed::LeastWidths, &[], &["poly"], "measured gate load"),
+            relaxation_stmt(Relaxed::NoWidening, &[], &["poly"], "measured gate load"),
         ),
         Err(ScopeRefusal::Stated(
-            "inverter_1um: least_widths(layers=\"poly\", why='measured gate load'): \
+            "inverter_1um: no_widening(layers=\"poly\", why='measured gate load'): \
              unknown layers poly"
                 .into()
         ))
@@ -1269,10 +1269,10 @@ fn g13_scope_accepts_poly_pads_but_metal_widths_only() {
     assert_eq!(
         state_one(
             &acc,
-            relaxation_stmt(Relaxed::LeastWidths, &["absent"], &[], "measured load"),
+            relaxation_stmt(Relaxed::NoWidening, &["absent"], &[], "measured load"),
         ),
         Err(ScopeRefusal::Stated(
-            "inverter_1um: least_widths(nets=\"absent\", why='measured load'): inverter_1um has \
+            "inverter_1um: no_widening(nets=\"absent\", why='measured load'): inverter_1um has \
              no net 'absent'"
                 .into()
         ))
@@ -1325,23 +1325,23 @@ fn g13_scope_accepts_poly_pads_but_metal_widths_only() {
         ))
     );
 
-    // least_spaces accepts net+m1, refuses net+diff, accepts block-wide diff.
-    let s5 = relaxation_stmt(Relaxed::LeastSpaces, &["y"], &["m1"], "pinned pins");
-    acc = state_one(&acc, s5.clone()).expect("least_spaces on m1");
+    // allow_min_space accepts net+m1, refuses net+diff, accepts block-wide diff.
+    let s5 = relaxation_stmt(Relaxed::AllowMinSpace, &["y"], &["m1"], "pinned pins");
+    acc = state_one(&acc, s5.clone()).expect("allow_min_space on m1");
     accepted_msgs.push(s5);
     assert_eq!(
         state_one(
             &acc,
-            relaxation_stmt(Relaxed::LeastSpaces, &["y"], &["diff"], "pinned rows"),
+            relaxation_stmt(Relaxed::AllowMinSpace, &["y"], &["diff"], "pinned rows"),
         ),
         Err(ScopeRefusal::Stated(
-            "inverter_1um: least_spaces(nets=\"y\", layers=\"diff\", why='pinned rows'): \
+            "inverter_1um: allow_min_space(nets=\"y\", layers=\"diff\", why='pinned rows'): \
              the rows' poly and diffusion figures are the block's, of no net, and of no metal"
                 .into()
         ))
     );
-    let s6 = relaxation_stmt(Relaxed::LeastSpaces, &[], &["diff"], "pinned rows");
-    acc = state_one(&acc, s6.clone()).expect("least_spaces on diff");
+    let s6 = relaxation_stmt(Relaxed::AllowMinSpace, &[], &["diff"], "pinned rows");
+    acc = state_one(&acc, s6.clone()).expect("allow_min_space on diff");
     accepted_msgs.push(s6);
 
     // Verify through rows_placing::read + rows_inputs::least_rows that diff is recorded as least_rows.
@@ -1360,22 +1360,22 @@ fn g13_scope_accepts_poly_pads_but_metal_widths_only() {
         BTreeSet::from(["diff".to_string()])
     );
 
-    // Once anything is drawn (bare == false), least_spaces on poly/diff is refused.
+    // Once anything is drawn (bare == false), allow_min_space on poly/diff is refused.
     let drawn_layout = statements::Layout {
         bare: false,
         ..bare_layout
     };
     let poly_stmt = statements::from_message(&relaxation_stmt(
-        Relaxed::LeastSpaces,
+        Relaxed::AllowMinSpace,
         &[],
         &["poly"],
         "pinned rows",
     ))
-    .expect("parse poly least_spaces");
+    .expect("parse poly allow_min_space");
     assert_eq!(
         statements::stating(&drawn_layout, acc, vec![poly_stmt]).expect("stating"),
         Err(
-            "inverter_1um: least_spaces(layers=\"poly\", why='pinned rows'): \
+            "inverter_1um: allow_min_space(layers=\"poly\", why='pinned rows'): \
              state the rows' least figures before anything is drawn, as the rows draw by them"
                 .into()
         )
@@ -1395,18 +1395,18 @@ fn g13_scope_accepts_poly_pads_but_metal_widths_only() {
         &mut drawing,
         &placed_inputs,
         vec![relaxation_stmt(
-            Relaxed::LeastSpaces,
+            Relaxed::AllowMinSpace,
             &[],
             &["poly"],
             "pinned rows",
         )],
     )
-    .expect_err("late least_spaces on poly refused");
+    .expect_err("late allow_min_space on poly refused");
     assert_eq!(
         err,
         (
             "",
-            "inverter_1um: least_spaces(layers=\"poly\", why='pinned rows'): \
+            "inverter_1um: allow_min_space(layers=\"poly\", why='pinned rows'): \
              state the rows' least figures before anything is drawn, as the rows draw by them"
                 .into()
         )
@@ -1774,7 +1774,7 @@ fn g13_finish_records_only_stated_available_width() {
     for opted in [false, true] {
         let stmts = if opted {
             vec![relaxation_stmt(
-                Relaxed::LeastWidths,
+                Relaxed::NoWidening,
                 &["p"],
                 &["m3"],
                 "measured pin load",
@@ -1951,11 +1951,11 @@ fn g13_records_the_same_whatever_the_order_of_drawing() {
 }
 
 #[test]
-fn the_rows_least_spaces_are_recorded_in_the_cell() {
+fn the_rows_allow_min_space_are_recorded_in_the_cell() {
     let tech = tech_of("GF180MCUD");
     let stmts = vec![
-        relaxation_stmt(Relaxed::LeastSpaces, &[], &["diff"], "pinned columns"),
-        relaxation_stmt(Relaxed::LeastSpaces, &["p"], &["m3"], "pinned pins"),
+        relaxation_stmt(Relaxed::AllowMinSpace, &[], &["diff"], "pinned columns"),
+        relaxation_stmt(Relaxed::AllowMinSpace, &["p"], &["m3"], "pinned pins"),
     ];
     let (mut drawing, mut inputs) =
         place_nfet_probe_row(&tech, "pinned_rows", stmts, "pinned_rows");
@@ -2001,7 +2001,7 @@ fn g13_statements_of_one_kind_cover_each_line_once() {
     let mut drawing = place_through_draw_rows(&mut inputs, "g13_cover_once");
 
     let initial = vec![Stated::Relaxation(statements::Relaxation {
-        kind: Relaxed::LeastWidths,
+        kind: Relaxed::NoWidening,
         nets: vec!["a".into()],
         layers: vec!["m3".into()],
         why: "measured load".into(),
@@ -2011,13 +2011,13 @@ fn g13_statements_of_one_kind_cover_each_line_once() {
         &mut drawing,
         &inputs,
         vec![relaxation_stmt(
-            Relaxed::LeastWidths,
+            Relaxed::NoWidening,
             &["a"],
             &["m3"],
             "measured load",
         )],
     )
-    .expect("first least_widths");
+    .expect("first no_widening");
     assert_eq!(drawing_stated(&drawing), initial);
 
     assert_eq!(
@@ -2025,7 +2025,7 @@ fn g13_statements_of_one_kind_cover_each_line_once() {
             &mut drawing,
             &inputs,
             vec![relaxation_stmt(
-                Relaxed::LeastWidths,
+                Relaxed::NoWidening,
                 &[],
                 &["m3"],
                 "measured wiring",
@@ -2033,8 +2033,8 @@ fn g13_statements_of_one_kind_cover_each_line_once() {
         ),
         Err((
             "",
-            "inverter_1um: least_widths(layers=\"m3\", why='measured wiring'): \
-             least_widths(nets=\"a\", layers=\"m3\", why='measured load') covers a's lines on m3 \
+            "inverter_1um: no_widening(layers=\"m3\", why='measured wiring'): \
+             no_widening(nets=\"a\", layers=\"m3\", why='measured load') covers a's lines on m3 \
              too"
             .into()
         ))
@@ -2046,7 +2046,7 @@ fn g13_statements_of_one_kind_cover_each_line_once() {
             &mut drawing,
             &inputs,
             vec![relaxation_stmt(
-                Relaxed::LeastWidths,
+                Relaxed::NoWidening,
                 &["a", "y"],
                 &[],
                 "measured wiring",
@@ -2054,8 +2054,8 @@ fn g13_statements_of_one_kind_cover_each_line_once() {
         ),
         Err((
             "",
-            "inverter_1um: least_widths(nets=(\"a\", \"y\"), why='measured wiring'): \
-             least_widths(nets=\"a\", layers=\"m3\", why='measured load') covers a's lines on m3 \
+            "inverter_1um: no_widening(nets=(\"a\", \"y\"), why='measured wiring'): \
+             no_widening(nets=\"a\", layers=\"m3\", why='measured load') covers a's lines on m3 \
              too"
             .into()
         ))
@@ -2067,29 +2067,29 @@ fn g13_statements_of_one_kind_cover_each_line_once() {
         &mut drawing,
         &inputs,
         vec![
-            relaxation_stmt(Relaxed::LeastWidths, &["a"], &["m2"], "measured wiring"),
-            relaxation_stmt(Relaxed::LeastWidths, &["y"], &["m3"], "measured wiring"),
+            relaxation_stmt(Relaxed::NoWidening, &["a"], &["m2"], "measured wiring"),
+            relaxation_stmt(Relaxed::NoWidening, &["y"], &["m3"], "measured wiring"),
             relaxation_stmt(Relaxed::NoEndPads, &["a"], &["m3"], "measured load"),
         ],
     )
     .expect("disjoint relaxations");
     let after_disjoint = vec![
         Stated::Relaxation(statements::Relaxation {
-            kind: Relaxed::LeastWidths,
+            kind: Relaxed::NoWidening,
             nets: vec!["a".into()],
             layers: vec!["m3".into()],
             why: "measured load".into(),
             at: Vec::new(),
         }),
         Stated::Relaxation(statements::Relaxation {
-            kind: Relaxed::LeastWidths,
+            kind: Relaxed::NoWidening,
             nets: vec!["a".into()],
             layers: vec!["m2".into()],
             why: "measured wiring".into(),
             at: Vec::new(),
         }),
         Stated::Relaxation(statements::Relaxation {
-            kind: Relaxed::LeastWidths,
+            kind: Relaxed::NoWidening,
             nets: vec!["y".into()],
             layers: vec!["m3".into()],
             why: "measured wiring".into(),
@@ -2154,7 +2154,7 @@ fn g13_opt_out_of_a_paired_net_covers_its_mirror_image() {
             &mut drawing,
             &inputs,
             vec![relaxation_stmt(
-                Relaxed::LeastWidths,
+                Relaxed::NoWidening,
                 &["inp"],
                 &["m3"],
                 "measured load",
@@ -2162,7 +2162,7 @@ fn g13_opt_out_of_a_paired_net_covers_its_mirror_image() {
         ),
         Err((
             "",
-            "differential: least_widths(nets=\"inp\", layers=\"m3\", why='measured load'): \
+            "differential: no_widening(nets=\"inp\", layers=\"m3\", why='measured load'): \
              inp's mirror image inn needs the same opt-out on the same layers"
                 .into()
         ))
@@ -2193,13 +2193,13 @@ fn g13_opt_out_of_a_paired_net_covers_its_mirror_image() {
         &mut drawing,
         &inputs,
         vec![relaxation_stmt(
-            Relaxed::LeastWidths,
+            Relaxed::NoWidening,
             &["inn", "inp"],
             &["m3"],
             "measured load",
         )],
     )
-    .expect("both mirror images in one least_widths");
+    .expect("both mirror images in one no_widening");
     state_on_placed(
         &mut drawing,
         &inputs,
@@ -2213,7 +2213,7 @@ fn g13_opt_out_of_a_paired_net_covers_its_mirror_image() {
         drawing_stated(&drawing),
         vec![
             Stated::Relaxation(statements::Relaxation {
-                kind: Relaxed::LeastWidths,
+                kind: Relaxed::NoWidening,
                 nets: vec!["inn".into(), "inp".into()],
                 layers: vec!["m3".into()],
                 why: "measured load".into(),
@@ -2836,7 +2836,7 @@ fn single_cuts_stated_after_other_drawing_is_refused() {
         &mut drawing,
         &inputs,
         vec![
-            relaxation_stmt(Relaxed::LeastWidths, &["a"], &["m3"], "measured load"),
+            relaxation_stmt(Relaxed::NoWidening, &["a"], &["m3"], "measured load"),
             single_cuts_stmt(&["a"], &[], "the test's subject"),
         ],
     )

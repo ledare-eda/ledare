@@ -161,7 +161,7 @@ fn combined_bound_and_explicit_left_of_cycles_are_refused_in_expansion() {
         frame(
             columns = [
                 left_end(strips),
-                mid := column(\"mid\", to = \"top\", over = contact_set(strips, \"mid\")),
+                mid := column(\"mid\", to = \"top\", centred_on = contact_set(strips, \"mid\")),
                 right_end(strips),
             ],
             rows = [
@@ -383,8 +383,8 @@ fn reversed_left_of_across_cells_pins_refuses_crossed_and_keeps_disjoint() {
         frame(
             columns = [
                 left_end(stage),
-                a := column(\"outp\", layer = \"m4\", to = \"bottom\", over = contact_set(stage, \"outp\")),
-                b := column(\"outn\", layer = \"m4\", to = \"top\", over = contact_set(stage, \"outn\")),
+                a := column(\"outp\", layer = \"m4\", to = \"bottom\", centred_on = contact_set(stage, \"outp\")),
+                b := column(\"outn\", layer = \"m4\", to = \"top\", centred_on = contact_set(stage, \"outn\")),
                 right_end(stage),
             ],
             rows = [
@@ -415,8 +415,8 @@ fn reversed_left_of_across_cells_pins_refuses_crossed_and_keeps_disjoint() {
         frame(
             columns = [
                 left_end(stage),
-                a := column(\"outp\", layer = \"m4\", to = \"top\", over = contact_set(stage, \"outp\")),
-                b := column(\"outn\", layer = \"m4\", to = \"bottom\", over = contact_set(stage, \"outn\")),
+                a := column(\"outp\", layer = \"m4\", to = \"top\", centred_on = contact_set(stage, \"outp\")),
+                b := column(\"outn\", layer = \"m4\", to = \"bottom\", centred_on = contact_set(stage, \"outn\")),
                 right_end(stage),
             ],
             rows = [

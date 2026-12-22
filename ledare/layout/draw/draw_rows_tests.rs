@@ -222,9 +222,9 @@ fn a_result_of_no_rows_draws_nothing_but_its_description() {
     assert_eq!(drawing.rows.gap_sources, (Vec::new(), Vec::new()));
 }
 
-fn least_widths(nets: &[&str]) -> Stated {
+fn no_widening(nets: &[&str]) -> Stated {
     statements::from_message(&Statement {
-        kind: Some(statement::Kind::LeastWidths(Box::new(
+        kind: Some(statement::Kind::NoWidening(Box::new(
             cell_rust_proto::ledare::RelaxationStatement {
                 nets: nets.iter().map(|n| n.to_string()).collect(),
                 layers: vec!["m1".to_string()],
@@ -239,7 +239,7 @@ fn least_widths(nets: &[&str]) -> Stated {
 
 #[test]
 fn the_statements_are_held_in_their_order_each_with_its_key() {
-    let stated = vec![least_widths(&["a"]), least_widths(&["b", "c"])];
+    let stated = vec![no_widening(&["a"]), no_widening(&["b", "c"])];
     let drawing = drawing(
         found(Declarations::default(), Placed::default(), stated.clone()),
         Vec::new(),
@@ -254,7 +254,7 @@ fn the_statements_are_held_in_their_order_each_with_its_key() {
     // Statements of other values have other keys, and each is found by
     // its own, as `in` found it.
     assert_ne!(records[0].key, records[1].key);
-    let key = key_of(&least_widths(&["b", "c"]));
+    let key = key_of(&no_widening(&["b", "c"]));
     assert_eq!(
         drawing.statements.next(key.as_ref(), 0),
         draw_state::Next::Equal(1)

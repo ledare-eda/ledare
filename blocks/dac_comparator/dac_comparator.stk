@@ -58,10 +58,18 @@ layout(
         frame(
             columns = [
                 left_end(arrays),
-                vss_left := column("vss", over = contact_set(left(arrays), "vss"), layer = "m2"),
+                vss_left := column(
+                    "vss",
+                    centred_on = contact_set(left(arrays), "vss"),
+                    layer = "m2",
+                ),
                 left_end(comparator),
                 right_end(comparator),
-                vss_right := column("vss", over = contact_set(right(arrays), "vss"), layer = "m2"),
+                vss_right := column(
+                    "vss",
+                    centred_on = contact_set(right(arrays), "vss"),
+                    layer = "m2",
+                ),
                 right_end(arrays),
             ],
             rows = [

@@ -103,8 +103,8 @@ def pair(**opts):
     left_of(side_img.counterpart(foot), ground, layers = ["m3"], name = "foot_ground")
     left_of(side_img.counterpart(drain_column), ground, layers = ["m3"], name = "drain_ground")
 
-    least_spaces(nets = ["outn"], layers = ["m3"], why = "the fixture's drains keep the least space")
-    least_spaces(nets = ["outp"], layers = ["m3"], why = "the fixture's drains keep the least space")
+    allow_min_space(nets = ["outn"], layers = ["m3"], why = "the fixture's drains keep the least space")
+    allow_min_space(nets = ["outp"], layers = ["m3"], why = "the fixture's drains keep the least space")
     return interface(
         ports = [
             port("inp", gate_column),

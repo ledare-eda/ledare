@@ -58,10 +58,10 @@ pub const ACCEPTED_BY: [&str; 16] = [
     KNOWN_VIOLATION,
     "redundant_cuts",
     "no_matched_enclosures",
-    "least_widths",
+    "no_widening",
     "least_end_caps",
     "least_enclosures",
-    "least_spaces",
+    "allow_min_space",
     "no_end_pads",
     "no_notch_fill",
     "forward_bias",
@@ -417,7 +417,7 @@ fn place_named(item: &Item, statement: &str) -> Option<String> {
     let first = item.places.first();
     match statement {
         "waiver" => Some(first.map_or(String::new(), |p| p.drawing.clone())),
-        "no_matched_enclosures" | "least_spaces" => {
+        "no_matched_enclosures" | "allow_min_space" => {
             Some(first.map_or(String::new(), |p| p.cell.clone()))
         }
         _ => None,

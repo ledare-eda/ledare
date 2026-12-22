@@ -519,9 +519,9 @@ fn no_end_pads_stmt(nets: &[&str], layers: &[&str], why: &str) -> Statement {
     }
 }
 
-fn least_spaces_stmt(nets: &[&str], layers: &[&str], why: &str) -> Statement {
+fn allow_min_space_stmt(nets: &[&str], layers: &[&str], why: &str) -> Statement {
     Statement {
-        kind: Some(statement::Kind::LeastSpaces(Box::new(
+        kind: Some(statement::Kind::AllowMinSpace(Box::new(
             RelaxationStatement {
                 nets: nets.iter().map(|s| (*s).into()).collect(),
                 layers: layers.iter().map(|s| (*s).into()).collect(),
@@ -2520,7 +2520,7 @@ fn a_pair_that_a_subcell_keeps_at_the_least_space_is_its_own() {
     state_on(
         &mut sub_drawing,
         &sub_inputs,
-        vec![least_spaces_stmt(&["p", "q"], &["m1"], "pinned pins")],
+        vec![allow_min_space_stmt(&["p", "q"], &["m1"], "pinned pins")],
     );
     let sub_res = finish_ok(&mut sub_drawing, &mut sub_inputs);
     let sub = Subcell {

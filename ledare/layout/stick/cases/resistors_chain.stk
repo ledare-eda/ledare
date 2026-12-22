@@ -7,8 +7,8 @@ layout(
         frame(
             columns = [
                 left_end(chain, body),
-                vin_pin := column("vin", over = contact_set(chain, "vin"), to = "top"),
-                out_pin := column("out", over = contact_set(chain, "out"), to = "top"),
+                vin_pin := column("vin", centred_on = contact_set(chain, "vin"), to = "top"),
+                out_pin := column("out", centred_on = contact_set(chain, "out"), to = "top"),
                 right_end(chain, body),
                 vss_col := column("vss", layer = "m2"),
             ],

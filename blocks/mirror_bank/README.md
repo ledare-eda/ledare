@@ -775,9 +775,10 @@ current factor. Worst over the direction, before / after layout:
 ### G13's relaxed spaces
 
 On gf180mcuD the layout draws two nets' metal at G13's relaxed space, 10 % above
-the least, but the diagram states `least_spaces` on `m2` there (`when = gf180`):
-the rows' m2 tracks at the relaxed space would stand the matched groups' rows
-5.17 µm apart, past the 5 µm that their compactness allows (see Matching).
+the least, but the diagram states `allow_min_space` on `m2` there
+(`when = gf180`): the rows' m2 tracks at the relaxed space would stand the
+matched groups' rows 5.17 µm apart, past the 5 µm that their compactness allows
+(see Matching).
 
 ## Sign-off
 

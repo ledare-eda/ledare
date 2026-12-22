@@ -13,8 +13,8 @@ layout(
             columns = [
                 b_left := column("inp", to = "top"),
                 left_end(strips),
-                col_p := column("inp", over = contact_set(strips, "inp")),
-                col_q := column("inn", over = contact_set(strips, "inn")),
+                col_p := column("inp", centred_on = contact_set(strips, "inp")),
+                col_q := column("inn", centred_on = contact_set(strips, "inn")),
                 right_end(strips),
                 b_right := column("inn", to = "top"),
             ],

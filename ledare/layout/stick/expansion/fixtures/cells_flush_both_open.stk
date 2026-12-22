@@ -6,8 +6,8 @@ layout(
         frame(
             columns = [
                 left_end(lone),
-                up := column("outp", over = contact_set(lone, "outp"), to = "top"),
-                down := column("outp", over = contact_set(lone, "outp"), to = "bottom"),
+                up := column("outp", centred_on = contact_set(lone, "outp"), to = "top"),
+                down := column("outp", centred_on = contact_set(lone, "outp"), to = "bottom"),
                 right_end(lone),
             ],
             rows = [

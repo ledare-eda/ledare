@@ -341,15 +341,15 @@ pub fn read<'a>(
         &base_shapes,
         tech,
     )?;
-    let least_spaces: Vec<Relaxation> = request
+    let allow_min_space: Vec<Relaxation> = request
         .stated
         .iter()
         .filter_map(|s| match s {
-            Stated::Relaxation(r) if r.kind == Relaxed::LeastSpaces => Some(r.clone()),
+            Stated::Relaxation(r) if r.kind == Relaxed::AllowMinSpace => Some(r.clone()),
             _ => None,
         })
         .collect();
-    let mut spaced = spacings::spaces_asked(tech, &graph.spacings, &least_spaces)?;
+    let mut spaced = spacings::spaces_asked(tech, &graph.spacings, &allow_min_space)?;
     spaced.shields = request
         .stated
         .iter()

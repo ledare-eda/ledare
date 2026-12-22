@@ -6,8 +6,8 @@ layout(
         frame(
             columns = [
                 left_end(top, load, pair, tail, ground),
-                odd := column("tail", over = contact_set(pair, "tail")),
-                even := column("outn", over = contact_set(load, "outn"), to = "top"),
+                odd := column("tail", centred_on = contact_set(pair, "tail")),
+                even := column("outn", centred_on = contact_set(load, "outn"), to = "top"),
                 right_end(top, load, pair, tail, ground),
             ],
             rows = [

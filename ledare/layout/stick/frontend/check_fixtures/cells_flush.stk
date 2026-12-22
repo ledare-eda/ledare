@@ -6,8 +6,8 @@ layout(
         frame(
             columns = [
                 left_end(comparator, arrays),
-                vss_left := column("vss", over = contact_set(left(arrays), "vss")),
-                vss_right := column("vss", over = contact_set(right(arrays), "vss")),
+                vss_left := column("vss", centred_on = contact_set(left(arrays), "vss")),
+                vss_right := column("vss", centred_on = contact_set(right(arrays), "vss")),
                 right_end(comparator, arrays),
             ],
             rows = [

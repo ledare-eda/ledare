@@ -14,7 +14,7 @@ from a copy changed in memory:
   rows between them, placed natively, which draw none of the routing's
   layers, and a pin of each of its ports;
 - the gaps between the rows that its one lowering derives;
-- its techniques: `clear` over the quad, which the front end checks
+- its techniques: `keep_clear` over the quad, which the front end checks
   against the diagram, refusing a column of another net written within
   the rows' ends (`finish`'s refusal of another net's metal over the quad
   in the drawn cell is stated_techniques_test's);
@@ -227,7 +227,7 @@ class ResistorPreampTechniquesTest(unittest.TestCase):
     def test_a_column_over_the_quad_breaks_clear(self) -> None:
         # A column of ibias written right of the left vss strap's, within
         # every row's ends, where it stands over the quad's rows, which
-        # `clear` keeps to their own nets: the front end refuses the
+        # `keep_clear` keeps to their own nets: the front end refuses the
         # diagram before any row is declared.
         moved = _changed(
             _VSS,
@@ -239,7 +239,7 @@ class ResistorPreampTechniquesTest(unittest.TestCase):
         self.assertEqual(raised.exception.stage, "declarations")
         self.assertIn(
             '`ibias_col` on "ibias" stands within the rows\' ends over the bands '
-            "that a `clear` keeps clear of other nets",
+            "that a `keep_clear` keeps clear of other nets",
             str(raised.exception),
         )
 

@@ -7,7 +7,7 @@ layout(
             columns = [
                 left_end(pair, tail, ground),
                 lone := column("tail"),
-                unplaced := column("tail", over = contact_set(pair, "tail")),
+                unplaced := column("tail", centred_on = contact_set(pair, "tail")),
                 landed := column("tail"),
                 beyond := column("tail"),
                 low := column("tail", layer = "m2"),

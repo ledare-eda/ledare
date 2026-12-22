@@ -75,7 +75,7 @@ finishing pass adds metal only on free edges; it does not move the wire or its
 pin.
 
 For a justified exception a block can state
-`least_widths(nets = [...], layers = [...], why = ...)` (statements.proto's
+`no_widening(nets = [...], layers = [...], why = ...)` (statements.proto's
 `Statement`, a `RelaxationStatement`), which keeps a named scope from G13
 widening when the circuit needs it. At a route-end cut, the same pass adds the
 PDK's end pad when it fits, filling the notch that it would leave beside more of
@@ -96,7 +96,7 @@ least enclosure, except over a pin of its net, and lengthens a gate's end cap,
 where room allows; the IR's `least_enclosures` and `least_end_caps` statements,
 which a request's statements may hold, keep the least. On such a PDK the
 lowering draws two nets' shapes at Ledare's relaxed space too, in its orders and
-its proof; `least_spaces(...)` lets the pairs it covers stand at the least. A
+its proof; `allow_min_space(...)` lets the pairs it covers stand at the least. A
 PDK without G13's descriptor figure draws its old widths. A segment marked
 `continues` continues a rail, whose pin its start is, beyond the rail's end and
 along it, as a diagram takes a rail on to the cell's edge: a tap row's rail,
@@ -365,26 +365,27 @@ A distance holds two items at most a distance apart, across x or, where
 `across_y` is set, up and down across y, by their points: graph.py's
 `Distance(name, first, second, most, label, across_y)`, which a client puts in
 the graph's `distances`, as a stick diagram's and a procedural layout's
-`most_gap` do. Each item is a via, a junction or a pin, whose point it holds, a
-pin's where the graph's segments meet it, within its terminal, or a segment
-whose two ends' points share the coordinate that it holds, across x a vertical
-one and across y a horizontal one; the solve holds each point's x, or y, at most
-`most` nm past the other's, `most` rounded down to the grid, on which the points
-stand, so `Distance("d", "a", "b", 1497)` holds them at most 1495 nm apart on a
-5 nm grid. As a within by its points, it depends on no width and no room for a
-via's cuts, so every pass holds it alike, the discovery problem too, and the
-orders that the lowering completes take it into account; it keeps nothing apart,
-so the separation proof takes from it only what its differences prove. A bound
-that the drawing without it meets draws the same cell. The lowering refuses a
-distance whose name is empty or another shares, under 0, of one item twice, or
-of an item that is a segment the other way, a horizontal one across x or a
-vertical one across y, a boundary or none of the graph's. One that contradicts
-another relation, as a window that keeps one item further from the other, raises
-`ConstraintError`, whose rows name the two items, and the distance as their
-source (`Row.source`), its label in their reasons, which say "left of" across x
-and "below" across y; one that leaves two shapes no relation that keeps them
-apart, as two columns held nearer than their metal's space, raises `Unproven`,
-naming the pair, the distance's row among the rows that rule out each relation.
+`max_centre_distance` do. Each item is a via, a junction or a pin, whose point
+it holds, a pin's where the graph's segments meet it, within its terminal, or a
+segment whose two ends' points share the coordinate that it holds, across x a
+vertical one and across y a horizontal one; the solve holds each point's x, or
+y, at most `most` nm past the other's, `most` rounded down to the grid, on which
+the points stand, so `Distance("d", "a", "b", 1497)` holds them at most 1495 nm
+apart on a 5 nm grid. As a within by its points, it depends on no width and no
+room for a via's cuts, so every pass holds it alike, the discovery problem too,
+and the orders that the lowering completes take it into account; it keeps
+nothing apart, so the separation proof takes from it only what its differences
+prove. A bound that the drawing without it meets draws the same cell. The
+lowering refuses a distance whose name is empty or another shares, under 0, of
+one item twice, or of an item that is a segment the other way, a horizontal one
+across x or a vertical one across y, a boundary or none of the graph's. One that
+contradicts another relation, as a window that keeps one item further from the
+other, raises `ConstraintError`, whose rows name the two items, and the distance
+as their source (`Row.source`), its label in their reasons, which say "left of"
+across x and "below" across y; one that leaves two shapes no relation that keeps
+them apart, as two columns held nearer than their metal's space, raises
+`Unproven`, naming the pair, the distance's row among the rows that rule out
+each relation.
 
 Across y, the points of things in two rows, or in two frames, stand where their
 rows' offsets put them, as every relation of theirs does: where the layout lets
@@ -822,7 +823,7 @@ metals that `layers=` names, is lowered at `nm` wide, and `finish` checks the
 drawn cell (`techniques::stated_metal::narrow_wires`) so every wire is at least
 `nm` wide. On a PDK with relaxed line widths (GF180MCU 5.3 item 2), G13
 finishing may still widen any line narrower than the layer's relaxed width up to
-that figure wherever room allows, unless `least_widths(..., why = ...)` opts it
+that figure wherever room allows, unless `no_widening(..., why = ...)` opts it
 out; via pads along the run may also be wider than `nm` to fit their cuts.
 Segments on `m1`, a contact's escapes and straps in its lane, keep their least,
 and so do a net's segments on a metal that `layers=` leaves out. Where segments
@@ -1153,10 +1154,10 @@ that pin it. Every discrete choice can be stated exactly: a via's room for its
 cuts and its axis, an order, a pad's side, a gap's mode; a via's group follows
 from the IR by a fixed rule, which a statement of its room takes it out of.
 Coordinates are the solve's to derive under the objective, bounded by statements
-(`spacing`, `min_width`, `least_spaces`, `least_widths`, `at_least`,
-`same_metal`, `most_gap`, the keep-off), and never stated as values; a pinned
-gap and a stated width are dimensions of the placement and of a wire, not
-coordinates. A via's room for its cuts, one for the via across its stack, is
+(`spacing`, `min_width`, `allow_min_space`, `no_widening`, `at_least`,
+`same_metal`, `max_centre_distance`, the keep-off), and never stated as values;
+a pinned gap and a stated width are dimensions of the placement and of a wire,
+not coordinates. A via's room for its cuts, one for the via across its stack, is
 what is chosen and stated; the cuts drawn are a realization after the solve, as
 many as its shapes then hold, which may be more, and the objective counts the
 connections that the vias' rooms make by one cut, never the realization's cuts.
@@ -1181,10 +1182,10 @@ change the problem.
 | The order of two items that the graph leaves out, a diagram's or a script's | any relation that keeps them apart, by the IR's rule, none preferred: by line first, by line the earlier of the two in the graph's order above the later first, left to right the earlier left of the later first, where all else ties | `left_of(a, b, layers = [...])` and `above(a, b, layers = [...])` in Stick; `order(first, second, relation, layers = [...])` and `left_of`/`above` in a script; the graph's own orders |
 | Where a shape stands by a matched group's gates under the same metal | a coordinate, the objective's within its bounds | bounded by `same_metal(devices, coverage = ...)` and the keep-off, never stated as a value |
 | Other nets' routing off a group's gates | kept off where the group asks for no unrelated conductors, within the rule's 1 % of a member's gate area | `allow_unrelated_conductors(devices, why = ...)`, the group's keep-off waived for this layout's routing, with its reason; a placed block's group by its members' paths, `"X1/M1"` |
-| Other keep-outs | none | `same_metal(devices, coverage = "none")`, `clear(row)` / `clear(first, last)` (in a script, `clear(first, last = ...)`), `shield(net, by = ...)`, `spacing(a, b, times = ...)` |
-| Spaces between nets | Ledare's relaxed space | `least_spaces(nets = [...], layers = [...], why = ...)`, `spacing(a, b, times = ...)` |
-| Wire widths | the least (widened by G13 up to the PDK's relaxed width where room allows) | `min_width(nets, nm, layers = [...])`, `least_widths(nets = [...], layers = [...], why = ...)` |
-| Coordinates | the objective's within their bounds | none as values: the IR states no coordinate, and statements bound them, `most_gap` two columns' x, or two joins' heights, at most a distance apart (the graph's `Distance`) |
+| Other keep-outs | none | `same_metal(devices, coverage = "none")`, `keep_clear(row)` / `keep_clear(first, through = last)` (in a script, `keep_clear(first, through = ...)`), `shield(net, by = ...)`, `spacing(a, b, times = ...)` |
+| Spaces between nets | Ledare's relaxed space | `allow_min_space(nets = [...], layers = [...], why = ...)`, `spacing(a, b, times = ...)` |
+| Wire widths | the least (widened by G13 up to the PDK's relaxed width where room allows) | `min_width(nets, nm, layers = [...])`, `no_widening(nets = [...], layers = [...], why = ...)` |
+| Coordinates | the objective's within their bounds | none as values: the IR states no coordinate, and statements bound them, `max_centre_distance` two columns' x, or two joins' heights, at most a distance apart (the graph's `Distance`) |
 
 The orders that a graph leaves out, a diagram's or a script's, are completed in
 the solve by the IR's rule, of which neither states anything: where two objects

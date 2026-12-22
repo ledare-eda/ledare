@@ -20,7 +20,7 @@ pub mod expansion_e2;
 pub mod expansion_e3;
 pub mod expansion_e4;
 pub mod expansion_e5;
-pub mod most_gap_joins;
+pub mod max_centre_distance_joins;
 pub mod reaching;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -81,8 +81,8 @@ pub const CELLS_FIXTURES: &[&str] = &[
     "cells_unordered_across",
     "cells_mixed_layers",
     "cells_order_pin",
-    "cells_most_gap_pin",
-    "cells_most_gap_pin_tight",
+    "cells_max_centre_distance_pin",
+    "cells_max_centre_distance_pin_tight",
     "cells_order_pin_shared",
     "cells_order_pin_shared_chain",
     "cells_order_pin_shared_reversed",

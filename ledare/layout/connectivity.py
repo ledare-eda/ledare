@@ -115,7 +115,7 @@ def unspaced(
     the PDK's least space, or its wide metal's, and on a metal Ledare's
     relaxed space (`Tech.relaxed_space`), where no statement lets
     the two nets stand at the least there (``least``, by the two nets and
-    the layer, as a `least_spaces` statement covers them), measured as DRC
+    the layer, as an `allow_min_space` statement covers them), measured as DRC
     measures a space, corner to corner (decisions/layout_library.md, "The
     layout draws two nets' metal at Ledare's relaxed space, ..."). Shapes
     that touch, a short, are `check`'s. Each pair once, by its first

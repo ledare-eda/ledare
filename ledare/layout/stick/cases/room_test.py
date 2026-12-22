@@ -297,7 +297,7 @@ _BARE_CONFLICT_REFUSAL = (
     "up to 0 >= 0.21 um:\n"
     "  order completed: native.taps.rail below t_tail.tail/tail.tail.sd.3.via: "
     "native.taps.rail below t_tail.tail/tail.tail.sd.3.via on m1, 0.255 um "
-    "apart on m1 by Ledare's relaxed space, which least_spaces(...) would let "
+    "apart on m1 by Ledare's relaxed space, which allow_min_space(...) would let "
     "stand at the least: "
     "$pad.t_tail.tail/tail.tail.sd.3.via.m1.y0 >= 0.625 um\n"
     "  t_tail.tail/tail.tail.sd.3.via: its m1 by its cuts: "

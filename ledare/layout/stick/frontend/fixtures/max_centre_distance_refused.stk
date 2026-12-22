@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair),
+                a := column("inp", to = "bottom"),
+                b := column("inn", to = "bottom"),
+                right_end(pair),
+            ],
+            rows = [
+                t := track(wire("inp", [gate(pair, "inp"), a]), wire("inn", [gate(pair, "inn"), b])),
+                pair := row("M1 M2", sd = "up"),
+            ],
+        ),
+    ],
+    statements = [
+        max_centre_distance(a, b),
+        max_centre_distance(pair, b, 1000),
+        max_centre_distance(a, t, 1000),
+        max_centre_distance(a, b, "far"),
+        max_centre_distance(a, b, 1000, layers = ["m3"]),
+        max_centre_distance(column("inp"), b, 1000),
+    ],
+)

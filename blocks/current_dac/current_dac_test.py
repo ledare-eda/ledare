@@ -211,7 +211,7 @@ class LayoutTest(unittest.TestCase):
     def test_only_ibias_has_m3_over_the_sources(self) -> None:
         # vss's columns and the bits' (xa to xd) stand beside the source
         # rows, which the diagram writes outside the rows' ends (`left_end`,
-        # `right_end`), and `clear` keeps every other net's metal off the
+        # `right_end`), and `keep_clear` keeps every other net's metal off the
         # rows; but a lowering that moved a column of the rows' own nets
         # over their gates would pass finish's clear. The rows' gates span
         # their sources' and dummies' channels, from the cell. vss's

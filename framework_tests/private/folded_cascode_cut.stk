@@ -226,8 +226,8 @@ def nmos_fold():
                     bp_left := column("bp"),
                     left_end(ncas, quad1, quad2),
                     bpc_left := column("bpc", to = "top"),
-                    f2_left := column("f2", over = outer(contact_set(left(quad2), "f2"), 2)),
-                    f1_left := column("f1", over = inner(contact_set(left(quad1), "f1"), 2)),
+                    f2_left := column("f2", centred_on = outer(contact_set(left(quad2), "f2"), 2)),
+                    f1_left := column("f1", centred_on = inner(contact_set(left(quad1), "f1"), 2)),
                     inp_left := column("inp"),
                     tail_left := column("tail"),
                     inn_pin := column("inn", to = ["top", "bottom"]),
@@ -246,8 +246,14 @@ def nmos_fold():
                     inp_pin := column("inp", to = ["top", "bottom"]),
                     tail_right := column("tail"),
                     inn_right := column("inn"),
-                    f2_right := column("f2", over = inner(contact_set(right(quad1), "f2"), 2)),
-                    f1_right := column("f1", over = outer(contact_set(right(quad2), "f1"), 2)),
+                    f2_right := column(
+                        "f2",
+                        centred_on = inner(contact_set(right(quad1), "f2"), 2),
+                    ),
+                    f1_right := column(
+                        "f1",
+                        centred_on = outer(contact_set(right(quad2), "f1"), 2),
+                    ),
                     bpc_right := column("bpc", to = "top"),
                     right_end(ncas, quad1, quad2),
                     bp_right := column("bp"),
@@ -506,7 +512,7 @@ def nmos_fold():
                     which the straps cover
                 """,
             ),
-            least_spaces(
+            allow_min_space(
                 nets = ["inn", "inp"],
                 layers = ["m2"],
                 why = """

@@ -2666,7 +2666,7 @@ class PlacedTest(unittest.TestCase):
 
     def test_a_parents_wire_over_a_block(self) -> None:
         """A block on native rows, drawn from its diagram, which keeps its
-        pair's row clear of other nets' metal (`clear`), so that its group
+        pair's row clear of other nets' metal (`keep_clear`), so that its group
         meets no unrelated conductors by itself, placed directly in a parent
         `Cell` (`Cell.place`) with its `inp`, `inn` and `vss` pins exported
         and the parent's own m4 wire of `bias` (with its via stacks and pin,
@@ -2736,7 +2736,7 @@ routed = schematic_script(
 # pair's row but for the outputs', which rise from their tracks above it,
 # and vss's the rail; the pair's tails and the tail's joined by a column
 # beside the rows; the row of the pair kept clear of other nets' metal
-# (`clear`), which `finish` checks.
+# (`keep_clear`), which `finish` checks.
 routed_layout = placed_rows.layout(routed, "matching_routed.stk")
 
 

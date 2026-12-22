@@ -323,8 +323,8 @@ message Acceptance {
   // sign-off check's items by item, as "known_violation" names them, and of
   // G13's and a guideline deck's findings by their count), "redundant_cuts"
   // (single cuts that its cells or its parameters state),
-  // "no_matched_enclosures", "least_widths",
-  // "least_end_caps", "least_enclosures", "least_spaces", "no_end_pads",
+  // "no_matched_enclosures", "no_widening",
+  // "least_end_caps", "least_enclosures", "allow_min_space", "no_end_pads",
   // "no_notch_fill", "waiver" (a matching keep-off's), "forward_bias" (a
   // stated junction's); or what a finishing pass recorded, which accepts
   // what it explains: "outcome" (G13's, "2 lines with room left at the
@@ -338,7 +338,7 @@ message Acceptance {
   // Each item that it accepts; none where it accepts a count alone.
   repeated AcceptedItem items = 3;
   // The count that it covers where it names no item: G13's "Accepts
-  // least_widths (36)", a guideline decline's unexplained findings.
+  // no_widening (36)", a guideline decline's unexplained findings.
   int64 count = 4;
 }
 
@@ -710,7 +710,7 @@ message Item {
   //   one in either part;
   // - a statement of the block's: "redundant_cuts" (single cuts that its
   //   cells or its parameters state), "no_matched_enclosures",
-  //   "least_widths", "least_end_caps", "least_enclosures", "least_spaces"
+  //   "no_widening", "least_end_caps", "least_enclosures", "allow_min_space"
   //   (G13's and the rows'), "no_end_pads", "no_notch_fill",
   //   "forward_bias" (a junction that the schematic states
   //   forward-biased), "waiver" (a drawing's waiver of a matched group's

@@ -15,7 +15,7 @@ diagram's statement that pins a gap too narrow, at its line, and a gap
 below 0 between frames refused at its statement (stick_blocks.md, 6d).
 Drawn by the drawing program (`Fixture.drawn`, `Fixture.edited`, `TestEdits`),
 with initial placements read from `place_rows`. The room checks, per-frame
-`clear` statement checks (and recorded-statement check), and direct
+`keep_clear` statement checks (and recorded-statement check), and direct
 `place_again_of` checks moved to
 `ledare/layout/draw/lowering_cases/stick_frames_rooms_tests.rs`.
 

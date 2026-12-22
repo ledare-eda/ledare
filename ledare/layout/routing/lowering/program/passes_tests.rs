@@ -1772,7 +1772,7 @@ pub(super) mod rooms {
         );
         assert!(
             p_below_q.conflict.rows[0].reason.ends_with(
-                "0.31 um apart on m3 by Ledare's relaxed space, which least_spaces(...) \
+                "0.31 um apart on m3 by Ledare's relaxed space, which allow_min_space(...) \
                  would let stand at the least"
             ),
             "{}",

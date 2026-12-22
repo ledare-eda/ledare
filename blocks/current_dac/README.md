@@ -266,7 +266,7 @@ share the channel between them and their gates face the tap rows. The three
 steering rows stand above the array and share its substrate.
 
 The diagram keeps every net's metal but the sources' own off their rows
-(`clear`), and every net's but `vss`'s off their gates, within the matching
+(`keep_clear`), and every net's but `vss`'s off their gates, within the matching
 test's 1 %:
 
 - Each source row's sources are collected on one `m2` track over the row, fed at

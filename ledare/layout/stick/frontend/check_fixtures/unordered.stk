@@ -54,6 +54,6 @@ layout(
         ),
     ],
     statements = [
-        clear(pair),
+        keep_clear(pair),
     ],
 )

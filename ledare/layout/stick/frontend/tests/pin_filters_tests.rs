@@ -16,7 +16,7 @@ fn pin_filters_read_sort_print_and_refuse_invalid_syntax() {
                 left_end(stages),
                 c := column(
                     \"mid\",
-                    over = contact_set(stages, \"mid\", only = [\"X2.a\", \"X1.y\"]),
+                    centred_on = contact_set(stages, \"mid\", only = [\"X2.a\", \"X1.y\"]),
                     layer = \"m5\",
                 ),
                 right_end(stages),
@@ -137,7 +137,7 @@ fn pin_filters_read_sort_print_and_refuse_invalid_syntax() {
         .iter()
         .any(|m| m.contains("can't wrap `contacts` with `only`"))
     );
-    let over_wrap = "layout(frames = [frame(columns = [left_end(s), c := column(\"mid\", over = outer(contact_set(left(s), \"mid\", without = [\"X1.y\"]))), right_end(s)], rows = [s := cells(\"X1 | X2\")])])";
+    let over_wrap = "layout(frames = [frame(columns = [left_end(s), c := column(\"mid\", centred_on = outer(contact_set(left(s), \"mid\", without = [\"X1.y\"]))), right_end(s)], rows = [s := cells(\"X1 | X2\")])])";
     assert!(
         read_err(over_wrap)
             .iter()
@@ -157,7 +157,7 @@ fn pin_filters_read_sort_print_and_refuse_invalid_syntax() {
 
 #[test]
 fn pin_filters_check_devices_terminals_disjointness_over_meet_and_passives() {
-    // 1. Valid split joins, subset wire, `no_end_pads`, `over`, disjoint meets,
+    // 1. Valid split joins, subset wire, `no_end_pads`, `centred_on`, disjoint meets,
     //    `line_up`, and mirrored row with filtered `cuts = "one"` (deferred to
     //    lowering).
     let valid_cells = "layout(
@@ -165,7 +165,7 @@ fn pin_filters_check_devices_terminals_disjointness_over_meet_and_passives() {
         frame(
             columns = [
                 left_end(row_a, row_b),
-                c_a := column(\"farp\", over = contact_set(row_a, \"farp\", only = [\"XA.p\"]), layer = \"m4\"),
+                c_a := column(\"farp\", centred_on = contact_set(row_a, \"farp\", only = [\"XA.p\"]), layer = \"m4\"),
                 right_end(row_a, row_b),
             ],
             rows = [
@@ -355,8 +355,8 @@ fn pin_filters_check_devices_terminals_disjointness_over_meet_and_passives() {
             .any(|m| m.contains("mixes `inner`/`outer` and `only`/`without`"))
     );
 
-    // `over` naming a pin not taken by brackets.
-    let over_missing = "layout(frames = [frame(columns = [left_end(r), c := column(\"farp\", over = contact_set(r, \"farp\"), layer = \"m4\"), right_end(r)], rows = [r := cells(\"XA XI\", above = [t := track(wire(\"farp\", [contacts(r, \"farp\", only = [\"XA.p\"]), c], layer = \"m3\"))])])])";
+    // `centred_on` naming a pin not taken by brackets.
+    let over_missing = "layout(frames = [frame(columns = [left_end(r), c := column(\"farp\", centred_on = contact_set(r, \"farp\"), layer = \"m4\"), right_end(r)], rows = [r := cells(\"XA XI\", above = [t := track(wire(\"farp\", [contacts(r, \"farp\", only = [\"XA.p\"]), c], layer = \"m3\"))])])])";
     assert!(
         cells_resolved(over_missing)
             .unwrap_err()
