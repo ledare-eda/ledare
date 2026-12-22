@@ -6241,24 +6241,25 @@ n-wells, its transistor and MIM plate and a broken or whole pair of its own
 code; and drawn cases of a wire over one group of two, joined ports, an n-well
 at the reach and 1 nm beyond, a plate in an array's empty corner and beyond its
 box, diffusion abutting a source, for which a far array's passives go
-unrecognised, an array below an untested helper measured again along its block's
-axes, and a malformed block far, inside the box and beside a group of the
-parent's own. report_tests.rs's 200 seeded parents are held to the independent
-reference too, but where it refuses a malformed cell that no group reads.
-local_tests.rs holds a cell read by itself and placed by every turn and mirror,
-with the parent's wells, to the parent's reading of it. `ReportStats` counts
-whole readings, frames, the cells read by themselves, verified placements, those
-untouched and active fallbacks. *Rejected:* measuring every such rule again (the
-reference: a parent read itself whole and recognised every device below it, a
-digital block's thousands of transistors among them, wherever any group was
-checked); deciding the metal rules for a placement whole (a wire over one group
-reopens every group of the block, and a passive array's same metal reads only
-the layers over its plates); deciding the well, device and joined-net rules for
-each group (a well beside one group can join or edge another's, and a joined net
-can reach any of them); reading the parent whole for every reopened rule (it
-recognises what nothing measures, and costs as before); recognising every cell
-to keep matching's refusals (matching would remain the parent's whole reading;
-the sign-off reads every cell already).
+unrecognised, an array below an untested helper, or that its block doesn't
+declare, measured again along the block's axes, and a malformed block far,
+inside the box and beside a group of the parent's own. report_tests.rs's 200
+seeded parents are held to the independent reference too, but where it refuses a
+malformed cell that no group reads. local_tests.rs holds a cell read by itself
+and placed by every turn and mirror, with the parent's wells, to the parent's
+reading of it. `ReportStats` counts whole readings, frames, the cells read by
+themselves, verified placements, those untouched and active fallbacks.
+*Rejected:* measuring every such rule again (the reference: a parent read itself
+whole and recognised every device below it, a digital block's thousands of
+transistors among them, wherever any group was checked); deciding the metal
+rules for a placement whole (a wire over one group reopens every group of the
+block, and a passive array's same metal reads only the layers over its plates);
+deciding the well, device and joined-net rules for each group (a well beside one
+group can join or edge another's, and a joined net can reach any of them);
+reading the parent whole for every reopened rule (it recognises what nothing
+measures, and costs as before); recognising every cell to keep matching's
+refusals (matching would remain the parent's whole reading; the sign-off reads
+every cell already).
 
 **A cell placed that another block's code made is one that a block's own test
 checks, or the matching test fails.** Every use of another block is a child's

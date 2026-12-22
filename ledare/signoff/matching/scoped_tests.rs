@@ -948,98 +948,100 @@ fn a_parent_read_whole_for_diffusion_recognises_no_passives() {
     assert_eq!(beside.unwrap().error, refused);
 }
 
-/// Four levels, the parent placing the tested `holder` turned a quarter at
-/// XH, `holder` a helper that no test checks at XU, and the helper the
-/// tested staggered array turned a quarter at XG, with a MIM plate of the
-/// parent's own against the array's edge, its centre outside the array: the
-/// plate reopens the array's compactness, which is measured again along the
-/// holder's axes, as the holder's own test measured it, two plates in a row
-/// 7 um apart and the holder's shortfall still, where the parent's axes and
-/// the array's own both see rows 1 um apart, which pass. Whether the parent
-/// also declares the array a child of its own changes nothing. The
-/// reference agrees.
+/// The parent places the tested `holder` turned a quarter at XH, and
+/// `holder` a tested staggered array turned a quarter at XG, either below a
+/// helper of its own that no test checks, at XU, or directly, without
+/// declaring it a child, with a MIM plate of the parent's own against the
+/// array's edge, its centre outside the array: the plate reopens the
+/// array's compactness, which is measured again along the holder's axes, as
+/// the holder's own test measured it, two plates in a row 7 um apart and the
+/// holder's shortfall still, where the parent's axes and the array's own
+/// both see rows 1 um apart, which pass. Whether the parent also declares
+/// the array a child of its own changes nothing: the holder's children
+/// alone say whose axes its own test took. The reference agrees.
 #[test]
-fn an_array_below_an_untested_helper_is_measured_again_along_the_block_s_axes() {
+fn an_array_measured_along_a_block_s_axes_is_measured_again_along_them() {
     let pdk = gf180_pdk();
     let (array, array_module) = plates();
-    let helper = cell_of(
-        "helper",
-        Vec::new(),
-        vec![placed("XG", "plates", 0, 0, 90, false)],
-        Vec::new(),
-    );
-    let holder = cell_of(
-        "holder",
-        Vec::new(),
-        vec![placed("XU", "helper", 0, 0, 0, false)],
-        Vec::new(),
-    );
-    // Along the holder's axes the array spans (-17 um, 0) to (0, 11 um), and
-    // the parent's plate (0, 6 um) to (4 um, 10 um).
-    let top = cell_of(
-        "top",
-        plate("ta", "tb", 90_000, 0, 4_000, 4_000),
-        vec![placed("XH", "holder", 100_000, 0, 90, false)],
-        Vec::new(),
-    );
-    let tree = tree_of(vec![array, helper, holder, top]);
-    let package = Package {
-        modules: vec![
-            array_module,
-            placing("helper", "XG", "plates"),
-            placing("holder", "XU", "helper"),
-            module_of(
-                "top",
-                &[],
-                vec![mim("CT", "ta", "tb", 4_000, 4_000, 1)],
-                vec![instance_of("XH", "holder", &[])],
-                Vec::new(),
-            ),
-        ],
-        top: "top".to_string(),
-        ..Default::default()
-    };
     let members = ["C1", "C2"];
-    let mut reports = Vec::new();
-    for top_children in [&["holder"][..], &["holder", "plates"][..]] {
-        let case = format!("{top_children:?}");
-        let scope = scope_of(
-            &tree,
-            &[
-                ("top", Some("top"), top_children),
-                ("holder", Some("holder"), &["plates"]),
-                ("plates", Some("plates"), &[]),
-            ],
-        );
-        let own = evidence_of(&tree, &package, &pdk, None, &scope, "holder", Vec::new());
-        let theirs = evidence_rule(&own, "XU/XG", &members, "compact_placement");
-        assert_eq!((theirs.value, theirs.passed), (7.0, false), "{case}");
-        let (found, stats, again, whole) = three_ways(&tree, &package, &pdk, &scope, vec![own]);
-        assert_eq!(found, again, "{case}");
-        agree(&found, &whole, &case);
-        let found = found.unwrap();
-        assert!(
-            reopened(&found, "XH/XU/XG", &members, "compact_placement"),
-            "{case}"
-        );
-        let group = group_of(&found, "XH/XU/XG", &members);
-        let compact = rule_in(group, "compact_placement");
-        assert_eq!(
-            (
-                group.frame.as_str(),
-                compact.measured.value,
-                compact.measured.passed,
-                compact.inner,
-                compact.axes.as_str()
-            ),
-            ("XH", 7.0, false, true, "XH"),
-            "{case}"
-        );
-        assert_eq!((stats.frames, stats.wholes), (1, 0), "{case}");
-        assert_eq!(stats.canonical, ["holder"], "{case}");
-        reports.push(found);
+    for helped in [true, false] {
+        let turned = placed("XG", "plates", 0, 0, 90, false);
+        let mut cells = vec![array.clone()];
+        let mut modules = vec![array_module.clone()];
+        let (within, inner, declared): (&str, _, &[&str]) = if helped {
+            cells.push(cell_of("helper", Vec::new(), vec![turned], Vec::new()));
+            modules.push(placing("helper", "XG", "plates"));
+            modules.push(placing("holder", "XU", "helper"));
+            let inner = placed("XU", "helper", 0, 0, 0, false);
+            ("XU/XG", inner, &["plates"])
+        } else {
+            modules.push(placing("holder", "XG", "plates"));
+            ("XG", turned, &[])
+        };
+        cells.push(cell_of("holder", Vec::new(), vec![inner], Vec::new()));
+        // Along the holder's axes the array spans (-17 um, 0) to (0, 11 um),
+        // and the parent's plate (0, 6 um) to (4 um, 10 um).
+        cells.push(cell_of(
+            "top",
+            plate("ta", "tb", 90_000, 0, 4_000, 4_000),
+            vec![placed("XH", "holder", 100_000, 0, 90, false)],
+            Vec::new(),
+        ));
+        modules.push(module_of(
+            "top",
+            &[],
+            vec![mim("CT", "ta", "tb", 4_000, 4_000, 1)],
+            vec![instance_of("XH", "holder", &[])],
+            Vec::new(),
+        ));
+        let tree = tree_of(cells);
+        let package = Package {
+            modules,
+            top: "top".to_string(),
+            ..Default::default()
+        };
+        let path = format!("XH/{within}");
+        let mut reports = Vec::new();
+        for top_children in [&["holder"][..], &["holder", "plates"][..]] {
+            let case = format!("{path} {top_children:?}");
+            let scope = scope_of(
+                &tree,
+                &[
+                    ("top", Some("top"), top_children),
+                    ("holder", Some("holder"), declared),
+                    ("plates", Some("plates"), &[]),
+                ],
+            );
+            let own = evidence_of(&tree, &package, &pdk, None, &scope, "holder", Vec::new());
+            let theirs = evidence_rule(&own, within, &members, "compact_placement");
+            assert_eq!((theirs.value, theirs.passed), (7.0, false), "{case}");
+            let (found, stats, again, whole) = three_ways(&tree, &package, &pdk, &scope, vec![own]);
+            assert_eq!(found, again, "{case}");
+            agree(&found, &whole, &case);
+            let found = found.unwrap();
+            assert!(
+                reopened(&found, &path, &members, "compact_placement"),
+                "{case}"
+            );
+            let group = group_of(&found, &path, &members);
+            let compact = rule_in(group, "compact_placement");
+            assert_eq!(
+                (
+                    group.frame.as_str(),
+                    compact.measured.value,
+                    compact.measured.passed,
+                    compact.inner,
+                    compact.axes.as_str()
+                ),
+                ("XH", 7.0, false, true, "XH"),
+                "{case}"
+            );
+            assert_eq!((stats.frames, stats.wholes), (1, 0), "{case}");
+            assert_eq!(stats.canonical, ["holder"], "{case}");
+            reports.push(found);
+        }
+        assert_eq!(reports[0], reports[1], "{path}");
     }
-    assert_eq!(reports[0], reports[1]);
 }
 
 /// `bad`, a cell of one transistor whose channel's gate is no MOSFET's of

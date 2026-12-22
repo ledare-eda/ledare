@@ -1244,10 +1244,11 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
      beside a group of the parent's own; `ReportStats` (whole readings, frames,
      cells read by themselves, placements, untouched, active fallbacks). Two
      tests were added on 2026-12-22: an active fallback alone recognises no
-     passives and meshes no wiring, and the staggered array below an untested
-     helper is measured again along the holder's axes, whether or not the parent
-     declares the array too. The report's named error for a frame past 64 bits
-     is left untested, as no layout comes near.
+     passives and meshes no wiring, and the staggered array, below an untested
+     helper or placed by a holder that doesn't declare it, is measured again
+     along the holder's axes, whether or not the parent declares the array. The
+     report's named error for a frame past 64 bits is left untested, as no
+     layout comes near.
 
 ### Measurements on the implementation stack
 
