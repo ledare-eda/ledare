@@ -99,6 +99,8 @@ class FixtureGoldensTest(unittest.TestCase):
                     "track",
                     "strap_over",
                     "run_on",
+                    "diode_tracks",
+                    "diode_strap",
                 )
             ],
         )

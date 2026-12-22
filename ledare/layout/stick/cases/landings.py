@@ -27,7 +27,13 @@ the same names, so that the cells are named alike:
   either side, so that each strap's foot stands within m1's spacing of
   the landing's pad without touching it;
 - `landing_track` (`track`): the tail's six drains on one track, and two
-  columns landing on it from the sources of a row above.
+  columns landing on it from the sources of a row above;
+- `landing_diodes` (`diode_tracks` and `diode_strap`): two diode-connected
+  transistors of the narrowest finger that holds a contact, side by side,
+  so that each drain's via stands beside the gate strap of its net on m1:
+  the net's contacts and gate straps joined by a wire each, on tracks
+  either side of the row, and by a strap (a downstream block's bias diode,
+  which the lowering refused in either form).
 
 The blocks are the rows' own, not the preamplifier, as routing and its
 tests don't depend on blocks."""
@@ -89,6 +95,18 @@ def landing_near(p: CaseParameters, pdk: Pdk) -> str:
     ports([inout("x"), inout("y"), ground("vss")])
     nmos("M0", "core", d = net("vss"), g = net("x"), s = net("vss"), b = net("vss"), w = 1000, l = {length})
     nmos("M1", "core", d = net("y"), g = net("y"), s = net("vss"), b = net("vss"), w = 2000, l = {least}, fingers = 2)
+    """
+
+
+@schematic_script(parameters=CaseParameters)
+def landing_diodes(p: CaseParameters, pdk: Pdk) -> str:
+    """Two diode-connected transistors of one finger each, on one net, as
+    narrow as a finger that holds a contact may be."""
+    width = {"gf180mcuD": 360, "sky130A": 420}[pdk.name]
+    return f"""
+    ports([inout("nb"), ground("vss")])
+    nmos("M0", "core", d = net("nb"), g = net("nb"), s = net("vss"), b = net("vss"), w = {width}, l = 900)
+    nmos("M1", "core", d = net("nb"), g = net("nb"), s = net("vss"), b = net("vss"), w = {width}, l = 900)
     """
 
 

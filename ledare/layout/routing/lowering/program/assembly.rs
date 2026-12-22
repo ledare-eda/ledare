@@ -585,6 +585,7 @@ fn orders_opened<S: Solver + Clone>(
             footprints: &assembled.footprints,
             base_shapes: &read.base_shapes,
             joints: &assembled.joints,
+            own_joints: &assembled.own_joints,
             objects: &read.objects,
             places: &read.places,
             moving: &moving,

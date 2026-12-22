@@ -643,6 +643,7 @@ def order_message(order: SpatialOrder) -> graph_pb2.SpatialOrder:
         layers=list(order.layers),
         own=order.own,
         label=order.label,
+        meets=order.meets,
     )
 
 
@@ -657,6 +658,7 @@ def order_of_message(message: graph_pb2.SpatialOrder, field: str) -> SpatialOrde
         tuple(message.layers),
         message.own,
         message.label,
+        message.meets,
     )
 
 

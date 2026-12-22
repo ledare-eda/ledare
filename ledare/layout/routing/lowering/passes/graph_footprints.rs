@@ -662,6 +662,9 @@ pub struct Assembled<'a, 'r, S: Solver + Clone> {
     pub access_choice: Ordered<String, Vec<CutChoice>>,
     pub lanes: Lanes<'a>,
     pub joints: Vec<BTreeSet<String>>,
+    /// `joints`, with each access's landing joined to its own pin's piece and
+    /// pieces of no pin alone.
+    pub own_joints: Vec<BTreeSet<String>>,
     pub object_joints: Ordered<String, BTreeSet<String>>,
 }
 
@@ -5461,7 +5464,9 @@ fn cell_edges<S: Solver + Clone>(
 }
 
 /// The footprints of each node, segment and object, which the orders keep
-/// apart (`OrderSpaces`): a node's pads, a segment's own and its ends', and
+/// apart (`OrderSpaces`): a node's pads, then its wires' caps, the pads first,
+/// as a meeting reads them (`graph_rows::order_differences`), a segment's own
+/// and its ends', and
 /// an object's box, which moves with its row and frame; and each segment's
 /// own, which an order of its items' own shapes keeps apart
 /// (`SpatialOrder.own`).
@@ -7208,6 +7213,10 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
     let (access_choice, lanes) = accesses_bounded(read, held_rows, &pad_sets);
     // Before the solve and any fill, so that what the proof takes as one
     // conductor is what the fills and the candidates do.
+    // The accesses all narrowed, as a site's are, so that the completion tells
+    // what a landing is joined to by its net alone.
+    let every_access: BTreeSet<String> =
+        read.graph.accesses.iter().map(|a| a.name.clone()).collect();
     let joints = proofs::native_joints_with_sites(
         tech,
         &read.graph,
@@ -7216,6 +7225,15 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
         &footprints,
         &read.base_shapes,
         &read.site_accesses,
+    )?;
+    let own_joints = proofs::native_joints_with_sites(
+        tech,
+        &read.graph,
+        &read.terminals,
+        &read.pin_sites,
+        &footprints,
+        &read.base_shapes,
+        &every_access,
     )?;
     let object_joints = proofs::object_joints_with_sites(
         &read.graph,
@@ -7238,6 +7256,7 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
         access_choice,
         lanes,
         joints,
+        own_joints,
         object_joints,
     })
 }

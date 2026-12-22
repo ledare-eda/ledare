@@ -1118,6 +1118,7 @@ fn order_message(order: &SpatialOrder) -> SpatialOrder {
         layers: order.layers.clone(),
         own: order.own,
         label: order.label.clone(),
+        meets: order.meets,
         ..Default::default()
     }
 }

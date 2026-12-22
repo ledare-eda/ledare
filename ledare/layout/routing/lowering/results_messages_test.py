@@ -302,6 +302,9 @@ class ResultsMessagesTest(unittest.TestCase):
         relations = (
             SpatialOrder("bottom_to_top", ("v", "u"), own=True),
             SpatialOrder("left_to_right", ("u", "v"), own=True),
+            SpatialOrder(
+                "bottom_to_top", ("u", "v"), layers=("m1",), own=True, meets=True
+            ),
         )
         candidates = Candidates(ruled_out=(RuledOutPair(("u", "v"), relations),))
         drawn = Drawn(
@@ -314,7 +317,7 @@ class ResultsMessagesTest(unittest.TestCase):
         (found,) = messages.message_of(drawn).discovery.passes
         self.assertEqual(
             [list(r.items) for r in found.candidates.ruled_out[0].relations],
-            [["v", "u"], ["u", "v"]],
+            [["v", "u"], ["u", "v"], ["u", "v"]],
         )
 
     def test_a_failed_lowerings_room_goes_both_ways(self) -> None:
@@ -986,6 +989,16 @@ class FailureMessagesTest(unittest.TestCase):
                     SpatialOrder("left_to_right", ("h", "g"), layers=("m1",), own=True),
                     conflict,
                 ),
+                Ruled(
+                    SpatialOrder(
+                        "bottom_to_top",
+                        ("h", "g"),
+                        layers=("m1",),
+                        own=True,
+                        meets=True,
+                    ),
+                    conflict,
+                ),
             ),
         )
         lacks = (
@@ -1004,6 +1017,10 @@ class FailureMessagesTest(unittest.TestCase):
             "them apart: every relation contradicts the differences:\n"
             "  h left of g on m1: these 2 can't all hold, as they add up to 0 >= "
             "0.01 um:\n"
+            "    h left of g: g.x >= h.x + 0.02 um\n"
+            "    g at most 10 nm right: h.x >= g.x - 0.01 um\n"
+            "  h and g sharing a width along y on m1: these 2 can't all hold, as "
+            "they add up to 0 >= 0.01 um:\n"
             "    h left of g: g.x >= h.x + 0.02 um\n"
             "    g at most 10 nm right: h.x >= g.x - 0.01 um\n"
             "Change the constraints above, or the routing. No detour was "

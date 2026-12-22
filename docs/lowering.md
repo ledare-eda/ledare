@@ -1210,11 +1210,12 @@ share; the first request fails on it, naming it among the constraints that can't
 all hold, only where it can't hold. A larger pad's side of a shape that it comes
 near is `side`'s in a procedural layout (IR `Sided`; Stick has no `side`
 statement and reports the chosen side), as an order holds more than the pad and
-the shape. The lowering reports the orders that the solve took, every stated one
-that it held among them, as `order` would state them, each open or forced and
-stated or not (`Drawn.choices` written for the block's own drawing by `--drawn`,
-and `--choices` for a Stick drawing, `OrderTaken`); one that pins an order that
-the solve took holds what that order holds.
+the shape. The lowering reports the orders that the solve took but for the
+meetings of a landing with its net's metal, which no statement says, every
+stated one that it held among them, as `order` would state them, each open or
+forced and stated or not (`Drawn.choices` written for the block's own drawing by
+`--drawn`, and `--choices` for a Stick drawing, `OrderTaken`); one that pins an
+order that the solve took holds what that order holds.
 
 A drawing reports the value that it took of each room, order, pad's side and
 gap, keyed by the graph's and the rows' names (lowering.proto's `Choices`, on
@@ -1452,7 +1453,11 @@ fill there may join on that layer pieces that the graph joins only through
 another layer, one net's, as the fill between an access's pad and other native
 metal of its net does. A routed cut keeps the cut layer's space from every cut
 drawn before the routing. Where the two are one, the lowering fills a notch
-between them as between two routed shapes; where they aren't, the completion
+between them as between two routed shapes; where the net alone joins a landing
+to a piece, not the routing on that layer, the completion keeps the two apart or
+has them share the layer's least width along x or y, so that no gap too narrow
+to fill nor a corner is left (`SpatialOrder.meets`, which the reported choices
+leave out, as no statement says it); where they aren't one, the completion
 relates them as it relates two nets' shapes, where an object holds the shape
 drawn before. The proof holds a fill apart from what it doesn't take as one with
 it, another net's shapes and those of its own net that it isn't joined to, and a

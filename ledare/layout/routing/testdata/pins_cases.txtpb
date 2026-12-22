@@ -2641,6 +2641,15 @@ cases {
     }
     orders {
       order {
+        first: "t_y.y/sw.y.sd.3.via"
+        second: "native.sw.y.sd.4"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
         first: "native.taps.rail"
         second: "t_y.y/sw.y.sd.3.via"
         relation: BELOW
@@ -2908,6 +2917,14 @@ cases {
         second: "a_pin@t_a"
         relation: BELOW
         layers: "m2"
+      }
+    }
+    statements {
+      ordered {
+        first: "t_y.y/sw.y.sd.3.via"
+        second: "native.sw.y.sd.4"
+        relation: BELOW
+        layers: "m1"
       }
     }
     statements {
@@ -5530,6 +5547,15 @@ cases {
     }
     orders {
       order {
+        first: "native.tail.tail.sd.5"
+        second: "t_upper.tail/upper.tail.sd.1.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
         first: "t_upper.tail/upper.tail.sd.2.via"
         second: "t_x.x/upper.x.sd.4-upper.x.sd.5"
         relation: BELOW
@@ -5603,6 +5629,15 @@ cases {
     orders {
       order {
         first: "native.tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.3.via"
+        relation: BELOW
+        layers: "m1"
+      }
+      open: true
+    }
+    orders {
+      order {
+        first: "native.tail.tail.sd.6"
         second: "t_upper.tail/upper.tail.sd.3.via"
         relation: BELOW
         layers: "m1"
@@ -6129,6 +6164,14 @@ cases {
     }
     statements {
       ordered {
+        first: "native.tail.tail.sd.5"
+        second: "t_upper.tail/upper.tail.sd.1.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
         first: "t_upper.tail/upper.tail.sd.2.via"
         second: "t_x.x/upper.x.sd.4-upper.x.sd.5"
         relation: BELOW
@@ -6194,6 +6237,14 @@ cases {
     statements {
       ordered {
         first: "native.tail.ibias.gate.0"
+        second: "t_upper.tail/upper.tail.sd.3.via"
+        relation: BELOW
+        layers: "m1"
+      }
+    }
+    statements {
+      ordered {
+        first: "native.tail.tail.sd.6"
         second: "t_upper.tail/upper.tail.sd.3.via"
         relation: BELOW
         layers: "m1"

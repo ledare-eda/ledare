@@ -486,6 +486,7 @@ fn project_orders(
                 o.direction == taken.order.direction
                     && o.items == taken.order.items
                     && o.layers == taken.order.layers
+                    && o.meets == taken.order.meets
             })
         {
             orders_taken.push(taken.order.clone());
@@ -496,6 +497,7 @@ fn project_orders(
         a.layers.is_empty()
             || !orders_snapshot.iter().any(|b| {
                 b.direction == a.direction
+                    && b.meets == a.meets
                     && b.items == a.items
                     && b.layers.len() > a.layers.len()
                     && a.layers.iter().all(|l| b.layers.contains(l))

@@ -993,7 +993,12 @@ fn order_relation(order: &SpatialOrder, locate: Locate<'_>) -> String {
         .iter()
         .map(|item| located_name(locate, item))
         .collect();
-    let said = items.join(&format!(" {word} "));
+    let said = if order.meets {
+        let axis = if word == "left of" { "x" } else { "y" };
+        format!("{} sharing a width along {axis}", items.join(" and "))
+    } else {
+        items.join(&format!(" {word} "))
+    };
     if order.layers.is_empty() {
         said
     } else {

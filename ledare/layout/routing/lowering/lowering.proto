@@ -902,7 +902,8 @@ message LandingBound {
 // ("The lowering's choices and their statements"): each choice of vias'
 // rooms that draws a via, in the single-cut pass's order of its choices,
 // each via in the room that drew it; each order that the
-// solve stated or chose of those that the graph leaves open, in its order;
+// solve stated or chose of those that the graph leaves open, in its order,
+// but for a meeting (`SpatialOrder.meets`), which no statement says;
 // each side that the solve chose of a pad that its room brings near
 // another shape, each key once, in the graph's order of the pads and the
 // shapes; and each gap between the native rows, each frame's in turn, top

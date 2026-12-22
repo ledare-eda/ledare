@@ -11,11 +11,11 @@ from typing import Any, Literal
 
 def without_empty_label(item: Any) -> str:
     """``item``'s repr, a dataclass's, leaving out its ``label`` where it is
-    empty: a label shows only where its client sets one."""
+    empty and its ``meets`` where it is false: each shows only where set."""
     shown = ", ".join(
         f"{f.name}={getattr(item, f.name)!r}"
         for f in fields(item)
-        if f.repr and (f.name != "label" or getattr(item, f.name))
+        if f.repr and (f.name not in ("label", "meets") or getattr(item, f.name))
     )
     return f"{type(item).__name__}({shown})"
 
@@ -42,6 +42,10 @@ class SpatialOrder:
     # what it states: no part of its equality, which the lowering matches
     # orders by.
     label: str = field(default="", compare=False)
+    # Whether the two items, of one net, share at least their layer's least
+    # width along the axis rather than keep apart (graph.proto's `meets`), as
+    # an order that the lowering completes may.
+    meets: bool = False
 
     def __repr__(self) -> str:
         return without_empty_label(self)

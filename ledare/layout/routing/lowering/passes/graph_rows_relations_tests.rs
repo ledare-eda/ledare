@@ -4348,6 +4348,54 @@ fn a_layerless_order_keeps_each_adjacent_gap_and_disjoint_scopes_add_none() {
                 .is_empty()
         );
     }
+    // A meeting shares m1's least width along its axis between the items'
+    // own shapes, each side's edges held, and not the cap of a wire that
+    // ends at one; one without two shapes on its layers, or of other than two
+    // items, is refused.
+    let meeting = |layers: &[&str], items: &[&str]| SpatialOrder {
+        direction: Towards::LEFT_TO_RIGHT.into(),
+        items: items.iter().map(|i| i.to_string()).collect(),
+        layers: layers.iter().map(|l| l.to_string()).collect(),
+        own: true,
+        meets: true,
+        ..Default::default()
+    };
+    let facing = OrderSpaces {
+        extents: ordered(vec![
+            ("a".into(), disjoint.extents.get("a").unwrap().clone()),
+            (
+                "c".into(),
+                [(0, 0, 600, 400), (200, 100, 400, 300)]
+                    .map(|r| at("c", "c", &shape("m1", r, "a"), BTreeSet::new()))
+                    .to_vec(),
+            ),
+        ]),
+        ..disjoint
+    };
+    let least = i128::from(t.width("m1").unwrap());
+    let held: Vec<(String, String, i128)> =
+        order_differences(&facing, &meeting(&["m1"], &["a", "c"]), "meet")
+            .unwrap()
+            .into_iter()
+            .map(|d| (d.before, d.after, d.distance))
+            .collect();
+    assert_eq!(
+        held,
+        [
+            ("a.x".into(), "c.x".into(), least - 600),
+            ("c.x".into(), "a.x".into(), least - 400),
+        ]
+    );
+    for refused in [
+        meeting(&["m3"], &["a", "c"]),
+        meeting(&[], &["a", "c"]),
+        meeting(&["m1"], &["a", "c", "a"]),
+    ] {
+        assert!(matches!(
+            order_differences(&facing, &refused, "meet"),
+            Err(Error::Layout(_))
+        ));
+    }
 }
 
 #[test]
