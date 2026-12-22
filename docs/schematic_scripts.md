@@ -390,6 +390,8 @@ The host bounds a script's work, so that a script that never ends fails:
   comprehension's too. A block's schematic takes a few hundred, and an array of
   1,024 unit devices, a call each, a few thousand.
 
+A comparison by `==`, `!=`, `in` or `not in` counts as a call in both.
+
 ## Formatting
 
 In a Ledare checkout (or a project configured with `ledare_format` from

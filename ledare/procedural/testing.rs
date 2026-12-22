@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::DynamicMessage;
+use reference_kinds::{Kind, Reach, Wanted};
 use starlark::any::ProvidesStaticType;
 use starlark::environment::GlobalsBuilder;
 use starlark::eval::Evaluator;
@@ -22,7 +23,8 @@ use starlark::values::none::NoneType;
 
 use crate::{
     Call, Diagnostic, Function, Host, Keywords, MAX_STEPS, Script, bool_of, evaluate,
-    evaluate_calling, function_of, known_keywords, program_words, str_of, strs,
+    evaluate_calling, function_of, known_keywords, program_words, reference_word, references_of,
+    str_of, strs,
 };
 
 /// The name that the tests' scripts are given.
@@ -68,7 +70,8 @@ pub(crate) struct Notes(pub RefCell<Vec<String>>);
 /// `takes(known, **kwargs)`, which refuses each keyword but those of the
 /// list of strs `known`, as a word of a host's refuses them; and
 /// `truth(value)` and `names(value)`, which record a bool and a list of
-/// strs as `bool_of` and `strs` read them; `top_level()`, whether the
+/// strs as `bool_of` and `strs` read them; `net` and `pin`, two kinds'
+/// words, and `wired(nets)`, which records a list of nets; `top_level()`, whether the
 /// script's top level runs ([`Host::at_top_level`]); and `what(value)`,
 /// which records what `value` is as a function ([`function_of`]).
 #[starlark_module]
@@ -123,6 +126,43 @@ pub(crate) fn test_words(builder: &mut GlobalsBuilder) {
             .0
             .borrow_mut()
             .push(names.join(" "));
+        Ok(NoneType)
+    }
+
+    /// The kinds' words that the tests' scripts write references by.
+    fn net<'v>(
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        reference_word(eval, Kind::Net, Reach::Local, name, kwargs)
+    }
+
+    fn pin<'v>(
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        reference_word(eval, Kind::Pin, Reach::Local, name, kwargs)
+    }
+
+    /// Records the names of a list of nets.
+    fn wired<'v>(
+        #[starlark(require = pos)] nets: Value<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<NoneType> {
+        let call = Call::new(eval);
+        let wanted = Wanted {
+            what: "`nets`",
+            kinds: &[Kind::Net],
+            reach: Reach::Local,
+        };
+        let names: Vec<&str> = references_of(&call, nets, wanted)?
+            .iter()
+            .map(|net| net.name.as_str())
+            .collect();
+        let notes = Host::of(eval).state::<Notes>();
+        notes.0.borrow_mut().push(names.join(" "));
         Ok(NoneType)
     }
 

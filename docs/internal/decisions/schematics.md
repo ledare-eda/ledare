@@ -1437,28 +1437,47 @@ holds what the schematic's host and the procedural layout's share
 ([../proposals/done/procedural_layouts.md](../../proposals/done/procedural_layouts.md),
 "The host"): the dialect, the bounds and the run, the places and the
 diagnostics, and `p()` and `value_in`, with the parameters' reading, their
-values, and the call and the refusals of an argument that the words read their
-calls by. It depends on `starlark`, `file_format` and the quantity's crates
-alone; anything that names a circuit, a schematic or a layout is a host's own,
-in its crate, so neither host links what only the other needs, and an edit of
-one's protos rebuilds no program of the other's. What crosses the line stays on
-the host's side: the schematic's place in its declarations' `Place` is the
-schematic's crate's, as declarations.proto imports the circuit's protos, and a
-layout's place in its `Expanded`'s `Origin` will be the layout's. The
-evaluator's `extra` is the crate's `Host`, which holds the host's own state, and
-a host's words take it by its type, `Host::state::<S>()`: `p()` and `value_in`
-are `#[starlark_module]` functions, which can't be generic over a host's state.
-A `Host::state` of a type that its run wasn't given panics, as a fault of
-Ledare's Rust: the host that runs a script gives the state that its words read,
-and no script can cause it. *Rejected:* the layout's host depending on the
-schematic's crate (a layout's program would link the circuit's declarations and
-the schematic's words); a host's state as the evaluator's `extra` itself, and
-the shared words generic over it (a `#[starlark_module]` function has no type
+values, the call and the refusals of an argument that the words read their calls
+by, and references to a circuit's objects as values. It depends on `starlark`,
+`file_format`, the quantity's crates and the references' kinds
+(`reference_kinds`, spellings alone, of no circuit message) alone; anything that
+names a circuit, a schematic or a layout is a host's own, in its crate, so
+neither host links what only the other needs, and an edit of one's protos
+rebuilds no program of the other's. What crosses the line stays on the host's
+side: the schematic's place in its declarations' `Place` is the schematic's
+crate's, as declarations.proto imports the circuit's protos, and a layout's
+place in its `Expanded`'s `Origin` will be the layout's. The evaluator's `extra`
+is the crate's `Host`, which holds the host's own state, and a host's words take
+it by its type, `Host::state::<S>()`: `p()` and `value_in` are
+`#[starlark_module]` functions, which can't be generic over a host's state. A
+`Host::state` of a type that its run wasn't given panics, as a fault of Ledare's
+Rust: the host that runs a script gives the state that its words read, and no
+script can cause it. *Rejected:* the layout's host depending on the schematic's
+crate (a layout's program would link the circuit's declarations and the
+schematic's words); a host's state as the evaluator's `extra` itself, and the
+shared words generic over it (a `#[starlark_module]` function has no type
 parameter, so each host would write `p()` and `value_in` again); a trait of the
 hosts' states that `p()` reaches through `extra` (`extra` gives a concrete type
 by its type id alone, so `p()` would still need to know the host's type); shared
 code that converts a place to a host's message (it would depend on each host's
 protos, the circuit's among them).
+
+**A script's comparison of a reference with a string is an error, which the host
+raises by replacing the script's operators.** Starlark compares values of
+different types as unequal, so `contact.net in ["vdd"]` would be False of every
+net and the script would take the wrong branch silently. The string on the left
+answers for the pair, and no value of the host's can refuse it. The host
+replaces `==`, `!=`, `in` and `not in` in the parsed script by functions of its
+own (`AstModule::replace_binary_operators`), under names that no script can
+write and Starlark suggests for no misspelt one. Each refuses a reference beside
+a string, member by member of lists and tuples and among a dict's keys, and
+otherwise does what the operator does. A replaced comparison counts as a step. A
+dict's `.get` still misses silently, as a string and a reference are different
+keys, and two dicts whose values differ so are unequal. *Rejected:* a patch of
+the `starlark` crate (its label in the crates' lockfile breaks a project that
+uses Ledare as a module, and a dict's lookup panics on an error of equality); a
+reference that equals its spelling (a net and a pin of one name would be one
+key, or equality would not be transitive).
 
 **A script reads its parameters as a stick diagram does, a quantity through
 `value_in`, and a child as its built circuit.** `p()` is the parameters message,
@@ -1514,13 +1533,14 @@ would drop the module's intents unseen).
 **The host bounds a script's calls' depth and its steps, and not its memory.**
 The crate allows recursion, which Starlark doesn't, and the host gives no
 `while`, so the host sets the crate's bounds: 50 frames, the crate's default,
-set so that an upgrade changes no outcome, and 1,000,000 steps, a step a call or
-a turn of a loop, which the crate checks every 1,000 and at the run's end, so
-the outcome is the same in every run; the step bound's error has no place. Each
-of the five schematics in code takes under two hundred steps. *Rejected:* a
-bound on memory (the crate checks it only every 1,000 steps, by a measure that
-it calls no stable API, so a script could pass on one version and fail on the
-next); a clock or cancellation (the outcome would depend on the machine).
+set so that an upgrade changes no outcome, and 1,000,000 steps, a step a call, a
+comparison by `==`, `!=`, `in` or `not in`, or a turn of a loop, which the crate
+checks every 1,000 and at the run's end, so the outcome is the same in every
+run; the step bound's error has no place. Each of the five schematics in code
+takes under two hundred steps. *Rejected:* a bound on memory (the crate checks
+it only every 1,000 steps, by a measure that it calls no stable API, so a script
+could pass on one version and fail on the next); a clock or cancellation (the
+outcome would depend on the machine).
 
 **A net is a string; a net that is no port is on two pins at least, and a pin
 left open is `no_connect()`.** A net's name is what a bench, a spec, a stick

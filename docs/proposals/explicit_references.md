@@ -5,12 +5,34 @@ SPDX-License-Identifier: Apache-2.0
 
 # Explicit references in Ledare's authored languages
 
-**Draft for review.** This proposes a source language change. It changes no
-reader, circuit, drawing or measurement. See the [appendix](#appendix) for
-worked examples.
+**Draft for review.** This proposes a change to the source languages. No reader
+implements it yet. The work starts once the
+[physical interface](done/physical_interface.md) project is complete, as both
+change the same readers and layouts. The same migration
+[renames five words](#five-words-to-rename) that readers misunderstand. See the
+[order of work](#order-of-work) and the [appendix](#appendix) for worked
+examples.
 
-In the [StrongARM schematic](../../blocks/strongarm/strongarm.schi) the
-following wire has the same spelling in two places.
+People review Ledare's files without knowing the languages by heart. A string in
+a layout can name a net, a pin, a part, a port, a port group, a row, a site or a
+landmark. Many names could plausibly be several of these.
+
+```python
+wire("tail", contacts(pair, "tail"))
+forward_group("XP", "bottom_plates")
+contacts("input", "clk")             # In a script. Which one is the row?
+site("X3.vdd", "left")               # A direction, or a name?
+```
+
+Today a reviewer has to remember each function's signature to answer. The
+proposal has one test. **Can someone who does not know the function tell what
+each name identifies?** Say it with a typed reference, a keyword or a value that
+is already bound. Apply the test to every name. It is not enough that a name
+happens to be unambiguous in one file, since the reviewer cannot know that.
+
+Sometimes knowing the signature is not enough either. In the
+[StrongARM schematic](../../blocks/strongarm/strongarm.schi) the following wire
+has the same spelling in two places.
 
 ```python
 wire("M1.d", ["M3.s", "M1.d"])
@@ -47,7 +69,7 @@ the name. A keyword describes a role. A reference says what fills it.
 | `source("VDD")` | A fixture element eligible for a source role |
 | `net("DUT/X1/mid")`, `pin("DUT/M1.d")` | An internal net or pin where a measurement accepts a path |
 | `extracted_net("DUT/opb.t3")` | A net that only the extracted circuit names, including inside an extracted child |
-| `site(pin("X3.vdd"), "left")` | Physical access on one placed pin, selected by its local key |
+| `site(pin("X3.vdd"), key = "left")` | Physical access on one placed pin, selected by its local key |
 | `landmark("signal")`, `landmark_of(part("XC"), "signal")` | A published local line or a child's line transformed into this drawing |
 
 The table shows the **result of resolution**. The expressions themselves carry
@@ -66,12 +88,11 @@ Three details keep the rule reasonably small.
    already exists and an unknown net is an error. Keep the existing
    [canonical name rules](done/names_and_terminals.md), including the check on
    which pin may name a dotted net. Never convert a pin to its net implicitly.
-2. **Selectors have a receiver.** In `site(pin("X3.vdd"), "left")` only the
-   sites of that pin are candidates for the second argument. Keep such keys,
-   `only_sites` lists and names in a selected port's feed policy as strings. A
-   key such as `"left"` is stable when a child is mirrored. It is distinct from
-   the direction in `to = "left"`. Likewise keep
-   `child("dac").port_group("bottom_plates")` and `bench().response`.
+2. **Selectors have a receiver.** In `site(pin("X3.vdd"), key = "left")` only
+   the sites of that pin are candidates for the key. Keep such keys,
+   `only_sites` lists and names in a selected port's feed policy as strings.
+   Likewise keep `child("dac").port_group("bottom_plates")` and
+   `bench().response`. See [naming a site](#naming-a-site) for the keyword.
 3. **Some arguments already have a language.** Keep row patterns such as
    `"M3 | M4"`, expressions over parameters, layer choices, quantity literals,
    result paths and lookup keys. A row pattern has its own parser and
@@ -121,9 +142,7 @@ language. Keep declarations in the other readers independent of lookup order.
 
 | Starting point | Result | Reason |
 | -- | -- | -- |
-| `pin("M1.d").net` | The local `Net` connected to the drain | Resolve a device terminal even when the net has the same spelling |
-| `pin("XP.b0").net` | `net("b0p")` in the DAC comparator | The parent chooses the connection. For an open pin return `None` |
-| `member.pin`, `member.net` on a child group member | `Pin`, `Net` or `None` for the connection | Require `member.pin.net == member.net`, including for open and tied members |
+| `member.pin`, `member.net` on a child group member | `Pin`, and `Net` or `None` for the connection | The parent chooses the connection. An open pin has none, and tied members share one |
 | `member.net` on the module's own group member | Its local `Net` | The group already establishes that the member is a port |
 | `port(signal)` given a local `Net` | A `Port` reference to check at the consuming boundary | A computed net may be exposed only where it crosses |
 
@@ -145,13 +164,17 @@ knows the pair, while the layout selects the two pieces. In declarative Stick
 keep `port("inp")` and `net("inp")`. Refuse redundant `port(net("inp"))` there.
 No reference changes kind implicitly.
 
-Leave three other operations out initially.
+Leave four other operations out.
 
+- **`pin("XP.b0").net`.** No script in the repository needs it. A group member
+  already gives its connection. It is also harder to review. The reader has to
+  look up the net in the schematic, where `net("b0p")` states it. Adding it
+  later breaks nothing.
 - **`port("bias").net` on an unresolved port.** A script can construct a
   reference before it knows the boundary. The
   [layout plan](../../ledare/layout/procedural/plan.rs) determines private cuts
   from declarations through `place_rows`. Use the known net to plan the wiring.
-  A resolved pin or group member already has a connection in the schematic.
+  A group member already has a connection in the schematic.
 - **`part("XP").pin("b0")`.** One literal pin already has a canonical spelling,
   `pin("XP.b0")`. Repeated wiring in the examples gets the resolved pin from a
   group. Revisit this if scripts routinely assemble qualified pin strings.
@@ -162,8 +185,7 @@ Leave three other operations out initially.
 
 Test the script operations on both arrays in the DAC comparator. Swapping the
 two parent connections must swap the answers from `.net` without changing the
-pin identities. Misspelling a pin must fail lookup, even where an open pin could
-legitimately yield `None`.
+pin identities. An open member gives `None`.
 
 ## Does the layout create a port?
 
@@ -206,11 +228,11 @@ schematic group membership. Only the block declares `requires_from_parent`. Keep
 these distinctions in the checks without requiring authors to choose a port kind
 when writing `port(...)`.
 
-Accept local net spellings in layout port references, including dotted and
-bracketed names accepted by `is_net_name`. For example, `port("M1.d")` can
-select a net crossing a private cut. It still needs to pass the narrower port
-name and declaration checks at a schematic boundary. A slash never selects a
-port through another boundary.
+Accept local net spellings in layout port references, including a net named by a
+pin and a bus's brackets. For example, `port("M1.d")` can select a net crossing
+a private cut. It still needs to pass the narrower port name and declaration
+checks at a schematic boundary. A slash never selects a port through another
+boundary.
 
 A private drawing is the useful test of this explanation. It has no schematic of
 its own. The [cut calculation](../../ledare/layout/stick/frontend/parts.rs)
@@ -234,18 +256,36 @@ destination from connectivity. Preserve the
 [whole-forward rule](done/physical_interface.md#private-subcells). Re-exposing
 identical metal still ends a forwarding chain.
 
-Use `expose(port("inp"), input_column)` throughout. The spelling
-`expose("inp", input_column)` would make this look like a new declaration. Keep
-one meaning for `port` across exposure, geometry and wiring requirements.
+**Rename the declaration from `port` to `expose`.** Physical interfaces shipped
+with `port("inp", input_column)`. With `port("inp")` as a reference the same
+word would mean both "declare access" and "this names a port". A reviewer would
+have to count arguments to tell. The spelling `expose("inp", input_column)`
+would make the name look like a new declaration. Keep one meaning for `port`
+across exposure, geometry and wiring requirements. Named sites follow the same
+form, `expose(port("vdd"), sites = {"left": vdd_left, "right": vdd_right})`.
 
-This is a proposed change to the spelling in
-[physical interfaces](done/physical_interface.md). That project can proceed
-independently. Preserve its ownership, site identity, default selection,
-optional access and attachment checks. If references land first, write
-`export(port("vdd"), trunk)` in layout scripts while `export` exists. Check the
-port on that boundary and the piece on its net. When migrating to physical
-interfaces, carry the same reference into `expose`. Skip the intermediate
-rewrite where `export` has already gone away.
+This changes the spelling in [physical interfaces](done/physical_interface.md)
+and nothing else. Preserve ownership, site identity, default selection, optional
+access and attachment checks.
+
+### Naming a site
+
+A site key is a name that the child's author chose. Most are `"left"` or
+`"right"`, so they read as directions.
+
+```python
+site(pin("X3.vdd"), key = "left")  # The site that X3's author named "left".
+edge_part(vdd_run, "left")         # The left edge of this drawing.
+```
+
+Without the keyword the two calls have the same shape and their strings mean
+different things. The key can even mislead. It is stable when a child is
+mirrored, so the site named `"left"` then stands on the right.
+
+Require `key =` on `site` in Stick and scripts. Omit it where the pin has one
+unnamed site, as today. Keep the other places that already say what they take,
+which are `reaches(..., site = "left")`, `only_sites = ["left"]`, the keys of
+`sites` and `.port("vss").site("left")` on a placed cell.
 
 ## Should a join repeat its net?
 
@@ -263,11 +303,11 @@ set can stand alone and has a net of its own.
 
 ```python
 wire(net("tail"), contacts(pair), contacts(tail_row))
-column(net("ibias"), over = contact_set(pair, net("tail")))
+column(net("ibias"), centred_on = contact_set(pair, net("tail")))
 ```
 
-The second line is a layout fragment inside a column list. Placing the bias
-column over tail contacts does not join the two nets. Another use of a
+The second line is a layout fragment inside a column list. Centring the bias
+column on tail contacts does not join the two nets. Another use of a
 `contact_set` is selecting the actual contacts to mate across a seam.
 
 ### How much is redundant?
@@ -342,9 +382,12 @@ Make the net explicit **once per route** in declarative Stick. A reviewer can
 see the changed cut choice on the two supply wires above. Swapping two otherwise
 identical unqualified joins on the same row makes no change. The real loss is a
 diagnostic on moving a join with a different row, selector, label or technique.
-A valid destination can silently change the affected pins. That risk remains for
-hand edits. Accept that cost. Do not add a second spelling or an optional
-`expect` assertion to a join.
+A valid destination can silently change the affected pins. A join still fails
+where its row or half has
+[no contact of the new net](../../ledare/layout/stick/frontend/checks.rs), so
+the silent case needs both nets on the same row, as the buffer's two supplies
+are. That risk remains for hand edits. Accept that cost. Do not add a second
+spelling or an optional `expect` assertion to a join.
 
 Use the existing pin selectors when a decision belongs to a particular endpoint.
 For example, a cut choice on X3 follows that pin even if the row grows. Copying
@@ -365,8 +408,8 @@ filters together to preserve the partition.
 ```diff
 -    contacts(stages, without = [pin("X3.vdd")]),
 -    contacts(stages, only = [pin("X3.vdd")], cuts = "one"),
-+    contacts(stages, without = [site(pin("X3.vdd"), "left")]),
-+    contacts(stages, only = [site(pin("X3.vdd"), "left")], cuts = "one"),
++    contacts(stages, without = [site(pin("X3.vdd"), key = "left")]),
++    contacts(stages, only = [site(pin("X3.vdd"), key = "left")], cuts = "one"),
 ```
 
 This assumes an ordinary left site. To add an optional site, use just `only`
@@ -443,7 +486,7 @@ syntax can keep doing so.
 | [Drawn schematic](../schematic_format.md) | Nets on wires and labels, pin endpoints and positions, references in symbol lists, complements and intents | Part and port declarations, coordinates, symbol art, child lookup |
 | [Schematic script](../schematic_scripts.md) | Pin assignments take nets, intents take the kinds they check, symbol port lists take ports | Computed names, child records, instance keyword names, `no_connect()` |
 | [Stick](../stick_format.md) | Route nets, contact sets, filter pins, technique subjects, device keys such as `turned`, physical ports, local port groups and placement references | Pattern syntax, layout handles, bracket and selection semantics |
-| [Layout script](../procedural_layouts.md) | Explicit nets for contact queries, typed pin filters, exposures, port groups and circuit subjects | Placed objects, local route names, row identifiers, routing terminal sources and script control flow |
+| [Layout script](../procedural_layouts.md) | Explicit nets for contact queries, typed pin filters, exposures, port groups and circuit subjects. Rows and frames passed as values | Placed objects, names on declarations, routing terminal sources and script control flow |
 | [Bench](../bench_format.md) | Fixture ground, wires, labels, driver child, measurement roles, grouped source bindings | Element declarations, fixture handles, condition formulas and values |
 | [Spec](../bench_format.md#a-spec) | DUT input ports in steered states and activities | Measurement handles, result fields and map keys, test names, requirement paths |
 | [Look](../looks.md) | Voltage and current operands, mismatch masks, inline and altered measurement roles | Query names, selectors for tests and activities, simulation labels, existing path and extracted net semantics |
@@ -535,7 +578,7 @@ of angles the keys themselves select parts.
 | Position | Allowed result |
 | -- | -- |
 | `shield` subject and `by` | One `Net` each |
-| Both sides of `spacing`, net lists in `least_spaces`, `least_widths`, `no_end_pads`, `min_width` and `single_cuts` | List of `Net` |
+| Both sides of `spacing`, net lists in `allow_min_space`, `no_widening`, `no_end_pads`, `min_width` and `single_cuts` | List of `Net` |
 | `same_metal`, `allow_unrelated_conductors` | List of `Part`, including permitted descendant paths |
 | `cells` mirror list and the half-turn list form of `turned` on rows | List of local `Part` eligible for the row |
 
@@ -605,10 +648,10 @@ xp = part("XP")
 positive = xp.port_group("bottom_plates")
 negative = part("XN").port_group("bottom_plates")
 
-def plate_contacts(member):
+def plate_contacts(arrays, member):
     if member.net == None:
         fail("open plate %s" % member.pin.name)
-    return contact_set("arrays", member.net, only = [member.pin])
+    return contact_set(arrays, member.net, only = [member.pin])
 ```
 
 | Expression | First positive plate | First negative plate |
@@ -679,8 +722,8 @@ if the assembly renames or regroups the forwarded ports. Never infer one group
 from the other. A `without` list on `forward_group` still names members of the
 selected child group.
 
-Replace the proposed `reaches_group` spelling with this second form of
-`reaches`. Its argument distinguishes one port from a whole group. Keep the
+Replace `reaches_group` with this second form of `reaches`. Its argument
+distinguishes one port from a whole group. Keep the
 [existing expansion](done/physical_interface_checks.md) with only `to` and
 `when` on the group form. Require one site per member, check duplicates across
 individual and expanded promises, and name the group and member on failure. A
@@ -734,10 +777,16 @@ Suppose a wrapper XW connects its child XP's `b0` to an internal net `b0p`. What
 could `part("XW/XP").port_group("bottom_plates")[0].net` return to XW's parent?
 There may be no corresponding net there. Reject the group lookup and direct the
 author to the interface of XW. Apply the same direct-child rule to placement,
-orientation and placed geometry. Keep `pin(...).net` local too. A private layout
-partition introduces no new schematic path component.
+orientation and placed geometry. A private layout partition introduces no new
+schematic path component.
 
 ### Placing one cell or a row
+
+Today `cells(upper(), mirrored = ["upper"])` names a private subcell with a
+string. It is no schematic part, so `part("upper")` would be wrong and none of
+the other kinds fits. With one cell in the row there is nothing to select and no
+need for the name. A lone `cells("XC")` has the opposite problem. It names a
+part, and looks like a row pattern.
 
 Use `cell` for one selected child and `cells` for a pattern or collection. Both
 declare a [row of cells](../stick_format.md#rows-of-cells) and supply the same
@@ -809,6 +858,49 @@ elision for equality, hashing and placement lookup within the block. This keeps
 `def slice(i)`, `subcell(slice, 1)` and `subcell(slice, i = 1)` must select the
 same member and work as equivalent dictionary keys. A different index selects a
 different cut. Keep the generated name for diagnostics.
+
+### Rows and frames in scripts
+
+A script names a row by repeating a string. In `gate("input", net("inp"))` the
+first argument could still be a row, a net or a port. Pass the row itself.
+
+```python
+input_row = row("input", "M1 M0 | M0 M2", sd = "up")
+precharge_row = row("precharge", "M3 | M4", sd = "down")
+place_rows([input_row, precharge_row], gaps = [exact_gap(input_row, precharge_row, 0)])
+
+[inp_gate] = gate(input_row, net("inp"))
+clk = contacts(precharge_row, net("clk"))
+```
+
+Stick already does this with labels, and this section changes nothing there. A
+label can still be used before its declaration. A script runs from the top down,
+so a row must be bound before its first use. That costs nothing in expressive
+power. No row declaration takes another row, and everything that names one comes
+later, in the arguments of `place_rows` or in the wiring.
+
+| Words | Takes |
+| -- | -- |
+| `contacts`, `gate`, `bound`, `rail_bound` | A row |
+| `keep_clear` | A row, and optionally another as `through` |
+| `contact_set`, `left`, `right` | A row of cells. The first also takes one of its halves |
+| `exclude_fill`, `images` on `frame` and `place_rows` | Rows |
+| `least_gap`, `exact_gap` | Two neighbouring rows, or two frames |
+| `landmark_of` | A row of one cell, as [today](../../ledare/layout/procedural/interface.rs) |
+
+- **Keep the name as the first argument of the declaration.** Starlark cannot
+  see what variable holds a value, and the name is part of generated names, pin
+  keys and diagnostics. The author writes it twice, once as a string and once as
+  a variable. Give a row and a frame `.name` for building other names, as in
+  `via(row.name + ".drop", ...)`.
+- **Pass rows into helpers.** A helper that names a row by its string today
+  takes the row as an argument. For generated rows keep a list or a dictionary.
+- **Reject a string** where a row is expected, and list the drawing's rows. A
+  row of another drawing cannot get in, since a private subcell call takes no
+  layout objects. Reject a row that `place_rows` did not take where the word
+  needs placed geometry.
+- **Keep physical keys as strings.** `support("precharge.MD3.d")` and the keys
+  of `placed.pins` name one piece of placed metal.
 
 ### Passing circuit references to private subcells
 
@@ -894,8 +986,7 @@ afterwards. Check that the selected child occurs in the placement. Reject a
 transistor here even though it is a part. Conversely a private call can have
 geometry without any corresponding circuit part.
 
-This replaces `placed.instance(...)` in the physical interface proposal. Keep
-its
+This replaces `placed.instance(...)`. Keep the
 [visibility rules](done/physical_interface_checks.md#resolving-private-interfaces).
 The key to `placed.cell(x3).port("vss")` belongs to the selected child. For
 `placed.cell(middle).port("d1")` it belongs to the selected private cut. Keep
@@ -925,7 +1016,7 @@ Change both ends of each flow together.
   Sort by `.name` where needed. A reference does not imply a physical order.
 - In the [double tail](../../blocks/double_tail/double_tail.stk.star),
   `inputs = matched_nets(net("inp"))` gives two nets. Pass `inputs.a` directly
-  to `gate("input", inputs.a)`. Keep `gate` and `contacts` results as routing
+  to `gate(input_row, inputs.a)`. Keep `gate` and `contacts` results as routing
   terminals. Do not wrap a reference a second time.
 - Make references immutable and usable in ordinary script lists, tuples and
   dictionaries, including at the top level. Give each reference its canonical
@@ -957,10 +1048,26 @@ def half(contact):
 
 This is a test of the selection expression. No layout was built for this
 experiment. A reader checking argument types cannot catch a missed branch inside
-a script. Audit equality, membership, dictionary access, sorting and generated
-labels as well as calls. Add a small in-tree regression for supply and signal
-widths through both `placed.pins` and routing terminals. Compare the drawn
-geometry through migration.
+a script.
+
+**The same mistake is as easy to write after the migration.** Make it an error.
+In the pinned Starlark 0.14.2, `contact.net in ["vdd", "vss"]` asks each string
+in the list whether it equals the reference. A string answers false for a value
+of any other type, and the reference never gets a say. The host therefore
+replaces `==`, `!=`, `in` and `not in` in a script by functions of its own
+before it runs. They refuse a reference beside a string in either order, also as
+members of lists and tuples or as the keys of a dictionary, and suggest the
+constructor. A patch to the crate was rejected. Its label in the crates'
+lockfile would break a project that uses Ledare as a module.
+
+Hash a reference by its kind and spelling. Indexing a dictionary of strings with
+a reference then fails as a missing key. Its `.get` still misses silently.
+
+Audit equality, membership, dictionary access, sorting and generated labels as
+well as calls. Add a small in-tree regression for supply and signal widths
+through both `placed.pins` and routing terminals. Test both orders of a
+comparison, and lists, tuples and dictionaries. Compare the drawn geometry
+through migration.
 
 ### Drivers, steering and quantity maps
 
@@ -1204,6 +1311,61 @@ both variants and their resolutions. A single reference must keep its kind.
 Preserve column labels such as `v(clk)`, result keys such as `currents["VDD"]`,
 saved paths and meter plans.
 
+## Five words to rename
+
+A reference says what a name identifies. The word around it still has to say
+what the statement does. These five mislead. Rename them in the same migration,
+since it already edits the same readers and files. Their behavior stays the
+same.
+
+| Today | Proposed | Meaning, and what the old name suggests |
+| -- | -- | -- |
+| `most_gap(a, b, n)` | `max_centre_distance(a, b, n)` | The centre lines of two columns, or the points of two joins, are at most `n` nm apart. "Gap" suggests the space between edges |
+| `column(..., over = set)` | `column(..., centred_on = set)` | The column stands on the middle contact, or between the middle two of an even number. "Over" suggests anywhere above the set, or a connection |
+| `clear(a)`, `clear(a, b)` | `keep_clear(a)`, `keep_clear(a, through = b)` | Other nets' wires stay off everything from `a` to `b`, including the rows and rails between. Two bare names suggest those two alone |
+| `least_spaces(...)` | `allow_min_space(...)` | Metal may stand at the PDK's least space where Ledare would otherwise keep its relaxed space. The old name reads as a requirement |
+| `least_widths(...)` | `no_widening(...)` | Thin lines stay as lowered where finishing would otherwise widen them. The old name reads as a requirement |
+
+A small reading test supports this. Ten models without the guide, five on each
+version, answered multiple-choice questions about what a snippet means. The
+author of the names also wrote the answer options, and some names echo the right
+answer.
+
+| Today | Right today | Right as proposed |
+| -- | -: | -: |
+| `most_gap` | 0 of 5 | 5 of 5 |
+| `over` | 0 of 5 | 5 of 5 |
+| `clear` | 1 of 5 | 5 of 5 |
+| `least_spaces` | 3 of 5 | 5 of 5 |
+| `least_widths` | 3 of 5 | 5 of 5 |
+
+- **Rename them in Stick and layout scripts alike.** `centred_on` is for Stick
+  alone, as a script has no `column`. Keep `along` on `max_centre_distance` in
+  scripts. Require the keyword `through` in both languages. It replaces the
+  second position in Stick and `last` in scripts.
+- **Leave `over` in specs.** `peak_to_peak(..., over = "temperature")` names the
+  axis that a figure is taken across.
+- **Keep `least_gap` and `exact_gap`.** They do bound the space between two
+  neighbours. All five readers understood `least_gap`.
+- **Follow the words into every message.** Refusals, the choices report, view
+  text, PDK rule answers and sign-off output quote them. For example,
+  `Accepts least_widths (36)` becomes `Accepts no_widening (36)`.
+- **Rename the two permissions in the IR as well.** The
+  [statement's kind](../../ledare/layout/statements/statements.rs) is by
+  definition the name that a block states it by, and the sign-off table prints
+  it. One name from source to report spares a translation table. Keep the field
+  numbers. `least_end_caps` and `least_enclosures` stay, as no layout can write
+  them. The other three words need no IR change beyond the text below.
+
+**The drawing must not move.** Both languages name a distance in the
+[routing graph](../../ledare/layout/routing/graph.proto) by its own text, such
+as `most_gap("a", "b", 340)`. The rename therefore changes object names, request
+digests and cache keys, so layouts are solved again. Expect changed text and
+digests in goldens. Any changed shape is an error, including one from a tie that
+the solver breaks by name. Run the
+[renaming cases](../../ledare/layout/draw/lowering_cases/renaming_tests.rs) and
+the StrongARM relabeling test, and compare layout goldens on both PDKs.
+
 ## Migration and acceptance
 
 In declarative Stick the reader recognises constructor calls by syntax. The
@@ -1227,10 +1389,12 @@ helper that never calls the constructor can stay.
    resolved kind, including dictionary keys, optional entries, filters, intent
    lists, private cuts, inline measurements and look overrides. Classify each
    remaining string as a declaration, reference, scoped key, embedded language
-   or value. Check the readers and formatter together. Audit script globals and
-   locals for collisions with proposed words. The preamp already uses `net` and
-   `pin` as variables. Rename those bindings where they would mask constructors.
-   Never rename circuit objects to clear such a collision.
+   or value. Then apply the opening test to what is left. A string that a
+   newcomer cannot place needs a kind, a keyword or a bound value. Check the
+   readers and formatter together. Audit script globals and locals for
+   collisions with proposed words. The preamp already uses `net` and `pin` as
+   variables. Rename those bindings where they would mask constructors. Never
+   rename circuit objects to clear such a collision.
 2. **Preserve resolution.** Add a typed source node with span in each front end
    as needed. Share the spelling checks and kind vocabulary. Preserve the kind
    through all checks and operations that depend on it, then lower to the
@@ -1239,32 +1403,70 @@ helper that never calls the constructor can stay.
    exist in both namespaces. For `supply = net("VDD")` at a source role, show
    the role, expected source and supplied kind. Only suggest `source("VDD")` if
    that source exists. Check unknown names separately.
-3. **Migrate by language.** Read and validate old inputs before changing syntax.
-   Use the reader's known argument kinds, including the measurement schema.
-   Never guess by punctuation or case. Preserve comments, order, conditions,
-   choices and source locations for diagnostics. Skip an entire invalid owner
-   and report it rather than repair a disagreement. Review computed script
-   arguments and overloaded operations by hand. Keep each reader, formatter,
-   guides, fixtures and examples in sync. Migrate the physical interface
-   spellings once that API is available. Update the
+3. **Switch each reader outright.** Accept one spelling before a change and the
+   other after it. Breaking files outside this repository is acceptable, so
+   write no compatibility reader, deprecation or migration guide. Keep each
+   reader, formatter, guide, fixture and example in sync. Update the
    [placement examples](done/physical_interface_examples.md) and
    [landmark and endpoint checks](done/physical_interface_checks.md) together,
    including bound calls for parameterless private subcells.
-4. **Compare before removing old readers.** Compare canonical modules, port
-   order, intents, hashes and schematic scenes. Compare resolved joins by owner,
-   net, pin, site, via choice and order, followed by placement, layout goldens
-   and extraction. Compare measurement parameters, plans, saved and metered
-   paths, result keys and numerical reports. Separate source spans from semantic
-   comparisons. Run both PDKs, variants, framework tests, negative cases,
-   formatter round trips, full build, tests and lint.
-5. **Exercise editing.** Change one pin to a site, move a join, reconnect it,
+4. **Rewrite declarative files with a program.** Drive it from a table of words
+   and argument slots, including the measurement schema, and edit by source
+   position. It then also handles fixtures that are invalid on purpose, which no
+   reader can parse and print again. Never guess by punctuation or case. Report
+   an owner whose joins disagree on their net and leave it alone. The program
+   can be rerun as `main` moves, and a review can cover the table and a sample.
+   Delete it once the last reader has switched.
+5. **Edit the rest by hand or with agents.** Scripts, snippets inside Rust and
+   Python tests, and guides need judgment. A string may be compared, sorted or
+   used to build another name. Never repair a fixture that is wrong on purpose.
+6. **Compare before and after.** Undo the intended changes, which are the
+   wrappers, omitted join nets, `expose`, `cell`, `key`, `symbol_pin`, the five
+   renamed words and renamed locals. In declarative files the old syntax tree
+   must come back. For scripts compare the ordered routing calls. Compare
+   canonical modules, port order, intents, hashes and schematic scenes. Compare
+   resolved joins by owner, net, pin, site, via choice and order, followed by
+   placement, layout goldens and extraction. Compare measurement parameters,
+   plans, saved and metered paths, result keys and numerical reports. Separate
+   source spans from semantic comparisons. The names of private cuts change
+   where an argument becomes a reference, and those of distances with their
+   word. Nothing else should.
+7. **Exercise editing.** Change one pin to a site, move a join, reconnect it,
    change one source and undo each edit. Check that the corresponding source
    change stays local and that the viewer can select the resolved objects. These
    are tests of the source model. Building a GUI can wait.
 
-Preserve a migration guide for external blocks, with before and after examples.
-Use redistributable fixtures for automated regressions. The downstream project
-is useful for design evaluation and must remain optional.
+### Order of work
+
+Start when the physical interface project has merged its last change. It is
+removing schematic port edges and the old `export`, `pin =` and `pass_through`
+syntax from the readers and fixtures that this proposal rewrites. Repeat the
+inventory then.
+
+Build two chains of pull requests. Run focused tests, the format check and the
+lint build on each change. An independent reviewer approves each one. Hand
+approved pull requests to the merge train in chain order. The train runs the
+full suite and merges them.
+
+| Chain | Change | Contents |
+| -- | -- | -- |
+| 1 | Vocabulary | The kinds, spelling checks and wrong-kind messages. Reference values for scripts, with the refused comparisons |
+| 1 | Schematics | Drawn schematics and schematic scripts. The rewriting program |
+| 1 | Benches and specs | Fixtures, roles, drivers, steering and grouped sources |
+| 1 | Looks | Kinds through planning, tables and captures, with `extracted_net` |
+| 2 | Names | The [five renamed words](#five-words-to-rename), in both layout languages, messages and reports |
+| 2 | Joins | `contacts` and `gate` take the net of their route in Stick |
+| 2 | Rows | Rows and frames as values in layout scripts |
+| 2 | Stick | References, `expose`, `cell`, `key` and group guarantees |
+| 2 | Layout scripts | The same words, returned references and references as private subcell arguments |
+
+Names, joins and rows need no reference types, which keeps the last two changes
+smaller. Renaming on its own also makes a moved shape easy to trace. Returned
+references and subcell arguments must land together. Otherwise
+`subcell(feed, member.net)` stops working in between. The second chain depends
+on the first for the vocabulary alone.
+
+Use fixtures in this repository for automated regressions.
 
 ### Boundary and placement regressions
 
@@ -1282,6 +1484,13 @@ is useful for design evaluation and must remain optional.
 - Compare a mirrored and turned single subcell before and after migration.
   Exercise a one-element generated list and the mixed slice row, including a
   lookup by an equivalent bound call and a refusal for a missing slice.
+- Name a row by its string, use a row that `place_rows` did not take, and pass a
+  row to a private subcell. Refuse each. Compare a generated list of rows and a
+  helper that takes one before and after migration.
+- Select the `"left"` site of a mirrored child with `key =`. Refuse the key by
+  position.
+- Refuse each of the five old words, `over` on a column, a second position in
+  `keep_clear` and `last` in a script. Accept `over` in a spec.
 - Round-trip all five reference kinds through the plan, part protobuf and fresh
   subcell run. Include a nested caller, flat lists and tuples, equivalent
   default and keyword calls, identically spelled nets and pins, and names of 120
@@ -1383,12 +1592,9 @@ schematic(
 
 #### Stick
 
-Compare the [layout](../../blocks/rc_lowpass/rc_lowpass.stk). First apply
-[physical interfaces](done/physical_interface.md) by moving the three
-whole-column exports into one interface. Then apply the reference changes. The
-example makes no additional promises about edge access. The strings in the two
-row patterns still use the pattern grammar. The key of `turned` selects a part.
-Both straps on `out` keep their original order and layers.
+Compare the [layout](../../blocks/rc_lowpass/rc_lowpass.stk). The strings in the
+two row patterns still use the pattern grammar. The key of `turned` selects a
+part. Both straps on `out` keep their original order and layers.
 
 ```python
 top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
@@ -1509,12 +1715,12 @@ Compare the
 The script needs a spelling for its generated via names, a net for each contact
 lookup and a logical port for each exposure. A helper argument named `net` or a
 loop variable named `pin` could hide a constructor. Call them `name` and
-`contact`. Keep the actual terminals returned by `contacts`. Here `"preamp"` is
-a row name and `part("X")` selects its only child.
+`contact`. Keep the actual terminals returned by `contacts`. The helper takes
+the row that it wires, and `part("X")` selects that row's only child.
 
 ```python
-def _join_supply(name, direction):
-    pins = contacts("preamp", net(name))
+def _join_supply(preamp, name, direction):
+    pins = contacts(preamp, net(name))
     vias = []
     for k, contact in enumerate(pins):
         v = via("%s_via_%d" % (name, k), bottom = "m3", top = "m4", cuts = "two_y")
@@ -1522,15 +1728,16 @@ def _join_supply(name, direction):
         vias.append(v)
     track = segment("%s_track" % name, vias[0], vias[1], layer = "m4", direction = "right")
     if direction == "up":
-        above(track, bound("preamp"), name = "%s_above" % name)
+        above(track, bound(preamp), name = "%s_above" % name)
     else:
-        above(bound("preamp"), track, name = "%s_below" % name)
+        above(bound(preamp), track, name = "%s_below" % name)
     return track
 
 def layout():
-    place_rows([cell("preamp", part("X"))])
-    supply = _join_supply("vdd", "up")
-    ground = _join_supply("vss", "down")
+    preamp = cell("preamp", part("X"))
+    place_rows([preamp])
+    supply = _join_supply(preamp, "vdd", "up")
+    ground = _join_supply(preamp, "vss", "down")
     return interface(
         landmarks = {
             "supply": midline(supply),
@@ -1616,12 +1823,12 @@ These examples focus on what changes at the point of use. For the trial I
 rewrote reference arguments in the full StrongARM schematic and Stick file, DAC
 comparator schematic script and Stick file, double-tail script and fully
 differential OTA bench. I applied the reference changes separately to the
-proposed physical interface version of the DAC comparator below. Stripping the
-wrappers, restoring each join's net from its owner and undoing the local rename
-gave the original Python syntax trees in all seven cases. This checks the
-sampled source transformations. It does not validate the proposed grammar,
-Starlark types or resulting drawings. The trial kept legacy exports on the
-existing layouts to isolate the reference changes.
+physical interface version of the DAC comparator below. Stripping the wrappers,
+restoring each join's net from its owner and undoing the local rename gave the
+original Python syntax trees in all seven cases. This checks the sampled source
+transformations. It does not validate the proposed grammar, Starlark types or
+resulting drawings. The trial predates the shipped physical interfaces and row
+values, so it kept legacy exports and row strings.
 
 #### StrongARM
 
@@ -1732,10 +1939,10 @@ layout(
         frame(
             columns = [
                 left_end(arrays),
-                vss_left := column(net("vss"), over = contact_set(left(arrays), net("vss")), layer = "m2"),
+                vss_left := column(net("vss"), centred_on = contact_set(left(arrays), net("vss")), layer = "m2"),
                 left_end(comparator),
                 right_end(comparator),
-                vss_right := column(net("vss"), over = contact_set(right(arrays), net("vss")), layer = "m2"),
+                vss_right := column(net("vss"), centred_on = contact_set(right(arrays), net("vss")), layer = "m2"),
                 right_end(arrays),
             ],
             rows = [
@@ -1798,8 +2005,8 @@ first lookup to the two entries of the returned interface.
 
 ```python
 inputs = matched_nets(net("inp"))
-[inp_gate] = gate("input", inputs.a)
-[inn_gate] = gate("input", inputs.b)
+[inp_gate] = gate(input_row, inputs.a)
+[inn_gate] = gate(input_row, inputs.b)
 input_left = access("input_left", inp_gate, layer = "m2", side = "down")
 input_tip = junction("input_tip", layer = "m2")
 input_wire = segment("input_wire", input_tip, input_left.landing, layer = "m2", direction = "right")
@@ -1822,9 +2029,9 @@ expose `port(stages.a)` on the block must fail.
 
 ```python
 stages = matched_nets(net("fn"))
-stage_rows = [("precharge", contacts), ("input", contacts), ("latch_n", gate)]
-left = [word(name, stages.a) for name, word in stage_rows]
-right = [word(name, stages.b) for name, word in stage_rows]
+stage_rows = [(precharge_row, contacts), (input_row, contacts), (latch_n_row, gate)]
+left = [word(target, stages.a) for target, word in stage_rows]
+right = [word(target, stages.b) for target, word in stage_rows]
 ```
 
 #### SAR logic

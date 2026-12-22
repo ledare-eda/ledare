@@ -17,8 +17,10 @@ package(
 # bounds and the run, with the host's state as the evaluator's `extra`, the
 # call of a script's program and the words that it alone may call (program.rs),
 # the places, the diagnostics, and `p()`'s and `value_in`'s reading and values
-# (proposals/done/procedural_layouts.md, "The host", step 1). It knows no
-# circuit, schematic or layout: it depends on none of their crates.
+# (proposals/done/procedural_layouts.md, "The host", step 1), and the values
+# of references to a circuit's objects (references.rs). It knows no circuit,
+# schematic or layout: it depends on none of their crates but the references'
+# kinds, which link no circuit message.
 rust_library(
     name = "procedural_host",
     srcs = [
@@ -33,6 +35,8 @@ rust_library(
         "program_tests.rs",
         "reading.rs",
         "reading_tests.rs",
+        "references.rs",
+        "references_tests.rs",
         "run.rs",
         "run_tests.rs",
         "testing.rs",
@@ -42,6 +46,7 @@ rust_library(
     ],
     edition = RUST_EDITION,
     deps = [
+        "//ledare/circuit:reference_kinds_rust",
         "//ledare/file_format",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",

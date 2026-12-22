@@ -885,7 +885,10 @@ provenance:
   row.ground: defaults.stk.star:14:9: the bound of the row `ground`, as the rows place it
 
 == depth.stk.star
-depth.stk.star:9:12: the script's calls nest deeper than 49, the host's bound
+depth.stk.star:7:8: the script's calls nest deeper than 49, the host's bound
+    if k == 0:
+       ^^^^^^
+depth.stk.star:9:12: called here
     return _chain(k - 1) + 1
            ^^^^^^^^^^^^^
 depth.stk.star:9:12: called here
@@ -4511,7 +4514,7 @@ provenance:
   row.ground: statements_of_sets.stk.star:14:9: the bound of the row `ground`, as the rows place it
 
 == steps.stk.star
-steps.stk.star: the script takes more than 1000000 steps, the host's bound: a step is a call or a turn of a loop
+steps.stk.star: the script takes more than 1000000 steps, the host's bound: a step is a call, a comparison or a turn of a loop
 
 == subcells_beyond.stk.star
 subcells_beyond.stk.star:10:17: the subcell `tail` is placed by the subcell `lower`, at level 2 of the block's subcells, but the block's `subcell_depth` is 1, the levels that its build draws: nesting 2 levels deep needs `subcell_depth = 2` on the block (`ledare_block`)

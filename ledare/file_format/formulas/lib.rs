@@ -30,6 +30,9 @@
 //!   PDK, or its parameters alone ([`Evaluator::without_pdk`]), to their
 //!   [`Values`], each with its [`Source`]: a formula that fails there is its
 //!   diagnostic.
+//! - [`reference::reference`] reads a reference to a circuit's object,
+//!   `net("tail")`, at an argument that takes one, and [`tree`] holds none:
+//!   a front end's own tree does.
 //! - [`print`] writes a formula's canonical text.
 //! - A [`Diagnostic`] is a failure at a place in the text, in the variants
 //!   where it holds, which a front end renders.
@@ -40,6 +43,7 @@ mod diagnostic;
 mod evaluate;
 pub mod print;
 pub mod read;
+pub mod reference;
 mod schema;
 pub mod tree;
 pub mod types;

@@ -19,6 +19,7 @@ use starlark::values::dict::DictRef;
 use starlark::values::list::ListRef;
 
 use crate::place::{Place, line_and_column};
+use crate::references::ReferenceValue;
 use crate::run::Host;
 use crate::values::{MessageValue, QuantityValue};
 
@@ -92,11 +93,14 @@ pub fn nearest<'a>(name: &str, names: impl Iterator<Item = &'a str>) -> Option<&
         .map(|(_, other)| other)
 }
 
-/// `value` as an error names it: None, or its type with its article, `a
-/// str`, `an int`.
+/// `value` as an error names it: None, a reference by its kind, `a net`, or
+/// its type with its article, `a str`, `an int`.
 pub fn described(value: Value) -> String {
     if value.is_none() {
         return "None".to_string();
+    }
+    if let Some(ReferenceValue(reference)) = ReferenceValue::from_value(value) {
+        return reference.kind.described().to_string();
     }
     let kind = match value.get_type() {
         "string" => "str",
