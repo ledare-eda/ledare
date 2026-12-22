@@ -10,15 +10,17 @@ Status: implemented on 2026-12-17 (proposed on 2026-12-15 in #488, based on
 1), `d8489738b` (round 2), and `425b0ac2d` (round 3); the 2026-12-17 revision
 resolves the four policy questions). The text below is the proposal as approved,
 so "today" and [Where the code stands](#where-the-code-stands) describe `main`
-before the work. The status notes under [Steps](#steps) and the decisions
-recorded in
+before the work. The status notes and measurements under [Steps](#steps) and the
+decisions recorded in
 [decisions/signoff.md](../../internal/decisions/signoff.md#the-matching-test)
 state what was built. #502 landed the whole stack:
 
 - **Step 1:** #502's own first commit and #503.
 - **Step 2:** #504, #505 and #506.
-- **Step 3:** #507 and #508.
-- **Step 4:** #509 to #517, with the reference evaluator and the scaling tests.
+- **Step 3:** #507, #508 and #511 (the sweep test).
+- **Step 4:** #509, #510 and #512 to #517, with the reference evaluator and the
+  scaling tests. Its status note lists three tests asked for below that weren't
+  written.
 - **Device recognition independent of matching groups:** #518 tests it, and #519
   has the sign-off check every recorded passive.
 
@@ -1240,7 +1242,12 @@ Each PR leaves `bazel test //...`, `bazel build --config=lint //...`, and
      group of two; joined ports; an n-well at the reach; a device in an array
      and beyond it; abutting diffusion; a malformed block unread, read and
      beside a group of the parent's own; `ReportStats` (whole readings, frames,
-     cells read by themselves, placements, untouched, active fallbacks).
+     cells read by themselves, placements, untouched, active fallbacks). Three
+     tests that this proposal asks for weren't written: the report's named error
+     for a frame past 64 bits; that an active fallback alone recognises no
+     passives; and the staggered array below an untested helper with something
+     near it, so that its compact placement is measured again rather than
+     inherited.
 
 ### Measurements on the implementation stack
 
