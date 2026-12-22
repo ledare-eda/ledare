@@ -2754,10 +2754,10 @@ along the line:
 
 - `nets` pairs nets. A net not written is its own partner. `nets = schematic()`
   pairs the nets that the schematic's pairs make each other's images
-  (`symmetric("XP", "XN")`), where a diagram can't list them, as the DAC
-  comparator's bottom plates, whose number follows the arrays' `bits`: each net
-  whose image is another, with its image, where either of the two is a net of
-  the statement's frame (a net of a device of its rows, a row of cells'
+  (`symmetric(part("XP"), part("XN"))`), where a diagram can't list them, as the
+  DAC comparator's bottom plates, whose number follows the arrays' `bits`: each
+  net whose image is another, with its image, where either of the two is a net
+  of the statement's frame (a net of a device of its rows, a row of cells'
   instances' connections among them, or of its rails, wires, columns or straps),
   as a written pair would. It is written, never a default: a net that the
   schematic's pairs give no other image is its own partner, as without `nets`,

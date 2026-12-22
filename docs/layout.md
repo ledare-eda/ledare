@@ -2004,7 +2004,7 @@ among a drawn schematic's `parts`, with `wires` or `labels` connecting its anode
 `pin("D1.a")` and cathode `pin("D1.c")` (for example
 `label(net("vss"), at = pin("D1.a"))` and `label(net("g"), at = pin("D1.c"))`,
 [schematic_format.md](schematic_format.md)), or, in a script,
-`diode("D1", "ndiode", a = "vss", c = "g", w = 2000, l = 2000)`.
+`diode("D1", "ndiode", a = net("vss"), c = net("g"), w = 2000, l = 2000)`.
 
 - A row of a diode draws the diode's diffusion, its width along x and its length
   along y, in its implant, under the class's marker (GF180MCU's DIODE_MK,
