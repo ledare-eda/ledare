@@ -670,7 +670,7 @@ fn plus_shaped_site_constrains_separate_footprints_without_bounding_box() {
 
 #[test]
 fn paired_synthetic_u_shape_sixty_four_cases_exact_parity_settle_and_replay() {
-    // Exact reproduction of docs/proposals/done/physical_interface_checks.md:1459-1467:
+    // Exact reproduction of docs/proposals/done/physical_interface_checks.md:1466-1474:
     // GF180 (W=3270, H=715, 2a=230 => a=115) and Sky130 (W=2700, H=705, 2a=140 => a=70),
     // 8 shifts × 4 (x1, x2) combinations × 2 PDKs = 64 paired cases.
     // Expected feasible count: 11 (GF180) + 12 (Sky130) = 23 of 64.
