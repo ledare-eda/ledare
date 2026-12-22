@@ -1934,11 +1934,38 @@ fn diode_note_names_the_diodes_other_form() {
             piece("de", "drain", "dv", Direction::DOWN),
         ],
     );
+    // Where every contact faces a gate strap of its own, the bus runs straight
+    // from gate strap to gate strap, with no joint.
+    let facing = expanded(
+        vec![pin("drain"), pin("gate"), pin("drain2"), pin("gate2")],
+        vec![
+            piece("link", "drain", "gate", Direction::UP),
+            piece("link2", "drain2", "gate2", Direction::UP),
+            piece("bus", "gate", "gate2", Direction::RIGHT),
+        ],
+    );
+    let facing = |more: Vec<Segment>| {
+        let mut of = facing.clone();
+        of.provenance.push(support("drain2", "ln", false));
+        of.provenance.push(support("gate2", "ln", true));
+        let graph = of.graph.get_or_insert_default();
+        graph.nodes.push(pin("far"));
+        graph.segments.extend(more);
+        of
+    };
+    // A strap on to another row's gate strap is none of the row's own.
+    let on = facing(vec![piece("on", "gate", "far", Direction::UP)]);
+    let words = said(&beside("on", "nb"), &on, "diagram");
+    assert!(!words.contains("on tracks instead"), "{words}");
+    let facing = facing(Vec::new());
     for (first, of) in [
         ("bus", &strapped),
         ("rise", &strapped),
         ("joint", &strapped),
         ("link", &straight),
+        ("bus", &facing),
+        ("link2", &facing),
+        ("bus", &on),
     ] {
         let words = said(&beside(first, "nb"), of, "diagram");
         assert!(
@@ -1961,6 +1988,14 @@ fn diode_note_names_the_diodes_other_form() {
     graph
         .segments
         .push(piece("de2", "drain2", "dv2", Direction::DOWN));
+    // Nor is one whose gate strap no wire joins, as one on a rail.
+    let words = said(&corner("dv2", "support of gate2"), &two, "diagram");
+    assert!(!words.contains("strap(\"nb\""), "{words}");
+    let graph = two.graph.get_or_insert_default();
+    graph.nodes.push(via("gv2"));
+    graph
+        .segments
+        .push(piece("ge2", "gate2", "gv2", Direction::UP));
     let words = said(&corner("dv2", "support of gate2"), &two, "diagram");
     assert!(words.contains(strap), "{words}");
     let words = said(&beside("dv", "nb"), &tracks, "diagram");

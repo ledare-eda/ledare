@@ -2479,9 +2479,15 @@ fn diode_note(error: &Unproven, expanded: &Expanded) -> Option<String> {
     };
     // The names of each strap's pieces and joints, with its row, and the
     // contacts and gate straps that it joins: from a gate strap's pin across,
-    // through the joints beside its contacts, to one of them, or straight to
-    // one that faces it. A wire on a track leaves a gate strap up or down, to
-    // a via.
+    // through the joints beside its contacts and its other gate straps, to one
+    // of its contacts, or straight to one that faces it. A wire on a track
+    // leaves a gate strap up or down, to a via, and a strap to another row
+    // ends at a pin of that row.
+    let of_strap = |s: &Segment, row: &str| {
+        let ends = [&s.start, &s.end].map(|n| pins.get(n.as_str()));
+        ends.iter().flatten().all(|t| t.row == row)
+            && (across(s) || ends.iter().all(Option::is_some))
+    };
     let mut strapped: HashMap<&str, &str> = HashMap::new();
     let mut joined: HashSet<&str> = HashSet::new();
     for s in &graph.segments {
@@ -2489,7 +2495,7 @@ fn diode_note(error: &Unproven, expanded: &Expanded) -> Option<String> {
         let Some(gate) = ends.into_iter().flatten().find(|t| t.gate) else {
             continue;
         };
-        if !across(s) && ends.iter().any(Option::is_none) {
+        if !of_strap(s, gate.row) {
             continue;
         }
         let mut names: HashSet<&str> = HashSet::from([s.name.as_str()]);
@@ -2497,12 +2503,21 @@ fn diode_note(error: &Unproven, expanded: &Expanded) -> Option<String> {
         let mut open = vec![s];
         while let Some(piece) = open.pop() {
             for n in [piece.start.as_str(), piece.end.as_str()] {
-                found.extend(pins.get(n).filter(|t| t.row == gate.row));
-                if junctions.contains(n) && names.insert(n) {
-                    for next in &graph.segments {
-                        if (next.start == n || next.end == n) && names.insert(&next.name) {
-                            open.push(next);
-                        }
+                let pin = pins.get(n).filter(|t| t.row == gate.row);
+                found.extend(pin);
+                let joint = junctions.contains(n);
+                if joint {
+                    names.insert(n);
+                }
+                if !joint && !pin.is_some_and(|t| t.gate) {
+                    continue;
+                }
+                for next in &graph.segments {
+                    if (next.start == n || next.end == n)
+                        && (joint || of_strap(next, gate.row))
+                        && names.insert(&next.name)
+                    {
+                        open.push(next);
                     }
                 }
             }
@@ -2527,24 +2542,31 @@ fn diode_note(error: &Unproven, expanded: &Expanded) -> Option<String> {
              c)` on one on the other side, with `c` a column of {net:?}."
         ));
     }
+    // Each contact or gate strap that a wire on a track joins, by its escape
+    // to a via.
+    let escapes: Vec<(&Segment, Terminal<'_>)> = graph
+        .segments
+        .iter()
+        .filter(|s| !across(s) && vias.contains(s.end.as_str()))
+        .filter_map(|s| Some((s, *pins.get(s.start.as_str())?)))
+        .collect();
+    let wired = |t: Terminal<'_>| escapes.iter().any(|(_, of)| *of == t);
     // A support as itself; an escape, or the via that it rises to, as the
     // contact or gate strap that it leaves.
     let terminal_of = |name: &str| -> Option<(Terminal<'_>, bool)> {
         if let Some(&terminal) = supports.get(name) {
             return Some((terminal, false));
         }
-        graph
-            .segments
+        escapes
             .iter()
-            .filter(|s| !across(s) && vias.contains(s.end.as_str()))
-            .filter(|s| s.name == name || s.end == name)
-            .find_map(|s| pins.get(s.start.as_str()))
-            .map(|&terminal| (terminal, true))
+            .find(|(s, _)| s.name == name || s.end == name)
+            .map(|&(_, terminal)| (terminal, true))
     };
-    let ((a, a_wired), (b, b_wired)) = (terminal_of(first)?, terminal_of(second)?);
+    let ((a, a_routed), (b, b_routed)) = (terminal_of(first)?, terminal_of(second)?);
     if a.row != b.row
         || a.gate == b.gate
-        || !(a_wired || b_wired)
+        || !(a_routed || b_routed)
+        || !(wired(a) && wired(b))
         || joined.contains(a.contact)
         || joined.contains(b.contact)
     {
