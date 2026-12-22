@@ -15,8 +15,8 @@ PDK), all taken in. Merged in #596. Built across these pull requests:
 - **#606 (step 3):** the record in the cells, with the size invariant's test.
 - **#613 (step 4):** recognition by the record, the lowering's copy of it, and
   the fixtures (`ledare/tests/parallel_mosfets_test`).
-- **Step 5's pull request:** the symmetry test, and tests that hold the drawing
-  step's readers to the record. No existing block's symmetry report changed.
+- **#616 (step 5):** the symmetry test, and tests that hold the drawing step's
+  readers to the record. No existing block's symmetry report changed.
 
 Where step 5's build differs from the text below:
 
