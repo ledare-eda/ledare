@@ -768,7 +768,8 @@ impl<'a> Checker<'a> {
     /// cleared rows; one that joins a line of it stands at that line's
     /// height, outside the cleared lines, as a line among them would be of
     /// an allowed net. Whether this settles the strap: it doesn't settle one
-    /// of one frame, which stands at its line's height.
+    /// of one frame, which stands at its line's height, nor one between other
+    /// frames that doesn't pass the cleared one, which reaches no cleared line.
     fn clear_of_frames_strap(&mut self, cleared: &Cleared, strap: &Strap) -> bool {
         let ff = cleared.frame;
         let frames: Vec<(usize, Option<Id>)> = strap
@@ -826,8 +827,9 @@ impl<'a> Checker<'a> {
         true
     }
 
-    /// Checks a strap side by side of one frame, where it stands on a
-    /// cleared line.
+    /// Checks a strap side by side that [`Self::clear_of_frames_strap`]
+    /// doesn't settle, where it stands on a cleared line, as only one of the
+    /// cleared frame does.
     fn clear_of_level_strap(&mut self, cleared: &Cleared, strap: &Strap) {
         let Some(line) = self.ix.strap_line(strap) else {
             return;
