@@ -2961,8 +2961,21 @@ load("//framework_tests/private/reduction/replay:sweeps.bzl", "symmetry_cases")
 
 cases = symmetry_cases("sky130A", 1)
 
-sizing_test(name = "diff", pdk = "sky130A", **cases["diff"])
-sizing_test(name = "single", pdk = "sky130A", **cases["single"])
+sizing_test(
+    name = "diff",
+    block = cases["diff"]["block"],
+    pdk = "sky130A",
+    parameters = cases["diff"]["parameters"],
+    tests = cases["diff"]["tests"],
+)
+
+sizing_test(
+    name = "single",
+    block = cases["single"]["block"],
+    pdk = "sky130A",
+    parameters = cases["single"]["parameters"],
+    tests = cases["single"]["tests"],
+)
 ```
 
 ### Is it worth reducing a small block?
