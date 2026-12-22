@@ -1209,10 +1209,10 @@ class UntakenScriptTest(unittest.TestCase):
         apart, needs = self._NEAR[pdk]
         note = (
             f"The placed cell `half` lets its pins `d` and `e` stand at most {apart} um "
-            f"apart across, and a straight run on m4 at each, with its landing, needs "
-            f"{needs} um. Moving the pins in the cell, or reordering the tracks that the runs go to, may be the "
-            f"better fix. Else {step}, which helps where that pin's own landing clears the "
-            "other run.\nWhere the "
+            "apart across, and a straight run on m4 at each, with its landing, needs "
+            f"{needs} um. Moving the pins in the cell, or reordering the tracks that the "
+            f"runs go to, may be the better fix. Else {step}, which helps where that "
+            "pin's own landing clears the other run.\nWhere the "
         )
         self.assertEqual(said.count(note), 1, said)
 

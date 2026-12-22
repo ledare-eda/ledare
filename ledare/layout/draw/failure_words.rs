@@ -2398,17 +2398,21 @@ fn near_child_pins_note(
          (stick_format.md, \"Two pins too near for a column each\")"
             .to_string()
     };
-    let landing = if conflicts::keeps_end_room(row) {
-        "its landing and the room of an end pad, which the no_end_pads statement named above would \
-         release,"
+    // Where the room of an end pad sets the distance, a step leaves it too.
+    let (landing, clear) = if conflicts::keeps_end_room(row) {
+        (
+            "its landing and the room of an end pad, which the no_end_pads statement named above \
+             would release,",
+            "landing, with that room,",
+        )
     } else {
-        "its landing,"
+        ("its landing,", "own landing")
     };
     Some(format!(
         "The placed cell `{cell}` lets its pins `{left_port}` and `{right_port}` stand at most \
          {} um apart across, and a straight run on {layer} at each, with {landing} needs {} um. \
-         Moving the pins in the cell, or reordering the tracks that the runs go to, may be the better fix. Else \
-         {step}, which helps where that pin's own landing clears the other run.",
+         Moving the pins in the cell, or reordering the tracks that the runs go to, may be the \
+         better fix. Else {step}, which helps where that pin's {clear} clears the other run.",
         um_big(&apart),
         um_big(&needs),
     ))

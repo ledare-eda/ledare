@@ -1717,6 +1717,8 @@ fn two_pins_of_one_child_too_near_for_straight_runs_say_what_to_do() {
         said.contains(
             "with its landing and the room of an end pad, which the no_end_pads statement named \
              above would release, needs 1.3 um."
+        ) && said.ends_with(
+            "which helps where that pin's landing, with that room, clears the other run."
         ),
         "{said}"
     );
