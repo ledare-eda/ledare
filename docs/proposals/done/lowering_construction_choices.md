@@ -1262,12 +1262,12 @@ a row and a track two metals above it.
   ADC's pin of Ledare, `5ecc22b17`): the pins of `t0b` and `up` in a bit slice
   let two stand at most 1.04 um apart, and the relaxed space and the end pads'
   room ask 1.17 um. Whether they draw with `no_end_pads` there wasn't tried. A
-  family of one pin, a straight drop or a jog left or right, would choose these
-  alone, but the user judged against it (2026-12-22): where two drops don't fit,
-  moving the child's pins or changing the order of the tracks may be the right
-  answer, which a jog that the lowering takes unasked would hide. The refusal
-  names the pins and what they lack, and a script can then write the jog
-  (`junction` and `segment`).
+  family of one pin, a straight drop or a jog left or right, would make this
+  choice without the script, but the user judged against it (2026-12-22): where
+  two drops don't fit, moving the child's pins or changing the order of the
+  tracks may be the right answer, which a jog that the lowering takes unasked
+  would hide. The refusal names the pins and what they lack, and a script can
+  then write the jog (`junction` and `segment`).
 - **Local m1 jogs**, which step 5 lists, get no family of their own. A wire of
   two facing joins alone has them (`opposing_joins_direct`'s `jog_left` and
   `jog_right`), other facing pairs have the reaches, and no design met so far

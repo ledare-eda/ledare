@@ -1473,7 +1473,7 @@ capacitor's top plate, including on its own nets: a route is disjoint from a
 plate, or encloses the whole plate. Coincident edges and abutment are allowed,
 without a capm.10 margin. A capacitor row's bound stands for those layers, so
 orders against it can give a route room outside. As with the bottom plate's
-space, a missing proof fails; the lowering chooses no detour. Where a capacitor
+space, a missing proof fails; the lowering makes up no detour. Where a capacitor
 states how far its decks' bottom plate reaches (`plate_reach_nm`, gf180mcuD's
 1.06 µm), the proof holds every routed shape of the plate's layer the
 capacitor's space from the plate so grown, within the metal drawn before the
